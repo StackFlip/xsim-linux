@@ -1,0 +1,5 @@
+#ifndef XSIM_DARLING_CONFIG_H
+#define XSIM_DARLING_CONFIG_H
+#define LIBEXEC_PATH "@DARLING_LIBEXEC_PATH@"
+#define SYSTEM_ROOT "/Volumes/SystemRoot"
+#endif

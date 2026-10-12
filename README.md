@@ -1,1 +1,97 @@
-# Get iOS Simulator to run on Linux
+# xsim-linux
+
+An experimental port of Apple's iOS Simulator runtime to Linux. The target is
+direct process execution through Darwin compatibility, followed by a Linux
+display and input bridge. A macOS VM is outside the project scope.
+
+The Simulator is **not booting yet**. No SpringBoard screen or iOS app has been
+rendered. The current implementation handles one loader operation and exposes
+the next kernel compatibility failure using real Apple runtime binaries.
+
+## Verified progress
+
+- Selectively extract Xcode XIP and embedded resource packages with checksum
+  checks, hard links, symlinks, and cached archive indexes.
+- Xcode 26.6's Simulator and CoreSimulator executables have x86_64 slices.
+- The supplied iOS 26.5 universal DMG mounts read-only through `apfs-fuse`.
+  Its SpringBoard executable and iOS frameworks are accessible.
+- Darling runs Darwin command-line processes directly on this Linux host.
+- The native loader adapter implements the covered-range and SHA-256 page
+  checks needed for `F_ADDFILESIGS_FOR_DYLD_SIM`. It passes against the supplied
+  Apple `dyld_sim` and rejects altered pages.
+- With that adapter, Apple's `dyld_sim` reaches iOS library loading. It stops
+  at the missing `mach_eventlink_associate` export. A direct, valid
+  `mach_eventlink_create` request currently crashes Darling's kernel server.
+
+The signature adapter checks integrity. It does not implement Apple's
+certificate trust policy. The experimental patch applies only to Darling's
+x86_64 loader, validates the original function prologue, and writes a separate
+file. Apple runtime files remain unchanged.
+
+## Development
+
+```bash
+python3 -m unittest discover -s tests -v
+
+python3 tools/extract_xcode.py /path/to/Xcode_26.6_Universal.xip \
+  --index .cache/large/xcode26-index.json \
+  --destination .cache/large/xcode26
+
+python3 tools/patch_darling_dyld.py \
+  .cache/darling-root/usr/libexec/darling/usr/lib/dyld \
+  .cache/native-adapter/dyld
+
+python3 tools/native_probe.py
+```
+
+The native probe requires the development container and the runtime mount
+described below. It captures the real exit status and loader output; it does not
+claim that a successful command-line probe means a Simulator boot.
+
+`native/codesign.c` has no allocation, libc, or crypto-library dependencies, so
+it can run before libSystem initializes. `native/darling_fcntl.c` adapts it to
+Darling's existing syscall implementation. Other fcntl commands enter the
+original function through a checked trampoline.
+
+`native/eventlink_probe.c` sends the published Mach event-link creation message
+to Darling's real kernel server. It is a diagnostic for the next porting step,
+not an implementation of event links.
+
+## Local runtime setup
+
+The current development host stores large files under
+`/mnt/DATA/xsim-linux-cache`; `.cache/large` points there. The original archives
+are read-only references. Extracted Apple files, patched loader binaries,
+prefixes, downloads, and evidence live under the ignored `.cache` directory.
+
+`runtime/Dockerfile` installs the official Darling 20260608 release packages in
+an Ubuntu container. The container provides Linux namespaces and mount
+permissions for Darling's userspace kernel. It contains no macOS installation.
+
+The `xsim-native` container also needs `/dev/fuse`, `libfuse3-3`, `fuse3`, and
+the original runtime DMG mounted at `/runtime-image.dmg`. Its read-only APFS
+mount is `/ios-mount`, made with the locally built `apfs-fuse`:
+
+```bash
+docker exec xsim-native \
+  /mnt/DATA/xsim-linux-cache/apfs-fuse/build/apfs-fuse \
+  /runtime-image.dmg /ios-mount
+```
+
+The experimental loader is installed only in that development container, at
+`/usr/libexec/darling/usr/lib/dyld`, while Darling is stopped. Keep the original
+package extraction as the baseline. Use a fresh Darling prefix after changing
+the loader. Never share a live prefix between separate containers.
+
+## References
+
+- [xtool](https://github.com/xtool-org/xtool) demonstrates replacing Xcode's
+  build and deployment tooling on Linux. This project needs additional process,
+  kernel, graphics, and input compatibility to run the Simulator.
+- [Darling](https://github.com/darlinghq/darling) supplies the current Mach-O
+  loader and Linux implementation of Darwin interfaces.
+- [PureDarwin](https://puredarwin.org/) supplies open-source Darwin userland and
+  build references. Its FAQ says graphical macOS and iOS applications are not
+  supported by its current system.
+- [Apple XNU](https://github.com/apple-oss-distributions/xnu) publishes the Mach
+  event-link protocol used by the kernel probe.

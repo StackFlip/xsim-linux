@@ -1,0 +1,49 @@
+diff --git a/duct-tape/src/init.c b/duct-tape/src/init.c
+index 760a25e..0cb77fc 100644
+--- a/duct-tape/src/init.c
++++ b/duct-tape/src/init.c
+@@ -5,6 +5,7 @@
+ #include <darlingserver/duct-tape/psynch.h>
+ #include <darlingserver/duct-tape/task.h>
+ 
++#include <ipc/ipc_eventlink.h>
+ #include <ipc/ipc_importance.h>
+ #include <ipc/ipc_init.h>
+ #include <ipc/ipc_pset.h>
+@@ -74,6 +75,9 @@ void dtape_init(const dtape_hooks_t* hooks) {
+ 	dtape_log_debug("ipc_table_init");
+ 	ipc_table_init();
+ 
++	dtape_log_debug("ipc_eventlink_init");
++	ipc_eventlink_init();
++
+ 	dtape_log_debug("ipc_voucher_init");
+ 	ipc_voucher_init();
+ 
+diff --git a/duct-tape/xnu/osfmk/ipc/ipc_eventlink.c b/duct-tape/xnu/osfmk/ipc/ipc_eventlink.c
+index 7e46145..06a2493 100644
+--- a/duct-tape/xnu/osfmk/ipc/ipc_eventlink.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_eventlink.c
+@@ -69,6 +69,22 @@ static LCK_SPIN_DECLARE(global_ipc_eventlink_lock, &ipc_eventlink_dev_lock_grp);
+ 
+ #endif /* DEVELOPMENT || DEBUG */
+ 
++#ifdef __DARLING__
++/* Darling initializes its zones explicitly rather than running XNU STARTUP. */
++void
++ipc_eventlink_init(void)
++{
++	ipc_eventlink_zone = zone_create("ipc_eventlink",
++	    sizeof(struct ipc_eventlink_base), ZC_NONE);
++	if (ipc_eventlink_zone == ZONE_NULL) {
++		panic("ipc_eventlink_init: zone allocation failed");
++	}
++#if DEVELOPMENT || DEBUG
++	lck_spin_init(&global_ipc_eventlink_lock, LCK_GRP_NULL, LCK_ATTR_NULL);
++#endif
++}
++#endif
++
+ /* Forward declarations */
+ static struct ipc_eventlink_base *
+ ipc_eventlink_alloc(void);
