@@ -1,0 +1,289 @@
+/* CPU storage for the IOSurface operations needed by a framebuffer bridge.
+ * This is a Linux/Darling port, not Apple's IOSurface implementation. POSIX
+ * shared memory stores the pixels. An opaque Mach-port RPC provides access
+ * to that allocation without Darling's unsafe memory-entry stub. */
+#include "protocol.h"
+#include <stdint.h>
+
+@interface NSObject {
+    Class isa;
+}
++ (id)alloc;
++ (id)self;
+- (id)init;
+- (id)retain;
+- (oneway void)release;
+- (void)dealloc;
+@end
+@class NSString;
+
+extern uint32_t mach_task_self_;
+extern int mach_port_allocate(uint32_t, int, uint32_t *);
+extern int mach_port_insert_right(uint32_t, uint32_t, uint32_t, int);
+extern int mach_port_mod_refs(uint32_t, uint32_t, int, int);
+extern int mach_port_deallocate(uint32_t, uint32_t);
+extern uint32_t mach_reply_port(void);
+extern int mach_msg(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+extern int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
+extern int pthread_detach(unsigned long);
+extern int shm_open(const char *, int, unsigned);
+extern int shm_unlink(const char *);
+extern int ftruncate(int, int64_t);
+extern int close(int);
+extern void *mmap(void *, unsigned long, int, int, int, int64_t);
+extern int munmap(void *, unsigned long);
+extern int snprintf(char *, unsigned long, const char *, ...);
+extern const void *CFDictionaryGetValue(const void *, const void *);
+extern unsigned long CFGetTypeID(const void *);
+extern unsigned long CFNumberGetTypeID(void);
+extern unsigned char CFNumberGetValue(const void *, int, void *);
+extern int getpid(void);
+extern int usleep(unsigned);
+
+const void *kIOSurfaceWidth = @"IOSurfaceWidth";
+const void *kIOSurfaceHeight = @"IOSurfaceHeight";
+const void *kIOSurfaceBytesPerRow = @"IOSurfaceBytesPerRow";
+const void *kIOSurfaceBytesPerElement = @"IOSurfaceBytesPerElement";
+const void *kIOSurfacePixelFormat = @"IOSurfacePixelFormat";
+const void *kIOSurfaceAllocSize = @"IOSurfaceAllocSize";
+
+#define XSIM_SURFACE_MAGIC 0x53535358u
+#define XSIM_SURFACE_PAGE 4096u
+#define XSIM_IOR_BAD_ARGUMENT ((int)0xe00002c2u)
+#define XSIM_IOR_BUSY ((int)0xe00002d5u)
+#define XSIM_IOR_TIMEOUT ((int)0xe00002d6u)
+
+struct SurfaceStorage {
+    uint32_t magic, version, width, height, stride, format;
+    uint64_t mapping_bytes;
+    uint32_t id, seed, locked;
+};
+
+struct MachHeader { uint32_t bits, size, remote, local, voucher; int32_t id; };
+struct LookupRequest { struct MachHeader header; uint32_t magic, version; };
+struct LookupReply { struct MachHeader header; uint32_t magic, length; char name[100]; };
+static void *serve_surface(void *context);
+
+@interface IOSurface : NSObject {
+@public
+    struct SurfaceStorage *_storage;
+    uint64_t _mappingBytes;
+    uint32_t _memoryPort;
+    unsigned _lockOptions;
+    unsigned char _isLocked;
+    char _sharedName[100];
+}
+- (id)initWithProperties:(const void *)properties;
+- (id)initWithMachPort:(uint32_t)port;
+- (unsigned long)_cfTypeID;
+- (unsigned long)width;
+- (unsigned long)height;
+- (unsigned long)bytesPerRow;
+- (unsigned long)bytesPerElement;
+- (uint32_t)pixelFormat;
+- (void *)baseAddress;
+- (int)lockWithOptions:(uint32_t)options seed:(uint32_t *)seed;
+- (int)unlockWithOptions:(uint32_t)options seed:(uint32_t *)seed;
+@end
+
+static uint32_t nextID;
+
+static int number(const void *properties, const void *key, uint32_t *value, int required)
+{
+    const void *raw = CFDictionaryGetValue(properties, key);
+    if (!raw) return !required;
+    int64_t decoded;
+    if (CFGetTypeID(raw) != CFNumberGetTypeID() ||
+        !CFNumberGetValue(raw, 4, &decoded) || decoded < 0 || decoded > UINT32_MAX)
+        return 0;
+    *value = (uint32_t)decoded;
+    return 1;
+}
+
+static int storage_valid(const struct SurfaceStorage *storage)
+{
+    return storage->magic == XSIM_SURFACE_MAGIC && storage->version == 1 &&
+        storage->width && storage->height &&
+        storage->width <= XSIM_FRAME_MAX_DIMENSION &&
+        storage->height <= XSIM_FRAME_MAX_DIMENSION &&
+        (uint64_t)storage->stride >= (uint64_t)storage->width * 4 &&
+        (storage->format == XSIM_FRAME_BGRA || storage->format == XSIM_FRAME_RGBA) &&
+        storage->mapping_bytes >= XSIM_SURFACE_PAGE +
+                                  (uint64_t)storage->stride * storage->height &&
+        storage->mapping_bytes <= XSIM_FRAME_MAX_BYTES + XSIM_SURFACE_PAGE &&
+        !(storage->mapping_bytes % XSIM_SURFACE_PAGE);
+}
+
+@implementation IOSurface
+- (id)initWithProperties:(const void *)properties
+{
+    self = [super init];
+    if (!self || !properties) { [self release]; return 0; }
+    uint32_t width = 0, height = 0, stride = 0, element = 4, format = XSIM_FRAME_BGRA;
+    if (!number(properties, kIOSurfaceWidth, &width, 1) ||
+        !number(properties, kIOSurfaceHeight, &height, 1) ||
+        !number(properties, kIOSurfaceBytesPerRow, &stride, 0) ||
+        !number(properties, kIOSurfaceBytesPerElement, &element, 0) ||
+        !number(properties, kIOSurfacePixelFormat, &format, 0) ||
+        !width || !height || width > XSIM_FRAME_MAX_DIMENSION ||
+        height > XSIM_FRAME_MAX_DIMENSION || element != 4 ||
+        (format != XSIM_FRAME_BGRA && format != XSIM_FRAME_RGBA)) {
+        [self release]; return 0;
+    }
+    if (!stride) stride = (width * 4 + 63) & ~63u;
+    uint64_t bytes = (uint64_t)stride * height;
+    if (stride < width * 4 || bytes > XSIM_FRAME_MAX_BYTES) { [self release]; return 0; }
+    _mappingBytes = (XSIM_SURFACE_PAGE + bytes + XSIM_SURFACE_PAGE - 1) &
+                    ~(uint64_t)(XSIM_SURFACE_PAGE - 1);
+    uint32_t identity = __atomic_add_fetch(&nextID, 1, __ATOMIC_RELAXED);
+    snprintf(_sharedName, sizeof(_sharedName), "/xsim-iosurface-%d-%u", getpid(), identity);
+    int fd = shm_open(_sharedName, 2 | 0x200 | 0x800, 0600); /* RDWR, CREAT, EXCL */
+    if (fd < 0) { [self release]; return 0; }
+    if (ftruncate(fd, (int64_t)_mappingBytes)) { close(fd); [self release]; return 0; }
+    _storage = mmap(0, (unsigned long)_mappingBytes, 3, 1, fd, 0); /* READ|WRITE, SHARED */
+    close(fd);
+    if (_storage == (void *)-1) { _storage = 0; [self release]; return 0; }
+    *_storage = (struct SurfaceStorage){XSIM_SURFACE_MAGIC, 1, width, height,
+        stride, format, _mappingBytes,
+        ((uint32_t)getpid() << 16) ^ identity, 0, 0};
+    return self;
+}
+
+- (id)initWithMachPort:(uint32_t)port
+{
+    self = [super init];
+    if (!self || !port) { [self release]; return 0; }
+    union { struct LookupRequest request; struct LookupReply reply; unsigned char bytes[512]; } msg = {0};
+    uint32_t replyPort = mach_reply_port();
+    msg.request = (struct LookupRequest){{19 | (21 << 8), sizeof(struct LookupRequest),
+        port, replyPort, 0, 0x58534901}, XSIM_SURFACE_MAGIC, 1};
+    int status = mach_msg(&msg, 1 | 2 | 0x100, sizeof(struct LookupRequest),
+                          sizeof(msg), replyPort, 1000, 0);
+    mach_port_mod_refs(mach_task_self_, replyPort, 1, -1);
+    if (status || msg.reply.header.size != sizeof(struct LookupReply) ||
+        msg.reply.header.id != 0x58534965 || msg.reply.magic != XSIM_SURFACE_MAGIC ||
+        !msg.reply.length || msg.reply.length >= sizeof(msg.reply.name) ||
+        msg.reply.name[msg.reply.length] != 0) { [self release]; return 0; }
+    int fd = shm_open(msg.reply.name, 2, 0);
+    if (fd < 0) { [self release]; return 0; }
+    void *headerMap = mmap(0, XSIM_SURFACE_PAGE, 1, 1, fd, 0);
+    if (headerMap == (void *)-1) { close(fd); [self release]; return 0; }
+    struct SurfaceStorage header = *(struct SurfaceStorage *)headerMap;
+    munmap(headerMap, XSIM_SURFACE_PAGE);
+    if (!storage_valid(&header)) { close(fd); [self release]; return 0; }
+    _storage = mmap(0, (unsigned long)header.mapping_bytes, 3, 1, fd, 0);
+    close(fd);
+    if (_storage == (void *)-1) { _storage = 0; [self release]; return 0; }
+    _mappingBytes = header.mapping_bytes;
+    if (!storage_valid(_storage) || _storage->mapping_bytes != _mappingBytes ||
+        mach_port_mod_refs(mach_task_self_, port, 0, 1)) { [self release]; return 0; }
+    _memoryPort = port;
+    return self;
+}
+
+- (void)dealloc
+{
+    if (_memoryPort) mach_port_deallocate(mach_task_self_, _memoryPort);
+    if (_storage) munmap(_storage, (unsigned long)_mappingBytes);
+    if (_sharedName[0]) shm_unlink(_sharedName);
+    [super dealloc];
+}
+- (unsigned long)_cfTypeID { return (unsigned long)[IOSurface self]; }
+- (unsigned long)width { return _storage->width; }
+- (unsigned long)height { return _storage->height; }
+- (unsigned long)bytesPerRow { return _storage->stride; }
+- (unsigned long)bytesPerElement { return 4; }
+- (uint32_t)pixelFormat { return _storage->format; }
+- (void *)baseAddress { return (unsigned char *)_storage + XSIM_SURFACE_PAGE; }
+- (int)lockWithOptions:(uint32_t)options seed:(uint32_t *)seed
+{
+    if (options & ~3u || _isLocked) return XSIM_IOR_BAD_ARGUMENT;
+    unsigned tries = 0;
+    for (;;) {
+        uint32_t unlocked = 0;
+        if (__atomic_compare_exchange_n(&_storage->locked, &unlocked, 1, 0,
+                                         __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) break;
+        if (options & 2) return XSIM_IOR_BUSY;
+        if (++tries == 2000) return XSIM_IOR_TIMEOUT;
+        usleep(1000);
+    }
+    _isLocked = 1;
+    _lockOptions = options;
+    if (seed) *seed = __atomic_load_n(&_storage->seed, __ATOMIC_RELAXED);
+    return 0;
+}
+- (int)unlockWithOptions:(uint32_t)options seed:(uint32_t *)seed
+{
+    if (!_isLocked || (options & ~3u) || (options & 1) != (_lockOptions & 1))
+        return XSIM_IOR_BAD_ARGUMENT;
+    if (!(options & 1)) __atomic_add_fetch(&_storage->seed, 1, __ATOMIC_RELAXED);
+    if (seed) *seed = __atomic_load_n(&_storage->seed, __ATOMIC_RELAXED);
+    _isLocked = 0;
+    __atomic_store_n(&_storage->locked, 0, __ATOMIC_RELEASE);
+    return 0;
+}
+@end
+
+static void *serve_surface(void *context)
+{
+    IOSurface *surface = context;
+    for (;;) {
+        union { struct LookupRequest request; struct LookupReply reply; unsigned char bytes[512]; } msg = {0};
+        if (mach_msg(&msg, 2, 0, sizeof(msg), surface->_memoryPort, 0, 0)) break;
+        uint32_t destination = msg.request.header.remote;
+        if (msg.request.header.size != sizeof(struct LookupRequest) ||
+            msg.request.header.id != 0x58534901 || msg.request.magic != XSIM_SURFACE_MAGIC ||
+            msg.request.version != 1) continue;
+        struct LookupReply reply = {{18, sizeof(struct LookupReply), destination, 0, 0,
+            0x58534965}, XSIM_SURFACE_MAGIC, 0, {0}};
+        while (surface->_sharedName[reply.length]) {
+            reply.name[reply.length] = surface->_sharedName[reply.length];
+            ++reply.length;
+        }
+        mach_msg(&reply, 1, sizeof(reply), 0, 0, 0, 0);
+    }
+    [surface release];
+    return 0;
+}
+
+unsigned long IOSurfaceGetTypeID(void) { return (unsigned long)[IOSurface self]; }
+const void *IOSurfaceCreate(const void *properties)
+{ return [[IOSurface alloc] initWithProperties:properties]; }
+const void *IOSurfaceLookupFromMachPort(uint32_t port)
+{ return [[IOSurface alloc] initWithMachPort:port]; }
+uint32_t IOSurfaceCreateMachPort(IOSurface *surface)
+{
+    if (!surface) return 0;
+    if (!surface->_memoryPort) {
+        uint32_t port = 0;
+        if (mach_port_allocate(mach_task_self_, 1, &port) ||
+            mach_port_insert_right(mach_task_self_, port, port, 20)) return 0;
+        surface->_memoryPort = port;
+        [surface retain];
+        unsigned long thread;
+        if (pthread_create(&thread, 0, serve_surface, surface)) {
+            [surface release]; surface->_memoryPort = 0;
+            mach_port_mod_refs(mach_task_self_, port, 1, -1);
+            return 0;
+        }
+        pthread_detach(thread);
+    }
+    if (mach_port_mod_refs(mach_task_self_, surface->_memoryPort, 0, 1)) return 0;
+    return surface->_memoryPort;
+}
+unsigned long IOSurfaceGetWidth(IOSurface *s) { return [s width]; }
+unsigned long IOSurfaceGetHeight(IOSurface *s) { return [s height]; }
+unsigned long IOSurfaceGetBytesPerRow(IOSurface *s) { return [s bytesPerRow]; }
+unsigned long IOSurfaceGetBytesPerElement(IOSurface *s) { return [s bytesPerElement]; }
+unsigned long IOSurfaceGetAllocSize(IOSurface *s)
+{ return s ? (unsigned long)s->_storage->stride * s->_storage->height : 0; }
+uint32_t IOSurfaceGetPixelFormat(IOSurface *s) { return [s pixelFormat]; }
+uint32_t IOSurfaceGetID(IOSurface *s) { return s ? s->_storage->id : 0; }
+uint32_t IOSurfaceGetSeed(IOSurface *s)
+{ return s ? __atomic_load_n(&s->_storage->seed, __ATOMIC_RELAXED) : 0; }
+void *IOSurfaceGetBaseAddress(IOSurface *s) { return [s baseAddress]; }
+unsigned long IOSurfaceGetPlaneCount(IOSurface *s) { (void)s; return 0; }
+int IOSurfaceLock(IOSurface *s, uint32_t options, uint32_t *seed)
+{ return s ? [s lockWithOptions:options seed:seed] : XSIM_IOR_BAD_ARGUMENT; }
+int IOSurfaceUnlock(IOSurface *s, uint32_t options, uint32_t *seed)
+{ return s ? [s unlockWithOptions:options seed:seed] : XSIM_IOR_BAD_ARGUMENT; }

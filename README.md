@@ -5,8 +5,8 @@ direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
 The Simulator is **not booting yet**. No SpringBoard screen or iOS app has been
-rendered. The current implementation handles one loader operation and exposes
-the next kernel compatibility failure using real Apple runtime binaries.
+rendered. The current implementation advances Apple's runtime loader into iOS
+library loading and adds the first missing Mach event-link operations.
 
 ## Verified progress
 
@@ -19,9 +19,21 @@ the next kernel compatibility failure using real Apple runtime binaries.
 - The native loader adapter implements the covered-range and SHA-256 page
   checks needed for `F_ADDFILESIGS_FOR_DYLD_SIM`. It passes against the supplied
   Apple `dyld_sim` and rejects altered pages.
-- With that adapter, Apple's `dyld_sim` reaches iOS library loading. It stops
-  at the missing `mach_eventlink_associate` export. A direct, valid
-  `mach_eventlink_create` request currently crashes Darling's kernel server.
+- With that adapter, Apple's `dyld_sim` reaches iOS library loading and exposes
+  the runtime's missing host-kernel interfaces.
+- A source patch initializes Darling's event-link allocation zone. The real
+  kernel server now handles create, associate, disassociate and destroy requests
+  without the previous creation crash. A private MIG transport also verifies
+  signal and wait through the real XNU operations, including an observed count
+  of 1 and send-right cleanup.
+- Separate macOS and iOS Simulator adapters let Apple's actual loader pass the
+  event-link exports in a runtime overlay. The next missing export is
+  `mach_msg2_internal`.
+- The patched kernel server rebuilds from pinned official sources in an
+  independent Linux container, with source and build provenance recorded.
+
+See [the porting status and rebuild instructions](docs/PORTING.md) for current
+blockers, component ownership and the evidence required for GUI completion.
 
 The signature adapter checks integrity. It does not implement Apple's
 certificate trust policy. The experimental patch applies only to Darling's
@@ -41,7 +53,7 @@ python3 tools/patch_darling_dyld.py \
   .cache/darling-root/usr/libexec/darling/usr/lib/dyld \
   .cache/native-adapter/dyld
 
-python3 tools/native_probe.py
+python3 tools/native_probe.py --prefix /path/to/your/isolated-darling-prefix
 ```
 
 The native probe requires the development container and the runtime mount

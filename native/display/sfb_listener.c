@@ -1,0 +1,223 @@
+/* Receives real Apple SFB messages. Packed full-frame CPU presentations and
+ * one client's basic connection/display/swapchain control RPCs are supported.
+ * Unsupported composition fails explicitly instead of acknowledging. SFB's
+ * receive-right fence is released only after the synchronous pixel copy. */
+#include "iosurface_export.h"
+#include "protocol.h"
+#include <stdint.h>
+
+extern uint32_t mach_task_self_, bootstrap_port;
+extern int mach_port_allocate(uint32_t, int, uint32_t *);
+extern int mach_port_insert_right(uint32_t, uint32_t, uint32_t, int);
+extern int bootstrap_register(uint32_t, const char *, uint32_t);
+extern int mach_msg(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+extern void mach_msg_destroy(void *);
+extern xsim_iosurface_ref IOSurfaceLookupFromMachPort(uint32_t);
+extern unsigned long IOSurfaceGetWidth(xsim_iosurface_ref);
+extern unsigned long IOSurfaceGetHeight(xsim_iosurface_ref);
+extern void CFRelease(const void *);
+extern int printf(const char *, ...);
+extern int fflush(void *);
+extern int close(int);
+extern int strcmp(const char *, const char *);
+extern long strtol(const char *, char **, int);
+extern void *dlopen(const char *, int);
+extern void *dlsym(void *, const char *);
+extern const char *dlerror(void);
+extern void uuid_generate_random(unsigned char *);
+extern int mach_port_mod_refs(uint32_t, uint32_t, int, int);
+extern int mach_port_request_notification(uint32_t, uint32_t, int, uint32_t,
+                                          uint32_t, int, uint32_t *);
+
+struct AppleSFB {
+    void *(*create)(int, const void *);
+    void (*checkinReply)(void *, const void *);
+    void (*display)(void *, const void *);
+    void (*mode)(void *, const void *);
+    void (*swapchain)(void *, const void *);
+    void (*deallocate)(void *, int, int);
+    int (*reply)(uint32_t, void *);
+};
+
+static int load_apple(struct AppleSFB *api, const char *path)
+{
+    void *library = dlopen(path, 2);
+    if (!library) { printf("Apple SFB load failed: %s\n", dlerror()); return -1; }
+    api->create = dlsym(library, "simFramebufferMessageCreate");
+    api->checkinReply = dlsym(library, "simFramebufferMessageAddCheckinReply");
+    api->display = dlsym(library, "simFramebufferMessageAddDisplayProperties");
+    api->mode = dlsym(library, "simFramebufferMessageAddDisplayMode");
+    api->swapchain = dlsym(library, "simFramebufferMessageAddSwapchain");
+    api->reply = dlsym(library, "simFramebufferMessageSendReply");
+    api->deallocate = dlsym(library, "simFramebufferMessageDealloc");
+    return !(api->create && api->checkinReply && api->display && api->mode &&
+             api->swapchain && api->reply && api->deallocate) ? -1 : 0;
+}
+
+static void add_display(struct AppleSFB *api, void *reply, uint32_t width, uint32_t height)
+{
+    unsigned char properties[180] = {0};
+    const char uid[] = "xsim-linux-display", name[] = "Linux CPU display";
+    for (unsigned i = 0; i < sizeof(uid); ++i) properties[i] = uid[i];
+    for (unsigned i = 0; i < sizeof(name); ++i) properties[64 + i] = name[i];
+    xsim_write_u64(properties + 136, 1); /* Display is powered on. */
+    xsim_write_u32(properties + 148, width); xsim_write_u32(properties + 152, height);
+    xsim_write_u32(properties + 156, width); xsim_write_u32(properties + 160, height);
+    xsim_write_u32(properties + 164, 1); /* Display ID. */
+    api->display(reply, properties);
+    unsigned char mode[35] = {0};
+    xsim_write_u32(mode, 1); /* Display ID used to associate this mode. */
+    xsim_write_u32(mode + 4, width); xsim_write_u32(mode + 8, height);
+    mode[32] = mode[34] = 1; /* Preferred/current mode. */
+    api->mode(reply, mode);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 4) {
+        printf("Usage: sfb-listener <Mach-service> <Darling-viewer-socket> "
+               "--diagnostic|--runtime [--frames N] [--apple-library PATH] "
+               "[--width N --height N]\n"); return 2;
+    }
+    uint32_t flags;
+    if (!strcmp(argv[3], "--diagnostic")) flags = XSIM_FRAME_DIAGNOSTIC;
+    else if (!strcmp(argv[3], "--runtime")) flags = 0;
+    else return 2;
+    long limit = 0, width = 16, height = 16;
+    struct AppleSFB api = {0};
+    for (int i = 4; i < argc; i += 2) {
+        if (i + 1 == argc) return 2;
+        if (!strcmp(argv[i], "--frames")) limit = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--width")) width = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--height")) height = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--apple-library")) {
+            if (load_apple(&api, argv[i + 1])) return 3;
+        } else return 2;
+    }
+    if (limit < 0 || width <= 0 || height <= 0 || width > XSIM_FRAME_MAX_DIMENSION ||
+        height > XSIM_FRAME_MAX_DIMENSION) return 2;
+    if (!flags && !api.create) return 2;
+    int fd = xsim_display_connect(argv[2]);
+    if (fd < 0) return 3;
+    uint32_t port;
+    if (mach_port_allocate(mach_task_self_, 1, &port) ||
+        mach_port_insert_right(mach_task_self_, port, port, 20) ||
+        bootstrap_register(bootstrap_port, argv[1], port)) return 4;
+    printf("SimFramebuffer presentation listener ready as %s\n", argv[1]); fflush(0);
+    unsigned char session[16];
+    uuid_generate_random(session);
+    uint32_t callbackPort = 0, swapchainID = 0;
+    uint64_t frames = 0;
+    for (;;) {
+    unsigned char bytes[65536] __attribute__((aligned(8))) = {0};
+    int status = mach_msg(bytes, 2 | (flags ? 0x100 : 0), 0, sizeof(bytes), port,
+                          flags ? 10000 : 0, 0);
+    if (status) { printf("Presentation receive failed: %x\n", status); return 5; }
+    if (flags) {
+        printf("Received Mach message id=%u size=%u\n", xsim_read_u32(bytes + 20),
+               xsim_read_u32(bytes + 4)); fflush(0);
+    }
+    /* A limited diagnostic waits for the real client's port to die, so it
+     * cannot kill the client by dropping its server port before Submit returns. */
+    if (limit && frames >= (uint64_t)limit && xsim_read_u32(bytes + 20) == 72) {
+        if (callbackPort) mach_port_mod_refs(mach_task_self_, callbackPort, 0, -1);
+        mach_msg_destroy(bytes); close(fd);
+        printf("Apple SFB client teardown observed\n"); return 0;
+    }
+    uint32_t size = xsim_read_u32(bytes + 4), descriptors = xsim_read_u32(bytes + 24);
+    uint64_t metadata = 28 + (uint64_t)descriptors * 12 + ((descriptors * 12) & 4);
+    if (size > sizeof(bytes) || size < 56 || !(xsim_read_u32(bytes) & 0x80000000u) ||
+        descriptors > 64 || metadata + 28 > size ||
+        xsim_read_u64(bytes + metadata) != 0x00ace0ace0face01ull) return 6;
+    uint32_t segments = xsim_read_u32(bytes + metadata + 24);
+    if (segments > 256) { mach_msg_destroy(bytes); return 6; }
+    uint32_t messageID = xsim_read_u32(bytes + 20), replyPort = xsim_read_u32(bytes + 8);
+    if (messageID != 1 && messageID != 2 && messageID != 9 && messageID != 11) {
+        printf("Unsupported SFB control message %u\n", messageID);
+        mach_msg_destroy(bytes); return 10;
+    }
+    void *reply = api.create && replyPort ? api.create((int)messageID, session) : 0;
+    if (messageID == 2 && reply) add_display(&api, reply, (uint32_t)width, (uint32_t)height);
+    unsigned presentations = 0;
+    uint64_t offset = metadata + 28;
+    for (uint32_t i = 0; i < segments; ++i) {
+        if (offset + 16 > size || xsim_read_u64(bytes + offset) != 0xfadecafe00007777ull)
+            return 6;
+        uint32_t type = xsim_read_u32(bytes + offset + 8);
+        uint32_t length = xsim_read_u32(bytes + offset + 12);
+        if (length < 16 || length > size - offset) return 6;
+        const unsigned char *data = bytes + offset + 16;
+        if (type == 14 && reply) {
+            if (messageID != 1 || length < 88 || callbackPort) return 6;
+            uint32_t index = xsim_read_u32(data);
+            if (index >= descriptors || bytes[28 + index * 12 + 11] != 0) return 6;
+            callbackPort = xsim_read_u32(bytes + 28 + index * 12);
+            if (mach_port_mod_refs(mach_task_self_, callbackPort, 0, 1)) return 6;
+            if (limit) {
+                uint32_t previous = 0;
+                if (mach_port_request_notification(mach_task_self_, callbackPort, 72, 0,
+                                                   port, 21, &previous)) return 6;
+            }
+            api.checkinReply(reply, session);
+            printf("Apple SFB client checked in\n"); fflush(0);
+        } else if (type == 7 && reply) {
+            if (messageID != 9 || length < 48 || !callbackPort ||
+                xsim_read_u32(data + 8) != 1 || swapchainID) return 6;
+            unsigned char swapchain[32];
+            for (unsigned j = 0; j < sizeof(swapchain); ++j) swapchain[j] = data[j];
+            swapchainID = 1;
+            xsim_write_u32(swapchain + 12, swapchainID);
+            xsim_write_u32(swapchain + 16, XSIM_FRAME_BGRA);
+            api.swapchain(reply, swapchain);
+            printf("Apple SFB swapchain created\n"); fflush(0);
+        }
+        if (type == 10) {
+            if (messageID != 11 || length < 96 || presentations++) return 6;
+            uint32_t fence = xsim_read_u32(data + 72);
+            if (fence != 0xffffffffu && (fence >= descriptors ||
+                bytes[28 + fence * 12 + 11] != 0 || bytes[28 + fence * 12 + 10] != 16)) {
+                printf("Invalid SFB receive-right reuse fence\n");
+                mach_msg_destroy(bytes); return 8;
+            }
+            uint32_t index = xsim_read_u32(data + 68);
+            if (index >= descriptors || bytes[28 + index * 12 + 11] != 0) return 6;
+            uint32_t surfacePort = xsim_read_u32(bytes + 28 + index * 12);
+            xsim_iosurface_ref surface = IOSurfaceLookupFromMachPort(surfacePort);
+            if (!surface) { printf("Presented IOSurface lookup failed\n"); return 7; }
+            uint32_t width = (uint32_t)IOSurfaceGetWidth(surface);
+            uint32_t height = (uint32_t)IOSurfaceGetHeight(surface);
+            if (xsim_read_u32(data + 24) || xsim_read_u32(data + 28) ||
+                xsim_read_u32(data + 40) || xsim_read_u32(data + 44) ||
+                xsim_read_u32(data + 32) != width || xsim_read_u32(data + 36) != height ||
+                xsim_read_u32(data + 48) != width || xsim_read_u32(data + 52) != height) {
+                printf("Presentation needs rectangle composition, not a full-frame copy\n");
+                CFRelease(surface); return 8;
+            }
+            status = xsim_display_send_surface(fd, surface, ++frames, flags);
+            CFRelease(surface);
+            printf("Apple SimFramebuffer presentation exported: %d\n", status);
+            fflush(0);
+            if (status) { mach_msg_destroy(bytes); return 9; }
+        }
+        offset += length;
+    }
+    if (reply) {
+        status = api.reply(replyPort, reply);
+        api.deallocate(reply, 0, 1);
+        /* SendReply consumes the receive-side send-once right. */
+        xsim_write_u32(bytes + 8, 0);
+        if (status) { mach_msg_destroy(bytes); return 10; }
+    } else if (!presentations) {
+        printf("Unsupported SFB control message %u\n", messageID);
+        mach_msg_destroy(bytes); return 10;
+    }
+    /* The actual Apple client's fence waits for MACH_SEND_DEAD. Its receive
+     * right was transferred in this message. Destroy it after copying pixels,
+     * allowing SFBSwapchainAcquireSurfaceFence to permit safe producer reuse.
+     * This is a consumer reuse fence, not a renderer's GPU completion fence. */
+    mach_msg_destroy(bytes);
+    if (limit && frames >= (uint64_t)limit && !callbackPort) {
+        close(fd); return 0;
+    }
+    }
+}

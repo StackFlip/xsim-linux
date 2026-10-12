@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(xsim_display LANGUAGES CXX)
+find_package(Qt5 5.15 REQUIRED COMPONENTS Widgets Network)
+add_executable(xsim-display viewer.cpp)
+target_link_libraries(xsim-display PRIVATE Qt5::Widgets Qt5::Network)
+target_compile_features(xsim-display PRIVATE cxx_std_17)
+target_compile_options(xsim-display PRIVATE -Wall -Wextra -Werror)
