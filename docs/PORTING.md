@@ -31,6 +31,7 @@ runtime mounted read-only through APFS FUSE.
 | Boot-argument property | `.cache/evidence/bootargs3-installed-simulator.json`, `bootargs3-registry-installed-simulator.json` | Actual Apple libc resolves the emulation-owned numeric property and reads a truthful NUL-terminated empty Darwin boot-argument string; buffer/errors and original properties pass. |
 | BANK routing lifetime | `.cache/evidence/bank-voucher-lifetime/verification.json`, [BANK notes](bank-voucher-progress.md) | Genuine voucher recipes preserve actual donor/recipient task identity; abandoned ports and departed-donor survivor references all release in one live server. Accounting/persona remain unsupported. |
 | Original bootstrap main | `.cache/evidence/bootstrap-launchd-sim-main-proof.json`, [bootstrap progress](bootstrap-progress.md) | Original trampoline parent check-in succeeds and original launchd_sim hits its actual main entry. A persistent child domain remains unverified. |
+| Host endpoint registration | `.cache/evidence/bootstrap-v5-endpoint-register/verification.json`, `.cache/evidence/bootstrap-v5-register-policy/register-policy-analysis.json` | Unchanged `liblaunch_sim` registration (operation 4) into the live child's iOSUser domain returns 0; child returns the forwarded host-bootstrap right and a message round-trips. Granted via `launchd_sim`'s genuine uid-equality branch (registrar at the child's real uid); the entitlement branch needs a Darling `csops` `CS_OPS_ENTITLEMENTS_BLOB` implementation. |
 | Apple framebuffer protocol | [display notes](native-display-progress.md), `.cache/native-display/iosurface-sfb.json` | Apple's SFB API sends a diagnostic surface to the Darwin listener and Linux Qt receiver, with all 256 pixels checked. |
 | XPC/shared storage | [module contract](xpc-shmem-progress.md), `.cache/evidence/iosurface-remote-final/verification.json`, `.cache/evidence/xpc-shmem-installed.txt` | Independent Darwin client/server processes exchange a typed compatibility dictionary and map the same real POSIX allocation; writeback, lifetime, failures and all 256 Qt pixels pass. This is not native SHMEM wire support or an iOS frame. |
 
@@ -61,8 +62,17 @@ parent directory was supplied. The scoped host-trampoline SETEXEC adapter now
 applies the real bootstrap-port action; the unchanged holding tank receives
 MIG 708 and returns complex reply 808. Original launchd_sim reaches
 dispatch_main and answers a genuine bridge request 703 with reply 803 and
-error `0xc003`. Successful parent endpoint registration remains unresolved;
-the unchanged host client returns error 1. The receive timer correction also
+error `0xc003`. Host endpoint registration (MIG 703, operation 4) into the live
+child's iOSUser domain now succeeds through the unchanged `liblaunch_sim`: the
+child returns the forwarded host-bootstrap send right and a message round-trips
+through it. The `launchd_sim` simulator-domain policy grants operation 4 iff the
+caller holds `com.apple.private.xpc.launchd.app-server`/`storage-mounter`
+(fetched via `csops` `CS_OPS_ENTITLEMENTS_BLOB`) or its audit uid equals the
+child's `getuid()`; Darling implements no `csops` entitlements blob, so the fix
+runs the registrar at the same real Darwin uid (0) as the child, satisfying the
+uid branch with genuine identity state and no fabricated entitlement. The
+entitlement branch, required for the eventual non-root host service, still needs
+a Darling `csops` cross-process implementation. The receive timer correction also
 passes actual finite-to-infinite and MIG418-to-eight-second-receive checks.
 [Bootstrap progress](bootstrap-progress.md) records the exact calls, replies
 and current isolated state. Original UI jobs remain staged and inactive.

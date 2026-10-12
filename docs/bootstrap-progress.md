@@ -1,5 +1,47 @@
 # Isolated simulator bootstrap execution
 
+## Status
+Blocker: host endpoint registration into the running original `launchd_sim`
+child (iOSUser) domain now succeeds via `launchd_sim`'s own uid-equality branch;
+the only remaining gap is the macOS-faithful entitlement branch (a non-root host
+registrar carrying `com.apple.private.xpc.launchd.app-server`), which needs a
+Darling `csops` `CS_OPS_ENTITLEMENTS_BLOB` cross-process implementation that does
+not yet exist.
+Evidence: `.cache/evidence/bootstrap-v5-endpoint-register/verification.json`
+Next: fix the three staged UI-config defects (SIMULATOR_HID_SYSTEM_MANAGER bundle
+dir, libMobileGestalt screen/model/device-name, v5-based prefix) per
+`docs/ui-bringup-plan.md` before starting any UI job.
+
+## v5 endpoint registration gate (passed)
+
+The unchanged host `liblaunch_sim` endpoint registration (MIG 703 bridge,
+operation 4) into the live original `launchd_sim` child now returns 0, the
+child-side find returns the forwarded host-bootstrap send right, and a message
+round-trips through it (a `bootstrap_look_up` through the forwarded right returns
+the child service right, `via == service`). The failure was fully diagnosed
+first: operation 4 reaches the iOSUser simulator-domain policy delegate
+`0x1000208d0` (case `0x1000208fd`), which grants iff
+`caller-controller-check(0x1000295be)` is true **or**
+`_getuid() == caller_audit_euid (identity+0x4)`. The controller check fetches the
+caller's entitlements by PID via `_csops_audittoken(pid, 7 =
+CS_OPS_ENTITLEMENTS_BLOB, ...)` parsed into an XPC dictionary, then tests
+selector 3 (`com.apple.private.xpc.launchd.app-server`) / selector 4
+(`com.apple.private.xpc.launchd.storage-mounter`). Live capture (hardware
+breakpoints, detach, no patching) proved the caller holds neither entitlement
+(controller result 0) and `_getuid()` returns 0 (the child runs as root) while
+the caller audit euid is 1000, so `setne` returned 1, encoded `0xc001`. Darling
+has no `csops` entitlements implementation (only XNU header declarations), so the
+entitlement branch is structurally unreachable today. The truthful fix uses only
+real caller identity: run the registrar at the same genuine Darwin uid (0) as the
+child through the prefix's real `sudo` transition, satisfying the uid-equality
+branch. No Apple file, `launchd_sim`, `liblaunch_sim`, entitlement, provider or
+kernel server was changed; the live child was not restarted. Full offsets, the
+decoded policy jump tables and the `csops` call path are in
+`.cache/evidence/bootstrap-v5-register-policy/`; the controlled baseline-vs-root
+differential and image hashes are in `.cache/evidence/bootstrap-v5-endpoint-register/`.
+The entitlement branch remains the correct route for the eventual non-root
+CoreSimulator host service and is the next blocker on that path (kernel-owned).
+
 The original iOS 26.5 `launchd_sim` now runs in its real dispatch_main event
 loop on Linux. The scoped host-trampoline adapter applies the actual SETEXEC
 bootstrap-port action: the unchanged holding tank receives MIG 708 and returns
