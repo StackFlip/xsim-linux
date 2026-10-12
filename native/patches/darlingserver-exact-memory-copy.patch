@@ -1,0 +1,17 @@
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -227,8 +227,12 @@
+ 	remote.iov_base = (void*)remoteAddress;
+ 	remote.iov_len = length;
+ 
+-	if (func(id(), &local, 1, &remote, 1, 0) < 0) {
+-		int code = errno;
++	const auto transferred = func(id(), &local, 1, &remote, 1, 0);
++	if (transferred < 0 || static_cast<size_t>(transferred) != length) {
++		// process_vm_readv/writev can stop at a remote page boundary after
++		// transferring a positive prefix. The bool contract requires every
++		// requested byte; a short copy must not become successful copyout.
++		int code = transferred < 0 ? errno : EFAULT;
+ 		processMemoryAccessLog.error()
+ 			<< "Failed to "
+ 			<< (isWrite ? "write " : "read ")

@@ -39,10 +39,17 @@ int main(int argc,char **argv)
     static const unsigned char gate[] = {0x55,0x48,0x89,0xe5,0x41,0x57,0x41,0x56,0x41,0x55,0x41,0x54,0x53,0x48,0x81,0xec,0xd8,1,0,0,0x48,0x89,0xfb};
     for(unsigned i=0;i<sizeof(gate);++i) if(entry[i]!=gate[i]) return 3;
     void *(*decode)(unsigned char *) = (void *)entry;
+    const unsigned char *target_entry=(const unsigned char *)info.base+0x8240;
+    static const unsigned char target_gate[]={0x55,0x48,0x89,0xe5,0x48,0x85,0xff,0x74,0x4e,0x8b,0x0f,0xb8,0x2c,0,0,0};
+    for(unsigned i=0;i<sizeof(target_gate);++i) if(target_entry[i]!=target_gate[i]) return 3;
+    unsigned (*original_target)(const unsigned char *)=(void *)target_entry;
     printf("Original SimulatorHID UUID and decoder0x5e3c bytes verified; original IOKit UUID verified\n"); fflush(0);
     uint32_t bootstrap=0,registration=0,events=0;
-    if(task_get_special_port(mach_task_self_,4,&bootstrap) || !bootstrap) return 4;
+    int bootstrap_result=task_get_special_port(mach_task_self_,4,&bootstrap);
+    printf("Original Indigo task bootstrap: result=%d port=%u\n",bootstrap_result,bootstrap); fflush(0);
+    if(bootstrap_result || !bootstrap) return 4;
     int result=xsim_bootstrap_legacy_lookup(bootstrap,"IndigoHIDRegistrationPort",&registration);
+    printf("Original Indigo host service lookup: result=%d port=%u\n",result,registration); fflush(0);
     mach_port_deallocate(mach_task_self_,bootstrap);
     if(result || mach_port_allocate(mach_task_self_,1,&events)) return 4;
     unsigned char bytes[512] __attribute__((aligned(8))) = {0};
@@ -62,6 +69,8 @@ int main(int argc,char **argv)
         if(argc==3 && records!=(i<2?1:2)) return 6;
         for(unsigned record=0;record<records;++record) {
             unsigned char *data=bytes+32+record*stride;
+            unsigned target=original_target(data);
+            if(target!=(keyboard?XSIM_INDIGO_KEYBOARD_TARGET:XSIM_INDIGO_MAIN_SCREEN_TARGET)) return 7;
             uint64_t time=xsim_read_u64(data+4);
             void *event=decode(data);
             if(!event || type(event)!=(keyboard?3u:11u) || timestamp(event)!=time) return 7;
@@ -83,6 +92,8 @@ int main(int argc,char **argv)
             }
             CFRelease(event); fflush(0);
         }
+        printf("Original Indigo target selection: %s target=%u\n",keyboard?"keyboard":"touch",
+               original_target(bytes+32)); fflush(0);
         mach_msg_destroy(bytes);
     }
     mach_port_destroy(mach_task_self_,events);

@@ -1,42 +1,29 @@
 # Native kernel progress
 
-- Owned live container: `xsim-native`; prefix
-  `/mnt/DATA/xsim-linux-cache/native-bank-fixed-prefix`. Read-only Apple runtime
-  plus our platform-7 provider overlay:
-  `/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ios26-native-overlay`.
-- Current installed artifacts: `.cache/native-kernel-bootargs3/manifest.json`.
-  The builder copies source/header bytes before compiling and hashes those exact
-  copies. Original Apple binaries remain unchanged. Frozen installed host/simulator providers, checked Darling interposition policy
-  and real BANK server are in `.cache/large/native-bank-provider-v1/snapshot.json`.
-  The final dead-task voucher cleanup correction is still under test in the
-  isolated server domain; this snapshot supports bounded runtime progress.
-- Verified: original iOS `truncate` main changes a real file to 4097 bytes;
-  public platform-7 event and named-workloop APIs deliver actual pipe/Mach
-  payloads and clean up real descriptors; futex timeout/mismatch/contended wake
-  preserve the public errno contract. Actual voucher trap70 now allocates an
-  XNU user-data voucher with a real send right and reads back `0xfeed1234`.
-  Evidence: `ios26-truncate-main-proof.json`,
-  `workloop-installed-simulator-provider.json`, `ulock-simulator-provider.json`
-  and `voucher-trap-installed-simulator.json` under `.cache/evidence/`.
-- Exact current original-XPC blocker: `BANK_CREATE` key3/command610 returns
-  kernel4 on the earlier server without a BANK manager. Original libdispatch then
-  executes its documented fatal branch. Live return/stack:
-  `.cache/evidence/ios26-xpc-voucher-result-stack.txt`. The actual lookup and
-  original Apple host serializer mode0/version5 already pass. Reproduction now proved real BANK recipe/port lifecycle and a two-Darwin-task
-  roundtrip; the new server is installed for an original-XPC retry. Accounting
-  and persona policy remain unsupported. SpringBoard boot and an iOS GUI are unverified.
-- Genuine Apple asynchronous dispatch now executes default, low and background
-  callbacks on actual worker threads and completes group wait0
-  (`dispatch-async-default-fixed.json`). The documented FALLBACK priority marker
-  now preserves its real encoded QoS. Expanded workloop ownership/retirement
-  checks also pass (`workloop-final-installed-simulator.json`). Apple libc uses
-  numeric `__sysctl` name2oid plus fetch, proven in `apple-libc-disassembly.txt`.
-  The new bootargs registry owns OID `1,0x5853494d` and both lookup operations;
-  it does not claim this is an existing Apple fixed OID. Other names/MIBs reach
-  the original handlers. Public sysctlbyname and the registered numeric namespace pass in
-  `bootargs3-installed-simulator.json` and `bootargs3-registry-installed-simulator.json`. Genuine Apple sysctl dereferences the
-  MIB before entering its kernel wrapper; the negative invalid-MIB test now uses
-  public __sysctl for real EFAULT. The immutable snapshot was handed to bootstrap. Next: actual XPC Method0/999
-  (`genuine-iosurface/host-wire-bank.json`) in the new BANK domain.
-  All 55 repository tests pass (`native-bootargs-tests.txt`). Earlier milestone
-  evidence is retained in [native-kernel-milestones.md](native-kernel-milestones.md).
+- Owned `xsim-native` currently uses
+  `/mnt/DATA/xsim-linux-cache/native-proc-partial-copy-prefix` and the separate
+  `ios26-partial-copy-overlay`. Server SHA is
+  `760b96727c82ba708e89ed9c8665b2d3b7c07e2d106551c543c7505f1b66e916`.
+  Original Apple binaries remain read only.
+- The accepted graphics bundle is
+  `.cache/large/bootstrap-proc-verified-provider-v4/snapshot.json`, SHA
+  `9a07e7906b64d6b68b892df86fdd89169985d6e353afc2a736fb0f18cf92876c`.
+  Reproduction's public process-info/main-UUID/fork/exec/cleanup proof passes in
+  `.cache/evidence/proc-identity-complete-installed.json`. The actual mapped
+  executable header supplies UUID metadata without a dyld-table dependency.
+- Receive-right and retained-send payload cleanup pass; finite-to-infinite
+  receive timers no longer retain an obsolete deadline. Their accepted
+  receive-only handoff remains
+  `.cache/evidence/native-receive-only-handoff.json`. Display independently
+  passed that handoff and owns its separate graphics v4 installation.
+- The focused public page-boundary regression finds a real remaining error
+  case. A valid56-byte buffer returns56/errno0. An output with28 writable bytes
+  followed by28 protected bytes copies exactly28 but still returns56/errno0.
+  Expected failure is return0/EFAULT14. Protection and mapping cleanup pass;
+  the same server remains live. Evidence is
+  `.cache/evidence/proc-partial-copy-verification.json`; the actual local probe
+  is `native/proc_partial_copy_probe.c`.
+- All15 frozen bundle files remain unchanged and read only. No shared
+  Process/server/provider implementation was edited for that regression. Root
+  assigns the fix separately. SpringBoard and an actual iOS GUI remain
+  unverified; display continues genuine consumers in its own domain.

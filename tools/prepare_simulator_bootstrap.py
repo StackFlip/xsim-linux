@@ -113,9 +113,16 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
     load = ["docker", "exec", "--env", "DPREFIX=" + prefix, container,
             "darling", "shell", "/bin/launchctl", "load", darwin_configuration + "/parent-job.plist"]
     unload = [*load[:-2], "unload", load[-1]]
-    files["start.sh"] = ("#!/bin/sh\nset -eu\nexec " + shlex.join(load) + "\n").encode()
+    # Actual original config mkdirs /private/var/tmp/<launchd-name>,0700 before
+    # reading its plist. The packaged Darling filesystem lacks the parent.
+    # These generated commands act only in the explicitly selected prefix;
+    # source preparation itself never opens or mutates that running namespace.
+    setup = [[*load[:7], "/bin/mkdir", "-p", "/private/var/tmp"],
+             [*load[:7], "/bin/chmod", "1777", "/private/var/tmp"]]
+    files["start.sh"] = ("#!/bin/sh\nset -eu\n" + "".join(shlex.join(command)+"\n" for command in setup)
+                         + "exec " + shlex.join(load) + "\n").encode()
     files["stop.sh"] = ("#!/bin/sh\nset -eu\nexec " + shlex.join(unload) + "\n").encode()
-    files["commands.json"] = (json.dumps({"load": load, "unload": unload}, indent=2) + "\n").encode()
+    files["commands.json"] = (json.dumps({"prepare_prefix": setup, "load": load, "unload": unload}, indent=2) + "\n").encode()
     files["environment.json"] = (json.dumps(environment, indent=2) + "\n").encode()
     if previous:
         for name, digest in previous["generated_files"].items():

@@ -1,11 +1,30 @@
 # Isolated simulator bootstrap execution
 
-The original iOS 26.5 `launchd_sim` reaches its actual main entry on Linux.
-It does not yet maintain a working simulator bootstrap domain. Its initial
-libdispatch named-workloop failure is resolved by the installed backend. The
-next original launchd fatal message is `no bootargs string`; [the adapter note](bootargs-progress.md)
-records the exact syscall boundary and current implementation. No UI job or
-SpringBoard frame is claimed.
+The original iOS 26.5 `launchd_sim` now runs in its real dispatch_main event
+loop on Linux. The scoped host-trampoline adapter applies the actual SETEXEC
+bootstrap-port action: the unchanged holding tank receives MIG 708 and returns
+complex reply 808 with the real service receive right. Original configuration
+and the prior named-workloop, boot-argument and temporary-directory boundaries
+are passed. Linux child PID 2846 remained alive after the debugger's 45 s timer.
+Its domain answers a genuine source-backed bridge request 703 with reply 803
+and server error `0xc003`. Successful endpoint registration and routing remain
+unverified. No UI job or SpringBoard frame is claimed; historical failures and
+exact evidence follow.
+
+The prior child was stopped when installing a fresh isolated prefix for the
+verified [receive timer correction](thread-wait-timer-progress.md). Current
+execution proved `bootstrap-wait-timer-prefix` with server SHA-256 `3cad4d56...`.
+An actual successful finite wait followed by an infinite receive and the
+display owner's exact MIG418 eight-second regression both pass. The unchanged
+host liblaunch_sim probe looked up the child's real service. Its getenv returned
+null and endpoint registration returned error 1. A bounded request using its
+exact original MIG703 layout received reply803/error0xc003 with transport zero;
+`.cache/evidence/bootstrap-timer-domain-raw.txt` records that narrow response
+proof. That domain was stopped to verify the pending process-info graphics
+boundary in the new `bootstrap-proc-identity-prefix`, using its own runtime
+overlay and server `402470f4...`. The first public identity probe still fails;
+`.cache/evidence/proc-identity-corrected-installed.json` records the candidate.
+The staged UI jobs remain inactive.
 
 ## Direct evidence
 
@@ -43,14 +62,32 @@ identity. The fault capture script is `.cache/evidence/debug_bootstrap_child.py`
 ## Owned execution state
 
 Bootstrap work owns only `xsim-bootstrap`, currently using the fresh
-`/mnt/DATA/xsim-linux-cache/bootstrap-workloop-prefix`. Kernel work owns
+`/mnt/DATA/xsim-linux-cache/bootstrap-proc-identity-prefix`. Kernel work owns
 `xsim-native`; display work owns `xsim-display`. The container's default prefix
 variable is older, so all Darling invocations explicitly set DPREFIX.
 
-The current immutable provider snapshot is
-`.cache/large/bootstrap-workloop-provider-snapshot/snapshot.json`. Its four host
-libraries and simulator adapter match a coherent native-build manifest. The
-server and dyld came from `.cache/large/bootstrap-provider-snapshot`.
+The prior accepted immutable provider snapshot is
+`.cache/large/bootstrap-audit-v2-provider-snapshot/snapshot.json`, an exact
+verified copy of the accepted native-audit-workloop-provider-v2 snapshot. Its
+initializer bridge, four host
+libraries and simulator adapter match the final copied-engine workloop manifest;
+its checked Darling loader allows original dyld_sim interposition. The server
+includes real BANK routing, task-death IPC, audit generation and queued semaphore
+ownership. The combined smoke at
+`.cache/evidence/bootstrap-runtime-lifecycle-smoke/verification.json` proves
+unchanged truncate19→4097, actual original-libc fork/exec identity, named events
+and real Mach receive-arena polling, all exit0 in server2101. The separate BANK
+death/survivor proof settles212/212/live0 in that same still-live server. This
+is a provider/lifecycle gate; it does not prove a persistent simulator domain.
+The earlier combined-runtime smoke used
+`bootstrap-bank-final-provider-snapshot`; v2 additionally passes the actual
+Mach vector empty-auxiliary transport gate recorded by the kernel owner.
+The current process-info candidate is
+`.cache/large/bootstrap-proc-identity-provider-snapshot/snapshot.json`.
+It combines the saved canonical proc adapter with the corrected server scan
+and verified timer patch. It is not accepted until the actual public
+56-byte/main-UUID/fork/exec checks pass. Its separate overlay is
+`/mnt/DATA/xsim-linux-cache/ios26-bootstrap-proc-overlay`.
 The prior kqueue snapshot's genuine simulator engine proof is
 `.cache/evidence/workqueue-simulator-provider.txt`: original Apple libc remains
 loaded, and actual maintenance scheduling, pipe and intact Mach-message events
@@ -81,6 +118,39 @@ CFFIXED_USER_HOME, HOME and TMPDIR from the isolated writable device data.
 Child, ChildDefaults, binpref and checked-allocation fields remain omitted
 until their precise types/values or an actual parsing failure justify them.
 
+Original configuration calls mkdir on
+`/private/var/tmp/<XPC_SIMULATOR_LAUNCHD_NAME>`, mode0700, before reading the
+configuration plist. In accepted v2 the actual call returned -1/ENOENT2:
+`.cache/evidence/bootstrap-v2-mkdir-failure.json` records entry, return and
+errno hardware breakpoints. The packaged Darling filesystem lacks the parent.
+Generated start commands now create `/private/var/tmp` and set1777 through real
+Darwin mkdir/chmod in the explicitly selected prefix. Source staging itself
+does not mutate that namespace. Both commands exit0; original launchd advances
+past the temporary-directory and plist checks. Original runtime files remain
+read-only and unchanged.
+
+The actual next failure is `could not retrieve service port`, not a plist
+parsing error: `.cache/evidence/bootstrap-v2-service-port-failure.json`.
+Original main successfully obtains TASK_BOOTSTRAP_PORT, then requests MIG708
+and receives real MACH_NOTIFY_SEND_ONCE71 instead of complex reply808.
+Transparent observation of the unchanged host holding tank shows it handles
+real MIG707/set-service, then waits for708, which never reaches it. Original
+trampoline calls posix_spawnattr_setspecialport_np(type4) and gets0, but the
+installed spawn path does not apply its port actions before SETEXEC. Any adapter
+must apply that genuine pending send right to the actual same-PID exec, with
+real ownership and failure restoration. It must preserve the subsequent
+original Apple child namespace rather than substituting the host bootstrap
+provider. The scoped implementation now passes in
+`native/bootstrap_spawn.[ch]` and `bootstrap_spawn_interpose.c`: exact original
+trampoline UUID and both instruction-byte/callsite gates activate it. Real
+send-right retention/replacement/cancel and an actual failed SETEXEC/ENOENT2
+restore pass at `.cache/evidence/bootstrap-spawn-failure-probe.json`.
+The unchanged holding tank then answers708 with complex808/MOVE_RECEIVE;
+original childPID2846 reaches dispatch_main and remains alive after the timed
+capture in `bootstrap-v2-setexec-port-child-stack.txt`. This verifies port
+handoff and event-loop progress. Child-domain request responsiveness still needs
+an authentic endpoint request, and the previously staged UI jobs remain inactive.
+
 The UI stage preserves the complete original runningboardd, backboardd and
 SpringBoard job dictionaries, including Mach services, mobile user, KeepAlive
 and assertion policy. Only absolute executable roots and environment are
@@ -90,9 +160,12 @@ filesystem routing and additional demanded services still need execution proof.
 The supplied **platform7** SimFramebuffer binary is selected by
 SIMULATOR_FRAMEBUFFER_FRAMEWORK under CoreSimulator's
 `Resources/Platforms/iphoneos/Library/PrivateFrameworks`. Its Intel UUID is
-`2558E10E-D037-3BED-ABCD-F81A7285E6C9`. The matching SimulatorHID binary under
+`2558E10E-D037-3BED-ABCD-F81A7285E6C9`. The matching SimulatorHID framework under
 `Resources/Platforms/iphoneos/Library/Frameworks` is supplied through
-SIMULATOR_HID_SYSTEM_MANAGER, UUID `61C8520F-D962-31DE-A5C4-80BCD7A4EFC4`.
+SIMULATOR_HID_SYSTEM_MANAGER as its **bundle directory**, not its executable.
+Original SimulatorClient calls NSBundle bundleWithPath, then principalClass;
+the supplied Info.plist declares SimHIDSystem. Its executable UUID is
+`61C8520F-D962-31DE-A5C4-80BCD7A4EFC4`.
 The display owner records these original initializer/provider boundaries in
 `.cache/evidence/runtime-render-boundary` and `runtime-input-boundary`.
 The macOS diagnostic SFB variant is unsuitable for dyld_sim.
@@ -111,9 +184,9 @@ python3 tools/prepare_simulator_bootstrap.py \
   --runtime-root '.cache/large/runtime26-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot' \
   --output .cache/large/device26-bootstrap-isolated \
   --darwin-runtime-root /Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ios26-bootstrap-overlay \
-  --prefix /mnt/DATA/xsim-linux-cache/bootstrap-workloop-prefix \
+  --prefix /mnt/DATA/xsim-linux-cache/bootstrap-audit-v2-prefix \
   --container xsim-bootstrap \
-  --trace-library /Volumes/SystemRoot/workspace/.cache/native-xpc-shmem/XsimBootstrapTrace.dylib
+  --trace-library /Volumes/SystemRoot/workspace/.cache/native-bootstrap/XsimBootstrapSpawn.dylib
 ```
 
 This prepares reviewable files; its generated start script loads the parent

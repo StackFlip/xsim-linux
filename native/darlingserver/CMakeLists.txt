@@ -46,4 +46,5 @@ add_custom_command(
 )
 add_custom_target(rtsig_h DEPENDS "${CMAKE_BINARY_DIR}/src/startup/rtsig.h")
 add_subdirectory("${DARLING_SERVER_SOURCE}" server)
-target_sources(darlingserver_duct_tape PRIVATE eventlink-traps.c bank-voucher.c)
+target_sources(darlingserver_duct_tape PRIVATE eventlink-traps.c bank-voucher.c activity.c proc-identity.c)
+target_sources(darlingserver PRIVATE proc-identity.cpp)

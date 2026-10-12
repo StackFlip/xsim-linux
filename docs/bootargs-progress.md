@@ -1,8 +1,10 @@
 # Darwin boot-argument boundary
 
 The original launchd_sim gets past its workloop failure, then aborts with the
-actual message `no bootargs string`. The captured live pointer and full stack
-are in `.cache/evidence/bootstrap-config-child-stack.txt`. Its original
+actual message `no bootargs string`. The historical observation is recorded in
+`.cache/evidence/bootstrap-initial-config-observation.json`; the original
+disassembly and earlier fault frames survive, while the old detailed pointer
+capture was superseded during a later retry. Its original
 configuration function queries `kern.bootargs` at `0x10003caa5`, checks the
 returned pointer and branches to that fatal message at `0x10003d4c8`.
 
@@ -27,7 +29,13 @@ instead define `XSIM_SYSCTL_POINTER_DELTA` to locate the checked untouched
 private implementation from the actual __linux_syscall address. Kernel work
 owns that checked table binding/build integration. Calling the patched public
 __sysctlbyname again from the fallback would recurse and is forbidden.
-No numeric MIB is invented; name-to-MIB remains explicitly unsupported.
+This module handles the named raw274 route. Actual Apple libc instead resolves
+names through raw202 `{0,3}` and then fetches the resulting numeric OID. The
+separate kernel-owned `native/bootargs_sysctl.c` therefore registers a new
+emulation-owned property at `{1,0x5853494d}` and forwards every other numeric
+query to the untouched original implementation. This is a local registry entry,
+not a claim that Apple assigns a fixed numeric OID to bootargs (its declaration
+uses OID_AUTO).
 
 Official Darling release source and hashes are under
 `.cache/evidence/bootargs-source/manifest.json`, using the release's
@@ -44,5 +52,12 @@ probe passes the same boundary and retains the original real
 The installed public platform7 probe is staged as
 `.cache/native-bootargs/bootargs_probe_sim`, built by
 `tools/build_bootargs_probe.py`. It checks the canonical raw provider and
-original Apple libc UUID. Installed raw274 and subsequent launchd configuration
-execution remain to be verified; these module tests are not a simulator boot.
+original Apple libc UUID. The complete installed public platform7 route now
+passes against genuine Apple libc:
+`.cache/evidence/bootargs3-installed-simulator.json` and
+`bootargs3-registry-installed-simulator.json`. Name-to-MIB returns the real local
+entry/count2; numeric sizing, NUL copy, short/write/unknown errors and original
+kern.osrelease fallthrough pass. An invalid numeric-name pointer is checked
+through public __sysctl because Apple libc's sysctl dereferences that pointer
+before calling the kernel wrapper. Original launchd's subsequent configuration
+and persistent service-domain execution still need verification.

@@ -20,6 +20,7 @@ def main() -> None:
     sysroot = args.sysroot.resolve()
     iokit = RUNTIME / "System/Library/Frameworks/IOKit.framework/IOKit"
     verify(HID, "61c8520fd96231dea5c480bcd7a4efc4", {0x5E3C: DECODER_GATE})
+    verify(HID, "61c8520fd96231dea5c480bcd7a4efc4", {0x8240: bytes.fromhex("554889e54885ff744e8b0fb82c000000")})
     if uuid_x86_64(iokit) != "1bf481cdb4ff359bbeeee9ec17c6ef3c": raise ValueError("Unsupported original IOKit UUID")
     interfaces = {
         "libSystem": ("/usr/lib/libSystem.B.dylib", ["_NDR_record", "___bzero", "_dladdr", "_dlopen", "_dlsym", "_dlerror", "_printf", "_fflush", "_memset",
@@ -41,13 +42,13 @@ def main() -> None:
                str(output / "indigo_runtime_probe_indigo_sim.o"), str(output / "bootstrap_legacy_indigo_sim.o"),
                *[str(stubs / f"{name}.tbd") for name in interfaces]]
     subprocess.run(command, check=True); commands.append(command)
-    for source, extra in (("indigo_input_bridge.c", []), ("iosurface_export.c", ["-DXSIM_DYNAMIC_ONLY"])):
+    for source, extra in (("indigo_input_bridge.c", []), ("iosurface_export.c", ["-DXSIM_DYNAMIC_ONLY"]), ("bootstrap_legacy.c", [])):
         command = ["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-O2", "-Wall", "-Wextra", "-Werror", "-fno-stack-protector", *extra,
                    "-c", str(ROOT / "native/display" / source), "-o", str(output / (Path(source).stem + "_indigo.o"))]
         subprocess.run(command, check=True); commands.append(command)
     bridge = output / "indigo-input-bridge"
     command = ["ld64.lld", "-arch", "x86_64", "-platform_version", "macos", "11.0", "11.0", "-syslibroot", str(sysroot),
-               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(bridge), str(output / "indigo_input_bridge_indigo.o"), str(output / "iosurface_export_indigo.o")]
+               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(bridge), str(output / "indigo_input_bridge_indigo.o"), str(output / "iosurface_export_indigo.o"), str(output / "bootstrap_legacy_indigo.o")]
     subprocess.run(command, check=True); commands.append(command)
     host = output / "indigo-host-probe"
     command = ["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-O2", "-Wall", "-Wextra", "-Werror", "-fno-stack-protector",
@@ -55,13 +56,14 @@ def main() -> None:
     subprocess.run(command, check=True); commands.append(command)
     sysroot = args.sysroot.resolve()
     command = ["ld64.lld", "-arch", "x86_64", "-platform_version", "macos", "11.0", "11.0", "-syslibroot", str(sysroot),
-               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(host), str(output / "indigo_host_probe.o")]
+               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(host), str(output / "indigo_host_probe.o"), str(output / "bootstrap_legacy_indigo.o")]
     subprocess.run(command, check=True); commands.append(command)
     report = {"installed": False, "platform_id": 7, "host_service": "IndigoHIDRegistrationPort", "registration_header": {"size": 24, "bits": "0x1413", "remote": "real host service send right", "local": "real guest receive right with MAKE_SEND"},
         "images": {"SimulatorHID": {"path": str(HID), "intel_uuid": uuid_x86_64(HID), "sha256": hashlib.sha256(HID.read_bytes()).hexdigest()},
                    "IOKit": {"path": str(iokit), "intel_uuid": uuid_x86_64(iokit), "sha256": hashlib.sha256(iokit.read_bytes()).hexdigest()}},
         "decoder": {"offset": "0x5e3c", "gate": DECODER_GATE.hex(), "ABI": "one mutable160-byte Indigo record; returned retained original IOHIDEvent"},
         "wire": {"record_bytes": 160, "keyboard_bytes": 192, "single_finger_bytes": 352},
+        "routing_targets": {"keyboard": 100, "main_screen_touch": 50, "original_target_selector": "SimulatorHID+0x8240; UUID/prologue checked"},
         "artifacts": {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (sim, host, bridge)},
         "continuous_sender": {"artifact": str(bridge), "Qt_option": "--input-socket", "packet_size": 48, "input_magic": "0x494d5358", "version": 1},
         "actual_mach_transport_verified": False, "original_indigo_decoder_verified": False,

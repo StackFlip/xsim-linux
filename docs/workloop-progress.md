@@ -32,8 +32,10 @@ Async thread requests preserve their full metadata, check the original
 64-bit debounce word against mask/expected value and return the loaded value.
 ESTALE returns 70; IGNORE_ESTALE does not attach, delete or wake. Owner discovery
 validates real Mach thread rights. SYNC_WAIT/SYNC_WAKE use real blocking/wake
-semaphores and reject repeated wakes. Unsupported sync-IPC turnstiles, automatic
-stack-data allocation, extra event modes and unavailable filters return errors.
+semaphores and reject repeated wakes. Bound servicers and actual owners may
+perform IMMEDIATE polls with their caller-owned data arena; unbound output,
+unsupported stack-down allocation/parking modes, sync-IPC turnstiles and
+unavailable filters return errors.
 This is not a complete XNU scheduling/priority-inheritance implementation.
 Manager failures remain observable through subsequent calls and inspection.
 Last-note removal retires unused named storage; diagnostic destroy waits for
@@ -50,10 +52,42 @@ syscall375 binding and feature bitmap 0xd0:
 Expanded final-source direct tests additionally validate real Mach owner
 discovery/end, automatic last-note retirement and unsupported calls without
 registration side effects (`workloop-direct-provider.json`). These checks
-fixed an observable teardown race and an unsupported-mode mutation; the final
-expanded installed variant is staged for recheck against the matching build.
+fixed an observable teardown race and an unsupported-mode mutation. The
+expanded installed baseline passes against the final copied-engine build in
+`bootstrap-runtime-lifecycle-smoke/workloop_baseline.json`.
 Original launchd now passes its prior dispatch abort and reaches its separate
 [kern.bootargs boundary](bootargs-progress.md).
+
+Original Apple XPC supplied a richer captured contract:
+`.cache/evidence/ios26-xpc-workloop-sequence.json`. It registers Mach filter-8
+with flags0x385, priority0x840008ff (OVERCOMMIT|FALLBACK), actual XPC udata,
+receive options0x07000a0e and zero explicit buffer. A thread request invokes
+the real callback, which polls flags0x20401 with nevents16 and a real 32768-byte
+arena. Its captured change flags0x186 include DELETE|ENABLE|DISPATCH2, so this
+also acknowledges deletion rather than merely rearming a receive note.
+
+The optional `native/workloop-kevent-data.patch` changes only the copied pinned
+libkqueue Mach receive source. It obtains the active workloop arena through
+`int xsim_workloop_get_mach_data(uint64_t *address, uint64_t *length)`:
+return1 supplies the actual arena, including zero length; return0 preserves
+ordinary kevent64 defaults. The hook is active only on the actual polling
+thread while queue state is locked. Existing server/XNU code receives into that
+real range, supplies actual message/trailer lengths, and leaves overlarge
+messages queued. No fabricated pointers or copied already-consumed messages
+substitute for this path. Polls report remaining bytes after genuine receives.
+Automatic callback storage belongs to the manager's stack and stays alive
+through the real callback-thread join. External-owner readiness remains in the
+engine until ownership ends, avoiding stale temporary-arena pointers.
+
+The installed public platform7 poll probe passes in
+`.cache/evidence/workloop-poll-installed-simulator.json`: genuine Apple libc
+UUID, true zero-arena MACH_RCV_TOO_LARGE0x10004004 with the original message
+preserved, payloads0x11/0x22/0x33, actual96-byte receives and residual32672,
+DELETE0x186 acknowledgement0 with unchanged empty-poll residual32768, a fourth
+manager-arena payload and normal cleanup. That first proof used the bounded
+prior BANK server. The final combined-server regression also passes at
+`.cache/evidence/bootstrap-runtime-lifecycle-smoke/workloop_poll.json`, in the
+same still-live server as original iOS main, fork/exec and BANK lifetime checks.
 
 The public simulator probe is built by `tools/build_workloop_probe.py` into
 `.cache/native-workloop/workloop_probe_sim`. It binds public kevent_id and
@@ -61,6 +95,10 @@ pthread_workqueue_setup through canonical System imports, checks its platform
 and the live original Apple libc UUID, and uses the explicit adapter path only
 for diagnostic inspect/destroy. Build-only TAPI declarations do not supply any
 runtime behavior. Its JSON manifest records commands and binary/source hashes.
+`--poll` builds the separate `native/workloop_poll_probe.c` variant with the
+same canonical provider/provenance checks. The native-kqueue builder snapshots
+official source and records input, patch and compiled hashes; the original
+cached source remains unchanged.
 
 Primary source snapshots and exact commits/hashes are in
 `.cache/evidence/workloop-source/manifest.json`:

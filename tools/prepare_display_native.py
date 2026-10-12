@@ -40,10 +40,9 @@ def main() -> None:
         if digest(path) != manifest["artifacts"][name]["sha256"]: raise ValueError(f"Provider hash mismatch: {name}")
     sources.update({"dyld": frozen_source / "dyld" if frozen_source else ROOT / ".cache/native-adapter/dyld",
                     "darlingserver": frozen_source / "darlingserver" if frozen_source else ROOT / ".cache/large/native-server-build/server/darlingserver",
-                    "libsystem_sim_kernel.dylib": ROOT / ".cache/native-sim-kernel/libsystem_sim_kernel.dylib"})
+                    "libsystem_sim_kernel.dylib": frozen_source / "libsystem_sim_kernel.dylib" if frozen_source else ROOT / ".cache/native-sim-kernel/libsystem_sim_kernel.dylib"})
     if frozen_source:
         for name, path in sources.items():
-            if name == "libsystem_sim_kernel.dylib": continue
             expected = frozen_manifest["files"][name]
             if not isinstance(expected, str) or digest(path) != expected:
                 raise ValueError(f"Coherent source snapshot hash mismatch: {name}")
@@ -54,6 +53,10 @@ def main() -> None:
     for name, path in sources.items():
         target = output / name
         expected = digest(path); shutil.copy2(path, target)
+        if name == "darlingserver":
+            # Frozen source bundles may remove every mode bit except read.
+            # Linux still requires execute permission for the installed server.
+            target.chmod(0o555)
         if digest(target) != expected: raise ValueError(f"Source changed while freezing: {path}")
         provenance[name] = {"source": str(path), "snapshot": str(target), "sha256": expected}
     shutil.copy2(provider / "manifest.json", output / "provider-manifest.json")

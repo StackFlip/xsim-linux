@@ -3,6 +3,7 @@
 #include "indigo_wire.h"
 #include "input_protocol.h"
 #include "iosurface_export.h"
+#include "bootstrap_legacy.h"
 extern uint32_t mach_task_self_, bootstrap_port;
 extern int mach_port_allocate(uint32_t,int,uint32_t *), mach_port_insert_right(uint32_t,uint32_t,uint32_t,int);
 extern int mach_port_deallocate(uint32_t,uint32_t), mach_port_destroy(uint32_t,uint32_t);
@@ -30,15 +31,21 @@ int main(int argc,char **argv)
     long limit=argc==3?strtol(argv[2],0,10):0;
     if(limit<0 || limit>1000000) return 2;
     uint32_t listener=0,port=0;
-    if(mach_port_allocate(mach_task_self_,1,&listener) || mach_port_insert_right(mach_task_self_,listener,listener,20) ||
-       bootstrap_register(bootstrap_port,"IndigoHIDRegistrationPort",listener)) return 3;
+    if(mach_port_allocate(mach_task_self_,1,&listener) || mach_port_insert_right(mach_task_self_,listener,listener,20)) return 3;
+    uint32_t context=0;
+    int registration=xsim_bootstrap_legacy_user_context(bootstrap_port,&context);
+    if(!registration) registration=bootstrap_register(context,"IndigoHIDRegistrationPort",listener);
+    if(context) mach_port_deallocate(mach_task_self_,context);
+    if(registration) return 3;
     printf("Continuous Indigo registration listener ready\n"); fflush(0);
     unsigned char handshake[512] __attribute__((aligned(8)))={0};
     int result=mach_msg(handshake,2,0,sizeof(handshake),listener,0,0);
-    if(result) return 4;
+    if(result) { printf("Indigo handshake receive failed: result=0x%x\n",result); fflush(0); return 4; }
     port=xsim_read_u32(handshake+8);
     if(xsim_read_u32(handshake+4)!=24 || !port || xsim_read_u32(handshake+20) ||
        (xsim_read_u32(handshake)&0xff)!=17 || xsim_read_u32(handshake)&0x80000000u) {
+        printf("Indigo rejected handshake: bits=0x%x size=%u remote=%u local=%u id=0x%x\n",
+               xsim_read_u32(handshake),xsim_read_u32(handshake+4),port,xsim_read_u32(handshake+12),xsim_read_u32(handshake+20)); fflush(0);
         mach_msg_destroy(handshake); return 4;
     }
     int fd=xsim_display_connect(argv[1]);

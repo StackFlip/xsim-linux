@@ -1,3 +1,4 @@
+#include "bootstrap_legacy.h"
 /* Receives real Apple SFB messages. Packed full-frame CPU presentations and
  * one client's basic connection/display/swapchain control RPCs are supported.
  * Unsupported composition fails explicitly instead of acknowledging. SFB's
@@ -10,6 +11,7 @@ extern uint32_t mach_task_self_, bootstrap_port;
 extern int mach_port_allocate(uint32_t, int, uint32_t *);
 extern int mach_port_insert_right(uint32_t, uint32_t, uint32_t, int);
 extern int bootstrap_register(uint32_t, const char *, uint32_t);
+extern int mach_port_deallocate(uint32_t, uint32_t);
 extern int mach_msg(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 extern void mach_msg_destroy(void *);
 extern xsim_iosurface_ref IOSurfaceLookupFromMachPort(uint32_t);
@@ -104,8 +106,12 @@ int main(int argc, char **argv)
     if (fd < 0) return 3;
     uint32_t port;
     if (mach_port_allocate(mach_task_self_, 1, &port) ||
-        mach_port_insert_right(mach_task_self_, port, port, 20) ||
-        bootstrap_register(bootstrap_port, argv[1], port)) return 4;
+        mach_port_insert_right(mach_task_self_, port, port, 20)) return 4;
+    uint32_t context = 0;
+    int registration = xsim_bootstrap_legacy_user_context(bootstrap_port, &context);
+    if (!registration) registration = bootstrap_register(context, argv[1], port);
+    if (context) mach_port_deallocate(mach_task_self_, context);
+    if (registration) return 4;
     printf("SimFramebuffer presentation listener ready as %s\n", argv[1]); fflush(0);
     unsigned char session[16];
     uuid_generate_random(session);

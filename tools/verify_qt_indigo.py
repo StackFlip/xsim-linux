@@ -12,7 +12,8 @@ import subprocess
 import time
 from build_apple_surface_probe import ROOT
 from build_indigo_probe import HID
-from verify_indigo_runtime import guest
+from verify_native_display import guest
+from verify_runtime_sfb import check_snapshot
 
 def wait_text(path: Path, text: str, process: subprocess.Popen, seconds: float = 35) -> None:
     end = time.monotonic() + seconds
@@ -27,7 +28,17 @@ def main() -> None:
     parser.add_argument("--evidence", type=Path, default=ROOT / ".cache/evidence/qt-indigo-original")
     parser.add_argument("--xvfb", action="store_true", help="Use an owned X11 server with real XTEST event delivery")
     parser.add_argument("--disconnect-check", action="store_true", help="Close Qt while a key and finger are held and verify real release events")
+    parser.add_argument("--prefix", default="/mnt/DATA/xsim-linux-cache/display-native-prefix-v1")
+    parser.add_argument("--overlay", type=Path, default=ROOT / ".cache/large/display-native-overlay-v1")
+    parser.add_argument("--device", type=Path, default=ROOT / ".cache/large/display-native-device-v1")
+    parser.add_argument("--snapshot", type=Path, default=ROOT / ".cache/large/display-native-provider-v1/snapshot.json")
+    parser.add_argument("--build", type=Path, default=ROOT / ".cache/native-display")
     args = parser.parse_args(); evidence = args.evidence.resolve(); evidence.mkdir(parents=True, exist_ok=True)
+    if not args.prefix.startswith("/mnt/DATA/xsim-linux-cache/display-") or not args.overlay.name.startswith("display-") or not args.device.name.startswith("display-"):
+        parser.error("Use an independently owned display prefix, overlay and device")
+    args.overlay, args.snapshot, args.device, args.build = (path.resolve() for path in (args.overlay, args.snapshot, args.device, args.build))
+    installed_check = check_snapshot(args)
+    (args.device / "tmp").mkdir(parents=True, exist_ok=True)
     display_path, input_path = ROOT / ".cache/qt-indigo-frame.sock", ROOT / ".cache/qt-indigo-input.sock"
     for path in (display_path, input_path):
         if path.exists(): path.unlink()
@@ -38,15 +49,15 @@ def main() -> None:
         number = xserver.stdout.readline().strip()
         if not number.isdecimal(): raise RuntimeError("Owned Xvfb failed to allocate a display")
         environment["DISPLAY"] = ":" + number
-    common = ["docker", "exec", "--env", "DPREFIX=/mnt/DATA/xsim-linux-cache/display-native-prefix-v1", "xsim-display", "timeout", "--kill-after=5", "60", "darling", "shell"]
-    overlay = "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-native-overlay-v1"
-    home = "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-native-device-v1"
+    common = ["docker", "exec", "--env", "DPREFIX=" + args.prefix, "xsim-display", "timeout", "--kill-after=5", "60", "darling", "shell"]
+    overlay = guest(args.overlay)
+    home = guest(args.device)
     env = ["env", "DYLD_ROOT_PATH=" + overlay, "IPHONE_SIMULATOR_ROOT=" + overlay, "SIMULATOR_ROOT=" + overlay,
            "HOME=" + home, "CFFIXED_USER_HOME=" + home, "SIMULATOR_SHARED_RESOURCES_DIRECTORY=" + home,
            "IPHONE_SHARED_RESOURCES_DIRECTORY=" + home, "TMPDIR=" + home + "/tmp/"]
     commands = {"viewer": [str(ROOT / ".cache/native-display-build/xsim-display"), "--socket", str(display_path), "--input-socket", str(input_path), "--report", str(evidence / "frame.json")],
-                "host": common + [guest(ROOT / ".cache/native-display/indigo-input-bridge"), guest(input_path), "5"],
-                "client": common + env + [guest(ROOT / ".cache/native-display/indigo-runtime-probe-sim"), "/Volumes/SystemRoot" + str(HID.resolve()), "/System/Library/Frameworks/IOKit.framework/IOKit", "5"]}
+                "host": common + [guest(args.build / "indigo-input-bridge"), guest(input_path), "5"],
+                "client": common + env + [guest(args.build / "indigo-runtime-probe-sim"), "/Volumes/SystemRoot" + str(HID.resolve()), "/System/Library/Frameworks/IOKit.framework/IOKit", "5"]}
     if args.disconnect_check:
         commands["host"][-1] = "0"  # Continuous until actual Qt EOF.
         commands["client"][-1] = "4"  # Down key/finger, cleanup finger/key up.
@@ -117,7 +128,9 @@ def main() -> None:
               "X11_display": environment["DISPLAY"], "owned_Xvfb": args.xvfb, "Qt_input_injection": "XTEST/xdotool", "production_wayland_input_verified": False,
               "held_input_release_after_actual_qt_disconnect_verified": passed and args.disconnect_check,
               "artifact_sha256": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in
-                                  (ROOT / ".cache/native-display-build/xsim-display", ROOT / ".cache/native-display/indigo-input-bridge", ROOT / ".cache/native-display/indigo-runtime-probe-sim")},
+                                  (ROOT / ".cache/native-display-build/xsim-display", args.build / "indigo-input-bridge", args.build / "indigo-runtime-probe-sim")},
+              "installed_provider_check": installed_check,
+              "provider_snapshot": {"path": str(args.snapshot), "sha256": hashlib.sha256(args.snapshot.read_bytes()).hexdigest()},
               "elapsed_seconds": time.monotonic() - started}
     (evidence / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({key: report[key] for key in ("passed", "error", "host_exit", "client_exit", "elapsed_seconds")}))

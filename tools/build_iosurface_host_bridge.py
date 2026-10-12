@@ -48,7 +48,7 @@ def main() -> None:
     stubs = output / "iosurface-host-link-interfaces"; stubs.mkdir(exist_ok=True)
     interfaces = {
         "libSystem": ("/usr/lib/libSystem.B.dylib", ["_NDR_record", "___bzero", "_bootstrap_port", "_dladdr",
-            "_fflush", "_getenv", "_mach_msg", "_mach_msg_destroy", "_mach_port_deallocate", "_mach_port_destroy", "_mach_reply_port",
+            "_fflush", "_getenv", "_mach_msg", "_mach_msg_destroy", "_mach_port_deallocate", "_mach_port_destroy", "_mach_reply_port", "_mach_port_type", "_mach_port_mod_refs", "_mach_port_get_refs", "_mach_port_allocate",
             "_mach_task_self_", "_memset", "_printf", "_task_get_special_port", "__NSConcreteGlobalBlock"]),
         "libxpc": ("/usr/lib/system/libxpc.dylib", ["__xpc_type_connection", "__xpc_type_dictionary", "_xpc_get_type",
             "_xpc_connection_activate", "_xpc_connection_cancel", "_xpc_connection_create_from_endpoint",
@@ -61,7 +61,7 @@ def main() -> None:
         (stubs / f"{name}.tbd").write_text("--- !tapi-tbd\ntbd-version: 4\ntargets: [ x86_64-ios-simulator ]\n" +
             f"install-name: '{install}'\nexports:\n  - targets: [ x86_64-ios-simulator ]\n    symbols: [ " + ", ".join(symbols) + " ]\n...\n")
     commands = []
-    for name in ("bootstrap_legacy.c", "iosurface_host_compat.c", "iosurface_host_wire_probe.c"):
+    for name in ("bootstrap_legacy.c", "iosurface_host_compat.c", "iosurface_host_wire_probe.c", "iosurface_parent_probe.c"):
         cmd = ["clang-19", "--target=x86_64-apple-ios26.5-simulator", "-ffreestanding", "-O2", "-Wall", "-Wextra",
                "-Werror", "-fno-stack-protector", "-fblocks", "-c", str(ROOT / "native/display" / name),
                "-o", str(output / (Path(name).stem + "_sim.o"))]
@@ -72,11 +72,13 @@ def main() -> None:
            str(output / "bootstrap_legacy_sim.o"), str(output / "iosurface_host_compat_sim.o"),
            *[str(stubs / f"{name}.tbd") for name in interfaces]]
     subprocess.run(cmd, check=True); commands.append(cmd)
-    cmd = ["ld64.lld", "-arch", "x86_64", "-platform_version", "ios-simulator", "26.5", "26.5",
-           "-o", str(output / "iosurface-host-wire-probe-sim"), str(output / "iosurface_host_wire_probe_sim.o"),
-           str(dylib), "-rpath", "/Volumes/SystemRoot/workspace/.cache/native-display",
-           *[str(stubs / f"{name}.tbd") for name in interfaces]]
-    subprocess.run(cmd, check=True); commands.append(cmd)
+    rpath = "/Volumes/SystemRoot/workspace/" + str(output.relative_to(ROOT))
+    for source, binary in (("iosurface_host_wire_probe", "iosurface-host-wire-probe-sim"),
+                           ("iosurface_parent_probe", "iosurface-parent-probe-sim")):
+        cmd = ["ld64.lld", "-arch", "x86_64", "-platform_version", "ios-simulator", "26.5", "26.5",
+               "-o", str(output / binary), str(output / (source + "_sim.o")),
+               str(dylib), "-rpath", rpath, *[str(stubs / f"{name}.tbd") for name in interfaces]]
+        subprocess.run(cmd, check=True); commands.append(cmd)
     for name in ("bootstrap_legacy.c", "bootstrap_legacy_probe.c"):
         cmd = ["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-O2", "-Wall", "-Wextra",
                "-Werror", "-fno-stack-protector", "-c", str(ROOT / "native/display" / name),
@@ -87,15 +89,16 @@ def main() -> None:
            str(output / "bootstrap_legacy_probe.o"), "-o", str(output / "bootstrap-legacy-probe")]
     subprocess.run(cmd, check=True); commands.append(cmd)
     report = {"installed": False, "platform_id": 7, "selector": "XSIM_IOSURFACE_HOST_BRIDGE=1",
-        "service": "com.apple.IOSurface.Remote", "lookup_wire": "Darling launchd job MIG404; owned task_get_special_port(task,4) send right",
+        "service": "com.apple.IOSurface.Remote", "lookup_wire": "Darling launchd job MIG404; on1099 obtain actual per-user context via MIG418 then retry404 once and drop returned context right; owned task_get_special_port(task,4) send right",
         "serializer": "original Apple mode0; magic0x40585043/version5", "original_mode2_magic": "0x58504321",
         "original_default_mode1_magic": "0x7870633f", "connection_platform_field": "0xc0", "activation_state_field": "0x40",
         "caller_create_gate": "IOSurface+0x8afa", "caller_enable_gate": "IOSurface+0x8b05",
         "xpc_uuid": XPC_UUID, "xpc_sha256": hashlib.sha256(xpc.read_bytes()).hexdigest(),
         "iosurface_uuid": SURFACE_UUID, "iosurface_sha256": hashlib.sha256(surface.read_bytes()).hexdigest(),
         "gates": {hex(address): data.hex() for address, data in GATES.items()},
+        "parent_bootstrap_contract": "explicit xsim_iosurface_host_use_parent_port(real_parent_send_right) before connections; original modern child lookup resolves host endpoint; clear after last lookup",
         "artifacts": {name: hashlib.sha256((output / name).read_bytes()).hexdigest() for name in
-            ("XsimIOSurfaceHostSim.dylib", "iosurface-host-wire-probe-sim", "bootstrap-legacy-probe")},
+            ("XsimIOSurfaceHostSim.dylib", "iosurface-host-wire-probe-sim", "iosurface-parent-probe-sim", "bootstrap-legacy-probe")},
         "original_apple_wire_verified": False, "genuine_iosurface_client_verified": False,
         "genuine_ios_frame_verified": False, "simulator_boot_verified": False, "commands": commands}
     (output / "iosurface-host-manifest.json").write_text(json.dumps(report, indent=2) + "\n")

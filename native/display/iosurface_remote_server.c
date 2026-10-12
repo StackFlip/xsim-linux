@@ -4,6 +4,7 @@
 #include "iosurface_cpu.h"
 #include "protocol.h"
 #include "xpc_abi.h"
+#include "bootstrap_legacy.h"
 
 extern const void *IOSurfaceCreate(const void *);
 extern const void *IOSurfaceLookupFromMachPort(uint32_t);
@@ -24,6 +25,11 @@ extern uint32_t bootstrap_port, mach_task_self_;
 extern int bootstrap_register(uint32_t, const char *, uint32_t);
 extern int mach_port_deallocate(uint32_t, uint32_t);
 extern void exit(int) __attribute__((noreturn));
+#ifdef XSIM_REMOTE_NAMESPACE_DIAGNOSTIC
+extern int bootstrap_look_up(uint32_t, const char *, uint32_t *);
+extern int task_get_special_port(uint32_t, int, uint32_t *), getpid(void);
+extern unsigned getuid(void), geteuid(void);
+#endif
 
 #define BAD_ARGUMENT 0xe00002c2u
 #define UNSUPPORTED 0xe00002c7u
@@ -263,7 +269,20 @@ int main(int argc, char **argv)
     if (!listener) return 3;
     xpc_object_t endpoint = xpc_endpoint_create(listener);
     uint32_t port = xpc_endpoint_copy_listener_port_4sim(endpoint);
-    if (!port || bootstrap_register(bootstrap_port, name, port)) return 4;
+    uint32_t registration_context = 0;
+    int context_result = xsim_bootstrap_legacy_user_context(bootstrap_port, &registration_context);
+    int registration_result = context_result ? context_result :
+        port ? bootstrap_register(registration_context, name, port) : 4;
+#ifdef XSIM_REMOTE_NAMESPACE_DIAGNOSTIC
+    uint32_t registered_service = 0;
+    int context_lookup = registration_result ? registration_result :
+        bootstrap_look_up(registration_context, name, &registered_service);
+    printf("IOSurface.Remote registration context=%u acquired=%d register=%d self_lookup=%d/%u\n",
+           registration_context, context_result, registration_result, context_lookup, registered_service); fflush(0);
+    if (registered_service) mach_port_deallocate(mach_task_self_, registered_service);
+#endif
+    if (registration_context) mach_port_deallocate(mach_task_self_, registration_context);
+    if (registration_result) return 4;
     mach_port_deallocate(mach_task_self_, port); xpc_release(endpoint);
     xpc_connection_set_event_handler(listener, ^(xpc_object_t connection) {
         if (xpc_get_type(connection) != &_xpc_type_connection) return;
@@ -277,6 +296,18 @@ int main(int argc, char **argv)
         xpc_connection_activate(connection);
     });
     xpc_connection_activate(listener);
+#ifdef XSIM_REMOTE_NAMESPACE_DIAGNOSTIC
+    uint32_t dedicated = 0, global_service = 0, owned_service = 0;
+    int task_result = task_get_special_port(mach_task_self_, 4, &dedicated);
+    int global_result = bootstrap_look_up(bootstrap_port, name, &global_service);
+    int owned_result = task_result ? task_result : bootstrap_look_up(dedicated, name, &owned_service);
+    printf("IOSurface.Remote actual namespace pid=%d uid=%u euid=%u task=%u global=%u dedicated=%u task_result=%d global_lookup=%d/%u owned_lookup=%d/%u\n",
+           getpid(), getuid(), geteuid(), mach_task_self_, bootstrap_port, dedicated, task_result,
+           global_result, global_service, owned_result, owned_service); fflush(0);
+    if (global_service) mach_port_deallocate(mach_task_self_, global_service);
+    if (owned_service) mach_port_deallocate(mach_task_self_, owned_service);
+    if (dedicated) mach_port_deallocate(mach_task_self_, dedicated);
+#endif
     printf("IOSurface.Remote ready as %s with POSIX compatibility storage\n", name); fflush(0);
     dispatch_main();
 }

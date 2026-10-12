@@ -4,12 +4,14 @@
  * because Darling's host service implements that mode rather than mode2. */
 #include "bootstrap_legacy.h"
 #include "xpc_abi.h"
+#include "iosurface_host_compat.h"
 struct DlInfo { const char *path; void *base; const char *symbol; void *address; };
 extern int dladdr(const void *, struct DlInfo *), printf(const char *, ...), fflush(void *);
 extern const char *getenv(const char *);
 extern uint32_t bootstrap_port, mach_task_self_;
 extern int mach_port_deallocate(uint32_t, uint32_t);
-extern int task_get_special_port(uint32_t, int, uint32_t *);
+extern int mach_port_type(uint32_t, uint32_t, uint32_t *);
+extern int mach_port_mod_refs(uint32_t, uint32_t, int, int);
 extern xpc_object_t xpc_endpoint_create_mach_port_4sim(uint32_t);
 extern xpc_connection_t xpc_connection_create_from_endpoint(xpc_object_t);
 extern void xpc_connection_enable_sim2host_4sim(xpc_connection_t);
@@ -23,6 +25,24 @@ __attribute__((used, section("__DATA,__interpose")))
 static struct { const void *replacement; void (*original)(xpc_connection_t); }
 enableInterpose = { enableHostMode, xpc_connection_enable_sim2host_4sim };
 static xpc_connection_t adaptedConnection;
+static uint32_t parentBootstrap;
+
+int xsim_iosurface_host_use_parent_port(uint32_t parent)
+{
+    uint32_t type = 0;
+    if (parentBootstrap || !parent || parent == UINT32_MAX ||
+        mach_port_type(mach_task_self_, parent, &type) || !(type & 0x10000u) ||
+        mach_port_mod_refs(mach_task_self_, parent, 0, 1)) return -1;
+    parentBootstrap = parent;
+    return 0;
+}
+
+void xsim_iosurface_host_clear_parent_port(void)
+{
+    uint32_t parent = parentBootstrap;
+    parentBootstrap = 0;
+    if (parent) mach_port_deallocate(mach_task_self_, parent);
+}
 
 static int matches(const unsigned char *a, const unsigned char *b, size_t length)
 { for (size_t i = 0; i < length; ++i) if (a[i] != b[i]) return 0; return 1; }
@@ -114,15 +134,13 @@ xpc_connection_t xsim_iosurface_host_connection(dispatch_queue_t queue)
     void (*original)(xpc_connection_t) = ((volatile __typeof__(enableInterpose) *)&enableInterpose)->original;
     struct DlInfo info;
     if (!dladdr(original, &info) || xsim_iosurface_host_check_xpc_image(info.base)) return 0;
-    /* Apple's libxpc initializes bootstrap_port lazily. Acquire our own task
-     * bootstrap send right without modifying its global or initialization. */
-    uint32_t bootstrap = 0, port = 0;
-    int special = task_get_special_port(mach_task_self_, 4, &bootstrap);
-    printf("IOSurface host bridge task bootstrap: result=%d port=%u global=%u task=%u\n",
-           special, bootstrap, bootstrap_port, mach_task_self_); fflush(0);
-    if (special || !bootstrap || bootstrap == UINT32_MAX) return 0;
-    int result = xsim_bootstrap_legacy_lookup(bootstrap, "com.apple.IOSurface.Remote", &port);
-    mach_port_deallocate(mach_task_self_, bootstrap);
+    /* Preserve Apple's lazy bootstrap global. Actual child startup must first
+     * obtain its host endpoint through the original modern child protocol. */
+    uint32_t parent = parentBootstrap, port = 0;
+    printf("IOSurface host bridge explicit parent bootstrap: port=%u global=%u task=%u\n",
+           parent, bootstrap_port, mach_task_self_); fflush(0);
+    if (!parent) return 0;
+    int result = xsim_bootstrap_legacy_lookup(parent, "com.apple.IOSurface.Remote", &port);
     printf("IOSurface host bridge real MIG404 lookup: result=%d port=%u\n", result, port); fflush(0);
     if (result) return 0;
     /* This public constructor consumes the actual send right. The connection

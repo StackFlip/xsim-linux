@@ -52,6 +52,9 @@ int main(int argc, char **argv)
     uint32_t bootstrap = 0, server = 0;
     int result = task_get_special_port(mach_task_self_, 4, &bootstrap);
     if (result || !bootstrap) return 5;
+    int (*useParent)(uint32_t) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_use_parent_port");
+    void (*clearParent)(void) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_clear_parent_port");
+    if (useParent && useParent(bootstrap)) return 5;
     result = xsim_bootstrap_legacy_lookup(bootstrap, "com.apple.CoreSimulator.SimFramebufferServer", &server);
     mach_port_deallocate(mach_task_self_, bootstrap);
     if (result) { printf("Actual SFB service lookup failed: %d\n", result); return 5; }
@@ -74,7 +77,8 @@ int main(int argc, char **argv)
     struct xsim_iosurface_api api = {dlsym(io, "IOSurfaceLock"), dlsym(io, "IOSurfaceUnlock"),
         dlsym(io, "IOSurfaceGetWidth"), dlsym(io, "IOSurfaceGetHeight"), dlsym(io, "IOSurfaceGetBytesPerRow"),
         dlsym(io, "IOSurfaceGetPixelFormat"), dlsym(io, "IOSurfaceGetBaseAddress")};
-    void *(*colorSpace)(void) = dlsym(cg, "CGColorSpaceCreateDeviceRGB");
+    void *(*colorSpace)(const void *) = dlsym(cg, "CGColorSpaceCreateWithName");
+    const void **spaceName = dlsym(cg, "kCGColorSpaceSRGB");
     void *(*createColor)(const void *, const double *) = dlsym(cg, "CGColorCreate");
     void *(*bitmap)(void *, size_t, size_t, size_t, size_t, const void *, uint32_t) = dlsym(cg, "CGBitmapContextCreate");
     void (*releaseColor)(void *) = dlsym(cg, "CGColorRelease");
@@ -82,7 +86,7 @@ int main(int argc, char **argv)
     void (*releaseContext)(void *) = dlsym(cg, "CGContextRelease");
     if (!createConnection || !connect || !displays || !createSwapchain || !begin || !add || !submit || !fence ||
         !createSurface || !api.lock || !api.unlock || !api.width || !api.height || !api.stride || !api.format ||
-        !api.pixels || !colorSpace || !createColor || !bitmap || !releaseColor || !releaseSpace || !releaseContext) return 6;
+        !api.pixels || !colorSpace || !spaceName || !*spaceName || !createColor || !bitmap || !releaseColor || !releaseSpace || !releaseContext) return 6;
     const void *name = CFStringCreateWithCString(0, "OriginalAppleLayerComponent", 0x08000100), *error = 0;
     const void *connection = createConnection(0, name); CFRelease(name);
     if (!connection || !connect(connection, &error)) { if (error) CFShow(error); return 7; }
@@ -108,7 +112,11 @@ int main(int argc, char **argv)
     uint32_t seed = 0;
     if (!surface || api.lock(surface, 0, &seed) || api.width(surface) != 16 || api.height(surface) != 16 ||
         api.stride(surface) != 64 || api.format(surface) != XSIM_FRAME_BGRA || !api.pixels(surface)) return 8;
-    void *space = colorSpace(), *context = bitmap(api.pixels(surface), 16, 16, 8, 64, space, 0x2002);
+    printf("Original IOSurface allocation mapped: width=%lu height=%lu stride=%lu format=0x%x seed=%u\n",
+        (unsigned long)api.width(surface), (unsigned long)api.height(surface),
+        (unsigned long)api.stride(surface), api.format(surface), seed); fflush(0);
+    void *space = colorSpace(*spaceName);
+    void *context = space ? bitmap(api.pixels(surface), 16, 16, 8, 64, space, 0x2002) : 0;
     double redValues[] = {1, 0, 0, 1}, blueValues[] = {0, 0, 1, 1};
     void *red = createColor(space, redValues), *blue = createColor(space, blueValues);
     if (!space || !context || !red || !blue) return 8;
@@ -145,6 +153,7 @@ int main(int argc, char **argv)
     CFRelease(surface); CFRelease(swapchain); CFRelease(array); CFRelease(connection);
     setServer(0); /* Clear the original retained service right after teardown. */
     objc_autoreleasePoolPop(pool);
+    if (clearParent) clearParent();
     printf("Original platform7 SFB/CALayer normal cleanup completed; SpringBoard verification=false\n"); fflush(0);
     return 0;
 }

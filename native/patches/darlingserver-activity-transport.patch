@@ -1,0 +1,34 @@
+--- a/duct-tape/src/init.c
++++ b/duct-tape/src/init.c
+@@ -35,6 +35,7 @@
+ void host_notify_init(void);
+ void user_data_attr_manager_init(void);
+ void ipc_voucher_init(void);
++void mach_init_activity_id(void);
+ void xsim_bank_voucher_init(void);
+ 
+ void dtape_timer_init(void);
+@@ -82,6 +83,9 @@
+ 	dtape_log_debug("ipc_voucher_init");
+ 	ipc_voucher_init();
+ 
++	dtape_log_debug("mach_init_activity_id");
++	mach_init_activity_id();
++
+ 	dtape_log_debug("xsim_bank_voucher_init");
+ 	xsim_bank_voucher_init();
+ 
+--- a/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
++++ b/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
+@@ -70,4 +70,11 @@
+         deadline         : uint64_t;
+     out result           : uint64_t);
+ 
++/* Private transport of the existing XNU range allocator's user trap. */
++routine xsim_mach_activity_ids(
++        task             : task_t;
++        target           : uint32_t;
++        count            : int32_t;
++        activity_id      : uint64_t);
++
+  /* vim: set ft=c : */

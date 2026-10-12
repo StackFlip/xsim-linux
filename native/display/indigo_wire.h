@@ -6,6 +6,8 @@
 #define XSIM_INDIGO_RECORD_SIZE 160u
 #define XSIM_INDIGO_KEYBOARD_SIZE 192u
 #define XSIM_INDIGO_TOUCH_SIZE 352u
+#define XSIM_INDIGO_KEYBOARD_TARGET 100u
+#define XSIM_INDIGO_MAIN_SCREEN_TARGET 50u
 static void xsim_indigo_double(unsigned char *out, double value)
 { union { double value; uint64_t bits; } storage = {value}; xsim_write_u64(out, storage.bits); }
 static void xsim_indigo_header(unsigned char *out, uint32_t port, uint32_t size, uint8_t records)
@@ -21,7 +23,7 @@ static inline void xsim_indigo_keyboard(unsigned char *out, uint32_t port, uint6
     unsigned char *data = out + 32;
     xsim_write_u32(data, 2); xsim_write_u64(data + 4, time);
     xsim_write_u32(data + 16, 10001); /* Original HID arbitrary source. */
-    xsim_write_u32(data + 20, down ? 1 : 2); xsim_write_u32(data + 24, 50);
+    xsim_write_u32(data + 20, down ? 1 : 2); xsim_write_u32(data + 24, XSIM_INDIGO_KEYBOARD_TARGET);
     xsim_write_u32(data + 28, usage); xsim_write_u32(data + 36, page);
     /* Timestamp is already in Mach units, so the original decoder's +0x91
      * conversion bit remains clear. */
@@ -39,7 +41,7 @@ static inline void xsim_indigo_touch(unsigned char *out, uint32_t port, uint64_t
         xsim_indigo_double(data + 28, x); xsim_indigo_double(data + 36, y);
         xsim_indigo_double(data + 52, down ? 1 : 0);
         xsim_write_u32(data + 68, down ? 1 : 0); xsim_write_u32(data + 72, down ? 1 : 0);
-        xsim_write_u32(data + 76, 50); xsim_write_u32(data + 80, record ? 2 : 1);
+        xsim_write_u32(data + 76, XSIM_INDIGO_MAIN_SCREEN_TARGET); xsim_write_u32(data + 80, record ? 2 : 1);
         xsim_write_u32(data + 84, 2);
     }
 }

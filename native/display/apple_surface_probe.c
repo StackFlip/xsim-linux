@@ -21,6 +21,7 @@ extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
 extern uint32_t mach_task_self_;
 extern int mach_port_deallocate(uint32_t, uint32_t);
+extern int task_get_special_port(uint32_t, int, uint32_t *);
 
 static int image_uuid(const void *base, const char *expected)
 {
@@ -74,6 +75,15 @@ int main(int argc, char **argv)
     printf("Actual IOSurface image UUID verified: %s\n", argv[3]); fflush(0);
     int (*host_diagnose)(void) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_diagnose");
     if (host_diagnose && host_diagnose()) return 12;
+    int (*use_parent)(uint32_t) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_use_parent_port");
+    void (*clear_parent)(void) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_clear_parent_port");
+    if (use_parent) {
+        uint32_t parent = 0;
+        int special = task_get_special_port(mach_task_self_, 4, &parent);
+        if (special || !parent || use_parent(parent)) return 12;
+        mach_port_deallocate(mach_task_self_, parent);
+        printf("Standalone parent-host component configured an actual bootstrap send right\n"); fflush(0);
+    }
     xsim_iosurface_ref (*create)(const void *) = dlsym(library, "IOSurfaceCreate");
     struct xsim_iosurface_api api = {
         dlsym(library, "IOSurfaceLock"), dlsym(library, "IOSurfaceUnlock"),
@@ -130,6 +140,7 @@ int main(int argc, char **argv)
     if (fd < 0) return 7;
     int status = xsim_display_send_surface_with_api(fd, lookup, 1, XSIM_FRAME_DIAGNOSTIC, &api);
     close(fd); CFRelease(lookup); CFRelease(surface); objc_autoreleasePoolPop(pool);
+    if (clear_parent) clear_parent();
     printf("Genuine Apple IOSurface export: %d\n", status);
     return status ? 8 : 0;
 }

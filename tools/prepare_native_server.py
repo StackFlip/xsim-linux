@@ -35,7 +35,13 @@ PATCH = ROOT / "native/patches/darlingserver-eventlink-init.patch"
 PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch",
            ROOT / "native/patches/darlingserver-bank-voucher-init.patch",
            ROOT / "native/patches/darlingserver-task-death-ipc.patch",
-           ROOT / "native/patches/darlingserver-audit-generation.patch"]
+           ROOT / "native/patches/darlingserver-audit-generation.patch",
+           ROOT / "native/patches/darlingserver-semaphore-task-death.patch",
+           ROOT / "native/patches/darlingserver-activity-transport.patch",
+           ROOT / "native/patches/darlingserver-kqchan-receive.patch",
+           ROOT / "native/patches/darlingserver-proc-identity.patch",
+           ROOT / "native/patches/darlingserver-thread-wait-timer.patch",
+           ROOT / "native/patches/darlingserver-exact-memory-copy.patch"]
 
 
 def run(command, **kwargs):

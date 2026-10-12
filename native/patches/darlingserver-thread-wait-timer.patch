@@ -1,0 +1,22 @@
+--- a/duct-tape/src/thread.c
++++ b/duct-tape/src/thread.c
+@@ -549,6 +549,19 @@
+ boolean_t thread_unblock(thread_t xthread, wait_result_t wresult) {
+ 	dtape_thread_t* thread = dtape_thread_for_xnu_thread(xthread);
+ 	thread->xnu_thread.wait_result = wresult;
++
++	/* Preserve the pinned XNU thread_unblock wait lifecycle under the
++	 * caller's thread lock. A successful wake must cancel its finite
++	 * deadline before this thread can start another, infinite wait. */
++	if (xthread->wait_timer_is_set) {
++		if (timer_call_cancel(&xthread->wait_timer)) {
++			xthread->wait_timer_active--;
++		}
++		xthread->wait_timer_is_set = FALSE;
++	}
++	xthread->state = (xthread->state | TH_RUN) &
++	    ~(TH_WAIT | TH_UNINT | TH_WAIT_REPORT);
++
+ 	dtape_hooks->thread_resume(thread->context);
+ 	return TRUE;
+ };

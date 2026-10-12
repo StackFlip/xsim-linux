@@ -1,5 +1,60 @@
 # Native display progress
 
+## Current genuine runtime state
+
+Active owned container is `xsim-display`, with DPREFIX
+`/mnt/DATA/xsim-linux-cache/display-native-prefix-v3a`, overlay
+`.cache/large/display-native-overlay-v3a`, device
+`.cache/large/display-native-device-v3a`, and frozen installed provenance
+`.cache/large/display-native-provider-v3a/snapshot.json`. Kernel owns
+`xsim-native`; reproduction owns `xsim-bootstrap`. Do not install providers
+from either mutable build directory into this display domain.
+
+The separately staged platform-7 IOSurface parent-port lifetime test
+passed in the prior v3 prefix. Actual send references are `1 -> 2 -> 1`
+after 64 configure/clear cycles, with original Apple libxpc UUID and bytes
+checked. Evidence is `.cache/evidence/iosurface-parent-contract-v3`.
+The accepted v3a bundle retains byte-identical v3 adapters and installs the
+tested receive-copyout and wait-timer server. Its exact moved-right, retained
+send payload and queue/port cleanup check independently passes in display:
+`.cache/evidence/display-v3a-receive/verification.json`. Process-info support
+is excluded from this bundle. The original HID consumer now creates and opens
+its real event system but stops at the same process-info query as graphics.
+Exact original caller evidence is `.cache/evidence/hid-v3a-spawn-fault`.
+
+The current guest checks use the actual platform-7 iOS 26.5 runtime. Original
+QuartzCore/CoreGraphics enter main, verify their UUIDs and create named sRGB.
+The original bitmap then stops in `__firehose_task_buffer_init` because
+`proc_pidinfo(getpid(),17,1,buffer,56)` returns size 1 instead of 56. This is
+BSD syscall 336 `proc_info`; syscall 381 diagnostics are separate. Kernel
+owns the truthful unique-process-info backend. Exact evidence is
+`.cache/evidence/original-calayer-v3-fault/fault.json` and adjacent stack.
+No original bitmap pixels have reached Qt yet.
+
+The prior v3 genuine original HID consumer reached `IOHIDEventSystemCreate`
+and triggered an actual MOVE_RECEIVE descriptor-copyout assertion in the server's
+`filt_machportprocess` route. Actual `kn_status=0` violates the locked and
+suppressed processing contract. Full knote, port and `w00t` XPC message dumps
+are in `.cache/evidence/hid-system-server-v3/server-stack.txt`. Kernel owns
+that source repair and reproduction its server-build integration. Original
+HID-system callback, BackBoard input and application input remain false.
+The accepted v3a ordinary-Mach receive correction now passes the actual
+receive-right regression independently. The original consumer's create/open
+route passes without that assertion. Its virtual-service initialization
+requires truthful process info before registration or callbacks can run.
+
+The actual per-user host registration boundary now passes real MIG418
+context acquisition, service registration, original public self-lookup and
+second-task public/raw lookup. Evidence is
+`.cache/evidence/host-per-user-register-v3/verification.json` and
+`.cache/evidence/per-user-context-refs-v3/verification.json`. Separately named
+host binaries are under `.cache/native-display-context-v3`; no actively mapped
+shared binary was replaced. The next graphics retry waits for an accepted
+coherent snapshot with truthful process info.
+
+## Earlier host framework component proof
+
+
 The supplied Apple SimFramebuffer client now connects to our Linux-backed
 display service, enumerates a display, creates a swapchain, and submits
 continuous IOSurface frames. The Darwin listener resolves their Mach ports
@@ -602,9 +657,10 @@ Original `-[SimHIDSystem initUsingHIDService:error:]` looks up
 a 24-byte Mach header with bits `0x1413`. The host receives a send right to
 that guest port. Subsequent events carry the Indigo header at byte24 and
 160-byte data records at byte32. The original receive block decodes those
-records into original IOHIDEvent objects before handing them to its real HID
-event-system client. A working backboardd HID endpoint remains necessary for
-actual input delivery.
+records into original IOHIDEvent objects. The supplied callback prefers an
+original virtual HID service and falls back to its HID event-system client
+when the service manager returns no service. A working backboardd HID endpoint
+remains necessary for actual input delivery.
 
 Evidence is `.cache/evidence/runtime-input-boundary/inventory.json` and the
 SimulatorHID, IndigoLegacyHIDServices and SimulatorKit disassembly files in
@@ -674,3 +730,318 @@ initializer bridge's `/Volumes/SystemRoot/ios-mount` path needs a relative
 Linux symlink; the first absolute-link experiment failed loading the original
 kernel image and is retained under `.cache/evidence/indigo-original`.
 The corrected run keeps Apple's read-only runtime untouched.
+
+## Original HID consumer staging
+
+The input route now has a concrete original consumer contract. The original
+`BackBoardHIDEventFoundation` Intel UUID is
+`0aeeda8634b53c2cba8ea119d7c957c4`. Its `BKHIDSystem` initializer calls original
+`IOHIDEventSystemCreate` at `0x2e274`. `startHIDSystem` opens that actual object,
+then calls original `IndigoHIDSystemSpawnLoopback` at `0x2e35b` with the same
+event-system reference. `_beginHandlingEvents` installs
+`__BKIOHIDEventCallback` through original `IOHIDEventSystemSetCallback`.
+That original callback at `0x2f406` calls `__BKHandleIOHIDEventFromSender` at
+`0x2f419`. These are binary observations, not executed BackBoard evidence.
+
+Original `SimulatorClient` UUID `1a696fea8dad3a52bab993d2c1b75c0f` implements
+`IndigoHIDSystemSpawnLoopback` at `0x2e19`. It reads
+`SIMULATOR_HID_SYSTEM_MANAGER`, sends `NSBundle bundleWithPath:`, obtains the
+bundle's `principalClass`, checks its real protocol conformance, and calls
+`initUsingHIDService:error:` with the original event-system reference.
+Therefore the environment variable must name the original
+`SimulatorHID.framework` bundle directory. An executable path is incorrect.
+The supplied `Info.plist` names `SimHIDSystem` as its principal class.
+The bootstrap owner received this correction.
+
+The supplied `SimHIDSystem` initializer creates original virtual services
+before its host registration. Its receive callback at `0x5883` receives real
+Mach messages with a 4096-byte initial buffer. It uses `MACH_RCV_LARGE` and
+allocates the reported size before retrying a message that is too large.
+After original decoding and child-event attachment, it asks
+`serviceForIndigoHIDData:` at `0x5c0b`. A returned original service receives
+`dispatchEvent:` at `0x5c2e`; that method calls original
+`_IOHIDServiceDispatchEvent` at `0x8185`. If no service is returned, the
+callback calls original `IOHIDEventSystemClientDispatchEvent` at `0x5c40`.
+The existing Qt proof exercises the decoder only. Neither branch has yet
+delivered an event to BackBoard or an application.
+
+Tracing that original service selection exposed a real sender bug that the
+decoder check could not catch. Keyboard packets used target 50, which names
+the original main-screen touch service. The supplied SimulatorKit keyboard
+constructor at `0x11c17` uses target 100. The original SimulatorHID manager
+associates its `externalKeyboardService` with NSNumber 100 at `0x9305` and
+`mainScreenTouchService` with NSNumber 50 at `0x8f32`. The sender now uses
+target 100 for keyboards and 50 for touch. The earlier decoder evidence
+remains a decoder-only result; original service selection still requires
+the pending consumer run. Build artifacts and the manifest were refreshed.
+The updated real Qt/XTEST run passes in
+`.cache/evidence/qt-indigo-target100-original-selector/verification.json`.
+It also calls the supplied original `IndigoHIDDataTarget` at `0x8240` after
+UUID/prologue checks, independently verifying target 100 for keyboard
+records and 50 for touch records received through actual Mach messages.
+Both Darwin processes exit zero. This still does not execute the virtual
+service manager or prove application delivery.
+
+`python3 tools/build_indigo_system_probe.py` stages the platform-7
+`indigo-system-probe-sim` and `XsimHIDHostSim.dylib`. Both build with checked
+original UUIDs and compiler warnings treated as errors. The probe obtains
+real `IOHIDEventSystemCreate/Open/SetCallback` objects and invokes original
+`IndigoHIDSystemSpawnLoopback`. Its final callback is our component observer;
+it will verify original registration and the original virtual-service
+callback route without claiming BackBoard or application delivery. The
+probe removes its callback, closes the event system, and releases local
+references. Original SimulatorClient retains its manager for process lifetime.
+No private manager state is rewritten.
+
+The injected host adapter changes only original SimulatorHID's
+`bootstrap_look_up` call returning to `0x5589`, after UUID and 13-byte
+instruction checks. It requires explicit
+`xsim_hid_host_use_parent_port(real_parent_send_right)` before original HID
+initialization and retains its own reference. A real child must first resolve
+`com.apple.CoreSimulator.host.bootstrap_port` through its original modern
+bootstrap protocol. Only the returned parent-host right receives legacy
+MIG404 lookup for `IndigoHIDRegistrationPort`. The child's original
+`com.apple.iohideventsystem` lookup/check-in remains unchanged; the actual
+backboardd job already declares that Mach service with `ResetAtClose`.
+The adapter has no constructor or implicit child-as-parent fallback.
+`--parent-host-domain` is explicit standalone-probe use in the owned host
+prefix. The verified Darling loader interposition-policy correction is required.
+
+Staging provenance is `.cache/native-display/indigo-system-probe-manifest.json`.
+Actual original image hashes, symbols and disassembly are in
+`.cache/evidence/runtime-hid-consumer/inventory.json` and adjacent files.
+`tools/verify_indigo_system.py` accepts an explicit owned prefix, overlay,
+device and frozen snapshot. It has not run yet. Original HID-system
+registration, original HID-system callbacks, BackBoard input and application
+input remain false. The exact execution dependency is the combined verified
+server lifetime/audit-generation snapshot plus the current real workloop
+Mach-buffer drain implementation. The existing display prefix stays frozen
+until that handoff, then original CALayer/SFB and HID consumer checks can retry.
+The kernel owner has now proved actual platform-7 workloop polling with
+Mach data through the original Apple libc. The installed proof is
+`.cache/evidence/workloop-poll-installed-simulator.json`; the final adapter
+is `.cache/native-kernel-workloop-data-final`. Display staging still awaits
+the coherent audit/lifetime server snapshot because its semaphore race is
+under repair by the server owner.
+
+`tools/prepare_display_native.py --source-snapshot <directory>` can now freeze
+a coherent provider/loader/server bundle with checked snapshot hashes into a
+fresh display-owned prefix and overlay. It preserves the already-correct
+relative `/ios-mount` link on repeat installs. No new provider was installed
+while staging this consumer.
+
+## Coherent provider and original presentation staging
+
+The kernel owner accepted the combined lifetime, audit-generation, Mach-buffer
+poll and empty-auxiliary-vector snapshot in
+`.cache/large/native-audit-workloop-provider-v2/snapshot.json`. Its actual
+installed checks pass in `.cache/evidence/native-audit-final-installed/verification.json`.
+It is now copied into the independently owned
+`.cache/large/display-native-provider-v2/snapshot.json`, with a fresh
+`display-native-prefix-v2`, `display-native-overlay-v2` and device directory.
+The installer takes the initializer bridge from the same frozen snapshot.
+The source bundle removes execute permission from its files; the installer
+now restores read/execute mode 0555 on its server copy without changing bytes.
+The first failure and retry are retained under `.cache/evidence/display-v2-audit`.
+
+`tools/verify_runtime_sfb.py` stages original CALayer pixels in original
+IOSurface storage and presents them through the supplied platform-7 SFB.
+Its build and plan-only check pass. It checks the frozen and installed provider
+hashes, all original Apple image hashes and UUIDs, actual allocation mapping,
+all 256 original-rendered pixels, the original consumer reuse fence, normal
+SFB teardown, asynchronous remote release and independent Qt PNG readback.
+The original bitmap uses named sRGB, which avoids requiring a device profile.
+The host daemon has no original-client exit RPC. Unique copied executable
+paths permit termination of only this run's children after observing release.
+The report records this explicit daemon shutdown separately from normal
+client cleanup. SpringBoard, SWContext and Simulator boot flags remain false.
+
+Original IOKit adds a separate child-bootstrap dependency to HID integration.
+`IOHIDEventSystemCreate` at `0x7caea` calls original `bootstrap_look_up2` for
+`com.apple.iohideventsystem` with flags 8 at `0x7cbda`. If that service already
+exists, it calls original `bootstrap_check_in` at `0x7cf25` before creating its
+local event system. `IOHIDEventSystemOpen` schedules the original server and
+session. The narrow host adapter leaves these APIs unchanged. The exact
+original consumer check will expose this boundary independently of the
+already-verified Indigo decoding.
+
+
+## Accepted activity snapshot and remaining original graphics gates
+
+The owned display container now uses the checked immutable activity v3 bundle
+in `.cache/large/display-native-provider-v3/snapshot.json`, a fresh
+`display-native-prefix-v3`, its own overlay and device directory. The real
+server hash is `587a0c35e7bda805e982b289a86c6d7726c99b570b4c3915ce15af5db0d8bde8`.
+The kernel owner's public platform-7 activity proof is
+`.cache/evidence/activity-installed-simulator.json`. It allocates actual
+server-wide ranges through pinned XNU's activity allocator, including fork
+and concurrent threads. Its v3 acceptance does not imply every v2 regression
+was repeated. The bitmap verifier now checks all installed provider hashes
+against the frozen display snapshot before launching the original client.
+
+The actual v2 original audit query passed in
+`.cache/evidence/display-v2-audit/verification.json`: the original API returned
+all eight audit-token words, truthful UID/GID 1000, and real process identity.
+The v2 original bitmap entered genuine QuartzCore/CoreGraphics and created
+named sRGB, then required the missing activity allocator. Its captured original
+caller is `.cache/evidence/original-calayer-activity-gdb/symbolized.json`.
+The v3 retry passes that earlier gate but still produces no pixels:
+`.cache/evidence/original-calayer-bitmap-v3/verification.json`.
+
+The next exact failure is captured in
+`.cache/evidence/original-calayer-v3-fault/{stack.txt,fault.json,libdispatch-intel}`.
+Original libdispatch `__firehose_task_buffer_init` at VM offset `0x297ec`
+executes SIGILL with `BUG IN LIBDISPATCH: Unable to get the unique pid (size)`.
+Its actual `proc_pidinfo(getpid(),17,1,buffer,56)` returned size 1; it requires
+56. The original chain runs through `CGBitmapContextCreate`, CoreGraphics font
+rendering defaults, genuine CoreFoundation preferences and voucher activity.
+The actual identity query is BSD syscall 336 `proc_info`. The two syscall 381
+`__mac_syscall` diagnostics are separate and are not this fatal gate. The
+kernel owner owns the truthful process-identity provider. Rendering,
+original IOSurface allocation, original platform-7 SFB and SpringBoard remain
+unverified. The prior v2 SFB attempt stopped during host startup after the
+HID server died; it never launched the original SFB client and is not protocol
+failure evidence.
+
+## Real per-user host registration and lookup
+
+Truthful UID 1000 exposed Darling launchd's actual per-user namespace behavior.
+`native/display/bootstrap_legacy.c` now handles genuine `1099`
+`VPROC_ERR_TRY_PER_USER` by requesting actual MIG418 per-user context and
+retrying MIG404 lookup once. MIG418 request size is 36 bytes and its success
+reply is 40 bytes with one checked send-right descriptor. UID zero is the
+original API argument; pinned launchd replaces it with the non-root caller's
+real audited UID. The helper never changes the borrowed bootstrap right or
+Apple's lazy bootstrap global and drops the dedicated context on each path.
+The generated reference is `.cache/native-display/bootstrap-abi/jobUser.c`.
+The actual v2 64-lookup refcount check passes in
+`.cache/evidence/legacy-per-user-v2/client.log`; a separate actual host task
+and second Mac client pass in `.cache/evidence/iosurface-cross-task-v2`.
+
+Kernel inspection found different registration and lookup conditions in
+pinned launchd `job_mig_register2` and `job_mig_look_up2`. A UID-1000 root
+launchd can accept a host service in its root domain while anonymous clients
+are directed into their UID-1000 domain. Host service startup therefore now
+obtains genuine MIG418 context before `bootstrap_register` and drops that
+context afterward. IOSurface.Remote, SFB and Indigo host sources use this
+contract. The independently named diagnostic service in
+`.cache/native-display-context-v3/iosurface-remote-server-namespace` leaves
+existing live mapped binaries unchanged. Actual context acquisition,
+registration, original public self-lookup, and a second task's public/raw/owned
+lookup all pass in `.cache/evidence/host-per-user-register-v3/verification.json`.
+No UID, bootstrap global or endpoint is fabricated.
+
+## Original HID consumer server fault
+
+The original HID-system probe actually entered main with UUID-checked original
+SimulatorClient and IOKit under v2. Its real `IOHIDEventSystemCreate` route
+triggered an actual Darling server assertion during a Mach MOVE_RECEIVE
+port-descriptor copyout. The exact captured stack is
+`.cache/evidence/hid-system-server-gdb/server-stack.txt`. The pinned XNU
+`filt_machport_turnstile_prepare_lazily` requires both `KN_SUPPRESSED` and
+`KN_LOCKED` at `ipc_pset.c:521`, but the delivered knote violates that condition.
+The server's subsequent SIGPIPE happens while `panic` flushes its closed
+startup output pipe; it is not the underlying fault. The reproduction owner
+and kernel owner retain the real knote/event bridge fix. The assertion is not
+bypassed. Original registration and callback, BackBoard callback, application
+input and SpringBoard remain false. The earlier real Qt/XTEST, Mach transport
+and original Indigo decoder proofs still pass at their recorded component
+scope.
+
+The original HID fault repeats on the accepted activity v3 server. Full frames,
+actual knote, port and message dumps are retained in
+`.cache/evidence/hid-system-server-v3/server-stack.txt`. `kn_status` is zero,
+`kn_kq_packed` is zero, and the event's saved receive flags are `0x7000a0e`.
+The path is `dtape_kqchan_mach_port_fill` at `kqchan.c:106`, then original
+`filt_machportprocess`, `mach_msg_receive_results` and typed copyout. The actual
+XPC message ID is `0x77303074`, size `0x44`, with two descriptors; the first
+carries MOVE_RECEIVE. Kernel owns the genuine filter processing/serialization
+repair, and reproduction owns its server build integration. No competing
+server edits were made by display. The owned v3 server is now stopped by the
+same assertion; its providers remain frozen until the next accepted handoff.
+
+The new host registration helper also passes 64 actual MIG418 acquisitions
+and releases without leaking the borrowed bootstrap or context send rights:
+`.cache/evidence/per-user-context-refs-v3/verification.json`. Both retained
+reference counts stay 1/1 and real UID/EUID stay 1000. The server was restarted
+with unchanged frozen v3 bytes only for these bounded host namespace checks.
+`verify_runtime_sfb.py` and `verify_indigo_system.py` now accept `--host-build`
+to select these independently built host executables without replacing an
+actively mapped shared binary. `verify_qt_indigo.py` likewise accepts explicit
+owned prefix, overlay, device, snapshot and build paths, and verifies all
+installed provider hashes before using the selected binaries.
+
+## Explicit IOSurface parent-port lifetime
+
+The separately staged platform-7 IOSurface host adapter now requires explicit
+`xsim_iosurface_host_use_parent_port(real_parent_send_right)` before its host
+lookup. It retains one actual send reference and drops it through
+`xsim_iosurface_host_clear_parent_port`. Invalid, dead and receive-only names,
+and repeated configuration, are rejected. Clear is safe to call twice.
+The adapter preserves Apple's lazy bootstrap global. A child must obtain the
+host endpoint through its original bootstrap protocol before configuration.
+
+The actual original-provider lifetime probe passed in the frozen v3 display
+domain. It checked the original Apple libxpc UUID and instruction bytes and
+measured send references `before=1`, `retained=2`, `after64=1` over 64
+configure/clear cycles. Evidence is
+`.cache/evidence/iosurface-parent-contract-v3/{client.log,verification.json}`.
+The completed run report is preserved as `verification-run-original.json`;
+the corrected manifest pointer and later artifact/provider hash checks are
+recorded separately in the final report. Staging is under
+`.cache/native-display-context-v3/iosurface-host-manifest.json`. No canonical
+live build or original Apple runtime file was replaced. This checks authority
+and lifetime only. Host endpoint lookup, child-to-host resolution, original
+IOSurface allocation and a Simulator screen remain unverified.
+
+## Display acceptance of receive and wait-timer correction
+
+The fresh display v3a prefix independently passes the existing platform-7
+`mach_receive_right_probe_sim` with real MOVE_RECEIVE transfer, a retained
+sender's exact `0xfeed1234` payload, and actual kqueue/port cleanup. Its
+received result is `1`, filter `-8`, Mach result `0`, and message size `112`.
+The probe exits zero and the display server remains alive. Evidence is
+`.cache/evidence/display-v3a-receive/verification.json`; the installer snapshot
+as tested is preserved in `provider-snapshot-at-run.json`.
+
+The accepted display snapshot is
+`.cache/large/display-native-provider-v3a/snapshot.json`, SHA-256
+`b7285b6e26ef581544e1820f82584e2da05d95694e1183f592e9fb25bec8433c`.
+Its adapters are byte-identical to accepted v3, and its server is
+`3cad4d5672f72bf4f98d323bff5f2704c20a78379f3882a94ae3d07eb379d3e7`.
+Reproduction independently checked the public finite-to-infinite receive and
+the exact MIG418-to-eight-second infinite receive on that server in
+`.cache/evidence/wait-timer-verification.json`. The display snapshot and
+copied files have no write permissions. Process-info support is excluded;
+no full earlier regression suite is inferred from this acceptance.
+
+The actual original HID consumer retry is
+`.cache/evidence/indigo-original-system-v3a/verification.json`. Original
+`IOHIDEventSystemCreate` returns a real object and `IOHIDEventSystemOpen`
+returns `1`. The original `IndigoHIDSystemSpawnLoopback` reaches
+`-[SimHIDSystem initUsingHIDService:error:]`,
+`-[SimHIDVirtualServiceManager initWithEventSystem:]` and
+`-[SimHIDVirtualService connect]`, then original IOKit adds its service.
+That route enters original libdispatch `__firehose_task_buffer_init` and
+traps at `libdispatch+0x297ec` because the actual 56-byte unique-process
+query returns `1`. This is the same verified process-info gate as CG.
+The signal, registers, image UUID/hash, original disassembly and symbolized
+frames are in `.cache/evidence/hid-v3a-spawn-fault`.
+
+The first debugger attempt stalled before main and is recorded as
+inconclusive under `.cache/evidence/hid-v3a-fault`; its remaining processes
+were stopped. The successful capture uses a separate copied probe with a
+gated five-second pause after original Open and before original Spawn.
+No original Apple call or image is changed. A direct uninstrumented retry
+reproduces the same failure in `.cache/evidence/hid-v3a-minimal`.
+Host registration and callbacks remain unverified. The server assertion
+does not recur, and the server stays alive. Further consumer retries wait
+for truthful process-info acceptance.
+
+Original graphics and HID clients are separately staged under
+`.cache/native-display-integration-v3a`. The verifiers accept `--client-build`,
+and SFB additionally accepts `--iosurface-host-bridge`, so current canonical
+client artifacts remain unchanged. The build and SFB plan-only check pass;
+the original image and executable hashes are checked before execution.
+All three Qt transport protocol tests pass at their existing component
+scope. No original rendered iOS frame or Simulator screen is verified.

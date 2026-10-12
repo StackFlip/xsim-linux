@@ -25,7 +25,10 @@ runtime mounted read-only through APFS FUSE.
 | pthread and platform adapters | `.cache/evidence/pthread-compat-installed.txt`, [kernel notes](native-kernel-progress.md) | A registered workgroup callback creates and joins a real Darwin pthread. Yield forwards to Linux; cooperative workqueues remain unsupported. |
 | Filesystem adapters | `.cache/evidence/filesystem-installed.txt` | Real directory-relative FIFO/node operations work; authenticated-open data protection reports unsupported. |
 | Original iOS executable main | `.cache/evidence/ios26-truncate-main-proof.json`, `.cache/evidence/bootstrap-truncate-main-proof.json` | Apple's unchanged truncate exits zero and grows a real file from 19 to 4,097 bytes, repeated in the isolated bootstrap container. |
-| Simulator workqueue/kqueue | `.cache/evidence/workqueue-simulator-provider.txt` | Original Apple libc remains loaded while real workers deliver maintenance scheduling, pipe and intact Mach-message events. Advertised features are 0x50; workloops and cooperative scheduling remain unsupported. |
+| Simulator workqueue/kqueue | `.cache/evidence/workqueue-simulator-provider.txt` | Original Apple libc remains loaded while real workers deliver maintenance scheduling, pipe and intact Mach-message events. That bounded proof advertises 0x50 and does not cover named workloops. |
+| Named workloop baseline | `.cache/evidence/workloop-installed-simulator-provider.json`, [workloop notes](workloop-progress.md) | Installed public platform7 kevent_id delivers actual keyed callbacks, pipe and Mach payloads, debounce and sync wait/wake. Modern bound-servicer data/poll behavior is being extended. Cooperative scheduling and turnstile IPC remain unsupported. |
+| Boot-argument property | `.cache/evidence/bootargs3-installed-simulator.json`, `bootargs3-registry-installed-simulator.json` | Actual Apple libc resolves the emulation-owned numeric property and reads a truthful NUL-terminated empty Darwin boot-argument string; buffer/errors and original properties pass. |
+| BANK routing lifetime | `.cache/evidence/bank-voucher-lifetime/verification.json`, [BANK notes](bank-voucher-progress.md) | Genuine voucher recipes preserve actual donor/recipient task identity; abandoned ports and departed-donor survivor references all release in one live server. Accounting/persona remain unsupported. |
 | Original bootstrap main | `.cache/evidence/bootstrap-launchd-sim-main-proof.json`, [bootstrap progress](bootstrap-progress.md) | Original trampoline parent check-in succeeds and original launchd_sim hits its actual main entry. A persistent child domain remains unverified. |
 | Apple framebuffer protocol | [display notes](native-display-progress.md), `.cache/native-display/iosurface-sfb.json` | Apple's SFB API sends a diagnostic surface to the Darwin listener and Linux Qt receiver, with all 256 pixels checked. |
 | XPC/shared storage | [module contract](xpc-shmem-progress.md), `.cache/evidence/iosurface-remote-final/verification.json`, `.cache/evidence/xpc-shmem-installed.txt` | Independent Darwin client/server processes exchange a typed compatibility dictionary and map the same real POSIX allocation; writeback, lifetime, failures and all 256 Qt pixels pass. This is not native SHMEM wire support or an iOS frame. |
@@ -49,12 +52,25 @@ also reaches its actual main entry in an isolated bootstrap container. It then
 required named-workloop kevent_id behavior beyond the default kqueue/workqueue
 backend. The separate [workloop module](workloop-progress.md) now passes the
 installed simulator route, and original launchd advances into configuration
-initialization. Its next actual fatal message is `no bootargs string` because
-the compatibility kernel lacks kern.bootargs. [The boot-argument module](bootargs-progress.md)
-has a truthful empty-string implementation and genuine Darwin buffer/error
-checks; its installed raw route is being integrated. A persistent simulator
+initialization. Its captured next fatal message was `no bootargs string` because
+the compatibility kernel lacked kern.bootargs. [The boot-argument module](bootargs-progress.md)
+and new numeric registry now pass through actual Apple libc. The next bootstrap
+attempt passes original configuration parsing after its missing temporary
+parent directory was supplied. The scoped host-trampoline SETEXEC adapter now
+applies the real bootstrap-port action; the unchanged holding tank receives
+MIG 708 and returns complex reply 808. Original launchd_sim reaches
+dispatch_main and answers a genuine bridge request 703 with reply 803 and
+error `0xc003`. Successful parent endpoint registration remains unresolved;
+the unchanged host client returns error 1. The receive timer correction also
+passes actual finite-to-infinite and MIG418-to-eight-second-receive checks.
+[Bootstrap progress](bootstrap-progress.md) records the exact calls, replies
+and current isolated state. Original UI jobs remain staged and inactive.
+Separately, original XPC now passes BANK_CREATE and requests actual named-workloop
+Mach polling with a 32KiB receive region; that richer route now passes its
+installed public simulator and combined-lifetime gates. A persistent simulator
 bootstrap domain and GUI boot remain unproven.
-The native kernel work owns the Mach client exports, server changes and live
+The native kernel work owns Mach client exports, provider/table integration,
+the audit identity patch and live
 `xsim-native` container. Apple's dyld_sim needs
 an iOS Simulator library;
 Darling's host dyld needs a macOS library. Separate builds and the overlay at
@@ -80,7 +96,8 @@ pass with real consumer reuse fences, normal CF cleanup and exact final
 pixel checks; a held fence produces the expected timeout. The result proves transport,
 but no runtime or SpringBoard frame exists. [The bootstrap graph](runtime-bootstrap.md)
 records launchd_sim configuration, service paths and namespace requirements.
-Reproduction work owns execution in the separate `xsim-bootstrap` container;
+Reproduction work owns execution in the separate `xsim-bootstrap` container,
+the BANK manager and task-death IPC patch;
 native kernel work retains exclusive ownership of `xsim-native` and its prefixes.
 Host CoreSimulator also requires
 OSLog and Swift Foundation exports absent from the installed Darling userland.

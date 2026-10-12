@@ -47,7 +47,8 @@ def set_platform(path, platform):
 
 
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
-          with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False):
+          with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
+          with_activity=False, with_proc_info=False):
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
@@ -57,6 +58,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     if with_workqueue: redirects+=("_sys_kevent_qos","_kqueue_impl","_kevent_impl","_kevent64_impl",
                                      "_kqueue_close","_kqueue_closed_fd","_kqueue_dup","___ulock_wait","___ulock_wake")
     if with_workloop: redirects+=("_host_create_mach_voucher_trap",)
+    if with_activity: redirects+=("_mach_generate_activity_id",)
     if struct.unpack_from("<I", image.data, 12)[0]!=6:
         raise ValueError("expected a dynamic library")
     for kind, offset, size in image.commands:
@@ -97,6 +99,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
             target="_xsim"+symbol
         if symbol in ("___ulock_wait","___ulock_wake"): target="_xsim_ulock"+symbol[8:]
         if symbol=="_host_create_mach_voucher_trap": target="_xsim_host_create_mach_voucher_trap"
+        if symbol=="_mach_generate_activity_id": target="_xsim_mach_generate_activity_id"
         if symbol in ("_os_unfair_lock_lock","_os_unfair_lock_unlock"):
             target="_xsim"+symbol
         binds+=bytes([0x10|ordinal,0x40])+target.encode()+b"\0"
@@ -106,6 +109,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     if with_workloop: requests.append((375,"_xsim_sys_kevent_id",0))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))
+    if with_proc_info: requests.append((336,"_xsim_sys_proc_info",image.symbols["_sys_proc_info"]))
     for number,target,expected_pointer in requests:
         # Bind only checked writable slots to our actual backends, retaining
         # original implementation addresses for every forwarding path.
@@ -160,8 +164,9 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     for index,symbol in enumerate(redirects):
         function=image.symbols[symbol]
         offset=image.file_offset(function)
-        if symbol in ("___ulock_wait","___ulock_wake","_host_create_mach_voucher_trap"):
-            number={"___ulock_wait":515,"___ulock_wake":516,"_host_create_mach_voucher_trap":-70}[symbol]
+        if symbol in ("___ulock_wait","___ulock_wake","_host_create_mach_voucher_trap","_mach_generate_activity_id"):
+            number={"___ulock_wait":515,"___ulock_wake":516,"_host_create_mach_voucher_trap":-70,
+                    "_mach_generate_activity_id":-43}[symbol]
             dispatcher="__darling_mach_syscall" if number<0 else "__darling_bsd_syscall"
             expected=b"\xb8"+struct.pack("<i",number)+b"\xe8"+struct.pack("<i",image.symbols[dispatcher]-function-10)
             if output[offset:offset+10]!=expected:

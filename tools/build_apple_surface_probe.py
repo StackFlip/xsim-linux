@@ -52,7 +52,7 @@ def main() -> None:
     interfaces = {
         "libSystem": ("/usr/lib/libSystem.B.dylib", ["___error", "_close", "_connect", "_setsockopt", "_socket",
                       "_write", "_dladdr", "_dlerror", "_dlopen", "_dlsym", "_fflush", "_getenv",
-                      "_mach_port_deallocate", "_mach_task_self_", "_printf"]),
+                      "_mach_port_deallocate", "_mach_task_self_", "_printf", "_task_get_special_port"]),
         "libobjc": ("/usr/lib/libobjc.A.dylib", ["_objc_autoreleasePoolPop", "_objc_autoreleasePoolPush"]),
         "CoreFoundation": ("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
                            ["_CFDictionaryCreate", "_CFNumberCreate", "_CFRelease",

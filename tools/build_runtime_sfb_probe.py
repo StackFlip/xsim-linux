@@ -49,6 +49,7 @@ def main() -> None:
               "images": provenance, "host_services": ["com.apple.IOSurface.Remote", "com.apple.CoreSimulator.SimFramebufferServer"],
               "xpc_provider": "/usr/lib/system/libxpc.dylib", "connection": "real task bootstrap send right plus MIG404 for host service; original _SFBSetServerPort retains right",
               "rendering": "original CALayer renderInContext into original CGBitmapContext backed by original IOSurface; no diagnostic pixel writes",
+              "color_space": "original CGColorSpaceCreateWithName(kCGColorSpaceSRGB); the component has no device profile",
               "readback": "16x16 opaque red layer with centered8x8 opaque blue layer; 256 pixel comparisons before presentation and independent Qt PNG check required",
               "fences": "original platform7 UseFences plus SFBSwapchainAcquireSurfaceFence", "normal_cleanup": True,
               "runtime_env": {"XSIM_IOSURFACE_HOST_BRIDGE": "1"}, "required_injections": ["XsimXPCShmemSim.dylib", "XsimIOSurfaceHostSim.dylib"],

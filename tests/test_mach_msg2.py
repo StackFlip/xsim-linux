@@ -24,6 +24,10 @@ class MachMessageTests(unittest.TestCase):
         fixture=Path(cls.directory.name)/"trap.c"
         fixture.write_text("""
 #include <stdint.h>
+extern long syscall(long,...);
+int __linux_syscall(int number,long a,long b,long c,long d,long e,long f) {
+ return (int)syscall(number,a,b,c,d,e,f);
+}
 uint64_t calls[8][9];
 int results[8], call_count;
 int mach_msg_overwrite_trap(void *msg,uint32_t flags,uint32_t send_size,
@@ -102,10 +106,43 @@ int mach_msg_overwrite_trap(void *msg,uint32_t flags,uint32_t send_size,
         self.assertEqual(self.calls[0][1],3)
 
     def test_unsupported_auxiliary_vector_and_flags_do_not_send(self):
-        vector=Vector()
-        self.assertEqual(self.invoke(ctypes.byref(vector),flags=3|(1<<32),send_size=2),0x10000013)
+        vectors=(Vector*2)()
+        vectors[1].send_size=8
+        self.assertEqual(self.invoke(vectors,flags=1|(1<<32),send_size=2),0x10000013)
         message=Header()
         self.assertEqual(self.invoke(ctypes.byref(message),flags=3|(1<<60)),0x10000013)
+        self.assertEqual(self.count.value,0)
+
+    def test_empty_auxiliary_vector_uses_real_trap_and_receive_eof(self):
+        message=Header()
+        received=ctypes.create_string_buffer(128)
+        auxiliary=(ctypes.c_uint32*2)(0xffffffff,0xffffffff)
+        vectors=(Vector*2)(Vector(ctypes.addressof(message),ctypes.addressof(received),24,128),
+                           Vector(0,ctypes.addressof(auxiliary),0,8))
+        self.assertEqual(self.invoke(vectors,flags=3|(5<<32),send_size=2,receive_size=2),0)
+        self.assertEqual(self.count.value,1)
+        self.assertEqual(self.calls[0][0],ctypes.addressof(message))
+        self.assertEqual(self.calls[0][7],ctypes.addressof(received))
+        self.assertEqual(list(auxiliary),[0,0])
+        self.assertEqual(self.calls[0][1],3)
+
+    def test_auxiliary_receive_failure_and_early_validation_preserve_contract(self):
+        received=ctypes.create_string_buffer(128)
+        auxiliary=(ctypes.c_uint32*2)(0xabcdef,0x123456)
+        vectors=(Vector*2)(Vector(0,ctypes.addressof(received),0,128),
+                           Vector(0,ctypes.addressof(auxiliary),0,7))
+        self.assertEqual(self.invoke(vectors,flags=2|(1<<32),receive_size=2),0x10004013)
+        self.assertEqual(self.count.value,0)
+        vectors[1].receive_size=8
+        self.results[0]=0x10004003
+        self.assertEqual(self.invoke(vectors,flags=2|(1<<32),receive_size=2),0x10004003)
+        self.assertEqual(list(auxiliary),[0xabcdef,0x123456])
+        vectors[1].receive_address=8
+        self.assertEqual(self.invoke(vectors,flags=2|(1<<32),receive_size=2),0x10004008)
+        self.assertEqual(self.count.value,2)
+
+    def test_invalid_vector_memory_does_not_call_transport(self):
+        self.assertEqual(self.invoke(8,flags=1|(1<<32),send_size=2),0x10000002)
         self.assertEqual(self.count.value,0)
 
     def test_small_message_does_not_dereference_body(self):

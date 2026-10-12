@@ -37,5 +37,19 @@ actual public UID/eUID/GID/eGID consistency and explicit audit unavailable
 markers, actual fork with a distinct child identity, actual exec preserving the PID while
 changing generation, real pipe record transport and waitpid/cleanup. No kernel
 functions are implemented by its build-only canonical libSystem declarations.
-Manifest contains source/patch/binary hashes. Runtime fork/exec proof is pending
-the new server build; the patch is not yet installed in xsim-native.
+Manifest contains source/patch/binary hashes. The installed public platform-7
+proof now passes in `xsim-native` with server
+`f0d127b40496fa9368d827dc32cb0beb1845887a121a2d6afa605753407ba3ff`.
+Parent PID16 has stable generation28. Actual fork creates child PID23 with
+generation29; actual exec preserves PID23 and changes generation to30. Real
+public UID/eUID/GID/eGID and token fields all report1000. The child exits normally,
+waitpid returns23/status0, and the parent's identity remains stable. Evidence:
+`.cache/evidence/native-audit-final-installed/audit_fork_exec.json`.
+
+The first combined server exposed a real cleanup race before the probe's main:
+task-wide semaphore cancellation preceded queued per-thread wrapper cleanup.
+The corrected server retains the wrapper's actual owning task and handles only
+the source-backed inactive-owner cancellation result. Live-owner failures still
+panic. Reproduction's separate same-server unclean-exit/retained-donor tests
+finish with212 created/212 released/live0 in
+`.cache/evidence/bank-voucher-final-lifetime/verification.json`.

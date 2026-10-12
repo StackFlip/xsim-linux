@@ -1,5 +1,6 @@
 /* Host component check of the actual legacy Indigo registration/send rights. */
 #include "indigo_wire.h"
+#include "bootstrap_legacy.h"
 extern uint32_t mach_task_self_, bootstrap_port;
 extern int mach_port_allocate(uint32_t, int, uint32_t *), mach_port_insert_right(uint32_t,uint32_t,uint32_t,int);
 extern int mach_port_deallocate(uint32_t,uint32_t), mach_port_destroy(uint32_t,uint32_t);
@@ -12,8 +13,12 @@ extern int printf(const char *,...), fflush(void *);
 int main(void)
 {
     uint32_t listener = 0;
-    if (mach_port_allocate(mach_task_self_,1,&listener) || mach_port_insert_right(mach_task_self_,listener,listener,20) ||
-        bootstrap_register(bootstrap_port,"IndigoHIDRegistrationPort",listener)) return 2;
+    if (mach_port_allocate(mach_task_self_,1,&listener) || mach_port_insert_right(mach_task_self_,listener,listener,20)) return 2;
+    uint32_t context = 0;
+    int registration = xsim_bootstrap_legacy_user_context(bootstrap_port, &context);
+    if (!registration) registration = bootstrap_register(context,"IndigoHIDRegistrationPort",listener);
+    if (context) mach_port_deallocate(mach_task_self_, context);
+    if (registration) return 2;
     printf("Indigo real registration listener ready; actual HID-system delivery=false\n"); fflush(0);
     unsigned char message[512] __attribute__((aligned(8))) = {0};
     int result = mach_msg(message, 2|0x100,0,sizeof(message),listener,30000,0);

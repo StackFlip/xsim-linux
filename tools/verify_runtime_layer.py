@@ -14,27 +14,45 @@ import subprocess
 import time
 from PIL import Image
 from build_apple_surface_probe import ROOT
+from verify_native_display import guest
+from verify_runtime_sfb import check_snapshot
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, default=ROOT / ".cache/evidence/original-calayer-bitmap")
+    parser.add_argument("--prefix", default="/mnt/DATA/xsim-linux-cache/display-native-prefix-v1")
+    parser.add_argument("--overlay", type=Path, default=ROOT / ".cache/large/display-native-overlay-v1")
+    parser.add_argument("--device", type=Path, default=ROOT / ".cache/large/display-native-device-v1")
+    parser.add_argument("--snapshot", type=Path, default=ROOT / ".cache/large/display-native-provider-v1/snapshot.json")
+    parser.add_argument("--client-build", type=Path, default=ROOT / ".cache/native-display",
+                        help="separately staged original bitmap component probe")
     args = parser.parse_args()
+    if not args.prefix.startswith("/mnt/DATA/xsim-linux-cache/display-") or not args.overlay.name.startswith("display-") or not args.device.name.startswith("display-"):
+        parser.error("Only independently owned display prefixes, overlays and device directories are permitted")
+    args.overlay = args.overlay.resolve()
+    args.snapshot = args.snapshot.resolve()
+    snapshot = args.snapshot
+    installed_check = check_snapshot(args)
     evidence = args.evidence.resolve(); evidence.mkdir(parents=True, exist_ok=True)
     socket = ROOT / ".cache/apple-layer-frame.sock"
     viewer = ROOT / ".cache/native-display-build/xsim-display"
-    client = ROOT / ".cache/native-display/runtime-layer-probe-sim"
+    client = args.client_build.resolve() / "runtime-layer-probe-sim"
+    manifest = json.loads((args.client_build.resolve() / "runtime-layer-probe-manifest.json").read_text())
+    if hashlib.sha256(client.read_bytes()).hexdigest() != manifest["executable_sha256"]:
+        raise ValueError("Original bitmap probe differs from its build manifest")
     viewer_command = [str(viewer), "--socket", str(socket), "--save-frame", str(evidence / "frame.png"),
                       "--report", str(evidence / "frame.json"), "--exit-after-frame", "--timeout", "55"]
-    overlay = "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-native-overlay-v1"
-    home = "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-native-device-v1"
-    client_command = ["docker", "exec", "--env", "DPREFIX=/mnt/DATA/xsim-linux-cache/display-native-prefix-v1",
+    overlay = "/Volumes/SystemRoot" + str(args.overlay.resolve())
+    home = "/Volumes/SystemRoot" + str(args.device.resolve())
+    (args.device.resolve() / "tmp").mkdir(parents=True, exist_ok=True)
+    client_command = ["docker", "exec", "--env", "DPREFIX=" + args.prefix,
         "xsim-display", "timeout", "--kill-after=5", "60", "darling", "shell", "env",
         "DYLD_ROOT_PATH=" + overlay, "IPHONE_SIMULATOR_ROOT=" + overlay, "SIMULATOR_ROOT=" + overlay,
         "HOME=" + home, "CFFIXED_USER_HOME=" + home, "SIMULATOR_SHARED_RESOURCES_DIRECTORY=" + home,
         "IPHONE_SHARED_RESOURCES_DIRECTORY=" + home, "TMPDIR=" + home + "/tmp/",
         "DYLD_INSERT_LIBRARIES=/Volumes/SystemRoot/workspace/.cache/native-display/XsimCASoftwareSim.dylib",
-        "XSIM_CA_SOFTWARE_RENDERER=1", "/Volumes/SystemRoot/workspace/.cache/native-display/runtime-layer-probe-sim",
+        "XSIM_CA_SOFTWARE_RENDERER=1", guest(client),
         "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
         "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
         "/Volumes/SystemRoot/workspace/.cache/apple-layer-frame.sock"]
@@ -76,6 +94,8 @@ def main() -> None:
         "simulator_boot_verified": False, "component_diagnostic_flag": True,
         "commands": {"viewer": viewer_command, "client": client_command},
         "artifact_sha256": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in (viewer, client)},
+        "provider_snapshot": {"path": str(snapshot), "sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest()},
+        "installed_provider_check": installed_check,
         "elapsed_seconds": time.monotonic() - started}
     (evidence / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({name: report[name] for name in ("passed", "client_exit", "viewer_exit", "independent_png_pixel_mismatches")}))
