@@ -44,13 +44,19 @@ def verify(args: argparse.Namespace) -> dict:
     build = ROOT / ".cache/native-display"
     common = ["docker", "exec", "--env", f"DPREFIX={args.prefix}",
               args.container, "darling", "shell", "env",
-              "DYLD_FORCE_FLAT_NAMESPACE=1", f"DYLD_INSERT_LIBRARIES={guest(build / 'XsimLog.dylib')}:{guest(build / 'XsimWeakMap.dylib')}",
+              "DYLD_FORCE_FLAT_NAMESPACE=1", f"DYLD_INSERT_LIBRARIES={guest(build / 'XsimLog.dylib')}:{guest(build / 'XsimWeakMap.dylib')}:{guest(build / 'XsimFence.dylib')}:{guest(build / 'XsimUlock.dylib')}",
               f"DYLD_FRAMEWORK_PATH={guest(build)}", "SIMULATOR_FRAMEBUFFER_FRAMEWORK=1", "XSIM_WEAK_MAP_TRACE=1"]
     service = "com.apple.CoreSimulator.SimFramebufferServer" if args.public_client else "org.xsim.SFB." + uuid.uuid4().hex
+    if args.cleanup:
+        common.append("XSIM_SFB_CLEANUP=1")
+    if args.fence_timeout_check:
+        common.append("XSIM_SFB_FENCE_TIMEOUT_NS=5000000")
     viewer_cmd = [str(args.viewer), "--socket", str(socket), "--save-frame", str(image),
                   "--report", str(receipt), "--exit-after-frames", str(args.frames), "--timeout", "30"]
     listener_cmd = common + [guest(build / "sfb-listener"), service, guest(socket),
                             "--diagnostic", "--frames", str(args.frames), "--apple-library", guest(args.apple)]
+    if args.fence_timeout_check:
+        listener_cmd += ["--hold-fence-ms", "100"]
     producer_cmd = common + [guest(build / ("sfb-client-probe" if args.public_client else "sfb-present-probe")), guest(args.apple)]
     if not args.public_client:
         producer_cmd.append(service)
@@ -79,12 +85,13 @@ def verify(args: argparse.Namespace) -> dict:
             processes[name] = subprocess.Popen(commands[name], cwd=ROOT, stdout=logs[name],
                                                 stderr=subprocess.STDOUT, env=os.environ.copy())
         producer_exit = processes["producer"].wait(timeout=35)
-        if producer_exit:
+        expected_producer_exit = 10 if args.fence_timeout_check else 0
+        if producer_exit != expected_producer_exit:
             raise RuntimeError(f"Producer failed with exit {producer_exit}; inspect {output}")
         exits = {"producer": producer_exit}
         for name in ("listener", "viewer"):
             exits[name] = processes[name].wait(timeout=35)
-        if any(exits.values()):
+        if exits["listener"] or exits["viewer"]:
             raise RuntimeError(f"Component failed: {exits}; inspect {output}")
         received = Image.open(image).convert("RGBA")
         if received.size != (16, 16):
@@ -101,7 +108,10 @@ def verify(args: argparse.Namespace) -> dict:
         result = {"verified": True, "component": "Apple SFB + Darwin IOSurface + Linux Qt",
                   "apple_public_client": args.public_client, "pixels_checked": 256,
                   "frames_received": args.frames,
-                  "surface_reuse_fences_verified": args.fences,
+                  "surface_reuse_fences_verified": args.fences and not args.fence_timeout_check,
+                  "same_surface_reuse_verified": args.fences and args.frames > 1 and not args.fence_timeout_check,
+                  "fence_timeout_preserved": args.fence_timeout_check,
+                  "normal_client_cleanup_verified": args.cleanup,
                   "pixel_mismatches": mismatches, "process_exits": exits,
                   "apple_library_sha256": hashlib.sha256(args.apple.read_bytes()).hexdigest(),
                   "diagnostic": True, "simulator_boot_verified": False,
@@ -133,6 +143,9 @@ def main() -> None:
     parser.add_argument("--public-client", action="store_true", help="also verify Apple's connection/display/swapchain control API")
     parser.add_argument("--frames", type=int, default=1, help="continuous presentations (1..16; requires --public-client above 1)")
     parser.add_argument("--fences", action="store_true", help="verify Apple's receive-right surface reuse fences")
+    parser.add_argument("--cleanup", action="store_true", help="verify normal SFB CoreFoundation object cleanup")
+    parser.add_argument("--fence-timeout-check", action="store_true",
+                        help="prove an uncompleted consumer fence returns timeout (requires one fenced frame)")
     args = parser.parse_args()
     if args.container == "xsim-native":
         parser.error("Use the isolated display container; xsim-native belongs to the kernel agent")
@@ -140,6 +153,10 @@ def main() -> None:
         parser.error("--frames must be 1..16; multiple frames require --public-client")
     if args.fences and not args.public_client:
         parser.error("--fences requires --public-client")
+    if args.cleanup and not args.public_client:
+        parser.error("--cleanup requires --public-client")
+    if args.fence_timeout_check and (not args.fences or args.frames != 1 or args.cleanup):
+        parser.error("--fence-timeout-check requires --fences --frames 1 without --cleanup")
     print(json.dumps(verify(args), indent=2))
 
 

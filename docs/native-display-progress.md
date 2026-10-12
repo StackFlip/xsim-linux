@@ -3,8 +3,9 @@
 The supplied Apple SimFramebuffer client now connects to our Linux-backed
 display service, enumerates a display, creates a swapchain, and submits
 continuous IOSurface frames. The Darwin listener resolves their Mach ports
-and exports pixels to Qt. Apple's surface reuse fence release also works in
-a single-presentation check. These checks use diagnostic pixels. No Apple
+and exports pixels to Qt. Sixteen continuous presentations reuse the same
+IOSurface with actual Apple reuse fences, followed by normal CF object cleanup.
+These checks use diagnostic pixels. No Apple
 iOS frame or SpringBoard screen has been produced yet.
 
 ## Actual display interface
@@ -71,7 +72,8 @@ still required. No substitute iOS screen is implemented.
   our IOSurface library. `XsimLog.dylib` forwards its missing
   `_os_log_error_impl` call to Darling's existing `_os_log_impl`; it preserves
   the arguments and logging behavior. The diagnostic uses
-  `DYLD_FORCE_FLAT_NAMESPACE=1`, `DYLD_INSERT_LIBRARIES=<XsimLog.dylib>`, and
+  `DYLD_FORCE_FLAT_NAMESPACE=1`,
+  `DYLD_INSERT_LIBRARIES=<XsimLog.dylib>:<XsimWeakMap.dylib>:<XsimFence.dylib>:<XsimUlock.dylib>`, and
   `DYLD_FRAMEWORK_PATH=<build-output>` to load those adapters. The Apple binary
   is unchanged.
 - Apple's `simFramebufferMessageAddSwapchainPresent` and
@@ -96,9 +98,13 @@ still required. No substitute iOS screen is implemented.
   fence, not a GPU rendering-completion fence. Run
   `python3 tools/verify_native_display.py --public-client --fences`.
   Evidence is `.cache/evidence/display-fence-release/verification.json`.
-  Immediate reuse of the same fenced allocation currently fails Apple's
-  outstanding-fence assertion; investigation continues. The successful
-  single-fence check does not establish repeated fenced-buffer reuse.
+- Repeated use of the same fenced allocation now passes after correcting weak
+  object handling and cancellation ordering. Run
+  `python3 tools/verify_native_display.py --public-client --cleanup --frames 16 --fences`.
+  Evidence is `.cache/evidence/display-fenced-16/verification.json`: all three
+  processes exit zero, 16 frames arrive, and all 256 final-frame pixels match.
+  Normal object cleanup sends and acknowledges the real swapchain-destroy
+  message ID 13; it no longer requires bypassing the Apple finalizer.
 - Limited diagnostic runs wait for a real Mach dead-name notification from
   the client's callback port before stopping the display server. Normal
   runtime mode waits continuously and does not exit after an idle timeout.
@@ -158,19 +164,82 @@ Its `_ioSurfaceConnectImpl` creates an XPC connection to
 activates the connection, then sends a dictionary with `Method=0`. The reply
 may include `Limits` as up to 40 bytes. `Method=2` creates or looks up a surface
 using `PropertiesDictionary`, `LookupID`, or `MachPort`. A successful reply
-contains `MemoryObject` (an XPC shared-memory object), `ErrorCode=0`, and
+contains `MemoryObject`, `ErrorCode=0`, and
 `SurfaceState` (up to 72 bytes). Apple's client maps `MemoryObject` using
 `xpc_shmem_map`; the pixel pointer is that mapping plus the state's offset.
-`Method=3` releases a reference, `4` locks, and `5` unlocks. Further property,
+`Method=3` releases a reference, `4` locks, and `5` unlocks. `Method=14`
+returns `MachPort` through `xpc_dictionary_copy_mach_send`. Further property,
 use-count, and event methods remain to be decoded/implemented.
 
 The evidence is `.cache/native-display/runtime-iosurface-disassembly.txt`,
 generated from the real runtime binary. Keeping this client and implementing
-its remote service will preserve Apple's metadata, Objective-C classes,
-planar layout, and renderer-facing surface API. It requires functional
+its remote service preserves its Objective-C class and renderer-facing API.
+Supported storage layouts still depend on the host implementation. It requires functional
 simulator-to-host XPC routing and shared-memory mapping. The current opaque
 CPU-port RPC is a compatibility module; it does not implement this Apple XPC
 protocol.
+
+`PropertiesDictionary` is the result of `IOCFSerialize(properties, 1)`, not a
+CF property-list serializer. Darling exports both this serializer and
+`IOCFUnserializeBinary`. The new `iosurface-remote-server` links those real
+implementations. It registers an anonymous XPC listener's actual Mach port
+under a bootstrap service name, following the same endpoint setup used by the
+supplied Intel `SimRenderServer.xpc`. That Apple plugin creates the listener,
+enables sim2host, obtains its endpoint port, and calls the host IOSurface class
+`initWithListener:options:`. The implementation belongs to macOS IOSurface,
+not to the small rendering plugin. Evidence is
+`.cache/evidence/sim-render-server-abi.json`.
+
+The service and separate Darwin probe now pass the complete remote allocation
+check in `xsim-display`. Run `python3 tools/verify_iosurface_remote.py` after
+building display components and `.cache/native-xpc-shmem/XsimXPCShmem.dylib`.
+The real XPC handshake returns Limits and an explicit unsupported-control
+error. Method 2 parses actual IOCF binary data and allocates shared storage;
+Method 4/5 locks, writes, and verifies seed=1. Method 14 returns an actual
+opaque Mach port, its lookup maps those bytes, and Qt receives the pixels.
+A second remote lookup maps the same storage and verifies all 256 pixels and
+a shared write, then both remote references are released. Client/server/Qt
+exit zero and independent PNG readback has zero mismatches. Evidence is
+`.cache/evidence/iosurface-remote/verification.json` with its logs and image.
+The receipt explicitly keeps `genuine_iosurface_client_verified=false` and
+`simulator_boot_verified=false`.
+It supports packed BGRA/RGBA CPU allocations only. It does not advertise
+client-supplied memory, planar/GPU/event capabilities. The current actual
+Darling `xpc_shmem_create/map` and `xpc_connection_enable_sim2host_4sim`
+implementations are stubs, verified in
+`.cache/large/libxpc-display-reference/src/shmem.m` and `connection.m`.
+
+The storage adapter has an explicit compatibility contract. `MemoryObject` is
+an XPC dictionary with uint64 `XsimPOSIXSharedMemory=1`, string `Name` naming
+the existing `/xsim-iosurface-<pid>-<counter>` allocation, and uint64 `Length`
+covering the mapping including its 4096-byte metadata page. This is not
+Apple's native XPC shmem wire type. The actual client at Intel `0x8f22`
+retrieves `MemoryObject`, checks a nonzero pointer and ErrorCode, then calls
+`xpc_shmem_map` at `0x8fcb` without checking that object's XPC type. An active
+provider-aware map adapter can therefore preserve Apple's client and map the
+real shared bytes. The client owns the resulting mapping and unmaps it in
+its normal finalizer; the host owns the allocation's name. Reproduction owns
+`native/xpc_shmem.*` and `.cache/native-xpc-shmem`. Its explicit initialization
+selects one XPC provider so no Apple objects enter Darling-specific accessors.
+The verified macOS diagnostic selects `/usr/lib/system/libxpc.dylib` through
+`xsim_xpc_shmem_use_provider` before any map operation. A genuine runtime
+process must select the XPC provider actually bound to that process instead.
+The CPU module unlinks only its process-generated storage names during normal
+exit, including allocations retained by opaque-port workers. Recovery after
+a crash and Mach no-senders cleanup are still required.
+
+Decoded remote method callsites are recorded in
+`.cache/evidence/iosurface-remote-methods.json`. The unsupported methods include
+accelerator binding, attachments, purgeability, use-count categories and
+events; genuine renderer traffic must identify which are required next.
+
+The kernel integration needs the platform-7 main executable and original
+Apple IOSurface framework to initialize. Register `com.apple.IOSurface.Remote`
+and `com.apple.CoreSimulator.SimFramebufferServer` in the host bootstrap
+namespace, provide real child-to-host lookup through
+`com.apple.CoreSimulator.host.bootstrap_port`, and initialize the XPC memory
+adapter with that client's active provider. Routing is still unverified;
+the direct same-namespace handshake does not prove sim2host behavior.
 
 `IOSURFACE_REMOTE_EMULATED=1` selects Apple's built-in CPU emulation without
 the remote server. However, Apple's emulated `CreateMachPort` and
@@ -183,19 +252,425 @@ The original display-container dyld rejects an actual thinned iOS Simulator
 IOSurface binary as not built for macOS. A canonical framework `dlopen` can
 instead resolve Darling's host IOSurface; `apple-surface-probe` verifies the
 unique `IOSurfaceClientCreate_Emulated` symbol and `dladdr` provenance so that
-this substitution cannot be mistaken for an Apple runtime load. The next
-dependency on the kernel agent is its iOS-platform-capable loader artifact,
-then the shared-memory/XPC route. Original Apple binaries remain unchanged.
+this substitution cannot be mistaken for an Apple runtime load.
+The main executable must be tagged for iOS Simulator (Mach-O platform 7),
+which selects Apple's original `dyld_sim`. The kernel agent's loader has the
+signature-validation adapter, while the supplied `dyld_sim` stays unchanged.
+Its runtime overlay is `/mnt/DATA/xsim-linux-cache/ios26-native-overlay`; the
+Darwin environment uses
+`DYLD_ROOT_PATH=/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/ios26-native-overlay`.
+The kernel agent has now completed original iOS libSystem/Objective-C/C++
+initialization. Simulator-to-host XPC and shared storage remain the integration
+dependencies. Original Apple binaries remain unchanged.
+
+`python3 tools/build_apple_surface_probe.py` now stages
+`.cache/native-display/apple-surface-probe-sim` and its manifest without
+installing either. The main is compiled for platform 7 and uses Apple's
+canonical libSystem/CoreFoundation/libobjc install names. Build-only TAPI
+declarations provide link interfaces; they implement no functions and do not
+replace runtime libraries. The probe checks the loaded IOSurface's unique
+Apple emulated-client symbol and exact Intel image UUID
+`de6d901187273941ae180012fc708e0f`, then exercises remote creation, lock/write,
+seed, real Mach-port lookup, shared pixels, Qt export and normal release. Its
+arguments are `<Apple-IOSurface> <viewer-socket> <image-uuid> <active-XPC-provider>`.
+It requires the provider-aware memory shim before main. The platform-7
+`XsimXPCShmemSim.dylib` has a two-level `__DATA,__interpose` map binding and is
+staged in `.cache/native-xpc-shmem`; reproduction owns its manifest. The staged
+probe now enters main after original Foundation/Swift/Network initialization,
+selects its active Apple XPC provider, and verifies the original IOSurface UUID.
+The first genuine create reached Apple XPC, then Apple's dispatch initialization
+rejected the host workqueue feature contract before the host received Method 0.
+The exact startup failure was `QoS Maintenance support required`, followed by
+the kevent capability requirement. Kernel evidence is
+`.cache/evidence/ios26-surface-create-symbolized.txt`; actual main/provenance
+output is `.cache/evidence/genuine-iosurface/client-fullenv.log`. No genuine
+allocation, map, or frame has passed yet. The kernel agent owns the workqueue
+fix and the host remote service in its exclusive native prefix. Its actual
+installed workqueue probe now passes maintenance workers and pipe/Mach-message
+kevent callbacks; the original IOSurface retry is in progress.
+
+## Original XPC parent-host boundary
+
+The original Apple Intel libxpc UUID is
+`5c74d94fa65c39d3823c1f19b994db3d`. Its public
+`xpc_connection_enable_sim2host_4sim` writes connection field `+0xc0=2`,
+before activation. The original serializer already supports three distinct
+version-5 formats. Mode 0 uses magic `0x40585043`, mode 1 uses
+`0x7870633f`, and sim2host mode 2 uses `0x58504321`. The actual table is at
+Intel `0x36ca0`. Darling's host libxpc serializes and accepts only mode 0.
+The scalar, string, data, dictionary and Mach-send type tags match; actual
+cross-provider port transfer and nested dictionary decoding still require a run.
+
+Original Apple's bootstrap lookup uses an XPC pipe in mode 1 and launchd
+routine `0x324`. Darling launchd instead implements legacy `job.defs`
+MIG routine 404. The simulator's own modern Apple XPC domain must retain its
+original launchd_sim handling. Parent-host service routing is a separate
+compatibility boundary.
+
+`native/display/bootstrap_legacy.[ch]` implements only a real, bounded MIG404
+lookup, with the generated 188-byte request and checked 40-byte successful
+reply. It returns an owned Mach send right. An actual Darwin probe verifies
+that this lookup and Darling's public bootstrap lookup return the same real
+port; absent services return 1102 with a NULL output and overlong names return
+4 with a NULL output. All checks exit zero. Evidence is
+`.cache/evidence/iosurface-host/legacy-lookup.txt`. Generated reference MIG
+output is `.cache/native-display/bootstrap-abi/jobUser.c`.
+
+The first genuine platform-7 wire run entered main but returned 4 from the
+lookup because Apple's `bootstrap_port` global was still zero. Original
+libxpc initializes that global lazily in `__xpc_init`. The kernel probe
+confirmed that `task_get_special_port(task, 4)` already returns a real send
+right with type `0x10000`. Evidence is
+`.cache/evidence/bootstrap-port-simulator.txt`. The rebuilt connector obtains
+that dedicated right, performs the lookup, then deallocates it. It preserves
+Apple's global and initialization. The actual retry obtains task bootstrap
+port5123, receives service port2563 from MIG404 with result0, and selects the
+checked original mode-0 serializer. It then reaches unimplemented syscall375
+before Method0 is received. Evidence is
+`.cache/evidence/genuine-iosurface/host-wire-ulock2.json`. The previous
+`kevent_id` workloop request was on XPC's failed-connection error path; the
+new successful-lookup run requires its own stack classification.
+
+`native/display/iosurface_host_compat.c` uses that lookup only for
+`com.apple.IOSurface.Remote`, then constructs the real Apple endpoint with
+`xpc_endpoint_create_mach_port_4sim` and its real connection with
+`xpc_connection_create_from_endpoint`. It retains the active provider's
+object classes, queues, serializer, deserializer and rights. Before activation
+it selects the original Apple mode-0 serializer, with an exact image UUID,
+platform getter/setter instruction gates and wire-table byte gate. It changes
+no live connection. Automatic interposition applies only to the original
+IOSurface UUID's creator return offset `0x8afa` and enable return offset
+`0x8b05`, with exact call bytes and the same tracked connection. All other
+calls forward through the retained original public function.
+
+Build with `python3 tools/build_iosurface_host_bridge.py`. The platform-7
+artifact is `.cache/native-display/XsimIOSurfaceHostSim.dylib`; enable it with
+`XSIM_IOSURFACE_HOST_BRIDGE=1` and inject it alongside the provider-aware
+shared-memory module for the original IOSurface probe. Its manifest records
+the original files, UUIDs, instruction gates, hashes and unverified wire/boot
+status. The separate `iosurface-host-wire-probe-sim` first checks actual Apple
+Method 0 scalar/data reply decoding and unsupported Method 999. Its first run
+confirms the real endpoint lookup and mode selection but does not yet reach
+the host method handler. These helpers do not replace the child bootstrap namespace,
+fabricate endpoints or declare a successful Simulator boot.
+
+Original disassembly is under `.cache/evidence/runtime-render-boundary` in
+`runtime-xpc-{symbols,disassembly,strings}.txt`. Host source evidence is
+`.cache/large/libxpc-display-reference/src/serialization.m` and
+`internal-include/xpc/serialization.h`; legacy source is
+`.cache/large/vibedarling/src/launchd/liblaunch/job.defs`.
+
+## Original compositor CPU fallback
+
+The supplied `backboardd` imports QuartzCore's window-server/render-server API,
+IOSurface and Metal. The actual runtime's `SimFramebufferClient` is a wrapper.
+Its initializer at Intel `0x476f` reads `SIMULATOR_FRAMEBUFFER_FRAMEWORK` and
+passes that value to `dlopen` at `0x4789`. Runtime integration must set this
+variable to the real host Apple SimFramebuffer binary path. The value `1`
+used by our directly loaded host diagnostics does not load the runtime wrapper.
+
+QuartzCore's `CAWindowServer _detectSimDisplays` calls `SFBConnectionCreate` at
+`0x25c210`. `SimDisplay::map_surfaces` creates the swapchain at `0x2b290e` and
+allocates three original window-server surfaces through `Display::allocate_surface`
+at `0x2b2a32`. It does not require a Metal context in that mapping routine.
+`SimDisplay::swap` calls Begin/AddSurface/Submit at `0x2b1f6c`, `0x2b2040` and
+`0x2b210d`. These are the same host APIs and Mach presentation protocol already
+verified against the Linux display service.
+
+Normal `SimServer::renderer` at `0x1a81e0` creates `CAMetalContext` and a Metal
+rendering context. However, the unchanged binary has an explicit software path.
+If the virtual renderer returns NULL, `SimServer::render_update` branches at
+`0x1a8548` to original `Server::render_update` at `0x280574`.
+`SimServer::render_surface` also branches at `0x1a8637` to the original base
+method at `0x2805b2`. Both call original `Server::sw_renderer` at `0x280648`.
+That routine constructs the real `SWContext` and renderer, stores them in
+the base object's normal `+0xc0/+0xc8` fields, and applies its renderer flags.
+The base render methods set the display's software state bit `0x400` and call
+the same original `Display::render_display/render_surface` machinery.
+`SWContext::make_buffer_current` at `0x12b9d8` locks the original surface and
+passes its mapped bytes/stride into `set_destination` at `0x12bae9`. Its
+32-bit BGRA format matches the host CPU storage. This is binary evidence of a
+real CPU compositor route; actual layer rendering and cleanup still need a run.
+
+`native/display/ca_software_compat.c` selects only this existing fallback.
+Set `XSIM_CA_SOFTWARE_RENDERER=1` and inject the platform-7
+`.cache/native-display/XsimCASoftwareSim.dylib`. Its actual two-level
+`__DATA,__interpose` record declines `MTLCreateSystemDefaultDevice` only for
+the real `CAMetalContextCreate` call's return address at `0x2ed2a7`.
+It requires Intel QuartzCore UUID `cfc8fddc7c8a337e85119c201e360279` and exact
+instruction bytes for that call, both existing fallback branches, and the
+software constructor. All other callers use the retained original Metal
+function. It does not modify Apple's image or fabricate a GPU/context.
+Build-only TAPI declarations retain canonical original Metal/libSystem IDs.
+
+Build with `python3 tools/build_ca_software.py`. The build verifies those gates
+against the original file. `.cache/native-display/ca-software-manifest.json`
+records its original hash, instruction gates, ABI, staged hashes and unverified
+render/boot status. LLVM confirms platform 7 and the real interpose record.
+The `ca-software-probe-sim <original-QuartzCore>` now checks the original
+loaded image and invokes its actual private `CAMetalContextCreate`. The
+original function is local at `0x2ed293`, so the probe obtains its image base
+through exported CALayer and checks the UUID and branch bytes first. Its
+Metal call reaches the checked adapter, returns NULL normally and the probe
+exits zero. Evidence is
+`.cache/evidence/ca-software-policy-fixed/verification.json`, stdout and the
+original dyld interposing trace. This verifies the actual selection boundary;
+it does not prove original SWContext rendering, display state or pixels.
+
+The first run bypassed our inserted adapter. The installed Darling loader's
+`_amfi_check_dyld_policy_self` at `0x1070` returns policy `0x3f`. Its version-10
+Simulator syscall table passes that callback to the unchanged Apple
+`dyld_sim`. Modern dyld reads bit `0x40` to allow interposition. The missing
+bit made QuartzCore bind to original Metal and enter the original XPC/CF
+preferences path, which trapped in this unbooted domain. The real binding
+and fault evidence is `.cache/evidence/ca-software-interpose-trace` and
+`.cache/evidence/ca-software-gdb`. Apple's
+[process policy source](https://github.com/apple-oss-distributions/dyld/blob/main/dyld/DyldProcessConfig.cpp)
+and [interpose table source](https://github.com/apple-oss-distributions/dyld/blob/main/dyld/DyldRuntimeState.cpp)
+confirm this boundary.
+
+`tools/build_display_dyld_policy.py` creates a separate Darling loader copy,
+checks the complete callback bytes
+`554889e548897df8488975f0488b45f048c7003f00000031c05dc3`, and changes only the
+immediate policy byte at `0x1083` to `0x7f`. All other policy bits retain
+their existing value. `--install` stops and changes only `xsim-display`.
+The original Apple loader and framework files remain untouched. Provenance
+and exact byte differences are in `.cache/native-display/dyld-interpose.json`.
+The verified original dyld trace now shows QuartzCore's Metal import bound
+to the inserted library. Native/bootstrap integration must enable this
+Darling policy bit before relying on the IOSurface creator or shared-memory
+map interpose records; loading an inserted image alone did not enable them.
+It has not executed yet. The current workqueue dependency belongs to the
+kernel agent. Display state, surface lifetime, actual rendered frames and input
+remain required before any Simulator GUI claim.
+
+The normal GPU alternative is the runtime `MTLSimDriver`. Metal loads it at
+`0xdd7d2` and calls its real `MTLCreateSimulatorDevice`. The driver performs
+bootstrap lookup and opens the host service `com.apple.metal.simulator` with
+a profile/variant suffix, enables sim2host and obtains a host feature profile.
+The supplied `SimMetalHost.xpc` links real macOS Metal and IOSurface; its
+backend processes serialized GPU operations. The current CPU IOSurface and
+SFB service cannot execute those commands. The checked software selector
+avoids claiming that this Metal backend is implemented.
+
+Durable original binary evidence, hashes and Intel disassembly are under
+`.cache/evidence/runtime-render-boundary`. Named excerpts include
+`SimServer-render-update.txt`, `SimServer-render-surface.txt`,
+`Server-software-renderer.txt`, `SimDisplay-map-surfaces.txt`,
+`SWContext-make-buffer-current.txt`, and `CAMetalContextCreate.txt`.
 
 ## Diagnostic object lifetime issue
 
-The public SFB check keeps its CF objects until explicit process exit.
-Calling `CFRelease(swapchain)` directly reaches Apple's
+Before the weak compatibility fix, calling `CFRelease(swapchain)` reached Apple's
 `__SFBSwapchainDeallocate` at Intel offset `0xac0c`; at `0xac52` it calls
 `_SFBSwapchainGetByIDAndRetain`, finds a nonzero weak table entry, and branches
 at `0xac5a` to the assertion at `0xade5`. Exact failure text is
-`finalizing with a non-zeroed weak ref`. This may reflect Darling's weak CF
-object/table behavior; it has not yet been proven to require a CF rebuild.
+`finalizing with a non-zeroed weak ref`.
 The diagnostic ABI uses pointer-sized CF references, correct 8-bit Boolean
 returns, two-double CGSize, and stack-passed four-double CGRect. Successful
 connection, swapchain creation, and pixel transport validate those calls.
+
+The cause was verified at two compatibility boundaries. Darling's
+`NSConcreteMapTable` stores raw pointers for weak entries instead of registering
+Objective-C weak slots. Its actual default CF bridge class `__NSCFType` also
+lacks `_tryRetain`/`_isDeallocating` and weak-retention overrides; it inherits
+NSObject's separate Objective-C side-table behavior. `XsimWeakMap.dylib`
+implements the SFB map configurations with `objc_storeWeak` and
+`objc_loadWeakRetained`, and adds CF-aware weak hooks to `__NSCFType` using
+`_CFTryRetain` and `_CFIsDeallocating`. This does not rebuild CF. The
+`weak-map-probe` verifies ordinary NSObject, CFDictionary, and registered custom
+CF types, including a nil weak lookup from inside a CF finalizer. Source
+evidence is in the official read-only references
+`.cache/large/foundation-display-reference` and
+`.cache/large/corefoundation-display-reference`.
+
+Apple's `_SFBSwapSurfaceFence` event handler calls `dispatch_group_leave` at
+Intel offset `0xaa0a`, then cancels its source. Its cancel handler begins at
+`0xaa81` and releases the captured fence later. Darling can wake the producer
+before that cleanup, causing the next Submit's weak-map check to find a live
+fence. `XsimFence.dylib` retains Apple's original wait and original cancellation
+block. After the original wait succeeds, it waits for that block to execute
+and be disposed, using the same absolute deadline. The adapter accepts only
+the checked supplied Intel SFB offsets. Call
+`xsim_sfb_prepare_fences(apple_sfb_dlopen_handle)` after loading the original
+library; unsupported versions return -1. This is a lifecycle correction,
+not a substitute completion signal. `fence-cancel-probe` and
+`fence-object-probe` separately verify real Mach send-dead notifications,
+cancel callbacks, and captured Objective-C object disposal.
+
+The negative timeout check exposed a separate Darling host bug. The installed
+kernel's `sys_ulock_wait` converts timeout to Darwin errno -60, then its
+`ULF_NO_ERRNO` path at Intel `0x60a21` masks it into -2108. The public wrapper at
+`0x45420` routes that through `cerror`, violating libdispatch's expected raw
+negative errno contract. `XsimUlock.dylib` calls the same original wait/wake
+without that flag, recovers its actual Darwin errno, then restores the caller's
+errno. No futex wait or timeout is skipped. The standalone
+`dispatch-timeout-probe` verifies -60 and unchanged errno, and an incomplete
+dispatch group now returns timeout normally. The actual SFB negative check
+holds the consumer's receive right for 100ms while the producer requests a
+5ms deadline; producer returns the expected timeout exit 10 and listener/Qt
+exit zero. Run
+`python3 tools/verify_native_display.py --public-client --fences --fence-timeout-check`.
+Evidence is `.cache/evidence/display-fence-timeout-fixed/verification.json`.
+`python3 tools/verify_native_display_lifetime.py` records all four independent
+weak-reference, cancellation, object-disposal, and timeout checks in
+`.cache/evidence/display-lifetime`.
+
+## Platform-7 presentation staging
+
+The verified earlier SFB runs use the supplied macOS host image, Intel UUID
+`096943d5ef4a38d9ba9cf0ab4574aba4`. The runtime instead needs the original
+platform-7 image at
+`.cache/large/apple-system26/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/Platforms/iphoneos/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer`.
+Its Intel UUID is `2558e10ed0373bedabcdf81a7285e6c9` and SHA256 is
+`3e04c24394bb326e24e1c7fc7d5ce7e2244da0e67c43171e6176fdea9bbe6a09`.
+Use its Darwin absolute path as `SIMULATOR_FRAMEBUFFER_FRAMEWORK`. This
+image imports the runtime's original Foundation, CoreFoundation and IOSurface.
+The macOS weak-reference/fence adapters have no verified contract with it.
+
+The platform-7 image exports `_SFBSetServerPort` at Intel `0x9533`. It copies
+the supplied real send right with `MACH_MSG_TYPE_COPY_SEND` and drops its old
+right. `_SFBGetServerPort` returns that retained right. This gives the host
+forwarding path a direct original API, without replacing the child's modern
+bootstrap domain. Avoid setting the same port twice, because this exact
+image's equality return precedes its unlock. The probe sets the actual port
+once, then clears it only after normal teardown.
+
+`python3 tools/build_runtime_sfb_probe.py` stages
+`.cache/native-display/runtime-sfb-probe-sim`. It validates the original
+IOSurface, platform-7 SFB, QuartzCore and CoreGraphics UUIDs. It allocates a
+real original IOSurface, creates an original CGBitmapContext over its mapped
+bytes, then invokes original `CALayer renderInContext:` on a red layer with
+a centered blue child. It performs no handwritten pixel writes. All 256
+pixels must match before submitting through original SFB with `UseFences`.
+It requires the original consumer reuse fence and normal CF teardown.
+
+This probe is built but has not executed. It is an Apple-rendered component
+check; it does not prove `Server::SWContext`, backboardd or SpringBoard output.
+The manifest explicitly records those unverified states. The kernel agent
+must provide genuine IOSurface creation and both host service endpoints in
+the same prefix before the run. The listener should use the verified host
+SFB message builder, `--diagnostic --frames 1`, width/height16 and the Qt Unix
+socket. Independent Qt PNG readback must also match the rendered layer tree.
+
+The same build also stages `runtime-layer-probe-sim`, an independent original
+CALayer/CoreGraphics bitmap check over ordinary caller-owned storage.
+`python3 tools/verify_runtime_layer.py` sends only pixels produced by original
+`renderInContext:` directly from Darwin to Qt and compares the PNG separately.
+It sets the component diagnostic flag and does not substitute an IOSurface
+object. This probe currently validates both Apple images, then traps before
+its first CoreGraphics allocation completes. No pixel-production proof is
+recorded. The exact fault is original libxpc `__fetch_self_token.cold.2` at
+`0x3418a`, called by original CF preferences during graphics initialization.
+Evidence is `.cache/evidence/original-calayer-bitmap-gdb/stack.txt`.
+
+The named-sRGB variant does create an original color space successfully,
+then reaches the same token trap in bitmap-context initialization. Its
+evidence is `.cache/evidence/original-calayer-srgb-bitmap` and
+`.cache/evidence/original-calayer-srgb-gdb`. This keeps the original graphics
+implementation and confirms that selecting a standard bitmap color space
+does not remove the remaining server identity dependency.
+
+The independent `audit-token-probe-sim` narrows that dependency through real
+public `task_info(task, TASK_AUDIT_TOKEN=15, count=8)`. It returns success and
+the correct PID, but the token has `val[7]=0`. Original XPC requires a nonzero
+process generation. The actual provider is Darling's original task_info
+entry at `/usr/lib/system/libsystem_kernel.dylib+0x19390`; getpid binds its
+`+0x42ffc` entry. Actual uid/euid/gid/egid are all 1000, while the inherited
+token's real UID/GID fields remain zero. Evidence is
+`.cache/evidence/display-original-audit-provider/client.log` and its receipt.
+
+This is server identity state, not a compositor ABI issue. The inspected
+dtape task constructor inherits the audit token and updates only PID;
+TASK_AUDIT_TOKEN returns that token unchanged. Its registry assigns an
+EternalID after Process construction, so initial `p_ident.eid` cannot be
+assumed to contain the registered identity. Reproduction owns the actual
+server lifecycle correction and kernel owns installed provider integration.
+No authentication identity values or server patches have been supplied by
+the display module. The exact next dependency is a coherent frozen server
+snapshot with real token lifecycle semantics, followed by the original
+CALayer and IOSurface/SFB runs.
+
+## Original input boundary
+
+The supplied platform-7 SimulatorHID framework is at
+`.cache/large/apple-system26/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Resources/Platforms/iphoneos/Library/Frameworks/SimulatorHID.framework/SimulatorHID`.
+Its Intel UUID is `61c8520fd96231dea5c480bcd7a4efc4` and SHA256 is
+`0647ca27056a253aef4fe0e11b12b346199e064d5513f86944a20111b20e7713`.
+Original `-[SimHIDSystem initUsingHIDService:error:]` looks up
+`IndigoHIDRegistrationPort`, allocates its real event receive right, and sends
+a 24-byte Mach header with bits `0x1413`. The host receives a send right to
+that guest port. Subsequent events carry the Indigo header at byte24 and
+160-byte data records at byte32. The original receive block decodes those
+records into original IOHIDEvent objects before handing them to its real HID
+event-system client. A working backboardd HID endpoint remains necessary for
+actual input delivery.
+
+Evidence is `.cache/evidence/runtime-input-boundary/inventory.json` and the
+SimulatorHID, IndigoLegacyHIDServices and SimulatorKit disassembly files in
+that directory. Meta's
+[Indigo header](https://github.com/facebook/idb/blob/main/PrivateHeaders/SimulatorApp/Indigo.h)
+provides a primary-source layout reference. The supplied image uses record
+size `0xa0`; its single-finger event is 352 bytes with a root and child record.
+Older hardcoded `0x90` layouts should not be used for this runtime.
+
+`python3 tools/build_indigo_probe.py` stages a macOS host
+`indigo-host-probe` and platform-7 `indigo-runtime-probe-sim`. They use actual
+Mach rights for the 24-byte registration and then send keyboard down/up and
+a two-record finger event. The guest checks the actual SimulatorHID and
+IOKit UUIDs and exact decoder prologue, then invokes the original private
+decoder at `0x5e3c`. Its ABI is one mutable 160-byte Indigo data record and a
+retained IOHIDEvent result. The probe validates keyboard usage/page/down,
+finger coordinates/range/touch, timestamps, and normal CF release. The
+runtime arguments are the supplied platform-7 SimulatorHID image and
+`/System/Library/Frameworks/IOKit.framework/IOKit`.
+
+The original decoder run now passes in the independently owned
+`xsim-display` container and `display-native-prefix-v1`. Separate Darwin
+processes transfer the actual registration right and deliver the Indigo
+events. Supplied SimulatorHID and original IOKit image UUIDs pass. The original
+decoder returns the expected keyboard fields, both finger records and exact
+timestamps. Both processes exit zero after normal CF and Mach-port cleanup.
+Evidence is `.cache/evidence/indigo-original-relative-root/verification.json`
+and its logs. The registration sender is our diagnostic program, so this
+does not verify original `SimHIDSystem` registration or delivery into
+backboardd/apps. Both states remain false. Actual application input still
+needs the original runtime HID event-system service.
+
+The continuous Qt input sender now passes through the original decoder.
+`python3 tools/verify_qt_indigo.py --xvfb` creates an owned X11 server and
+uses XTEST through xdotool to focus the real Qt window, press and release A,
+and perform a pointer down, drag and release. It does not use QtTest
+injection. `indigo-input-bridge` receives five checked Qt packets, transfers
+real Indigo Mach messages, and the platform-7 probe validates two keyboard
+events and six original finger records. A click outside the image viewport
+produces no input packet. Both Darwin processes exit zero after normal
+cleanup. Evidence and artifact hashes are in
+`.cache/evidence/qt-indigo-xvfb-final/verification.json`.
+
+`--disconnect-check --xvfb` also passes. XTEST holds A and a finger in the
+actual Qt window, then the check terminates Qt. The continuous Darwin sender
+detects the real socket EOF and releases both inputs through actual Mach
+events. The original decoder validates both finger-up records and key-up;
+both Darwin processes exit zero. Evidence is
+`.cache/evidence/qt-indigo-disconnect/verification.json`. This independently
+checks that a closing GUI cannot leave its verified guest input held.
+
+Qt uses `--input-socket <Unix-path>` alongside the frame socket. Input
+packets are 48 bytes with version 1, a monotonic sequence, normalized
+coordinates, USB keyboard usage and down/up/move state. The host sender
+checks packet order and held state, clamps no invalid coordinates, and
+releases held input if Qt disconnects. This verification uses an explicitly
+marked viewport transport fixture. It proves no original iOS frame,
+backboardd delivery or production Wayland input.
+
+`tools/prepare_display_native.py --install` freezes the kernel agent's
+verified workloop providers, signature-adapted host loader and event-link
+server. It installs only into stopped `xsim-display` and creates its own
+overlay. Snapshot provenance is
+`.cache/large/display-native-provider-v1/snapshot.json`. It never alters
+`xsim-native`, `xsim-bootstrap` or the shared runtime overlay. The original
+initializer bridge's `/Volumes/SystemRoot/ios-mount` path needs a relative
+Linux symlink; the first absolute-link experiment failed loading the original
+kernel image and is retained under `.cache/evidence/indigo-original`.
+The corrected run keeps Apple's read-only runtime untouched.

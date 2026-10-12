@@ -1,0 +1,104 @@
+import json
+from pathlib import Path
+import plistlib
+import tempfile
+import unittest
+
+from tools.prepare_simulator_bootstrap import GUI_JOBS, prepare
+
+
+class SimulatorBootstrapTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.runtime = self.root / "runtime"
+        for name in ("launchd_sim", "launchd_sim_trampoline"):
+            path = self.runtime / "sbin" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(name.encode())
+        self.output = self.root / "device"
+        self.prefix = str(self.root / "separate-prefix")
+
+    def prepare(self, stage="bootstrap"):
+        return prepare(self.runtime, self.output, "/Volumes/SystemRoot/runtime-overlay", self.prefix,
+                       "test-container", "01234567-89ab-cdef-0123-456789abcdef", stage, "/home/test")
+
+    def test_parent_declares_the_exact_trampoline_checkin_service_and_real_roots(self):
+        result = self.prepare()
+        configuration = Path(result["configuration"])
+        parent = plistlib.loads((configuration / "parent-job.plist").read_bytes())
+        self.assertEqual((configuration / "parent-job.plist").stat().st_mode & 0o777, 0o644)
+        bootstrap = plistlib.loads((configuration / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]
+        label = bootstrap["Self"]["XPC_SIMULATOR_LAUNCHD_NAME"]
+        self.assertTrue(parent["MachServices"][label])
+        self.assertEqual(parent["Label"], label)
+        self.assertEqual(parent["ProgramArguments"][:2], ["/Volumes/SystemRoot/runtime-overlay/sbin/launchd_sim_trampoline",
+                                                          "/Volumes/SystemRoot/runtime-overlay/sbin/launchd_sim"])
+        self.assertNotIn("DYLD_ROOT_PATH", parent["EnvironmentVariables"])
+        environment = bootstrap["Self"]
+        self.assertEqual(environment["IPHONE_SIMULATOR_ROOT"], result["darwin_runtime_root"])
+        self.assertEqual(environment["CFFIXED_USER_HOME"], result["darwin_data_root"])
+        self.assertTrue(environment["TMPDIR"].endswith("/tmp/"))
+        self.assertFalse(result["bootstrap_execution_verified"])
+        self.assertEqual(list((configuration / "jobs").iterdir()), [])
+
+    def test_ui_preserves_service_policy_and_roots_only_executable_and_environment(self):
+        jobs = self.runtime / "System/Library/LaunchDaemons"
+        jobs.mkdir(parents=True)
+        for label in GUI_JOBS:
+            job = {"Label": label, "ProgramArguments": ["/usr/libexec/test", "--original"],
+                   "UserName": "mobile", "KeepAlive": True, "MachServices": {label: {"ResetAtClose": True}},
+                   "EnvironmentVariables": {"ORIGINAL": "retained"}}
+            (jobs / (label + ".plist")).write_bytes(plistlib.dumps(job))
+        result = self.prepare("ui")
+        for label in GUI_JOBS:
+            job = plistlib.loads((Path(result["configuration"]) / "jobs" / (label + ".plist")).read_bytes())
+            self.assertEqual(job["UserName"], "mobile")
+            self.assertTrue(job["MachServices"][label]["ResetAtClose"])
+            self.assertEqual(job["ProgramArguments"], ["/Volumes/SystemRoot/runtime-overlay/usr/libexec/test", "--original"])
+            self.assertEqual(job["EnvironmentVariables"]["ORIGINAL"], "retained")
+
+    def test_edited_generated_files_and_unmanaged_output_are_preserved(self):
+        result = self.prepare()
+        path = Path(result["configuration"]) / "parent-job.plist"
+        path.write_text("user change")
+        with self.assertRaisesRegex(ValueError, "was edited"):
+            self.prepare()
+        self.assertEqual(path.read_text(), "user change")
+        (Path(result["configuration"]) / "manifest.json").unlink()
+        with self.assertRaisesRegex(ValueError, "unmanaged"):
+            self.prepare()
+
+    def test_original_runtime_and_active_prefix_are_not_output_targets(self):
+        self.output = self.runtime / "data"
+        with self.assertRaisesRegex(ValueError, "separate"):
+            self.prepare()
+        self.output = Path(self.prefix) / "data"
+        with self.assertRaisesRegex(ValueError, "separate"):
+            self.prepare()
+
+    def test_stages_share_one_device_identity(self):
+        first = self.prepare()
+        identity = json.loads((self.output / "device.json").read_text())
+        self.assertEqual(first["device_udid"], identity["device_udid"])
+        with self.assertRaisesRegex(ValueError, "same device UUID"):
+            prepare(self.runtime, self.output, "/runtime", self.prefix, "container",
+                    "01234567-89ab-cdef-0123-456789abcdee", "ui", "/home/test")
+
+
+    def test_platform7_plugin_paths_are_only_in_the_simulator_environment(self):
+        result = prepare(self.runtime, self.output, "/runtime", self.prefix, "test-container", None,
+                         "bootstrap", "/home/test", framebuffer_framework="/supplied/SimFramebuffer",
+                         hid_system_manager="/supplied/SimulatorHID")
+        configuration = Path(result["configuration"])
+        child = json.loads((configuration / "environment.json").read_text())
+        parent = plistlib.loads((configuration / "parent-job.plist").read_bytes())["EnvironmentVariables"]
+        self.assertEqual(child["SIMULATOR_FRAMEBUFFER_FRAMEWORK"], "/supplied/SimFramebuffer")
+        self.assertEqual(child["SIMULATOR_HID_SYSTEM_MANAGER"], "/supplied/SimulatorHID")
+        self.assertNotIn("SIMULATOR_FRAMEBUFFER_FRAMEWORK", parent)
+        self.assertNotIn("SIMULATOR_HID_SYSTEM_MANAGER", parent)
+
+
+if __name__ == "__main__":
+    unittest.main()

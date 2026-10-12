@@ -67,3 +67,16 @@ int mknodat(int directory, const char *path, unsigned short mode, int device)
                           ((major & ~0xfffULL) << 32) | ((minor & ~0xffULL) << 12);
     return create_node(directory, path, mode, translated);
 }
+
+int openat_authenticated_np(int directory, const char *path, int flags, int authentication)
+{
+    (void)directory;
+    /* Published XNU wrapper validation. O_DP_AUTHENTICATE requires an actual
+     * data-protection backend even when AUTH_OPEN_NOAUTHFD is supplied; a
+     * normal openat would falsely claim an authenticated file descriptor.
+     */
+    if (flags & 0x200) return failure(22);
+    if (authentication < -1) return failure(9);
+    if (!path) return failure(14);
+    return failure(45);
+}

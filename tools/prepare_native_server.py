@@ -32,7 +32,10 @@ SUPPORT_FILES = {
     "src/startup/rtsig.c": "dc04e95cc356a9cde5bf9a8ed503fab35894bce1edb2bd5a24b8eb4e9744044d",
 }
 PATCH = ROOT / "native/patches/darlingserver-eventlink-init.patch"
-PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch"]
+PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch",
+           ROOT / "native/patches/darlingserver-bank-voucher-init.patch",
+           ROOT / "native/patches/darlingserver-task-death-ipc.patch",
+           ROOT / "native/patches/darlingserver-audit-generation.patch"]
 
 
 def run(command, **kwargs):

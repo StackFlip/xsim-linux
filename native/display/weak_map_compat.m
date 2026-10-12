@@ -11,6 +11,7 @@
 - (id)retain;
 - (oneway void)release;
 - (id)autorelease;
+- (unsigned long)retainCount;
 - (void)dealloc;
 - (unsigned char)isEqual:(id)other;
 @end
@@ -24,10 +25,13 @@
 @end
 
 extern Class objc_getClass(const char *);
+extern Class object_getClass(id);
+extern const char *class_getName(Class);
 extern SEL sel_registerName(const char *);
 extern void *class_getInstanceMethod(Class, SEL);
 extern void *method_getImplementation(void *);
 extern void *method_setImplementation(void *, void *);
+extern unsigned char class_addMethod(Class, SEL, void *, const char *);
 extern id objc_storeWeak(id *, id);
 extern id objc_loadWeakRetained(id *);
 extern void objc_destroyWeak(id *);
@@ -38,6 +42,22 @@ extern void os_unfair_lock_unlock(uint32_t *);
 extern int printf(const char *, ...);
 extern int fflush(void *);
 extern char *getenv(const char *);
+extern const void *_CFTryRetain(const void *);
+extern unsigned char _CFIsDeallocating(const void *);
+extern long CFGetRetainCount(const void *);
+
+/* Darling's default CF bridge class __NSCFType implements retain/release,
+ * but inherits NSObject's separate side-table weak retention. Built-in CF
+ * collection bridge classes supply these hooks; custom registered CF types
+ * (including Apple's SFB objects) need the same CF-aware behavior. */
+static unsigned char cfAllowsWeak(id object, SEL selector)
+{ (void)selector; return !_CFIsDeallocating(object); }
+static unsigned char cfRetainWeak(id object, SEL selector)
+{ (void)selector; return _CFTryRetain(object) != 0; }
+static unsigned char cfIsDeallocating(id object, SEL selector)
+{ (void)selector; return _CFIsDeallocating(object); }
+static unsigned long cfRetainCount(id object, SEL selector)
+{ (void)selector; return (unsigned long)CFGetRetainCount(object); }
 
 struct Entry { id key; id value; struct Entry *next; };
 @interface XsimWeakMap : NSMapTable {
@@ -73,6 +93,11 @@ struct Entry { id key; id value; struct Entry *next; };
         if ([self matches:key other:e->key]) { value = objc_loadWeakRetained(&e->value); break; }
     }
     os_unfair_lock_unlock(&_mutex);
+    if (getenv("XSIM_WEAK_MAP_TRACE")) {
+        printf("weak map lookup map=%p key=%p value=%p class=%s retained-count=%lu\n",
+            self, key, value, value ? class_getName(object_getClass(value)) : "nil",
+            value ? [value retainCount] : 0); fflush(0);
+    }
     return [value autorelease];
 }
 - (void)setObject:(id)object forKey:(id)key
@@ -89,6 +114,10 @@ struct Entry { id key; id value; struct Entry *next; };
     if (!entry) { entry = fresh; entry->next = _entries; _entries = entry; fresh = 0; }
     objc_storeWeak(&entry->value, object);
     os_unfair_lock_unlock(&_mutex);
+    if (getenv("XSIM_WEAK_MAP_TRACE")) {
+        printf("weak map store map=%p key=%p value=%p class=%s retained-count=%lu\n",
+            self, key, object, class_getName(object_getClass(object)), [object retainCount]); fflush(0);
+    }
     if (fresh) { if (_keyOptions == 0) [fresh->key release]; free(fresh); }
 }
 - (void)removeObjectForKey:(id)key
@@ -162,6 +191,13 @@ static id initializeWeakMap(id self, SEL selector, unsigned long keys,
 
 __attribute__((constructor)) static void installWeakMaps(void)
 {
+    Class cf = objc_getClass("__NSCFType");
+    if (!cf) __builtin_trap();
+    class_addMethod(cf, sel_registerName("allowsWeakReference"), (void *)cfAllowsWeak, "c@:");
+    class_addMethod(cf, sel_registerName("retainWeakReference"), (void *)cfRetainWeak, "c@:");
+    class_addMethod(cf, sel_registerName("_tryRetain"), (void *)cfRetainWeak, "c@:");
+    class_addMethod(cf, sel_registerName("_isDeallocating"), (void *)cfIsDeallocating, "c@:");
+    class_addMethod(cf, sel_registerName("retainCount"), (void *)cfRetainCount, "Q@:");
     Class concrete = objc_getClass("NSConcreteMapTable");
     void *method = class_getInstanceMethod(concrete,
         sel_registerName("initWithKeyOptions:valueOptions:capacity:"));

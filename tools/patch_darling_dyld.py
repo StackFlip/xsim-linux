@@ -65,7 +65,7 @@ def build_payload(directory, address, pread_address):
     return payload, trampoline_address
 
 
-def patch(original, destination, build_directory):
+def patch(original, destination, build_directory, allow_interposing=False):
     image = MachO.open(original)
     if any(s.name == "__XSIM" for s in image.segments):
         raise ValueError("input already contains an adapter")
@@ -93,6 +93,20 @@ def patch(original, destination, build_directory):
     struct.pack_into("<II", output, 16, image.command_count+1, image.command_size+72)
     output.extend(b"\0"*(file_offset-len(output)))
     output.extend(segment)
+    policy = None
+    if allow_interposing:
+        # This is Darling's emulated AMFI policy callback. Apple's unchanged
+        # dyld_sim requires bit6 before applying requested __interpose pairs.
+        policy_address = image.symbols["_amfi_check_dyld_policy_self"]
+        policy_offset = image.file_offset(policy_address)
+        gate = bytes.fromhex("554889e548897df8488975f0488b45f048c7003f00000031c05dc3")
+        if image.data[policy_offset:policy_offset+len(gate)] != gate:
+            raise ValueError("unsupported Darling policy callback; refusing to patch")
+        output[policy_offset+19] = 0x7f
+        policy = {"callback_address": policy_address, "file_offset": policy_offset,
+                  "before": gate.hex(), "after": output[policy_offset:policy_offset+len(gate)].hex(),
+                  "added_bit": "AMFI_DYLD_OUTPUT_ALLOW_LIBRARY_INTERPOSING=0x40",
+                  "runtime_evidence": ".cache/evidence/ca-software-policy-fixed/verification.json"}
     MachO(bytes(output))
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(output)
@@ -102,7 +116,8 @@ def patch(original, destination, build_directory):
               "patched_sha256": hashlib.sha256(output).hexdigest(),
               "fcntl_address": fcntl_address, "pread_address": pread_address,
               "adapter_address": address, "trampoline_address": trampoline_address,
-              "integrity_only": True, "architecture": "x86_64"}
+              "integrity_only": True, "architecture": "x86_64",
+              "darling_interposition_policy": policy, "original_apple_files_modified": False}
     destination.with_suffix(".json").write_text(json.dumps(report, indent=2)+"\n")
     print(json.dumps(report, indent=2))
 
@@ -112,10 +127,12 @@ def main():
     parser.add_argument("original", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--build-directory", type=Path, default=Path(".cache/native-adapter"))
+    parser.add_argument("--allow-interposing", action="store_true",
+                        help="Enable requested interpose pairs through Darling's checked policy callback")
     args = parser.parse_args()
     if args.original.resolve() == args.destination.resolve():
         parser.error("destination must differ from the original")
-    patch(args.original, args.destination, args.build_directory)
+    patch(args.original, args.destination, args.build_directory, args.allow_interposing)
 
 
 if __name__ == "__main__":

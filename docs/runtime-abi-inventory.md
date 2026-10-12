@@ -15,11 +15,18 @@ resolves host-kernel exports through the simulator reexport libraries. It scans
 closure needs 393 distinct host-kernel symbol names, or 395 needs when weak and
 strong references to the same name are counted separately.
 
-The tool checks symbol-table imports against LLVM nm and checks each chained
-import's provider ordinal and weak flag against the symbol table. Chained
+The tool checks symbol-table imports against LLVM nm with `--no-dyldinfo` and
+checks each chained import's symbol, provider ordinal and weak flag independently
+against LLVM objdump. Chained
 bindings take precedence when present. Undefined symbol-table entries can
 remain without a binding, as `libcompiler_rt` demonstrates, so counting every
 undefined name as a required dynamic bind would overstate the gap.
+The broader framework scan also finds the opposite: Sharing.framework has
+936 chained imports absent from its stripped nlist table. They are retained
+and verified against the independent chained decoder. The report records both
+directions of the discrepancy; matching nlist and chained names is not required.
+LLVM 19 rejects Accelerate's empty export root, so the tool verifies its zero
+terminal/child bytes and zero padding directly, then follows its reexports.
 
 The report is `.cache/evidence/runtime-host-kernel-abi.json`. The same inventory
 against the Simulator-tagged adapter is

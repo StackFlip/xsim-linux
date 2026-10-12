@@ -3,6 +3,7 @@
  * shared memory stores the pixels. An opaque Mach-port RPC provides access
  * to that allocation without Darling's unsafe memory-entry stub. */
 #include "protocol.h"
+#include "iosurface_cpu.h"
 #include <stdint.h>
 
 @interface NSObject {
@@ -39,6 +40,7 @@ extern unsigned long CFNumberGetTypeID(void);
 extern unsigned char CFNumberGetValue(const void *, int, void *);
 extern int getpid(void);
 extern int usleep(unsigned);
+extern int atexit(void (*)(void));
 
 const void *kIOSurfaceWidth = @"IOSurfaceWidth";
 const void *kIOSurfaceHeight = @"IOSurfaceHeight";
@@ -71,6 +73,7 @@ static void *serve_surface(void *context);
     uint32_t _memoryPort;
     unsigned _lockOptions;
     unsigned char _isLocked;
+    unsigned char _ownsStorage;
     char _sharedName[100];
 }
 - (id)initWithProperties:(const void *)properties;
@@ -87,6 +90,21 @@ static void *serve_surface(void *context);
 @end
 
 static uint32_t nextID;
+
+static void cleanup_process_storage(void)
+{
+    /* Opaque port workers can retain owners until process exit. Remove only
+     * this process's generated names then; existing peer mappings stay valid. */
+    uint32_t last = __atomic_load_n(&nextID, __ATOMIC_RELAXED);
+    for (uint32_t i = 1; i && i <= last; ++i) {
+        char name[100];
+        snprintf(name, sizeof(name), "/xsim-iosurface-%d-%u", getpid(), i);
+        shm_unlink(name);
+    }
+}
+
+__attribute__((constructor)) static void install_storage_cleanup(void)
+{ atexit(cleanup_process_storage); }
 
 static int number(const void *properties, const void *key, uint32_t *value, int required)
 {
@@ -120,25 +138,34 @@ static int storage_valid(const struct SurfaceStorage *storage)
     self = [super init];
     if (!self || !properties) { [self release]; return 0; }
     uint32_t width = 0, height = 0, stride = 0, element = 4, format = XSIM_FRAME_BGRA;
+    uint32_t elementWidth = 1, elementHeight = 1, allocSize = 0;
     if (!number(properties, kIOSurfaceWidth, &width, 1) ||
         !number(properties, kIOSurfaceHeight, &height, 1) ||
         !number(properties, kIOSurfaceBytesPerRow, &stride, 0) ||
         !number(properties, kIOSurfaceBytesPerElement, &element, 0) ||
         !number(properties, kIOSurfacePixelFormat, &format, 0) ||
+        !number(properties, @"IOSurfaceElementWidth", &elementWidth, 0) ||
+        !number(properties, @"IOSurfaceElementHeight", &elementHeight, 0) ||
+        !number(properties, kIOSurfaceAllocSize, &allocSize, 0) ||
+        CFDictionaryGetValue(properties, @"IOSurfacePlaneInfo") ||
+        CFDictionaryGetValue(properties, @"IOSurfaceClientAddress") ||
         !width || !height || width > XSIM_FRAME_MAX_DIMENSION ||
-        height > XSIM_FRAME_MAX_DIMENSION || element != 4 ||
+        height > XSIM_FRAME_MAX_DIMENSION || element != 4 || elementWidth != 1 || elementHeight != 1 ||
         (format != XSIM_FRAME_BGRA && format != XSIM_FRAME_RGBA)) {
         [self release]; return 0;
     }
     if (!stride) stride = (width * 4 + 63) & ~63u;
     uint64_t bytes = (uint64_t)stride * height;
-    if (stride < width * 4 || bytes > XSIM_FRAME_MAX_BYTES) { [self release]; return 0; }
+    if (stride < width * 4 || bytes > XSIM_FRAME_MAX_BYTES || (allocSize && allocSize != bytes)) {
+        [self release]; return 0;
+    }
     _mappingBytes = (XSIM_SURFACE_PAGE + bytes + XSIM_SURFACE_PAGE - 1) &
                     ~(uint64_t)(XSIM_SURFACE_PAGE - 1);
     uint32_t identity = __atomic_add_fetch(&nextID, 1, __ATOMIC_RELAXED);
     snprintf(_sharedName, sizeof(_sharedName), "/xsim-iosurface-%d-%u", getpid(), identity);
     int fd = shm_open(_sharedName, 2 | 0x200 | 0x800, 0600); /* RDWR, CREAT, EXCL */
     if (fd < 0) { [self release]; return 0; }
+    _ownsStorage = 1;
     if (ftruncate(fd, (int64_t)_mappingBytes)) { close(fd); [self release]; return 0; }
     _storage = mmap(0, (unsigned long)_mappingBytes, 3, 1, fd, 0); /* READ|WRITE, SHARED */
     close(fd);
@@ -178,6 +205,7 @@ static int storage_valid(const struct SurfaceStorage *storage)
     if (!storage_valid(_storage) || _storage->mapping_bytes != _mappingBytes ||
         mach_port_mod_refs(mach_task_self_, port, 0, 1)) { [self release]; return 0; }
     _memoryPort = port;
+    for (uint32_t i = 0; i <= msg.reply.length; ++i) _sharedName[i] = msg.reply.name[i];
     return self;
 }
 
@@ -185,7 +213,7 @@ static int storage_valid(const struct SurfaceStorage *storage)
 {
     if (_memoryPort) mach_port_deallocate(mach_task_self_, _memoryPort);
     if (_storage) munmap(_storage, (unsigned long)_mappingBytes);
-    if (_sharedName[0]) shm_unlink(_sharedName);
+    if (_ownsStorage && _sharedName[0]) shm_unlink(_sharedName);
     [super dealloc];
 }
 - (unsigned long)_cfTypeID { return (unsigned long)[IOSurface self]; }
@@ -287,3 +315,17 @@ int IOSurfaceLock(IOSurface *s, uint32_t options, uint32_t *seed)
 { return s ? [s lockWithOptions:options seed:seed] : XSIM_IOR_BAD_ARGUMENT; }
 int IOSurfaceUnlock(IOSurface *s, uint32_t options, uint32_t *seed)
 { return s ? [s unlockWithOptions:options seed:seed] : XSIM_IOR_BAD_ARGUMENT; }
+
+int xsim_iosurface_copy_memory(const void *raw, struct xsim_surface_memory *out)
+{
+    IOSurface *surface = (IOSurface *)raw;
+    if (!surface || !out || !surface->_storage || !surface->_sharedName[0] ||
+        !storage_valid(surface->_storage)) return -1;
+    *out = (struct xsim_surface_memory){.mapping_bytes = surface->_mappingBytes,
+                                     .pixel_offset = XSIM_SURFACE_PAGE};
+    for (unsigned i = 0; i < sizeof(out->name); ++i) {
+        out->name[i] = surface->_sharedName[i];
+        if (!out->name[i]) return 0;
+    }
+    return -1;
+}

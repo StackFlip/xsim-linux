@@ -10,6 +10,9 @@ extern int printf(const char *, ...);
 extern int fflush(void *);
 extern long strtol(const char *, char **, int);
 extern int strcmp(const char *, const char *);
+extern char *getenv(const char *);
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *);
 extern const void *kCFBooleanTrue;
 extern uint64_t dispatch_time(uint64_t, int64_t);
 extern const void *kIOSurfaceWidth, *kIOSurfaceHeight, *kIOSurfaceBytesPerRow;
@@ -40,8 +43,20 @@ int main(int argc, char **argv)
     int fences = argc == 4 && !strcmp(argv[3], "--fences");
     if (argc == 4 && !fences) return 2;
     if (frames <= 0 || frames > 16) return 2;
+    int64_t fenceTimeout = 2000000000;
+    if (getenv("XSIM_SFB_FENCE_TIMEOUT_NS")) {
+        fenceTimeout = strtol(getenv("XSIM_SFB_FENCE_TIMEOUT_NS"), 0, 10);
+        if (fenceTimeout <= 0 || fenceTimeout > 2000000000) return 2;
+    }
+    void *pool = objc_autoreleasePoolPush();
     void *library = dlopen(argv[1], 2);
     if (!library) { printf("Apple SFB load failed: %s\n", dlerror()); return 3; }
+    if (fences) {
+        int (*prepare)(void *) = dlsym((void *)(intptr_t)-2, "xsim_sfb_prepare_fences");
+        if (!prepare || prepare(library)) {
+            printf("Verified Apple SFB fence compatibility ABI unavailable\n"); return 11;
+        }
+    }
     const void *(*create)(const void *, const void *) = dlsym(library, "SFBConnectionCreate");
     unsigned char (*connect)(const void *, const void **) = dlsym(library, "SFBConnectionConnect");
     const void *(*displays)(const void *, const void **) = dlsym(library, "SFBConnectionCopyDisplays");
@@ -83,6 +98,7 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < 5; ++i) CFRelease(values[i]);
     uint32_t seed;
     for (long frame = 0; frame < frames; ++frame) {
+    void *framePool = objc_autoreleasePoolPush();
     if (!surface || IOSurfaceLock(surface, 0, &seed)) return 8;
     unsigned char *pixels = IOSurfaceGetBaseAddress(surface);
     for (unsigned y = 0; y < 16; ++y) for (unsigned x = 0; x < 16; ++x) {
@@ -96,13 +112,24 @@ int main(int argc, char **argv)
     }
     printf("Apple SFBSwapchainSwapSubmit succeeded\n"); fflush(0);
     if (fences) {
-        if (!acquireFence(sc, surface, dispatch_time(0, 2000000000))) return 10;
+        if (!acquireFence(sc, surface, dispatch_time(0, fenceTimeout))) {
+            printf("Apple reuse fence timed out before consumer completion\n"); fflush(0); return 10;
+        }
         printf("Apple IOSurface reuse fence released after consumer copy\n"); fflush(0);
     }
+    objc_autoreleasePoolPop(framePool);
     }
-    /* The diagnostic owns these objects until process exit. Darling's older
-     * CF runtime finalizes them before clearing the weak table entry, which
-     * violates Apple's SFB finalizer assertion. Process teardown still closes
-     * all Mach rights/mappings; this check does not claim CF cleanup works. */
+    if (getenv("XSIM_SFB_CLEANUP")) {
+        CFRelease(surface);
+        CFRelease(sc);
+        printf("Apple SFB swapchain finalizer completed\n"); fflush(0);
+        CFRelease(array);
+        CFRelease(connection);
+        objc_autoreleasePoolPop(pool);
+        printf("Apple SFB client cleanup completed\n"); fflush(0);
+        return 0;
+    }
+    /* Older wire-only checks intentionally keep objects until process exit.
+     * --cleanup in the verification tool exercises normal CF teardown. */
     _exit(0);
 }

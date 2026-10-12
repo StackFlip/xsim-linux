@@ -5,8 +5,11 @@ direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
 The Simulator is **not booting yet**. No SpringBoard screen or iOS app has been
-rendered. The current implementation advances Apple's runtime loader into iOS
-library loading and adds the first missing Mach event-link operations.
+rendered. Apple's unchanged iOS `truncate` initializes, enters main and resizes
+a real file from 19 to 4,097 bytes with exit status zero. In a separate bootstrap
+container, the original trampoline completes its parent check-in and the
+original `launchd_sim` reaches its actual main entry. A persistent simulator
+bootstrap domain and the GUI remain incomplete.
 
 ## Verified progress
 
@@ -16,6 +19,8 @@ library loading and adds the first missing Mach event-link operations.
 - The supplied iOS 26.5 universal DMG mounts read-only through `apfs-fuse`.
   Its SpringBoard executable and iOS frameworks are accessible.
 - Darling runs Darwin command-line processes directly on this Linux host.
+- The original iOS command and launchd main-entry evidence is recorded in
+  [the bootstrap progress note](docs/bootstrap-progress.md).
 - The native loader adapter implements the covered-range and SHA-256 page
   checks needed for `F_ADDFILESIGS_FOR_DYLD_SIM`. It passes against the supplied
   Apple `dyld_sim` and rejects altered pages.
@@ -27,8 +32,13 @@ library loading and adds the first missing Mach event-link operations.
   signal and wait through the real XNU operations, including an observed count
   of 1 and send-right cleanup.
 - Separate macOS and iOS Simulator adapters let Apple's actual loader pass the
-  event-link exports in a runtime overlay. The next missing export is
-  `mach_msg2_internal`.
+  event-link exports in a runtime overlay. Real scalar/vector Mach message
+  transport, voucher callback dispatch, work-interval metadata, pthread
+  callbacks and directory-relative FIFO/node operations now have native probes.
+  Scheduling features without a backend report unsupported results.
+- Apple's framebuffer API has sent a diagnostic surface through the Darwin
+  listener into Linux Qt, with each pixel verified. This is graphics transport
+  evidence; it is not a rendered iOS or SpringBoard frame.
 - The patched kernel server rebuilds from pinned official sources in an
   independent Linux container, with source and build provenance recorded.
 

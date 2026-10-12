@@ -52,23 +52,15 @@ static int write_all(int fd, const unsigned char *bytes, unsigned long size)
     return 0;
 }
 
-int xsim_display_send_surface_with_api(int fd, xsim_iosurface_ref surface,
-                                      uint64_t sequence, uint32_t flags,
-                                      const struct xsim_iosurface_api *api)
+int xsim_display_send_pixels(int fd, const void *pixels,
+                             unsigned long width, unsigned long height,
+                             unsigned long stride, uint32_t format,
+                             uint64_t sequence, uint32_t flags)
 {
-    if (!surface || flags & ~XSIM_FRAME_DIAGNOSTIC || !api || !api->lock ||
-        !api->unlock || !api->width || !api->height || !api->stride ||
-        !api->format || !api->pixels) return -1;
-    uint32_t seed = 0;
-    int status = api->lock(surface, 1, &seed); /* kIOSurfaceLockReadOnly */
-    if (status) return -1;
-    unsigned long width = api->width(surface);
-    unsigned long height = api->height(surface);
-    unsigned long stride = api->stride(surface);
-    uint32_t format = api->format(surface);
-    const unsigned char *pixels = api->pixels(surface);
+    if (flags & ~XSIM_FRAME_DIAGNOSTIC || height > XSIM_FRAME_MAX_DIMENSION ||
+        stride > UINT32_MAX) return -1;
     uint64_t size = (uint64_t)stride * height;
-    status = -1;
+    int status = -1;
     if (pixels && width && height && width <= XSIM_FRAME_MAX_DIMENSION &&
         height <= XSIM_FRAME_MAX_DIMENSION && stride >= width * 4 &&
         size <= XSIM_FRAME_MAX_BYTES && stride <= UINT32_MAX &&
@@ -87,6 +79,21 @@ int xsim_display_send_surface_with_api(int fd, xsim_iosurface_ref surface,
         if (!write_all(fd, header, sizeof(header)) &&
             !write_all(fd, pixels, (unsigned long)size)) status = 0;
     }
+    return status;
+}
+
+int xsim_display_send_surface_with_api(int fd, xsim_iosurface_ref surface,
+                                      uint64_t sequence, uint32_t flags,
+                                      const struct xsim_iosurface_api *api)
+{
+    if (!surface || flags & ~XSIM_FRAME_DIAGNOSTIC || !api || !api->lock ||
+        !api->unlock || !api->width || !api->height || !api->stride ||
+        !api->format || !api->pixels) return -1;
+    uint32_t seed = 0;
+    if (api->lock(surface, 1, &seed)) return -1; /* kIOSurfaceLockReadOnly */
+    int status = xsim_display_send_pixels(fd, api->pixels(surface),
+        api->width(surface), api->height(surface), api->stride(surface),
+        api->format(surface), sequence, flags);
     if (api->unlock(surface, 1, &seed)) return -1;
     return status;
 }

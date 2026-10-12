@@ -13,11 +13,16 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from xsim.macho import MachO
 from tools.patch_darling_kernel import LIBRARY,patch,set_platform
-from tools.patch_darling_pthread import patch as patch_pthread
+from tools.patch_darling_provider import patch as patch_provider
+from tools.build_native_kqueue import build_objects as build_kqueue_objects
+from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_probe, build_simple as build_sim_probe
 
 
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
-          with_pthread=False, with_platform=False, with_filesystem=False):
+          with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
+          with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False):
+    if with_workloop and not with_workqueue:
+        raise ValueError("workloop requires the real workqueue/event engine")
     system_root=system_root.resolve()
     destination=destination.resolve()
     destination.mkdir(parents=True,exist_ok=True)
@@ -33,26 +38,60 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_pthread: sources.append("pthread_compat")
     if with_platform: sources.append("platform_compat")
     if with_filesystem: sources.append("filesystem")
+    if with_channel: sources.append("channel")
+    if with_kernel_init: sources.append("kernel_init")
+    if with_workqueue: sources += ["workqueue","ulock"]
+    if with_workloop: sources += ["workloop","voucher_trap"]
+    if with_bootargs: sources += ["bootargs","bootargs_sysctl"]
+    # Other agents may improve a module while this build is running. Compile
+    # and hash the same immutable bytes instead of hashing mutable inputs after
+    # compilation. Headers live beside these copies, preserving local includes.
+    source_directory=destination/"source"
+    source_directory.mkdir(exist_ok=True)
+    for header in (ROOT/"native").glob("*.h"):
+        (source_directory/header.name).write_bytes(header.read_bytes())
+    for source in sources:
+        (source_directory/(source+".c")).write_bytes((ROOT/"native"/(source+".c")).read_bytes())
     objects=[]
     for source in sources:
         output=destination/(source+".o")
         extra=[f"-DXSIM_VOUCHER_POINTER_DELTA={delta}ULL"] if source=="voucher" else []
-        if source=="platform_compat": extra=[f"-DXSIM_PLATFORM_PFZ_POINTER_DELTA={platform_delta}ULL"]
+        if source=="platform_compat":
+            extra=[f"-DXSIM_PLATFORM_PFZ_POINTER_DELTA={platform_delta}ULL"]
+            extra += [f"-D{name}={platform.symbols[symbol]-platform.symbols['___libplatform_init']}ULL"
+                      for name,symbol in
+                      (("XSIM_PLATFORM_UNFAIR_LOCK_POINTER_DELTA","_os_unfair_lock_lock"),
+                       ("XSIM_PLATFORM_UNFAIR_UNLOCK_POINTER_DELTA","_os_unfair_lock_unlock"))]
+        if source=="workqueue": extra=["-DXSIM_WORKQUEUE_ENABLE_FEATURES"]
+        if source=="workqueue" and with_workloop: extra.append("-DXSIM_WORKLOOP_ENABLE_FEATURES")
+        if source=="ulock":
+            extra=[f"-D{name}={image.symbols[symbol]-image.symbols['___linux_syscall']}LL" for name,symbol in
+                   (("XSIM_ULOCK_WAIT_DELTA","_sys_ulock_wait"),("XSIM_ULOCK_WAKE_DELTA","_sys_ulock_wake"))]
+        if source=="bootargs":
+            extra=[f"-DXSIM_SYSCTL_POINTER_DELTA={image.symbols['_sys_sysctlbyname']-image.symbols['___linux_syscall']}LL"]
+        if source=="bootargs_sysctl":
+            extra=[f"-DXSIM_SYSCTL_MIB_POINTER_DELTA={image.symbols['_sys_sysctl']-image.symbols['___linux_syscall']}LL"]
+        if source=="kernel_init":
+            continuation=image.symbols["___libkernel_init"]+8-image.symbols["_mach_msg"]
+            extra=[f"-DXSIM_KERNEL_INIT_CONTINUATION_DELTA={continuation}"]
         if source=="filesystem":
             anchor=image.symbols["___linux_syscall"]
             extra=[f"-D{name}={image.symbols[symbol]-anchor}LL" for name,symbol in
                    (("XSIM_VCHROOT_POINTER_DELTA","_vchroot_expand"),
                     ("XSIM_ATFD_POINTER_DELTA","_atfd"),
                     ("XSIM_ERRNO_POINTER_DELTA","_errno_linux_to_bsd"))]
-        subprocess.run([compiler,*flags,*extra,"-c",str(ROOT/"native"/(source+".c")),
+        subprocess.run([compiler,*flags,*extra,"-c",str(source_directory/(source+".c")),
                         "-o",str(output)],check=True)
         objects.append(str(output))
+    if with_workqueue:
+        objects += build_kqueue_objects(destination/"kqueue",compiler,with_workloop=with_workloop)
     link_flags=["-arch","x86_64","-platform_version","macos","11.0","11.0",
                 "-syslibroot",str(system_root),"-L"+str(system_root/"usr/lib/system"),
                 "-L"+str(system_root/"usr/lib"),"-lsystem_kernel","-ldyld"]
-    if with_work_interval: link_flags.extend(["-lsystem_c","-lsystem_malloc"])
-    if with_pthread: link_flags.extend(["-lsystem_c","-lsystem_pthread"])
-    if with_platform: link_flags.append("-lsystem_platform")
+    if with_work_interval or with_pthread or with_platform or with_channel or with_workqueue: link_flags.append("-lsystem_c")
+    if with_work_interval or with_channel or with_workqueue: link_flags.append("-lsystem_malloc")
+    if with_pthread or with_workqueue: link_flags.append("-lsystem_pthread")
+    if with_platform or with_channel or with_workqueue: link_flags.append("-lsystem_platform")
     host=destination/"libxsim_kernel.dylib"
     subprocess.run([linker,"-dylib",*link_flags,"-current_version","1.0",
                     "-compatibility_version","1.0","-install_name",LIBRARY,
@@ -61,26 +100,45 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval)
-    if with_pthread:
-        patch_pthread(system_root/"usr/lib/system/libsystem_pthread.dylib",
-                      destination/"libsystem_pthread.dylib")
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs)
+    if with_pthread or with_workqueue:
+        workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
+                            "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
+                            "__pthread_workqueue_addthreads":"_xsim_pthread_workqueue_addthreads",
+                            "__pthread_workqueue_set_event_manager_priority":"_xsim_pthread_workqueue_set_event_manager_priority"} if with_workqueue else None
+        patch_provider(system_root/"usr/lib/system/libsystem_pthread.dylib",
+                      destination/"libsystem_pthread.dylib",redirects=workqueue_redirects)
     if with_platform:
-        patch_pthread(system_root/"usr/lib/system/libsystem_platform.dylib",
+        patch_provider(system_root/"usr/lib/system/libsystem_platform.dylib",
                       destination/"libsystem_platform.dylib",platform_init=True)
     probes=["eventlink_lifecycle_probe","mach_msg2_probe","voucher_probe"]
     if with_work_interval: probes.append("work_interval_probe")
     if with_pthread: probes.append("pthread_compat_probe")
-    if with_platform: probes.append("platform_compat_probe")
+    if with_platform: probes += ["platform_compat_probe","platform_unfair_probe"]
     if with_filesystem: probes.append("filesystem_probe")
+    if with_channel: probes.append("channel_probe")
+    if with_workqueue: probes += ["workqueue_backend_probe","workqueue_probe","ulock_probe"]
     for probe in probes:
         output=destination/(probe+".o")
-        subprocess.run([compiler,*flags,"-c",str(ROOT/"native"/(probe+".c")),
+        probe_extra=["-DXSIM_WORKQUEUE_INSTALLED"] if probe=="workqueue_probe" else []
+        subprocess.run([compiler,*flags,*probe_extra,"-c",str(ROOT/"native"/(probe+".c")),
                         "-o",str(output)],check=True)
         subprocess.run([linker,*link_flags,"-L"+str(destination),"-lSystem","-lxsim_kernel",
                         "-o",str(destination/probe),str(output)],check=True)
+    if with_workqueue:
+        build_sim_workqueue_probe(destination)
+        build_sim_probe(ROOT/'native/ulock_probe.c',destination,'ulock_probe_sim')
+        build_sim_probe(ROOT/'native/dispatch_async_probe.c',destination,'dispatch_async_probe_sim')
+    if with_workloop:
+        build_sim_probe(ROOT/'native/voucher_trap_probe.c',destination,'voucher_trap_probe_sim',
+                        ('-DXSIM_VOUCHER_TRAP_INSTALLED',))
+    if with_bootargs:
+        build_sim_probe(ROOT/'native/bootargs_registry_probe.c',destination,'bootargs_registry_probe_sim')
     artifacts=[host,simulator,patched,*[destination/name for name in probes]]
-    if with_pthread: artifacts.append(destination/"libsystem_pthread.dylib")
+    if with_workqueue: artifacts += [destination/name for name in ("workqueue_probe_sim","ulock_probe_sim","dispatch_async_probe_sim")]
+    if with_workloop: artifacts.append(destination/'voucher_trap_probe_sim')
+    if with_bootargs: artifacts.append(destination/'bootargs_registry_probe_sim')
+    if with_pthread or with_workqueue: artifacts.append(destination/"libsystem_pthread.dylib")
     if with_platform: artifacts.append(destination/"libsystem_platform.dylib")
     report={"architecture":"x86_64","system_root":str(system_root),
             "original_kernel_sha256":hashlib.sha256(original.read_bytes()).hexdigest(),
@@ -88,10 +146,18 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "pthread_compatibility":with_pthread,
             "platform_compatibility":with_platform,
             "filesystem_compatibility":with_filesystem,
+            "channel_attributes":with_channel,
+            "kernel_callback_translation":with_kernel_init,
+            "workqueue_compatibility":with_workqueue,
+            "workloop_compatibility":with_workloop,
+            "bootargs_compatibility":with_bootargs,
             "artifacts":{path.name:{"path":str(path),"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}
                          for path in artifacts},
-            "sources":{source:hashlib.sha256((ROOT/"native"/(source+".c")).read_bytes()).hexdigest()
-                       for source in sources}}
+            "sources":{source:hashlib.sha256((source_directory/(source+".c")).read_bytes()).hexdigest()
+                       for source in sources},
+            "source_directory":str(source_directory),
+            "headers":{path.name:hashlib.sha256(path.read_bytes()).hexdigest()
+                       for path in source_directory.glob("*.h")}}
     (destination/"manifest.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
 
@@ -104,8 +170,13 @@ if __name__=="__main__":
     parser.add_argument("--with-pthread",action="store_true")
     parser.add_argument("--with-platform",action="store_true")
     parser.add_argument("--with-filesystem",action="store_true")
+    parser.add_argument("--with-channel",action="store_true")
+    parser.add_argument("--with-kernel-init",action="store_true")
+    parser.add_argument("--with-workqueue",action="store_true")
+    parser.add_argument("--with-workloop",action="store_true")
+    parser.add_argument("--with-bootargs",action="store_true")
     parser.add_argument("--compiler",default="clang-19")
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs)

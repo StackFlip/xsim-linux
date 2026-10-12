@@ -19,6 +19,13 @@ struct xsim_iosurface_api {
  * /Volumes/SystemRoot/workspace/.cache/display.sock. */
 int xsim_display_connect(const char *path);
 
+/* Sends completed packed pixels from a renderer-owned allocation. The caller
+ * must keep those bytes stable until this synchronous transfer completes. */
+int xsim_display_send_pixels(int socket_fd, const void *pixels,
+                             unsigned long width, unsigned long height,
+                             unsigned long stride, uint32_t pixel_format,
+                             uint64_t sequence, uint32_t flags);
+
 /* Locks and reads an actual IOSurface. Call after the renderer's completion
  * fence. Returns zero only after transmitting the complete frame.
  * The caller owns the socket and surface. This function is synchronous. */

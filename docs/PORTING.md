@@ -20,6 +20,15 @@ runtime mounted read-only through APFS FUSE.
 | Event-link server initialization | `native/patches/darlingserver-eventlink-init.patch`, `.cache/evidence/eventlink-lifecycle.txt` | Valid creation no longer crashes the server. Create, associate, disassociate and destroy return their expected kernel results. |
 | Event-link signal/wait | `native/patches/darlingserver-eventlink-traps.patch`, `.cache/evidence/eventlink-lifecycle-traps-v3.txt` | The private MIG transport runs the real XNU operations. Signal and wait succeed with an observed count of 1, followed by port cleanup. |
 | Isolated kernel-server rebuild | `.cache/large/native-server-rebuild/build-provenance.json`, `.cache/evidence/native-server-reproduction.log` | The recorded patch builds against the pinned official sources in an independent Linux builder container. |
+| Mach message ABI and vouchers | `.cache/evidence/mach-msg2-roundtrip.txt`, `.cache/evidence/voucher-clear-callback.txt` | Real scalar/vector message payloads return intact; voucher clearing reaches the registered callback. |
+| Work-interval instance state | `.cache/evidence/work-interval-installed-kernel.txt`, [module notes](work-interval-progress.md) | Original kernel exports now allocate real metadata and preserve full-width setters. Unsupported scheduling returns errno 45. |
+| pthread and platform adapters | `.cache/evidence/pthread-compat-installed.txt`, [kernel notes](native-kernel-progress.md) | A registered workgroup callback creates and joins a real Darwin pthread. Yield forwards to Linux; cooperative workqueues remain unsupported. |
+| Filesystem adapters | `.cache/evidence/filesystem-installed.txt` | Real directory-relative FIFO/node operations work; authenticated-open data protection reports unsupported. |
+| Original iOS executable main | `.cache/evidence/ios26-truncate-main-proof.json`, `.cache/evidence/bootstrap-truncate-main-proof.json` | Apple's unchanged truncate exits zero and grows a real file from 19 to 4,097 bytes, repeated in the isolated bootstrap container. |
+| Simulator workqueue/kqueue | `.cache/evidence/workqueue-simulator-provider.txt` | Original Apple libc remains loaded while real workers deliver maintenance scheduling, pipe and intact Mach-message events. Advertised features are 0x50; workloops and cooperative scheduling remain unsupported. |
+| Original bootstrap main | `.cache/evidence/bootstrap-launchd-sim-main-proof.json`, [bootstrap progress](bootstrap-progress.md) | Original trampoline parent check-in succeeds and original launchd_sim hits its actual main entry. A persistent child domain remains unverified. |
+| Apple framebuffer protocol | [display notes](native-display-progress.md), `.cache/native-display/iosurface-sfb.json` | Apple's SFB API sends a diagnostic surface to the Darwin listener and Linux Qt receiver, with all 256 pixels checked. |
+| XPC/shared storage | [module contract](xpc-shmem-progress.md), `.cache/evidence/iosurface-remote-final/verification.json`, `.cache/evidence/xpc-shmem-installed.txt` | Independent Darwin client/server processes exchange a typed compatibility dictionary and map the same real POSIX allocation; writeback, lifetime, failures and all 256 Qt pixels pass. This is not native SHMEM wire support or an iOS frame. |
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
@@ -31,25 +40,57 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-The current iOS library probe stops at the missing `_mach_msg2_internal` export.
+The original iOS command now passes libSystem initialization and performs its
+real filesystem operation. The version-5 kernel callback translation,
+Simulator host initializer bridge, real unfair locks and required runtime-root
+environment resolved the observed initializer failures without changing
+Apple's framework files or falsifying a macOS version. The original launchd_sim
+also reaches its actual main entry in an isolated bootstrap container. It then
+required named-workloop kevent_id behavior beyond the default kqueue/workqueue
+backend. The separate [workloop module](workloop-progress.md) now passes the
+installed simulator route, and original launchd advances into configuration
+initialization. Its next actual fatal message is `no bootargs string` because
+the compatibility kernel lacks kern.bootargs. [The boot-argument module](bootargs-progress.md)
+has a truthful empty-string implementation and genuine Darwin buffer/error
+checks; its installed raw route is being integrated. A persistent simulator
+bootstrap domain and GUI boot remain unproven.
 The native kernel work owns the Mach client exports, server changes and live
-`xsim-native` container. The signal/wait probe now passes. Apple's dyld_sim needs
+`xsim-native` container. Apple's dyld_sim needs
 an iOS Simulator library;
 Darling's host dyld needs a macOS library. Separate builds and the overlay at
 `/mnt/DATA/xsim-linux-cache/ios26-native-overlay` now let the actual loader pass
-the event-link exports. The initial static host-kernel inventory finds three
-further strong-import gaps, detailed in
-[runtime-abi-inventory.md](runtime-abi-inventory.md).
+the event-link exports. [The ABI inventory](runtime-abi-inventory.md) records
+the historical kernel subset and the broader provider scan. Initial system
+coverage excludes Foundation, C++, Swift and bootstrap framework dependencies;
+it cannot establish runtime completeness. A separate C++/ABI/unwind snapshot
+verifies the ten previously excluded Objective-C imports against the supplied
+Apple libraries, with no strong binding gaps in that bounded closure. Native
+exception/unwind behavior remains unverified. The recursive Foundation and
+bootstrap scan now covers 1,455 images and 822,864 ordinary bindings with no
+strong name gaps in the frozen provider model. Seventeen absent weak names,
+five unavailable weakly loaded providers with 72 weak imports, and special
+namespace bindings remain explicit. [The provider inventory](runtime-provider-inventory.md)
+records its scope and image identities. Actual mapped files and implementation
+behavior still need runtime verification.
 
-The native display work owns runtime bootstrap, framework and graphics
-dependencies, and the display/input bridge. Host CoreSimulator also requires
+The native display work owns the graphics host services and display/input
+bridge. The current Apple IOSurface client needs `com.apple.IOSurface.Remote`
+and simulator-to-host XPC routing. Sixteen same-surface SFB presentations now
+pass with real consumer reuse fences, normal CF cleanup and exact final
+pixel checks; a held fence produces the expected timeout. The result proves transport,
+but no runtime or SpringBoard frame exists. [The bootstrap graph](runtime-bootstrap.md)
+records launchd_sim configuration, service paths and namespace requirements.
+Reproduction work owns execution in the separate `xsim-bootstrap` container;
+native kernel work retains exclusive ownership of `xsim-native` and its prefixes.
+Host CoreSimulator also requires
 OSLog and Swift Foundation exports absent from the installed Darling userland.
 That is evidence against assuming the extracted host Simulator app can launch
 before these interfaces are implemented.
 
 The reproduction work owns this document, README, source preparation, build
-containers and their checks. It uses separate source and build directories and
-does not replace the live kernel server. Keep the active runtime and its prefix
+containers, the isolated bootstrap configuration/container and their checks.
+It freezes proven providers before installing them in its own container and
+does not replace another owner's live kernel server. Keep the active runtime and its prefix
 under one owner during experiments; do not share a live prefix across containers.
 
 ## Rebuild the patched kernel server

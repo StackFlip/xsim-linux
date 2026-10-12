@@ -18,10 +18,12 @@ def build(output: Path, sysroot: Path, viewer_build: Path,
     for name in ("iosurface_export.c", "iosurface_probe.c", "iosurface_client_probe.c",
                  "iosurface_cpu.m", "sfb_probe.c", "apple_log_compat.c",
                  "sfb_present_probe.c", "sfb_listener.c", "sfb_client_probe.c", "apple_surface_probe.c",
-                 "weak_map_compat.m"):
+                 "weak_map_compat.m", "weak_map_probe.m", "fence_cancel_probe.c", "fence_object_probe.m",
+                 "sfb_fence_compat.c", "dispatch_timeout_probe.c", "ulock_compat.c",
+                 "iosurface_remote_server.c", "iosurface_remote_probe.c"):
         subprocess.run([
             "clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding",
-            "-O2", "-Wall", "-Wextra", "-Werror", "-fno-stack-protector",
+            "-O2", "-Wall", "-Wextra", "-Werror", "-fno-stack-protector", "-fblocks",
             "-c", str(source / name), "-o", str(output / (Path(name).stem + ".o")),
         ], check=True)
     subprocess.run(["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-O2",
@@ -41,12 +43,20 @@ def build(output: Path, sysroot: Path, viewer_build: Path,
     subprocess.run(link + ["-dylib", "-install_name", "@rpath/XsimIOSurface.dylib",
         "-o", str(output / "XsimIOSurface.dylib"), str(output / "iosurface_cpu.o")], check=True)
     subprocess.run(link + ["-o", str(output / "sfb-probe"), str(output / "sfb_probe.o")], check=True)
+    subprocess.run(link + ["-o", str(output / "weak-map-probe"), str(output / "weak_map_probe.o")], check=True)
+    subprocess.run(link + ["-o", str(output / "fence-cancel-probe"), str(output / "fence_cancel_probe.o")], check=True)
+    subprocess.run(link + ["-o", str(output / "fence-object-probe"), str(output / "fence_object_probe.o")], check=True)
+    subprocess.run(link + ["-o", str(output / "dispatch-timeout-probe"), str(output / "dispatch_timeout_probe.o")], check=True)
     subprocess.run(link + ["-o", str(output / "apple-surface-probe"),
         str(output / "apple_surface_probe.o"), str(output / "iosurface_export_dynamic.o")], check=True)
     subprocess.run(link + ["-dylib", "-install_name", "@rpath/XsimLog.dylib",
         "-o", str(output / "XsimLog.dylib"), str(output / "apple_log_compat.o")], check=True)
     subprocess.run(link + ["-dylib", "-install_name", "@rpath/XsimWeakMap.dylib",
         "-o", str(output / "XsimWeakMap.dylib"), str(output / "weak_map_compat.o")], check=True)
+    subprocess.run(link + ["-dylib", "-install_name", "@rpath/XsimFence.dylib",
+        "-o", str(output / "XsimFence.dylib"), str(output / "sfb_fence_compat.o")], check=True)
+    subprocess.run(link + ["-dylib", "-install_name", "@rpath/XsimUlock.dylib",
+        "-o", str(output / "XsimUlock.dylib"), str(output / "ulock_compat.o")], check=True)
     framework = output / "IOSurface.framework"
     framework.joinpath("Versions/A").mkdir(parents=True, exist_ok=True)
     for relative, target in (("Versions/A/IOSurface", "../../../XsimIOSurface.dylib"),
@@ -58,6 +68,12 @@ def build(output: Path, sysroot: Path, viewer_build: Path,
                         ("sfb-client-probe", "sfb_client_probe")):
         subprocess.run(link + [str(output / "XsimIOSurface.dylib"),
             "-rpath", darwin_output,
+            "-o", str(output / name), str(output / (entry + ".o")),
+            str(output / "iosurface_export.o")], check=True)
+    for name, entry in (("iosurface-remote-server", "iosurface_remote_server"),
+                        ("iosurface-remote-probe", "iosurface_remote_probe")):
+        subprocess.run(link + ["-framework", "IOKit", "-L" + str(sysroot / "usr/lib/system"), "-lxpc",
+            str(output / "XsimIOSurface.dylib"), "-rpath", darwin_output,
             "-o", str(output / name), str(output / (entry + ".o")),
             str(output / "iosurface_export.o")], check=True)
     subprocess.run(["cmake", "-S", str(source), "-B", str(viewer_build), "-G", "Ninja"], check=True)

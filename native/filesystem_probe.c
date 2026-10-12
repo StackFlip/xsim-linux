@@ -12,6 +12,7 @@ extern int unlinkat(int, const char *, int);
 extern int rmdir(const char *);
 extern int mkfifoat(int, const char *, unsigned short);
 extern int mknodat(int, const char *, unsigned short, int);
+extern int openat_authenticated_np(int, const char *, int, int);
 extern int *__error(void);
 
 int main(void)
@@ -39,5 +40,12 @@ int main(void)
     if (result || unlinkat(descriptor, "second", 0) || close(descriptor) || rmdir(moved)) return 1;
     result = mkfifoat(-1, "bad", 0600);
     printf("invalid_directory=%d errno=%d expected=-1,9\n", result, *__error());
+    if (result != -1 || *__error() != 9) return 1;
+    result = openat_authenticated_np(-2, "/tmp", 0, -1);
+    printf("authenticated_open=%d errno=%d expected=-1,45\n", result, *__error());
+    if (result != -1 || *__error() != 45) return 1;
+    result = openat_authenticated_np(-2, "/tmp", 0x200, -1);
+    if (result != -1 || *__error() != 22) return 1;
+    result = openat_authenticated_np(-2, "/tmp", 0, -2);
     return result != -1 || *__error() != 9;
 }

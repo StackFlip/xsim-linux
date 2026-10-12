@@ -1,0 +1,59 @@
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -22,6 +22,11 @@
+ #include <stdlib.h>
+ 
+ task_t kernel_task = NULL;
++
++/* Real identities for this server namespace. Each actual fork/exec creates
++ * a new dtape task; XNU also increments its shared pidversion counter at
++ * process creation and exec. Never inherit a donor identity version. */
++static uint32_t dtape_next_pidversion;
+ 
+ void dtape_task_init(void) {
+ 	// this will assign to kernel_task
+@@ -116,6 +121,18 @@
+ 	}
+ 
+ 	task->xnu_task.audit_token.val[5] = task->saved_pid;
++	if (nsid != 0) {
++		uint32_t previous = task->xnu_task.audit_token.val[7], generation;
++		do {
++			generation = __atomic_add_fetch(&dtape_next_pidversion, 1, __ATOMIC_RELAXED);
++		} while (generation == 0 || generation == previous);
++		task->xnu_task.audit_token.val[7] = generation;
++		/* No Darwin audit-session backend. These are the exact
++		 * AU_DEFAUDITID/AU_DEFAUDITSID values in pinned bsm/audit.h.
++		 * The full header has an unsupported circular ucred dependency. */
++		task->xnu_task.audit_token.val[0] = (uint32_t)-1;
++		task->xnu_task.audit_token.val[6] = 0;
++	}
+ 
+ 	if (architecture == dserver_rpc_architecture_x86_64 || architecture == dserver_rpc_architecture_arm64) {
+ 		task_set_64Bit_addr(&task->xnu_task);
+@@ -176,9 +193,15 @@
+ 	}
+ 	if (new_uid >= 0) {
+ 		task->xnu_task.audit_token.val[1] = new_uid;
++		/* The installed getuid/geteuid providers share this actual pair. */
++		task->xnu_task.audit_token.val[3] = new_uid;
++		task->xnu_task.sec_token.val[0] = new_uid;
+ 	}
+ 	if (new_gid >= 0) {
+ 		task->xnu_task.audit_token.val[2] = new_gid;
++		/* The installed getgid/getegid providers share this actual pair. */
++		task->xnu_task.audit_token.val[4] = new_gid;
++		task->xnu_task.sec_token.val[1] = new_gid;
+ 	}
+ 	task_unlock(&task->xnu_task);
+ };
+@@ -448,7 +471,9 @@
+ 			}
+ 
+ 			audit_token_p = (audit_token_t *) task_info_out;
++			task_lock(&task->xnu_task);
+ 			*audit_token_p = task->xnu_task.audit_token;
++			task_unlock(&task->xnu_task);
+ 			*task_info_count = TASK_AUDIT_TOKEN_COUNT;
+ 
+ 			return KERN_SUCCESS;

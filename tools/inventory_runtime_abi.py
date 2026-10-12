@@ -14,6 +14,7 @@ import re
 import struct
 import subprocess
 import sys
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -39,8 +40,13 @@ def metadata(image):
     dependencies, undefined, chained = [], [], []
     platforms = []
     rpaths = []
+    uuids = []
     identifier = None
     for kind, offset, size in image.commands:
+        if kind == 0x1B:
+            if size != 24:
+                raise ValueError("invalid UUID command")
+            uuids.append(str(uuid.UUID(bytes=image.data[offset + 8:offset + 24])).upper())
         if kind == 0x8000001C:
             if size < 12:
                 raise ValueError("truncated rpath command")
@@ -106,6 +112,7 @@ def metadata(image):
                 name_offset = word >> (32 if form == 3 else 9)
                 chained.append(imported(string_at(data[symbols:], name_offset), ordinal, weak))
     return {"install_name": identifier, "dependencies": dependencies, "platforms": platforms, "rpaths": rpaths,
+            "uuids": uuids,
             "undefined_imports": undefined, "chained_imports": chained}
 
 
@@ -116,9 +123,25 @@ def inspect(path, objdump, nm, output_dir):
     result.update({"path": str(path.resolve()), "sha256": hashlib.sha256(original).hexdigest(),
                    "size": len(original)})
     stem = result["sha256"][:12] + "-" + path.name
-    exports_output = subprocess.run([objdump, "--macho", "--arch=x86_64", "--exports-trie", str(path)],
-                                    capture_output=True, text=True, check=True).stdout
-    nm_output = subprocess.run([nm, "--arch=x86_64", "--undefined-only", "--format=darwin", str(path)],
+    empty_export_trie = False
+    for kind, offset, _ in image.commands:
+        if kind == 0x80000033:
+            location, length = struct.unpack_from("<II", image.data, offset + 8)
+            if location > len(image.data) or length > len(image.data) - location:
+                raise ValueError("exports trie outside file")
+            trie = image.data[location:location + length]
+            empty_export_trie = len(trie) >= 2 and not any(trie)
+    # LLVM 19 rejects the empty root used by Apple's Accelerate umbrella.
+    # The first two zero bytes mean terminal-size zero and child-count zero;
+    # any remaining bytes are verified zero alignment padding. There
+    # are no direct exports; its LC_REEXPORT_DYLIB providers remain relevant.
+    if empty_export_trie:
+        exports_output = "Exports trie: empty root (terminal_size=0, child_count=0)\n"
+    else:
+        exports_output = subprocess.run([objdump, "--macho", "--arch=x86_64", "--exports-trie", str(path)],
+                                        capture_output=True, text=True, check=True).stdout
+    result["exports_trie_empty_verified"] = empty_export_trie
+    nm_output = subprocess.run([nm, "--arch=x86_64", "--no-dyldinfo", "--undefined-only", "--format=darwin", str(path)],
                               capture_output=True, text=True, check=True).stdout
     chained_output = subprocess.run([objdump, "--macho", "--arch=x86_64", "--chained-fixups", str(path)],
                                    capture_output=True, text=True, check=True).stdout
@@ -146,8 +169,22 @@ def inspect(path, objdump, nm, output_dir):
                             for entry in result["chained_imports"] if entry["ordinal"] > 0}
         nlist_external = {(entry["symbol"], entry["ordinal"], entry["weak"])
                           for entry in result["undefined_imports"] if entry["ordinal"] > 0}
-        if not chained_external.issubset(nlist_external):
-            raise ValueError(f"{path}: chained imports disagree with undefined nlist metadata")
+        # Modern stripped Swift images can omit hundreds of chained imports
+        # from LC_SYMTAB. Verify the actual binding table independently against
+        # LLVM rather than treating nlist as a complete dyld binding inventory.
+        llvm_chained = [(match[3], int(match[1]), bool(int(match[2])))
+                        for match in re.finditer(
+                            r"dyld chained import\[\d+\]\n\s+lib_ordinal = (-?\d+)[^\n]*\n"
+                            r"\s+weak_import = ([01])\n\s+name_offset = \d+ \(([^\n]*)\)",
+                            chained_output)]
+        parsed_chained = [(entry["symbol"], entry["ordinal"], entry["weak"])
+                          for entry in result["chained_imports"]]
+        if parsed_chained != llvm_chained:
+            raise ValueError(f"{path}: parsed chained imports disagree with LLVM objdump")
+        result["chained_imports_without_nlist_entry"] = sorted(
+            [{"symbol": name, "ordinal": ordinal, "weak": weak}
+             for name, ordinal, weak in chained_external - nlist_external],
+            key=lambda entry: (entry["symbol"], entry["ordinal"]))
         result["nlist_imports_without_chained_binding"] = sorted(
             [{"symbol": name, "ordinal": ordinal, "weak": weak}
              for name, ordinal, weak in nlist_external - chained_external],

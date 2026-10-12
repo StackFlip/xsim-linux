@@ -137,7 +137,10 @@ presented frame.
 
 ## Next execution experiments and ownership
 
-Native kernel work owns the live container and execution. Start by verifying
+Bootstrap work now owns the separate `xsim-bootstrap` container and prefix;
+native kernel work retains `xsim-native`. [The execution note](bootstrap-progress.md)
+records real parent check-in and original launchd_sim main, followed by the
+actual named-workloop failure. Start by verifying
 the actual trampoline handshake against a declared parent job, with isolated
 device data and the generated bootstrap configuration. Load the original
 runningboardd, backboardd and SpringBoard jobs after their executable and service
@@ -149,7 +152,8 @@ demonstrates that they are needed. Do not start all 351 jobs by assumption.
 Capture the first concrete missing import, syscall, filesystem path or Mach
 service and adapt that boundary. This document's proposed order is an
 experiment based on the declarations; no complete minimal boot set is proven.
-No launch job or container was changed by this inventory. The display work owns
+The static inventory changed no job or container; subsequent execution uses
+the isolated generated configuration described in that note. The display work owns
 the host display protocols. [PORTING.md](PORTING.md) retains the complete GUI
 acceptance criteria.
 

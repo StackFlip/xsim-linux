@@ -3,6 +3,9 @@
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
+import gzip
+from functools import lru_cache
 import json
 import posixpath
 from pathlib import Path
@@ -13,23 +16,102 @@ sys.path.insert(0, str(ROOT))
 from tools.inventory_runtime_abi import inspect
 
 
+def analyze_imports(images):
+    """Resolve static two-level bindings, retaining incomplete namespaces."""
+    direct = {name: set(image["exports"]) for name, image in images.items()}
+    ordinals = {name: {dep["ordinal"]: dep["resolved_path"] for dep in image["dependencies"]}
+                for name, image in images.items()}
+    aliases = {}
+    for name, image in images.items():
+        aliases[name] = {}
+        for alias in image["symbol_reexports"]:
+            aliases[name].setdefault(alias["symbol"], []).append(
+                (ordinals[name][alias["ordinal"]], alias["import_symbol"]))
+    reexports = {name: [dep["resolved_path"] for dep in image["dependencies"] if dep["kind"] == "reexport"]
+                 for name, image in images.items()}
+
+    @lru_cache(maxsize=None)
+    def resolves(name, symbol):
+        pending, visited, uncertain = [(name, symbol)], set(), False
+        while pending:
+            provider, imported = pending.pop()
+            if (provider, imported) in visited:
+                continue
+            visited.add((provider, imported))
+            if provider not in images:
+                uncertain = True
+                continue
+            if imported in direct[provider]:
+                return True
+            pending.extend(aliases[provider].get(imported, []))
+            pending.extend((target, imported) for target in reexports[provider])
+        return None if uncertain else False
+
+    imports, missing, out_of_scope, special = [], [], [], []
+    for name, image in images.items():
+        for entry in image["binding_imports"]:
+            record = {**entry, "consumer": name, "consumer_origin": image["origin"]}
+            if entry["ordinal"] <= 0:
+                special.append(record)
+                continue
+            provider = ordinals[name][entry["ordinal"]]
+            record["resolved_provider"] = provider
+            if provider not in images:
+                record["resolution_reason"] = "provider image outside the inspected closure or unavailable"
+                out_of_scope.append(record)
+                continue
+            record["provider_origin"] = images[provider]["origin"]
+            resolution = resolves(provider, entry["symbol"])
+            if resolution is None:
+                record["resolution_reason"] = "symbol reexport chain reaches an uninspected provider"
+                out_of_scope.append(record)
+                continue
+            record["missing"] = not resolution
+            imports.append(record)
+            if record["missing"]:
+                missing.append(record)
+    missing.sort(key=lambda entry: (entry["weak"], entry["provider"], entry["symbol"], entry["consumer"]))
+    return imports, missing, out_of_scope, special
+
+
 def inventory(runtime, host_root, manifest_path, output, entries=None, full_closure=False):
-    manifest = json.loads(manifest_path.read_text())
-    overrides = {"/usr/lib/system/" + name: Path(artifact["path"])
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
+    snapshot_root = output.parent / "host-provider-snapshots" / hashlib.sha256(manifest_bytes).hexdigest()[:16]
+    snapshot_root.mkdir(parents=True, exist_ok=True)
+    frozen_paths = {}
+    for name, artifact in manifest["artifacts"].items():
+        if not name.endswith(".dylib"):
+            continue
+        original = Path(artifact["path"]).read_bytes()
+        if hashlib.sha256(original).hexdigest() != artifact["sha256"]:
+            raise ValueError(f"{artifact['path']}: artifact does not match manifest; retry after the build finishes")
+        frozen = snapshot_root / name
+        if frozen.exists() and frozen.read_bytes() != original:
+            raise ValueError(f"{frozen}: saved provider snapshot was modified")
+        if not frozen.exists():
+            frozen.write_bytes(original)
+        frozen_paths[name] = frozen
+    if manifest_path.read_bytes() != manifest_bytes:
+        raise ValueError("adapter manifest changed while freezing providers; retry after the build finishes")
+    (snapshot_root / "source-manifest.json").write_bytes(manifest_bytes)
+    overrides = {"/usr/lib/system/" + name: frozen_paths[name]
                  for name, artifact in manifest["artifacts"].items()
                  if name.endswith(".dylib") and not name.endswith("_sim.dylib")}
     if "libxsim_kernel_sim.dylib" in manifest["artifacts"]:
-        overrides["/usr/lib/system/libxsim_kernel.dylib"] = Path(
-            manifest["artifacts"]["libxsim_kernel_sim.dylib"]["path"])
+        overrides["/usr/lib/system/libxsim_kernel.dylib"] = frozen_paths["libxsim_kernel_sim.dylib"]
     images, unresolved, external = {}, set(), set()
-    pending = entries or ["/usr/lib/libSystem.B.dylib"]
+    initial_entries = list(entries or ["/usr/lib/libSystem.B.dylib"])
+    pending = list(initial_entries)
+    executable_directory = posixpath.dirname(initial_entries[0])
+    artifact_hashes = {frozen_paths[name]: artifact["sha256"]
+                      for name, artifact in manifest["artifacts"].items() if name in frozen_paths}
 
     def logical_target(target, parent, rpaths):
         if target.startswith("@loader_path/"):
             return posixpath.normpath(posixpath.dirname(parent) + target[len("@loader_path"):])
         if target.startswith("@executable_path/"):
-            base = posixpath.dirname(pending[0]) if pending else "/usr/bin"
-            return posixpath.normpath(base + target[len("@executable_path"):])
+            return posixpath.normpath(executable_directory + target[len("@executable_path"):])
         if target.startswith("@rpath/"):
             relative = target[len("@rpath/"):]
             for directory in [*rpaths, "/usr/lib/swift", "/usr/lib"]:
@@ -53,6 +135,8 @@ def inventory(runtime, host_root, manifest_path, output, entries=None, full_clos
             unresolved.add(name)
             continue
         image = inspect(path, "llvm-objdump-19", "llvm-nm-19", output.parent / "host-provider-tools")
+        if path in artifact_hashes and image["sha256"] != artifact_hashes[path]:
+            raise ValueError(f"{path}: artifact does not match adapter manifest; rerun after the build finishes")
         image["origin"] = origin
         images[name] = image
         for dependency in image["dependencies"]:
@@ -64,52 +148,24 @@ def inventory(runtime, host_root, manifest_path, output, entries=None, full_clos
             else:
                 external.add(target)
 
-    def resolves(name, symbol, visited=None):
-        visited = set() if visited is None else visited
-        key = (name, symbol)
-        if key in visited or name not in images:
-            return False
-        visited.add(key)
-        if symbol in images[name]["exports"]:
-            return True
-        for alias in images[name]["symbol_reexports"]:
-            target = next(dependency["resolved_path"] for dependency in images[name]["dependencies"]
-                          if dependency["ordinal"] == alias["ordinal"])
-            if alias["symbol"] == symbol and resolves(target, alias["import_symbol"], visited):
-                return True
-        for dependency in images[name]["dependencies"]:
-            if dependency["kind"] == "reexport" and resolves(dependency["resolved_path"], symbol, visited):
-                return True
-        return False
-
-    imports, missing, out_of_scope = [], [], []
-    for name, image in images.items():
-        for entry in image["binding_imports"]:
-            if entry["ordinal"] <= 0:
-                continue
-            record = {**entry, "consumer": name, "consumer_origin": image["origin"]}
-            provider = next(dependency["resolved_path"] for dependency in image["dependencies"]
-                            if dependency["ordinal"] == entry["ordinal"])
-            record["resolved_provider"] = provider
-            if provider not in images:
-                out_of_scope.append(record)
-                continue
-            record["provider_origin"] = images[provider]["origin"]
-            record["missing"] = not resolves(provider, entry["symbol"])
-            imports.append(record)
-            if record["missing"]:
-                missing.append(record)
-    missing.sort(key=lambda entry: (entry["weak"], entry["provider"], entry["symbol"], entry["consumer"]))
+    imports, missing, out_of_scope, special = analyze_imports(images)
     summary = {"images": len(images), "checked_imports": len(imports),
                "missing_strong_names": sorted({entry["symbol"] for entry in missing if not entry["weak"]}),
                "missing_weak_names": sorted({entry["symbol"] for entry in missing if entry["weak"]}),
-               "unresolved_provider_images": sorted(unresolved), "out_of_scope_imports": len(out_of_scope)}
+               "unresolved_provider_images": sorted(unresolved), "out_of_scope_imports": len(out_of_scope),
+               "special_namespace_bindings_not_resolved": len(special)}
     return {"created_utc": datetime.now(timezone.utc).isoformat(), "architecture": "x86_64",
             "scope": ("Full static dependency closure" if full_closure else "Initial libSystem, /usr/lib/system closure and Objective-C provider") + "; namespace selection is a static model",
             "runtime_initialized_verified": False, "semantic_compatibility_verified": False,
             "runtime_root": str(runtime.resolve()), "host_root": str(host_root.resolve()),
+            "entries": initial_entries, "adapter_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+            "adapter_snapshot_root": str(snapshot_root.resolve()),
+            "live_manifest_still_matches_snapshot": manifest_path.read_bytes() == manifest_bytes,
+            "resolution_limits": ["Provider selection models runtime files and explicit adapter overrides, not dyld execution",
+                                  "@rpath uses each image's own paths and /usr/lib/swift, /usr/lib fallbacks; inherited runpath stacks are not modeled"],
             "adapter_manifest": manifest, "images": images, "checked_imports": imports,
             "missing": missing, "out_of_scope_imports": out_of_scope, "external_dependencies": sorted(external),
+            "special_namespace_imports": special,
             "summary": summary}
 
 
@@ -124,7 +180,10 @@ def main():
     args = parser.parse_args()
     result = inventory(args.runtime_root, args.host_root, args.manifest, args.output, args.entry, args.full_closure)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2) + "\n")
+    opener = gzip.open if args.output.suffix == ".gz" else open
+    with opener(args.output, "wt") as stream:
+        json.dump(result, stream, indent=None if args.output.suffix == ".gz" else 2)
+        stream.write("\n")
     print(json.dumps(result["summary"], indent=2))
 
 

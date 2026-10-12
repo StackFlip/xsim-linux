@@ -1,4 +1,5 @@
 #include "protocol.h"
+#include "input_protocol.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -9,22 +10,97 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPainter>
+#include <QMouseEvent>
+#include <QKeyEvent>
+#include <QSet>
 #include <QTimer>
 #include <QWidget>
 #include <cstdio>
 #include <memory>
+#include <functional>
 
 class DisplayWindow : public QWidget {
 public:
     QImage frame;
     bool diagnostic = false;
+    std::function<void(uint32_t, double, double, uint32_t, uint32_t)> input;
+    bool touchDown = false;
+    QPointF lastTouch;
+    QSet<uint32_t> heldKeys;
 
     DisplayWindow() {
         setWindowTitle("iOS runtime display - waiting for framebuffer");
         resize(480, 800);
+        setFocusPolicy(Qt::StrongFocus);
     }
 
 protected:
+    QRect frameRectangle() const {
+        QSize fitted = frame.size().scaled(size(), Qt::KeepAspectRatio);
+        return QRect(QPoint((width() - fitted.width()) / 2,
+                            (height() - fitted.height()) / 2), fitted);
+    }
+    bool touchPosition(QPoint position, bool clamp, QPointF &normalized) const {
+        if (frame.isNull()) return false;
+        QRect destination = frameRectangle();
+        if (!clamp && !destination.contains(position)) return false;
+        normalized = QPointF(qBound(0.0, (position.x() - destination.x()) / double(destination.width()), 1.0),
+                             qBound(0.0, (position.y() - destination.y()) / double(destination.height()), 1.0));
+        return true;
+    }
+    static uint32_t keyboardUsage(int key) {
+        if (key >= Qt::Key_A && key <= Qt::Key_Z) return 4 + key - Qt::Key_A;
+        if (key >= Qt::Key_1 && key <= Qt::Key_9) return 30 + key - Qt::Key_1;
+        switch (key) {
+        case Qt::Key_0: return 39; case Qt::Key_Return: case Qt::Key_Enter: return 40;
+        case Qt::Key_Escape: return 41; case Qt::Key_Backspace: return 42;
+        case Qt::Key_Tab: return 43; case Qt::Key_Space: return 44;
+        case Qt::Key_Minus: return 45; case Qt::Key_Equal: return 46;
+        case Qt::Key_BracketLeft: return 47; case Qt::Key_BracketRight: return 48;
+        case Qt::Key_Backslash: return 49; case Qt::Key_Semicolon: return 51;
+        case Qt::Key_Apostrophe: return 52; case Qt::Key_QuoteLeft: return 53;
+        case Qt::Key_Comma: return 54; case Qt::Key_Period: return 55; case Qt::Key_Slash: return 56;
+        case Qt::Key_Delete: return 76; case Qt::Key_Right: return 79; case Qt::Key_Left: return 80;
+        case Qt::Key_Down: return 81; case Qt::Key_Up: return 82;
+        case Qt::Key_Control: return 224; case Qt::Key_Shift: return 225;
+        case Qt::Key_Alt: return 226; case Qt::Key_Meta: return 227;
+        default: return 0;
+        }
+    }
+    void mousePressEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton || !input || touchDown ||
+            !touchPosition(event->pos(), false, lastTouch)) return;
+        touchDown = true;
+        input(XSIM_INPUT_TOUCH, lastTouch.x(), lastTouch.y(), 0, XSIM_INPUT_DOWN);
+    }
+    void mouseMoveEvent(QMouseEvent *event) override {
+        if (!input || !touchDown || !touchPosition(event->pos(), true, lastTouch)) return;
+        input(XSIM_INPUT_TOUCH, lastTouch.x(), lastTouch.y(), 0, XSIM_INPUT_MOVE);
+    }
+    void mouseReleaseEvent(QMouseEvent *event) override {
+        if (event->button() != Qt::LeftButton || !input || !touchDown ||
+            !touchPosition(event->pos(), true, lastTouch)) return;
+        touchDown = false;
+        input(XSIM_INPUT_TOUCH, lastTouch.x(), lastTouch.y(), 0, XSIM_INPUT_UP);
+    }
+    void keyPressEvent(QKeyEvent *event) override {
+        uint32_t usage = keyboardUsage(event->key());
+        if (!input || event->isAutoRepeat() || !usage || heldKeys.contains(usage)) return;
+        heldKeys.insert(usage);
+        input(XSIM_INPUT_KEYBOARD, 0, 0, usage, XSIM_INPUT_DOWN);
+    }
+    void keyReleaseEvent(QKeyEvent *event) override {
+        uint32_t usage = keyboardUsage(event->key());
+        if (!input || event->isAutoRepeat() || !heldKeys.remove(usage)) return;
+        input(XSIM_INPUT_KEYBOARD, 0, 0, usage, XSIM_INPUT_UP);
+    }
+    void focusOutEvent(QFocusEvent *) override {
+        if (input) {
+            if (touchDown) input(XSIM_INPUT_TOUCH, lastTouch.x(), lastTouch.y(), 0, XSIM_INPUT_UP);
+            for (uint32_t usage : heldKeys) input(XSIM_INPUT_KEYBOARD, 0, 0, usage, XSIM_INPUT_UP);
+        }
+        touchDown = false; heldKeys.clear();
+    }
     void paintEvent(QPaintEvent *) override {
         QPainter painter(this);
         painter.fillRect(rect(), Qt::black);
@@ -33,10 +109,7 @@ protected:
             painter.drawText(rect(), Qt::AlignCenter, "Waiting for a runtime framebuffer");
             return;
         }
-        QSize fitted = frame.size().scaled(size(), Qt::KeepAspectRatio);
-        QRect destination(QPoint((width() - fitted.width()) / 2,
-                                 (height() - fitted.height()) / 2), fitted);
-        painter.drawImage(destination, frame);
+        painter.drawImage(frameRectangle(), frame);
     }
 };
 
@@ -47,6 +120,7 @@ int main(int argc, char **argv) {
     options.addHelpOption();
     options.addOptions({
         {QStringList{"s", "socket"}, "Unix socket path", "path"},
+        {"input-socket", "Unix socket for the actual Darwin Indigo sender", "path"},
         {"save-frame", "Save the latest received framebuffer as PNG", "path"},
         {"report", "Write JSON describing the latest received framebuffer", "path"},
         {"exit-after-frame", "Exit after receiving and saving the first frame"},
@@ -74,6 +148,43 @@ int main(int argc, char **argv) {
         return 2;
     }
     DisplayWindow window;
+    QLocalServer inputServer;
+    QLocalSocket *inputSocket = nullptr;
+    uint64_t inputSequence = 0;
+    if (options.isSet("input-socket")) {
+        inputServer.setSocketOptions(QLocalServer::UserAccessOption);
+        if (!inputServer.listen(options.value("input-socket"))) {
+            std::fprintf(stderr, "Cannot listen for input: %s\n", qPrintable(inputServer.errorString())); return 2;
+        }
+        QObject::connect(&inputServer, &QLocalServer::newConnection, &app, [&] {
+            QLocalSocket *peer = inputServer.nextPendingConnection();
+            if (inputSocket) { peer->abort(); peer->deleteLater(); return; }
+            inputSocket = peer;
+            window.input = [&, peer](uint32_t type, double x, double y, uint32_t code, uint32_t state) {
+                if (!inputSocket) return;
+                if (inputSocket->bytesToWrite() > 64 * 1024) {
+                    std::fprintf(stderr, "Indigo input channel exceeded its bounded queue\n");
+                    QTimer::singleShot(0, peer, [peer] { peer->abort(); });
+                    return;
+                }
+                unsigned char bytes[XSIM_INPUT_SIZE] = {0};
+                xsim_write_u32(bytes, XSIM_INPUT_MAGIC); xsim_write_u32(bytes + 4, XSIM_INPUT_VERSION);
+                xsim_write_u32(bytes + 8, XSIM_INPUT_SIZE); xsim_write_u32(bytes + 12, type);
+                xsim_write_u64(bytes + 16, ++inputSequence);
+                union { double value; uint64_t bits; } horizontal = {x}, vertical = {y};
+                xsim_write_u64(bytes + 24, horizontal.bits); xsim_write_u64(bytes + 32, vertical.bits);
+                xsim_write_u32(bytes + 40, code); xsim_write_u32(bytes + 44, state);
+                if (inputSocket->write(reinterpret_cast<const char *>(bytes), sizeof(bytes)) != sizeof(bytes))
+                    QTimer::singleShot(0, peer, [peer] { peer->abort(); });
+                std::fprintf(stderr, "Qt input emitted: sequence=%llu type=%u state=%u code=%u\n", static_cast<unsigned long long>(inputSequence), type, state, code);
+            };
+            QObject::connect(peer, &QLocalSocket::disconnected, &app, [&, peer] {
+                window.input = {}; window.touchDown = false; window.heldKeys.clear();
+                inputSocket = nullptr; peer->deleteLater();
+            });
+            std::fprintf(stderr, "Darwin Indigo input sender connected\n");
+        });
+    }
     window.show();
     bool connected = false;
     QObject::connect(&server, &QLocalServer::newConnection, &app, [&] {
@@ -172,5 +283,6 @@ int main(int argc, char **argv) {
     });
     int result = app.exec();
     server.close();
+    inputServer.close();
     return result;
 }

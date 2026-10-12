@@ -19,6 +19,7 @@ extern void CFRelease(const void *);
 extern int printf(const char *, ...);
 extern int fflush(void *);
 extern int close(int);
+extern int usleep(unsigned);
 extern int strcmp(const char *, const char *);
 extern long strtol(const char *, char **, int);
 extern void *dlopen(const char *, int);
@@ -83,18 +84,20 @@ int main(int argc, char **argv)
     if (!strcmp(argv[3], "--diagnostic")) flags = XSIM_FRAME_DIAGNOSTIC;
     else if (!strcmp(argv[3], "--runtime")) flags = 0;
     else return 2;
-    long limit = 0, width = 16, height = 16;
+    long limit = 0, width = 16, height = 16, diagnosticHold = 0;
     struct AppleSFB api = {0};
     for (int i = 4; i < argc; i += 2) {
         if (i + 1 == argc) return 2;
         if (!strcmp(argv[i], "--frames")) limit = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--width")) width = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--height")) height = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--hold-fence-ms") && flags)
+            diagnosticHold = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--apple-library")) {
             if (load_apple(&api, argv[i + 1])) return 3;
         } else return 2;
     }
-    if (limit < 0 || width <= 0 || height <= 0 || width > XSIM_FRAME_MAX_DIMENSION ||
+    if (limit < 0 || diagnosticHold < 0 || diagnosticHold > 5000 || width <= 0 || height <= 0 || width > XSIM_FRAME_MAX_DIMENSION ||
         height > XSIM_FRAME_MAX_DIMENSION) return 2;
     if (!flags && !api.create) return 2;
     int fd = xsim_display_connect(argv[2]);
@@ -132,7 +135,7 @@ int main(int argc, char **argv)
     uint32_t segments = xsim_read_u32(bytes + metadata + 24);
     if (segments > 256) { mach_msg_destroy(bytes); return 6; }
     uint32_t messageID = xsim_read_u32(bytes + 20), replyPort = xsim_read_u32(bytes + 8);
-    if (messageID != 1 && messageID != 2 && messageID != 9 && messageID != 11) {
+    if (messageID != 1 && messageID != 2 && messageID != 9 && messageID != 11 && messageID != 13) {
         printf("Unsupported SFB control message %u\n", messageID);
         mach_msg_destroy(bytes); return 10;
     }
@@ -161,6 +164,14 @@ int main(int argc, char **argv)
             api.checkinReply(reply, session);
             printf("Apple SFB client checked in\n"); fflush(0);
         } else if (type == 7 && reply) {
+            if (messageID == 13) {
+                if (length < 48 || !swapchainID || xsim_read_u32(data + 8) != 1 ||
+                    xsim_read_u32(data + 12) != swapchainID) return 6;
+                swapchainID = 0;
+                printf("Apple SFB swapchain destroyed\n"); fflush(0);
+                offset += length;
+                continue;
+            }
             if (messageID != 9 || length < 48 || !callbackPort ||
                 xsim_read_u32(data + 8) != 1 || swapchainID) return 6;
             unsigned char swapchain[32];
@@ -215,6 +226,7 @@ int main(int argc, char **argv)
      * right was transferred in this message. Destroy it after copying pixels,
      * allowing SFBSwapchainAcquireSurfaceFence to permit safe producer reuse.
      * This is a consumer reuse fence, not a renderer's GPU completion fence. */
+    if (presentations && diagnosticHold) usleep((unsigned)diagnosticHold * 1000);
     mach_msg_destroy(bytes);
     if (limit && frames >= (uint64_t)limit && !callbackPort) {
         close(fd); return 0;

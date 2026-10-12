@@ -46,11 +46,17 @@ def set_platform(path, platform):
     path.write_bytes(data)
 
 
-def patch(original, destination, with_work_interval=False):
+def patch(original, destination, with_work_interval=False, with_kernel_init=False,
+          with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False):
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
     redirects=TRAPS+(WORK_INTERVAL_FUNCTIONS if with_work_interval else ())
+    if with_kernel_init: redirects+=("___libkernel_init",)
+    if with_platform_locks: redirects+=("_os_unfair_lock_lock","_os_unfair_lock_unlock")
+    if with_workqueue: redirects+=("_sys_kevent_qos","_kqueue_impl","_kevent_impl","_kevent64_impl",
+                                     "_kqueue_close","_kqueue_closed_fd","_kqueue_dup","___ulock_wait","___ulock_wake")
+    if with_workloop: redirects+=("_host_create_mach_voucher_trap",)
     if struct.unpack_from("<I", image.data, 12)[0]!=6:
         raise ValueError("expected a dynamic library")
     for kind, offset, size in image.commands:
@@ -85,8 +91,40 @@ def patch(original, destination, with_work_interval=False):
     if ordinal>15 or segment_index>15:
         raise ValueError("adapter binding requires a small library and segment ordinal")
     for index,symbol in enumerate(redirects):
-        binds+=bytes([0x10|ordinal,0x40])+symbol.encode()+b"\0"
+        target="_xsim_libkernel_init" if symbol=="___libkernel_init" else symbol
+        if symbol=="_sys_kevent_qos": target="_xsim_sys_kevent_qos"
+        if symbol in ("_kqueue_impl","_kevent_impl","_kevent64_impl","_kqueue_close","_kqueue_closed_fd","_kqueue_dup"):
+            target="_xsim"+symbol
+        if symbol in ("___ulock_wait","___ulock_wake"): target="_xsim_ulock"+symbol[8:]
+        if symbol=="_host_create_mach_voucher_trap": target="_xsim_host_create_mach_voucher_trap"
+        if symbol in ("_os_unfair_lock_lock","_os_unfair_lock_unlock"):
+            target="_xsim"+symbol
+        binds+=bytes([0x10|ordinal,0x40])+target.encode()+b"\0"
         binds+=b"\x51\x60\0"+bytes([0x70|segment_index])+uleb(index*8)+b"\x90"
+    syscall_bindings=[]
+    requests=[]
+    if with_workloop: requests.append((375,"_xsim_sys_kevent_id",0))
+    if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
+    if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))
+    for number,target,expected_pointer in requests:
+        # Bind only checked writable slots to our actual backends, retaining
+        # original implementation addresses for every forwarding path.
+        expected="2e237e1b52b48f626ef50029af1a18aaed9dd72c0d2dbd841e6e996b91748f11"
+        if hashlib.sha256(image.data).hexdigest()!=expected:
+            raise ValueError("syscall table binding requires the checked official kernel image")
+        entry=image.symbols["___bsd_syscall_table"]+number*8
+        if struct.unpack_from("<Q",image.data,image.file_offset(entry))[0]!=expected_pointer:
+            raise ValueError(f"unexpected original syscall{number} table pointer")
+        data_index=next(index for index,segment in enumerate(image.segments)
+                        if segment.address<=entry<segment.address+segment.file_size)
+        data_segment=image.segments[data_index]
+        command_offset=next(offset for kind,offset,_ in image.commands
+                            if kind==0x19 and struct.unpack_from("<Q",image.data,offset+24)[0]==data_segment.address)
+        if not struct.unpack_from("<I",image.data,command_offset+60)[0]&2:
+            raise ValueError("syscall table must be writable at loader binding")
+        binds+=bytes([0x10|ordinal,0x40])+target.encode()+b"\0"
+        binds+=b"\x51\x60\0"+bytes([0x70|data_index])+uleb(entry-data_segment.address)+b"\x90"
+        syscall_bindings.append({"number":number,"address":entry,"target":target,"original":expected_pointer})
     binds+=b"\0"
     binds=binds.ljust((len(binds)+7)//8*8,b"\0")
     bind_end=bind_offset+bind_size
@@ -122,9 +160,16 @@ def patch(original, destination, with_work_interval=False):
     for index,symbol in enumerate(redirects):
         function=image.symbols[symbol]
         offset=image.file_offset(function)
-        expected=bytes.fromhex("554889e5")
-        if output[offset:offset+4]!=expected:
+        if symbol in ("___ulock_wait","___ulock_wake","_host_create_mach_voucher_trap"):
+            number={"___ulock_wait":515,"___ulock_wake":516,"_host_create_mach_voucher_trap":-70}[symbol]
+            dispatcher="__darling_mach_syscall" if number<0 else "__darling_bsd_syscall"
+            expected=b"\xb8"+struct.pack("<i",number)+b"\xe8"+struct.pack("<i",image.symbols[dispatcher]-function-10)
+            if output[offset:offset+10]!=expected:
+                raise ValueError(f"unsupported {symbol} assembly syscall wrapper")
+        elif output[offset:offset+4]!=bytes.fromhex("554889e5"):
             raise ValueError(f"unsupported {symbol} prologue; refusing to patch")
+        if symbol=="___libkernel_init" and output[offset:offset+8]!=bytes.fromhex("554889e54883ec30"):
+            raise ValueError("unsupported kernel initializer trampoline prologue")
         output[offset:offset+8]=b"\xff\x25"+struct.pack("<i",address+index*8-function-6)+b"\x90\x90"
     segment=struct.pack("<II16s4Q4I",0x19,152,b"__XSIM_KERN",address,4096,
                         file_offset,4096,3,3,1,0)
@@ -149,6 +194,7 @@ def patch(original, destination, with_work_interval=False):
             "patched_sha256":hashlib.sha256(output).hexdigest(),
             "reexport":LIBRARY,"architecture":"x86_64",
             "redirected_functions":list(redirects)}
+    if syscall_bindings: report["syscall_table_bindings"]=syscall_bindings
     destination.with_suffix(".json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
 

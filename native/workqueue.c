@@ -1,0 +1,233 @@
+/* Linux worker scheduling and a default workqueue kqueue over Darling's real
+ * kevent64 backend. Ordinary Darwin pthreads retain their actual Mach identity;
+ * Linux nice levels apply maintenance/background CPU scheduling. The optional
+ * named-workloop module owns its callback engine; cooperative scheduling is
+ * unsupported and is never advertised. */
+#include "workqueue.h"
+#ifdef XSIM_WORKLOOP_ENABLE_FEATURES
+#include "workloop.h"
+#endif
+#include <stdatomic.h>
+extern int *__error(void);
+extern void *malloc(size_t);
+extern void free(void *);
+extern int __linux_syscall(int,long,long,long,long,long,long);
+extern uint32_t mach_task_self_;
+extern int semaphore_create(uint32_t,uint32_t *,int,int);
+extern int semaphore_wait(uint32_t);
+extern int semaphore_signal(uint32_t);
+extern int semaphore_destroy(uint32_t,uint32_t);
+typedef struct _opaque_pthread_t *pthread_t;
+extern int pthread_create(pthread_t *,const void *,void *(*)(void *),void *);
+extern int pthread_detach(pthread_t);
+extern void _pthread_setspecific_static(unsigned long,const void *);
+extern unsigned int _pthread_qos_class_decode(unsigned long,int *,unsigned long *);
+struct timespec { long sec,nsec; };
+struct event64 { uint64_t ident;int16_t filter;uint16_t flags;uint32_t fflags;int64_t data;uint64_t udata,ext[2]; };
+extern int kqueue(void);
+extern int kevent64(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
+extern int close(int);
+extern void _simple_dprintf(int,const char *,...);
+enum { MAX_WORKERS=64,BUCKETS=12,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
+struct bucket { unsigned long priority;uint32_t wake;unsigned int workers,pending;int nice; };
+struct worker_start { struct bucket *bucket;uint32_t ready;_Atomic int error; };
+static struct bucket buckets[BUCKETS];
+static struct xsim_workqueue_config configuration;
+static atomic_flag state_lock=ATOMIC_FLAG_INIT;
+static _Atomic int ready;
+static int default_queue=-1;
+static unsigned int active_workers;
+static int base_nice;
+static void lock(void) { while(atomic_flag_test_and_set_explicit(&state_lock,memory_order_acquire)) {} }
+static void unlock(void) { atomic_flag_clear_explicit(&state_lock,memory_order_release); }
+static int priority_nice(unsigned long priority)
+{
+    unsigned long flags=0;int relative=0;
+    unsigned int qos=_pthread_qos_class_decode(priority,&relative,&flags);
+    /* Cooperative/unrecognized worker modes do not map to this backend. */
+    /* FALLBACK marks libdispatch's default root queue; its encoded QoS is
+     * still the actual requested class. Keep that marker in callback/TSD. */
+    if (flags&~(0x80000000UL|0x04000000UL)) return -1;
+    if (relative>0 || relative < -15) return -1;
+    switch(qos) { case 0:case 0x15:case 0x19:case 0x21:return base_nice;
+                 case 0x11:return base_nice>=18?base_nice:base_nice<17?base_nice+2:18;
+                 case 9:return base_nice>=18?base_nice:base_nice<15?base_nice+4:18;
+                 case 5:return 19;default:return -1; }
+}
+static void *worker(void *context)
+{
+    struct worker_start *start=context;
+    struct bucket *bucket=start->bucket;
+    int result=__linux_syscall(141,0,0,bucket->nice,0,0,0);
+    /* Linux setpriority returns EPERM/EACCES/EINVAL/ESRCH with the same
+     * numbers in Darwin. Propagate startup failure before accepting work. */
+    int error=result<0?-result:0;
+    if(error && error!=1 && error!=13 && error!=22 && error!=3)error=45;
+    atomic_store_explicit(&start->error,error,memory_order_release);
+    if(semaphore_signal(start->ready))__builtin_trap();
+    if(error)return 0;
+    for (;;) {
+        if (semaphore_wait(bucket->wake)) { _simple_dprintf(2,"xsim: real workqueue semaphore failed\n");__builtin_trap(); }
+        lock();
+        if (!bucket->pending) { unlock();continue; }
+        --bucket->pending;
+        unsigned long priority=bucket->priority;
+        unlock();
+        _pthread_setspecific_static(4,(const void *)priority);
+        configuration.worker_callback(priority);
+    }
+}
+static void from64(struct xsim_kevent_qos *out,const struct event64 *in)
+{
+    *out=(struct xsim_kevent_qos){.ident=in->ident,.filter=in->filter,.flags=in->flags,
+       .udata=in->udata,.fflags=in->fflags,.data=in->data,.ext={in->ext[0],in->ext[1],0,0}};
+}
+static void to64(struct event64 *out,const struct xsim_kevent_qos *in)
+{
+    *out=(struct event64){.ident=in->ident,.filter=in->filter,.flags=in->flags,
+       .udata=in->udata,.fflags=in->fflags,.data=in->data,.ext={in->ext[0],in->ext[1]}};
+}
+static void *event_manager(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        struct event64 events[EVENTS];struct xsim_kevent_qos delivered[EVENTS];
+        struct timespec interval={0,100000000};
+        int count=kevent64(default_queue,0,0,events,EVENTS,0,&interval);
+        if (count<0) {
+            if (*__error()==4) continue;
+            _simple_dprintf(2,"xsim: real workqueue event delivery failed (%d)\n",*__error());__builtin_trap();
+        }
+        if (!count) continue;
+        for(int index=0;index<count;index++)from64(&delivered[index],&events[index]);
+        void *list=delivered;
+        configuration.kevent_callback(&list,&count);
+        /* libdispatch returns changes to rearm/disable sources after delivery. */
+        if (count<0 || count>EVENTS || (count && !list)) __builtin_trap();
+        if (count) {
+            struct xsim_kevent_qos receipts[EVENTS];
+            long result=xsim_sys_kevent_qos(-1,list,count,receipts,EVENTS,0,0,WORKQ|ERROR_EVENTS|IMMEDIATE);
+            if (result<0) { _simple_dprintf(2,"xsim: workqueue rearm failed (%ld)\n",result);__builtin_trap(); }
+            if (result) { void *errors=receipts;int errors_count=(int)result;configuration.kevent_callback(&errors,&errors_count); }
+        }
+    }
+}
+int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,size_t size)
+{
+    if (!candidate || size<8) return 22;
+    size_t required=candidate->version==1?40:candidate->version==2?48:0;
+    if (!required || size<required || !candidate->worker_callback) return 22;
+    if (candidate->flags) return 45;
+#ifndef XSIM_WORKLOOP_ENABLE_FEATURES
+    if (candidate->workloop_callback) return 45;
+#endif
+    lock();
+    if (atomic_load_explicit(&ready,memory_order_relaxed)) { unlock();return 16; }
+    configuration=(struct xsim_workqueue_config){.flags=candidate->flags,.version=candidate->version,
+        .kevent_callback=candidate->kevent_callback,.workloop_callback=candidate->workloop_callback,
+        .worker_callback=candidate->worker_callback,.queue_serial_offset=candidate->queue_serial_offset,
+        .queue_label_offset=candidate->version==2?candidate->queue_label_offset:0};
+    int biased_nice=__linux_syscall(140,0,0,0,0,0,0);
+    if (biased_nice<0) {unlock();return 13;}
+    base_nice=20-biased_nice;
+#ifdef XSIM_WORKLOOP_ENABLE_FEATURES
+    if(configuration.workloop_callback) {
+        int result=xsim_workloop_setup(configuration.workloop_callback,base_nice);
+        if(result) {unlock();return result;}
+    }
+#endif
+    if (configuration.kevent_callback) {
+        default_queue=kqueue();
+        if(default_queue<0) { int error=*__error();unlock();return error; }
+    }
+    atomic_store_explicit(&ready,1,memory_order_release);
+    if (configuration.kevent_callback) {
+        pthread_t thread;int result=pthread_create(&thread,0,event_manager,0);
+        if(result) { atomic_store(&ready,0);close(default_queue);default_queue=-1;unlock();return result; }
+        pthread_detach(thread);
+    }
+    unlock();return 0;
+}
+int xsim_pthread_workqueue_addthreads(int count,unsigned long priority)
+{
+    if(count<0 || count>MAX_WORKERS) return 22;
+    int nice=priority_nice(priority);if(nice<0)return 45;
+    if(!atomic_load_explicit(&ready,memory_order_acquire))return 1;
+    if(!count)return 0;
+    lock();
+    struct bucket *bucket=0,*empty=0;
+    for(unsigned int index=0;index<BUCKETS;index++) {
+        if(buckets[index].wake && buckets[index].priority==priority) {bucket=&buckets[index];break;}
+        if(!buckets[index].wake && !empty)empty=&buckets[index];
+    }
+    if(!bucket) {
+        if(!empty) {unlock();return 35;}
+        bucket=empty;
+        if(semaphore_create(mach_task_self_,&bucket->wake,0,0)) {unlock();return 12;}
+        bucket->priority=priority;bucket->nice=nice;
+    }
+    if(bucket->pending>4096-(unsigned int)count) {unlock();return 35;}
+    /* Start enough real threads for this request, bounded by the process pool.
+     * Additional queued callbacks are consumed by those same resident workers. */
+    unsigned int desired=(unsigned int)count;
+    while(bucket->workers<desired && active_workers<MAX_WORKERS) {
+        struct worker_start start={.bucket=bucket};
+        if(semaphore_create(mach_task_self_,&start.ready,0,0)) {unlock();return 12;}
+        pthread_t thread;int result=pthread_create(&thread,0,worker,&start);
+        if(result) {semaphore_destroy(mach_task_self_,start.ready);unlock();return result;}
+        pthread_detach(thread);
+        if(semaphore_wait(start.ready))__builtin_trap();
+        result=atomic_load_explicit(&start.error,memory_order_acquire);
+        semaphore_destroy(mach_task_self_,start.ready);
+        if(result) {unlock();return result;}
+        ++bucket->workers;++active_workers;
+    }
+    if(!bucket->workers) {unlock();return 35;}
+    bucket->pending+=(unsigned int)count;
+    for(int index=0;index<count;index++)if(semaphore_signal(bucket->wake)) {unlock();__builtin_trap();}
+    unlock();return 0;
+}
+int xsim_pthread_workqueue_supported(void)
+{
+#ifdef XSIM_WORKQUEUE_ENABLE_FEATURES
+    return 0x10|0x40
+#ifdef XSIM_WORKLOOP_ENABLE_FEATURES
+        |0x80
+#endif
+        ; /* each advertised engine is linked and has a real callback backend */
+#else
+    return 0; /* standalone backend probes run before features are installed */
+#endif
+}
+int xsim_pthread_workqueue_set_event_manager_priority(unsigned long priority)
+{
+    int nice=priority_nice(priority);
+    if(nice<0 || nice!=base_nice)return 45;
+    return 0;
+}
+long xsim_sys_kevent_qos(int descriptor,const struct xsim_kevent_qos *changes,int nchanges,
+                       struct xsim_kevent_qos *events,int nevents,void *data,
+                       unsigned long *available,unsigned int flags)
+{
+    (void)data;(void)available;
+    if(nchanges<0 || nevents<0 || nchanges>EVENTS || nevents>EVENTS)return -22;
+    if((nchanges && !changes) || (nevents && !events))return -14;
+    if(flags&~(WORKQ|IMMEDIATE|ERROR_EVENTS|8U))return -45;
+    if(flags&WORKQ) {
+        if(descriptor!=-1 || default_queue<0 || !configuration.kevent_callback)return -22;
+        descriptor=default_queue;
+    }else if(descriptor<0)return -9;
+    struct event64 changes64[EVENTS],events64[EVENTS];
+    for(int index=0;index<nchanges;index++) {
+        if(changes[index].xflags || changes[index].ext[2] || changes[index].ext[3])return -45;
+        to64(&changes64[index],&changes[index]);
+    }
+    /* Workqueue callers receive synchronous receipts only; readiness is sent
+     * by the real manager to the registered callback. */
+    unsigned int sync_flags=flags&~(WORKQ|8U);
+    if(flags&WORKQ)sync_flags|=ERROR_EVENTS|IMMEDIATE;
+    int result=kevent64(descriptor,changes64,nchanges,events64,nevents,sync_flags,0);
+    if(result<0)return -*__error();
+    for(int index=0;index<result;index++)from64(&events[index],&events64[index]);
+    return result;
+}

@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 
 
-def prepare(source, destination, mounted_source, adapter):
+def prepare(source, destination, mounted_source, adapter, sim_kernel_bridge=None):
     source=source.resolve()
     destination=destination.resolve()
     if not source.is_dir() or not adapter.is_file():
@@ -31,6 +31,12 @@ def prepare(source, destination, mounted_source, adapter):
                 (destination/subpath).symlink_to(os.path.relpath(target,output))
     directory(Path(),0)
     shutil.copyfile(adapter,destination/"usr/lib/system/libxsim_kernel.dylib")
+    if sim_kernel_bridge:
+        original_link=destination/"usr/lib/system/libsystem_sim_kernel.dylib"
+        if not original_link.is_symlink() or not sim_kernel_bridge.is_file():
+            raise ValueError("simulator kernel bridge requires an existing original-runtime link")
+        original_link.unlink()
+        shutil.copyfile(sim_kernel_bridge,original_link)
     print(destination)
 
 
@@ -41,5 +47,6 @@ if __name__=="__main__":
     parser.add_argument("--mounted-source",type=Path,required=True,
                         help="RuntimeRoot path in the native container")
     parser.add_argument("--adapter",type=Path,required=True)
+    parser.add_argument("--sim-kernel-bridge",type=Path)
     args=parser.parse_args()
-    prepare(args.source,args.destination,args.mounted_source,args.adapter)
+    prepare(args.source,args.destination,args.mounted_source,args.adapter,args.sim_kernel_bridge)

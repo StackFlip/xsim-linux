@@ -1,0 +1,20 @@
+--- a/src/linux/machport.c
++++ b/src/linux/machport.c
+@@ -34,6 +34,9 @@
+ 
+ #include "private.h"
+ 
++/* Supplied only by the optional real named-workloop adapter. */
++extern int xsim_workloop_get_mach_data(uint64_t *, uint64_t *);
++
+ int
+ evfilt_machport_copyout(struct kevent64_s *dst, struct knote *src, void *ptr)
+ {
+@@ -64,6 +67,7 @@
+ 	call.header.tid = THREAD_ID;
+ 	call.default_buffer = (uint64_t)&src->kn_extra_buffer[0];
+ 	call.default_buffer_size = sizeof(src->kn_extra_buffer);
++	(void)xsim_workloop_get_mach_data(&call.default_buffer, &call.default_buffer_size);
+ 	rv = send(src->kdata.kn_dupfd, &call, sizeof(call), 0);
+ 	if (rv < 0) {
+ 		dbg_printf("evfilt_machport_copyout() sending request failed: %d (%s)", errno, strerror(errno));

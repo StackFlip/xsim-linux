@@ -52,6 +52,22 @@ void xsim_platform_config_init(const char *const *apple)
 
 extern void __libplatform_init(void);
 
+#ifdef XSIM_PLATFORM_UNFAIR_LOCK_POINTER_DELTA
+void xsim_os_unfair_lock_lock(void *lock)
+{
+    void (*original)(void *) = (void (*)(void *))
+        ((uintptr_t)&__libplatform_init + XSIM_PLATFORM_UNFAIR_LOCK_POINTER_DELTA);
+    original(lock);
+}
+
+void xsim_os_unfair_lock_unlock(void *lock)
+{
+    void (*original)(void *) = (void (*)(void *))
+        ((uintptr_t)&__libplatform_init + XSIM_PLATFORM_UNFAIR_UNLOCK_POINTER_DELTA);
+    original(lock);
+}
+#endif
+
 void xsim_platform_pfz_setup(const char *const *apple)
 {
 #ifndef XSIM_PLATFORM_PFZ_POINTER_DELTA

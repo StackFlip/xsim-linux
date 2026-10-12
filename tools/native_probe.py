@@ -17,7 +17,9 @@ def main():
     parser.add_argument("--runtime", default="iOS 26.5.simruntime")
     parser.add_argument("--runtime-root", help="Absolute RuntimeRoot path inside Darling, including overlays")
     parser.add_argument("--program", default="usr/bin/truncate")
-    parser.add_argument("--timeout", type=int, default=10)
+    parser.add_argument("--data-root", help="Existing absolute writable device-data path inside Darling")
+    parser.add_argument("--timeout", type=int, default=60,
+                        help="Loading the full supplied runtime can take about 20 seconds")
     parser.add_argument("--report", type=Path, default=Path(".cache/evidence/native-probe.json"))
     parser.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -33,12 +35,21 @@ def main():
         f"Profiles/Runtimes/{args.runtime}/Contents/Resources/RuntimeRoot")
     if not Path(root).is_absolute():
         parser.error("runtime-root must be an absolute path inside Darling")
+    if args.data_root and not Path(args.data_root).is_absolute():
+        parser.error("data-root must be an absolute path inside Darling")
+    environment = [f"DYLD_ROOT_PATH={root}", f"IPHONE_SIMULATOR_ROOT={root}",
+                   f"SIMULATOR_ROOT={root}"]
+    if args.data_root:
+        environment += [f"{key}={args.data_root}" for key in
+                        ("HOME", "CFFIXED_USER_HOME", "SIMULATOR_SHARED_RESOURCES_DIRECTORY",
+                         "IPHONE_SHARED_RESOURCES_DIRECTORY")]
+        environment.append(f"TMPDIR={args.data_root.rstrip(chr(47))}/tmp/")
     arguments = args.arguments or ["--help"]
     if arguments and arguments[0] == "--":
         arguments = arguments[1:]
     command = ["docker", "exec", "--env", f"DPREFIX={args.prefix}", args.container,
-               "timeout", str(args.timeout), "darling", "shell", "env",
-               f"DYLD_ROOT_PATH={root}", f"{root}/{relative}", *arguments]
+               "timeout", "--kill-after=5", str(args.timeout), "darling", "shell", "env",
+               *environment, f"{root}/{relative}", *arguments]
     started = time.monotonic()
     result = subprocess.run(command, capture_output=True, text=True)
     report = {"command": command, "exit_code": result.returncode,
