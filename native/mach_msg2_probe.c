@@ -59,13 +59,14 @@ int main(void) {
             (unsigned long long)auxiliary,received.payload.header.id,received.payload.value);
         failed|=result!=0 || auxiliary!=0 || received.payload.header.id!=789 || received.payload.value!=0xfeedabba;
     }
+    vectors[1].data=(uintptr_t)&auxiliary;
     vectors[1].send_size=8;
     result=mach_msg2_internal(vectors,1|(5ULL<<32),pack(19,2),pack(port,0),pack(0,790),0,0,0);
-    printf("real_auxiliary_payload_unsupported=%#x\n",result);
-    failed|=result!=0x10000013;
+    printf("real_auxiliary_header_send=%#x\n",result);
+    failed|=result!=0;
     result=mach_msg2_internal(&received,2|0x100,0,0,0,pack(0,port),sizeof(received),1);
-    printf("unsupported_auxiliary_did_not_send=%#x\n",result);
-    failed|=result!=0x10004003;
+    printf("legacy_auxiliary_primary_receive=%#x\n",result);
+    failed|=result!=0 || received.payload.header.id!=790;
     result=mach_port_destroy(mach_task_self_,port);
     printf("destroy_port=%d\n",result);
     return failed || result ? 1 : 0;

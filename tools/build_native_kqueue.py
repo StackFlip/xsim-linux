@@ -39,10 +39,10 @@ def build_objects(destination, compiler='clang-19', source_root=None, header_roo
     before_machport = hashlib.sha256((source_root/'src/linux/machport.c').read_bytes()).hexdigest()
     patches = {}
     if with_workloop:
-        patch = repo/'native/workloop-kevent-data.patch'
-        patches[patch.name] = hashlib.sha256(patch.read_bytes()).hexdigest()
-        subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
-                        '--input',str(patch)],check=True,capture_output=True,text=True)
+        for patch in (repo/'native/workloop-kevent-data.patch',repo/'native/workloop-kevent-aux.patch'):
+            patches[patch.name] = hashlib.sha256(patch.read_bytes()).hexdigest()
+            subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
+                            '--input',str(patch)],check=True,capture_output=True,text=True)
     flags = ['--target=x86_64-apple-macos11.0','-DDARLING=1','-D_DARWIN_C_SOURCE=1',
              '-D__linux__','-DHAVE_SYS_EVENTFD_H','-DHAVE_SYS_SIGNALFD_H',
              '-DHAVE_SYS_TIMERFD_H','-D_XOPEN_SOURCE=600','-std=c99','-O2','-fPIC',

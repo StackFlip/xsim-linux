@@ -50,6 +50,15 @@ static int base_nice;
  * retain their normal buffer; atomic ownership excludes their thread. */
 static _Atomic(pthread_t) data_thread;
 static uint64_t data_address,data_length;
+static uint64_t data_message_qos,data_auxiliary_length;
+/* kevent64 has only two ext words. Preserve the genuine four-word server
+ * result across this synchronous engine boundary for kevent_id consumers. */
+void xsim_workloop_set_mach_result(uint64_t qos,uint64_t auxiliary_length)
+{
+    pthread_t owner=atomic_load_explicit(&data_thread,memory_order_acquire);
+    if(!owner || owner!=pthread_self())return;
+    data_message_qos=qos;data_auxiliary_length=auxiliary_length;
+}
 int xsim_workloop_get_mach_data(uint64_t *address,uint64_t *length)
 {
     pthread_t owner=atomic_load_explicit(&data_thread,memory_order_acquire);
@@ -184,6 +193,7 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
     while(count<capacity) {
         struct event64 event={0};
         data_address=address;data_length=*residual;
+        data_message_qos=data_auxiliary_length=0;
         atomic_store_explicit(&data_thread,pthread_self(),memory_order_release);
         int result=kevent64(loop->descriptor,0,0,&event,1,IMMEDIATE,0);
         atomic_store_explicit(&data_thread,0,memory_order_release);
@@ -194,13 +204,14 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
         struct xsim_kevent_qos delivered=note->event;
         delivered.flags=event.flags;delivered.fflags=event.fflags;delivered.data=event.data;
         delivered.udata=event.udata;delivered.ext[0]=event.ext[0];delivered.ext[1]=event.ext[1];
-        delivered.ext[2]=delivered.ext[3]=0;
+        delivered.ext[2]=data_message_qos;delivered.ext[3]=data_auxiliary_length;
         /* Genuine XNU receives into the supplied arena only for automatic
          * MACH_RCV_MSG notes. TOO_LARGE leaves the real message queued and
          * reports its required size instead of consuming arena bytes. */
         if(event.filter==-8 && (note->event.fflags&2U) && !note->event.ext[1] &&
            event.fflags!=0x10004004U) {
-            uint64_t length=event.ext[1];
+            if(data_auxiliary_length>UINT64_MAX-event.ext[1])return -5;
+            uint64_t length=event.ext[1]+data_auxiliary_length;
             if(length>*residual || (length && event.ext[0]!=address))return -5;
             *residual-=length;address+=length;
         }

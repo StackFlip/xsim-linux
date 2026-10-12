@@ -34,7 +34,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     platform_delta=platform.symbols["___pfz_setup"]-platform.symbols["___libplatform_init"]
     flags=["--target=x86_64-apple-macos11.0","-std=c11","-ffreestanding","-fPIC",
            "-O2","-Wall","-Wextra","-Werror","-fno-stack-protector"]
-    sources=["eventlink","mach_msg2","voucher"]
+    sources=["eventlink","mach_msg2","mach_msg_aux","voucher"]
     if with_work_interval: sources.append("work_interval")
     if with_pthread: sources.append("pthread_compat")
     if with_platform: sources.append("platform_compat")

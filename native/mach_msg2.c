@@ -1,15 +1,16 @@
 /* Translate the modern packed Mach message ABI to Darling's real Mach trap.
  * Scalar messages and vectors preserve send/receive dispositions,
  * separate buffers, descriptor counts, timeout, priority and retry behavior.
- * A zero-size auxiliary send and an empty receive EOF use Apple's specified
- * optional-vector semantics. Real auxiliary payloads remain unsupported by
- * the current XNU transport; they are rejected before sending anything.
+ * Auxiliary vectors travel through a private task-validated MIG trap to the
+ * real ipc_kmsg queue; the kernel owns their copyin/copyout and lifetime.
  */
 #include "mach_msg2.h"
 
 extern int mach_msg_overwrite_trap(void *,uint32_t,uint32_t,uint32_t,
                                   uint32_t,uint32_t,uint32_t,void *,uint32_t);
 extern int __linux_syscall(int,long,long,long,long,long,long);
+extern int xsim_mach_msg_aux_transport(void *,uint32_t,uint32_t,uint32_t,uint32_t,
+    uint32_t,uint32_t,void *,void *,uint32_t,void *,uint32_t);
 
 enum {
     SEND=1, RECEIVE=2, SEND_INTERRUPT=0x40, RECEIVE_INTERRUPT=0x400,
@@ -18,6 +19,7 @@ enum {
     INVALID_SEND_OPTIONS=0x10000013, INVALID_RECEIVE_ARGS=0x10004013,
     INVALID_RECEIVE_DATA=0x10004008,
     SEND_INTERRUPTED=0x10000007, RECEIVE_INTERRUPTED=0x10004005,
+    AUX_TOO_SMALL=0x10000018, AUX_TOO_LARGE=0x10000019,
 };
 
 #define VECTOR (1ULL<<32)
@@ -43,6 +45,8 @@ int mach_msg2_internal(void *data, uint64_t options, uint64_t bits_and_send_size
     struct xsim_mach_header *message=data;
     void *receive_message=data;
     void *receive_auxiliary=0;
+    void *send_auxiliary=0;
+    uint32_t send_auxiliary_size=0,receive_auxiliary_size=0;
     uint32_t send_size=(uint32_t)(bits_and_send_size>>32);
     uint32_t receive_size=(uint32_t)receive_size_and_priority;
     if (options&VECTOR) {
@@ -59,12 +63,18 @@ int mach_msg2_internal(void *data, uint64_t options, uint64_t bits_and_send_size
         struct xsim_mach_vector vectors[2]={0};
         if (!copy_memory(vectors,data,count*sizeof(*vectors),0))
             return options&SEND ? INVALID_SEND_DATA : INVALID_RECEIVE_ARGS;
-        if ((options&SEND) && send_size==2 && vectors[1].send_size)
-            return INVALID_SEND_OPTIONS;
+        if ((options&SEND) && send_size==2) {
+            send_auxiliary_size=vectors[1].send_size;
+            send_auxiliary=(void *)(uintptr_t)vectors[1].data;
+            if (send_auxiliary_size && !send_auxiliary) return INVALID_SEND_DATA;
+            if (send_auxiliary_size && send_auxiliary_size<8) return AUX_TOO_SMALL;
+            if (send_auxiliary_size>1024) return AUX_TOO_LARGE;
+        }
         if ((options&RECEIVE) && receive_size==2) {
             receive_auxiliary=(void *)(uintptr_t)(vectors[1].receive_address ?
                 vectors[1].receive_address:vectors[1].data);
             if (!receive_auxiliary || vectors[1].receive_size<8) return INVALID_RECEIVE_ARGS;
+            receive_auxiliary_size=vectors[1].receive_size;
         }
         message=(void *)(uintptr_t)vectors[0].data;
         receive_message=(void *)(uintptr_t)(vectors[0].receive_address ?
@@ -92,26 +102,23 @@ int mach_msg2_internal(void *data, uint64_t options, uint64_t bits_and_send_size
     uint32_t flags=(uint32_t)options&~(SEND_INTERRUPT|RECEIVE_INTERRUPT);
     uint32_t receive_port=(uint32_t)(descriptors_and_receive_port>>32);
     uint32_t priority=(uint32_t)(receive_size_and_priority>>32);
-    int result=mach_msg_overwrite_trap(message,flags,send_size,receive_size,
-                 receive_port,(uint32_t)timeout,priority,receive_message,0);
+    int has_auxiliary=send_auxiliary_size||receive_auxiliary_size;
+#define TRAP(sz) (has_auxiliary ? xsim_mach_msg_aux_transport(message,flags,sz,receive_size, \
+    receive_port,(uint32_t)timeout,priority,receive_message,send_auxiliary, \
+    (flags&SEND)?send_auxiliary_size:0,receive_auxiliary,receive_auxiliary_size) : \
+    mach_msg_overwrite_trap(message,flags,sz,receive_size,receive_port, \
+    (uint32_t)timeout,priority,receive_message,0))
+    int result=TRAP(send_size);
     while (result==SEND_INTERRUPTED && !(options&SEND_INTERRUPT)) {
-        result=mach_msg_overwrite_trap(message,flags,send_size,receive_size,
-                 receive_port,(uint32_t)timeout,priority,receive_message,0);
+        result=TRAP(send_size);
     }
     if (result==RECEIVE_INTERRUPTED && !(options&RECEIVE_INTERRUPT)) {
         if ((flags&(SEND|RECEIVE))==(SEND|RECEIVE)) flags&=~SYNC_WAIT;
         flags&=~SEND;
         do {
-            result=mach_msg_overwrite_trap(message,flags,0,receive_size,
-                     receive_port,(uint32_t)timeout,priority,receive_message,0);
+            result=TRAP(0);
         } while (result==RECEIVE_INTERRUPTED);
     }
-    if (!result && (options&RECEIVE) && receive_auxiliary) {
-        /* Real legacy transport cannot carry auxiliary payloads. Apple XNU
-         * ipc_kmsg_put_to_user writes an all-zero 8-byte EOF header when the
-         * received message contains no auxiliary data. */
-        uint64_t eof=0;
-        if (!copy_memory(receive_auxiliary,&eof,sizeof(eof),1)) return INVALID_RECEIVE_DATA;
-    }
+#undef TRAP
     return result;
 }

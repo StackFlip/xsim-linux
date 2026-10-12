@@ -41,7 +41,8 @@ PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch",
            ROOT / "native/patches/darlingserver-kqchan-receive.patch",
            ROOT / "native/patches/darlingserver-proc-identity.patch",
            ROOT / "native/patches/darlingserver-thread-wait-timer.patch",
-           ROOT / "native/patches/darlingserver-exact-memory-copy.patch"]
+           ROOT / "native/patches/darlingserver-exact-memory-copy.patch",
+           ROOT / "native/patches/darlingserver-mach-aux.patch"]
 
 
 def run(command, **kwargs):

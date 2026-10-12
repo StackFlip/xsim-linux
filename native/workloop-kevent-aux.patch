@@ -1,0 +1,18 @@
+--- a/src/linux/machport.c
++++ b/src/linux/machport.c
+@@ -37,6 +37,7 @@
+ 
+ /* Supplied only by the optional real named-workloop adapter. */
+ extern int xsim_workloop_get_mach_data(uint64_t *, uint64_t *);
++extern void xsim_workloop_set_mach_result(uint64_t, uint64_t);
+ 
+ int
+ evfilt_machport_copyout(struct kevent64_s *dst, struct knote *src, void *ptr)
+@@ -110,6 +111,7 @@
+ 	dst->ext[0] = reply.kev.ext[0];
+ 	dst->ext[1] = reply.kev.ext[1];
+ 	dst->fflags = reply.kev.fflags;
++	xsim_workloop_set_mach_result(reply.kev.ext[2], reply.kev.ext[3]);
+ 
+ 	// TODO: we need to properly support kevent_qos with regards to the data_out argument;
+ 	//       this is what's supposed to be passed in as the default buffer, not a buffer of our own.

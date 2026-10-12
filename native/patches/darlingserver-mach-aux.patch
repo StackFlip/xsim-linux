@@ -1,0 +1,211 @@
+--- a/duct-tape/internal-include/darlingserver/duct-tape/thread.h
++++ b/duct-tape/internal-include/darlingserver/duct-tape/thread.h
+@@ -26,8 +26,24 @@
+ 
+ typedef LIST_HEAD(dtape_thread_user_state_head, dtape_thread_user_state) dtape_thread_user_state_head_t;
+ 
++/* Bounded vector transport context belongs to the actual Darwin thread,
++ * including across server microthread suspension; never Linux thread-local. */
++struct xsim_mach_aux_context {
++ uint64_t send_msg, send_aux, recv_aux;
++ uint32_t send_aux_size, recv_aux_size, main_capacity;
++ uint32_t required_aux_size, delivered_aux_size;
++ bool receiving, linear;
++};
++extern mach_msg_return_t xsim_mach_aux_copyin(ipc_kmsg_t, uint64_t);
++extern mach_msg_return_t xsim_mach_aux_copyout(ipc_kmsg_t, uint64_t, uint32_t);
++extern bool xsim_mach_aux_too_large(ipc_kmsg_t, thread_t, uint32_t);
++extern void xsim_mach_aux_begin_receive(void);
++extern uint32_t xsim_mach_aux_linear_size(ipc_kmsg_t);
++extern void xsim_mach_aux_free(ipc_kmsg_t);
++
+ struct dtape_thread {
+ 	void* context;
++	struct xsim_mach_aux_context* mach_aux_context;
+ 	dtape_mutex_link_t mutex_link;
+ 	const char* name;
+ 	uintptr_t pthread_handle;
+--- a/duct-tape/src/kqchan.c
++++ b/duct-tape/src/kqchan.c
+@@ -103,7 +103,22 @@
+ 
+ 	dtape_log_debug("has events before process? %s", has_events ? "yes" : "no");
+ 
++	struct xsim_mach_aux_context auxiliary = {
++		.receiving = true, .linear = true,
++		.main_capacity = kqchan->knote.kn_ext[1] ? kqchan->knote.kn_ext[1] : default_buffer_size,
++	};
++	struct xsim_mach_aux_context* previous_auxiliary = thread->mach_aux_context;
++	thread->mach_aux_context = &auxiliary;
+ 	bool result = (filt_machportprocess(&kqchan->knote, (void*)&reply->kev) & FILTER_ACTIVE) ? true : false;
++	thread->mach_aux_context = previous_auxiliary;
++	if (result) {
++		if (reply->kev.fflags == MACH_RCV_TOO_LARGE) {
++			reply->kev.ext[3] = auxiliary.required_aux_size;
++		} else if (reply->kev.fflags == MACH_MSG_SUCCESS) {
++			reply->kev.ext[3] = auxiliary.delivered_aux_size;
++			reply->kev.ext[1] -= auxiliary.delivered_aux_size;
++		}
++	}
+ 
+ 	dtape_log_debug("had events that were processed? %s", result ? "yes" : "no");
+ 
+--- a/duct-tape/src/thread.c
++++ b/duct-tape/src/thread.c
+@@ -50,6 +50,7 @@
+ 	}
+ 
+ 	thread->context = context;
++	thread->mach_aux_context = NULL;
+ 	thread->processing_signal = false;
+ 	thread->name = NULL;
+ 	thread->waiting_suspended = false;
+--- a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
+@@ -71,6 +71,7 @@
+  */
+ 
+ 
++#include <darlingserver/duct-tape/thread.h>
+ #include <mach/mach_types.h>
+ #include <mach/boolean.h>
+ #include <mach/kern_return.h>
+@@ -1350,6 +1351,7 @@
+ 	ipc_port_t port;
+ 
+ 	assert(!IP_VALID(kmsg->ikm_voucher));
++	xsim_mach_aux_free(kmsg);
+ 
+ 	KERNEL_DEBUG_CONSTANT(MACHDBG_CODE(DBG_MACH_IPC, MACH_IPC_KMSG_FREE) | DBG_FUNC_NONE,
+ 	    VM_KERNEL_ADDRPERM((uintptr_t)kmsg),
+@@ -1949,6 +1951,7 @@
+ 	mach_msg_legacy_base_t      legacy_base;
+ 	mach_msg_size_t             len_copied;
+ 	legacy_base.body.msgh_descriptor_count = 0;
++	mach_vm_address_t xsim_original_msg_addr = msg_addr;
+ 
+ 	if ((size < sizeof(mach_msg_legacy_header_t)) || (size & 3)) {
+ 		return MACH_SEND_MSG_TOO_SMALL;
+@@ -2057,6 +2060,11 @@
+ #endif
+ 
+ 	trailer->msgh_labels.sender = 0;
++	mach_msg_return_t auxiliary_result = xsim_mach_aux_copyin(kmsg, xsim_original_msg_addr);
++	if (auxiliary_result != MACH_MSG_SUCCESS) {
++		ipc_kmsg_free(kmsg);
++		return auxiliary_result;
++	}
+ 	*kmsgp = kmsg;
+ 	return MACH_MSG_SUCCESS;
+ }
+@@ -2493,14 +2501,15 @@
+ 
+ 	/* Re-Compute target address if using stack-style delivery */
+ 	if (option & MACH_RCV_STACK) {
+-		rcv_addr += rcv_size - size;
++		rcv_addr += rcv_size - size - xsim_mach_aux_linear_size(kmsg);
+ 	}
+ 
+ 	if (copyoutmsg((const char *) kmsg->ikm_header, rcv_addr, size)) {
+ 		mr = MACH_RCV_INVALID_DATA;
+ 		size = 0;
+ 	} else {
+-		mr = MACH_MSG_SUCCESS;
++		mr = xsim_mach_aux_copyout(kmsg, rcv_addr, size);
++		if (mr == MACH_MSG_SUCCESS) size += xsim_mach_aux_linear_size(kmsg);
+ 	}
+ 
+ 	KERNEL_DEBUG_CONSTANT(MACHDBG_CODE(DBG_MACH_IPC, MACH_IPC_KMSG_LINK) | DBG_FUNC_NONE,
+--- a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.h
++++ b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.h
+@@ -117,6 +117,8 @@
+ #if MACH_FLIPC
+ 	struct mach_node           *ikm_node;        /* Originating node - needed for ack */
+ #endif
++	void                      *ikm_aux_data; /* owned opaque user payload */
++	mach_msg_size_t            ikm_aux_size;
+ 	mach_msg_size_t            ikm_size;
+ 	uint32_t                   ikm_ppriority;    /* pthread priority of this kmsg */
+ #if IKM_PARTIAL_SIG
+--- a/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
+@@ -70,6 +70,7 @@
+  */
+ 
+ 
++#include <darlingserver/duct-tape/thread.h>
+ #include <mach/port.h>
+ #include <mach/message.h>
+ #include <mach/sync_policy.h>
+@@ -378,7 +379,8 @@
+ 			 */
+ 			msize = ipc_kmsg_copyout_size(kmsg, th->map);
+ 			if (th->ith_rsize <
+-			    (msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(th), th->ith_option))) {
++			    (msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(th), th->ith_option)) ||
++		    xsim_mach_aux_too_large(kmsg, th, msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(th), th->ith_option))) {
+ 				th->ith_state = MACH_RCV_TOO_LARGE;
+ 				th->ith_msize = msize;
+ 				if (th->ith_option & MACH_RCV_LARGE) {
+@@ -864,7 +866,8 @@
+ 		 */
+ 		msize = ipc_kmsg_copyout_size(kmsg, receiver->map);
+ 		if (receiver->ith_rsize <
+-		    (msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(receiver), receiver->ith_option))) {
++		    (msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(receiver), receiver->ith_option)) ||
++		    xsim_mach_aux_too_large(kmsg, receiver, msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(receiver), receiver->ith_option))) {
+ 			receiver->ith_msize = msize;
+ 			receiver->ith_state = MACH_RCV_TOO_LARGE;
+ 		} else {
+@@ -1322,7 +1325,8 @@
+ 	 * (and size needed).
+ 	 */
+ 	msize = ipc_kmsg_copyout_size(kmsg, thread->map);
+-	if (msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(thread), option) > max_size) {
++	if (msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(thread), option) > max_size ||
++	    xsim_mach_aux_too_large(kmsg, thread, msize + REQUESTED_TRAILER_SIZE(thread_is_64bit_addr(thread), option))) {
+ 		mr = MACH_RCV_TOO_LARGE;
+ 		if (option & MACH_RCV_LARGE) {
+ 			thread->ith_receiver_name = port_mq->imq_receiver_name;
+--- a/duct-tape/xnu/osfmk/ipc/mach_msg.c
++++ b/duct-tape/xnu/osfmk/ipc/mach_msg.c
+@@ -70,6 +70,7 @@
+  *	Exported message traps.  See mach/message.h.
+  */
+ 
++#include <darlingserver/duct-tape/thread.h>
+ #include <mach/mach_types.h>
+ #include <mach/kern_return.h>
+ #include <mach/port.h>
+@@ -567,6 +568,7 @@
+ 	}
+ 
+ 	if (option & MACH_RCV_MSG) {
++		xsim_mach_aux_begin_receive();
+ 		thread_t self = current_thread();
+ 		ipc_space_t space = current_space();
+ 		ipc_object_t object;
+--- a/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
++++ b/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
+@@ -85,4 +85,21 @@
+         size             : int32_t;
+     out result           : int32_t);
+ 
++/* Modern vector addresses remain in the actual calling task's address space. */
++routine xsim_mach_msg_aux(
++        task : task_t;
++        message : uint64_t;
++        option : uint32_t;
++        send_size : uint32_t;
++        receive_size : uint32_t;
++        receive_port : uint32_t;
++        timeout : uint32_t;
++        priority : uint32_t;
++        receive_message : uint64_t;
++        send_aux : uint64_t;
++        send_aux_size : uint32_t;
++        receive_aux : uint64_t;
++        receive_aux_size : uint32_t;
++    out result : int32_t);
++
+  /* vim: set ft=c : */
