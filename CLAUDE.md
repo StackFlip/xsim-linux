@@ -1,0 +1,62 @@
+# xsim-linux: agent operating rules
+
+Goal: Apple's real iOS Simulator runtime executing as Linux processes, with
+SpringBoard rendered in a Linux GUI (Qt) and pointer/touch input flowing back.
+No macOS VM. No drawn imitation of the iOS screen. Any real Apple Simulator
+version is acceptable; the working runtime is iOS 26.5 on Intel x86_64.
+
+## Read first
+
+1. `docs/PORTING.md`: verified state, current blockers, ownership, and the four
+   acceptance checks that are the only definition of done.
+2. The progress note for your workstream under `docs/*-progress.md`.
+3. The evidence directory a note points at under `.cache/evidence/`.
+
+## Ownership
+
+One live container and one live Darling prefix per owner. Never share a live
+prefix across containers. Never stop, restart, or install into another owner's
+container, server, or prefix.
+
+| Workstream | Container | Owns |
+| --- | --- | --- |
+| kernel | `xsim-native` (accepted), `xsim-native-aux` (auxiliary Mach) | darlingserver patches, Mach client exports, provider tables, kernel probes |
+| bootstrap (reproduction) | `xsim-bootstrap` | launchd_sim staging, UI job staging, server rebuild tooling, `docs/PORTING.md`, `README.md` |
+| display | `xsim-display` | SFB/IOSurface/HID host services, CA software renderer, Qt display and input bridge |
+
+The current prefix and overlay for each owner is recorded in that owner's
+progress note. Pass `DPREFIX` explicitly on every `darling` invocation; the
+container default is stale. Prefixes, overlays, snapshots, and server builds
+live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
+
+## Hard rules
+
+1. Never modify, patch, re-sign, or copy-and-edit an Apple file. The runtime
+   DMG is mounted read-only. Overlays hold symlinks to it plus our adapters.
+2. Hand providers between owners only as a frozen snapshot: a directory with
+   `snapshot.json` listing every file's SHA-256, files set read-only. Never
+   install from a mutable build directory into another owner's domain.
+3. Evidence or it did not happen. Record the exact command, exit code,
+   stdout/stderr, elapsed time, the SHA-256 of the original Apple image that
+   ran, and the provider snapshot SHA under `.cache/evidence/<topic>/`.
+4. Never claim a Simulator boot, SpringBoard frame, rendered iOS app, or GUI.
+   Only the four checks in `docs/PORTING.md` "Acceptance evidence still
+   needed" count. A passing probe is a component result.
+5. Do not fake kernel answers. A syscall or Mach operation without a backend
+   returns its truthful unsupported error, not a plausible value.
+6. Large artifacts go under `.cache/large` only. The root disk is nearly full.
+7. Create a new prefix only when the installed provider set changes. Reuse the
+   owned prefix for repeated probes.
+8. Keep `python3 -m unittest discover -s tests` green.
+
+## Progress notes
+
+Every `docs/*-progress.md` begins with a `## Status` block of three lines:
+`Blocker:` (one sentence), `Evidence:` (one path), `Next:` (one sentence).
+Keep history below it. When a gate in the `docs/PORTING.md` table changes,
+update that row in the same change.
+
+## Commits
+
+Commit on `main` when a gate passes or a note changes, one commit per
+workstream result, with a message that names the gate. Never push.
