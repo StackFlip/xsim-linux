@@ -13,6 +13,24 @@ from prepare_native_overlay import prepare
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
+def host_launchd_sources(provider: Path, frozen_manifest: dict | None) -> dict[str, Path]:
+    names = ("host-launchd", "host-launchd-provenance.json")
+    declared = frozen_manifest.get("files", {}) if frozen_manifest else {}
+    if not any(name in declared or (provider / name).exists() for name in names):
+        return {}
+    if not frozen_manifest or not all(name in declared for name in names):
+        raise ValueError("Host launchd requires a frozen payload and provenance pair")
+    for name in names:
+        path = provider / name
+        if not path.is_file() or path.stat().st_mode & 0o222 or digest(path) != declared[name]:
+            raise ValueError(f"Invalid frozen host launchd artifact: {name}")
+    provenance = json.loads((provider / names[1]).read_text())
+    if (provenance.get("host_launchd_sha256") != declared[names[0]] or
+        provenance.get("source_commit") != "e947f0d5a3c6bba27e3631d9bf0da2a9840e6894" or
+        provenance.get("capabilities", {}).get("importance_watch") is not False):
+        raise ValueError("Host launchd capability/provenance mismatch")
+    return {name: provider / name for name in names}
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / ".cache/large/display-native-provider-v1")
@@ -34,6 +52,7 @@ def main() -> None:
             raise ValueError("Coherent source snapshot must preserve the original Apple runtime")
         provider = frozen_source
     manifest = json.loads((provider / "manifest.json").read_text())
+    host_sources = host_launchd_sources(provider, frozen_manifest)
     names = ("libsystem_kernel.dylib", "libsystem_pthread.dylib", "libsystem_platform.dylib", "libxsim_kernel.dylib", "libxsim_kernel_sim.dylib")
     sources = {name: provider / name for name in names}
     for name, path in sources.items():
@@ -41,6 +60,7 @@ def main() -> None:
     sources.update({"dyld": frozen_source / "dyld" if frozen_source else ROOT / ".cache/native-adapter/dyld",
                     "darlingserver": frozen_source / "darlingserver" if frozen_source else ROOT / ".cache/large/native-server-build/server/darlingserver",
                     "libsystem_sim_kernel.dylib": frozen_source / "libsystem_sim_kernel.dylib" if frozen_source else ROOT / ".cache/native-sim-kernel/libsystem_sim_kernel.dylib"})
+    sources.update(host_sources)
     if frozen_source:
         for name, path in sources.items():
             expected = frozen_manifest["files"][name]
@@ -53,7 +73,7 @@ def main() -> None:
     for name, path in sources.items():
         target = output / name
         expected = digest(path); shutil.copy2(path, target)
-        if name == "darlingserver":
+        if name in ("darlingserver", "host-launchd"):
             # Frozen source bundles may remove every mode bit except read.
             # Linux still requires execute permission for the installed server.
             target.chmod(0o555)
@@ -70,10 +90,18 @@ def main() -> None:
         # display components into the native kernel or bootstrap domains.
         commands.append(["docker", "stop", "--time", "10", "xsim-display"])
         commands += [["docker", "cp", str(output / name), "xsim-display:/usr/libexec/darling/usr/lib/system/" + name] for name in names[:4]]
+        if host_sources:
+            commands.append(["docker", "cp", str(output / "host-launchd"), "xsim-display:/usr/libexec/darling/sbin/launchd"])
         commands += [["docker", "cp", str(output / "dyld"), "xsim-display:/usr/libexec/darling/usr/lib/dyld"],
                      ["docker", "cp", str(output / "darlingserver"), "xsim-display:/usr/bin/darlingserver"],
                      ["docker", "start", "xsim-display"]]
         for command in commands: subprocess.run(command, check=True)
+        if host_sources:
+            command = ["docker", "exec", "xsim-display", "sha256sum", "/usr/libexec/darling/sbin/launchd"]
+            check = subprocess.run(command, capture_output=True, text=True, check=True)
+            commands.append(command)
+            if check.stdout.split()[0] != provenance["host-launchd"]["sha256"]:
+                raise ValueError("Installed host launchd differs from frozen payload")
         expected_link = "mnt/DATA/xsim-linux-cache/runtime26-mount"
         current_link = subprocess.run(["docker", "exec", "xsim-display", "readlink", "/ios-mount"],capture_output=True,text=True)
         if current_link.returncode == 0:

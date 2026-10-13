@@ -131,6 +131,15 @@ class Capture:
             if Path(self.provider[key]).resolve() != getattr(args, key):
                 raise ValueError(f"Provider snapshot does not match requested {key}")
         source = json.loads(self.paths["source"].read_text())
+        host_names = {"host-launchd", "host-launchd-provenance.json"}
+        if host_names.intersection(source["files"]):
+            if not host_names.issubset(source["files"]) or not host_names.issubset(self.provider["files"]):
+                raise ValueError("Declared host launchd was not installed with its provenance")
+            host_info = json.loads((self.paths["source"].parent / "host-launchd-provenance.json").read_text())
+            if (host_info.get("host_launchd_sha256") != source["files"]["host-launchd"] or
+                host_info.get("source_commit") != "e947f0d5a3c6bba27e3631d9bf0da2a9840e6894" or
+                host_info.get("capabilities", {}).get("importance_watch") is not False):
+                raise ValueError("Host launchd capability/provenance mismatch")
         for name, entry in self.provider["files"].items():
             if source["files"].get(name) != entry["sha256"]:
                 raise ValueError(f"Accepted source and installed display provider differ: {name}")
@@ -175,6 +184,8 @@ class Capture:
         expected.update({"/usr/libexec/darling/usr/lib/dyld": files["dyld"]["sha256"],
                          "/usr/bin/darlingserver": files["darlingserver"]["sha256"],
                          "/usr/libexec/darling/usr/libexec/darling/mldr": LOADER_SHA})
+        if "host-launchd" in files:
+            expected["/usr/libexec/darling/sbin/launchd"] = files["host-launchd"]["sha256"]
         result = self.run("preflight-"+str(len(self.records)), ["docker", "exec", CONTAINER, "sha256sum", *expected])
         actual = {line.split(maxsplit=1)[1]: line.split(maxsplit=1)[0] for line in result.stdout.splitlines() if line.strip()}
         if result.returncode or actual != expected:
