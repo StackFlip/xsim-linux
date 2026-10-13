@@ -21,7 +21,7 @@ def absolute(value):
 
 
 def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, host_home, trace_library=None,
-            framebuffer_framework=None, hid_system_manager=None):
+            framebuffer_framework=None, hid_system_manager=None, device_type_profile=None, device_name=None):
     darwin_runtime, prefix = absolute(darwin_runtime), absolute(prefix)
     output = output.resolve()
     if output.is_relative_to(runtime.resolve()) or output.is_relative_to(Path(prefix)):
