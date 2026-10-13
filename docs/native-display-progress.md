@@ -1,7 +1,69 @@
 ## Status
-Blocker: Mac and original XPC messages queue on the real IOSurface listener, but the host dispatch Mach receive callback does not run on installed v6.
-Evidence: `.cache/evidence/display-managed-transport-v6/retry/verification.json`
-Next: Hand off verified managed hosts and the independent Mac Mach-source failure, then retry original IOSurface when event delivery passes.
+Blocker: Original IOSurfaceCreate returns null because its decoded successful Method2 reply lacks MemoryObject; scalar and nested string replies fail while nested integers survive.
+Evidence: `.cache/evidence/display-v9-original-allocation/verification.json`
+Next: Correct the demonstrated host string wire incompatibility, verify the actual descriptor maps, then retry original allocation and Qt readback.
+
+## Accepted event-manager provider and original host wire
+
+Display now owns `display-native-prefix-v9`, `display-native-overlay-v9` and
+`display-native-device-v9` under `.cache/large`. The display snapshot is
+`.cache/large/display-native-provider-v9/snapshot.json`, SHA-256
+`b3e2d59bd52ac54dca4cb362710d4370bef8161d867ba07fff160d9e3f26f2d7`.
+The original installation used the immutable provisional v9 candidate with
+root authorization. Its eight installed binaries are byte-identical to the
+fully accepted kernel snapshot `native-event-manager-provider-v9`, SHA-256
+`c8611ef7f5325553e0aa6ea43a43638bcdf17166c6d0bd829944bd2c316b290f`.
+All 64 accepted files passed hash/read-only verification. The equivalence
+record is `.cache/evidence/display-v9-install/accepted-equivalence.json`;
+no second installation or prefix was needed. Accepted v6 rendering evidence
+and its original files remain unchanged.
+
+The public Mac Mach-source callback now receives actual message 4242 with
+payload `0xfeed1234`, signals its semaphore and exits zero. The original
+failure was a real manager-worker request with priority `0x02000000` returning
+unsupported error 45. Matching direct Mach kevent controls already passed.
+The public traces and pinned Darling manager-queue source are frozen in
+`.cache/large/display-mach-manager-diagnostic-v1/snapshot.json`, SHA-256
+`5a871e27bd99b2373ea31a5187db5ff5ae881e7dceaddbcd54a9d420347687fd`.
+Kernel v9 supplies that real worker while preserving its callback priority.
+
+The managed frozen v2a IOSurface host now passes both its Mac control and
+unchanged original platform-7 XPC client. Original Method0 returns a real
+dictionary with 40-byte Limits and ErrorCode zero; unsupported Method999
+returns `0xe00002c7`. Exact commands and logs are in
+`.cache/evidence/display-v9-original-allocation/verification.json`.
+
+The original allocation client next reaches host Method2. The host returns
+zero and creates 8192 bytes of real backing storage, but original
+`IOSurfaceCreate` returns null and the client exits 6. The source-instrumented
+client confirms the null return before any IOSurfaceLock call in
+`.cache/evidence/display-v9-allocation-detail/`. No original allocation,
+Qt frame or application input passes. Subsequent instrumentation is isolated
+under `.cache/large`; frozen v2a and Apple files remain unchanged.
+
+The unchanged Apple IOSurface image is SHA-256
+`19228dac00eb4674bf34878a672c67c62fd1dd5f0e316df877ec3108b1db4127`,
+UUID `de6d901187273941ae180012fc708e0f`; original libxpc is SHA-256
+`e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313`,
+UUID `5c74d94fa65c39d3823c1f19b994db3d`. Image paths and the mounted DMG
+hash are recorded with the exact runs.
+
+A uniquely named owned trace library confirms its actual mapped image via
+`dladdr` in `.cache/evidence/display-v9-reply-identity/allocation.log`.
+The original Method2 reply has ErrorCode zero and 72-byte SurfaceState, but
+public `xpc_dictionary_get_value(reply, "MemoryObject")` returns null. The
+original client returns null before mapping. Earlier map/reply diagnostics
+reused the frozen shim basename and did not prove which image was loaded;
+those runs are retained under `display-v9-shmem-map` and
+`display-v9-reply-detail` and cannot establish callback non-entry.
+
+The bounded source-owned reply control in
+`.cache/evidence/display-v9-codec-fields/verification.json` confirms original
+XPC decodes a nested dictionary containing uint64 Value 7 and the 40-byte
+Limits data, but returns null for both a scalar string and a dictionary
+containing a string. The actual diagnostic image is identified in its log.
+This isolates a string wire incompatibility; no serializer or protocol fix
+has yet been accepted. All diagnostics remain separate from frozen v2a.
 
 ## Managed receive transport diagnosis
 
