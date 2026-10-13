@@ -1,16 +1,70 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: host endpoint registration into the running original `launchd_sim`
-child (iOSUser) domain now succeeds via `launchd_sim`'s own uid-equality branch;
-the only remaining gap is the macOS-faithful entitlement branch (a non-root host
-registrar carrying `com.apple.private.xpc.launchd.app-server`), which needs a
-Darling `csops` `CS_OPS_ENTITLEMENTS_BLOB` cross-process implementation that does
-not yet exist.
-Evidence: `.cache/evidence/bootstrap-v5-endpoint-register/verification.json`
-Next: fix the three staged UI-config defects (SIMULATOR_HID_SYSTEM_MANAGER bundle
-dir, libMobileGestalt screen/model/device-name, v5-based prefix) per
-`docs/ui-bringup-plan.md` before starting any UI job.
+Blocker: original core startup stops at a null worker call or stall, and System-only notifyd and cfprefsd.system remain rejected in the iOSUser domain.
+Evidence: `.cache/evidence/bootstrap-v5-core-start/verification.json`
+Next: identify the captured null call and repeat the original service attempt with the kernel owner's next frozen provider.
+
+## Original core job scheduling on v5
+
+The accepted immutable `native-aux-provider-v5/snapshot.json` has SHA-256
+`d0148f4deefe2a3e50555a1d11cf2bfe1a9b32e9b9fc628aa74a56834d9c0d46`.
+Bootstrap installed its exact providers in its own container. The changed
+provider set required the new owned prefix
+`/mnt/DATA/xsim-linux-cache/bootstrap-aux-v5-prefix`; its overlay is
+`/mnt/DATA/xsim-linux-cache/bootstrap-aux-v5-overlay`, with symlinks to the
+container's independent read-only `/ios-mount`. The frozen server was mode0444,
+so the installation set its mode0555 without changing its bytes. The exact
+installation and initial failed launch are in `.cache/evidence/bootstrap-v5-install/`.
+An unchanged Apple `truncate` then exits0 on server `b01de330` and creates the
+4,097-byte smoke file. No other owner's live domain was changed.
+
+The host read-only `runtime26-mount` had disappeared after the environment
+restart. Reproduction restored that metadata source with the original APFS
+reader, recorded in `.cache/evidence/bootstrap-v5-runtime-remount/retry.json`.
+Already running Docker cache binds hide a later host submount. Each owner must
+either restart its own container after the source mount exists or use its own
+read-only APFS mount. Reusing a prefix does not require a new prefix when only
+its mount is restored. Do not rely on a shared mutable Darling domain.
+
+`prepare_simulator_bootstrap.py` now extracts screen width1170, height2532,
+scale3.0 and model `iPhone18,5` from the original iPhone17e device-type profile.
+It records that profile's SHA-256 and uses its original environment entries.
+`SIMULATOR_HID_SYSTEM_MANAGER` points at the original framework bundle directory.
+The staged device is `.cache/large/device26-bootstrap-v5-isolated`, retaining
+the original shared UUID. Ordered selection stages notifyd, the two cfprefsd
+jobs, distnoted and runningboardd. Backboardd and SpringBoard are inactive.
+
+Two further configuration contracts follow from the unchanged original binary.
+At `0x10000704e`, launchd_sim prefixes `SimulatorRuntimeRoot` unless
+`RootedSimulatorPath` is true. Our already rooted generated executable paths
+now set that flag, avoiding a duplicated runtime root. At `0x10003d5b8`, the
+original parser accepts `Bootstrap.Child` as a dictionary, separate from Self.
+Staging now supplies the real device environment to both and enables original
+`LogAllBootstrapErrors` and `LogToFlatFile` booleans. The original flat log is
+under `/private/var/tmp/<device-label>/launchd.log` in the owned prefix.
+The parent job's control commands use genuine Darwin sudo because an unprivileged
+unload reports an error despite launchctl returning0. Root unload actually
+terminates the original child. None of these changes edits an Apple image.
+
+`.cache/evidence/bootstrap-v5-core-start/` records the bounded first attempt,
+the real tank708/reply808, original image mappings, live dispatch_main frame,
+and a warm original liblaunch_sim endpoint request that times out after25s.
+With corrected staging, the original flat log records iOSUser `user/0` bootstrap,
+RunningBoard's `WILL_SPAWN`, scheduled, spawning and launching transitions.
+It rejects notifyd and cfprefsd.system with error134 because they require a
+System session. No claim that those required core daemons run is supported.
+The child then takes SIGSEGV at address0 in a real worker, captured in
+`.cache/evidence/bootstrap-v5-core-fault/fault.txt`. A further bounded attempt
+remains in dispatch_main without child processes. These are concrete startup
+failures, not a service lifecycle pass or a Simulator boot.
+
+The frozen display handoff is `.cache/large/display-host-provider-v1/snapshot.json`,
+SHA-256 `254ab1aea64fd8b6fa25c3143835fe72e8bccc8ffae7f4da7d290b26a2b6ee50`.
+It records exact host service arguments and real parent-port adapter contracts.
+Installing those files does not initialize their child routing automatically.
+An original child service must first survive the captured scheduling failure.
+The combined repository suite passes all65 tests after the staging changes.
 
 ## v5 endpoint registration gate (passed)
 
@@ -103,8 +157,9 @@ identity. The fault capture script is `.cache/evidence/debug_bootstrap_child.py`
 
 ## Owned execution state
 
-Bootstrap work owns only `xsim-bootstrap`, currently using the fresh
-`/mnt/DATA/xsim-linux-cache/bootstrap-proc-identity-prefix`. Kernel work owns
+Bootstrap work owns only `xsim-bootstrap`, currently using
+`/mnt/DATA/xsim-linux-cache/bootstrap-aux-v5-prefix` and its
+`/mnt/DATA/xsim-linux-cache/bootstrap-aux-v5-overlay`. Kernel work owns
 `xsim-native`; display work owns `xsim-display`. The container's default prefix
 variable is older, so all Darling invocations explicitly set DPREFIX.
 

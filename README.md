@@ -8,8 +8,10 @@ The Simulator is **not booting yet**. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes, enters main and resizes
 a real file from 19 to 4,097 bytes with exit status zero. In a separate bootstrap
 container, the original trampoline completes its parent check-in and the
-original `launchd_sim` reaches its actual main entry. A persistent simulator
-bootstrap domain and the GUI remain incomplete.
+original `launchd_sim` reaches its actual event loop and imports staged original
+core jobs. RunningBoard reaches its launch transition, but a worker crashes or
+stalls before any original core child starts. Service lifecycle and GUI
+acceptance remain incomplete.
 
 ## Verified progress
 

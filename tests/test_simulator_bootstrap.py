@@ -40,6 +40,7 @@ class SimulatorBootstrapTests(unittest.TestCase):
         self.assertEqual(environment["IPHONE_SIMULATOR_ROOT"], result["darwin_runtime_root"])
         self.assertEqual(environment["CFFIXED_USER_HOME"], result["darwin_data_root"])
         self.assertTrue(environment["TMPDIR"].endswith("/tmp/"))
+        self.assertEqual(bootstrap["Child"], environment)
         self.assertFalse(result["bootstrap_execution_verified"])
         self.assertEqual(list((configuration / "jobs").iterdir()), [])
 
@@ -58,6 +59,7 @@ class SimulatorBootstrapTests(unittest.TestCase):
             self.assertTrue(job["MachServices"][label]["ResetAtClose"])
             self.assertEqual(job["ProgramArguments"], ["/Volumes/SystemRoot/runtime-overlay/usr/libexec/test", "--original"])
             self.assertEqual(job["EnvironmentVariables"]["ORIGINAL"], "retained")
+            self.assertTrue(job["RootedSimulatorPath"])
 
     def test_edited_generated_files_and_unmanaged_output_are_preserved(self):
         result = self.prepare()
@@ -98,6 +100,32 @@ class SimulatorBootstrapTests(unittest.TestCase):
         self.assertEqual(child["SIMULATOR_HID_SYSTEM_MANAGER"], "/supplied/SimulatorHID")
         self.assertNotIn("SIMULATOR_FRAMEBUFFER_FRAMEWORK", parent)
         self.assertNotIn("SIMULATOR_HID_SYSTEM_MANAGER", parent)
+
+    def test_ordered_jobs_and_original_device_profile_are_recorded(self):
+        jobs = self.runtime / "System/Library/LaunchDaemons"
+        jobs.mkdir(parents=True)
+        for label in ("com.apple.notifyd", "com.apple.runningboardd"):
+            (jobs / (label + ".plist")).write_bytes(plistlib.dumps({
+                "Label": label, "ProgramArguments": ["/usr/sbin/notifyd"],
+                "MachServices": {label: True}, "LimitLoadToSessionType": "System"}))
+        profile = self.root / "profile.plist"
+        profile.write_bytes(plistlib.dumps({"mainScreenWidth": 1170, "mainScreenHeight": 2532,
+            "mainScreenScale": 3.0, "modelIdentifier": "iPhone18,5",
+            "environment": {"SIMULATOR_LEGACY_ASSET_SUFFIX": "iphone"}}))
+        result = prepare(self.runtime, self.output, "/runtime", self.prefix, "test-container", None,
+                         "ui", "/home/test", device_type_profile=profile, device_name="Linux iPhone",
+                         job_labels=("com.apple.notifyd", "com.apple.runningboardd"))
+        configuration = Path(result["configuration"])
+        environment = json.loads((configuration / "environment.json").read_text())
+        self.assertEqual(environment["SIMULATOR_MAINSCREEN_WIDTH"], "1170")
+        self.assertEqual(environment["SIMULATOR_MODEL_IDENTIFIER"], "iPhone18,5")
+        self.assertEqual(environment["SIMULATOR_DEVICE_NAME"], "Linux iPhone")
+        self.assertEqual(result["source_files"][0]["device_type_profile"], str(profile))
+        prepare(self.runtime, self.output, "/runtime", self.prefix, "test-container", None,
+                "ui", "/home/test", job_labels=("com.apple.notifyd",))
+        self.assertFalse((configuration / "jobs/com.apple.runningboardd.plist").exists())
+        notify = plistlib.loads((configuration / "jobs/com.apple.notifyd.plist").read_bytes())
+        self.assertEqual(notify["LimitLoadToSessionType"], "System")
 
 
 if __name__ == "__main__":

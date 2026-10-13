@@ -5,7 +5,7 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Verified state on 2026-10-12
+## Verified state on 2026-10-13
 
 The Intel host can read the supplied Xcode 26.6 and iOS 26.5 universal archives.
 Xcode 27's supplied host executables have no Intel slice. The working path uses
@@ -27,11 +27,12 @@ runtime mounted read-only through APFS FUSE.
 | Original iOS executable main | `.cache/evidence/ios26-truncate-main-proof.json`, `.cache/evidence/bootstrap-truncate-main-proof.json` | Apple's unchanged truncate exits zero and grows a real file from 19 to 4,097 bytes, repeated in the isolated bootstrap container. |
 | Simulator workqueue/kqueue | `.cache/evidence/workqueue-simulator-provider.txt` | Original Apple libc remains loaded while real workers deliver maintenance scheduling, pipe and intact Mach-message events. That bounded proof advertises 0x50 and does not cover named workloops. |
 | Named workloop baseline | `.cache/evidence/workloop-installed-simulator-provider.json`, [workloop notes](workloop-progress.md) | Installed public platform7 kevent_id delivers actual keyed callbacks, pipe and Mach payloads, debounce and sync wait/wake. Modern bound-servicer data/poll behavior is being extended. Cooperative scheduling and turnstile IPC remain unsupported. |
-| Auxiliary Mach transport | `.cache/evidence/native-aux-acceptance/summary.json`, [aux notes](mach-aux-progress.md) | Nonempty modern auxiliary vectors travel with the real queued message on server `b01de330`. The display's captured 52-byte complex voucher send with 40 auxiliary bytes, the service receive and the synchronous reply receive pass alongside the full kernel regression and bank lifetime on one live server; frozen as `native-aux-provider-v5` (snapshot SHA `d0148f4d`). No original consumer has used it yet. |
+| Auxiliary Mach transport | `.cache/evidence/native-aux-acceptance/summary.json`, `.cache/evidence/original-calayer-v5-mounted/verification.json`, [aux notes](mach-aux-progress.md) | Nonempty modern auxiliary vectors travel with the real queued message on server `b01de330`, frozen as `native-aux-provider-v5` (snapshot SHA `d0148f4d`). The unchanged original CGBitmapContextCreate now succeeds on v5, crossing the prior auxiliary-send failure. Original CALayer creation then exposes a timer preallocation assertion; no frame exists. |
 | Boot-argument property | `.cache/evidence/bootargs3-installed-simulator.json`, `bootargs3-registry-installed-simulator.json` | Actual Apple libc resolves the emulation-owned numeric property and reads a truthful NUL-terminated empty Darwin boot-argument string; buffer/errors and original properties pass. |
 | BANK routing lifetime | `.cache/evidence/bank-voucher-lifetime/verification.json`, [BANK notes](bank-voucher-progress.md) | Genuine voucher recipes preserve actual donor/recipient task identity; abandoned ports and departed-donor survivor references all release in one live server. Accounting/persona remain unsupported. |
 | Original bootstrap main | `.cache/evidence/bootstrap-launchd-sim-main-proof.json`, [bootstrap progress](bootstrap-progress.md) | Original trampoline parent check-in succeeds and original launchd_sim hits its actual main entry. A persistent child domain remains unverified. |
 | Host endpoint registration | `.cache/evidence/bootstrap-v5-endpoint-register/verification.json`, `.cache/evidence/bootstrap-v5-register-policy/register-policy-analysis.json` | Unchanged `liblaunch_sim` registration (operation 4) into the live child's iOSUser domain returns 0; child returns the forwarded host-bootstrap right and a message round-trips. Granted via `launchd_sim`'s genuine uid-equality branch (registrar at the child's real uid); the entitlement branch needs a Darling `csops` `CS_OPS_ENTITLEMENTS_BLOB` implementation. |
+| Original core job scheduling | `.cache/evidence/bootstrap-v5-core-start/`, `.cache/evidence/bootstrap-v5-core-fault/fault.txt`, [bootstrap progress](bootstrap-progress.md) | Original launchd_sim imports staged original core jobs in its iOSUser domain and schedules RunningBoard through its actual launch transition. A worker then crashes at address0 or stalls; System-only jobs return session error134. No original core child or service lifecycle pass is established. |
 | Apple framebuffer protocol | [display notes](native-display-progress.md), `.cache/native-display/iosurface-sfb.json` | Apple's SFB API sends a diagnostic surface to the Darwin listener and Linux Qt receiver, with all 256 pixels checked. |
 | XPC/shared storage | [module contract](xpc-shmem-progress.md), `.cache/evidence/iosurface-remote-final/verification.json`, `.cache/evidence/xpc-shmem-installed.txt` | Independent Darwin client/server processes exchange a typed compatibility dictionary and map the same real POSIX allocation; writeback, lifetime, failures and all 256 Qt pixels pass. This is not native SHMEM wire support or an iOS frame. |
 
@@ -72,7 +73,15 @@ child's `getuid()`; Darling implements no `csops` entitlements blob, so the fix
 runs the registrar at the same real Darwin uid (0) as the child, satisfying the
 uid branch with genuine identity state and no fabricated entitlement. The
 entitlement branch, required for the eventual non-root host service, still needs
-a Darling `csops` cross-process implementation. The receive timer correction also
+a Darling `csops` cross-process implementation. A fresh bootstrap attempt now
+uses the accepted v5 provider with original device geometry, the HID bundle
+directory, explicit Child environment and RootedSimulatorPath for already rooted
+executables. Original launchd_sim parses the core jobs and reaches RunningBoard's
+launch transition. It then crashes through a null worker call or stalls before
+any child starts. Its iOSUser domain truthfully rejects System-only notifyd and
+cfprefsd.system with session error134. The current gate is service startup,
+recorded in [bootstrap progress](bootstrap-progress.md), rather than the already
+passed uid0 endpoint policy. The receive timer correction also
 passes actual finite-to-infinite and MIG418-to-eight-second-receive checks.
 [Bootstrap progress](bootstrap-progress.md) records the exact calls, replies
 and current isolated state. Original UI jobs remain staged and inactive.

@@ -21,7 +21,8 @@ def absolute(value):
 
 
 def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, host_home, trace_library=None,
-            framebuffer_framework=None, hid_system_manager=None, device_type_profile=None, device_name=None):
+            framebuffer_framework=None, hid_system_manager=None, device_type_profile=None, device_name=None,
+            job_labels=None):
     darwin_runtime, prefix = absolute(darwin_runtime), absolute(prefix)
     output = output.resolve()
     if output.is_relative_to(runtime.resolve()) or output.is_relative_to(Path(prefix)):
@@ -70,19 +71,39 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
 
     files = {}
     sources = []
+    if device_type_profile:
+        profile_bytes = device_type_profile.read_bytes()
+        profile = plistlib.loads(profile_bytes)
+        for field, variable in (("mainScreenWidth", "SIMULATOR_MAINSCREEN_WIDTH"),
+                                ("mainScreenHeight", "SIMULATOR_MAINSCREEN_HEIGHT"),
+                                ("mainScreenScale", "SIMULATOR_MAINSCREEN_SCALE"),
+                                ("modelIdentifier", "SIMULATOR_MODEL_IDENTIFIER")):
+            if field not in profile:
+                raise ValueError(f"device-type profile lacks {field}")
+            environment[variable] = str(profile[field])
+        environment.update(profile.get("environment", {}))
+        sources.append({"device_type_profile": str(device_type_profile.resolve()),
+                        "sha256": hashlib.sha256(profile_bytes).hexdigest()})
+    if device_name:
+        environment["SIMULATOR_DEVICE_NAME"] = device_name
     for executable in ("sbin/launchd_sim", "sbin/launchd_sim_trampoline"):
         path = runtime / executable
         if not path.is_file():
             raise ValueError(f"missing actual runtime executable: {path}")
         sources.append({"runtime_path": executable, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
     if stage == "ui":
-        for label_name in GUI_JOBS:
+        for label_name in GUI_JOBS if job_labels is None else job_labels:
+            if "/" in label_name or not label_name.startswith("com.apple."):
+                raise ValueError(f"expected original Apple job label: {label_name}")
             path = runtime / "System/Library/LaunchDaemons" / (label_name + ".plist")
             original = path.read_bytes()
             job = plistlib.loads(original)
             if job.get("Label") != label_name:
                 raise ValueError(f"unexpected job label: {path}")
             rewritten = copy.deepcopy(job)
+            # Original launchd_sim prefixes SimulatorRuntimeRoot unless this
+            # flag is true. The executable below already includes that root.
+            rewritten["RootedSimulatorPath"] = True
             for key in ("Program",):
                 if key in rewritten:
                     rewritten[key] = darwin_runtime + absolute(rewritten[key])
@@ -92,13 +113,17 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
             files["jobs/" + path.name] = plistlib.dumps(rewritten, sort_keys=False)
             sources.append({"runtime_path": str(path.relative_to(runtime)),
                             "sha256": hashlib.sha256(original).hexdigest(), "label": label_name,
-                            "changed_fields": ["Program/ProgramArguments[0] root", "EnvironmentVariables"]})
+                            "changed_fields": ["Program/ProgramArguments[0] root", "RootedSimulatorPath", "EnvironmentVariables"]})
 
     bootstrap_path = darwin_configuration + "/launchd_bootstrap.plist"
-    # Minimal observed contract. Unknown CoreSimulator Child/ChildDefaults,
-    # binpref and checked-allocation values are deliberately not invented.
-    bootstrap = {"Bootstrap": {"Self": dict(environment), "Paths": [darwin_configuration + "/jobs"],
-                                "SimulatorRuntimeRoot": darwin_runtime}}
+    # Original 26.5 launchd_sim reads Child as a dictionary and installs its
+    # entries as the child environment. It reads Self separately for its own
+    # environment. ChildDefaults, binpref and checked-allocation values remain
+    # omitted until execution requires their precise contracts.
+    bootstrap = {"Bootstrap": {"Self": dict(environment), "Child": dict(environment),
+                                "Paths": [darwin_configuration + "/jobs"],
+                                "SimulatorRuntimeRoot": darwin_runtime},
+                 "LogAllBootstrapErrors": True, "LogToFlatFile": True}
     parent_environment = {"HOME": darwin_data, "TMPDIR": environment["TMPDIR"],
                           "XPC_SIMULATOR_LAUNCHD_NAME": label}
     if trace_library:
@@ -111,7 +136,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
     files["launchd_bootstrap.plist"] = plistlib.dumps(bootstrap, sort_keys=False)
     files["parent-job.plist"] = plistlib.dumps(parent_job, sort_keys=False)
     load = ["docker", "exec", "--env", "DPREFIX=" + prefix, container,
-            "darling", "shell", "/bin/launchctl", "load", darwin_configuration + "/parent-job.plist"]
+            "darling", "shell", "sudo", "/bin/launchctl", "load", darwin_configuration + "/parent-job.plist"]
     unload = [*load[:-2], "unload", load[-1]]
     # Actual original config mkdirs /private/var/tmp/<launchd-name>,0700 before
     # reading its plist. The packaged Darling filesystem lacks the parent.
@@ -129,6 +154,11 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
             path = configuration / name
             if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise ValueError(f"generated file was edited; preserve and review it: {path}")
+        # An ordered bring-up may select fewer jobs on its next run. Remove only
+        # the verified generated entries, never an unmanaged file or directory.
+        for name in previous["generated_files"]:
+            if name.startswith("jobs/") and name not in files:
+                (configuration / name).unlink(missing_ok=True)
     for relative in ("tmp", "var/run", "Library/Logs", "Library/Logs/DiagnosticReports",
                      "var/db/com.apple.dt.automationmode", "Containers"):
         (data / relative).mkdir(parents=True, exist_ok=True)
@@ -147,7 +177,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
         "configuration": str(configuration), "parent_service": label, "source_files": sources,
         "generated_files": {name: hashlib.sha256(content).hexdigest() for name, content in files.items()},
         "bootstrap_execution_verified": False, "gui_boot_verified": False,
-        "schema_omissions_pending_runtime_evidence": ["Child", "ChildDefaults", "BinaryOrderPreference", "CheckedAllocationsPosixSpawnFlagsGlobal"],
+        "schema_omissions_pending_runtime_evidence": ["ChildDefaults", "BinaryOrderPreference", "CheckedAllocationsPosixSpawnFlagsGlobal"],
         "remaining_gates": ["Actual trampoline check-in and launchd_sim config parsing",
                             "Simulator data/root filesystem routing", "mobile account resolution for original UI jobs",
                             "Host IOSurface.Remote/framebuffer endpoint registration in simulator namespace"]}
@@ -167,11 +197,15 @@ def main():
     parser.add_argument("--host-home", default="/home/sal")
     parser.add_argument("--trace-library", help="Optional host trampoline diagnostic interposer; not inherited in child Self environment")
     parser.add_argument("--framebuffer-framework", help="Supplied platform7 SimFramebuffer binary's absolute Darwin path")
-    parser.add_argument("--hid-system-manager", help="Supplied platform7 SimulatorHID binary's absolute Darwin path")
+    parser.add_argument("--hid-system-manager", help="Supplied platform7 SimulatorHID framework bundle directory's absolute Darwin path")
+    parser.add_argument("--device-type-profile", type=Path, help="Original read-only .simdevicetype Resources/profile.plist")
+    parser.add_argument("--device-name", help="Name for the isolated device")
+    parser.add_argument("--job", action="append", help="Original LaunchDaemon label to stage; repeat for ordered bring-up")
     args = parser.parse_args()
     result = prepare(args.runtime_root, args.output, args.darwin_runtime_root, args.prefix,
                      args.container, args.device_udid, args.stage, args.host_home, args.trace_library,
-                     args.framebuffer_framework, args.hid_system_manager)
+                     args.framebuffer_framework, args.hid_system_manager, args.device_type_profile,
+                     args.device_name, args.job)
     print(json.dumps({key: result[key] for key in ("configuration", "data_root", "parent_service", "stage")}, indent=2))
 
 
