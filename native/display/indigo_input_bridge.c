@@ -33,7 +33,7 @@ int main(int argc,char **argv)
     uint32_t listener=0,port=0;
     if(mach_port_allocate(mach_task_self_,1,&listener) || mach_port_insert_right(mach_task_self_,listener,listener,20)) return 3;
     uint32_t context=0;
-    int registration=xsim_bootstrap_legacy_user_context(bootstrap_port,&context);
+    int registration=xsim_bootstrap_host_context(bootstrap_port,&context);
     if(!registration) registration=bootstrap_register(context,"IndigoHIDRegistrationPort",listener);
     if(context) mach_port_deallocate(mach_task_self_,context);
     if(registration) return 3;

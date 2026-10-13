@@ -1,7 +1,113 @@
 ## Status
-Blocker: Host service lookup becomes 1102 after 22 seconds despite live listener rights, blocking original IOSurface/SFB allocation; the HID worker route remains unresolved.
-Evidence: `.cache/evidence/display-context-receive-lifetime-v6-corrected/verification.json`
-Next: Compare received Mach audit trailers with genuine task tokens and trace registration ownership before retrying original IOSurface/SFB consumers.
+Blocker: Mac and original XPC messages queue on the real IOSurface listener, but the host dispatch Mach receive callback does not run on installed v6.
+Evidence: `.cache/evidence/display-managed-transport-v6/retry/verification.json`
+Next: Hand off verified managed hosts and the independent Mac Mach-source failure, then retry original IOSurface when event delivery passes.
+
+## Managed receive transport diagnosis
+
+The corrected comparison in `.cache/evidence/display-managed-transport-v6/retry/`
+queries public `MACH_PORT_RECEIVE_STATUS` on the exact host task and listener.
+The Mac handshake increments queued messages from zero to one. The unchanged
+original platform-7 request increments it to two. Sequence remains zero and
+no listener callback is logged. Both consumers time out after successful
+service lookup. The first comparison had an argument-slicing error in its
+Mac/status commands and is retained separately as an invalid control.
+
+Removing the diagnostic main-thread pause and using normal `dispatch_main`
+produces the same result in the `dispatch-main/` comparison. An immediate
+`dispatch_async` on the host's own serial queue does enter, as recorded in
+`async/`. This narrows the failure to Mach event delivery before XPC decoding.
+
+An independent public Mac dispatch Mach-receive source reproduces within
+five seconds. Real `mach_msg` send returns zero, a serial callback enters,
+and the source callback does not enter before semaphore wait returns 49.
+The same result occurs without any injected libraries. Commands, source
+and executable hashes are in `mach-source-build.json`, `mach-source-run.json`
+and `mach-source-no-injection.json` under the transport evidence directory.
+The kernel owner has this bounded reproduction. No provider or Apple file
+was changed and no original IOSurface allocation is established.
+
+## Production managed host context
+
+`xsim_bootstrap_host_context` now accepts the explicit environment setting
+`XSIM_HOST_BOOTSTRAP_CONTEXT=inherited` for normally managed hosts. It obtains
+the current task's actual bootstrap send right. Unset or `per-user` preserves
+the existing audited MIG418 path; unknown values fail. IOSurface, SFB and both
+Indigo host programs share this contract. `launchctl-context` preserves the
+real per-user context across the ordinary launchctl exec.
+
+The production IOSurface, SFB and continuous Indigo hosts all register and
+pass public/raw lookup, including lookup through each task's transferred
+context, immediately and after 22 seconds in the same real manager.
+Evidence is `.cache/evidence/display-managed-host-v2a/verification.json`.
+The Qt receiver only supplies an idle connection for this lifecycle check;
+no frame or input is claimed. All three remove commands report exit 1 and
+subsequent process inspection finds none of the three hosts alive.
+
+The first frozen v2 manifest retains a stale SFB framework path in its
+service example, although its recorded execution commands correctly select
+v2. That unshared snapshot is retained. The corrected 48-file snapshot is frozen
+at `.cache/large/display-host-provider-v2a/snapshot.json`, SHA-256
+`9299042eed3af67cfb3e16a1876a70f0090f95a97747f3cb03f7e05c81ae77ce`.
+Its repeated lifecycle checks pass and every file hash/read-only mode is
+verified in `.cache/evidence/display-managed-host-v2a/frozen.json`.
+It includes the independent Mac Mach-source probe. All 66 repository unit
+tests pass. The installed
+v6 prefix and accepted CALayer/window evidence remain unchanged.
+
+The prebuilt original IOSurface allocation client and Apple image hash are
+checked in `.cache/evidence/display-original-allocation-ready-v2a/plan.json`.
+Its exact managed host, Mac handshake, original handshake, allocation and
+Qt commands are staged. Execution waits for a passing Mac Mach-source gate
+and accepted provider handoff. No repeated unchanged runtime failure was run.
+
+## Managed namespace lifetime and original lookup
+
+The serving per-user launchd manager changes from PID464 to PID480 while a
+paused IOSurface host remains alive. Public read-only `vproc_mig_swap_integer`
+manager-PID queries, actual listener references and Linux process observations
+are in `.cache/evidence/display-context-peruser-lifecycle-v6/`. The first
+manager disappears between the 9.15-second and 11.19-second observations.
+Pinned launchd source installs a ten-second idle-exit timer when its normal
+busy count is zero. Anonymous service registration does not add a runtime
+reference; managed child startup does. This identifies a source-backed
+lifecycle policy to test without changing idle behavior or inventing refs.
+
+Ordinary `launchctl submit` in the genuine per-user context keeps both the
+manager and the managed IOSurface task alive across the delayed check.
+Public and raw lookups remain zero after 22 seconds, and the listener retains
+its real send/receive rights. Exact startup, actual job listing and results
+are in `.cache/evidence/display-managed-host-v6/verification.json`.
+The launcher selects only its own actual task special port, preserves context
+using launchctl's normal `LaunchKeepContext` contract and execs `/bin/launchctl`.
+The independently named owned host uses inherited task context for
+registration. Repeating root-only MIG418 inside this per-user manager
+truthfully returns 1100. The source and build records remain under
+`.cache/large/display-managed-host-v6/` and the evidence directory.
+
+An original-platform-7 XPC consumer on this surviving managed namespace now
+gets a real MIG404 lookup result zero and selects its existing Apple mode0,
+wire version5. It receives no Method0 reply before the bounded timeout kills
+it with exit137 after 52.05 seconds. The host logs no method callback.
+Evidence is `.cache/evidence/display-managed-original-wire-v6/verification.json`.
+This crosses the original lookup gate, not the transport or allocation gate.
+No original IOSurface allocation, SFB frame or application input is established.
+
+Managed cleanup's public remove command reports ENOENT/exit1. Exact process
+inspection afterward finds no host process, while the subsequent label query
+returns no job record. These cleanup outcomes are recorded separately in
+`.cache/evidence/display-managed-host-v6/cleanup-verification.json`; remove is
+not claimed to return zero. Frozen host v1 and installed provider v6 remain
+unchanged. A complete frozen managed host v2 does not exist yet.
+
+The next owned diagnostics are built in
+`.cache/large/display-managed-transport-v6/`: public
+`MACH_PORT_RECEIVE_STATUS` on the exact host task/port and source-level listener
+and peer callback logs. Build commands and hashes are in
+`.cache/evidence/display-managed-transport-v6/build.json`. These binaries have
+not yet run. Compare a Mac handshake with the original caller before adding
+more integration. The independent original IOSurface allocation probe is
+compiled in `.cache/large/display-original-surface-probe-v6/` and has not run.
 
 ## Public bootstrap context and listener lifetime
 
@@ -58,7 +164,9 @@ and fails after 22 seconds, with the exact listener rights still present.
 That result is in
 `.cache/evidence/display-context-inherited-registration-v6/verification.json`.
 It supplies no accepted host correction. A scheduled host-side dispatch check
-never runs and instead logs interrupt-enter error -9; the external public
+does not complete and logs interrupt-enter error -9; its first operation
+precedes its print, so the missing print does not establish callback entry.
+The external public
 receive-state comparison above establishes the listener state independently.
 
 These are public API component diagnostics. They prove no original IOSurface

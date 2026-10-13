@@ -108,7 +108,7 @@ int main(int argc, char **argv)
     if (mach_port_allocate(mach_task_self_, 1, &port) ||
         mach_port_insert_right(mach_task_self_, port, port, 20)) return 4;
     uint32_t context = 0;
-    int registration = xsim_bootstrap_legacy_user_context(bootstrap_port, &context);
+    int registration = xsim_bootstrap_host_context(bootstrap_port, &context);
     if (!registration) registration = bootstrap_register(context, argv[1], port);
     if (context) mach_port_deallocate(mach_task_self_, context);
     if (registration) return 4;

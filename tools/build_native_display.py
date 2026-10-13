@@ -20,7 +20,8 @@ def build(output: Path, sysroot: Path, viewer_build: Path,
                  "sfb_present_probe.c", "sfb_listener.c", "sfb_client_probe.c", "apple_surface_probe.c",
                  "weak_map_compat.m", "weak_map_probe.m", "fence_cancel_probe.c", "fence_object_probe.m",
                  "sfb_fence_compat.c", "dispatch_timeout_probe.c", "ulock_compat.c",
-                 "iosurface_remote_server.c", "iosurface_remote_probe.c", "bootstrap_legacy.c"):
+                 "iosurface_remote_server.c", "iosurface_remote_probe.c", "bootstrap_legacy.c",
+                 "bootstrap_managed_launch.c", "bootstrap_host.c"):
         subprocess.run([
             "clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding",
             "-O2", "-Wall", "-Wextra", "-Werror", "-fno-stack-protector", "-fblocks",
@@ -35,6 +36,8 @@ def build(output: Path, sysroot: Path, viewer_build: Path,
         "-F" + str(sysroot / "System/Library/Frameworks"), "-lSystem",
         "-framework", "Foundation", "-framework", "CoreFoundation",
     ]
+    subprocess.run(link + ["-o", str(output / "launchctl-context"),
+        str(output / "bootstrap_managed_launch.o"), str(output / "bootstrap_legacy.o")], check=True)
     for name, entry in (("iosurface-cpu-probe", "iosurface_probe"),
                         ("iosurface-client-probe", "iosurface_client_probe")):
         subprocess.run(link + ["-o", str(output / name),
@@ -69,13 +72,15 @@ def build(output: Path, sysroot: Path, viewer_build: Path,
         subprocess.run(link + [str(output / "XsimIOSurface.dylib"),
             "-rpath", darwin_output,
             "-o", str(output / name), str(output / (entry + ".o")),
-            str(output / "iosurface_export.o"), str(output / "bootstrap_legacy.o")], check=True)
+            str(output / "iosurface_export.o"), str(output / "bootstrap_legacy.o"),
+            str(output / "bootstrap_host.o")], check=True)
     for name, entry in (("iosurface-remote-server", "iosurface_remote_server"),
                         ("iosurface-remote-probe", "iosurface_remote_probe")):
         subprocess.run(link + ["-framework", "IOKit", "-L" + str(sysroot / "usr/lib/system"), "-lxpc",
             str(output / "XsimIOSurface.dylib"), "-rpath", darwin_output,
             "-o", str(output / name), str(output / (entry + ".o")),
-            str(output / "iosurface_export.o"), str(output / "bootstrap_legacy.o")], check=True)
+            str(output / "iosurface_export.o"), str(output / "bootstrap_legacy.o"),
+            str(output / "bootstrap_host.o")], check=True)
     subprocess.run(["cmake", "-S", str(source), "-B", str(viewer_build), "-G", "Ninja"], check=True)
     subprocess.run(["cmake", "--build", str(viewer_build)], check=True)
 

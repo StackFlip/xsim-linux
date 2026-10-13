@@ -36,7 +36,8 @@ runtime mounted read-only through APFS FUSE.
 | Host endpoint registration | `.cache/evidence/bootstrap-v6-local-host/original-endpoint-roundtrip.json`, `.cache/evidence/bootstrap-v6-local-host/forwarded-services-comparison.json`, `.cache/evidence/bootstrap-v5-register-policy/register-policy-analysis.json` | Unchanged liblaunch_sim uid0 register/find/actual forwarded-right lookup/unregister completes on v6 with refs restored. The child's returned real host context supports a passing public/raw self-service lookup control, but all three frozen display service names return1102. The entitlement branch still needs Darling csops entitlements-blob support. |
 | Original System and user import | `.cache/evidence/bootstrap-v5-system-only/verification.json`, `.cache/evidence/bootstrap-v7-runningboard/warm/launchd.log` | Both genuine System and iOSUser import phases finish on the v7 warm core retry. Error134 rejects the opposite session's jobs as expected. Earlier v5 on-demand import also passed. This establishes domain import, not an original daemon lifecycle. |
 | Original core job scheduling | `.cache/evidence/bootstrap-v5-callback-capture/verification.json`, `.cache/evidence/bootstrap-v7-runningboard/warm/`, [bootstrap progress](bootstrap-progress.md) | V5's exact null prepare-hook failure is crossed by the supplied libc callback fix. Original launchd_sim now logs real SPAWNED transitions for RunningBoard and distnoted; Linux maps verify unchanged xpcproxy_sim children. Both later exit with SIGABRT and their parent disappears while the server survives. Neither actual daemon main nor a service lifecycle pass is established. |
-| Local frozen display hosts | `.cache/evidence/bootstrap-v6-local-host/verification.json`, `.cache/evidence/bootstrap-v6-local-host/forwarded-services-comparison.json`, `.cache/evidence/display-context-transfer-original-v6/verification.json`, `.cache/evidence/display-context-receive-lifetime-v6-corrected/verification.json` | All 35 frozen files are verified and same-server IOSurface/SFB/Indigo listeners log readiness. Public same-task register/selflookup passes, and real task-context transfer is verified. A corrected 22-second control changes both public/raw lookup from0 to1102 while the host task remains alive and the actual listener retains SEND/RECEIVE rights with refs1/1. Bootstrap's child-forwarded lookup also returns1102. Registration lifetime remains unresolved; no original runtime frame or input pass exists. |
+| Local frozen display hosts | `.cache/evidence/display-managed-host-v2a/verification.json`, `.cache/evidence/display-managed-original-wire-v6/verification.json`, `.cache/evidence/bootstrap-v7-manager/verification.json` | Frozen managed host v2a (snapshot SHA `9299042e`, 48 read-only files) uses genuine inherited task context and ordinary launchctl submit. Production IOSurface/SFB/continuous Indigo jobs, their actual per-user manager and public/raw/transferred-context lookups survive22 seconds. Source-backed ten-second idle shutdown explains earlier anonymous registrations losing their manager; managed jobs supply normal runtime references. The original platform-7 consumer now resolves IOSurface, then its Method0 request times out. Bootstrap's original child-forwarded v2a lookup remains unverified; no original runtime frame or input pass exists. |
+| Public dispatch Mach receive | `.cache/evidence/display-managed-transport-v6/retry/verification.json`, `.cache/evidence/display-managed-transport-v6/mach-source-no-injection.json`, [display notes](native-display-progress.md) | Mac and unchanged original XPC requests queue on the real IOSurface listener (counts0→1→2, sequence0) after successful lookup, but the host receives no Mach-source callback. Normal dispatch_main and an independent public Mac Mach-receive source reproduce the failure, including without injected libraries; a serial dispatch callback does enter. Mach receive event delivery is blocked before XPC decoding or original IOSurface allocation. |
 | Apple framebuffer protocol | [display notes](native-display-progress.md), `.cache/native-display/iosurface-sfb.json` | Apple's SFB API sends a diagnostic surface to the Darwin listener and Linux Qt receiver, with all 256 pixels checked. |
 | XPC/shared storage | [module contract](xpc-shmem-progress.md), `.cache/evidence/iosurface-remote-final/verification.json`, `.cache/evidence/xpc-shmem-installed.txt` | Independent Darwin client/server processes exchange a typed compatibility dictionary and map the same real POSIX allocation; writeback, lifetime, failures and all 256 Qt pixels pass. This is not native SHMEM wire support or an iOS frame. |
 
@@ -92,20 +93,26 @@ RunningBoard and distnoted. Linux maps identify the unchanged xpcproxy_sim in
 both new children. The children later exit with SIGABRT and the original parent
 disappears; neither daemon main nor its lifecycle has been verified.
 
-Bootstrap's v6 experiment runs the 35-file frozen display handoff on one owned
-server. The original on-demand child and IOSurface/SFB/Indigo
-listeners survive more than 12 minutes, and the original uid0 endpoint roundtrip
-completes in 0.452s. Genuine host per-user-context acquisition and a self-created
-real service pass both public and raw lookup in one task. All three frozen host
-names nevertheless return1102 through both lookup forms and the child-forwarded
-context. Source-level registration identity/context is the next display-host
-diagnosis; the evidence does not establish a general lookup-wire failure or
-identify the precise namespace cause. The current bootstrap prefix uses the
-accepted v7 provider binaries, identical to the experimentally frozen candidate,
-without reinstalling for the acceptance-manifest change. The current gates are
-original service startup and genuine host-service discoverability, recorded in
-[bootstrap progress](bootstrap-progress.md). The receive timer correction also
-passes actual finite-to-infinite and MIG418-to-eight-second-receive checks.
+Bootstrap's earlier v6 experiment runs the 35-file frozen display handoff on
+one owned server. Its original on-demand child and host tasks survive more than
+12 minutes, and the original uid0 endpoint roundtrip completes in0.452s, but
+all three anonymous host registrations later return1102. Paired actual manager
+queries and Linux process states now establish launchd's genuine ten-second
+per-user idle shutdown, including in the UID0 control; the host listener rights
+remain alive. Ordinary managed host jobs add the source's normal runtime
+references. Display's frozen v2a production IOSurface/SFB/continuous Indigo
+hosts and their real per-user manager pass public/raw/transferred-context
+lookups immediately and after22 seconds. An unchanged original platform-7
+consumer also resolves IOSurface. Its request and an independent Mac request
+queue on the actual listener, but public dispatch Mach receive does not deliver
+its callback, including in a bounded Mac source with no injected libraries.
+This is the current display transport blocker before XPC decoding and original
+allocation. Bootstrap's original child-forwarded v2a service lookup remains to
+be tested. Its current prefix uses accepted v7 provider binaries; original
+service startup and the forthcoming genuine root launch remain unverified,
+recorded in [bootstrap progress](bootstrap-progress.md). The receive timer
+correction also passes actual finite-to-infinite and MIG418-to-eight-second
+receive checks.
 [Bootstrap progress](bootstrap-progress.md) records the exact calls, replies
 and current isolated state. Original UI jobs remain staged and inactive.
 Separately, original XPC now passes BANK_CREATE and requests actual named-workloop

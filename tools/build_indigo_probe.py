@@ -42,13 +42,13 @@ def main() -> None:
                str(output / "indigo_runtime_probe_indigo_sim.o"), str(output / "bootstrap_legacy_indigo_sim.o"),
                *[str(stubs / f"{name}.tbd") for name in interfaces]]
     subprocess.run(command, check=True); commands.append(command)
-    for source, extra in (("indigo_input_bridge.c", []), ("iosurface_export.c", ["-DXSIM_DYNAMIC_ONLY"]), ("bootstrap_legacy.c", [])):
+    for source, extra in (("indigo_input_bridge.c", []), ("iosurface_export.c", ["-DXSIM_DYNAMIC_ONLY"]), ("bootstrap_legacy.c", []), ("bootstrap_host.c", [])):
         command = ["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-O2", "-Wall", "-Wextra", "-Werror", "-fno-stack-protector", *extra,
                    "-c", str(ROOT / "native/display" / source), "-o", str(output / (Path(source).stem + "_indigo.o"))]
         subprocess.run(command, check=True); commands.append(command)
     bridge = output / "indigo-input-bridge"
     command = ["ld64.lld", "-arch", "x86_64", "-platform_version", "macos", "11.0", "11.0", "-syslibroot", str(sysroot),
-               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(bridge), str(output / "indigo_input_bridge_indigo.o"), str(output / "iosurface_export_indigo.o"), str(output / "bootstrap_legacy_indigo.o")]
+               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(bridge), str(output / "indigo_input_bridge_indigo.o"), str(output / "iosurface_export_indigo.o"), str(output / "bootstrap_legacy_indigo.o"), str(output / "bootstrap_host_indigo.o")]
     subprocess.run(command, check=True); commands.append(command)
     host = output / "indigo-host-probe"
     command = ["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-O2", "-Wall", "-Wextra", "-Werror", "-fno-stack-protector",
@@ -56,7 +56,7 @@ def main() -> None:
     subprocess.run(command, check=True); commands.append(command)
     sysroot = args.sysroot.resolve()
     command = ["ld64.lld", "-arch", "x86_64", "-platform_version", "macos", "11.0", "11.0", "-syslibroot", str(sysroot),
-               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(host), str(output / "indigo_host_probe.o"), str(output / "bootstrap_legacy_indigo.o")]
+               "-L" + str(sysroot / "usr/lib"), "-lSystem", "-o", str(host), str(output / "indigo_host_probe.o"), str(output / "bootstrap_legacy_indigo.o"), str(output / "bootstrap_host_indigo.o")]
     subprocess.run(command, check=True); commands.append(command)
     report = {"installed": False, "platform_id": 7, "host_service": "IndigoHIDRegistrationPort", "registration_header": {"size": 24, "bits": "0x1413", "remote": "real host service send right", "local": "real guest receive right with MAKE_SEND"},
         "images": {"SimulatorHID": {"path": str(HID), "intel_uuid": uuid_x86_64(HID), "sha256": hashlib.sha256(HID.read_bytes()).hexdigest()},

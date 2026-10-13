@@ -7,6 +7,14 @@ extern int task_get_special_port(uint32_t, int, uint32_t *);
 extern int task_info(uint32_t, int, void *, uint32_t *);
 extern int mach_port_type(uint32_t, uint32_t, uint32_t *);
 extern int mach_port_get_refs(uint32_t, uint32_t, int, uint32_t *);
+#ifdef XSIM_DISPLAY_CONTEXT_RECEIVE_DIAGNOSTIC
+extern int mach_port_get_attributes(uint32_t, uint32_t, int, void *, uint32_t *);
+struct ReceiveStatus {
+    uint32_t port_sets, sequence, make_send_count, queue_limit, queued_messages;
+    uint32_t send_once_rights, has_send_rights, port_deleted_request, no_senders_request, flags;
+};
+_Static_assert(sizeof(struct ReceiveStatus) == 40, "public Mach receive status ABI");
+#endif
 extern int bootstrap_look_up(uint32_t, const char *, uint32_t *);
 extern int mach_port_deallocate(uint32_t, uint32_t);
 extern int getpid(void), printf(const char *, ...);
@@ -14,6 +22,22 @@ extern unsigned getuid(void), geteuid(void);
 extern long strtol(const char *, char **, int);
 struct DlInfo { const char *path; void *base; const char *symbol; void *address; };
 extern int dladdr(const void *, struct DlInfo *);
+
+#ifdef XSIM_DISPLAY_CONTEXT_MANAGER_DIAGNOSTIC
+/* Read-only getters from Darling's generated job MIG interface. The keys
+ * match vproc_priv.h; core.c returns the serving manager's real uid/pid. */
+extern int vproc_mig_swap_integer(uint32_t, uint32_t, uint32_t, int64_t, int64_t *);
+static void manager(uint32_t context)
+{
+    int64_t pid = -1, uid = -1, managed = -1;
+    int pid_result = vproc_mig_swap_integer(context, 0, 4, 0, &pid);
+    int uid_result = vproc_mig_swap_integer(context, 0, 3, 0, &uid);
+    int managed_result = vproc_mig_swap_integer(context, 0, 5, 0, &managed);
+    printf("Actual context manager: context=%u pid=%d/%lld uid=%d/%lld managed=%d/%lld\n",
+           context, pid_result, (long long)pid, uid_result, (long long)uid,
+           managed_result, (long long)managed);
+}
+#endif
 
 static void audit(const char *label, uint32_t task)
 {
@@ -26,6 +50,9 @@ static void audit(const char *label, uint32_t task)
 
 static int lookup(const char *label, uint32_t context, const char *service)
 {
+#ifdef XSIM_DISPLAY_CONTEXT_MANAGER_DIAGNOSTIC
+    manager(context);
+#endif
     uint32_t public_port = 0, raw_port = 0;
     int raw_result = xsim_bootstrap_legacy_lookup(context, service, &raw_port);
     int public_result = bootstrap_look_up(context, service, &public_port);
@@ -68,6 +95,16 @@ int main(int argc, char **argv)
         printf("Public target listener: task=%u name=%ld type=%d/0x%x send=%d/%u receive=%d/%u\n",
                target_task, port, type_result, type, send_result, send_refs,
                receive_result, receive_refs);
+#ifdef XSIM_DISPLAY_CONTEXT_RECEIVE_DIAGNOSTIC
+        struct ReceiveStatus status = {0};
+        uint32_t count = sizeof(status) / sizeof(uint32_t);
+        int result = mach_port_get_attributes(target_task, (uint32_t)port, 2, &status, &count);
+        printf("Public target receive status: result=%d count=%u port_sets=%u sequence=%u make_send=%u queue_limit=%u queued=%u send_once=%u has_send=%u deleted_request=%u no_senders_request=%u flags=0x%x\n",
+               result, count, status.port_sets, status.sequence, status.make_send_count,
+               status.queue_limit, status.queued_messages, status.send_once_rights,
+               status.has_send_rights, status.port_deleted_request,
+               status.no_senders_request, status.flags);
+#endif
     }
     if (!own_result) lookup("independent", own_context, argv[2]);
     int valid = !target_result && lookup("transferred", target_context, argv[2]);

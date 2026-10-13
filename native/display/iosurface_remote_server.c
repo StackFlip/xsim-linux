@@ -31,6 +31,7 @@ extern int task_get_special_port(uint32_t, int, uint32_t *), getpid(void);
 extern int task_set_special_port(uint32_t, int, uint32_t);
 extern int mach_port_type(uint32_t, uint32_t, uint32_t *);
 extern char *getenv(const char *);
+extern int pause(void);
 extern unsigned getuid(void), geteuid(void);
 
 static void namespace_lookup(const char *stage, uint32_t context,
@@ -245,6 +246,11 @@ static uint32_t handle(struct Peer *peer, xpc_object_t request, xpc_object_t rep
 
 static void event(struct Peer *peer, xpc_object_t request)
 {
+#ifdef XSIM_REMOTE_NAMESPACE_DIAGNOSTIC
+    printf("IOSurface.Remote peer callback dictionary=%d connection=%d\n",
+           xpc_get_type(request) == &_xpc_type_dictionary,
+           xpc_get_type(request) == &_xpc_type_connection); fflush(0);
+#endif
     if (xpc_get_type(request) != &_xpc_type_dictionary) {
         while (peer->references) {
             struct Allocation *a = peer->references->allocation;
@@ -295,7 +301,7 @@ int main(int argc, char **argv)
         context_result = task_get_special_port(mach_task_self_, 4, &registration_context);
     else
 #endif
-        context_result = xsim_bootstrap_legacy_user_context(bootstrap_port, &registration_context);
+        context_result = xsim_bootstrap_host_context(bootstrap_port, &registration_context);
     int registration_result = context_result ? context_result :
         port ? bootstrap_register(registration_context, name, port) : 4;
 #ifdef XSIM_REMOTE_NAMESPACE_DIAGNOSTIC
@@ -319,6 +325,11 @@ int main(int argc, char **argv)
     if (registration_result) return 4;
     mach_port_deallocate(mach_task_self_, port); xpc_release(endpoint);
     xpc_connection_set_event_handler(listener, ^(xpc_object_t connection) {
+#ifdef XSIM_REMOTE_NAMESPACE_DIAGNOSTIC
+        printf("IOSurface.Remote listener callback connection=%d dictionary=%d\n",
+               xpc_get_type(connection) == &_xpc_type_connection,
+               xpc_get_type(connection) == &_xpc_type_dictionary); fflush(0);
+#endif
         if (xpc_get_type(connection) != &_xpc_type_connection) return;
         struct Peer *peer = calloc(1, sizeof(*peer));
         if (!peer) { xpc_connection_cancel(connection); return; }
@@ -348,5 +359,11 @@ int main(int argc, char **argv)
     if (dedicated) mach_port_deallocate(mach_task_self_, dedicated);
 #endif
     printf("IOSurface.Remote ready as %s with POSIX compatibility storage\n", name); fflush(0);
+#ifdef XSIM_REMOTE_NAMESPACE_DIAGNOSTIC
+    if (getenv("XSIM_REMOTE_MAIN_WAIT")) {
+        printf("IOSurface.Remote diagnostic main waiting through public pause\n"); fflush(0);
+        for (;;) pause();
+    }
+#endif
     dispatch_main();
 }
