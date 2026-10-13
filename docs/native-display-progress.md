@@ -1,7 +1,116 @@
 ## Status
-Blocker: On provisional v11, original SFB delivers a verified CALayer frame to Qt but its reuse fence times out; original HID exits after a worker SIGSEGV, and full provider acceptance remains pending.
-Evidence: `.cache/evidence/display-v11-original-sfb-framework/verification.json`
-Next: Observe SFB waiter notification and current HID callback registration on the next frozen provider; host receive-right release is proved.
+Blocker: Original SFB reuse still times out; original HID workloop creation returns78, selects its private fallback, and faults on that same worker despite valid callback registration.
+Evidence: `.cache/large/display-v12-hid-routing-capture/snapshot.json`
+Next: Distinguish a truthful workloop-create backend from fallback ABI/TSD compatibility with the kernel owner; retain the unresolved SFB notification boundary.
+
+## Original HID workloop route correlated on accepted v12
+
+A bounded observer now connects the actual unsupported create to the faulting
+worker. The same `IOHIDEvent Interrupt - Root` workloop0x7f8178f07de0 returns78
+from `_pthread_workloop_create`, enters the original fallback, and targets
+private root0x7f8178f0b560, labeled `com.apple.libdispatch.workloop_fallback`.
+Linux thread1347 enters that root and invokes the same workloop twice with
+GS27=-4 and GS4=0, then faults at original libdispatch executable offset0x9de5,
+address0x38. Provider ready1 and all three original callback registrations are
+valid. The separate enumeration workloop also returns78 and enters fallback,
+but no invocation of it precedes this captured fault.
+
+The captured dispatch attributes are flags0x23, QoS priority0, scheduler
+priority63, scheduler policy2, CPU percent0, refill0 and workgroup0. These are
+observed dispatch attributes, not a fabricated successful kernel request.
+If workloop creation is implemented, it must preserve the requested scheduling
+and lifetime or return a truthful unsupported error. This captured chain does
+not prove that implementing creation is required or sufficient: compatibility
+with the deliberately selected private-pthread fallback is a separate possible
+fix. Pinned dispatch source explicitly adopts the anonymous handle in ordinary
+root drain, so GS27=-4 alone is not a provider TSD violation. This source
+interpretation is preliminary pending the exact binary control-flow review. The first observed
+invalid combination is WORKLOOP_DRAIN with that anonymous handle at the later
+field access. No earlier ABI divergence is established by this capture. Merely
+replacing the anonymous value or acknowledging unavailable scheduling would
+not establish either contract.
+
+Observer v3 first verifies the full source-file SHA as the existing mount user,
+then hashes every byte of both mapped executable text ranges while all threads
+are stopped:282624 bytes of original libdispatch and81920 provider bytes. Both
+match the pinned source-derived text hashes. Their UUIDs, all four observation
+sites, PID/starttime and mappings are checked before hardware breakpoints.
+The differing source/map filesystem devices remain explicitly recorded; this
+proves executable-content identity, not common backing-inode identity. No Apple
+file, inferior memory, mount permission or global setting was changed.
+
+Exact source attestation, full-text verification, routing events, commands,
+server log and lifecycle observations are frozen in24 files at
+`.cache/large/display-v12-hid-routing-capture/snapshot.json`, SHA-256
+`f8fa89c505085e3420f7a7e09c3e897fc020237216bca9efa0d87dc67a96084e`.
+The source-owned observer is frozen separately in
+`spawnattr-helper/hid-routing-review-v3/snapshot.json`, SHA-256
+`3e0422009f4c26de5f8a835991d010b9ac61169ead8df348a0a19d74d58d0caa`.
+
+GDB stops the original SIGSEGV, deletes its four hardware points and detaches
+with the signal configured to pass. It exits0; the original client exits1.
+Normal managed removal returns1/ENOENT, the host is absent, and the same
+server33/starttime2186642 completes a new real Mach callback. New defunct
+client1244 and debugger1334 remain, so clean reaping is not claimed. No original
+HID callback or application input passes. Earlier observer failures are retained
+below; no second capture on this provider is needed.
+
+## Accepted v12 independent display integration
+
+Current owned prefix, overlay and device are `display-native-*-v12` under
+`.cache/large`. All80 payload hashes and read-only modes were verified against
+`native-wait-publication-candidate-v12/snapshot.json`, SHA-256
+`65aada401d97f7e72e6b1e793228cd3a3f4fb91d3a25a5bed0f10643175353be`.
+The new server SHA is `c68f47b9bd101d95948b9810f705c391f78fbb31542cee17d2f5f7537fa505b5`;
+loader and client providers remain identical to provisional v11. The original
+runtime was visible before startup. Server33/starttime2186642 uses persistent
+file-backed stdout/stderr in `display-wait-v12-logs`.
+
+Original allocation, all256 Qt pixels, actual host absence after normal managed
+removal and a subsequent real Mach callback pass. The corrected original SFB
+configuration again delivers all256 CALayer pixels to Qt. Its actual transferred
+receive right4867 changes from public receive-right type0x20000 to INVALID_NAME
+following destruction, but the original reuse fence still times out/exit11.
+Later client CF cleanup remains unreached. Managed hosts disappear and a fresh
+Mach RPC passes after each test. This server change does not resolve the SFB wait.
+
+The original HID client again exits1 after SIGSEGV in original libdispatch at
+executable mapping offset0x9de5. Current Linux process321/thread378 has GS27=-4
+and GS4=0. The corrected observer now captures provider ready1 and all three
+actual registered callbacks, at original dispatch mapping offsets0x14b57,
+0x14f41 and0x14934. Current registration was thus verified. That earlier capture did not explain
+which workloop selected the faulting worker route. Raw frame pointers, registers,
+image mappings and the full server log are preserved. Root GDB stops at SIGSEGV,
+reads state and detaches with the signal configured to pass; it exits0. Defunct
+client321 and debugger365 remain after cleanup, so no clean reaping is claimed.
+
+Exact install, allocation, SFB and HID commands/results are frozen as55 files:
+`.cache/large/display-wait-v12-capture/snapshot.json`, SHA-256
+`797becae43d0bee59f17d13d12ee4484500b3f363b42a1fcd3912d168ebd5ca7`.
+The kernel owner subsequently accepted v12. All91 read-only payloads of
+`native-wait-publication-provider-v12/snapshot.json`, SHA-256
+`b81a9d64066dcd6f68265f401145b67c15fcf60c0702503f017938a9e0effb3e`,
+were verified, and all80 candidate payloads match exactly. No reinstall or
+prefix change was needed. `display-wait-v12-install/accepted-equivalence.json`
+records the comparison; the earlier capture retains its accurate provisional
+label at execution time.
+
+The first two bounded observer versions did not produce route evidence.
+Its first root-file-hash preflight could not read the user-owned FUSE image.
+The corrected attester first encountered a missing `python3` executable, then
+ran under the existing mount user's GDB Python interpreter. That attempt
+rejected the provider's differing map/stat devices,00:43 versus00:45, despite
+matching inode159244213. No hardware points were installed. An already-live
+owned launchd48 namespace check found direct/target-root provider paths absent
+and exact `map_files` access denied. The identity guard remains intact; no
+permission or mount changes were made. These are observer harness failures,
+not new original HID routing findings. Each attempted client ended and managed
+removal was followed by a successful real Mach callback. The failed observer
+and cleanup records are frozen in
+`display-wait-v12-hid-route-preflight/snapshot.json` (SHA `9e7b4ea6`) and
+`display-wait-v12-routing-preflight-v2/snapshot.json`, SHA-256
+`8378bb895847db2d168b40d8468e3b5c71ed93a00efbe9bb6fa3ab23c7c43f95`.
+
 
 ## Fence ownership and current HID fault observations
 
