@@ -106,6 +106,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         binds+=b"\x51\x60\0"+bytes([0x70|segment_index])+uleb(index*8)+b"\x90"
     syscall_bindings=[]
     requests=[]
+    if with_kernel_init: requests.append((244,"_xsim_sys_posix_spawn",image.symbols["_sys_posix_spawn"]))
     if with_workloop: requests.append((375,"_xsim_sys_kevent_id",0))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))

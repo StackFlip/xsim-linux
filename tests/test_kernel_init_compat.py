@@ -19,6 +19,13 @@ class KernelInitializerCompatibilityTests(unittest.TestCase):
 static void *typed_malloc(size_t size, uint64_t type) {
     (void)size; (void)type; abort();
 }
+static unsigned int phases,wrong_flags,raw_calls;
+static void prepare(unsigned int flags,...) {phases|=1;wrong_flags|=flags!=1;}
+static void parent(unsigned int flags,...) {phases|=2;wrong_flags|=flags!=1;}
+static void child(unsigned int flags,...) {phases|=4;wrong_flags|=flags!=1;}
+long xsim_test_original_spawn(int *pid,const char *path,const void *description,char **arguments,char **environment) {
+    (void)pid;(void)path;(void)description;(void)arguments;(void)environment;++raw_calls;return -2;
+}
 int main(int argc, const char **argv) {
     struct { unsigned long version; uintptr_t callbacks[15]; } modern = {5,{0}};
     for (size_t i=0; i<12; ++i) modern.callbacks[i]=0x1000+i;
@@ -40,6 +47,16 @@ int main(int argc, const char **argv) {
     if (translated->dyld_func_lookup("unsupported-name",&getter) || getter) return 7;
     if (translated->posix_spawn_prepare || translated->posix_spawn_parent ||
         translated->posix_spawn_child) return 8;
+    if(xsim_sys_posix_spawn(NULL,"missing",NULL,NULL,NULL)!=-45||raw_calls)return 9;
+    struct xsim_libc_functions supplied={.version=2,.atfork_prepare_v2=prepare,.atfork_parent_v2=parent,.atfork_child_v2=child};
+    struct xsim_libc_functions unsupported={.version=1},missing={.version=2};
+    if(xsim_libc_functions_install(NULL)!=45||xsim_libc_functions_install(&unsupported)!=45||xsim_libc_functions_install(&missing)!=22)return 10;
+    if(xsim_libc_functions_registered()||translated->posix_spawn_prepare)return 11;
+    if(xsim_libc_functions_install(&supplied)||xsim_libc_functions_registered()!=&supplied)return 12;
+    if(!translated->posix_spawn_prepare||!translated->posix_spawn_parent||!translated->posix_spawn_child)return 13;
+    translated->posix_spawn_prepare();translated->posix_spawn_parent();translated->posix_spawn_child();
+    if(phases!=7||wrong_flags||xsim_sys_posix_spawn(NULL,"missing",NULL,NULL,NULL)!=-2||raw_calls!=1)return 14;
+    puts("supplied_libc_v2_callbacks=3 original_flags1=1 missing_backend_ENOTSUP45=1 actual_spawn_result_forwarded=1");
     puts("modern allocator slot never called; real handoff pointer retained");
     return 0;
 }

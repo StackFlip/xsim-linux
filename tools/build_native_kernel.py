@@ -78,7 +78,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             extra=[f"-DXSIM_SYSCTL_MIB_POINTER_DELTA={image.symbols['_sys_sysctl']-image.symbols['___linux_syscall']}LL"]
         if source=="kernel_init":
             continuation=image.symbols["___libkernel_init"]+8-image.symbols["_mach_msg"]
-            extra=[f"-DXSIM_KERNEL_INIT_CONTINUATION_DELTA={continuation}"]
+            extra=[f"-DXSIM_KERNEL_INIT_CONTINUATION_DELTA={continuation}",
+                   f"-DXSIM_SYS_POSIX_SPAWN_POINTER_DELTA={image.symbols['_sys_posix_spawn']-image.symbols['___linux_syscall']}LL"]
         if source=="filesystem":
             anchor=image.symbols["___linux_syscall"]
             extra=[f"-D{name}={image.symbols[symbol]-anchor}LL" for name,symbol in
@@ -93,7 +94,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     link_flags=["-arch","x86_64","-platform_version","macos","11.0","11.0",
                 "-syslibroot",str(system_root),"-L"+str(system_root/"usr/lib/system"),
                 "-L"+str(system_root/"usr/lib"),"-lsystem_kernel","-ldyld"]
-    if with_work_interval or with_pthread or with_platform or with_channel or with_workqueue: link_flags.append("-lsystem_c")
+    if with_work_interval or with_pthread or with_platform or with_channel or with_workqueue or with_kernel_init: link_flags.append("-lsystem_c")
     if with_work_interval or with_channel or with_workqueue: link_flags.append("-lsystem_malloc")
     if with_pthread or with_workqueue: link_flags.append("-lsystem_pthread")
     if with_platform or with_channel or with_workqueue: link_flags.append("-lsystem_platform")

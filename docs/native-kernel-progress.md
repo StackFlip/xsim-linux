@@ -2,9 +2,9 @@
 
 ## Status
 
-Blocker: Original IOHID workloop execution faults when an ordinary root worker retains anonymous TSD27, while full Simulator service startup remains unverified.
-Evidence: .cache/evidence/native-aux-timer-acceptance/summary.json
-Next: Trace genuine workloop adoption and ordinary worker routing using the captured original IOHID and bootstrap faults.
+Blocker: Original launchd_sim creates xpcproxy_sim after the supplied Libc callback repair, then the child aborts; original IOHID also has a separate workloop routing fault.
+Evidence: .cache/evidence/native-spawn-hooks-acceptance/summary.json
+Next: Capture the original xpcproxy_sim abort caller and continue the actual service-startup contract.
 
 - Accepted owned `xsim-native` uses `native-memory-copy-fixed-prefix`,
   `ios26-partial-copy-overlay`, and server SHA
@@ -92,3 +92,22 @@ Next: Trace genuine workloop adoption and ordinary worker routing using the capt
   while serial drain expects an adopted actual workloop object. Kernel work
   must establish the correct routing and thread state; a guessed TSD pointer
   would not satisfy that contract. Simulator services and GUI remain unverified.
+- Bootstrap's original RunAtLoad null call is a separate, now identified
+  initializer contract. The supplied named callback and all three original
+  libdispatch registration pointers are correct. Darling's `sys_posix_spawn`
+  instead dereferences the missing private callback at kernel table offset
+  0x70. The owned adapter now captures the original supplied Libc version2
+  table through normal initializer interposition and invokes its actual typed
+  callbacks. Public spawn/spawnp, real child exec/fd actions, a pthread spawn,
+  real error returns, client-atfork suppression and independent ordinary-fork
+  handlers all pass. [Spawn notes](posix-spawn-progress.md) record the source
+  interface and exact probe. All 18 gates and BANK lifetime pass on the same
+  server PID 1335 without restart. The accepted read-only 29-file handoff is
+  `.cache/large/native-spawn-hooks-provider-v7/snapshot.json`, SHA
+  `2c60f01dc0baffd21c6b98ed7d1639944ba223b2ccef04648223d7e05bf8d3d4`.
+  The owned active prefix is `native-spawn-hooks-prefix`, with
+  `ios26-spawn-hooks-overlay`; its server, loader and simulator bridge retain
+  the accepted v6 bytes. Original bootstrap now creates an actual
+  `xpcproxy_sim com.apple.runningboardd` child, then both original processes
+  terminate and the child reports SIGABRT. That later abort is the next
+  service-startup blocker; no RunningBoard lifecycle is claimed.

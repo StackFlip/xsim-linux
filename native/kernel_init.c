@@ -3,6 +3,7 @@
  * No allocator or loader callback is synthesized as a successful operation.
  */
 #include "kernel_init.h"
+#include <stdatomic.h>
 
 extern long __linux_syscall(long, long, long, long, long, long, long);
 extern int mach_msg(void *, unsigned int, unsigned int, unsigned int,
@@ -10,9 +11,50 @@ extern int mach_msg(void *, unsigned int, unsigned int, unsigned int,
 
 static struct xsim_kernel_functions translated;
 static void *elf_calls;
+static _Atomic(const struct xsim_libc_functions *) libc_functions;
+static _Atomic int modern_kernel;
 
 _Static_assert(offsetof(struct xsim_kernel_functions, dyld_func_lookup) == 0x68,
                "legacy Darling callback ABI changed");
+_Static_assert(offsetof(struct xsim_libc_functions, atfork_prepare_v2) == 0x28,
+               "published x86_64 Libc callback ABI changed");
+
+/* This documented flag retains genuine Libsystem internal fork work while
+ * excluding client pthread_atfork handlers, as posix_spawn requires. */
+enum { LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG=1 };
+static void spawn_prepare(void)
+{atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_prepare_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);}
+static void spawn_parent(void)
+{atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_parent_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);}
+static void spawn_child(void)
+{atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_child_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);}
+
+int xsim_libc_functions_install(const struct xsim_libc_functions *functions)
+{
+    if(!functions||functions->version<2)return 45;
+    if(!functions->atfork_prepare_v2||!functions->atfork_parent_v2||!functions->atfork_child_v2)return 22;
+    if(!atomic_load_explicit(&modern_kernel,memory_order_acquire))return 45;
+    translated.posix_spawn_prepare=spawn_prepare;
+    translated.posix_spawn_parent=spawn_parent;
+    translated.posix_spawn_child=spawn_child;
+    atomic_store_explicit(&libc_functions,functions,memory_order_release);
+    return 0;
+}
+const struct xsim_libc_functions *xsim_libc_functions_registered(void)
+{return atomic_load_explicit(&libc_functions,memory_order_acquire);}
+
+long xsim_sys_posix_spawn(int *pid,const char *path,const void *description,char **arguments,char **environment)
+{
+    if(atomic_load_explicit(&modern_kernel,memory_order_acquire)&&!xsim_libc_functions_registered())return -45;
+#ifdef XSIM_KERNEL_INIT_TEST
+    extern long xsim_test_original_spawn(int *,const char *,const void *,char **,char **);
+    return xsim_test_original_spawn(pid,path,description,arguments,environment);
+#else
+    typedef long (*spawn_function)(int *,const char *,const void *,char **,char **);
+    spawn_function original=(spawn_function)((intptr_t)__linux_syscall+XSIM_SYS_POSIX_SPAWN_POINTER_DELTA);
+    return original(pid,path,description,arguments,environment);
+#endif
+}
 
 static int equal(const char *left, const char *right)
 {
@@ -71,12 +113,27 @@ const struct xsim_kernel_functions *xsim_kernel_functions_prepare(
     translated.posix_spawn_parent = NULL;
     translated.posix_spawn_child = NULL;
     elf_calls = (void *)pointer;
+    atomic_store_explicit(&modern_kernel,1,memory_order_release);
     return &translated;
 }
 
 #ifndef XSIM_KERNEL_INIT_TEST
 #define XSIM_STRING_INNER(value) #value
 #define XSIM_STRING(value) XSIM_STRING_INNER(value)
+extern void _libc_initializer(const struct xsim_libc_functions *,const char *const *,const char *const *,const void *);
+typedef void (*libc_initializer)(const struct xsim_libc_functions *,const char *const *,const char *const *,const void *);
+static void observe_libc_initializer(const struct xsim_libc_functions *,const char *const *,const char *const *,const void *);
+struct libc_interpose {libc_initializer replacement,original;};
+__attribute__((used,section("__DATA,__interpose")))
+static const struct libc_interpose libc_record={observe_libc_initializer,_libc_initializer};
+static void observe_libc_initializer(const struct xsim_libc_functions *functions,const char *const *environment,
+                                    const char *const *apple,const void *variables)
+{
+    /* The original initializer receives its original table and arguments.
+     * Publish the supplied callbacks only after its own registration returns. */
+    ((const volatile struct libc_interpose *)&libc_record)->original(functions,environment,apple,variables);
+    (void)xsim_libc_functions_install(functions);
+}
 /* The builder derives this offset from the pinned binary and verifies the
  * exact eight-byte prologue before redirecting its public entry point.
  */

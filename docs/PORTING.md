@@ -23,6 +23,7 @@ runtime mounted read-only through APFS FUSE.
 | Mach message ABI and vouchers | `.cache/evidence/mach-msg2-roundtrip.txt`, `.cache/evidence/voucher-clear-callback.txt` | Real scalar/vector message payloads return intact; voucher clearing reaches the registered callback. |
 | Work-interval instance state | `.cache/evidence/work-interval-installed-kernel.txt`, [module notes](work-interval-progress.md) | Original kernel exports now allocate real metadata and preserve full-width setters. Unsupported scheduling returns errno 45. |
 | pthread and platform adapters | `.cache/evidence/pthread-compat-installed.txt`, [kernel notes](native-kernel-progress.md) | A registered workgroup callback creates and joins a real Darwin pthread. Yield forwards to Linux; cooperative workqueues remain unsupported. |
+| Supplied libSystem spawn callbacks | `.cache/evidence/native-spawn-hooks-acceptance/summary.json`, `.cache/evidence/native-spawn-hooks-acceptance/posix-spawn.json`, `.cache/evidence/native-spawn-hooks-acceptance/bank-voucher-lifetime/verification.json`, `.cache/evidence/bootstrap-v7-runningboard/warm/` | Accepted frozen v7 (snapshot SHA `2c60f01d`) observes the genuine libc initializer and forwards its supplied version2 prepare/parent/child hooks with documented flag1. Real public spawn/spawnp, fd actions, multithreaded exec, failure errno, spawn client-atfork suppression and ordinary-fork callbacks pass. All18 gates plus BANK lifetime pass on one server. Original launchd_sim now creates mapped unchanged xpcproxy_sim children for RunningBoard and distnoted; their later SIGABRT leaves both service mains/lifecycles unverified. |
 | Filesystem adapters | `.cache/evidence/filesystem-installed.txt` | Real directory-relative FIFO/node operations work; authenticated-open data protection reports unsupported. |
 | Original iOS executable main | `.cache/evidence/ios26-truncate-main-proof.json`, `.cache/evidence/bootstrap-truncate-main-proof.json` | Apple's unchanged truncate exits zero and grows a real file from 19 to 4,097 bytes, repeated in the isolated bootstrap container. |
 | Simulator workqueue/kqueue | `.cache/evidence/workqueue-simulator-provider.txt` | Original Apple libc remains loaded while real workers deliver maintenance scheduling, pipe and intact Mach-message events. That bounded proof advertises 0x50 and does not cover named workloops. |
@@ -33,8 +34,8 @@ runtime mounted read-only through APFS FUSE.
 | BANK routing lifetime | `.cache/evidence/bank-voucher-lifetime/verification.json`, [BANK notes](bank-voucher-progress.md) | Genuine voucher recipes preserve actual donor/recipient task identity; abandoned ports and departed-donor survivor references all release in one live server. Accounting/persona remain unsupported. |
 | Original bootstrap main | `.cache/evidence/bootstrap-launchd-sim-main-proof.json`, `.cache/evidence/bootstrap-v6-local-host/verification.json`, [bootstrap progress](bootstrap-progress.md) | Original trampoline parent check-in succeeds and original launchd_sim reaches its actual main. On v6, its original child and same-server frozen host listeners remain alive for a bounded observation exceeding 12 minutes; actual endpoint requests complete. Original daemon startup and full bootstrap completion remain unverified. |
 | Host endpoint registration | `.cache/evidence/bootstrap-v6-local-host/original-endpoint-roundtrip.json`, `.cache/evidence/bootstrap-v6-local-host/forwarded-services-comparison.json`, `.cache/evidence/bootstrap-v5-register-policy/register-policy-analysis.json` | Unchanged liblaunch_sim uid0 register/find/actual forwarded-right lookup/unregister completes on v6 with refs restored. The child's returned real host context supports a passing public/raw self-service lookup control, but all three frozen display service names return1102. The entitlement branch still needs Darling csops entitlements-blob support. |
-| Original System and user import | `.cache/evidence/bootstrap-v5-system-only/verification.json`, `.cache/evidence/bootstrap-v5-system-only/launchd.log` | Both genuine System and iOSUser import phases finish when only original on-demand notifyd/cfprefsd jobs are selected. Error134 rejects the opposite session's jobs as expected. This v5 bounded import result establishes no original daemon lifecycle. On v6, only domain creation and entry into the import phases are captured so far. |
-| Original core job scheduling | `.cache/evidence/bootstrap-v5-callback-capture/verification.json`, [bootstrap progress](bootstrap-progress.md) | RunningBoard reaches the original launch transition on a correctly registered named dispatch callback. Darling _sys_posix_spawn then calls its null posix_spawn_prepare table entry at offset0x70 before fork. Genuine libc lifecycle callback integration is the current kernel gate; no original core child or service lifecycle pass is established. |
+| Original System and user import | `.cache/evidence/bootstrap-v5-system-only/verification.json`, `.cache/evidence/bootstrap-v7-runningboard/warm/launchd.log` | Both genuine System and iOSUser import phases finish on the v7 warm core retry. Error134 rejects the opposite session's jobs as expected. Earlier v5 on-demand import also passed. This establishes domain import, not an original daemon lifecycle. |
+| Original core job scheduling | `.cache/evidence/bootstrap-v5-callback-capture/verification.json`, `.cache/evidence/bootstrap-v7-runningboard/warm/`, [bootstrap progress](bootstrap-progress.md) | V5's exact null prepare-hook failure is crossed by the supplied libc callback fix. Original launchd_sim now logs real SPAWNED transitions for RunningBoard and distnoted; Linux maps verify unchanged xpcproxy_sim children. Both later exit with SIGABRT and their parent disappears while the server survives. Neither actual daemon main nor a service lifecycle pass is established. |
 | Local frozen display hosts | `.cache/evidence/bootstrap-v6-local-host/verification.json`, `.cache/evidence/bootstrap-v6-local-host/forwarded-services-comparison.json` | All 35 frozen host files are verified and IOSurface/SFB/Indigo listeners log readiness on the same owned v6 server as original launchd_sim. Public and raw lookup agree for a self-registered real port, yet both return1102 for those three hosts, including through the child-forwarded context. Actual registration identity/context needs diagnosis; no original runtime frame or input pass exists. |
 | Apple framebuffer protocol | [display notes](native-display-progress.md), `.cache/native-display/iosurface-sfb.json` | Apple's SFB API sends a diagnostic surface to the Darwin listener and Linux Qt receiver, with all 256 pixels checked. |
 | XPC/shared storage | [module contract](xpc-shmem-progress.md), `.cache/evidence/iosurface-remote-final/verification.json`, `.cache/evidence/xpc-shmem-installed.txt` | Independent Darwin client/server processes exchange a typed compatibility dictionary and map the same real POSIX allocation; writeback, lifetime, failures and all 256 Qt pixels pass. This is not native SHMEM wire support or an iOS frame. |
@@ -82,20 +83,26 @@ and RootedSimulatorPath for already rooted executables. Selecting only original
 on-demand notifyd/cfprefsd jobs lets both System and iOSUser import phases finish
 on v5; error134 is expected rejection of the opposite session's jobs. A separate
 RunAtLoad attempt reaches RunningBoard's actual launch transition on a correctly
-registered named dispatch callback. Darling _sys_posix_spawn calls its null
-posix_spawn_prepare entry at offset0x70 before fork. The kernel owner is wiring
-the genuine source-level libc lifecycle callback contract.
+registered named dispatch callback. V5's Darling _sys_posix_spawn calls its null
+posix_spawn_prepare entry at offset0x70 before fork. Accepted v7 now observes the
+genuine libc initializer and invokes its supplied callbacks with the documented
+libSystem-only flag. All18 component gates plus BANK lifetime pass on one server.
+The original v7 warm retry completes both domain imports and logs SPAWNED for
+RunningBoard and distnoted. Linux maps identify the unchanged xpcproxy_sim in
+both new children. The children later exit with SIGABRT and the original parent
+disappears; neither daemon main nor its lifecycle has been verified.
 
-Bootstrap now owns a fresh v6 prefix and runs the 35-file frozen display handoff
-on that same server. The original on-demand child and IOSurface/SFB/Indigo
+Bootstrap's v6 experiment runs the 35-file frozen display handoff on one owned
+server. The original on-demand child and IOSurface/SFB/Indigo
 listeners survive more than 12 minutes, and the original uid0 endpoint roundtrip
 completes in 0.452s. Genuine host per-user-context acquisition and a self-created
 real service pass both public and raw lookup in one task. All three frozen host
 names nevertheless return1102 through both lookup forms and the child-forwarded
 context. Source-level registration identity/context is the next display-host
 diagnosis; the evidence does not establish a general lookup-wire failure or
-identify the precise namespace cause. V6's original log records both domain
-creations and import-phase entry, but not completion. The current gates are
+identify the precise namespace cause. The current bootstrap prefix uses the
+accepted v7 provider binaries, identical to the experimentally frozen candidate,
+without reinstalling for the acceptance-manifest change. The current gates are
 original service startup and genuine host-service discoverability, recorded in
 [bootstrap progress](bootstrap-progress.md). The receive timer correction also
 passes actual finite-to-infinite and MIG418-to-eight-second-receive checks.

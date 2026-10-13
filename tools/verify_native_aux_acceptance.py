@@ -55,6 +55,12 @@ GATES=(
       'actual_timer_receive=0 size=48 id=0 zeros=1 deadline_reached=1',
       'cancel_actual_deadline=1 empty_receive_result=0x10004003',
       'timer_expiry_messages=3 preallocated_message_reuse=1 cancel_actual_deadline=1 empty_receive_timed_out=1 active_timer_destroy_cycles=32 non_timer_rejected=1 destroyed_port_invalid=1 server_transport_after_timer_cleanup=1')),
+    ('posix-spawn','.cache/large/native-posix-spawn-probe/posix_spawn_probe_sim',True,120,(),
+     ('supplied_libc_callbacks_ready=1 version=2 genuine_apple_libc_uuid=1',
+      'original_libsystem_supplied_callbacks=3',
+      'real_spawn_exec=1 actual_fd91_payload=1 child_parent_identity=1 user_atfork_suppressed=1 waitpid_cleanup=1',
+      'actual_missing_path_spawn=2','actual_bad_fd_action_spawn=9',
+      'public_posix_spawn_and_spawnp=1 actual_file_actions=1 multithread_spawn=1 missing_path_ENOENT2=1 bad_fd_EBADF9=1 spawn_user_atfork_suppression=1 ordinary_fork_user_handlers=3 parent_continuation=1')),
     ('bootargs-registry','.cache/native-kernel-aux/bootargs_registry_probe_sim',True,60,(),
      ('name2oid_result=0 errno=0','numeric_copy_result=0 errno=0 size=1 bytes=0','numeric_empty_nul=1 write_errno1=1 short_mib_errno12=1 unknown_errno2=1 invalid_errno14=1 original_numeric_osrelease=20.6.0')),
     ('activity','.cache/native-kernel-aux/activity_probe_sim',True,90,(),
@@ -110,7 +116,8 @@ def gate_command(args,name,probe,simulator,timeout,arguments):
     if simulator:
         environment=['env',*[f'{key}={overlay}' for key in SIMULATOR_ENVIRONMENT],
                      *[f'{key}={data}' for key in DATA_ENVIRONMENT],f'TMPDIR={data}/tmp/']
-    program=DARWIN_WORKSPACE+'/'+probe
+    program=('/Volumes/SystemRoot'+CACHE+'/'+probe[len('.cache/large/'):] if probe.startswith('.cache/large/')
+             else DARWIN_WORKSPACE+'/'+probe)
     return ['docker','exec','--env','DPREFIX='+args.prefix,args.container,'timeout','--kill-after=5',str(timeout),
             'darling','shell',*environment,program,*[argument.format(overlay=overlay) for argument in arguments]]
 

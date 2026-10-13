@@ -16,6 +16,23 @@ struct xsim_kernel_functions {
     void (*posix_spawn_child)(void);
 };
 
+/* Published Libc initializer ABI. Version2 passes flags to the genuine
+ * Libsystem callbacks; its original registration table remains read-only. */
+struct xsim_libc_functions {
+    unsigned long version;
+    void (*atfork_prepare)(void);
+    void (*atfork_parent)(void);
+    void (*atfork_child)(void);
+    char *(*dirhelper)(int,char *,size_t);
+    void (*atfork_prepare_v2)(unsigned int,...);
+    void (*atfork_parent_v2)(unsigned int,...);
+    void (*atfork_child_v2)(unsigned int,...);
+};
+
+int xsim_libc_functions_install(const struct xsim_libc_functions *);
+const struct xsim_libc_functions *xsim_libc_functions_registered(void);
+long xsim_sys_posix_spawn(int *,const char *,const void *,char **,char **);
+
 const struct xsim_kernel_functions *xsim_kernel_functions_prepare(
     const struct xsim_kernel_functions *, const char *const []);
 
