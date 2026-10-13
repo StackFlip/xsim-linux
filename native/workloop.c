@@ -26,9 +26,16 @@ extern unsigned long _pthread_qos_class_encode(unsigned int,int,unsigned long);
 extern int thread_info(uint32_t,int,int *,unsigned int *);
 struct timespec {long sec,nsec;};
 struct event64 {uint64_t ident;int16_t filter;uint16_t flags;uint32_t fflags;int64_t data;uint64_t udata,ext[2];};
-extern int kqueue(void);
-extern int kevent64(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
-extern int close(int);
+/* The host kernel's public wrappers use coalesced weak libkqueue copies.
+ * Call this module's linked engine explicitly so its receive and lifecycle
+ * contracts apply to every named queue. */
+extern int xsim_kqueue_impl(void);
+extern int xsim_kevent64_impl(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
+extern int xsim_kqueue_close(int);
+#define kqueue xsim_kqueue_impl
+#define kevent64 xsim_kevent64_impl
+#define close xsim_kqueue_close
+extern void _simple_dprintf(int,const char *,...);
 enum {CAPACITY=64,EVENTS=32,ADD=1,DELETE=2,ENABLE=4,DISABLE=8,RECEIPT=0x40,ERROR=0x4000,
       WORKLOOP=0x400,IMMEDIATE=1,ERROR_EVENTS=2,MUST_EXIST=0x20000,MUST_NOT_EXIST=0x40000,
       REQUEST=1,SYNC_WAIT=4,SYNC_WAKE=8,UPDATE_QOS=0x10,END_OWNER=0x20,
@@ -172,7 +179,15 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
 static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
 {
     if(event->xflags || event->ext[2] || event->ext[3])return 45;
-    if(event->filter!=-1 && event->filter!=-2 && event->filter!=-6 && event->filter!=-7 && event->filter!=-8 && event->filter!=-10)return 45;
+    if(event->filter==-5) {
+        _simple_dprintf(2,"xsim_proc ident=%llu flags=0x%x fflags=0x%x xflags=0x%x ext0=%llu ext1=%llu\n",
+            (unsigned long long)event->ident,event->flags,event->fflags,event->xflags,
+            (unsigned long long)event->ext[0],(unsigned long long)event->ext[1]);
+        /* The server delivers actual fork, exec and process-death events.
+         * Exit status/details and legacy child tracking have no backend. */
+        if(event->fflags&~0xe0000000U || event->ext[0] || event->ext[1])return 45;
+    }
+    if(event->filter!=-1 && event->filter!=-2 && event->filter!=-5 && event->filter!=-6 && event->filter!=-7 && event->filter!=-8 && event->filter!=-10)return 45;
     struct note *note=find_note(loop,event->ident,event->filter);
     if(!note && !(event->flags&ADD))return 2;
     if(!note){note=empty_note(loop);if(!note)return 12;}
@@ -243,7 +258,18 @@ static void *deliver(void *context)
         struct xsim_kevent_qos receipts[EVENTS];
         long result=xsim_sys_kevent_id(id,events,count,receipts,EVENTS,0,0,WORKLOOP|IMMEDIATE|ERROR_EVENTS);
         if(result<0)job->error=(int)-result;
-        else if(result)for(int i=0;i<result;i++)if(receipts[i].data){job->error=(int)receipts[i].data;break;}
+        else if(result) {
+            /* ESTALE and other change receipts belong to the registered
+             * callback, which owns its actual retry/state transition. Do
+             * not terminate the manager merely because a comparison raced. */
+            lock();
+            if(result>EVENTS-job->loop->count)job->error=12;
+            else {
+                for(int i=0;i<result;i++)job->loop->pending[job->loop->count++]=receipts[i];
+                if(semaphore_signal(job->loop->wake))job->error=5;
+            }
+            unlock();
+        }
     }
     return 0;
 }
@@ -263,7 +289,7 @@ static void *manager(void *context)
         if(wait && wait!=49){lock();loop->error=5;unlock();break;}
         lock();
         if(loop->stopping){unlock();break;}
-        if(!note_count(loop) && !loop->owner && loop->references==1) {
+        if(!note_count(loop) && !loop->count && !loop->owner && loop->references==1) {
             for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
             release_locked(loop);free_loop(loop);unlock();return 0;
         }
@@ -272,7 +298,10 @@ static void *manager(void *context)
          * in the engine until ownership ends; never retain pointers into a
          * manager's temporary Mach receive arena across owner lifetimes. */
         if(loop->owner){unlock();continue;}
-        if(!loop->owner && loop->request_pending) {
+        for(int i=0;i<loop->count;i++)job.events[job.count++]=loop->pending[i];
+        loop->count=0;
+        if(job.count)job.priority=(uint32_t)job.events[0].qos;
+        if(!loop->owner && loop->request_pending && job.count<EVENTS) {
             struct note *request=find_note(loop,loop->id,WORKLOOP_FILTER);
             if(request) {
                 job.events[job.count++]=request->event;

@@ -118,7 +118,8 @@ def gate_command(args,name,probe,simulator,timeout,arguments):
                      *[f'{key}={data}' for key in DATA_ENVIRONMENT],f'TMPDIR={data}/tmp/']
     program=('/Volumes/SystemRoot'+CACHE+'/'+probe[len('.cache/large/'):] if probe.startswith('.cache/large/')
              else DARWIN_WORKSPACE+'/'+probe)
-    return ['docker','exec','--env','DPREFIX='+args.prefix,args.container,'timeout','--kill-after=5',str(timeout),
+    user=['--user',args.user] if args.user else []
+    return ['docker','exec',*user,'--env','DPREFIX='+args.prefix,args.container,'timeout','--kill-after=5',str(timeout),
             'darling','shell',*environment,program,*[argument.format(overlay=overlay) for argument in arguments]]
 
 
@@ -172,6 +173,7 @@ def main(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container',default='xsim-native-aux')
+    parser.add_argument('--user',help='Explicit Linux user who owns the Darling prefix')
     parser.add_argument('--prefix',default=CACHE+'/native-aux-prefix')
     parser.add_argument('--overlay',default=CACHE+'/ios26-aux-overlay')
     parser.add_argument('--data',default=CACHE+'/native-aux-data')

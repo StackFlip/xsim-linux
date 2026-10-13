@@ -1,8 +1,24 @@
 ## Status
 
-Blocker: Original xpcproxy crosses the missing binding but waits for its parent, whose process-event registration returns ENOTSUP45; daemon main remains unverified.
-Evidence: .cache/evidence/bootstrap-v13-core/verification.json
-Next: Implement the observed process-event contract, then address the separate original display fence and HID workloop failures.
+Blocker: Original daemon startup and muxed Mach-send source registration remain unverified after the accepted process source lifecycle.
+Evidence: .cache/evidence/native-process-events-acceptance/verification.json
+Next: Observe the original muxed source's manager setup and routing while bootstrap retries original startup on accepted bytes.
+
+## Accepted v14 process-event provider
+
+The current owned auxiliary installation is `native-process-events-v14f-prefix`
+with `ios26-process-events-overlay` and server 11992. Accepted v13 is preserved.
+Real platform7 process exec/death callbacks pass; an original libdispatch
+source also receives both events, then exposes an actual ESTALE receipt that
+our manager treated as terminal. V14f delivers that real receipt to the
+registered callback, and a deterministic retry/deletion fixture passes.
+The original Simulator source lifecycle completes, including its registration
+and cancellation handlers and actual child wait/cleanup. All 18 regressions and
+BANK with 111 created, 111 released and zero live records pass on the same server; 74 repository tests pass.
+Frozen `native-process-events-provider-v14/snapshot.json`, SHA-256
+`a90f98bdaf1cba5e486fb64316cb73a25e85293445f560a56463cf22fd425c70`, contains
+137 read-only files. Its production bytes match provisional v14f exactly.
+See [process-event notes](process-events-progress.md).
 
 ## Accepted v13 startup boundary
 

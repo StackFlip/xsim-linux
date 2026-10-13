@@ -10,10 +10,11 @@ import time
 import uuid
 
 
-def verify(container,prefix,binary,output):
+def verify(container,prefix,binary,output,user=None):
     output.mkdir(parents=True,exist_ok=True)
     name='org.xsim.bank.'+uuid.uuid4().hex
-    base=['docker','exec','--env','DPREFIX='+prefix,container,'timeout','--kill-after=5','30','darling','shell',binary]
+    identity=['--user',user] if user else []
+    base=['docker','exec',*identity,'--env','DPREFIX='+prefix,container,'timeout','--kill-after=5','30','darling','shell',binary]
     start=time.monotonic()
     receiver=subprocess.Popen([*base,'receive',name],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
     lines=[];ready=False
@@ -46,7 +47,8 @@ def verify(container,prefix,binary,output):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container',required=True)
+    parser.add_argument('--user',help='Explicit Linux user who owns the Darling prefix')
     parser.add_argument('--prefix',required=True)
     parser.add_argument('--binary',default='/Volumes/SystemRoot/workspace/.cache/native-xpc-shmem/bank_voucher_probe')
     parser.add_argument('--output',type=Path,default=Path('.cache/evidence/bank-voucher-cross-process'))
-    args=parser.parse_args();raise SystemExit(0 if verify(args.container,args.prefix,args.binary,args.output) else 1)
+    args=parser.parse_args();raise SystemExit(0 if verify(args.container,args.prefix,args.binary,args.output,args.user) else 1)

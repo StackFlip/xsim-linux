@@ -14,8 +14,9 @@ from verify_native_bank import verify
 
 
 def run(command):
+    start=time.monotonic()
     result=subprocess.run(command,capture_output=True,text=True,timeout=40)
-    return {'command':command,'exit_code':result.returncode,'stdout':result.stdout,'stderr':result.stderr}
+    return {'command':command,'exit_code':result.returncode,'stdout':result.stdout,'stderr':result.stderr,'elapsed_seconds':time.monotonic()-start}
 
 
 def server_pid(container,prefix):
@@ -50,7 +51,8 @@ def settled(container,pid):
 
 def main(args):
     output=args.output.resolve();output.mkdir(parents=True,exist_ok=True)
-    base=['docker','exec','--env','DPREFIX='+args.prefix,args.container,'timeout','--kill-after=5','30','darling','shell',args.binary]
+    identity=['--user',args.user] if args.user else []
+    base=['docker','exec',*identity,'--env','DPREFIX='+args.prefix,args.container,'timeout','--kill-after=5','30','darling','shell',args.binary]
     record={'container':args.container,'prefix':args.prefix,'gui_boot_verified':False,'passed':False}
     receiver=None;gate=output/'donor-exited';gate.unlink(missing_ok=True)
     try:
@@ -61,7 +63,7 @@ def main(args):
         record['orphan']=run([*base,'orphan'])
         if record['orphan']['exit_code'] or 'abandoned_bank_send_right=' not in record['orphan']['stdout']:raise RuntimeError('Unclean exit probe failed')
         record['after_abandoned_exit']=settled(args.container,pid)
-        if not verify(args.container,args.prefix,args.binary,output/'roundtrip'):raise RuntimeError('Independent process roundtrip failed')
+        if not verify(args.container,args.prefix,args.binary,output/'roundtrip',args.user):raise RuntimeError('Independent process roundtrip failed')
         record['after_roundtrip']=settled(args.container,pid)
         name='org.xsim.bank.survivor.'+uuid.uuid4().hex
         relative=gate.relative_to(Path(__file__).resolve().parents[1])
@@ -111,6 +113,7 @@ def main(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container',required=True);parser.add_argument('--prefix',required=True)
+    parser.add_argument('--user',help='Explicit Linux user who owns the Darling prefix')
     parser.add_argument('--binary',default='/Volumes/SystemRoot/workspace/.cache/native-xpc-shmem/bank_voucher_probe')
     parser.add_argument('--output',type=Path,default=Path('.cache/evidence/bank-voucher-lifetime'))
     raise SystemExit(main(parser.parse_args()))

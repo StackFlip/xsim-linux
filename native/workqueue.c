@@ -24,9 +24,12 @@ extern void _pthread_setspecific_static(unsigned long,const void *);
 extern unsigned int _pthread_qos_class_decode(unsigned long,int *,unsigned long *);
 struct timespec { long sec,nsec; };
 struct event64 { uint64_t ident;int16_t filter;uint16_t flags;uint32_t fflags;int64_t data;uint64_t udata,ext[2]; };
-extern int kqueue(void);
-extern int kevent64(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
-extern int close(int);
+extern int xsim_kqueue_impl(void);
+extern int xsim_kevent64_impl(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
+extern int xsim_kqueue_close(int);
+#define kqueue xsim_kqueue_impl
+#define kevent64 xsim_kevent64_impl
+#define close xsim_kqueue_close
 extern void _simple_dprintf(int,const char *,...);
 enum { MAX_WORKERS=64,BUCKETS=12,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
 struct bucket { unsigned long priority;uint32_t wake;unsigned int workers,pending;int nice; };
@@ -224,7 +227,12 @@ long xsim_sys_kevent_qos(int descriptor,const struct xsim_kevent_qos *changes,in
     }else if(descriptor<0)return -9;
     struct event64 changes64[EVENTS],events64[EVENTS];
     for(int index=0;index<nchanges;index++) {
+        if(changes[index].filter==-5)
+            _simple_dprintf(2,"xsim_proc_workq ident=%llu flags=0x%x fflags=0x%x xflags=0x%x ext0=%llu ext1=%llu\n",
+                (unsigned long long)changes[index].ident,changes[index].flags,changes[index].fflags,
+                changes[index].xflags,(unsigned long long)changes[index].ext[0],(unsigned long long)changes[index].ext[1]);
         if(changes[index].xflags || changes[index].ext[2] || changes[index].ext[3])return -45;
+        if(changes[index].filter==-5 && (changes[index].fflags&~0xe0000000U || changes[index].ext[0] || changes[index].ext[1]))return -45;
         to64(&changes64[index],&changes[index]);
     }
     /* Workqueue callers receive synchronous receipts only; readiness is sent

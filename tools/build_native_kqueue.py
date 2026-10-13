@@ -41,6 +41,10 @@ def build_objects(destination, compiler='clang-19', source_root=None, header_roo
     patches = {fork_patch.name:hashlib.sha256(fork_patch.read_bytes()).hexdigest()}
     subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
                     '--input',str(fork_patch)],check=True,capture_output=True,text=True)
+    proc_patch = repo/'native/kqueue-process-events.patch'
+    patches[proc_patch.name] = hashlib.sha256(proc_patch.read_bytes()).hexdigest()
+    subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
+                    '--input',str(proc_patch)],check=True,capture_output=True,text=True)
     if with_workloop:
         for patch in (repo/'native/workloop-kevent-data.patch',repo/'native/workloop-kevent-aux.patch'):
             patches[patch.name] = hashlib.sha256(patch.read_bytes()).hexdigest()
