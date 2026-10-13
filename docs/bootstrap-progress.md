@@ -3,7 +3,44 @@
 ## Status
 Blocker: Original xpcproxy_sim children abort before verified daemon entry, and cross-task frozen display service lookup remains unresolved.
 Evidence: `.cache/evidence/bootstrap-v7-runningboard/warm/verification.json`
-Next: observe the original abort through a bounded source-level callback probe while reusing the accepted v7 prefix.
+Next: retry original core startup and host-service lifetime when the kernel owner's process-liveness correction has verified evidence.
+
+## Bounded public abort and ordinary log observations
+
+`.cache/evidence/bootstrap-v7-abort/verification.json` preserves a source-only
+observer attempt on the same accepted v7 prefix. The observer delegates public
+abort/assert/reason/payload/exit APIs with the supplied source prototypes and
+writes an explicit owned evidence file. It installs no signal handler. An
+unchanged original truncate control exits0, logging constructor, exit and _exit
+with actual uid/euid1000. The original launchd_sim constructor then logs actual
+uid/euid0, proving the observer loads in the original runtime. That finite45s
+core attempt enters both bootstrap phases but spawns no child and records no
+abort callback. A subsequent unchanged liblaunch_sim request registers0, then
+its find operation times out after25.429s. This is a limited stall capture;
+the earlier warm child-spawn and SIGABRT evidence remains the stronger result.
+Genuine root unload returns0 and the original diagnostic parent disappears.
+Every changed generated environment file is restored to its exact previous
+SHA-256, releasing the timed-out client's registered endpoint with the domain.
+
+`.cache/evidence/bootstrap-v7-core-stdio/verification.json` records a further
+finite45s retry with only supported StandardOutPath/StandardErrorPath added to
+the generated original core job copies. It again completes both original
+import phases and logs SPAWNED for RunningBoard and distnoted xpcproxy children.
+By45s both children are zombies and the original parent is absent; server PID28
+survives. None of the requested job stdout/stderr files appears before that
+failure, so no original abort reason is established. Those generated job copies
+are also restored to exact pre-probe hashes. No Apple/provider byte or another
+owner's domain was changed, and no debugger-held tracee remains.
+
+The display owner separately proves a host's name lookup changes from0 to1102
+after22s while its actual listener retains SEND/RECEIVE refs1/1 and the task is
+alive. Matched actual message audit trailers do not show an identity mismatch.
+The pinned host launchd source attaches registrations to anonymous caller jobs
+and removes them on EVFILT_PROC NOTE_EXIT; the kernel owner is testing whether
+leader-thread exit was incorrectly reported as whole-process exit. The original
+core timing may share that failure, but this remains an inference pending the
+backend reproducer and an unchanged original retry. Repeated original spawning
+without a new diagnostic or provider result adds no acceptance evidence.
 
 ## v7 original core spawn crosses the null hook
 
