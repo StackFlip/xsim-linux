@@ -34,6 +34,25 @@ registration completes, but no original spawned helper or positive child
 host initializer is verified. The original unload completes with no runtime
 survivors in that earlier attempt. All four acceptance checks remain false.
 
+The prior spawn/replay/worker/main evidence is now frozen as the 248-file
+`bootstrap-v16-owner-capture-v1`, manifest SHA `275e8b70`, and passes the
+shared read-only verifier. Only after that capture, the bootstrap owner sent
+SIGTERM to survivor3114. A bounded 25-second replay reused the identical
+staging, prefix and provider. It completed in28.65 seconds with original
+unload, runtime/host absence, Qt reaping and the same server surviving.
+However, the new attempt reached SETEXEC_APPLY without the earlier MIG708
+reply, and launchd.log gained no new timestamp. A 12-second socket trace
+attached before runtime initialization and captured no socket operation.
+This attempt does not reproduce the old logging wait or prove domain import.
+Exact commands and limits are in `bootstrap-v16-socket-observation` and
+`bootstrap-v16-socket-runtime` under `.cache/evidence`.
+
+The frozen host kernel disassembly resolves the old worker frame `0x5de87`
+to `_sys_sendto` returning from `_sys_sendto_nocancel`. The actual destination,
+flags and socket queue of that old call were not captured. A transient send,
+backpressure and an address-translation error remain distinguishable next
+measurements, with no backend correction justified by this sample alone.
+
 ## Provisional v16 canonical rendezvous and unload
 
 The current bootstrap-owned prefix is
