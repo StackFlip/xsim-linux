@@ -145,7 +145,9 @@ class Capture:
         self.watcher: subprocess.Popen | None = None
         self.jobs: list[str] = []
         self.result: dict = {"diagnostic_only": True, "runtime_created_ui": False, "springboard_frame_verified": False,
-                             "simulator_boot_verified": False, "original_images": self.images, "snapshots": self.snapshots}
+                             "simulator_boot_verified": False, "original_images": self.images, "snapshots": self.snapshots,
+                             "verifier_source_sha256_at_start": sha(Path(__file__)),
+                             "original_sfb_fence_and_cleanup_verified": False}
 
     def run(self, phase: str, command: list[str], limit: float = 30) -> subprocess.CompletedProcess:
         started = time.monotonic()
@@ -277,7 +279,7 @@ class Capture:
         frame_lines = [line for line in trace.splitlines() if line.startswith("SFB frame provenance:")]
         if source is None or len(frame_lines) != 1:
             raise RuntimeError("Actual source PID or unique SFB frame trace is absent")
-        frame = dict(re.findall(r"([a-z_]+)=([^ ]+)", frame_lines[0]))
+        frame = dict(re.findall(r"([a-z_][a-z0-9_]*)=([^ ]+)", frame_lines[0]))
         if frame.get("payload_sha256") != report["payload_sha256"]:
             raise RuntimeError("Actual SFB and Qt payload hashes do not match")
         if (frame.get("audit_available") != "1" or frame.get("audit_pid") != source[1] or
@@ -294,6 +296,11 @@ class Capture:
         self.result["source_pid"] = int(source[1])
         self.result["frame_trace"] = frame
         self.result["viewer_report"] = report
+        self.result["original_sfb_fence_and_cleanup_verified"] = result.returncode == 0 and all(
+            message in result.stdout for message in (
+                "received its reuse fence", "Original platform7 SFB/CALayer normal cleanup completed"))
+        if not self.result["original_sfb_fence_and_cleanup_verified"]:
+            raise RuntimeError("Frame provenance passed, but original SFB reuse fence or cleanup did not complete")
 
     def require_live_hosts(self, targets: list[str]) -> None:
         result = self.run("host-liveness", ["docker", "exec", "--user", "root", CONTAINER, "perl", "-e", LIVE_HOSTS, *targets])

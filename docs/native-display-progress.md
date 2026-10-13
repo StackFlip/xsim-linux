@@ -1,11 +1,98 @@
 ## Status
-Blocker: On accepted v14 bytes, IOSurface.Remote faults in the owned queue map before allocation; original send-dead source registration, genuine child initialization, and runtime-created UI remain unproved.
-Evidence: `.cache/large/display-provenance-v14-capture-v1/snapshot.json`
-Next: Install the next verified scoped queue-routing handoff in the owned domain, then measure host stability, actual allocation, Mach source delivery, original SFB fence completion and frame provenance.
+Blocker: Provisional v15b restores host Mach delivery and original allocation, but the original SFB reuse fence still times out; genuine child initialization and runtime-created UI remain unproved.
+Evidence: `.cache/large/display-v15b-provenance-capture-v1/snapshot.json`
+Next: Diagnose original send-dead source delivery with the kernel owner, then capture the corrected original sequence on the next justified runtime run while bootstrap checks genuine child startup.
+
+## Scoped queue routing and component provenance on v15b
+
+Current owned prefix, overlay and device are `display-native-*-v15b`, under
+`.cache/large`. The v14f directories remain intact. Root authorized bounded
+independent integration of frozen queue routing, not full kernel acceptance.
+All 149 payload hashes and read-only modes match
+`native-queue-routing-provider-v15b-handoff/snapshot.json`, SHA-256
+`637fb4292b0ee1a2698119646f7b0021749943b7794d372acb0a9e262b8e4e20`.
+The installed owned snapshot is `display-native-provider-v15b/snapshot.json`,
+SHA-256 `bf9dd57f404c6525e1cd7914d2221c61155160b8c5065cb054657cc9b5354cc0`.
+Only the host and simulator xsim adapters changed. The server remains
+`c68f47b9`; the separate provisional retirement patch is not installed here.
+The loader remains `0f60496c`. The new owned server is PID 27, starttime
+3349502, with persistent logs under `display-v15b-server-logs`.
+Exact installation records are `.cache/evidence/display-v15b-install/`.
+The first handoff omitted a required preservation field and was rejected
+before any Docker mutation; its metadata-only replacement preserves all
+149 payload bytes.
+
+The unchanged frozen host Mach source now receives its actual message 4242
+and payload `0xfeed1234`, then exits 0 in 0.682 seconds. Exact evidence is
+`.cache/evidence/display-v15b-actual-host-mach/verification.json`.
+This independently confirms the scoped queue-routing correction at the
+earlier owned host failure boundary.
+
+The existing bounded original SFB/CA run is preserved at
+`.cache/evidence/display-v15b-original-sfb-provenance/`. Actual service lookup
+and live mapped-host checks passed before the original client launch.
+The original client reports PID 58. Original IOSurface allocates a real
+16x16 surface with stride 64, BGRA format and lock seed 1. Original CALayer
+compares all 256 pixels successfully. The SFB presentation has actual audit
+PID 58, generation 90, surface ID 2818049 and transport sequence 1. Its
+1024-byte locked payload SHA-256 `5e446768` matches Qt independently; PNG
+RGBA hash `81f61f2b` matches the converted image, and all 256 saved pixels
+match the original red and blue layers. These are isolated CALayer component
+pixels. No backboardd, SpringBoard, application screen or runtime-created UI
+was observed.
+
+The original SFB reuse fence still times out. The client exits 11 after
+32.87 seconds, before normal CF and framebuffer cleanup. The host receives
+the genuine transferred receive right and destroys it; the public right
+type afterward returns INVALID_NAME. That ownership result does not prove
+the original send-dead callback. Original sequence provenance is also
+unproved in this capture because the v3a observer mislabeled two wire fields.
+
+IOSurface host container PID 153, namespace PID 43, remains live across
+33 seconds of actual read-only worker sampling and handles the allocation.
+No SIGSEGV occurs during those observations. Later its actual Linux zombie
+status is raw 15, SIGTERM, without the core bit. The Darwin supervisor wait
+callback was not observed; clean host reaping is not claimed. Managed removal
+returns ENOENT for both jobs, the original SFB client teardown was observed,
+Qt exits 0, and the same server 27 survives. Host lifetime and server lifetime
+are separate results.
+
+The checker initially reported a payload mismatch because its key parser
+excluded digits from `payload_sha256`. The parser is corrected. Independent
+assessment of the same existing trace, Qt report and PNG proves payload,
+sender PID and readback above without a duplicate runtime run. The original
+`verification.json` and its failure remain unchanged; corrected assessment
+is `independent-frame-verification.json`. The checker now reports frame
+provenance and original fence/cleanup as separate gates and records its
+source SHA at startup.
+
+Original submit instructions also establish the wire order. `SwapBegin`
+writes the actual sequence counter to swapchain offset `0x58` and converted
+nanoseconds to `0x50`. `SwapSubmit` copies them to presentation offsets 0
+and 8, then writes flags at 16. V3a logged offset 8 as sequence and offset 16
+as timestamp. Its old reported sequence therefore represents timestamp,
+and its old timestamp represents flags 8. Offset 0 was not logged and cannot
+be reconstructed from that capture. The corrected owned listener reads
+sequence 0, timestamp 8 and presentation flags 16 while keeping production
+frame flags and payload unchanged. Static instruction verification is frozen
+with kit `display-provenance-host-v4/snapshot.json`, SHA-256
+`59b6b6a151102036cb83eb673a4e3e41d5cf145486c6beb7cf3431dc847c509f`,
+27 read-only payloads. Its corrected original sequence has not yet been
+observed in a live frame. Bootstrap should select v4 for subsequent captures.
+
+The read-only HID review is frozen separately at
+`display-hid-context-review-v1/snapshot.json`, SHA `fec92dd2`. It connects
+the prior actual unsupported scheduler request to the original private
+pthread fallback fault, and records the installed pthread's static
+`__kqueue_workloop_ctl` operation 1, flags 0 and 32-byte request layout.
+That transformed request was not captured live. No allocation or input run
+was repeated for this review. Independent SHA-256 checks at 14 lengths,
+including block boundaries and 1 MiB, match Python hashlib in
+`display-frame-hash-check-v1`, SHA `1f629211`; this is an algorithm check.
 
 ## Accepted event-engine integration
 
-The current owned prefix, overlay and device are `display-native-*-v14f`.
+The preceding owned prefix, overlay and device were `display-native-*-v14f`.
 The prior v12 directories remain intact. Root authorized independent testing
 of frozen `native-process-events-candidate-v14f/snapshot.json`, SHA-256
 `293bcec29790bff9a7c30162217923fc1ca57a669d4373e41ded0d0d493547f7`,

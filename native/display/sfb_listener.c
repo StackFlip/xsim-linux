@@ -38,7 +38,7 @@ extern int getpid(void);
 struct FrameOrigin {
     int audit_available;
     uint32_t audit[8], surface_id;
-    uint64_t original_sequence, timestamp;
+    uint64_t original_sequence, timestamp, presentation_flags;
 };
 
 static int read_audit(const unsigned char *bytes, unsigned capacity, struct FrameOrigin *origin)
@@ -62,9 +62,10 @@ static void report_frame(const struct xsim_frame_trace *trace, void *opaque)
         hash[i * 2] = hex[trace->payload_sha256[i] >> 4]; hash[i * 2 + 1] = hex[trace->payload_sha256[i] & 15];
     }
     hash[64] = 0;
-    printf("SFB frame provenance: host_pid=%d transport_sequence=%llu sfb_sequence=%llu timestamp=%llu surface_id=%u seed=%u width=%lu height=%lu stride=%lu format=0x%x flags=%u payload_bytes=%llu payload_sha256=%s transfer_result=%d audit_available=%d",
+    printf("SFB frame provenance: host_pid=%d transport_sequence=%llu sfb_sequence=%llu timestamp=%llu presentation_flags=%llu surface_id=%u seed=%u width=%lu height=%lu stride=%lu format=0x%x flags=%u payload_bytes=%llu payload_sha256=%s transfer_result=%d audit_available=%d",
            getpid(), (unsigned long long)trace->sequence, (unsigned long long)origin->original_sequence,
-           (unsigned long long)origin->timestamp, origin->surface_id, trace->seed, trace->width, trace->height,
+           (unsigned long long)origin->timestamp, (unsigned long long)origin->presentation_flags,
+           origin->surface_id, trace->seed, trace->width, trace->height,
            trace->stride, trace->format, trace->flags, (unsigned long long)trace->payload_bytes, hash,
            trace->transfer_result, origin->audit_available);
     if (origin->audit_available) {
@@ -286,8 +287,11 @@ int main(int argc, char **argv)
             ++frames;
             if (traceOrigin) {
                 origin.surface_id = IOSurfaceGetID(surface);
-                origin.original_sequence = xsim_read_u64(data + 8);
-                origin.timestamp = xsim_read_u64(data + 16);
+                /* Verified original SFBSwapchainSwapSubmit writes sequence,
+                 * nanosecond timestamp, then presentation flags. */
+                origin.original_sequence = xsim_read_u64(data);
+                origin.timestamp = xsim_read_u64(data + 8);
+                origin.presentation_flags = xsim_read_u64(data + 16);
                 status = xsim_display_send_surface_observed(fd, surface, frames, flags, report_frame, &origin);
             } else status = xsim_display_send_surface(fd, surface, frames, flags);
             CFRelease(surface);
