@@ -1,12 +1,14 @@
 # Foundation and bootstrap provider inventory
 
-The full static scan finds no missing strong names in ordinary provider
-bindings against the current redirected libraries. It covers supplied Apple
-Foundation, C++/ABI/unwind and bootstrap/UI executables. This supports tracing
-actual initialization behavior next; it does not establish that dyld selected
-the modeled files or that their implementations are compatible.
+The historical scan dated 2026-10-12 found no missing strong names in ordinary
+provider bindings against its recorded provider snapshot. Its entries cover
+supplied Apple Foundation, C++/ABI/unwind and selected bootstrap/UI executables.
+The result applies to those entries and provider identities; it does not cover
+every original executable or the current provider set. It does not establish
+that dyld selected the modeled files or that implementations are compatible.
+The bounded current-entrypoint audit below finds the dataless-setter gap.
 
-## Evidence and limits
+## Historical evidence and limits
 
 The snapshot reads 1,455 x86_64 images and checks 822,864 ordinary bindings.
 It resolves load-command and individual symbol reexports, including
@@ -44,7 +46,7 @@ Accelerate's empty export root and zero padding directly, because LLVM 19
 rejects that root, then follows its reexports. No entries are dropped to make
 the counts match.
 
-## Entry scopes
+## Historical entry scopes
 
 | Entry | Images reachable through ordinary load/reexport edges |
 | --- | ---: |
@@ -68,7 +70,42 @@ strong gaps. C++ has 206 checked strong needs, ABI has 39 and unwind has 18.
 Actual exception and unwind behavior remains unverified; this snapshot does
 not identify a need to rebuild these libraries.
 
-## Ordered next work
+## Accepted v10 direct-entrypoint audit on 2026-10-13
+
+The current core staging selects launchd_sim, launchd_sim_trampoline,
+runningboardd, cfprefsd, distnoted and notifyd; the audit adds the implicit
+xpcproxy_sim executable. Two cfprefsd jobs share one image, yielding seven
+entrypoints. The historical 1,455-image inventory omitted xpcproxy_sim,
+cfprefsd, distnoted and notifyd. Its unchanged counts above must not be applied
+to those omitted executables.
+
+Against accepted v10 snapshot SHA-256
+`de7a968de1998f954d9dee81b6336e2de392ab2843842402b2316878392b6e7b`,
+the bounded scan resolves 954 ordinary direct bindings through 66 selected
+provider/reexport images. Exactly one strong export is missing:
+`_posix_spawnattr_setdataless_iopolicy_np`, requested by xpcproxy_sim through
+libSystem.B. All three weak direct bindings resolve: voucher_mach_msg_set in
+launchd_sim, and voucher_mach_msg_set plus __os_crash in its trampoline. No
+unresolved provider or special-namespace binding occurs in this direct scope.
+
+The strong `_posix_spawnattr_set_use_sec_transition_shims_np` import is
+available. The frozen bridge reexports unchanged Apple libsystem_sim_kernel,
+SHA-256 `2bac7f99c83be29142ce410d34ffb168f880891a47feccc844c5386991c7d7fe`.
+LLVM records its export at 0xFD0 with resolver 0x987. A strong import of this
+name therefore is not evidence of another missing export. Actual resolver
+execution and API behavior remain separate runtime questions.
+
+`.cache/evidence/bootstrap-entrypoint-audit/summary.json` preserves the staged
+plist hashes, entrypoint/provider identities and binding results.
+`installed-provider-verification.json` confirms that bootstrap's actual host
+providers and overlay adapter/bridge match frozen hashes. `findings.md` records
+the limits; the command and outputs are adjacent, while full metadata and raw
+LLVM evidence live under `.cache/large/bootstrap-entrypoint-audit/`.
+This audit checks entrypoint bindings and recursive provider reexports, not
+all transitive library imports. It proves no service execution or lifecycle.
+No provider was installed and no original process was launched for this audit.
+
+## Historical ordered next work
 
 1. Match the actual mapped files to the identity manifest and trace genuine
    iOS libSystem initialization. The latest probe enters initialization but

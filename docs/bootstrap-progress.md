@@ -1,9 +1,27 @@
-# Isolated simulator bootstrap execution
-
 ## Status
 Blocker: Original RunningBoard xpcproxy_sim executes on accepted v10 but dyld aborts on the missing posix_spawnattr_setdataless_iopolicy_np export before daemon main.
 Evidence: `.cache/evidence/bootstrap-v10-abi-core/verification.json`
 Next: integrate the kernel owner's frozen spawn-attribute implementation and retry original core entry after its validation.
+
+## Bounded staged-entrypoint audit on accepted v10
+
+`.cache/evidence/bootstrap-entrypoint-audit/summary.json` checks 954 direct
+bindings from seven original entrypoints against accepted v10 providers:
+launchd_sim, launchd_sim_trampoline, xpcproxy_sim, runningboardd, cfprefsd,
+distnoted and notifyd. The scan inspects 66 provider/reexport images and finds
+only the known strong dataless-setter gap in xpcproxy. All three weak direct
+imports resolve; no direct unresolved provider or special namespace remains.
+Actual installed host and overlay provider hashes match the frozen snapshot.
+This is static binding availability, not execution or a full transitive import
+closure. The current core configuration does not select SpringBoard/backboardd.
+
+The strong sec-transition import resolves through the bridge to the original
+Apple libsystem_sim_kernel export at 0xFD0 with resolver 0x987. Its presence is
+not another missing export; resolver execution and semantics remain separate.
+The historical 1,455-image scan omitted xpcproxy, cfprefsd, distnoted and notifyd.
+Its original scope and counts remain in [the provider inventory](runtime-provider-inventory.md).
+`bootstrap-entrypoint-audit/findings.md` records the complete scope and identity
+checks; raw LLVM output and full metadata stay under the large cache.
 
 ## Accepted v10 original fork crossing
 
