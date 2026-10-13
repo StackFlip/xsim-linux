@@ -1,7 +1,34 @@
 ## Status
-Blocker: Original HID registration still faults after an unsupported workloop request and a fallback scheduling mismatch on accepted v17c; UI startup and host reaping remain unproved.
-Evidence: `.cache/large/display-v17c-hid-scheduling-capture-v1/snapshot.json`
-Next: Correct or discriminate the real fallback scheduling and workloop adoption contracts before repeating original HID registration; bootstrap continues genuine UI startup.
+Blocker: Original SFB fence and client cleanup pass on provisional v18, but the IOSurface host still leaves a SIGTERM zombie; original HID registration and runtime-created UI remain unproved.
+Evidence: `.cache/large/display-v18-fence-capture-v1/snapshot.json`
+Next: Record final v18 provider equivalence when accepted, then observe genuine UI/input only after bootstrap or a new HID discriminator advances the boundary.
+
+## Original SFB fence preserved on provisional v18
+
+Independent frozen-source preflight passes all 230 files of provisional v18
+`1a38b916`. Installed snapshot `8f80d329` uses fresh prefix, overlay and device
+`display-native-*-v18`; v17c remains preserved. Only the host and simulator
+adapters changed, to `4eba7f44` and `c51c1656`; loader `0f60496c` is unchanged.
+The owned server is PID 27, starttime 4154535, uid 1000. Persistent logs are
+`display-v18-server-logs` under `.cache/large`.
+
+The unchanged original component exits 0 after 24.57 seconds: 256 CALayer
+pixels, original SFB submission with `UseFences`, actual reuse fence, and
+normal CF cleanup. Corrected observer v4 `59b6b6a1` records source/audit PID48,
+generation75, SFB sequence1 and transport sequence1. The 1024-byte payload
+hash `5e446768` and Qt RGBA hash `81f61f2b` match the earlier verified result;
+Qt exits0. This remains a single-frame component result.
+
+The IOSurface host container PID118/NSpid33 remains a zombie with raw status15
+(SIGTERM, no core). Thus v18 does not resolve the observed host reaping limit.
+Both managed remove calls return ENOENT after the finite hosts terminate, and
+the same server survives. HID was not rerun.
+
+Frozen capture `display-v18-fence-capture-v1/snapshot.json`, SHA
+`8d91a21bed8591ce7980762812b21f5463619c05791bb359423b1b98383a349d`,
+contains38 read-only payloads and passes shared preflight. Exact commands,
+exit codes, elapsed times, original image hashes, installation and lifecycle
+evidence are preserved. Full kernel acceptance was pending at capture time.
 
 ## Original HID scheduling observed on accepted v17c
 
