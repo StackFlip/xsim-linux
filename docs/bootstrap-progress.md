@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original logd reaches main but inherits NULL Task4, so its check-in uses bootstrap_port0 and returns141.
-Evidence: `.cache/large/bootstrap-v19d-port-actions-capture-v1/snapshot.json`
-Next: Verify kernel's frozen real spawn port-action correction with one original logd retry before expanding core startup.
+Blocker: On provisional v20d, the host context helper waits for its manager PID RPC before original runtime launch, so original logd Task4 acceptance remains pending.
+Evidence: `.cache/large/bootstrap-v20d-host-submit-capture-v1/snapshot.json`
+Next: Trace the real helper request destination and manager receive-set membership before retrying original logd.
+
+## V20d host context request wait
+
+The coherent provisional provider `90c88e47` is installed in the new owned
+`bootstrap-spawn-v20d-prefix` and overlay; v19d is preserved. Original truncate
+passes in 23.48 seconds. The original logd acceptance runner stops during
+managed host submission, before original launchd_sim starts. Its existing
+15-second submission and removal bounds expire after about 18 seconds each.
+
+One exact submission with a 90-second bound also exits137 after93.20 seconds.
+Actual helper226 reaches main and waits in `_vproc_mig_swap_integer`, with
+return PC `0x10000067a`, before exec of launchctl. Host launchd66 waits in
+`xpc_pipe_try_receive` and its Mach receive path. The helper requests the
+manager PID; the source getter returns the actual PID without spawning.
+No ordinary spawn descriptor, admission error or errno45 was observed.
+These samples do not establish loader slowness, so the runner timeout stays
+unchanged. The next measurement must connect the real request destination to
+the manager's receive set and dispatch.
+
+Frozen32-file capture SHA `34db13e6` passes shared verification and preserves
+commands, elapsed times, raw frame chains, mapped identities and the corrected
+fat-image symbol offsets. Server51/start4759604 remains alive. No original
+logd Task4, check-in, lifecycle or GUI result is claimed for v20d. The earlier
+v19d logd4037 zombie remains a separate daemon cleanup limit.
 
 The [next-candidate acceptance plan](bootstrap-port-action-acceptance.md)
 keeps original logd inputs fixed and distinguishes real port transfer, service
