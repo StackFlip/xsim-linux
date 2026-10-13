@@ -1,7 +1,50 @@
 ## Status
-Blocker: Accepted-v17c-equivalent core startup leaves both imports unfinished while original launchd blocks sending a log datagram to its own receiver, and distnoted survives unload.
-Evidence: `.cache/large/bootstrap-core-v17-capture-v1/snapshot.json`
-Next: Capture the live logging receiver registration, socket identity and queue state to locate the missing read delivery without changing original logging behavior.
+Blocker: Original launchd closes a named READ fd before DELETE, which returns ENOENT, and original logd startup and System/iOSUser imports remain unfinished.
+Evidence: `.cache/large/bootstrap-logd-close-v17-capture-v1/snapshot.json`
+Next: Verify kernel's frozen retained-event lifecycle provider with original logd alone, then the six original core jobs, before progressing to UI.
+
+## Original logd startup and READ close/delete boundary
+
+Accepted v17c production remains installed in the same owned prefix and overlay.
+The logging receiver audit finds no READ subscription for the queued socket.
+Original launchd creates `syslogsock` and hands it to the job claiming
+`SystemLoggingSocket`; the unchanged `com.apple.logd.plist` claims that socket.
+The previous five-job stage omitted logd. Frozen receiver/contract evidence is
+`bootstrap-core-v17-read-capture-v1`, SHA `360c9fad`.
+
+Adding only original logd to those five jobs preserves the original plist,
+account and variant conditions. Its xpcproxy starts, but original logd main and
+import completion remain unobserved during 120 seconds. A separate logd-only
+stage reproduces the stall. Its original logging payload reports a libdispatch
+kevent-delete error before the blocked log write. No socket queue limit,
+logging behavior or Apple bytes were changed.
+
+The final 90-second logd-only observation captures original launchd4891,
+thread5051, named queue `0x7fe5757074f0`. READ ident9 ADD flags `0x385`,
+QoS `0x840008ff`, udata `0x7fe4f5704240` returns zero. After the child fork
+and successful PROC registration, the same worker calls the actual
+`_xsim_workqueue_closed_fd(9)`. Its subsequent READ DELETE flags `0x186`
+with the same queue and udata returns one EV_ERROR receipt, flags `0x4186`,
+data2/ENOENT. ADD requested VANISHED plus DISPATCH2. This exact close-before-
+delete order matches kernel's independent closed-fd control and identifies the
+retained-event lifecycle boundary. It does not establish that fixing this
+boundary completes startup.
+
+Hardware entry and actual function-return breakpoints preserve Apple bytes.
+The first delete observer's shared trampoline return matched a nested call;
+its result is explicitly invalidated. Only the corrected `delete2` and `close`
+function-return observations support the receipt finding. Exact requests,
+commands, stdout/stderr, elapsed times and original image/provider hashes are
+preserved in the 543-file readonly capture `bootstrap-logd-close-v17-capture-v1`,
+SHA `3c52fe39`, which passes shared snapshot verification. The derived record is
+`bootstrap-v17-logd-close-observer/confirmed-close-order.json` inside it.
+
+The final runner exits zero in 115.62 seconds; the bounded debugger exits124.
+Original unload completes, no original processes or managed hosts remain,
+Qt is reaped, and server51/start3855179 survives. This scoped cleanup result
+does not erase the earlier five-job distnoted survivor. Original logd main,
+finished imports, SpringBoard frames and all four acceptance checks remain
+unverified. No unchanged startup rerun is needed before the backend handoff.
 
 ## V17c core startup and actual logging wait
 
