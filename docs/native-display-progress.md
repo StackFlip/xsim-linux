@@ -1,7 +1,43 @@
 ## Status
-Blocker: Provisional v15b restores host Mach delivery and original allocation, but the original SFB reuse fence still times out; genuine child initialization and runtime-created UI remain unproved.
-Evidence: `.cache/large/display-v15b-provenance-capture-v1/snapshot.json`
-Next: Diagnose original send-dead source delivery with the kernel owner, then capture the corrected original sequence on the next justified runtime run while bootstrap checks genuine child startup.
+Blocker: The original SFB fence and client cleanup pass on provisional v17c, but runtime-created UI and original HID registration remain unproved, and the IOSurface host leaves a zombie.
+Evidence: `.cache/large/display-v17c-fence-capture-v1/snapshot.json`
+Next: Observe the original HID scheduling request and registration on changed v17c providers while bootstrap advances genuine child initialization and UI startup.
+
+## Original SFB reuse fence passes on provisional v17c
+
+Independent display integration uses frozen provisional source `5137ecea`,
+whose 159 payloads pass shared preflight. Installed snapshot `81e3594c`
+belongs to fresh `display-native-provider-v17c`; prefix, overlay and device
+are `display-native-*-v17c` under `.cache/large`. V15b remains preserved.
+The coherent installation includes server `8ee69307`; loader `0f60496c`
+is unchanged. Server PID 27, starttime 3856550, uid 1000, survives the run.
+Persistent logs are in `display-v17c-server-logs`.
+
+The unchanged original platform7 client exits zero after 27.58 seconds.
+It allocates an original IOSurface, renders all 256 expected CALayer pixels,
+submits through original SFB with `UseFences`, receives its actual reuse fence,
+and completes normal CF cleanup. The corrected frozen v4 observer `59b6b6a1`
+records original SFB sequence 1, transport sequence 1, surface 2162689 and
+audit PID 47, generation 73, matching the actual client PID. The 1024-byte
+payload SHA `5e446768` matches Qt, and PNG RGBA hash `81f61f2b` matches all
+256 expected pixels. The actual transferred receive right has type `0x20000`
+before `mach_msg_destroy` and returns INVALID_NAME afterward. This time the
+original client itself proves fence completion.
+
+The SFB listener records swapchain destruction and client teardown. Qt exits
+zero. IOSurface host container PID 124, namespace PID 33, later has actual
+Linux zombie status 15, SIGTERM without a core bit. Clean host reaping remains
+unproved. The run proves one isolated component presentation and client
+cleanup; no SpringBoard, runtime-created screen, application input or full
+Simulator lifecycle is claimed. The full kernel acceptance suite was still
+pending at installation, so this integration remains explicitly provisional.
+
+Evidence is `.cache/evidence/display-v17c-original-sfb-provenance/` and
+`.cache/evidence/display-v17c-install/`. The 43-file read-only capture at
+`display-v17c-fence-capture-v1/snapshot.json`, SHA `0bd5e069`, passes shared
+preflight. All 83 repository tests pass after the run. The next independent
+display action is the distinct HID scheduler/registration observation below,
+using the changed provider set rather than repeating this single frame.
 
 ## HID scheduling contract review
 
