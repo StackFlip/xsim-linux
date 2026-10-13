@@ -44,7 +44,8 @@ PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch",
            ROOT / "native/patches/darlingserver-exact-memory-copy.patch",
            ROOT / "native/patches/darlingserver-mach-aux.patch",
            ROOT / "native/patches/darlingserver-mach-aux-inline-capacity.patch",
-           ROOT / "native/patches/darlingserver-mach-aux-required-size.patch"]
+           ROOT / "native/patches/darlingserver-mach-aux-required-size.patch",
+           ROOT / "native/patches/darlingserver-proc-short-bsd-credentials.patch"]
 
 
 def run(command, **kwargs):
@@ -184,6 +185,8 @@ def build(source_root, build_dir, image, jobs, manifest):
                   "wrapper_sha256": {
                       path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                       for path in (ROOT / "native/darlingserver").iterdir() if path.is_file()},
+                  "wrapper_headers_sha256": {
+                      "xsim-credentials.h": hashlib.sha256((ROOT / "native/xsim-credentials.h").read_bytes()).hexdigest()},
                   "binary": str(binary), "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}
     (build_dir / "build-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     return provenance

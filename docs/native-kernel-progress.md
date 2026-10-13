@@ -2,9 +2,9 @@
 
 ## Status
 
-Blocker: Original launchd_sim creates xpcproxy_sim after the supplied Libc callback repair, then the child aborts; original IOHID also has a separate workloop routing fault.
-Evidence: .cache/evidence/native-spawn-hooks-acceptance/summary.json
-Next: Capture the original xpcproxy_sim abort caller and continue the actual service-startup contract.
+Blocker: A public Mac dispatch MACH_RECV source queues its message but does not invoke its receive callback; original daemon startup remains unverified.
+Evidence: .cache/evidence/native-proc-credentials-regression-corrected/summary.json
+Next: Diagnose the Mac dispatch Mach-receive registration and wakeup boundary using the frozen display probe.
 
 - Accepted owned `xsim-native` uses `native-memory-copy-fixed-prefix`,
   `ios26-partial-copy-overlay`, and server SHA
@@ -111,3 +111,17 @@ Next: Capture the original xpcproxy_sim abort caller and continue the actual ser
   `xpcproxy_sim com.apple.runningboardd` child, then both original processes
   terminate and the child reports SIGABRT. That later abort is the next
   service-startup blocker; no RunningBoard lifecycle is claimed.
+
+- Accepted v8 adds distinct real/effective/saved credentials, permission-aware
+  setters and target short-BSD64 metadata. Actual Linux identity initializes
+  parentless tasks, while fork/exec use Darwin state. Public host and platform7
+  lifecycle probes pass, including a real Linux leader in state Z with a live
+  worker reported as process status3. All18 existing gates and BANK lifetime
+  pass on server3033 without restart. The owned root prefix is
+  `native-proc-credentials-v8a-prefix`, overlay `ios26-proc-credentials-overlay`,
+  and server SHA `ce212140fe3d88b31da5224f7e28edba8338007fd6268a548a84abd7d408266b`.
+  The readonly46-file snapshot `native-proc-credentials-provider-v8` has SHA
+  `33b53528176fc71d92f391c0209c861c06c1a339b9dbe77893d19ea3f1a225b5`.
+  Genuine privileged actors use `docker exec --user root`; no sudo privilege
+  exception exists. [Credential notes](credentials-progress.md) record exact
+  scope, evidence and the separate Mac receive-source blocker.

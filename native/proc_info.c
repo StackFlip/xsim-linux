@@ -19,14 +19,15 @@ _Static_assert(sizeof(struct reply)==40,"unique-info MIG reply");
 #endif
 long xsim_sys_proc_info(uint32_t call,int32_t pid,uint32_t flavor,uint64_t arg,void *buffer,int32_t size)
 {
-    if(call!=2||flavor!=17||pid!=getpid()){
+    if(call!=2||(flavor!=13&&(flavor!=17||pid!=getpid()))){
         long (*original)(uint32_t,int32_t,uint32_t,uint64_t,void *,int32_t)=
             (void *)((uintptr_t)(void *)__linux_syscall+(intptr_t)XSIM_PROC_INFO_POINTER_DELTA);
         return original(call,pid,flavor,arg,buffer,size);
     }
     union{struct request request;struct reply reply;unsigned char bytes[128];} message={0};
     uint32_t reply=mig_get_reply_port();
-    message.request.header=(struct header){19|(21<<8),48,mach_task_self_,reply,0,716206};
+    int32_t routine=flavor==13?716208:716206;
+    message.request.header=(struct header){19|(21<<8),48,mach_task_self_,reply,0,routine};
     message.request.ndr[4]=1;message.request.pid=pid;
     message.request.address=(uint64_t)(uintptr_t)buffer;message.request.size=size;
     int result=mach_msg(&message,1|2,48,sizeof(message),reply,0,0);
@@ -35,7 +36,7 @@ long xsim_sys_proc_info(uint32_t call,int32_t pid,uint32_t flavor,uint64_t arg,v
         else mig_dealloc_reply_port(reply);
         return -5;
     }
-    if(message.reply.header.id!=716306||message.reply.header.remote||
+    if(message.reply.header.id!=routine+100||message.reply.header.remote||
        (message.reply.header.bits&0x80000000U)||message.reply.header.size!=40||
        message.reply.ndr[4]!=1||message.reply.code){mach_msg_destroy(&message);return -5;}
     return message.reply.result;

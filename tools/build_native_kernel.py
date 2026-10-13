@@ -45,7 +45,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_workloop: sources += ["workloop","voucher_trap"]
     if with_bootargs: sources += ["bootargs","bootargs_sysctl"]
     if with_activity: sources.append("activity")
-    if with_proc_info: sources.append("proc_info")
+    if with_proc_info: sources += ["proc_info","credentials"]
     # Other agents may improve a module while this build is running. Compile
     # and hash the same immutable bytes instead of hashing mutable inputs after
     # compilation. Headers live beside these copies, preserving local includes.

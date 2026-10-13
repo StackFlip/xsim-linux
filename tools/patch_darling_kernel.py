@@ -59,6 +59,9 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
                                      "_kqueue_close","_kqueue_closed_fd","_kqueue_dup","___ulock_wait","___ulock_wake")
     if with_workloop: redirects+=("_host_create_mach_voucher_trap",)
     if with_activity: redirects+=("_mach_generate_activity_id",)
+    credential_symbols=("_sys_getuid","_sys_geteuid","_sys_getgid","_sys_getegid",
+                        "_sys_setuid","_sys_seteuid","_sys_setgid","_sys_setegid")
+    if with_proc_info: redirects+=credential_symbols
     if struct.unpack_from("<I", image.data, 12)[0]!=6:
         raise ValueError("expected a dynamic library")
     for kind, offset, size in image.commands:
@@ -100,6 +103,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         if symbol in ("___ulock_wait","___ulock_wake"): target="_xsim_ulock"+symbol[8:]
         if symbol=="_host_create_mach_voucher_trap": target="_xsim_host_create_mach_voucher_trap"
         if symbol=="_mach_generate_activity_id": target="_xsim_mach_generate_activity_id"
+        if symbol in credential_symbols: target="_xsim"+symbol
         if symbol in ("_os_unfair_lock_lock","_os_unfair_lock_unlock"):
             target="_xsim"+symbol
         binds+=bytes([0x10|ordinal,0x40])+target.encode()+b"\0"
@@ -110,7 +114,11 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     if with_workloop: requests.append((375,"_xsim_sys_kevent_id",0))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))
-    if with_proc_info: requests.append((336,"_xsim_sys_proc_info",image.symbols["_sys_proc_info"]))
+    if with_proc_info:
+        requests.append((336,"_xsim_sys_proc_info",image.symbols["_sys_proc_info"]))
+        for number,name in ((23,"setuid"),(24,"getuid"),(25,"geteuid"),(43,"getegid"),(47,"getgid"),
+                            (126,"setreuid"),(127,"setregid"),(181,"setgid"),(182,"setegid"),(183,"seteuid")):
+            requests.append((number,"_xsim_sys_"+name,image.symbols.get("_sys_"+name,0)))
     for number,target,expected_pointer in requests:
         # Bind only checked writable slots to our actual backends, retaining
         # original implementation addresses for every forwarding path.
