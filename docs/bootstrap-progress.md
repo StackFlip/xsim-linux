@@ -1,7 +1,38 @@
 ## Status
-Blocker: The v16 provisional provider restores canonical rendezvous and unload survival, but the original spawn diagnostic reaches unsupported fileport_makeport4158 before creating its child.
-Evidence: `.cache/large/bootstrap-v16-rendezvous-capture/snapshot.json`
-Next: attempt audited original UI job import through unchanged launchctl in the real child context, independently of diagnostic fileport export.
+Blocker: The v16 five-job replay leaves System/iOSUser imports unfinished and original distnoted alive after unload, although the server survives.
+Evidence: `.cache/evidence/bootstrap-v16-owner-checkpoint/verification.json`
+Next: Resolve the captured original logging wait and compare domain responsiveness after the kernel owner's frozen manager-priority handoff.
+
+## V16 core replay and owner checkpoint
+
+The current prefix and overlay remain `bootstrap-queue-lifecycle-v16-prefix`
+and `bootstrap-queue-lifecycle-v16-overlay` under `.cache/large`.
+The read-only owner checkpoint confirms server PID51/starttime3388333 with
+ELF SHA `8ee69307` and original distnoted PID3114 still alive. Both have
+TracerPid0. No recovery, cleanup, provider change or new prefix was performed.
+The installed frozen provider remains provisional `08c9b08a`.
+
+The exact five-job replay in `.cache/evidence/bootstrap-core-v16-replay`
+starts both original System and iOSUser import phases, but neither finishes
+within 90 seconds. Original unload completes and the same server survives.
+Managed hosts exit and Qt is reaped, but distnoted survives, so full cleanup
+fails. `.cache/evidence/bootstrap-core-v16-distnoted/verification.json`
+verifies the unchanged original main bytes and its return PC `0x1000036dd`
+after `_CFRunLoopRun`. This is a daemon-main component result.
+
+Offline disassembly of the unchanged launchd image resolves a captured worker
+return PC `0x100038d69` to the call to `__os_log_simple_send` at `0x100038d64`.
+Its original caller returns at `0x10003875c`. Exact command, output excerpt,
+image hash and stack source are in
+`.cache/evidence/bootstrap-v16-owner-checkpoint/worker-callsite.json`.
+This worker is waiting in the logging path. The capture does not establish
+that the separately measured manager-priority loss causes stalled imports.
+
+The fd=-1 original spawn attempt remains recorded in
+`.cache/evidence/bootstrap-v16-ui-original-spawn-original`. Canonical endpoint
+registration completes, but no original spawned helper or positive child
+host initializer is verified. The original unload completes with no runtime
+survivors in that earlier attempt. All four acceptance checks remain false.
 
 ## Provisional v16 canonical rendezvous and unload
 
