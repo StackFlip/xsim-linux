@@ -1,7 +1,42 @@
 ## Status
-Blocker: Original launchd closes a named READ fd before DELETE, which returns ENOENT, and original logd startup and System/iOSUser imports remain unfinished.
-Evidence: `.cache/large/bootstrap-logd-close-v17-capture-v1/snapshot.json`
-Next: Verify kernel's frozen retained-event lifecycle provider with original logd alone, then the six original core jobs, before progressing to UI.
+Blocker: Accepted v18 fixes original launchd READ close/delete, but logd loading still stalls and the six-job unload leaves original distnoted alive.
+Evidence: `.cache/large/bootstrap-v18-startup-capture-v1/snapshot.json`
+Next: Resolve the live original logd send caller, payload and peer during a bounded map-triggered capture before expanding to UI.
+
+## Accepted v18 original close/delete pass and logd loading
+
+Current owned prefix and overlay are `bootstrap-vanished-v18-prefix` and
+`bootstrap-vanished-v18-overlay` under `.cache/large`; v17 remains preserved.
+Coherent installation used provisional `1a38b916`. Original truncate exits0
+in25.84 seconds and grows19 to4097 bytes. Accepted snapshot `58015e6f`
+subsequently verifies all nine production hashes equal, so no reinstall or
+new prefix is needed. Equivalence is recorded under
+`bootstrap-vanished-v18-install/accepted-equivalence.json`.
+
+On original logd-only startup, launchd192/thread354 registers READ ident11
+with flags `0x385`, closes fd11, then deletes the same queue/udata with flags
+`0x186`. The actual function returns zero without an error receipt. This
+passes the previously failing original close/delete boundary. Its child
+progresses from xpcproxy to the unchanged original logd image. The 90-second
+run unloads with no original or managed survivors and the same server alive.
+A late logd attach misses cleanup and provides no main evidence.
+
+The next 120-second six-job run also loads original logd. A capture triggered
+by its actual map transition observes loader initialization. A later
+25-second hardware breakpoint at LC_MAIN `0x10000739e` does not fire within
+that window; this does not prove main never ran. Its final sample is in a
+host send path with fd4 and330 bytes. Caller, peer and payload are unresolved,
+so this sample is not yet classified as logging or server communication.
+Original unload completes, managed hosts disappear and the server survives,
+but original distnoted1050/start4201457 remains. After its state is preserved,
+owned recovery sends SIGTERM; the process becomes a zombie under namespace
+init66. Full cleanup and original service readiness remain unverified.
+
+The 232-file readonly startup capture SHA `b09d02c0` passes shared preflight
+and preserves exact commands, original image hashes, provider hashes,
+stdout/stderr and timings. It predates the separately recorded recovery.
+No original logd main, finished imports, SpringBoard frame or application
+input is claimed. All four acceptance checks remain false.
 
 ## Original logd startup and READ close/delete boundary
 
