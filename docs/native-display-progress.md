@@ -1,7 +1,123 @@
 ## Status
-Blocker: Original SFB reuse still times out; original HID workloop creation returns78, selects its private fallback, and faults on that same worker despite valid callback registration.
-Evidence: `.cache/large/display-v12-hid-routing-capture/snapshot.json`
-Next: Distinguish a truthful workloop-create backend from fallback ABI/TSD compatibility with the kernel owner; retain the unresolved SFB notification boundary.
+Blocker: Actual kernel dead-name delivery passes, but original dispatch send-dead sources miss registration and event callbacks on accepted v12; positive runtime-child host initialization and the prior HID worker fault remain unresolved.
+Evidence: `.cache/large/display-v12-send-dead-capture-v1/snapshot.json`
+Next: Verify the host initializer in a genuine original child after the canonical rendezvous, and retry original send-dead sources after a verified kernel event-engine handoff.
+
+## Actual kernel notification and original source boundary
+
+The display-owned container still uses accepted `display-native-*-v12`.
+All eight installed provider hashes match its immutable display snapshot.
+No provider or prefix was replaced during these checks. The same server33,
+starttime2186642, survives and completes a fresh real Mach callback afterward.
+
+`native/display/mach_send_dead_probe.c` and
+`tools/build_mach_send_dead_probe.py` isolate the original framebuffer's
+send-dead source contract. The exact platform7 SFB initializer creates
+`DISPATCH_SOURCE_TYPE_MACH_SEND`, mask1, with a null target queue. Its event
+block leaves the genuine dispatch group at original offset0xaa0d; its later
+cancel block releases the actual port and captured references. The earlier
+host capture already proves receipt and destruction of the transferred
+receive right. No synthetic fence completion or private object rewrite was
+introduced.
+
+The new platform7 probe validates loaded original libdispatch UUID
+`8948e8b2e9bf3980a7bff8ce51b8768d`. Its raw request uses actual
+`MACH_NOTIFY_SEND_POSSIBLE=66`, which the original dispatch source requests,
+and destroys the real receive right. The kernel returns notification72,
+size36, with a real52-byte audit trailer and all eight kernel-token words
+zero. Raw delivery and port cleanup exit0. A separate earlier direct
+dead-name request72 also exits0. Original libdispatch's full supplied image
+SHA-256 is `c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459`.
+
+Both default-target and explicit serial-target original send-dead sources
+activate, then their registration wait returns49 and the client exits9.
+Those two modes stop before destroying the receive right. An immediate mode
+does destroy it after activation, then its event wait returns49 and exits10.
+Neither registration callback nor event callback ran. This excludes the
+default target queue alone as the explanation. Source arming, manager
+processing and notification delivery through that original source remain
+unproved. These failures do not negate the independently passing raw kernel
+notification. The kernel owner's event-engine binding correction is still
+under acceptance and was not installed here.
+
+The initial15/20-second outer deadlines ended before original main and are
+inconclusive. Successful raw startup took20.86/21.51 seconds; the corrected
+runs use a70-second outer bound. Three defunct `darling` wrappers from those
+initial deadlines remain, alongside the historical HID/debugger zombies, so
+clean reaping is not claimed. Exact commands, exits, logs, elapsed times,
+original image identity, installed provider hashes, source/build and server
+lifecycle are frozen in28 files at
+`.cache/large/display-v12-send-dead-capture-v1/snapshot.json`, SHA-256
+`35533f5271d58a305d94b24cd4f671eac91f76afa8fa6ca28ddcf4a860e5244c`.
+The only rendered pixels remain the earlier isolated CALayer diagnostic,
+not a runtime-created iOS UI, SpringBoard or application screen.
+
+A subsequent original-default-target source waits60 seconds after actual
+activation, then its registration wait still returns49 and exits9. Total
+runtime is82.33 seconds, so the earlier two-second observation was not the
+sole limitation. The longer observer changes only its own diagnostic
+deadline, through `XSIM_SEND_DEAD_TIMEOUT_MS`, and does not extend or bypass
+Apple's original SFB fence deadline. A fresh real Mach callback passes after
+this retry, and all installed provider hashes still match accepted v12.
+Source, build, exact command/output, original image and provider identities
+are frozen in10 files at
+`.cache/large/display-v12-send-dead-long-capture-v1/snapshot.json`, SHA-256
+`f735d44ccc0274f239b8d91b11e31525f1df84d9f96f1916e76a80558f01b2ec`.
+
+## Original runtime child host initializer staging
+
+Actual backboardd does not make the explicit host-adapter configuration calls
+made by our diagnostic main. `native/display/runtime_host_init.c` now provides
+an opt-in platform7 constructor for that missing startup boundary. Insert
+`XsimRuntimeHostInitSim.dylib` after the frozen shmem, IOSurface-host and
+HID-host adapters, and enable `XSIM_RUNTIME_HOST_INIT=1` plus
+`XSIM_IOSURFACE_HOST_BRIDGE=1`. `SIMULATOR_FRAMEBUFFER_FRAMEWORK` must name
+the unchanged original platform7 SFB executable. The original HID bundle
+directory and checked software-renderer selector remain separate prerequisites.
+
+The constructor validates original libxpc UUID and the actual
+`bootstrap_look_up` export bytes at0x161ca, selects that same original XPC
+provider for the shared-memory adapter, and requests the canonical
+`com.apple.CoreSimulator.host.bootstrap_port` through Apple's original modern
+bootstrap implementation. It requires a real returned send right, configures
+the IOSurface and HID adapters' separately retained parent references, then
+performs actual parent-domain SFB lookup and calls original `_SFBSetServerPort`
+once. A final Task4 query checks that the child's bootstrap namespace remains
+unchanged. Explicitly enabled failures report the actual phase/result and
+exit78 before original main. There is no standalone-parent fallback.
+
+Original modern bootstrap uses Apple's initialized process-global XPC pipe.
+The nominal bootstrap argument is not a substitute for that process startup
+state. Original `_bootstrap_create_request` at0x15ac0 writes type7/handle0;
+`_xpc_bootstrap_routine` routes through `_xpc_interface_routine` at0x3254.
+The actual parent-domain negative probe encounters its singleton-state guard,
+which returns141. Original `bootstrap_look_up3` maps that result to
+`0x10000003`. This was not a received missing-service reply, and a helper
+that changes only its own Task4 may be insufficient for positive acceptance.
+The next probe should execute through the genuine original child startup
+protocol without changing Apple's private XPC state.
+
+`tools/build_runtime_host_init.py` compiles the constructor and
+`runtime-host-init-probe-sim` with warnings treated as errors. Disabled
+initialization reaches diagnostic main and exits0. Missing required adapters
+report actual result45 and exit78 before main. In the owned parent-only
+domain, all required inserted adapters still produce the original modern
+lookup failure above and exit78 before main. No positive original-child
+initialization, original HID callback, fence, UI or Simulator boot is claimed.
+All73 repository tests pass.
+
+The frozen build/source handoff is
+`.cache/large/display-runtime-host-init-v1/snapshot.json`, SHA-256
+`97457592292c92d025205aeb958e28d800bad1b6afb3a784a1a65c1f9ea6adc0`,
+with13 read-only payloads. Negative run commands, original image hashes,
+installed provider SHA, original disassembly, tests and continuing same-server
+Mach RPC are frozen in18 files at
+`.cache/large/display-runtime-host-init-capture-v1/snapshot.json`, SHA-256
+`15c32afc7537a3cbadbd43f62d3ed1a69d9e7f55aaf170a3cd9413c7686529ae`.
+Bootstrap owns the canonical endpoint rendezvous and must verify it plus all
+managed host services before starting original UI jobs. Its frozen rendezvous
+helper is independently staged under `bootstrap-host-rendezvous-v2`;
+runtime execution and deferred original UI import remain pending.
 
 ## Original HID workloop route correlated on accepted v12
 
