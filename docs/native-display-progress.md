@@ -4,7 +4,7 @@ Evidence: `.cache/large/display-v18-hid-adoption-capture-v1/snapshot.json`
 Next: Use the measured anonymous fallback transition to choose a real supported workloop contract correction; preserve the passing SFB fence and corrected diagnostic host reaping.
 
 
-## Provisional v19d original frame, fence and host reaping
+## Accepted v19d original frame, fence and host reaping
 
 Frozen capture `.cache/large/display-v19d-fence-reaping-capture-v1/snapshot.json`
 SHA `aa71677d8e2df418131994a53c184a4c021e58e4e0cb4112b69a1ac417626c71`
@@ -14,7 +14,11 @@ v19d provisional SHA `430c7b9a` was installed coherently into fresh owned
 `display-native-device-v19d` and `display-native-provider-v19d` under
 `/mnt/DATA/xsim-linux-cache`; installed snapshot SHA `43b0a777`.
 The prior v18 artifacts remain intact. Server 27/starttime 4465667 survives.
-Full kernel acceptance is pending; this is an independent component result.
+Accepted v19d snapshot SHA `0f38b35b` passes shared verification with 402
+read-only files. All nine production files independently match the installed
+provisional bytes; no reinstall or rerun was needed. Equivalence is recorded in
+`.cache/evidence/display-v19d-install/accepted-equivalence.json`. The frozen
+frame capture retains its truthful provisional-at-capture status.
 
 The unchanged original Apple IOSurface/CALayer/SFB client exits 0 after
 29.918 seconds, renders 256 correct pixels, receives its real nonzero reuse
