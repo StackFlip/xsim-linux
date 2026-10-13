@@ -1,0 +1,11 @@
+--- a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.h
++++ b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.h
+@@ -157,4 +157,7 @@
+  */
+ extern zone_t ipc_kmsg_zone;
+-#define IKM_SAVED_KMSG_SIZE     256
++/* Auxiliary ownership adds 16 bytes to the x86_64 kmsg metadata. Preserve
++ * the existing inline payload capacity, including mk_timer's preallocated
++ * message, whose union must contain a port rather than out-of-line data. */
++#define IKM_SAVED_KMSG_SIZE     272
+ #define IKM_SAVED_MSG_SIZE      ikm_less_overhead(IKM_SAVED_KMSG_SIZE)

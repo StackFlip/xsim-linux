@@ -30,7 +30,7 @@ def check(condition,message):
 
 
 def freeze(kernel_build,server_build,prior_snapshot,probe_build,evidence,output,server_wrapper,server_patch,
-           known_limitations=(),accepted_scope='',additional_evidence=None):
+           known_limitations=(),accepted_scope='',additional_evidence=None,additional_files=None):
     kernel_build,server_build,prior_snapshot=kernel_build.resolve(),server_build.resolve(),prior_snapshot.resolve()
     probe_build,evidence,output=probe_build.resolve(),evidence.resolve(),output.resolve()
     check(not output.exists() or not any(output.iterdir()),'Snapshot destination must be empty')
@@ -75,6 +75,12 @@ def freeze(kernel_build,server_build,prior_snapshot,probe_build,evidence,output,
                     'mach_aux_probe_sim':probe,'mach-aux-probe-manifest.json':probe_build/'manifest.json',
                     'mach-aux.c':server_wrapper.resolve(),'darlingserver-mach-aux.patch':server_patch.resolve(),
                     'mach_aux_probe.c':ROOT/'native/mach_aux_probe.c'})
+    for name,path in (additional_files or {}).items():
+        check(name==Path(name).name and name not in sources and name!='snapshot.json','Invalid or duplicate additional filename: '+name)
+        path=Path(path).resolve()
+        if name in provenance['patches_sha256']:
+            check(digest(path)==provenance['patches_sha256'][name],'Additional server patch changed since the build: '+name)
+        sources[name]=path
     check(digest(sources['mach_aux_probe.c'])==probe_manifest['source_sha256'],'Probe source changed since the build')
     check(digest(sources['mach-aux.c'])==provenance['wrapper_sha256']['mach-aux.c'],'Server wrapper changed since the build')
     check(digest(sources['darlingserver-mach-aux.patch'])==provenance['patches_sha256']['darlingserver-mach-aux.patch'],'Server patch changed since the build')
@@ -119,7 +125,10 @@ if __name__=='__main__':
     parser.add_argument('--accepted-scope',default='')
     parser.add_argument('--additional-evidence',action='append',default=[],metavar='NAME=PATH',
                         help='passing verification JSON recorded outside the acceptance summary')
+    parser.add_argument('--additional-file',action='append',default=[],metavar='NAME=PATH',
+                        help='include another read-only source or artifact in the frozen snapshot')
     args=parser.parse_args()
     additional=dict(item.split('=',1) for item in args.additional_evidence)
+    files=dict(item.split('=',1) for item in args.additional_file)
     print(json.dumps(freeze(args.kernel_build,args.server_build,args.prior_snapshot,args.probe_build,args.evidence,args.output,
-                            args.server_wrapper,args.server_patch,args.known_limitation,args.accepted_scope,additional),indent=2))
+                            args.server_wrapper,args.server_patch,args.known_limitation,args.accepted_scope,additional,files),indent=2))

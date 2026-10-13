@@ -2,9 +2,55 @@
 
 ## Status
 
-Blocker: The accepted transport is proven by the public probe only; the original CFPreferences XPC consumer has not yet run against v5.
-Evidence: .cache/evidence/native-aux-acceptance/summary.json
-Next: Display installs `native-aux-provider-v5` through `tools/prepare_display_native.py --source-snapshot` and repeats the original bitmap capture; bootstrap installs it through `tools/prepare_bootstrap_provider.py`.
+Blocker: Original CALayer passes on v6, but original IOHID workloop execution still faults during ordinary worker routing and auxiliary workloop consumers remain unverified.
+Evidence: .cache/evidence/native-aux-timer-acceptance/summary.json
+Next: Trace actual workloop adoption and worker routing while display continues original IOSurface and SFB verification on frozen v6.
+
+## Accepted v6 provider
+
+The immutable handoff is `.cache/large/native-aux-provider-v6/snapshot.json`,
+SHA-256 `2839475304334b77dfed8cb6da9bdf747452069c7fa825793c484cff3ab46529`.
+Its 24 listed files are mode 0444 and the directory is 0555. The installed server
+is `7e40f7022ba3fe5096428f08490392f19e77106d1c5dea538f589c60412582d3`.
+The eight loader/kernel/provider/bridge artifacts inherited from v5 are
+byte-identical. Only the server changes, so owners install into a fresh prefix.
+The frozen bundle adds both recorded server patches, the actual timer and
+linear auxiliary probe sources/binaries, and their build manifests.
+
+The original v5 bitmap retry returns a genuine CGBitmapContext and then hits
+the `ipc_kmsg_set_prealloc` assertion during actual `mk_timer_create`.
+[The timer module](mach-timer-progress.md) records the capacity regression and
+its correction without removing the assertion or changing Apple files.
+
+The new linear receive probe found that an insufficient primary buffer
+short-circuited `xsim_mach_aux_too_large`, so the genuine required auxiliary
+size was not recorded. `darlingserver-mach-aux-required-size.patch` evaluates
+that helper first in all three existing queue-size checks. The original XNU
+receive, queue preservation, rights and error paths remain in control.
+
+`native-aux-timer-acceptance/workloop-auxiliary.json` now passes public
+platform7 `kevent_id` with the live original Apple libc UUID. A zero arena
+reports primary28 and auxiliary40, leaving the message queued. A128-byte
+arena fits the actual96-byte primary/trailer receive but cannot fit the40
+auxiliary bytes, so it returns real MACH_RCV_TOO_LARGE with residual128.
+Three bound polls receive actual96+40 bytes, `ext[3]=40`, normalized size40/
+reserved 0, exact 32 opaque bytes and residual 32632. The fourth automatic
+callback validates those same bytes before and after a real 20ms wait,
+then destroys the named queue, receive port and semaphore normally.
+
+All 17 kernel gates plus BANK lifetime pass in the same owned server, PID 673,
+prefix `native-aux-timer-combined-prefix`, without restart. The summary is
+`.cache/evidence/native-aux-timer-acceptance/summary.json`; the actual allocator
+inspection is `.cache/evidence/native-aux-timer-allocator/verification.json`.
+Each gate includes the exact command, exit code, stdout/stderr, elapsed time,
+original Apple DMG SHA and immutable candidate snapshot SHA. The accepted
+snapshot records the final acceptance summary SHA and every file hash.
+The display owner independently passes the original CALayer `renderInContext`
+on the accepted v6 installation, with 256 actual pixels transferred to Linux
+Qt and zero independent PNG mismatches. Evidence:
+`.cache/evidence/original-calayer-v6/verification.json`. This proves that the
+original timer consumer now crosses its prior assertion. Original workloop
+consumers, full service startup, SpringBoard and an iOS application remain unverified.
 
 ## Accepted v5 provider
 

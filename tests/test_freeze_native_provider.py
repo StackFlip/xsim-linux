@@ -93,6 +93,25 @@ class FreezeTests(unittest.TestCase):
             self.freeze()
         self.assertFalse(self.output.exists())
 
+    def test_additional_server_patch_must_match_build_provenance(self):
+        additional=Path(self.directory.name)/'inline-capacity.patch'
+        additional.write_bytes(b'actual compiled patch')
+        provenance_path=self.server/'build-provenance.json'
+        provenance=json.loads(provenance_path.read_text())
+        provenance['patches_sha256'][additional.name]=sha(additional.read_bytes())
+        provenance_path.write_text(json.dumps(provenance))
+        additional.write_bytes(b'changed after compilation')
+        with self.assertRaisesRegex(ValueError,'Additional server patch changed'):
+            freezing.freeze(self.kernel,self.server,self.prior,self.probe,self.evidence,self.output,self.wrapper,self.patch,
+                            additional_files={additional.name:additional})
+        self.assertFalse(self.output.exists())
+
+    def test_additional_filename_cannot_escape_snapshot(self):
+        with self.assertRaisesRegex(ValueError,'Invalid or duplicate additional filename'):
+            freezing.freeze(self.kernel,self.server,self.prior,self.probe,self.evidence,self.output,self.wrapper,self.patch,
+                            additional_files={'../outside':self.patch})
+        self.assertFalse(self.output.exists())
+
 
 if __name__=='__main__':
     unittest.main()

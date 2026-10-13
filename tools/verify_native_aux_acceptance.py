@@ -44,6 +44,17 @@ GATES=(
      ('main_platform7=1 genuine_apple_libc_uuid=1 public_kevent_id=1','workloop_public_setup=0 features=d0','sync_wait_blocked=1 real_wake=1','real_callback_threads=1 keyed_payloads=1 descriptors_closed=1 state_removed=1')),
     ('workloop-poll','.cache/native-workloop/workloop_poll_probe_sim',True,60,('{overlay}/usr/lib/system/libxsim_kernel.dylib',),
      ('public_setup=0 features=d0','actual_zero_arena_result=1 mach_result=0x10004004','genuine_mach_payloads=4 caller_residuals=1 zero_arena_message_preserved=1 callback_arena_lifetime=1 fallback_priority=1 cleanup=1 failure=0')),
+    ('workloop-auxiliary','.cache/native-workloop-aux/workloop_aux_probe_sim',True,60,('{overlay}/usr/lib/system/libxsim_kernel.dylib',),
+     ('main_platform7=1 genuine_apple_libc_uuid=1','public_setup=0 features=d0',
+      'actual_auxiliary_short_arena_result=1 mach_result=0x10004004',
+      'actual_linear_auxiliary=40 exact_opaque_bytes32=1 primary_and_auxiliary_residual=32632',
+      'linear_auxiliary_ext3=40 exact_opaque_bytes32=1 auxiliary_short_arena_preserves_message=1 callback_auxiliary_lifetime=1',
+      'genuine_mach_payloads=4 caller_residuals=1 zero_arena_message_preserved=1 callback_arena_lifetime=1 fallback_priority=1 cleanup=1 failure=0')),
+    ('mach-timer','.cache/native-mach-timer/mach_timer_probe_sim',True,90,(),
+     ('main_platform7=1 genuine_apple_libc_uuid=1','timer_create_real_receive_right=1',
+      'actual_timer_receive=0 size=48 id=0 zeros=1 deadline_reached=1',
+      'cancel_actual_deadline=1 empty_receive_result=0x10004003',
+      'timer_expiry_messages=3 preallocated_message_reuse=1 cancel_actual_deadline=1 empty_receive_timed_out=1 active_timer_destroy_cycles=32 non_timer_rejected=1 destroyed_port_invalid=1 server_transport_after_timer_cleanup=1')),
     ('bootargs-registry','.cache/native-kernel-aux/bootargs_registry_probe_sim',True,60,(),
      ('name2oid_result=0 errno=0','numeric_copy_result=0 errno=0 size=1 bytes=0','numeric_empty_nul=1 write_errno1=1 short_mib_errno12=1 unknown_errno2=1 invalid_errno14=1 original_numeric_osrelease=20.6.0')),
     ('activity','.cache/native-kernel-aux/activity_probe_sim',True,90,(),
@@ -117,6 +128,14 @@ def main(args):
               'kernel_manifest':str(args.manifest),'kernel_manifest_sha256':digest(args.manifest),
               'apple_image':args.apple_image,'apple_image_sha256':args.apple_image_sha256,
               'runtime_root':'/Volumes/SystemRoot/ios-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'}
+    if args.snapshot:
+        snapshot=args.snapshot.resolve();files=json.loads(snapshot.read_text())['files']
+        actual={Path(path).name:sha for path,sha in provider['installed'].items()}
+        actual['libxsim_kernel_sim.dylib']=provider['overlay_files']['libxsim_kernel.dylib']
+        actual['libsystem_sim_kernel.dylib']=provider['overlay_files']['libsystem_sim_kernel.dylib']
+        mismatched=[name for name,sha in actual.items() if files.get(name)!=sha]
+        if mismatched:raise RuntimeError('Installed provider differs from frozen snapshot: '+', '.join(mismatched))
+        provider.update({'provider_snapshot':str(snapshot),'provider_snapshot_sha256':digest(snapshot)})
     summary={'provider':provider,'server_pid_before':server_pid(args.container,args.prefix),'gates':{},
              'gui_boot_verified':False,'simulator_boot_verified':False}
     for name,probe,simulator,timeout,arguments,fragments in selected:
@@ -150,6 +169,7 @@ if __name__=='__main__':
     parser.add_argument('--overlay',default=CACHE+'/ios26-aux-overlay')
     parser.add_argument('--data',default=CACHE+'/native-aux-data')
     parser.add_argument('--manifest',type=Path,default=ROOT/'.cache/native-kernel-aux/manifest.json')
+    parser.add_argument('--snapshot',type=Path,help='Record and verify the frozen installed provider snapshot')
     parser.add_argument('--apple-image',default='/media/sal/e68d6ba3-d975-474d-b87d-c01031d6341e/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg')
     parser.add_argument('--apple-image-sha256',required=True)
     parser.add_argument('--output',type=Path,default=ROOT/'.cache/evidence/native-aux-acceptance')
