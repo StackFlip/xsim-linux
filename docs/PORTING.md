@@ -62,6 +62,13 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
+Owners can run `python3 tools/verify_snapshot.py SNAPSHOT_DIRECTORY` before
+announcing a frozen handoff. It uses the bootstrap runner's read-only schema,
+path confinement, SHA-256 and file-mode checks. The manifest must explicitly
+state `runtime_apple_files_modified: false`. A metadata-only correction uses
+a new frozen directory with identical payload bytes and preserves the live
+prefix. This packaging check does not establish runtime acceptance.
+
 The original iOS command now passes libSystem initialization and performs its
 real filesystem operation. The version-5 kernel callback translation,
 Simulator host initializer bridge, real unfair locks and required runtime-root

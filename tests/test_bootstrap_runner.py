@@ -49,6 +49,21 @@ class BootstrapRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "escapes its directory"):
             verify_snapshot(directory)
 
+    def test_snapshot_requires_preservation_attestation_and_nonempty_sha256_mapping(self):
+        directory = self.snapshot()
+        manifest_path = directory / "snapshot.json"
+        original = json.loads(manifest_path.read_text())
+        for manifest, message in [
+            ({"files": original["files"]}, "preserve the Apple runtime"),
+            ({**original, "files": {}}, "nonempty"),
+            ({**original, "files": {"darlingserver": "unverified"}}, "lowercase SHA256"),
+        ]:
+            manifest_path.chmod(0o644)
+            manifest_path.write_text(json.dumps(manifest))
+            manifest_path.chmod(0o444)
+            with self.assertRaisesRegex(ValueError, message):
+                verify_snapshot(directory)
+
     def configuration(self):
         runtime = self.root / "runtime"
         (runtime / "sbin").mkdir(parents=True)

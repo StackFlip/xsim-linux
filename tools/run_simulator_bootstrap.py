@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import plistlib
+import re
 import subprocess
 import sys
 import time
@@ -42,18 +43,29 @@ def checked_path(root, relative):
 
 def verify_snapshot(path):
     path = path.resolve()
-    manifest = json.loads((path / "snapshot.json").read_text())
+    manifest_path = path / "snapshot.json"
+    if not manifest_path.resolve().is_relative_to(path):
+        raise ValueError("snapshot manifest escapes its directory: " + str(path))
+    manifest = json.loads(manifest_path.read_text())
+    if not isinstance(manifest, dict):
+        raise ValueError("snapshot manifest must be an object")
     if manifest.get("runtime_apple_files_modified") is not False:
         raise ValueError("provider must explicitly preserve the Apple runtime")
+    if not isinstance(manifest.get("files"), dict) or not manifest["files"]:
+        raise ValueError("snapshot files must be a nonempty path-to-SHA256 object")
     for name, expected in manifest["files"].items():
+        if not name or name == "." or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+            raise ValueError("snapshot file requires a relative path and lowercase SHA256: " + name)
         file = checked_path(path, name)
         if not file.resolve().is_relative_to(path):
             raise ValueError("snapshot payload escapes its directory: " + str(file))
+        if not file.is_file():
+            raise ValueError("snapshot payload must be a regular file: " + str(file))
         if file.stat().st_mode & 0o222:
             raise ValueError("snapshot payload is writable: " + str(file))
         if sha256(file) != expected:
             raise ValueError("snapshot payload hash differs: " + str(file))
-    if (path / "snapshot.json").stat().st_mode & 0o222:
+    if manifest_path.stat().st_mode & 0o222:
         raise ValueError("snapshot manifest is writable: " + str(path))
     return manifest
 

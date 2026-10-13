@@ -5,6 +5,21 @@ Next: integrate the frozen coherent queue and retired-parent lifecycle providers
 
 ## Accepted v14 original core main
 
+Frozen handoffs can be checked before release with
+`python3 tools/verify_snapshot.py SNAPSHOT_DIRECTORY`. This is a read-only
+entrypoint to the runner's exact snapshot guard. The manifest must be an
+object with `runtime_apple_files_modified: false` and a nonempty `files`
+mapping of relative paths to lowercase SHA-256 values. Listed regular files
+must remain inside the snapshot, have no write bits and match their hashes.
+The manifest must also remain inside and have no write bits. Packaging checks
+do not accept a runtime provider. Metadata corrections use new frozen
+directories with identical payloads and do not require a new prefix.
+The combined provisional queue/lifecycle provider SHA `08c9b08a`, queue
+handoff `637fb429`, initializer `696cbc3c` and provenance `b5ab6fb1` pass.
+The historical queue and initializer manifests lacking preservation metadata
+fail before any container action. All80 tests pass in11.56 seconds, recorded
+in `.cache/evidence/bootstrap-snapshot-release-check/commands.json`.
+
 The current owned prefix is `.cache/large/bootstrap-process-events-v14f-prefix`
 and overlay is `.cache/large/bootstrap-process-events-v14f-overlay`.
 The previous accepted v13 prefix and overlay remain preserved. All nine
