@@ -1,7 +1,40 @@
 ## Status
 Blocker: Original IOSurface allocation and Qt diagnostic pixels pass, but the server aborts during cleanup with a saved-reply invariant failure; original SFB/CA screen and HID input remain unverified.
-Evidence: `.cache/large/display-host-string-wire-v1/snapshot.json`
+Evidence: `.cache/large/display-saved-reply-capture-v1/snapshot.json`
 Next: Retest cleanup after the kernel owner's fix, then run original SFB/CA surface delivery and HID on the accepted provider.
+
+## Saved-reply collision during managed host removal
+
+The current owned prefix/overlay/provider is
+`display-native-*-replydiag-v1` under `.cache/large`; its snapshot SHA-256 is
+`3c92e6e3cd3309dc20a956c391ceec31d6ab7576e4fb9210003a4a65f5d62571`.
+It is diagnostic-only: accepted v9 client/provider bytes are unchanged,
+while the kernel owner's frozen server adds collision-state logging before
+its unchanged invariant. Source snapshot is
+`.cache/large/native-saved-reply-diagnostic-v1/snapshot.json`, SHA-256
+`c8e49c3be7740ea802da6a2317f7cbf1987a186a5f7355bfcada0f28520a0840`.
+All 66 payload hashes and read-only modes were checked before owned install.
+
+One run with exact frozen allocation inputs passed original allocation,
+Mach lookup, all256 pixels and Qt again. Linux-only observation proves server27
+was alive after the client and Qt exited zero and immediately before normal
+managed host removal. It aborted134 during that removal. The actual host
+pid87/tid108 (namespace pid28/tid42) pushed reply4 with8 bytes over saved reply38
+at frame depth1; pending saved/call, active call and interrupted call were all
+absent, with zero queued interrupts and running/interrupted/suspended false.
+This narrows the failure to managed host teardown; it does not establish why
+the kernel saved-reply state collided.
+
+The immutable capture is
+`.cache/large/display-saved-reply-capture-v1/snapshot.json`, SHA-256
+`22cc2aee2b03125d191af8b69902fb430c672fa5af1b92b9918e801d7f4dcfbd`.
+It contains exact UTC/elapsed phase ordering, persistent internal server logs,
+process identities, client RPC tail and unchanged Apple image hashes. The
+owned post-fault state is preserved; no repeated run or server fix was made.
+The exact allocation/context executables and reproducible sources are frozen
+in `display-allocation-inputs-v1a` (snapshot SHA `099babb1`). The source-backed
+next SFB/CA/HID plan is `.cache/evidence/display-nextstage-v9/plan.json`;
+execution still requires a coherent accepted cleanup fix.
 
 ## Original IOSurface allocation through corrected host strings
 
