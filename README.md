@@ -9,10 +9,12 @@ rendered. Apple's unchanged iOS `truncate` initializes, enters main and resizes
 a real file from 19 to 4,097 bytes with exit status zero. In a separate bootstrap
 container, the original trampoline completes its parent check-in and the
 original `launchd_sim` imports both System and iOSUser domains and spawns
-unchanged `xpcproxy_sim` children for RunningBoard and distnoted. Those children
-abort before either daemon's main is verified. Host display services also need
-managed launch jobs to preserve their real per-user bootstrap namespace.
-Service lifecycle and GUI acceptance remain incomplete.
+unchanged `xpcproxy_sim` children for RunningBoard and distnoted. Accepted v13
+repairs the captured loader binding; RunningBoard's original xpcproxy now waits
+for launchd_sim, whose process-event registration reports unsupported. Neither
+daemon's main is verified. Frozen managed host jobs preserve the display
+services' real per-user bootstrap namespace. Service lifecycle and GUI
+acceptance remain incomplete.
 
 ## Verified progress
 
@@ -73,6 +75,22 @@ python3 tools/native_probe.py --prefix /path/to/your/isolated-darling-prefix
 The native probe requires the development container and the runtime mount
 described below. It captures the real exit status and loader output; it does not
 claim that a successful command-line probe means a Simulator boot.
+
+To check the current staged bootstrap without launching it:
+
+```bash
+python3 tools/run_simulator_bootstrap.py \
+  --configuration .cache/large/device26-bootstrap-v13-root/ui/configuration \
+  --provider-snapshot .cache/large/native-spawnattr-iopolicy-provider-v13 \
+  --host-snapshot .cache/large/display-host-provider-v2a \
+  --evidence .cache/evidence/bootstrap-launch-plan
+```
+
+The evidence directory must be new. `plan.json` contains the exact Qt viewer,
+managed host, original bootstrap and cleanup commands. After integrating a
+changed frozen provider and restaging its owned prefix, `--execute` captures a
+45-second attempt and performs bounded cleanup. It records process mappings and
+logs; daemon main, an original iOS screen and input still need direct evidence.
 
 `native/codesign.c` has no allocation, libc, or crypto-library dependencies, so
 it can run before libSystem initializes. `native/darling_fcntl.c` adapts it to

@@ -1,0 +1,106 @@
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from tools.prepare_simulator_bootstrap import prepare
+from tools.run_simulator_bootstrap import ROOT, host_commands, staged_configuration, verify_snapshot
+
+
+class BootstrapRunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def snapshot(self):
+        directory = self.root / "snapshot"
+        directory.mkdir()
+        payload = directory / "darlingserver"
+        payload.write_bytes(b"checked server bytes")
+        payload.chmod(0o444)
+        manifest = directory / "snapshot.json"
+        manifest.write_text(json.dumps({"runtime_apple_files_modified": False,
+            "files": {"darlingserver": hashlib.sha256(payload.read_bytes()).hexdigest()}}))
+        manifest.chmod(0o444)
+        return directory
+
+    def test_snapshot_rejects_modified_bytes_and_mutable_payloads(self):
+        directory = self.snapshot()
+        verify_snapshot(directory)
+        payload = directory / "darlingserver"
+        payload.chmod(0o644)
+        with self.assertRaisesRegex(ValueError, "writable"):
+            verify_snapshot(directory)
+        payload.write_bytes(b"unverified bytes")
+        payload.chmod(0o444)
+        with self.assertRaisesRegex(ValueError, "hash differs"):
+            verify_snapshot(directory)
+
+    def test_snapshot_rejects_a_payload_symlink_outside_the_snapshot(self):
+        directory = self.snapshot()
+        payload = directory / "darlingserver"
+        external = self.root / "external-server"
+        external.write_bytes(payload.read_bytes())
+        external.chmod(0o444)
+        payload.unlink()
+        payload.symlink_to(external)
+        with self.assertRaisesRegex(ValueError, "escapes its directory"):
+            verify_snapshot(directory)
+
+    def configuration(self):
+        runtime = self.root / "runtime"
+        (runtime / "sbin").mkdir(parents=True)
+        for name in ("launchd_sim", "launchd_sim_trampoline"):
+            (runtime / "sbin" / name).write_bytes(name.encode())
+        manifest = prepare(runtime, self.root / "device",
+            "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-test-overlay",
+            "/mnt/DATA/xsim-linux-cache/bootstrap-test-prefix", "xsim-bootstrap", None,
+            "bootstrap", "/home/test", container_user="root")
+        return Path(manifest["configuration"])
+
+    def test_configuration_rejects_another_owner_and_stale_commands(self):
+        configuration = self.configuration()
+        staged_configuration(configuration)
+        manifest_path = configuration / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["container"] = "xsim-display"
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "bootstrap owner's"):
+            staged_configuration(configuration)
+        manifest["container"] = "xsim-bootstrap"
+        command_path = configuration / "commands.json"
+        commands = json.loads(command_path.read_text())
+        commands["load"][6] = "xsim-display"
+        command_path.write_text(json.dumps(commands))
+        manifest["generated_files"]["commands.json"] = hashlib.sha256(command_path.read_bytes()).hexdigest()
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "different owner or prefix"):
+            staged_configuration(configuration)
+
+    def test_configuration_rejects_group_writable_launch_plists(self):
+        configuration = self.configuration()
+        (configuration / "parent-job.plist").chmod(0o664)
+        with self.assertRaisesRegex(ValueError, "launchctl rejects"):
+            staged_configuration(configuration)
+
+    def test_host_logs_and_socket_use_the_containers_workspace_mount(self):
+        snapshot = {"snapshot_directory": "/mnt/DATA/xsim-linux-cache/frozen-hosts",
+            "managed_job_commands": [{"phase": "submit-SFB", "command": [
+                "docker", "exec", "xsim-display", "darling", "shell", "env",
+                "/frozen/launchctl-context", "submit", "-l", "org.xsim.display.ManagedSFB",
+                "-o", "/old/stdout", "-e", "/old/stderr", "--", "/frozen/sfb-listener",
+                "/Volumes/SystemRoot/workspace/.cache/display-managed-v2a-frame.sock"]}]}
+        jobs, removals, viewer = host_commands(snapshot,
+            {"prefix": "/mnt/DATA/xsim-linux-cache/bootstrap-test-prefix"},
+            ROOT / ".cache/evidence/bootstrap-test")
+        command = jobs[0]["command"]
+        self.assertIn("/Volumes/SystemRoot/workspace/.cache/evidence/bootstrap-test/SFB.log", command)
+        self.assertIn("/Volumes/SystemRoot/workspace/.cache/evidence/bootstrap-test/frame.sock", command)
+        self.assertEqual(removals[0][-3:], ["/frozen/launchctl-context", "remove", jobs[0]["label"]])
+        self.assertEqual(viewer[2], str(ROOT / ".cache/evidence/bootstrap-test/frame.sock"))
+
+
+if __name__ == "__main__":
+    unittest.main()

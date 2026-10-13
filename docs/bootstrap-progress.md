@@ -3,6 +3,45 @@ Blocker: Original xpcproxy executes past the repaired binding on accepted v13 bu
 Evidence: `.cache/large/bootstrap-v13-capture/snapshot.json`
 Next: integrate the kernel owner's process-event correction, then observe the actual dataless policy request and original daemon entry.
 
+## Bounded launch preflight
+
+`tools/run_simulator_bootstrap.py` now prepares a checked launch plan and can
+capture one bounded original bootstrap attempt. Its default performs read-only
+checks. It verifies every frozen provider and host payload, the installed
+server/loader/client/overlay hashes, staged configuration hashes, the original
+Apple sources and executable paths, and the owned live server. It rejects a
+different container or prefix, writable snapshot payloads, snapshot symlinks
+outside their directory, group-writable job plists, and an existing runtime or
+host run. These checks address the recorded stale-prefix, mount-readiness and
+launchctl-mode failures. They do not start another prefix or replace providers.
+
+The accepted v13 preflight exits0 at
+`.cache/evidence/bootstrap-bounded-runner-preflight-v13-ready/verification.json`.
+It checks the accepted kernel snapshot SHA `b0d52d47`, managed host v2a SHA
+`9299042e`, all nine installed provider payloads and fourteen unchanged Apple
+source/executable identities. The generated `plan.json` contains exact host
+submissions, the original bootstrap load/unload, host removals and the Qt viewer
+command. The first preflight failure remains in
+`bootstrap-bounded-runner-preflight-v13/`; its process scanner counted its own
+script text as a server. The scanner now matches the executable name. The
+generated host paths use the container's `/workspace` bind mount and the Qt
+viewer uses the corresponding host path.
+
+No original v13 retry was run. The live accepted server57 and its prefix remain
+unchanged. The next changed-provider attempt uses the same tool with
+`--execute --observe-seconds 45` after installation and restaging. It captures
+actual process identities, start times, maps, complete command output and
+original bootstrap logs, then performs bounded unload/removal and inspects
+survivors. It records remaining original processes as a failed cleanup rather
+than killing arbitrary PIDs. A mapped executable does not prove daemon main;
+all four Simulator acceptance checks remain false until their independent
+evidence exists.
+
+All73 repository tests pass, including snapshot integrity, owner selection,
+launchctl plist permissions and the host/container log/socket path mapping.
+The exact command and output are in
+`.cache/evidence/bootstrap-bounded-runner-tests/verification-final.json`.
+
 ## Accepted v13 original startup boundary
 
 Current owned prefix and overlay are `.cache/large/bootstrap-spawnattr-v13-prefix`

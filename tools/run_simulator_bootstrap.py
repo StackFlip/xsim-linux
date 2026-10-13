@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""Check a staged bootstrap, or run it with bounded evidence and cleanup.
+
+The default performs read-only checks and writes a launch plan. --execute
+loads the staged jobs in xsim-bootstrap only. Process mappings are execution
+observations, never proof of daemon main, a SpringBoard frame or input.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import plistlib
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = Path("/mnt/DATA/xsim-linux-cache")
+INSTALLED = {
+    "darlingserver": "/usr/bin/darlingserver",
+    "dyld": "/usr/libexec/darling/usr/lib/dyld",
+    "mldr": "/usr/libexec/darling/usr/libexec/darling/mldr",
+    **{name: "/usr/libexec/darling/usr/lib/system/" + name for name in (
+        "libsystem_kernel.dylib", "libsystem_pthread.dylib",
+        "libsystem_platform.dylib", "libxsim_kernel.dylib")},
+}
+
+
+def sha256(path):
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def checked_path(root, relative):
+    name = PurePosixPath(relative)
+    if name.is_absolute() or ".." in name.parts:
+        raise ValueError("manifest path escapes its root: " + relative)
+    return root / relative
+
+
+def verify_snapshot(path):
+    path = path.resolve()
+    manifest = json.loads((path / "snapshot.json").read_text())
+    if manifest.get("runtime_apple_files_modified") is not False:
+        raise ValueError("provider must explicitly preserve the Apple runtime")
+    for name, expected in manifest["files"].items():
+        file = checked_path(path, name)
+        if not file.resolve().is_relative_to(path):
+            raise ValueError("snapshot payload escapes its directory: " + str(file))
+        if file.stat().st_mode & 0o222:
+            raise ValueError("snapshot payload is writable: " + str(file))
+        if sha256(file) != expected:
+            raise ValueError("snapshot payload hash differs: " + str(file))
+    if (path / "snapshot.json").stat().st_mode & 0o222:
+        raise ValueError("snapshot manifest is writable: " + str(path))
+    return manifest
+
+
+def staged_configuration(path):
+    path = path.resolve()
+    manifest = json.loads((path / "manifest.json").read_text())
+    if manifest.get("tool") != "xsim-linux-isolated-bootstrap-v1":
+        raise ValueError("configuration was not staged by this repository")
+    if manifest["container"] != "xsim-bootstrap" or manifest.get("container_user") != "root":
+        raise ValueError("runner requires the bootstrap owner's genuine root container")
+    prefix = Path(manifest["prefix"])
+    if prefix.parent != CACHE or ".." in prefix.parts or not prefix.name.startswith("bootstrap-"):
+        raise ValueError("prefix does not belong to bootstrap")
+    if path != Path(manifest["configuration"]).resolve():
+        raise ValueError("configuration moved since staging")
+    overlay = manifest["darwin_runtime_root"]
+    overlay_path = PurePosixPath(overlay.removeprefix("/Volumes/SystemRoot"))
+    if overlay_path.parent != CACHE or not overlay_path.name.startswith("bootstrap-"):
+        raise ValueError("runtime overlay does not belong to bootstrap")
+    for name, expected in manifest["generated_files"].items():
+        file = checked_path(path, name)
+        if sha256(file) != expected:
+            raise ValueError("staged file changed: " + str(file))
+        if name.endswith(".plist") and file.stat().st_mode & 0o022:
+            raise ValueError("launchctl rejects writable staged plist: " + str(file))
+    commands = json.loads((path / "commands.json").read_text())
+    for command in [*commands["prepare_prefix"], commands["load"], commands["unload"]]:
+        if command[:8] != ["docker", "exec", "--user", "root", "--env", "DPREFIX=" + str(prefix),
+                           "xsim-bootstrap", "darling"]:
+            raise ValueError("staged command selects a different owner or prefix")
+    return manifest, commands
+
+
+def host_commands(snapshot, manifest, evidence):
+    """Reuse the frozen, proven host argv after replacing owner-specific fields."""
+    jobs, removals = [], []
+    frame = evidence / "frame.sock"
+    input_socket = evidence / "input.sock"
+    darwin_evidence = "/Volumes/SystemRoot/workspace/" + str(evidence.relative_to(ROOT))
+    for example in snapshot["managed_job_commands"]:
+        name = example["phase"].removeprefix("submit-")
+        original = example["command"]
+        shell = original.index("shell")
+        arguments = original[shell + 1:]
+        label_index = arguments.index("-l") + 1
+        old_label = arguments[label_index]
+        label = "org.xsim.bootstrap.Managed" + name + "." + evidence.name
+        arguments = arguments[:]
+        arguments[label_index] = label
+        for option in ("-o", "-e"):
+            arguments[arguments.index(option) + 1] = darwin_evidence + "/" + name + ".log"
+        arguments = [argument.replace("/Volumes/SystemRoot/workspace/.cache/display-managed-v2a-frame.sock",
+                                      darwin_evidence + "/frame.sock").replace(
+                     "/Volumes/SystemRoot/workspace/.cache/display-managed-v2a-input.sock",
+                     darwin_evidence + "/input.sock") for argument in arguments]
+        caller = ["docker", "exec", "--user", "root", "--env", "DPREFIX=" + manifest["prefix"],
+                  "xsim-bootstrap", "timeout", "--kill-after=3", "15", "darling", "shell"]
+        jobs.append({"label": label, "original_label": old_label, "command": caller + arguments})
+        removals.append(caller + [arguments[arguments.index("submit") - 1], "remove", label])
+    return jobs, removals, [str(Path(snapshot["snapshot_directory"]) / "xsim-display"),
+                           "--socket", str(frame), "--input-socket", str(input_socket)]
+
+
+class Recorder:
+    def __init__(self, evidence):
+        self.evidence = evidence
+        self.records = []
+
+    def run(self, phase, command, timeout=25):
+        started = time.monotonic()
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+            code, stdout, stderr = result.returncode, result.stdout, result.stderr
+        except subprocess.TimeoutExpired as error:
+            code = None
+            stdout = error.stdout or b""
+            stderr = error.stderr or b""
+            if isinstance(stdout, bytes):
+                stdout = stdout.decode(errors="replace")
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode(errors="replace")
+        record = {"phase": phase, "command": command, "exit_code": code,
+                  "stdout": stdout, "stderr": stderr, "elapsed_seconds": time.monotonic() - started}
+        self.records.append(record)
+        (self.evidence / "commands.json").write_text(json.dumps(self.records, indent=2) + "\n")
+        print(json.dumps({"phase": phase, "exit_code": code, "elapsed_seconds": record["elapsed_seconds"]}), flush=True)
+        return record
+
+
+def container_python(recorder, phase, script, *arguments):
+    record = recorder.run(phase, ["docker", "exec", "--user", "root", "xsim-bootstrap",
+                                 "python3", "-c", script, *arguments])
+    if record["exit_code"] != 0:
+        raise RuntimeError(phase + " failed; see commands.json")
+    return json.loads(record["stdout"])
+
+
+PROCESS_SCRIPT = """
+import json,pathlib
+items=[]
+for directory in pathlib.Path('/proc').iterdir():
+ if not directory.name.isdigit(): continue
+ try:
+  command=(directory/'cmdline').read_bytes().replace(b'\\0',b' ').decode(errors='replace')
+  status=(directory/'status').read_text()
+  maps=(directory/'maps').read_text()
+  stat=(directory/'stat').read_text(); starttime=stat[stat.rfind(')')+2:].split()[19]
+  executable=pathlib.Path(command.split()[0]).name if command.split() else ''
+  if executable in ('darlingserver','iosurface-remote-server','sfb-listener','indigo-input-bridge') or 'RuntimeRoot/' in maps:
+   items.append(dict(pid=int(directory.name),starttime=starttime,command=command,status=status,maps=maps))
+ except (OSError,ProcessLookupError): pass
+print(json.dumps(items))
+"""
+
+
+def process_capture(recorder, phase):
+    processes = container_python(recorder, phase, PROCESS_SCRIPT)
+    (recorder.evidence / (phase + ".json")).write_text(json.dumps(processes, indent=2) + "\n")
+    return processes
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--configuration", type=Path, required=True)
+    parser.add_argument("--provider-snapshot", type=Path, required=True)
+    parser.add_argument("--host-snapshot", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--observe-seconds", type=int, default=45)
+    parser.add_argument("--execute", action="store_true")
+    args = parser.parse_args()
+    started = time.monotonic()
+    if not 1 <= args.observe_seconds <= 300:
+        parser.error("observe-seconds must be between 1 and 300")
+    evidence = args.evidence.absolute()
+    if evidence.parent != ROOT / ".cache/evidence" or evidence.exists():
+        parser.error("evidence must be a new directory directly under .cache/evidence")
+    evidence.mkdir(parents=True)
+    recorder = Recorder(evidence)
+    report = {"simulator_booted": False, "acceptance_checks_verified": [False] * 4,
+              "execution_requested": args.execute, "evidence": str(evidence)}
+    loaded, submitted, commands, removals = False, [], None, []
+    try:
+        provider = verify_snapshot(args.provider_snapshot)
+        hosts = verify_snapshot(args.host_snapshot)
+        hosts["snapshot_directory"] = str(args.host_snapshot.resolve())
+        manifest, commands = staged_configuration(args.configuration)
+        report.update(provider_snapshot_sha256=sha256(args.provider_snapshot / "snapshot.json"),
+                      host_snapshot_sha256=sha256(args.host_snapshot / "snapshot.json"),
+                      prefix=manifest["prefix"], configuration_sha256=sha256(args.configuration / "manifest.json"))
+        overlay = manifest["darwin_runtime_root"].removeprefix("/Volumes/SystemRoot")
+        expected = {path: provider["files"][name] for name, path in INSTALLED.items()}
+        expected[overlay + "/usr/lib/system/libxsim_kernel.dylib"] = provider["files"]["libxsim_kernel_sim.dylib"]
+        expected[overlay + "/usr/lib/system/libsystem_sim_kernel.dylib"] = provider["files"]["libsystem_sim_kernel.dylib"]
+        originals = {entry["runtime_path"]: entry["sha256"] for entry in manifest["source_files"] if "runtime_path" in entry}
+        runtime = Path(manifest["runtime_root"])
+        for job_path in (args.configuration / "jobs").glob("*.plist"):
+            job = plistlib.loads(job_path.read_bytes())
+            executable = job.get("Program") or job["ProgramArguments"][0]
+            if not executable.startswith(manifest["darwin_runtime_root"] + "/"):
+                raise ValueError("staged job does not use the original runtime root")
+            relative = executable.removeprefix(manifest["darwin_runtime_root"] + "/")
+            originals[relative] = sha256(runtime / relative)
+        for name in ("usr/libexec/xpcproxy_sim", "usr/lib/dyld_sim", "usr/lib/system/libdispatch.dylib"):
+            originals[name] = sha256(runtime / name)
+        for name, digest in originals.items():
+            if sha256(runtime / name) != digest:
+                raise ValueError("original source changed since staging: " + name)
+            expected[overlay + "/" + name] = digest
+        actual = container_python(recorder, "installed-provider-and-apple-hashes", """
+import hashlib,json,pathlib,sys
+expected=json.loads(sys.argv[1]); actual={}
+for name in expected:
+ with pathlib.Path(name).open('rb') as f: actual[name]=hashlib.file_digest(f,'sha256').hexdigest()
+print(json.dumps(actual))
+""", json.dumps(expected))
+        for path, digest in expected.items():
+            if actual[path] != digest:
+                raise ValueError("installed provider or original image differs: " + path)
+        report["original_apple_images_sha256"] = originals
+        report["installed_provider_matches_snapshot"] = True
+        before = process_capture(recorder, "processes-before")
+        servers = [process for process in before if process["command"].startswith("darlingserver ")]
+        if len(servers) != 1 or servers[0]["command"].split()[1] != manifest["prefix"]:
+            raise ValueError("expected exactly one live server using the bootstrap prefix")
+        if any("RuntimeRoot/" in process["maps"] for process in before):
+            raise ValueError("an original runtime process is already active; preserve that run")
+        if any(Path(process["command"].split()[0]).name in (
+                "iosurface-remote-server", "sfb-listener", "indigo-input-bridge") for process in before):
+            raise ValueError("managed display hosts are already active; preserve their namespace")
+        jobs, removals, viewer = host_commands(hosts, manifest, evidence)
+        plan = {"prepare_prefix": commands["prepare_prefix"], "submit_hosts": jobs,
+                "load_original_bootstrap": commands["load"], "unload_original_bootstrap": commands["unload"],
+                "remove_hosts": removals, "qt_viewer_command": viewer, "observe_seconds": args.observe_seconds,
+                "limitations": "Mappings do not prove main entry. Window, original screen and input evidence require observation."}
+        (evidence / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+        report["preflight_passed"] = True
+        if args.execute:
+            for command in commands["prepare_prefix"]:
+                if recorder.run("prepare-prefix", command)["exit_code"] != 0:
+                    raise RuntimeError("prefix preparation failed")
+            for job, remove in zip(jobs, removals):
+                submitted.append(remove)
+                if recorder.run("submit-" + job["label"], job["command"])["exit_code"] != 0:
+                    raise RuntimeError("managed host submission failed")
+            loaded = True
+            if recorder.run("load-original-bootstrap", commands["load"])["exit_code"] != 0:
+                raise RuntimeError("original bootstrap load failed")
+            deadline = time.monotonic() + args.observe_seconds
+            sample = 0
+            while time.monotonic() < deadline:
+                process_capture(recorder, "processes-observed-" + str(sample))
+                sample += 1
+                time.sleep(min(1, max(0, deadline - time.monotonic())))
+            log_paths = [str(Path(manifest["prefix"]) / "private/var/tmp" / manifest["parent_service"] / "launchd.log")]
+            log_paths += [str(Path(manifest["data_root"]) / "Library/Logs" / name) for name in (
+                "launchd_sim.stdout.log", "launchd_sim.stderr.log")]
+            report["logs"] = container_python(recorder, "original-bootstrap-logs", """
+import json,pathlib,sys
+items={}
+for name in json.loads(sys.argv[1]):
+ try: items[name]=pathlib.Path(name).read_text(errors='replace')
+ except OSError as e: items[name]=str(e)
+print(json.dumps(items))
+""", json.dumps(log_paths))
+    except (ValueError, KeyError, OSError, RuntimeError) as error:
+        report["error"] = str(error)
+    finally:
+        if loaded:
+            recorder.run("unload-original-bootstrap", commands["unload"], timeout=20)
+        for command in reversed(submitted):
+            recorder.run("remove-managed-host", command)
+        if loaded or submitted:
+            try:
+                after = process_capture(recorder, "processes-after-cleanup")
+                report["original_processes_remaining"] = [item["pid"] for item in after if "RuntimeRoot/" in item["maps"]]
+                report["managed_hosts_remaining"] = [item["pid"] for item in after if
+                    Path(item["command"].split()[0]).name in ("iosurface-remote-server", "sfb-listener", "indigo-input-bridge")]
+                report["same_server_survives"] = any(item["pid"] == servers[0]["pid"] and
+                    item["starttime"] == servers[0]["starttime"] for item in after)
+            except RuntimeError as error:
+                report["cleanup_inspection_error"] = str(error)
+        exit_code = 1 if ("error" in report or report.get("original_processes_remaining") or
+                          report.get("managed_hosts_remaining")) else 0
+        report.update(command=[sys.executable, *sys.argv], exit_code=exit_code,
+                      elapsed_seconds=time.monotonic() - started)
+        (evidence / "verification.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
