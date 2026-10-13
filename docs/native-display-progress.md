@@ -1,7 +1,38 @@
 ## Status
-Blocker: Original HID registration and runtime-created UI remain unproved; the original SFB fence passes and the corrected diagnostic supervisor now reaps its terminated host on accepted v18.
-Evidence: `.cache/large/display-host-reaping-capture-v6/snapshot.json`
-Next: Continue genuine UI/input at a changed bootstrap or HID boundary; use the corrected supervisor only for diagnostic host lifecycle observation.
+Blocker: Original HID fallback propagates workloop-drain flags into nested lanes while retaining anonymous context, then faults before registration; runtime-created UI remains unproved.
+Evidence: `.cache/large/display-v18-hid-adoption-capture-v1/snapshot.json`
+Next: Use the measured anonymous fallback transition to choose a real supported workloop contract correction; preserve the passing SFB fence and corrected diagnostic host reaping.
+
+## Original HID adoption discriminator on accepted v18
+
+Frozen observer v1a `95edf421` uses four hardware breakpoints at unchanged
+original dispatch offsets: supported-return `0x14845`, setup-call `0x148ce`,
+workloop-invoke `0xb256`, and nested serial-drain `0x98cd`. Kernel independently
+verified the sites and field layouts. Entire executable text, image UUIDs,
+source hashes and exact instruction bytes are checked before observation.
+Irrelevant lanes without bit20 are excluded before the256 useful-hit bound.
+
+The actual feature mask is `0xd0`. Original config version2 supplies all three
+worker, kevent and workloop callbacks with serial offset64 and label offset72.
+On Linux thread578, workloop `0x7bdae07088d0` (`IOHIDEvent Interrupt - Root`)
+enters with flags `0x20000`, TSD27 `-4` and BASE_ANON role. It targets private
+root `0x7bdae070b7c0`, `com.apple.libdispatch.workloop_fallback`.
+
+Both the original session-dispatch lane and subsequent service lane target
+that same workloop and receive flags `0x1100000`, still with TSD27 `-4`.
+The workloop retains BASE_ANON and the same private-root target at both
+observations. Original dispatch then faults at `+0x9de5`, address `0x38`.
+This locates the inconsistent flag/context combination without inventing a
+named workloop callback or pointer. It does not establish scheduler causality
+or prove a feature-mask change would repair the path.
+
+The client wrapper exits1 after23.84 seconds; debugger exits0 after observing
+SIGSEGV and detaching, and the next real Mach source probe exits0. No original
+HID registration or application input is established. No Apple byte or inferior
+memory/register write was used. Frozen26-file capture
+`display-v18-hid-adoption-capture-v1/snapshot.json`, SHA
+`3835d29c59052da3ea97e36c630b48d3ccf2a4dcc185bf6af55546fc176b33ea`,
+passes shared preflight and preserves exact commands, identities and logs.
 
 ## Diagnostic supervisor termination and reaping corrected
 
