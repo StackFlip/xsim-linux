@@ -1,7 +1,39 @@
 ## Status
-Blocker: The v16 five-job replay leaves System/iOSUser imports unfinished and original distnoted alive after unload, although the server survives.
-Evidence: `.cache/evidence/bootstrap-v16-owner-checkpoint/verification.json`
-Next: Resolve the captured original logging wait and compare domain responsiveness after the kernel owner's frozen manager-priority handoff.
+Blocker: Accepted-v17c-equivalent core startup leaves both imports unfinished while original launchd blocks sending a log datagram to its own receiver, and distnoted survives unload.
+Evidence: `.cache/large/bootstrap-core-v17-capture-v1/snapshot.json`
+Next: Capture the live logging receiver registration, socket identity and queue state to locate the missing read delivery without changing original logging behavior.
+
+## V17c core startup and actual logging wait
+
+The current owned prefix is `bootstrap-manager-v17-prefix`, with overlay
+`bootstrap-manager-v17-overlay`, under `.cache/large`. The previous v16
+prefix and overlay remain preserved. Installation used frozen provisional
+provider `5137ecea`; all nine production hashes match. Original Apple truncate
+exits zero in24.76 seconds and grows a real file from19 to4097 bytes.
+Kernel subsequently accepted frozen v17c `d82a072f`. The shared verifier and
+explicit nine-file comparison prove identical production bytes, recorded in
+`bootstrap-manager-v17-install/accepted-equivalence.json`. No reinstall or
+new prefix accompanies that metadata change.
+
+The fresh five-job run reaches the original launchd main and enters both
+System and iOSUser import phases. Neither finishes during120 seconds.
+At45 seconds, all six launchd threads are captured with registers and frame
+chains. Thread355 has the original return PC `0x100038d69`, after
+`__os_log_simple_send`. The following30-second Linux trace observes its
+215-byte sendto on fd10, flags0, connected destination, remain unfinished.
+The socket diagnostic identifies sender inode3670581 and peer inode3667805.
+A live full `/proc` fd scan finds both holders in launchd193, as fd10 and fd7;
+no other holder of either inode is found. The receiver's registration and
+pending queue bytes remain unmeasured. The later queue-length probe ran after
+unload and returned no matching sockets. A waiting send alone does not prove
+why receive delivery stopped. Manager thread333 continues actual server RPCs.
+
+Original unload completes after the observation, managed hosts disappear,
+Qt is reaped and server51/start3855179 survives. Original distnoted357 remains,
+so full cleanup fails. No new distnoted main proof or UI acceptance is claimed.
+The122-file frozen capture `bootstrap-core-v17-capture-v1`, SHA `acae0f4d`,
+passes shared preflight. Large socket traces reside under `.cache/large`.
+Original Apple images remain unchanged.
 
 ## V16 core replay and owner checkpoint
 
