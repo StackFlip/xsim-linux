@@ -1,9 +1,49 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: Original xpcproxy_sim children abort before daemon entry, and anonymous host listeners lose their per-user namespace to genuine idle shutdown.
-Evidence: `.cache/evidence/bootstrap-v7-manager/verification.json`
-Next: start frozen v2 display hosts as real managed per-user jobs, then retry original core lifecycle and endpoint routing with verified BSD metadata.
+Blocker: Original xpcproxy_sim children abort before daemon entry, and public Mach receive dispatch blocks original IOSurface transport despite surviving managed host registrations.
+Evidence: `.cache/evidence/bootstrap-managed-host-v2a/verification.json`
+Next: adopt a coherent accepted kernel snapshot in one genuine root-owned domain, then retry original child-forwarded lookup and core lifecycle without legacy escalation.
+
+## Frozen managed hosts in accepted v7
+
+`.cache/evidence/bootstrap-managed-host-v2a/verification.json` records the
+independent bootstrap integration of frozen display host v2a, snapshot SHA-256
+`9299042eed3af67cfb3e16a1876a70f0090f95a97747f3cb03f7e05c81ae77ce`.
+All48 files match their hashes and are read-only; both framework symlinks match.
+The accepted native v7 snapshot remains
+`2c60f01dc0baffd21c6b98ed7d1639944ba223b2ccef04648223d7e05bf8d3d4`.
+No provider was installed, no new prefix was created and no Apple file changed.
+The current prefix and overlay remain `bootstrap-spawn-v7-prefix` and
+`bootstrap-spawn-v7-overlay` under `.cache/large`.
+
+Ordinary uid/euid1000 launches the frozen `launchctl-context`, then real
+`launchctl submit` starts IOSurface, SFB and continuous Indigo with
+`XSIM_HOST_BOOTSTRAP_CONTEXT=inherited`. The exact manifest commands substitute
+only the bootstrap owner, explicit DPREFIX, labels, logs and owned sockets.
+Actual manager244 and managed job PIDs249/260/269 persist beyond22 seconds.
+The independent public probe exits0 after22.246s. Public and raw lookup return0
+for all three real service names immediately and after22 seconds. Public
+`task_for_pid` and `task_get_special_port` transfer each actual host context into
+the probe; it is the same right as the selected manager context, and lookup
+returns the same real service right. The probe deallocates its owned refs.
+
+The existing owned Qt viewer has bytes identical to the frozen v2a viewer and
+supplies idle sockets only. There is no original frame or input. Normal managed
+remove returns1 for each label; subsequent label queries return1 and actual
+process inspection finds none of the three hosts alive. Accepted server28 still
+has SHA-256 `7e40f7022ba3fe5096428f08490392f19e77106d1c5dea538f589c60412582d3`.
+No legacy sudo escalation or Linux root client enters this uid1000 server.
+The original uid0 child-forwarded lookup is deferred to a coherent genuine
+root-owned provider domain. No aborting RunAtLoad attempt was repeated.
+
+Display's public Mac and unchanged original requests now queue on the real
+managed IOSurface listener, but its dispatch Mach receive callback does not
+run. Its bounded no-injection Mac source reproduces the failure before XPC
+decoding. This is a separate transport gate; managed lifetime and lookup do not
+establish original IOSurface allocation, SFB presentation, SpringBoard, an iOS
+app or GUI boot. Exact diagnosis is
+`.cache/evidence/display-managed-transport-v6/retry/verification.json`.
 
 ## Genuine root launch preparation
 
