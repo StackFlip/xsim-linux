@@ -1,9 +1,68 @@
-# Native display progress
-
 ## Status
-Blocker: Original IOSurface/SFB host lookup returns 1102 before allocation, and the HID named-workloop consumer still needs its real callback contract verified.
-Evidence: `.cache/evidence/original-runtime-sfb-v6-coherent/verification.json`
-Next: Reconcile host services with the original child-forwarded parent endpoint and repeat original IOSurface/SFB and HID consumers on accepted v6.
+Blocker: Host service lookup becomes 1102 after 22 seconds despite live listener rights, blocking original IOSurface/SFB allocation; the HID worker route remains unresolved.
+Evidence: `.cache/evidence/display-context-receive-lifetime-v6-corrected/verification.json`
+Next: Compare received Mach audit trailers with genuine task tokens and trace registration ownership before retrying original IOSurface/SFB consumers.
+
+## Public bootstrap context and listener lifetime
+
+The accepted original CALayer and actual Qt-window evidence remain unchanged
+and read-only. Their preserved SHA-256 values are in
+`.cache/evidence/display-v6-preservation.json`. Display still uses its owned
+v6 prefix and coherent v6 provider; these diagnostics change no installed
+provider, original Apple file, UID or EUID.
+
+Selecting a real per-user context before exec does not resolve the original
+lookup. The public `task_get_special_port` / actual MIG418 /
+`task_set_special_port` / exec sequence is recorded in
+`.cache/evidence/display-context-exec-v6/verification.json`.
+The original component also acquires genuine MIG418 immediately inside its
+own main, with both the standard UID argument and its real `getuid()` value.
+Both attempts still return 1102 before an XPC request. Build and execution
+records are in `.cache/evidence/display-context-consumer-v6/`.
+Numeric port names across exec alone establish no object identity.
+
+An independently named, source-instrumented IOSurface host registers in a
+genuine context and immediately resolves its exact listener right through
+both public lookup and our bounded raw MIG404 lookup. A second acquisition
+in that same task returns the same context right. The listener initially has
+real send and receive rights. Evidence and exact build commands are in
+`.cache/evidence/display-registration-context-v6/`.
+Frozen host v1 bytes remain unchanged.
+
+The public `task_for_pid` and `task_get_special_port` comparison transfers the
+host's actual bootstrap context into a second task on the same Darling
+server. The host changes only its own task special port to its acquired
+registration context; it does not write the borrowed bootstrap global.
+Within the consumer, the transferred context and independently acquired
+MIG418 context are the same right. Public `TASK_AUDIT_TOKEN` queries report
+the actual UID/EUID 1000, distinct correct PIDs and real generations for both
+tasks. Original-platform-7 results are in
+`.cache/evidence/display-context-audit-original-v6/verification.json`.
+Raw lookup still returns 1102. Original public lookup returns
+`MACH_SEND_INVALID_DEST` (268435459). One earlier run also printed
+`dserver_rpc_interrupt_enter` error -9; neither error has a verified cause.
+
+A Mac-only lifetime control rejects an original-runtime-only explanation.
+Two immediate cross-task lookups succeed. After 22 seconds, public and raw
+lookup both return 1102 while the same host task is still alive. A three-second
+control succeeds throughout. The stronger public receive-state check in
+`.cache/evidence/display-context-receive-lifetime-v6-corrected/verification.json`
+queries the exact listener name in the actual host task's IPC space:
+`mach_port_type` remains `0x30000`, with one send reference and one receive
+reference both initially and after the failed lookup. This rejects loss of
+the listener receive right as the immediate explanation. Namespace ownership
+or registration lifetime still needs a source-backed diagnosis.
+
+Registering through the actual inherited task context also succeeds initially
+and fails after 22 seconds, with the exact listener rights still present.
+That result is in
+`.cache/evidence/display-context-inherited-registration-v6/verification.json`.
+It supplies no accepted host correction. A scheduled host-side dispatch check
+never runs and instead logs interrupt-enter error -9; the external public
+receive-state comparison above establishes the listener state independently.
+
+These are public API component diagnostics. They prove no original IOSurface
+allocation, SFB frame, HID event, SpringBoard screen or Simulator boot.
 
 ## Original CALayer pixels in Qt on accepted v6
 
