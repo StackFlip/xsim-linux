@@ -1,7 +1,30 @@
 ## Status
-Blocker: Accepted v18 fixes original launchd READ close/delete, but logd loading still stalls and the six-job unload leaves original distnoted alive.
-Evidence: `.cache/large/bootstrap-v18-startup-capture-v1/snapshot.json`
-Next: Resolve the live original logd send caller, payload and peer during a bounded map-triggered capture before expanding to UI.
+Blocker: Original logd initializer blocks logging a failed libxpc real-path resolution, while six-job cleanup still leaves distnoted alive.
+Evidence: `.cache/large/bootstrap-v18-logd-boundary-capture-v1/snapshot.json`
+Next: Capture original logd real-path lookup inputs, effective credentials and actual syscall errors before changing path handling.
+
+## Original logd initializer real-path failure
+
+A separate 120-second minimal logd run captures its actual frame chain from
+dyld_sim through libSystem.B, libxpc and libsystem_sim_platform into the host
+send path. The 330-byte buffer reports `bundle /Volumes/SystemRoot/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/libexec/logd missing from disk and dyld shared cache`,
+subsystem `com.apple.xpc.bundle`. Original disassembly matches the return at
+libxpc `+0x28258` after `__os_log_simple`, following failed
+`__xpc_resolve_real_path`. Thus the sampled blocked logging call occurs in
+original library initialization. The separate main-entry breakpoint misses
+its 40-second window; that absence alone is not used as proof.
+
+The actual sender fd4 has inode4168860/cookie36865; UNIX diagnostics identify
+peer inode4162598/cookie36875 and raw receive-queue value163. The late full
+fd-holder scan ran after cleanup and cannot establish receiver ownership.
+Actual lookup paths, translation, credentials and errno are still unmeasured;
+the error message alone does not justify changing symlinks or cache behavior.
+
+The run unloads with no original or managed survivors, Qt reaped and the same
+server alive. Frozen123-file capture `bootstrap-v18-logd-boundary-capture-v1`,
+SHA `901413ac`, passes shared preflight. Exact images, commands, payload,
+frames, timings and socket diagnostics are retained. All UI acceptance checks
+remain false.
 
 ## Accepted v18 original close/delete pass and logd loading
 
