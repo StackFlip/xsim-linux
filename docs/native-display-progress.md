@@ -1,7 +1,51 @@
 ## Status
-Blocker: The original SFB fence and client cleanup pass on provisional v17c, but runtime-created UI and original HID registration remain unproved, and the IOSurface host leaves a zombie.
-Evidence: `.cache/large/display-v17c-fence-capture-v1/snapshot.json`
-Next: Observe the original HID scheduling request and registration on changed v17c providers while bootstrap advances genuine child initialization and UI startup.
+Blocker: Original HID registration still faults after an unsupported workloop request and a fallback scheduling mismatch on accepted v17c; UI startup and host reaping remain unproved.
+Evidence: `.cache/large/display-v17c-hid-scheduling-capture-v1/snapshot.json`
+Next: Correct or discriminate the real fallback scheduling and workloop adoption contracts before repeating original HID registration; bootstrap continues genuine UI startup.
+
+## Original HID scheduling observed on accepted v17c
+
+The final accepted provider `d82a072f` matches all eight installed display
+payloads and the loader from provisional `5137ecea`. Independent equivalence
+is recorded in `.cache/evidence/display-v17c-install/accepted-equivalence.json`;
+no reinstall or new prefix was needed. The original SFB fence result below
+therefore applies to the accepted production bytes.
+
+Frozen capture `display-v17c-hid-scheduling-capture-v1/snapshot.json`, SHA
+`eb96cd88a6b20b7ca48fd0a095c481d8bd33119ef145c249d5ae635c59bd2405`,
+contains 39 read-only payloads and passes shared preflight. Four hardware
+breakpoints observe the unchanged original dispatch and pthread instructions;
+full mapped executable text, UUIDs and source hashes are verified first.
+The first attempt stopped before attachment because the pthread mapping used
+a Darwin path. Frozen observer v1a `f455654c` explicitly attests the installed
+Linux source path while retaining full mapped-text verification.
+
+Original Darwin client PID 190 (container PID 538) submits two genuine 32-byte
+workloop requests: operation 1, options 0, flags 3, priority 63, policy 2.
+Both return -1 with errno 78. The original fallback then calls
+`bsdthread_create` with flags `0x0302003f`. Its actual private worker, Linux
+TID 640, starts with policy 0 (`SCHED_OTHER`), priority 0, nice 12 and TSD4 0,
+despite the requested Darwin round-robin policy and priority 63. This confirms
+the scheduling mismatch identified in the pinned loader's plain pthread
+creation path; it does not establish that mismatch as the cause of adoption
+failure.
+
+That worker subsequently faults in original dispatch at `+0x9de5`, address
+`0x38`, with TSD27 `-4` and r13 `0x01100000`. The original anonymous workloop
+sentinel is being dereferenced; no fake pointer or errno-only change was used.
+Original virtual HID services reach connection, but no real HID registration,
+callback, or application input is established. The debugger exits 0 after
+observing SIGSEGV and detaching; the client wrapper exits 1 after 22.45 seconds.
+The finite host is no longer live and removal returns 1 (no such job).
+The next genuine Mach source probe exits 0 on the same server. Client and
+debugger zombies remain, so cleanup is not a clean reaping result. The debugger
+namespace warning is preserved alongside the actual worker's `/proc` stat.
+
+The next discriminating kernel probe should carry these exact scheduling flags
+through the real loader, inspect the actual worker policy before invoking its
+start routine, and propagate any real scheduling error. A separate adoption
+trace is still needed to explain why original dispatch takes the workloop
+pointer path while its thread holds the legitimate anonymous sentinel.
 
 ## Original SFB reuse fence passes on provisional v17c
 
