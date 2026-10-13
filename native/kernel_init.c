@@ -27,14 +27,14 @@ _Static_assert(offsetof(struct xsim_libc_functions, atfork_prepare_v2) == 0x28,
 enum { LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG=1 };
 #ifdef XSIM_KERNEL_INIT_KQUEUE
 extern void xsim_kqueue_spawn_prepare(void),xsim_kqueue_spawn_parent(void),xsim_kqueue_spawn_child(void);
-extern void xsim_kqueue_closed_fd(int);
+extern void xsim_workqueue_closed_fd(int);
 extern int xsim_kqueue_close(int);
 extern int xsim_kqueue_owns_fd(int);
 extern void kqueue_closed_fd(int);
 extern int kqueue_close(int);
 static void queue_closed_fd(int fd)
 {
-    xsim_kqueue_closed_fd(fd);
+    xsim_workqueue_closed_fd(fd);
     kqueue_closed_fd(fd);
 }
 static int queue_close(int fd)

@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original Simulator Mach-send source registration remains absent despite the passing queue ownership component.
-Evidence: .cache/evidence/native-public-queue-focused-v15b/sim-send-dead.json
-Next: Continue from docs/kernel-handoff.md and preserve the actual manager request through event QoS and service TSD4.
+Blocker: Original launchd imports still stall and named IOHID workloop scheduling remains unverified despite the accepted manager-priority and Mach-send correction.
+Evidence: .cache/evidence/native-manager-priority-v17c/verification.json
+Next: Use bootstrap's receive-source trace and display's scheduling observations to identify the next real backend contract.
 
 ## Actual queue ownership
 

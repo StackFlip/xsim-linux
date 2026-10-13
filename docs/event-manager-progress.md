@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original xpcproxy crosses the missing binding but waits for its parent, whose process-event registration returns ENOTSUP45; daemon main remains unverified.
-Evidence: .cache/evidence/bootstrap-v13-core/verification.json
-Next: Implement the observed process-event contract and preserve truthful unsupported policy errors; the original dataless policy request remains unobserved.
+Blocker: Original launchd imports still stall and named IOHID workloop scheduling remains unverified despite the accepted manager-priority and Mach-send correction.
+Evidence: .cache/evidence/native-manager-priority-v17c/verification.json
+Next: Use bootstrap's receive-source trace and display's scheduling observations to identify the next real backend contract.
 
 ## Accepted v13 startup boundary
 

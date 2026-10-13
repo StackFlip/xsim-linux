@@ -101,6 +101,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         if symbol=="_getiopolicy_np": target="_xsim_getiopolicy_np"
         if symbol in ("_kqueue_impl","_kevent_impl","_kevent64_impl","_kqueue_close","_kqueue_closed_fd","_kqueue_dup"):
             target="_xsim"+symbol
+        if symbol=="_kqueue_closed_fd": target="_xsim_workqueue_closed_fd"
         if symbol in ("___ulock_wait","___ulock_wake"): target="_xsim_ulock"+symbol[8:]
         if symbol=="_host_create_mach_voucher_trap": target="_xsim_host_create_mach_voucher_trap"
         if symbol=="_mach_generate_activity_id": target="_xsim_mach_generate_activity_id"

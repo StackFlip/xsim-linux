@@ -27,6 +27,7 @@ struct event64 { uint64_t ident;int16_t filter;uint16_t flags;uint32_t fflags;in
 extern int xsim_kqueue_impl(void);
 extern int xsim_kevent64_impl(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
 extern int xsim_kqueue_close(int);
+extern void xsim_kqueue_closed_fd(int);
 extern int xsim_kqueue_owns_fd(int);
 extern int kevent64(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
 static int descriptor_kevent64(int fd,const struct event64 *changes,int nchanges,
@@ -55,8 +56,36 @@ static _Atomic int ready;
 static int default_queue=-1;
 static unsigned int active_workers;
 static int base_nice;
+/* The event64 engine owns readiness. This list retains the QoS field that
+ * event64 cannot represent, only after a successful backend change. */
+struct event_request { struct event_request *next;uint64_t ident;int16_t filter;int qos; };
+static struct event_request *event_requests;
+static uint32_t event_lock;
+static void event_enter(void) { if(semaphore_wait(event_lock))__builtin_trap(); }
+static void event_leave(void) { if(semaphore_signal(event_lock))__builtin_trap(); }
+static struct event_request **event_find(uint64_t ident,int16_t filter)
+{
+    struct event_request **entry=&event_requests;
+    while(*entry && ((*entry)->ident!=ident || (*entry)->filter!=filter))entry=&(*entry)->next;
+    return entry;
+}
 static void lock(void) { while(atomic_flag_test_and_set_explicit(&state_lock,memory_order_acquire)) {} }
 static void unlock(void) { atomic_flag_clear_explicit(&state_lock,memory_order_release); }
+/* The libkernel close callback removes READ/WRITE backend registrations.
+ * Serialize that implicit deletion with delivery and the QoS sidecar too. */
+void xsim_workqueue_closed_fd(int fd)
+{
+    int published=atomic_load_explicit(&ready,memory_order_acquire);
+    if(published && event_lock)event_enter();
+    xsim_kqueue_closed_fd(fd);
+    if(published && event_lock) {
+        for(int16_t filter=-2;filter<=-1;filter++) {
+            struct event_request **entry=event_find((uint64_t)fd,filter);
+            if(*entry) {struct event_request *old=*entry;*entry=old->next;free(old);}
+        }
+        event_leave();
+    }
+}
 static int priority_nice(unsigned long priority)
 {
     /* EVENT_MANAGER selects libdispatch's dedicated manager callback route,
@@ -112,17 +141,34 @@ static void to64(struct event64 *out,const struct xsim_kevent_qos *in)
 }
 static void *event_manager(void *unused)
 {
-    (void)unused;
+    struct worker_start *start=unused;
+    int scheduling=__linux_syscall(141,0,0,base_nice,0,0,0);
+    atomic_store_explicit(&start->error,scheduling<0?-scheduling:0,memory_order_release);
+    if(semaphore_signal(start->ready))__builtin_trap();
+    if(scheduling<0)return 0;
     for (;;) {
         struct event64 events[EVENTS];struct xsim_kevent_qos delivered[EVENTS];
-        struct timespec interval={0,100000000};
+        struct timespec interval={0,1000000};
+        event_enter();
         int count=kevent64(default_queue,0,0,events,EVENTS,0,&interval);
+        unsigned long service_priority=0;
+        for(struct event_request *request=event_requests;request;request=request->next)
+            if(request->qos==0x02000000)service_priority=0x02000000;
+        for(int index=0;index<count;index++) {
+            from64(&delivered[index],&events[index]);
+            struct event_request **entry=event_find(events[index].ident,events[index].filter);
+            if(*entry) {
+                delivered[index].qos=(*entry)->qos;
+                if(events[index].flags&0x10) {struct event_request *old=*entry;*entry=old->next;free(old);}
+            }
+        }
+        event_leave();
         if (count<0) {
             if (*__error()==4) continue;
             _simple_dprintf(2,"xsim: real workqueue event delivery failed (%d)\n",*__error());__builtin_trap();
         }
         if (!count) continue;
-        for(int index=0;index<count;index++)from64(&delivered[index],&events[index]);
+        _pthread_setspecific_static(4,(const void *)service_priority);
         void *list=delivered;
         configuration.kevent_callback(&list,&count);
         /* libdispatch returns changes to rearm/disable sources after delivery. */
@@ -166,12 +212,24 @@ int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,s
         default_queue=kqueue();
         if(default_queue<0) { int error=*__error();unlock();return error; }
     }
-    atomic_store_explicit(&ready,1,memory_order_release);
     if (configuration.kevent_callback) {
-        pthread_t thread;int result=pthread_create(&thread,0,event_manager,0);
-        if(result) { atomic_store(&ready,0);close(default_queue);default_queue=-1;unlock();return result; }
-        pthread_detach(thread);
+        struct worker_start start={0};
+        int result=semaphore_create(mach_task_self_,&event_lock,0,1)?12:0;
+        if(!result && semaphore_create(mach_task_self_,&start.ready,0,0))result=12;
+        pthread_t thread;
+        if(!result)result=pthread_create(&thread,0,event_manager,&start);
+        if(!result) {
+            pthread_detach(thread);
+            if(semaphore_wait(start.ready))__builtin_trap();
+            result=atomic_load_explicit(&start.error,memory_order_acquire);
+        }
+        if(start.ready)semaphore_destroy(mach_task_self_,start.ready);
+        if(result) {
+            if(event_lock)semaphore_destroy(mach_task_self_,event_lock);
+            event_lock=0;atomic_store(&ready,0);close(default_queue);default_queue=-1;unlock();return result;
+        }
     }
+    atomic_store_explicit(&ready,1,memory_order_release);
     unlock();
     if(trace_enabled())_simple_dprintf(2,"xsim_workqueue setup_ready queue=%d base_nice=%d\n",default_queue,base_nice);
     return 0;
@@ -245,6 +303,7 @@ long xsim_sys_kevent_qos(int descriptor,const struct xsim_kevent_qos *changes,in
     if((nchanges && !changes) || (nevents && !events))return -14;
     if(flags&~(WORKQ|IMMEDIATE|ERROR_EVENTS|8U))return -45;
     if(flags&WORKQ) {
+        if(!atomic_load_explicit(&ready,memory_order_acquire))return -22;
         if(descriptor!=-1 || default_queue<0 || !configuration.kevent_callback)return -22;
         descriptor=default_queue;
     }else if(descriptor<0)return -9;
@@ -257,6 +316,40 @@ long xsim_sys_kevent_qos(int descriptor,const struct xsim_kevent_qos *changes,in
         if(changes[index].xflags || changes[index].ext[2] || changes[index].ext[3])return -45;
         if(changes[index].filter==-5 && (changes[index].fflags&~0xe0000000U || changes[index].ext[0] || changes[index].ext[1]))return -45;
         to64(&changes64[index],&changes[index]);
+    }
+    if(flags&WORKQ) {
+        int count=0;
+        event_enter();
+        for(int index=0;index<nchanges;index++) {
+            const struct xsim_kevent_qos *change=&changes[index];
+            struct event_request **entry=event_find(change->ident,change->filter),*allocated=0;
+            int error=0;
+            if(!*entry && (change->flags&1) && !(change->flags&2)) {
+                allocated=malloc(sizeof(*allocated));
+                if(!allocated)error=12;
+            }
+            struct event64 receipt={0};
+            if(!error) {
+                int result=kevent64(descriptor,&changes64[index],1,&receipt,1,ERROR_EVENTS|IMMEDIATE,0);
+                error=result<0?*__error():result && (receipt.flags&0x4000)?(int)receipt.data:0;
+            }
+            if(!error) {
+                if(change->flags&2) {
+                    if(*entry) {struct event_request *old=*entry;*entry=old->next;free(old);}
+                } else if(*entry || allocated) {
+                    if(allocated) {
+                        *allocated=(struct event_request){.ident=change->ident,.filter=change->filter,.qos=change->qos};
+                        *entry=allocated;allocated=0;
+                    } else if(change->qos) (*entry)->qos=change->qos;
+                }
+            }
+            free(allocated);
+            if(error || (change->flags&0x40)) {
+                if(count==nevents) {event_leave();return error?-error:-22;}
+                events[count]=*change;events[count].flags|=0x4000;events[count++].data=error;
+            }
+        }
+        event_leave();return count;
     }
     /* Workqueue callers receive synchronous receipts only; readiness is sent
      * by the real manager to the registered callback. */

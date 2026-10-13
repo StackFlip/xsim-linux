@@ -28,7 +28,7 @@ void xsim_kqueue_spawn_child(void) {}
 int xsim_kqueue_owns_fd(int fd) {return fd==7;}
 int xsim_kqueue_close(int fd) {if(fd!=7)abort();close_phases|=1;return 1;}
 int kqueue_close(int fd) {if(fd!=8)abort();close_phases|=2;return 1;}
-void xsim_kqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=4;}
+void xsim_workqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=4;}
 void kqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=8;}
 #endif
 static void prepare(unsigned int flags,...) {phases|=1;wrong_flags|=flags!=1;}

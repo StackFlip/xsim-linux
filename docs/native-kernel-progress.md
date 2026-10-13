@@ -1,24 +1,32 @@
 ## Status
+Blocker: Original launchd imports still stall and named IOHID workloop scheduling remains unverified despite the accepted manager-priority and Mach-send correction.
+Evidence: .cache/evidence/native-manager-priority-v17c/verification.json
+Next: Use bootstrap's receive-source trace and display's scheduling observations to identify the next real backend contract.
 
-Blocker: Original Mach-send delivery loses the requested manager QoS/TSD4, and full original daemon cleanup remains unproved.
-Evidence: .cache/evidence/native-manager-priority-baseline-v16/verification.json
-Next: Continue from docs/kernel-handoff.md with the Astra replacement and repair actual default-manager priority delivery.
+## Current accepted installation
 
-## Current provisional installation
+The owned auxiliary prefix is `native-manager-priority-v17c-prefix`, with
+`ios26-manager-priority-v17c-overlay` and server15399/starttime3833517.
+Server bytes retain v16 SHA `8ee69307`. Frozen accepted provider
+`native-manager-priority-provider-v17c/snapshot.json` has SHA
+`d82a072f5c0109ba2ec3cfdb6682c7c91d546680299b127cafe76e0193225f3d`.
+Its 232 read-only files pass the shared snapshot verifier. All production
+bytes equal provisional `5137ecea`, which display and bootstrap installed.
+Acceptance adds evidence and metadata only; it requires no new prefix.
+The original v16 prefix and overlay are preserved; no other owner's live
+environment changed.
 
-The owned auxiliary prefix is `native-late-checkin-v16-prefix`, with
-`ios26-public-queue-v15b-overlay` and server13537. Accepted v14 and its
-`native-process-events-v14f-prefix` are preserved. No other owner's live
-environment was changed.
+The real manager priority fixture, concurrent setup, and registration lifecycle
+including actual fd close/reuse pass. Unchanged
+original Mach-send registration, actual notification and cancellation pass,
+as do original PROC EXEC/EXIT callbacks and child cleanup. All 83 repository
+tests, all 18 component gates, and BANK lifetime with 111 created/released
+records and zero live pass on the same server without a restart. See
+[manager priority notes](manager-priority-progress.md).
 
-The provisional combined snapshot is
-`native-late-checkin-provider-v16-provisional/snapshot.json`, SHA-256
-`08c9b08aea1be1e29895e1798ec38abb6bde03b2327b2b3d46aeec611eb1f231`.
-It contains158 read-only files and passes the shared snapshot preflight.
-Queue ownership, fresh initialization, the genuine host Mach payload and
-ordinary child check-in/wait cleanup pass. All18 regressions, original PROC
-source, BANK111/111/0 and81 tests pass. Exact five-job unload survives, while
-distnoted remains alive and no retired-parent guard branch was observed. See
+V16 previously passed all18 gates, original PROC and BANK111/111/0. Its exact
+five-job unload survives, while distnoted remains alive and no retired-parent
+guard branch was observed. That independent lifecycle limit remains. See
 [queue ownership notes](queue-routing-progress.md) and
 [check-in notes](checkin-lifetime-progress.md).
 
