@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original RunningBoard and distnoted reach main on accepted v14, but imports stall and original unload kills the owned Darling server with SIGSEGV.
 Evidence: `.cache/large/bootstrap-core-v14-capture/snapshot.json`
-Next: recover the owned prefix after preserving its survivor state and trace the unload crash while the kernel owner completes coherent public queue routing.
+Next: integrate the frozen coherent queue and retired-parent lifecycle providers, then run the audited original UI stage with bounded capture.
 
 ## Accepted v14 original core main
 
@@ -60,6 +60,38 @@ in original find; neither reaches the initializer diagnostic. These exact
 attempts remain in `bootstrap-original-host-init-runner-v14f-ready` and
 `bootstrap-original-host-init-runner-v14f-parent`. All74 repository tests pass
 in9.62 seconds, recorded in `bootstrap-core-v14-tests/verification.json`.
+
+## Retired-parent unload crash capture
+
+After preserving the first failure, only `xsim-bootstrap` was stopped and
+restarted. Runtime/host absence, read-only APFS readiness and all nine unchanged
+accepted v14 production hashes passed. The same prefix and overlay were reused.
+The exact recovery is recorded in
+`.cache/evidence/bootstrap-v14-owned-recovery/verification.json`.
+
+A fresh device identity repeats the bounded core run with the actual server
+attached to GDB. Original unload again returns zero and the server receives
+SIGSEGV. The real fault is `dtape_semaphore_up(NULL)` at address0x8, reached
+through `Process::notifyCheckin`, `Call::Checkin::processCall` and the server's
+microthread worker. The live child is not dead. Its parent is the original
+launchd_sim, Linux PID298 and Darwin PID147; that parent's dead flag is true,
+its task is null and its fork-wait semaphore is null. The child check-in reports
+`is_fork=false`. A real server core and exact accepted ELF are frozen with the
+full122-file capture at
+`.cache/large/bootstrap-core-v14-unload-capture/snapshot.json`, SHA `64ffdda9`.
+The kernel owner is preparing serialized parent notification and retirement.
+No server patch is installed in the bootstrap domain yet.
+
+The runner now captures the original server's raw Linux stat/status after
+cleanup. It decodes a zombie's wait status only when its PID and starttime match
+the initial server. The actual failure reports wait139, signal11 and a set core
+bit. An intentionally different expected starttime prevents termination
+attribution. Exact commands and raw output are recorded in
+`bootstrap-core-v14-unload-trace/commands.json`. All74 tests pass in9.72 seconds,
+recorded in `bootstrap-server-state-tests/verification.json`.
+The separate original-parent hardware trace attaches to the correct frozen
+named-event function, but sees no process change before unload. Original
+registration flags therefore remain unobserved in this capture.
 
 ## Original canonical rendezvous with Qt
 

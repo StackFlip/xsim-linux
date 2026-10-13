@@ -176,6 +176,24 @@ print(json.dumps(items))
 """
 
 
+SERVER_STATE_SCRIPT = """
+import json,pathlib,sys
+pid=int(sys.argv[1]); expected_starttime=sys.argv[2]; directory=pathlib.Path('/proc')/str(pid)
+result={'pid':pid,'expected_starttime':expected_starttime}
+try:
+ stat=(directory/'stat').read_text(); fields=stat[stat.rfind(')')+2:].split()
+ result.update(stat=stat,status=(directory/'status').read_text(),state=fields[0],
+               starttime=fields[19],same_identity=fields[19]==expected_starttime)
+ if fields[0]=='Z' and result['same_identity']:
+  wait_status=int(fields[49]); signal=wait_status&0x7f
+  result.update(wait_status=wait_status,termination_signal=signal or None,
+                core_bit_set=bool(wait_status&0x80),exit_status=None if signal else wait_status>>8)
+except OSError as error:
+ result['inspection_error']=str(error)
+print(json.dumps(result))
+"""
+
+
 def process_capture(recorder, phase):
     processes = container_python(recorder, phase, PROCESS_SCRIPT)
     (recorder.evidence / (phase + ".json")).write_text(json.dumps(processes, indent=2) + "\n")
@@ -369,6 +387,9 @@ print(json.dumps(items))
                     Path(item["command"].split()[0]).name in ("iosurface-remote-server", "sfb-listener", "indigo-input-bridge")]
                 report["same_server_survives"] = any(item["pid"] == servers[0]["pid"] and
                     item["starttime"] == servers[0]["starttime"] for item in after)
+                report["original_server_after_cleanup"] = container_python(recorder,
+                    "original-server-after-cleanup", SERVER_STATE_SCRIPT,
+                    str(servers[0]["pid"]), servers[0]["starttime"])
                 report["original_on_demand_cleanup_completed"] = (
                     report.get("original_bootstrap_unload_completed") is True and
                     not report["original_processes_remaining"] and not report["managed_hosts_remaining"] and
