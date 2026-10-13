@@ -3,6 +3,51 @@ Blocker: Provisional v15b restores host Mach delivery and original allocation, b
 Evidence: `.cache/large/display-v15b-provenance-capture-v1/snapshot.json`
 Next: Diagnose original send-dead source delivery with the kernel owner, then capture the corrected original sequence on the next justified runtime run while bootstrap checks genuine child startup.
 
+## Astra checkpoint
+
+The user explicitly switched models to Astra. Display work stops at this
+checkpoint without a new runtime run, installation or environment restart.
+The preserved owned container is `xsim-display`; current prefix, overlay and
+device are `/mnt/DATA/xsim-linux-cache/display-native-*-v15b`. Actual server
+PID 27, starttime 3349502, uid 1000, still uses that prefix. Its binary remains
+`c68f47b9`; loader remains `0f60496c`. Installed snapshot `bf9dd57f` derives
+from the provisional 149-file queue handoff `637fb429`. The separate v16
+retirement server patch is not installed here. Persistent logs remain under
+`/mnt/DATA/xsim-linux-cache/display-v15b-server-logs`. Exact current process
+identity, original decoder images, snapshot hashes and next steps are in
+`.cache/evidence/display-astra-handoff-v1/checkpoint.json`.
+
+Bootstrap already committed the component frame result as `0f6810c`.
+The completed input observer paths, this note,
+`native/display/indigo_input_bridge.c`, `tools/build_display_provenance.py`
+and `tools/verify_input_provenance.py`, are now included in `d733f6e`.
+This additional checkpoint records the preserved owner state; no
+implementation file remains pending from display.
+The 31-file kit is frozen at `display-provenance-host-v5a/snapshot.json`,
+SHA `788cbe2e`; the 22-file input capture is
+`display-input-provenance-capture-v1/snapshot.json`, SHA `6a730e90`.
+Shared preflight and 83 tests pass. Original frame sequence, reuse fence,
+original HID-system registration and application input remain unproved.
+
+The next fence action depends on a frozen kernel change. Its current actual
+source arming trace is
+`.cache/evidence/native-mach-send-observer-v16-complete2/verification.json`:
+the real user manager note requests QoS `0x02000000`, and original callback
+instructions select manager draining using TSD4 bit 25. The native default
+manager has not set that key. Preserve actual registration metadata when
+reviewing that backend; do not replace the anonymous workloop pointer.
+The prior HID private-fallback chain is frozen at
+`display-v12-hid-routing-capture/snapshot.json`, SHA `f8fa89c5`.
+
+Coordinate the corrected v4 observer or the separately staged v5a input
+observer with bootstrap's genuine original child/UI attempt. Its latest
+canonical rendezvous passed, but original spawn with default stdio produced
+no child within 120 seconds; the earlier helper read actual Task4 zero and
+stopped 78. Bootstrap owns the surviving distnoted and its recovery. Compare
+future frame audit PIDs with the actual Darwin/NSpid innermost identities,
+capture only real runtime frame/input, and preserve the four acceptance
+checks. No completed component run needs repetition for this handoff.
+
 ## Actual input registration and send observation
 
 The opt-in host bridge flag `XSIM_INDIGO_TRACE_ORIGIN=1` requests the actual
