@@ -5,6 +5,35 @@ Blocker: Original xpcproxy_sim children abort before daemon entry, and anonymous
 Evidence: `.cache/evidence/bootstrap-v7-manager/verification.json`
 Next: start frozen v2 display hosts as real managed per-user jobs, then retry original core lifecycle and endpoint routing with verified BSD metadata.
 
+## Genuine root launch preparation
+
+`.cache/evidence/bootstrap-root-launch-preflight/verification.json` records
+actual owner-only `docker exec --user root xsim-bootstrap` credentials:
+Linux uid/gid0. The installed Darling sudo is mode0755, not setuid. The
+forthcoming corrected credential backend must reject its former unrestricted
+setuid0 route; no permission bypass or sudo mode change is planned.
+
+The existing read-only `/ios-mount` is owned by Linux uid1000 and truthfully
+denies root access through FUSE. Bootstrap adds a separate owned mount at
+`/ios-mount-root` from the same read-only `/runtime-image.dmg` bind. Actual
+mount options are `ro,nosuid,nodev,user_id=0,group_id=0,allow_other`.
+The root-owned APFS reader is PID724; both root and uid1000 can now read the
+original runtime through that new path. Exact SHA-256 checks of dyld_sim,
+launchd_sim and its trampoline still match the original images, recorded in
+`apple-hashes-and-root-plan.json`. The old reader PID20, accepted v7 server
+PID28, prefix, overlay and provider bytes remain intact.
+
+Once a coherent changed native snapshot is frozen, its owned installation
+will replace that one live bootstrap provider set and create one new
+root-owned prefix, with overlay symlinks to `/ios-mount-root`. The launcher
+will use actual `docker exec --user root --env DPREFIX=<owned-prefix>` and
+invoke Darling directly. The read-only root mount must be recreated after
+an owner container restart. No second server is started against accepted v7,
+and a successful Darwin root launch remains to be verified with the new
+backend. Managed host v2 startup will use its frozen context launcher and
+actual managed job references; its source-backed staging plan is
+`.cache/evidence/bootstrap-managed-host-plan-v2/plan.json`.
+
 ## Actual UID0 namespace manager idle exit
 
 `.cache/evidence/bootstrap-v7-manager/verification.json` contains a finite
