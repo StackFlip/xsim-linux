@@ -1,0 +1,78 @@
+--- a/duct-tape/internal-include/darlingserver/duct-tape/thread.h
++++ b/duct-tape/internal-include/darlingserver/duct-tape/thread.h
+@@ -68,6 +68,9 @@
+ 	const char* uu_wmesg;
+ 
+ 	struct thread xnu_thread;
++
++	/* Publish a wait atomically with the server microthread suspension. */
++	libsimple_lock_t wait_publication_lock;
+ };
+ 
+ __attribute__((always_inline))
+--- a/duct-tape/src/thread.c
++++ b/duct-tape/src/thread.c
+@@ -49,6 +49,7 @@
+ 		return NULL;
+ 	}
+ 
++	libsimple_lock_init(&thread->wait_publication_lock);
+ 	thread->context = context;
+ 	thread->mach_aux_context = NULL;
+ 	thread->processing_signal = false;
+@@ -523,10 +524,16 @@
+ 
+ 	bool waiting = thread->xnu_thread.state & TH_WAIT;
+ 
++	/* A wake must not pass between the TH_WAIT test and publication of
++	 * the C++ microthread suspension. The suspend hook drops this lock
++	 * only after the microthread has yielded to its scheduler. */
++	if (waiting) {
++		libsimple_lock_lock(&thread->wait_publication_lock);
++	}
+ 	thread_unlock(&thread->xnu_thread);
+ 
+ 	if (waiting) {
+-		dtape_hooks->thread_suspend(thread->context, continuation ? thread_continuation_callback : NULL, thread, NULL);
++		dtape_hooks->thread_suspend(thread->context, continuation ? thread_continuation_callback : NULL, thread, &thread->wait_publication_lock);
+ 	}
+ 
+ 	thread_lock(&thread->xnu_thread);
+@@ -563,7 +570,9 @@
+ 	xthread->state = (xthread->state | TH_RUN) &
+ 	    ~(TH_WAIT | TH_UNINT | TH_WAIT_REPORT);
+ 
++	libsimple_lock_lock(&thread->wait_publication_lock);
+ 	dtape_hooks->thread_resume(thread->context);
++	libsimple_lock_unlock(&thread->wait_publication_lock);
+ 	return TRUE;
+ };
+ 
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -555,11 +555,11 @@
+ 		_terminating = true;
+ 		canRelease = true;
+ 	}
+-	if (_terminating && !_dead) {
++	bool notifyDeadAfterUnlock = _terminating && !_dead;
++	if (notifyDeadAfterUnlock) {
+ 		// this will not destroy our thread immediately;
+ 		// the worker thread invoker still holds a reference on us
+ 		_rwlock.unlock();
+-		notifyDead();
+ 	} else {
+ 		// if we have any pending interrupts, schedule them to be processed now
+ 		// (we've just finished or suspended a call, so now's the time to handle interrupts)
+@@ -579,6 +579,11 @@
+ 	if (unlockMeWhenSuspending) {
+ 		libsimple_lock_unlock(unlockMeWhenSuspending);
+ 		unlockMeWhenSuspending = nullptr;
++	}
++	/* A waker can hold the XNU thread lock while awaiting the handed-off
++	 * publication lock. Release that lock before death takes the XNU lock. */
++	if (notifyDeadAfterUnlock) {
++		notifyDead();
+ 	}
+ 	_runningCondvar.notify_all();
+ 	if (canRelease) {

@@ -45,7 +45,8 @@ PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch",
            ROOT / "native/patches/darlingserver-mach-aux.patch",
            ROOT / "native/patches/darlingserver-mach-aux-inline-capacity.patch",
            ROOT / "native/patches/darlingserver-mach-aux-required-size.patch",
-           ROOT / "native/patches/darlingserver-proc-short-bsd-credentials.patch"]
+           ROOT / "native/patches/darlingserver-proc-short-bsd-credentials.patch",
+           ROOT / "native/patches/darlingserver-wait-publication.patch"]
 
 
 def run(command, **kwargs):

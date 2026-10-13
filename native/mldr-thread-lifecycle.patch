@@ -1,0 +1,40 @@
+--- a/src/startup/mldr/elfcalls/threads.c
++++ b/src/startup/mldr/elfcalls/threads.c
+@@ -328,6 +328,11 @@
+ 				unsigned long freesize, unsigned long pthobj_size)
+ {
+ 	int checkout_result = 0;
++	/* This thread is retiring. It must not perform signal-handler RPC after
++	 * returning its socket descriptor to the process allocator. */
++	sigset_t all_signals;
++	sigfillset(&all_signals);
++	if (pthread_sigmask(SIG_BLOCK, &all_signals, NULL) != 0) abort();
+ 
+ 	if (t_server_socket != -1) {
+ 		checkout_result = dserver_rpc_explicit_checkout(t_server_socket, -1, false);
+@@ -349,7 +354,9 @@
+ 	// close the RPC FD (if necessary)
+ 	// it should already have been unguarded by our caller
+ 	if (t_server_socket != -1) {
+-		__mldr_close_rpc_socket(t_server_socket);
++		int old_socket = t_server_socket;
++		t_server_socket = -1;
++		__mldr_close_rpc_socket(old_socket);
+ 	}
+ 
+ 	if (getpid() == syscall(SYS_gettid))
+@@ -357,11 +364,10 @@
+ 		// dispatch_main() calls pthread_exit(NULL) on the main thread,
+ 		// which turns our process into a zombie on Linux.
+ 		// Let's just hang around forever.
+-		sigset_t mask;
+-		memset(&mask, 0, sizeof(mask));
+-
++		/* Keep the retired main thread blocked; process-directed signals
++		 * belong to the remaining live threads with their own RPC sockets. */
+ 		while (1)
+-			sigsuspend(&mask);
++			sigsuspend(&all_signals);
+ 	}
+ 
+ 	t_freeaddr = stackaddr;

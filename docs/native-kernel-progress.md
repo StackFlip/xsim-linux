@@ -1,8 +1,21 @@
 ## Status
 
-Blocker: Original xpcproxy reaches dyld but lacks modern spawnattr exports; managed host teardown also exposes a separate saved-reply invariant.
-Evidence: .cache/evidence/native-kqueue-spawn-abi-regression/summary.json
-Next: Resolve the observed spawnattr contracts and the captured reply-routing failure.
+Blocker: Original xpcproxy lacks the dataless spawnattr export; original display reuse-fence and HID paths remain incomplete.
+Evidence: .cache/evidence/native-wait-publication-regression/summary.json
+Next: Integrate the reviewed truthful spawnattr implementation and diagnose the observed display contracts.
+
+## Accepted v12 loader and wait publication
+
+Owned `xsim-native-aux` now uses `native-wait-publication-prefix`, unchanged
+`ios26-kqueue-abi-overlay`, and server 8617. The accepted v10 snapshot and old
+prefix are preserved. The loader retirement fix passes real original display
+allocation/removal and continued RPC; a separately captured server lost wake
+required atomic wait publication. Deterministic ordering, real short sleeps,
+retired-main signal/Mach and BANK 111/111/0 pass. All 18 original gates and
+67 repository tests pass; post-regression BANK counters remain zero-live.
+Frozen `native-wait-publication-provider-v12/snapshot.json`, SHA-256
+`b81a9d64066dcd6f68265f401145b67c15fcf60c0702503f017938a9e0effb3e`, contains 91 read-only files.
+See `mldr-lifecycle-progress.md` and `wait-publication-progress.md`.
 
 ## Accepted v10 fork lifecycle
 

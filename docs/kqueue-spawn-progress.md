@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original xpcproxy now executes but aborts on a missing modern spawnattr export; the separate host teardown saved-reply invariant remains unresolved.
+Blocker: Original xpcproxy executes but lacks the dataless spawnattr export; loader retirement now resolves the captured host teardown socket collision.
 Evidence: .cache/evidence/native-kqueue-fork/abi-specific.json
-Next: Resolve the observed attribute contract and trace the host teardown reply mismatch.
+Next: Integrate the observed dataless spawnattr contract; loader retirement and wait publication are accepted in v12.
 
 ## Original failure and deterministic reproduction
 

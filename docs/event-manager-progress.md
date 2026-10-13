@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd posix_spawn can block on an inherited libkqueue mutex; the event-manager worker gate passes.
+Blocker: Event-manager and fork gates pass; original xpcproxy remains blocked by the missing dataless spawnattr export.
 Evidence: .cache/evidence/native-event-manager-regression/summary.json
-Next: Reproduce the inherited kqueue mutex stall with a multithreaded spawn probe and implement correct fork lifecycle handling.
+Next: Integrate the truthful dataless attribute contract and diagnose the original display contracts.
 
 ## Observed request and actual worker
 
