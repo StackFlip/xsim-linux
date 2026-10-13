@@ -3,6 +3,32 @@ Blocker: Provisional v15b restores host Mach delivery and original allocation, b
 Evidence: `.cache/large/display-v15b-provenance-capture-v1/snapshot.json`
 Next: Diagnose original send-dead source delivery with the kernel owner, then capture the corrected original sequence on the next justified runtime run while bootstrap checks genuine child startup.
 
+## HID scheduling contract review
+
+The bounded read-only review is
+`.cache/evidence/display-hid-scheduling-review-v1/verification.json`.
+The first observed unsupported operation remains the actual workloop create,
+returning 78. Installed pthread builds a 32-byte syscall 530 request. The
+recorded attributes request scheduler priority 63 and policy 2, Darwin
+`SCHED_RR`. The installed kernel's on-disk syscall-table slot 530 is zero;
+the current adapter has no workloop-control backend.
+
+The fallback then copies the pthread attributes into its private root queue.
+Pinned pthread source encodes those settings in the actual bsdthread-create
+flags. Accepted loader `0f60496c` uses ordinary Linux pthread creation without
+translating those scheduling flags. Its patched `threads.c` hash `9d28a5ad`
+matches the frozen reproducible manifest, and the binary disassembly confirms
+that path. The existing live capture does not contain the transformed request,
+the fallback create flags, or the Linux worker's scheduling policy. This static
+gap does not establish the cause of the later lane fault.
+
+The evidence records four hardware observation sites to capture those missing
+values and correlate the actual fallback worker. No original image or thread
+state changes are proposed. Anonymous TSD27 remains `-4`; a named callback
+must receive its real workloop identity. No runtime run occurred during this
+review. The manager-priority provider and independent SFB fence validation
+take priority over this separate investigation.
+
 ## Original HID fallback instruction review
 
 Read-only review in
