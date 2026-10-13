@@ -3,6 +3,10 @@ Blocker: Original logd reaches main but inherits NULL Task4, so its check-in use
 Evidence: `.cache/large/bootstrap-v19d-port-actions-capture-v1/snapshot.json`
 Next: Verify kernel's frozen real spawn port-action correction with one original logd retry before expanding core startup.
 
+The [next-candidate acceptance plan](bootstrap-port-action-acceptance.md)
+keeps original logd inputs fixed and distinguishes real port transfer, service
+check-in and post-unload daemon cleanup. No unchanged runtime retry is pending.
+
 ## Original nonzero Task4 action reaches the spawn backend
 
 Hardware observations in original xpcproxy3581/start4564452 record
