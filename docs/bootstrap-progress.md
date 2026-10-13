@@ -1,9 +1,72 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: Original xpcproxy_sim children abort before daemon entry, and public Mach receive dispatch blocks original IOSurface transport despite surviving managed host registrations.
-Evidence: `.cache/evidence/bootstrap-managed-host-v2a/verification.json`
-Next: adopt a coherent accepted kernel snapshot in one genuine root-owned domain, then retry original child-forwarded lookup and core lifecycle without legacy escalation.
+Blocker: Original RunningBoard spawn blocks before exec on an inherited libkqueue mutex; public Mach receive dispatch separately blocks original IOSurface transport.
+Evidence: `.cache/evidence/bootstrap-v8-core/verification.json`
+Next: adopt the kernel owner's frozen fork-lock correction, then retry original core service entry and lifecycle in the owned root domain.
+
+## Genuine root v8 and original forwarded host lookup
+
+The bootstrap owner now runs accepted frozen v8, snapshot SHA-256
+`33b53528176fc71d92f391c0209c861c06c1a339b9dbe77893d19ea3f1a225b5`,
+on genuine Linux uid/gid0 server 141. The owned prefix is
+`.cache/large/bootstrap-credentials-v8-prefix`; the overlay is
+`.cache/large/bootstrap-credentials-v8-overlay`. The root-owned read-only APFS
+reader is PID 61 at `/ios-mount-root`. A relative `/ios-mount` symlink resolves
+the frozen bridge's original runtime dependency. Every Darling invocation
+passes this prefix explicitly and uses `docker exec --user root` directly.
+The former v7 server is stopped. No Apple file changed.
+
+`.cache/evidence/bootstrap-v8-install/` records all installation commands,
+snapshot verification and failed attempts. The first server started before
+APFS mounting finished and inherited an empty mountpoint. Restarting the same
+prefix after source readability, then supplying the relative runtime alias,
+resolved the path failures. The recorded installer now checks source readiness
+and SHA-256 before starting Darling. `truncate-success.json` records unchanged
+Apple truncate exiting 0 in 23.09 seconds and growing a real file from 19 to 4097
+bytes. This is a command-line component result.
+
+`prepare_simulator_bootstrap.py --container-user root` now generates genuine
+Linux root commands for prefix preparation and direct launchctl load/unload.
+The optional mode avoids the former non-setuid sudo route. Its focused test
+checks the actual generated command arrays; all 67 repository tests pass.
+
+`.cache/evidence/bootstrap-v8-managed-host/verification.json` records frozen
+managed host v2a under actual uid 0. All three hosts and their real per-user
+manager survive 22 seconds. Public, raw and transferred-context lookups find
+the same actual service rights. Original unmodified liblaunch_sim and
+launchd_sim complete endpoint registration, lookup and unregister. All three
+lookups through the original child's returned context now succeed and match
+the directly obtained rights. Endpoint and context reference counts restore.
+The focused forwarding probe exits 0 in 0.314 seconds; the independent endpoint
+roundtrip exits 0 in 0.277 seconds. Managed remove still returns 1, after which
+both process inspection and label lookup confirm the jobs are absent.
+
+The initial combined probe is retained in `initial-commands.json` and
+`original-forwarded-initial.log`. Its actual forwarded lookups all pass, but
+its independent `bootstrap_register(context, self_name, NULL)` cleanup returns
+1103, causing exit 10. That self-registration removal remains unresolved. The
+focused probe omits that separate control and retains all endpoint cleanup
+and reference-count checks. No rendering or input is claimed.
+
+## Original core spawn on v8
+
+`.cache/evidence/bootstrap-v8-core/verification.json` records the root-domain
+RunningBoard retry. Original launchd_sim PID 803 reaches the real launch and
+forks child 894. During the 65-second observation, the child retains original
+launchd_sim mappings and does not exec xpcproxy_sim or either daemon.
+
+The captured child stack blocks in `_xsim_kqueue_dup+0x22`, called by
+`_sys_dup2+0x84` inside `_sys_posix_spawn+0x825`. Its wait reaches the real
+pthread/psynch mutex backend. The target is the simulator adapter's `_kq_mtx`
+at offset 0x14328. Captured bytes name owner Darwin thread 264, the parent's
+spawning worker, while the child has thread 269. The parent waits on its spawn
+pipe. This identifies an inherited libkqueue mutex blocking a child fd action;
+it is not a credential RPC failure. The kernel owner has the stack, mutex
+bytes, source pin and correction ownership. No daemon main or lifecycle pass
+has been established. `cleanup.json` records direct launchctl unload of the
+parent, followed by SIGTERM and then SIGKILL for the still-blocked child.
+Only the owned v8 server remains live; the child is a defunct Linux process.
 
 ## Frozen managed hosts in accepted v7
 

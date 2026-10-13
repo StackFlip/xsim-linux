@@ -88,6 +88,21 @@ class SimulatorBootstrapTests(unittest.TestCase):
             prepare(self.runtime, self.output, "/runtime", self.prefix, "container",
                     "01234567-89ab-cdef-0123-456789abcdee", "ui", "/home/test")
 
+    def test_root_owned_prefix_uses_actual_root_for_setup_load_and_unload(self):
+        result = prepare(self.runtime, self.output, "/runtime", self.prefix, "test-container", None,
+                         "bootstrap", "/home/test", container_user="root")
+        configuration = Path(result["configuration"])
+        commands = json.loads((configuration / "commands.json").read_text())
+        for command in [*commands["prepare_prefix"], commands["load"], commands["unload"]]:
+            self.assertEqual(command[:4], ["docker", "exec", "--user", "root"])
+            self.assertIn("DPREFIX=" + self.prefix, command)
+            self.assertNotIn("sudo", command)
+            self.assertEqual(command[command.index("shell") + 1],
+                             "/bin/launchctl" if command in [commands["load"], commands["unload"]]
+                             else "/bin/mkdir" if "-p" in command else "/bin/chmod")
+        self.assertEqual(result["container_user"], "root")
+        self.assertFalse(Path(self.prefix).exists())
+
 
     def test_platform7_plugin_paths_are_only_in_the_simulator_environment(self):
         result = prepare(self.runtime, self.output, "/runtime", self.prefix, "test-container", None,

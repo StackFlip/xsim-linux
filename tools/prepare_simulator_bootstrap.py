@@ -22,8 +22,10 @@ def absolute(value):
 
 def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, host_home, trace_library=None,
             framebuffer_framework=None, hid_system_manager=None, device_type_profile=None, device_name=None,
-            job_labels=None):
+            job_labels=None, container_user=None):
     darwin_runtime, prefix = absolute(darwin_runtime), absolute(prefix)
+    if container_user not in (None, "root"):
+        raise ValueError("container_user must be root or omitted")
     output = output.resolve()
     if output.is_relative_to(runtime.resolve()) or output.is_relative_to(Path(prefix)):
         raise ValueError("device output must be separate from the original runtime and Darling prefix")
@@ -135,15 +137,19 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
         "StandardOutPath": logs + "/launchd_sim.stdout.log", "StandardErrorPath": logs + "/launchd_sim.stderr.log"}
     files["launchd_bootstrap.plist"] = plistlib.dumps(bootstrap, sort_keys=False)
     files["parent-job.plist"] = plistlib.dumps(parent_job, sort_keys=False)
-    load = ["docker", "exec", "--env", "DPREFIX=" + prefix, container,
-            "darling", "shell", "sudo", "/bin/launchctl", "load", darwin_configuration + "/parent-job.plist"]
+    caller = ["docker", "exec"]
+    if container_user:
+        caller += ["--user", container_user]
+    caller += ["--env", "DPREFIX=" + prefix, container, "darling", "shell"]
+    privileged = caller if container_user == "root" else [*caller, "sudo"]
+    load = [*privileged, "/bin/launchctl", "load", darwin_configuration + "/parent-job.plist"]
     unload = [*load[:-2], "unload", load[-1]]
     # Actual original config mkdirs /private/var/tmp/<launchd-name>,0700 before
     # reading its plist. The packaged Darling filesystem lacks the parent.
     # These generated commands act only in the explicitly selected prefix;
     # source preparation itself never opens or mutates that running namespace.
-    setup = [[*load[:7], "/bin/mkdir", "-p", "/private/var/tmp"],
-             [*load[:7], "/bin/chmod", "1777", "/private/var/tmp"]]
+    setup = [[*caller, "/bin/mkdir", "-p", "/private/var/tmp"],
+             [*caller, "/bin/chmod", "1777", "/private/var/tmp"]]
     files["start.sh"] = ("#!/bin/sh\nset -eu\n" + "".join(shlex.join(command)+"\n" for command in setup)
                          + "exec " + shlex.join(load) + "\n").encode()
     files["stop.sh"] = ("#!/bin/sh\nset -eu\nexec " + shlex.join(unload) + "\n").encode()
@@ -174,6 +180,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
     manifest = {"tool": TOOL_MARKER, "device_udid": udid, "stage": stage,
         "runtime_root": str(runtime.resolve()), "darwin_runtime_root": darwin_runtime,
         "data_root": str(data), "darwin_data_root": darwin_data, "prefix": prefix, "container": container,
+        "container_user": container_user,
         "configuration": str(configuration), "parent_service": label, "source_files": sources,
         "generated_files": {name: hashlib.sha256(content).hexdigest() for name, content in files.items()},
         "bootstrap_execution_verified": False, "gui_boot_verified": False,
@@ -192,6 +199,8 @@ def main():
     parser.add_argument("--darwin-runtime-root", required=True)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--container", default="xsim-native")
+    parser.add_argument("--container-user", choices=("root",),
+                        help="Generate actual Linux root docker exec commands with direct launchctl for a root-owned prefix")
     parser.add_argument("--device-udid")
     parser.add_argument("--stage", choices=("bootstrap", "ui"), default="bootstrap")
     parser.add_argument("--host-home", default="/home/sal")
@@ -205,7 +214,7 @@ def main():
     result = prepare(args.runtime_root, args.output, args.darwin_runtime_root, args.prefix,
                      args.container, args.device_udid, args.stage, args.host_home, args.trace_library,
                      args.framebuffer_framework, args.hid_system_manager, args.device_type_profile,
-                     args.device_name, args.job)
+                     args.device_name, args.job, args.container_user)
     print(json.dumps({key: result[key] for key in ("configuration", "data_root", "parent_service", "stage")}, indent=2))
 
 
