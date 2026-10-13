@@ -2,9 +2,18 @@
 
 ## Status
 
-Blocker: A public Mac dispatch MACH_RECV source queues its message but does not invoke its receive callback; original daemon startup remains unverified.
-Evidence: .cache/evidence/native-proc-credentials-regression-corrected/summary.json
-Next: Diagnose the Mac dispatch Mach-receive registration and wakeup boundary using the frozen display probe.
+Blocker: Original launchd posix_spawn can stall in fd-actions on an inherited libkqueue mutex; original daemon startup remains unverified.
+Evidence: .cache/evidence/native-event-manager-regression/summary.json
+Next: Reproduce the inherited kqueue lock in multithreaded spawn and correct its fork lifecycle.
+
+- Accepted auxiliary v9 uses `native-event-manager-prefix`,
+  `ios26-event-manager-overlay`, and server 4416 with accepted v8 server bytes.
+  Frozen `native-event-manager-provider-v9/snapshot.json` SHA
+  `c8611ef7f5325553e0aa6ea43a43638bcdf17166c6d0bd829944bd2c316b290f`
+  contains 64 read-only files. Real event-manager workers preserve exact
+  priority/TSD and base Linux nice; host/platform-7 Mach-source callbacks and
+  both delayed-dispatch controls pass. All 18 original component gates,
+  credential lifecycle and BANK lifetime pass. See `event-manager-progress.md`.
 
 - Accepted owned `xsim-native` uses `native-memory-copy-fixed-prefix`,
   `ios26-partial-copy-overlay`, and server SHA

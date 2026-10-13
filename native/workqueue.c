@@ -42,6 +42,11 @@ static void lock(void) { while(atomic_flag_test_and_set_explicit(&state_lock,mem
 static void unlock(void) { atomic_flag_clear_explicit(&state_lock,memory_order_release); }
 static int priority_nice(unsigned long priority)
 {
+    /* EVENT_MANAGER selects libdispatch's dedicated manager callback route,
+     * without requesting a QoS class. Run a real worker at the process's
+     * actual base nice level and preserve this exact priority in TSD/callback.
+     * Mixed manager/QoS modes remain unsupported. */
+    if (priority==0x02000000UL) return base_nice;
     unsigned long flags=0;int relative=0;
     unsigned int qos=_pthread_qos_class_decode(priority,&relative,&flags);
     /* Cooperative/unrecognized worker modes do not map to this backend. */

@@ -1,7 +1,7 @@
 ## Status
-Blocker: Public Mac dispatch MACH_RECV queues a real message but never invokes its receive callback; the credential and short-BSD gates pass.
-Evidence: .cache/evidence/native-proc-credentials-regression-corrected/summary.json
-Next: Diagnose the Mac dispatch Mach-receive registration and wakeup path using the frozen display diagnostic.
+Blocker: Original launchd spawn can inherit a locked libkqueue mutex; credential and short-BSD gates still pass on accepted v9.
+Evidence: .cache/evidence/native-event-manager/credential-sim.json
+Next: Resolve the separate kqueue fork lifecycle contract without changing verified credential semantics.
 
 ## Accepted v8
 
