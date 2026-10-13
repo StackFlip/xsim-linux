@@ -1,3 +1,15 @@
+## Status
+Blocker: Original startup and HID adoption remain incomplete despite the accepted named close/delete correction.
+Evidence: .cache/evidence/native-vanished-v18/verification.json
+Next: Follow bootstrap’s next measured original startup boundary and display’s host-reaping evidence without changing the accepted provider speculatively.
+
+
+The current close-driven named registration work is recorded in
+[`vanished-progress.md`](vanished-progress.md). It retains requested terminal
+notes after real descriptor detachment and distinguishes their user data from
+registrations on recycled descriptors. The accepted frozen v18 provider changes only
+the host and simulator adapters; no Apple image is changed.
+
 # Named workloop backend
 
 The original iOS launchd_sim reaches main, then its Swift Dispatch queue

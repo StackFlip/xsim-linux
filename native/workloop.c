@@ -32,6 +32,7 @@ struct event64 {uint64_t ident;int16_t filter;uint16_t flags;uint32_t fflags;int
 extern int xsim_kqueue_impl(void);
 extern int xsim_kevent64_impl(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
 extern int xsim_kqueue_close(int);
+extern void xsim_kqueue_closed_fd(int);
 #define kqueue xsim_kqueue_impl
 #define kevent64 xsim_kevent64_impl
 #define close xsim_kqueue_close
@@ -40,7 +41,7 @@ enum {CAPACITY=64,EVENTS=32,ADD=1,DELETE=2,ENABLE=4,DISABLE=8,RECEIPT=0x40,ERROR
       WORKLOOP=0x400,IMMEDIATE=1,ERROR_EVENTS=2,MUST_EXIST=0x20000,MUST_NOT_EXIST=0x40000,
       REQUEST=1,SYNC_WAIT=4,SYNC_WAKE=8,UPDATE_QOS=0x10,END_OWNER=0x20,
       DISCOVER_OWNER=0x80,IGNORE_STALE=0x100,WORKLOOP_FILTER=-17};
-struct note {int used,signalled,waiting;uint32_t wake;struct xsim_kevent_qos event;};
+struct note {int used,signalled,waiting,vanish_requested,detached,disabled,deferred;uint32_t wake;struct xsim_kevent_qos event;};
 struct loop {
     uint64_t id;int descriptor,error,stopping,active,request_pending;
     uint32_t wake,owner,servicer;unsigned int references,callbacks;
@@ -96,6 +97,40 @@ static int priority_nice(unsigned long priority)
 static struct loop *find(uint64_t id){for(int i=0;i<CAPACITY;i++)if(loops[i]&&loops[i]->id==id)return loops[i];return 0;}
 static struct note *find_note(struct loop *loop,uint64_t ident,int filter)
 {for(int i=0;i<CAPACITY;i++)if(loop->notes[i].used&&loop->notes[i].event.ident==ident&&loop->notes[i].event.filter==filter)return &loop->notes[i];return 0;}
+/* Udata-specific registrations retain their identity after fd detachment.
+ * A recycled descriptor may have a new live registration alongside the old
+ * terminal note; never let deleting the old one touch that new backend. */
+static struct note *find_ordinary(struct loop *loop,const struct xsim_kevent_qos *event)
+{
+    for(int i=0;i<CAPACITY;i++) {
+        struct note *note=&loop->notes[i];
+        if(!note->used || note->event.ident!=event->ident || note->event.filter!=event->filter)continue;
+        if((event->flags&0x80)!=(note->event.flags&0x80))continue;
+        if(!(event->flags&0x80) || event->udata==note->event.udata)return note;
+    }
+    return 0;
+}
+/* The caller owns the default queue's event lock. The named state lock also
+ * spans the actual backend close so no registration or collection can race
+ * between detachment and the corresponding terminal state. */
+void xsim_workloop_closed_fd(int fd)
+{
+    lock();
+    xsim_kqueue_closed_fd(fd);
+    for(int i=0;i<CAPACITY;i++)if(loops[i]) {
+        struct loop *loop=loops[i];int changed=0;
+        for(int j=0;j<CAPACITY;j++) {
+            struct note *note=&loop->notes[j];
+            if(!note->used || note->detached || note->event.ident!=(uint64_t)fd ||
+               (note->event.filter!=-1 && note->event.filter!=-2))continue;
+            if(note->vanish_requested)note->detached=1;
+            else *note=(struct note){0};
+            changed=1;
+        }
+        if(changed && semaphore_signal(loop->wake))loop->error=5;
+    }
+    unlock();
+}
 static unsigned int note_count(struct loop *loop){unsigned int n=0;for(int i=0;i<CAPACITY;i++)n+=!!loop->notes[i].used;return n;}
 static struct note *empty_note(struct loop *loop){for(int i=0;i<CAPACITY;i++)if(!loop->notes[i].used)return &loop->notes[i];return 0;}
 static void fill_error(struct xsim_kevent_qos *event,int error){event->flags|=ERROR;event->data=error;}
@@ -188,9 +223,26 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
         if(event->fflags&~0xe0000000U || event->ext[0] || event->ext[1])return 45;
     }
     if(event->filter!=-1 && event->filter!=-2 && event->filter!=-5 && event->filter!=-6 && event->filter!=-7 && event->filter!=-8 && event->filter!=-10)return 45;
-    struct note *note=find_note(loop,event->ident,event->filter);
-    if(!note && !(event->flags&ADD))return 2;
-    if(!note){note=empty_note(loop);if(!note)return 12;}
+    if((event->flags&0x200) && (event->flags&0x181)!=0x181)return 22;
+    if(event->flags&DISABLE)event->flags&=~ENABLE;
+    struct note *note=find_ordinary(loop,event);
+    if(!note && (!(event->flags&ADD) || (event->flags&DELETE)))return 2;
+    if(note && note->detached) {
+        if(event->flags&DELETE) {
+            if(!(event->flags&ENABLE) && note->disabled) {note->deferred=1;return 36;}
+            *note=(struct note){0};return 0;
+        }
+        if(event->flags&DISABLE)note->disabled=1;
+        else if(event->flags&ENABLE)note->disabled=0;
+        semaphore_signal(loop->wake);return 0;
+    }
+    if(!note) {
+        /* The linked engine keys live notes by ident/filter. Distinct live
+         * udata registrations are unsupported, rather than silently merged. */
+        for(int i=0;i<CAPACITY;i++)if(loop->notes[i].used && !loop->notes[i].detached &&
+            loop->notes[i].event.ident==event->ident && loop->notes[i].event.filter==event->filter)return 45;
+        note=empty_note(loop);if(!note)return 12;
+    }
     struct event64 change={.ident=event->ident,.filter=event->filter,.flags=event->flags,
         .fflags=event->fflags,.data=event->data,.udata=event->udata,.ext={event->ext[0],event->ext[1]}};
     struct event64 receipt={0};
@@ -198,13 +250,29 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
     if(result<0)return *__error();
     if(result && (receipt.flags&ERROR) && receipt.data)return (int)receipt.data;
     if(event->flags&DELETE)*note=(struct note){0};
-    else {note->used=1;note->event=*event;}
+    else {
+        int was_used=note->used;uint16_t registered_flags=note->event.flags;
+        note->used=1;note->event=*event;
+        if(!(event->flags&ADD) && was_used)note->event.flags=registered_flags;
+        if(event->flags&0x200)note->vanish_requested=1;
+        if(event->flags&DISABLE)note->disabled=1;
+        else if(event->flags&ENABLE)note->disabled=0;
+    }
     semaphore_signal(loop->wake);return 0;
 }
 static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity,
                    uint64_t address,uint64_t *residual)
 {
     int count=0;
+    for(int i=0;i<CAPACITY && count<capacity;i++) {
+        struct note *note=&loop->notes[i];
+        if(!note->used || !note->detached || note->disabled)continue;
+        struct xsim_kevent_qos terminal={.ident=note->event.ident,.filter=note->event.filter,
+            .flags=0x190|(note->deferred?DELETE:0x200),.udata=note->event.udata,.qos=note->event.qos};
+        output[count++]=terminal;
+        if(note->deferred)*note=(struct note){0};
+        else {note->deferred=1;note->disabled=1;}
+    }
     while(count<capacity) {
         struct event64 event={0};
         data_address=address;data_length=*residual;
@@ -214,7 +282,8 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
         atomic_store_explicit(&data_thread,0,memory_order_release);
         if(result<0)return -*__error();
         if(!result)break;
-        struct note *note=find_note(loop,event.ident,event.filter);
+        struct xsim_kevent_qos identity={.ident=event.ident,.filter=event.filter,.flags=event.flags,.udata=event.udata};
+        struct note *note=find_ordinary(loop,&identity);
         if(!note)return -2;
         struct xsim_kevent_qos delivered=note->event;
         delivered.flags=event.flags;delivered.fflags=event.fflags;delivered.data=event.data;
@@ -231,6 +300,7 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
             *residual-=length;address+=length;
         }
         output[count++]=delivered;
+        if(event.flags&0x100)note->disabled=1;
         if((event.flags&0x10) && (event.flags&0x180)!=0x180)*note=(struct note){0};
         /* Level-triggered descriptors remain ready until the recipient
          * consumes them. Deliver one such event per callback/poll rather

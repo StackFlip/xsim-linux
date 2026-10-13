@@ -1,9 +1,30 @@
 ## Status
-Blocker: Original launchd imports still stall and named IOHID workloop scheduling remains unverified despite the accepted manager-priority and Mach-send correction.
-Evidence: .cache/evidence/native-manager-priority-v17c/verification.json
-Next: Use bootstrap's receive-source trace and display's scheduling observations to identify the next real backend contract.
+Blocker: Original startup and HID adoption remain incomplete despite the accepted named close/delete correction.
+Evidence: .cache/evidence/native-vanished-v18/verification.json
+Next: Follow bootstrap’s next measured original startup boundary and display’s host-reaping evidence without changing the accepted provider speculatively.
 
-## Current accepted installation
+
+## Current accepted v18 installation
+
+Owned `xsim-native-aux` now uses `native-vanished-v18-prefix` and
+`ios26-vanished-v18-overlay`, server PID 16211/starttime 4106963.
+The frozen accepted provider is
+`native-vanished-provider-v18/snapshot.json`, SHA-256
+`58015e6f23fd7c221a35a0946f463235513e69045f9cb41139ea436cb27e209a`.
+Its 301 read-only payloads pass the shared verifier. All nine production files
+exactly equal provisional `1a38b916`; acceptance adds evidence and metadata
+only. No reinstall or new prefix is needed for owners already on that set.
+Six named lifecycle modes, original Mach-send/PROC callbacks, manager lifetime,
+concurrent setup, all 18 component gates and 83 repository tests pass.
+BANK creates/releases 111 values with zero live values; the server survives.
+Bootstrap independently confirms original ADD/close/DELETE now returns zero;
+full startup remains incomplete. Only host and simulator adapters changed
+from accepted v17c.
+See `docs/vanished-progress.md` for the actual close/delete evidence and limits.
+The prior prefix and provider below are preserved, but its server was stopped
+before installing this changed provider set in the owned auxiliary container.
+
+## Previous accepted v17c installation
 
 The owned auxiliary prefix is `native-manager-priority-v17c-prefix`, with
 `ios26-manager-priority-v17c-overlay` and server15399/starttime3833517.

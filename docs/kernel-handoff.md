@@ -1,91 +1,81 @@
 ## Status
-Blocker: Original launchd imports still stall and named IOHID workloop scheduling remains unverified after the accepted v17c manager-priority correction.
-Evidence: .cache/evidence/native-manager-priority-v17c/verification.json
-Next: Follow bootstrap's actual receive-source trace and display's actual scheduling observations before changing another backend.
+Blocker: Original startup and HID adoption remain incomplete despite the accepted named close/delete correction.
+Evidence: .cache/evidence/native-vanished-v18/verification.json
+Next: Follow bootstrap’s next measured original startup boundary and display’s host-reaping evidence without changing the accepted provider speculatively.
 
 ## Current owned installation
 
-Only `xsim-native-aux` changed. Use explicit Linux user `root` and
-`DPREFIX=/mnt/DATA/xsim-linux-cache/native-manager-priority-v17c-prefix`.
-The overlay is `/mnt/DATA/xsim-linux-cache/ios26-manager-priority-v17c-overlay`.
-Server PID 15399/starttime 3833517 has SHA-256
-`8ee693075c1d97eed3c830a8815a57cddf699a5ffd971928d16f04cdd23eef82`.
-No kernel diagnostic or debugger session remains active.
+Use only `xsim-native-aux`, Linux user `root`, and explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-vanished-v18-prefix`.
+Overlay: `/mnt/DATA/xsim-linux-cache/ios26-vanished-v18-overlay`.
+Server PID 16211/starttime 4106963 retains SHA `8ee69307`.
+No kernel probe or debugger remains active. The accepted `xsim-native`
+container was never touched; earlier auxiliary prefixes are preserved.
 
-Accepted snapshot:
-`.cache/large/native-manager-priority-provider-v17c/snapshot.json`, SHA-256
-`d82a072f5c0109ba2ec3cfdb6682c7c91d546680299b127cafe76e0193225f3d`.
-All 232 payloads are read-only and pass `tools/verify_snapshot.py`.
-Production bytes exactly equal the already shared provisional snapshot
-`5137eceaa30a91444139f3199348bf64009acdc993c8d95681dc9e9655c21f3f`.
-Final acceptance adds metadata and evidence only. Owners already on that
-provisional set should reuse their prefix and installed providers.
+Accepted frozen snapshot:
+`.cache/large/native-vanished-provider-v18/snapshot.json`, SHA-256
+`58015e6f23fd7c221a35a0946f463235513e69045f9cb41139ea436cb27e209a`.
+All 301 payloads are read-only and pass `tools/verify_snapshot.py`.
+All nine production files exactly equal provisional snapshot `1a38b916`.
+Owners already using that set should keep their prefix and installed bytes.
 
-Compared with v16, changed production files are `libsystem_kernel.dylib`
-SHA `b41b43895d96e1ef758936cdadd2efa27aea67f211552e81299707edd63b2aae`,
-host `libxsim_kernel.dylib`
-SHA `fde8f5b696fe8bb52d3a855023a764d67a996dffaaf2e0d42a0d53bcf5e1bf6a`,
-and simulator `libxsim_kernel_sim.dylib`
-SHA `92d0203e7b40ca73439b1adcaff9b9b013b6dea6109880e1a1a489db8b274013`.
-The server, loader, pthread/platform providers and simulator kernel bridge
-retain their v16 bytes. Original Apple files were never changed.
+Compared with v17c, only host `libxsim_kernel.dylib` (`4eba7f44`) and
+simulator `libxsim_kernel_sim.dylib` (`c51c1656`) changed. Server, loader,
+dyld, host kernel, pthread/platform and simulator bridge remain unchanged.
 
-`xsim-native` was untouched. Its recorded accepted prefix/overlay remains
-`native-memory-copy-fixed-prefix` / `ios26-partial-copy-overlay`, with server
-SHA `55de1b8cf774fc05606434d8cec16662a79a0b5bc9770bf6648e4f6aeeeae64c`.
-Its current PID was not remeasured. Earlier auxiliary prefixes and immutable
-snapshots remain preserved; do not restart them or another owner's domain.
+## Accepted gate and evidence
 
-## Acceptance and corrected regressions
+Original launchd registered READ with EV_VANISHED, really closed the fd,
+then deleted its udata-specific note. The old engine erased the note at
+close and returned ENOENT. The adapter now retains a terminal registration
+after actual backend detachment, implements disabled/deferred terminal
+notification, and preserves identity across descriptor reuse.
 
-All 18 component gates, BANK lifetime with 111 created/released and zero live,
-original PROC EXEC/EXIT registration/cancellation/child cleanup, and original
-Mach-send registration/notification/cancellation pass on the same server.
-The original dead-send callback receives actual data 1. All 83 repository
-tests pass. The real manager fixture receives QoS/TSD4 `0x02000000` at actual
-Linux nice 12. GUI acceptance remains false.
+Evidence: `.cache/evidence/native-vanished-v18/verification.json`.
+All six focused modes, original Mach-send and PROC EXEC/EXIT/wait37/cleanup,
+manager priority/lifetimes, concurrent setup, 18 component gates and 83 tests
+pass. BANK counts are 111 created, 111 released, zero live. The server remains
+the same process. See `docs/vanished-progress.md` for source contracts and
+concrete before/after failures.
 
-The event64 engine still owns readiness; a serialized sidecar preserves the
-successful registration's QoS. Setup publishes ready only after semaphore
-creation and successful thread startup. The actual close export and modern
-table callback both reach metadata-aware deletion. Explicit deletion,
-one-shot consumption, failed registration and real fd-close/reuse are covered.
+Bootstrap independently observed original ADD → real close → DELETE now
+succeeding without an error receipt in
+`.cache/evidence/bootstrap-v18-logd-observer/events.stdout`.
+Display independently passed original SFB fence and exact 256-pixel Qt
+comparison; frozen capture `display-v18-fence-capture-v1` has SHA `8d91a21b`.
+The initial display observer left its host as a SIGTERM zombie. A corrected
+owned supervisor subsequently forwarded real TERM and waited for the actual
+child (raw status 15); child and supervisor disappeared while the server
+survived. Evidence: `.cache/evidence/display-v18-host-reaping-v6`.
+The old zombie is preserved; no wait backend patch was justified.
 
-Withheld v17 reproduced stale QoS on reused fd4 and exited 19. V17b's table
-callback alone still failed because the actual close export bypassed it.
-V17c fixes that binding and passes the same real fd-reuse probe. The frozen
-eight-thread setup command exits 1 on old v17 after creating all eight threads;
-v17c exits 0 with 8589 prepublication rejections, 16 accepted registrations and
-cleanup. This is measured concurrent coverage, not every possible schedule.
-See `docs/manager-priority-progress.md` and the retained failing evidence in
-`.cache/evidence/native-manager-priority-v17b/`.
+## Remaining boundaries
 
-## Independent owner results and remaining work
+Original startup is still incomplete. Distinct simultaneous live udata notes
+for one ident/filter return unsupported 45; default-queue vanished delivery
+and absent-note ADD|DELETE soft deletion are outside this scoped correction.
 
-Display independently passes the original SFB reuse fence and normal client
-CF cleanup on these same production bytes. Original CoreAnimation's 256 pixels
-match the Qt payload and PNG; sender audit provenance is retained. The server
-survives. Its IOSurface host ends as a SIGTERM zombie, so full host reaping is
-unproved. Evidence is `.cache/evidence/display-v17c-original-sfb-provenance/`.
+HID scheduling/adoption remains unresolved. Frozen original capture
+`display-v17c-hid-scheduling-capture-v1` (`eb96cd88`) shows unsupported
+workloop attribute creation followed by private-root fallback and an
+anonymous TSD27 dereference. Darwin RR63 means fixed user-band scheduling,
+not numeric Linux realtime RR63. Policy setter statuses are ignored by
+original thread creation; Linux EPERM does not justify a new create failure.
+The private root deliberately adopts anonymous context. Do not invent a
+workloop pointer or redirect it through the named callback.
 
-Bootstrap's original launchd logging worker blocks sending 215 bytes from fd10
-to fd7 in that same original process. Both imports remain unfinished. The
-owner is tracing receive registration/delivery. The active manager thread
-still makes real dserver calls; the import RPC and causal link remain unproved.
-Original unload/server survival does not establish full daemon cleanup.
-Distnoted remains a survivor. The v16 retired-parent guard branch was never
-observed, even though its actual unload crash no longer reproduced.
+The numeric scheduler diagnostic in
+`.cache/evidence/native-thread-scheduling-v18/interpretation.json` is explicitly
+not a Darwin conformance test. No loader or scheduler patch was made.
 
-Display's independent HID fault remains separate. Original named-workloop
-create requests actual priority 63/policy 2, then its private fallback worker
-reaches a serial-drain dereference of the legitimate anonymous TSD27 sentinel
--4. Source/disassembly suggest missing scheduling translation in the loader,
-but actual incoming flags and Linux thread policy still need measurement.
-Do not substitute a guessed workloop pointer or fabricate scheduling success.
+## Source and observation pointers
 
-Original liblaunch_sim fileport_makeport syscall 4158 also lacks its real
-fd-to-Mach capability backend. No implementation began. The fd=-1 alternative
-skips that call but does not complete the original launch RPC.
+Changed sources: `native/workloop.c`, `native/workloop.h`,
+`native/workqueue.c`, `native/workloop_vanished_probe.c`.
+The simulator adapter’s named entry is `+0x4820`, its actual return is
+`+0x4acc`, close wrapper `+0x2ea0`, named close transition `+0x46b0`,
+and named callback pointer storage `+0x191d0`. Attest mapped text before
+hardware observation; do not reuse offsets from v17c.
 
-Bootstrap is the sole committer on main. Never push. Preserve the source and
-progress work of other owners. Use frozen snapshots for every handoff.
+Bootstrap is the sole committer on main. Coordinate explicit ready paths and
+the PORTING gate row; never push. No Simulator screen or GUI acceptance.

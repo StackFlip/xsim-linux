@@ -4,6 +4,8 @@
 typedef void (*xsim_workloop_callback)(uint64_t *,void **,int *);
 /* Set once before kevent_id. No capabilities are advertised by this module. */
 int xsim_workloop_setup(xsim_workloop_callback,int inherited_nice);
+/* Detach real fd registrations and preserve requested terminal notifications. */
+void xsim_workloop_closed_fd(int);
 long xsim_sys_kevent_id(uint64_t,const struct xsim_kevent_qos *,int,
                        struct xsim_kevent_qos *,int,void *,unsigned long *,unsigned int);
 /* Optional genuine libkqueue hook, invoked only during its Mach receive.

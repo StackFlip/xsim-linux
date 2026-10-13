@@ -77,7 +77,11 @@ void xsim_workqueue_closed_fd(int fd)
 {
     int published=atomic_load_explicit(&ready,memory_order_acquire);
     if(published && event_lock)event_enter();
+#ifdef XSIM_WORKLOOP_ENABLE_FEATURES
+    xsim_workloop_closed_fd(fd);
+#else
     xsim_kqueue_closed_fd(fd);
+#endif
     if(published && event_lock) {
         for(int16_t filter=-2;filter<=-1;filter++) {
             struct event_request **entry=event_find((uint64_t)fd,filter);
