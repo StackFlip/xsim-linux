@@ -14,6 +14,8 @@ struct xsim_kernel_functions {
     void (*posix_spawn_prepare)(void);
     void (*posix_spawn_parent)(void);
     void (*posix_spawn_child)(void);
+    void (*kqueue_closed_fd)(int);
+    int (*kqueue_close)(int);
 };
 
 /* Published Libc initializer ABI. Version2 passes flags to the genuine

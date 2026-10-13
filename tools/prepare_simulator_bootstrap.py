@@ -22,7 +22,7 @@ def absolute(value):
 
 def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, host_home, trace_library=None,
             framebuffer_framework=None, hid_system_manager=None, device_type_profile=None, device_name=None,
-            job_labels=None, container_user=None):
+            job_labels=None, container_user=None, configuration_name=None, child_environment=None):
     darwin_runtime, prefix = absolute(darwin_runtime), absolute(prefix)
     if container_user not in (None, "root"):
         raise ValueError("container_user must be root or omitted")
@@ -37,7 +37,10 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
         if udid and str(uuid.UUID(udid)) != identity["device_udid"]:
             raise ValueError("stages sharing device data must use the same device UUID")
         udid = identity["device_udid"]
-    configuration = output / stage / "configuration"
+    configuration_name = configuration_name or stage
+    if not configuration_name or "/" in configuration_name or configuration_name in (".", ".."):
+        raise ValueError("configuration_name must be a directory name")
+    configuration = output / configuration_name / "configuration"
     manifest_path = configuration / "manifest.json"
     if configuration.exists() and any(configuration.iterdir()) and not manifest_path.exists():
         raise ValueError("configuration directory already contains unmanaged files")
@@ -50,7 +53,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
     darwin_base = "/Volumes/SystemRoot" + str(output)
     data = output / "data"
     darwin_data = darwin_base + "/data"
-    darwin_configuration = darwin_base + "/" + stage + "/configuration"
+    darwin_configuration = darwin_base + "/" + configuration_name + "/configuration"
     label = "org.xsim.device." + udid + ".launchd_sim"
     logs = darwin_data + "/Library/Logs"
     environment = {"DYLD_ROOT_PATH": darwin_runtime, "IPHONE_SIMULATOR_ROOT": darwin_runtime,
@@ -88,6 +91,13 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
                         "sha256": hashlib.sha256(profile_bytes).hexdigest()})
     if device_name:
         environment["SIMULATOR_DEVICE_NAME"] = device_name
+    runtime_environment = dict(environment)
+    if child_environment:
+        if any(key not in ("DYLD_INSERT_LIBRARIES", "XSIM_RUNTIME_HOST_INIT", "XSIM_IOSURFACE_HOST_BRIDGE",
+                           "XSIM_CA_SOFTWARE_RENDERER") or not isinstance(value, str)
+               for key, value in child_environment.items()):
+            raise ValueError("child_environment may select only source-owned runtime adapters")
+        runtime_environment.update(child_environment)
     for executable in ("sbin/launchd_sim", "sbin/launchd_sim_trampoline"):
         path = runtime / executable
         if not path.is_file():
@@ -111,7 +121,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
                     rewritten[key] = darwin_runtime + absolute(rewritten[key])
             if "ProgramArguments" in rewritten:
                 rewritten["ProgramArguments"][0] = darwin_runtime + absolute(rewritten["ProgramArguments"][0])
-            rewritten["EnvironmentVariables"] = {**rewritten.get("EnvironmentVariables", {}), **environment}
+            rewritten["EnvironmentVariables"] = {**rewritten.get("EnvironmentVariables", {}), **runtime_environment}
             files["jobs/" + path.name] = plistlib.dumps(rewritten, sort_keys=False)
             sources.append({"runtime_path": str(path.relative_to(runtime)),
                             "sha256": hashlib.sha256(original).hexdigest(), "label": label_name,
@@ -122,7 +132,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
     # entries as the child environment. It reads Self separately for its own
     # environment. ChildDefaults, binpref and checked-allocation values remain
     # omitted until execution requires their precise contracts.
-    bootstrap = {"Bootstrap": {"Self": dict(environment), "Child": dict(environment),
+    bootstrap = {"Bootstrap": {"Self": dict(environment), "Child": dict(runtime_environment),
                                 "Paths": [darwin_configuration + "/jobs"],
                                 "SimulatorRuntimeRoot": darwin_runtime},
                  "LogAllBootstrapErrors": True, "LogToFlatFile": True}
@@ -154,7 +164,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
                          + "exec " + shlex.join(load) + "\n").encode()
     files["stop.sh"] = ("#!/bin/sh\nset -eu\nexec " + shlex.join(unload) + "\n").encode()
     files["commands.json"] = (json.dumps({"prepare_prefix": setup, "load": load, "unload": unload}, indent=2) + "\n").encode()
-    files["environment.json"] = (json.dumps(environment, indent=2) + "\n").encode()
+    files["environment.json"] = (json.dumps(runtime_environment, indent=2) + "\n").encode()
     if previous:
         for name, digest in previous["generated_files"].items():
             path = configuration / name

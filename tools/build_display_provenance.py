@@ -37,7 +37,7 @@ def main() -> None:
         if path.stat().st_mode & 0o222 or sha(path) != digest:
             raise ValueError(f"Frozen base host payload changed: {name}")
     commands = []
-    for source in ("sfb_listener.c", "iosurface_export.c", "bootstrap_legacy.c", "bootstrap_host.c", "host_process_observer.c"):
+    for source in ("sfb_listener.c", "iosurface_export.c", "bootstrap_legacy.c", "bootstrap_host.c", "host_process_observer.c", "indigo_input_bridge.c"):
         commands.append(["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-O2", "-Wall", "-Wextra",
                          "-Werror", "-fno-stack-protector", "-fblocks", "-c", str(ROOT / "native/display" / source),
                          "-o", str(output / (Path(source).stem + ".o"))])
@@ -50,6 +50,11 @@ def main() -> None:
                      "-syslibroot", str(sysroot), "-L" + str(sysroot / "usr/lib"), "-lSystem",
                      "-o", str(output / "host-process-observer"), str(output / "host_process_observer.o"),
                      str(output / "bootstrap_legacy.o")])
+    commands.append(["ld64.lld", "-arch", "x86_64", "-platform_version", "macos", "11.0", "11.0",
+                     "-syslibroot", str(sysroot), "-L"+str(sysroot/"usr/lib"), "-F"+str(sysroot/"System/Library/Frameworks"),
+                     "-lSystem", "-framework", "Foundation", "-framework", "CoreFoundation", str(base/"XsimIOSurface.dylib"),
+                     "-rpath", "/Volumes/SystemRoot"+str(base), "-o", str(output/"indigo-input-bridge"),
+                     *[str(output/(name+".o")) for name in ("indigo_input_bridge", "iosurface_export", "bootstrap_legacy", "bootstrap_host")]])
     commands.extend([["cmake", "-S", str(ROOT / "native/display"), "-B", str(viewer_build), "-G", "Ninja"],
                      ["cmake", "--build", str(viewer_build)]])
     records = []
@@ -63,14 +68,16 @@ def main() -> None:
             raise RuntimeError(result.stderr)
     shutil.copy2(viewer_build / "xsim-display", output / "xsim-display")
     sources = ["sfb_listener.c", "iosurface_export.c", "iosurface_export.h", "frame_sha256.h", "viewer.cpp",
-               "protocol.h", "input_protocol.h", "bootstrap_legacy.c", "bootstrap_legacy.h", "bootstrap_host.c", "host_process_observer.c", "CMakeLists.txt"]
+               "protocol.h", "input_protocol.h", "indigo_input_bridge.c", "indigo_wire.h", "bootstrap_legacy.c", "bootstrap_legacy.h", "bootstrap_host.c", "host_process_observer.c", "CMakeLists.txt"]
     manifest = {"owner": "display", "installed": False, "base_snapshot": {"path": str(snapshot_path), "sha256": sha(snapshot_path)},
                 "sources": {name: sha(ROOT / "native/display" / name) for name in sources}, "records": records,
-                "artifacts": {name: sha(output / name) for name in ("sfb-listener", "xsim-display", "host-process-observer")},
+                "artifacts": {name: sha(output / name) for name in ("sfb-listener", "xsim-display", "host-process-observer", "indigo-input-bridge")},
                 "listener_selector": "--trace-origin 1; audit trailer requested independently of --runtime/--diagnostic frame flags",
                 "source_identity": "Actual received Mach audit token; unavailable or zero identities remain explicit",
                 "payload_identity": "SHA256 of exact locked surface bytes copied to socket, matched independently by Qt raw payload hash and PNG RGBA readback",
                 "frame_protocol_changed": False, "original_apple_files_modified": False,
+                "input_observer": "XSIM_INDIGO_TRACE_ORIGIN=1 requests actual registration audit and hashes real outgoing messages; payload and flags unchanged; cleanup releases identified separately",
+                "original_hid_registration_verified": False, "application_input_verified": False,
                 "original_runtime_frame_verified": False, "springboard_pixels_verified": False, "simulator_boot_verified": False}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(json.dumps({"staged": True, "listener": str(output / "sfb-listener"), "viewer": str(output / "xsim-display")}))

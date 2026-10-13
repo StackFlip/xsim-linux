@@ -3,6 +3,55 @@ Blocker: Provisional v15b restores host Mach delivery and original allocation, b
 Evidence: `.cache/large/display-v15b-provenance-capture-v1/snapshot.json`
 Next: Diagnose original send-dead source delivery with the kernel owner, then capture the corrected original sequence on the next justified runtime run while bootstrap checks genuine child startup.
 
+## Actual input registration and send observation
+
+The opt-in host bridge flag `XSIM_INDIGO_TRACE_ORIGIN=1` requests the actual
+audit trailer on the guest's registration message. It records the returned
+PID and generation, actual destination send right, input sequence, Mach
+timestamp, targets, message and payload hashes, and real send result.
+Absent or zero identity remains explicit. Hashing occurs before the real
+send; the payload hash excludes the 24-byte Mach header, which the kernel
+translates during delivery. Cleanup releases carry an explicit flag and
+the last actual input sequence. Production payloads, targets, Mach send
+flags and default behavior remain unchanged. This opt-in belongs only to
+the owned host bridge, not an original Apple process.
+
+Frozen kit `display-provenance-host-v5a/snapshot.json`, SHA-256
+`788cbe2e10014eb2a32ec598a242146c3e525ae28de8d730e174604671d319a4`,
+contains 31 read-only payloads and passes the shared release verifier.
+It includes the corrected v4 framebuffer observer and the new continuous
+Indigo sender. The original UI attempt already staged with v4 need not
+change its selected kit. Bootstrap can select the new input sender and
+opt-in flag for a subsequent actual input capture.
+
+`tools/verify_input_provenance.py` uses the existing owned v15b prefix and
+the same strict provider and live-server guard before each Darling launch.
+Controlled Linux protocol packets reach the actual registered Mach port
+and unchanged original SimulatorHID decoder. Its actual audit PID 263,
+generation 473, matches the diagnostic launcher's PID 263. All four sends
+return zero. The original decoder verifies two keyboard events with target
+100 and two touch events with target 50, including both finger records,
+coordinates, up/down states and retained timestamps. It exits 0 after
+20.76 seconds. Independent Python reconstruction of the existing trace
+matches all four full-message and payload hashes. Evidence is
+`.cache/evidence/display-input-provenance-v5a/verification.json` and
+`independent-payload-verification.json`; no runtime run was repeated for
+the hash assessment.
+
+The sender observes four events and completes its local cleanup. Managed
+removal returns ENOENT, the final process capture has no input sender or
+decoder, and server 27, starttime 3349502, survives. The prior IOSurface
+zombie remains, so clean prefix reaping is not claimed. The shared 83-test
+suite passes after this change. The frozen result is
+`display-input-provenance-capture-v1/snapshot.json`.
+
+This check registers a diagnostic receiver. It does not instantiate original
+SimHIDSystem, run Qt user interaction, enter BackBoard's original HID
+callback, change an application, or show an iOS screen. Those remaining
+gates require the actual runtime child to register its genuine receive
+right and dispatch through its original event system. No scheduling or
+anonymous-workloop state was replaced to make this observation pass.
+
 ## Scoped queue routing and component provenance on v15b
 
 Current owned prefix, overlay and device are `display-native-*-v15b`, under

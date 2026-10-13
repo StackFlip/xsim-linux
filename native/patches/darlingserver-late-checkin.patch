@@ -1,0 +1,103 @@
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -172,7 +172,7 @@
+ 		bool readMemory(uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode = nullptr) const;
+ 		bool writeMemory(uintptr_t remoteAddress, const void* localBuffer, size_t length, int* errorCode = nullptr) const;
+ 
+-		void notifyCheckin(Architecture architecture);
++		bool notifyCheckin(Architecture architecture);
+ 		void setPendingReplacement();
+ 
+ 		void registerKqchan(std::shared_ptr<Kqchan> kqchan);
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -298,7 +298,9 @@
+ 		if (auto process = thread->process()) {
+ 			// the process needs to know when the checkin occurs, in case it has a pending replacement
+ 			// and also to notify its parent about when the fork is complete
+-			process->notifyCheckin(static_cast<Process::Architecture>(_header.architecture));
++			if (!process->notifyCheckin(static_cast<Process::Architecture>(_header.architecture))) {
++				code = -ESRCH;
++			}
+ 		} else {
+ 			code = -ESRCH;
+ 		}
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -290,8 +290,11 @@
+ 	return _readOrWriteMemory(true, remoteAddress, const_cast<void*>(localBuffer), length, errorCode);
+ };
+ 
+-void DarlingServer::Process::notifyCheckin(Architecture architecture) {
+-	std::unique_lock lock(_rwlock);
++bool DarlingServer::Process::notifyCheckin(Architecture architecture) {
++	std::unique_lock lock(_rwlock);
++	if (_dead) {
++		return false;
++	}
+ 
+ 	bool didExec = _pendingReplacement;
+ 
+@@ -315,6 +318,9 @@
+ 				}
+ 			}
+ 			lock.lock();
++			if (_dead) {
++				return false;
++			}
+ 			_threads.erase(it);
+ 		}
+ 		if (!mainThread) {
+@@ -381,10 +387,21 @@
+ 	} else {
+ 		// notify the parent process (if we have one) that we've arrived
+ 		if (auto parent = _parentProcess.lock()) {
+-			dtape_semaphore_up(parent->_dtapeForkWaitSemaphore);
+-			parent->_notifyListeningKqchannels(NOTE_FORK, nsid());
+-		}
+-	}
++			bool notified = false;
++			{
++				// Parent death and exec retire this semaphore under the same lock.
++				std::shared_lock parentLock(parent->_rwlock);
++				if (!parent->_dead && parent->_dtapeForkWaitSemaphore) {
++					dtape_semaphore_up(parent->_dtapeForkWaitSemaphore);
++					notified = true;
++				}
++			}
++			if (notified) {
++				parent->_notifyListeningKqchannels(NOTE_FORK, nsid());
++			}
++		}
++	}
++	return true;
+ };
+ 
+ void DarlingServer::Process::setPendingReplacement() {
+@@ -737,14 +754,21 @@
+ 	// dtape_thread_release needs a microthread context, so we call it within a kernel microthread
+ 	// also destroy the fork-wait semaphore here
+ 	Thread::kernelAsync([self = shared_from_this()]() {
+-		if (self->_dtapeForkWaitSemaphore) {
+-			dtape_semaphore_destroy(self->_dtapeForkWaitSemaphore);
++		dtape_semaphore_t* forkWaitSemaphore;
++		dtape_task_t* task;
++		{
++			std::unique_lock lock(self->_rwlock);
++			forkWaitSemaphore = self->_dtapeForkWaitSemaphore;
++			task = self->_dtapeTask;
+ 			self->_dtapeForkWaitSemaphore = nullptr;
++			self->_dtapeTask = nullptr;
++		}
++		if (forkWaitSemaphore) {
++			dtape_semaphore_destroy(forkWaitSemaphore);
+ 		}
+ 		// IPC/task locks need a duct-taped kernel microthread context.
+-		dtape_task_dying(self->_dtapeTask);
+-		dtape_task_release(self->_dtapeTask);
+-		self->_dtapeTask = nullptr;
++		dtape_task_dying(task);
++		dtape_task_release(task);
+ 	});
+ 
+ 	processRegistry().unregisterEntry(shared_from_this());

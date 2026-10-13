@@ -27,6 +27,20 @@ _Static_assert(offsetof(struct xsim_libc_functions, atfork_prepare_v2) == 0x28,
 enum { LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG=1 };
 #ifdef XSIM_KERNEL_INIT_KQUEUE
 extern void xsim_kqueue_spawn_prepare(void),xsim_kqueue_spawn_parent(void),xsim_kqueue_spawn_child(void);
+extern void xsim_kqueue_closed_fd(int);
+extern int xsim_kqueue_close(int);
+extern int xsim_kqueue_owns_fd(int);
+extern void kqueue_closed_fd(int);
+extern int kqueue_close(int);
+static void queue_closed_fd(int fd)
+{
+    xsim_kqueue_closed_fd(fd);
+    kqueue_closed_fd(fd);
+}
+static int queue_close(int fd)
+{
+    return xsim_kqueue_owns_fd(fd)?xsim_kqueue_close(fd):kqueue_close(fd);
+}
 #endif
 static void spawn_prepare(void)
 {
@@ -137,6 +151,13 @@ const struct xsim_kernel_functions *xsim_kernel_functions_prepare(
     translated.posix_spawn_prepare = NULL;
     translated.posix_spawn_parent = NULL;
     translated.posix_spawn_child = NULL;
+#ifdef XSIM_KERNEL_INIT_KQUEUE
+    translated.kqueue_closed_fd = queue_closed_fd;
+    translated.kqueue_close = queue_close;
+#else
+    translated.kqueue_closed_fd = NULL;
+    translated.kqueue_close = NULL;
+#endif
     elf_calls = (void *)pointer;
     atomic_store_explicit(&modern_kernel,1,memory_order_release);
     return &translated;

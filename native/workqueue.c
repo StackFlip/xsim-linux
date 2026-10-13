@@ -27,10 +27,24 @@ struct event64 { uint64_t ident;int16_t filter;uint16_t flags;uint32_t fflags;in
 extern int xsim_kqueue_impl(void);
 extern int xsim_kevent64_impl(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
 extern int xsim_kqueue_close(int);
+extern int xsim_kqueue_owns_fd(int);
+extern int kevent64(int,const struct event64 *,int,struct event64 *,int,unsigned int,const struct timespec *);
+static int descriptor_kevent64(int fd,const struct event64 *changes,int nchanges,
+                              struct event64 *events,int nevents,unsigned int flags,
+                              const struct timespec *timeout)
+{
+    return kevent64(fd,changes,nchanges,events,nevents,flags,timeout);
+}
 #define kqueue xsim_kqueue_impl
 #define kevent64 xsim_kevent64_impl
 #define close xsim_kqueue_close
 extern void _simple_dprintf(int,const char *,...);
+extern char *getenv(const char *);
+static int trace_enabled(void)
+{
+    const char *value=getenv("XSIM_WORKQUEUE_TRACE");
+    return value && value[0]=='1' && !value[1];
+}
 enum { MAX_WORKERS=64,BUCKETS=12,EVENTS=32,WORKQ=0x20,IMMEDIATE=1,ERROR_EVENTS=2 };
 struct bucket { unsigned long priority;uint32_t wake;unsigned int workers,pending;int nice; };
 struct worker_start { struct bucket *bucket;uint32_t ready;_Atomic int error; };
@@ -82,6 +96,7 @@ static void *worker(void *context)
         unsigned long priority=bucket->priority;
         unlock();
         _pthread_setspecific_static(4,(const void *)priority);
+        if(trace_enabled())_simple_dprintf(2,"xsim_workqueue worker priority=0x%lx callback=%p\n",priority,configuration.worker_callback);
         configuration.worker_callback(priority);
     }
 }
@@ -122,6 +137,9 @@ static void *event_manager(void *unused)
 }
 int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,size_t size)
 {
+    if(trace_enabled())_simple_dprintf(2,"xsim_workqueue setup candidate=%p size=%lu flags=0x%x version=%u kevent=%p workloop=%p worker=%p\n",
+        candidate,(unsigned long)size,candidate&&size>=8?candidate->flags:0,candidate&&size>=8?candidate->version:0,
+        candidate&&size>=16?candidate->kevent_callback:0,candidate&&size>=24?candidate->workloop_callback:0,candidate&&size>=32?candidate->worker_callback:0);
     if (!candidate || size<8) return 22;
     size_t required=candidate->version==1?40:candidate->version==2?48:0;
     if (!required || size<required || !candidate->worker_callback) return 22;
@@ -154,10 +172,13 @@ int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,s
         if(result) { atomic_store(&ready,0);close(default_queue);default_queue=-1;unlock();return result; }
         pthread_detach(thread);
     }
-    unlock();return 0;
+    unlock();
+    if(trace_enabled())_simple_dprintf(2,"xsim_workqueue setup_ready queue=%d base_nice=%d\n",default_queue,base_nice);
+    return 0;
 }
 int xsim_pthread_workqueue_addthreads(int count,unsigned long priority)
 {
+    if(trace_enabled())_simple_dprintf(2,"xsim_workqueue addthreads count=%d priority=0x%lx ready=%d\n",count,priority,atomic_load(&ready));
     if(count<0 || count>MAX_WORKERS) return 22;
     int nice=priority_nice(priority);if(nice<0)return 45;
     if(!atomic_load_explicit(&ready,memory_order_acquire))return 1;
@@ -210,6 +231,7 @@ int xsim_pthread_workqueue_supported(void)
 int xsim_pthread_workqueue_set_event_manager_priority(unsigned long priority)
 {
     int nice=priority_nice(priority);
+    if(trace_enabled())_simple_dprintf(2,"xsim_workqueue manager_priority priority=0x%lx nice=%d base_nice=%d\n",priority,nice,base_nice);
     if(nice<0 || nice!=base_nice)return 45;
     return 0;
 }
@@ -217,6 +239,7 @@ long xsim_sys_kevent_qos(int descriptor,const struct xsim_kevent_qos *changes,in
                        struct xsim_kevent_qos *events,int nevents,void *data,
                        unsigned long *available,unsigned int flags)
 {
+    if(trace_enabled())_simple_dprintf(2,"xsim_workqueue kevent_qos fd=%d changes=%d events=%d flags=0x%x\n",descriptor,nchanges,nevents,flags);
     (void)data;(void)available;
     if(nchanges<0 || nevents<0 || nchanges>EVENTS || nevents>EVENTS)return -22;
     if((nchanges && !changes) || (nevents && !events))return -14;
@@ -239,7 +262,11 @@ long xsim_sys_kevent_qos(int descriptor,const struct xsim_kevent_qos *changes,in
      * by the real manager to the registered callback. */
     unsigned int sync_flags=flags&~(WORKQ|8U);
     if(flags&WORKQ)sync_flags|=ERROR_EVENTS|IMMEDIATE;
-    int result=kevent64(descriptor,changes64,nchanges,events64,nevents,sync_flags,0);
+    /* Public descriptor queues retain their original engine. Named/default
+     * queues belong to our registry. A numeric fd alone cannot select one. */
+    int result=(flags&WORKQ || xsim_kqueue_owns_fd(descriptor))?
+        kevent64(descriptor,changes64,nchanges,events64,nevents,sync_flags,0):
+        descriptor_kevent64(descriptor,changes64,nchanges,events64,nevents,sync_flags,0);
     if(result<0)return -*__error();
     for(int index=0;index<result;index++)from64(&events[index],&events64[index]);
     return result;

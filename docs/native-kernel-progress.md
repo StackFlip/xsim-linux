@@ -1,13 +1,30 @@
 ## Status
 
-Blocker: Original daemon startup and muxed Mach-send source registration remain unverified after the accepted process source lifecycle.
-Evidence: .cache/evidence/native-process-events-acceptance/verification.json
-Next: Observe the original muxed source's manager setup and routing while bootstrap retries original startup on accepted bytes.
+Blocker: Original Mach-send source registration and daemon lifecycle remain incomplete, and the retired-parent check-in fix is provisional.
+Evidence: .cache/evidence/native-public-queue-focused-v15b/sim-send-dead.json
+Next: Finish the same-server regression and original source measurements while bootstrap retries original unload on the frozen candidate.
+
+## Current provisional installation
+
+The owned auxiliary prefix is `native-late-checkin-v16-prefix`, with
+`ios26-public-queue-v15b-overlay` and server13537. Accepted v14 and its
+`native-process-events-v14f-prefix` are preserved. No other owner's live
+environment was changed.
+
+The provisional combined snapshot is
+`native-late-checkin-provider-v16-provisional/snapshot.json`, SHA-256
+`08c9b08aea1be1e29895e1798ec38abb6bde03b2327b2b3d46aeec611eb1f231`.
+It contains158 read-only files and passes the shared snapshot preflight.
+Queue ownership, fresh initialization, the genuine host Mach payload and
+ordinary child check-in/wait cleanup pass. The full regression and original
+retired-parent unload retry are pending. See
+[queue ownership notes](queue-routing-progress.md) and
+[check-in notes](checkin-lifetime-progress.md).
 
 ## Accepted v14 process-event provider
 
-The current owned auxiliary installation is `native-process-events-v14f-prefix`
-with `ios26-process-events-overlay` and server 11992. Accepted v13 is preserved.
+The preserved accepted auxiliary installation is `native-process-events-v14f-prefix`
+with `ios26-process-events-overlay` and its recorded server11992. Accepted v13 is preserved.
 Real platform7 process exec/death callbacks pass; an original libdispatch
 source also receives both events, then exposes an actual ESTALE receipt that
 our manager treated as terminal. V14f delivers that real receipt to the

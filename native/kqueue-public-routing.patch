@@ -1,0 +1,31 @@
+--- a/src/common/kqueue.c
++++ b/src/common/kqueue.c
+@@ -142,7 +142,16 @@
+ struct kqueue *
+ kqueue_lookup(int kq)
+ {
+-    return ((struct kqueue *) map_lookup(kqmap, kq));
++    return kqmap ? ((struct kqueue *) map_lookup(kqmap, kq)) : NULL;
++}
++
++/* Descriptor ownership is checked under the same publication lock. */
++int VISIBLE xsim_kqueue_owns_fd(int fd)
++{
++    pthread_mutex_lock(&kq_mtx);
++    int owned = kqueue_lookup(fd) != NULL;
++    pthread_mutex_unlock(&kq_mtx);
++    return owned;
+ }
+ 
+ int VISIBLE
+--- a/src/common/kevent.c
++++ b/src/common/kevent.c
+@@ -342,7 +342,7 @@
+     kq = kqueue_lookup(kqfd);
+     if (kq == NULL) {
+         pthread_mutex_unlock(&kq_mtx);
+-        errno = ENOENT;
++        errno = EBADF;
+         return (-1);
+     }
+ 

@@ -61,6 +61,31 @@ class SimulatorBootstrapTests(unittest.TestCase):
             self.assertEqual(job["EnvironmentVariables"]["ORIGINAL"], "retained")
             self.assertTrue(job["RootedSimulatorPath"])
 
+    def test_deferred_configuration_shares_identity_and_limits_adapters_to_children(self):
+        first = self.prepare()
+        original_manifest = Path(first["configuration"]) / "manifest.json"
+        before = original_manifest.read_bytes()
+        jobs = self.runtime / "System/Library/LaunchDaemons"
+        jobs.mkdir(parents=True)
+        for label in GUI_JOBS:
+            (jobs / (label + ".plist")).write_bytes(plistlib.dumps({"Label": label,
+                "ProgramArguments": ["/usr/libexec/test"], "UserName": "mobile", "KeepAlive": True}))
+        result = prepare(self.runtime, self.output, "/Volumes/SystemRoot/runtime-overlay", self.prefix,
+            "test-container", None, "ui", "/home/test", configuration_name="deferred-ui",
+            child_environment={"DYLD_INSERT_LIBRARIES": "/frozen/initializer.dylib", "XSIM_RUNTIME_HOST_INIT": "1"})
+        self.assertEqual(result["device_udid"], first["device_udid"])
+        self.assertEqual(result["parent_service"], first["parent_service"])
+        self.assertEqual(result["data_root"], first["data_root"])
+        self.assertEqual(original_manifest.read_bytes(), before)
+        configuration = Path(result["configuration"])
+        bootstrap = plistlib.loads((configuration / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]
+        self.assertNotIn("DYLD_INSERT_LIBRARIES", bootstrap["Self"])
+        self.assertEqual(bootstrap["Child"]["XSIM_RUNTIME_HOST_INIT"], "1")
+        job = plistlib.loads((configuration / "jobs" / (GUI_JOBS[0] + ".plist")).read_bytes())
+        self.assertEqual(job["UserName"], "mobile")
+        self.assertTrue(job["KeepAlive"])
+        self.assertEqual(job["EnvironmentVariables"]["XPC_SIMULATOR_LAUNCHD_NAME"], first["parent_service"])
+
     def test_edited_generated_files_and_unmanaged_output_are_preserved(self):
         result = self.prepare()
         path = Path(result["configuration"]) / "parent-job.plist"

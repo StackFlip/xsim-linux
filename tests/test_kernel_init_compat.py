@@ -20,6 +20,17 @@ static void *typed_malloc(size_t size, uint64_t type) {
     (void)size; (void)type; abort();
 }
 static unsigned int phases,wrong_flags,raw_calls;
+#ifdef XSIM_KERNEL_INIT_KQUEUE
+static unsigned int close_phases;
+void xsim_kqueue_spawn_prepare(void) {}
+void xsim_kqueue_spawn_parent(void) {}
+void xsim_kqueue_spawn_child(void) {}
+int xsim_kqueue_owns_fd(int fd) {return fd==7;}
+int xsim_kqueue_close(int fd) {if(fd!=7)abort();close_phases|=1;return 1;}
+int kqueue_close(int fd) {if(fd!=8)abort();close_phases|=2;return 1;}
+void xsim_kqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=4;}
+void kqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=8;}
+#endif
 static void prepare(unsigned int flags,...) {phases|=1;wrong_flags|=flags!=1;}
 static void parent(unsigned int flags,...) {phases|=2;wrong_flags|=flags!=1;}
 static void child(unsigned int flags,...) {phases|=4;wrong_flags|=flags!=1;}
@@ -30,7 +41,7 @@ int main(int argc, const char **argv) {
     struct { unsigned long version; uintptr_t callbacks[15]; } modern = {5,{0}};
     for (size_t i=0; i<12; ++i) modern.callbacks[i]=0x1000+i;
     modern.callbacks[12]=(uintptr_t)typed_malloc;
-    struct xsim_kernel_functions legacy={4,{0},0,0,0,0};
+    struct xsim_kernel_functions legacy={.version=4};
     if (xsim_kernel_functions_prepare(&legacy,NULL)!=&legacy) return 1;
     if (xsim_kernel_functions_prepare(NULL,NULL)!=NULL) return 2;
     const char *apple[]={argc>1?argv[1]:"elf_calls=0x12345678",NULL};
@@ -47,6 +58,17 @@ int main(int argc, const char **argv) {
     if (translated->dyld_func_lookup("unsupported-name",&getter) || getter) return 7;
     if (translated->posix_spawn_prepare || translated->posix_spawn_parent ||
         translated->posix_spawn_child) return 8;
+#ifdef XSIM_KERNEL_INIT_KQUEUE
+    if(offsetof(struct xsim_kernel_functions,kqueue_closed_fd)!=0x88||
+       offsetof(struct xsim_kernel_functions,kqueue_close)!=0x90)return 15;
+    if(!translated->kqueue_close||!translated->kqueue_closed_fd)return 16;
+    if(translated->kqueue_close(7)!=1||translated->kqueue_close(8)!=1)return 17;
+    translated->kqueue_closed_fd(9);
+    if(close_phases!=15)return 18;
+    puts("complete_Darling_callback_prefix=1 close_uses_queue_owner=1 monitored_close_reaches_both_registries=1");
+#else
+    if(translated->kqueue_close||translated->kqueue_closed_fd)return 19;
+#endif
     if(xsim_sys_posix_spawn(NULL,"missing",NULL,NULL,NULL)!=-45||raw_calls)return 9;
     struct xsim_libc_functions supplied={.version=2,.atfork_prepare_v2=prepare,.atfork_parent_v2=parent,.atfork_child_v2=child};
     struct xsim_libc_functions unsupported={.version=1},missing={.version=2};
@@ -64,6 +86,10 @@ int main(int argc, const char **argv) {
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                         "-DXSIM_KERNEL_INIT_TEST", "-I", str(ROOT/"native"),
                         str(fixture), str(ROOT/"native/kernel_init.c"), "-o", str(cls.binary)], check=True)
+        cls.queue_binary = pathlib.Path(cls.directory.name)/"kernel-queue-table"
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                        "-DXSIM_KERNEL_INIT_TEST", "-DXSIM_KERNEL_INIT_KQUEUE", "-I", str(ROOT/"native"),
+                        str(fixture), str(ROOT/"native/kernel_init.c"), "-o", str(cls.queue_binary)], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -80,3 +106,8 @@ int main(int argc, const char **argv) {
             with self.subTest(value=value):
                 result=subprocess.run([str(self.binary),value],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_private_queue_callbacks_use_complete_table_and_matching_backend(self):
+        result=subprocess.run([str(self.queue_binary)],capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn("close_uses_queue_owner=1 monitored_close_reaches_both_registries=1",result.stdout)
