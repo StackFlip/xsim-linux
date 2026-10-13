@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original logd now passes FULLPATH and reaches main on provisional v19d, then exits1 before service readiness or import completion.
-Evidence: `.cache/large/bootstrap-v19d-logd-main-capture-v1/snapshot.json`
-Next: Capture the actual original logd check-in and fatal-message path before expanding the core job set.
+Blocker: Original logd reaches main but inherits NULL Task4, so its check-in uses bootstrap_port0 and returns141.
+Evidence: `.cache/large/bootstrap-v19d-logd-context-capture-v1/snapshot.json`
+Next: Capture original xpcproxy's nonzero special-port action at the actual spawn backend and coordinate a real transfer correction with kernel.
+
+## Original logd Task4 and check-in refusal
+
+Accepted v19d `0f38b35b` passes shared preflight and all nine production
+hashes equal installed provisional `430c7b9a`; no reinstall or prefix change.
+Current owned prefix remains `bootstrap-fullpath-v19d-prefix`.
+
+Original logd1164 calls `bootstrap_check_in2` with bootstrap_port0,
+name `com.apple.logd` and flags8. It returns141 without changing the
+output sentinel `0xaaaaaaaa`; the original fatal path reports
+`failed to checkin to com.apple.logd` and exits1. Frozen120-file check-in
+capture SHA `ee58628f` passes shared verification.
+
+A separate original initializer observation explains the zero global.
+Logd1975 has the correct `XPC_SIMULATOR_LAUNCHD_NAME`, service name and
+`XPC_FLAGS=4001`. Original libxpc selects the managed-process branch,
+calls actual `task_get_special_port` for Task4, and receives success with
+outputport0. Original code then publishes that zero and calls check-in.
+Frozen120-file context capture SHA `ede6edb1` passes shared verification.
+Both minimal runs unload with no original or managed survivors and preserve
+the server. No environment omission or fabricated bootstrap right is used
+to explain or bypass the result.
+
+The earlier successful host endpoint probe obtains host Task4 and talks to
+launchd_sim through original liblaunch_sim. It does not exercise this spawned
+original child's authority inheritance. The existing narrow spawn adapter
+only applies a real Task4 action for byte-checked host trampoline SETEXEC;
+it intentionally does not cover generic original xpcproxy actions.
+Hardware observation of xpcproxy now shows a requested nonzero special port;
+its actual backend descriptor is the next independent discriminator.
 
 ## Provisional v19d original FULLPATH and logd main pass
 
