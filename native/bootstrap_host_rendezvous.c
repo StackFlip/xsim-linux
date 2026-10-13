@@ -13,6 +13,7 @@ extern char *dlerror(void);
 extern int dlclose(void *), printf(const char *, ...), fflush(void *);
 extern int getpid(void), getuid(void), geteuid(void), strcmp(const char *, const char *);
 extern unsigned alarm(unsigned);
+extern int usleep(unsigned);
 
 struct dl_info { const char *name; void *base; const char *symbol; void *address; };
 extern int dladdr(const void *, struct dl_info *);
@@ -32,7 +33,10 @@ static void result(const char *operation, const char *name, int error, uint32_t 
 
 int main(int argc, char **argv)
 {
-    if (argc != 4 || (strcmp(argv[1], "register") && strcmp(argv[1], "unregister"))) return 64;
+    if (argc != 4) return 64;
+    int unregister = !strcmp(argv[1], "unregister") || !strcmp(argv[1], "unregister-parent");
+    int parent_only = !strcmp(argv[1], "register-parent") || !strcmp(argv[1], "unregister-parent");
+    if (!unregister && strcmp(argv[1], "register") && strcmp(argv[1], "register-parent")) return 64;
     if (getuid() || geteuid()) return 77;
     alarm(120);
     int failed = 0, registered[4] = {0};
@@ -63,8 +67,12 @@ int main(int argc, char **argv)
     result("real_managed_host_context", names[0], error, ports[0]);
     if (error || !ports[0]) { failed = 1; goto cleanup; }
     for (unsigned i = 1; i < 4; ++i) {
-        error = bootstrap_look_up(ports[0], names[i], &ports[i]);
-        result("direct_managed_host_lookup", names[i], error, ports[i]);
+        for (unsigned attempt = 0; ; ++attempt) {
+            error = bootstrap_look_up(ports[0], names[i], &ports[i]);
+            result("direct_managed_host_lookup", names[i], error, ports[i]);
+            if (error != 1102 || attempt >= 599) break;
+            if (usleep(100000)) { failed = 1; goto cleanup; }
+        }
         if (error || !ports[i]) { failed = 1; goto cleanup; }
     }
     for (unsigned i = 0; i < 4; ++i) {
@@ -73,7 +81,7 @@ int main(int argc, char **argv)
         result("actual_right_type", names[i], error, type);
         if (error || !(type & 0x10000)) { failed = 1; goto cleanup; }
     }
-    for (unsigned i = 0; i < 4; ++i) {
+    for (unsigned i = 0; i < (parent_only ? 1u : 4u); ++i) {
         uint32_t found = 0;
         error = find(argv[3], names[i], &found);
         result("original_find_before", names[i], error, found);
@@ -84,7 +92,7 @@ int main(int argc, char **argv)
             printf("Refusing to replace a different existing endpoint: %s\n", names[i]);
             failed = 1; goto cleanup;
         }
-        if (!strcmp(argv[1], "unregister")) {
+        if (unregister) {
             if (!same) { failed = 1; goto cleanup; }
             error = unreg(argv[3], names[i]);
             result("original_unregister", names[i], error, 0);
@@ -125,7 +133,8 @@ cleanup:
     if (original && dlclose(original)) failed = 1;
     if (host && dlclose(host)) failed = 1;
     alarm(0);
-    printf("all_four_original_endpoints_verified=%d mode=%s simulator_boot_verified=0\n", !failed, argv[1]);
+    printf("actual_managed_services_verified=%d original_endpoints_verified=%u mode=%s simulator_boot_verified=0\n",
+           !failed, failed ? 0u : parent_only ? 1u : 4u, argv[1]);
     fflush(0);
     return failed ? 1 : 0;
 }

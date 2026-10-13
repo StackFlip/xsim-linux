@@ -1,25 +1,65 @@
 ## Status
-Blocker: Original child host initialization and core daemon main remain unverified; the v14f process-event provider is installed provisionally while its owner's full regression runs.
-Evidence: `.cache/evidence/bootstrap-process-events-v14f-install/verification.json`
-Next: run the frozen original spawn/wait client against the real on-demand child, then capture its original modern libxpc lookup and daemon entry.
+Blocker: Original RunningBoard and distnoted reach main on accepted v14, but imports stall and original unload kills the owned Darling server with SIGSEGV.
+Evidence: `.cache/large/bootstrap-core-v14-capture/snapshot.json`
+Next: recover the owned prefix after preserving its survivor state and trace the unload crash while the kernel owner completes coherent public queue routing.
 
-## Provisional v14f bootstrap installation
+## Accepted v14 original core main
 
 The current owned prefix is `.cache/large/bootstrap-process-events-v14f-prefix`
 and overlay is `.cache/large/bootstrap-process-events-v14f-overlay`.
-The previous accepted v13 prefix and overlay remain preserved. After actual
-runtime/host absence, only the bootstrap container was stopped and restarted.
-All nine installed hashes equal frozen candidate `293bcec2`. Exactly the host
-and simulator xsim adapters differ from accepted v13; the other seven
-production payloads are unchanged. APFS readiness and the original truncate
-hash were checked before the new Darling server started.
+The previous accepted v13 prefix and overlay remain preserved. All nine
+installed production hashes equal accepted v14 SHA `a90f98bd`. Its production
+bytes are identical to provisional v14f SHA `293bcec2`; no reinstall or new
+prefix was needed when the kernel owner accepted the complete 18-gate/BANK
+result. Exactly the host and simulator xsim adapters differ from v13.
+Unchanged original truncate exits 0 in 21.92 seconds and grows 19 to 4097 bytes.
+The installation and final manifest equivalence are recorded in
+`.cache/evidence/bootstrap-process-events-v14f-install/verification.json` and
+`accepted-equivalence.json`.
 
-Unchanged original truncate exits0 in21.92 seconds and grows a real file from
-19 to4097 bytes. The exact installation/startup and hashes are recorded in
-`.cache/evidence/bootstrap-process-events-v14f-install/commands.json` and
-`verification.json`. This candidate remains provisional pending the kernel
-owner's complete18-gate/BANK acceptance. It has not yet proved original daemon
-main or a UI lifecycle in this domain.
+A 90-second core observation advances beyond xpcproxy into the actual original
+RunningBoard and distnoted executables. Linux maps contain their unchanged
+Apple images at 0x100000000 and no xpcproxy image. Actual frame chains contain
+RunningBoard main return 0x10000084a after its original Objective-C daemon call,
+and distnoted main return 0x10000369a after its workloop/queue initialization.
+Both full original SHA/UUID identities and 336 bytes read from their live main
+functions match the read-only Apple images. The verified main addresses are
+0x100000828 and0x100003596 respectively. Exact disassembly, live memory reads,
+registers and frame chains are recorded in
+`.cache/evidence/bootstrap-core-v14-survivors/main-verification.json`.
+These are original daemon main results; completed service lifecycles remain
+unverified.
+
+Original launchd_sim enters both System and iOSUser bootstrap mode but neither
+import finishes during the observation. The server remains alive through every
+sample. Original unload exits 0 after 20.28 seconds, then server 51 is a zombie
+with wait status 139, meaning SIGSEGV with the core bit set. Host removal fails
+because its mount namespace is gone. Original RunningBoard/distnoted and the
+SFB/Indigo hosts survive. RunningBoard waits through Foundation/RPC; distnoted
+has a worker waiting for server check-in while its main thread spins creating
+that worker. The container reports OOMKilled=false. The host crash handler
+records actual global server PID 418774 and signal 11, then fails because its
+container-only executable path does not exist on the host. No core dump was
+found. Original unload 0 does not establish clean shutdown.
+
+The complete130-file read-only capture, staged reproduction inputs,
+provider and original image hashes are frozen at
+`.cache/large/bootstrap-core-v14-capture/snapshot.json`, SHA `5f9c41a4`.
+Original UI jobs remain inactive and all four GUI acceptance checks remain
+false. The core failure also records repeated IOSurface.Remote readiness for
+new processes; the previous v12 allocation result does not establish current
+v14 managed-host stability. Endpoint attempts preceding this core observation
+never invoked the initializer or original spawn/wait diagnostic. Canonical
+lookup retries are deferred until actual core responsiveness changes.
+The source-owned rendezvous helper now waits on actual service1102 responses
+within its120-second bound and can register only the canonical parent endpoint.
+The runner records that endpoint scope. On v14 the first all-alias attempt
+registers the canonical parent, then receives EINVAL22 for IOSurface and rolls
+its parent registration back. The subsequent canonical-only attempt times out
+in original find; neither reaches the initializer diagnostic. These exact
+attempts remain in `bootstrap-original-host-init-runner-v14f-ready` and
+`bootstrap-original-host-init-runner-v14f-parent`. All74 repository tests pass
+in9.62 seconds, recorded in `bootstrap-core-v14-tests/verification.json`.
 
 ## Original canonical rendezvous with Qt
 
@@ -45,7 +85,7 @@ shutdown. Its25 read-only capture files are frozen at
 
 A subsequent run uses a unique staged device identity, the same prefix/provider
 set, and a120-second timeout inside the container. Registration takes20.97
-seconds; original unload exits0 after20.25 seconds. Original runtime/managed
+seconds; original unload exits 0 after20.25 seconds. Original runtime/managed
 hosts are absent, Qt is reaped and server57 retains its original starttime.
 Both on-demand domain imports complete with expected opposite-session134.
 No core daemon main or full UI lifecycle follows from this component result.
@@ -57,7 +97,7 @@ orchestrator reads through the owned root container.
 
 The subsequent attempt resolves all actual managed rights but blocks in the
 original find operation until the helper's25-second alarm. Original unload
-again exits0 and actual runtime/hosts are absent. The corrected-context
+again exits 0 and actual runtime/hosts are absent. The corrected-context
 diagnostic was not invoked. Exact commands remain in
 `bootstrap-host-init-task-live-v13/commands.json`. The source-owned helper now
 uses a120-second deadline, frozen as v3 SHA `1b9e8247`; its new runtime outcome
@@ -96,7 +136,7 @@ outside their directory, group-writable job plists, and an existing runtime or
 host run. These checks address the recorded stale-prefix, mount-readiness and
 launchctl-mode failures. They do not start another prefix or replace providers.
 
-The accepted v13 preflight exits0 at
+The accepted v13 preflight exits 0 at
 `.cache/evidence/bootstrap-bounded-runner-preflight-v13-ready/verification.json`.
 It checks the accepted kernel snapshot SHA `b0d52d47`, managed host v2a SHA
 `9299042e`, all nine installed provider payloads and fourteen unchanged Apple
@@ -142,7 +182,7 @@ payloads in `.cache/large/bootstrap-v13-capture/snapshot.json`, SHA-256
 Root mount readiness and original Apple identities were checked before startup.
 Server stdout/stderr are persistent files. The recorded startup command used
 absent `/bin/true` and returned127; the server nevertheless started. Original
-truncate then exited0 in 22.50 seconds and grew its file from19 to4097 bytes.
+truncate then exited0 in 22.50 seconds and grew its file from19 to 4097 bytes.
 The former v10 prefix and evidence remain preserved with its server stopped.
 
 Original RunningBoard xpcproxy Linux274 executes past the former dyld missing

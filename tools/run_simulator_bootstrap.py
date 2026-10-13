@@ -189,6 +189,8 @@ def main():
     parser.add_argument("--host-snapshot", type=Path, required=True)
     parser.add_argument("--rendezvous-snapshot", type=Path,
                         help="Frozen bootstrap helper to register actual host rights before deferred UI import")
+    parser.add_argument("--canonical-parent-only", action="store_true",
+                        help="Register the original canonical parent endpoint after verifying all actual managed services")
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--observe-seconds", type=int, default=45)
     parser.add_argument("--execute", action="store_true")
@@ -275,8 +277,11 @@ print(json.dumps(actual))
             caller = ["docker", "exec", "--user", "root", "--env", "DPREFIX=" + manifest["prefix"],
                       "xsim-bootstrap", "timeout", "--kill-after=3", "130", "darling", "shell", helper]
             client = manifest["darwin_runtime_root"] + "/usr/lib/system/host/liblaunch_sim.dylib"
-            plan["register_original_host_endpoints"] = caller + ["register", client, manifest["parent_service"]]
-            plan["unregister_original_host_endpoints"] = caller + ["unregister", client, manifest["parent_service"]]
+            register_mode = "register-parent" if args.canonical_parent_only else "register"
+            unregister_mode = "unregister-parent" if args.canonical_parent_only else "unregister"
+            plan["register_original_host_endpoints"] = caller + [register_mode, client, manifest["parent_service"]]
+            plan["unregister_original_host_endpoints"] = caller + [unregister_mode, client, manifest["parent_service"]]
+            report["original_endpoint_scope"] = "canonical-parent" if args.canonical_parent_only else "canonical-parent-and-three-child-aliases"
             if any(source.get("label") in ("com.apple.backboardd", "com.apple.SpringBoard") for source in manifest["source_files"]):
                 raise ValueError("original UI jobs must remain deferred until host rendezvous succeeds")
         (evidence / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")

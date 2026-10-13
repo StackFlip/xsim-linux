@@ -9,12 +9,12 @@ rendered. Apple's unchanged iOS `truncate` initializes, enters main and resizes
 a real file from 19 to 4,097 bytes with exit status zero. In a separate bootstrap
 container, the original trampoline completes its parent check-in and the
 original `launchd_sim` imports both System and iOSUser domains and spawns
-unchanged `xpcproxy_sim` children for RunningBoard and distnoted. Accepted v13
-repairs the captured loader binding; RunningBoard's original xpcproxy now waits
-for launchd_sim, whose process-event registration reports unsupported. Neither
-daemon's main is verified. Frozen managed host jobs preserve the display
-services' real per-user bootstrap namespace. Service lifecycle and GUI
-acceptance remain incomplete.
+unchanged `xpcproxy_sim` children for RunningBoard and distnoted. Accepted v14
+also executes both original daemon main functions, verified against their
+original Apple images and live frame chains. Their lifecycles remain incomplete,
+and original unload crashes the owned Darling server with SIGSEGV. Frozen
+managed host jobs preserve the display services' real per-user bootstrap
+namespace. GUI acceptance remains incomplete.
 
 ## Verified progress
 
