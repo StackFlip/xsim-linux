@@ -1,7 +1,29 @@
 ## Status
-Blocker: On provisional v20d, the host context helper waits for its manager PID RPC before original runtime launch, so original logd Task4 acceptance remains pending.
-Evidence: `.cache/large/bootstrap-v20d-host-submit-capture-v1/snapshot.json`
-Next: Trace the real helper request destination and manager receive-set membership before retrying original logd.
+Blocker: The real host launchd child requests SETEXEC port action type3 and receives unsupported45 before exec, leaving original Simulator replay unstarted.
+Evidence: `.cache/large/bootstrap-v20d-peruser-action-capture-v1/snapshot.json`
+Next: Verify kernel's frozen correction for the measured type3 contract before retrying host readiness and original logd.
+
+## Host child SETEXEC action refusal
+
+A bounded routing trace observes helper501's actual manager-PID request416,
+with destination2819, reply1543 and outkey4, after obtaining that context from
+inherited Task4=1799. Host manager66's receive set is5123. Its real dispatch
+handles the earlier get-user-context418 and other messages, but no416 appears
+during the observed window. Numeric port names alone do not prove object
+identity across tasks.
+
+The manager repeatedly forks children. Following its natural retries, child621
+exits45 before the raw exec backend; child647's actual exit stack comes from
+`job_start_child`. Child705 supplies `/sbin/launchd` to the adapter wrapper,
+with184-byte attributes, flags0x40/SETEXEC and a32-byte action block. Header
+allocation2/count1 precedes type3, mask0, new_port2051, behavior0, flavor0,
+which0. The actual wrapper returns-45 and the child exits45. This establishes
+a real unsupported SETEXEC action before host readiness. It does not establish
+an ordinary-spawn rejection or an original Apple child failure.
+
+Frozen26-file capture SHA `b9a3c799` passes shared verification. Kernel owns the
+measured type3 contract. No provider or timeout was changed for this diagnosis;
+no accepted-provider, original logd authority-transfer or GUI claim follows.
 
 ## V20d host context request wait
 
