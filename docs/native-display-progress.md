@@ -1,7 +1,50 @@
 ## Status
-Blocker: Original IOSurfaceCreate returns null because its decoded successful Method2 reply lacks MemoryObject; scalar and nested string replies fail while nested integers survive.
-Evidence: `.cache/evidence/display-v9-original-allocation/verification.json`
-Next: Correct the demonstrated host string wire incompatibility, verify the actual descriptor maps, then retry original allocation and Qt readback.
+Blocker: Original IOSurface allocation and Qt diagnostic pixels pass, but the server aborts during cleanup with a saved-reply invariant failure; original SFB/CA screen and HID input remain unverified.
+Evidence: `.cache/large/display-host-string-wire-v1/snapshot.json`
+Next: Retest cleanup after the kernel owner's fix, then run original SFB/CA surface delivery and HID on the accepted provider.
+
+## Original IOSurface allocation through corrected host strings
+
+The additive frozen host string module is
+`.cache/large/display-host-string-wire-v1/snapshot.json`, SHA-256
+`4057c71b45b436eb24f3abd7a50dffcac03bda51087e8631ce673c405924017a`.
+Its 23 payload files are read-only and hash-listed. Dependencies remain the
+immutable v2a host bundle and accepted v9 kernel provider listed below.
+Append `XsimXPCStringWire.dylib` to a host service's `DYLD_INSERT_LIBRARIES`
+and explicitly set `XSIM_HOST_XPC_STRING_WIRE=1`. It corrects Darling's
+source-owned `serialize:` method to count the terminating NUL in the wire
+length. It is not injected into Apple processes and changes no Apple file.
+The adapter refuses an unexpected serializer and is inactive without opt-in.
+
+Both Darling and unchanged original XPC consumers now verify exact public
+string bytes, semantic lengths, and termination for byte lengths
+0, 1, 3, 4, 7, 8 and 5 (UTF-8), plus nested uint64 and data controls.
+`.cache/evidence/display-v9-string-production/` records those checks and
+67 passing unit tests. The failing scalar/nested string controls are retained.
+
+The unchanged original IOSurface client then allocates a 16-by-16 surface,
+locks it, writes real shared storage, verifies seed 1, creates and looks up a
+real Mach port, and reads all 256 matching pixels from the lookup object.
+Qt receives that diagnostic surface and an independent PNG check finds zero
+mismatches. Both client and Qt exit zero. Exact commands, original image
+hashes and pixel checks are under
+`.cache/evidence/display-v9-allocation-production/`; the frozen add-on copies
+these records. This is an original IOSurface diagnostic, not an iOS app,
+SpringBoard frame, or a Simulator screen.
+
+Cleanup is **not accepted**. Host Method3 releases both references and reaches
+zero allocated bytes, but the server aborts with Linux exit status 134 and
+`Client-pushed reply overwriting existing saved reply`. Persistent logs are
+under `.cache/evidence/display-v9-restart-persistent/`; exact process status,
+last client RPCs and command ordering are copied into the frozen evidence.
+An earlier run exited with SIGPIPE 13 because the server retained Docker exec
+pipes. Redirecting stdout/stderr inside the container exposes the exception;
+redirecting only the outer subprocess still leaves Docker's internal pipes.
+The source-owned host replies only when `xpc_dictionary_create_reply` supplies
+a reply port; asynchronous releases do not manufacture replies. The frozen
+host was not run with its optional diagnostic exit mode. These facts narrow
+the reproduction but do not establish the kernel invariant's cause. The
+kernel owner has the reproducer; display has not repeated the failed cleanup.
 
 ## Accepted event-manager provider and original host wire
 
