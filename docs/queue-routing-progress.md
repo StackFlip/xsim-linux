@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original Simulator Mach-send source registration remains absent despite the passing queue ownership component.
 Evidence: .cache/evidence/native-public-queue-focused-v15b/sim-send-dead.json
-Next: Finish the full regression and observe the actual default-workqueue manager's source arming and delivery.
+Next: Continue from docs/kernel-handoff.md and preserve the actual manager request through event QoS and service TSD4.
 
 ## Actual queue ownership
 

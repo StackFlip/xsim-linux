@@ -1,8 +1,8 @@
 ## Status
 
-Blocker: Original Mach-send source registration and daemon lifecycle remain incomplete, and the retired-parent check-in fix is provisional.
-Evidence: .cache/evidence/native-public-queue-focused-v15b/sim-send-dead.json
-Next: Finish the same-server regression and original source measurements while bootstrap retries original unload on the frozen candidate.
+Blocker: Original Mach-send delivery loses the requested manager QoS/TSD4, and full original daemon cleanup remains unproved.
+Evidence: .cache/evidence/native-manager-priority-baseline-v16/verification.json
+Next: Continue from docs/kernel-handoff.md with the Astra replacement and repair actual default-manager priority delivery.
 
 ## Current provisional installation
 
@@ -16,8 +16,9 @@ The provisional combined snapshot is
 `08c9b08aea1be1e29895e1798ec38abb6bde03b2327b2b3d46aeec611eb1f231`.
 It contains158 read-only files and passes the shared snapshot preflight.
 Queue ownership, fresh initialization, the genuine host Mach payload and
-ordinary child check-in/wait cleanup pass. The full regression and original
-retired-parent unload retry are pending. See
+ordinary child check-in/wait cleanup pass. All18 regressions, original PROC
+source, BANK111/111/0 and81 tests pass. Exact five-job unload survives, while
+distnoted remains alive and no retired-parent guard branch was observed. See
 [queue ownership notes](queue-routing-progress.md) and
 [check-in notes](checkin-lifetime-progress.md).
 

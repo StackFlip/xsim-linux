@@ -1,7 +1,7 @@
 ## Status
-Blocker: The retired-parent Checkin fix has fresh-start and ordinary-child proof, while original unload and full regression remain pending.
-Evidence: .cache/evidence/native-late-checkin-focused-v16/controlled-child.json
-Next: Repeat original unload in bootstrap and finish the same-server kernel regression before acceptance.
+Blocker: The exact unload replay survives, but distnoted remains alive and the retired-parent guard branch was not observed.
+Evidence: .cache/evidence/native-queue-checkin-regression-v16/summary.json
+Next: Preserve the bounded lifecycle limits in docs/kernel-handoff.md and freeze the completed component checks when the replacement resumes.
 
 ## Genuine retired parent
 
