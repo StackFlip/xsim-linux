@@ -1,21 +1,57 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: Original xpcproxy_sim reaches dyld but aborts on the missing posix_spawnattr_setdataless_iopolicy_np export; the installed provisional fork candidate also awaits a private-structure ABI correction.
-Evidence: `.cache/evidence/bootstrap-v10-abort/child-abort.json`
-Next: install the kernel owner's corrected frozen fork bundle after validation, then retry original core entry with a truthful implementation of the required spawn attributes.
+Blocker: Original RunningBoard xpcproxy_sim executes on accepted v10 but dyld aborts on the missing posix_spawnattr_setdataless_iopolicy_np export before daemon main.
+Evidence: `.cache/evidence/bootstrap-v10-abi-core/verification.json`
+Next: integrate the kernel owner's frozen spawn-attribute implementation and retry original core entry after its validation.
+
+## Accepted v10 original fork crossing
+
+The current bootstrap prefix is `.cache/large/bootstrap-kqueue-v10-abi-prefix`
+and overlay is `.cache/large/bootstrap-kqueue-v10-abi-overlay`, with genuine
+root server 51 and read-only APFS reader 25. Installed corrected candidate
+`70f49fcb486319e1ce8b1d0e614c1c55a4170ebb2c993e813d8f3207bf5eac73`
+is byte-identical across all 62 payloads to accepted frozen v10,
+`de7a968de1998f954d9dee81b6336e2de392ab2843842402b2316878392b6e7b`.
+The accepted snapshot adds three verification files; all 65 files are checked
+read-only. `bootstrap-v10-abi-install/accepted-equivalence.json` records this
+comparison. No reinstall or new prefix is needed for acceptance.
+
+The corrected installation checked root mount readiness and the unchanged
+Apple source hash before Darling started. Original truncate exits 0 in 25.87
+seconds and grows a real file from 19 to 4097 bytes. The one cold core retry
+submits all three managed v2a hosts, then original launchd_sim creates
+RunningBoard child Linux PID 244. Its mapped images prove unchanged
+xpcproxy_sim executed past the former inherited queue mutex stop.
+
+`bootstrap-v10-abi-core/child-abort.json` captures actual SIGABRT in dyld.
+`decoded-abort.txt` identifies the same missing dataless-policy export and
+original referencing/provider UUIDs recorded below. No daemon main is proved.
+This corrected cold run does not prove completed domain imports or distnoted
+exec. GDB handled SIGABRT with nopass, so the later zombie status 132 is
+debugger-affected and is not a natural exit-134 observation.
+
+`bootstrap-v10-abi-core/cleanup.json` records all three managed removals
+returning 1 with ENOENT, followed by actual process inspection showing no host
+listeners remaining. The original parent is absent and child 244 is defunct.
+Server 51 survives. The prefix, source mount and persistent evidence remain
+available for the next changed provider; no unchanged retry is planned.
+The corrected fork layout preserves every old field offset with bookkeeping
+at the tail. The earlier front placement raised a compatibility concern,
+not observed corruption; common knote.c was also rebuilt.
 
 ## Provisional v10 original core diagnosis
 
-The bootstrap-owned domain currently has provisional frozen fork candidate
+The earlier bootstrap-owned domain used provisional frozen fork candidate
 `6d65d1daa84e084ecbba38cf0b1336bc1f4f204771d08017d6ebe411da612fef`,
 with 62 read-only payloads independently checked. Prefix
 `.cache/large/bootstrap-kqueue-v10-prefix` and overlay
 `.cache/large/bootstrap-kqueue-v10-overlay` used genuine root server 57 and
 read-only APFS reader 31. The provisional server is now stopped; the source
-mount, prefix and evidence remain intact. This snapshot is not accepted. Kernel review found
+prefix and evidence remain intact. This snapshot was not accepted. Kernel review found
 that its temporary fields changed a private kqueue structure's existing
-member offsets; the kernel owner is correcting that ABI before promotion.
+member offsets, raising a compatibility concern without observed corruption.
+The corrected accepted bundle above preserves those offsets.
 No further original retries use these provisional bytes.
 
 `.cache/evidence/bootstrap-v10-install/` preserves the v8 server log and exact
@@ -53,7 +89,7 @@ and no original surface, SpringBoard, iOS app or input result is claimed.
 
 ## Genuine root v8 and original forwarded host lookup
 
-The bootstrap owner now runs accepted frozen v8, snapshot SHA-256
+The earlier bootstrap v8 run used accepted frozen v8, snapshot SHA-256
 `33b53528176fc71d92f391c0209c861c06c1a339b9dbe77893d19ea3f1a225b5`,
 on genuine Linux uid/gid0 server 141. The owned prefix is
 `.cache/large/bootstrap-credentials-v8-prefix`; the overlay is
