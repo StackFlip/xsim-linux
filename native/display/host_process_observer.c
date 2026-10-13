@@ -1,0 +1,60 @@
+/* Diagnostic supervision only. The child inherits the managed task's real
+ * environment and bootstrap context. No worker, port or event is synthesized. */
+#include "bootstrap_legacy.h"
+extern uint32_t mach_task_self_;
+extern char **environ;
+extern int getpid(void), printf(const char *, ...), fflush(void *);
+extern unsigned getuid(void), geteuid(void);
+extern int strcmp(const char *, const char *);
+extern int posix_spawn(int *, const char *, const void *, const void *, char *const *, char *const *);
+extern int waitpid(int, int *, int), *__error(void);
+extern int kill(int, int);
+extern int task_get_special_port(uint32_t, int, uint32_t *);
+extern int mach_port_deallocate(uint32_t, uint32_t);
+
+int main(int argc, char **argv)
+{
+    if (argc < 3) return 2;
+    uint32_t bootstrap = 0;
+    int result = task_get_special_port(mach_task_self_, 4, &bootstrap);
+    printf("host_observer pid=%d uid=%u euid=%u task4=%u task4_result=%d\n",
+           getpid(), getuid(), geteuid(), bootstrap, result);
+    fflush(0);
+    if (result || !bootstrap) return 3;
+    if (!strcmp(argv[1], "--lookup")) {
+        for (int i = 2; i < argc; ++i) {
+            uint32_t service = 0;
+            result = xsim_bootstrap_legacy_lookup(bootstrap, argv[i], &service);
+            printf("host_lookup service=%s result=%d port=%u\n", argv[i], result, service);
+            if (service) mach_port_deallocate(mach_task_self_, service);
+            if (result || !service) break;
+        }
+        mach_port_deallocate(mach_task_self_, bootstrap);
+        return result ? 4 : 0;
+    }
+    mach_port_deallocate(mach_task_self_, bootstrap);
+    int paused = !strcmp(argv[1], "--observe-paused");
+    if (!paused && strcmp(argv[1], "--observe")) return 2;
+    if (paused) {
+        printf("host_observer paused_ready pid=%d before_actual_spawn=1\n", getpid());
+        fflush(0);
+        /* Darwin SIGSTOP=17. Stop only this source-owned diagnostic so an
+         * external debugger can follow its actual child before worker setup. */
+        if (kill(getpid(), 17)) return 6;
+    }
+    int child = 0;
+    result = posix_spawn(&child, argv[2], 0, 0, argv + 2, environ);
+    printf("host_spawn parent_pid=%d child_pid=%d result=%d image=%s\n",
+           getpid(), child, result, argv[2]);
+    fflush(0);
+    if (result) return 4;
+    int status = 0, waited;
+    do { waited = waitpid(child, &status, 0); } while (waited < 0 && *__error() == 4);
+    printf("host_wait child_pid=%d waited_pid=%d raw_status=%d errno=%d exited=%d exit_code=%d signaled=%d signal=%d core=%d\n",
+           child, waited, status, waited < 0 ? *__error() : 0,
+           waited == child && !(status & 0x7f), (status >> 8) & 0xff,
+           waited == child && (status & 0x7f) && (status & 0x7f) != 0x7f,
+           status & 0x7f, !!(status & 0x80));
+    fflush(0);
+    return waited == child && !status ? 0 : 5;
+}

@@ -1,5 +1,6 @@
 #include "iosurface_export.h"
 #include "protocol.h"
+#include "frame_sha256.h"
 
 /* Public Darwin ABI declarations keep this adapter independent of Foundation
  * and C++ headers. IOSurface functions are provided by the active runtime. */
@@ -52,6 +53,16 @@ static int write_all(int fd, const unsigned char *bytes, unsigned long size)
     return 0;
 }
 
+static int valid_pixels(const void *pixels, unsigned long width, unsigned long height,
+                        unsigned long stride, uint32_t format, uint32_t flags)
+{
+    return pixels && !(flags & ~XSIM_FRAME_DIAGNOSTIC) && width && height &&
+        width <= XSIM_FRAME_MAX_DIMENSION && height <= XSIM_FRAME_MAX_DIMENSION &&
+        stride >= width * 4 && stride <= UINT32_MAX &&
+        (uint64_t)stride * height <= XSIM_FRAME_MAX_BYTES &&
+        (format == XSIM_FRAME_BGRA || format == XSIM_FRAME_RGBA);
+}
+
 int xsim_display_send_pixels(int fd, const void *pixels,
                              unsigned long width, unsigned long height,
                              unsigned long stride, uint32_t format,
@@ -61,10 +72,7 @@ int xsim_display_send_pixels(int fd, const void *pixels,
         stride > UINT32_MAX) return -1;
     uint64_t size = (uint64_t)stride * height;
     int status = -1;
-    if (pixels && width && height && width <= XSIM_FRAME_MAX_DIMENSION &&
-        height <= XSIM_FRAME_MAX_DIMENSION && stride >= width * 4 &&
-        size <= XSIM_FRAME_MAX_BYTES && stride <= UINT32_MAX &&
-        (format == XSIM_FRAME_BGRA || format == XSIM_FRAME_RGBA)) {
+    if (valid_pixels(pixels, width, height, stride, format, flags)) {
         unsigned char header[XSIM_FRAME_HEADER_SIZE] = {0};
         xsim_write_u32(header, XSIM_FRAME_MAGIC);
         xsim_write_u32(header + 4, XSIM_FRAME_VERSION);
@@ -82,21 +90,33 @@ int xsim_display_send_pixels(int fd, const void *pixels,
     return status;
 }
 
-int xsim_display_send_surface_with_api(int fd, xsim_iosurface_ref surface,
-                                      uint64_t sequence, uint32_t flags,
-                                      const struct xsim_iosurface_api *api)
+static int send_surface(int fd, xsim_iosurface_ref surface, uint64_t sequence, uint32_t flags,
+                        const struct xsim_iosurface_api *api, xsim_frame_observer observer, void *context)
 {
     if (!surface || flags & ~XSIM_FRAME_DIAGNOSTIC || !api || !api->lock ||
         !api->unlock || !api->width || !api->height || !api->stride ||
         !api->format || !api->pixels) return -1;
     uint32_t seed = 0;
     if (api->lock(surface, 1, &seed)) return -1; /* kIOSurfaceLockReadOnly */
-    int status = xsim_display_send_pixels(fd, api->pixels(surface),
-        api->width(surface), api->height(surface), api->stride(surface),
-        api->format(surface), sequence, flags);
+    const void *pixels = api->pixels(surface);
+    struct xsim_frame_trace trace = {.sequence = sequence, .width = api->width(surface),
+        .height = api->height(surface), .stride = api->stride(surface), .format = api->format(surface),
+        .flags = flags, .seed = seed};
+    int trace_valid = observer && valid_pixels(pixels, trace.width, trace.height, trace.stride, trace.format, flags);
+    if (trace_valid) {
+        trace.payload_bytes = (uint64_t)trace.stride * trace.height;
+        xsim_frame_sha256(pixels, (unsigned long)trace.payload_bytes, trace.payload_sha256);
+    }
+    int status = xsim_display_send_pixels(fd, pixels, trace.width, trace.height, trace.stride, trace.format, sequence, flags);
+    if (trace_valid) { trace.transfer_result = status; observer(&trace, context); }
     if (api->unlock(surface, 1, &seed)) return -1;
     return status;
 }
+
+int xsim_display_send_surface_with_api(int fd, xsim_iosurface_ref surface,
+                                      uint64_t sequence, uint32_t flags,
+                                      const struct xsim_iosurface_api *api)
+{ return send_surface(fd, surface, sequence, flags, api, 0, 0); }
 
 #ifndef XSIM_DYNAMIC_ONLY
 int xsim_display_send_surface(int fd, xsim_iosurface_ref surface,
@@ -106,5 +126,14 @@ int xsim_display_send_surface(int fd, xsim_iosurface_ref surface,
         IOSurfaceGetWidth, IOSurfaceGetHeight, IOSurfaceGetBytesPerRow,
         IOSurfaceGetPixelFormat, IOSurfaceGetBaseAddress};
     return xsim_display_send_surface_with_api(fd, surface, sequence, flags, &api);
+}
+
+int xsim_display_send_surface_observed(int fd, xsim_iosurface_ref surface, uint64_t sequence,
+                                      uint32_t flags, xsim_frame_observer observer, void *context)
+{
+    const struct xsim_iosurface_api api = {IOSurfaceLock, IOSurfaceUnlock,
+        IOSurfaceGetWidth, IOSurfaceGetHeight, IOSurfaceGetBytesPerRow,
+        IOSurfaceGetPixelFormat, IOSurfaceGetBaseAddress};
+    return send_surface(fd, surface, sequence, flags, &api, observer, context);
 }
 #endif

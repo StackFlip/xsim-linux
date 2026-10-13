@@ -1,6 +1,7 @@
 """Exercise the independent Darwin/Linux frame boundary, including malformed input."""
 
 import json
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -77,6 +78,8 @@ class DisplayProtocolTests(unittest.TestCase):
         self.assertEqual((report["width"], report["height"], report["bytes_per_row"]), (3, 2, 16))
         self.assertTrue(report["diagnostic"])
         self.assertFalse(report["simulator_boot_verified"])
+        self.assertEqual(report["payload_sha256"], hashlib.sha256(pixels * 2).hexdigest())
+        self.assertEqual(report["rgba_sha256"], hashlib.sha256(bytes((53, 31, 17, 255)) * 6).hexdigest())
         self.assertEqual(image[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack(">II", image[16:24]), (3, 2))
 

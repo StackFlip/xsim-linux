@@ -18,6 +18,7 @@ extern void mach_msg_destroy(void *);
 extern xsim_iosurface_ref IOSurfaceLookupFromMachPort(uint32_t);
 extern unsigned long IOSurfaceGetWidth(xsim_iosurface_ref);
 extern unsigned long IOSurfaceGetHeight(xsim_iosurface_ref);
+extern uint32_t IOSurfaceGetID(xsim_iosurface_ref);
 extern void CFRelease(const void *);
 extern int printf(const char *, ...);
 extern int fflush(void *);
@@ -32,6 +33,47 @@ extern void uuid_generate_random(unsigned char *);
 extern int mach_port_mod_refs(uint32_t, uint32_t, int, int);
 extern int mach_port_request_notification(uint32_t, uint32_t, int, uint32_t,
                                           uint32_t, int, uint32_t *);
+extern int getpid(void);
+
+struct FrameOrigin {
+    int audit_available;
+    uint32_t audit[8], surface_id;
+    uint64_t original_sequence, timestamp;
+};
+
+static int read_audit(const unsigned char *bytes, unsigned capacity, struct FrameOrigin *origin)
+{
+    uint32_t size = xsim_read_u32(bytes + 4);
+    if (size > capacity || size > UINT32_MAX - 3) return 0;
+    uint32_t offset = (size + 3) & ~3u;
+    if (offset > capacity || capacity - offset < 52 || xsim_read_u32(bytes + offset) ||
+        xsim_read_u32(bytes + offset + 4) < 52 || xsim_read_u32(bytes + offset + 4) > capacity - offset) return 0;
+    for (unsigned i = 0; i < 8; ++i) origin->audit[i] = xsim_read_u32(bytes + offset + 20 + i * 4);
+    origin->audit_available = 1;
+    return 1;
+}
+
+static void report_frame(const struct xsim_frame_trace *trace, void *opaque)
+{
+    const struct FrameOrigin *origin = opaque;
+    char hash[65];
+    const char *hex = "0123456789abcdef";
+    for (unsigned i = 0; i < 32; ++i) {
+        hash[i * 2] = hex[trace->payload_sha256[i] >> 4]; hash[i * 2 + 1] = hex[trace->payload_sha256[i] & 15];
+    }
+    hash[64] = 0;
+    printf("SFB frame provenance: host_pid=%d transport_sequence=%llu sfb_sequence=%llu timestamp=%llu surface_id=%u seed=%u width=%lu height=%lu stride=%lu format=0x%x flags=%u payload_bytes=%llu payload_sha256=%s transfer_result=%d audit_available=%d",
+           getpid(), (unsigned long long)trace->sequence, (unsigned long long)origin->original_sequence,
+           (unsigned long long)origin->timestamp, origin->surface_id, trace->seed, trace->width, trace->height,
+           trace->stride, trace->format, trace->flags, (unsigned long long)trace->payload_bytes, hash,
+           trace->transfer_result, origin->audit_available);
+    if (origin->audit_available) {
+        printf(" audit_pid=%u audit_generation=%u audit=%u,%u,%u,%u,%u,%u,%u,%u",
+               origin->audit[5], origin->audit[7], origin->audit[0], origin->audit[1], origin->audit[2], origin->audit[3],
+               origin->audit[4], origin->audit[5], origin->audit[6], origin->audit[7]);
+    } else printf(" audit_pid=unavailable");
+    printf("\n"); fflush(0);
+}
 
 struct AppleSFB {
     void *(*create)(int, const void *);
@@ -81,7 +123,7 @@ int main(int argc, char **argv)
     if (argc < 4) {
         printf("Usage: sfb-listener <Mach-service> <Darling-viewer-socket> "
                "--diagnostic|--runtime [--frames N] [--apple-library PATH] "
-               "[--width N --height N] [--diagnostic-timeout-ms N]\n"); return 2;
+               "[--width N --height N] [--diagnostic-timeout-ms N] [--trace-origin 0|1]\n"); return 2;
     }
     uint32_t flags;
     if (!strcmp(argv[3], "--diagnostic")) flags = XSIM_FRAME_DIAGNOSTIC;
@@ -89,6 +131,7 @@ int main(int argc, char **argv)
     else return 2;
     long limit = 0, width = 16, height = 16, diagnosticHold = 0;
     long diagnosticTimeout = 10000;
+    int traceOrigin = 0;
     struct AppleSFB api = {0};
     for (int i = 4; i < argc; i += 2) {
         if (i + 1 == argc) return 2;
@@ -99,6 +142,10 @@ int main(int argc, char **argv)
             diagnosticHold = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--diagnostic-timeout-ms") && flags)
             diagnosticTimeout = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--trace-origin")) {
+            if (strcmp(argv[i + 1], "0") && strcmp(argv[i + 1], "1")) return 2;
+            traceOrigin = !strcmp(argv[i + 1], "1");
+        }
         else if (!strcmp(argv[i], "--apple-library")) {
             if (load_apple(&api, argv[i + 1])) return 3;
         } else return 2;
@@ -124,9 +171,17 @@ int main(int argc, char **argv)
     uint64_t frames = 0;
     for (;;) {
     unsigned char bytes[65536] __attribute__((aligned(8))) = {0};
-    int status = mach_msg(bytes, 2 | (flags ? 0x100 : 0), 0, sizeof(bytes), port,
+    int status = mach_msg(bytes, 2 | (flags ? 0x100 : 0) | (traceOrigin ? 0x03000000 : 0), 0, sizeof(bytes), port,
                           flags ? (uint32_t)diagnosticTimeout : 0, 0);
     if (status) { printf("Presentation receive failed: %x\n", status); return 5; }
+    struct FrameOrigin origin = {0};
+    if (traceOrigin) {
+        read_audit(bytes, sizeof(bytes), &origin);
+        printf("SFB message provenance: host_pid=%d message_id=%u audit_available=%d", getpid(), xsim_read_u32(bytes + 20), origin.audit_available);
+        if (origin.audit_available) printf(" audit_pid=%u audit_generation=%u", origin.audit[5], origin.audit[7]);
+        else printf(" audit_pid=unavailable");
+        printf("\n"); fflush(0);
+    }
     if (flags) {
         printf("Received Mach message id=%u size=%u\n", xsim_read_u32(bytes + 20),
                xsim_read_u32(bytes + 4)); fflush(0);
@@ -228,7 +283,13 @@ int main(int argc, char **argv)
                 printf("Presentation needs rectangle composition, not a full-frame copy\n");
                 CFRelease(surface); return 8;
             }
-            status = xsim_display_send_surface(fd, surface, ++frames, flags);
+            ++frames;
+            if (traceOrigin) {
+                origin.surface_id = IOSurfaceGetID(surface);
+                origin.original_sequence = xsim_read_u64(data + 8);
+                origin.timestamp = xsim_read_u64(data + 16);
+                status = xsim_display_send_surface_observed(fd, surface, frames, flags, report_frame, &origin);
+            } else status = xsim_display_send_surface(fd, surface, frames, flags);
             CFRelease(surface);
             printf("Apple SimFramebuffer presentation exported: %d\n", status);
             fflush(0);

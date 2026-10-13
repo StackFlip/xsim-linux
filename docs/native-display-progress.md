@@ -1,7 +1,105 @@
 ## Status
-Blocker: Actual kernel dead-name delivery passes, but original dispatch send-dead sources miss registration and event callbacks on accepted v12; positive runtime-child host initialization and the prior HID worker fault remain unresolved.
-Evidence: `.cache/large/display-v12-send-dead-capture-v1/snapshot.json`
-Next: Verify the host initializer in a genuine original child after the canonical rendezvous, and retry original send-dead sources after a verified kernel event-engine handoff.
+Blocker: On accepted v14 bytes, IOSurface.Remote faults in the owned queue map before allocation; original send-dead source registration, genuine child initialization, and runtime-created UI remain unproved.
+Evidence: `.cache/large/display-provenance-v14-capture-v1/snapshot.json`
+Next: Install the next verified scoped queue-routing handoff in the owned domain, then measure host stability, actual allocation, Mach source delivery, original SFB fence completion and frame provenance.
+
+## Accepted event-engine integration
+
+The current owned prefix, overlay and device are `display-native-*-v14f`.
+The prior v12 directories remain intact. Root authorized independent testing
+of frozen `native-process-events-candidate-v14f/snapshot.json`, SHA-256
+`293bcec29790bff9a7c30162217923fc1ca57a669d4373e41ded0d0d493547f7`,
+while kernel regression acceptance continued. All 134 source payload hashes
+and read-only modes passed before installation. The installed owned snapshot
+is `display-native-provider-v14f/snapshot.json`, SHA-256
+`0eb6c255ad664042d93e86bdb541385535b28debed2470f8ba90f761ea8bad2b`.
+The separately checked loader remains `0f60496c`; the server binary is
+unchanged from v12 but now runs as PID 33, starttime 3005531, in the new prefix.
+Its persistent logs are under `display-v14f-server-logs`.
+Exact commands and source/install checks are in
+`.cache/evidence/display-v14f-install/verification.json`.
+Kernel subsequently accepted `native-process-events-provider-v14/snapshot.json`,
+SHA-256 `a90f98bdaf1cba5e486fb64316cb73a25e85293445f560a56463cf22fd425c70`.
+All eight production files match the installed candidate bytes. The same prefix
+is retained, with no installation for the manifest revision. Exact equivalence
+is recorded in the restoration evidence below. Kernel component acceptance
+does not establish host, runtime or UI acceptance.
+
+## Host fault and actual frame provenance boundary
+
+The accepted v14-equivalent provider still misses the original default-target
+send-dead source registration callback after 60 seconds following activation.
+The real wait returns 49 and the probe exits 9 after 81 seconds. Exact command,
+original libdispatch identity and installed hashes are in
+`.cache/evidence/display-v14f-send-dead/verification.json`.
+
+The new opt-in SFB `--trace-origin 1` requests an actual audit trailer without
+changing production frame flags or the framebuffer protocol. It records the
+returned token, actual sender PID and generation, surface ID and lock seed,
+original SFB sequence and timestamp, transport sequence, geometry and SHA-256
+of the exact locked payload. Missing or zero identity remains explicit.
+Qt independently hashes the received payload and converted RGBA image, so
+its PNG readback can be checked against the same frame. The payload includes
+row padding; the RGBA hash describes the converted image. Frozen kit
+`display-provenance-host-v3a/snapshot.json`, SHA-256
+`b5ab6fb154bf0a7b3c5a512cf29abdd43b0c7ce3e3f2bd5827354922cd47e400`,
+contains 24 read-only payloads. Its metadata-only revision attests that Apple
+files remain unchanged; all payload bytes match v3 SHA `73e6c808`.
+The diagnostic supervisor in that kit is excluded from production UI jobs.
+
+On the corrected v14 display run, the original component launcher reports
+PID 530. Actual SFB control messages 1, 2 and 9 have audit PID 530 and
+generation 493. A kernel notification has actual audit PID and generation
+zero, which remain zero in the log. This proves control-message identity.
+IOSurface.Remote exits before the original allocation lookup, which returns
+1102; the original component exits 8. No frame payload, PNG or runtime-created
+UI was observed. Evidence is `.cache/evidence/display-v14f-provenance/`.
+
+The source-owned `tools/verify_display_provenance.py` now validates frozen
+payloads and read-only modes, exact prefix and overlay ownership, installed
+provider hashes, loader and unique live server identity before every Darling
+launch. Setup errors stop the dependent launch. It creates fresh evidence and
+job names and requires real service lookup plus live mapped hosts before the
+original component. The same server PID and starttime are checked separately
+from host lifetime. A mismatched historical prefix is rejected before any
+Docker or Darling command. Snapshot boundary tests and the full 77-test suite
+pass, with commands and timing in
+`.cache/evidence/display-v14-verifier-boundary/verification.json`.
+
+The inherited-context diagnostic supervisor starts an unchanged frozen
+IOSurface host as uid and euid 1000. Its real child is container PID 1702,
+namespace PID 1439, as reported by actual Linux NSpid fields and matched to
+the supervisor's child PID. The host prints ready, then dies with Linux raw
+exit status 139, signal 11 and the core bit. Live worker state and the
+whitelisted actual environment are captured in
+`.cache/evidence/display-v14-host-exit-perl/host-workers.json` and
+`actual-linux-host-exit.json`. The Darwin supervisor's wait callback was not
+observed, so no Darwin wait completion or clean host reaping is claimed.
+
+`tools/verify_display_host_fault.py` stops only our diagnostic parent before
+spawn, then follows the actual unchanged child with GDB. It sets no code
+breakpoint and changes no worker state. Container child 2109, worker 2110,
+receives actual SIGSEGV in installed host `libxsim_kernel.dylib` at mapped
+offset `0xdd14`, `_map_lookup`. The instruction `cmpl %esi,(%rdi)` dereferences
+RDI 0 with RSI 3. The return address is `_xsim_kevent64_impl` at `0xe84e`;
+the frame chain continues through host libsystem_kernel and libdispatch.
+Actual GS slot 4 is `0x800008ff`, slot 27 is `-4`. GDB detaches with the fault
+passed to the real process. The same owned server 33, starttime 3005531,
+survives. Exact registers, stack, mappings, command, output and time are in
+`.cache/evidence/display-v14-iosurface-fault/actual-host-fault.json`.
+Kernel independently connects descriptor 3 to mixed queue ownership and is
+preparing a scoped routing correction. No correction has been installed here.
+
+An earlier failed probe preparation copied a read-only historical runner;
+the rewrite failed but its caller continued with the stale v12 commands.
+All Darling connections failed before a host or original client launched.
+That attempt is preserved separately at
+`.cache/evidence/display-v14f-provenance-preflight-failed/`. All 18 mutable
+historical v12 evidence files were restored from their immutable capture and
+their hashes match exactly, as recorded in
+`restoration-and-provider-equivalence.json`. The new source-owned parameterized
+verifier replaces that workflow. None of these observations is a Simulator
+boot, SpringBoard frame, application screen or acceptance check.
 
 ## Actual kernel notification and original source boundary
 

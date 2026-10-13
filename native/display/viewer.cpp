@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QImage>
 #include <QJsonDocument>
@@ -242,12 +243,20 @@ int main(int argc, char **argv) {
                     return;
                 }
                 if (options.isSet("report")) {
+                    const QByteArray payloadHash = QCryptographicHash::hash(
+                        QByteArray(reinterpret_cast<const char *>(pixels), static_cast<int>(bytes)), QCryptographicHash::Sha256).toHex();
+                    const QImage rgba = window.frame.convertToFormat(QImage::Format_RGBA8888);
+                    const QByteArray rgbaHash = QCryptographicHash::hash(
+                        QByteArray(reinterpret_cast<const char *>(rgba.constBits()), rgba.bytesPerLine() * rgba.height()), QCryptographicHash::Sha256).toHex();
                     QJsonObject report{{"width", static_cast<int>(width)},
                         {"height", static_cast<int>(height)}, {"bytes_per_row", static_cast<int>(stride)},
                         {"pixel_format", QString::number(format, 16)},
                         {"sequence", QString::number(sequence)}, {"diagnostic", window.diagnostic},
+                        {"payload_sha256", QString::fromLatin1(payloadHash)}, {"rgba_sha256", QString::fromLatin1(rgbaHash)},
                         {"received_frames", QString::number(receivedFrames)},
                         {"simulator_boot_verified", false}};
+                    std::fprintf(stderr, "Qt frame provenance: sequence=%llu payload_sha256=%s rgba_sha256=%s\n",
+                        static_cast<unsigned long long>(sequence), payloadHash.constData(), rgbaHash.constData());
                     QFile output(options.value("report"));
                     if (!output.open(QIODevice::WriteOnly) ||
                         output.write(QJsonDocument(report).toJson()) < 0) {

@@ -15,6 +15,15 @@ struct xsim_iosurface_api {
     void *(*pixels)(xsim_iosurface_ref);
 };
 
+struct xsim_frame_trace {
+    uint64_t sequence, payload_bytes;
+    unsigned long width, height, stride;
+    uint32_t format, flags, seed;
+    unsigned char payload_sha256[32];
+    int transfer_result;
+};
+typedef void (*xsim_frame_observer)(const struct xsim_frame_trace *, void *);
+
 /* The path belongs to Darling's filesystem, for example
  * /Volumes/SystemRoot/workspace/.cache/display.sock. */
 int xsim_display_connect(const char *path);
@@ -36,5 +45,11 @@ int xsim_display_send_surface(int socket_fd, xsim_iosurface_ref surface,
 int xsim_display_send_surface_with_api(int socket_fd, xsim_iosurface_ref surface,
                                       uint64_t sequence, uint32_t flags,
                                       const struct xsim_iosurface_api *api);
+
+/* Optional observation hashes bytes while the actual surface remains locked.
+ * No frame flag, payload, right ownership or rendering operation changes. */
+int xsim_display_send_surface_observed(int socket_fd, xsim_iosurface_ref surface,
+                                      uint64_t sequence, uint32_t flags,
+                                      xsim_frame_observer observer, void *context);
 
 #endif
