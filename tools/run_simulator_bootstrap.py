@@ -9,6 +9,7 @@ observations, never proof of daemon main, a SpringBoard frame or input.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import plistlib
 import subprocess
@@ -117,6 +118,12 @@ def host_commands(snapshot, manifest, evidence):
                            "--socket", str(frame), "--input-socket", str(input_socket)]
 
 
+def bounded_darling(command, seconds):
+    """Bound the process inside the owned container, including lost docker clients."""
+    index = command.index("darling")
+    return command[:index] + ["timeout", "--kill-after=3", str(seconds)] + command[index:]
+
+
 class Recorder:
     def __init__(self, evidence):
         self.evidence = evidence
@@ -180,6 +187,8 @@ def main():
     parser.add_argument("--configuration", type=Path, required=True)
     parser.add_argument("--provider-snapshot", type=Path, required=True)
     parser.add_argument("--host-snapshot", type=Path, required=True)
+    parser.add_argument("--rendezvous-snapshot", type=Path,
+                        help="Frozen bootstrap helper to register actual host rights before deferred UI import")
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--observe-seconds", type=int, default=45)
     parser.add_argument("--execute", action="store_true")
@@ -193,11 +202,15 @@ def main():
     evidence.mkdir(parents=True)
     recorder = Recorder(evidence)
     report = {"simulator_booted": False, "acceptance_checks_verified": [False] * 4,
+              "selected_kevent_engine_verified": False,
+              "full_ui_clean_shutdown_verified": False,
               "execution_requested": args.execute, "evidence": str(evidence)}
-    loaded, submitted, commands, removals = False, [], None, []
+    loaded, submitted, commands, removals, rendezvous_cleanup = False, [], None, [], None
+    viewer_process, viewer_streams, viewer_started = None, [], None
     try:
         provider = verify_snapshot(args.provider_snapshot)
         hosts = verify_snapshot(args.host_snapshot)
+        rendezvous = verify_snapshot(args.rendezvous_snapshot) if args.rendezvous_snapshot else None
         hosts["snapshot_directory"] = str(args.host_snapshot.resolve())
         manifest, commands = staged_configuration(args.configuration)
         report.update(provider_snapshot_sha256=sha256(args.provider_snapshot / "snapshot.json"),
@@ -207,8 +220,13 @@ def main():
         expected = {path: provider["files"][name] for name, path in INSTALLED.items()}
         expected[overlay + "/usr/lib/system/libxsim_kernel.dylib"] = provider["files"]["libxsim_kernel_sim.dylib"]
         expected[overlay + "/usr/lib/system/libsystem_sim_kernel.dylib"] = provider["files"]["libsystem_sim_kernel.dylib"]
+        if rendezvous:
+            expected[overlay + "/usr/lib/system/host/liblaunch_sim.dylib"] = rendezvous["original_client_sha256"]
+            report["rendezvous_snapshot_sha256"] = sha256(args.rendezvous_snapshot / "snapshot.json")
         originals = {entry["runtime_path"]: entry["sha256"] for entry in manifest["source_files"] if "runtime_path" in entry}
         runtime = Path(manifest["runtime_root"])
+        if rendezvous:
+            originals["usr/lib/system/host/liblaunch_sim.dylib"] = rendezvous["original_client_sha256"]
         for job_path in (args.configuration / "jobs").glob("*.plist"):
             job = plistlib.loads(job_path.read_bytes())
             executable = job.get("Program") or job["ProgramArguments"][0]
@@ -244,14 +262,42 @@ print(json.dumps(actual))
                 "iosurface-remote-server", "sfb-listener", "indigo-input-bridge") for process in before):
             raise ValueError("managed display hosts are already active; preserve their namespace")
         jobs, removals, viewer = host_commands(hosts, manifest, evidence)
-        plan = {"prepare_prefix": commands["prepare_prefix"], "submit_hosts": jobs,
-                "load_original_bootstrap": commands["load"], "unload_original_bootstrap": commands["unload"],
+        viewer += ["--report", str(evidence / "frame.json"), "--save-frame", str(evidence / "frame.png"),
+                   "--timeout", str(args.observe_seconds + 120)]
+        load_command = bounded_darling(commands["load"], 120)
+        unload_command = bounded_darling(commands["unload"], 120)
+        plan = {"prepare_prefix": [bounded_darling(command, 20) for command in commands["prepare_prefix"]], "submit_hosts": jobs,
+                "load_original_bootstrap": load_command, "unload_original_bootstrap": unload_command,
                 "remove_hosts": removals, "qt_viewer_command": viewer, "observe_seconds": args.observe_seconds,
                 "limitations": "Mappings do not prove main entry. Window, original screen and input evidence require observation."}
+        if rendezvous:
+            helper = "/Volumes/SystemRoot" + str(args.rendezvous_snapshot.resolve() / "bootstrap-host-rendezvous")
+            caller = ["docker", "exec", "--user", "root", "--env", "DPREFIX=" + manifest["prefix"],
+                      "xsim-bootstrap", "timeout", "--kill-after=3", "130", "darling", "shell", helper]
+            client = manifest["darwin_runtime_root"] + "/usr/lib/system/host/liblaunch_sim.dylib"
+            plan["register_original_host_endpoints"] = caller + ["register", client, manifest["parent_service"]]
+            plan["unregister_original_host_endpoints"] = caller + ["unregister", client, manifest["parent_service"]]
+            if any(source.get("label") in ("com.apple.backboardd", "com.apple.SpringBoard") for source in manifest["source_files"]):
+                raise ValueError("original UI jobs must remain deferred until host rendezvous succeeds")
         (evidence / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
         report["preflight_passed"] = True
         if args.execute:
-            for command in commands["prepare_prefix"]:
+            viewer_started = time.monotonic()
+            viewer_streams = [(evidence / name).open("w") for name in ("qt.stdout.log", "qt.stderr.log")]
+            viewer_process = subprocess.Popen(viewer, stdout=viewer_streams[0], stderr=viewer_streams[1])
+            report["qt_viewer"] = {"command": viewer, "pid": viewer_process.pid,
+                                   "environment": {key: os.environ.get(key) for key in (
+                                       "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "QT_QPA_PLATFORM")},
+                                   "original_ios_screen_verified": False}
+            deadline = time.monotonic() + 10
+            while not (evidence / "frame.sock").exists():
+                if viewer_process.poll() is not None:
+                    raise RuntimeError("Qt viewer exited before opening its socket; see qt.stderr.log")
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Qt viewer did not open its socket within 10 seconds")
+                time.sleep(0.1)
+            report["qt_viewer"]["frame_socket_ready"] = True
+            for command in plan["prepare_prefix"]:
                 if recorder.run("prepare-prefix", command)["exit_code"] != 0:
                     raise RuntimeError("prefix preparation failed")
             for job, remove in zip(jobs, removals):
@@ -259,8 +305,14 @@ print(json.dumps(actual))
                 if recorder.run("submit-" + job["label"], job["command"])["exit_code"] != 0:
                     raise RuntimeError("managed host submission failed")
             loaded = True
-            if recorder.run("load-original-bootstrap", commands["load"])["exit_code"] != 0:
+            if recorder.run("load-original-bootstrap", load_command, timeout=130)["exit_code"] != 0:
                 raise RuntimeError("original bootstrap load failed")
+            if rendezvous:
+                rendezvous_cleanup = plan["unregister_original_host_endpoints"]
+                if recorder.run("register-original-host-endpoints", plan["register_original_host_endpoints"], timeout=140)["exit_code"] != 0:
+                    raise RuntimeError("original host endpoint rendezvous failed")
+                report["original_host_endpoint_registration_completed"] = True
+                report["original_child_libxpc_host_lookup_verified"] = False
             deadline = time.monotonic() + args.observe_seconds
             sample = 0
             while time.monotonic() < deadline:
@@ -281,10 +333,29 @@ print(json.dumps(items))
     except (ValueError, KeyError, OSError, RuntimeError) as error:
         report["error"] = str(error)
     finally:
+        if rendezvous_cleanup:
+            record = recorder.run("unregister-original-host-endpoints", rendezvous_cleanup, timeout=140)
+            report["original_host_endpoint_unregistration_completed"] = record["exit_code"] == 0
         if loaded:
-            recorder.run("unload-original-bootstrap", commands["unload"], timeout=20)
+            record = recorder.run("unload-original-bootstrap", unload_command, timeout=130)
+            report["original_bootstrap_unload_completed"] = record["exit_code"] == 0
         for command in reversed(submitted):
             recorder.run("remove-managed-host", command)
+        if viewer_process:
+            if viewer_process.poll() is None:
+                viewer_process.terminate()
+                try:
+                    viewer_process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    viewer_process.kill()
+                    viewer_process.wait(timeout=5)
+                    report["qt_viewer"]["cleanup_required_sigkill"] = True
+            for stream in viewer_streams:
+                stream.close()
+            report["qt_viewer"].update(exit_code=viewer_process.returncode,
+                elapsed_seconds=time.monotonic() - viewer_started,
+                stdout=(evidence / "qt.stdout.log").read_text(errors="replace"),
+                stderr=(evidence / "qt.stderr.log").read_text(errors="replace"), reaped=True)
         if loaded or submitted:
             try:
                 after = process_capture(recorder, "processes-after-cleanup")
@@ -293,10 +364,18 @@ print(json.dumps(items))
                     Path(item["command"].split()[0]).name in ("iosurface-remote-server", "sfb-listener", "indigo-input-bridge")]
                 report["same_server_survives"] = any(item["pid"] == servers[0]["pid"] and
                     item["starttime"] == servers[0]["starttime"] for item in after)
+                report["original_on_demand_cleanup_completed"] = (
+                    report.get("original_bootstrap_unload_completed") is True and
+                    not report["original_processes_remaining"] and not report["managed_hosts_remaining"] and
+                    report.get("original_host_endpoint_unregistration_completed", True) and
+                    report["same_server_survives"] and report.get("qt_viewer", {}).get("reaped", False))
             except RuntimeError as error:
                 report["cleanup_inspection_error"] = str(error)
         exit_code = 1 if ("error" in report or report.get("original_processes_remaining") or
-                          report.get("managed_hosts_remaining")) else 0
+                          report.get("managed_hosts_remaining") or
+                          report.get("original_bootstrap_unload_completed") is False or
+                          report.get("original_host_endpoint_unregistration_completed") is False or
+                          report.get("same_server_survives") is False) else 0
         report.update(command=[sys.executable, *sys.argv], exit_code=exit_code,
                       elapsed_seconds=time.monotonic() - started)
         (evidence / "verification.json").write_text(json.dumps(report, indent=2) + "\n")

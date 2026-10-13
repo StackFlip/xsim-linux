@@ -1,7 +1,88 @@
 ## Status
-Blocker: Original xpcproxy executes past the repaired binding on accepted v13 but waits for launchd_sim, whose process-filter kevent registration returns ENOTSUP45 before daemon main.
-Evidence: `.cache/large/bootstrap-v13-capture/snapshot.json`
-Next: integrate the kernel owner's process-event correction, then observe the actual dataless policy request and original daemon entry.
+Blocker: Original child host initialization and core daemon main remain unverified; the v14f process-event provider is installed provisionally while its owner's full regression runs.
+Evidence: `.cache/evidence/bootstrap-process-events-v14f-install/verification.json`
+Next: run the frozen original spawn/wait client against the real on-demand child, then capture its original modern libxpc lookup and daemon entry.
+
+## Provisional v14f bootstrap installation
+
+The current owned prefix is `.cache/large/bootstrap-process-events-v14f-prefix`
+and overlay is `.cache/large/bootstrap-process-events-v14f-overlay`.
+The previous accepted v13 prefix and overlay remain preserved. After actual
+runtime/host absence, only the bootstrap container was stopped and restarted.
+All nine installed hashes equal frozen candidate `293bcec2`. Exactly the host
+and simulator xsim adapters differ from accepted v13; the other seven
+production payloads are unchanged. APFS readiness and the original truncate
+hash were checked before the new Darling server started.
+
+Unchanged original truncate exits0 in21.92 seconds and grows a real file from
+19 to4097 bytes. The exact installation/startup and hashes are recorded in
+`.cache/evidence/bootstrap-process-events-v14f-install/commands.json` and
+`verification.json`. This candidate remains provisional pending the kernel
+owner's complete18-gate/BANK acceptance. It has not yet proved original daemon
+main or a UI lifecycle in this domain.
+
+## Original canonical rendezvous with Qt
+
+On unchanged accepted v13, a genuine original on-demand launchd_sim imports
+both System and iOSUser domains and stays responsive while three frozen v2a
+managed hosts serve real rights. The frozen bootstrap helper
+`bootstrap-host-rendezvous-v2`, snapshot SHA `9fefa90d`, uses unchanged original
+liblaunch_sim SHA `fc04f193` to register, find and unregister the canonical
+parent context, IOSurface.Remote, SFB and Indigo endpoints. All four returned
+rights equal their direct managed-host lookups. Every local reference release
+and absence after original unregistration passes.
+
+The first attempt returned1102 for SFB because its listener connects Qt before
+registering. The runner now starts and owns the real frozen Qt viewer before
+host submission. It records command, PID, display environment, socket readiness,
+stdout/stderr and reaping. This run received no iOS frame. The exact first
+failure is preserved in `bootstrap-host-rendezvous-live-v13/commands.json`.
+The Qt-backed registration completes in21.97 seconds, with successful original
+unregistration. Its historical20-second unload deadline expires, despite
+subsequent actual runtime/host absence. This run does not establish clean
+shutdown. Its25 read-only capture files are frozen at
+`.cache/large/bootstrap-host-rendezvous-v13-capture/snapshot.json`, SHA `60666c20`.
+
+A subsequent run uses a unique staged device identity, the same prefix/provider
+set, and a120-second timeout inside the container. Registration takes20.97
+seconds; original unload exits0 after20.25 seconds. Original runtime/managed
+hosts are absent, Qt is reaped and server57 retains its original starttime.
+Both on-demand domain imports complete with expected opposite-session134.
+No core daemon main or full UI lifecycle follows from this component result.
+The capture is frozen at
+`.cache/large/bootstrap-on-demand-rendezvous-v13-capture/snapshot.json`, SHA `7db8554b`.
+The first positive-init orchestration stops before invoking its diagnostic
+because the host cannot read the root-owned prefix log. The corrected
+orchestrator reads through the owned root container.
+
+The subsequent attempt resolves all actual managed rights but blocks in the
+original find operation until the helper's25-second alarm. Original unload
+again exits0 and actual runtime/hosts are absent. The corrected-context
+diagnostic was not invoked. Exact commands remain in
+`bootstrap-host-init-task-live-v13/commands.json`. The source-owned helper now
+uses a120-second deadline, frozen as v3 SHA `1b9e8247`; its new runtime outcome
+is pending. Longer bounds do not bypass an original framework's own deadline.
+
+`bootstrap-child-probes-v2`, snapshot SHA `d4dc659d`, freezes a real task/audit/
+Task4 exec diagnostic and an original liblaunch_sim spawn/wait client, compiled
+with warnings treated as errors. The latter validates the original UUID and
+export offsets. Its private call ABI is inferred from pinned original Intel
+disassembly; runtime execution remains unverified. The proper original
+`XPC_SIMULATOR_LAUNCHD_NAME` is required by Apple's XPC initializer. A real Task4
+right without that environment is insufficient. Neither helper changes Apple
+files or private XPC singleton state.
+
+The inactive seven-job stage and original Preferences executable are audited
+in `.cache/evidence/bootstrap-ui-staging-audit/verification.json`. Exact
+Intel UUIDs, original image hashes and static main addresses are recorded in
+`acceptance-entrypoints.json`. Host `id mobile` exits1, but no original UI
+account failure is established. A static import audit finds no direct account
+lookup/setuid/persona imports in launchd_sim, xpcproxy_sim, backboardd or
+SpringBoard; dynamic credential behavior still needs actual execution. No
+account data was changed. The four capture steps and remaining deferred-job
+activation dependency are in [the acceptance capture plan](simulator-acceptance-capture.md).
+All74 tests pass with exact output/time in
+`.cache/evidence/bootstrap-rendezvous-tests-final/verification.json`.
 
 ## Bounded launch preflight
 
@@ -27,8 +108,9 @@ script text as a server. The scanner now matches the executable name. The
 generated host paths use the container's `/workspace` bind mount and the Qt
 viewer uses the corresponding host path.
 
-No original v13 retry was run. The live accepted server57 and its prefix remain
-unchanged. The next changed-provider attempt uses the same tool with
+At preflight completion no original v13 retry had run. The later on-demand
+rendezvous above uses the unchanged live accepted server57 and prefix.
+The next changed-provider attempt uses the same tool with
 `--execute --observe-seconds 45` after installation and restaging. It captures
 actual process identities, start times, maps, complete command output and
 original bootstrap logs, then performs bounded unload/removal and inspects

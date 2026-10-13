@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from tools.prepare_simulator_bootstrap import prepare
-from tools.run_simulator_bootstrap import ROOT, host_commands, staged_configuration, verify_snapshot
+from tools.run_simulator_bootstrap import ROOT, bounded_darling, host_commands, staged_configuration, verify_snapshot
 
 
 class BootstrapRunnerTests(unittest.TestCase):
@@ -100,6 +100,14 @@ class BootstrapRunnerTests(unittest.TestCase):
         self.assertIn("/Volumes/SystemRoot/workspace/.cache/evidence/bootstrap-test/frame.sock", command)
         self.assertEqual(removals[0][-3:], ["/frozen/launchctl-context", "remove", jobs[0]["label"]])
         self.assertEqual(viewer[2], str(ROOT / ".cache/evidence/bootstrap-test/frame.sock"))
+
+    def test_timeout_bounds_the_darling_process_inside_its_owned_container(self):
+        command = ["docker", "exec", "--user", "root", "--env", "DPREFIX=/owned-prefix",
+                   "xsim-bootstrap", "darling", "shell", "/bin/launchctl", "unload", "/owned-job.plist"]
+        bounded = bounded_darling(command, 120)
+        self.assertEqual(bounded[:7], command[:7])
+        self.assertEqual(bounded[7:11], ["timeout", "--kill-after=3", "120", "darling"])
+        self.assertEqual(bounded[11:], command[8:])
 
 
 if __name__ == "__main__":

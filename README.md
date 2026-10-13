@@ -87,7 +87,11 @@ python3 tools/run_simulator_bootstrap.py \
 ```
 
 The evidence directory must be new. `plan.json` contains the exact Qt viewer,
-managed host, original bootstrap and cleanup commands. After integrating a
+managed host, original bootstrap and cleanup commands. Execution starts and reaps
+the Qt listener, registers real host rights when a rendezvous snapshot is selected,
+and bounds original load/unload inside the owned container. The current on-demand
+rendezvous passes; original modern-libxpc child initialization remains pending.
+See [the four-check capture plan](docs/simulator-acceptance-capture.md). After integrating a
 changed frozen provider and restaging its owned prefix, `--execute` captures a
 45-second attempt and performs bounded cleanup. It records process mappings and
 logs; daemon main, an original iOS screen and input still need direct evidence.
