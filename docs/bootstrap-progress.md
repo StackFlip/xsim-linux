@@ -1,7 +1,33 @@
 ## Status
-Blocker: Original logd initializer blocks logging a failed libxpc real-path resolution, while six-job cleanup still leaves distnoted alive.
-Evidence: `.cache/large/bootstrap-v18-logd-boundary-capture-v1/snapshot.json`
-Next: Capture original logd real-path lookup inputs, effective credentials and actual syscall errors before changing path handling.
+Blocker: Original logd initializer receives EINVAL for ATTR_CMN_FULLPATH and blocks logging the resulting bundle error; six-job cleanup still leaves distnoted alive.
+Evidence: `.cache/large/bootstrap-v18-getattr-capture-v1/snapshot.json`
+Next: Verify a kernel-owned frozen FULLPATH backend correction against the original logd request before continuing service startup.
+
+## Original FULLPATH request returns EINVAL
+
+Three hardware sites in unchanged original libxpc capture the real request,
+function return and `___error` value in logd3511/thread3511. The request is
+`getattrlist`, bitmap count5, common attribute `0x08000000` (`ATTR_CMN_FULLPATH`),
+all other masks zero, buffer1036 bytes and options0. The actual result is -1
+with errno22/EINVAL for the original mapped executable's Darwin path and each
+of the two original Cryptex fallback paths. The initializer then logs the
+bundle error captured above. That text does not establish ENOENT.
+
+Live `/proc` records show original logd UID/GID0 and the exact mounted Apple
+image is present and readable. Hardware breakpoints at libxpc `+0x2e69`,
+`+0x2e6e` and `+0x2e78` preserve all original bytes and read actual arguments,
+return and errno. Kernel owns the backend correction. No successful path or
+attribute value is fabricated.
+
+The earlier broad file trace did not reach this initializer in its time bound.
+Darling's server creates the child outside the traced parent's Linux fork
+lineage; a separate child attach captured loader activity only. Its unrelated
+ENOENT records are not treated as this failure's cause. Both bounded minimal
+runs unload with no original or managed survivors and preserve the server.
+Frozen249-file capture `bootstrap-v18-getattr-capture-v1`, SHA `5433be03`,
+passes shared verification and includes the large traces, exact image/provider
+hashes, commands, timings, credentials and corrected observation limits.
+Original logd main, import completion and GUI acceptance remain unverified.
 
 ## Original logd initializer real-path failure
 
