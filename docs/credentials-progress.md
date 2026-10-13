@@ -1,7 +1,23 @@
 ## Status
-Blocker: Original launchd spawn can inherit a locked libkqueue mutex; credential and short-BSD gates still pass on accepted v9.
-Evidence: .cache/evidence/native-event-manager/credential-sim.json
-Next: Resolve the separate kqueue fork lifecycle contract without changing verified credential semantics.
+Blocker: Credential gates remain verified; original daemon startup is blocked by missing modern spawnattr exports after the accepted fork fix.
+Evidence: .cache/evidence/native-kqueue-spawn-abi-regression/summary.json
+Next: Preserve verified credential semantics while resolving the separate spawn attribute contract.
+
+## Accepted v10 fork lifecycle
+
+Frozen `native-kqueue-spawn-provider-v10/snapshot.json`, SHA-256
+`de7a968de1998f954d9dee81b6336e2de392ab2843842402b2316878392b6e7b`, contains 65 read-only files.
+The auxiliary owner uses `native-kqueue-abi-prefix`,
+`ios26-kqueue-abi-overlay`, and unchanged server 6186. All 18 component gates,
+BANK lifetime (111 created, 111 released, zero live), and 67 repository tests
+pass. The focused probe verifies child exec, both queue aliases closed, and
+parent queued and in-flight events preserved; compiler layouts preserve every
+preexisting queue field offset. See `kqueue-spawn-progress.md`.
+
+Bootstrap independently confirms unchanged original xpcproxy exec, followed by
+the precise missing spawnattr export abort before daemon main. This is a fork
+component result, not Simulator boot acceptance.
+
 
 ## Accepted v8
 

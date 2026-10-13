@@ -80,6 +80,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             continuation=image.symbols["___libkernel_init"]+8-image.symbols["_mach_msg"]
             extra=[f"-DXSIM_KERNEL_INIT_CONTINUATION_DELTA={continuation}",
                    f"-DXSIM_SYS_POSIX_SPAWN_POINTER_DELTA={image.symbols['_sys_posix_spawn']-image.symbols['___linux_syscall']}LL"]
+            if with_workqueue: extra.append("-DXSIM_KERNEL_INIT_KQUEUE")
         if source=="filesystem":
             anchor=image.symbols["___linux_syscall"]
             extra=[f"-D{name}={image.symbols[symbol]-anchor}LL" for name,symbol in

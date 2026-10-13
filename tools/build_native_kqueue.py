@@ -37,7 +37,10 @@ def build_objects(destination, compiler='clang-19', source_root=None, header_roo
     shutil.copytree(original_source_root,source_root,dirs_exist_ok=True,symlinks=True,
                     ignore=shutil.ignore_patterns('.git'))
     before_machport = hashlib.sha256((source_root/'src/linux/machport.c').read_bytes()).hexdigest()
-    patches = {}
+    fork_patch = repo/'native/kqueue-spawn-lifecycle.patch'
+    patches = {fork_patch.name:hashlib.sha256(fork_patch.read_bytes()).hexdigest()}
+    subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
+                    '--input',str(fork_patch)],check=True,capture_output=True,text=True)
     if with_workloop:
         for patch in (repo/'native/workloop-kevent-data.patch',repo/'native/workloop-kevent-aux.patch'):
             patches[patch.name] = hashlib.sha256(patch.read_bytes()).hexdigest()

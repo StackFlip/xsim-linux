@@ -1,10 +1,24 @@
-# Original Libc spawn callbacks
-
 ## Status
 
-Blocker: Original launchd_sim now creates xpcproxy_sim for RunningBoard, but that child later terminates with SIGABRT before a verified service lifecycle.
-Evidence: .cache/evidence/native-spawn-hooks-acceptance/summary.json
-Next: Capture the original xpcproxy_sim abort and its actual caller before changing another kernel interface.
+Blocker: Original xpcproxy now executes after real launchd spawn, then dyld aborts on missing posix_spawnattr_setdataless_iopolicy_np.
+Evidence: .cache/evidence/native-kqueue-spawn-abi-regression/summary.json
+Next: Implement the actual missing attribute contract and verify the original xpcproxy closure.
+
+## Accepted v10 fork lifecycle
+
+Frozen `native-kqueue-spawn-provider-v10/snapshot.json`, SHA-256
+`de7a968de1998f954d9dee81b6336e2de392ab2843842402b2316878392b6e7b`, contains 65 read-only files.
+The auxiliary owner uses `native-kqueue-abi-prefix`,
+`ios26-kqueue-abi-overlay`, and unchanged server 6186. All 18 component gates,
+BANK lifetime (111 created, 111 released, zero live), and 67 repository tests
+pass. The focused probe verifies child exec, both queue aliases closed, and
+parent queued and in-flight events preserved; compiler layouts preserve every
+preexisting queue field offset. See `kqueue-spawn-progress.md`.
+
+Bootstrap independently confirms unchanged original xpcproxy exec, followed by
+the precise missing spawnattr export abort before daemon main. This is a fork
+component result, not Simulator boot acceptance.
+
 
 ## Original failure and supplied interface
 

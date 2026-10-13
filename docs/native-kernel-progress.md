@@ -1,10 +1,24 @@
-# Native kernel progress
-
 ## Status
 
-Blocker: Original launchd posix_spawn can stall in fd-actions on an inherited libkqueue mutex; original daemon startup remains unverified.
-Evidence: .cache/evidence/native-event-manager-regression/summary.json
-Next: Reproduce the inherited kqueue lock in multithreaded spawn and correct its fork lifecycle.
+Blocker: Original xpcproxy reaches dyld but lacks modern spawnattr exports; managed host teardown also exposes a separate saved-reply invariant.
+Evidence: .cache/evidence/native-kqueue-spawn-abi-regression/summary.json
+Next: Resolve the observed spawnattr contracts and the captured reply-routing failure.
+
+## Accepted v10 fork lifecycle
+
+Frozen `native-kqueue-spawn-provider-v10/snapshot.json`, SHA-256
+`de7a968de1998f954d9dee81b6336e2de392ab2843842402b2316878392b6e7b`, contains 65 read-only files.
+The auxiliary owner uses `native-kqueue-abi-prefix`,
+`ios26-kqueue-abi-overlay`, and unchanged server 6186. All 18 component gates,
+BANK lifetime (111 created, 111 released, zero live), and 67 repository tests
+pass. The focused probe verifies child exec, both queue aliases closed, and
+parent queued and in-flight events preserved; compiler layouts preserve every
+preexisting queue field offset. See `kqueue-spawn-progress.md`.
+
+Bootstrap independently confirms unchanged original xpcproxy exec, followed by
+the precise missing spawnattr export abort before daemon main. This is a fork
+component result, not Simulator boot acceptance.
+
 
 - Accepted auxiliary v9 uses `native-event-manager-prefix`,
   `ios26-event-manager-overlay`, and server 4416 with accepted v8 server bytes.

@@ -1,0 +1,131 @@
+--- a/src/common/private.h
++++ b/src/common/private.h
+@@ -161,6 +161,8 @@
+ #endif
+     RB_ENTRY(kqueue) entries;
+     LIST_HEAD(knt2free, knote) kq_tofree;
++    struct kqueue *kq_spawn_next;
++    int kq_spawn_locked;
+ };
+ 
+ struct kqueue_vtable {
+--- a/src/darling/listenregistry.c
++++ b/src/darling/listenregistry.c
+@@ -69,3 +69,12 @@
+ 
+     pthread_mutex_unlock(&registry_mtx);
+ }
++
++/* Called only around the internal fork in posix_spawn. */
++void xsim_listen_spawn_prepare(void) { pthread_mutex_lock(&registry_mtx); }
++void xsim_listen_spawn_parent(void) { pthread_mutex_unlock(&registry_mtx); }
++void xsim_listen_spawn_child(void) {
++    pthread_mutex_init(&registry_mtx, NULL);
++    registry_vector = NULL;
++    registry_vector_capacity = registry_vector_size = 0;
++}
+--- a/src/common/kqueue.c
++++ b/src/common/kqueue.c
+@@ -343,12 +343,14 @@
+ #else
+     (void) pthread_mutex_lock(&kq_mtx);
+     (void) pthread_once(&kq_is_initialized, libkqueue_init);
+-    (void) pthread_mutex_unlock(&kq_mtx);
++    /* Keep the fork barrier through publication of the new queue. */
+ #endif
+ 
+     kq = calloc(1, sizeof(*kq));
+-    if (kq == NULL)
++    if (kq == NULL) {
++        pthread_mutex_unlock(&kq_mtx);
+         return (-1);
++    }
+ 
+     kq->kq_ref = 1;
+ 	tracing_mutex_init(&kq->kq_mtx, NULL);
+@@ -356,22 +358,22 @@
+ 
+     if (kqops.kqueue_init(kq) < 0) {
+         free(kq);
++        pthread_mutex_unlock(&kq_mtx);
+         return (-1);
+     }
+ 
+     dbg_printf("created kqueue, fd=%d", kq->kq_id);
+ 
+-    pthread_mutex_lock(&kq_mtx);
+     tmp = map_delete(kqmap, kq->kq_id);
+     if (tmp != NULL) {
+         dbg_puts("FIXME -- memory leak here");
+         // TODO: kqops.kqueue_free(tmp), or (better yet) decrease it's refcount
+     }
+     if (map_insert(kqmap, kq->kq_id, kq) < 0) {
+-        pthread_mutex_unlock(&kq_mtx);
+-
+         dbg_puts("map insertion failed");
+         kqops.kqueue_free(kq);
++        free(kq);
++        pthread_mutex_unlock(&kq_mtx);
+         return (-1);
+     }
+     pthread_mutex_unlock(&kq_mtx);
+@@ -395,3 +397,59 @@
+ 	pthread_once(&debug_file_once_token, init_debug_file);
+ 	return debug_file_actual_file;
+ }
++
++/* posix_spawn children proceed directly to fd-actions and exec/_exit; no
++ * client atfork callback runs. Quiesce map and note mutation before the real
++ * fork. Child cleanup closes only its descriptor copies, never modifies the
++ * shared epoll registrations or sends requests on a parent's Mach channel.
++ * The child-only metadata pages are reclaimed by that exec/_exit. */
++extern void xsim_listen_spawn_prepare(void);
++extern void xsim_listen_spawn_parent(void);
++extern void xsim_listen_spawn_child(void);
++static struct kqueue *spawn_queues;
++static void spawn_lock_queue(int fd, void *pointer, void *unused) {
++    struct kqueue *kq = pointer;
++    if (kq->kq_spawn_locked) return;
++    kqueue_lock(kq);
++    kq->kq_spawn_locked = 1;
++    kq->kq_spawn_next = spawn_queues;
++    spawn_queues = kq;
++}
++void VISIBLE xsim_kqueue_spawn_prepare(void) {
++    pthread_mutex_lock(&kq_mtx);
++    spawn_queues = NULL;
++    if (kqmap) map_foreach(kqmap, spawn_lock_queue, NULL);
++    xsim_listen_spawn_prepare();
++}
++void VISIBLE xsim_kqueue_spawn_parent(void) {
++    xsim_listen_spawn_parent();
++    while (spawn_queues) {
++        struct kqueue *kq = spawn_queues;
++        spawn_queues = kq->kq_spawn_next;
++        kq->kq_spawn_locked = 0;
++        kq->kq_spawn_next = NULL;
++        kqueue_unlock(kq);
++    }
++    pthread_mutex_unlock(&kq_mtx);
++}
++static void spawn_close_alias(int fd, void *pointer, void *unused) {
++    __close_for_kqueue(fd);
++}
++static void spawn_close_notes(struct knote *kn) {
++    if (!kn) return;
++    spawn_close_notes(RB_LEFT(kn, kn_entries));
++    spawn_close_notes(RB_RIGHT(kn, kn_entries));
++    if (kn->kdata.kn_dupfd >= 0) __close_for_kqueue(kn->kdata.kn_dupfd);
++}
++void VISIBLE xsim_kqueue_spawn_child(void) {
++    if (kqmap) map_foreach(kqmap, spawn_close_alias, NULL);
++    for (struct kqueue *kq = spawn_queues; kq; kq = kq->kq_spawn_next) {
++        for (int i = 0; i < EVFILT_SYSCOUNT; ++i) {
++            spawn_close_notes(RB_ROOT(&kq->kq_filt[i].kf_knote));
++        }
++    }
++    kqmap = NULL;
++    spawn_queues = NULL;
++    pthread_mutex_init(&kq_mtx, NULL);
++    xsim_listen_spawn_child();
++}

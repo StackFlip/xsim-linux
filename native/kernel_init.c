@@ -22,12 +22,30 @@ _Static_assert(offsetof(struct xsim_libc_functions, atfork_prepare_v2) == 0x28,
 /* This documented flag retains genuine Libsystem internal fork work while
  * excluding client pthread_atfork handlers, as posix_spawn requires. */
 enum { LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG=1 };
+#ifdef XSIM_KERNEL_INIT_KQUEUE
+extern void xsim_kqueue_spawn_prepare(void),xsim_kqueue_spawn_parent(void),xsim_kqueue_spawn_child(void);
+#endif
 static void spawn_prepare(void)
-{atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_prepare_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);}
+{
+#ifdef XSIM_KERNEL_INIT_KQUEUE
+    xsim_kqueue_spawn_prepare();
+#endif
+    atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_prepare_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);
+}
 static void spawn_parent(void)
-{atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_parent_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);}
+{
+    atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_parent_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);
+#ifdef XSIM_KERNEL_INIT_KQUEUE
+    xsim_kqueue_spawn_parent();
+#endif
+}
 static void spawn_child(void)
-{atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_child_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);}
+{
+    atomic_load_explicit(&libc_functions,memory_order_acquire)->atfork_child_v2(LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG);
+#ifdef XSIM_KERNEL_INIT_KQUEUE
+    xsim_kqueue_spawn_child();
+#endif
+}
 
 int xsim_libc_functions_install(const struct xsim_libc_functions *functions)
 {
