@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original SFB fence and client cleanup pass on provisional v18, but the IOSurface host still leaves a SIGTERM zombie; original HID registration and runtime-created UI remain unproved.
-Evidence: `.cache/large/display-v18-fence-capture-v1/snapshot.json`
-Next: Record final v18 provider equivalence when accepted, then observe genuine UI/input only after bootstrap or a new HID discriminator advances the boundary.
+Blocker: Original HID registration and runtime-created UI remain unproved; the original SFB fence passes and the corrected diagnostic supervisor now reaps its terminated host on accepted v18.
+Evidence: `.cache/large/display-host-reaping-capture-v6/snapshot.json`
+Next: Continue genuine UI/input at a changed bootstrap or HID boundary; use the corrected supervisor only for diagnostic host lifecycle observation.
+
+## Diagnostic supervisor termination and reaping corrected
+
+Final accepted v18 `58015e6f` passes independent 301-file preflight and matches
+all eight installed payloads plus loader from provisional `1a38b916`.
+No reinstall or new prefix was needed. The original frame/fence evidence
+below remains a component result, not SpringBoard or a booted Simulator.
+
+The earlier host zombie was a limitation of the diagnostic supervisor:
+Linux PID118/start4156526 (Darwin33) was spawned by observer117 (Darwin32).
+During managed removal at15:22:16 UTC, the still-live host's PPID changes
+117→42, followed by SIGTERM death. PID42/start4154552 is Darling namespace
+init, Darwin launchd1; container PID1 `sleep` was not its parent. The observer
+had no termination handler and disappeared without its `host_wait` record.
+The ENOENT remove result did not establish that removal had no side effects.
+These observations do not establish an original production host wait failure.
+
+The owned observer now forwards actual TERM/INT/HUP to its spawned child and
+stays alive to wait for it. Frozen observer v6 `38572263` builds cleanly.
+A bounded changed fixture launches only the real IOSurface host and removes
+its managed job: `waitpid(128)` returns128, raw status15, errno0, with no core.
+Both new supervisor and child are absent from the final Linux process list;
+the old PID118 zombie is preserved. The same v18 server survives. No rendering
+or HID run was repeated, and no diagnostic wrapper was added to a UI path.
+This proves real signal termination and reaping, not host normal exit0.
+
+Frozen15-file capture `display-host-reaping-capture-v6/snapshot.json`, SHA
+`1c98e7ca52fcb6fb85c37b4b768f0fa3cf0bf0eb2c4585b3b2877bba6a30100f`,
+passes shared preflight. It contains exact commands, supervisor/child evidence,
+provider equivalence and83 passing tests (10.81 seconds).
 
 ## Original SFB fence preserved on provisional v18
 
@@ -20,8 +50,10 @@ hash `5e446768` and Qt RGBA hash `81f61f2b` match the earlier verified result;
 Qt exits0. This remains a single-frame component result.
 
 The IOSurface host container PID118/NSpid33 remains a zombie with raw status15
-(SIGTERM, no core). Thus v18 does not resolve the observed host reaping limit.
-Both managed remove calls return ENOENT after the finite hosts terminate, and
+(SIGTERM, no core). This older observer cannot establish production host reaping; the corrected
+supervisor result above resolves its new-run cleanup.
+Both managed remove calls return ENOENT; that return alone does not establish
+termination ordering or absence of removal side effects, and
 the same server survives. HID was not rerun.
 
 Frozen capture `display-v18-fence-capture-v1/snapshot.json`, SHA

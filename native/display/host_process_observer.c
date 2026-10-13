@@ -9,6 +9,16 @@ extern int strcmp(const char *, const char *);
 extern int posix_spawn(int *, const char *, const void *, const void *, char *const *, char *const *);
 extern int waitpid(int, int *, int), *__error(void);
 extern int kill(int, int);
+typedef void (*signal_handler_t)(int);
+extern signal_handler_t signal(int, signal_handler_t);
+static volatile int observed_child, termination_signal;
+static void forward_termination(int number)
+{
+    int saved_errno = *__error();
+    termination_signal = number;
+    if (observed_child > 0) kill(observed_child, number);
+    *__error() = saved_errno;
+}
 extern int task_get_special_port(uint32_t, int, uint32_t *);
 extern int mach_port_deallocate(uint32_t, uint32_t);
 
@@ -43,13 +53,23 @@ int main(int argc, char **argv)
         if (kill(getpid(), 17)) return 6;
     }
     int child = 0;
+    /* Managed removal targets this supervisor. Keep it alive to forward the
+     * real termination and reap its own child instead of orphaning it. */
+    if (signal(15, forward_termination) == (signal_handler_t)-1 ||
+        signal(2, forward_termination) == (signal_handler_t)-1 ||
+        signal(1, forward_termination) == (signal_handler_t)-1) return 7;
     result = posix_spawn(&child, argv[2], 0, 0, argv + 2, environ);
+    if (!result) {
+        observed_child = child;
+        if (termination_signal) kill(child, termination_signal);
+    }
     printf("host_spawn parent_pid=%d child_pid=%d result=%d image=%s\n",
            getpid(), child, result, argv[2]);
     fflush(0);
     if (result) return 4;
     int status = 0, waited;
     do { waited = waitpid(child, &status, 0); } while (waited < 0 && *__error() == 4);
+    observed_child = 0;
     printf("host_wait child_pid=%d waited_pid=%d raw_status=%d errno=%d exited=%d exit_code=%d signaled=%d signal=%d core=%d\n",
            child, waited, status, waited < 0 ? *__error() : 0,
            waited == child && !(status & 0x7f), (status >> 8) & 0xff,
