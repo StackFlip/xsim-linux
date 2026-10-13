@@ -1,9 +1,76 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: Original service spawn reaches a null prepare hook, and all three local frozen display services remain undiscoverable despite a passing same-context lookup control.
-Evidence: `.cache/evidence/bootstrap-v6-local-host/verification.json`
-Next: record frozen-service registration identity and context through source-level public APIs, then retry original core startup with the kernel owner's frozen spawn-hook fix.
+Blocker: Original xpcproxy_sim children abort before verified daemon entry, and cross-task frozen display service lookup remains unresolved.
+Evidence: `.cache/evidence/bootstrap-v7-runningboard/warm/verification.json`
+Next: observe the original abort through a bounded source-level callback probe while reusing the accepted v7 prefix.
+
+## v7 original core spawn crosses the null hook
+
+The current owned prefix is
+`/mnt/DATA/xsim-linux-cache/bootstrap-spawn-v7-prefix`, with overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-spawn-v7-overlay` in `xsim-bootstrap`.
+Original UI/core staging is `.cache/large/device26-bootstrap-v7-isolated`.
+The changed kernel adapter required this new prefix. Installation used the
+immutable experimental candidate SHA-256
+`7f7867f96774b85fb0989fc5f7c6824012c193ce261df86150c7d9945442c884`.
+The final accepted snapshot is
+`.cache/large/native-spawn-hooks-provider-v7/snapshot.json`, SHA-256
+`2c60f01dc0baffd21c6b98ed7d1639944ba223b2ccef04648223d7e05bf8d3d4`.
+All eight installed provider/loader/server binary hashes match exactly between
+candidate and accepted snapshots. This metadata-only acceptance change needs
+neither reinstall nor another prefix. The accepted provider passes all 18
+component gates and BANK lifetime on one server, recorded in
+`.cache/evidence/native-spawn-hooks-acceptance/summary.json`.
+
+`.cache/evidence/bootstrap-v7-install/` records the verified read-only handoff,
+owned container replacement and independent runtime remount. The unchanged
+Apple truncate exits0 in 25.256s and creates a real 4,097-byte file. No other
+owner's container or prefix was touched. The prior owned v6 child and host
+listeners were stopped by this provider installation; the Linux Qt viewer
+remains available, but no original frame has arrived.
+
+The first original core attempt is in
+`.cache/evidence/bootstrap-v7-runningboard/verification.json`. It selects the
+same original notifyd/cfprefsd/distnoted/RunningBoard jobs as the exact v5
+failure. Original holding-tank707/807 and SETEXEC708/808 complete. Unlike v5,
+launchd_sim creates an xpcproxy_sim child for RunningBoard. A bounded process
+sample catches that child alive for 19s, then the child becomes a reparented
+zombie with wait status134 (SIGABRT). The original parent disappears while the
+server remains alive. The first sample alone did not capture the child's
+mapped image and therefore was limited spawn evidence.
+
+The warm retry reuses that same installed prefix and configuration, with no
+debugger. Its exact load command, finite 35s Linux process observer, original
+flat log and mapping hashes are in
+`.cache/evidence/bootstrap-v7-runningboard/warm/verification.json`.
+Both genuine System and iOSUser import phases finish. The unchanged original
+log records `xpcproxy_sim spawned`, `SPAWNED` and `SOURCE_ATTACH` for
+RunningBoard Darwin PID 108 and distnoted PID 113. Corresponding Linux children
+PID 324 and329 map unchanged original `usr/libexec/xpcproxy_sim`, original
+dyld_sim and original libc. The xpcproxy SHA-256 is
+`196575f63b6e79d56228f93f795c1b2e351d59de29625faefa044ec351fb8d36`.
+These captures cross the prior null prepare-hook failure and verify real child
+creation. Neither RunningBoard nor distnoted's main executable appears in the
+captured maps. Both children subsequently abort with wait status134; their
+original parent disappears, and server PID28 survives. This is a spawn
+component result, not an original daemon lifecycle or Simulator boot.
+The 20MB mapping history lives under
+`.cache/large/bootstrap-v7-process-maps-warm`, with evidence symlinks and the
+exact moved-file list in `warm/large-artifacts.json`.
+
+One independent source-only host registration control also completed before
+the provider change. `bootstrap-v6-local-host/registration-observer.json`
+records the exact frozen IOSurface server under a separate diagnostic service
+name, with a bootstrap-owned public registration observer. The observer
+delegates actual bootstrap_register unchanged. It logs uid/euid0,
+TASK_AUDIT_TOKEN result0/count8 and actual `/usr/lib/system/liblaunch.dylib`
+registration; immediately afterward public and raw selflookup both return0
+and the exact service port. An alarm bounds only that diagnostic process to
+15.529s. The original frozen services were preserved during the control.
+This establishes registration and selflookup within the frozen host task;
+cross-task service discoverability is still unresolved. The kernel/display
+owners are comparing actual audit trailers through ordinary Mach APIs.
 
 ## v6 original endpoint and local frozen host services
 
