@@ -1,9 +1,55 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: Original RunningBoard spawn blocks before exec on an inherited libkqueue mutex; public Mach receive dispatch separately blocks original IOSurface transport.
-Evidence: `.cache/evidence/bootstrap-v8-core/verification.json`
-Next: adopt the kernel owner's frozen fork-lock correction, then retry original core service entry and lifecycle in the owned root domain.
+Blocker: Original xpcproxy_sim reaches dyld but aborts on the missing posix_spawnattr_setdataless_iopolicy_np export; the installed provisional fork candidate also awaits a private-structure ABI correction.
+Evidence: `.cache/evidence/bootstrap-v10-abort/child-abort.json`
+Next: install the kernel owner's corrected frozen fork bundle after validation, then retry original core entry with a truthful implementation of the required spawn attributes.
+
+## Provisional v10 original core diagnosis
+
+The bootstrap-owned domain currently has provisional frozen fork candidate
+`6d65d1daa84e084ecbba38cf0b1336bc1f4f204771d08017d6ebe411da612fef`,
+with 62 read-only payloads independently checked. Prefix
+`.cache/large/bootstrap-kqueue-v10-prefix` and overlay
+`.cache/large/bootstrap-kqueue-v10-overlay` used genuine root server 57 and
+read-only APFS reader 31. The provisional server is now stopped; the source
+mount, prefix and evidence remain intact. This snapshot is not accepted. Kernel review found
+that its temporary fields changed a private kqueue structure's existing
+member offsets; the kernel owner is correcting that ABI before promotion.
+No further original retries use these provisional bytes.
+
+`.cache/evidence/bootstrap-v10-install/` preserves the v8 server log and exact
+new installation, including original source readability and SHA-256 before
+Darling starts. Original truncate exits 0 in 26.20 seconds and grows the real
+file from 19 to 4097 bytes. `.cache/evidence/bootstrap-v10-core/` records the
+cold retry with all three genuine managed v2a hosts. RunningBoard's child now
+execs the unchanged xpcproxy_sim, crossing the inherited mutex stop observed
+on v8. It then exits 134 before daemon entry, and its original parent exits.
+
+The targeted warm SIGABRT capture in `.cache/evidence/bootstrap-v10-abort/`
+records both System and user imports completing, and actual SPAWNED events
+for RunningBoard and distnoted. GDB catches the real child abort. Stack bytes
+contain dyld's exact missing strong symbol
+`_posix_spawnattr_setdataless_iopolicy_np`, referenced by unchanged xpcproxy_sim
+UUID `51551908-9E6B-3C7C-8C51-26ABE5B42018`. The expected provider is original
+libSystem.B, UUID `4A41C53F-0809-3EED-BE79-8073EE6921F0`. No daemon main or
+service lifecycle is established by these loader observations.
+
+The former 1,455-image binding inventory omitted xpcproxy_sim. A bounded
+LLVM-checked scan in `.cache/evidence/bootstrap-spawnattr-research/` confirms
+this strong ordinal 1 import and a second strong spawn-attribute need,
+`_posix_spawnattr_set_use_sec_transition_shims_np`, which was only weak in the
+previous consumers. `findings.md` records primary Apple sources for real
+attribute storage and dataless policy behavior. The older Darling object
+layout has no compatible field; writing a modern offset would corrupt its
+extension pointers. Kernel owns the implementation and unsupported behavior.
+
+`bootstrap-v10-abort/cleanup.json` records removal of the three managed hosts.
+The commands return 1, but subsequent actual process inspection finds the hosts
+absent. Both original children are defunct, their parent is absent, and
+`stop-provisional.json` records preservation of final logs/status and shutdown
+of the owned provisional server. No string-wire add-on was installed,
+and no original surface, SpringBoard, iOS app or input result is claimed.
 
 ## Genuine root v8 and original forwarded host lookup
 
@@ -85,7 +131,7 @@ Ordinary uid/euid1000 launches the frozen `launchctl-context`, then real
 `XSIM_HOST_BOOTSTRAP_CONTEXT=inherited`. The exact manifest commands substitute
 only the bootstrap owner, explicit DPREFIX, labels, logs and owned sockets.
 Actual manager244 and managed job PIDs249/260/269 persist beyond22 seconds.
-The independent public probe exits0 after22.246s. Public and raw lookup return0
+The independent public probe exits 0 after22.246s. Public and raw lookup return0
 for all three real service names immediately and after22 seconds. Public
 `task_for_pid` and `task_get_special_port` transfer each actual host context into
 the probe; it is the same right as the selected manager context, and lookup
@@ -93,7 +139,7 @@ returns the same real service right. The probe deallocates its owned refs.
 
 The existing owned Qt viewer has bytes identical to the frozen v2a viewer and
 supplies idle sockets only. There is no original frame or input. Normal managed
-remove returns1 for each label; subsequent label queries return1 and actual
+remove returns1 for each label; subsequent label queries return 1 and actual
 process inspection finds none of the three hosts alive. Accepted server28 still
 has SHA-256 `7e40f7022ba3fe5096428f08490392f19e77106d1c5dea538f589c60412582d3`.
 No legacy sudo escalation or Linux root client enters this uid1000 server.
@@ -147,7 +193,7 @@ The helper acquires the genuine UID0 per-user context, allocates a real
 receive/send port and registers a unique listener. Its main thread and context
 remain alive throughout the control. Public and raw lookup both return0
 through9s. At12s the same context is served by a new manager, PID232→235,
-and both lookups return1102. The listener retains receive1/send1. A further
+and both lookups return 1102. The listener retains receive1/send1. A further
 manager replacement,235→238, occurs by24s.
 
 The paired Linux capture resolves Darwin PID232 to container PID654 through
@@ -182,7 +228,7 @@ no GUI or original daemon lifecycle result follows from this control.
 observer attempt on the same accepted v7 prefix. The observer delegates public
 abort/assert/reason/payload/exit APIs with the supplied source prototypes and
 writes an explicit owned evidence file. It installs no signal handler. An
-unchanged original truncate control exits0, logging constructor, exit and _exit
+unchanged original truncate control exits 0, logging constructor, exit and _exit
 with actual uid/euid1000. The original launchd_sim constructor then logs actual
 uid/euid0, proving the observer loads in the original runtime. That finite45s
 core attempt enters both bootstrap phases but spawns no child and records no
@@ -233,7 +279,7 @@ component gates and BANK lifetime on one server, recorded in
 
 `.cache/evidence/bootstrap-v7-install/` records the verified read-only handoff,
 owned container replacement and independent runtime remount. The unchanged
-Apple truncate exits0 in 25.256s and creates a real 4,097-byte file. No other
+Apple truncate exits 0 in 25.256s and creates a real 4,097-byte file. No other
 owner's container or prefix was touched. The prior owned v6 child and host
 listeners were stopped by this provider installation; the Linux Qt viewer
 remains available, but no original frame has arrived.
@@ -291,7 +337,7 @@ requires this new prefix. Its frozen snapshot is
 the installed server SHA is
 `7e40f7022ba3fe5096428f08490392f19e77106d1c5dea538f589c60412582d3`.
 The original runtime is mounted read-only at the container-owned `/ios-mount`.
-An unchanged Apple truncate exits0 and creates a real 4,097-byte file in 24.338s,
+An unchanged Apple truncate exits 0 and creates a real 4,097-byte file in 24.338s,
 recorded in `.cache/evidence/bootstrap-v6-install/truncate.json`.
 
 `.cache/evidence/bootstrap-v6-local-host/verification.json` records exact
@@ -308,7 +354,7 @@ sockets and awaits frames. It has received no original runtime frame.
 
 The original on-demand launchd_sim is container PID 152, Darwin PID 58. Its
 unchanged host liblaunch_sim register/find/forwarded-right bootstrap lookup/
-unregister roundtrip exits0 in 0.452s while those host services are live.
+unregister roundtrip exits 0 in 0.452s while those host services are live.
 Parent send refs restore exactly. The final process capture finds the original
 child and all three listeners alive after more than 12 minutes, with server
 PID 28 intact. This is bounded endpoint responsiveness and process survival,
@@ -322,7 +368,7 @@ contract. UIDarg0 matches the frozen host source; the helper's actual Darwin
 uid/euid are0. It registers that context send right through unchanged
 liblaunch_sim, finds the exact forwarded right, and performs public bootstrap
 lookups through it. IOSurface.Remote, SimFramebufferServer and
-IndigoHIDRegistrationPort each return1102, both directly and through the
+IndigoHIDRegistrationPort each return 1102, both directly and through the
 original child. The finite probe exits10 in 0.619s, unregisters the original
 endpoint and restores context and parent send refs.
 
@@ -330,7 +376,7 @@ The control in `forwarded-services-comparison.json` distinguishes this failure
 from a general lookup-wire failure. In one task, the public vproc API and raw
 MIG418 acquire the same actual context. A newly allocated real receive/send
 port registers0 and both public bootstrap_look_up and raw MIG404 resolve that
-self service to the exact port. Both lookup forms still return1102 for each
+self service to the exact port. Both lookup forms still return 1102 for each
 frozen service, and the child-forwarded lookup agrees. This bounded control
 proves those public/raw wire paths work for a registered port; it does not
 identify why frozen registrations are absent from the selected context.
@@ -394,7 +440,7 @@ provider set required the new owned prefix
 container's independent read-only `/ios-mount`. The frozen server was mode0444,
 so the installation set its mode0555 without changing its bytes. The exact
 installation and initial failed launch are in `.cache/evidence/bootstrap-v5-install/`.
-An unchanged Apple `truncate` then exits0 on server `b01de330` and creates the
+An unchanged Apple `truncate` then exits 0 on server `b01de330` and creates the
 4,097-byte smoke file. No other owner's live domain was changed.
 
 The host read-only `runtime26-mount` had disappeared after the environment
