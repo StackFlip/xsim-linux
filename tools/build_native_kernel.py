@@ -45,7 +45,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_channel: sources.append("channel")
     if with_kernel_init:
         verify_spawnattr_provider(original)
-        sources += ["kernel_init", "spawnattr"]
+        sources += ["kernel_init", "spawnattr", "spawn_ports"]
     if with_workqueue: sources += ["workqueue","ulock"]
     if with_workloop: sources += ["workloop","voucher_trap"]
     if with_bootargs: sources += ["bootargs","bootargs_sysctl"]

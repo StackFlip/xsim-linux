@@ -1,7 +1,26 @@
 ## Status
-Blocker: Original logd reaches main but receives a null inherited bootstrap port and fails check-in.
-Evidence: .cache/evidence/native-fullpath-v19/verification.json
-Next: Trace actual Task4 inheritance across the original child spawn and SETEXEC path before selecting a backend change.
+Blocker: Original logd's supplied SETEXEC Task4 action was ignored; the scoped correction passes component regressions but independent host context acquisition remains blocked.
+Evidence: .cache/evidence/native-spawn-port-v20/verification.json
+Next: Resolve the independent host context RPC hang before accepting the provider or replaying original logd.
+
+## Current working v20d installation
+
+Only the kernel-owned auxiliary environment changed. Explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-spawn-port-v20d-prefix` uses
+`ios26-spawn-port-v20d-overlay`, server PID18311. The provisional snapshot is
+`native-spawn-port-provider-v20d-provisional/snapshot.json`, SHA-256
+`90c88e47d0cba9a41434280a40d305cecdf66ef8f5812da3a3581f206dd7ca80`.
+All 493 read-only payloads pass the shared verifier. Only host adapter
+`e3da8ec9` and simulator adapter `387130c4` differ from accepted v19d.
+
+All ten public action/no-action controls, real-right rollback/reference-count
+checks, deterministic action/ordinary exclusion, positive parallel ordinary
+calls, original callback/manager controls and83 tests pass. All18 gates pass without server restart, and BANK is111 created/111 released/0live.
+Independent host context acquisition is blocked in a real Mach RPC before the
+original logd replay; integration and final acceptance remain pending. Ordinary spawn with port actions and
+unsupported action kinds/selectors return45. Raw external task setters and
+fork calls are outside wrapper admission. See
+[spawn port action notes](spawn-port-actions-progress.md).
 
 ## Current accepted v19d installation
 

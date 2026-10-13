@@ -5,6 +5,7 @@
 #include "kernel_init.h"
 #ifdef XSIM_KERNEL_INIT_SPAWNATTR
 #include "spawnattr.h"
+#include "spawn_ports.h"
 #endif
 #include <stdatomic.h>
 
@@ -81,7 +82,7 @@ const struct xsim_libc_functions *xsim_libc_functions_registered(void)
 long xsim_sys_posix_spawn(int *pid,const char *path,const void *description,char **arguments,char **environment)
 {
     if(atomic_load_explicit(&modern_kernel,memory_order_acquire)&&!xsim_libc_functions_registered())return -45;
-#ifdef XSIM_KERNEL_INIT_SPAWNATTR
+#if defined(XSIM_KERNEL_INIT_SPAWNATTR) && defined(XSIM_KERNEL_INIT_TEST)
     int attr_error=xsim_spawnattr_check_description(description);
     if(attr_error)return -attr_error;
 #endif
@@ -91,7 +92,11 @@ long xsim_sys_posix_spawn(int *pid,const char *path,const void *description,char
 #else
     typedef long (*spawn_function)(int *,const char *,const void *,char **,char **);
     spawn_function original=(spawn_function)((intptr_t)__linux_syscall+XSIM_SYS_POSIX_SPAWN_POINTER_DELTA);
+#ifdef XSIM_KERNEL_INIT_SPAWNATTR
+    return xsim_spawn_ports_invoke(original,pid,path,description,arguments,environment);
+#else
     return original(pid,path,description,arguments,environment);
+#endif
 #endif
 }
 
