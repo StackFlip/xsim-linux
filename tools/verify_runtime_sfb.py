@@ -76,7 +76,8 @@ def verify(args: argparse.Namespace) -> dict:
     socket = ROOT / f".cache/rsfb-{token}.sock"
     if len(guest(socket).encode()) >= 104:
         raise ValueError("Darwin Unix socket path is too long")
-    build = ROOT / ".cache/native-display"
+    build = args.host_build
+    shmem_build = build if (build / "XsimXPCShmem.dylib").exists() else ROOT / ".cache/native-xpc-shmem"
     client_build = args.client_build
     run = ROOT / ".cache/native-display-runs" / token
     run.mkdir(parents=True)
@@ -98,8 +99,8 @@ def verify(args: argparse.Namespace) -> dict:
     host = ["docker", "exec", "--env", "DPREFIX=" + args.prefix, "xsim-display",
             "timeout", "--kill-after=5", "150", "darling", "shell", "env", "DYLD_FORCE_FLAT_NAMESPACE=1"]
     listener_injections = [build / name for name in ("XsimLog.dylib", "XsimWeakMap.dylib", "XsimFence.dylib", "XsimUlock.dylib")]
-    client_injections = [ROOT / ".cache/native-xpc-shmem/XsimXPCShmemSim.dylib", args.iosurface_host_bridge]
-    server_injections = [build / "XsimUlock.dylib", ROOT / ".cache/native-xpc-shmem/XsimXPCShmem.dylib"]
+    client_injections = [shmem_build / "XsimXPCShmemSim.dylib", args.iosurface_host_bridge]
+    server_injections = [build / "XsimUlock.dylib", shmem_build / "XsimXPCShmem.dylib"]
     home, overlay = guest(args.device), guest(args.overlay)
     commands = {
         "viewer": [str(args.viewer), "--socket", str(socket), "--save-frame", str(args.output / "frame.png"),

@@ -1,9 +1,80 @@
 # Native display progress
 
 ## Status
-Blocker: The v5 Mach timer allocation, reserved TSD27 workloop contract and original host endpoint lookup prevent graphics and HID consumers from rendering or delivering callbacks.
-Evidence: `.cache/evidence/hid-v5-spawn-fault/fault.json`
-Next: Accept frozen kernel corrections and reconcile the genuine host lookup namespace, then repeat original CALayer, HID and IOSurface/SFB consumers.
+Blocker: Original IOSurface/SFB host lookup returns 1102 before allocation, and the HID named-workloop consumer still needs its real callback contract verified.
+Evidence: `.cache/evidence/original-runtime-sfb-v6-coherent/verification.json`
+Next: Reconcile host services with the original child-forwarded parent endpoint and repeat original IOSurface/SFB and HID consumers on accepted v6.
+
+## Original CALayer pixels in Qt on accepted v6
+
+The active owned container is `xsim-display`, with explicit DPREFIX
+`/mnt/DATA/xsim-linux-cache/display-native-prefix-v6`, overlay
+`.cache/large/display-native-overlay-v6` and device state
+`.cache/large/display-native-device-v6`. The prefix changed because the accepted
+server changed. Installed frozen provenance is
+`.cache/large/display-native-provider-v6/snapshot.json`, SHA-256
+`6e1abadda3e65754995c8fe83eb536679f8b07486145ea18becb072cf3e7fda9`.
+The coherent upstream is `.cache/large/native-aux-provider-v6/snapshot.json`,
+SHA-256 `2839475304334b77dfed8cb6da9bdf747452069c7fa825793c484cff3ab46529`.
+Kernel independently accepted the timer lifecycle, auxiliary workloop path and
+full regression on server `7e40f702` before handoff.
+
+The unchanged original CALayer component now creates its real layer tree,
+executes original `renderInContext:` and produces all 256 expected pixels.
+The actual Darwin socket transfers that bitmap to the Linux Qt receiver.
+Both processes exit zero, independent PNG readback has zero mismatches and
+original cleanup completes. The exact commands, original QuartzCore and
+CoreGraphics SHA-256/UUID identities, adapter hashes, installed provider check
+and elapsed time are in `.cache/evidence/original-calayer-v6/verification.json`.
+The successful consumer no longer triggers the recorded v5 timer assertion.
+
+A second real-window capture is
+`.cache/evidence/original-calayer-v6-window/qt-window.png`. Its verification
+records the X11 window id, Qt process id, exact original producer command and
+another independent 256-pixel check with zero mismatches. This remains a
+framework diagnostic. It proves no original IOSurface allocation, SFB transfer,
+render-server SWContext, SpringBoard screen or iOS application input.
+
+The original IOSurface/SFB pipeline starts both frozen host services and checks
+all four original framework UUIDs, but its genuine SFB service lookup returns
+`1102` before allocating a surface. Evidence is
+`.cache/evidence/original-runtime-sfb-v6-coherent/verification.json`.
+The first v6 pipeline also exposed the verifier mixing frozen host executables
+with its default mutable framework directory. The verifier now uses the
+selected host build for all host libraries and frameworks, including frozen
+XPC storage adapters when supplied. The repeat has no duplicate IOSurface
+class warning. The namespace gate remains unchanged.
+
+The paired v5 namespace capture in
+`.cache/evidence/display-namespace-pair-v5/verification.json` records actual
+uid/euid 1000 on both sides. The host acquires, registers and self-resolves its
+per-user context. The original guest's genuine task-bootstrap lookup returns
+1102, as does an explicitly acquired MIG418 user context. Selecting a context
+again is insufficient. Bootstrap's original child-to-parent endpoint roundtrip
+is the next integration path; no Mach right should cross independent servers.
+
+## Actual HID callback registration contract
+
+`.cache/evidence/hid-v5-workloop-state/provider-state.json` reads the installed
+provider's real state before original Spawn. Ready is 1 and its three callbacks
+are exactly original libdispatch's kevent worker at `0x14b57`, workloop worker
+at `0x14f41` and ordinary workqueue worker at `0x14934`. Named callback setup
+succeeded. The recorded fault nevertheless runs through the distinct private
+pthread-root `__dispatch_worker_thread` and retains anonymous WLH `-4`.
+A setup-failure fallback does not explain that trace.
+
+`.cache/evidence/hid-v5-workloop-contract/contract.json` distinguishes the
+actual supplied-image disassembly from the older source reference. It records
+original TSD27 setter/getter sites, the 48-byte version-2 callback registration,
+actual workloop drain bit `0x00100000`, and the named callback's requirement to
+adopt its real workloop id. The anonymous sentinel is genuine. Replacing it
+with a guessed pointer would hide the scheduling failure.
+
+The unchanged HID consumer was also repeated on v6 in
+`.cache/evidence/indigo-original-system-v6/verification.json`. It still exits 1
+after connecting its four original virtual services, before host registration
+or callbacks. The server stays alive. The precise SIGSEGV and TSD value were
+captured on v5; no new v6 fault-address claim is inferred from this retry.
 
 ## Original graphics consumer on auxiliary Mach v5
 
