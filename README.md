@@ -12,7 +12,11 @@ original `launchd_sim` imports both System and iOSUser domains and spawns
 unchanged `xpcproxy_sim` children for RunningBoard and distnoted. Accepted v14
 also executes both original daemon main functions, verified against their
 original Apple images and live frame chains. Their lifecycles remain incomplete,
-and original unload crashes the owned Darling server with SIGSEGV. Frozen
+and accepted v14 original unload crashes the owned Darling server with SIGSEGV.
+A provisional queue and lifecycle provider now restores actual canonical
+host lookup and original on-demand unload with the same server and no runtime
+or host survivors. The original spawn diagnostic reaches an unsupported
+fileport export before creating its child. Frozen
 managed host jobs preserve the display services' real per-user bootstrap
 namespace. GUI acceptance remains incomplete.
 
@@ -80,20 +84,19 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-core-v14-trace/ui/configuration \
-  --provider-snapshot .cache/large/native-process-events-provider-v14 \
+  --configuration .cache/large/device26-bootstrap-host-init-v16/ui/configuration \
+  --provider-snapshot .cache/large/native-late-checkin-provider-v16-provisional \
   --host-snapshot .cache/large/display-host-provider-v2a \
-  --display-provenance-snapshot .cache/large/display-provenance-host-v3a \
+  --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-launch-plan
 ```
 
 The evidence directory must be new. Preflight requires the matching live owned
-server; current v14 unload crashes that server, so owned recovery and the next
-frozen queue/lifecycle provider remain prerequisites. `plan.json` contains exact
+server. The current combined v16 provider remains provisional. `plan.json` contains exact
 Qt, managed host, original bootstrap and cleanup commands. The optional frozen
 provenance kit selects matching listener/viewer binaries and records actual
 sender and payload hashes. Execution owns and reaps Qt and bounds original
-load/unload inside the container. The historical on-demand rendezvous passes;
+load/unload inside the container. Current v16 on-demand rendezvous and cleanup pass;
 original modern-libxpc child initialization remains pending.
 See [the four-check capture plan](docs/simulator-acceptance-capture.md). Original
 RunningBoard/distnoted main is verified separately. Service lifecycle, original

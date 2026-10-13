@@ -7,10 +7,10 @@ for each bounded run.
 
 ## Prepare the bounded capture
 
-The current owned prefix and overlay are `bootstrap-process-events-v14f-prefix`
-and `bootstrap-process-events-v14f-overlay`. Accepted v14 production bytes are
-installed; the current server has received SIGSEGV during original unload.
-Recover only the bootstrap-owned domain after preserving its state. If the
+The current owned prefix and overlay are `bootstrap-queue-lifecycle-v16-prefix`
+and `bootstrap-queue-lifecycle-v16-overlay`. Combined provisional v16 production
+bytes are installed. Its actual canonical rendezvous and original on-demand
+unload pass with the same server and no runtime/host survivors. If the
 provider set changes, stage the selected jobs against its new owned prefix and
 overlay before running the preflight.
 
@@ -18,10 +18,10 @@ The current baseline command performs read-only preflight:
 
 ```sh
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-core-v14-trace/ui/configuration \
-  --provider-snapshot .cache/large/native-process-events-provider-v14 \
+  --configuration .cache/large/device26-bootstrap-host-init-v16/ui/configuration \
+  --provider-snapshot .cache/large/native-late-checkin-provider-v16-provisional \
   --host-snapshot .cache/large/display-host-provider-v2a \
-  --display-provenance-snapshot .cache/large/display-provenance-host-v3a \
+  --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-next-launch-plan
 ```
 
@@ -29,9 +29,9 @@ The preflight requires the correct live server and rejects another owner,
 stale prefix, changed installed provider, changed Apple image or mutable
 snapshot. The frozen provenance plan was verified independently at
 `.cache/evidence/bootstrap-display-provenance-plan/plan.json`.
-Its complete live launch preflight is pending owned recovery and the next
-coherent queue/lifecycle provider. Add `--observe-seconds 120 --execute` only
-after those prerequisites change. The shown baseline stage starts core jobs;
+The combined v16 live preflight and on-demand run pass at
+`bootstrap-v16-original-host-init`. Add `--observe-seconds 120 --execute`
+for a bounded run. The shown baseline stage imports on-demand jobs;
 the audited original UI jobs are activated through the genuine child after
 rendezvous readiness.
 
@@ -65,7 +65,7 @@ Current load/unload commands bound the process inside the container at120
 seconds; the runner records original server identity and zombie exit status
 separately from the unload command result.
 
-Canonical registration must precede UI job activation. First run the frozen
+Canonical registration must precede UI job activation. The runner can run the frozen
 `display-runtime-host-init-v1/runtime-host-init-probe-sim --expect-ready` as a
 genuine source-owned job through original `launchd_sim` and `xpcproxy_sim`.
 Require the original modern libxpc lookup, ready mask7, real IOSurface/HID

@@ -145,6 +145,28 @@ def bounded_darling(command, seconds):
     return command[:index] + ["timeout", "--kill-after=3", str(seconds)] + command[index:]
 
 
+def child_initializer_command(manifest, environment, evidence, hosts, initializer, launcher):
+    """Use original liblaunch_sim spawn/wait and the real staged child label."""
+    libraries = ["/Volumes/SystemRoot" + str(hosts / name) for name in (
+        "XsimXPCShmemSim.dylib", "XsimIOSurfaceHostSim.dylib", "XsimHIDHostSim.dylib")]
+    libraries.append("/Volumes/SystemRoot" + str(initializer / "XsimRuntimeHostInitSim.dylib"))
+    child_environment = dict(environment)
+    child_environment.update(XPC_SIMULATOR_LAUNCHD_NAME=manifest["parent_service"],
+                             XSIM_RUNTIME_HOST_INIT="1", XSIM_IOSURFACE_HOST_BRIDGE="1",
+                             DYLD_INSERT_LIBRARIES=":".join(libraries))
+    if "SIMULATOR_FRAMEBUFFER_FRAMEWORK" not in child_environment:
+        raise ValueError("original child initializer requires the staged Apple framebuffer executable")
+    logs = "/Volumes/SystemRoot/workspace/" + str(evidence.relative_to(ROOT))
+    return ["docker", "exec", "--user", "root", "--env", "DPREFIX=" + manifest["prefix"],
+            "xsim-bootstrap", "timeout", "--kill-after=3", "130", "darling", "shell",
+            "/Volumes/SystemRoot" + str(launcher / "bootstrap-runtime-launch"),
+            manifest["darwin_runtime_root"] + "/usr/lib/system/host/liblaunch_sim.dylib",
+            manifest["parent_service"], manifest["darwin_data_root"],
+            logs + "/child.stdout.log", logs + "/child.stderr.log",
+            "/xsim/runtime-host-init-probe-sim", "--expect-ready", "--",
+            *[key + "=" + value for key, value in sorted(child_environment.items())]]
+
+
 class Recorder:
     def __init__(self, evidence):
         self.evidence = evidence
@@ -232,6 +254,10 @@ def main():
                         help="Frozen bootstrap helper to register actual host rights before deferred UI import")
     parser.add_argument("--canonical-parent-only", action="store_true",
                         help="Register the original canonical parent endpoint after verifying all actual managed services")
+    parser.add_argument("--runtime-host-init-snapshot", type=Path,
+                        help="Frozen opt-in constructor and original platform-7 initializer diagnostic")
+    parser.add_argument("--child-launch-snapshot", type=Path,
+                        help="Frozen original liblaunch_sim spawn/wait client; requires canonical rendezvous")
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--observe-seconds", type=int, default=45)
     parser.add_argument("--execute", action="store_true")
@@ -262,6 +288,25 @@ def main():
             report["display_provenance_payload_hashes"] = {name: provenance["files"][name]
                                                          for name in ("sfb-listener", "xsim-display")}
         rendezvous = verify_snapshot(args.rendezvous_snapshot) if args.rendezvous_snapshot else None
+        if bool(args.runtime_host_init_snapshot) != bool(args.child_launch_snapshot):
+            raise ValueError("initializer and child-launch snapshots must be selected together")
+        initializer = verify_snapshot(args.runtime_host_init_snapshot) if args.runtime_host_init_snapshot else None
+        launcher = verify_snapshot(args.child_launch_snapshot) if args.child_launch_snapshot else None
+        if initializer:
+            if not rendezvous or not args.canonical_parent_only:
+                raise ValueError("original child initialization requires canonical rendezvous")
+            if not {"XsimRuntimeHostInitSim.dylib", "runtime-host-init-probe-sim"}.issubset(initializer["files"]):
+                raise ValueError("initializer snapshot lacks the constructor or platform-7 diagnostic")
+            if "bootstrap-runtime-launch" not in launcher["files"]:
+                raise ValueError("child-launch snapshot lacks the original spawn/wait client")
+            for name in ("XsimXPCShmemSim.dylib", "XsimIOSurfaceHostSim.dylib", "XsimHIDHostSim.dylib"):
+                if name not in hosts["files"]:
+                    raise ValueError("host snapshot lacks the required original-child adapter: " + name)
+            if launcher.get("original_client_sha256") != rendezvous["original_client_sha256"]:
+                raise ValueError("child launcher and rendezvous select different original Apple clients")
+            report.update(runtime_host_init_snapshot_sha256=sha256(args.runtime_host_init_snapshot / "snapshot.json"),
+                          child_launch_snapshot_sha256=sha256(args.child_launch_snapshot / "snapshot.json"),
+                          positive_original_child_initializer_verified=False)
         hosts["snapshot_directory"] = str(args.host_snapshot.resolve())
         manifest, commands = staged_configuration(args.configuration)
         report.update(provider_snapshot_sha256=sha256(args.provider_snapshot / "snapshot.json"),
@@ -274,6 +319,8 @@ def main():
         if rendezvous:
             expected[overlay + "/usr/lib/system/host/liblaunch_sim.dylib"] = rendezvous["original_client_sha256"]
             report["rendezvous_snapshot_sha256"] = sha256(args.rendezvous_snapshot / "snapshot.json")
+        if initializer:
+            expected[overlay + "/xsim/runtime-host-init-probe-sim"] = initializer["files"]["runtime-host-init-probe-sim"]
         originals = {entry["runtime_path"]: entry["sha256"] for entry in manifest["source_files"] if "runtime_path" in entry}
         runtime = Path(manifest["runtime_root"])
         if rendezvous:
@@ -285,7 +332,8 @@ def main():
                 raise ValueError("staged job does not use the original runtime root")
             relative = executable.removeprefix(manifest["darwin_runtime_root"] + "/")
             originals[relative] = sha256(runtime / relative)
-        for name in ("usr/libexec/xpcproxy_sim", "usr/lib/dyld_sim", "usr/lib/system/libdispatch.dylib"):
+        for name in ("usr/libexec/xpcproxy_sim", "usr/lib/dyld_sim", "usr/lib/system/libdispatch.dylib",
+                     "usr/lib/system/libxpc.dylib"):
             originals[name] = sha256(runtime / name)
         for name, digest in originals.items():
             if sha256(runtime / name) != digest:
@@ -333,6 +381,10 @@ print(json.dumps(actual))
             report["original_endpoint_scope"] = "canonical-parent" if args.canonical_parent_only else "canonical-parent-and-three-child-aliases"
             if any(source.get("label") in ("com.apple.backboardd", "com.apple.SpringBoard") for source in manifest["source_files"]):
                 raise ValueError("original UI jobs must remain deferred until host rendezvous succeeds")
+        if initializer:
+            environment = json.loads((args.configuration / "environment.json").read_text())
+            plan["launch_original_child_initializer"] = child_initializer_command(manifest, environment, evidence,
+                args.host_snapshot.resolve(), args.runtime_host_init_snapshot.resolve(), args.child_launch_snapshot.resolve())
         (evidence / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
         report["preflight_passed"] = True
         if args.execute:
@@ -367,6 +419,24 @@ print(json.dumps(actual))
                     raise RuntimeError("original host endpoint rendezvous failed")
                 report["original_host_endpoint_registration_completed"] = True
                 report["original_child_libxpc_host_lookup_verified"] = False
+            if initializer:
+                record = recorder.run("launch-original-child-initializer", plan["launch_original_child_initializer"], timeout=140)
+                child_logs = container_python(recorder, "original-child-initializer-logs", """
+import json,pathlib,sys
+print(json.dumps({name:pathlib.Path(name).read_text(errors='replace') if pathlib.Path(name).exists() else None
+                 for name in sys.argv[1:]}))
+""", *["/workspace/" + str(evidence.relative_to(ROOT)) + "/child." + stream + ".log"
+       for stream in ("stdout", "stderr")])
+                report["original_child_initializer_logs"] = child_logs
+                output = "\n".join(value for value in child_logs.values() if value)
+                spawn = re.search(r"Original launch_sim_spawn result=0 actual_child_pid=([1-9][0-9]*)", record["stdout"])
+                waited = re.search(r"Original launch_sim_waitpid result=0 actual_child_pid=([1-9][0-9]*) wait_status=0", record["stdout"])
+                ready = "Runtime host initializer diagnostic entered main: ready_mask=7 result=0" in output
+                passed = bool(record["exit_code"] == 0 and spawn and waited and spawn[1] == waited[1] and ready)
+                report["positive_original_child_initializer_verified"] = passed
+                report["original_child_libxpc_host_lookup_verified"] = passed
+                if not passed:
+                    raise RuntimeError("original child initializer did not prove readiness and clean wait; see commands.json")
             deadline = time.monotonic() + args.observe_seconds
             sample = 0
             while time.monotonic() < deadline:

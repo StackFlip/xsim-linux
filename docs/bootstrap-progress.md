@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original RunningBoard and distnoted reach main on accepted v14, but imports stall and original unload kills the owned Darling server with SIGSEGV.
-Evidence: `.cache/large/bootstrap-core-v14-capture/snapshot.json`
-Next: integrate the frozen coherent queue and retired-parent lifecycle providers, then run the audited original UI stage with bounded capture.
+Blocker: The v16 provisional provider restores canonical rendezvous and unload survival, but the original spawn diagnostic reaches unsupported fileport_makeport4158 before creating its child.
+Evidence: `.cache/large/bootstrap-v16-rendezvous-capture/snapshot.json`
+Next: attempt audited original UI job import through unchanged launchctl in the real child context, independently of diagnostic fileport export.
+
+## Provisional v16 canonical rendezvous and unload
+
+The current bootstrap-owned prefix is
+`.cache/large/bootstrap-queue-lifecycle-v16-prefix` and its overlay is
+`.cache/large/bootstrap-queue-lifecycle-v16-overlay`. Accepted v14 remains
+preserved on disk. The combined frozen provisional provider SHA `08c9b08a`
+contains coherent queue adapters and server ELF `8ee69307`. All nine installed
+production hashes match. Unchanged original truncate grows19 to4097 bytes and
+exits0 in32.83 seconds. Kernel acceptance of the combined provider is pending.
+
+The actual on-demand child answers canonical registration, find and
+unregistration through unchanged `liblaunch_sim`. All three current managed
+services resolve with genuine send rights. Registration completes in32.08
+seconds. The frozen original spawn/wait diagnostic is then invoked for the
+first time, but exits1 before returning from spawn. It prints
+`Something called the old LKM API (nr = 4158)`. The pinned host source identifies
+this as `fileport_makeport`, exporting the helper's owned output/error
+descriptors. Child logs are empty; no initializer, UI job or helper child main
+is proved. The runner derives its label, environment, provider paths and
+commands from checked staging and frozen snapshots.
+
+Original unload exits0 in20.38 seconds. The same server PID51/starttime3388333
+survives, original runtime and managed hosts are absent, and Qt is reaped.
+This passes the on-demand cleanup gate independently of the captured v14
+retired-parent crash. Full core/UI service lifecycle remains unverified.
+The39-file frozen capture is `bootstrap-v16-rendezvous-capture`,
+SHA `7e0bd7b9`; exact commands and original Apple hashes are included.
+All81 tests pass in11.64 seconds. The v3a listener used here has no frame;
+its mislabeled original sequence fields are corrected in the later v4 handoff.
 
 ## Accepted v14 original core main
 

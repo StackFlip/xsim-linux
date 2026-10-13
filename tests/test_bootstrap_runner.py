@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from tools.prepare_simulator_bootstrap import prepare
-from tools.run_simulator_bootstrap import ROOT, bounded_darling, host_commands, staged_configuration, verify_snapshot
+from tools.run_simulator_bootstrap import ROOT, bounded_darling, child_initializer_command, host_commands, staged_configuration, verify_snapshot
 
 
 class BootstrapRunnerTests(unittest.TestCase):
@@ -139,6 +139,22 @@ class BootstrapRunnerTests(unittest.TestCase):
         self.assertEqual(bounded[:7], command[:7])
         self.assertEqual(bounded[7:11], ["timeout", "--kill-after=3", "120", "darling"])
         self.assertEqual(bounded[11:], command[8:])
+
+    def test_child_initializer_uses_actual_staged_label_and_original_client(self):
+        manifest = {"prefix": "/owned/prefix", "parent_service": "actual.child.label",
+                    "darwin_runtime_root": "/original/runtime", "darwin_data_root": "/actual/device/data"}
+        command = child_initializer_command(manifest,
+            {"XPC_SIMULATOR_LAUNCHD_NAME": "stale.label", "SIMULATOR_FRAMEBUFFER_FRAMEWORK": "/original/SFB"},
+            ROOT / ".cache/evidence/initializer-test", Path("/frozen/hosts"),
+            Path("/frozen/initializer"), Path("/frozen/client"))
+        self.assertEqual(command[5], "DPREFIX=/owned/prefix")
+        self.assertIn("/original/runtime/usr/lib/system/host/liblaunch_sim.dylib", command)
+        self.assertIn("XPC_SIMULATOR_LAUNCHD_NAME=actual.child.label", command)
+        self.assertNotIn("XPC_SIMULATOR_LAUNCHD_NAME=stale.label", command)
+        inserted = next(value for value in command if value.startswith("DYLD_INSERT_LIBRARIES="))
+        self.assertTrue(inserted.endswith("/frozen/initializer/XsimRuntimeHostInitSim.dylib"))
+        self.assertNotIn("DYLD_FORCE_FLAT_NAMESPACE=1", command)
+        self.assertIn("SIMULATOR_FRAMEBUFFER_FRAMEWORK=/original/SFB", command)
 
 
 if __name__ == "__main__":
