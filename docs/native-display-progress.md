@@ -1,6 +1,117 @@
 # Native display progress
 
-## Current genuine runtime state
+## Status
+Blocker: The v5 Mach timer allocation, reserved TSD27 workloop contract and original host endpoint lookup prevent graphics and HID consumers from rendering or delivering callbacks.
+Evidence: `.cache/evidence/hid-v5-spawn-fault/fault.json`
+Next: Accept frozen kernel corrections and reconcile the genuine host lookup namespace, then repeat original CALayer, HID and IOSurface/SFB consumers.
+
+## Original graphics consumer on auxiliary Mach v5
+
+The active display-owned container remains `xsim-display`. Its explicit DPREFIX
+is `/mnt/DATA/xsim-linux-cache/display-native-prefix-v5`, overlay is
+`.cache/large/display-native-overlay-v5`, and device state is
+`.cache/large/display-native-device-v5`. Installed provenance is
+`.cache/large/display-native-provider-v5/snapshot.json`, SHA-256
+`2545cbc96df2084a0d029be52e76f8a67002b7128d0c9c6e06bedede0451bfa0`.
+The coherent upstream is kernel's frozen `.cache/large/native-aux-provider-v5`,
+snapshot SHA-256
+`d0148f4deefe2a3e50555a1d11cf2bfe1a9b32e9b9fc628aa74a56834d9c0d46`.
+No new prefix was created for these repeated probes.
+
+The recorded earlier v4 graphics failure was original preferences XPC sending a
+52-byte complex message with a 40-byte auxiliary vector. Exact bytes and the
+rejected adapter branch are in
+`.cache/evidence/original-calayer-v4-mach-contract/contract.json`.
+The original v5 bitmap consumer advances past that fatal path and creates its
+actual `CGBitmapContext` over caller-owned 16 by 16 storage. This is a component
+result. It has not rendered CALayer pixels or transferred an original iOS frame
+to Qt. The repeat verification is
+`.cache/evidence/original-calayer-v5-mounted/verification.json`.
+
+The next original CALayer initialization requests `mk_timer_create`. The live
+server aborts in `ipc_kmsg_set_prealloc` at the assertion
+`kmsg->ikm_prealloc == IP_NULL`, called by `mk_timer_create_trap`.
+The exact original consumer command, server stack and timer allocation state
+are preserved in `.cache/evidence/original-calayer-v5-timer-fault/`.
+Kernel owns this implementation. Returning a timer name without a functioning
+backend would not fix the observed failure.
+
+A container restart initially left the old cache bind hiding the restored
+read-only APFS mount. The first retry in
+`.cache/evidence/original-calayer-v5-retry/` failed in the loader because the
+Apple runtime was unavailable. Bootstrap restored the shared host read-only
+mount, and a restart of only `xsim-display` exposed its runtime files again.
+The display provider bytes and existing v5 prefix stayed unchanged.
+
+## Original HID consumer beyond process identity
+
+The v5 original HID consumer now creates and opens its actual event system and
+connects original gamepad, screen-button, screen-touch and external-keyboard
+virtual services. It advances past the prior process-info fatal path.
+`.cache/evidence/indigo-original-system-v5/verification.json` records the
+unchanged probe against the frozen host sender. The host registration receive
+times out; no original HID callback or application input is claimed.
+
+The repeated debug capture in `.cache/evidence/hid-v5-spawn-fault/fault.json`
+stops at original `libdispatch+0x9de5`,
+`__dispatch_lane_serial_drain+0x518`. After original
+`pthread_getspecific(27)` returns the actual sentinel
+`0xfffffffffffffffc`, the original instruction dereferences `0x3c(%rax)` and
+receives SIGSEGV. The original frames include `__dispatch_workloop_invoke`,
+`__dispatch_root_queue_drain` and `__dispatch_worker_thread`. The server
+remains alive. Kernel owns the reserved workloop TSD and callback contract.
+
+The capture reuses the earlier copied component probe's gated five-second
+pause before original Spawn. No Apple call or runtime bytes changed. The exact
+command, exit codes, registers, mappings, original image hashes and symbolized
+frames are preserved with the snapshot SHA. Symbolization subtracts the Intel
+slice's `0x4000` container-file offset before translating mapped addresses.
+This avoids confusing the universal-file offset with the Mach-O VM offset.
+
+## Original host-wire lookup boundary on v5
+
+The frozen IOSurface.Remote host service starts and registers successfully. The
+original Apple XPC host-wire probe configures its genuine parent-bootstrap send
+right, but its real MIG404 lookup returns `1102` with no service port. It exits
+2 before sending Method0. No original IOSurface allocation or XPC request/reply
+is inferred. The exact service, client and cleanup commands, output, exit codes,
+Apple image hashes and both provider snapshot hashes are in
+`.cache/evidence/original-iosurface-host-wire-v5/verification.json`.
+The host registration and guest lookup namespace still need a paired identity
+capture. The frozen host bundle has no live service automatically installed in
+the bootstrap owner's domain.
+
+## Frozen host service handoff
+
+`.cache/large/display-host-provider-v1/snapshot.json` records SHA-256 for all
+35 regular handoff files and records its two owned framework symlinks. Its
+snapshot SHA-256 is
+`254ab1aea64fd8b6fa25c3143835fe72e8bccc8ffae7f4da7d290b26a2b6ee50`.
+All files and directories are read-only. The host IOSurface.Remote and SFB
+services were rebuilt from the display sources with a snapshot-local dynamic
+library search path. The bundle contains the Qt receiver, input bridge,
+platform-7 graphics/HID probes and explicitly scoped adapters. It contains no
+copied or edited Apple runtime files.
+
+The snapshot supplies concrete host launch arguments and required injections.
+A child must call `xsim_iosurface_host_use_parent_port` and
+`xsim_hid_host_use_parent_port` with its real parent-host bootstrap send right
+before original connections. Merely injecting these libraries does not
+configure that right. The finite `indigo-host-probe` is a component sender;
+the separate `indigo-input-bridge` owns continuous input transport. Original
+child-domain IOSurface allocation and BackBoard/application callbacks remain
+unverified. Bootstrap may stage from this frozen directory, without installing
+from the display's mutable build outputs.
+
+All three existing Qt protocol tests pass against the actual frozen Qt binary in
+`.cache/evidence/display-host-handoff-v1/protocol-verification.json`. They cover
+fragmented frames with padded rows and rejection of malformed, partial and
+replayed frames. The host load-command check confirms snapshot-local rpaths.
+The bitmap verifier now checks both original graphics image hashes and its
+software adapter against build manifests and records these hashes in evidence.
+`python3 -m unittest discover -s tests` passes all 65 tests.
+
+## Earlier genuine runtime state
 
 Active owned container is `xsim-display`, with DPREFIX
 `/mnt/DATA/xsim-linux-cache/display-native-prefix-v3a`, overlay

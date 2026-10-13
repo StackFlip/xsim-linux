@@ -41,6 +41,14 @@ def main() -> None:
     manifest = json.loads((args.client_build.resolve() / "runtime-layer-probe-manifest.json").read_text())
     if hashlib.sha256(client.read_bytes()).hexdigest() != manifest["executable_sha256"]:
         raise ValueError("Original bitmap probe differs from its build manifest")
+    images = manifest["images"]
+    for name, item in images.items():
+        if hashlib.sha256(Path(item["path"]).read_bytes()).hexdigest() != item["sha256"]:
+            raise ValueError(f"Original Apple bitmap image changed since the probe build: {name}")
+    ca_adapter = ROOT / ".cache/native-display/XsimCASoftwareSim.dylib"
+    ca_manifest = json.loads((ca_adapter.parent / "ca-software-manifest.json").read_text())
+    if hashlib.sha256(ca_adapter.read_bytes()).hexdigest() != ca_manifest["artifacts"][ca_adapter.name]:
+        raise ValueError("CALayer software adapter differs from its build manifest")
     viewer_command = [str(viewer), "--socket", str(socket), "--save-frame", str(evidence / "frame.png"),
                       "--report", str(evidence / "frame.json"), "--exit-after-frame", "--timeout", "55"]
     overlay = "/Volumes/SystemRoot" + str(args.overlay.resolve())
@@ -51,7 +59,7 @@ def main() -> None:
         "DYLD_ROOT_PATH=" + overlay, "IPHONE_SIMULATOR_ROOT=" + overlay, "SIMULATOR_ROOT=" + overlay,
         "HOME=" + home, "CFFIXED_USER_HOME=" + home, "SIMULATOR_SHARED_RESOURCES_DIRECTORY=" + home,
         "IPHONE_SHARED_RESOURCES_DIRECTORY=" + home, "TMPDIR=" + home + "/tmp/",
-        "DYLD_INSERT_LIBRARIES=/Volumes/SystemRoot/workspace/.cache/native-display/XsimCASoftwareSim.dylib",
+        "DYLD_INSERT_LIBRARIES=" + guest(ca_adapter),
         "XSIM_CA_SOFTWARE_RENDERER=1", guest(client),
         "/System/Library/Frameworks/QuartzCore.framework/QuartzCore",
         "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
@@ -93,7 +101,8 @@ def main() -> None:
         "original_platform7_sfb_verified": False, "springboard_pixels_verified": False,
         "simulator_boot_verified": False, "component_diagnostic_flag": True,
         "commands": {"viewer": viewer_command, "client": client_command},
-        "artifact_sha256": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in (viewer, client)},
+        "apple_images": images,
+        "artifact_sha256": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in (viewer, client, ca_adapter)},
         "provider_snapshot": {"path": str(snapshot), "sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest()},
         "installed_provider_check": installed_check,
         "elapsed_seconds": time.monotonic() - started}
