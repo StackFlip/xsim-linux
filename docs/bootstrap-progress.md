@@ -1,9 +1,48 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: Original xpcproxy_sim children abort before verified daemon entry, and cross-task frozen display service lookup remains unresolved.
-Evidence: `.cache/evidence/bootstrap-v7-runningboard/warm/verification.json`
-Next: retry original core startup and host-service lifetime when the kernel owner's process-liveness correction has verified evidence.
+Blocker: Original xpcproxy_sim children abort before daemon entry, and anonymous host listeners lose their per-user namespace to genuine idle shutdown.
+Evidence: `.cache/evidence/bootstrap-v7-manager/verification.json`
+Next: start frozen v2 display hosts as real managed per-user jobs, then retry original core lifecycle and endpoint routing with verified BSD metadata.
+
+## Actual UID0 namespace manager idle exit
+
+`.cache/evidence/bootstrap-v7-manager/verification.json` contains a finite
+source-level lifetime control in the bootstrap-owned accepted v7 domain.
+The supplied job.defs swap_integer getter contract reads the actual serving
+manager's PID and UID. The root task bootstrap remains manager PID1/UID0.
+The helper acquires the genuine UID0 per-user context, allocates a real
+receive/send port and registers a unique listener. Its main thread and context
+remain alive throughout the control. Public and raw lookup both return0
+through9s. At12s the same context is served by a new manager, PID232→235,
+and both lookups return1102. The listener retains receive1/send1. A further
+manager replacement,235→238, occurs by24s.
+
+The paired Linux capture resolves Darwin PID232 to container PID654 through
+actual NSpid fields. It remains S(sleeping), with two threads, at10.056s,
+then is absent at11.071s. The replacement is Darwin235/container657.
+Root PID1/container43 remains alive with three threads. Real
+`launchd-shutdown.root.log` records orderly per-user termination, namespace
+removal and exit. This capture rejects a zombie-leader interpretation for
+the UID0 manager's disappearance.
+
+The pinned runtime.c:1213 intentionally schedules a10-second idle exit for a
+non-PID1 manager whose runtime_busy_cnt is0; core.c:4324 invokes shutdown when
+that timer fires. Anonymous bootstrap_register does not supply a managed-job
+lifetime. Holding a real context/listener right therefore does not prevent
+the demonstrated manager shutdown. The display owner separately keeps its
+actual manager and public/raw lookup alive past22s through a genuine managed
+job, recorded in `.cache/evidence/display-managed-host-v6/verification.json`.
+Bootstrap will consume that startup implementation through its next frozen
+handoff rather than altering the backend's truthful activity state.
+
+Frozen host v1 always requests MIG418 from bootstrap_port. The pinned host
+source allows that per-user-context request only at PID1, so repeating it
+inside an already selected per-user job truthfully fails. The managed host
+implementation must use the inherited real context before registration.
+No original Apple bytes, accepted provider binaries or foreign domain were
+changed. The helper destroys its actual listener and releases its context;
+no GUI or original daemon lifecycle result follows from this control.
 
 ## Bounded public abort and ordinary log observations
 

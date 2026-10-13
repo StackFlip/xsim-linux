@@ -8,10 +8,11 @@ The Simulator is **not booting yet**. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes, enters main and resizes
 a real file from 19 to 4,097 bytes with exit status zero. In a separate bootstrap
 container, the original trampoline completes its parent check-in and the
-original `launchd_sim` reaches its actual event loop and imports staged original
-core jobs. RunningBoard reaches its launch transition, but a worker crashes or
-stalls before any original core child starts. Service lifecycle and GUI
-acceptance remain incomplete.
+original `launchd_sim` imports both System and iOSUser domains and spawns
+unchanged `xpcproxy_sim` children for RunningBoard and distnoted. Those children
+abort before either daemon's main is verified. Host display services also need
+managed launch jobs to preserve their real per-user bootstrap namespace.
+Service lifecycle and GUI acceptance remain incomplete.
 
 ## Verified progress
 
@@ -38,9 +39,10 @@ acceptance remain incomplete.
   transport, voucher callback dispatch, work-interval metadata, pthread
   callbacks and directory-relative FIFO/node operations now have native probes.
   Scheduling features without a backend report unsupported results.
-- Apple's framebuffer API has sent a diagnostic surface through the Darwin
-  listener into Linux Qt, with each pixel verified. This is graphics transport
-  evidence; it is not a rendered iOS or SpringBoard frame.
+- Apple's framebuffer API has sent a diagnostic surface into Linux Qt. An
+  unchanged original CALayer diagnostic also renders 256 pixels into an actual
+  Qt window, with every pixel checked. These component results establish no
+  SpringBoard screen or rendered iOS app.
 - The patched kernel server rebuilds from pinned official sources in an
   independent Linux container, with source and build provenance recorded.
 
