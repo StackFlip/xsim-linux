@@ -1,7 +1,34 @@
 ## Status
-Blocker: Host context startup passes with the explicit unavailable-watch capability, but original logd has not appeared during the first bounded v21b replay.
-Evidence: `.cache/large/bootstrap-v21b-host-context-capture-v1/snapshot.json`
-Next: Capture original launchd's actual spawn descriptor and return before classifying the next startup boundary.
+Blocker: Original Apple launchd requests five WATCHPORTS actions for ordinary xpcproxy spawn and the adapter returns unsupported45.
+Evidence: `.cache/large/bootstrap-v21b-original-watch-capture-v1/snapshot.json`
+Next: Implement and validate the real WATCHPORTS backend before another original logd replay.
+
+## Original launchd requests five watch actions
+
+Early hardware observation of original launchd1208/start5017467 records its
+actual wrapper entry for original `xpcproxy_sim`. Attributes are184 bytes,
+flags0x400c, file actions3128 bytes and port actions128 bytes. The action header
+has allocation8/count5; every action is type3/WATCHPORTS, with real caller-local
+ports20995,11523,20739,10759 and20483. Other action fields are zero. The first
+entry on thread1363 is immediately followed by the same thread's actual return
+of-45. The source Apple bytes remain unchanged.
+
+The observer sees74 real spawn entries. Its dynamic return breakpoint is in a
+shared syscall dispatcher, so later return hits include unrelated syscalls and
+cannot be counted as spawn outcomes. The decoded first pair, raw descriptors,
+full debugger output and exact mapped image identities are retained; no claim
+rests on those later unrelated hits.
+
+This is an actual ordinary spawn request from Apple launchd. The host-only
+capability fallback cannot resolve it. Kernel owns real watch-right transfer,
+importance behavior and lifetime semantics; success cannot be fabricated by
+ignoring the actions. No original logd mapping, Task4 or main is observed.
+
+Original unload and managed-host removal complete, no runtime/host survivors
+remain and server39/start4986687 survives. Frozen121-file capture SHA
+`1d7e0ec7` passes shared verification. Coherent v21b remains provisional;
+its restored host-context result and clean minimal cleanup are separate from
+original service readiness and all four GUI acceptance checks.
 
 ## Explicit host importance-watch capability restores context startup
 
