@@ -53,7 +53,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
     redirects=TRAPS+(WORK_INTERVAL_FUNCTIONS if with_work_interval else ())
-    if with_kernel_init: redirects+=("___libkernel_init",)
+    if with_kernel_init: redirects+=("___libkernel_init","_getiopolicy_np")
     if with_platform_locks: redirects+=("_os_unfair_lock_lock","_os_unfair_lock_unlock")
     if with_workqueue: redirects+=("_sys_kevent_qos","_kqueue_impl","_kevent_impl","_kevent64_impl",
                                      "_kqueue_close","_kqueue_closed_fd","_kqueue_dup","___ulock_wait","___ulock_wake")
@@ -98,6 +98,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     for index,symbol in enumerate(redirects):
         target="_xsim_libkernel_init" if symbol=="___libkernel_init" else symbol
         if symbol=="_sys_kevent_qos": target="_xsim_sys_kevent_qos"
+        if symbol=="_getiopolicy_np": target="_xsim_getiopolicy_np"
         if symbol in ("_kqueue_impl","_kevent_impl","_kevent64_impl","_kqueue_close","_kqueue_closed_fd","_kqueue_dup"):
             target="_xsim"+symbol
         if symbol in ("___ulock_wait","___ulock_wake"): target="_xsim_ulock"+symbol[8:]
@@ -110,7 +111,9 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         binds+=b"\x51\x60\0"+bytes([0x70|segment_index])+uleb(index*8)+b"\x90"
     syscall_bindings=[]
     requests=[]
-    if with_kernel_init: requests.append((244,"_xsim_sys_posix_spawn",image.symbols["_sys_posix_spawn"]))
+    if with_kernel_init:
+        requests.append((244,"_xsim_sys_posix_spawn",image.symbols["_sys_posix_spawn"]))
+        requests.append((322,"_xsim_sys_iopolicysys",image.symbols["_sys_iopolicysys"]))
     if with_workloop: requests.append((375,"_xsim_sys_kevent_id",0))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))

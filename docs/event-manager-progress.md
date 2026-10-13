@@ -1,7 +1,22 @@
 ## Status
-Blocker: Event-manager and fork gates pass; original xpcproxy remains blocked by the missing dataless spawnattr export.
-Evidence: .cache/evidence/native-event-manager-regression/summary.json
-Next: Integrate the truthful dataless attribute contract and diagnose the original display contracts.
+Blocker: Original xpcproxy crosses the missing binding but waits for its parent, whose process-event registration returns ENOTSUP45; daemon main remains unverified.
+Evidence: .cache/evidence/bootstrap-v13-core/verification.json
+Next: Implement the observed process-event contract and preserve truthful unsupported policy errors; the original dataless policy request remains unobserved.
+
+## Accepted v13 startup boundary
+
+The accepted dataless attribute and direct I/O-policy result is recorded in
+[spawnattr-progress.md](spawnattr-progress.md). All 18 original component gates,
+BANK lifetime with 111 created and released records and zero live records,
+and 68 repository tests passed. The current owned auxiliary prefix is
+`native-spawnattr-iopolicy-prefix`, with `ios26-spawnattr-iopolicy-overlay`.
+The accepted v12 loader and server bytes are unchanged.
+
+The unchanged original xpcproxy now passes the former missing-export boundary,
+then waits for its parent after process-event registration returns ENOTSUP45.
+The original dataless policy request remains unobserved. Historical results
+below retain their original scope; no daemon-main or Simulator acceptance is
+claimed.
 
 ## Observed request and actual worker
 

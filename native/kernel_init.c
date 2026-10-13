@@ -3,6 +3,9 @@
  * No allocator or loader callback is synthesized as a successful operation.
  */
 #include "kernel_init.h"
+#ifdef XSIM_KERNEL_INIT_SPAWNATTR
+#include "spawnattr.h"
+#endif
 #include <stdatomic.h>
 
 extern long __linux_syscall(long, long, long, long, long, long, long);
@@ -64,6 +67,10 @@ const struct xsim_libc_functions *xsim_libc_functions_registered(void)
 long xsim_sys_posix_spawn(int *pid,const char *path,const void *description,char **arguments,char **environment)
 {
     if(atomic_load_explicit(&modern_kernel,memory_order_acquire)&&!xsim_libc_functions_registered())return -45;
+#ifdef XSIM_KERNEL_INIT_SPAWNATTR
+    int attr_error=xsim_spawnattr_check_description(description);
+    if(attr_error)return -attr_error;
+#endif
 #ifdef XSIM_KERNEL_INIT_TEST
     extern long xsim_test_original_spawn(int *,const char *,const void *,char **,char **);
     return xsim_test_original_spawn(pid,path,description,arguments,environment);

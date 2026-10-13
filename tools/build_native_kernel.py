@@ -15,13 +15,16 @@ from xsim.macho import MachO
 from tools.patch_darling_kernel import LIBRARY,patch,set_platform
 from tools.patch_darling_provider import patch as patch_provider
 from tools.build_native_kqueue import build_objects as build_kqueue_objects
+from tools.verify_spawnattr_provider import verify as verify_spawnattr_provider
 from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_probe, build_simple as build_sim_probe
 
 
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False):
+          with_activity=False, with_proc_info=False, spawnattr_trace=False):
+    if spawnattr_trace and not with_kernel_init:
+        raise ValueError("spawnattr tracing requires the spawn attribute adapter")
     if with_workloop and not with_workqueue:
         raise ValueError("workloop requires the real workqueue/event engine")
     system_root=system_root.resolve()
@@ -40,7 +43,9 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_platform: sources.append("platform_compat")
     if with_filesystem: sources.append("filesystem")
     if with_channel: sources.append("channel")
-    if with_kernel_init: sources.append("kernel_init")
+    if with_kernel_init:
+        verify_spawnattr_provider(original)
+        sources += ["kernel_init", "spawnattr"]
     if with_workqueue: sources += ["workqueue","ulock"]
     if with_workloop: sources += ["workloop","voucher_trap"]
     if with_bootargs: sources += ["bootargs","bootargs_sysctl"]
@@ -59,6 +64,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     for source in sources:
         output=destination/(source+".o")
         extra=[f"-DXSIM_VOUCHER_POINTER_DELTA={delta}ULL"] if source=="voucher" else []
+        if source=="spawnattr" and spawnattr_trace: extra.append("-DXSIM_SPAWNATTR_TRACE")
         if source=="platform_compat":
             extra=[f"-DXSIM_PLATFORM_PFZ_POINTER_DELTA={platform_delta}ULL"]
             extra += [f"-D{name}={platform.symbols[symbol]-platform.symbols['___libplatform_init']}ULL"
@@ -80,6 +86,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             continuation=image.symbols["___libkernel_init"]+8-image.symbols["_mach_msg"]
             extra=[f"-DXSIM_KERNEL_INIT_CONTINUATION_DELTA={continuation}",
                    f"-DXSIM_SYS_POSIX_SPAWN_POINTER_DELTA={image.symbols['_sys_posix_spawn']-image.symbols['___linux_syscall']}LL"]
+            extra.append("-DXSIM_KERNEL_INIT_SPAWNATTR")
             if with_workqueue: extra.append("-DXSIM_KERNEL_INIT_KQUEUE")
         if source=="filesystem":
             anchor=image.symbols["___linux_syscall"]
@@ -164,6 +171,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "filesystem_compatibility":with_filesystem,
             "channel_attributes":with_channel,
             "kernel_callback_translation":with_kernel_init,
+            "spawnattr_compatibility":with_kernel_init,
+            "spawnattr_trace":spawnattr_trace,
             "workqueue_compatibility":with_workqueue,
             "workloop_compatibility":with_workloop,
             "bootargs_compatibility":with_bootargs,
@@ -190,6 +199,7 @@ if __name__=="__main__":
     parser.add_argument("--with-filesystem",action="store_true")
     parser.add_argument("--with-channel",action="store_true")
     parser.add_argument("--with-kernel-init",action="store_true")
+    parser.add_argument("--spawnattr-trace",action="store_true")
     parser.add_argument("--with-workqueue",action="store_true")
     parser.add_argument("--with-workloop",action="store_true")
     parser.add_argument("--with-bootargs",action="store_true")
@@ -199,4 +209,4 @@ if __name__=="__main__":
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace)

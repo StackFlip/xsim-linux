@@ -1,7 +1,22 @@
 ## Status
-Blocker: Wait publication and loader retirement pass; original daemon startup, display reuse fence and HID remain separate blockers.
-Evidence: .cache/evidence/native-wait-publication-regression/summary.json
-Next: Integrate the missing dataless attribute contract and diagnose the original display fence and HID paths.
+Blocker: Original xpcproxy crosses the missing binding but waits for its parent, whose process-event registration returns ENOTSUP45; daemon main remains unverified.
+Evidence: .cache/evidence/bootstrap-v13-core/verification.json
+Next: Implement the observed process-event contract and preserve truthful unsupported policy errors; the original dataless policy request remains unobserved.
+
+## Accepted v13 startup boundary
+
+The accepted dataless attribute and direct I/O-policy result is recorded in
+[spawnattr-progress.md](spawnattr-progress.md). All 18 original component gates,
+BANK lifetime with 111 created and released records and zero live records,
+and 68 repository tests passed. The current owned auxiliary prefix is
+`native-spawnattr-iopolicy-prefix`, with `ios26-spawnattr-iopolicy-overlay`.
+The accepted v12 loader and server bytes are unchanged.
+
+The unchanged original xpcproxy now passes the former missing-export boundary,
+then waits for its parent after process-event registration returns ENOTSUP45.
+The original dataless policy request remains unobserved. Historical results
+below retain their original scope; no daemon-main or Simulator acceptance is
+claimed.
 
 ## Captured failure
 

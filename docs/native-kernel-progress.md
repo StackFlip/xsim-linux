@@ -1,8 +1,23 @@
 ## Status
 
-Blocker: Original xpcproxy lacks the dataless spawnattr export; original display reuse-fence and HID paths remain incomplete.
-Evidence: .cache/evidence/native-wait-publication-regression/summary.json
-Next: Integrate the reviewed truthful spawnattr implementation and diagnose the observed display contracts.
+Blocker: Original xpcproxy crosses the missing binding but waits for its parent, whose process-event registration returns ENOTSUP45; daemon main remains unverified.
+Evidence: .cache/evidence/bootstrap-v13-core/verification.json
+Next: Implement the observed process-event contract, then address the separate original display fence and HID workloop failures.
+
+## Accepted v13 startup boundary
+
+The accepted dataless attribute and direct I/O-policy result is recorded in
+[spawnattr-progress.md](spawnattr-progress.md). All 18 original component gates,
+BANK lifetime with 111 created and released records and zero live records,
+and 68 repository tests passed. The current owned auxiliary prefix is
+`native-spawnattr-iopolicy-prefix`, with `ios26-spawnattr-iopolicy-overlay`.
+The accepted v12 loader and server bytes are unchanged.
+
+The unchanged original xpcproxy now passes the former missing-export boundary,
+then waits for its parent after process-event registration returns ENOTSUP45.
+The original dataless policy request remains unobserved. Historical results
+below retain their original scope; no daemon-main or Simulator acceptance is
+claimed.
 
 ## Accepted v12 loader and wait publication
 

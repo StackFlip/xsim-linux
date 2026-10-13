@@ -1,7 +1,48 @@
 ## Status
-Blocker: Original RunningBoard xpcproxy_sim executes on accepted v10 but dyld aborts on the missing posix_spawnattr_setdataless_iopolicy_np export before daemon main.
-Evidence: `.cache/evidence/bootstrap-v10-abi-core/verification.json`
-Next: integrate the kernel owner's frozen spawn-attribute implementation and retry original core entry after its validation.
+Blocker: Original xpcproxy executes past the repaired binding on accepted v13 but waits for launchd_sim, whose process-filter kevent registration returns ENOTSUP45 before daemon main.
+Evidence: `.cache/large/bootstrap-v13-capture/snapshot.json`
+Next: integrate the kernel owner's process-event correction, then observe the actual dataless policy request and original daemon entry.
+
+## Accepted v13 original startup boundary
+
+Current owned prefix and overlay are `.cache/large/bootstrap-spawnattr-v13-prefix`
+and `.cache/large/bootstrap-spawnattr-v13-overlay`. Genuine root server 57 and
+read-only APFS reader 31 remain active. Kernel accepted v13 snapshot
+`b0d52d47624e59409dfab9874ff80ff5af0dddbbe49995a47ee161f0a9e28dbe`
+contains 118 read-only files. All nine installed server/loader/client/overlay
+payload hashes equal the tested candidate `006f9a6e` and accepted bundle.
+`bootstrap-v13-install/accepted-equivalence.json` records actual installed
+hashes. Manifest differences update historical evidence and add acceptance
+records; no reinstall or original retry is needed.
+
+The one original launch and bounded diagnostics are frozen as 262 read-only
+payloads in `.cache/large/bootstrap-v13-capture/snapshot.json`, SHA-256
+`2351c1ef1d8fa125b3bc07097c6cf5325ae0a7972836f72632bc089523f97282`.
+Root mount readiness and original Apple identities were checked before startup.
+Server stdout/stderr are persistent files. The recorded startup command used
+absent `/bin/true` and returned127; the server nevertheless started. Original
+truncate then exited0 in 22.50 seconds and grew its file from19 to4097 bytes.
+The former v10 prefix and evidence remain preserved with its server stopped.
+
+Original RunningBoard xpcproxy Linux274 executes past the former dyld missing
+export and waits in original libxpc `_xpc_pipe_routine`. Parent launchd_sim
+Linux204 attempts to install the child's process dispatch source. Its captured
+log buffer says `kevent add: "Operation not supported" - 0x2d`, filter `proc`,
+ident82, handler0x100018910. The worker blocks in Linux sendto while logging
+that failure. Symbolized parent and child stacks are in the frozen evidence.
+No daemon main, completed imports or distnoted exec is proved.
+
+The requested dataless policy remains unobserved. Only parent descriptor trace
+events with size0xb8/options0 were captured; the child's stderr was `/dev/null`
+and its current stack precedes the policy callsite. This does not establish
+that the child requested policy0. The diagnostic SIGINT was an intentional
+GDB interruption to capture the wait, not a spontaneous fault.
+
+Cleanup is bounded and recorded. Parent unload times out with137. Child TERM
+leaves a zombie; parent survives TERM and requires owned SIGKILL. All three
+managed removes return1/ENOENT, followed by actual host absence. The same
+server57 survives and a subsequent real Mach callback receives payload
+0xfeed1234 with exit0. Diagnostic zombies remain; no clean reaping is claimed.
 
 ## Bounded staged-entrypoint audit on accepted v10
 
@@ -25,7 +66,7 @@ checks; raw LLVM output and full metadata stay under the large cache.
 
 ## Accepted v10 original fork crossing
 
-The current bootstrap prefix is `.cache/large/bootstrap-kqueue-v10-abi-prefix`
+The earlier v10 bootstrap prefix was `.cache/large/bootstrap-kqueue-v10-abi-prefix`
 and overlay is `.cache/large/bootstrap-kqueue-v10-abi-overlay`, with genuine
 root server 51 and read-only APFS reader 25. Installed corrected candidate
 `70f49fcb486319e1ce8b1d0e614c1c55a4170ebb2c993e813d8f3207bf5eac73`
