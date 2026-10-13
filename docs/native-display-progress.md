@@ -3,6 +3,41 @@ Blocker: Original HID fallback propagates workloop-drain flags into nested lanes
 Evidence: `.cache/large/display-v18-hid-adoption-capture-v1/snapshot.json`
 Next: Use the measured anonymous fallback transition to choose a real supported workloop contract correction; preserve the passing SFB fence and corrected diagnostic host reaping.
 
+
+## Provisional v19d original frame, fence and host reaping
+
+Frozen capture `.cache/large/display-v19d-fence-reaping-capture-v1/snapshot.json`
+SHA `aa71677d8e2df418131994a53c184a4c021e58e4e0cb4112b69a1ac417626c71`
+contains 39 read-only payloads and passes the shared verifier. Source provider
+v19d provisional SHA `430c7b9a` was installed coherently into fresh owned
+`display-native-prefix-v19d`, `display-native-overlay-v19d`,
+`display-native-device-v19d` and `display-native-provider-v19d` under
+`/mnt/DATA/xsim-linux-cache`; installed snapshot SHA `43b0a777`.
+The prior v18 artifacts remain intact. Server 27/starttime 4465667 survives.
+Full kernel acceptance is pending; this is an independent component result.
+
+The unchanged original Apple IOSurface/CALayer/SFB client exits 0 after
+29.918 seconds, renders 256 correct pixels, receives its real nonzero reuse
+fence with production UseFences enabled, and completes normal CF cleanup.
+Source/audit PID 61, generation 101, surface 3014657 and original SFB sequence 1
+match the captured frame. Payload SHA `5e446768` and Qt RGBA SHA `81f61f2b`
+match the prior frame; Qt exits 0.
+
+Frozen diagnostic kit `display-provenance-host-v6` SHA `fcc3a92a` combines
+unchanged v4 listener/viewer bytes with the corrected v6 supervisor. In this
+same frame run, IOSurface container PID 131/starttime 4480802 (Darwin PID 46)
+receives SIGTERM; parent container PID 130 (Darwin PID 45) records actual
+`waitpid(46)=46`, raw status 15 and errno 0. The brief observed zombie remains
+with its real parent until wait; both child and supervisor are absent from the
+final process list. The verifier's early optional host-wait field remains null;
+`IOSurface.log` and `joint-cleanup-result.json` capture the later actual wait.
+Managed remove still returns ENOENT despite its termination side effects.
+
+This establishes frame/fence/client cleanup and diagnostic-supervised host
+reaping together. It does not establish production UI host lifetime, SpringBoard,
+continuous rendering or returned application input. HID was not repeated because
+the filesystem provider change does not address its measured adoption boundary.
+
 ## Original HID adoption discriminator on accepted v18
 
 Frozen observer v1a `95edf421` uses four hardware breakpoints at unchanged
