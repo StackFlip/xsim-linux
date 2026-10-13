@@ -1,7 +1,33 @@
 ## Status
 Blocker: Original logd reaches main but inherits NULL Task4, so its check-in uses bootstrap_port0 and returns141.
-Evidence: `.cache/large/bootstrap-v19d-logd-context-capture-v1/snapshot.json`
-Next: Capture original xpcproxy's nonzero special-port action at the actual spawn backend and coordinate a real transfer correction with kernel.
+Evidence: `.cache/large/bootstrap-v19d-port-actions-capture-v1/snapshot.json`
+Next: Verify kernel's frozen real spawn port-action correction with one original logd retry before expanding core startup.
+
+## Original nonzero Task4 action reaches the spawn backend
+
+Hardware observations in original xpcproxy3581/start4564452 record
+`posix_spawnattr_setspecialport_np(attributes,1799,4)` returning0 at original
+return PC `0x100001b6c`. Port1799 is local to that actual process; no synthetic
+right, inferior RPC or memory write is introduced.
+
+The exact installed host `_sys_posix_spawn` receives the original logd path,
+attribute size184, flags `0x4040` and a32-byte port-action block. Header
+allocation2/count1 is followed by one action: type0/PSPA_SPECIAL, mask0,
+new_port1799, behavior0, flavor0, which4. Same-PID exec into mldr follows;
+there is no observed syscall return, as expected for successful SETEXEC.
+This establishes that the nonzero action reaches the real backend. Together
+with the separate original post-exec Task4NULL capture, it locates the missing
+action application rather than an environment or bootstrap-global problem.
+Kernel owns the transfer correction and right-lifetime checks.
+
+Frozen246-file capture `bootstrap-v19d-port-actions-capture-v1`, SHA `15d7061e`,
+passes shared verification. Exact requests, raw descriptor/action bytes,
+process identity, original image/provider hashes and commands are retained.
+The final run unloads its parent, removes managed hosts and preserves the
+server, but a respawned original logd4037 remains at the cleanup check. Its
+state is preserved before recovery; it subsequently becomes a zombie under
+namespace init66 without any recovery signal. This run does not pass full
+cleanup. The earlier clean minimal results remain separately scoped.
 
 ## Original logd Task4 and check-in refusal
 
