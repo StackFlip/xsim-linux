@@ -1,41 +1,69 @@
 # Simulator acceptance capture
 
-All four checks in `PORTING.md` remain unverified. The endpoint-only run below
-proves original service registration. It does not start a core daemon or render
-an iOS screen. Use a new evidence directory for each bounded run.
+All four checks in `PORTING.md` remain unverified. Accepted v14 separately
+proves unchanged RunningBoard and distnoted main functions. Their service
+lifecycles and an original UI remain incomplete. Use a new evidence directory
+for each bounded run.
 
-## Run the current endpoint gate
+## Prepare the bounded capture
+
+The current owned prefix and overlay are `bootstrap-process-events-v14f-prefix`
+and `bootstrap-process-events-v14f-overlay`. Accepted v14 production bytes are
+installed; the current server has received SIGSEGV during original unload.
+Recover only the bootstrap-owned domain after preserving its state. If the
+provider set changes, stage the selected jobs against its new owned prefix and
+overlay before running the preflight.
+
+The current baseline command performs read-only preflight:
 
 ```sh
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-rendezvous-v13/ui/configuration \
-  --provider-snapshot .cache/large/native-spawnattr-iopolicy-provider-v13 \
+  --configuration .cache/large/device26-bootstrap-core-v14-trace/ui/configuration \
+  --provider-snapshot .cache/large/native-process-events-provider-v14 \
   --host-snapshot .cache/large/display-host-provider-v2a \
-  --rendezvous-snapshot .cache/large/bootstrap-host-rendezvous-v2 \
-  --evidence .cache/evidence/bootstrap-rendezvous-next \
-  --observe-seconds 120 --execute
+  --display-provenance-snapshot .cache/large/display-provenance-host-v3a \
+  --evidence .cache/evidence/bootstrap-next-launch-plan
 ```
 
-The runner owns the Qt process, its two Unix sockets, three managed host jobs
-and original bootstrap job. It starts Qt before SFB, records its command,
-PID and display environment, and reaps it after host removal. Original endpoint
-registration uses unchanged `liblaunch_sim` and actual managed-host send rights.
-The successful registration took21.97 seconds in
-`.cache/evidence/bootstrap-host-rendezvous-qt-live-v13/commands.json`.
-Registration and absence after unregistration both passed. The historical
-20-second unload wait timed out even though no mapped original process or
-managed host remained afterward. A clean unload is still unverified. A later on-demand run completes original unload in20.25 seconds, with process
-absence and Qt reaping, frozen as `bootstrap-on-demand-rendezvous-v13-capture`
-SHA `7db8554b`. Current load and unload commands bound the process inside the
-container at120 seconds. Full UI clean shutdown remains unverified.
+The preflight requires the correct live server and rejects another owner,
+stale prefix, changed installed provider, changed Apple image or mutable
+snapshot. The frozen provenance plan was verified independently at
+`.cache/evidence/bootstrap-display-provenance-plan/plan.json`.
+Its complete live launch preflight is pending owned recovery and the next
+coherent queue/lifecycle provider. Add `--observe-seconds 120 --execute` only
+after those prerequisites change. The shown baseline stage starts core jobs;
+the audited original UI jobs are activated through the genuine child after
+rendezvous readiness.
+
+The runner owns Qt, its two Unix sockets, three managed host jobs and original
+bootstrap job. It starts Qt before SFB, records command, PID and display
+environment, and reaps it after host removal. The optional frozen provenance
+kit selects only `sfb-listener` and `xsim-display`, preserving production
+`--runtime`, geometry, Apple framework and fence arguments. It adds
+`--trace-origin 1` and records both selected payload hashes. The diagnostic
+supervisor is excluded from UI jobs.
 
 ## Prerequisites for the original UI attempt
 
-The accepted v13 installation remains in `xsim-bootstrap`. Install a changed
-kernel only from its owner's accepted frozen snapshot after the public original
-libdispatch PROC source, cancel completion, all18 regressions and BANK gates
-pass. Record engine call evidence as well as installed hashes. Loaded bytes do
-not prove which weak binding executes.
+Accepted v14 passes original libdispatch PROC registration, genuine exec/exit,
+cancel completion, all18 regressions and BANK. The bounded bootstrap run now
+proves actual RunningBoard/distnoted main. Current blockers are coherent public
+queue ownership and serialized late check-in after parent death. The latter
+is identified in an actual server core at
+`bootstrap-core-v14-unload-capture`, SHA `64ffdda9`. The next production
+provider must arrive as a frozen handoff; its source-only candidate does not
+establish an installed result. Record real engine call evidence as well as
+installed hashes.
+
+The historical v13 on-demand registration/find/unregistration passes with
+unchanged `liblaunch_sim` and actual managed-host rights. Its later unload
+completes in20.25 seconds with process absence and Qt reaping, frozen as
+`bootstrap-on-demand-rendezvous-v13-capture`, SHA `7db8554b`. On v14,
+IOSurface host restarts and canonical lookup hangs. Repeat canonical lookup
+only after a changed prerequisite establishes actual host/core responsiveness.
+Current load/unload commands bound the process inside the container at120
+seconds; the runner records original server identity and zombie exit status
+separately from the unload command result.
 
 Canonical registration must precede UI job activation. First run the frozen
 `display-runtime-host-init-v1/runtime-host-init-probe-sim --expect-ready` as a
@@ -86,8 +114,12 @@ account lookup and child's real Darwin/Linux IDs before changing account data.
    `diagnostic=false`, the staged device dimensions and continuing frame
    sequences. Correlate actual Mach sender audit identity, original
    SpringBoard/backboardd process identity, original IOSurface/SFB transfer
-   and the Qt frame. The existing host does not yet record all sender
-   attribution needed for this check. A diagnostic bitmap does not pass it.
+   and the Qt frame. Frozen provenance kit `b5ab6fb1` records actual sender
+   audit identity and exact locked payload SHA; Qt independently records
+   received payload SHA and converted RGBA SHA. Match the PNG readback to
+   the latter, preserving row-padding and pixel-format evidence. Actual
+   original-frame provenance remains unverified. A diagnostic bitmap does
+   not pass this check.
 4. Capture real input and repeat launch. Open `com.apple.Preferences` from
    the actual SpringBoard icon using the owned Qt window. Save the pointer
    down/move/up coordinates and times, host Indigo messages, original HID

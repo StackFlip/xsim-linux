@@ -101,6 +101,22 @@ class BootstrapRunnerTests(unittest.TestCase):
         self.assertEqual(removals[0][-3:], ["/frozen/launchctl-context", "remove", jobs[0]["label"]])
         self.assertEqual(viewer[2], str(ROOT / ".cache/evidence/bootstrap-test/frame.sock"))
 
+    def test_provenance_listener_preserves_runtime_arguments_and_uses_matching_viewer(self):
+        arguments = ["--runtime", "--width", "1170", "--height", "2532", "--apple-library", "/original/SFB"]
+        snapshot = {"snapshot_directory": "/frozen/hosts", "managed_job_commands": [{
+            "phase": "submit-SFB", "command": ["docker", "exec", "xsim-display", "darling", "shell", "env",
+                "/frozen/launchctl-context", "submit", "-l", "org.xsim.display.ManagedSFB",
+                "-o", "/old/stdout", "-e", "/old/stderr", "--", "/frozen/sfb-listener", *arguments]}]}
+        jobs, removals, viewer = host_commands(snapshot,
+            {"prefix": "/mnt/DATA/xsim-linux-cache/bootstrap-test-prefix"},
+            ROOT / ".cache/evidence/bootstrap-test", {"snapshot_directory": "/frozen/provenance"})
+        command = jobs[0]["command"]
+        self.assertIn("/Volumes/SystemRoot/frozen/provenance/sfb-listener", command)
+        self.assertEqual(command[-len(arguments)-2:], [*arguments, "--trace-origin", "1"])
+        self.assertEqual(viewer[0], "/frozen/provenance/xsim-display")
+        self.assertNotIn("host-process-observer", command)
+        self.assertEqual(removals[0][-3:], ["/frozen/launchctl-context", "remove", jobs[0]["label"]])
+
     def test_timeout_bounds_the_darling_process_inside_its_owned_container(self):
         command = ["docker", "exec", "--user", "root", "--env", "DPREFIX=/owned-prefix",
                    "xsim-bootstrap", "darling", "shell", "/bin/launchctl", "unload", "/owned-job.plist"]

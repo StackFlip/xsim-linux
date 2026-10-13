@@ -88,7 +88,7 @@ def staged_configuration(path):
     return manifest, commands
 
 
-def host_commands(snapshot, manifest, evidence):
+def host_commands(snapshot, manifest, evidence, provenance=None):
     """Reuse the frozen, proven host argv after replacing owner-specific fields."""
     jobs, removals = [], []
     frame = evidence / "frame.sock"
@@ -110,11 +110,20 @@ def host_commands(snapshot, manifest, evidence):
                                       darwin_evidence + "/frame.sock").replace(
                      "/Volumes/SystemRoot/workspace/.cache/display-managed-v2a-input.sock",
                      darwin_evidence + "/input.sock") for argument in arguments]
+        if provenance and name == "SFB":
+            listener_positions = [index for index, argument in enumerate(arguments)
+                                  if Path(argument).name == "sfb-listener"]
+            if len(listener_positions) != 1:
+                raise ValueError("frozen SFB command must select exactly one listener")
+            arguments[listener_positions[0]] = "/Volumes/SystemRoot" + str(
+                Path(provenance["snapshot_directory"]) / "sfb-listener")
+            arguments += ["--trace-origin", "1"]
         caller = ["docker", "exec", "--user", "root", "--env", "DPREFIX=" + manifest["prefix"],
                   "xsim-bootstrap", "timeout", "--kill-after=3", "15", "darling", "shell"]
         jobs.append({"label": label, "original_label": old_label, "command": caller + arguments})
         removals.append(caller + [arguments[arguments.index("submit") - 1], "remove", label])
-    return jobs, removals, [str(Path(snapshot["snapshot_directory"]) / "xsim-display"),
+    display_directory = provenance["snapshot_directory"] if provenance else snapshot["snapshot_directory"]
+    return jobs, removals, [str(Path(display_directory) / "xsim-display"),
                            "--socket", str(frame), "--input-socket", str(input_socket)]
 
 
@@ -205,6 +214,8 @@ def main():
     parser.add_argument("--configuration", type=Path, required=True)
     parser.add_argument("--provider-snapshot", type=Path, required=True)
     parser.add_argument("--host-snapshot", type=Path, required=True)
+    parser.add_argument("--display-provenance-snapshot", type=Path,
+                        help="Frozen listener and Qt observer with actual sender audit and payload hashes")
     parser.add_argument("--rendezvous-snapshot", type=Path,
                         help="Frozen bootstrap helper to register actual host rights before deferred UI import")
     parser.add_argument("--canonical-parent-only", action="store_true",
@@ -230,6 +241,14 @@ def main():
     try:
         provider = verify_snapshot(args.provider_snapshot)
         hosts = verify_snapshot(args.host_snapshot)
+        provenance = verify_snapshot(args.display_provenance_snapshot) if args.display_provenance_snapshot else None
+        if provenance:
+            if not {"sfb-listener", "xsim-display"}.issubset(provenance["files"]):
+                raise ValueError("display provenance snapshot lacks the production listener or viewer")
+            provenance["snapshot_directory"] = str(args.display_provenance_snapshot.resolve())
+            report["display_provenance_snapshot_sha256"] = sha256(args.display_provenance_snapshot / "snapshot.json")
+            report["display_provenance_payload_hashes"] = {name: provenance["files"][name]
+                                                         for name in ("sfb-listener", "xsim-display")}
         rendezvous = verify_snapshot(args.rendezvous_snapshot) if args.rendezvous_snapshot else None
         hosts["snapshot_directory"] = str(args.host_snapshot.resolve())
         manifest, commands = staged_configuration(args.configuration)
@@ -281,7 +300,7 @@ print(json.dumps(actual))
         if any(Path(process["command"].split()[0]).name in (
                 "iosurface-remote-server", "sfb-listener", "indigo-input-bridge") for process in before):
             raise ValueError("managed display hosts are already active; preserve their namespace")
-        jobs, removals, viewer = host_commands(hosts, manifest, evidence)
+        jobs, removals, viewer = host_commands(hosts, manifest, evidence, provenance)
         viewer += ["--report", str(evidence / "frame.json"), "--save-frame", str(evidence / "frame.png"),
                    "--timeout", str(args.observe_seconds + 120)]
         load_command = bounded_darling(commands["load"], 120)

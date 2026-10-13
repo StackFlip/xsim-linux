@@ -93,6 +93,24 @@ The separate original-parent hardware trace attaches to the correct frozen
 named-event function, but sees no process change before unload. Original
 registration flags therefore remain unobserved in this capture.
 
+## Frozen frame-provenance capture plan
+
+The runner's optional `--display-provenance-snapshot` verifies the complete
+immutable kit, selects its matching SFB listener and Qt viewer, and records
+both payload hashes. It adds only `--trace-origin 1` to the listener, preserving
+production runtime, geometry, Apple framework and fence arguments. It never
+launches the kit's diagnostic supervisor as part of the UI flow.
+
+The first kit v3 lacks the required explicit Apple-preservation metadata and
+is rejected by the existing snapshot guard. Display supplies frozen v3a,
+SHA `b5ab6fb1`; all24 payloads exactly match v3 SHA `73e6c808`. Full snapshot
+integrity, metadata-only equivalence and the selected production command plan
+pass at `.cache/evidence/bootstrap-display-provenance-plan/verification.json`.
+All78 shared tests pass in9.91 seconds, including runtime-argument preservation
+and matching viewer selection. Actual live preflight remains pending owned
+recovery with the coherent queue/lifecycle provider. No frame provenance,
+original UI job startup or GUI acceptance follows from this staging result.
+
 ## Original canonical rendezvous with Qt
 
 On unchanged accepted v13, a genuine original on-demand launchd_sim imports

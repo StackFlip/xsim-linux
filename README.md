@@ -80,21 +80,24 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-v13-root/ui/configuration \
-  --provider-snapshot .cache/large/native-spawnattr-iopolicy-provider-v13 \
+  --configuration .cache/large/device26-bootstrap-core-v14-trace/ui/configuration \
+  --provider-snapshot .cache/large/native-process-events-provider-v14 \
   --host-snapshot .cache/large/display-host-provider-v2a \
+  --display-provenance-snapshot .cache/large/display-provenance-host-v3a \
   --evidence .cache/evidence/bootstrap-launch-plan
 ```
 
-The evidence directory must be new. `plan.json` contains the exact Qt viewer,
-managed host, original bootstrap and cleanup commands. Execution starts and reaps
-the Qt listener, registers real host rights when a rendezvous snapshot is selected,
-and bounds original load/unload inside the owned container. The current on-demand
-rendezvous passes; original modern-libxpc child initialization remains pending.
-See [the four-check capture plan](docs/simulator-acceptance-capture.md). After integrating a
-changed frozen provider and restaging its owned prefix, `--execute` captures a
-45-second attempt and performs bounded cleanup. It records process mappings and
-logs; daemon main, an original iOS screen and input still need direct evidence.
+The evidence directory must be new. Preflight requires the matching live owned
+server; current v14 unload crashes that server, so owned recovery and the next
+frozen queue/lifecycle provider remain prerequisites. `plan.json` contains exact
+Qt, managed host, original bootstrap and cleanup commands. The optional frozen
+provenance kit selects matching listener/viewer binaries and records actual
+sender and payload hashes. Execution owns and reaps Qt and bounds original
+load/unload inside the container. The historical on-demand rendezvous passes;
+original modern-libxpc child initialization remains pending.
+See [the four-check capture plan](docs/simulator-acceptance-capture.md). Original
+RunningBoard/distnoted main is verified separately. Service lifecycle, original
+iOS screen and input still need direct evidence.
 
 `native/codesign.c` has no allocation, libc, or crypto-library dependencies, so
 it can run before libSystem initializes. `native/darling_fcntl.c` adapts it to
