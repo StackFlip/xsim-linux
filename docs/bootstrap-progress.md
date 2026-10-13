@@ -1,7 +1,44 @@
 ## Status
-Blocker: The real host launchd child requests SETEXEC port action type3 and receives unsupported45 before exec, leaving original Simulator replay unstarted.
-Evidence: `.cache/large/bootstrap-v20d-peruser-action-capture-v1/snapshot.json`
-Next: Verify kernel's frozen correction for the measured type3 contract before retrying host readiness and original logd.
+Blocker: Host context startup passes with the explicit unavailable-watch capability, but original logd has not appeared during the first bounded v21b replay.
+Evidence: `.cache/large/bootstrap-v21b-host-context-capture-v1/snapshot.json`
+Next: Capture original launchd's actual spawn descriptor and return before classifying the next startup boundary.
+
+## Explicit host importance-watch capability restores context startup
+
+`tools/build_host_launchd.py` builds the Darling-owned host from commit
+`e947f0d5a3c6bba27e3631d9bf0da2a9840e6894`, original core SHA `5d1b7c00`.
+The source gate disables only optional importance-watch acquisition and action
+construction, before fetching watch rights. Its existing `kr` variable remains
+available to the unchanged later QoS call. Listener and context RPCs retain
+their real implementations; kernel type3 still returns unsupported45.
+
+The recipe uses DARLING/PRIVATE configuration, pinned dependency revisions,
+15 original/generated translation units, and records503 actual header, source,
+MIG and linker inputs plus compiler/linker identity. The frozen package retains
+those input bytes and their path mapping. Two builds produce host SHA
+`cedfb834`; display independently reviewed the source diff, load commands,
+entry point, preserved listener implementation and dependency hashes.
+
+Coherent provisional v21b SHA `6cc4374a` contains1000 read-only payloads and
+passes shared verification. All nine native production files equal v20d
+`90c88e47`; the tenth is the explicitly declared host launchd artifact, with
+separate capability/build provenance. Both owners' preparers and guards verify
+that optional payload without invalidating legacy nine-file packages. The
+repository suite passes86 tests.
+
+Current bootstrap prefix/overlay are `bootstrap-host-v21b-prefix` and
+`bootstrap-host-v21b-overlay`; the failing v20d prefix is preserved. All ten
+installed hashes match. Host startup exits0 in1.52 seconds and unchanged Apple
+truncate exits0 in21.64 seconds. Managed host submission/context startup now
+passes under the existing bounds, followed by original bootstrap load0.
+
+The first logd-only120-second observation sees original launchd but no logd
+mapping. Original unload, managed-host removal and Qt reaping complete with no
+runtime/host survivors; server39/start4986687 survives. Frozen126-file capture
+SHA `06db70a8` passes verification. A manual attach attempted after cleanup
+finds no process and proves nothing about the earlier live stack. This result
+restores host readiness and verifies scoped cleanup; original logd Task4,
+check-in, main and all four GUI acceptance checks remain pending.
 
 ## Host child SETEXEC action refusal
 

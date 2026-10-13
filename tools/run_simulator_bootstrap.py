@@ -313,7 +313,10 @@ def main():
                       host_snapshot_sha256=sha256(args.host_snapshot / "snapshot.json"),
                       prefix=manifest["prefix"], configuration_sha256=sha256(args.configuration / "manifest.json"))
         overlay = manifest["darwin_runtime_root"].removeprefix("/Volumes/SystemRoot")
+        from prepare_bootstrap_provider import host_launchd_payload
         expected = {path: provider["files"][name] for name, path in INSTALLED.items()}
+        if host_launchd_payload(args.provider_snapshot, provider):
+            expected["/usr/libexec/darling/sbin/launchd"] = provider["files"]["host-launchd"]
         expected[overlay + "/usr/lib/system/libxsim_kernel.dylib"] = provider["files"]["libxsim_kernel_sim.dylib"]
         expected[overlay + "/usr/lib/system/libsystem_sim_kernel.dylib"] = provider["files"]["libsystem_sim_kernel.dylib"]
         if rendezvous:
