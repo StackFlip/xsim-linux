@@ -1,7 +1,66 @@
 ## Status
-Blocker: Original IOSurface allocation and Qt diagnostic pixels pass, but the server aborts during cleanup with a saved-reply invariant failure; original SFB/CA screen and HID input remain unverified.
-Evidence: `.cache/large/display-saved-reply-capture-v1/snapshot.json`
-Next: Retest cleanup after the kernel owner's fix, then run original SFB/CA surface delivery and HID on the accepted provider.
+Blocker: On provisional v11, original SFB delivers a verified CALayer frame to Qt but its reuse fence times out; original HID exits after a worker SIGSEGV, and full provider acceptance remains pending.
+Evidence: `.cache/evidence/display-v11-original-sfb-framework/verification.json`
+Next: Observe the actual SFB receive-right release and waiter notification before changing fence handling; retain the HID fault capture for kernel review.
+
+## Original SFB frame on provisional loader v11
+
+The current owned prefix, overlay and device are `display-native-*-v11`
+under `.cache/large`. The installed provider snapshot is
+`display-native-provider-v11/snapshot.json`, SHA-256
+`5ac18be1d43b1a2d5a8f17cf5b5fa78d6d09e1933f722d91129458ec108c1545`.
+Its coherent source is `native-mldr-lifecycle-candidate-v11/snapshot.json`,
+SHA-256 `de4bde0315179a4e69d012c209e6350b2caa1e0fae030bf35ba9fb2530a1601c`.
+The patched source-owned loader SHA is
+`0f60496cc889d11d025154f04e4058e356f2e47c5c38a6bc9f08fe6419400bf9`.
+Full kernel acceptance is pending a separate BANK survivor timeout.
+
+`display-mldr-v11-install/verification.json` records the coherent install and
+read-only runtime visibility. `display-mldr-v11-allocation/verification.json`
+records original allocation, all 256 Qt diagnostic pixels, host absence after
+normal managed removal, the same live server, and a fresh successful Mach
+callback. Removal itself returned 1/ENOENT; that is distinct from observed
+host absence and continuing server RPC.
+
+The first SFB attempt and the corrected startup-timeout attempt remain in
+`display-v11-original-sfb` and `display-v11-original-sfb-retry`. The listener's
+source-owned diagnostic timeout option permits the measured original startup
+time without changing the production receive behavior. Both attempts lacked
+the previously documented `SIMULATOR_FRAMEBUFFER_FRAMEWORK` prerequisite.
+The subsequent configuration-only run used the unchanged original platform7
+framework, SHA-256
+`3e04c24394bb326e24e1c7fc7d5ce7e2244da0e67c43171e6176fdea9bbe6a09`.
+Exact setting, executable hashes and commands are in
+`display-v11-original-sfb-framework/configuration.json` and `verification.json`.
+
+That run verifies original IOSurface, SimFramebuffer, QuartzCore and
+CoreGraphics UUIDs. Original `CALayer renderInContext:` renders into an original
+CoreGraphics bitmap context backed by an original IOSurface. Original SFB
+connect, swapchain and Begin/Add/Submit APIs deliver the surface to our host,
+which copies it to the real Qt consumer. `pixel-verification.json` independently
+checks all 256 PNG pixels: red background, blue central 8-by-8 square, zero
+mismatches. This is a 16-by-16 diagnostic component, not a Simulator screen.
+
+The original client exits 11 because its two-second consumer reuse-fence wait
+times out. Its later CF cleanup was not reached. The host observes client
+teardown, both managed hosts are absent after removal, and the next real Mach
+callback succeeds on the same server45. Existing host code destroys the
+transferred receive right after the synchronous pixel copy; this run does not
+record the exact fence port or notification delivery. No completion is inferred
+or synthesized. The passing older 16-presentation control used a different
+host client and a cancellation-lifetime adapter; it does not prove this original
+platform7 waiter works.
+
+The staged public HID diagnostic ran once with unchanged original images.
+`display-v11-original-hid/verification.json` records client exit1 after21.15s,
+original event-system create/open and three virtualservice connection logs,
+but no host registration handshake or input callback. The saved upstream log
+records SIG11 on Linux process597/worker610, guest process275/thread288,
+at line269668, followed by default signal effects at270030. Existing logs do
+not establish this worker's TSD or callback identity. The host is absent after
+removal, a defunct client597 remains unreaped, and the next real Mach callback
+passes. Read-only full log: `.cache/large/display-v11-component-logs/dserver.log`,
+SHA-256 `da2030d876363638c1fee890a5a920bf2b11858e954ecd020900987077c18cf9`.
 
 ## Saved-reply collision during managed host removal
 

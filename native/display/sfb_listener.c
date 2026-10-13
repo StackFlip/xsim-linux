@@ -80,13 +80,14 @@ int main(int argc, char **argv)
     if (argc < 4) {
         printf("Usage: sfb-listener <Mach-service> <Darling-viewer-socket> "
                "--diagnostic|--runtime [--frames N] [--apple-library PATH] "
-               "[--width N --height N]\n"); return 2;
+               "[--width N --height N] [--diagnostic-timeout-ms N]\n"); return 2;
     }
     uint32_t flags;
     if (!strcmp(argv[3], "--diagnostic")) flags = XSIM_FRAME_DIAGNOSTIC;
     else if (!strcmp(argv[3], "--runtime")) flags = 0;
     else return 2;
     long limit = 0, width = 16, height = 16, diagnosticHold = 0;
+    long diagnosticTimeout = 10000;
     struct AppleSFB api = {0};
     for (int i = 4; i < argc; i += 2) {
         if (i + 1 == argc) return 2;
@@ -95,11 +96,14 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--height")) height = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--hold-fence-ms") && flags)
             diagnosticHold = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--diagnostic-timeout-ms") && flags)
+            diagnosticTimeout = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--apple-library")) {
             if (load_apple(&api, argv[i + 1])) return 3;
         } else return 2;
     }
-    if (limit < 0 || diagnosticHold < 0 || diagnosticHold > 5000 || width <= 0 || height <= 0 || width > XSIM_FRAME_MAX_DIMENSION ||
+    if (diagnosticTimeout <= 0 || diagnosticTimeout > 120000 ||
+        limit < 0 || diagnosticHold < 0 || diagnosticHold > 5000 || width <= 0 || height <= 0 || width > XSIM_FRAME_MAX_DIMENSION ||
         height > XSIM_FRAME_MAX_DIMENSION) return 2;
     if (!flags && !api.create) return 2;
     int fd = xsim_display_connect(argv[2]);
@@ -120,7 +124,7 @@ int main(int argc, char **argv)
     for (;;) {
     unsigned char bytes[65536] __attribute__((aligned(8))) = {0};
     int status = mach_msg(bytes, 2 | (flags ? 0x100 : 0), 0, sizeof(bytes), port,
-                          flags ? 10000 : 0, 0);
+                          flags ? (uint32_t)diagnosticTimeout : 0, 0);
     if (status) { printf("Presentation receive failed: %x\n", status); return 5; }
     if (flags) {
         printf("Received Mach message id=%u size=%u\n", xsim_read_u32(bytes + 20),
