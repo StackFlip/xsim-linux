@@ -247,6 +247,16 @@ The official packaged loader stays the baseline. Apply
 before replacing its loader or server, and use a fresh isolated prefix afterward.
 The experimental kernel export adapter has its own patcher and provenance.
 
+## Local XNU source reference
+
+The user-provided checkout `/home/sal/repo/apple-oss-distributions/xnu` is
+available for read-only kernel contract research. On 2026-10-13 it is clean,
+on branch `main`, at commit `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`,
+tag `xnu-12377.1.9`. This is a reference checkout, not a pinned build input
+or proof that its version matches the running Simulator. Do not pull or
+modify it as part of provider builds; record the exact revision when using
+its semantics as evidence. The build inputs above retain their existing pins.
+
 ## Runtime container requirements
 
 Build `runtime/Dockerfile` with the official 20260608 release's Debian package
