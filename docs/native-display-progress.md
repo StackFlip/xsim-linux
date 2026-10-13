@@ -3,6 +3,32 @@ Blocker: Provisional v15b restores host Mach delivery and original allocation, b
 Evidence: `.cache/large/display-v15b-provenance-capture-v1/snapshot.json`
 Next: Diagnose original send-dead source delivery with the kernel owner, then capture the corrected original sequence on the next justified runtime run while bootstrap checks genuine child startup.
 
+## Original HID fallback instruction review
+
+Read-only review in
+`.cache/evidence/display-hid-fallback-review-v2/verification.json` narrows
+the existing HID fault without another runtime run. Original libdispatch
+SHA `c8916ca8` compares both return 78 and return 45 after the workloop-create
+call. Both select the same original simulator fallback. Changing only that
+unsupported return code therefore cannot avoid the captured fallback route.
+The original workloop invoke sets flag bit 20 at offset `0xb37a`. The captured
+lane flags are `0x01100000`, including bit 20. Original lane instructions
+test that bit, read pthread key 27, then dereference its value at `0x9de5`.
+The captured anonymous value is `-4`. This identifies the instruction path,
+not the first compatibility divergence. Preserve that sentinel and the
+actual requested scheduler priority 63 and policy 2.
+
+All 24 payloads in the earlier frozen routing capture still match their
+hashes and have no write bits. Shared preflight passes the source queue
+handoff `637fb429`, v5a host kit `788cbe2e`, and runtime initializer
+`696cbc3c`. The older installed display manifest `bf9dd57f` lacks the modern
+`runtime_apple_files_modified` field and fails shared preflight for that
+reason. No files in that snapshot were changed, and no installation or
+runtime retry occurred. The next provider handoff must pass shared preflight.
+Bootstrap confirms the existing host observers suffice for its next genuine
+child attempt. Actual HID registration, BackBoard callbacks and application
+input remain unproved.
+
 ## Astra checkpoint
 
 The user explicitly switched models to Astra. Display work stops at this
