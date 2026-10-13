@@ -3,6 +3,34 @@ Blocker: Original Apple launchd requests five WATCHPORTS actions for ordinary xp
 Evidence: `.cache/large/bootstrap-v21b-original-watch-capture-v1/snapshot.json`
 Next: Implement and validate the real WATCHPORTS backend before another original logd replay.
 
+## Original watch request policy contract
+
+Offline decode of frozen `1d7e0ec7` uses the frozen184-byte legacy attribute
+layout, with compiled field offsets. All74 captured entries have flags0x400c
+and apptype0x400/DAEMON_INTERACTIVE, matching original logd's
+`POSIXSpawnType=Interactive`. Flags select signal defaults, signal mask and
+close-on-exec default; neither SETEXEC nor START_SUSPENDED is requested.
+QoS clamp, Darwin role, process control, CPU monitor fields and options are
+zero. Jetsam flags are zero; priority and both memory limits are-1. The legacy
+reserved field is1 and remains uninterpreted. All extension pointers except
+the five-action port block are NULL; the complete byte/offset decode is saved.
+
+Both pinned Darling XNU `fa29287a` task_policy.c1980–2000 and the user's
+read-only XNU reference distinguish adaptive importance assertions from
+watch-port turnstile redirection. This Interactive request does not select the
+adaptive assertion branch, but its nonempty watch list still requires real
+turnstile donation and lifetime behavior. Treating watch metadata alone as
+implemented scheduling would be incorrect.
+
+The original job is the sole staged System job `com.apple.logd`, user `_logd`,
+with RunAtLoad/KeepAlive, SystemLoggingSocket and five MachServices. The
+captured throttled worker name and Interactive attributes corroborate that
+context. No original argv/env was captured at wrapper entry, and matching
+service/watch counts does not map individual caller-local port names to
+service objects. Those identities remain unobserved; no live retry was needed
+to distinguish the policy branches. Frozen11-file contract `22617971` passes
+shared verification and retains the original plist hash and source identities.
+
 ## Original launchd requests five watch actions
 
 Early hardware observation of original launchd1208/start5017467 records its
