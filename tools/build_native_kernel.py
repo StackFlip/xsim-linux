@@ -93,6 +93,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             extra=[f"-D{name}={image.symbols[symbol]-anchor}LL" for name,symbol in
                    (("XSIM_VCHROOT_POINTER_DELTA","_vchroot_expand"),
                     ("XSIM_ATFD_POINTER_DELTA","_atfd"),
+                    ("XSIM_UNEXPAND_POINTER_DELTA","_vchroot_unexpand"),
+                    ("XSIM_GETATTRLISTAT_POINTER_DELTA","_sys_getattrlistat"),
                     ("XSIM_ERRNO_POINTER_DELTA","_errno_linux_to_bsd"))]
         subprocess.run([compiler,*flags,*extra,"-c",str(source_directory/(source+".c")),
                         "-o",str(output)],check=True)
@@ -114,7 +116,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",

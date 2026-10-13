@@ -48,7 +48,7 @@ def set_platform(path, platform):
 
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False):
+          with_activity=False, with_proc_info=False, with_filesystem=False):
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
@@ -115,6 +115,9 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     if with_kernel_init:
         requests.append((244,"_xsim_sys_posix_spawn",image.symbols["_sys_posix_spawn"]))
         requests.append((322,"_xsim_sys_iopolicysys",image.symbols["_sys_iopolicysys"]))
+    if with_filesystem:
+        requests.extend(((220,"_xsim_sys_getattrlist",image.symbols["_sys_getattrlist"]),
+                         (476,"_xsim_sys_getattrlistat",image.symbols["_sys_getattrlistat"])))
     if with_workloop: requests.append((375,"_xsim_sys_kevent_id",0))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))

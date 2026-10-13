@@ -1,11 +1,40 @@
 ## Status
-Blocker: Original startup and HID adoption remain incomplete despite the accepted named close/delete correction.
-Evidence: .cache/evidence/native-vanished-v18/verification.json
-Next: Follow bootstrap’s next measured original startup boundary and display’s host-reaping evidence without changing the accepted provider speculatively.
+Blocker: Original logd reaches main but receives a null inherited bootstrap port and fails check-in.
+Evidence: .cache/evidence/native-fullpath-v19/verification.json
+Next: Trace actual Task4 inheritance across the original child spawn and SETEXEC path before selecting a backend change.
 
-## Current owned installation
+## Current accepted v19d installation
 
-Use only `xsim-native-aux`, Linux user `root`, and explicit
+Owned `xsim-native-aux` uses explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-fullpath-v19d-prefix` and
+`ios26-fullpath-v19d-overlay`; server PID17264/starttime4423322.
+Frozen `native-fullpath-provider-v19d/snapshot.json` has SHA-256
+`0f38b35b25616fad5c6556ca8cda50237643bfc184d33ddff300cd70b6ce3f1a`.
+All 402 read-only payloads pass the shared verifier. All nine production files
+exactly equal provisional snapshot `430c7b9a`: owners already installed on
+that set must retain their prefix and bytes. Acceptance adds metadata/evidence
+only. Host kernel `fd49fb89`, host adapter `6483f767`, and simulator adapter
+`672b6ffb` are the only production changes from v18.
+
+Focused namespace/buffer and real file lifecycle controls, original Mach-send
+and PROC callbacks, manager priority/lifetimes, concurrent setup, all18 component
+gates and 83 tests pass. BANK is111 created/111 released/0live on the same
+server, including the final counter read after the supplementary permission
+fixture. Original logd FULLPATH and LC_MAIN pass independently; its subsequent
+check-in uses an actual null Task4 port and returns141. Display independently
+passes original SFB pixels/fence/cleanup and actual host wait/reaping.
+
+Raw-adapter coverage under real Linux FSUID65534 proves metadata access without
+data-read permission and actual search denial. Public BSD wrapper RPC rejects
+actual UID/FSUID drops in this environment, so that result is not an
+unprivileged original-runtime claim. Guest credential metadata alone does not
+prove Linux VFS enforcement. See [full-path notes](fullpath-progress.md).
+No scheduler configuration changed. Earlier prefixes remain preserved; their
+servers were stopped before each changed provider set was installed in aux.
+
+## Previous accepted v18 installation
+
+Previous prefix, no longer active: `xsim-native-aux`, Linux user `root`, and explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/native-vanished-v18-prefix`.
 Overlay: `/mnt/DATA/xsim-linux-cache/ios26-vanished-v18-overlay`.
 Server PID 16211/starttime 4106963 retains SHA `8ee69307`.
