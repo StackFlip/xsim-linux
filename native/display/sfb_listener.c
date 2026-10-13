@@ -12,6 +12,7 @@ extern int mach_port_allocate(uint32_t, int, uint32_t *);
 extern int mach_port_insert_right(uint32_t, uint32_t, uint32_t, int);
 extern int bootstrap_register(uint32_t, const char *, uint32_t);
 extern int mach_port_deallocate(uint32_t, uint32_t);
+extern int mach_port_type(uint32_t, uint32_t, uint32_t *);
 extern int mach_msg(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 extern void mach_msg_destroy(void *);
 extern xsim_iosurface_ref IOSurfaceLookupFromMachPort(uint32_t);
@@ -152,6 +153,7 @@ int main(int argc, char **argv)
     void *reply = api.create && replyPort ? api.create((int)messageID, session) : 0;
     if (messageID == 2 && reply) add_display(&api, reply, (uint32_t)width, (uint32_t)height);
     unsigned presentations = 0;
+    uint32_t diagnosticFencePort = 0;
     uint64_t offset = metadata + 28;
     for (uint32_t i = 0; i < segments; ++i) {
         if (offset + 16 > size || xsim_read_u64(bytes + offset) != 0xfadecafe00007777ull)
@@ -200,6 +202,18 @@ int main(int argc, char **argv)
                 printf("Invalid SFB receive-right reuse fence\n");
                 mach_msg_destroy(bytes); return 8;
             }
+            if (flags) {
+                uint32_t kind = 0, portType = 0;
+                int query = -1;
+                if (fence != 0xffffffffu) {
+                    diagnosticFencePort = xsim_read_u32(bytes + 28 + fence * 12);
+                    kind = bytes[28 + fence * 12 + 10];
+                    query = mach_port_type(mach_task_self_, diagnosticFencePort, &portType);
+                }
+                printf("SFB diagnostic fence: index=%u descriptors=%u disposition=%u port=%u type_result=%d rights=0x%x\n",
+                       fence, descriptors, kind, diagnosticFencePort, query, portType);
+                fflush(0);
+            }
             uint32_t index = xsim_read_u32(data + 68);
             if (index >= descriptors || bytes[28 + index * 12 + 11] != 0) return 6;
             uint32_t surfacePort = xsim_read_u32(bytes + 28 + index * 12);
@@ -238,6 +252,12 @@ int main(int argc, char **argv)
      * This is a consumer reuse fence, not a renderer's GPU completion fence. */
     if (presentations && diagnosticHold) usleep((unsigned)diagnosticHold * 1000);
     mach_msg_destroy(bytes);
+    if (flags && diagnosticFencePort) {
+        uint32_t portType = 0;
+        int query = mach_port_type(mach_task_self_, diagnosticFencePort, &portType);
+        printf("SFB diagnostic after mach_msg_destroy (void API): port=%u type_result=%d rights=0x%x; waiter completion not observed by host\n",
+               diagnosticFencePort, query, portType); fflush(0);
+    }
     if (limit && frames >= (uint64_t)limit && !callbackPort) {
         close(fd); return 0;
     }

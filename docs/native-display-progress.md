@@ -1,7 +1,37 @@
 ## Status
 Blocker: On provisional v11, original SFB delivers a verified CALayer frame to Qt but its reuse fence times out; original HID exits after a worker SIGSEGV, and full provider acceptance remains pending.
 Evidence: `.cache/evidence/display-v11-original-sfb-framework/verification.json`
-Next: Observe the actual SFB receive-right release and waiter notification before changing fence handling; retain the HID fault capture for kernel review.
+Next: Observe SFB waiter notification and current HID callback registration on the next frozen provider; host receive-right release is proved.
+
+## Fence ownership and current HID fault observations
+
+The source-owned SFB host now logs public right queries in diagnostic mode.
+One bounded run received a real MOVE_RECEIVE descriptor, index1 of2, port4355.
+`mach_port_type` returned0 with receive-right bit0x20000 before the unchanged
+`mach_msg_destroy`; afterward it returned15/INVALID_NAME. Pixels reached Qt,
+but the original client's reuse-fence wait still returned timeout/exit11.
+The host's destruction of the right is proved; notification delivery and the
+original waiter's handling remain unresolved. No completion was synthesized.
+The source/build and exact run are frozen in
+`.cache/large/display-v11-fence-hid-observation/snapshot.json`, SHA-256
+`04b3ec7a4bdf763f3c8f54e3b97df976ccf475371bdb54b87832a4c8e1227a0d`.
+All67 unit tests pass after the diagnostic logging change.
+
+An ordinary root-user GDB attach then captured the current original HID fault:
+Linux process1931/thread1988, guest process483, SIGSEGV at original libdispatch
+executable mapping offset0x9de5. Its observed GS slot27 was -4 and slot4 was0.
+The mapped original libdispatch SHA-256 is
+`c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459`.
+The capture independently establishes these current values; the earlier v5
+callback-registration result is not reused. The callback capture script
+filtered the snapshot basename instead of the installed provider alias, so it
+did not record current registration. GDB lacked Mach symbols and warned about
+PID namespaces; raw registers, maps and its incomplete backtrace are retained.
+The earlier default-user attach rejection and incorrect PID-selection attempt
+remain preserved separately. No system permission settings were changed.
+Frozen capture: `.cache/large/display-v11-hid-root-capture/snapshot.json`, SHA-256
+`f47eba168c96922862b10ab75c5d921a9ff8fdf345f2d39ea9b36a46c068cbd9`.
+Normal host removal and a subsequent real Mach callback completed in each run.
 
 ## Original SFB frame on provisional loader v11
 
