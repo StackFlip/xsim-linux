@@ -31,9 +31,11 @@ runtime mounted read-only through APFS FUSE.
 | Preallocated Mach timers | `.cache/evidence/native-aux-timer-allocator/verification.json`, `.cache/evidence/native-aux-timer-acceptance/summary.json`, `.cache/evidence/original-calayer-v6/verification.json` | V6 restores the original preallocation capacity after auxiliary metadata enlarged ipc_kmsg. Real timer creation, expiration, cancellation and destruction pass alongside the complete provider regression. The original CALayer diagnostic crosses the prior timer assertion and completes normal rendering and cleanup; no Simulator screen is claimed. |
 | Boot-argument property | `.cache/evidence/bootargs3-installed-simulator.json`, `bootargs3-registry-installed-simulator.json` | Actual Apple libc resolves the emulation-owned numeric property and reads a truthful NUL-terminated empty Darwin boot-argument string; buffer/errors and original properties pass. |
 | BANK routing lifetime | `.cache/evidence/bank-voucher-lifetime/verification.json`, [BANK notes](bank-voucher-progress.md) | Genuine voucher recipes preserve actual donor/recipient task identity; abandoned ports and departed-donor survivor references all release in one live server. Accounting/persona remain unsupported. |
-| Original bootstrap main | `.cache/evidence/bootstrap-launchd-sim-main-proof.json`, [bootstrap progress](bootstrap-progress.md) | Original trampoline parent check-in succeeds and original launchd_sim hits its actual main entry. A persistent child domain remains unverified. |
-| Host endpoint registration | `.cache/evidence/bootstrap-v5-endpoint-register/verification.json`, `.cache/evidence/bootstrap-v5-register-policy/register-policy-analysis.json` | Unchanged `liblaunch_sim` registration (operation 4) into the live child's iOSUser domain returns 0; child returns the forwarded host-bootstrap right and a message round-trips. Granted via `launchd_sim`'s genuine uid-equality branch (registrar at the child's real uid); the entitlement branch needs a Darling `csops` `CS_OPS_ENTITLEMENTS_BLOB` implementation. |
-| Original core job scheduling | `.cache/evidence/bootstrap-v5-core-start/`, `.cache/evidence/bootstrap-v5-core-fault/fault.txt`, [bootstrap progress](bootstrap-progress.md) | Original launchd_sim imports staged original core jobs in its iOSUser domain and schedules RunningBoard through its actual launch transition. A worker then crashes at address0 or stalls; System-only jobs return session error134. No original core child or service lifecycle pass is established. |
+| Original bootstrap main | `.cache/evidence/bootstrap-launchd-sim-main-proof.json`, `.cache/evidence/bootstrap-v6-local-host/verification.json`, [bootstrap progress](bootstrap-progress.md) | Original trampoline parent check-in succeeds and original launchd_sim reaches its actual main. On v6, its original child and same-server frozen host listeners remain alive for a bounded observation exceeding 12 minutes; actual endpoint requests complete. Original daemon startup and full bootstrap completion remain unverified. |
+| Host endpoint registration | `.cache/evidence/bootstrap-v6-local-host/original-endpoint-roundtrip.json`, `.cache/evidence/bootstrap-v6-local-host/forwarded-services-comparison.json`, `.cache/evidence/bootstrap-v5-register-policy/register-policy-analysis.json` | Unchanged liblaunch_sim uid0 register/find/actual forwarded-right lookup/unregister completes on v6 with refs restored. The child's returned real host context supports a passing public/raw self-service lookup control, but all three frozen display service names return1102. The entitlement branch still needs Darling csops entitlements-blob support. |
+| Original System and user import | `.cache/evidence/bootstrap-v5-system-only/verification.json`, `.cache/evidence/bootstrap-v5-system-only/launchd.log` | Both genuine System and iOSUser import phases finish when only original on-demand notifyd/cfprefsd jobs are selected. Error134 rejects the opposite session's jobs as expected. This v5 bounded import result establishes no original daemon lifecycle. On v6, only domain creation and entry into the import phases are captured so far. |
+| Original core job scheduling | `.cache/evidence/bootstrap-v5-callback-capture/verification.json`, [bootstrap progress](bootstrap-progress.md) | RunningBoard reaches the original launch transition on a correctly registered named dispatch callback. Darling _sys_posix_spawn then calls its null posix_spawn_prepare table entry at offset0x70 before fork. Genuine libc lifecycle callback integration is the current kernel gate; no original core child or service lifecycle pass is established. |
+| Local frozen display hosts | `.cache/evidence/bootstrap-v6-local-host/verification.json`, `.cache/evidence/bootstrap-v6-local-host/forwarded-services-comparison.json` | All 35 frozen host files are verified and IOSurface/SFB/Indigo listeners log readiness on the same owned v6 server as original launchd_sim. Public and raw lookup agree for a self-registered real port, yet both return1102 for those three hosts, including through the child-forwarded context. Actual registration identity/context needs diagnosis; no original runtime frame or input pass exists. |
 | Apple framebuffer protocol | [display notes](native-display-progress.md), `.cache/native-display/iosurface-sfb.json` | Apple's SFB API sends a diagnostic surface to the Darwin listener and Linux Qt receiver, with all 256 pixels checked. |
 | XPC/shared storage | [module contract](xpc-shmem-progress.md), `.cache/evidence/iosurface-remote-final/verification.json`, `.cache/evidence/xpc-shmem-installed.txt` | Independent Darwin client/server processes exchange a typed compatibility dictionary and map the same real POSIX allocation; writeback, lifetime, failures and all 256 Qt pixels pass. This is not native SHMEM wire support or an iOS frame. |
 
@@ -74,22 +76,35 @@ child's `getuid()`; Darling implements no `csops` entitlements blob, so the fix
 runs the registrar at the same real Darwin uid (0) as the child, satisfying the
 uid branch with genuine identity state and no fabricated entitlement. The
 entitlement branch, required for the eventual non-root host service, still needs
-a Darling `csops` cross-process implementation. A fresh bootstrap attempt now
-uses the accepted v5 provider with original device geometry, the HID bundle
-directory, explicit Child environment and RootedSimulatorPath for already rooted
-executables. Original launchd_sim parses the core jobs and reaches RunningBoard's
-launch transition. It then crashes through a null worker call or stalls before
-any child starts. Its iOSUser domain truthfully rejects System-only notifyd and
-cfprefsd.system with session error134. The current gate is service startup,
-recorded in [bootstrap progress](bootstrap-progress.md), rather than the already
-passed uid0 endpoint policy. The receive timer correction also
+a Darling `csops` cross-process implementation. Original job staging now uses
+the original device geometry, HID bundle directory, explicit Child environment
+and RootedSimulatorPath for already rooted executables. Selecting only original
+on-demand notifyd/cfprefsd jobs lets both System and iOSUser import phases finish
+on v5; error134 is expected rejection of the opposite session's jobs. A separate
+RunAtLoad attempt reaches RunningBoard's actual launch transition on a correctly
+registered named dispatch callback. Darling _sys_posix_spawn calls its null
+posix_spawn_prepare entry at offset0x70 before fork. The kernel owner is wiring
+the genuine source-level libc lifecycle callback contract.
+
+Bootstrap now owns a fresh v6 prefix and runs the 35-file frozen display handoff
+on that same server. The original on-demand child and IOSurface/SFB/Indigo
+listeners survive more than 12 minutes, and the original uid0 endpoint roundtrip
+completes in 0.452s. Genuine host per-user-context acquisition and a self-created
+real service pass both public and raw lookup in one task. All three frozen host
+names nevertheless return1102 through both lookup forms and the child-forwarded
+context. Source-level registration identity/context is the next display-host
+diagnosis; the evidence does not establish a general lookup-wire failure or
+identify the precise namespace cause. V6's original log records both domain
+creations and import-phase entry, but not completion. The current gates are
+original service startup and genuine host-service discoverability, recorded in
+[bootstrap progress](bootstrap-progress.md). The receive timer correction also
 passes actual finite-to-infinite and MIG418-to-eight-second-receive checks.
 [Bootstrap progress](bootstrap-progress.md) records the exact calls, replies
 and current isolated state. Original UI jobs remain staged and inactive.
 Separately, original XPC now passes BANK_CREATE and requests actual named-workloop
 Mach polling with a 32KiB receive region; that richer route now passes its
-installed public simulator and combined-lifetime gates. A persistent simulator
-bootstrap domain and GUI boot remain unproven.
+installed public simulator and combined-lifetime gates. A complete simulator
+bootstrap and GUI boot remain unproven.
 The native kernel work owns Mach client exports, provider/table integration,
 the audit identity patch and live
 `xsim-native` container. Apple's dyld_sim needs

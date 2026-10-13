@@ -1,9 +1,112 @@
 # Isolated simulator bootstrap execution
 
 ## Status
-Blocker: original core startup stops at a null worker call or stall, and System-only notifyd and cfprefsd.system remain rejected in the iOSUser domain.
-Evidence: `.cache/evidence/bootstrap-v5-core-start/verification.json`
-Next: identify the captured null call and repeat the original service attempt with the kernel owner's next frozen provider.
+Blocker: Original service spawn reaches a null prepare hook, and all three local frozen display services remain undiscoverable despite a passing same-context lookup control.
+Evidence: `.cache/evidence/bootstrap-v6-local-host/verification.json`
+Next: record frozen-service registration identity and context through source-level public APIs, then retry original core startup with the kernel owner's frozen spawn-hook fix.
+
+## v6 original endpoint and local frozen host services
+
+The current owned container is `xsim-bootstrap`, with explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-aux-v6-prefix` and overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-aux-v6-overlay`. The changed server
+requires this new prefix. Its frozen snapshot is
+`native-aux-provider-v6/snapshot.json`, SHA-256
+`2839475304334b77dfed8cb6da9bdf747452069c7fa825793c484cff3ab46529`;
+the installed server SHA is
+`7e40f7022ba3fe5096428f08490392f19e77106d1c5dea538f589c60412582d3`.
+The original runtime is mounted read-only at the container-owned `/ios-mount`.
+An unchanged Apple truncate exits0 and creates a real 4,097-byte file in 24.338s,
+recorded in `.cache/evidence/bootstrap-v6-install/truncate.json`.
+
+`.cache/evidence/bootstrap-v6-local-host/verification.json` records exact
+commands, timing, image hashes, snapshot hashes, original configuration,
+process state and limits. All 35 immutable display handoff files were verified
+before staging. Its snapshot SHA-256 is
+`254ab1aea64fd8b6fa25c3143835fe72e8bccc8ffae7f4da7d290b26a2b6ee50`.
+The frozen IOSurface.Remote, SimFramebuffer and Indigo listeners run on this
+same owned Darling server, launched via genuine Darwin sudo with their recorded
+frozen inserts and framework selection. Their actual registration UID/audit
+context still needs capture. Their container PIDs 80,89 and99 remain
+alive and each logs readiness. The Qt process connects the local frame/input
+sockets and awaits frames. It has received no original runtime frame.
+
+The original on-demand launchd_sim is container PID 152, Darwin PID 58. Its
+unchanged host liblaunch_sim register/find/forwarded-right bootstrap lookup/
+unregister roundtrip exits0 in 0.452s while those host services are live.
+Parent send refs restore exactly. The final process capture finds the original
+child and all three listeners alive after more than 12 minutes, with server
+PID 28 intact. This is bounded endpoint responsiveness and process survival,
+not an original daemon lifecycle pass. The v6 flat log records genuine System
+and user/0 creation and entry into both bootstrap phases; it does not record
+import completion. The completed two-phase import evidence below is from v5.
+
+The next public API probe acquires the real host per-user context using the
+pinned launchd `lookup_per_user_context(job_t, uid_t, out mach_port_t)`
+contract. UIDarg0 matches the frozen host source; the helper's actual Darwin
+uid/euid are0. It registers that context send right through unchanged
+liblaunch_sim, finds the exact forwarded right, and performs public bootstrap
+lookups through it. IOSurface.Remote, SimFramebufferServer and
+IndigoHIDRegistrationPort each return1102, both directly and through the
+original child. The finite probe exits10 in 0.619s, unregisters the original
+endpoint and restores context and parent send refs.
+
+The control in `forwarded-services-comparison.json` distinguishes this failure
+from a general lookup-wire failure. In one task, the public vproc API and raw
+MIG418 acquire the same actual context. A newly allocated real receive/send
+port registers0 and both public bootstrap_look_up and raw MIG404 resolve that
+self service to the exact port. Both lookup forms still return1102 for each
+frozen service, and the child-forwarded lookup agrees. This bounded control
+proves those public/raw wire paths work for a registered port; it does not
+identify why frozen registrations are absent from the selected context.
+The self control's bootstrap_register(name,NULL) returns truthful1103
+(service active); receive-port destruction returns0. Its generic cleanup text
+must not be read as a successful self unregister. The original endpoint
+unregister and send-ref restoration do pass.
+
+For the separate spawn failure, Apple's published
+[_libc_functions contract](https://raw.githubusercontent.com/apple-oss-distributions/Libc/71bbe350ab79eef58113991d817ccc6165061a64/darwin/_libc_init.h)
+provides version2 prepare/parent/child callbacks with an unsigned flags argument
+and the libSystem-only flag1. The modern kernel table does not provide those
+callbacks at the legacy positions. The kernel owner is implementing the
+source-level initializer registration contract; the prior null call remains
+the exact retry trigger. No Apple file has been changed, and no debug-held
+tracee remains. Current original child/server/listeners are deliberately left
+alive for the next owned probe.
+
+## Original domain import and exact spawn failure
+
+Selecting only the original on-demand notifyd and two cfprefsd jobs lets both
+the genuine System and iOSUser import phases finish. The corresponding original
+flat log and commands are in `.cache/evidence/bootstrap-v5-system-only/`.
+Error134 is an expected cross-session rejection in this shared Paths pass,
+not evidence that the System domain is absent: iOSUser rejects notifyd and
+cfprefsd.system, then System rejects user cfprefsd. The unchanged host client
+finds the user cfprefsd service. Its uid0 host endpoint register, find, actual
+forwarded-right roundtrip and unregister all return0 in0.347s, with send refs
+restored. No original daemon has started. The earlier bridge stall occurs
+when original RunAtLoad jobs reach the spawn path.
+
+The next bounded RunAtLoad capture identifies that failure precisely.
+`.cache/evidence/bootstrap-v5-callback-capture/verification.json` records the
+config bytes, registered callback targets, original image mappings and hashes,
+original flat log, full stack and the null call's saved return address.
+The unchanged Apple workqueue config is flags0/version2/size48; its three
+callbacks resolve to original libdispatch offsets `0x14b57`, `0x14f41` and
+`0x14934`. Actual named callbacks run with nonzero real workloop IDs. The
+callback-registration failure hypothesis is rejected for this capture.
+
+The SIGSEGV at address0 occurs during RunningBoard's launch transition on a
+correct named callback. The saved return is Darling libsystem_kernel
+`0x5f434`; the instruction at `0x5f431` in `_sys_posix_spawn` calls the
+`__libkernel_functions` entry at offset0x70. That entry is
+`posix_spawn_prepare`. Our `native/kernel_init.c` translation explicitly sets
+prepare, parent and child hooks to null for modern version5 initialization.
+The call happens before `_sys_fork`; no original child is spawned. The stack
+passes through original libsystem_c `posix_spawnp` and unchanged launchd_sim
+`0x100017189`. The kernel owner must forward the genuine hooks with the actual
+ABI and lifecycle, rather than supplying a successful placeholder. This is
+separate from the display owner's captured ordinary-worker TSD27 failure.
 
 ## Original core job scheduling on v5
 
@@ -243,7 +346,7 @@ trampoline UUID and both instruction-byte/callsite gates activate it. Real
 send-right retention/replacement/cancel and an actual failed SETEXEC/ENOENT2
 restore pass at `.cache/evidence/bootstrap-spawn-failure-probe.json`.
 The unchanged holding tank then answers708 with complex808/MOVE_RECEIVE;
-original childPID2846 reaches dispatch_main and remains alive after the timed
+original childPID 2846 reaches dispatch_main and remains alive after the timed
 capture in `bootstrap-v2-setexec-port-child-stack.txt`. This verifies port
 handoff and event-loop progress. Child-domain request responsiveness still needs
 an authentic endpoint request, and the previously staged UI jobs remain inactive.
