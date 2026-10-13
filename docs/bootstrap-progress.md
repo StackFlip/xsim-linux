@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original logd initializer receives EINVAL for ATTR_CMN_FULLPATH and blocks logging the resulting bundle error; six-job cleanup still leaves distnoted alive.
-Evidence: `.cache/large/bootstrap-v18-getattr-capture-v1/snapshot.json`
-Next: Verify a kernel-owned frozen FULLPATH backend correction against the original logd request before continuing service startup.
+Blocker: Original logd now passes FULLPATH and reaches main on provisional v19d, then exits1 before service readiness or import completion.
+Evidence: `.cache/large/bootstrap-v19d-logd-main-capture-v1/snapshot.json`
+Next: Capture the actual original logd check-in and fatal-message path before expanding the core job set.
+
+## Provisional v19d original FULLPATH and logd main pass
+
+Current owned prefix and overlay are `bootstrap-fullpath-v19d-prefix` and
+`bootstrap-fullpath-v19d-overlay`; v18 is preserved. Frozen provisional
+provider `430c7b9a` passes shared verification and coherent installation.
+Original truncate exits0 in23.37 seconds and grows19 to4097 bytes.
+
+Independent original API fixtures pass for the exact mounted logd path and
+root directory, sizes0 through16 with canaries, real missing-object and bad
+buffer errors, relative lookup, symlinks/default versus NOFOLLOW, dangling
+symlinks, EBADF, ENOTDIR, unsupported options, unchanged OBJTAG and rename.
+The logd path returns total172/reference offset8/string length158 in the
+Darwin namespace. Root-run mode000 coverage does not establish unprivileged
+access semantics. The acceptance plan now clarifies that a default length
+header can report required size even when user-buffer copying is truncated.
+
+The actual unchanged logd initializer then requests its exact 1036-byte
+FULLPATH buffer and returns0. A hardware breakpoint records original main
+at `0x10000739e` in logd369. It subsequently exits1. The debugger's later
+backtrace command reports no running process; the captured main and process
+exit remain valid. No service readiness or import completion is established.
+Static main disassembly supplies sites for the next check-in/fatal-message
+observation, but is not used to infer the unobserved exit cause.
+
+The minimal run unloads with no original or managed survivors, Qt reaped and
+the same server alive. Frozen129-file capture `bootstrap-v19d-logd-main-capture-v1`,
+SHA `c486d9d9`, passes shared verification. Full kernel regression acceptance
+was pending at capture time. No UI acceptance check passes.
 
 ## Original FULLPATH request returns EINVAL
 

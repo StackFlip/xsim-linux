@@ -39,7 +39,7 @@ string does not test canonicalization.
 | Nonexistent object and invalid traversal | Real nonexistent final component fails with the actual translated error. A regular-file intermediate component produces the actual ENOTDIR failure. Do not convert either to a plausible path. |
 | Access semantics | A non-root fixture with searchable parents and metadata access must not fail solely because the regular file lacks read-data permission. A separately denied parent-search case must retain its real denial. Record credentials; a root run does not establish this case. |
 | Buffer bounds | Test sizes0,1,3,4,11,12, required-size-minus1, exact size and1036 with canaries. XNU rejects sizes below4 with ERANGE. For shorter buffers of at least4, inspect lawful truncation and reported length rather than requiring blanket ERANGE. Decode references only if their bytes fit. |
-| Report-full-size option | If supported, `FSOPT_REPORT_FULLSIZE` reports required length even when copied bytes are truncated; default reports the smaller returned size. Unsupported option combinations must retain truthful behavior. |
+| Report-full-size option | Inspect reported length separately from copied bytes. In the referenced ordinary vnode path, allocation covers the full packed result, so default min(allocated,needed) can still report required length when the user buffer truncates copying. Unsupported option combinations must retain truthful behavior. |
 | Existing attribute paths | Requests without FULLPATH retain the prior provider route and results. Mixed unsupported masks must not silently drop attributes or report fabricated success. |
 
 For every executed case retain the exact command, API request/result, raw
