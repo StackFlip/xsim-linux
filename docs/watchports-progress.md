@@ -1,7 +1,41 @@
 ## Status
 Blocker: Original launchd's ordinary spawn requests five importance-watch ports, while the backend lacks watch lifetime and effective turnstile promotion.
 Evidence: .cache/large/bootstrap-v21b-original-watch-capture-v1/snapshot.json
-Next: Prove reversible fair-priority support, then implement authenticated child watch attachment through a fallible spawn path.
+Next: Kernel implements the prioritize_launch=0 WATCHPORTS contract (decision below) and hands bootstrap a frozen provisional provider for the original logd replay.
+
+## Decision 2026-10-14: supported scope of the WATCHPORTS backend
+
+Chief-of-staff decision after `docs/watchports-scope-review.md`; citations
+re-verified in the user's XNU clone (tag `xnu-12377.1.9`):
+`osfmk/ipc/ipc_port.c:110` declares `prioritize_launch` as a boot-arg
+TUNABLE; `osfmk/ipc/ipc_port.c:1718-1724` uses a watchport as turnstile
+inheritor only when it is true; `osfmk/kern/task.c:4886-4893` skips
+non-watchable ports silently; `bsd/kern/kern_exec.c:2750-2808` holds the only
+spawn failures (more than `TASK_MAX_WATCHPORT_COUNT` actions, invalid non-null
+name, ENOMEM). XNU therefore ships a real mode in which watch ports are
+accepted, retained with full lifetime, and have no scheduling effect; no
+process can observe the difference.
+
+The supported backend is that `prioritize_launch=0` contract:
+- Resolve every supplied name in the authenticated parent's IPC space before
+  fork; fail the whole spawn with XNU's errors; skip non-watchable ports as
+  XNU does.
+- Attach retained watch elements to the child task's main thread with XNU
+  lifetime: exec transfers them, fork does not clone them, exit, port death,
+  receive-right movement and replacement release them.
+- Turnstile promotion follows the server's existing uniform no-op model
+  (`duct-tape/src/thread.c:1161-1189`), which every other turnstile inheritor
+  already uses. The provider manifest must state
+  `scheduler_promotion: none (prioritize_launch=0 equivalent)`.
+- The authentication and transaction rules in "Child transaction and failure
+  path" stand unchanged.
+
+Linux priority donation (nice/CAP_SYS_NICE experiments, "Existing code and
+missing scheduler work", and the scheduler bullets of the gate list) is a
+separate server-wide gate and no longer a prerequisite for this spawn path.
+This is not a fake answer under CLAUDE.md rule 5: the operation has a real
+backend with real lifetime, and its only unimplemented effect is one XNU
+itself makes optional.
 
 ## Observed request and unchanged baseline
 
