@@ -11,6 +11,9 @@ version is acceptable; the working runtime is iOS 26.5 on Intel x86_64.
    acceptance checks that are the only definition of done.
 2. The progress note for your workstream under `docs/*-progress.md`.
 3. The evidence directory a note points at under `.cache/evidence/`.
+4. XNU semantics: the user's read-only clone `/home/sal/repo/apple-oss-distributions/xnu`
+   (tag `xnu-12377.1.9`, see `docs/PORTING.md` "Local XNU source reference").
+   Cite file:line from it; never pull or modify it.
 
 ## Ownership
 
