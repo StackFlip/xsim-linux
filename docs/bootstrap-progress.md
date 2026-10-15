@@ -1,7 +1,47 @@
 ## Status
-Blocker: Original Apple launchd requests five WATCHPORTS actions for ordinary xpcproxy spawn and the adapter returns unsupported45.
-Evidence: `.cache/large/bootstrap-v21b-original-watch-capture-v1/snapshot.json`
-Next: Independently verify kernel's frozen prioritize_launch=0 WATCHPORTS candidate, then replay original logd with the existing startup inputs.
+Blocker: Original logd integration on the provisional WATCHPORTS backend remains unverified while kernel completes its regression gates.
+Evidence: `.cache/large/bootstrap-watchports-public-verification-v1/snapshot.json`
+Next: After kernel's frozen handoff, install the changed provider in the owned bootstrap prefix and replay original logd with the existing startup inputs.
+
+## Public WATCHPORTS lifetime controls
+
+Eleven public spawn controls exit 0 on provisional candidate `575e57c6` in
+kernel's owned auxiliary environment. Bootstrap independently verifies the
+recorded commands, candidate identity, program hashes and each frozen fixture.
+Frozen verification `d67327a7` retains the individual stdout/stderr, elapsed
+times, original Apple libc SHA and fixture identity for every case. This is
+a component result; the bootstrap provider remains v21b pending handoff.
+
+The platform 7 probe checks original Apple libc's UUID in parent and exec
+children. It creates real receive/send rights, calls the public spawn attribute
+and spawn interfaces, and receives each child's actual watch count over a pipe.
+It validates child PID/parent PID, exact wait status, unchanged parent Task 4,
+and zero remaining parent transactions. The only private call reads actual
+server watch/transaction counts; it does not supply spawn results.
+
+Fixture v1c `d571bf05` passes five watches, null/dead skipping, duplicate
+replacement, invalid-name EINVAL, later exec transfer, ordinary fork
+noninheritance, requested SIGDEF and failed-exec preservation. The signal case
+starts with SIGUSR1 ignored in the parent and observes its default disposition
+in the actual exec child. A failed exec returns ENOENT and leaves the existing
+child's five watches intact.
+
+Fixture v1e `68194412` passes replacement, receive-right destruction and
+receive-right movement. Replacement moves all five watches to the new child
+and leaves the old child at zero. Destruction leaves the held child at zero.
+The movement case queues five real MOVE_RECEIVE descriptors, observes zero
+watches before receiving those messages, then extracts and destroys the five
+rights. These observations test ownership beyond a successful spawn return.
+
+`native/watchports_probe.c` and `tools/build_watchports_probe.py` reproduce the
+diagnostic for host and simulator ABIs. The builder records source, copied
+headers, compiler/linker identity, commands and original libc identity; optional
+`--source` and `--name` support separate auth fixtures. Current source is frozen
+as v1f `e0c6e63a`: it adds parent-side printing of already-validated pipe fields
+to v1e. Both builds pass; this logging revision has not run. The repository's
+86 tests pass in 10.419 seconds. Kernel's separate authentication/right-retention
+tests and full regressions remain documented by their owner. No original logd
+or GUI acceptance claim follows from these probes.
 
 ## WATCHPORTS replay preparation after environment recovery
 
