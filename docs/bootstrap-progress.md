@@ -1,16 +1,74 @@
 ## Status
-Blocker: Original logd checks in successfully, then original libtrace traps because kern.bootsessionuuid returns ENOENT.
-Evidence: `.cache/large/bootstrap-watchports-v22d-checkin-capture-v1/snapshot.json`
-Next: Verify kernel's real boot-session UUID backend and resolve the reused configuration's residual system-logger socket before the next original replay.
+Blocker: Original logd passes the real boot-session UUID read, then darlingserver aborts on its unsupported mach_make_memory_entry_64 request.
+Evidence: `.cache/large/bootstrap-bootsessionuuid-original-capture-v2/snapshot.json`
+Next: Implement and verify the measured real memory-sharing contract before replaying original logd; preserve the separate AF_UNIX pathname and stale-node limitation.
 
-Active environment: `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v22d-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v22d-overlay`, frozen provider
-`native-watchports-provider-v22d-provisional` (`fe214248`). All ten installed
-production hashes match. Original Apple truncate changes a 19-byte test file to
-4097 bytes and exits 0. The prior v21b prefix remains preserved. Minimal logd
-configuration is `device26-bootstrap-watchports-v22d/ui/configuration`;
-read-only preflight passes before execution.
+Owned environment: `xsim-bootstrap` is stopped after explicit crash recovery.
+Installed prefix is `/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v23b-prefix`
+and overlay is `/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v23b-overlay`.
+Frozen provisional provider `native-bootsessionuuid-provider-v23b-provisional`
+(`061624c3`) matches all ten installed production hashes. The original truncate
+smoke changes a 19-byte file to 4097 bytes and exits 0. Prior prefixes remain
+preserved. Minimal logd configuration is
+`device26-bootstrap-watchports-v23b/ui/configuration`. No provider changes or
+other owners' environments were involved in recovery.
+
+## Original UUID passage and memory-entry abort
+
+Frozen capture `bootstrap-bootsessionuuid-original-capture-v2` has SHA-256
+`9fcd5a6e9dab5391e13e79ae7ce2b2d99d5d2e757bf1a9a9650d904ebea2f400`.
+All 124 read-only payloads pass shared verification. Original logd Linux PID
+1218, namespace PID 244, has five actual attached watches and no pending spawn
+transaction. Paired hardware observations at verified original instructions
+record `bootstrap_check_in2("com.apple.logd")` returning 0 with port 4871, then
+original libtrace's `sysctlbyname("kern.bootsessionuuid")` returning 0 with
+37 bytes and actual Linux boot ID `679afeed-e888-46f0-b0ba-5afa513ae787`.
+The previous libtrace UUID trap is crossed without modifying Apple files.
+
+A later worker, Linux TID 1546/namespace TID 299, reaches the server's unsafe
+`_mach_make_memory_entry` stub. The same server 45/start 901715 aborts with
+SIGABRT, raw wait status 134. The original `_mach_make_memory_entry_64` client
+frame and saved logd return `0x100001334` identify actual MIG request 4817:
+target task 259, parent entry 0, size 56216, offset `0x7c4cb3a66000`, permission
+`0x400001`. The source mapping is read-only private, file offset zero, inode
+159372772, an already unlinked logd-generated `.plist-cache` file. A read-only
+`/proc/1218/map_files/7c4cb3a66000-7c4cb3a74000` open retains its real backing
+and reads the exact 56216 bytes, SHA `4be713b0`. This environment has explicit
+SYS_ADMIN/SYS_PTRACE capabilities; unprivileged opening is not proved. The
+file descriptor alone does not establish equivalent VM sharing or COW
+semantics. Original thread registers, raw stacks, maps and fd metadata are
+preserved; no server core was recovered from the host apport configuration.
+
+The 120-second run exits 1 after 131.12 seconds. Original launchd/logd remain,
+so normal unload and sustained service readiness fail. Qt is reaped. Explicit
+recovery stops only `xsim-bootstrap`, preserving prefix contents and the stale
+socket; it is not a successful original lifecycle. All four acceptance checks
+remain false. No further original replay is justified before this backend is
+resolved.
+
+The initial cold run is separately frozen as `9d2878b1` under
+`bootstrap-watchports-v23b-first-capture-v1`. It observes original bind return
+0 and ends with no original/managed survivors, but the 40-second child window
+has no UUID/check-in hits. Its server readers mistakenly use old PID 39 and
+fail. The targeted run preserves these failures and replaces PID reuse with
+exact owned-prefix discovery, ELF SHA-256 and start-time validation immediately
+before every server attach. The post-abort readers correctly reject the
+missing live server. Absence of breakpoint hits is not proof of absence of
+execution.
+
+## Original system-logger socket limitation
+
+Frozen `bootstrap-system-logger-socket-capture-v1`, SHA `509fe55d`, contains
+exact pathname/inode evidence, original bind call/return, provider disassembly
+and one-time recovery of the prior v22d stale inode. The current conversion
+silently limits expanded host AF_UNIX names to 103 bytes. Original launchd
+unlinks its full guest path, which misses that truncated node. The v23b first
+bind succeeds but leaves another truncated filesystem socket after process
+cleanup; the same-configuration continuation reports EADDRINUSE 48. The old
+node was removed only after exact inode/owner checks, no live socket and no
+original/managed survivors. This was recovery, not a pathname or lifecycle
+fix. Kernel's separate AF_UNIX work must preserve the full original pathname
+and prove unlink/rebind behavior.
 
 ## Public boot-session UUID contract
 
