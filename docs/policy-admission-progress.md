@@ -20,8 +20,10 @@ This review does not approve lifecycle activation or runtime use.
 
 `native/patches/darlingserver-policy-admission-v29.patch` applies after the
 reviewed task-state, thread-policy and thread-observer ABI patches. No builder
-registers this patch. There is no linked or installed provider for this slice,
-no public RPC, and no policy capability or ROOT consumer.
+registers this patch. Subsequent offline composition `f5ef8648` rebuilds all
+120 translation units and links the complete server with this dormant module;
+see [composition notes](server-composition-progress.md). No installed/runtime
+provider, public RPC, policy capability or ROOT consumer is established.
 
 An internal observation owns an explicit target and nonreused cookie. `end`
 releases logical admission while the target remains retained. `finish` releases

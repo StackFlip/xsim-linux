@@ -1,7 +1,7 @@
 ## Status
-Blocker: Received-descriptor ownership is reviewed source only, with no linked provider or verified server exception boundary and full Call integration.
+Blocker: Received-descriptor ownership is reviewed source only, with an offline complete server link but no verified server exception boundary, full Call integration or installed runtime.
 Evidence: `.cache/large/bootstrap-message-receive-source-v30-v2/snapshot.json`
-Next: Compose the receive owner into a consistent provider and review exception handling and Call-envelope rejection before any separately authorized runtime or ROOT integration.
+Next: Review exception handling and implement bounded Call-envelope rejection against the offline composition before any separately authorized runtime or ROOT integration.
 
 ## Reviewed receive-ownership source gate
 
@@ -81,8 +81,11 @@ delta. The source review reran no tests and makes no runtime claim.
 
 ## Remaining integration limits
 
-Provider composition must link received-rights.cpp and consistently rebuild the
-changed Message layout. The current receive code throws on truncated input;
+Offline composition `f5ef8648` links received-rights.cpp and rebuilds all 120
+translation units, including changed Message-layout consumers; see
+[composition notes](server-composition-progress.md). This compile/link gate
+executes no server and proves no installed runtime behavior. The current receive
+code throws on truncated input;
 ownership cleanup alone does not prove the server continues after that exception.
 Review the actual exception boundary and full Call-envelope rejection before
 accepting malformed-input behavior. Interrupted-RPC descriptor handoff and

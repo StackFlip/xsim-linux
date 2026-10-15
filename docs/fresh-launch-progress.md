@@ -46,8 +46,11 @@ translation units compile against pinned server headers. The 91 repository
 tests pass in 10.405 seconds. The initial generated-header unused-function
 warning and subsequent narrowly configured compile are preserved. Host
 observations and gate I/O are substitutes in the fixture; Linux proc parsing,
-actual startup, real registry/Mach ownership and complete provider linking
-remain untested.
+actual startup and real registry/Mach ownership remain untested. Subsequent
+offline composition `f5ef8648` rebuilds all 120 translation units and links the
+complete server with this dormant component; see
+[composition notes](server-composition-progress.md). No server execution,
+installation, trusted manifest or ROOT consumer is established.
 
 ## Required integration constraints
 
