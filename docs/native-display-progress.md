@@ -1,7 +1,75 @@
 ## Status
 Blocker: Original HID delivers callbacks and public stop wakes its runloop, but the HID process and observer have identity-matched terminal Linux SIGSEGV status; the internal fault locations, normal cleanup, baseline deadline behavior and four Simulator acceptance checks remain unresolved.
 Evidence: `.cache/large/display-hid-linux-identity-capture-v1/snapshot.json`
-Next: Review saved loader/wait source and any identifiable existing owned core artifact before selecting another finite diagnostic; do not infer a close implementation defect from its entry marker.
+Next: Use saved source and the passing normal-exit/SIGTERM wait controls to narrow the HID-specific terminal failure; its internal fault locations and any common cause remain unknown.
+
+## Ordinary observer self-SIGTERM child wait passes
+
+Complete frozen `display-observer-wait-controls-capture-v1`, snapshot
+`c387c72c`, contains 158 verified read-only payloads, including the independent
+normal-child capture `e72a16a5`. The signal child is a separate compile-time
+opt-in of our identity probe. It verifies the loaded bridge, sets SIGTERM's
+public disposition to default, uses public `sigemptyset`/`sigaddset` and
+`sigprocmask` to unblock it, and queries the actual mask before signaling
+only itself. All setup calls return success and the actual mask is zero.
+Any unsupported setup or blocked TERM would terminate the control as a
+failure before signaling. The default probe object remains byte-identical
+to the previously passing object. All 88 tests pass in 10.214 seconds.
+
+One supervised execution on the unchanged v6 provider records observer
+Darwin PID 504/container PID 2071/start 1889176 and child Darwin PID
+507/container PID 2074/start 1889193. The actual child self-signal request
+is followed by observer `waitpid` return 507 with valid raw status 15.
+The normal wait record reports signal 15 and no core flag, proving child
+reaping. No unexpected self-kill return is observed. The child is absent
+from the final metadata sample. The observer then follows its existing
+policy of returning 5 for a nonzero child status; its matching retained
+single-task zombie has Linux stat field 52 equal to 1280, a normal exit 5.
+The outer CLI reports 1 in 21.895 seconds. These three statuses are distinct.
+
+Forty-one dependency-free metadata samples and exact commands preserve that
+ordering. Server 45/start 1225279 survives and a subsequent actual Mach
+callback exits 0 in 0.218 seconds. This control introduces no HID replay,
+memory fault, debugger, interposer, privilege change or Apple modification.
+
+Exact pinned Darling XNU `fa29287a` `wait4.c:40-46` replaces only the low
+seven signal bits and preserves the core bit. Retrieved `duct_signals.c:25-26`
+and `:33-34` map SIGSEGV and SIGTERM to their Darwin equivalents. The local
+read-only XNU `bsd/sys/_types.h:96` and `bsd/sys/signal.h:103,490` supply the
+signal-set ABI and TERM/unblock constants. These static facts do not establish
+a returned status 139 at runtime. Both ordinary child wait controls pass;
+the earlier HID and observer SIGSEGV causes, their relation, normal HID
+cleanup and baseline timed wait remain unresolved.
+
+## Ordinary observer normal-child wait passes
+
+Frozen `display-observer-normal-wait-capture-v1`, snapshot `e72a16a5`, contains
+77 verified read-only payloads. Opt-in `XSIM_OBSERVER_WAIT_PHASES` adds flushed
+markers directly before and after the actual `waitpid`, preserves errno around
+logging, reports whether status and errno are valid, and retains the existing
+EINTR retry. Default observer behavior is unchanged. Strict compilation passes;
+all 88 repository tests pass in 10.278 seconds.
+
+On unchanged v6 provider/prefix, the existing finite identity probe first
+passes alone in 22.165 seconds. The dependency-free reader also passes its
+live identity and stale-start-time controls. One supervised execution then
+exits 0 in 22.517 seconds, with empty stderr. The observer is Darwin PID 493,
+container PID 1644/start 1863460; its child is Darwin PID 496, container PID
+1647/start 1863478. Both verify the pinned loaded bridge. The child follows
+the same `bootstrap-context-exec` route, selects its real context and returns 0.
+
+The observer logs wait entry and an actual return of child PID 496 with valid
+raw status 0. Its normal `host_wait` record reports exit 0 and no signal.
+This establishes actual child reaping. Forty-two dependency-free metadata
+samples include the observer's lifetime; the final read reports ENOENT for
+both identities. Server 45/start 1225279 survives and the subsequent actual
+Mach callback exits 0 in 0.194 seconds. No HID replay, debugger, interposer,
+privilege change or Apple modification occurs.
+
+This control establishes the ordinary normal-child wait path. It does not
+establish the signaled-child path or explain the prior HID and observer
+SIGSEGV statuses. The HID close fault, baseline timed wait and normal HID
+cleanup remain unresolved. No application input or Simulator UI is verified.
 
 ## Original HID and observer terminal status identified
 

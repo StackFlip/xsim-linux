@@ -90,7 +90,22 @@ int main(int argc, char **argv)
     fflush(0);
     if (result) return 4;
     int status = 0, waited;
-    do { waited = waitpid(child, &status, 0); } while (waited < 0 && *__error() == 4);
+    do {
+#ifdef XSIM_OBSERVER_WAIT_PHASES
+        int saved_errno = *__error();
+        printf("host_wait_phase before child_pid=%d options=0\n", child);
+        fflush(0);
+        *__error() = saved_errno;
+#endif
+        waited = waitpid(child, &status, 0);
+#ifdef XSIM_OBSERVER_WAIT_PHASES
+        saved_errno = *__error();
+        printf("host_wait_phase after child_pid=%d waited_pid=%d status_valid=%d raw_status=%d captured_errno=%d errno_valid=%d\n",
+               child, waited, waited == child, status, saved_errno, waited < 0);
+        fflush(0);
+        *__error() = saved_errno;
+#endif
+    } while (waited < 0 && *__error() == 4);
     observed_child = 0;
     printf("host_wait child_pid=%d waited_pid=%d raw_status=%d errno=%d exited=%d exit_code=%d signaled=%d signal=%d core=%d\n",
            child, waited, status, waited < 0 ? *__error() : 0,
