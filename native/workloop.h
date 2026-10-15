@@ -8,6 +8,7 @@ int xsim_workloop_setup(xsim_workloop_callback,int inherited_nice);
 void xsim_workloop_closed_fd(int);
 long xsim_sys_kevent_id(uint64_t,const struct xsim_kevent_qos *,int,
                        struct xsim_kevent_qos *,int,void *,unsigned long *,unsigned int);
+long xsim_sys_kqueue_workloop_ctl(unsigned long,unsigned long,const void *,unsigned long);
 /* Optional genuine libkqueue hook, invoked only during its Mach receive.
  * 1 supplies the active workloop arena (including a real zero-sized arena);
  * 0 leaves ordinary kevent64's existing default-buffer behavior unchanged. */
@@ -20,4 +21,9 @@ struct xsim_workloop_snapshot {
     int descriptor,error;
 };
 int xsim_workloop_inspect(uint64_t,struct xsim_workloop_snapshot *);
+/* Internal fork barrier; caller orders these around the real kqueue barrier. */
+void xsim_workloop_fork_prepare(void);
+void xsim_workloop_fork_parent(void);
+void xsim_workloop_fork_child(void);
+
 #endif

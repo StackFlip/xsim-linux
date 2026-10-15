@@ -83,6 +83,19 @@ int main(void)
     assert(xsim_sys_posix_spawn(NULL, "must-not-exec", &description, NULL, NULL) == -45);
     assert(memcmp(before, object, sizeof(before)) == 0);
     assert(delegated == 1);
+    struct xsim_spawnattr_legacy request = {0};
+    struct {size_t size; void *object;} scoped = {sizeof(request), &request};
+    request.flags = 0x40;
+    assert(xsim_spawnattr_check_description(&scoped) == 0);
+    for (int mode = 0; mode < 3; ++mode) {
+        request.flags = mode == 1 ? 0x40 : 0x4240;
+        request.darwin_role = mode == 0 ? 0 : 2;
+        struct xsim_spawnattr_legacy saved = request;
+        int pid = 919;
+        assert(xsim_sys_posix_spawn(&pid, "must-not-exec", &scoped, NULL, NULL) == -45);
+        assert(pid == 919 && delegated == 1);
+        assert(!memcmp(&saved, &request, sizeof(request)));
+    }
     description.object = NULL;
     assert(xsim_spawnattr_check_description(&description) == 14);
     description.size = 0;

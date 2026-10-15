@@ -1,7 +1,46 @@
 ## Status
-Blocker: Original WATCHPORTS, Task4, logd check-in and boot UUID passage pass, while the later shared-memory-entry request aborts the server.
-Evidence: .cache/large/bootstrap-bootsessionuuid-original-capture-v2/snapshot.json
-Next: Implement the separate memory-entry backend without weakening the accepted watch ownership and lifetime contract.
+Blocker: Original UI SETEXEC still requests unsupported Nano/default-role behavior; the earlier v26 WATCHPORTS EPERM remains unexplained.
+Evidence: .cache/large/native-task-special-provider-v27c-diagnostic/snapshot.json
+Next: Implement the requested daemon policy or refuse it before mutation; actual UI staging remains on hold.
+
+## V27 wait correction and bounded repetition
+
+**HOLD for actual UI staging.** The known ignored daemon policy needs a real
+backend or truthful rejection before mutation. These completed component
+results do not authorize policy-correct runtime use.
+
+Diagnostic/provisional handoff `5886e9fb` retains production-identical tested candidate
+`307c9939`. Genuine interrupted wait now returns -4. With an actual child held
+before check-in, interruption does not let the parent complete; child arrival
+then allows real WATCHPORTS bind/claim and exec/reexec with five watches.
+Five finite original-libc exec repetitions pass, along with signal defaults,
+failed-exec ownership, fork isolation, all18 and BANK111/111/0 on server3742.
+The initial v26 EPERM remains unexplained. See the exact saved records in
+`.cache/evidence/native-task-special-v27/verification.json` and the current
+[native kernel handoff](kernel-handoff.md).
+
+This is an authority/lifetime result, not full daemon-interactive policy
+support. Accepted apptype0x400 currently lacks tracked donor/receiver and
+main-thread QoS effects required by local XNU
+`osfmk/kern/task_policy.c:2086-2098,2223-2228`. Future role admission must reject
+unknown inherited policy instead of treating zeroed fields as authoritative.
+Nano/nonzero-role SETEXEC requests remain explicit ENOTSUP45 in v27.
+
+## Historical v26 regression and source diagnosis
+
+Candidate `aaf31e8f` preserves the accepted v24 server and adds the reviewed
+ctl530/pthread/fork changes. Same-server all18, BANK111/111/0 and focused
+WATCHPORTS signal, failed-exec ownership and fork controls pass. The first
+exec-mode spawn returned EPERM before child success was established. A
+subsequent debugger-observed repeat passed. Frozen review `87f04643` keeps
+the original failure unresolved and identifies the old server's ignored
+interrupted semaphore result. Actual signal interruption with no child arrival
+returns false success0 in `native-task-special-v27/fork-wait-baseline.json`.
+This does not prove that interruption caused the original EPERM.
+
+The earlier fatal memory-entry stub is now a truthful unsupported error; that
+separate correction is recorded in [memory-entry progress](memory-entry-progress.md).
+The original watch lifetime and logd check-in evidence below remains valid.
 
 ## Original integration observed 2026-10-15
 

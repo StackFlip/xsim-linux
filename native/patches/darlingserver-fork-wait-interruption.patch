@@ -1,0 +1,39 @@
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -436,9 +436,9 @@
+ 	_kqchannels.erase(kqchan->_idForProcess());
+ };
+ 
+-void DarlingServer::Process::waitForChildAfterFork() {
+-	// this function is always called within a microthread
+-	dtape_semaphore_down_simple(_dtapeForkWaitSemaphore);
++bool DarlingServer::Process::waitForChildAfterFork() {
++	// An interrupted wait did not consume a child-arrival notification.
++	return dtape_semaphore_down_simple(_dtapeForkWaitSemaphore);
+ };
+ 
+ void DarlingServer::Process::registerListeningKqchan(std::shared_ptr<Kqchan::Process> kqchan) {
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -196,7 +196,7 @@
+ 		void registerListeningKqchan(std::shared_ptr<Kqchan::Process> kqchan);
+ 		void unregisterListeningKqchan(uintptr_t kqchanID);
+ 
+-		void waitForChildAfterFork();
++		bool waitForChildAfterFork();
+ 
+ 		bool is64Bit() const;
+ 		Architecture architecture() const;
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -701,7 +701,9 @@
+ 
+ 	if (auto thread = _thread.lock()) {
+ 		if (auto process = thread->process()) {
+-			process->waitForChildAfterFork();
++			if (!process->waitForChildAfterFork()) {
++				code = -EINTR;
++			}
+ 		} else {
+ 			code = -ESRCH;
+ 		}

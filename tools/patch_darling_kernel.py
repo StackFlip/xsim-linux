@@ -118,7 +118,8 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     if with_filesystem:
         requests.extend(((220,"_xsim_sys_getattrlist",image.symbols["_sys_getattrlist"]),
                          (476,"_xsim_sys_getattrlistat",image.symbols["_sys_getattrlistat"])))
-    if with_workloop: requests.append((375,"_xsim_sys_kevent_id",0))
+    if with_workloop: requests.extend(((375,"_xsim_sys_kevent_id",0),
+                                      (530,"_xsim_sys_kqueue_workloop_ctl",0)))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))
     if with_proc_info:

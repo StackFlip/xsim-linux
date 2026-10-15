@@ -57,6 +57,15 @@ int xsim_spawnattr_check_description(const void *description)
         trace_request(3, prefix.size, 0, 0);
         return DARWIN_ENOTSUP;
     }
+    uint16_t flags;
+    int32_t role;
+    __builtin_memcpy(&flags, prefix.object + offsetof(struct xsim_spawnattr_legacy, flags), sizeof(flags));
+    __builtin_memcpy(&role, prefix.object + offsetof(struct xsim_spawnattr_legacy, darwin_role), sizeof(role));
+    /* XNU xnu-12377.1.9 kern_exec.c:6406-6418 adds MallocNanoZone=1
+     * for NANO_ALLOCATOR; task_policy.c:1987-1989 maps UI role to
+     * TASK_DEFAULT_APPLICATION. The pinned backend implements neither.
+     * Refuse these SETEXEC requests before port changes or delegation. */
+    if ((flags & 0x40u) && ((flags & 0x200u) || role)) return DARWIN_ENOTSUP;
     uint32_t options;
     __builtin_memcpy(&options, prefix.object + offsetof(struct xsim_spawnattr_legacy, options), sizeof(options));
     if (!(options & XSIM_SPAWN_OPTION_DATALESS_IOPOLICY)) {

@@ -5,6 +5,7 @@
 #include "workloop.h"
 #include <stdatomic.h>
 extern int *__error(void);
+extern void *dlsym(void *,const char *);
 extern void *calloc(size_t,size_t);
 extern void free(void *);
 extern int __linux_syscall(int,long,long,long,long,long,long);
@@ -18,6 +19,8 @@ typedef struct _opaque_pthread_t *pthread_t;
 extern int pthread_create(pthread_t *,const void *,void *(*)(void *),void *);
 extern int pthread_detach(pthread_t);
 extern int pthread_join(pthread_t,void **);
+extern int pthread_atfork(void (*)(void),void (*)(void),void (*)(void));
+extern void xsim_kqueue_spawn_prepare(void),xsim_kqueue_spawn_parent(void),xsim_kqueue_spawn_child(void);
 extern pthread_t pthread_self(void);
 extern uint32_t pthread_mach_thread_np(pthread_t);
 extern void _pthread_setspecific_static(unsigned long,const void *);
@@ -45,10 +48,14 @@ struct note {int used,signalled,waiting,vanish_requested,detached,disabled,defer
 struct loop {
     uint64_t id;int descriptor,error,stopping,active,request_pending;
     uint32_t wake,owner,servicer;unsigned int references,callbacks;
+    int ctl_retained,sched_priority;
     struct note notes[CAPACITY];
     struct xsim_kevent_qos pending[EVENTS];int count;
 };
 struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice;uint32_t started;unsigned char data[32768];};
+/* Only the measured RR contract is supported by the candidate. */
+struct ctl_params {int version,flags;uint64_t id;int priority,policy,percent,refill;uint32_t work_interval;} __attribute__((packed));
+_Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
 static struct loop *loops[CAPACITY];
 static atomic_flag state_lock=ATOMIC_FLAG_INIT;
 static xsim_workloop_callback callback;
@@ -75,6 +82,47 @@ int xsim_workloop_get_mach_data(uint64_t *address,uint64_t *length)
 }
 static void lock(void){while(atomic_flag_test_and_set_explicit(&state_lock,memory_order_acquire)) {}}
 static void unlock(void){atomic_flag_clear_explicit(&state_lock,memory_order_release);}
+/* Named queues are per-process. Lock before the real kqueue barrier; child
+ * cleanup drops copied metadata, never destroys a parent's Mach semaphore. */
+static _Atomic int fork_registration,registration_pid;
+void xsim_workloop_fork_prepare(void){lock();}
+void xsim_workloop_fork_parent(void){unlock();}
+void xsim_workloop_fork_child(void)
+{
+    for(int i=0;i<CAPACITY;i++){free(loops[i]);loops[i]=0;}
+    atomic_store_explicit(&data_thread,0,memory_order_relaxed);
+    data_address=data_length=data_message_qos=data_auxiliary_length=0;
+    atomic_store_explicit(&registration_pid,__linux_syscall(39,0,0,0,0,0,0),memory_order_relaxed);
+    /* This callback may run immediately after registration, before the
+     * registering parent thread publishes its ready state. */
+    atomic_store_explicit(&fork_registration,2,memory_order_release);
+    atomic_flag_clear_explicit(&state_lock,memory_order_release);
+    /* Immutable callback registration and base_nice remain valid in child. */
+}
+static void workloop_atfork_prepare(void){xsim_workloop_fork_prepare();xsim_kqueue_spawn_prepare();}
+static void workloop_atfork_parent(void){xsim_kqueue_spawn_parent();xsim_workloop_fork_parent();}
+static void workloop_atfork_child(void){xsim_kqueue_spawn_child();xsim_workloop_fork_child();}
+static int register_fork_handlers(void)
+{
+    int pid=__linux_syscall(39,0,0,0,0,0,0),previous=atomic_load_explicit(&registration_pid,memory_order_acquire);
+    if(previous && previous!=pid) {
+        /* A fork during the initial registration cannot inherit any queue:
+         * publication is forbidden until pthread_atfork has returned. */
+        atomic_store_explicit(&fork_registration,0,memory_order_relaxed);
+        atomic_flag_clear_explicit(&state_lock,memory_order_release);
+    }
+    atomic_store_explicit(&registration_pid,pid,memory_order_release);
+    for(;;) {
+        int state=atomic_load_explicit(&fork_registration,memory_order_acquire);
+        if(state==2)return 0;
+        if(state==0 && atomic_compare_exchange_weak_explicit(&fork_registration,&state,1,memory_order_acq_rel,memory_order_acquire)) {
+            int error=pthread_atfork(workloop_atfork_prepare,workloop_atfork_parent,workloop_atfork_child);
+            atomic_store_explicit(&fork_registration,error?0:2,memory_order_release);
+            return error;
+        }
+        __linux_syscall(24,0,0,0,0,0,0);
+    }
+}
 static int copy_memory(void *destination,const void *source,size_t length,int write_remote)
 {
     if(!length)return 0;
@@ -312,18 +360,102 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
     }
     return count;
 }
+/* This bridge lives in the pinned Darling pthread implementation. Never
+ * guess the pthread bitfield layout or write a fake workloop TSD pointer. */
+typedef int (*outside_qos_fn)(int);
+struct scheduler_scope {int policy,priority,changed;};
+static int scheduler_error(int result){return result==-38?78:result==-95?45:-result;}
+static int scheduler_matches(int policy,int priority)
+{
+    struct {int priority;} observed={0};
+    int result=__linux_syscall(145,0,0,0,0,0,0);
+    if(result!=policy)return result<0?scheduler_error(result):5;
+    result=__linux_syscall(143,0,(long)&observed,0,0,0,0);
+    if(result<0)return scheduler_error(result);
+    return observed.priority==priority?0:5;
+}
+static int rr_schedule(int priority,struct scheduler_scope *scope)
+{
+    struct {int priority;} parameter={priority},before={0};
+    int result=__linux_syscall(145,0,0,0,0,0,0);
+    if(result<0)return scheduler_error(result);
+    scope->policy=result;
+    result=__linux_syscall(143,0,(long)&before,0,0,0,0);
+    if(result<0)return scheduler_error(result);
+    scope->priority=before.priority;
+    result=__linux_syscall(144,0,2,(long)&parameter,0,0,0);
+    if(result<0)return scheduler_error(result);
+    scope->changed=1;
+    return scheduler_matches(2,priority);
+}
+static int restore_schedule(struct scheduler_scope *scope)
+{
+    if(!scope->changed)return 0;
+    struct {int priority;} parameter={scope->priority};
+    int result=__linux_syscall(144,0,scope->policy,(long)&parameter,0,0,0);
+    if(result<0)return scheduler_error(result);
+    return scheduler_matches(scope->policy,scope->priority);
+}
+struct schedule_check {int priority,error;};
+static void *check_schedule(void *context)
+{
+    struct schedule_check *check=context;
+    outside_qos_fn outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
+    if(!outside){check->error=45;return 0;}
+    int old=outside(1);
+    if(old<0){check->error=45;return 0;}
+    struct scheduler_scope scope={0};
+    check->error=rr_schedule(check->priority,&scope);
+    int restored=restore_schedule(&scope);
+    if(!check->error)check->error=restored;
+    if(outside(old)<0 && !check->error)check->error=5;
+    return 0;
+}
+static int preflight_schedule(int priority)
+{
+    struct schedule_check check={.priority=priority};pthread_t thread;
+    int result=pthread_create(&thread,0,check_schedule,&check);
+    if(result)return result;
+    result=pthread_join(thread,0);
+    return result?result:check.error;
+}
 static void *deliver(void *context)
 {
     struct callback_job *job=context;
-    int result=__linux_syscall(141,0,0,job->nice,0,0,0);
-    job->error=result<0?-result:0;
+    outside_qos_fn outside=0;int previous_outside=0;struct scheduler_scope scope={0};
+    if(job->loop->sched_priority) {
+        outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
+        if(!outside)job->error=45;
+        else {
+            previous_outside=outside(1);
+            job->error=previous_outside<0?45:rr_schedule(job->loop->sched_priority,&scope);
+        }
+    } else {
+        int result=__linux_syscall(141,0,0,job->nice,0,0,0);
+        job->error=result<0?-result:0;
+    }
     if(semaphore_signal(job->started))__builtin_trap();
-    if(job->error)return 0;
-    _pthread_setspecific_static(4,(const void *)(uintptr_t)job->priority);
+    if(job->error)goto done;
+    /* Match pinned pthread.c:2397-2405 for real outside-QoS workers. */
+    unsigned long priority=outside?_pthread_qos_class_encode(0x15,0,0x04000000):job->priority;
+    _pthread_setspecific_static(4,(const void *)(uintptr_t)priority);
     lock();job->loop->servicer=pthread_mach_thread_np(pthread_self());unlock();
     void *events=job->events;int count=job->count;uint64_t id=job->loop->id;
+    int callback_pid=__linux_syscall(39,0,0,0,0,0,0);
     callback(&id,&events,&count);
-    if(id!=job->loop->id || count<0 || count>EVENTS || (count && !events)){job->error=22;return 0;}
+    if(__linux_syscall(39,0,0,0,0,0,0)!=callback_pid) {
+        /* fork from inside the callback leaves only this real thread. The
+         * child hook discarded the loop and its manager; never dereference
+         * job (on that vanished manager's stack) or loop in this branch. */
+        int error=restore_schedule(&scope);
+        if(outside && previous_outside>=0 && outside(previous_outside)<0 && !error)error=5;
+        if(error) {
+            _simple_dprintf(2,"xsim workloop fork-child restoration error=%d\n",error);
+            __linux_syscall(231,125,0,0,0,0,0);__builtin_trap();
+        }
+        return 0;
+    }
+    if(id!=job->loop->id || count<0 || count>EVENTS || (count && !events)){job->error=22;goto done;}
     if(count) {
         struct xsim_kevent_qos receipts[EVENTS];
         long result=xsim_sys_kevent_id(id,events,count,receipts,EVENTS,0,0,WORKLOOP|IMMEDIATE|ERROR_EVENTS);
@@ -341,6 +473,12 @@ static void *deliver(void *context)
             unlock();
         }
     }
+done:
+    {
+        int restored=restore_schedule(&scope);
+        if(!job->error)job->error=restored;
+        if(outside && previous_outside>=0 && outside(previous_outside)<0 && !job->error)job->error=5;
+    }
     return 0;
 }
 static void release_locked(struct loop *loop){if(!loop->references)__builtin_trap();--loop->references;}
@@ -349,6 +487,17 @@ static void free_loop(struct loop *loop)
     for(int i=0;i<CAPACITY;i++)if(loop->notes[i].wake)semaphore_destroy(mach_task_self_,loop->notes[i].wake);
     close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);
 }
+/* A terminal backend failure remains observable while a control retain or
+ * a real user is outstanding. Once all are gone, no manager can service notes;
+ * close that failed backend and remove its ID rather than leave a refs0 entry. */
+static void retire_terminal_locked(struct loop *loop)
+{
+    if(!loop->error || loop->stopping || loop->references || loop->ctl_retained)return;
+    for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
+    free_loop(loop);
+}
+static void release_user_locked(struct loop *loop)
+{release_locked(loop);retire_terminal_locked(loop);}
 static void *manager(void *context)
 {
     struct loop *loop=context;
@@ -397,12 +546,78 @@ static void *manager(void *context)
         if(result||job.error)loop->error=result?result:job.error;
         int error=loop->error;unlock();if(error)break;
     }
-    lock();release_locked(loop);unlock();return 0;
+    lock();
+    if(loop->error)for(int i=0;i<CAPACITY;i++)if(loop->notes[i].waiting)semaphore_signal(loop->notes[i].wake);
+    release_user_locked(loop);unlock();return 0;
+}
+static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,int *error)
+{
+    int slot=-1;for(int i=0;i<CAPACITY;i++)if(!loops[i]){slot=i;break;}
+    if(slot<0){*error=12;return 0;}
+    struct loop *loop=calloc(1,sizeof(*loop));if(!loop){*error=12;return 0;}
+    loop->id=id;loop->descriptor=kqueue();
+    if(loop->descriptor<0){int allocation_error=*__error();free(loop);*error=allocation_error;return 0;}
+    if(semaphore_create(mach_task_self_,&loop->wake,0,0)){close(loop->descriptor);free(loop);*error=12;return 0;}
+    loops[slot]=loop;loop->references=1+(retained?1:0);loop->ctl_retained=retained;loop->sched_priority=priority;
+    pthread_t thread;int result=pthread_create(&thread,0,manager,loop);
+    if(result){loops[slot]=0;close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);*error=result;return 0;}
+    pthread_detach(thread);
+    *error=0;return loop;
 }
 int xsim_workloop_setup(xsim_workloop_callback function,int inherited_nice)
 {
     if(!function || inherited_nice<-20 || inherited_nice>19)return 22;
+    int error=register_fork_handlers();if(error)return error;
     lock();if(callback){unlock();return 16;}callback=function;base_nice=inherited_nice;unlock();return 0;
+}
+/* ctl create owns a separate lifetime reference. Destroy releases it;
+ * registrations and an active callback continue to own the actual queue. */
+long xsim_sys_kqueue_workloop_ctl(unsigned long command,unsigned long options,
+                                 const void *address,unsigned long size)
+{
+    (void)options; /* XNU xnu-12377.1.9 ignores this argument. */
+    struct ctl_params params={0};
+    if(size<sizeof(params.version))return -22;
+    if(copy_memory(&params,address,size<sizeof(params)?size:sizeof(params),0))return -14;
+    if(params.version!=(int)size)return -22;
+    if(command==1) {
+        if(!params.flags)return -22;
+        if((params.flags&1) && (params.priority<1 || params.priority>63))return -22;
+        if((params.flags&2) && params.policy!=1 && params.policy!=2 && params.policy!=4)return -22;
+        if((params.flags&4) && (params.percent<1 || params.percent>100 || params.refill<1 || params.refill>0xffffff))return -22;
+        if(!params.id || params.id==UINT64_MAX)return -22;
+        if(params.id>UINT64_MAX-4)return -45; /* backend-reserved identities */
+        if(params.flags!=3 || params.policy!=2)return -45;
+        int registration_error=register_fork_handlers();if(registration_error)return -registration_error;
+        lock();int exists=find(params.id)!=0;unlock();if(exists)return -17;
+        /* The preflight thread publishes no queue. Permission or callback
+         * preparation failures must not leave a successful named handle. */
+        int error=preflight_schedule(params.priority);if(error)return -error;
+        lock();
+        if(find(params.id)){unlock();return -17;}
+        struct loop *loop=allocate_loop_locked(params.id,1,params.priority,&error);
+        unlock();return loop?0:-error;
+    }
+    if(command==2) {
+        if(!params.id || params.id==UINT64_MAX)return -22;
+        lock();struct loop *loop=find(params.id);
+        if(!loop){unlock();return -2;}
+        if(!loop->ctl_retained){unlock();return -22;}
+        loop->ctl_retained=0;release_locked(loop);
+        if(loop->error && !loop->references){retire_terminal_locked(loop);unlock();return 0;}
+        /* Empty control queues retire synchronously so a following create
+         * can reuse the released ID, without waiting for manager polling. */
+        if(!note_count(loop) && !loop->count && !loop->owner && !loop->active && loop->references==1) {
+            loop->stopping=1;
+            for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
+            semaphore_signal(loop->wake);unlock();
+            for(;;){lock();if(!loop->references)break;unlock();
+                struct timespec delay={0,1000000};extern int nanosleep(const struct timespec *,void *);nanosleep(&delay,0);}
+            unlock();free_loop(loop);return 0;
+        }
+        semaphore_signal(loop->wake);unlock();return 0;
+    }
+    return -45;
 }
 long xsim_sys_kevent_id(uint64_t id,const struct xsim_kevent_qos *changes,int nchanges,
                        struct xsim_kevent_qos *events,int nevents,void *data,
@@ -434,16 +649,8 @@ long xsim_sys_kevent_id(uint64_t id,const struct xsim_kevent_qos *changes,int nc
     if(loop && (flags&MUST_NOT_EXIST)){unlock();return -17;}
     if(!loop && (flags&MUST_EXIST)){unlock();return -2;}
     if(!loop) {
-        int slot=-1;for(int i=0;i<CAPACITY;i++)if(!loops[i]){slot=i;break;}
-        if(slot<0){unlock();return -12;}
-        loop=calloc(1,sizeof(*loop));if(!loop){unlock();return -12;}
-        loop->id=id;loop->descriptor=kqueue();
-        if(loop->descriptor<0){int error=*__error();free(loop);unlock();return -error;}
-        if(semaphore_create(mach_task_self_,&loop->wake,0,0)){close(loop->descriptor);free(loop);unlock();return -12;}
-        loops[slot]=loop;loop->references=1;
-        pthread_t thread;int result=pthread_create(&thread,0,manager,loop);
-        if(result){loops[slot]=0;close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);unlock();return -result;}
-        pthread_detach(thread);
+        int error=0;loop=allocate_loop_locked(id,0,0,&error);
+        if(!loop){unlock();return -error;}
     }
     if(loop->stopping||loop->error){int error=loop->error?loop->error:2;unlock();return -error;}
     ++loop->references;
@@ -455,19 +662,20 @@ long xsim_sys_kevent_id(uint64_t id,const struct xsim_kevent_qos *changes,int nc
             unlock();int result=semaphore_wait(port);lock();
             blocked->waiting=0;
             if(result)error=4;
+            else if(loop->error)error=loop->error;
             if(blocked->event.flags&DELETE){semaphore_destroy(mach_task_self_,blocked->wake);*blocked=(struct note){0};}
         }
         if(error || (event.flags&RECEIPT)) {
-            if(count>=nevents){release_locked(loop);unlock();return -(error?error:22);}
+            if(count>=nevents){release_user_locked(loop);unlock();return -(error?error:22);}
             fill_error(&event,error);output[count++]=event;
         }
     }
     if(polling && count<nevents) {
         int received=collect(loop,output+count,nevents-count,(uintptr_t)data,&residual);
-        if(received<0){release_locked(loop);unlock();return received;}
+        if(received<0){release_user_locked(loop);unlock();return received;}
         count+=received;
     }
-    release_locked(loop);unlock();
+    release_user_locked(loop);unlock();
     if(copy_memory(events,output,(size_t)count*sizeof(*output),1))return -14;
     if(residual!=original_size && copy_memory(available,&residual,sizeof(residual),1))return -14;
     return count;
@@ -486,6 +694,7 @@ int xsim_workloop_destroy(uint64_t id)
     if(loop->stopping){unlock();return 16;}
     if(loop->servicer==pthread_mach_thread_np(pthread_self())){unlock();return 11;}
     for(int i=0;i<CAPACITY;i++)if(loop->notes[i].waiting){unlock();return 16;}
+    if(loop->ctl_retained){loop->ctl_retained=0;release_locked(loop);}
     loop->stopping=1;semaphore_signal(loop->wake);unlock();
     /* Manager holds one reference; callers and synchronous waiters hold their
      * own. Explicit teardown waits without holding the shared state lock. */

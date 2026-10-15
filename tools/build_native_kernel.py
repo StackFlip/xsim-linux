@@ -23,13 +23,22 @@ from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_p
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None):
+          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, pthread_provider=None):
     if watchports_server_source and not with_kernel_init:
         raise ValueError("watchports require the spawn adapter")
     if spawnattr_trace and not with_kernel_init:
         raise ValueError("spawnattr tracing requires the spawn attribute adapter")
     if with_workloop and not with_workqueue:
         raise ValueError("workloop requires the real workqueue/event engine")
+    pthread_manifest=None
+    if pthread_provider:
+        if not with_workqueue:
+            raise ValueError("the frozen pthread provider requires workqueue bindings")
+        from tools.run_simulator_bootstrap import verify_snapshot
+        pthread_provider=pthread_provider.resolve()
+        pthread_manifest=verify_snapshot(pthread_provider)
+        if "libsystem_pthread.dylib" not in pthread_manifest["files"]:
+            raise ValueError("frozen pthread provider has no library")
     system_root=system_root.resolve()
     destination=destination.resolve()
     destination.mkdir(parents=True,exist_ok=True)
@@ -128,8 +137,12 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
                             "__pthread_workqueue_addthreads":"_xsim_pthread_workqueue_addthreads",
                             "__pthread_workqueue_set_event_manager_priority":"_xsim_pthread_workqueue_set_event_manager_priority"} if with_workqueue else None
-        patch_provider(system_root/"usr/lib/system/libsystem_pthread.dylib",
-                      destination/"libsystem_pthread.dylib",redirects=workqueue_redirects)
+        if pthread_provider:
+            shutil.copyfile(pthread_provider/"libsystem_pthread.dylib",destination/"libsystem_pthread.dylib")
+            (destination/"pthread-provider-snapshot.json").write_bytes((pthread_provider/"snapshot.json").read_bytes())
+        else:
+            patch_provider(system_root/"usr/lib/system/libsystem_pthread.dylib",
+                          destination/"libsystem_pthread.dylib",redirects=workqueue_redirects)
     if with_platform:
         patch_provider(system_root/"usr/lib/system/libsystem_platform.dylib",
                       destination/"libsystem_platform.dylib",platform_init=True)
@@ -175,6 +188,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "original_kernel_sha256":hashlib.sha256(original.read_bytes()).hexdigest(),
             "voucher_pointer_delta":delta,"work_interval_overrides":with_work_interval,
             "pthread_compatibility":with_pthread,
+            "pthread_provider":str(pthread_provider) if pthread_provider else None,
+            "pthread_provider_snapshot_sha256":hashlib.sha256((pthread_provider/"snapshot.json").read_bytes()).hexdigest() if pthread_provider else None,
             "platform_compatibility":with_platform,
             "filesystem_compatibility":with_filesystem,
             "channel_attributes":with_channel,
@@ -205,6 +220,7 @@ if __name__=="__main__":
     parser.add_argument("--destination",type=Path,default=Path(".cache/native-kernel"))
     parser.add_argument("--with-work-interval",action="store_true")
     parser.add_argument("--with-pthread",action="store_true")
+    parser.add_argument("--pthread-provider",type=Path)
     parser.add_argument("--with-platform",action="store_true")
     parser.add_argument("--with-filesystem",action="store_true")
     parser.add_argument("--with-channel",action="store_true")
@@ -220,4 +236,4 @@ if __name__=="__main__":
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.pthread_provider)

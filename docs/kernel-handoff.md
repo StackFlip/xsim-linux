@@ -1,9 +1,80 @@
 ## Status
-Blocker: Original logd passes its real boot UUID query, then requests unsupported shared memory; the diagnostic server now returns truthful errors instead of aborting or claiming a mapping.
-Evidence: .cache/evidence/native-memory-entry-v24-runtime/errors.json
-Next: Replay original logd through its nonfatal error branch while retaining the real-sharing contract as unsupported.
+Blocker: Original UI SETEXEC still requests unsupported Nano/default-role behavior; the earlier v26 WATCHPORTS EPERM remains unexplained.
+Evidence: .cache/large/native-task-special-provider-v27c-diagnostic/snapshot.json
+Next: Implement the requested daemon policy or refuse it before mutation; actual UI staging remains on hold.
 
-## Current diagnostic memory-entry error installation
+## V27 scoped component handoff
+
+**HOLD for actual UI staging.** The known ignored daemon policy needs a real
+backend or truthful rejection before mutation. These completed component
+results do not authorize policy-correct runtime use.
+
+Frozen diagnostic/provisional `native-task-special-provider-v27c-diagnostic/snapshot.json`
+has SHA-256
+`5886e9fb2f4697057dedd278824ef240607f451e80159405d1a98eed8cd08b17`.
+All 3,617 read-only payloads pass the shared verifier. Its ten production files
+are byte-identical to tested candidate `307c9939` and the recorded installation.
+The handoff adds saved evidence and source reviews; it requires no reinstall.
+
+Kernel ownership remains `xsim-native-aux`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-task-special-v27-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-task-special-v27-overlay`. Recorded server
+3742/starttime1627192 has SHA
+`9e5c15df65fe2fcc6aaa040ea6582abd9b516d2152c315c28d6a69d46f96eb14`.
+Accepted `xsim-native` and the previous v26 prefix remain untouched.
+
+Host and original-libc controls pass real guarded-port Task4 messages,
+failed-exec rollback and successful SETEXEC. An independently inspected actual
+send-immovable right still returns KERN_INVALID_RIGHT17. Nano-only, role-only
+and combined SETEXEC requests return ENOTSUP45 before Task4 mutation or exec.
+The narrow setter follows local XNU `osfmk/kern/ipc_tt.c:2043-2049` and
+`osfmk/ipc/ipc_policy.c:1083-1085`, which reject immovable send rights without
+rejecting a movable send merely because its receive right is immovable.
+
+A genuine signal interruption with no child arrival now returns -EINTR4;
+the old server returned false success0. A separate control holds a real fork
+child before userspace check-in, delivers a real parent signal and verifies
+that the parent does not finish before release. Actual child arrival then
+permits WATCHPORTS bind/claim, exec/reexec with five watches and exact reaping.
+Five subsequent bounded original-libc exec repetitions pass. These results
+verify the corrected wait contract; they do not establish what caused the
+initial v26 EPERM. No failure-only tracing variant was built.
+
+The same server passes all 18 regressions and BANK111 created/111 released/zero
+live. The integrated ctl control verifies actual RR63, the genuine pthread
+outside-QoS state, scheduler restoration, failure wakeup, queue retirement and
+both caller/callback fork lifecycles. Actual credentials are root, RTPRIO63,
+without CAP_SYS_NICE. UUID, truthful memory errors, WATCHPORTS signal defaults,
+failed-exec ownership and fork controls also pass. Repository discovery passed
+88 tests. Exact commands, images, provider hashes and retained failed attempts
+are indexed by `.cache/evidence/native-task-special-v27/verification.json`.
+The all18 and BANK records are in `native-task-special-v27-regression` and
+`native-task-special-v27-bank` under the same evidence root.
+
+Composition review `15f46a41`, setter review `1b52550b`, interrupted-wait review
+`9d39d449` and the earlier failure review `87f04643` remain in the handoff.
+The build keeps the reviewed pthread library and ctl530 implementation together
+with the current UUID and memory-error corrections. The v27 source commit
+excludes the separate AF_UNIX option; exact tested compiler inputs retain that
+inactive option for reproduction. AF_UNIX was disabled in the tested provider.
+
+WATCHPORTS results cover authority and object lifetime under the recorded
+scope. They do not establish full daemon-interactive policy. The current
+backend leaves the apptype0x400 donor/receiver and main-thread QoS effects
+unimplemented and untracked; see local XNU `osfmk/kern/task_policy.c:2086-2098`
+and `:2223-2228`. A zero field is not proof of an inherited non-app policy.
+Nano/role effects, anonymous/named VM mapping, original UI startup and all four
+Simulator acceptance checks remain unimplemented or unverified.
+
+After an automatic review reported possible cybersecurity risk without naming
+an operation, no action was retried. The already-launched finite driver wrote
+its remaining completion records. Handoff preparation read saved files only
+and performed no runtime, debugger, installation or process-control operation.
+The rejected operation remains unknown. Preserved setup failures include a
+missing container Python before attach and an initial snapshot argument error
+before the regression run; neither is the unidentified automatic rejection.
+
+## Previous memory-entry error installation
 
 Kernel-owned `xsim-native-aux` uses explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/native-memory-entry-errors-v24-prefix` and
