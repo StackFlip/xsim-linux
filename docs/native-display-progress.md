@@ -1,7 +1,24 @@
 ## Status
 Blocker: Original HID delivers callbacks, but a close-interval supplied SIGSEGV context maps to original IONotificationPortSetDispatchQueue; the pointer value, cause, natural cleanup, baseline deadline behavior and four Simulator acceptance checks remain unresolved.
 Evidence: `.cache/large/display-hid-close-signal-capture-v1/snapshot.json`
-Next: Audit the original notification-port lifecycle from saved source and bytes before proposing another runtime diagnostic; no pointer value or dynamic caller is yet established.
+Next: Keep the notification-port lifecycle audit stopped after the unidentified automatic-review rejection; review only its frozen incomplete checkpoint before deciding further scope.
+
+## Notification-port source audit stopped; incomplete evidence preserved
+
+The source-only audit stopped after the coordinator reported an automatic-review
+rejection. The exact rejected action and reason are not available in retained
+context. No retry followed. Recovery only copied and hashed existing local files
+into `display-notification-lifecycle-audit-v1-incomplete`, snapshot
+`fd6ee380`. Its incomplete-status manifest preserves the
+limits and does not establish a dynamic null pointer, fault cause, omitted
+scheduling prerequisite or complete fixture/API contract.
+
+No runtime probe, provider/container mutation or shared-source edit occurred
+during the audit; it created only local evidence. An earlier read-only search
+had no retained completion status and was not inspected or resumed in recovery.
+The prior verified HID capture `f4898bca` remains unchanged. This recovery adds
+only this progress note and the frozen evidence; it makes no new component or
+Simulator acceptance claim.
 
 ## Original HID supplied signal context maps to IOKit notification-port access
 
