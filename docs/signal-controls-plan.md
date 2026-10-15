@@ -6,7 +6,8 @@ program, debugger, interposer or deliberately invalid memory access is part of
 these controls. The rejected display audit is outside this work. HID teardown
 is neither a prerequisite nor a claimed result.
 
-The review bundle is `.cache/large/native-signal-controls-v3/snapshot.json`.
+The review bundle is `.cache/large/native-signal-controls-v4/snapshot.json`; it
+supersedes reviewed v3 `c78f7eaa` only in the post-shutdown predicate.
 Its `commands-plan.json` contains exact argument arrays for preflight, proposed
 installation/startup and all ten single-shot cases. The production provider
 snapshot remains unchanged. This bundle contains only the source-owned probes,
@@ -28,7 +29,7 @@ Because three production files change, use one new prefix
 `/mnt/DATA/xsim-linux-cache/ios26-signal-v30-overlay` and data directory
 `/mnt/DATA/xsim-linux-cache/native-signal-v30-data`. Reuse them for every case.
 The command plan's shutdown is gated on separate authorization and matching
-current ownership. Capture the exact old server and all descendant PID/starttime pairs with `gated_transition_identity_capture`. The shutdown command has an internal20-second bound plus3 seconds and an outer25-second bound plus3 seconds. Require exit0 and the separate `gated_post_shutdown_identity` report: every retained old identity, including an owned zombie, must be absent and no old-prefix user may remain. A timeout or retained identity stops before installation; terminating a Docker client is not evidence that its in-container operation ended. Clone only the existing owned overlay, preserving Apple symlinks;
+current ownership. Capture the exact old server and all descendant PID/starttime pairs with `gated_transition_identity_capture`. The shutdown command has an internal20-second bound plus3 seconds and an outer25-second bound plus3 seconds. Require exit0 and the separate `gated_post_shutdown_identity` report from `post_shutdown_check`: it compares the full current inventory against the captured complete baseline minus the exact retained old PID/starttime pairs. Every retained old identity, including an owned zombie, must be absent; no old-prefix user may remain; no new identity (live unlabeled helper, orphaned zombie or reused numeric PID with a new starttime) may exist; and no expected survivor may be missing or changed. Historical zombies outside the retained set stay named baseline identities. A timeout, retained identity or any unexpected identity stops before installation and grants no recovery authority; terminating a Docker client is not evidence that its in-container operation ended. Clone only the existing owned overlay, preserving Apple symlinks;
 replace its adapter with the frozen platform7 adapter. Install only the frozen
 host kernel and host adapter. Hash every companion and all ten final files
 against `a90bb42c`; never substitute a mutable build artifact.
@@ -45,7 +46,7 @@ remove that refusal or invent host identity to get past it.
 The source-owned `run_signal_control_case.py` runs exactly one chosen case.
 Its default mode prints the plan and launches nothing; `--execute` remains
 unauthorized here. After a reviewed installation, it requires an owner
-`native-signal-controls-v3-runtime/session.json` containing container, prefix,
+`native-signal-controls-v4-runtime/session.json` containing container, prefix,
 provider_snapshot_sha256, control_snapshot_sha256, interpreter_snapshot_sha256, observed server_pid/server_starttime and a full process baseline. The exact `gated_session_capture` command records them after separately authorized startup and checks actual root/no-SYS_NICE/RTPRIO63. It verifies the frozen manifests, recorded interpreter binary/module/library hashes, all ten installed hashes and the actual server executable hash/starttime/prefix argv before every launch. No placeholder or historical server PID is valid.
 The supervisor command for each case is included in commands-plan.json.
 Run each case once on host, then platform7, in the recorded order.
@@ -133,11 +134,11 @@ its exact children were reaped, no test process remains and the same server
 PID/starttime still survives. The supervisor holds an exclusive campaign file lock and durably reserves the next exact case before launch. Its session-bound completed-record hashes enforce ordering across invocations. Active/incomplete and failed cases refuse every subsequent case; a crash cannot silently reset the campaign. Missing, duplicate or out-of-order readiness lines also fail. A failed case never starts another case.
 There is no all-cases executor. Supervisor ordering/refusal tests mock all
 subprocesses and pipe reads; no container is contacted by these tests.
-All proposed guard/install/run commands remain pending v3 review and separate authorization.
+All proposed guard/install/run commands remain pending the v4 delta review and separate authorization.
 
 ## Offline evidence
 
-V3 offline validation passes 122 repository tests. Exact commands and outputs are recorded in `evidence/validation-v3.json`; no probe runtime result is claimed. Both Mach-O programs compile and link, and the corrected ownership/mask C functions pass a local mock-syscall executable.
+V4 offline validation passes 131 repository tests, recorded in `evidence/validation-v4.json`; v3 recorded 122 in `evidence/validation-v3.json`. No probe runtime result is claimed. The v4 bundle reuses the unchanged v3 probe build; both program hashes are identical. Both Mach-O programs compile and link, and the corrected ownership/mask C functions pass a local mock-syscall executable.
 The production snapshot still verifies as `a90bb42c` with4,489 read-only payloads.
 Both source-owned Mach-O executables compile and link against the canonical
 libSystem install name. Their complete source, compiler commands, dependency
@@ -164,3 +165,20 @@ The separately authorized interpreter preparation and import/hash-only self-chec
 Every proposed container Python command uses `env PYTHONHOME=/usr PYTHONPATH= PYTHONDONTWRITEBYTECODE=1 /mnt/DATA/xsim-linux-cache/native-signal-python312-v1/root/usr/bin/python3.12 -B -S`. It uses the existing matching `/usr/lib/python3.12` modules and Linux libraries. The interpreter artifact alone does not freeze those existing files: commands-plan.json records and rechecks every loaded module and loader/library hash from the self-check before guards. A further read-only metadata check records the corresponding bytecode cache files or their absence; those identities/presence must also match before invoking guards. No pidfd was opened and no signal or child was created by that self-check.
 
 The independent v2 NO-GO review remains immutable at `bootstrap-signal-controls-review-v2/snapshot.json`, SHA `f10e6eb9a9e1a197083031df5f8344bf9868d93006ad2af7e7329430ac3c8627`. V3 addresses its ownership, masks, cross-invocation latch, identity inventory and bounded procedure findings. Added local controls exercise the actual extracted C ownership/mask functions against mocked syscalls and the Python session/recovery behavior without container actions. Default signal isolation, public waits, stop/continue, fork/exec, zero-policy spawn and post-refusal liveness remain unexecuted acceptance gates.
+
+## V4 post-shutdown predicate correction
+
+The independent v3 review (`bootstrap-signal-controls-review-v3/snapshot.json`)
+closed every other v2 finding but returned NO-GO on one predicate: the v3
+`gated_post_shutdown_identity` command only refused retained old PID/starttime
+pairs or literal old-prefix labels, so a descendant born after capture, or an
+unlabeled zombie, could survive shutdown and still yield `shutdown_verified`.
+V4 moves the predicate into source-owned `post_shutdown_check` in the guard. It
+uses `compare_inventory` semantics over the whole container: expected identities
+are the captured baseline minus the exact retained old set. Seven saved-data
+controls cover baseline-minus-old success, a new live unlabeled helper, a new
+orphaned zombie, a retained old identity, a reused numeric PID with a new
+starttime, a changed or disappeared survivor and the kept old-prefix-user check.
+The command persists its report as `post-shutdown.json` before asserting. No
+probe or supervisor redesign occurred; the probe binaries are the v3 build.
+Only the predicate changed; the v4 delta review is pending and nothing has run.

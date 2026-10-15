@@ -13,8 +13,8 @@ import signal
 import time
 
 LARGE = Path('/mnt/DATA/xsim-linux-cache')
-BUNDLE = LARGE / 'native-signal-controls-v3'
-OUTPUT = LARGE / 'native-signal-controls-v3-runtime'
+BUNDLE = LARGE / 'native-signal-controls-v4'
+OUTPUT = LARGE / 'native-signal-controls-v4-runtime'
 
 
 def identity(pid):
@@ -81,6 +81,31 @@ def compare_inventory(before, after):
               x.get('dprefix')!=old[k].get('dprefix') or (x['state']=='Z')!=(old[k]['state']=='Z'))]
     return dict(processes=after,unexpected=extra,missing=missing,changed=changed,
                 cleanup_verified=not(extra or missing or changed),public_wait_status_claimed=False)
+
+
+def post_shutdown_check(saved, rows):
+    """Post-shutdown completion predicate over the full container inventory.
+
+    The expected inventory is the complete pre-transition baseline minus the
+    exact retained old server/descendant identities. Any retained old
+    identity, old-prefix user, new identity (live helper, orphaned zombie or
+    reused numeric PID with a new starttime), missing survivor or changed
+    survivor refuses the transition. Historical zombies in the baseline are
+    named expected identities, not reaping evidence. A refusal grants no
+    recovery authority and claims no wait status.
+    """
+    key=lambda x:(x['pid'],x['starttime'])
+    old={key(x) for x in saved['processes']}
+    expected=[x for x in saved['baseline'] if key(x) not in old]
+    delta=compare_inventory(expected,rows)
+    remaining=[x for x in rows if key(x) in old]
+    prefix=saved['prefix']
+    prefix_users=[x for x in rows if prefix in x['cmdline'] or 'DPREFIX='+prefix in x['dprefix']]
+    verified=not(remaining or prefix_users or delta['unexpected'] or delta['missing'] or delta['changed'])
+    return dict(remaining=remaining,prefix_users=prefix_users,unexpected=delta['unexpected'],
+                missing=delta['missing'],changed=delta['changed'],expected_count=len(expected),
+                observed_count=len(rows),shutdown_verified=verified,
+                recovery_authorized=False,public_wait_status_claimed=False)
 
 
 def require_caught(pid, signum):

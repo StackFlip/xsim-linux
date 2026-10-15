@@ -36,6 +36,71 @@ class SignalControlsGuardTests(unittest.TestCase):
         self.assertFalse(guard.compare_inventory(before,after)['cleanup_verified'])
         self.assertTrue(guard.compare_inventory(before,before)['cleanup_verified'])
 
+    def _transition(self):
+        prefix='/mnt/DATA/xsim-linux-cache/native-task-special-v27-prefix'
+        def row(pid,start,state,exe,cmdline,parent=1,dprefix=()):
+            return dict(pid=pid,starttime=start,state=state,exe=exe,cmdline=cmdline,parent=parent,group=pid,dprefix=list(dprefix))
+        host=row(1,1,'S','/sbin/init',['/sbin/init'])
+        server=row(3742,1627192,'S','/usr/bin/darlingserver',['darlingserver',prefix])
+        launchd=row(3757,1627207,'S','/usr/libexec/launchd',['launchd'],parent=3742)
+        zombie=row(900,5,'Z',None,[''])
+        saved=dict(prefix=prefix,server=server,processes=[server,launchd],baseline=[host,server,launchd,zombie])
+        return saved,row,host,zombie
+
+    def test_post_shutdown_accepts_unchanged_baseline_minus_old(self):
+        saved,row,host,zombie=self._transition()
+        result=guard.post_shutdown_check(saved,[host,zombie])
+        self.assertTrue(result['shutdown_verified'])
+        self.assertEqual(result['expected_count'],2)
+        self.assertFalse(result['recovery_authorized'])
+        self.assertFalse(result['public_wait_status_claimed'])
+
+    def test_post_shutdown_refuses_retained_old_identity(self):
+        saved,row,host,zombie=self._transition()
+        old_zombie=dict(saved['processes'][1],state='Z',exe=None,cmdline=[''])
+        result=guard.post_shutdown_check(saved,[host,zombie,old_zombie])
+        self.assertFalse(result['shutdown_verified'])
+        self.assertEqual([x['pid'] for x in result['remaining']],[3757])
+
+    def test_post_shutdown_refuses_new_unlabeled_live_helper(self):
+        saved,row,host,zombie=self._transition()
+        helper=row(4000,1700000,'S','/bin/sh',['sh'])
+        result=guard.post_shutdown_check(saved,[host,zombie,helper])
+        self.assertFalse(result['shutdown_verified'])
+        self.assertEqual([x['pid'] for x in result['unexpected']],[4000])
+        self.assertEqual(result['prefix_users'],[])
+
+    def test_post_shutdown_refuses_new_orphaned_zombie(self):
+        saved,row,host,zombie=self._transition()
+        orphan=row(4001,1700001,'Z',None,[''])
+        result=guard.post_shutdown_check(saved,[host,zombie,orphan])
+        self.assertFalse(result['shutdown_verified'])
+        self.assertEqual([x['pid'] for x in result['unexpected']],[4001])
+
+    def test_post_shutdown_refuses_reused_pid_with_new_starttime(self):
+        saved,row,host,zombie=self._transition()
+        reused=dict(zombie,starttime=6)
+        result=guard.post_shutdown_check(saved,[host,reused])
+        self.assertFalse(result['shutdown_verified'])
+        self.assertEqual([x['pid'] for x in result['unexpected']],[900])
+        self.assertEqual([x['pid'] for x in result['missing']],[900])
+
+    def test_post_shutdown_refuses_changed_or_disappeared_survivor(self):
+        saved,row,host,zombie=self._transition()
+        changed=dict(host,cmdline=['/sbin/init','--reexec'])
+        self.assertEqual([x['pid'] for x in guard.post_shutdown_check(saved,[changed,zombie])['changed']],[1])
+        self.assertFalse(guard.post_shutdown_check(saved,[changed,zombie])['shutdown_verified'])
+        gone=guard.post_shutdown_check(saved,[host])
+        self.assertFalse(gone['shutdown_verified'])
+        self.assertEqual([x['pid'] for x in gone['missing']],[900])
+
+    def test_post_shutdown_keeps_explicit_old_prefix_user_check(self):
+        saved,row,host,zombie=self._transition()
+        user=row(4002,1700002,'S','/bin/sh',['sh'],dprefix=['DPREFIX='+saved['prefix']])
+        result=guard.post_shutdown_check(saved,[host,zombie,user])
+        self.assertFalse(result['shutdown_verified'])
+        self.assertEqual([x['pid'] for x in result['prefix_users']],[4002])
+
     def test_recovery_preserves_intent_when_signal_fails(self):
         parent=dict(pid=123,group=123,starttime=1,state='S')
         saved=dict(parent=parent,processes=[parent],program=str(guard.BUNDLE/'signal_lifecycle_probe'),program_sha256=hashlib.sha256(b'fixture').hexdigest())

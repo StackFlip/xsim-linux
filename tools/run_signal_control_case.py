@@ -12,8 +12,8 @@ import subprocess
 import time
 
 LARGE = Path('/mnt/DATA/xsim-linux-cache')
-BUNDLE = LARGE / 'native-signal-controls-v3'
-OUTPUT = LARGE / 'native-signal-controls-v3-runtime'
+BUNDLE = LARGE / 'native-signal-controls-v4'
+OUTPUT = LARGE / 'native-signal-controls-v4-runtime'
 PROVIDER_SHA = 'a90bb42c5d43780f40f93409370a1412f818bba53d50055f136000405cc237b9'
 
 
