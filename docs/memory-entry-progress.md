@@ -1,7 +1,35 @@
 ## Status
-Blocker: Original logd requests a real read-only shared memory entry, while the measured backend still lacks private-mapping sharing semantics.
-Evidence: .cache/evidence/native-memory-entry-v24-scope/request.json
-Next: Replay original logd with truthful unsupported errors and retain the separate real-sharing design requirements.
+Blocker: Original logd requires an anonymous RW mapping with inheritance NONE, and the backend still truthfully rejects it.
+Evidence: .cache/evidence/bootstrap-watchports-v24bwarm-logd/analysis.json
+Next: Preserve the proven Linux mapping building blocks while prioritizing the measured original UI SETEXEC failure.
+
+## Subsequent original anonymous mapping request
+
+Warm original replay reaches a different `mach_vm_map` call at logd VM
+`0x100010232`: object0, size0x40000, mask0, flags0x4e000001, offset0, copy0,
+current/max protection3 and inheritance2. Its actual return46 reaches original
+SIGILL at `0x1000103c6`, with the original diagnostic "BUG IN LIBTRACE:
+Allocating buffer failed". The server survives and normal unload completes.
+The optional cache make-entry callback was not observed on this run; its
+static nonfatal branch is not an observed fallback result.
+
+XNU `osfmk/vm/vm_user.c:769-803` identifies a null object as anonymous memory
+and validates user flags. `osfmk/mach/vm_inherit.h:86-90` identifies value2 as
+NONE, rather than private fork-copy. The existing allocation hook produces a
+real Linux mmap but cannot alone enforce this request's maximum RW protection
+or absent-child inheritance, so it cannot truthfully implement this request.
+
+A bounded Linux-only proof in the owned auxiliary container passes at
+`.cache/evidence/native-anon-map-v26-scope/linux-proof.json`: an unlinked
+O_TMPFILE on actual noexec `/dev/shm` supplies zero-filled private RW pages;
+closing the fd preserves contents; actual executable mprotect fails EACCES;
+READ then RW protection works; MADV_DONTFORK leaves the range absent in a real
+fork child; normal unmap and forced-advice-failure rollback remove the range.
+This is a building-block result, not a Mach backend. Mapping creation and
+DONTFORK advice still require serialization against every actual fork path,
+including raw posix_spawn, before the transaction can be accepted. That design
+is deferred while the measured UI SETEXEC error and combined ctl provider are
+resolved. Full private-mapping shared entries remain separate and unsupported.
 
 ## Original request after UUID passage
 

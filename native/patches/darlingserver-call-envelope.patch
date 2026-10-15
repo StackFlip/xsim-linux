@@ -1,0 +1,209 @@
+--- /dev/null
++++ b/internal-include/darlingserver/call-envelope.hpp
+@@ -0,0 +1,25 @@
++#ifndef DARLINGSERVER_CALL_ENVELOPE_HPP
++#define DARLINGSERVER_CALL_ENVELOPE_HPP
++#include <cstddef>
++namespace DarlingServer {
++class Message;
++enum class CallEnvelopeError {
++    None, NotReceived, Truncated, Header, Number, Body, Credentials,
++    Architecture, NamespaceIdentity, DescriptorIndex, ReplyEnvelope
++};
++// Nonowning byte validation only. A synthetic view never authenticates a sender
++// or mints descriptor ownership. descriptorCount is supplied by the real owner
++// at the Message boundary, or by explicitly synthetic parser controls.
++struct CallEnvelopeView {
++    const void* data;
++    size_t size;
++    const void* control;
++    size_t controlLength, controlCapacity, descriptorCount;
++    int flags;
++};
++CallEnvelopeError validateCallEnvelopeView(const CallEnvelopeView&) noexcept;
++// Only actual received Messages may enter Call dispatch. Uses saved bounds and
++// current authoritative ownership, not mutable raw ancillary descriptor values.
++CallEnvelopeError validateCallEnvelope(const Message&) noexcept;
++}
++#endif
+--- a/internal-include/darlingserver/message.hpp
++++ b/internal-include/darlingserver/message.hpp
+@@ -31,6 +31,9 @@
+ #include <darlingserver/received-rights.hpp>
+ 
+ namespace DarlingServer {
++	enum class CallEnvelopeError;
++	class Message;
++	CallEnvelopeError validateCallEnvelope(const Message&) noexcept;
+ 	class Address {
+ 	private:
+ 		struct sockaddr_un _address;
+@@ -52,6 +55,7 @@
+ 	 */
+ 	class Message {
+ 		friend class MessageQueue;
++		friend CallEnvelopeError validateCallEnvelope(const Message&) noexcept;
+ 	private:
+ 		ReceivedRights _receivedRights;
+ 		bool _receiveOwned = false;
+--- a/internal-include/darlingserver/received-rights.hpp
++++ b/internal-include/darlingserver/received-rights.hpp
+@@ -32,6 +32,11 @@
+     ReceivedRights(ReceivedRights&&) noexcept;
+     ReceivedRights& operator=(ReceivedRights&&) noexcept;
+     ~ReceivedRights();
++    size_t count() const noexcept {
++        size_t result = 0;
++        for (size_t i = 0; i < _count; ++i) if (_fds[i] >= 0) ++result;
++        return result;
++    }
+     std::vector<int> descriptors() const;
+     int take(int fd) noexcept;
+     int takeAt(size_t index) noexcept;
+--- /dev/null
++++ b/src/call-envelope.cpp
+@@ -0,0 +1,84 @@
++#include <darlingserver/call-envelope.hpp>
++#include <darlingserver/message.hpp>
++#include <darlingserver/rpc.h>
++#include <darlingserver/rpc.internal.h>
++#include <darlingserver/rpc-supplement.h>
++#include <cstring>
++#include <cstdint>
++#include <cstddef>
++
++namespace DarlingServer {
++namespace {
++template<class T> T field(const void* bytes, size_t offset) noexcept {
++    T value;
++    memcpy(&value, static_cast<const unsigned char*>(bytes) + offset, sizeof(value));
++    return value;
++}
++}
++CallEnvelopeError validateCallEnvelopeView(const CallEnvelopeView& view) noexcept {
++    using Error = CallEnvelopeError;
++    if (view.flags & (MSG_TRUNC | MSG_CTRUNC)) return Error::Truncated;
++    if (!view.data || view.size < sizeof(dserver_rpc_callhdr_t)) return Error::Header;
++    // Read integer representations first, so invalid enum/bool encodings never
++    // become unchecked C++ enum/bool reads during validation.
++    static_assert(sizeof(dserver_callnum_t) == sizeof(uint32_t));
++    static_assert(sizeof(dserver_rpc_architecture_t) == sizeof(uint32_t));
++    uint32_t number = field<uint32_t>(view.data, offsetof(dserver_rpc_callhdr_t, number));
++    size_t required = 0;
++    switch (number) {
++#define CALL_CASE(name, klass) case dserver_callnum_##name: required = sizeof(dserver_rpc_call_##name##_t); break
++        DSERVER_CONSTRUCT_CASES
++#undef CALL_CASE
++        case dserver_callnum_s2c: required = sizeof(dserver_s2c_replyhdr_t); break;
++        case dserver_callnum_push_reply: required = sizeof(dserver_rpc_call_push_reply_t); break;
++        default: return Error::Number;
++    }
++    if (view.size < required) return Error::Body;
++    ucred credentials{};
++    if (!RawControlView(view.control, view.controlLength, view.controlCapacity).credentials(credentials) ||
++        credentials.pid <= 0) return Error::Credentials;
++    uint32_t architecture = field<uint32_t>(view.data, offsetof(dserver_rpc_callhdr_t, architecture));
++    switch (architecture) {
++        case dserver_rpc_architecture_i386:
++        case dserver_rpc_architecture_x86_64:
++        case dserver_rpc_architecture_arm32:
++        case dserver_rpc_architecture_arm64: break;
++        default: return Error::Architecture;
++    }
++    // These are sender-namespace IDs. SCM_CREDENTIALS supplies a process PID in
++    // the receiver namespace; it does not authenticate a sending Linux TID.
++    if (field<pid_t>(view.data, offsetof(dserver_rpc_callhdr_t, pid)) <= 0 ||
++        field<pid_t>(view.data, offsetof(dserver_rpc_callhdr_t, tid)) <= 0)
++        return Error::NamespaceIdentity;
++    if (number == dserver_callnum_checkin) {
++        constexpr size_t body = offsetof(dserver_rpc_call_checkin_t, body);
++        if (field<unsigned char>(view.data, body + offsetof(dserver_call_checkin_t, is_fork)) > 1)
++            return Error::Body;
++        int32_t index = field<int32_t>(view.data, body + offsetof(dserver_call_checkin_t, lifetime_listener_pipe));
++        if (index < -1 || (index >= 0 && static_cast<size_t>(index) >= view.descriptorCount))
++            return Error::DescriptorIndex;
++    }
++    if (number == dserver_callnum_push_reply && !view.descriptorCount)
++        return Error::DescriptorIndex;
++    if (number == dserver_callnum_s2c) {
++        uint32_t subcall = field<uint32_t>(view.data, offsetof(dserver_s2c_replyhdr_t, s2c_number));
++        switch (subcall) {
++            case dserver_s2c_msgnum_mmap: required = sizeof(dserver_s2c_reply_mmap_t); break;
++            case dserver_s2c_msgnum_munmap: required = sizeof(dserver_s2c_reply_munmap_t); break;
++            case dserver_s2c_msgnum_mprotect: required = sizeof(dserver_s2c_reply_mprotect_t); break;
++            case dserver_s2c_msgnum_msync: required = sizeof(dserver_s2c_reply_msync_t); break;
++            default: return Error::ReplyEnvelope;
++        }
++        // The existing S2C waiter requires exact reply size. Reject structural
++        // mismatch before waking it; matching the pending operation is separate.
++        if (view.size != required) return Error::ReplyEnvelope;
++    }
++    return Error::None;
++}
++CallEnvelopeError validateCallEnvelope(const Message& message) noexcept {
++    if (!message._receiveOwned) return CallEnvelopeError::NotReceived;
++    return validateCallEnvelopeView({message._buffer.data(), message._buffer.size(),
++        message._controlHeader, message._receivedControlLength, message._receiveControlCapacity,
++        message._receivedRights.count(), message._header.msg_flags});
++}
++}
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -19,6 +19,7 @@
+ 
+ #define _GNU_SOURCE 1
+ #include <darlingserver/call.hpp>
++#include <darlingserver/call-envelope.hpp>
+ #include <darlingserver/server.hpp>
+ #include <sys/uio.h>
+ 
+@@ -34,9 +35,9 @@
+ DarlingServer::Log DarlingServer::Call::rpcReplyLog("replies");
+ 
+ std::shared_ptr<DarlingServer::Call> DarlingServer::Call::callFromMessage(Message&& requestMessage) {
+-	if (requestMessage.data().size() < sizeof(dserver_rpc_callhdr_t)) {
+-		throw std::invalid_argument("Message buffer was too small for call header");
+-	}
++	// Reject malformed received envelopes before any body read or registry factory.
++	// This does not catch allocation, lifecycle or handler exceptions.
++	if (validateCallEnvelope(requestMessage) != CallEnvelopeError::None) return nullptr;
+ 
+ 	dserver_rpc_callhdr_t* header = reinterpret_cast<dserver_rpc_callhdr_t*>(requestMessage.data().data());
+ 	std::shared_ptr<Call> result = nullptr;
+--- a/src/message.cpp
++++ b/src/message.cpp
+@@ -624,24 +624,22 @@
+ 		// Inventory ALL successful results before any resize, address processing,
+ 		// queue allocation or rejection can throw. Kernel-normalized controls are
+ 		// the sole source of ownership. Synthetic raw views never enter this path.
+-		bool controlsValid = true;
++		std::array<bool, sizeof(mmsgs) / sizeof(*mmsgs)> controlsValid{};
+ 		for (int i = 0; i < ret; ++i) {
+ 			messages[i]._receivedControlLength = mmsgs[i].msg_hdr.msg_controllen;
+ 			bool valid = messages[i]._receivedRights.adoptKernelResult(
+ 				messages[i]._controlHeader, mmsgs[i].msg_hdr.msg_controllen,
+ 				messages[i]._receiveControlCapacity);
+-			controlsValid = valid && controlsValid;
+-		}
+-		if (!controlsValid) throw std::runtime_error("Invalid kernel ancillary result");
+-		for (int i = 0; i < ret; ++i) {
+-			// All actually delivered rights are owned, including the subset from
+-			// a truncated result. Do not queue incomplete RPC or control payloads.
+-			if ((mmsgs[i].msg_hdr.msg_flags & (MSG_CTRUNC | MSG_TRUNC)) ||
++			controlsValid[i] = valid;
++		}
++		for (size_t i = 0; i < static_cast<size_t>(ret > 0 ? ret : 0); ++i) {
++			// Drop only the malformed result, after the entire successful batch
++			// acquired ownership. Subsequent valid datagrams remain dispatchable.
++			// Allocation/system errors still propagate; there is no broad catch.
++			if (!controlsValid[i] ||
++			    (mmsgs[i].msg_hdr.msg_flags & (MSG_CTRUNC | MSG_TRUNC)) ||
+ 			    mmsgs[i].msg_len > messages[i].data().size() ||
+-			    mmsgs[i].msg_hdr.msg_namelen > sizeof(sockaddr_un))
+-				throw std::runtime_error("Truncated received message");
+-		}
+-		for (size_t i = 0; i < static_cast<size_t>(ret > 0 ? ret : 0); ++i) {
++			    mmsgs[i].msg_hdr.msg_namelen > sizeof(sockaddr_un)) continue;
+ 			messages[i].rawHeader() = mmsgs[i].msg_hdr;
+ 			messages[i].data().resize(mmsgs[i].msg_len);
+ 			messages[i].setAddress(Address(*(const struct sockaddr_un*)mmsgs[i].msg_hdr.msg_name, mmsgs[i].msg_hdr.msg_namelen));

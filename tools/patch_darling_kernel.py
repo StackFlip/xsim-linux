@@ -48,7 +48,7 @@ def set_platform(path, platform):
 
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, with_filesystem=False, with_signal_redelivery=False):
+          with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False):
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
@@ -123,6 +123,13 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     if with_filesystem:
         requests.extend(((220,"_xsim_sys_getattrlist",image.symbols["_sys_getattrlist"]),
                          (476,"_xsim_sys_getattrlistat",image.symbols["_sys_getattrlistat"])))
+    if with_afunix:
+        for number,name in ((27,"recvmsg"),(28,"sendmsg"),(29,"recvfrom"),(30,"accept"),
+                            (31,"getpeername"),(32,"getsockname"),(98,"connect"),(104,"bind"),
+                            (133,"sendto"),(401,"recvmsg_nocancel"),(402,"sendmsg_nocancel"),
+                            (403,"recvfrom_nocancel"),(404,"accept_nocancel"),
+                            (409,"connect_nocancel"),(413,"sendto_nocancel")):
+            requests.append((number,"_xsim_sys_"+name,image.symbols["_sys_"+name]))
     if with_workloop: requests.extend(((375,"_xsim_sys_kevent_id",0),
                                       (530,"_xsim_sys_kqueue_workloop_ctl",0)))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))

@@ -24,7 +24,7 @@ from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_p
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, pthread_provider=None, with_signal_redelivery=False):
+          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, with_afunix=False, pthread_provider=None, with_signal_redelivery=False):
     if watchports_server_source and not with_kernel_init:
         raise ValueError("watchports require the spawn adapter")
     if spawnattr_trace and not with_kernel_init:
@@ -55,6 +55,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_pthread: sources.append("pthread_compat")
     if with_platform: sources.append("platform_compat")
     if with_filesystem: sources.append("filesystem")
+    if with_afunix: sources.append("afunix")
     if with_channel: sources.append("channel")
     if with_kernel_init:
         verify_spawnattr_provider(original)
@@ -102,6 +103,16 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
                    f"-DXSIM_SYS_POSIX_SPAWN_POINTER_DELTA={image.symbols['_sys_posix_spawn']-image.symbols['___linux_syscall']}LL"]
             extra.append("-DXSIM_KERNEL_INIT_SPAWNATTR")
             if with_workqueue: extra.append("-DXSIM_KERNEL_INIT_KQUEUE")
+        if source=="afunix":
+            helpers={"EXPAND":"vchroot_expand","UNEXPAND":"vchroot_unexpand","ATFD":"atfd",
+                     "ERRNO":"errno_linux_to_bsd","CANCELED":"sys_pthread_canceled",
+                     "BIND":"sys_bind","CONNECT":"sys_connect_nocancel",
+                     "GETSOCKNAME":"sys_getsockname","GETPEERNAME":"sys_getpeername",
+                     "ACCEPT":"sys_accept_nocancel","SENDTO":"sys_sendto_nocancel",
+                     "RECVFROM":"sys_recvfrom_nocancel","SENDMSG":"sys_sendmsg_nocancel",
+                     "RECVMSG":"sys_recvmsg_nocancel","FLAGS":"msgflags_bsd_to_linux"}
+            extra=[f"-DXSIM_AF_{name}={image.symbols['_'+symbol]-image.symbols['___linux_syscall']}LL"
+                   for name,symbol in helpers.items()]
         if source=="filesystem":
             anchor=image.symbols["___linux_syscall"]
             extra=[f"-D{name}={image.symbols[symbol]-anchor}LL" for name,symbol in
@@ -122,8 +133,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     link_flags=["-arch","x86_64","-platform_version","macos","11.0","11.0",
                 "-syslibroot",str(system_root),"-L"+str(system_root/"usr/lib/system"),
                 "-L"+str(system_root/"usr/lib"),"-lsystem_kernel","-ldyld"]
-    if with_work_interval or with_pthread or with_platform or with_channel or with_workqueue or with_kernel_init: link_flags.append("-lsystem_c")
-    if with_work_interval or with_channel or with_workqueue: link_flags.append("-lsystem_malloc")
+    if with_work_interval or with_pthread or with_platform or with_channel or with_workqueue or with_kernel_init or with_afunix: link_flags.append("-lsystem_c")
+    if with_work_interval or with_channel or with_workqueue or with_afunix: link_flags.append("-lsystem_malloc")
     if with_pthread or with_workqueue: link_flags.append("-lsystem_pthread")
     if with_platform or with_channel or with_workqueue: link_flags.append("-lsystem_platform")
     host=destination/"libxsim_kernel.dylib"
@@ -134,7 +145,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_signal_redelivery)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
@@ -195,6 +206,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "pthread_provider_snapshot_sha256":hashlib.sha256((pthread_provider/"snapshot.json").read_bytes()).hexdigest() if pthread_provider else None,
             "platform_compatibility":with_platform,
             "filesystem_compatibility":with_filesystem,
+            "afunix_prefix_alias":with_afunix,
             "signal_default_redelivery":with_signal_redelivery,
             "channel_attributes":with_channel,
             "kernel_callback_translation":with_kernel_init,
@@ -227,6 +239,7 @@ if __name__=="__main__":
     parser.add_argument("--pthread-provider",type=Path)
     parser.add_argument("--with-platform",action="store_true")
     parser.add_argument("--with-filesystem",action="store_true")
+    parser.add_argument("--with-afunix",action="store_true")
     parser.add_argument("--with-signal-redelivery",action="store_true")
     parser.add_argument("--with-channel",action="store_true")
     parser.add_argument("--with-kernel-init",action="store_true")
@@ -241,4 +254,4 @@ if __name__=="__main__":
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.pthread_provider,args.with_signal_redelivery)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery)

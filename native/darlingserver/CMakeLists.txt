@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(xsim_darlingserver LANGUAGES C CXX)
+option(XSIM_DORMANT_SERVER_COMPONENTS "Build reviewed dormant server components without enabling policy effects" OFF)
 
 # Build only Darling's Linux kernel server, using the official release sources.
 # The Mach-O loader and userland remain supplied by the release packages.
@@ -50,3 +51,15 @@ target_include_directories(darlingserver_duct_tape PRIVATE "${CMAKE_CURRENT_SOUR
 target_include_directories(darlingserver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_sources(darlingserver_duct_tape PRIVATE eventlink-traps.c bank-voucher.c activity.c proc-identity.c mach-aux.c credential-state.c proc-short-bsd.c)
 target_sources(darlingserver PRIVATE proc-identity.cpp proc-short-bsd.cpp)
+if(XSIM_DORMANT_SERVER_COMPONENTS)
+  foreach(component IN ITEMS thread-policy-linux fresh-launch policy-admission policy-target received-rights)
+    set(component_source "${DARLING_SERVER_SOURCE}/src/${component}.cpp")
+    if(NOT EXISTS "${component_source}")
+      message(FATAL_ERROR "Prepare the reviewed dormant sources before enabling XSIM_DORMANT_SERVER_COMPONENTS: ${component_source}")
+    endif()
+    target_sources(darlingserver PRIVATE "${component_source}")
+  endforeach()
+  if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../xsim-task-policy.h")
+    message(FATAL_ERROR "The reviewed xsim-task-policy.h is required")
+  endif()
+endif()

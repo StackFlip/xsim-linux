@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import tempfile
 import urllib.request
@@ -53,6 +54,31 @@ PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch",
            ROOT / "native/patches/darlingserver-task-special-send-policy.patch",
            ROOT / "native/patches/darlingserver-fork-wait-interruption.patch"]
 
+# Reviewed offline composition f5ef8648; this option grants no runtime authority.
+DORMANT_PATCHES_SHA256 = {
+    "darlingserver-task-policy-state-v28.patch": "6aa90bd682d8c6ff1bcf41b7b00f5e100bd14b11029b737c5eca985f289a4b11",
+    "darlingserver-thread-policy-v28.patch": "c160f42d34a487167c0cabc31b98ded138656d2bd0059e14fe8897a8d7e36406",
+    "darlingserver-thread-policy-observer-abi-v28.patch": "aeda4a77a24759892d014189ca3afd09c8e921d9cd96e7342c262ae3ee814c80",
+    "darlingserver-fresh-launch-v29.patch": "85a325c905a9098052065162f84504cdb77eb3c7bdb6dd385835d1ac3b4e1d8d",
+    "darlingserver-policy-admission-v29.patch": "006d76bffa90fe5ce0599bf031aa5710e2372a3700e761626eccdd156cf0226d",
+    "darlingserver-message-receive-ownership.patch": "0108279ea24a9f665df10f3c5d6386742d4b2673dfc2d47760137772f5c8aad2",
+}
+TASK_POLICY_HEADER_SHA256 = "fb4d40d4d9591b240b8830a3547a1f908c995920d87f5573fe485cb3f29dded4"
+
+
+def selected_patches(dormant_server_components=False):
+    patches = list(PATCHES)
+    if dormant_server_components:
+        for name, expected in DORMANT_PATCHES_SHA256.items():
+            path = ROOT / "native/patches" / name
+            if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+                raise ValueError(f"{path}: differs from the reviewed dormant patch")
+            patches.append(path)
+        header = ROOT / "native/xsim-task-policy.h"
+        if hashlib.sha256(header.read_bytes()).hexdigest() != TASK_POLICY_HEADER_SHA256:
+            raise ValueError(f"{header}: differs from the reviewed task policy header")
+    return patches
+
 
 def run(command, **kwargs):
     return subprocess.run(command, check=True, **kwargs)
@@ -61,20 +87,22 @@ def run(command, **kwargs):
 def git(directory, *arguments, capture=False, env=None):
     return run(["git", "-C", str(directory), *arguments],
                capture_output=capture, text=capture,
-               env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})})
+               env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0",
+                    "GIT_NO_LAZY_FETCH": "1",
+                    **(env or {})})
 
 
-def verify_repository(directory, revision):
+def verify_repository(directory, revision, defer_untracked_check=False):
     actual = git(directory, "rev-parse", "HEAD", capture=True).stdout.strip()
     if actual != revision:
         raise ValueError(f"{directory}: expected revision {revision}, found {actual}")
     if git(directory, "diff", "--cached", "--name-only", capture=True).stdout:
         raise ValueError(f"{directory}: staged changes would change the build inputs")
-    if git(directory, "ls-files", "--others", "--exclude-standard", capture=True).stdout:
+    if not defer_untracked_check and git(directory, "ls-files", "--others", capture=True).stdout:
         raise ValueError(f"{directory}: untracked files would change the build inputs")
 
 
-def prepare_repository(directory, url, revision, verify_only):
+def prepare_repository(directory, url, revision, verify_only, defer_untracked_check=False):
     if not directory.exists():
         if verify_only:
             raise ValueError(f"{directory}: sources have not been prepared")
@@ -95,29 +123,79 @@ def prepare_repository(directory, url, revision, verify_only):
             raise ValueError(f"{directory}: expected origin {url}, found {origin}")
         git(directory, "fetch", "--depth=1", "--filter=blob:none", "origin", revision)
         git(directory, "checkout", "--detach", "FETCH_HEAD")
-    verify_repository(directory, revision)
+    verify_repository(directory, revision, defer_untracked_check)
 
 
-def apply_expected_patches(directory, patches, verify_only=False):
+def apply_expected_patches(directory, patches, verify_only=False, minimum_applied=0,
+                           validation_only=False):
     """Advance a known patch sequence without resetting or accepting extra edits."""
-    expected_states = [""]
+    if git(directory, "diff", "--cached", "--name-only", capture=True).stdout:
+        raise ValueError(f"{directory}: staged changes would change the build inputs")
+
+    def index_entries(environment):
+        entries = {}
+        for entry in git(directory, "ls-files", "--stage", "-z", capture=True,
+                         env=environment).stdout.split("\0"):
+            if not entry:
+                continue
+            metadata, path = entry.split("\t", 1)
+            mode, object_id, stage = metadata.split()
+            if stage != "0" or mode not in ("100644", "100755", "120000"):
+                raise ValueError(f"{directory}: unsupported source entry {path}")
+            entries[path] = (mode, object_id)
+        return entries
+
     with tempfile.TemporaryDirectory() as temporary:
         environment = {"GIT_INDEX_FILE": str(Path(temporary) / "expected-index")}
         git(directory, "read-tree", "HEAD", env=environment)
+        expected_states = [index_entries(environment)]
         for patch in patches:
             git(directory, "apply", "--cached", str(patch), env=environment)
-            expected_states.append(git(directory, "diff", "--cached", "--binary", "HEAD",
-                                       capture=True, env=environment).stdout)
-    actual = git(directory, "diff", "--binary", "HEAD", capture=True).stdout
+            expected_states.append(index_entries(environment))
+    known_paths = set().union(*(state.keys() for state in expected_states))
+    additions = known_paths - expected_states[0].keys()
+    object_format = git(directory, "rev-parse", "--show-object-format", capture=True).stdout.strip()
+    if object_format not in ("sha1", "sha256"):
+        raise ValueError(f"{directory}: unsupported Git object format")
+
+    def actual_entries():
+        # Include ignored files. Only exact patch-added paths may be untracked.
+        untracked = set(git(directory, "ls-files", "--others", "-z", capture=True).stdout.split("\0")) - {""}
+        if untracked - additions:
+            raise ValueError(f"{directory}: untracked files would change the build inputs")
+        entries = {}
+        for relative in known_paths:
+            path = directory / relative
+            try:
+                mode = path.lstat().st_mode
+            except FileNotFoundError:
+                continue
+            if stat.S_ISLNK(mode):
+                data, git_mode = os.fsencode(os.readlink(path)), "120000"
+            elif stat.S_ISREG(mode):
+                data = path.read_bytes()
+                git_mode = "100755" if mode & stat.S_IXUSR else "100644"
+            else:
+                raise ValueError(f"{path}: unsupported source file type")
+            # Hash raw bytes, bypassing Git filters, autocrlf and core.fileMode.
+            digest = hashlib.new(object_format, b"blob " + str(len(data)).encode() + b"\0" + data)
+            entries[relative] = (git_mode, digest.hexdigest())
+        return entries
+
+    actual = actual_entries()
     if actual not in expected_states:
         raise ValueError(f"{directory}: local modifications differ from the recorded patch sequence")
     applied = expected_states.index(actual)
+    if applied < minimum_applied:
+        raise ValueError(f"{directory}: sources lost an already recorded patch")
     if verify_only and applied != len(patches):
         raise ValueError(f"{directory}: a recorded kernel patch is missing")
+    if validation_only:
+        return
     for patch in patches[applied:]:
         git(directory, "apply", "--check", str(patch))
         git(directory, "apply", str(patch))
-    if git(directory, "diff", "--binary", "HEAD", capture=True).stdout != expected_states[-1]:
+    if actual_entries() != expected_states[-1]:
         raise ValueError(f"{directory}: applying the recorded patches produced unexpected source changes")
 
 
@@ -140,29 +218,78 @@ def prepare_support(directory, verify_only=False):
             path.write_bytes(data)
 
 
-def prepare(source_root, verify_only=False):
+def prepare(source_root, verify_only=False, dormant_server_components=False):
+    patches = selected_patches(dormant_server_components)
+    patch_hashes = {patch.name: hashlib.sha256(patch.read_bytes()).hexdigest() for patch in patches}
+    minimum_applied = 0
+    recorded_path = source_root / "sources.json"
+    if recorded_path.exists():
+        recorded = json.loads(recorded_path.read_text())
+        if not isinstance(recorded, dict) or not isinstance(recorded.get("patches_sha256"), dict) or not recorded["patches_sha256"]:
+            raise ValueError("recorded source provenance has no valid patch identities")
+        if not isinstance(recorded.get("dormant_server_components", False), bool):
+            raise ValueError("recorded source mode must be a boolean")
+        if recorded.get("dormant_server_components") and not dormant_server_components:
+            raise ValueError("OFF mode cannot reuse an ON-prepared source tree")
+        recorded_hashes = recorded["patches_sha256"]
+        if list(recorded_hashes.items()) != list(patch_hashes.items())[:len(recorded_hashes)]:
+            raise ValueError("recorded source patch identities differ from the selected sequence")
+        if "patch_order" in recorded and recorded["patch_order"] != list(recorded_hashes):
+            raise ValueError("recorded patch order contradicts its identities")
+        if recorded.get("dormant_server_components") and (
+                recorded_hashes != patch_hashes or
+                recorded.get("wrapper_headers_sha256") != {"xsim-task-policy.h": TASK_POLICY_HEADER_SHA256}):
+            raise ValueError("recorded dormant source provenance is incomplete")
+        minimum_applied = len(recorded_hashes)
     for name, (url, revision) in REPOSITORIES.items():
         directory = source_root / name
-        prepare_repository(directory, url, revision, verify_only)
+        prepare_repository(directory, url, revision, verify_only,
+                           defer_untracked_check=name == "darlingserver")
+    # Validate every existing checkout before applying source patches to any of
+    # them. In particular, foreign bootstrap_cmds files cannot cause a partial
+    # Darling patch advance.
+    for name in REPOSITORIES:
+        directory = source_root / name
         if name == "darlingserver":
-            apply_expected_patches(directory, PATCHES, verify_only)
-        elif git(directory, "diff", "HEAD", "--name-only", capture=True).stdout:
-            raise ValueError(f"{directory}: unexpected local changes")
+            apply_expected_patches(directory, patches, verify_only, minimum_applied,
+                                   validation_only=True)
+        else:
+            # git diff HEAD can refresh the real index's stat cache even when
+            # only inspecting sources. Use the same raw, temporary-index check.
+            apply_expected_patches(directory, [], verify_only=True)
+    if "darlingserver" in REPOSITORIES:
+        apply_expected_patches(source_root / "darlingserver", patches, verify_only, minimum_applied)
     prepare_support(source_root / "support", verify_only)
     manifest = {
         "darling_revision": DARLING_REVISION,
         "repositories": {name: {"url": url, "revision": revision}
                          for name, (url, revision) in REPOSITORIES.items()},
         "support_sha256": SUPPORT_FILES,
-        "patches_sha256": {patch.name: hashlib.sha256(patch.read_bytes()).hexdigest()
-                           for patch in PATCHES},
+        "patches_sha256": patch_hashes,
     }
+    if dormant_server_components:
+        manifest.update(dormant_server_components=True,
+                        patch_order=list(patch_hashes),
+                        wrapper_headers_sha256={"xsim-task-policy.h": TASK_POLICY_HEADER_SHA256})
     if not verify_only:
         (source_root / "sources.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
 
+def verify_build_mode(build_dir, dormant_server_components):
+    """Reject an incompatible cache before source preparation or build effects."""
+    cache = build_dir / "CMakeCache.txt"
+    if not dormant_server_components and cache.exists():
+        for line in cache.read_text().splitlines():
+            if line.startswith("XSIM_DORMANT_SERVER_COMPONENTS:BOOL="):
+                value = line.split("=", 1)[1].upper()
+                if value not in ("OFF", "FALSE", "NO", "0", "", "NOTFOUND"):
+                    raise ValueError("OFF mode cannot reuse an ON-configured build cache")
+
+
 def build(source_root, build_dir, image, jobs, manifest):
+    enabled = manifest.get("dormant_server_components", False)
+    verify_build_mode(build_dir, enabled)
     build_dir.mkdir(parents=True, exist_ok=True)
     image_metadata = json.loads(run(["docker", "image", "inspect", image],
                                    capture_output=True, text=True).stdout)[0]
@@ -177,7 +304,8 @@ def build(source_root, build_dir, image, jobs, manifest):
                  "-DCMAKE_C_COMPILER=clang-18", "-DCMAKE_CXX_COMPILER=clang++-18",
                  "-DDARLING_SERVER_SOURCE=/sources/darlingserver",
                  "-DBOOTSTRAP_CMDS_SOURCE=/sources/bootstrap_cmds",
-                 "-DDARLING_SUPPORT_SOURCE=/sources/support"]
+                 "-DDARLING_SUPPORT_SOURCE=/sources/support",
+                 "-DXSIM_DORMANT_SERVER_COMPONENTS=" + ("ON" if enabled else "OFF")]
     run([*container, *configure])
     # The pinned upstream MIG commands omit their .defs inputs from DEPENDS.
     # Regenerate all generated sources after any recorded protocol patch.
@@ -192,6 +320,7 @@ def build(source_root, build_dir, image, jobs, manifest):
                       path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                       for path in (ROOT / "native/darlingserver").iterdir() if path.is_file()},
                   "wrapper_headers_sha256": {
+                      **manifest.get("wrapper_headers_sha256", {}),
                       "xsim-credentials.h": hashlib.sha256((ROOT / "native/xsim-credentials.h").read_bytes()).hexdigest()},
                   "binary": str(binary), "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}
     (build_dir / "build-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
@@ -204,13 +333,17 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path(".cache/large/native-server-rebuild"))
     parser.add_argument("--verify-only", action="store_true", help="Check existing sources without fetching or editing")
     parser.add_argument("--build", action="store_true", help="Build in an ephemeral Linux container")
+    parser.add_argument("--dormant-server-components", action="store_true",
+                        help="Compose reviewed dormant task/thread, launch, admission and receive modules; no runtime authority")
     parser.add_argument("--builder-image", default="xsim-native-builder:24.04")
     parser.add_argument("--jobs", type=int, default=6)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("jobs must be positive")
     try:
-        manifest = prepare(args.source_root.resolve(), args.verify_only)
+        if args.build:
+            verify_build_mode(args.build_dir.resolve(), args.dormant_server_components)
+        manifest = prepare(args.source_root.resolve(), args.verify_only, args.dormant_server_components)
         if args.build:
             manifest = build(args.source_root.resolve(), args.build_dir.resolve(),
                              args.builder_image, args.jobs, manifest)
