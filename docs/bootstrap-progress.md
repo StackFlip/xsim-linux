@@ -1,7 +1,27 @@
 ## Status
 Blocker: Original Apple launchd requests five WATCHPORTS actions for ordinary xpcproxy spawn and the adapter returns unsupported45.
 Evidence: `.cache/large/bootstrap-v21b-original-watch-capture-v1/snapshot.json`
-Next: Implement and validate the real WATCHPORTS backend before another original logd replay.
+Next: Independently verify kernel's frozen prioritize_launch=0 WATCHPORTS candidate, then replay original logd with the existing startup inputs.
+
+## WATCHPORTS replay preparation after environment recovery
+
+The October 14 scope decision in [watchports-progress.md](watchports-progress.md)
+selects XNU's `prioritize_launch=0` contract. The backend must retain real watch
+objects and implement authenticated attachment, exec transfer and cleanup.
+Scheduler promotion is outside this gate. The earlier policy discussion below
+predates that decision.
+
+The host runtime mount and the owned `xsim-bootstrap` mount were recovered
+read-only after reboot. Original `launchd_sim` SHA `8ec3fd55` matches through
+both mounts. Recovery commands and results are in
+`.cache/evidence/bootstrap-watchports-environment-recovery/commands.json`.
+All ten installed production hashes match frozen v21b `6cc4374a`. The existing
+prefix restarts with Darwin `id` exit0 in 3.28 seconds; server39/start374877
+is alive with no original runtime or managed-host processes. The read-only
+runner preflight exits0 in 1.72 seconds at
+`.cache/evidence/bootstrap-watchports-baseline-preflight/verification.json`.
+The 86 repository tests pass. No unchanged original runtime replay was run
+during recovery.
 
 ## Original watch request policy contract
 
@@ -18,9 +38,11 @@ the five-action port block are NULL; the complete byte/offset decode is saved.
 Both pinned Darling XNU `fa29287a` task_policy.c1980–2000 and the user's
 read-only XNU reference distinguish adaptive importance assertions from
 watch-port turnstile redirection. This Interactive request does not select the
-adaptive assertion branch, but its nonempty watch list still requires real
-turnstile donation and lifetime behavior. Treating watch metadata alone as
-implemented scheduling would be incorrect.
+adaptive assertion branch. Its nonempty watch list requires real watch lifetime
+behavior. The later scope decision selects XNU's optional no-promotion mode,
+so scheduling donation is not a prerequisite for this replay. The local XNU
+reference declares the boot tunable at `osfmk/ipc/ipc_port.c:110` and gates
+watchport inheritance on it at `osfmk/ipc/ipc_port.c:1718-1724`.
 
 The original job is the sole staged System job `com.apple.logd`, user `_logd`,
 with RunAtLoad/KeepAlive, SystemLoggingSocket and five MachServices. The

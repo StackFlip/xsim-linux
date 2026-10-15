@@ -1,7 +1,14 @@
 # Original logd port-action acceptance plan
 
-Await kernel's frozen candidate. Do not repeat an unchanged live run.
-The baseline is frozen in `bootstrap-v19d-port-actions-capture-v1`, SHA
+Await kernel's frozen WATCHPORTS candidate. Do not repeat an unchanged live run.
+The current baseline is `bootstrap-v21b-original-watch-capture-v1`, SHA
+`1d7e0ec7`. Original launchd requests five WATCHPORTS actions for ordinary
+spawn, with flags `0x400c` and Interactive apptype `0x400`, and receives errno45.
+The October 14 decision in [watchports-progress.md](watchports-progress.md)
+selects the real watch lifetime contract with `prioritize_launch=0` scheduling.
+The manifest must state `scheduler_promotion: none (prioritize_launch=0 equivalent)`.
+
+Earlier Task4 evidence is frozen in `bootstrap-v19d-port-actions-capture-v1`, SHA
 `15d7061e`, and `bootstrap-v19d-logd-context-capture-v1`, SHA `ede6edb1`.
 They establish a real nonzero PSPA_SPECIAL action at the backend followed
 by original logd receiving NULL Task4. Existing FULLPATH and main results
@@ -10,9 +17,11 @@ remain component evidence.
 ## Installation and unchanged startup inputs
 
 Verify the candidate's manifest SHA, every payload hash and readonly modes.
-Compare all nine production files with accepted v19d `0f38b35b`; install
+Compare all ten production files with provisional v21b `6cc4374a`; install
 coherently only in `xsim-bootstrap`, using a fresh owned prefix if bytes
-change and preserving the current v19d prefix. Pass DPREFIX explicitly.
+change and preserving `bootstrap-host-v21b-prefix` and its overlay. Retain
+the frozen Darling host launchd `cedfb834` and its capability/build provenance.
+Pass DPREFIX explicitly.
 Record the server's PID/starttime and ELF hash before startup.
 
 Use the same original logd-only staging recipe, original plist admission,
@@ -24,7 +33,11 @@ for launchd_sim, xpcproxy_sim, logd and the original libraries observed.
 
 ## Capture sequence and result boundaries
 
-1. Observe original xpcproxy's special-port setter and its actual return.
+1. Observe original launchd's five-action ordinary spawn and the actual result.
+   Match the observed flags/apptype/action form above. Kernel evidence must
+   establish authenticated attachment to the real child and watch lifetime;
+   a successful spawn result alone does not establish either. Then observe
+   original xpcproxy's special-port setter and its actual return.
    At the real spawn backend capture attribute size/flags, the full descriptor,
    port-action size/count and action fields, with process PID/starttime and
    task identity. Baseline flags are `0x4040`, one PSPA_SPECIAL action and
@@ -58,6 +71,16 @@ mapped bases and bytes. Prefer original call/result sites and genuine kernel
 instrumentation; never modify an Apple instruction, process register, global
 or right to make acceptance pass. Exact commands, stdout/stderr, exit codes,
 timing and original/provider hashes belong in the capture.
+
+The fixed input recipe is
+`.cache/evidence/bootstrap-v21b-launchd-spawn/stage.py`, using only
+`com.apple.logd`. Its recorded runner command is in the frozen baseline's
+`bootstrap-v21b-launchd-spawn-replay/verification.json`. For the candidate,
+change the provider, owned prefix/overlay and output/evidence paths together.
+Keep `--observe-seconds 120`, `display-host-provider-v2a` and
+`display-provenance-host-v4`. Run the same command without `--execute` first
+to verify provider and original image hashes, staged plists, live server and
+the complete planned load/unload commands. New evidence paths are required.
 
 ## Separate daemon cleanup limit
 
