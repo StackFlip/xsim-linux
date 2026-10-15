@@ -51,6 +51,11 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
 7. Create a new prefix only when the installed provider set changes. Reuse the
    owned prefix for repeated probes.
 8. Keep `python3 -m unittest discover -s tests` green.
+9. A dispatch ends with a measured run on the owner's live container.
+   Offline compile, link, source review and "dormant" gates are preparation:
+   they change no `Blocker:` line and are not counted in `docs/metrics`.
+   Prefer the narrowest change that lets the next original Apple process
+   advance; park server-wide designs until a measured failure needs them.
 
 ## Progress notes
 
