@@ -16,6 +16,7 @@ from tools.patch_darling_kernel import LIBRARY,patch,set_platform
 from tools.patch_darling_provider import patch as patch_provider
 from tools.build_native_kqueue import build_objects as build_kqueue_objects
 from tools.build_watchports import build_objects as build_watchports_objects
+from tools.build_sigexc import build_objects as build_sigexc_objects
 from tools.verify_spawnattr_provider import verify as verify_spawnattr_provider
 from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_probe, build_simple as build_sim_probe
 
@@ -23,7 +24,7 @@ from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_p
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, pthread_provider=None):
+          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, pthread_provider=None, with_signal_redelivery=False):
     if watchports_server_source and not with_kernel_init:
         raise ValueError("watchports require the spawn adapter")
     if spawnattr_trace and not with_kernel_init:
@@ -114,6 +115,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         objects.append(str(output))
     if watchports_server_source:
         objects += build_watchports_objects(destination/"watchports",image,watchports_server_source.resolve(),compiler)
+    if with_signal_redelivery:
+        objects += build_sigexc_objects(destination/"signal", original, image, compiler)
     if with_workqueue:
         objects += build_kqueue_objects(destination/"kqueue",compiler,with_workloop=with_workloop)
     link_flags=["-arch","x86_64","-platform_version","macos","11.0","11.0",
@@ -131,7 +134,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_signal_redelivery)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
@@ -192,6 +195,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "pthread_provider_snapshot_sha256":hashlib.sha256((pthread_provider/"snapshot.json").read_bytes()).hexdigest() if pthread_provider else None,
             "platform_compatibility":with_platform,
             "filesystem_compatibility":with_filesystem,
+            "signal_default_redelivery":with_signal_redelivery,
             "channel_attributes":with_channel,
             "kernel_callback_translation":with_kernel_init,
             "spawnattr_compatibility":with_kernel_init,
@@ -223,6 +227,7 @@ if __name__=="__main__":
     parser.add_argument("--pthread-provider",type=Path)
     parser.add_argument("--with-platform",action="store_true")
     parser.add_argument("--with-filesystem",action="store_true")
+    parser.add_argument("--with-signal-redelivery",action="store_true")
     parser.add_argument("--with-channel",action="store_true")
     parser.add_argument("--with-kernel-init",action="store_true")
     parser.add_argument("--spawnattr-trace",action="store_true")
@@ -236,4 +241,4 @@ if __name__=="__main__":
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.pthread_provider)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.pthread_provider,args.with_signal_redelivery)

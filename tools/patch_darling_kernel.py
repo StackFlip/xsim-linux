@@ -48,7 +48,7 @@ def set_platform(path, platform):
 
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, with_filesystem=False):
+          with_activity=False, with_proc_info=False, with_filesystem=False, with_signal_redelivery=False):
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
@@ -59,6 +59,10 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
                                      "_kqueue_close","_kqueue_closed_fd","_kqueue_dup","___ulock_wait","___ulock_wake")
     if with_workloop: redirects+=("_host_create_mach_voucher_trap",)
     if with_activity: redirects+=("_mach_generate_activity_id",)
+    if with_signal_redelivery:
+        if hashlib.sha256(original.read_bytes()).hexdigest() != "7c4fb3bdf9093cca7e7e6d6533bf8f3595133b30480740fd29d47f199224f5c6":
+            raise ValueError("signal redirection requires the exact pinned client")
+        redirects+=("_sigexc_handler",)
     credential_symbols=("_sys_getuid","_sys_geteuid","_sys_getgid","_sys_getegid",
                         "_sys_setuid","_sys_seteuid","_sys_setgid","_sys_setegid")
     if with_proc_info: redirects+=credential_symbols
@@ -105,6 +109,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         if symbol in ("___ulock_wait","___ulock_wake"): target="_xsim_ulock"+symbol[8:]
         if symbol=="_host_create_mach_voucher_trap": target="_xsim_host_create_mach_voucher_trap"
         if symbol=="_mach_generate_activity_id": target="_xsim_mach_generate_activity_id"
+        if symbol=="_sigexc_handler": target="_xsim_sigexc_handler"
         if symbol in credential_symbols: target="_xsim"+symbol
         if symbol in ("_os_unfair_lock_lock","_os_unfair_lock_unlock"):
             target="_xsim"+symbol
@@ -190,6 +195,8 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
                 raise ValueError(f"unsupported {symbol} assembly syscall wrapper")
         elif output[offset:offset+4]!=bytes.fromhex("554889e5"):
             raise ValueError(f"unsupported {symbol} prologue; refusing to patch")
+        if symbol=="_sigexc_handler" and output[offset:offset+11]!=bytes.fromhex("554889e54881ec20030000"):
+            raise ValueError("unsupported signal handler prologue")
         if symbol=="___libkernel_init" and output[offset:offset+8]!=bytes.fromhex("554889e54883ec30"):
             raise ValueError("unsupported kernel initializer trampoline prologue")
         output[offset:offset+8]=b"\xff\x25"+struct.pack("<i",address+index*8-function-6)+b"\x90\x90"

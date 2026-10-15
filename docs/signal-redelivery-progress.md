@@ -1,7 +1,7 @@
 ## Status
-Blocker: The pinned client broadcasts default signal redelivery to its Linux process group; the source correction still needs independent review and later live isolation controls.
-Evidence: .cache/large/native-signal-redelivery-source-v2/snapshot.json
-Next: Keep the reviewed patch dormant until provider integration and bounded live isolation controls are separately authorized.
+Blocker: The signal correction is linked and independently reviewed offline; live signal return, isolation and lifecycle controls remain outstanding.
+Evidence: .cache/large/native-signal-offline-provider-v1c/snapshot.json
+Next: Keep the reviewed offline candidate uninstalled while preparing separately authorized signal-return, isolation and lifecycle validation.
 
 ## Measured defect and scope
 
@@ -80,3 +80,49 @@ confirmed exit_group is the first failure operation and granted scoped source
 GO. This was a coordinator delta review following independent review `24a93ecf`,
 not a separate independent-agent artifact. Provider integration and runtime
 acceptance remain unauthorized by this source result.
+
+## Offline client integration candidate
+
+The offline candidate is `.cache/large/native-signal-offline-provider-v1c/`,
+snapshot SHA `a90bb42c5d43780f40f93409370a1412f818bba53d50055f136000405cc237b9`.
+All 4,489 payloads are read-only and pass the shared verifier. No provider was
+installed or launched. The server, loader, dyld, host launchd and three retained
+companion libraries match the frozen v27 diagnostic. Task/thread-policy patches,
+AF_UNIX and new VM features remain disabled. The committed explicit application
+policy refusal is compiled into both adapters; unsupported daemon startup must
+return an error before effects.
+
+New `--with-signal-redelivery` defaults off. The helper builder verifies the
+reviewed v2 snapshot, patch, exact original client and dependency hashes. It
+extracts only the reviewed handler and new redelivery helpers. It uses checked
+original addresses for mutable signal arrays, conversion functions and the
+restorer, so it does not introduce a second signal registry or alternate stack.
+The sole added public symbol is `_xsim_sigexc_handler`; the patched client adds
+one checked prologue redirect and binding. Existing client signal setup still
+registers its original handler address, whose entry now redirects to the adapter.
+
+Both host and platform7 adapters link successfully. Their SHA-256 values begin
+`7c3763d8` and `5cd88b32`; the patched kernel is `dc2e72c5`. Exact hashes and
+binding/prologue audits are in the snapshot's `evidence/verification.json` and
+`evidence/signal-binding-audit.json`. Enabled outputs reproduce byte-for-byte at
+the same build path. Option-off outputs match the committed builder byte-for-byte
+at that path. The first cross-directory comparison differed because three
+existing libkqueue objects embed their build path in __FILE__ strings; the failed
+comparison and object identities are preserved. No unrelated kqueue code changed.
+
+The first packaging attempt encountered an unused dangling libkqueue
+`test/configure` symlink. A second attempt mismatched repository-symlink and
+resolved build paths in the command index. Both incomplete directories and
+errors remain; the completed v1c excludes only the unused dangling test entry.
+Its compiler/link commands, input files, dependency hashes, generated sources,
+objects, binaries, prior v27 provenance and comparison artifacts are frozen.
+The repository suite passes 91 tests in 10.313 seconds. No generated provider or probe binary was executed.
+
+The mixed working-tree builders still contain a separate disabled AF_UNIX
+workstream. `evidence/signal-only-builders.patch` isolates only this candidate's
+builder changes for review and later scoped staging. Independent review `b84be5dcd99413c1e7292149ee4c8b2c0bf4e83ecd3e90d33d566b9b32c8ce26`
+approves this static integration scope. It checked all 14 private helper targets,
+three shared arrays, exact handler body, jump/binding ABI and same-path artifact
+comparisons. The review is `.cache/large/native-signal-offline-review-v1/`.
+All runtime signal isolation, stop/continue,
+fork/wait, original HID cleanup and GUI acceptance claims remain unavailable.
