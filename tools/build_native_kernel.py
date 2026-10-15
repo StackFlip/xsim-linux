@@ -15,6 +15,7 @@ from xsim.macho import MachO
 from tools.patch_darling_kernel import LIBRARY,patch,set_platform
 from tools.patch_darling_provider import patch as patch_provider
 from tools.build_native_kqueue import build_objects as build_kqueue_objects
+from tools.build_watchports import build_objects as build_watchports_objects
 from tools.verify_spawnattr_provider import verify as verify_spawnattr_provider
 from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_probe, build_simple as build_sim_probe
 
@@ -22,7 +23,9 @@ from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_p
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, spawnattr_trace=False):
+          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None):
+    if watchports_server_source and not with_kernel_init:
+        raise ValueError("watchports require the spawn adapter")
     if spawnattr_trace and not with_kernel_init:
         raise ValueError("spawnattr tracing requires the spawn attribute adapter")
     if with_workloop and not with_workqueue:
@@ -64,6 +67,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     for source in sources:
         output=destination/(source+".o")
         extra=[f"-DXSIM_VOUCHER_POINTER_DELTA={delta}ULL"] if source=="voucher" else []
+        if source=="spawn_ports" and watchports_server_source: extra.append("-DXSIM_WATCHPORTS_ENABLED")
         if source=="spawnattr" and spawnattr_trace: extra.append("-DXSIM_SPAWNATTR_TRACE")
         if source=="platform_compat":
             extra=[f"-DXSIM_PLATFORM_PFZ_POINTER_DELTA={platform_delta}ULL"]
@@ -99,6 +103,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         subprocess.run([compiler,*flags,*extra,"-c",str(source_directory/(source+".c")),
                         "-o",str(output)],check=True)
         objects.append(str(output))
+    if watchports_server_source:
+        objects += build_watchports_objects(destination/"watchports",image,watchports_server_source.resolve(),compiler)
     if with_workqueue:
         objects += build_kqueue_objects(destination/"kqueue",compiler,with_workloop=with_workloop)
     link_flags=["-arch","x86_64","-platform_version","macos","11.0","11.0",
@@ -175,6 +181,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "kernel_callback_translation":with_kernel_init,
             "spawnattr_compatibility":with_kernel_init,
             "spawnattr_trace":spawnattr_trace,
+            "watchports_server_source":str(watchports_server_source) if watchports_server_source else None,
+            "scheduler_promotion":"none (prioritize_launch=0 equivalent)" if watchports_server_source else None,
             "workqueue_compatibility":with_workqueue,
             "workloop_compatibility":with_workloop,
             "bootargs_compatibility":with_bootargs,
@@ -202,6 +210,7 @@ if __name__=="__main__":
     parser.add_argument("--with-channel",action="store_true")
     parser.add_argument("--with-kernel-init",action="store_true")
     parser.add_argument("--spawnattr-trace",action="store_true")
+    parser.add_argument("--watchports-server-source",type=Path)
     parser.add_argument("--with-workqueue",action="store_true")
     parser.add_argument("--with-workloop",action="store_true")
     parser.add_argument("--with-bootargs",action="store_true")
@@ -211,4 +220,4 @@ if __name__=="__main__":
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source)

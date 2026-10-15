@@ -1,7 +1,89 @@
 ## Status
-Blocker: Original launchd's ordinary spawn requests five importance-watch ports, while the backend lacks watch lifetime and effective turnstile promotion.
-Evidence: .cache/large/bootstrap-v21b-original-watch-capture-v1/snapshot.json
-Next: Kernel implements the prioritize_launch=0 WATCHPORTS contract (decision below) and hands bootstrap a frozen provisional provider for the original logd replay.
+Blocker: The real WATCHPORTS backend passes component and lifetime controls, but unchanged original launchd integration is still pending.
+Evidence: .cache/evidence/native-watchports-v22-runtime/verification.json
+Next: Bootstrap verifies and installs the frozen provisional provider, then replays unchanged launchd and logd in its owned prefix.
+
+## Frozen provisional handoff
+
+`native-watchports-provider-v22d-provisional/snapshot.json` has SHA-256
+`fe21424851375be7ed0a5a79cfbf7bad61c9ba9bca35397a2a0e21fde3138b4f`.
+All 1,290 read-only payloads pass `tools/verify_snapshot.py`. The ten production
+files are byte-identical to the tested v22c installation; the new snapshot adds
+source reviews, probe sources/binaries, exact command records and validation.
+No new kernel prefix is needed. Bootstrap has the provisional handoff for an
+independent original replay. Integration remains unaccepted.
+
+Final admission controls reject adaptive apptype, unsupported spawn flags,
+QoS clamp and mixed actions with45 before child creation. A live watched child
+with five elements rejects another transaction's bind with EPERM. Every case
+preserves parent Task4 and leaves zero pending transactions. The frozen
+`validation/native-watchports-v22-runtime/verification.json` indexes all
+component results and retained failed attempts.
+
+## Component result 2026-10-15
+
+The compiled backend implements the scoped `prioritize_launch=0` contract.
+Server patch `native/patches/darlingserver-watchports.patch` ports actual watch
+containers and IPC release hooks into the compiled duct-tape task code. The
+appended RPC reserves storage and copies real parent send rights before fork.
+It authenticates the parent task generation, actual registered child and main
+thread, rejects sibling/replay/stale-generation claims, and reserves attachment
+until successful exec check-in. Failed exec leaves an earlier live watch owner
+unchanged. The child error pipe carries bind, claim and fd/exec failures.
+
+The new raw-spawn patch retains genuine fork callbacks and fd actions. It also
+implements requested signal-default reset, needed by the original flags
+`0x400c`; see local XNU `bsd/kern/kern_exec.c:4523-4539`. Unsupported policies,
+actions and attribute extensions remain errors. The existing SETEXEC Task4
+route remains separate.
+
+The diagnostic v22c snapshot is
+`.cache/large/native-watchports-provider-v22c-candidate/snapshot.json`, SHA-256
+`575e57c6e5e5793296f098d010e181c91c6604074846edcb0adcd718028e323b`.
+Its 1,026 read-only payloads pass the shared verifier. Only the kernel-owned
+auxiliary container changed. It runs explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-watchports-v22c-prefix`, overlay
+`ios26-watchports-v22c-overlay`, server PID88/starttime529184. The ten production
+files include unchanged host launchd `cedfb834`; exact hashes and original DMG
+hash are in `installed-hashes-final.json` under the evidence directory above.
+This is a component provider, with no integrated-runtime acceptance claim.
+
+Eleven public platform7 controls pass: five ports, null/dead sentinels,
+duplicate replacement, invalid-name error, exec transfer, fork isolation,
+requested signal defaults with an unchanged parent, failed exec preserving an
+old owner, replacement between live owners, port destruction, and queued
+MOVE_RECEIVE. Independent bootstrap verification records the exact frozen
+probe versions; every successful exec checks the original Apple libc UUID.
+The authority fixture additionally proves sibling/replay rejection, stale
+child and parent exec generations, rejection of preexisting children, real
+bind failure through the error pipe, and retained-send release on pending
+child death through an actual MACH_NOTIFY_NO_SENDERS message.
+
+Three actual allocation failures return ENOMEM and release references: first
+watch-set allocation, prepared watch-element allocation, and transaction-map
+node allocation after port copyin. Debugger backtraces identify each production
+allocation; no-senders notification and zero pending transactions check cleanup.
+The executable-local error-pipe fixture injects EINTR on reads/writes and an
+unexpected EFAULT read result around real fork/RPC/exit. Both return the actual
+error, reap the failed child and leave no pending transaction. It uses a copied,
+hash-checked preprocessed raw implementation; production files are unchanged.
+
+All18 existing component regressions pass without restarting server88.
+BANK retry adds111 created/111 released values and ends at219/219/0 live.
+The first BANK attempt could not attach its counter debugger because the
+allocation fixture already held ptrace; that failed instrumentation remains
+recorded. The initial EFAULT fixture exited without a report when intentional
+early pipe closure raced the child write. Its correction ignores SIGPIPE for
+this fault experiment and passes with the child exiting127. Neither failure
+is omitted from the evidence. Repository unittest discovery passes86 tests.
+
+Build evidence is `.cache/evidence/native-watchports-v22-build/`; component
+regressions are `native-watchports-v22-regression/summary.json`; final BANK
+counters are `native-watchports-v22-bank-retry1/verification.json`. The two
+source reviews in `bootstrap-watchports-seam-review-v1` and `v2` record the
+pre-build identity, allocation and error-pipe corrections. Raw/RPC compiler
+identity, exact generator/patch bytes, dependency hashes and final preprocessed
+translation units are frozen with the candidate.
 
 ## Decision 2026-10-14: supported scope of the WATCHPORTS backend
 
@@ -13,8 +95,8 @@ inheritor only when it is true; `osfmk/kern/task.c:4886-4893` skips
 non-watchable ports silently; `bsd/kern/kern_exec.c:2750-2808` holds the only
 spawn failures (more than `TASK_MAX_WATCHPORT_COUNT` actions, invalid non-null
 name, ENOMEM). XNU therefore ships a real mode in which watch ports are
-accepted, retained with full lifetime, and have no scheduling effect; no
-process can observe the difference.
+accepted, retained with full lifetime, and have no scheduling effect. The
+compatibility provider explicitly selects that mode.
 
 The supported backend is that `prioritize_launch=0` contract:
 - Resolve every supplied name in the authenticated parent's IPC space before
@@ -48,7 +130,8 @@ apptype 0x400, not adaptive 0x600. Port names are caller-space names; their
 individual service identities have not been established.
 
 Native v20d remains a component pass, not an accepted integrated provider.
-Its nine installed files and aux prefix remain unchanged. The ten-file v21b
+Its nine-file snapshot remains immutable as history; the current auxiliary
+installation is v22c above. The ten-file v21b
 composition additionally contains the explicitly limited Darling host launchd
 artifact. That owned caller omits an unavailable optional watch request; it
 does not supply watch semantics for the unchanged Apple caller. Future frozen
@@ -61,17 +144,16 @@ The initial target is ordinary spawn with only WATCHPORTS actions and the
 observed interactive daemon policy. Adaptive importance assertions and mixed
 unsupported action forms remain errors until separately implemented. The
 existing SETEXEC SPECIAL/Task4 behavior remains a separate supported route.
-Supporting this request requires actual launch turnstile donation even though
-the adaptive assertion branch is not selected.
+The accepted scope uses real watch ownership with scheduling promotion disabled,
+matching prioritize_launch=0. Adaptive assertions remain unsupported.
 
 Resolve every supplied name in the authenticated parent's IPC space and retain
 real send rights before forking. Validate the whole array before changing any
 port linkage. Match pinned XNU handling of null, dead, duplicate, inactive and
 non-watchable ports rather than inventing blanket success or rejection. Those
 edge semantics remain an explicit source-review item before implementation.
-Watch ownership belongs to the intended child task and its main thread, not
-the parent or a server worker. Incoming blocked senders determine promotion;
-a watched port with no donor must not create an unconditional boost.
+Watch ownership belongs to the intended child task and its main thread. This
+scoped mode adds no priority boost.
 
 ## Child transaction and failure path
 
@@ -98,10 +180,10 @@ exec must release them. A successfully attached watch set must transfer across
 the real exec replacement before the old task/thread is released. Ordinary
 fork must not clone watch ownership. Port destruction, receive-right movement,
 replacement by another watch and task exit must use the IPC lock/refcount rules
-and recompute the old target's promotion. No lingering token or donor may act
+without priority promotion. No lingering token may act
 on a reused PID, TID or port name.
 
-## Existing code and missing scheduler work
+## Historical scheduler proposal, superseded by the 2026-10-14 decision
 
 The accepted server source is
 `.cache/large/native-late-checkin-v16-sources/darlingserver`. Its CMake build
@@ -146,7 +228,7 @@ maximum-donor ordering, restoration after baseline changes and denial below the
 supported floor. Preserve old/new configuration if a container recreation is
 necessary. The current provider/prefix remains immutable during that experiment.
 
-## Gates before a provisional handoff
+## Historical scheduler gates, superseded by the 2026-10-14 decision
 
 - Genuine object retention and authenticated single-use child attachment,
   including sibling/replay/recycled-identity negatives and all five watches.
@@ -164,4 +246,26 @@ necessary. The current provider/prefix remains immutable during that experiment.
 - Existing Task4 controls, callback/fd-action regressions, all18 and BANK remain
   green; independent original launchd spawn then establishes integration.
 
-This is the implementation contract and outstanding work, not a support claim.
+These historical scheduler gates do not define the scoped WATCHPORTS contract.
+
+## Current implementation gates
+
+- Resolve and retain all caller-space names before fork, with atomic validation
+  and the pinned XNU count and invalid-name errors. Null and dead sentinels
+  create no watch element; duplicate ports follow actual replacement lifetime.
+- Bind a single-use transaction to the authenticated parent generation, actual
+  child Process identity, child task generation and main thread. Test sibling,
+  replay and stale identity rejection.
+- Keep the parent Task4 and scheduler state unchanged. Record
+  `scheduler_promotion: none (prioritize_launch=0 equivalent)` in the provider.
+- Attach all watchable ports and preserve port-destroyed notification state.
+  Real exec transfers ownership, ordinary fork does not copy it, and exit,
+  receive-right movement, port death and replacement release references.
+- Parent death, fork failure, attachment failure, failed fd actions and failed
+  exec release pending state and use the existing error pipe where applicable.
+- Review the exact source patch and RPC ABI before building. Pass existing Task4
+  and spawn lifecycle controls, all18 component regressions, BANK and repository
+  tests before independent unchanged launchd integration.
+
+Linux priority donation remains a separate server-wide fidelity gate. The
+historical scheduling proposal above does not add a requirement to this path.

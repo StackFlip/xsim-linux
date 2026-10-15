@@ -4,6 +4,10 @@
  */
 #include "spawn_ports.h"
 #include "spawnattr.h"
+#ifdef XSIM_WATCHPORTS_ENABLED
+#include "watchports.h"
+extern long xsim_watchports_raw_spawn(int *,const char *,const void *,char **,char **,uint64_t);
+#endif
 #include <stdint.h>
 #include <stdatomic.h>
 extern long __linux_syscall(long,long,long,long,long,long,long);
@@ -129,12 +133,45 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
     if((size_t)header.count>(SIZE_MAX-sizeof(header))/sizeof(struct action)||
        desc.port_size!=sizeof(header)+(size_t)header.count*sizeof(struct action))return -22;
     if(!header.count)return ordinary(original,pid,path,&desc,arguments,environment);
-    /* Never alter a spawning parent's Task4 to emulate child inheritance. */
-    if(!desc.attr_size||!((uint16_t)attr.flags&0x40))return -45;
-    enum {MAX_ACTIONS=32};
-    if(header.count>MAX_ACTIONS)return -45;
+    enum {MAX_ACTIONS=128};
+    if(header.count>MAX_ACTIONS)return -22;
     struct action actions[MAX_ACTIONS];
     if(copyin(actions,(const unsigned char *)desc.ports+sizeof(header),header.count*sizeof(*actions)))return -14;
+    /* Never alter a spawning parent's Task4 to emulate child inheritance. */
+    if(!desc.attr_size||!((uint16_t)attr.flags&0x40)) {
+#ifdef XSIM_WATCHPORTS_ENABLED
+        if(!desc.attr_size||attr.apptype!=0x400)return -45;
+        /* This route implements the observed daemon policy only. Do not
+         * silently admit policy/extension fields ignored by the raw backend. */
+        if(((uint16_t)attr.flags&~0x400cu)||attr.pcontrol||attr.cpumonitor_percent||
+           attr.cpumonitor_interval||attr.reserved>1||attr.jetsam_flags||
+           attr.priority!=-1||attr.memlimit_active!=-1||attr.memlimit_inactive!=-1||
+           attr.qos_clamp||attr.darwin_role||attr.thread_limit||attr.max_addr||
+           attr.no_smt||attr.tecs||attr.platform||attr.options||
+           attr.mac_extensions||attr.coalition_info||attr.persona_info||
+           attr.posix_cred_info||attr.subsystem_root_path)return -45;
+        for(int i=0;i<4;i++)if(attr.subcpuprefs[i]!=-1)return -45;
+        uint32_t names[MAX_ACTIONS];
+        for(int i=0;i<header.count;i++) {
+            if(actions[i].type!=3)return -45;
+            names[i]=actions[i].port;
+        }
+        error=enter(0);if(error)return -error;
+        uint64_t token=0,ignored=0;
+        long result=xsim_watchports_rpc(1,0,names,(uint32_t)header.count,0,&token);
+        if(!result) {
+            desc.port_size=0;desc.ports=0;
+            result=xsim_watchports_raw_spawn(pid,path,&desc,arguments,environment,token);
+            int cleanup=xsim_watchports_rpc(4,token,0,0,0,&ignored);
+            /* EINVAL means claim or child death consumed this single-use set. */
+            if(cleanup&&cleanup!=-22)result=cleanup;
+        }
+        leave(0);return result;
+#else
+        return -45;
+#endif
+    }
+    if(header.count>32)return -45;
     for(int i=0;i<header.count;i++) {
         if(actions[i].type!=0||actions[i].which!=4||actions[i].port==UINT32_MAX)return -45;
     }

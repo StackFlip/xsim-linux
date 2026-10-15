@@ -1,9 +1,45 @@
 ## Status
-Blocker: Original logd's supplied SETEXEC Task4 action was ignored; the scoped correction passes component regressions but independent host context acquisition remains blocked.
-Evidence: .cache/evidence/native-spawn-port-v20/verification.json
-Next: Resolve the independent host context RPC hang before accepting the provider or replaying original logd.
+Blocker: Scoped WATCHPORTS passes kernel component gates, while independent unchanged launchd/logd integration remains pending.
+Evidence: .cache/evidence/native-watchports-v22-runtime/verification.json
+Next: Bootstrap verifies and installs the frozen provisional handoff, then replays the original request.
 
-## Current working v20d installation
+## Frozen provisional handoff
+
+`native-watchports-provider-v22d-provisional/snapshot.json` has SHA-256
+`fe21424851375be7ed0a5a79cfbf7bad61c9ba9bca35397a2a0e21fde3138b4f`.
+All 1,290 read-only payloads pass `tools/verify_snapshot.py`. The ten production
+files are byte-identical to the tested v22c installation; the new snapshot adds
+source reviews, probe sources/binaries, exact command records and validation.
+No new kernel prefix is needed. Bootstrap has the provisional handoff for an
+independent original replay. Integration remains unaccepted.
+
+Final admission controls reject adaptive apptype, unsupported spawn flags,
+QoS clamp and mixed actions with45 before child creation. A live watched child
+with five elements rejects another transaction's bind with EPERM. Every case
+preserves parent Task4 and leaves zero pending transactions. The frozen
+`validation/native-watchports-v22-runtime/verification.json` indexes all
+component results and retained failed attempts.
+
+## Current working WATCHPORTS v22c installation
+
+Only `xsim-native-aux` changed. Use explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-watchports-v22c-prefix` with
+`ios26-watchports-v22c-overlay`; server PID88/starttime529184 has not restarted.
+Frozen diagnostic candidate `native-watchports-provider-v22c-candidate` has
+snapshot SHA `575e57c6e5e5793296f098d010e181c91c6604074846edcb0adcd718028e323b`.
+All ten installed production files match, including the host launchd artifact.
+The accepted `xsim-native` baseline remains untouched.
+
+Actual retained watches, authenticated child attachment and release on exec,
+fork, child exit, port death, replacement and receive-right movement pass their
+focused controls. The documented scope disables scheduling promotion exactly
+as XNU's `prioritize_launch=0` mode. All18 regression gates pass on the same
+server; BANK ends219 created/219 released/0live after a successful111-value
+retry. All86 repository tests pass. Original integration and the four Simulator
+acceptance checks remain open. Source, fault controls, failed attempts and
+build provenance are detailed in [WATCHPORTS progress](watchports-progress.md).
+
+## Historical v20d installation
 
 Only the kernel-owned auxiliary environment changed. Explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/native-spawn-port-v20d-prefix` uses
