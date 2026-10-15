@@ -1,7 +1,63 @@
 ## Status
-Blocker: Original HID fallback propagates workloop-drain flags into nested lanes while retaining anonymous context, then faults before registration; runtime-created UI remains unproved.
-Evidence: `.cache/large/display-v18-hid-adoption-capture-v1/snapshot.json`
-Next: Use the measured anonymous fallback transition to choose a real supported workloop contract correction; preserve the passing SFB fence and corrected diagnostic host reaping.
+Blocker: Original HID requires parameterized named workloops, while ctl530 remains unsupported; the compiled candidate still needs its typed pthread bridge and runtime acceptance.
+Evidence: `.cache/large/display-workloop-control-capture-v1/snapshot.json`
+Next: Integrate and verify the frozen ctl530 candidate with real outside-QoS pthread state and inherited rtprio 63, then repeat original HID adoption and the preserved SFB fence check.
+
+
+## Parameterized HID workloop contract and scheduler feasibility
+
+The focused platform 7 probe replays the observed 32-byte request with flags 3,
+priority 63 and policy 2 through original Apple libc. On unchanged accepted
+v19d it returns errno 78 and exits 78 after 44.71 seconds. Its malformed requests
+also return 78, so no validation or named-control support is claimed. The
+original libc UUID is checked in the process; its SHA is `a9c74bab`.
+The probe and builder are `native/display/workloop_ctl_probe.c` and
+`tools/build_hid_workloop_ctl_probe.py`.
+
+The local read-only XNU reference remains clean at `f6217f89`, tag
+`xnu-12377.1.9`. `bsd/kern/kern_event.c:5055` accepts the original 32-byte
+request by zero-extending the current 36-byte structure. Create retains an
+actual named queue at `:5000`; destroy releases that retain at `:5027`,
+without discarding live notes. `bsd/pthread/pthread_workqueue.c:732` applies
+the requested priority and policy before its actual worker callback at `:822`.
+
+Linux RR 63 fails with EPERM for both UID 1000 and genuine UID 0 in the existing
+container, whose rtprio limits are 0:0. An isolated fixture raises only its own
+limit to 63:63, drops to UID/EUID 1000 with no effective capabilities, enters
+actual policy 2/priority 63, then restores policy 0/priority 0 and exits 0.
+The fixture has a five-second alarm and a 100 ms realtime CPU limit.
+`native/display/rtprio_exec.c` preserves that limit across exec after permanently
+dropping real/effective/saved UID and GID to 1000 and verifying zero effective
+and permitted capabilities. Its actual child inherits 63:63 and repeats the
+scheduler check. Unprivileged preparation and absent-program failures return
+3 and 126. No server has been restarted through this launcher yet.
+
+The pinned Darling pthread source adds a separate requirement. Its
+`src/pthread.c:2397` sets typed `wq_outsideqos` and legacy QoS with FALLBACK
+in TSD4; `src/qos.c:243` then suppresses inappropriate scheduler mutations.
+The candidate requires an explicit typed helper in that owned pthread build.
+It returns ENOTSUP if the helper is absent, rather than writing guessed
+private offsets or a fabricated workloop pointer.
+
+Frozen candidate `display-workloop-control-candidate-v1/snapshot.json`, SHA
+`db1ebf60`, contains review-only backend and syscall-table patches plus the
+pthread helper patch. The backend compiles with warnings treated as errors,
+and the patch passes `git apply --check`. It has not been linked into a provider,
+installed, or runtime accepted. Frozen diagnostic bundle
+`display-workloop-ctl-probe-v1/snapshot.json`, SHA `6200f098`, contains the
+probe, launcher, sources and build records. Both pass the shared verifier.
+The full contract and remaining lifecycle/callback tests are recorded in
+`backend-contract.json` beside the evidence.
+The frozen capture at `display-workloop-control-capture-v1/snapshot.json`
+preserves exact commands, original/provider hashes and all 86 passing
+repository tests. Its shared preflight passes.
+
+Only the owned `xsim-display` container was recovered after reboot. It still
+uses `display-native-prefix-v19d` and the recorded v19d overlay/device.
+Server 38 survives; all eight checked installed provider hashes match the
+frozen v19d installation. The prior original frame, fence and supervised
+host-reaping result remains preserved. No unchanged HID crash was repeated,
+and no new original HID registration, screen or application input is claimed.
 
 
 ## Accepted v19d original frame, fence and host reaping
