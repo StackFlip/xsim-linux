@@ -1,0 +1,395 @@
+--- a/internal-include/darlingserver/message.hpp
++++ b/internal-include/darlingserver/message.hpp
+@@ -28,6 +28,7 @@
+ #include <mutex>
+ #include <optional>
+ #include <functional>
++#include <darlingserver/received-rights.hpp>
+ 
+ namespace DarlingServer {
+ 	class Address {
+@@ -50,7 +51,11 @@
+ 	 * A C++ wrapper for local (Unix) SOCK_DGRAM/SOCK_SEQPACKET socket messages, with support for file descriptors (SCM_RIGHTS) and credentials (SCM_CREDENTIALS).
+ 	 */
+ 	class Message {
++		friend class MessageQueue;
+ 	private:
++		ReceivedRights _receivedRights;
++		bool _receiveOwned = false;
++		size_t _receivedControlLength = 0, _receiveControlCapacity = 0;
+ 		struct msghdr _header;
+ 		struct iovec _dataDescriptor;
+ 		std::vector<uint8_t> _buffer;
+@@ -58,7 +63,7 @@
+ 		Address _socketAddress;
+ 		std::function<void()> _sendNotificationCallback = nullptr;
+ 
+-		void _initWithOther(Message&&);
++		void _initWithOther(Message&&) noexcept;
+ 		void _cleanupSelf();
+ 
+ 		struct cmsghdr* _credentialsHeader();
+@@ -85,8 +90,8 @@
+ 		Message(size_t bufferSpace = 256, size_t descriptorSpace = 4, std::function<void()> sendNotificationCallback = nullptr);
+ 		~Message();
+ 
+-		Message(Message&&);
+-		Message& operator=(Message&&);
++		Message(Message&&) noexcept;
++		Message& operator=(Message&&) noexcept;
+ 
+ 		Message(const Message&) = delete;
+ 		Message& operator=(const Message&) = delete;
+--- a/src/message.cpp
++++ b/src/message.cpp
+@@ -24,6 +24,8 @@
+ #include <new>
+ #include <mutex>
+ #include <system_error>
++#include <array>
++#include <cstring>
+ 
+ DarlingServer::Address::Address() {
+ 	_address.sun_family = AF_UNIX;
+@@ -53,6 +55,7 @@
+ };
+ 
+ DarlingServer::Message::Message(size_t bufferSpace, size_t descriptorSpace, std::function<void()> sendNotificationCallback):
++	_buffer(bufferSpace),
+ 	_sendNotificationCallback(sendNotificationCallback)
+ {
+ 	size_t controlLen = CMSG_SPACE(sizeof(struct ucred)) + (descriptorSpace > 0 ? CMSG_SPACE(sizeof(int) * descriptorSpace) : 0);
+@@ -83,7 +86,6 @@
+ 		}
+ 	}
+ 
+-	_buffer.resize(bufferSpace);
+ 
+ 	_header.msg_name = &_socketAddress.raw();
+ 	_header.msg_namelen = _socketAddress.rawSize();
+@@ -97,7 +99,11 @@
+ 	_dataDescriptor.iov_len = _buffer.size();
+ };
+ 
+-void DarlingServer::Message::_initWithOther(Message&& other) {
++void DarlingServer::Message::_initWithOther(Message&& other) noexcept {
++	_receivedRights = std::move(other._receivedRights);
++	_receiveOwned = other._receiveOwned;
++	_receivedControlLength = other._receivedControlLength;
++	_receiveControlCapacity = other._receiveControlCapacity;
+ 	_sendNotificationCallback = std::move(other._sendNotificationCallback);
+ 	other._sendNotificationCallback = nullptr;
+ 
+@@ -116,6 +122,12 @@
+ };
+ 
+ void DarlingServer::Message::_cleanupSelf() {
++	if (_receiveOwned) {
++		_receivedRights.reset();
++		free(_controlHeader);
++		_controlHeader = nullptr;
++		return;
++	}
+ 	if (_controlHeader) {
+ 		auto fdHeader = _descriptorHeader();
+ 		if (fdHeader) {
+@@ -182,11 +194,12 @@
+ 	_cleanupSelf();
+ };
+ 
+-DarlingServer::Message::Message(Message&& other) {
++DarlingServer::Message::Message(Message&& other) noexcept {
+ 	_initWithOther(std::move(other));
+ };
+ 
+-DarlingServer::Message& DarlingServer::Message::operator=(Message&& other) {
++DarlingServer::Message& DarlingServer::Message::operator=(Message&& other) noexcept {
++	if (this == &other) return *this;
+ 	_cleanupSelf();
+ 	_initWithOther(std::move(other));
+ 	return *this;
+@@ -218,6 +231,7 @@
+ };
+ 
+ std::vector<int> DarlingServer::Message::descriptors() const {
++	if (_receiveOwned) return _receivedRights.descriptors();
+ 	std::vector<int> descriptors;
+ 	auto fdHeader = _descriptorHeader();
+ 
+@@ -235,6 +249,7 @@
+ };
+ 
+ void DarlingServer::Message::pushDescriptor(int descriptor) {
++	if (_receiveOwned) throw std::logic_error("Cannot add ownership to a received message");
+ 	if (auto fdHeader = _descriptorHeader()) {
+ 		for (size_t i = 0; i < _descriptorSpace(); ++i) {
+ 			int fd = -1;
+@@ -254,6 +269,7 @@
+ };
+ 
+ int DarlingServer::Message::extractDescriptor(int descriptor) {
++	if (_receiveOwned) return _receivedRights.take(descriptor);
+ 	if (auto fdHeader = _descriptorHeader()) {
+ 		for (size_t i = 0; i < _descriptorSpace(); ++i) {
+ 			int fd = -1;
+@@ -272,6 +288,7 @@
+ };
+ 
+ int DarlingServer::Message::extractDescriptorAtIndex(size_t index) {
++	if (_receiveOwned) return _receivedRights.takeAt(index);
+ 	if (auto fdHeader = _descriptorHeader()) {
+ 		for (size_t i = 0, presentIndex = 0; i < _descriptorSpace(); ++i) {
+ 			int fd = -1;
+@@ -294,11 +311,21 @@
+ };
+ 
+ void DarlingServer::Message::replaceDescriptors(const std::vector<int>& newDescriptors) {
++	if (_receiveOwned) {
++		if (!newDescriptors.empty()) throw std::logic_error("Cannot replace received descriptor ownership");
++		// Preserve Call::push_reply: the outbound reply already owns these FDs.
++		_receivedRights.relinquish();
++		return;
++	}
+ 	_ensureDescriptorHeader(newDescriptors.size());
+-	memcpy(CMSG_DATA(_descriptorHeader()), newDescriptors.data(), sizeof(int) * newDescriptors.size());
++	// Empty outbound replies have no descriptor header. Preserve removal above,
++	// but never form CMSG_DATA(nullptr), even for a zero-byte copy.
++	if (!newDescriptors.empty())
++		memcpy(CMSG_DATA(_descriptorHeader()), newDescriptors.data(), sizeof(int) * newDescriptors.size());
+ };
+ 
+ bool DarlingServer::Message::copyCredentialsOut(struct ucred& outputCredentials) const {
++	if (_receiveOwned) return RawControlView(_controlHeader, _receivedControlLength, _receiveControlCapacity).credentials(outputCredentials);
+ 	auto credHeader = _credentialsHeader();
+ 
+ 	if (credHeader) {
+@@ -315,6 +342,7 @@
+ };
+ 
+ void DarlingServer::Message::_ensureCredentialsHeader() {
++	if (_receiveOwned) throw std::logic_error("Cannot rewrite received ancillary data");
+ 	if (_credentialsHeader()) {
+ 		return;
+ 	}
+@@ -356,6 +384,7 @@
+ };
+ 
+ void DarlingServer::Message::_ensureDescriptorHeader(size_t newSpace) {
++	if (_receiveOwned) throw std::logic_error("Cannot rewrite received ancillary data");
+ 	if (_descriptorSpace() == newSpace) {
+ 		return;
+ 	}
+@@ -506,6 +535,7 @@
+ 	while (ret >= 0) {
+ 		len = 0;
+ 		for (size_t i = 0; i < _messages.size() && i < sizeof(mmsgs) / sizeof(*mmsgs); ++i) {
++			if (_messages[i]._receiveOwned) throw std::logic_error("Transfer received rights to an outbound message before sending");
+ 			mmsgs[i].msg_hdr = _messages[i].rawHeader();
+ 			mmsgs[i].msg_len = 0;
+ 
+@@ -570,6 +600,10 @@
+ 		std::array<Message, sizeof(mmsgs) / sizeof(*mmsgs)> messages;
+ 
+ 		for (size_t i = 0; i < messages.size(); ++i) {
++			// Every slot owns an allocated inventory before the first receive.
++			messages[i]._receiveControlCapacity = messages[i].rawHeader().msg_controllen;
++			messages[i]._receivedRights.prepare(messages[i]._receiveControlCapacity);
++			messages[i]._receiveOwned = true;
+ 			mmsgs[i].msg_hdr = messages[i].rawHeader();
+ 			mmsgs[i].msg_len = 0;
+ 		}
+@@ -587,7 +621,27 @@
+ 			}
+ 		}
+ 
+-		for (size_t i = 0; i < ret; ++i) {
++		// Inventory ALL successful results before any resize, address processing,
++		// queue allocation or rejection can throw. Kernel-normalized controls are
++		// the sole source of ownership. Synthetic raw views never enter this path.
++		bool controlsValid = true;
++		for (int i = 0; i < ret; ++i) {
++			messages[i]._receivedControlLength = mmsgs[i].msg_hdr.msg_controllen;
++			bool valid = messages[i]._receivedRights.adoptKernelResult(
++				messages[i]._controlHeader, mmsgs[i].msg_hdr.msg_controllen,
++				messages[i]._receiveControlCapacity);
++			controlsValid = valid && controlsValid;
++		}
++		if (!controlsValid) throw std::runtime_error("Invalid kernel ancillary result");
++		for (int i = 0; i < ret; ++i) {
++			// All actually delivered rights are owned, including the subset from
++			// a truncated result. Do not queue incomplete RPC or control payloads.
++			if ((mmsgs[i].msg_hdr.msg_flags & (MSG_CTRUNC | MSG_TRUNC)) ||
++			    mmsgs[i].msg_len > messages[i].data().size() ||
++			    mmsgs[i].msg_hdr.msg_namelen > sizeof(sockaddr_un))
++				throw std::runtime_error("Truncated received message");
++		}
++		for (size_t i = 0; i < static_cast<size_t>(ret > 0 ? ret : 0); ++i) {
+ 			messages[i].rawHeader() = mmsgs[i].msg_hdr;
+ 			messages[i].data().resize(mmsgs[i].msg_len);
+ 			messages[i].setAddress(Address(*(const struct sockaddr_un*)mmsgs[i].msg_hdr.msg_name, mmsgs[i].msg_hdr.msg_namelen));
+--- /dev/null
++++ b/internal-include/darlingserver/received-rights.hpp
+@@ -0,0 +1,42 @@
++#ifndef DARLINGSERVER_RECEIVED_RIGHTS_HPP
++#define DARLINGSERVER_RECEIVED_RIGHTS_HPP
++#include <sys/socket.h>
++#include <cstddef>
++#include <vector>
++
++namespace DarlingServer {
++// A nonowning byte view. Constructing, parsing and destroying this view cannot
++// acquire or close a descriptor, including integers in synthetic malformed data.
++class RawControlView final {
++    const unsigned char* _data;
++    size_t _length, _capacity;
++public:
++    RawControlView(const void* data, size_t length, size_t capacity) noexcept;
++    bool valid() const noexcept;
++    bool credentials(struct ucred& output) const noexcept;
++};
++
++class MessageQueue;
++class ReceivedRights final {
++    friend class MessageQueue;
++    std::vector<int> _fds;
++    size_t _count = 0;
++    // Only MessageQueue's actual receive path may prepare and mint ownership.
++    // Allocate for the entire buffer, before recvmmsg, not after seeing results.
++    void prepare(size_t controlCapacity);
++    bool adoptKernelResult(const void* data, size_t length, size_t capacity) noexcept;
++public:
++    ReceivedRights() = default;
++    ReceivedRights(const ReceivedRights&) = delete;
++    ReceivedRights& operator=(const ReceivedRights&) = delete;
++    ReceivedRights(ReceivedRights&&) noexcept;
++    ReceivedRights& operator=(ReceivedRights&&) noexcept;
++    ~ReceivedRights();
++    std::vector<int> descriptors() const;
++    int take(int fd) noexcept;
++    int takeAt(size_t index) noexcept;
++    void relinquish() noexcept; // explicit transfer to an existing outbound owner
++    void reset() noexcept;
++};
++}
++#endif
+--- /dev/null
++++ b/src/received-rights.cpp
+@@ -0,0 +1,118 @@
++#include <darlingserver/received-rights.hpp>
++#include <unistd.h>
++#include <cstring>
++#include <utility>
++#include <cerrno>
++
++namespace DarlingServer {
++namespace {
++// A kernel-reported length must fit the actual allocated buffer. Walk only
++// complete cmsghdr records and use memcpy for potentially unaligned views.
++// A final omitted alignment pad is valid; an incomplete header is not.
++template<class Visit>
++bool walk(const void* data, size_t length, size_t capacity, Visit visit) noexcept {
++    if (length > capacity || (length && !data)) return false;
++    auto bytes = static_cast<const unsigned char*>(data);
++    size_t offset = 0;
++    while (offset < length) {
++        size_t remaining = length - offset;
++        if (remaining < sizeof(cmsghdr)) return false;
++        cmsghdr h;
++        memcpy(&h, bytes + offset, sizeof(h));
++        if (h.cmsg_len < CMSG_LEN(0) || h.cmsg_len > remaining) return false;
++        size_t payload = h.cmsg_len - CMSG_LEN(0);
++        if (h.cmsg_level == SOL_SOCKET && h.cmsg_type == SCM_RIGHTS && payload % sizeof(int)) return false;
++        if (!visit(h, bytes + offset + CMSG_LEN(0), payload)) return false;
++        if (h.cmsg_len == remaining) return true;
++        // Avoid overflow in CMSG_ALIGN, and permit a truncated final pad.
++        size_t pad = CMSG_ALIGN(h.cmsg_len) - h.cmsg_len;
++        if (pad > remaining - h.cmsg_len) return true;
++        offset += h.cmsg_len + pad;
++    }
++    return true;
++}
++}
++RawControlView::RawControlView(const void* data, size_t length, size_t capacity) noexcept:
++    _data(static_cast<const unsigned char*>(data)), _length(length), _capacity(capacity) {}
++bool RawControlView::valid() const noexcept {
++    return walk(_data, _length, _capacity, [](const cmsghdr&, const unsigned char*, size_t) { return true; });
++}
++bool RawControlView::credentials(struct ucred& output) const noexcept {
++    ucred value{};
++    bool found = false;
++    bool okay = walk(_data, _length, _capacity, [&](const cmsghdr& h, const unsigned char* payload, size_t size) {
++        if (h.cmsg_level == SOL_SOCKET && h.cmsg_type == SCM_CREDENTIALS) {
++            if (size != sizeof(ucred) || found) return false;
++            memcpy(&value, payload, sizeof(value));
++            found = true;
++        }
++        return true;
++    });
++    if (!okay || !found) return false;
++    output = value;
++    return true;
++}
++void ReceivedRights::prepare(size_t capacity) {
++    // The count is bounded by all buffer bytes, including headers and padding.
++    // This intentionally overallocates and cannot undercount installed rights.
++    _fds.assign(capacity / sizeof(int), -1);
++    _count = 0;
++}
++bool ReceivedRights::adoptKernelResult(const void* data, size_t length, size_t capacity) noexcept {
++    // Only actual kernel-normalized receive bytes reach this method. A malformed
++    // synthetic view has no authority to mint ownership. Existing owned entries
++    // survive a failed parse and are always closed by reset.
++    return walk(data, length, capacity, [&](const cmsghdr& h, const unsigned char* payload, size_t size) {
++        if (h.cmsg_level != SOL_SOCKET || h.cmsg_type != SCM_RIGHTS) return true;
++        for (size_t offset = 0; offset < size; offset += sizeof(int)) {
++            int fd;
++            memcpy(&fd, payload + offset, sizeof(fd));
++            if (fd < 0 || _count >= _fds.size()) return false;
++            // Linux installs a distinct descriptor for each occurrence. Refuse
++            // impossible duplicate numbers without creating duplicate owners.
++            for (size_t i = 0; i < _count; ++i) if (_fds[i] == fd) return false;
++            _fds[_count++] = fd;
++        }
++        return true;
++    });
++}
++ReceivedRights::ReceivedRights(ReceivedRights&& other) noexcept:
++    _fds(std::move(other._fds)), _count(std::exchange(other._count, 0)) {}
++ReceivedRights& ReceivedRights::operator=(ReceivedRights&& other) noexcept {
++    if (this != &other) {
++        reset();
++        _fds = std::move(other._fds);
++        _count = std::exchange(other._count, 0);
++    }
++    return *this;
++}
++ReceivedRights::~ReceivedRights() { reset(); }
++std::vector<int> ReceivedRights::descriptors() const {
++    std::vector<int> result;
++    for (size_t i = 0; i < _count; ++i) if (_fds[i] >= 0) result.push_back(_fds[i]);
++    return result;
++}
++int ReceivedRights::take(int fd) noexcept {
++    if (fd < 0) return -1;
++    for (size_t i = 0; i < _count; ++i) if (_fds[i] == fd) return std::exchange(_fds[i], -1);
++    return -1;
++}
++int ReceivedRights::takeAt(size_t index) noexcept {
++    for (size_t i = 0; i < _count; ++i) if (_fds[i] >= 0 && index-- == 0) return std::exchange(_fds[i], -1);
++    return -1;
++}
++void ReceivedRights::relinquish() noexcept {
++    for (size_t i = 0; i < _count; ++i) _fds[i] = -1;
++    _count = 0;
++}
++void ReceivedRights::reset() noexcept {
++    int saved = errno;
++    for (size_t i = 0; i < _count; ++i) if (_fds[i] >= 0) {
++        // Linux releases the descriptor even if close reports EINTR. Never retry
++        // and risk closing a different descriptor after numeric reuse.
++        close(std::exchange(_fds[i], -1));
++    }
++    _count = 0;
++    errno = saved;
++}
++}
