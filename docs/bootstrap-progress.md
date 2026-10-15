@@ -1,7 +1,43 @@
 ## Status
-Blocker: Original logd integration on the provisional WATCHPORTS backend remains unverified pending the completed kernel gate's frozen handoff.
-Evidence: `.cache/large/bootstrap-watchports-admission-verification-v1/snapshot.json`
-Next: After kernel's frozen handoff, install the changed provider in the owned bootstrap prefix and replay original logd with the existing startup inputs.
+Blocker: Original logd receives a real Task 4 port but its subsequent initializer wait and service readiness remain unresolved.
+Evidence: `.cache/large/bootstrap-watchports-v22d-original-capture-v1/snapshot.json`
+Next: Capture actual watch ownership and the blocked request identity in a targeted replay using the same provider, prefix and configuration.
+
+Active environment: `xsim-bootstrap`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v22d-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v22d-overlay`, frozen provider
+`native-watchports-provider-v22d-provisional` (`fe214248`). All ten installed
+production hashes match. Original Apple truncate changes a 19-byte test file to
+4097 bytes and exits 0. The prior v21b prefix remains preserved. Minimal logd
+configuration is `device26-bootstrap-watchports-v22d/ui/configuration`;
+read-only preflight passes before execution.
+
+## Original v22d Task 4 transfer and clean minimal unload
+
+The independent v22d replay advances the untouched Apple child past the earlier
+ordinary WATCHPORTS spawn boundary. Original logd maps as Linux PID 331,
+namespace PID 83, start time 727682, child of original launchd PID 192. In the
+managed libxpc initializer, a hardware breakpoint at original VM address
+`0x1931b` records Task 4 return 0 and output port 1799. All four hardware sites
+are checked against the exact original image bytes before installation.
+Original logd SHA is `42b47338`; original libxpc SHA is `e039e79b`.
+
+No logd main or check-in breakpoint fires during the 70-second observation
+window. This does not prove that those sites could never execute. The final
+interrupted stack places the thread in the owned provider's Linux syscall
+trampoline and RPC receive hook; the raw stack does not reliably identify the
+pending RPC or original caller. Those identities and actual server-side watch
+ownership need a targeted capture. Main, check-in, import completion and
+service readiness remain unverified on this provider.
+
+The complete 120-second runner observation exits 0 in 146.02 seconds. Original
+bootstrap unload completes, no original processes or managed hosts remain,
+Qt is reaped, and server PID 39/start 715210 survives unchanged. This verifies
+minimal on-demand cleanup, not full UI shutdown. Frozen 138-file capture
+`84aaab17` passes shared verification and preserves installation, preflight,
+staging inputs, exact commands/outputs/timing, maps, debugger data, original
+image hashes and provider `fe214248`. All four GUI acceptance checks remain
+false.
 
 ## Public WATCHPORTS admission controls
 
