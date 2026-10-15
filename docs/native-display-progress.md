@@ -1,9 +1,42 @@
 ## Status
-Blocker: Parameterized workloop control and its typed pthread bridge now build, but remain unintegrated and unaccepted by original HID.
-Evidence: `.cache/large/display-pthread-outside-qos-capture-v2/snapshot.json`
-Next: Link the frozen ctl530 backend with the genuine pthread bridge in staging, then validate an integrated provider after WATCHPORTS smoke before repeating original HID and SFB checks.
+Blocker: The integrated parameterized-workloop provider builds reproducibly, but still needs kernel review and live ctl530/HID acceptance.
+Evidence: `.cache/large/display-workloop-integration-capture-v3/snapshot.json`
+Next: After kernel review and separate WATCHPORTS acceptance, install the frozen candidate in the owned display domain and test helper state, ctl530 and original HID with verified rtprio inheritance.
 
 
+
+
+## Reproducible ctl530 integration build
+
+Frozen `.cache/large/display-workloop-integration-candidate-v3/snapshot.json`
+(SHA `6b5e6be3`) combines kernel's frozen WATCHPORTS v22c inputs with the
+ctl530 backend and genuine typed pthread bridge. It is a review candidate,
+with no installed-provider or runtime acceptance claim. Kernel received it
+for review before any owner installation.
+
+The complete source build exits 0 in 4.63 seconds. The existing checked pthread
+patcher initially rejected the bridge's insufficient load-command padding.
+Relinking our own pthread from the same frozen inputs with `-headerpad 0x400`
+provides that space; all four existing workqueue entry redirects then apply.
+The patched library retains all 191 installed x86_64 exports plus the helper.
+The checked kernel patcher binds syscall-table slot 530 to the actual ctl
+implementation, and both host and platform 7 adapters link successfully.
+
+All 41 adapter objects and all five generated provider libraries reproduce
+byte-identically from the frozen compiler inputs, six link libraries and
+checked patchers, without source headers, SDK or network. The portable replay
+exits 0 in 2.74 seconds. Host adapter SHA is `daad0571`, patched pthread
+`4150c8d1`, and patched kernel `2b17a320`. The bundle also includes a compiled
+helper smoke probe for rejected arguments and real new-thread state changes;
+it has not run. The existing original-libc ctl probe and scoped rtprio launcher
+are included for the subsequent runtime experiment.
+
+Exact build and replay records are indexed in
+`.cache/evidence/display-workloop-integration-v3/verification-commands.json`.
+The frozen capture above has SHA `bc66f4cf`; both snapshots pass the shared
+verifier. No Apple image ran for this build, and no server, prefix or installed
+provider changed. The live display domain remains at v19d, preserving the
+accepted original CALayer/IOSurface/SFB frame, fence and host-reaping result.
 
 ## Complete typed pthread bridge build
 
