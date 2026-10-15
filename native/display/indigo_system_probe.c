@@ -84,12 +84,30 @@ int main(int argc,char **argv)
     unsigned char spawned=spawn(system);
     printf("Original SimulatorClient spawned original SimHIDSystem: %u\n",spawned); fflush(0);
     if(spawned) for(unsigned i=0;i<200 && __c11_atomic_load(&observed,__ATOMIC_ACQUIRE)!=7;++i) {
-        CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.05,1); usleep(50000);
+        printf("Original HID wait iteration=%u mask=%u runloop before\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE)); fflush(0);
+        int runloop_result=CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.05,1);
+        printf("Original HID wait iteration=%u mask=%u runloop after result=%d\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE),runloop_result); fflush(0);
+        printf("Original HID wait iteration=%u mask=%u usleep before\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE)); fflush(0);
+        int sleep_result=usleep(50000);
+        printf("Original HID wait iteration=%u mask=%u usleep after result=%d\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE),sleep_result); fflush(0);
     }
     unsigned seen=__c11_atomic_load(&observed,__ATOMIC_ACQUIRE);
+    printf("Original HID cleanup begin callbacks mask=%u\n",seen); fflush(0);
+    printf("Original HID cleanup remove_callback before\n"); fflush(0);
     set_callback(system,0,0,0);
+    printf("Original HID cleanup remove_callback after\n"); fflush(0);
+    printf("Original HID cleanup close_system before\n"); fflush(0);
     close_system(system,0);
-    CFRelease(system); clear_parent(); objc_autoreleasePoolPop(pool);
+    printf("Original HID cleanup close_system after\n"); fflush(0);
+    printf("Original HID cleanup release_system before\n"); fflush(0);
+    CFRelease(system);
+    printf("Original HID cleanup release_system after\n"); fflush(0);
+    printf("Original HID cleanup clear_parent before\n"); fflush(0);
+    clear_parent();
+    printf("Original HID cleanup clear_parent after\n"); fflush(0);
+    printf("Original HID cleanup pool_pop before\n"); fflush(0);
+    objc_autoreleasePoolPop(pool);
+    printf("Original HID cleanup pool_pop after\n"); fflush(0);
     printf("Original HID consumer callbacks mask=%u; local event-system closed; original manager uses process lifetime; application input=false\n",seen); fflush(0);
     return spawned && seen==7?0:7;
 }

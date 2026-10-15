@@ -21,6 +21,7 @@ static void forward_termination(int number)
 }
 extern int task_get_special_port(uint32_t, int, uint32_t *);
 extern int mach_port_deallocate(uint32_t, uint32_t);
+extern int vproc_mig_swap_integer(uint32_t, uint32_t, uint32_t, int64_t, int64_t *);
 
 int main(int argc, char **argv)
 {
@@ -31,7 +32,22 @@ int main(int argc, char **argv)
            getpid(), getuid(), geteuid(), bootstrap, result);
     fflush(0);
     if (result || !bootstrap) return 3;
-    if (!strcmp(argv[1], "--lookup")) {
+    int user_lookup = !strcmp(argv[1], "--lookup-user");
+    if (user_lookup) {
+        uint32_t context = 0;
+        int64_t manager = -1;
+        result = xsim_bootstrap_legacy_user_context(bootstrap, &context);
+        printf("host_lookup_context result=%d parent=%u context=%u\n", result, bootstrap, context);
+        fflush(0);
+        mach_port_deallocate(mach_task_self_, bootstrap);
+        if (result || !context) return 3;
+        bootstrap = context;
+        result = vproc_mig_swap_integer(context, 0, 4, 0, &manager);
+        printf("host_lookup_manager result=%d manager_pid=%lld\n", result, (long long)manager);
+        fflush(0);
+        if (result) { mach_port_deallocate(mach_task_self_, bootstrap); return 3; }
+    }
+    if (user_lookup || !strcmp(argv[1], "--lookup")) {
         for (int i = 2; i < argc; ++i) {
             uint32_t service = 0;
             result = xsim_bootstrap_legacy_lookup(bootstrap, argv[i], &service);

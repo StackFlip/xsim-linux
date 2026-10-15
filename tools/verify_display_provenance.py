@@ -265,9 +265,29 @@ class Capture:
                      "--diagnostic-timeout-ms", "120000", "--trace-origin", "1"])
         # A successful actual lookup and live mapped hosts are required. Old log
         # markers cannot satisfy this barrier.
-        ready = self.darling("lookup-hosts", [observer, "--lookup", "com.apple.IOSurface.Remote", "com.apple.CoreSimulator.SimFramebufferServer"])
+        lookup_option = "--lookup-user" if self.args.host_lookup_context == "user" else "--lookup"
+        lookup_argv = [observer, lookup_option, "com.apple.IOSurface.Remote", "com.apple.CoreSimulator.SimFramebufferServer"]
+        readiness_deadline = time.monotonic() + self.args.host_ready_timeout
+        ready = self.darling("lookup-hosts", lookup_argv,
+                             limit=max(1, int(self.args.host_ready_timeout)) if self.args.host_ready_timeout else 120)
+        attempt = 0
+        while (ready.returncode == 4 and self.args.host_ready_timeout > 0 and
+               re.search(r"host_lookup service=\S+ result=1102 port=0", ready.stdout) and
+               time.monotonic() < readiness_deadline):
+            time.sleep(.1)
+            attempt += 1
+            ready = self.darling("lookup-hosts-retry-"+str(attempt), lookup_argv,
+                                 limit=max(1, int(readiness_deadline-time.monotonic())))
         if ready.returncode:
             raise RuntimeError("Actual host service lookup failed; original component was not launched")
+        if self.args.host_lookup_context == "user":
+            lookup_manager = re.search(r"host_lookup_manager result=0 manager_pid=(\d+)", ready.stdout)
+            submitted_managers = [re.search(r"manager_pid=(\d+) result=0", row["stdout"])
+                                  for row in self.records if row["phase"] in ("submit-IOSurface", "submit-SFB")]
+            if (not lookup_manager or len(submitted_managers) != 2 or
+                any(not match or match[1] != lookup_manager[1] for match in submitted_managers)):
+                raise RuntimeError("Lookup manager differs from the actual managed host namespace")
+            self.result["lookup_manager_pid"] = int(lookup_manager[1])
         self.require_live_hosts([host, guest(provenance / "sfb-listener")])
         component_insert = ":".join(guest(base / name) for name in ("XsimXPCShmemSim.dylib", "XsimIOSurfaceHostSim.dylib", "XsimCASoftwareSim.dylib"))
         image = lambda name: guest(Path(self.images[name]["path"]))
@@ -362,9 +382,14 @@ def main() -> None:
         parser.add_argument("--"+key, type=Path, default=LARGE / name / "snapshot.json")
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--user", help="Actual Linux user who owns the Darling server and prefix")
+    parser.add_argument("--host-lookup-context", choices=("inherited", "user"), default="inherited",
+                        help="Actual namespace used by the managed host lookup observer")
+    parser.add_argument("--host-ready-timeout", type=float, default=0,
+                        help="Bounded readiness polling for actual unknown-service replies only")
     parser.add_argument("--host-only", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.run_id): parser.error("run-id must contain only letters, digits, underscores or hyphens")
+    if not 0 <= args.host_ready_timeout <= 30: parser.error("host-ready-timeout must be between 0 and 30 seconds")
     capture = Capture(args)
     try:
         capture.capture()

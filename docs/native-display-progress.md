@@ -1,7 +1,83 @@
 ## Status
-Blocker: ctl530, scheduler, lifecycle and spawn/WATCHPORTS controls pass, but host managed-context job submission times out before original HID launches.
-Evidence: `.cache/large/display-workloop-runtime-capture-v5/snapshot.json`
-Next: Review a bounded phase-marked context-acquisition diagnostic, then resume original HID and frame/fence/reaping checks when runtime diagnosis is authorized.
+Blocker: Original HID now delivers keyboard and digitizer callbacks, but its first CFRunLoopRunInMode call does not return before the external timeout; all four Simulator acceptance checks remain unmet.
+Evidence: `.cache/large/display-workloop-runtime-capture-v6/snapshot.json`
+Next: Hand the verified ctl530/display components to kernel integration and diagnose the measured original HID wait boundary without replacing CoreFoundation behavior.
+
+## Original HID callbacks and preserved frame on v6
+
+Current owned container `xsim-display` uses `display-native-prefix-ctl-v6`,
+`display-native-overlay-ctl-v6` and `display-native-device-ctl-v6` under
+`.cache/large`. Source provider `display-workloop-integration-candidate-v6`
+snapshot `9fa6d36f` has 1,258 verified read-only payloads. Its nine existing
+production artifacts match v5 byte-for-byte; it adds the exact corrected host
+launchd SHA `cedfb834` and its frozen v22c source/build provenance. Installed
+snapshot `display-native-provider-ctl-v6` SHA `457ec3fa` records that composition.
+The earlier v19d accepted frame and v5 lifecycle captures remain intact.
+This tested component provider is based on v22c. It does not include kernel's
+later boot-session UUID or truthful memory-entry changes and is not the final
+combined provider for UI staging.
+
+A finite source-owned diagnostic first acquired the actual bootstrap and
+MIG 418 per-user context on v5, then timed out in the manager-PID query.
+The 75.113-second result is frozen in `display-context-acquisition-capture-v1`
+snapshot `bb554bf5`. Read-only identity showed installed host launchd SHA
+`972e2603`, differing from the corrected `cedfb834` optional tenth artifact in
+v22c/d. Display's v5 package had omitted that artifact. This resembles the
+historical host SETEXEC refusal, but no current child refusal was measured.
+
+After adding that exact host artifact, the identical context probe exits 0
+in 0.407 seconds. Actual acquisition, manager query, replacement/restoration
+of its own Task4 and right release all succeed. This directly establishes
+context-call recovery. The owner container stop exceeded its grace period;
+that was recovery, not a clean lifecycle result. Fresh server 45/starttime
+1225279 uses actual UID/GID 0, capabilities `a82c25fb` without CAP_SYS_NICE and
+rtprio 63:63. Its read-only original runtime mount and Apple hashes were
+rechecked before probes. No debugger attachment was used in this sequence.
+
+Managed HID submission now succeeds. The unchanged original SimulatorClient,
+SimulatorHID and IOKit path performs its actual 24-byte host registration and
+receives three real Mach messages. Original IOHIDEventSystem callbacks report
+keyboard page 7/usage 4 down and up, then digitizer x=0.25/y=0.75 with range=1
+and touch=1. The client later hits its external timeout with exit 137, so this
+is callback delivery evidence only. A cleanup-marker replay repeats the
+callbacks but never prints its first cleanup marker, narrowing the wait to
+the preceding CFRunLoopRunInMode/usleep loop. It does not establish a cleanup
+failure. The final unchanged-call phase probe, frozen kit `001e731c`, prints
+`iteration=0 mask=0 runloop before`, then all three original callbacks, but no
+runloop-after or usleep marker before exit 137. Thus the first
+CFRunLoopRunInMode(default, 0.05, true) does not return within the external
+bound. No sleep, loop-condition recheck or cleanup operation is reached.
+The same server survives and the next actual Mach callback control passes.
+
+The original IOSurface/CALayer/SFB frame, fence and cleanup diagnostic passes
+on this same v6 provider. The original client exits 0 in 25.218 seconds,
+renders 256 correct pixels, receives its real reuse fence and completes normal
+CF cleanup. Source/audit PID 204, generation 272, SFB sequence 1 and surface
+12451841 match the trace. Payload SHA `5e446768` and Qt RGBA SHA `81f61f2b`
+match the accepted v19d frame; Qt exits 0. The actual supervisor reaps its
+IOSurface child with waitpid(190)=190, raw status 15 and errno 0. Both host
+processes are absent afterward; server 45/starttime 1225279 survives.
+
+Two failed frame-readiness attempts are retained. The existing observer first
+queried the inherited system namespace and received 1102. Its new explicit
+`--lookup-user` mode acquires a real per-user context; ordinary lookup remains
+unchanged. The verifier checks that its actual manager PID matches both managed
+submissions. The second attempt found IOSurface but queried SFB before its
+ready marker. Optional bounded polling now retries only actual unknown-service
+replies and records every attempt. The passing run's first lookup succeeds;
+manager PID 186 matches both submissions. Frozen observer kit `4496d622`
+retains the prior listener and Qt bytes unchanged.
+
+Complete handoff `display-workloop-runtime-capture-v6`, snapshot `587bb046`,
+contains 1,507 verified read-only payloads, including the full v6 provider,
+compiler inputs, host source/build provenance, exact diagnostic source diffs,
+all failed and passing runtime captures, original hashes and execution records.
+`result.json` states the component scope and remaining CoreFoundation boundary.
+
+The new replay uses the actual `callbacks mask=7` spelling; earlier archived
+scripts remain unchanged. All 88 repository tests pass. The original HID
+consumer is a diagnostic callback, not BackBoard or application input. No
+SpringBoard frame, real iOS application interaction or Simulator boot is claimed.
 
 ## Real ctl530 scheduling and fork lifecycle
 
