@@ -3,6 +3,32 @@ Blocker: Original HID now delivers keyboard and digitizer callbacks, but its fir
 Evidence: `.cache/large/display-workloop-runtime-capture-v6/snapshot.json`
 Next: Hand the verified ctl530/display components to kernel integration and diagnose the measured original HID wait boundary without replacing CoreFoundation behavior.
 
+## Independent original CoreFoundation timed-runloop control
+
+Frozen `display-cf-runloop-capture-v1`, snapshot `7bb85087` with 18 verified
+read-only payloads, records one independent platform 7
+execution on the unchanged v6 provider/prefix, with no HID initialization or
+inserted adapter. Original CoreFoundation UUID `73bd3cb3` and SHA `ec19d9e0`
+are verified. The fixture retains a real source0 and checks valid/contained
+state, so the idle test cannot pass through an empty runloop mode.
+
+The signaled source invokes its actual callback once and returns handled-source
+4. The same unsignaled retained source then returns timed-out 3 for 0.05 seconds,
+with 51,662,193 elapsed Mach ticks. A real one-shot 20 ms timer invokes its
+callback, calls public CFRunLoopStop and returns stopped 2. Normal invalidation
+and release complete; the process exits 0 in 22.609 seconds including startup.
+The fixture is `native/display/cf_runloop_timed_probe.c`; frozen source/binary
+kit `757b1b33` includes build commands and Apple's public ABI reference hash.
+
+This rules out a generic failure of timed CFRunLoop operation in this control.
+The earlier wait remains conditional on original HID initialization/activity.
+The older local CoreFoundation reference describes source callbacks, main-queue
+service and timeout wakeups, but does not establish which current original
+branch blocks. No broad timer fix follows. A next bounded diagnostic can use
+public CFRunLoopObserver activity markers around the unchanged HID runloop
+call. A separate async-callback/close fixture could measure cleanup without
+that optional call, but must not be presented as runloop acceptance.
+
 ## Original HID callbacks and preserved frame on v6
 
 Current owned container `xsim-display` uses `display-native-prefix-ctl-v6`,
