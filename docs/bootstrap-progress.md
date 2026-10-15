@@ -1,7 +1,28 @@
 ## Status
-Blocker: Original logd integration on the provisional WATCHPORTS backend remains unverified while kernel completes its regression gates.
-Evidence: `.cache/large/bootstrap-watchports-public-verification-v1/snapshot.json`
+Blocker: Original logd integration on the provisional WATCHPORTS backend remains unverified pending the completed kernel gate's frozen handoff.
+Evidence: `.cache/large/bootstrap-watchports-admission-verification-v1/snapshot.json`
 Next: After kernel's frozen handoff, install the changed provider in the owned bootstrap prefix and replay original logd with the existing startup inputs.
+
+## Public WATCHPORTS admission controls
+
+Separate fixture `49cbd260` from `native/watchports_admission_probe.c` adds five
+controls without changing the eleven-case fixtures below. All five exit 0 on
+the same provisional candidate `575e57c6`. Unsupported adaptive apptype,
+RESETIDS flags, utility QoS clamp and mixed WATCHPORTS/SPECIAL actions each
+return ENOTSUP 45, create no child and leave no parent transaction. The fixture
+uses the real public attribute setters, including the clamp defined in the
+read-only XNU reference at `bsd/sys/spawn_internal.h:373-377` and its setter
+validation at `libsyscall/wrappers/spawn/posix_spawn.c:2437-2453`.
+
+The fifth control prepares a real transaction before spawning an actual watched
+child. The child reports five watches; binding that older transaction to it
+returns EPERM. Abort succeeds, the child exits and is reaped, and parent Task 4
+remains unchanged with zero watch/transaction state. Independent frozen
+verification `9e57e906` retains all five commands, outputs, timing, original
+libc identity and exact fixture/program/provider hashes. The original libc UUID
+is checked in both parent and exec child. Kernel separately reports all 18
+regressions, authentication/fault controls and BANK cleanup passing; the final
+metadata handoff is pending. Original integration remains a separate gate.
 
 ## Public WATCHPORTS lifetime controls
 
