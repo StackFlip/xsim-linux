@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original WATCHPORTS, Task4 acquisition and logd check-in now pass; logd next traps on the unsupported boot-session UUID sysctl.
-Evidence: .cache/large/bootstrap-watchports-v22d-checkin-capture-v1/snapshot.json
-Next: Complete the separate real boot-session UUID backend and replay the original trace initialization.
+Blocker: Original WATCHPORTS, Task4, logd check-in and boot UUID passage pass, while the later shared-memory-entry request aborts the server.
+Evidence: .cache/large/bootstrap-bootsessionuuid-original-capture-v2/snapshot.json
+Next: Implement the separate memory-entry backend without weakening the accepted watch ownership and lifetime contract.
 
 ## Original integration observed 2026-10-15
 

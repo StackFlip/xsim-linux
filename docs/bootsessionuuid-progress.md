@@ -1,7 +1,17 @@
 ## Status
-Blocker: The real boot-session UUID backend passes all component gates, while passage of the original libsystem_trace query remains unverified.
-Evidence: .cache/evidence/native-bootsessionuuid-v23-runtime/verification.json
-Next: Bootstrap installs the frozen provisional provider and replays unchanged logd through the measured UUID query.
+Blocker: Original logd now reads the real boot UUID, then reaches the separate unsupported shared-memory-entry backend.
+Evidence: .cache/large/bootstrap-bootsessionuuid-original-capture-v2/snapshot.json
+Next: Implement the measured memory-entry contract while retaining the verified UUID provider behavior.
+
+## Original query passage
+
+Frozen bootstrap capture `9fcd5a6e9dab5391e13e79ae7ce2b2d99d5d2e757bf1a9a9650d904ebea2f400`
+contains the paired original libsystem_trace query and successful return. The
+actual result is 0, size 37, with Linux boot UUID
+`679afeed-e888-46f0-b0ba-5afa513ae787`. Original five-watch ownership and logd
+check-in also pass. A later `MAP_MEM_VM_SHARE | VM_PROT_READ` request aborts the
+server's unsafe memory-entry stub. This establishes UUID integration, not logd
+readiness or clean lifecycle. See [memory-entry notes](memory-entry-progress.md).
 
 ## Measured request and contract
 

@@ -1,11 +1,27 @@
 ## Status
-Blocker: The real boot-session UUID component passes, while original logd passage beyond its measured libsystem_trace query remains pending.
-Evidence: .cache/evidence/native-bootsessionuuid-v23-runtime/verification.json
-Next: Bootstrap replays unchanged logd with the frozen UUID provider; kernel scopes the separate measured long AF_UNIX pathname defect.
+Blocker: Original logd passes its real boot UUID query, then requests unsupported shared memory; the diagnostic server now returns truthful errors instead of aborting or claiming a mapping.
+Evidence: .cache/evidence/native-memory-entry-v24-runtime/errors.json
+Next: Replay original logd through its nonfatal error branch while retaining the real-sharing contract as unsupported.
 
-## Current working boot-session UUID v23 installation
+## Current diagnostic memory-entry error installation
 
-Kernel-owned `xsim-native-aux` now uses explicit
+Kernel-owned `xsim-native-aux` uses explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-memory-entry-errors-v24-prefix` and
+the unchanged `ios26-bootsessionuuid-v23-overlay`. Actual server 2211/starttime
+1059794 has SHA `d949a86db2e28a05581fb0c5b5be7f5ecbbbdb15c9768493871250a295a38aa8`.
+Only that artifact differs from v23b. Frozen provisional handoff `cfbdcf8d`
+contains 1,512 read-only payloads and passes shared verification. All ten
+production files equal tested diagnostic snapshot `1783b2e2` and the installed
+bytes. The measured
+public make-entry request and fixed/anywhere map requests return 46, preserve
+caller state and all 56,216 source bytes, and allow a subsequent real Mach RPC.
+All 88 repository tests and all 18 component regressions pass. BANK ends with
+111 values created, 111 released and zero live on that same server. This does not implement memory sharing. See
+[memory-entry notes](memory-entry-progress.md).
+
+## Historical boot-session UUID v23 installation
+
+Kernel-owned `xsim-native-aux` previously used explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/native-bootsessionuuid-v23-prefix` with
 `ios26-bootsessionuuid-v23-overlay`, server1510/starttime843805. The previous
 v22c server was cleanly shut down and its prefix/snapshot preserved. The
@@ -17,8 +33,7 @@ All1,426 read-only payloads verify. Only host/simulator adapters differ from
 v22d. The actual Linux boot UUID is shared by public/raw/numeric sysctl paths,
 with read-only, buffer/error and fork/exec controls passing against external
 kernel authority. All18 regressions pass on one server, BANK111/111/0 and88
-repository tests pass. Fresh five-watch spawn remains green. Original UUID
-query passage is still pending; see [UUID progress](bootsessionuuid-progress.md).
+repository tests pass. Fresh five-watch spawn remains green. Original UUID query passage now passes in frozen bootstrap capture `9fcd5a6e`; see [UUID progress](bootsessionuuid-progress.md).
 
 Bootstrap independently proved the original v22d five-watch, Task4, main and
 logd check-in sequence in frozen capture558ec7f7. That is a bounded original
