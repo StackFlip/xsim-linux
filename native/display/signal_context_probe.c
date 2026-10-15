@@ -2,6 +2,9 @@
 #ifndef XSIM_SIGNAL_CONTEXT_CONTROL
 int main(void) { return 77; }
 #else
+#ifdef XSIM_SIGNAL_CONTEXT_TERMINATION_CONTROL
+#define XSIM_SIGNAL_CONTEXT_TERMINATING 1
+#endif
 #include "signal_context_record.h"
 #if defined(XSIM_SIGNAL_CONTEXT_V6_VALIDATION_BIT) && defined(XSIM_SIGNAL_CONTEXT_REGISTRATION_ONLY)
 #error "The limited caught criterion must not alter the strict registration-only control"
@@ -109,6 +112,9 @@ int main(void)
     if (!mask_readback("active", actual_mask, saved_mask & ~set)) goto restore;
     int self = getpid();
     if (self <= 0) goto restore;
+#ifdef XSIM_SIGNAL_CONTEXT_TERMINATION_CONTROL
+    printf("signal_context termination_control expected_diagnostic_exit=211 natural_signal_status_claimed=0 normal_cleanup_on_signal=0\n"); fflush(0);
+#endif
     printf("signal_context request_before self_pid=%d signal=30\n", self); fflush(0);
     if (phase("request_return", kill(self, 30))) goto restore;
     for (unsigned i = 0; i < 200 && !atomic_load_explicit(&xsim_signal_done, memory_order_acquire); ++i) usleep(10000);
@@ -120,6 +126,12 @@ int main(void)
         success = seen == 1 && xsim_signal_number == 30 && xsim_signal_info_number == 30 &&
             xsim_signal_rip_valid && xsim_signal_rip && xsim_signal_written == (int)xsim_signal_length;
     }
+#ifdef XSIM_SIGNAL_CONTEXT_TERMINATION_CONTROL
+    /* The expected result is actual observer wait211. Reaching this point is
+     * failed termination instrumentation, even if a record was published. */
+    printf("signal_context termination_control unexpected_survival=1\n"); fflush(0);
+    success = 0;
+#endif
 #endif
 restore:
     if (mask_saved && phase("block_before_restore", sigprocmask(1, &set, 0))) restored = limited_restored = 0;

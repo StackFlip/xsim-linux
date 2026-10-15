@@ -1,7 +1,7 @@
 #ifndef XSIM_DISPLAY_SIGNAL_CONTEXT_RECORD_H
 #define XSIM_DISPLAY_SIGNAL_CONTEXT_RECORD_H
-#ifdef XSIM_SIGNAL_CONTEXT_CONTROL
-/* Source-owned caught-signal control only. No fatal handler is installed.
+#if defined(XSIM_SIGNAL_CONTEXT_CONTROL) || defined(XSIM_SIGNAL_CONTEXT_TERMINATING)
+/* Source-owned diagnostics only; terminating mode must be selected explicitly.
  * Pinned darling-xnu fa29287a conversion/signal/sigaction.h supplies these
  * delivered layouts. It supplies a partial, 184-byte machine context. */
 #include "linux_process_identity.h"
@@ -52,10 +52,24 @@ static atomic_uint xsim_signal_length;
 static _Atomic(uint64_t) xsim_signal_rip;
 
 #define XSIM_SIGNAL_RECORD_CAPACITY 256u
+#ifdef XSIM_SIGNAL_CONTEXT_TERMINATING
+#define XSIM_SIGNAL_RECORD_MODE " mode=diagnostic_exit211\n"
+static inline __attribute__((always_inline, noreturn)) void
+xsim_signal_record_exit(int code)
+{
+    xsim_linux_call_t call = atomic_load_explicit(&xsim_signal_linux, memory_order_relaxed);
+    /* Linux x86_64 exit_group normally cannot return. If the bridge ever
+     * returns, stay in this process-local termination path until the external
+     * diagnostic deadline. Never fall through into the faulting context. */
+    for (;;) call(231, code, 0, 0, 0, 0, 0);
+}
+#else
+#define XSIM_SIGNAL_RECORD_MODE " mode=caught_return\n"
+#endif
 /* Fixed text plus three signed decimal32 fields, a boolean and hex64. */
 _Static_assert(sizeof("signal_context record signal=" " info_signal="
                       " linux_code=" " rip_valid=" " delivered_rip=0x"
-                      " mode=caught_return\n") - 1u + 3u * 11u + 1u + 16u < XSIM_SIGNAL_RECORD_CAPACITY,
+                      XSIM_SIGNAL_RECORD_MODE) - 1u + 3u * 11u + 1u + 16u < XSIM_SIGNAL_RECORD_CAPACITY,
                "record format must fit the fixed buffer");
 static inline __attribute__((always_inline)) unsigned
 xsim_signal_text(char *buffer, unsigned at, const char *text)
@@ -85,7 +99,13 @@ static __attribute__((noinline)) void
 xsim_signal_record_handler(int number, struct xsim_signal_info *info, void *opaque)
 {
     atomic_fetch_add_explicit(&xsim_signal_seen, 1, memory_order_relaxed);
-    if (atomic_exchange_explicit(&xsim_signal_claimed, 1, memory_order_relaxed)) return;
+    if (atomic_exchange_explicit(&xsim_signal_claimed, 1, memory_order_relaxed)) {
+#ifdef XSIM_SIGNAL_CONTEXT_TERMINATING
+        xsim_signal_record_exit(212);
+#else
+        return;
+#endif
+    }
     const struct xsim_signal_context *context = opaque;
     xsim_signal_number = number;
     xsim_signal_info_number = info ? info->signo : -1;
@@ -104,13 +124,16 @@ xsim_signal_record_handler(int number, struct xsim_signal_info *info, void *opaq
     at = xsim_signal_decimal(buffer, at, xsim_signal_rip_valid);
     at = xsim_signal_text(buffer, at, " delivered_rip=0x");
     at = xsim_signal_hex(buffer, at, xsim_signal_rip);
-    at = xsim_signal_text(buffer, at, " mode=caught_return\n");
+    at = xsim_signal_text(buffer, at, XSIM_SIGNAL_RECORD_MODE);
     xsim_signal_length = at;
     /* Exactly one direct Linux write. No libc errno, formatting, loader or
      * Mach operations occur here; context and its registers are unchanged. */
     xsim_linux_call_t call = atomic_load_explicit(&xsim_signal_linux, memory_order_relaxed);
     xsim_signal_written = call(1, 2, (long)buffer, at, 0, 0, 0);
     atomic_store_explicit(&xsim_signal_done, 1, memory_order_release);
+#ifdef XSIM_SIGNAL_CONTEXT_TERMINATING
+    xsim_signal_record_exit(211);
+#endif
 }
 static int xsim_signal_record_prepare(void)
 {

@@ -1,7 +1,88 @@
 ## Status
-Blocker: Original HID delivers callbacks and public stop wakes its runloop, but the HID process and observer have identity-matched terminal Linux SIGSEGV status; the internal fault locations, normal cleanup, baseline deadline behavior and four Simulator acceptance checks remain unresolved.
-Evidence: `.cache/large/display-hid-linux-identity-capture-v1/snapshot.json`
-Next: Review how the verified caught-SIGUSR1 recorder can support a separate source-owned diagnostic; original HID fault locations and any common cause remain unknown.
+Blocker: Original HID delivers callbacks, but a close-interval supplied SIGSEGV context maps to original IONotificationPortSetDispatchQueue; the pointer value, cause, natural cleanup, baseline deadline behavior and four Simulator acceptance checks remain unresolved.
+Evidence: `.cache/large/display-hid-close-signal-capture-v1/snapshot.json`
+Next: Audit the original notification-port lifecycle from saved source and bytes before proposing another runtime diagnostic; no pointer value or dynamic caller is yet established.
+
+## Original HID supplied signal context maps to IOKit notification-port access
+
+Frozen `display-hid-close-signal-capture-v1`, snapshot `f4898bca`, contains
+214 verified read-only payloads. One bounded replay uses exact reviewed
+fixture `82ea43f0`, complete frozen runner `8ed15766`, and the unchanged v6
+provider/prefix. The original image and provider hashes pass before launch.
+Actual keyboard down/up and digitizer callbacks reach mask 7; public stop
+follows before-wait and the main runloop returns. Callback removal returns.
+Ordinary setup records 190 loaded image UUID/base/slide/text entries, verifies
+the prior default disposition and calling thread's unblocked SIGSEGV mask,
+and confirms the installed handler with the explicit `0x440` criterion.
+
+After the close-entry marker, exactly one complete record reports supplied
+signal 11, siginfo signal 11, Linux-origin numeric code 1 and valid delivered
+RIP `0x7cbdb1b59988`. The observer actually reaps child 571 with raw status
+54016, normal diagnostic exit 211. This deliberately replaces natural signal
+termination and teardown. No close-return or normal cleanup is observed.
+The outer command reports 5 in 20.798 seconds. Child container PID
+4151/start 2294495 and observer 4148/start 2294475 are absent in the final
+matching metadata sample. Server 45/start 1225279 survives and the next
+Mach callback exits 0 in 0.187 seconds.
+
+Offline mapping uses the recorded IOKit slide `0x7cbdb1b52000`, UUID
+`1bf481cdb4ff359bbeeee9ec17c6ef3c` and immutable original SHA `4cac30af`.
+The delivered RIP maps uniquely to unslid VM `0x7988`,
+`IONotificationPortSetDispatchQueue+0x11`. Exact bytes `48 8b 7f 18` decode
+as `movq 0x18(%rdi), %rdi`. The original close function statically loads
+object offset `0x60` at VM `0x2fe87` and calls that function at `0x2fe8d`.
+This is consistent with the armed interval. The record does not include RDI,
+the fault address, call stack or faulting thread, so it does not establish a
+null pointer, the dynamic caller or the original pre-conversion fault context.
+The process-wide action can catch another thread, and image enumeration is
+not atomic.
+
+Managed host removal returns ENOENT/status 1. The final process list has no
+named host/probe/observer matches, and the host log retains a repeated listener
+ready line. These observations remain separate from original cleanup, which
+is unverified. No debugger, deliberate fault, new interposer, provider change,
+privilege change or Apple modification occurs. No retry follows. The original
+baseline timed-wait defect and all GUI/application-input checks remain open.
+
+## Caught signal recorder termination control passes
+
+Frozen `display-signal-termination-capture-v1`, snapshot `10e2b823`, contains
+100 verified read-only payloads. The compiled source proposal `82ea43f0` and
+independent review `6f745db2` precede this one standalone execution. The
+source-owned child catches public SIGUSR1, records only its supplied signal
+context, then calls process-local Linux exit_group with diagnostic status 211.
+It does not trigger a memory fault or fatal signal.
+
+On the unchanged v6 provider/prefix, one complete 129-byte record reports
+signal 30, siginfo signal 30, Linux-origin numeric code zero and valid
+nonzero delivered RIP `0x76a454455f4b`, with mode `diagnostic_exit211`.
+The observer actually reaps child 552 with raw status 54016, WIFEXITED true
+and exit code 211. The outer command reports 5 in 20.511 seconds, reflecting
+the observer's nonzero-child policy. There is no unexpected survival marker,
+second record or diagnostic exit 212.
+
+Child container PID 3738/start 2257597 and observer 3735/start 2257580 are
+absent at the last of 39 matching metadata samples. Server 45/start 1225279
+remains alive and the subsequent Mach callback exits 0 in 0.183 seconds.
+These actual reap and survival checks matter because the raw termination
+bypasses ordinary interrupt_exit. No action/mask restoration, natural signal
+exit, core behavior or normal cleanup is claimed after the deliberate exit.
+
+The new handler's three indirect call sites are its one raw write and the
+process-local exit 211/212 paths. If an exit call unexpectedly returns, it
+stays in that local termination path until the external diagnostic deadline;
+it cannot fall through to a faulting context. Output may still be partial,
+blocked or absent, which would fail the diagnostic. All 91 tests pass.
+The prior caught-control object and disabled HID object remain byte-identical.
+
+The separate default-off HID source is compiled but unexecuted. It would
+record ordinary dyld image UUID/base/slide/text metadata and arm the public
+SIGSEGV action after callback removal, around the existing close call and
+its phase logging. The action is process-wide; the queried signal mask is
+only the calling thread's. A record alone would not prove that Close or the
+main thread faulted. Dyld enumeration is not atomic. This harmless terminating
+control does not establish fatal-context parity or authorize a HID replay;
+original HID fault locations, cleanup and all four GUI checks remain open.
 
 ## Caught public signal context control passes with explicit flag limits
 

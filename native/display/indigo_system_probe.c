@@ -3,6 +3,7 @@
 #include "apple_image.h"
 #include "mach_transport_trace_fixture.h"
 #include "hid_host_compat.h"
+#include "signal_close_record.h"
 #ifdef XSIM_LINUX_PROCESS_IDENTITY
 #include "linux_process_identity.h"
 #endif
@@ -222,9 +223,15 @@ int main(int argc,char **argv)
     printf("Original HID cleanup remove_callback before\n"); fflush(0);
     set_callback(system,0,0,0);
     printf("Original HID cleanup remove_callback after\n"); fflush(0);
+#ifdef XSIM_HID_CLOSE_SIGNAL_RECORD
+    if(xsim_close_arm(close_system)) return 15;
+#endif
     printf("Original HID cleanup close_system before\n"); fflush(0);
     close_system(system,0);
     printf("Original HID cleanup close_system after\n"); fflush(0);
+#ifdef XSIM_HID_CLOSE_SIGNAL_RECORD
+    if(xsim_close_disarm()) return 15;
+#endif
     printf("Original HID cleanup release_system before\n"); fflush(0);
     CFRelease(system);
     printf("Original HID cleanup release_system after\n"); fflush(0);
