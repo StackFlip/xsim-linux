@@ -1,8 +1,42 @@
 ## Status
-Blocker: Original HID requires parameterized named workloops, while ctl530 remains unsupported; the compiled candidate still needs its typed pthread bridge and runtime acceptance.
-Evidence: `.cache/large/display-workloop-control-capture-v1/snapshot.json`
-Next: Integrate and verify the frozen ctl530 candidate with real outside-QoS pthread state and inherited rtprio 63, then repeat original HID adoption and the preserved SFB fence check.
+Blocker: Parameterized workloop control and its typed pthread bridge now build, but remain unintegrated and unaccepted by original HID.
+Evidence: `.cache/large/display-pthread-outside-qos-capture-v2/snapshot.json`
+Next: Link the frozen ctl530 backend with the genuine pthread bridge in staging, then validate an integrated provider after WATCHPORTS smoke before repeating original HID and SFB checks.
 
+
+
+## Complete typed pthread bridge build
+
+Frozen handoff `.cache/large/display-pthread-outside-qos-candidate-v2/snapshot.json`
+(SHA `8fb7d1b6`) contains the complete x86_64 library, its source patch, exact
+compiler inputs and a portable rebuild script. The missing headers came from
+the recorded Darling pins: Libsystem `84dd2bf7` and dyld `f4df8679`.
+All 205 cached pthread source files match the fetched `99902928` archive.
+Every consumed source/header and all four link libraries have recorded hashes;
+the local read-only XNU reference remains clean at `f6217f89`.
+
+The helper compiles inside actual pthread.c and uses the genuine inline
+signature check and private munge token from `src/inline_internal.h:168`.
+Its only added export is `int xsim_pthread_workloop_outside_qos(int enabled)`:
+0 or 1 changes the current thread's typed field and returns its previous state;
+other arguments return -1. It neither schedules the thread nor adopts a
+workloop identity. No validator stub or guessed-offset write is used.
+
+The complete library links and retains all 191 installed x86_64 exports, the
+exported pthread layout, install name and compatibility version. Every imported
+symbol still binds to the same provider. All 13 objects and the complete library
+rebuild byte-identically from frozen preprocessed inputs, without the local SDK,
+source tree or network. The reproduced library SHA is `61cb4b97`. These are
+static compatibility checks; thread lifecycle and original-runtime behavior
+remain unverified. No i386 result is claimed.
+
+Exact commands, stdout/stderr, exit codes and elapsed times are indexed in
+`.cache/evidence/display-pthread-outside-qos-build-v2/verification-commands.json`.
+The frozen capture above has SHA `f41532e6`; both snapshots pass the shared
+verifier. The portable replay exits 0 in 1.13 seconds. All 86 repository tests
+pass in 9.80 seconds. No Apple image ran for this build result, and no owned
+server, live prefix or installed provider changed. Kernel received the frozen
+handoff for a separate workloop provider after its WATCHPORTS smoke checks.
 
 ## Parameterized HID workloop contract and scheduler feasibility
 
