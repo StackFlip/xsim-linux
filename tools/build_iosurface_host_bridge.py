@@ -72,7 +72,8 @@ def main() -> None:
            str(output / "bootstrap_legacy_sim.o"), str(output / "iosurface_host_compat_sim.o"),
            *[str(stubs / f"{name}.tbd") for name in interfaces]]
     subprocess.run(cmd, check=True); commands.append(cmd)
-    rpath = "/Volumes/SystemRoot/workspace/" + str(output.relative_to(ROOT))
+    from verify_native_display import guest
+    rpath = guest(output)  # repository or .cache/large build directories, as Darling sees them
     for source, binary in (("iosurface_host_wire_probe", "iosurface-host-wire-probe-sim"),
                            ("iosurface_parent_probe", "iosurface-parent-probe-sim")):
         cmd = ["ld64.lld", "-arch", "x86_64", "-platform_version", "ios-simulator", "26.5", "26.5",

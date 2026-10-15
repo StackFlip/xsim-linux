@@ -47,11 +47,22 @@ _Static_assert(__atomic_always_lock_free(sizeof(xsim_linux_call_t), 0), "inline 
 static _Atomic(xsim_linux_call_t) xsim_signal_linux;
 static atomic_int xsim_signal_claimed, xsim_signal_seen, xsim_signal_done;
 static atomic_int xsim_signal_number, xsim_signal_info_number, xsim_signal_code;
-static atomic_int xsim_signal_rip_valid, xsim_signal_written;
+static atomic_int xsim_signal_rip_valid, xsim_signal_written, xsim_signal_registers_valid;
 static atomic_uint xsim_signal_length;
-static _Atomic(uint64_t) xsim_signal_rip;
+static _Atomic(uint64_t) xsim_signal_rip, xsim_signal_rdi, xsim_signal_rsi, xsim_signal_rax, xsim_signal_rsp, xsim_signal_rbp;
+static _Atomic(uint64_t) xsim_signal_si_addr, xsim_signal_fault_address, xsim_signal_machine_size;
+/* Pinned x86_64 thread-state order inside the delivered partial mcontext:
+ * rax, rbx, rcx, rdx, rdi, rsi, rbp, rsp, r8..r15 (xnu osfmk/mach/i386/_structs.h
+ * _STRUCT_X86_THREAD_STATE64), preceded by the 16-byte exception state. */
+#define XSIM_SIGNAL_REGISTER_RAX 0u
+#define XSIM_SIGNAL_REGISTER_RDI 4u
+#define XSIM_SIGNAL_REGISTER_RSI 5u
+#define XSIM_SIGNAL_REGISTER_RBP 6u
+#define XSIM_SIGNAL_REGISTER_RSP 7u
+_Static_assert(offsetof(struct xsim_signal_machine, registers_before_rip) == 16, "thread state follows exception state");
+_Static_assert(offsetof(struct xsim_signal_machine, fault_address) == 8, "exception faultvaddr");
 
-#define XSIM_SIGNAL_RECORD_CAPACITY 256u
+#define XSIM_SIGNAL_RECORD_CAPACITY 512u
 #ifdef XSIM_SIGNAL_CONTEXT_TERMINATING
 #define XSIM_SIGNAL_RECORD_MODE " mode=diagnostic_exit211\n"
 static inline __attribute__((always_inline, noreturn)) void
@@ -66,10 +77,12 @@ xsim_signal_record_exit(int code)
 #else
 #define XSIM_SIGNAL_RECORD_MODE " mode=caught_return\n"
 #endif
-/* Fixed text plus three signed decimal32 fields, a boolean and hex64. */
+/* Fixed text plus signed decimal32 fields, booleans and hex64 values. */
 _Static_assert(sizeof("signal_context record signal=" " info_signal="
                       " linux_code=" " rip_valid=" " delivered_rip=0x"
-                      XSIM_SIGNAL_RECORD_MODE) - 1u + 3u * 11u + 1u + 16u < XSIM_SIGNAL_RECORD_CAPACITY,
+                      " registers_valid=" " rdi=0x" " rsi=0x" " rax=0x" " rsp=0x" " rbp=0x"
+                      " si_addr=0x" " fault_address=0x" " machine_size="
+                      XSIM_SIGNAL_RECORD_MODE) - 1u + 4u * 11u + 2u + 8u * 16u < XSIM_SIGNAL_RECORD_CAPACITY,
                "record format must fit the fixed buffer");
 static inline __attribute__((always_inline)) unsigned
 xsim_signal_text(char *buffer, unsigned at, const char *text)
@@ -113,6 +126,18 @@ xsim_signal_record_handler(int number, struct xsim_signal_info *info, void *opaq
     xsim_signal_rip_valid = context && context->machine &&
         context->machine_size >= offsetof(struct xsim_signal_machine, rip) + sizeof(uint64_t);
     xsim_signal_rip = xsim_signal_rip_valid ? context->machine->rip : 0;
+    /* General registers precede RIP in the same pinned layout; they are valid
+     * whenever RIP is. The fault address is the exception-state faultvaddr the
+     * adapter supplied; si_addr is the supplied siginfo address. Only reads. */
+    xsim_signal_registers_valid = xsim_signal_rip_valid;
+    xsim_signal_machine_size = context ? context->machine_size : 0;
+    xsim_signal_rdi = xsim_signal_rip_valid ? context->machine->registers_before_rip[XSIM_SIGNAL_REGISTER_RDI] : 0;
+    xsim_signal_rsi = xsim_signal_rip_valid ? context->machine->registers_before_rip[XSIM_SIGNAL_REGISTER_RSI] : 0;
+    xsim_signal_rax = xsim_signal_rip_valid ? context->machine->registers_before_rip[XSIM_SIGNAL_REGISTER_RAX] : 0;
+    xsim_signal_rsp = xsim_signal_rip_valid ? context->machine->registers_before_rip[XSIM_SIGNAL_REGISTER_RSP] : 0;
+    xsim_signal_rbp = xsim_signal_rip_valid ? context->machine->registers_before_rip[XSIM_SIGNAL_REGISTER_RBP] : 0;
+    xsim_signal_fault_address = xsim_signal_rip_valid ? context->machine->fault_address : 0;
+    xsim_signal_si_addr = info ? (uint64_t)(uintptr_t)info->address : 0;
     char buffer[XSIM_SIGNAL_RECORD_CAPACITY]; unsigned at = 0;
     at = xsim_signal_text(buffer, at, "signal_context record signal=");
     at = xsim_signal_decimal(buffer, at, number);
@@ -124,6 +149,24 @@ xsim_signal_record_handler(int number, struct xsim_signal_info *info, void *opaq
     at = xsim_signal_decimal(buffer, at, xsim_signal_rip_valid);
     at = xsim_signal_text(buffer, at, " delivered_rip=0x");
     at = xsim_signal_hex(buffer, at, xsim_signal_rip);
+    at = xsim_signal_text(buffer, at, " registers_valid=");
+    at = xsim_signal_decimal(buffer, at, xsim_signal_registers_valid);
+    at = xsim_signal_text(buffer, at, " rdi=0x");
+    at = xsim_signal_hex(buffer, at, xsim_signal_rdi);
+    at = xsim_signal_text(buffer, at, " rsi=0x");
+    at = xsim_signal_hex(buffer, at, xsim_signal_rsi);
+    at = xsim_signal_text(buffer, at, " rax=0x");
+    at = xsim_signal_hex(buffer, at, xsim_signal_rax);
+    at = xsim_signal_text(buffer, at, " rsp=0x");
+    at = xsim_signal_hex(buffer, at, xsim_signal_rsp);
+    at = xsim_signal_text(buffer, at, " rbp=0x");
+    at = xsim_signal_hex(buffer, at, xsim_signal_rbp);
+    at = xsim_signal_text(buffer, at, " si_addr=0x");
+    at = xsim_signal_hex(buffer, at, xsim_signal_si_addr);
+    at = xsim_signal_text(buffer, at, " fault_address=0x");
+    at = xsim_signal_hex(buffer, at, xsim_signal_fault_address);
+    at = xsim_signal_text(buffer, at, " machine_size=");
+    at = xsim_signal_decimal(buffer, at, (int)xsim_signal_machine_size);
     at = xsim_signal_text(buffer, at, XSIM_SIGNAL_RECORD_MODE);
     xsim_signal_length = at;
     /* Exactly one direct Linux write. No libc errno, formatting, loader or
