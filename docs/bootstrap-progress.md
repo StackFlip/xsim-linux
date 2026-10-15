@@ -1,7 +1,7 @@
 ## Status
-Blocker: The six-job UI run repeatedly spawns original xpcproxy children for SpringBoard and backboardd, but their exit boundary and executable mains remain unverified.
-Evidence: `.cache/large/bootstrap-ui-v24b-first-capture-v1/snapshot.json`
-Next: Capture one actual original UI child exit or import failure on the same configuration; optional logd cache sharing remains deferred.
+Blocker: Original xpcproxy reports posix_spawn EINVAL for SpringBoard and backboardd before their executable mains; the rejected request fields remain unmeasured.
+Evidence: `.cache/large/bootstrap-ui-v24b-spawn-error-capture-v1/snapshot.json`
+Next: Capture the actual UI SETEXEC attributes, port actions and paired result on the same configuration, while keeping RunningBoard ENOTSUP separate.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-prefix`, overlay
@@ -13,6 +13,34 @@ smoke grows 19 bytes to 4097 and exits 0 in 21.82 seconds. Prior prefixes remain
 preserved. The logd configuration is `device26-bootstrap-watchports-v24b`;
 the original six-job UI configuration is `device26-bootstrap-ui-v24b`, both
 under their `ui/configuration` directory and sharing the owned provider prefix.
+
+## Original UI posix_spawn error and cleanup
+
+The targeted same-configuration run catches unchanged original
+`xpcproxy_sim com.apple.SpringBoard`, Linux PID 4520/start 1327392, at the
+installed kernel's real `_sys_exit` with status 78. The observer verifies the
+Apple image hash, installed kernel hash, process identity and breakpoint bytes
+before attaching hardware breakpoints. It reads registers and stack bytes,
+then detaches without changing the original code or return value.
+
+The valid original frame chain reaches the error helper call at
+`0x100002ee2`, following original posix_spawn at `0x100002e0a`. The helper's
+saved r14 at `0x7fffffdffc50` contains 22, the result saved by the original
+caller. The original launchd log independently reports posix_spawn EINVAL for
+both SpringBoard and backboardd. RunningBoard's trampoline spawn separately
+returns ENOTSUP 45. These results identify failed spawn requests; they do not
+identify which request field or backend produces the error. No target main or
+frame is proved.
+
+The 180-second run exits 0 after 194.49 seconds. Normal unload leaves no
+original or managed-host survivors, Qt is reaped, and server 57/start 1186992
+survives. The stale system-logger pathname limitation remains. Frozen
+`bootstrap-ui-v24b-spawn-error-capture-v1`, SHA
+`12be2004de64b368274bb16ed85e0ab74fec91251199bb3e37ecb36c20e8a022`,
+contains 131 verified read-only files, including the exact observer, actual
+stack, original executable/disassembly, command streams and cleanup evidence.
+The next bounded observation will capture actual SETEXEC attributes, port
+actions and the adjacent return. Optional logd sharing remains deferred.
 
 ## Original UI child spawn and cleanup
 
