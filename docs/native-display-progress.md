@@ -1,7 +1,88 @@
 ## Status
 Blocker: Original HID delivers callbacks and public stop wakes its runloop, but the HID process and observer have identity-matched terminal Linux SIGSEGV status; the internal fault locations, normal cleanup, baseline deadline behavior and four Simulator acceptance checks remain unresolved.
 Evidence: `.cache/large/display-hid-linux-identity-capture-v1/snapshot.json`
-Next: Use saved source and the passing normal-exit/SIGTERM wait controls to narrow the HID-specific terminal failure; its internal fault locations and any common cause remain unknown.
+Next: Review how the verified caught-SIGUSR1 recorder can support a separate source-owned diagnostic; original HID fault locations and any common cause remain unknown.
+
+## Caught public signal context control passes with explicit flag limits
+
+Frozen `display-public-signal-context-capture-v3`, snapshot `385ba7ab`,
+contains 279 verified read-only payloads and retains both strict failed
+fixtures. Default-off fixture `12093fb5` adds a separately selected v6
+criterion: readback flags must equal exactly requested flags OR `0x400`,
+and restoration flags must equal exactly saved flags OR `0x400`. Unknown
+extra bits still fail. The raw comparisons remain visible and fail as before;
+this criterion does not claim full XNU sigaction parity.
+
+One ordinary supervised SIGUSR1 execution on the unchanged v6 prefix/provider
+exits 0 in 20.198 seconds. Actual child wait 541 returns raw status zero.
+Observer container PID 3344/start 2155357 and child 3347/start 2155373 verify
+the existing bridge; the child also verifies original libc and provider
+platform bindings. SIGUSR1 is explicitly unblocked before the public self
+signal. Exactly one complete 124-byte record reports signal 30, siginfo
+signal 30, Linux-origin numeric code zero and valid delivered RIP
+`0x7aa054328f4b`. Its byte count matches the handler's single raw write.
+The supplied RIP is not claimed as an original fault location; the adapter
+and server context-conversion caveat remains.
+
+Installed flags are exactly `0x440`; restored flags are exactly `0x400`.
+The original default disposition, action mask zero and thread mask zero
+restore correctly. The output explicitly retains `registration_exact=0`,
+`restore_flags=0` and `restored_exact=0`, alongside the successful limited
+provider criterion. All public setup/restoration calls succeed. Both
+processes are absent in the final matching identity sample. Server
+45/start 1225279 survives; the next Mach callback exits 0 in 0.186 seconds.
+
+The handler source is unchanged from the audited atomic revision. Strict
+compilation, ABI/format bounds and linked object checks pass: default mode
+imports nothing, the handler's only call is its verified raw write, and
+all signal-shared fields use lock-free atomic storage. The 90 repository
+tests passed during this source result. No fatal signal, HID replay,
+interposition, debugger, provider change or Apple modification occurred.
+This proves the narrow caught-context diagnostic. It does not establish
+fatal-signal behavior, general mask fidelity, original HID teardown or
+fault locations, application input, or any Simulator GUI acceptance check.
+
+## Public signal registration exposes a private readback flag
+
+Frozen `display-public-signal-registration-capture-v2`, snapshot `a3b25ef0`,
+contains 205 verified read-only payloads, including the failed caught-control
+capture `ae950fc7`. The first control never requested a signal: its exact
+installed-action comparison failed, then the observer reaped child 518 with
+raw status 1792, a normal exit 7. That fixture omitted individual readback
+values, so its combined restoration mismatch did not establish that the
+handler or masks failed to restore.
+
+The separate registration-only fixture `0280e12f` excludes signal requests
+and verifies the actual original libc and provider platform UUIDs. Its one
+execution records installed function and mask equality, with actual flags
+`0x440` against requested `0x40`. Restoration returns the saved default
+handler, action mask zero and thread mask zero exactly; returned flags are
+`0x400` against saved zero. Every API call returns zero. The observer reaps
+child 529 with raw status 1792, normal exit 7, in a command reporting outer
+status 5 after 20.873 seconds. Child container PID 2946/start 2123159 and
+observer 2943/start 2123144 are absent from the final metadata sample.
+Server 45/start 1225279 survives and the subsequent Mach callback passes in
+0.194 seconds. No signal is requested and stderr is empty.
+
+This confirms the source prediction. Original Apple libc `a9c74bab` forwards
+sigaction to platform `4a6f97ef`; its wrapper ORs private validation bit
+`0x400` at VM `0x3fec`. Pinned platform `5a3e5b52`
+`src/setjmp/generic/sigaction.c:35-36,60-67` matches those bytes. Actual v6
+kernel `2b17a320` stores raw flags at `0x61275-0x61283` and returns them at
+`0x6121b-0x61229`, matching pinned Darling XNU `fa29287a`
+`sys-sigaction.c:90-101`. The local read-only XNU
+`bsd/kern/kern_sig.c:472-474` handles this validation bit separately and
+applies `SA_USERSPACE_MASK`, defined at `bsd/sys/signal.h:484`.
+The exposed private bit is an adapter discrepancy. It does not establish
+failure to restore the disposition or either mask.
+
+Both recorder fixtures remain default off. The revised handler uses only
+compile-time-verified lock-free atomic shared fields, a fixed output buffer
+and one indirect raw write call. ABI, format and object audits pass, as do
+90 repository tests in 11.157 seconds. No handler invocation or delivered
+context is verified yet. Any later caught control must state its limited
+provider-specific flag criterion explicitly; full XNU readback parity,
+original HID fault locations, normal cleanup and GUI acceptance remain open.
 
 ## Ordinary observer self-SIGTERM child wait passes
 
