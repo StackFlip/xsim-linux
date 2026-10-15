@@ -1,0 +1,544 @@
+--- a/src/darlingserver.cpp
++++ b/src/darlingserver.cpp
+@@ -252,19 +252,13 @@
+ 	}
+ }
+ 
+-void spawnLaunchd(const char* prefix)
++void spawnLaunchd(const char* prefix, const char* initPath)
+ {
+ 	puts("Bootstrapping the container with launchd...");
+ 
+ 	// putenv("KQUEUE_DEBUG=1");
+ 
+ 	auto tmp = (std::string(prefix) + "/.darlingserver.sock");
+-
+-	const char* initPath = getenv("DSERVER_INIT");
+-
+-	if (!initPath) {
+-		initPath = DARLINGSERVER_INIT_PROCESS;
+-	}
+ 
+ 	setenv("__mldr_DYLD_ROOT_PATH", LIBEXEC_PATH, 1);
+ 	setenv("__mldr_sockpath", tmp.c_str(), 1);
+@@ -683,7 +677,10 @@
+ 	write(pipefd, ".", 1);
+ 	close(pipefd);
+ 
+-	if (pipe(childWaitFDs) != 0) {
++	// Resolve the actual configured path once, before cloning either side.
++	const char* configuredInit = getenv("DSERVER_INIT");
++	const std::string initPath = configuredInit ? configuredInit : DARLINGSERVER_INIT_PROCESS;
++	if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, childWaitFDs) != 0) {
+ 		std::cerr << "Failed to create child waiting pipe: " << strerror(errno) << std::endl;
+ 		exit(1);
+ 	}
+@@ -697,7 +694,6 @@
+ 		exit(1);
+ 	} else if (launchdGlobalPID == 0) {
+ 		// this is the child
+-		char buf[1];
+ 
+ 		close(childWaitFDs[1]);
+ 
+@@ -721,10 +717,14 @@
+ 		}
+ 
+ 		// wait for the parent to give us the green light
+-		read(childWaitFDs[0], buf, 1);
++		if (DarlingServer::freshLaunchGateSend(childWaitFDs[0], 'H') ||
++		    DarlingServer::freshLaunchGateReceive(childWaitFDs[0], 'G')) {
++			close(childWaitFDs[0]);
++			_exit(127);
++		}
+ 		close(childWaitFDs[0]);
+ 
+-		spawnLaunchd(prefix);
++		spawnLaunchd(prefix, initPath.c_str());
+ 		__builtin_unreachable();
+ 	}
+ 
+@@ -744,11 +744,34 @@
+ 	sigaction(SIGUSR1, &leak_info_action, NULL);
+ #endif
+ 
+-	// create the server
+-	auto server = new DarlingServer::Server(prefix);
+-
+-	// tell the child to go ahead; the socket has been created
+-	write(childWaitFDs[1], ".", 1);
++	// The child has completed setup and is held before the first loader exec.
++	if (DarlingServer::freshLaunchGateReceive(childWaitFDs[1], 'H')) {
++		close(childWaitFDs[1]); return 1;
++	}
++	std::shared_ptr<DarlingServer::FreshLaunchRecord> freshLaunch;
++	DarlingServer::Server* server = nullptr;
++	try {
++		// No trusted chain exists by default. Future composition supplies bytes
++		// from its verified frozen provider; paths/environment do not grant trust.
++		if (auto chain = DarlingServer::freshLaunchConfiguredChain()) {
++			DarlingServer::FreshLaunchPlan plan{prefix,
++			    std::string(DarlingServer::Config::defaultMldrPath),
++			    LIBEXEC_PATH "/usr/libexec/darling/vchroot",
++			    LIBEXEC_PATH "/usr/lib/dyld", initPath};
++			freshLaunch = DarlingServer::FreshLaunchRecord::capture(launchdGlobalPID,
++			    std::move(plan), std::move(chain), DarlingServer::freshLaunchLinuxOps());
++			if (!freshLaunch) { close(childWaitFDs[1]); return 1; }
++		}
++		server = new DarlingServer::Server(prefix, freshLaunch);
++		if (DarlingServer::freshLaunchGateSend(childWaitFDs[1], 'G') ||
++		    (freshLaunch && !freshLaunch->release())) {
++			if (freshLaunch) freshLaunch->retire();
++			close(childWaitFDs[1]); delete server; return 1;
++		}
++	} catch (...) {
++		if (freshLaunch) freshLaunch->retire();
++		close(childWaitFDs[1]); delete server; return 1;
++	}
+ 	close(childWaitFDs[1]);
+ 
+ 	// start the main loop
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -438,7 +438,8 @@
+ 	};
+ };
+ 
+-DarlingServer::Server::Server(std::string prefix):
++DarlingServer::Server::Server(std::string prefix, std::shared_ptr<FreshLaunchRecord> freshLaunch):
++	_freshLaunch(std::move(freshLaunch)),
+ 	_prefix(prefix),
+ 	_socketPath(_prefix + "/.darlingserver.sock"),
+ 	_workQueue(std::bind(&Server::_worker, this, std::placeholders::_1))
+@@ -515,6 +516,7 @@
+ };
+ 
+ DarlingServer::Server::~Server() {
++	if (_freshLaunch) _freshLaunch->retire();
+ 	close(_epollFD);
+ 	close(_wakeupFD);
+ 	close(_listenerSocket);
+--- a/internal-include/darlingserver/server.hpp
++++ b/internal-include/darlingserver/server.hpp
+@@ -25,6 +25,7 @@
+ #include <thread>
+ 
+ #include <darlingserver/message.hpp>
++#include <darlingserver/fresh-launch.hpp>
+ #include <darlingserver/workers.hpp>
+ #include <darlingserver/call.hpp>
+ #include <darlingserver/registry.hpp>
+@@ -37,6 +38,7 @@
+ 		friend class Monitor;
+ 
+ 	private:
++		std::shared_ptr<FreshLaunchRecord> _freshLaunch;
+ 		int _listenerSocket;
+ 		std::string _prefix;
+ 		std::string _socketPath;
+@@ -59,7 +61,8 @@
+ 		friend struct ::DTapeHooks;
+ 
+ 	public:
+-		Server(std::string prefix);
++		Server(std::string prefix, std::shared_ptr<FreshLaunchRecord> freshLaunch = {});
++		std::shared_ptr<FreshLaunchRecord> freshLaunchRecord() const { return _freshLaunch; }
+ 		~Server();
+ 
+ 		Server(const Server&) = delete;
+--- /dev/null
++++ b/internal-include/darlingserver/fresh-launch.hpp
+@@ -0,0 +1,106 @@
++#ifndef DARLINGSERVER_FRESH_LAUNCH_HPP
++#define DARLINGSERVER_FRESH_LAUNCH_HPP
++#include <cstdint>
++#include <memory>
++#include <mutex>
++#include <string>
++#include <vector>
++#include <sys/types.h>
++
++namespace DarlingServer {
++using FreshBytes = std::vector<unsigned char>;
++struct FreshFileIdentity {
++    uint64_t device = 0, inode = 0, size = 0;
++    int64_t mtime_sec = 0, mtime_nsec = 0, ctime_sec = 0, ctime_nsec = 0;
++    bool operator==(const FreshFileIdentity&) const;
++};
++struct FreshProcessSample {
++    pid_t pid = 0, tid = 0, inner_pid = 0;
++    uid_t uid = 0; gid_t gid = 0;
++    uint64_t starttime = 0, namespace_device = 0, namespace_inode = 0;
++    int scheduler = -1, priority = -1, nice = 0;
++    FreshFileIdentity executable;
++    FreshBytes command;
++    bool safe_environment = false, single_thread = false;
++};
++// Expected bytes come only from the composed provider's verified frozen payloads.
++// No environment variable, RPC, discovered path or default manifest supplies trust.
++struct FreshLaunchPlan { std::string prefix, loader, vchroot, dyld, init; };
++struct FreshLaunchPin { std::string path; FreshBytes bytes; };
++struct FreshLaunchTrustedChain { std::vector<FreshLaunchPin> files; };
++struct FreshEnvelope {
++    const void* body = nullptr; size_t body_size = 0;
++    const void* control = nullptr; size_t control_size = 0;
++    int message_flags = 0;
++};
++// Internal host dependencies. Tests substitute these; RPC input never supplies them.
++class FreshLaunchOps {
++public:
++    virtual ~FreshLaunchOps() = default;
++    virtual int pidfd(pid_t) = 0;
++    virtual bool alive(int) = 0;
++    virtual int openFile(const std::string&, bool directory) = 0;
++    virtual bool identity(int, FreshFileIdentity&) = 0;
++    virtual bool contents(int, FreshBytes&) = 0;
++    virtual bool process(pid_t, FreshProcessSample&) = 0;
++    virtual void closeFd(int) noexcept = 0;
++};
++std::shared_ptr<FreshLaunchOps> freshLaunchLinuxOps();
++// Empty until a reviewed provider composition supplies exact trusted payloads.
++std::shared_ptr<const FreshLaunchTrustedChain> freshLaunchConfiguredChain();
++// Checked SOCK_SEQPACKET gate; returns positive Linux errno, never exits/signals.
++using FreshGateIo = ssize_t (*)(int, void*, size_t, int);
++int freshLaunchGateReceive(int, unsigned char, FreshGateIo = nullptr);
++int freshLaunchGateSend(int, unsigned char, FreshGateIo = nullptr);
++
++class FreshLaunchRecord final : public std::enable_shared_from_this<FreshLaunchRecord> {
++public:
++    enum class State { Held, Released, Claiming, Consumed, Retired };
++    struct Binding { uint64_t process = 0, thread = 0, generation = 0; };
++    // Invoked while Claim owns the record. Implementation must atomically reject
++    // EXTERNAL/other registry collisions and publish privately prepared objects.
++    // Must not call back into this record or throw; no state visible on false.
++    class Publication {
++    public:
++        virtual ~Publication() = default;
++        virtual bool publish(const Binding&) noexcept = 0;
++    };
++    class Claim final {
++        friend class FreshLaunchRecord;
++        std::shared_ptr<FreshLaunchRecord> _record;
++        explicit Claim(std::shared_ptr<FreshLaunchRecord> record): _record(std::move(record)) {}
++    public:
++        Claim(const Claim&) = delete;
++        Claim& operator=(const Claim&) = delete;
++        ~Claim();
++        bool commit(const Binding&, Publication&);
++        // Process/task integration must accept this unforgeable server-side
++        // object, not a ROOT reason enum or client namespace label.
++        pid_t linuxPid() const;
++    };
++    static std::shared_ptr<FreshLaunchRecord> capture(pid_t, FreshLaunchPlan,
++        std::shared_ptr<const FreshLaunchTrustedChain>, std::shared_ptr<FreshLaunchOps>);
++    ~FreshLaunchRecord();
++    bool release(); // call only after successful exact gate send, before event loop
++    std::unique_ptr<Claim> begin(const FreshEnvelope&, bool registry_empty);
++    void retire();
++    State state() const;
++private:
++    FreshLaunchRecord(FreshLaunchPlan, std::shared_ptr<const FreshLaunchTrustedChain>,
++        std::shared_ptr<FreshLaunchOps>);
++    bool verify(bool loader_phase);
++    bool verifyFiles();
++    void retireLocked();
++    FreshLaunchPlan _plan;
++    std::shared_ptr<const FreshLaunchTrustedChain> _chain;
++    std::shared_ptr<FreshLaunchOps> _ops;
++    mutable std::mutex _lock;
++    State _state = State::Held;
++    int _pidfd = -1, _prefix_fd = -1;
++    FreshFileIdentity _prefix;
++    FreshProcessSample _held;
++    std::vector<int> _files;
++    std::vector<FreshFileIdentity> _identities;
++};
++}
++#endif
+--- /dev/null
++++ b/src/fresh-launch.cpp
+@@ -0,0 +1,284 @@
++#include <darlingserver/fresh-launch.hpp>
++#include <darlingserver/rpc.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <sys/resource.h>
++#include <sched.h>
++#include <poll.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <dirent.h>
++#include <cerrno>
++#include <cstring>
++#include <climits>
++#include <cstddef>
++#include <fstream>
++#include <sstream>
++#include <algorithm>
++
++namespace DarlingServer {
++namespace {
++struct HostFd { int fd; ~HostFd() { if (fd >= 0) close(fd); } };
++struct OpsFd { FreshLaunchOps& ops; int fd; ~OpsFd() { if (fd >= 0) ops.closeFd(fd); } };
++constexpr size_t max_file = 16 * 1024 * 1024, max_proc = 65536;
++bool absolute(const std::string& s) {
++    if (s.empty() || s[0] != '/' || s.size() > 4095 || s.find('\0') != std::string::npos) return false;
++    if (s.size() > 1 && s.back() == '/') return false;
++    size_t start = 1;
++    while (start < s.size()) {
++        auto end = s.find('/', start); auto part = s.substr(start, end - start);
++        if (part.empty() || part == "." || part == "..") return false;
++        if (end == std::string::npos) break;
++        start = end + 1;
++    }
++    return true;
++}
++FreshFileIdentity fileIdentity(const struct stat& st) {
++    return {uint64_t(st.st_dev), uint64_t(st.st_ino), uint64_t(st.st_size),
++        st.st_mtim.tv_sec, st.st_mtim.tv_nsec, st.st_ctim.tv_sec, st.st_ctim.tv_nsec};
++}
++bool readBounded(int fd, FreshBytes& out, size_t bound) {
++    FreshBytes bytes; unsigned char buffer[4096]; off_t offset = 0;
++    for (;;) {
++        ssize_t n = pread(fd, buffer, sizeof(buffer), offset);
++        if (n < 0 && errno == EINTR) continue;
++        if (n < 0 || (size_t)n > bound - bytes.size()) return false;
++        if (!n) { out = std::move(bytes); return true; }
++        bytes.insert(bytes.end(), buffer, buffer + n); offset += n;
++    }
++}
++bool readPath(const std::string& path, FreshBytes& out) {
++    int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
++    if (fd < 0) return false;
++    HostFd guard{fd}; return readBounded(fd, out, max_proc);
++}
++bool procStart(const std::string& root, pid_t pid, uint64_t& result) {
++    FreshBytes data; if (!readPath(root + "/stat", data)) return false;
++    std::string line(data.begin(), data.end()); auto last = line.rfind(')');
++    auto first = line.find('('); if (last == std::string::npos || first >= last) return false;
++    std::istringstream head(line.substr(0, first)); int actual = 0;
++    if (!(head >> actual) || actual != pid) return false;
++    std::istringstream rest(line.substr(last + 1)); char state; std::string ignored;
++    if (!(rest >> state) || state == 'Z' || state == 'X' || state == 'x') return false;
++    for (int field = 4; field < 22; ++field) if (!(rest >> ignored)) return false;
++    return bool(rest >> result) && result;
++}
++class LinuxOps final: public FreshLaunchOps {
++public:
++    int pidfd(pid_t pid) override { return syscall(SYS_pidfd_open, pid, 0); }
++    bool alive(int fd) override {
++        pollfd p = {fd, POLLIN, 0}; int r;
++        do { r = poll(&p, 1, 0); } while (r < 0 && errno == EINTR);
++        return r == 0;
++    }
++    int openFile(const std::string& path, bool directory) override {
++        return open(path.c_str(), O_RDONLY | O_CLOEXEC | (directory ? O_DIRECTORY : 0));
++    }
++    bool identity(int fd, FreshFileIdentity& out) override {
++        struct stat s; if (fstat(fd, &s) || (!S_ISREG(s.st_mode) && !S_ISDIR(s.st_mode))) return false;
++        out = fileIdentity(s); return true;
++    }
++    bool contents(int fd, FreshBytes& out) override {
++        struct stat s; if (fstat(fd, &s) || !S_ISREG(s.st_mode)) return false;
++        return readBounded(fd, out, max_file);
++    }
++    void closeFd(int fd) noexcept override { close(fd); }
++    bool process(pid_t pid, FreshProcessSample& out) override {
++        FreshProcessSample p; p.pid = pid; p.tid = pid;
++        std::string root = "/proc/" + std::to_string(pid);
++        if (!procStart(root, pid, p.starttime)) return false;
++        uint64_t thread_start = 0;
++        if (!procStart(root + "/task/" + std::to_string(pid), pid, thread_start) || thread_start != p.starttime) return false;
++        DIR* dir = opendir((root + "/task").c_str()); if (!dir) return false;
++        std::unique_ptr<DIR, decltype(&closedir)> guard(dir, &closedir);
++        unsigned count = 0; bool found = false; errno = 0;
++        while (auto entry = readdir(dir)) {
++            if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
++            ++count; if (std::to_string(pid) == entry->d_name) found = true;
++        }
++        int error = errno; if (error) return false;
++        p.single_thread = count == 1 && found;
++        struct stat ns, exe;
++        if (stat((root + "/ns/pid").c_str(), &ns) || stat((root + "/exe").c_str(), &exe)) return false;
++        p.namespace_device = ns.st_dev; p.namespace_inode = ns.st_ino; p.executable = fileIdentity(exe);
++        FreshBytes status; if (!readPath(root + "/status", status)) return false;
++        std::istringstream lines(std::string(status.begin(), status.end())); std::string line;
++        bool uid = false, gid = false, nsid = false;
++        while (std::getline(lines, line)) {
++            if (line.rfind("Uid:", 0) == 0) { std::istringstream f(line.substr(4)); uid = bool(f >> p.uid); }
++            if (line.rfind("Gid:", 0) == 0) { std::istringstream f(line.substr(4)); gid = bool(f >> p.gid); }
++            if (line.rfind("NSpid:", 0) == 0) { std::istringstream f(line.substr(6)); int v; unsigned n = 0; while (f >> v) { p.inner_pid = v; ++n; } nsid = n >= 2; }
++        }
++        if (!uid || !gid || !nsid || !readPath(root + "/cmdline", p.command)) return false;
++        FreshBytes env; if (!readPath(root + "/environ", env)) return false;
++        p.safe_environment = true;
++        size_t i = 0;
++        while (i < env.size()) {
++            auto end = std::find(env.begin() + i, env.end(), 0);
++            if (end == env.end()) return false;
++            std::string value(env.begin() + i, end);
++            if (value.rfind("LD_", 0) == 0 || value.rfind("DYLD_", 0) == 0 ||
++                value.rfind("GLIBC_TUNABLES=", 0) == 0 || value.rfind("__mldr_bprefs=", 0) == 0 ||
++                value.rfind("__mldr_lifetime_pipe=", 0) == 0) p.safe_environment = false;
++            i = size_t(end - env.begin()) + 1;
++        }
++        p.scheduler = sched_getscheduler(pid); sched_param param = {};
++        if (p.scheduler < 0 || sched_getparam(pid, &param)) return false;
++        p.priority = param.sched_priority; errno = 0; p.nice = getpriority(PRIO_PROCESS, pid);
++        if (errno || p.nice < -20 || p.nice > 19) return false;
++        out = std::move(p); return true;
++    }
++};
++ssize_t receiveGate(int fd, void* p, size_t n, int flags) { return recv(fd, p, n, flags); }
++ssize_t sendGate(int fd, void* p, size_t n, int flags) { return send(fd, p, n, flags); }
++bool envelope(const FreshEnvelope& e, const FreshProcessSample& held) {
++    if (!e.body || e.body_size != sizeof(dserver_rpc_call_checkin_t) || !e.control ||
++        e.control_size > 1024 || (e.message_flags & (MSG_TRUNC | MSG_CTRUNC))) return false;
++    dserver_rpc_callhdr_t hdr; memcpy(&hdr, e.body, sizeof(hdr));
++    if (hdr.number != dserver_callnum_checkin || hdr.pid != 1 || hdr.tid != 1 || hdr.architecture != dserver_rpc_architecture_x86_64) return false;
++    const auto* bytes = static_cast<const unsigned char*>(e.body);
++    constexpr size_t base = offsetof(dserver_rpc_call_checkin_t, body);
++    if (bytes[base + offsetof(dserver_call_checkin_t, is_fork)] != 0) return false;
++    uint64_t stack = 0; int32_t descriptor = -1;
++    memcpy(&stack, bytes + base + offsetof(dserver_call_checkin_t, stack_hint), sizeof(stack));
++    memcpy(&descriptor, bytes + base + offsetof(dserver_call_checkin_t, lifetime_listener_pipe), sizeof(descriptor));
++    if (!stack || descriptor != -1) return false;
++    bool cred = false; size_t off = 0;
++    while (off < e.control_size) {
++        if (e.control_size - off < sizeof(cmsghdr)) return false;
++        cmsghdr header; memcpy(&header, static_cast<const unsigned char*>(e.control) + off, sizeof(header));
++        if (header.cmsg_len < CMSG_LEN(0) || header.cmsg_len > e.control_size - off || header.cmsg_level != SOL_SOCKET) return false;
++        const auto* body = static_cast<const unsigned char*>(e.control) + off + CMSG_LEN(0);
++        if (header.cmsg_type == SCM_CREDENTIALS) {
++            if (cred || header.cmsg_len != CMSG_LEN(sizeof(ucred))) return false;
++            ucred c; memcpy(&c, body, sizeof(c));
++            if (c.pid != held.pid || c.uid != held.uid || c.gid != held.gid) return false;
++            cred = true;
++        } else return false; // pidfd-capable loader sends no lifetime descriptor.
++        size_t padded = CMSG_ALIGN(header.cmsg_len);
++        if (padded > e.control_size - off) { if (header.cmsg_len != e.control_size - off) return false; off = e.control_size; }
++        else off += padded;
++    }
++    return cred;
++}
++}
++bool FreshFileIdentity::operator==(const FreshFileIdentity& b) const {
++    return device == b.device && inode == b.inode && size == b.size && mtime_sec == b.mtime_sec &&
++        mtime_nsec == b.mtime_nsec && ctime_sec == b.ctime_sec && ctime_nsec == b.ctime_nsec;
++}
++std::shared_ptr<FreshLaunchOps> freshLaunchLinuxOps() { return std::make_shared<LinuxOps>(); }
++std::shared_ptr<const FreshLaunchTrustedChain> freshLaunchConfiguredChain() { return {}; }
++int freshLaunchGateReceive(int fd, unsigned char expected, FreshGateIo io) {
++    unsigned char bytes[2] = {}; ssize_t n;
++    do { n = (io ? io : receiveGate)(fd, bytes, sizeof(bytes), MSG_TRUNC); } while (n < 0 && errno == EINTR);
++    return n < 0 ? errno : (n == 1 && bytes[0] == expected ? 0 : EPROTO);
++}
++int freshLaunchGateSend(int fd, unsigned char byte, FreshGateIo io) {
++    ssize_t n; do { n = (io ? io : sendGate)(fd, &byte, 1, MSG_NOSIGNAL); } while (n < 0 && errno == EINTR);
++    return n < 0 ? errno : (n == 1 ? 0 : EPROTO);
++}
++FreshLaunchRecord::FreshLaunchRecord(FreshLaunchPlan p, std::shared_ptr<const FreshLaunchTrustedChain> c,
++    std::shared_ptr<FreshLaunchOps> o): _plan(std::move(p)), _chain(std::move(c)), _ops(std::move(o)) {}
++FreshLaunchRecord::~FreshLaunchRecord() {
++    if (_pidfd >= 0) _ops->closeFd(_pidfd);
++    if (_prefix_fd >= 0) _ops->closeFd(_prefix_fd);
++    for (int fd : _files) _ops->closeFd(fd);
++}
++std::shared_ptr<FreshLaunchRecord> FreshLaunchRecord::capture(pid_t pid, FreshLaunchPlan plan,
++    std::shared_ptr<const FreshLaunchTrustedChain> chain, std::shared_ptr<FreshLaunchOps> ops) {
++    try {
++    if (pid <= 0 || !chain || !ops || chain->files.size() != 4 || !absolute(plan.prefix) ||
++        !absolute(plan.loader) || !absolute(plan.vchroot) || !absolute(plan.dyld) || !absolute(plan.init)) return {};
++    const std::string paths[] = {plan.loader, plan.vchroot, plan.dyld, plan.prefix + plan.init};
++    for (unsigned i = 0; i < 4; ++i) if (chain->files[i].path != paths[i] || chain->files[i].bytes.empty() || chain->files[i].bytes.size() > max_file) return {};
++    auto r = std::shared_ptr<FreshLaunchRecord>(new FreshLaunchRecord(std::move(plan), std::make_shared<const FreshLaunchTrustedChain>(*chain), std::move(ops)));
++    r->_pidfd = r->_ops->pidfd(pid); if (r->_pidfd < 0) return {};
++    r->_prefix_fd = r->_ops->openFile(r->_plan.prefix, true);
++    if (r->_prefix_fd < 0 || !r->_ops->identity(r->_prefix_fd, r->_prefix)) return {};
++    r->_files.reserve(4); r->_identities.reserve(4);
++    for (const auto& pin : r->_chain->files) {
++        int fd = r->_ops->openFile(pin.path, false); if (fd < 0) return {};
++        r->_files.push_back(fd); FreshFileIdentity id;
++        if (!r->_ops->identity(fd, id)) return {};
++        r->_identities.push_back(id);
++    }
++    if (!r->_ops->process(pid, r->_held) || !r->verify(false)) return {};
++    return r;
++    } catch (...) { return {}; }
++}
++bool FreshLaunchRecord::verifyFiles() {
++    FreshFileIdentity id;
++    int prefix = _ops->openFile(_plan.prefix, true); if (prefix < 0) return false;
++    OpsFd prefix_guard{*_ops, prefix};
++    bool ok = _ops->identity(prefix, id) && id.device == _prefix.device && id.inode == _prefix.inode;
++    if (!ok) return false;
++    for (size_t i = 0; i < _files.size(); ++i) {
++        int path = _ops->openFile(_chain->files[i].path, false); if (path < 0) return false;
++        OpsFd path_guard{*_ops, path};
++        bool same = _ops->identity(path, id) && id == _identities[i];
++        FreshBytes bytes;
++        if (!same || !_ops->contents(_files[i], bytes) || bytes != _chain->files[i].bytes ||
++            !_ops->identity(_files[i], id) || !(id == _identities[i])) return false;
++        int current = _ops->openFile(_chain->files[i].path, false);
++        if (current < 0) return false;
++        OpsFd current_guard{*_ops, current};
++        if (!_ops->identity(current, id) || !(id == _identities[i])) return false;
++    }
++    return true;
++}
++bool FreshLaunchRecord::verify(bool loader) {
++    FreshProcessSample p;
++    if (!_ops->alive(_pidfd) || !_ops->process(_held.pid, p) || !_ops->alive(_pidfd) ||
++        p.pid != _held.pid || p.tid != _held.pid || !p.single_thread || p.inner_pid != 1 ||
++        !p.safe_environment || !p.starttime || p.starttime != _held.starttime ||
++        p.namespace_device != _held.namespace_device || p.namespace_inode != _held.namespace_inode ||
++        p.uid != _held.uid || p.gid != _held.gid || p.scheduler != _held.scheduler ||
++        p.priority != _held.priority || p.nice != _held.nice || !verifyFiles()) return false;
++    if (loader) {
++        if (!(p.executable == _identities[0])) return false;
++        FreshBytes command;
++        for (const auto& s : {"mldr!" + _plan.vchroot, std::string("vchroot"), _plan.prefix, _plan.init}) {
++            command.insert(command.end(), s.begin(), s.end()); command.push_back(0);
++        }
++        if (p.command != command) return false;
++    }
++    FreshProcessSample after;
++    if (!_ops->process(_held.pid, after) || !_ops->alive(_pidfd)) return false;
++    return after.pid == p.pid && after.tid == p.tid && after.inner_pid == p.inner_pid &&
++        after.starttime == p.starttime && after.namespace_device == p.namespace_device &&
++        after.namespace_inode == p.namespace_inode && after.uid == p.uid && after.gid == p.gid &&
++        after.single_thread && after.safe_environment && after.scheduler == p.scheduler &&
++        after.priority == p.priority && after.nice == p.nice && after.executable == p.executable &&
++        after.command == p.command;
++}
++bool FreshLaunchRecord::release() {
++    std::lock_guard lock(_lock);
++    if (_state != State::Held) return false;
++    _state = State::Released; return true;
++}
++std::unique_ptr<FreshLaunchRecord::Claim> FreshLaunchRecord::begin(const FreshEnvelope& e, bool registry_empty) {
++    std::lock_guard lock(_lock);
++    if (_state != State::Released) return {};
++    try {
++    if (!registry_empty || !envelope(e, _held) || !verify(true)) { retireLocked(); return {}; }
++    auto claim = std::unique_ptr<Claim>(new Claim(shared_from_this()));
++    _state = State::Claiming; return claim;
++    } catch (...) { retireLocked(); return {}; }
++}
++void FreshLaunchRecord::retireLocked() { if (_state != State::Consumed) _state = State::Retired; }
++void FreshLaunchRecord::retire() { std::lock_guard lock(_lock); retireLocked(); }
++FreshLaunchRecord::State FreshLaunchRecord::state() const { std::lock_guard lock(_lock); return _state; }
++FreshLaunchRecord::Claim::~Claim() { if (_record) _record->retire(); }
++pid_t FreshLaunchRecord::Claim::linuxPid() const { return _record->_held.pid; }
++bool FreshLaunchRecord::Claim::commit(const Binding& binding, Publication& publication) {
++    std::lock_guard lock(_record->_lock);
++    if (_record->_state != State::Claiming) return false;
++    try {
++    if (!binding.process || !binding.thread || !binding.generation || !_record->verify(true) || !publication.publish(binding)) {
++        _record->retireLocked(); return false;
++    }
++    _record->_state = State::Consumed; return true;
++    } catch (...) { _record->retireLocked(); return false; }
++}
++}
