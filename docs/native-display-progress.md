@@ -1,7 +1,53 @@
 ## Status
-Blocker: Original HID now delivers keyboard and digitizer callbacks, but its first CFRunLoopRunInMode call does not return before the external timeout; all four Simulator acceptance checks remain unmet.
-Evidence: `.cache/large/display-workloop-runtime-capture-v6/snapshot.json`
-Next: Hand the verified ctl530/display components to kernel integration and diagnose the measured original HID wait boundary without replacing CoreFoundation behavior.
+Blocker: Original HID callbacks complete on non-main threads, but the main runloop emits before-wait and no after-wait before timeout; all four Simulator acceptance checks remain unmet.
+Evidence: `.cache/large/display-hid-activity-capture-v1/snapshot.json`
+Next: Review a fixture-only Mach receive/timer trace against the passing CF control before another HID execution.
+
+## Original HID public runloop activity boundary
+
+Frozen `display-hid-activity-capture-v1`, snapshot `2970fd00`, contains 33
+verified read-only payloads. Fixture snapshot `fbb4555c` records source/build
+provenance and original image identities.
+
+Opt-in `--runloop-activity` keeps the original RunInMode arguments, usleep and
+iteration limit unchanged. A public observer checks actual installation in the
+current runloop and verifies the original CoreFoundation UUID. Logging caps
+activity details at 32 and callback identities at 16, retains atomic counts,
+and emits aggregate activity counts at powers of two. Default probe builds
+do not enable this instrumentation.
+
+One bounded execution exits 137 after 75.063 seconds. Main Darwin thread port
+1287, reported by public pthread APIs with main=1, emits exactly entry,
+before-timers, before-sources and before-waiting. No after-waiting, exit,
+RunInMode-return, usleep or cleanup marker appears. Original keyboard down/up
+and digitizer callbacks execute on non-main Darwin thread ports 13827, 18179
+and 14595; the actual atomic observed mask advances 1, 3, 7. These are Darwin
+thread-port identities, not Linux TIDs.
+
+This locates the conditional main-thread boundary between public before-wait
+and after-wait observations. It does not identify an internal receive, port-set,
+lock or wakeup operation. The older local CFRunLoop reference places these
+activities at lines 2435 and 2509, surrounding port-set insertion, unlocking
+and Mach receive; it is not the current original implementation. The passing
+independent CoreFoundation control remains evidence against a generic timer
+failure. No teardown operation is reached.
+
+Same server 45/starttime 1225279 survives; a subsequent actual Mach callback
+control exits 0 in 0.196 seconds. Managed remove returns ENOENT, as recorded.
+All 88 repository tests pass. A future separately labelled public-stop control
+could invoke CFRunLoopStop after the real callback mask reaches 7 to test
+explicit wakeup and cleanup, while preserving this unchanged-wait baseline.
+That would not establish correct deadline behavior or application input.
+
+The source-only `display-hid-transport-trace-proposal-v1` records a possible
+fixture interposition seam. Actual original CoreFoundation imports mach_msg,
+port-set membership and mk_timer functions. The proposal forwards exact
+arguments/results once, uses bounded scalar logs, and validates forwarding
+identity and trace visibility first on the passing CF control. At that activity
+checkpoint, no trace library had been built or run. XNU `osfmk/mach/mach_traps.h:107` and line 118 document
+the packed-message and overwrite trap ABIs; native `mach_msg2.c:102` through
+line 110 shows the existing adapter's receive-port/options/timeout forwarding.
+A wrapper observation would not alone prove a server or transport defect.
 
 ## Independent original CoreFoundation timed-runloop control
 

@@ -14,6 +14,7 @@ from build_iosurface_host_bridge import verify
 def main() -> None:
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output",type=Path,default=ROOT/".cache/native-display")
+    parser.add_argument("--runloop-activity",action="store_true",help="Bounded public runloop activity/thread diagnostics")
     args=parser.parse_args(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=True)
     bundle=HID.parent
     plist=bundle/"Info.plist"; metadata=plistlib.loads(plist.read_bytes())
@@ -35,6 +36,9 @@ def main() -> None:
         "libobjc":("/usr/lib/libobjc.A.dylib",["_objc_autoreleasePoolPush","_objc_autoreleasePoolPop"]),
         "CoreFoundation":("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",["_CFRelease","_CFRunLoopRunInMode","_kCFRunLoopDefaultMode"]),
     }
+    if args.runloop_activity:
+        declarations["libSystem"][1].extend(["_pthread_self","_pthread_mach_thread_np","_pthread_main_np","_mach_absolute_time"])
+        declarations["CoreFoundation"][1].extend(["_CFRunLoopGetCurrent","_CFRunLoopObserverCreate","_CFRunLoopAddObserver","_CFRunLoopContainsObserver","_CFRunLoopObserverInvalidate"])
     stubs=output/"indigo-system-link-interfaces"; stubs.mkdir(exist_ok=True)
     for name,(install,symbols) in declarations.items():
         (stubs/(name+".tbd")).write_text("--- !tapi-tbd\ntbd-version: 4\ntargets: [ x86_64-ios-simulator ]\n"+
@@ -43,6 +47,7 @@ def main() -> None:
     for source in ("indigo_system_probe.c","hid_host_compat.c","bootstrap_legacy.c"):
         cmd=["clang-19","--target=x86_64-apple-ios26.5-simulator","-ffreestanding","-O2","-Wall","-Wextra","-Werror","-fno-stack-protector",
              "-c",str(ROOT/"native/display"/source),"-o",str(output/(Path(source).stem+"_hid_system_sim.o"))]
+        if args.runloop_activity: cmd.insert(1,"-DXSIM_HID_RUNLOOP_ACTIVITY_TRACE")
         subprocess.run(cmd,check=True); commands.append(cmd)
     adapter=output/"XsimHIDHostSim.dylib"
     cmd=["ld64.lld","-arch","x86_64","-platform_version","ios-simulator","26.5","26.5","-dylib",
@@ -53,7 +58,7 @@ def main() -> None:
     cmd=["ld64.lld","-arch","x86_64","-platform_version","ios-simulator","26.5","26.5","-o",str(probe),
          str(output/"indigo_system_probe_hid_system_sim.o"),*[str(stubs/(name+".tbd")) for name in declarations]]
     subprocess.run(cmd,check=True); commands.append(cmd)
-    report={"installed":False,"platform_id":7,"images":provenance,
+    report={"installed":False,"platform_id":7,"runloop_activity_diagnostic":args.runloop_activity,"images":provenance,
         "bundle":{"path":str(bundle),"Info_plist_sha256":hashlib.sha256(plist.read_bytes()).hexdigest(),"principal_class":"SimHIDSystem"},
         "environment":{"SIMULATOR_HID_SYSTEM_MANAGER":"the original SimulatorHID.framework bundle directory"},
         "host_adapter":{"image":str(adapter),"original_caller":"SimulatorHID+0x5589","gate_address":"0x5584","gate_bytes":gate.hex(),
