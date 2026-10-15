@@ -12,6 +12,26 @@ production hashes match. Original Apple truncate changes a 19-byte test file to
 configuration is `device26-bootstrap-watchports-v22d/ui/configuration`;
 read-only preflight passes before execution.
 
+## Public boot-session UUID contract
+
+The separate `native/bootsessionuuid_probe.c` fixture builds against canonical
+public interfaces and verifies original Apple libc identity. Frozen fixture
+`d84d4a85` passes on kernel's provisional candidate `1e268440`: platform 7 in
+48.98 seconds and host ABI in 0.38 seconds. Bootstrap independently verifies
+each command, program hash and candidate snapshot, and records the actual
+Linux `/proc/sys/kernel/random/boot_id` from both host and owned container.
+Both reads equal the expected argument used by the executed fixtures.
+
+Original libc name2oid discovers the emulation's own numeric OID. Public
+sysctlbyname, numeric sysctl and raw __sysctlbyname return the same 37-byte
+string including NUL, without overwriting the following guard byte. Short
+buffers remain untouched, length becomes zero and errno is ENOMEM 12. Invalid
+output, size, name and numeric-MIB pointers return EFAULT 14; writes return
+EPERM 1. Real fork and exec children preserve the externally checked boot ID
+and are reaped with exact successful statuses. Frozen independent verification
+`eb144dd7` retains the evidence. This passes the public contract component;
+the original logd replay still awaits the complete frozen provider handoff.
+
 ## Original five watches, main and successful check-in
 
 A targeted continuation reuses the same provider, prefix and configuration.
