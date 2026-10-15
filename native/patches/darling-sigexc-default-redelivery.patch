@@ -1,0 +1,76 @@
+--- a/sigexc.c
++++ b/sigexc.c
+@@ -267,6 +267,44 @@
+ #endif
+ }
+ 
++/* BEGIN XSIM DEFAULT REDELIVERY
++ * XNU kern_sig.c:1389-1419 distinguishes a process from its process group;
++ * :3061-3092 applies the default disposition to current_proc/current_uthread.
++ * Linux namespace IDs must come from raw syscalls, never Darwin logical IDs.
++ */
++static long xsim_sigexc_default_redeliver(int signum, int stop)
++{
++	if (signum <= 0 || signum > 64) return -22;
++	long pid = LINUX_SYSCALL(__NR_getpid);
++	if (pid <= 0 || pid > 2147483647L) return pid < 0 ? pid : -22;
++	long tid = LINUX_SYSCALL(__NR_gettid);
++	if (tid <= 0 || tid > 2147483647L) return tid < 0 ? tid : -22;
++	if (!stop) {
++		struct linux_sigaction sa = {0};
++		sa.sa_sigaction = (linux_sig_handler*) NULL;
++		sa.sa_mask = 0x7fffffff;
++		sa.sa_flags = LINUX_SA_RESTORER | LINUX_SA_SIGINFO | LINUX_SA_RESTART | LINUX_SA_ONSTACK;
++		sa.sa_restorer = sig_restorer;
++		long result = LINUX_SYSCALL(__NR_rt_sigaction, signum, &sa, NULL, sizeof(sa.sa_mask));
++		if (result != 0) return result < 0 ? result : -5;
++	}
++	/* A thread-directed stop still stops only this process. Fatal signals remain
++	 * pending on this thread while blocked by the existing handler mask. */
++	long result = LINUX_SYSCALL(__NR_tgkill, pid, tid, stop ? LINUX_SIGSTOP : signum);
++	return result <= 0 ? result : -5;
++}
++
++static __attribute__((noreturn)) void xsim_sigexc_redelivery_failed(void)
++{
++	/* No logging before exit: even a short write can block on stderr.
++	 * Do not call __simple_abort: it re-enters Darwin signal processing.
++	 * Raw exit_group affects this process only and reports an explicit failure.
++	 * If a syscall filter refuses exit, stay fail-closed rather than returning
++	 * to the faulting application or widening the signal destination. */
++	for (;;) (void)LINUX_SYSCALL(__NR_exit_group, 127);
++}
++/* END XSIM DEFAULT REDELIVERY */
++
+ void sigexc_handler(int linux_signum, struct linux_siginfo* info, struct linux_ucontext* ctxt)
+ {
+ 	int status = dserver_rpc_interrupt_enter();
+@@ -342,24 +380,14 @@
+ 			if (bsd_signum == SIGTSTP || bsd_signum == SIGSTOP)
+ 			{
+ 				kern_printf("sigexc: emulating SIGTSTP/SIGSTOP\n");
+-				LINUX_SYSCALL(__NR_kill, 0, LINUX_SIGSTOP);
++				if (xsim_sigexc_default_redeliver(linux_signum, 1) != 0)
++					xsim_sigexc_redelivery_failed();
+ 			}
+ 			else
+ 			{
+ 				kern_printf("sigexc: emulating default signal effects\n");
+-				// Set handler to SIG_DFL
+-				struct linux_sigaction sa;
+-				sa.sa_sigaction = (linux_sig_handler*) NULL; // SIG_DFL
+-				sa.sa_mask = 0x7fffffff; // all other standard Unix signals should be blocked while the handler is run
+-				sa.sa_flags = LINUX_SA_RESTORER | LINUX_SA_SIGINFO | LINUX_SA_RESTART | LINUX_SA_ONSTACK;
+-				sa.sa_restorer = sig_restorer;
+-
+-				LINUX_SYSCALL(__NR_rt_sigaction, linux_signum,
+-						&sa, NULL,
+-						sizeof(sa.sa_mask));
+-
+-				// Resend signal to self
+-				LINUX_SYSCALL(__NR_kill, 0, linux_signum);
++				if (xsim_sigexc_default_redeliver(linux_signum, 0) != 0)
++					xsim_sigexc_redelivery_failed();
+ 			}
+ 		}
+ 	}

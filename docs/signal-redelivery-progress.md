@@ -1,0 +1,82 @@
+## Status
+Blocker: The pinned client broadcasts default signal redelivery to its Linux process group; the source correction still needs independent review and later live isolation controls.
+Evidence: .cache/large/native-signal-redelivery-source-v2/snapshot.json
+Next: Keep the reviewed patch dormant until provider integration and bounded live isolation controls are separately authorized.
+
+## Measured defect and scope
+
+Display's frozen contract `6c4f4428` matches the original pinned Darling source
+and installed client instructions. Both the default-fatal branch and the
+SIGTSTP/SIGSTOP branch in `sigexc.c` use Linux `kill(0, signal)`. That operation
+targets the process group. The earlier HID and observer processes shared a
+group and both later had terminal SIGSEGV status, but no recorded instruction
+pointer proves this branch executed in that run. The cause of the original
+HID fault remains unknown.
+
+The user's read-only XNU `xnu-12377.1.9` reference distinguishes individual
+process and group delivery in `bsd/kern/kern_sig.c:1389-1419`. Default signal
+handling uses the current process and thread at `:3061-3092`; trap delivery is
+thread/task scoped at `:1781-1801`.
+
+## Dormant source correction
+
+`native/patches/darling-sigexc-default-redelivery.patch` applies to the exact
+Darling XNU revision `fa29287aa2f0115271e091f1031f53c9e024005d`, source SHA
+`c35005cefca7143bd9079420952f01ad16391c9a684bff2070114dca29fec07c`.
+It is not registered with a builder or installed in a provider.
+
+Both branches obtain actual Linux TGID and TID through raw getpid/gettid,
+reject nonpositive or out-of-range identities, and use tgkill with those
+positive identities. A thread-directed SIGSTOP still stops that process; it
+does not select other members of its process group. The stop branch preserves
+the intercepted disposition. The ordinary default branch preserves the existing
+default-disposition flags/mask and checks the rt_sigaction return before delivery.
+Neither branch falls back to kill, a Darwin logical PID, or a group target.
+Existing signal blocking and interrupt-exit ordering remain unchanged.
+
+Identity, disposition or delivery failure immediately attempts raw exit_group
+with status 127. No diagnostic or other syscall precedes this attempt. It
+does not call __simple_abort, which would re-enter Darwin signal handling.
+If a syscall filter refuses exit_group itself, the loop remains fail-closed
+and may consume CPU; no successful return or wider destination is claimed.
+This exceptional behavior is an explicit review point, not tested live.
+
+## Local validation and remaining gates
+
+The unit test extracts the actual new helper from the patch and compiles it
+with warnings as errors and undefined-behavior sanitization. All syscalls are
+mocks. Controls distinguish PID from TID, check identity-before-mutation and
+disposition-before-delivery ordering, verify both branches, and inject invalid
+IDs, sigaction/tgkill failures, refused process exit, and the absence of any write before the exit attempt.
+No real signal, process exit or process-control syscall is executed by this
+fixture. The revised suite passes all 91 tests in 10.139 seconds.
+
+Both complete patched and unchanged pinned sigexc.c translation units compile
+locally for x86_64 Darwin using retained headers and generated RPC declarations.
+The first attempt lacked the generated RPC header; the next exposed existing
+pointer-to-integer RPC argument warnings. Both source versions compile with
+the established `-Wno-error=int-conversion` flag. Those attempts and warnings
+remain in `.cache/evidence/native-signal-redelivery-v1/`. No existing warning
+was corrected or hidden as a change to signal behavior. Preprocessed compiler
+input, dependency hashes and objects are retained for review.
+
+No provider has been linked or installed, and no original-runtime, debugger or
+process-control action was performed. Future separately authorized live gates
+must check child default SIGTERM with zero parent/sibling collateral signals,
+process-scoped stop/continue, and normal fork/wait behavior. No memory-fault
+test is needed. Actual HID cleanup, public sigaction flag readback and broader
+signal parity remain separate, unverified contracts.
+
+## Independent review correction
+
+Review `24a93ecf` found that the v1 stderr diagnostic could block before the
+exit syscall. V2 removes that write and message. Its first failure-path syscall
+is exit_group(127); the mocked control refuses the first attempt and requires
+only a second exit_group attempt, with no write or broader signal target.
+The v1 snapshot and review remain unchanged. Target selection, default/stop
+behavior and interrupt ordering are unchanged from the reviewed v1 source.
+The coordinator then reviewed the exact v1-to-v2 production and fixture deltas,
+confirmed exit_group is the first failure operation and granted scoped source
+GO. This was a coordinator delta review following independent review `24a93ecf`,
+not a separate independent-agent artifact. Provider integration and runtime
+acceptance remain unauthorized by this source result.
