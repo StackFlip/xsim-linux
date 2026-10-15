@@ -88,6 +88,40 @@ long __linux_syscall(int n,long a,long b,long c,long d,long e,long f) {
         self.assertEqual(output.value,b"unchanged")
         self.assertEqual(length.value,9)
 
+    def test_boot_uuid_is_real_kernel_identity_and_has_atomic_string_copyout(self):
+        expected=Path("/proc/sys/kernel/random/boot_id").read_text().strip().encode()+b"\0"
+        self.assertEqual(len(expected),37)
+        name=b"kern.bootsessionuuid"
+        length=ctypes.c_size_t()
+        self.assertEqual(self.call(name,len(name),None,ctypes.byref(length),None,0),0)
+        self.assertEqual(length.value,37)
+        for capacity in (0,1,36,37,64):
+            buffer=ctypes.create_string_buffer(b"X"*64)
+            length.value=capacity
+            result=self.call(name,len(name),buffer,ctypes.byref(length),None,0)
+            if capacity<37:
+                self.assertEqual((result,length.value),(-12,0))
+                self.assertEqual(buffer.raw,b"X"*64+b"\0")
+            else:
+                self.assertEqual((result,length.value),(0,37))
+                self.assertEqual(buffer.raw[:37],expected)
+                self.assertEqual(buffer.raw[37:64],b"X"*27)
+        length.value=37
+        self.assertEqual(self.call(name,len(name),8,ctypes.byref(length),None,0),-14)
+        self.assertEqual(self.call(name,len(name),None,ctypes.byref(length),b"changed",7),-1)
+        self.assertEqual(self.call(name,len(name),None,ctypes.byref(length),None,1),-22)
+
+    def test_boot_uuid_is_consistent_for_parallel_callers(self):
+        from concurrent.futures import ThreadPoolExecutor
+        expected=Path("/proc/sys/kernel/random/boot_id").read_text().strip().encode()
+        def read_value(_):
+            buffer=ctypes.create_string_buffer(37)
+            length=ctypes.c_size_t(37)
+            result=self.call(b"kern.bootsessionuuid",20,buffer,ctypes.byref(length),None,0)
+            return result,length.value,buffer.value
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            self.assertEqual(list(pool.map(read_value,range(24))),[(0,37,expected)]*24)
+
     def test_registration_preserves_the_original_callback(self):
         self.assertEqual(self.library.xsim_bootargs_set_fallback(self.fallback),0)
         self.assertEqual(self.library.xsim_bootargs_set_fallback(None),22)

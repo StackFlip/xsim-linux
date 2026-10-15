@@ -1,9 +1,31 @@
 ## Status
-Blocker: Scoped WATCHPORTS passes kernel component gates, while independent unchanged launchd/logd integration remains pending.
-Evidence: .cache/evidence/native-watchports-v22-runtime/verification.json
-Next: Bootstrap verifies and installs the frozen provisional handoff, then replays the original request.
+Blocker: The real boot-session UUID component passes, while original logd passage beyond its measured libsystem_trace query remains pending.
+Evidence: .cache/evidence/native-bootsessionuuid-v23-runtime/verification.json
+Next: Bootstrap replays unchanged logd with the frozen UUID provider; kernel scopes the separate measured long AF_UNIX pathname defect.
 
-## Frozen provisional handoff
+## Current working boot-session UUID v23 installation
+
+Kernel-owned `xsim-native-aux` now uses explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-bootsessionuuid-v23-prefix` with
+`ios26-bootsessionuuid-v23-overlay`, server1510/starttime843805. The previous
+v22c server was cleanly shut down and its prefix/snapshot preserved. The
+accepted `xsim-native` environment remains untouched.
+
+Frozen `native-bootsessionuuid-provider-v23b-provisional/snapshot.json` has SHA
+`061624c3e2f532129d048444f84b58d91575065e504750275978522c5cece582`.
+All1,426 read-only payloads verify. Only host/simulator adapters differ from
+v22d. The actual Linux boot UUID is shared by public/raw/numeric sysctl paths,
+with read-only, buffer/error and fork/exec controls passing against external
+kernel authority. All18 regressions pass on one server, BANK111/111/0 and88
+repository tests pass. Fresh five-watch spawn remains green. Original UUID
+query passage is still pending; see [UUID progress](bootsessionuuid-progress.md).
+
+Bootstrap independently proved the original v22d five-watch, Task4, main and
+logd check-in sequence in frozen capture558ec7f7. That is a bounded original
+integration result; it does not establish daemon readiness or any Simulator
+acceptance check. The subsequent original UUID trap motivated v23.
+
+## Historical v22d provisional handoff
 
 `native-watchports-provider-v22d-provisional/snapshot.json` has SHA-256
 `fe21424851375be7ed0a5a79cfbf7bad61c9ba9bca35397a2a0e21fde3138b4f`.
@@ -11,7 +33,7 @@ All 1,290 read-only payloads pass `tools/verify_snapshot.py`. The ten production
 files are byte-identical to the tested v22c installation; the new snapshot adds
 source reviews, probe sources/binaries, exact command records and validation.
 No new kernel prefix is needed. Bootstrap has the provisional handoff for an
-independent original replay. Integration remains unaccepted.
+independent original replay. Original integration was pending at handoff; the subsequent bounded result is recorded above.
 
 Final admission controls reject adaptive apptype, unsupported spawn flags,
 QoS clamp and mixed actions with45 before child creation. A live watched child
@@ -20,7 +42,7 @@ preserves parent Task4 and leaves zero pending transactions. The frozen
 `validation/native-watchports-v22-runtime/verification.json` indexes all
 component results and retained failed attempts.
 
-## Current working WATCHPORTS v22c installation
+## Historical WATCHPORTS v22c installation
 
 Only `xsim-native-aux` changed. Use explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/native-watchports-v22c-prefix` with

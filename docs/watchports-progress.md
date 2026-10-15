@@ -1,17 +1,36 @@
 ## Status
-Blocker: The real WATCHPORTS backend passes component and lifetime controls, but unchanged original launchd integration is still pending.
-Evidence: .cache/evidence/native-watchports-v22-runtime/verification.json
-Next: Bootstrap verifies and installs the frozen provisional provider, then replays unchanged launchd and logd in its owned prefix.
+Blocker: Original WATCHPORTS, Task4 acquisition and logd check-in now pass; logd next traps on the unsupported boot-session UUID sysctl.
+Evidence: .cache/large/bootstrap-watchports-v22d-checkin-capture-v1/snapshot.json
+Next: Complete the separate real boot-session UUID backend and replay the original trace initialization.
 
-## Frozen provisional handoff
+## Original integration observed 2026-10-15
+
+Bootstrap's frozen capture `bootstrap-watchports-v22d-checkin-capture-v1` has
+SHA `558ec7f715ad3ae99a6a9043af085465138f6e8a5b5ad0948aa745a6f784c4ba`.
+Its146 read-only files establish an actual original logd task with five
+attached watch elements, unchanged libxpc Task4 acquisition result0/port1799,
+original logd main, and paired `bootstrap_check_in2("com.apple.logd")` success
+with port4871. This is the original-process integration result for this scoped
+WATCHPORTS path. The minimal unload leaves no observed runtime or host-service
+survivors and preserves bootstrap server39.
+
+The same original process then traps in libsystem_trace because
+`kern.bootsessionuuid` returns ENOENT. Its independent backend is documented in
+[boot-session UUID progress](bootsessionuuid-progress.md). The capture also
+records a separate long AF_UNIX pathname truncation and stale-node limitation.
+Neither daemon readiness nor any of the four Simulator acceptance checks is
+established by successful bootstrap check-in.
+
+## Historical provisional handoff
 
 `native-watchports-provider-v22d-provisional/snapshot.json` has SHA-256
 `fe21424851375be7ed0a5a79cfbf7bad61c9ba9bca35397a2a0e21fde3138b4f`.
 All 1,290 read-only payloads pass `tools/verify_snapshot.py`. The ten production
 files are byte-identical to the tested v22c installation; the new snapshot adds
 source reviews, probe sources/binaries, exact command records and validation.
-No new kernel prefix is needed. Bootstrap has the provisional handoff for an
-independent original replay. Integration remains unaccepted.
+That metadata handoff needed no new kernel prefix. The subsequent independent
+original integration result is recorded above. Current auxiliary installation
+has advanced to the separate UUID provider in the native kernel progress note.
 
 Final admission controls reject adaptive apptype, unsupported spawn flags,
 QoS clamp and mixed actions with45 before child creation. A live watched child
