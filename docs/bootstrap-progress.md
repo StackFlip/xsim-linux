@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original xpcproxy reports posix_spawn EINVAL for SpringBoard and backboardd before their executable mains; the rejected request fields remain unmeasured.
-Evidence: `.cache/large/bootstrap-ui-v24b-spawn-error-capture-v1/snapshot.json`
-Next: Capture the actual UI SETEXEC attributes, port actions and paired result on the same configuration, while keeping RunningBoard ENOTSUP separate.
+Blocker: Original SpringBoard SETEXEC retains its supplied send right, but Task 4 set returns KERN_INVALID_RIGHT 17 before the legacy spawn backend; actual port flags remain unmeasured.
+Evidence: `.cache/large/bootstrap-ui-v24b-task4-error-capture-v1/snapshot.json`
+Next: Inspect the rejected port flags and object type while the actual child is held at the failing Task 4 operation; preserve the immovable-send restriction.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-prefix`, overlay
@@ -13,6 +13,48 @@ smoke grows 19 bytes to 4097 and exits 0 in 21.82 seconds. Prior prefixes remain
 preserved. The logd configuration is `device26-bootstrap-watchports-v24b`;
 the original six-job UI configuration is `device26-bootstrap-ui-v24b`, both
 under their `ui/configuration` directory and sharing the owned provider prefix.
+
+## Original UI SETEXEC and rejected Task 4 right
+
+Frozen request capture `bootstrap-ui-v24b-spawn-request-capture-v1`, SHA
+`a203028def00173d838372744655e38c6e6ec104e4d87d53b0faafac72ca0a21`,
+contains 129 verified read-only files. Original SpringBoard xpcproxy PID 7461
+reaches the original public spawn call, our adapter entry and the adjacent
+same-thread public return 22. The checked legacy spawn entry does not fire
+within that interval. The actual 184-byte attributes contain flags `0x4240`,
+zero signal default/mask/process group, binprefs `[7, 0, 0, 0]`, apptype 0,
+Darwin role 2, reserved value 1 and zero options/dataless policy. The request
+contains one SPECIAL/Task 4 action, port 4867, in a 32-byte action block, and
+three `/dev/null` OPEN file actions in a 3128-byte block. These values pass the
+adapter's structural checks. The first observer incorrectly expected the host
+adapter hash for the mapped Simulator adapter; it stopped before installing
+breakpoints. Both that failure and the corrected Simulator-hash observation
+remain in the capture.
+
+Frozen Mach-operation capture `bootstrap-ui-v24b-task4-error-capture-v1`, SHA
+`924c6214793d3dbb62132a4bfb15eb4a992c900639bd2e3190bdf4e36624e87a`,
+contains 126 verified read-only files. Original SpringBoard xpcproxy PID
+9328/start 1408961 enters the same adapter. Paired same-thread observations
+record `mach_port_mod_refs(259, 4355, SEND, +1)` returning 0, Task 4 get
+returning 0 with NULL, then `task_set_special_port(259, 4, 4355)` returning
+KERN_INVALID_RIGHT 17. The adapter maps this result to EINVAL. The observer
+detaches at that first error; it does not prove the later release call.
+
+The pinned backend rejects both immovable receive and send ports in its public
+Task 4 setter. Current local XNU instead calls `ipc_can_stash_naked_send`
+(`osfmk/kern/ipc_tt.c:2047`), which tests current send immovability
+(`osfmk/ipc/ipc_policy.c:1083-1085`). Original spawn still uses the normal setter
+after typed send copy-in (`bsd/kern/kern_exec.c:2799-2814`). This suggests a
+specific version-semantic difference, but the actual rejected port flags and
+object type must be captured before changing the backend. Generic send-right
+restrictions must remain intact.
+
+The two bounded runs exit 0 in 212.72 and 194.06 seconds. Each unloads normally,
+leaves no original or managed-host survivors, reaps Qt and preserves server
+57/start 1186992. All 88 repository tests pass in 10.34 seconds after the
+kernel workstream corrects a Linux-only declaration issue. RunningBoard's
+separate ENOTSUP, the stale logger socket, original target mains and all four
+GUI acceptance checks remain unresolved.
 
 ## Original UI posix_spawn error and cleanup
 
