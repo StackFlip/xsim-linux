@@ -1,10 +1,107 @@
 ## Status
-Blocker: The integrated parameterized-workloop provider builds reproducibly, but still needs kernel review and live ctl530/HID acceptance.
-Evidence: `.cache/large/display-workloop-integration-capture-v3/snapshot.json`
-Next: After kernel review and separate WATCHPORTS acceptance, install the frozen candidate in the owned display domain and test helper state, ctl530 and original HID with verified rtprio inheritance.
+Blocker: ctl530, scheduler, lifecycle and spawn/WATCHPORTS controls pass, but host managed-context job submission times out before original HID launches.
+Evidence: `.cache/large/display-workloop-runtime-capture-v5/snapshot.json`
+Next: Review a bounded phase-marked context-acquisition diagnostic, then resume original HID and frame/fence/reaping checks when runtime diagnosis is authorized.
 
+## Real ctl530 scheduling and fork lifecycle
 
+Reviewed frozen candidate `display-workloop-integration-candidate-v5`
+(snapshot `fa0b46b7`) is installed only in `xsim-display`. Its 41 adapter
+objects and five libraries reproduce byte-identically. The current owned
+prefix, overlay and device are `display-native-prefix-ctl-v5`,
+`display-native-overlay-ctl-v5` and `display-native-device-ctl-v5` under
+`.cache/large`. The accepted v19d display prefix and original frame/fence/reaping
+capture remain preserved; this candidate has not replaced that acceptance.
 
+The actual typed pthread helper passes invalid-argument and new-thread state
+controls. With rtprio 0 and no CAP_SYS_NICE, ctl create returns EPERM and
+publishes no queue. With inherited rtprio 63:63, real workers read back Linux
+SCHED_RR/63, outside-QoS 1 and the registered TSD4 priority. A real pthread
+key destructor observes restoration after the callback returns. Normal workers
+restore SCHED_OTHER/0 and outside-QoS 0. A fresh worker created inside a child
+forked from an RR callback inherits RR63 and restores that actual prior policy;
+the inherited callback thread then restores its original SCHED_OTHER/0 state.
+
+The corrected lifecycle control exits 0 in 0.414 seconds. It forces actual
+scheduler denial after successful creation, verifies synchronous error wakeup,
+releases the terminal queue and reuses its ID. Live notes survive ctl release,
+then final deletion retires the queue. Ordinary fork and fork inside the real
+callback both create fresh child queues using inherited callback registration,
+return child status 0, and preserve further parent callbacks.
+
+These checks run with genuine Linux UID/GID 0. Effective, permitted and bounding
+capabilities are `a82c25fb`; CAP_SYS_NICE is absent. The earlier UID/GID 1000,
+zero-capability fixture remains a separate scheduler feasibility result. Live
+nonroot startup failed before helper main because host memberd requires root;
+those timeout/refusal records remain in the frozen v4 capture. No runtime
+zero-capability claim is made.
+
+Kernel review identified terminal manager-error retirement and fork-child
+cleanup gaps in v3. V4 corrected those and passed scheduling, error and live-note
+controls, but an isolated ordinary-fork test exposed a child NULL map at
+`libxsim_kernel + 0x12748`, `map_delete + 0x18`. Existing kqueue child cleanup
+cleared the map while retaining a completed pthread_once token. V5 resets the
+actual typed token with PTHREAD_ONCE_INIT, as reviewed by kernel. Parent and
+child GDB captures, the failed isolated control and passing earlier controls
+are preserved in `display-workloop-runtime-capture-v4` (snapshot `a6741aac`).
+The corrected control is frozen in `display-workloop-lifecycle-controls-v5`
+(snapshot `e2255be9`). Production kernel sources remain unchanged by display;
+reviewable source changes are in the frozen candidate.
+
+Root platform 7 startup also required a readable original runtime mount.
+`display-root-runtime-environment-capture-v5` (snapshot `caaa588f`) records the
+old/new container configuration and identical image, frozen installed provider
+bytes, read-only DMG bind, own read-only allow_other APFS mount and overlay link
+changes. The same v5 prefix is reused. Original libc SHA `a9c74bab` and
+launchd_sim SHA `8ec3fd55` match; no Apple bytes changed. The old container is
+stopped as `xsim-display-before-root-mount-v5`. Current server 84 has the same
+verified rtprio 63:63 and capability mask. The shared host mount is unchanged.
+
+The original platform 7 workqueue, workloop, posix_spawn and bootargs checks
+pass on server 84 in 22.05, 21.35, 86.55 and 20.62 seconds respectively.
+The same server survives; exact records are under
+`.cache/evidence/display-workloop-v5-spawn-regressions-mounted/`.
+
+The unchanged original libc ctl530 contract passes in 31.59 seconds. Its
+32-byte flags 3, priority 63, policy 2 request now creates a real queue;
+duplicate, release, absent-ID, recreate and invalid-argument controls return
+the expected actual results. This crosses the former errno 78 boundary without
+establishing original HID adoption. Public WATCHPORTS modes five, exec, fork,
+signal and failed-exec-preserves also pass, with unchanged parent task 4,
+zero parent watches and zero remaining transactions.
+
+The subsequent existing host launcher submit and remove commands both time
+out with exit 137 after 75.05 and 75.10 seconds. Neither emits its first status
+marker. No IndigoProbe log appears and the original HID client never launches.
+Saved stacks place the remove process in an adapter RPC receive and host
+launchd in receive/select waits. `native/display/bootstrap_managed_launch.c:14`
+through line 18 puts special-port retrieval, legacy user-context acquisition,
+manager query and special-port replacement before that marker. The saved
+capture does not identify which operation blocked or exclude initialization.
+The user-context helper sends MIG 418 at `native/display/bootstrap_legacy.c:71`
+and requests a real 5-second Mach timeout at lines 39-40.
+
+The last captured state, at 2026-10-15 08:38:44 UTC, has server PID 84 with
+starttime 1050880, host launchd 99 and the read-only runtime mount process 47.
+The same server then passes the real dispatch/Mach send-and-receive control
+in 0.198 seconds. This is a recorded state, not a fresh inspection. Following
+the coordinator's read-only restriction, no additional debugger attachment,
+runtime probe, process change or container/provider mutation was attempted.
+
+Frozen `display-workloop-runtime-capture-v5` snapshot `622d072f` contains 60
+verified read-only payloads: exact commands, outputs, elapsed times, Apple and
+provider hashes, saved stacks/maps, executed staging scripts and linked
+manifest copies. `result.json` records the next diagnostic proposal: add
+before/after markers around those actual context operations in a separate
+finite owned probe after review and renewed runtime authorization. Preserve
+real errors and timeouts, and establish context acquisition before submitting
+a job. The archived replay script's unused callback-success predicate has a
+spacing mismatch; no client ran and no success depends on it.
+
+The existing display verifier now accepts optional `--user` so a future replay
+can use the genuine Linux identity owning the server. All 88 repository tests
+pass. Original HID adoption, the v5 original frame/fence/reaping replay,
+SpringBoard rendering, application input and Simulator boot remain unverified.
 
 ## Reproducible ctl530 integration build
 

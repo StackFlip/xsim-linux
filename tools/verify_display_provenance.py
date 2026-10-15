@@ -204,7 +204,8 @@ class Capture:
 
     def darling(self, phase: str, argv: list[str], limit: int = 120) -> subprocess.CompletedProcess:
         self.guard()
-        command = ["docker", "exec", "--env", "DPREFIX="+str(self.args.prefix), CONTAINER,
+        user = ["--user", self.args.user] if getattr(self.args, "user", None) else []
+        command = ["docker", "exec", *user, "--env", "DPREFIX="+str(self.args.prefix), CONTAINER,
                    "timeout", "--kill-after=5", str(limit), "darling", "shell", *argv]
         return self.run(phase, command, limit+7)
 
@@ -360,6 +361,7 @@ def main() -> None:
     for key, name in (("base", "display-host-provider-v2a"), ("string-wire", "display-host-string-wire-v1"), ("context", "display-nextstage-tools-v1")):
         parser.add_argument("--"+key, type=Path, default=LARGE / name / "snapshot.json")
     parser.add_argument("--run-id", required=True)
+    parser.add_argument("--user", help="Actual Linux user who owns the Darling server and prefix")
     parser.add_argument("--host-only", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.run_id): parser.error("run-id must contain only letters, digits, underscores or hyphens")
