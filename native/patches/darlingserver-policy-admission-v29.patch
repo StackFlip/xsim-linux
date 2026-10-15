@@ -1,0 +1,368 @@
+--- /dev/null
++++ b/internal-include/darlingserver/policy-admission.hpp
+@@ -0,0 +1,85 @@
++#ifndef DARLINGSERVER_POLICY_ADMISSION_HPP
++#define DARLINGSERVER_POLICY_ADMISSION_HPP
++#include <atomic>
++#include <cstdint>
++#include <memory>
++#include <mutex>
++#include <unordered_map>
++#include <vector>
++
++namespace DarlingServer {
++class PolicyAdmission;
++// Internal server dependency, never constructed from RPC IDs or TLS. The
++// production implementation retains exact Process/Thread AND dtape objects.
++// Destruction arranges dtape releases in a kernel microthread, not the caller's
++// arbitrary host thread. No scheduling capability follows from this binding.
++class PolicyTarget {
++public:
++    virtual ~PolicyTarget() = default;
++    virtual const PolicyAdmission* domain() const noexcept = 0;
++    virtual bool current() const = 0; // no admission mutex held
++    virtual void invalidate() noexcept = 0; // same epoch/mutex as publication
++};
++
++class PolicyAdmission final : public std::enable_shared_from_this<PolicyAdmission> {
++    friend struct PolicyAdmissionFixture; // isolated saturation control
++    struct Operation;
++public:
++    enum class State { Idle, Observing, Mutating, Retired };
++    enum class Result { Success, Invalid, Busy, Stale, Exhausted, NoMemory };
++    class Observation final {
++        friend class PolicyAdmission;
++        std::shared_ptr<PolicyAdmission> _owner;
++        std::shared_ptr<Operation> _operation;
++        Observation(std::shared_ptr<PolicyAdmission>, std::shared_ptr<Operation>);
++    public:
++        Observation(const Observation&) = delete;
++        Observation& operator=(const Observation&) = delete;
++        ~Observation();
++        bool cancelled() const noexcept;
++        uint64_t cookie() const noexcept;
++        // The binding remains retained after end(), through the caller's final
++        // thread-mutex publication/rejection. finish() invalidates this access.
++        std::shared_ptr<PolicyTarget> target() const;
++    };
++    class Mutation final {
++        friend class PolicyAdmission;
++        std::shared_ptr<PolicyAdmission> _owner;
++        uint64_t _cookie;
++        bool _finished = false;
++        std::vector<std::shared_ptr<PolicyTarget>> _targets;
++        Mutation(std::shared_ptr<PolicyAdmission>, uint64_t,
++                 std::vector<std::shared_ptr<PolicyTarget>>);
++    public:
++        Mutation(const Mutation&) = delete;
++        Mutation& operator=(const Mutation&) = delete;
++        ~Mutation(); // abandoning a partial mutation retires the domain
++    };
++
++    Result observe(std::shared_ptr<PolicyTarget>, std::unique_ptr<Observation>&);
++    Result end(Observation&); // releases admission, NOT retained target
++    Result finish(Observation&); // only after final publication/rejection
++    // Add all affected live targets, including threads with no active observer.
++    // Pending and post-end operations are automatically included and cancelled.
++    // Invalidates outside _lock, while the logical MUTATING reservation remains.
++    Result mutate(const std::vector<std::shared_ptr<PolicyTarget>>&,
++                  std::unique_ptr<Mutation>&);
++    Result complete(Mutation&, bool retire = false); // caller restored coherence
++    State state() const;
++    // Deliberately no capability-setting, ROOT, RPC or implicit-current API.
++private:
++    struct Operation {
++        uint64_t cookie = 0;
++        std::atomic<bool> cancelled{false};
++        bool ended = false, finished = false;
++        std::shared_ptr<PolicyTarget> target;
++    };
++    mutable std::mutex _lock;
++    State _state = State::Idle;
++    uint64_t _last = 0, _reservation = 0;
++    std::unordered_map<uint64_t, std::weak_ptr<Operation>> _operations;
++    void abandon(const std::shared_ptr<Operation>&);
++    void abandonMutation(uint64_t);
++};
++}
++#endif
+--- /dev/null
++++ b/internal-include/darlingserver/policy-target.hpp
+@@ -0,0 +1,30 @@
++#ifndef DARLINGSERVER_POLICY_TARGET_HPP
++#define DARLINGSERVER_POLICY_TARGET_HPP
++#include <darlingserver/policy-admission.hpp>
++#include <darlingserver/duct-tape.h>
++#include <darlingserver/utility.hpp>
++namespace DarlingServer {
++class Process;
++class Thread;
++class RetainedPolicyTarget final : public PolicyTarget {
++    friend class Process;
++    // Only future reviewed Process integration may create this server binding.
++    // No public factory, client IDs, TLS, ROOT consumer or capability grant.
++    static std::shared_ptr<RetainedPolicyTarget> capture(std::shared_ptr<Process>,
++        std::shared_ptr<Thread>, std::shared_ptr<PolicyAdmission>);
++    RetainedPolicyTarget() = default;
++    std::shared_ptr<Process> _process;
++    std::shared_ptr<Thread> _thread;
++    std::shared_ptr<PolicyAdmission> _domain;
++    std::shared_ptr<FD> _lifetime;
++    dtape_task_t* _task = nullptr;
++    dtape_thread_t* _dtapeThread = nullptr;
++    uint64_t _generation = 0, _processID = 0, _threadID = 0;
++public:
++    ~RetainedPolicyTarget();
++    const PolicyAdmission* domain() const noexcept override;
++    bool current() const override;
++    void invalidate() noexcept override;
++};
++}
++#endif
+--- /dev/null
++++ b/src/policy-admission.cpp
+@@ -0,0 +1,135 @@
++#include <darlingserver/policy-admission.hpp>
++#include <limits>
++#include <new>
++
++namespace DarlingServer {
++PolicyAdmission::Observation::Observation(std::shared_ptr<PolicyAdmission> owner,
++        std::shared_ptr<Operation> operation): _owner(std::move(owner)), _operation(std::move(operation)) {}
++PolicyAdmission::Observation::~Observation() { _owner->abandon(_operation); }
++bool PolicyAdmission::Observation::cancelled() const noexcept { return _operation->cancelled.load(std::memory_order_acquire); }
++uint64_t PolicyAdmission::Observation::cookie() const noexcept { return _operation->cookie; }
++std::shared_ptr<PolicyTarget> PolicyAdmission::Observation::target() const {
++    std::lock_guard lock(_owner->_lock);
++    return _operation->finished ? nullptr : _operation->target;
++}
++PolicyAdmission::Mutation::Mutation(std::shared_ptr<PolicyAdmission> owner, uint64_t cookie,
++        std::vector<std::shared_ptr<PolicyTarget>> targets):
++        _owner(std::move(owner)), _cookie(cookie), _targets(std::move(targets)) {}
++PolicyAdmission::Mutation::~Mutation() { if (!_finished) _owner->abandonMutation(_cookie); }
++
++PolicyAdmission::Result PolicyAdmission::observe(std::shared_ptr<PolicyTarget> target,
++        std::unique_ptr<Observation>& out) {
++    if (!target || target->domain() != this) return Result::Invalid;
++    if (!target->current()) return Result::Stale;
++    try {
++        auto operation = std::make_shared<Operation>();
++        operation->target = std::move(target);
++        auto handle = std::unique_ptr<Observation>(new Observation(shared_from_this(), operation));
++        {
++            std::lock_guard lock(_lock);
++            if (_state == State::Retired) return Result::Stale;
++            if (_state != State::Idle) return Result::Busy;
++            if (_last == std::numeric_limits<uint64_t>::max()) return Result::Exhausted;
++            uint64_t cookie = _last + 1;
++            _operations.emplace(cookie, operation); // allocation before publication
++            operation->cookie = cookie;
++            _last = cookie; _reservation = cookie; _state = State::Observing;
++        }
++        // Close the capture-to-reservation interval without holding the state
++        // mutex across Process/Thread locks or Linux observation.
++        if (!operation->target->current() || operation->cancelled.load(std::memory_order_acquire))
++            return Result::Stale;
++        out = std::move(handle);
++        return Result::Success;
++    } catch (const std::bad_alloc&) { return Result::NoMemory; }
++}
++
++PolicyAdmission::Result PolicyAdmission::end(Observation& handle) {
++    if (handle._owner.get() != this) return Result::Invalid;
++    std::lock_guard lock(_lock);
++    auto& operation = *handle._operation;
++    if (operation.finished || operation.ended) return Result::Invalid;
++    if (operation.cancelled.load(std::memory_order_acquire) || _state != State::Observing ||
++        _reservation != operation.cookie) return Result::Stale;
++    operation.ended = true;
++    _reservation = 0; _state = State::Idle;
++    return Result::Success;
++}
++
++PolicyAdmission::Result PolicyAdmission::finish(Observation& handle) {
++    if (handle._owner.get() != this) return Result::Invalid;
++    std::shared_ptr<PolicyTarget> releaseOutsideLock;
++    {
++        std::lock_guard lock(_lock);
++        auto& operation = *handle._operation;
++        if (operation.finished) return Result::Invalid;
++        if (!operation.ended && !operation.cancelled.load(std::memory_order_acquire))
++            return Result::Busy;
++        operation.cancelled.store(true, std::memory_order_release);
++        operation.finished = true;
++        _operations.erase(operation.cookie);
++        releaseOutsideLock = std::move(operation.target);
++    }
++    return Result::Success;
++}
++
++void PolicyAdmission::abandon(const std::shared_ptr<Operation>& operation) {
++    std::shared_ptr<PolicyTarget> releaseOutsideLock;
++    {
++        std::lock_guard lock(_lock);
++        if (operation->finished) return;
++        if (_state == State::Observing && _reservation == operation->cookie) {
++            _reservation = 0; _state = State::Idle;
++        }
++        operation->cancelled.store(true, std::memory_order_release);
++        operation->finished = true;
++        _operations.erase(operation->cookie);
++        releaseOutsideLock = std::move(operation->target);
++    }
++}
++
++PolicyAdmission::Result PolicyAdmission::mutate(const std::vector<std::shared_ptr<PolicyTarget>>& live,
++        std::unique_ptr<Mutation>& out) {
++    for (const auto& target : live) if (!target || target->domain() != this) return Result::Invalid;
++    try {
++        std::unique_ptr<Mutation> handle;
++        {
++            std::lock_guard lock(_lock);
++            if (_state == State::Retired) return Result::Stale;
++            if (_state == State::Mutating) return Result::Busy;
++            if (_last == std::numeric_limits<uint64_t>::max()) return Result::Exhausted;
++            auto targets = live;
++            for (const auto& pair : _operations) if (auto operation = pair.second.lock()) {
++                if (!operation->finished) targets.push_back(operation->target);
++            }
++            handle.reset(new Mutation(shared_from_this(), _last + 1, std::move(targets)));
++            for (const auto& pair : _operations) if (auto operation = pair.second.lock())
++                operation->cancelled.store(true, std::memory_order_release);
++            _reservation = ++_last; _state = State::Mutating;
++        }
++        for (const auto& target : handle->_targets) target->invalidate();
++        out = std::move(handle);
++        return Result::Success;
++    } catch (const std::bad_alloc&) { return Result::NoMemory; }
++}
++
++PolicyAdmission::Result PolicyAdmission::complete(Mutation& handle, bool retire) {
++    if (handle._owner.get() != this) return Result::Invalid;
++    {
++        std::lock_guard lock(_lock);
++        if (handle._finished || _state != State::Mutating || _reservation != handle._cookie)
++            return Result::Stale;
++        _state = retire ? State::Retired : State::Idle;
++        _reservation = 0; handle._finished = true;
++    }
++    handle._targets.clear(); // dtape release never under admission mutex
++    return Result::Success;
++}
++void PolicyAdmission::abandonMutation(uint64_t cookie) {
++    std::lock_guard lock(_lock);
++    if (_state == State::Mutating && _reservation == cookie) {
++        _state = State::Retired; _reservation = 0;
++    }
++}
++PolicyAdmission::State PolicyAdmission::state() const { std::lock_guard lock(_lock); return _state; }
++}
+--- /dev/null
++++ b/src/policy-target.cpp
+@@ -0,0 +1,67 @@
++#include <darlingserver/policy-target.hpp>
++#include <darlingserver/process.hpp>
++#include <darlingserver/thread.hpp>
++#include <darlingserver/duct-tape/thread-policy.h>
++#include <poll.h>
++
++namespace DarlingServer {
++std::shared_ptr<RetainedPolicyTarget> RetainedPolicyTarget::capture(
++        std::shared_ptr<Process> process, std::shared_ptr<Thread> thread,
++        std::shared_ptr<PolicyAdmission> domain) {
++    if (!process || !thread || !domain) return nullptr;
++    auto target = std::shared_ptr<RetainedPolicyTarget>(new RetainedPolicyTarget());
++    {
++        std::shared_lock p(process->_rwlock, std::defer_lock);
++        std::shared_lock t(thread->_rwlock, std::defer_lock);
++        std::lock(p,t);
++        if (process->_dead || process->_pendingReplacement || thread->_dead ||
++            thread->_process != process || thread->_tid != process->_pid ||
++            !process->_policyLifetime || !process->_dtapeTask || !thread->_dtapeThread ||
++            !process->_eid || !thread->_eid || process->_eid == EternalIDInvalid ||
++            thread->_eid == EternalIDInvalid) return nullptr;
++        target->_process = process; target->_thread = thread; target->_domain = domain;
++        target->_lifetime = process->_policyLifetime;
++        target->_processID = process->_eid; target->_threadID = thread->_eid;
++        target->_task = process->_dtapeTask; target->_dtapeThread = thread->_dtapeThread;
++        dtape_task_retain(target->_task);
++        dtape_thread_retain(target->_dtapeThread);
++    }
++    target->_generation = dtape_task_policy_generation(target->_task);
++    if (!target->_generation || !target->current()) return nullptr;
++    return target;
++}
++const PolicyAdmission* RetainedPolicyTarget::domain() const noexcept { return _domain.get(); }
++bool RetainedPolicyTarget::current() const {
++    if (!_task || !_dtapeThread || !_lifetime || !_processID || !_threadID ||
++        _processID == EternalIDInvalid || _threadID == EternalIDInvalid) return false;
++    {
++        std::shared_lock p(_process->_rwlock, std::defer_lock);
++        std::shared_lock t(_thread->_rwlock, std::defer_lock);
++        std::lock(p,t);
++        if (_process->_dead || _process->_pendingReplacement || _thread->_dead ||
++            _thread->_process != _process || _thread->_tid != _process->_pid ||
++            _process->_dtapeTask != _task || _thread->_dtapeThread != _dtapeThread ||
++            _process->_policyLifetime != _lifetime || _process->_eid != _processID ||
++            _thread->_eid != _threadID) return false;
++    }
++    if (dtape_task_policy_generation(_task) != _generation) return false;
++    pollfd fd{_lifetime->fd(), POLLIN, 0};
++    return poll(&fd,1,0) == 0; // errors and signaled/dead pidfds are not authority
++}
++void RetainedPolicyTarget::invalidate() noexcept {
++    if (_dtapeThread) dtape_thread_policy_invalidate(_dtapeThread);
++}
++RetainedPolicyTarget::~RetainedPolicyTarget() {
++    if (!_task) return;
++    // This destructor may run on a host worker. Preserve exact dtape and C++
++    // owners until release executes in the required kernel microthread context.
++    // kernelAsync allocation failure is fatal, as with other server cleanup;
++    // never release dtape objects directly on the wrong host context.
++    Thread::kernelAsync([process=std::move(_process), thread=std::move(_thread),
++            lifetime=std::move(_lifetime), domain=std::move(_domain),
++            task=_task, dtapeThread=_dtapeThread]() {
++        dtape_thread_release(dtapeThread);
++        dtape_task_release(task);
++    });
++}
++}
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -50,6 +50,7 @@
+ 		friend int ::dtape_thread_policy_observe_linux(dtape_thread_t*, uint64_t, dtape_thread_policy_observation_t*);
+ 		friend class Thread;
+ 		friend class Server;
++		friend class RetainedPolicyTarget;
+ 		friend class Call; // HACK; see Call.cpp
+ 		friend class Kqchan;
+ 		friend class Registry<Process>;
+@@ -93,6 +94,8 @@
+ 		pid_t _nspid;
+ 		EternalID _eid;
+ 		std::shared_ptr<FD> _pidfd;
++		// Only server-opened pidfds can bind dormant policy operations.
++		std::shared_ptr<FD> _policyLifetime;
+ 		mutable std::shared_mutex _rwlock;
+ 		std::unordered_map<uint64_t, std::weak_ptr<Thread>> _threads;
+ 		std::string _cachedVchrootPath;
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -47,6 +47,7 @@
+ 	class Thread: public std::enable_shared_from_this<Thread>, public Loggable {
+ 		friend int ::dtape_thread_policy_observe_linux(dtape_thread_t*, uint64_t, dtape_thread_policy_observation_t*);
+ 		friend class Process;
++		friend class RetainedPolicyTarget;
+ 		friend class Call; // HACK, see call.cpp
+ 		friend class Registry<Thread>;
+ 
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -45,6 +45,7 @@
+ 	}
+ 
+ 	_pidfd = std::make_shared<FD>(pidfd);
++	if (pipe < 0) _policyLifetime = _pidfd;
+ 
+ 	// we could use stat instead of status, but it's more complicated with comm potentially getting in the way of parsing (it can include whitespace and parentheses)
+ 	std::ifstream statusFile("/proc/" + std::to_string(id) + "/status");
