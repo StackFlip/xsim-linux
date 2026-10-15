@@ -259,6 +259,8 @@ def main():
     parser.add_argument("--child-launch-snapshot", type=Path,
                         help="Frozen original liblaunch_sim spawn/wait client; requires canonical rendezvous")
     parser.add_argument("--evidence", type=Path, required=True)
+    parser.add_argument("--large-evidence", action="store_true",
+                        help="Store capture files under .cache/large with an evidence-directory symlink")
     parser.add_argument("--observe-seconds", type=int, default=45)
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
@@ -266,9 +268,17 @@ def main():
     if not 1 <= args.observe_seconds <= 300:
         parser.error("observe-seconds must be between 1 and 300")
     evidence = args.evidence.absolute()
-    if evidence.parent != ROOT / ".cache/evidence" or evidence.exists():
+    if evidence.parent != ROOT / ".cache/evidence" or evidence.exists() or evidence.is_symlink():
         parser.error("evidence must be a new directory directly under .cache/evidence")
-    evidence.mkdir(parents=True)
+    if args.large_evidence:
+        storage = (ROOT / ".cache/large" / ("evidence-" + evidence.name)).resolve()
+        if storage.exists():
+            parser.error("large evidence storage already exists")
+        storage.mkdir(parents=True)
+        evidence.parent.mkdir(parents=True, exist_ok=True)
+        evidence.symlink_to(storage, target_is_directory=True)
+    else:
+        evidence.mkdir(parents=True)
     recorder = Recorder(evidence)
     report = {"simulator_booted": False, "acceptance_checks_verified": [False] * 4,
               "selected_kevent_engine_verified": False,

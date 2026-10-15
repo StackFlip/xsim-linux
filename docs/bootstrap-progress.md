@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original logd receives a real Task 4 port but its subsequent initializer wait and service readiness remain unresolved.
-Evidence: `.cache/large/bootstrap-watchports-v22d-original-capture-v1/snapshot.json`
-Next: Capture actual watch ownership and the blocked request identity in a targeted replay using the same provider, prefix and configuration.
+Blocker: Original logd checks in successfully, then original libtrace traps because kern.bootsessionuuid returns ENOENT.
+Evidence: `.cache/large/bootstrap-watchports-v22d-checkin-capture-v1/snapshot.json`
+Next: Verify kernel's real boot-session UUID backend and resolve the reused configuration's residual system-logger socket before the next original replay.
 
 Active environment: `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v22d-prefix`, overlay
@@ -11,6 +11,45 @@ production hashes match. Original Apple truncate changes a 19-byte test file to
 4097 bytes and exits 0. The prior v21b prefix remains preserved. Minimal logd
 configuration is `device26-bootstrap-watchports-v22d/ui/configuration`;
 read-only preflight passes before execution.
+
+## Original five watches, main and successful check-in
+
+A targeted continuation reuses the same provider, prefix and configuration.
+Original launchd records xpcproxy namespace PID 173 spawning successfully.
+The actual server registry then shows original logd Linux PID 1164/ns173 with
+a five-element watch set containing five non-null real port pointers and no
+pending transaction. The debugger reads registry fields directly without
+inferior calls or memory writes.
+
+Hardware observation records original managed Task 4 return 0/port 1799,
+logd main at `0x10000739e`, and a paired original
+`bootstrap_check_in2("com.apple.logd", flags=8)` return 0/port 4871. These are
+separate lifetime, authority, main and check-in observations. They do not yet
+establish sustained service readiness or full import completion.
+
+The next actual failure is SIGILL at original libsystem_trace VM `0x18a81`,
+the `ud2` in `__os_trace_get_boot_uuid_slow`. Its untouched code calls
+`sysctlbyname("kern.bootsessionuuid", ..., size=37)` and traps after failure;
+the captured errno register is 2/ENOENT. The captured RBP chain connects this
+call through dispatch_once to logd's main. Original libsystem_trace SHA is
+`7af6b340`. The read-only XNU reference exports a read-only string at
+`bsd/kern/kern_sysctl.c:2921-2923`; kernel owns its real Linux boot-session
+authority. The post-trap server reader has no pending RPC. A supplemental
+request-reader attempt occurs after child exit and fails; it contributes no
+request-identity claim.
+
+The runner exits 0 in 147.65 seconds, unloads original bootstrap, leaves no
+original or managed processes, reaps Qt and preserves server 39/start 715210.
+The reused configuration logs a system logger socket bind EADDRINUSE; its
+filesystem lifecycle remains a separate cleanup limitation. Full UI cleanup
+and all four GUI acceptance checks remain unverified. Frozen 146-file capture
+`558ec7f7` passes shared verification and retains all commands, hashes, maps,
+actual registry fields, hardware hits, registers and original disassembly.
+
+The runner's optional `--large-evidence` stores large maps and command records
+under `.cache/large` while preserving the required `.cache/evidence` path as
+a symlink. Both read-only preflight and this real capture exercise the option;
+86 repository tests pass in 10.003 seconds.
 
 ## Original v22d Task 4 transfer and clean minimal unload
 
