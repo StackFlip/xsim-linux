@@ -1,6 +1,9 @@
 /* Diagnostic supervision only. The child inherits the managed task's real
  * environment and bootstrap context. No worker, port or event is synthesized. */
 #include "bootstrap_legacy.h"
+#ifdef XSIM_LINUX_PROCESS_IDENTITY
+#include "linux_process_identity.h"
+#endif
 extern uint32_t mach_task_self_;
 extern char **environ;
 extern int getpid(void), printf(const char *, ...), fflush(void *);
@@ -25,6 +28,9 @@ extern int vproc_mig_swap_integer(uint32_t, uint32_t, uint32_t, int64_t, int64_t
 
 int main(int argc, char **argv)
 {
+#ifdef XSIM_LINUX_PROCESS_IDENTITY
+    if(xsim_linux_process_identity("observer")) return 8;
+#endif
     if (argc < 3) return 2;
     uint32_t bootstrap = 0;
     int result = task_get_special_port(mach_task_self_, 4, &bootstrap);

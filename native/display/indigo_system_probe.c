@@ -3,6 +3,9 @@
 #include "apple_image.h"
 #include "mach_transport_trace_fixture.h"
 #include "hid_host_compat.h"
+#ifdef XSIM_LINUX_PROCESS_IDENTITY
+#include "linux_process_identity.h"
+#endif
 extern void *dlopen(const char *,int), *dlsym(void *,const char *);
 extern const char *dlerror(void), *getenv(const char *);
 extern int printf(const char *,...), fflush(void *);
@@ -127,6 +130,9 @@ static int equal(const char *a,const char *b)
 { if(!a || !b) return 0; while(*a && *a==*b) { ++a; ++b; } return *a==*b; }
 int main(int argc,char **argv)
 {
+#ifdef XSIM_LINUX_PROCESS_IDENTITY
+    if(xsim_linux_process_identity("hid")) return 14;
+#endif
     if(argc!=5 && argc!=6) {
         printf("Usage: indigo-system-probe <original-SimulatorClient> <original-IOKit> <SimulatorHID-framework-bundle> <host-adapter> [--parent-host-domain]\n"); return 2;
     }

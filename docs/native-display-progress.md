@@ -1,7 +1,55 @@
 ## Status
-Blocker: Explicit public stop wakes the original HID runloop, but the command ends at IOHIDEventSystemClose without its return marker; baseline deadline behavior and all four Simulator acceptance checks remain unresolved.
-Evidence: `.cache/large/display-hid-public-stop-capture-v1/snapshot.json`
-Next: Use an ordinary unpaused parent supervisor to measure the actual child wait status before attributing the close boundary to any internal operation.
+Blocker: Original HID delivers callbacks and public stop wakes its runloop, but the HID process and observer have identity-matched terminal Linux SIGSEGV status; the internal fault locations, normal cleanup, baseline deadline behavior and four Simulator acceptance checks remain unresolved.
+Evidence: `.cache/large/display-hid-linux-identity-capture-v1/snapshot.json`
+Next: Review saved loader/wait source and any identifiable existing owned core artifact before selecting another finite diagnostic; do not infer a close implementation defect from its entry marker.
+
+## Original HID and observer terminal status identified
+
+Frozen `display-hid-linux-identity-capture-v1`, snapshot `2c35e90c`, contains
+114 verified read-only files. The opt-in identity fixture `82dd49b1` resolves
+only the already-loaded `__linux_syscall`, checks its pinned UUID,
+and records full self stat/status plus the PID namespace. External preflight
+verifies installed provider and original image hashes. The standalone entry
+control exits 0 in 22.271 seconds. All identity options default off; no
+interposition, debugger, privilege change or Apple modification is involved.
+
+The earlier ordinary observer capture `31cd0ce9` recorded successful spawn
+but no wait result. Its outer status 1 did not establish the child's cause.
+The new single replay again delivers mask 7 and calls public stop after
+before-wait. The main runloop reports STOPPED 2, sleep returns, callback
+removal returns, and the final marker remains `close_system before`.
+The outer command exits 1 in 21.910 seconds without a Darwin wait result.
+
+Actual entry identities map observer Darwin/Linux-inner PID 449 to container
+PID 1348, start time 1803086, and HID PID 452 to container PID 1351, start
+time 1803106. Both use namespace `pid:[4026534142]`. The initial external
+reader fails all 29 attempts because the container lacks Perl `JSON::PP`.
+Those failures remain saved; they provide no lifetime samples.
+
+A subsequent dependency-free read captures both retained identities with
+matching start times, NSpid pairs and namespace. Each has `Threads: 1`, a
+single task directory entry equal to its zombie leader, and leader/task
+stat field 52 equal to 139. This is Linux wait-style signal 11 with the core
+flag. No surviving tasks are observed. The field is not the outer command's
+exit status, and the core flag does not establish an available dump. The
+internal fault PCs, any common cause, and normal HID cleanup remain unknown.
+Both zombies are now parented by PID 60. Server PID 45/start time 1225279
+survives and the subsequent actual Mach callback exits 0 in 0.190 seconds.
+
+Frozen dependency-free reader `33d5533a` passes an ordinary live-shell control
+and rejects a deliberately stale start time before task capture. The first
+reader's host syntax check was insufficient to establish container module
+availability. No additional HID replay was performed to repair that failure.
+All 88 repository tests pass in 10.132 seconds.
+
+Pinned Darling XNU `fa29287a` `wait4.c:24-46` forwards the real Linux wait and
+then translates signal bits. The saved loader `elfcalls/threads.c:327-376`
+retires individual threads and parks a retiring main thread; that source
+alone does not explain either observed fault. Local read-only XNU
+`bsd/sys/wait.h:136-158` defines Darwin wait decoding, but this run contains
+no returned Darwin wait status. Existing generic CF timer/source controls,
+original SFB frame/fence/reaping evidence and the unresolved baseline HID
+timed wait retain their separate scopes. No application input is verified.
 
 ## Original HID explicit stop wakes the runloop; close remains unresolved
 
