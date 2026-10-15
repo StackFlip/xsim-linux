@@ -1,0 +1,93 @@
+--- a/src/startup/mldr/loader.h
++++ b/src/startup/mldr/loader.h
+@@ -4,6 +4,8 @@
+ #include <stdint.h>
+ #include <stdbool.h>
+ #include <stddef.h>
++
++#define MLDR_EXEC_SPAWN_NANO 1u
+ 
+ struct load_results {
+ 	unsigned long mh;
+@@ -23,6 +25,7 @@
+ 	char* socket_path;
+ 	int kernfd;
+ 	int lifetime_pipe;
++	uint32_t exec_spawn_flags;
+ 
+ 	size_t argc;
+ 	size_t envc;
+--- a/src/startup/mldr/mldr.c
++++ b/src/startup/mldr/mldr.c
+@@ -883,6 +883,15 @@
+ 	int dummy_stack_variable;
+ 	if (dserver_rpc_checkin(false, &dummy_stack_variable, lifetime_pipe[0]) < 0) {
+ 		fprintf(stderr, "Failed to checkin with darlingserver\n");
++		exit(1);
++	}
++
++	// Only authenticated metadata for this committed image controls applep.
++	lr->exec_spawn_flags = 0;
++	int spawn_info_status = dserver_rpc_exec_spawn_info(&lr->exec_spawn_flags);
++	if (spawn_info_status != 0 || (lr->exec_spawn_flags & ~MLDR_EXEC_SPAWN_NANO)) {
++		fprintf(stderr, "Failed to retrieve supported exec spawn metadata: %d, flags %#x\n",
++			spawn_info_status, lr->exec_spawn_flags);
+ 		exit(1);
+ 	}
+ 
+--- a/src/startup/mldr/stack.c
++++ b/src/startup/mldr/stack.c
+@@ -69,7 +69,11 @@
+ 	char kernfd[12];
+ 	char __user* elfcalls_user;
+ 	char elfcalls[27];
+-	char __user* applep_contents[4];
++	char __user* applep_contents[5];
++	const char nano[] = "MallocNanoZone=1";
++	const bool nano_enabled = (lr->exec_spawn_flags & MLDR_EXEC_SPAWN_NANO) != 0;
++	const size_t applep_count = nano_enabled ? 5 : 4;
++	const size_t nano_size = nano_enabled ? sizeof(nano) : 0;
+ 
+ #define user_long_count(_val) (((_val) + (sizeof(user_long_t) - 1)) / sizeof(user_long_t))
+ 
+@@ -111,9 +115,12 @@
+ 	// 1 user_long_t for the argument count
+ 	// `argc`-count pointers for arguments (+1 for NULL)
+ 	// `envc`-count pointers for env vars (+1 for NULL)
+-	// `sizeof(applep_contents) / sizeof(*applep_contents)`-count pointers for applep arguments (already includes NULL)
+-	// space for exepath, kernfd, and elfcalls
+-	sp -= 1 + 1 + (lr->argc + 1) + (lr->envc + 1) + (sizeof(applep_contents) / sizeof(*applep_contents)) + user_long_count(exepath_len + sizeof(EXECUTABLE_PATH) + sizeof(kernfd) + sizeof(elfcalls));
++	// `applep_count`-count pointers for applep arguments (already includes NULL)
++	// space for exepath, kernfd, elfcalls and the optional Nano request
++	sp -= 1 + 1 + (lr->argc + 1) + (lr->envc + 1) + applep_count + user_long_count(exepath_len + sizeof(EXECUTABLE_PATH) + sizeof(kernfd) + sizeof(elfcalls) + nano_size);
++	// Align the new Nano layout without changing ordinary-image placement.
++	if (nano_enabled)
++		sp = (user_long_t*)((uintptr_t)sp & ~(uintptr_t)15);
+ 
+ 	exepath_user = (char __user*) lr->stack_top - exepath_len - sizeof(EXECUTABLE_PATH);
+ 	memcpy(exepath_user, EXECUTABLE_PATH, sizeof(EXECUTABLE_PATH)-1);
+@@ -136,7 +143,14 @@
+ 	applep_contents[0] = exepath_user;
+ 	applep_contents[1] = kernfd_user;
+ 	applep_contents[2] = elfcalls_user;
+-	applep_contents[3] = NULL;
++	if (nano_enabled) {
++		char* nano_user = elfcalls_user - sizeof(nano);
++		memcpy(nano_user, nano, sizeof(nano));
++		applep_contents[3] = nano_user;
++		applep_contents[4] = NULL;
++	} else {
++		applep_contents[3] = NULL;
++	}
+ 
+ 	lr->stack_top = (unsigned long) sp;
+ 
+@@ -195,7 +209,7 @@
+ 
+ 	applep = envp; // envp is now at the end of env pointers
+ 
+-	for (int i = 0; i < sizeof(applep_contents)/sizeof(applep_contents[0]); i++)
++	for (int i = 0; i < applep_count; i++)
+ 	{
+ 		if (__put_user((user_long_t)(unsigned long) applep_contents[i], applep++))
+ 		{
