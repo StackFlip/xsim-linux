@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original SpringBoard SETEXEC retains its supplied send right, but Task 4 set returns KERN_INVALID_RIGHT 17 before the legacy spawn backend; actual port flags remain unmeasured.
-Evidence: `.cache/large/bootstrap-ui-v24b-task4-error-capture-v1/snapshot.json`
-Next: Inspect the rejected port flags and object type while the actual child is held at the failing Task 4 operation; preserve the immovable-send restriction.
+Blocker: Original SpringBoard SETEXEC fails because the old Task 4 setter rejects its actual receive-immovable, send-movable guarded port; a reviewed kernel correction and original replay remain pending.
+Evidence: `.cache/large/bootstrap-ui-v24b-port-flags-capture-v1/snapshot.json`
+Next: Independently install a frozen kernel correction preserving immovable-send rejection, then replay the same original UI requests and cleanup.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-prefix`, overlay
@@ -13,6 +13,35 @@ smoke grows 19 bytes to 4097 and exits 0 in 21.82 seconds. Prior prefixes remain
 preserved. The logd configuration is `device26-bootstrap-watchports-v24b`;
 the original six-job UI configuration is `device26-bootstrap-ui-v24b`, both
 under their `ui/configuration` directory and sharing the owned provider prefix.
+
+## Actual receive-immovable UI port
+
+Frozen `bootstrap-ui-v24b-port-flags-capture-v1`, SHA
+`bcca1414372475600dce6df508ebc3c4672776c37cc47d9a45926a70a5bef753`,
+contains 145 verified read-only files. Original SpringBoard xpcproxy Linux
+13279/start 1458220 repeats SEND retain success, Task 4 get success with NULL,
+and Task 4 set failure 17. While that child remains stopped at the failed
+return, a separate read-only server observer checks the owned prefix, server
+ELF hash and PID/start time, then matches the actual child in the server
+registry and validates the IPC entry's name generation.
+
+The actual port name 4611, entry bits `0x03010002`, points to an active plain
+port with `io_bits=0x80000000` and no kobject. Its flags are immovable receive 1,
+immovable send 0, guarded 1, strict guard 1 and pinned 0; it has two send rights.
+The captured task pointer is `0x7a24044feb90`, namespace PID 7162. This supplies
+the missing runtime evidence for the precise version-semantic difference
+below. The send right itself remains movable; no generic send restriction or
+Apple code has been changed.
+
+The first server reader failed because its global debug-type name was not
+available. A first corrective child attach found an already exited process.
+Both failures remain preserved. The successful correction selects a later
+original child in the same bounded run and uses the actual task's typed
+bootstrap-port pointer; it makes no inferior calls or memory writes. The run
+exits 0 in 195.48 seconds, unloads normally, leaves no original or managed-host
+survivors, reaps Qt and preserves server 57/start 1186992. Kernel owns the
+narrow correction and its negative controls. Original UI target mains and all
+four acceptance checks remain unverified.
 
 ## Original UI SETEXEC and rejected Task 4 right
 
