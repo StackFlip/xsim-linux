@@ -1,7 +1,50 @@
 ## Status
 Blocker: Original HID callbacks complete on non-main threads, but the main runloop emits before-wait and no after-wait before timeout; all four Simulator acceptance checks remain unmet.
-Evidence: `.cache/large/display-hid-activity-capture-v1/snapshot.json`
-Next: Review a fixture-only Mach receive/timer trace against the passing CF control before another HID execution.
+Evidence: `.cache/large/display-mach-transport-trace-capture-v1/snapshot.json`
+Next: Keep the unmeasured HID wait separate from a proposed public-stop/close control; import tracing must first establish fixture entry and hook visibility.
+
+## Fixture-only Mach transport trace fails its entry control
+
+Frozen `display-mach-transport-trace-capture-v1`, snapshot `b1f64fee`, contains
+95 verified read-only payloads. Both builds and exact bounded executions are
+preserved alongside baseline snapshot identities. No HID trace replay ran.
+The actual production provider, prefix, original Apple hashes and server
+45/starttime 1225279 remain unchanged.
+
+The separate diagnostic library wraps public mach_msg, mk_timer_arm and
+mach_port_insert_member. Source forwards each call once with unchanged scalar
+arguments/results and preserves errno. Logging stays disabled until explicit
+fixture enable verifies forwarding UUIDs. Fixed stack buffers and the pinned
+Linux syscall bridge avoid allocation and Mach calls in the logging path;
+detailed entry/return pairs are capped per API at 64 main-thread calls and 16
+other-thread calls. Counts continue beyond those caps. These are source and
+build properties; runtime forwarding and hook visibility are unverified.
+XNU `osfmk/mach/mach_traps.h:97` documents the seven-argument message trap,
+line 675 the timer deadline, and `osfmk/mach/mach_port.defs:486` the port-set
+membership parameters.
+
+The first frozen fixture `c0d05301` selects the genuine bootstrap context,
+then exits 1 after 21.222 seconds before the CF fixture entry marker, with
+empty stderr. Its link interface requests kernel-library current version
+1.0.0 while the actual frozen library reports 0.0.0. A corrected fixture
+`0423adcd` removes that direct library dependency and instead resolves the
+already-loaded syscall bridge during explicit enable, then verifies its UUID.
+The single authorized follow-up also selects context, then exits 1 before
+fixture entry after 21.283 seconds, again with empty stderr. The dependency
+mismatch is not an established cause, and removing it did not restore entry.
+
+Neither execution reaches identity verification, trace enable or any hook
+marker. Runtime testing stops at this instrumentation failure. It does not
+identify the original HID wait operation or overturn the earlier independent
+CF source/timeout/timer/cleanup pass. Both diagnostic builds pass strict
+compiler warnings; 88 repository tests pass. No Apple file or live provider
+was changed, and no debugger was used.
+
+A separate public-stop fixture could test actual asynchronous callback and
+close behavior while preserving the unresolved timed-wait result. Revisiting
+import tracing would first require an isolated inserted-library entry and
+forwarding control. No receive or timer backend patch follows from these
+failed entry controls.
 
 ## Original HID public runloop activity boundary
 

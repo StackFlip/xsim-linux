@@ -1,6 +1,7 @@
 /* Stage the original SimulatorClient -> SimHIDSystem -> IOHIDEventSystem
  * consumer route. The final callback observes real events but is not an app. */
 #include "apple_image.h"
+#include "mach_transport_trace_fixture.h"
 #include "hid_host_compat.h"
 extern void *dlopen(const char *,int), *dlsym(void *,const char *);
 extern const char *dlerror(void), *getenv(const char *);
@@ -156,6 +157,9 @@ int main(int argc,char **argv)
     if(!observer_added) return 10;
 #endif
     if(spawned) for(unsigned i=0;i<200 && __c11_atomic_load(&observed,__ATOMIC_ACQUIRE)!=7;++i) {
+#ifdef XSIM_MACH_TRANSPORT_TRACE
+        if (i==0 && xsim_fixture_trace_enable()) return 11;
+#endif
         printf("Original HID wait iteration=%u mask=%u runloop before\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE)); fflush(0);
         int runloop_result=CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.05,1);
         printf("Original HID wait iteration=%u mask=%u runloop after result=%d\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE),runloop_result); fflush(0);

@@ -2,6 +2,7 @@
  * Source/timer context declarations follow Apple's public CFRunLoop.h.
  * No private framework layout is read or written. External timeout required. */
 #include "apple_image.h"
+#include "mach_transport_trace_fixture.h"
 extern int printf(const char *, ...), fflush(void *);
 extern const void *kCFRunLoopDefaultMode;
 extern void *CFRunLoopGetCurrent(void);
@@ -78,6 +79,9 @@ int main(void)
     printf("cf_fixture source_added valid=%u contained=%u\n", CFRunLoopSourceIsValid(source),
            CFRunLoopContainsSource(loop, source, kCFRunLoopDefaultMode)); fflush(0);
     if (!CFRunLoopSourceIsValid(source) || !CFRunLoopContainsSource(loop, source, kCFRunLoopDefaultMode)) return 5;
+#ifdef XSIM_MACH_TRANSPORT_TRACE
+    if (xsim_fixture_trace_enable()) return 11;
+#endif
     CFRunLoopSourceSignal(source);
     if (run("signaled_source", .05) != 4 || source_calls != 1) return 6;
     /* The retained, valid, unsignaled source keeps this mode nonempty. */
@@ -94,5 +98,8 @@ int main(void)
     CFRunLoopTimerInvalidate(timer); CFRelease(timer);
     CFRunLoopSourceInvalidate(source); CFRelease(source);
     printf("cf_fixture cleanup after complete=1\n"); fflush(0);
+#ifdef XSIM_MACH_TRANSPORT_TRACE
+    xsim_fixture_trace_summary();
+#endif
     return 0;
 }
