@@ -1,0 +1,51 @@
+# Blocker ledger
+
+Source for `blockers.csv`. Dates are local (`git log --date=format-local:%Y-%m-%d`).
+
+Counting rule: a blocker is a distinct runtime obstacle that an original Apple
+binary (or the host path serving it) hits, taken from the `Blocker:` lines in
+`docs/*-progress.md`. It is **new** on the first day it is recorded and
+**cleared** on the day a measured run gets past it. A narrower diagnosis of the same
+obstacle, wording changes, a duplicate across notes, "remains unverified", and
+dormant/offline source gates are not counted.
+
+## 2026-10-12 (cleared 0, new 1)
+New: host endpoint registration into live launchd_sim (11ee568)
+
+## 2026-10-13 (cleared 20, new 27)
+Cleared: host endpoint registration (af1d8a0); Mach timer allocation (5a5bd17);
+null prepare/fork hook (db713d7); host lookup 1102 / idle-shutdown namespace loss
+(7acf687); dispatch MACH_RECV callback (d473196); IOSurfaceCreate missing
+MemoryObject (1957c66); inherited libkqueue mutex / xpcproxy abort (4cc6fd7);
+host teardown saved-reply invariant (eb03b19); dataless spawnattr export
+(ab96f55); process-event ENOTSUP45 (6ec5c9d); unload SIGSEGV kills server
+(2961a52); IOSurface.Remote queue-map fault (0f6810c); fileport_makeport
+unsupported (19149fd); manager QoS/TSD4 loss (ddd57cb); SFB reuse fence timeout
+(502ae42); IOSurface host zombie (1aa27ab); READ close/delete ENOENT (8455c3a);
+logd FULLPATH EINVAL (9383ad4); host context helper wait (c86d7cd); host child
+SETEXEC type3 unsupported (c86d7cd)
+New: Mach timer allocation; core startup null worker / iOSUser domain rejects;
+IOHID TSD27 workloop fault; host lookup 1102; null prepare hook; xpcproxy
+SIGABRT; idle-shutdown namespace loss; MACH_RECV callback; libkqueue mutex;
+IOSurfaceCreate MemoryObject; saved-reply invariant; dataless export; SFB fence
+timeout; process-event ENOTSUP45; send-dead source callbacks; unload server
+SIGSEGV; IOSurface.Remote fault; fileport_makeport; imports unfinished /
+distnoted survives unload; manager QoS/TSD4; host zombie; READ close/delete;
+logd FULLPATH; logd null Task4 check-in; host context helper wait; SETEXEC
+type3; WATCHPORTS unsupported45
+
+## 2026-10-14 (cleared 0, new 0)
+No Blocker: line changed.
+
+## 2026-10-15 (cleared 6, new 10)
+Cleared: WATCHPORTS unsupported (0763056, db1dc54); logd null Task4 check-in
+(97c2f60); kern.bootsessionuuid ENOENT (7dd8c13); memory-entry server abort, now
+a truthful error (dd52e47); HID ctl530 parameterized workloop (01c67e3); managed
+host job-submission timeout / HID fault before registration (be25cb8)
+New: ctl530 parameterized workloops (263caa4); bootsessionuuid ENOENT (97c2f60);
+memory-entry server abort (7dd8c13); managed host job-submission timeout
+(01c67e3); SpringBoard SETEXEC Task4 receive-immovable rejection (efe3a4d to
+f2e2687); HID runloop wake / SIGSEGV in IONotificationPortSetDispatchQueue
+(d69f97f to 2152253); UI Nano/default-role policy (c94b24f); unexplained v26
+WATCHPORTS EPERM (c94b24f); default-signal redelivery broadcast to process group
+(03fe297); logd anonymous RW mapping with inheritance NONE (cf3e171)
