@@ -70,6 +70,30 @@ static void activity_callback(void *observer,unsigned long activity,void *info)
 }
 #endif
 
+#ifdef XSIM_HID_PUBLIC_STOP_CONTROL
+#ifndef XSIM_HID_RUNLOOP_ACTIVITY_TRACE
+#error Public stop control requires runloop activity diagnostics
+#endif
+extern const void *CFRetain(const void *);
+extern void CFRunLoopStop(void *);
+static void *stop_runloop;
+static _Atomic unsigned stop_requested, stop_completed, runloop_call_active;
+static void stop_after_callbacks(void)
+{
+    if(__c11_atomic_load(&observed,__ATOMIC_ACQUIRE)!=7 ||
+       __c11_atomic_exchange(&stop_requested,1,__ATOMIC_ACQ_REL)) return;
+    printf("HID public-stop entry mask=7 thread_port=%u main=%d ticks=%llu runloop_call_active=%u before_wait_count=%llu after_wait_count=%llu\n",
+           pthread_mach_thread_np(pthread_self()),pthread_main_np(),(unsigned long long)mach_absolute_time(),
+           __c11_atomic_load(&runloop_call_active,__ATOMIC_ACQUIRE),
+           __c11_atomic_load(&activity_counts[3],__ATOMIC_RELAXED),
+           __c11_atomic_load(&activity_counts[4],__ATOMIC_RELAXED)); fflush(0);
+    CFRunLoopStop(stop_runloop);
+    printf("HID public-stop return thread_port=%u ticks=%llu\n",
+           pthread_mach_thread_np(pthread_self()),(unsigned long long)mach_absolute_time()); fflush(0);
+    __c11_atomic_store(&stop_completed,1,__ATOMIC_RELEASE);
+}
+#endif
+
 static uint32_t observe_event(void *target,void *refcon,void *sender,void *event)
 {
     (void)refcon;
@@ -93,6 +117,9 @@ static uint32_t observe_event(void *target,void *refcon,void *sender,void *event
             (unsigned long long)mach_absolute_time(),__c11_atomic_load(&observed,__ATOMIC_ACQUIRE));
 #endif
         fflush(0);
+#ifdef XSIM_HID_PUBLIC_STOP_CONTROL
+        stop_after_callbacks();
+#endif
     }
     return 0;
 }
@@ -135,6 +162,13 @@ int main(int argc,char **argv)
     mach_port_deallocate(mach_task_self_,parent);
     if(result) return 4;
     printf("Original HID consumer UUIDs verified; actual parent bootstrap configured\n"); fflush(0);
+#ifdef XSIM_HID_PUBLIC_STOP_CONTROL
+    if(!xsim_apple_image_uuid(CFRunLoopStop,"73bd3cb3ff29306daae06aae91a1d76d") || !pthread_main_np()) return 12;
+    stop_runloop=(void *)CFRetain(CFRunLoopGetCurrent());
+    if(!stop_runloop) return 12;
+    printf("HID public-stop control retained_main_runloop=%p thread_port=%u original_cf_uuid_verified=1 timed_wait_correctness_claimed=0\n",
+           stop_runloop,pthread_mach_thread_np(pthread_self())); fflush(0);
+#endif
     void *system=create(0);
     printf("Original IOHIDEventSystemCreate returned %p\n",system); fflush(0);
     if(!system) { clear_parent(); return 5; }
@@ -161,7 +195,13 @@ int main(int argc,char **argv)
         if (i==0 && xsim_fixture_trace_enable()) return 11;
 #endif
         printf("Original HID wait iteration=%u mask=%u runloop before\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE)); fflush(0);
+#ifdef XSIM_HID_PUBLIC_STOP_CONTROL
+        __c11_atomic_store(&runloop_call_active,1,__ATOMIC_RELEASE);
+#endif
         int runloop_result=CFRunLoopRunInMode(kCFRunLoopDefaultMode,0.05,1);
+#ifdef XSIM_HID_PUBLIC_STOP_CONTROL
+        __c11_atomic_store(&runloop_call_active,0,__ATOMIC_RELEASE);
+#endif
         printf("Original HID wait iteration=%u mask=%u runloop after result=%d\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE),runloop_result); fflush(0);
         printf("Original HID wait iteration=%u mask=%u usleep before\n",i,__c11_atomic_load(&observed,__ATOMIC_ACQUIRE)); fflush(0);
         int sleep_result=usleep(50000);
@@ -185,9 +225,18 @@ int main(int argc,char **argv)
     printf("Original HID cleanup clear_parent before\n"); fflush(0);
     clear_parent();
     printf("Original HID cleanup clear_parent after\n"); fflush(0);
+#ifdef XSIM_HID_PUBLIC_STOP_CONTROL
+    printf("HID public-stop cleanup release_retained_runloop before requested=%u completed=%u\n",
+           __c11_atomic_load(&stop_requested,__ATOMIC_ACQUIRE),__c11_atomic_load(&stop_completed,__ATOMIC_ACQUIRE)); fflush(0);
+    CFRelease(stop_runloop);
+    printf("HID public-stop cleanup release_retained_runloop after\n"); fflush(0);
+#endif
     printf("Original HID cleanup pool_pop before\n"); fflush(0);
     objc_autoreleasePoolPop(pool);
     printf("Original HID cleanup pool_pop after\n"); fflush(0);
     printf("Original HID consumer callbacks mask=%u; local event-system closed; original manager uses process lifetime; application input=false\n",seen); fflush(0);
+#ifdef XSIM_HID_PUBLIC_STOP_CONTROL
+    if(!__c11_atomic_load(&stop_completed,__ATOMIC_ACQUIRE)) return 13;
+#endif
     return spawned && seen==7?0:7;
 }

@@ -16,7 +16,10 @@ def main() -> None:
     parser.add_argument("--output",type=Path,default=ROOT/".cache/native-display")
     parser.add_argument("--runloop-activity",action="store_true",help="Bounded public runloop activity/thread diagnostics")
     parser.add_argument("--mach-transport-trace",action="store_true",help="Enable the separate fixture-only Mach interposer before RunInMode")
+    parser.add_argument("--public-stop-control",action="store_true",help="Separate callback/close control: stop the retained main runloop once after actual callback mask 7")
     args=parser.parse_args(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=True)
+    if args.public_stop_control and (not args.runloop_activity or args.mach_transport_trace):
+        parser.error("--public-stop-control requires --runloop-activity and excludes --mach-transport-trace")
     bundle=HID.parent
     plist=bundle/"Info.plist"; metadata=plistlib.loads(plist.read_bytes())
     if metadata.get("NSPrincipalClass")!="SimHIDSystem" or metadata.get("CFBundleExecutable")!="SimulatorHID":
@@ -40,6 +43,8 @@ def main() -> None:
     if args.runloop_activity:
         declarations["libSystem"][1].extend(["_pthread_self","_pthread_mach_thread_np","_pthread_main_np","_mach_absolute_time"])
         declarations["CoreFoundation"][1].extend(["_CFRunLoopGetCurrent","_CFRunLoopObserverCreate","_CFRunLoopAddObserver","_CFRunLoopContainsObserver","_CFRunLoopObserverInvalidate"])
+    if args.public_stop_control:
+        declarations["CoreFoundation"][1].extend(["_CFRetain","_CFRunLoopStop"])
     stubs=output/"indigo-system-link-interfaces"; stubs.mkdir(exist_ok=True)
     for name,(install,symbols) in declarations.items():
         (stubs/(name+".tbd")).write_text("--- !tapi-tbd\ntbd-version: 4\ntargets: [ x86_64-ios-simulator ]\n"+
@@ -50,6 +55,7 @@ def main() -> None:
              "-c",str(ROOT/"native/display"/source),"-o",str(output/(Path(source).stem+"_hid_system_sim.o"))]
         if args.runloop_activity: cmd.insert(1,"-DXSIM_HID_RUNLOOP_ACTIVITY_TRACE")
         if args.mach_transport_trace: cmd.insert(1,"-DXSIM_MACH_TRANSPORT_TRACE")
+        if args.public_stop_control: cmd.insert(1,"-DXSIM_HID_PUBLIC_STOP_CONTROL")
         subprocess.run(cmd,check=True); commands.append(cmd)
     adapter=output/"XsimHIDHostSim.dylib"
     cmd=["ld64.lld","-arch","x86_64","-platform_version","ios-simulator","26.5","26.5","-dylib",
@@ -60,7 +66,7 @@ def main() -> None:
     cmd=["ld64.lld","-arch","x86_64","-platform_version","ios-simulator","26.5","26.5","-o",str(probe),
          str(output/"indigo_system_probe_hid_system_sim.o"),*[str(stubs/(name+".tbd")) for name in declarations]]
     subprocess.run(cmd,check=True); commands.append(cmd)
-    report={"installed":False,"platform_id":7,"runloop_activity_diagnostic":args.runloop_activity,"mach_transport_trace_diagnostic":args.mach_transport_trace,"images":provenance,
+    report={"installed":False,"platform_id":7,"runloop_activity_diagnostic":args.runloop_activity,"mach_transport_trace_diagnostic":args.mach_transport_trace,"public_stop_control":args.public_stop_control,"images":provenance,
         "bundle":{"path":str(bundle),"Info_plist_sha256":hashlib.sha256(plist.read_bytes()).hexdigest(),"principal_class":"SimHIDSystem"},
         "environment":{"SIMULATOR_HID_SYSTEM_MANAGER":"the original SimulatorHID.framework bundle directory"},
         "host_adapter":{"image":str(adapter),"original_caller":"SimulatorHID+0x5589","gate_address":"0x5584","gate_bytes":gate.hex(),

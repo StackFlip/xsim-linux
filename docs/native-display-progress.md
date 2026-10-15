@@ -1,7 +1,59 @@
 ## Status
-Blocker: Original HID callbacks complete on non-main threads, but the main runloop emits before-wait and no after-wait before timeout; all four Simulator acceptance checks remain unmet.
-Evidence: `.cache/large/display-mach-transport-trace-capture-v1/snapshot.json`
-Next: Keep the unmeasured HID wait separate from a proposed public-stop/close control; import tracing must first establish fixture entry and hook visibility.
+Blocker: Explicit public stop wakes the original HID runloop, but the command ends at IOHIDEventSystemClose without its return marker; baseline deadline behavior and all four Simulator acceptance checks remain unresolved.
+Evidence: `.cache/large/display-hid-public-stop-capture-v1/snapshot.json`
+Next: Use an ordinary unpaused parent supervisor to measure the actual child wait status before attributing the close boundary to any internal operation.
+
+## Original HID explicit stop wakes the runloop; close remains unresolved
+
+Frozen `display-hid-public-stop-capture-v1`, snapshot `11a50ba1`, contains 45
+verified read-only payloads. The 20-file fixture `33c90909` adds an opt-in
+`--public-stop-control`, requiring the public activity observer and excluding
+the Mach trace interposer. The default timed-wait probe is unchanged. Actual
+main-runloop retention and the original CF UUID are verified before HID setup.
+Only the existing HID host-registration adapter is inserted.
+
+The original keyboard down/up and digitizer callbacks again advance the
+actual mask through 1, 3, 7 on non-main Darwin threads 19459, 15619 and 19203.
+After mask 7, thread 19203 calls public CFRunLoopStop exactly once. Its entry
+reports active RunInMode, one before-wait observation and zero after-wait
+observations. The void stop call returns. Main thread 1287 then emits
+for the first time after-wait and exit, and RunInMode returns 2, stopped.
+The existing usleep returns 0. This establishes the explicit cross-thread
+stop/wakeup control through original CoreFoundation; it does not establish
+correctness of the unchanged 0.05-second deadline.
+
+Normal cleanup removes the callback and reaches the before marker for
+IOHIDEventSystemClose. No close return, system release, parent-reference clear,
+retained-runloop release or pool-pop marker follows. The outer darling command
+returns status 1 after 22.193 seconds. No raw original-child wait status or
+fault PC is captured, so a deliberate exit, signal, crash or specific unsupported
+operation is not established. Normal HID cleanup remains false.
+
+The host log records the genuine 24-byte registration and all three event
+sends. The after-process listing has no named Indigo host, but managed remove
+returns ENOENT and no host wait record proves reaping. Existing defunct processes
+remain in the listing; their ownership is not inferred. Server 45/starttime
+1225279 survives, and the separate subsequent Mach callback control exits 0 in
+0.189 seconds. Provider and original-image hashes match the v6 baseline, and
+all 88 repository tests pass. No application input or iOS screen is proved.
+
+Source-only close review `display-hid-close-source-v1`, snapshot `167206dd`,
+contains 13 verified read-only payloads and the exact proposed supervisor
+command. Original IOKit entry VM 0x2fe06 consumes a system pointer and 32-bit
+options, matching the fixture call. Its disassembly calls notification-port
+unscheduling at 0x2fe8d, event-server unscheduling at 0x2fe99, session close at
+0x2fea7, then locking and asynchronous cleanup. These are static call sites,
+not observed failure sites. The [pinned Apple IOKitUser declaration](https://github.com/apple-oss-distributions/IOKitUser/blob/323ead896d04424f87184d8f6ff0cce811aab106/hid.subproj/IOHIDEventSystem.h)
+and its adjacent source file are empty and supply no additional signature evidence.
+
+The exact frozen host source matches current `indigo_host_probe.c`: lines
+24 through 43 receive one registration, send three events, release the send
+right and listener, then exit. It has no close acknowledgement protocol; this
+does not make the original close operation unsupported. The smallest next
+ordinary diagnostic is the already-tested frozen `host-process-observer`
+`--observe` mode around the unchanged context launcher and public-stop probe.
+It would record actual posix_spawn and waitpid status without debugger
+attachment or another import interposer. This proposal has not been executed.
 
 ## Fixture-only Mach transport trace fails its entry control
 
