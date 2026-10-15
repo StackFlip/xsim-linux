@@ -1,0 +1,38 @@
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -36,6 +36,8 @@
+ 
+ #include <ucontext.h>
+ 
++#include <darlingserver/duct-tape/thread-policy.h>
++
+ struct DTapeHooks;
+ 
+ namespace DarlingServer {
+@@ -43,6 +45,7 @@
+ 	class Call;
+ 
+ 	class Thread: public std::enable_shared_from_this<Thread>, public Loggable {
++		friend int ::dtape_thread_policy_observe_linux(dtape_thread_t*, uint64_t, dtape_thread_policy_observation_t*);
+ 		friend class Process;
+ 		friend class Call; // HACK, see call.cpp
+ 		friend class Registry<Thread>;
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -37,6 +37,8 @@
+ #include <darlingserver/logging.hpp>
+ #include <darlingserver/registry.hpp>
+ 
++#include <darlingserver/duct-tape/thread-policy.h>
++
+ struct DTapeHooks;
+ 
+ namespace DarlingServer {
+@@ -45,6 +47,7 @@
+ 	class Call;
+ 
+ 	class Process: public Loggable, public std::enable_shared_from_this<Process> {
++		friend int ::dtape_thread_policy_observe_linux(dtape_thread_t*, uint64_t, dtape_thread_policy_observation_t*);
+ 		friend class Thread;
+ 		friend class Server;
+ 		friend class Call; // HACK; see Call.cpp

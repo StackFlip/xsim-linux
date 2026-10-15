@@ -1,0 +1,463 @@
+--- a/duct-tape/src/thread.c
++++ b/duct-tape/src/thread.c
+@@ -10,12 +10,15 @@
+ #include <kern/ipc_tt.h>
+ #include <kern/policy_internal.h>
+ #include <mach/thread_act.h>
++#include <mach/task_policy.h>
+ #include <sys/systm.h>
+ #include <sys/ux_exception.h>
+ 
+ #include <stdlib.h>
+ 
+ #include <rtsig.h>
++#include <darlingserver/duct-tape/thread-policy.h>
++#include <xsim-task-policy.h>
+ 
+ #define LINUX_ENOSYS 38
+ #define LINUX_EFAULT 14
+@@ -52,6 +55,10 @@
+ 	libsimple_lock_init(&thread->wait_publication_lock);
+ 	thread->context = context;
+ 	thread->mach_aux_context = NULL;
++	thread->policy_epoch = 0;
++	os_atomic_store(&thread->policy_cached_requested_qos, THREAD_QOS_UNSPECIFIED, relaxed);
++	thread->policy_legacy_valid = false;
++	memset(&thread->policy_observation, 0, sizeof(thread->policy_observation));
+ 	thread->processing_signal = false;
+ 	thread->name = NULL;
+ 	thread->waiting_suspended = false;
+@@ -108,6 +115,7 @@
+ };
+ 
+ void dtape_thread_destroy(dtape_thread_t* thread) {
++	dtape_thread_policy_invalidate(thread);
+ 	dtape_log_debug("%llu: thread being destroyed", thread->xnu_thread.thread_id);
+ 
+ 	dtape_psynch_thread_destroy(thread);
+@@ -1139,15 +1147,187 @@
+ 	return thread_get_state_internal(thread, flavor, state, state_count, FALSE);
+ }
+ 
++/* BEGIN XSIM BOUNDED THREAD POLICY */
++/* Never recycle an attempt ID, including after invalidation or rollback.
++ * UINT64_MAX is a permanent exhausted state; no attempt owns that value. */
++static void xsim_thread_policy_invalidate_locked(dtape_thread_t *thread) {
++    if (thread->policy_epoch != UINT64_MAX) thread->policy_epoch++;
++    os_atomic_store(&thread->policy_cached_requested_qos, THREAD_QOS_UNSPECIFIED, release);
++    thread->policy_legacy_valid = false;
++}
++
++void dtape_thread_policy_invalidate(dtape_thread_t *thread) {
++    if (!thread) return;
++    thread_mtx_lock(&thread->xnu_thread);
++    xsim_thread_policy_invalidate_locked(thread);
++    thread_mtx_unlock(&thread->xnu_thread);
++}
++
++static void xsim_thread_policy_invalidate_epoch(dtape_thread_t *thread, uint64_t epoch) {
++    thread_mtx_lock(&thread->xnu_thread);
++    if (thread->policy_epoch == epoch) xsim_thread_policy_invalidate_locked(thread);
++    thread_mtx_unlock(&thread->xnu_thread);
++}
++
++dtape_task_t *dtape_thread_policy_task(dtape_thread_t *thread) {
++    return thread ? dtape_task_for_thread(thread) : NULL;
++}
++
++static bool xsim_same_observation(const dtape_thread_policy_observation_t *a,
++                                  const dtape_thread_policy_observation_t *b) {
++    return a->task_generation == b->task_generation &&
++        a->process_eternal_id == b->process_eternal_id && a->thread_eternal_id == b->thread_eternal_id &&
++        a->process_starttime == b->process_starttime && a->thread_starttime == b->thread_starttime &&
++        a->linux_pid == b->linux_pid && a->linux_tid == b->linux_tid &&
++        a->scheduler == b->scheduler && a->scheduler_priority == b->scheduler_priority &&
++        a->nice_value == b->nice_value;
++}
++
++static kern_return_t xsim_thread_policy_capability(dtape_task_t *task, uint64_t generation) {
++    struct dtape_task_policy_thread_snapshot snapshot;
++    kern_return_t kr = dtape_task_policy_thread_snapshot(task, &snapshot);
++    if (kr != KERN_SUCCESS) return kr;
++    uint32_t required = XSIM_TASK_POLICY_KNOWN_APPTYPE | XSIM_TASK_POLICY_KNOWN_SCHEDULER;
++    if (snapshot.generation != generation || (snapshot.known_fields & required) != required ||
++        !(snapshot.implemented_effects & XSIM_TASK_POLICY_EFFECT_LEGACY_CEILING) ||
++        snapshot.apptype != TASK_APPTYPE_DAEMON_INTERACTIVE ||
++        snapshot.qos_ceiling != THREAD_QOS_USER_INITIATED) return KERN_NOT_SUPPORTED;
++    return KERN_SUCCESS;
++}
++
++/* No promotions, relative priority, background or other unknown state may be
++ * overwritten to manufacture admission. Existing creation zeroes these structs. */
++static bool xsim_thread_policy_plain(thread_t thread, bool prepared) {
++    struct thread_requested_policy requested = thread->requested_policy;
++    struct thread_effective_policy effective = thread->effective_policy;
++    struct thread_requested_policy zero_requested = {0};
++    struct thread_effective_policy zero_effective = {0};
++    if (prepared) {
++        if (requested.thrp_qos != THREAD_QOS_LEGACY || effective.thep_qos != THREAD_QOS_LEGACY)
++            return false;
++        requested.thrp_qos = 0;
++        effective.thep_qos = 0;
++    }
++    return !memcmp(&requested, &zero_requested, sizeof(requested)) &&
++        !memcmp(&effective, &zero_effective, sizeof(effective));
++}
++
++int dtape_thread_policy_prepare_legacy(dtape_thread_t *thread,
++    const dtape_thread_policy_observation_t *observation, int32_t ceiling) {
++    if (!thread || !observation || !observation->task_generation) return KERN_INVALID_ARGUMENT;
++    if (ceiling != THREAD_QOS_USER_INITIATED) return KERN_NOT_SUPPORTED;
++    thread_mtx_lock(&thread->xnu_thread);
++    bool active = thread->xnu_thread.active;
++    bool plain = xsim_thread_policy_plain(&thread->xnu_thread, thread->policy_observation.task_generation != 0);
++    uint64_t initial_epoch = thread->policy_epoch;
++    if (!active || !plain || initial_epoch >= UINT64_MAX - 1) {
++        xsim_thread_policy_invalidate_locked(thread);
++        thread_mtx_unlock(&thread->xnu_thread);
++        return !active ? KERN_TERMINATED : (!plain ? KERN_NOT_SUPPORTED : KERN_RESOURCE_SHORTAGE);
++    }
++    thread_mtx_unlock(&thread->xnu_thread);
++    dtape_task_t *task = dtape_task_for_thread(thread);
++    uint64_t cookie = 0, attempt = 0;
++    kern_return_t kr = dtape_task_policy_thread_lease_begin(task, observation->task_generation, &cookie);
++    if (kr != KERN_SUCCESS) return kr; // Busy/absent admission alone is not a new observation.
++    bool reserved = false;
++    dtape_thread_policy_observation_t actual;
++    kr = cookie ? xsim_thread_policy_capability(task, observation->task_generation) : KERN_FAILURE;
++    if (kr == KERN_SUCCESS)
++        kr = dtape_thread_policy_observe_linux(thread, observation->task_generation, &actual);
++    if (kr == KERN_SUCCESS && !xsim_same_observation(observation, &actual)) kr = KERN_NOT_SUPPORTED;
++    if (kr == KERN_SUCCESS) {
++        thread_mtx_lock(&thread->xnu_thread);
++        if (thread->policy_epoch != initial_epoch) {
++            kr = KERN_NOT_SUPPORTED;
++        } else if (!thread->xnu_thread.active ||
++            !xsim_thread_policy_plain(&thread->xnu_thread, thread->policy_observation.task_generation != 0) ||
++            (thread->policy_observation.task_generation != 0 &&
++             !xsim_same_observation(&thread->policy_observation, &actual))) {
++            kr = thread->xnu_thread.active ? KERN_NOT_SUPPORTED : KERN_TERMINATED;
++            xsim_thread_policy_invalidate_locked(thread);
++        } else {
++            // Reserve ownership only. Requested/effective state stays committed
++            // until release succeeds, so a failed attempt has nothing to restore.
++            attempt = ++thread->policy_epoch;
++            reserved = true;
++        }
++        thread_mtx_unlock(&thread->xnu_thread);
++    } else {
++        xsim_thread_policy_invalidate_epoch(thread, initial_epoch);
++    }
++    kern_return_t end = dtape_task_policy_thread_lease_end(task, cookie);
++    if (reserved) {
++        thread_mtx_lock(&thread->xnu_thread);
++        if (thread->policy_epoch != attempt) {
++            // A newer prepare/invalidation owns this state, even with identical observations.
++            kr = KERN_NOT_SUPPORTED;
++        } else if (!thread->xnu_thread.active ||
++                   !xsim_thread_policy_plain(&thread->xnu_thread, thread->policy_observation.task_generation != 0)) {
++            kr = thread->xnu_thread.active ? KERN_NOT_SUPPORTED : KERN_TERMINATED;
++            xsim_thread_policy_invalidate_locked(thread);
++        } else if (end == KERN_SUCCESS) {
++            thread->policy_observation = actual;
++            thread->xnu_thread.requested_policy.thrp_qos = THREAD_QOS_LEGACY;
++            thread->xnu_thread.effective_policy.thep_qos = THREAD_QOS_LEGACY;
++            thread->policy_legacy_valid = true;
++            os_atomic_store(&thread->policy_cached_requested_qos, THREAD_QOS_LEGACY, release);
++        }
++        thread_mtx_unlock(&thread->xnu_thread);
++    }
++    return end != KERN_SUCCESS ? end : kr;
++}
++
++static kern_return_t xsim_thread_policy_read_legacy(thread_t thread) {
++    if (!thread) return KERN_INVALID_ARGUMENT;
++    dtape_thread_t *dt = dtape_thread_for_xnu_thread(thread);
++    dtape_thread_policy_observation_t saved, actual;
++    thread_mtx_lock(thread);
++    bool active = thread->active;
++    bool valid = dt->policy_legacy_valid && xsim_thread_policy_plain(thread, true);
++    if (!active || !valid) {
++        xsim_thread_policy_invalidate_locked(dt);
++        thread_mtx_unlock(thread);
++        return active ? KERN_NOT_SUPPORTED : KERN_TERMINATED;
++    }
++    saved = dt->policy_observation;
++    uint64_t epoch = dt->policy_epoch;
++    thread_mtx_unlock(thread);
++    dtape_task_t *task = dtape_task_for_thread(dt);
++    uint64_t cookie = 0;
++    kern_return_t kr = dtape_task_policy_thread_lease_begin(task, saved.task_generation, &cookie);
++    if (kr != KERN_SUCCESS) {
++        xsim_thread_policy_invalidate_epoch(dt, epoch);
++        return kr;
++    }
++    kr = cookie ? xsim_thread_policy_capability(task, saved.task_generation) : KERN_FAILURE;
++    if (kr == KERN_SUCCESS) kr = dtape_thread_policy_observe_linux(dt, saved.task_generation, &actual);
++    if (kr == KERN_SUCCESS && !xsim_same_observation(&saved, &actual)) kr = KERN_NOT_SUPPORTED;
++    if (kr == KERN_SUCCESS) {
++        thread_mtx_lock(thread);
++        if (dt->policy_epoch != epoch || !dt->policy_legacy_valid || !xsim_thread_policy_plain(thread, true))
++            kr = KERN_NOT_SUPPORTED;
++        if (!thread->active) kr = KERN_TERMINATED;
++        thread_mtx_unlock(thread);
++    }
++    kern_return_t end = dtape_task_policy_thread_lease_end(task, cookie);
++    if (end != KERN_SUCCESS || kr != KERN_SUCCESS) xsim_thread_policy_invalidate_epoch(dt, epoch);
++    return end != KERN_SUCCESS ? end : kr;
++}
++/* END XSIM BOUNDED THREAD POLICY */
++
+ thread_qos_t thread_get_requested_qos(thread_t thread, int* relpri) {
+-	dtape_stub_safe();
+-	*relpri = 0;
+-	return THREAD_QOS_DEFAULT;
++    if (relpri) *relpri = 0;
++    /* May run under an IPC spinlock. Integration must invalidate before every
++     * supported policy/lifecycle mutation; never observe Linux from here. */
++    if (!thread) return THREAD_QOS_UNSPECIFIED;
++    dtape_thread_t *dt = dtape_thread_for_xnu_thread(thread);
++    return os_atomic_load(&dt->policy_cached_requested_qos, acquire);
+ };
+ 
+ thread_qos_t thread_user_promotion_qos_for_pri(int priority) {
+-	dtape_stub_safe();
+-	return THREAD_QOS_DEFAULT;
++    /* No supported priority-to-promotion mapping. */
++    return THREAD_QOS_UNSPECIFIED;
+ };
+ 
+ void thread_guard_violation(thread_t thread, mach_exception_data_type_t code, mach_exception_data_type_t subcode, boolean_t fatal) {
+@@ -1321,17 +1501,47 @@
+ };
+ 
+ kern_return_t thread_policy(thread_t thread, policy_t policy, policy_base_t base, mach_msg_type_number_t count, boolean_t set_limit) {
+-	dtape_stub_safe();
+-	return KERN_SUCCESS;
++    return thread ? KERN_NOT_SUPPORTED : KERN_INVALID_ARGUMENT;
+ };
+ 
+ kern_return_t thread_policy_get(thread_t thread, thread_policy_flavor_t flavor, thread_policy_t policy_info, mach_msg_type_number_t* count, boolean_t* get_default) {
+-	dtape_stub_unsafe();
++    if (!thread || !policy_info || !count || !get_default) return KERN_INVALID_ARGUMENT;
++    if (flavor != THREAD_QOS_POLICY) return KERN_NOT_SUPPORTED;
++    if (*count < THREAD_QOS_POLICY_COUNT) return KERN_INVALID_ARGUMENT;
++    if (*get_default) {
++        // The static default does not depend on actual policy or Linux admission.
++        thread_mtx_lock(thread);
++        if (!thread->active) {
++            thread_mtx_unlock(thread);
++            return KERN_TERMINATED;
++        }
++        thread_qos_policy_t info = (thread_qos_policy_t)policy_info;
++        info->qos_tier = THREAD_QOS_UNSPECIFIED;
++        info->tier_importance = 0;
++        *count = THREAD_QOS_POLICY_COUNT;
++        thread_mtx_unlock(thread);
++        return KERN_SUCCESS;
++    }
++    kern_return_t kr = xsim_thread_policy_read_legacy(thread);
++    if (kr != KERN_SUCCESS) return kr;
++    thread_qos_policy_t info = (thread_qos_policy_t)policy_info;
++    info->qos_tier = THREAD_QOS_LEGACY;
++    info->tier_importance = 0;
++    *count = THREAD_QOS_POLICY_COUNT;
++    return KERN_SUCCESS;
+ };
+ 
+ kern_return_t thread_policy_set(thread_t thread, thread_policy_flavor_t flavor, thread_policy_t policy_info, mach_msg_type_number_t count) {
+-	dtape_stub_safe();
+-	return KERN_SUCCESS;
++    if (!thread || !policy_info) return KERN_INVALID_ARGUMENT;
++    if (flavor != THREAD_QOS_POLICY) return KERN_NOT_SUPPORTED;
++    if (count < THREAD_QOS_POLICY_COUNT) return KERN_INVALID_ARGUMENT;
++    thread_qos_policy_t info = (thread_qos_policy_t)policy_info;
++    if (info->qos_tier < THREAD_QOS_UNSPECIFIED || info->qos_tier >= THREAD_QOS_LAST ||
++        info->tier_importance > 0 || info->tier_importance < THREAD_QOS_MIN_TIER_IMPORTANCE ||
++        (info->qos_tier == THREAD_QOS_UNSPECIFIED && info->tier_importance != 0)) return KERN_INVALID_ARGUMENT;
++    if (info->qos_tier != THREAD_QOS_LEGACY || info->tier_importance != 0) return KERN_NOT_SUPPORTED;
++    /* The only admitted setter is an already enforced, observed no-op. */
++    return xsim_thread_policy_read_legacy(thread);
+ };
+ 
+ kern_return_t thread_set_mach_voucher(thread_t thread, ipc_voucher_t voucher) {
+@@ -1339,7 +1549,7 @@
+ };
+ 
+ kern_return_t thread_set_policy(thread_t thread, processor_set_t pset, policy_t policy, policy_base_t base, mach_msg_type_number_t base_count, policy_limit_t limit, mach_msg_type_number_t limit_count) {
+-	dtape_stub_unsafe();
++    return thread ? KERN_NOT_SUPPORTED : KERN_INVALID_ARGUMENT;
+ };
+ 
+ kern_return_t thread_wire(host_priv_t host_priv, thread_t thread, boolean_t wired) {
+--- a/duct-tape/internal-include/darlingserver/duct-tape/thread.h
++++ b/duct-tape/internal-include/darlingserver/duct-tape/thread.h
+@@ -7,6 +7,7 @@
+ #include <darlingserver/duct-tape/condvar.h>
+ 
+ #include <sys/event.h>
++#include <darlingserver/duct-tape/thread-policy.h>
+ 
+ typedef struct dtape_thread dtape_thread_t;
+ 
+@@ -71,6 +72,10 @@
+ 
+ 	/* Publish a wait atomically with the server microthread suspension. */
+ 	libsimple_lock_t wait_publication_lock;
++	uint64_t policy_epoch;
++	uint32_t policy_cached_requested_qos;
++	bool policy_legacy_valid;
++	dtape_thread_policy_observation_t policy_observation;
+ };
+ 
+ __attribute__((always_inline))
+--- /dev/null
++++ b/duct-tape/include/darlingserver/duct-tape/thread-policy.h
+@@ -0,0 +1,28 @@
++#ifndef DARLINGSERVER_THREAD_POLICY_H
++#define DARLINGSERVER_THREAD_POLICY_H
++#include <stdint.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++typedef struct dtape_thread dtape_thread_t;
++typedef struct dtape_task dtape_task_t;
++/* Caller retains the exact dtape thread reference for every call; its task
++ * reference and server context must remain alive. The task lease additionally
++ * retains task generation/operation ownership. This API never accepts a client
++ * supplied dtape pointer or namespace TID as scheduling authority.
++ * Server-derived observation, never copied from an RPC caller. */
++typedef struct dtape_thread_policy_observation {
++    uint64_t task_generation, process_eternal_id, thread_eternal_id;
++    uint64_t process_starttime, thread_starttime;
++    int32_t linux_pid, linux_tid, scheduler, scheduler_priority, nice_value;
++} dtape_thread_policy_observation_t;
++int dtape_thread_policy_observe_linux(dtape_thread_t *, uint64_t,
++                                    dtape_thread_policy_observation_t *);
++int dtape_thread_policy_prepare_legacy(dtape_thread_t *,
++    const dtape_thread_policy_observation_t *, int32_t task_ceiling);
++void dtape_thread_policy_invalidate(dtape_thread_t *);
++dtape_task_t *dtape_thread_policy_task(dtape_thread_t *);
++#ifdef __cplusplus
++}
++#endif
++#endif
+--- /dev/null
++++ b/src/thread-policy-linux.cpp
+@@ -0,0 +1,116 @@
++/* Bounded read-only scheduler observer. No namespace TID is scheduling authority. */
++#include <darlingserver/thread.hpp>
++#include <darlingserver/process.hpp>
++#include <darlingserver/duct-tape/thread-policy.h>
++#include <xsim-task-policy.h>
++#include <fstream>
++#include <sstream>
++#include <string>
++#include <cerrno>
++#include <climits>
++#include <poll.h>
++#include <sched.h>
++#include <sys/resource.h>
++
++namespace {
++constexpr int invalid = 4, unsupported = 46, failure = 5;
++struct LinuxSample { uint64_t process_start, thread_start; int policy, priority, nice; };
++
++bool starttime(const std::string& path, int expected_pid, uint64_t& start) {
++    std::ifstream file(path);
++    std::string line;
++    if (!std::getline(file, line)) return false;
++    const auto open = line.find('('), close = line.rfind(')');
++    if (open == std::string::npos || close == std::string::npos || open >= close) return false;
++    std::istringstream leader(line.substr(0, open));
++    int pid = 0;
++    if (!(leader >> pid) || pid != expected_pid) return false;
++    std::istringstream fields(line.substr(close + 1));
++    char state = 0;
++    if (!(fields >> state) || state == 'Z' || state == 'X' || state == 'x') return false;
++    std::string ignored;
++    for (unsigned field = 4; field < 22; field++) if (!(fields >> ignored)) return false;
++    return bool(fields >> start) && start != 0;
++}
++
++bool alive(int lifetime_fd) {
++    if (lifetime_fd < 0) return false;
++    pollfd fd = {lifetime_fd, POLLIN, 0};
++    int result;
++    do { result = poll(&fd, 1, 0); } while (result < 0 && errno == EINTR);
++    return result == 0; // Any readiness/error is outside the verified live subset.
++}
++
++bool sample(int pid, int tid, LinuxSample& out) {
++    std::string root = "/proc/" + std::to_string(pid);
++    if (!starttime(root + "/stat", pid, out.process_start) ||
++        !starttime(root + "/task/" + std::to_string(tid) + "/stat", tid, out.thread_start)) return false;
++    out.policy = sched_getscheduler(tid);
++    sched_param param = {};
++    if (out.policy < 0 || sched_getparam(tid, &param) < 0) return false;
++    out.priority = param.sched_priority;
++    errno = 0;
++    out.nice = getpriority(PRIO_PROCESS, tid);
++    return errno == 0 && out.nice >= -20 && out.nice <= 19;
++}
++bool same(const LinuxSample& a, const LinuxSample& b) {
++    return a.process_start == b.process_start && a.thread_start == b.thread_start &&
++        a.policy == b.policy && a.priority == b.priority && a.nice == b.nice;
++}
++}
++
++extern "C" int dtape_thread_policy_observe_linux(dtape_thread_t *expected,
++    uint64_t generation, dtape_thread_policy_observation_t *out) {
++    if (!expected || !out || !generation) return invalid;
++    try {
++        auto *raw = static_cast<DarlingServer::Thread*>(dtape_thread_context(expected));
++        if (!raw) return unsupported;
++        auto thread = raw->shared_from_this();
++        auto process = thread->process();
++        if (!process) return unsupported;
++        dtape_task_t *task = dtape_thread_policy_task(expected);
++        int pid, tid;
++        uint64_t process_id, thread_id;
++        std::shared_ptr<DarlingServer::FD> lifetime;
++        auto bound = [&]() {
++            return !thread->_dead && !process->_dead &&
++                thread->_dtapeThread == expected && thread->_process == process &&
++                process->_dtapeTask == task && task && thread->_tid == process->_pid &&
++                process->nsid() != 1; // initproc has a distinct USER_INITIATED contract.
++        };
++        {
++            std::shared_lock tl(thread->_rwlock, std::defer_lock);
++            std::shared_lock pl(process->_rwlock, std::defer_lock);
++            std::lock(tl, pl);
++            if (!bound()) return unsupported;
++            pid = process->id(); tid = thread->id();
++            process_id = process->eternalID(); thread_id = thread->eternalID();
++            lifetime = process->_pidfd;
++        }
++        if (pid <= 0 || tid <= 0 || process_id == DarlingServer::EternalIDInvalid ||
++            thread_id == DarlingServer::EternalIDInvalid || !lifetime ||
++            dtape_task_policy_generation(task) != generation || !alive(lifetime->fd())) return unsupported;
++        LinuxSample first = {}, second = {};
++        if (!sample(pid, tid, first) || !sample(pid, tid, second) || !same(first, second) ||
++            !alive(lifetime->fd()) || dtape_task_policy_generation(task) != generation) return failure;
++        if (second.policy != SCHED_OTHER || second.priority != 0) return unsupported;
++        {
++            std::shared_lock tl(thread->_rwlock, std::defer_lock);
++            std::shared_lock pl(process->_rwlock, std::defer_lock);
++            std::lock(tl, pl);
++            if (!bound() || process->id() != pid || thread->id() != tid ||
++                process->eternalID() != process_id || thread->eternalID() != thread_id ||
++                process->_pidfd != lifetime) return unsupported;
++        }
++        dtape_thread_policy_observation_t value = {};
++        value.task_generation = generation; value.process_eternal_id = process_id;
++        value.thread_eternal_id = thread_id; value.process_starttime = second.process_start;
++        value.thread_starttime = second.thread_start; value.linux_pid = pid; value.linux_tid = tid;
++        value.scheduler = second.policy; value.scheduler_priority = second.priority;
++        value.nice_value = second.nice;
++        *out = value;
++        return 0;
++    } catch (...) {
++        return failure;
++    }
++}
