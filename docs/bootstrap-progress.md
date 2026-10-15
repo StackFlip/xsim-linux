@@ -1,17 +1,78 @@
 ## Status
-Blocker: Original logd passes the real boot-session UUID read, then darlingserver aborts on its unsupported mach_make_memory_entry_64 request.
-Evidence: `.cache/large/bootstrap-bootsessionuuid-original-capture-v2/snapshot.json`
-Next: Implement and verify the measured real memory-sharing contract before replaying original logd; preserve the separate AF_UNIX pathname and stale-node limitation.
+Blocker: The six-job UI run repeatedly spawns original xpcproxy children for SpringBoard and backboardd, but their exit boundary and executable mains remain unverified.
+Evidence: `.cache/large/bootstrap-ui-v24b-first-capture-v1/snapshot.json`
+Next: Capture one actual original UI child exit or import failure on the same configuration; optional logd cache sharing remains deferred.
 
-Owned environment: `xsim-bootstrap` is stopped after explicit crash recovery.
-Installed prefix is `/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v23b-prefix`
-and overlay is `/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v23b-overlay`.
-Frozen provisional provider `native-bootsessionuuid-provider-v23b-provisional`
-(`061624c3`) matches all ten installed production hashes. The original truncate
-smoke changes a 19-byte file to 4097 bytes and exits 0. Prior prefixes remain
-preserved. Minimal logd configuration is
-`device26-bootstrap-watchports-v23b/ui/configuration`. No provider changes or
-other owners' environments were involved in recovery.
+Active owned environment is `xsim-bootstrap`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-overlay`. Frozen provisional
+provider `native-memory-entry-errors-provider-v24b-provisional` (`cfbdcf8d`)
+matches all ten installed production hashes, including corrected host launchd
+`cedfb834`. Only the server differs from v23b. The unchanged original truncate
+smoke grows 19 bytes to 4097 and exits 0 in 21.82 seconds. Prior prefixes remain
+preserved. The logd configuration is `device26-bootstrap-watchports-v24b`;
+the original six-job UI configuration is `device26-bootstrap-ui-v24b`, both
+under their `ui/configuration` directory and sharing the owned provider prefix.
+
+## Original UI child spawn and cleanup
+
+The original six-job configuration runs for 180 observation seconds and exits
+0 after 214.28 seconds. It produces seven distinct original xpcproxy children
+for `com.apple.SpringBoard` and seven for `com.apple.backboardd`, with actual
+Linux PID/start-time identities. No target SpringBoard, backboardd or
+RunningBoard executable mapping is observed in the recorded samples. Original
+main entry and frame delivery remain unverified. The children turn over, but
+this ordinary capture does not establish their exact exit or import failure.
+The read-only server request sample does not catch an active sending RPC from
+those children, so it supplies no outgoing message body or service target.
+
+Normal original unload completes. No original or managed-host survivors remain,
+Qt is reaped and server 57/start 1186992 survives. Frozen
+`bootstrap-ui-v24b-first-capture-v1`, SHA
+`511b0949360434a13d6351bc89176d9523d19cc8f3bc15aff6e2f297afe590a9`,
+contains 141 verified read-only files with the original job dictionaries and
+hashes, staged configuration, exact commands, process observations and cleanup.
+All four acceptance checks remain false. One targeted same-configuration
+child-exit capture is next; repeated timing-only launches are not warranted.
+
+## Truthful error replay and next UI set
+
+Frozen cold capture `bootstrap-memory-entry-v24b-cold-capture-v1` has SHA
+`fa36ebc3`. Its original logd receives Task 4 port 1799, but waits in an actual
+Mach send/receive during libxpc initialization throughout the 150-second
+hardware observation. The guarded server reader records send/receive buffers
+of 10368 bytes and receive port 2563. The late supplemental request reader
+finds an already terminated process and supplies no message-body evidence.
+Normal unload exits 0, leaves no original/managed survivors and preserves
+server 57/start 1186992. The full run lasts 273.74 seconds.
+
+One targeted same-prefix continuation crosses that initialization boundary.
+Frozen `bootstrap-memory-entry-v24b-warm-capture-v1` has SHA
+`e488211a71d7ecba605bed29b48aa4b6cc41b65ddb80cd5af37d485ec9d65635`.
+Its 175 read-only files pin original instruction bytes, hashes, commands and
+all thread captures. Original logd Linux PID 1632 obtains Task 4 port 1799,
+reaches main, checks in with return 0/port 4359 and reads the actual boot UUID
+with return 0/length 37. It then traps at original VM `0x1000103c6`, with RAX
+46 and the original diagnostic `BUG IN LIBTRACE: Allocating buffer failed`.
+This is a different call from the earlier optional cache-sharing request.
+
+The original allocation call at VM `0x100010232` is `mach_vm_map`, with static
+size `0x40000`, mask 0, flags `0x4e000001`, object 0, offset 0, copy false,
+current/maximum protection 3 and inheritance 2. Its nonzero branch goes directly
+to the captured trap. The planned cache make-entry call/return sites do not
+fire before this trap; that cache's actual unsupported-error fallback remains
+unverified. No genuine memory sharing is claimed. This correction preserves
+the server: normal unload exits 0, no original/managed processes remain, Qt
+is reaped and server 57/start 1186992 survives. The full run lasts 273.81 seconds.
+The reused logd configuration still records system-logger EADDRINUSE.
+
+The next original set contains RunningBoard, backboardd and SpringBoard, plus
+on-demand notifyd and both cfprefsd jobs. Their original job dictionaries do
+not declare logd as a startup dependency. This does not prove logging is
+irrelevant at runtime; it means optional logd cache sharing does not gate the
+next UI experiment. The original dictionaries and hashes are recorded in
+`.cache/evidence/bootstrap-v24b-ui-dependencies/original-jobs.json`. The staged
+UI configuration reuses the installed prefix and preserves original job policy.
 
 ## Original UUID passage and memory-entry abort
 
@@ -43,8 +104,8 @@ The 120-second run exits 1 after 131.12 seconds. Original launchd/logd remain,
 so normal unload and sustained service readiness fail. Qt is reaped. Explicit
 recovery stops only `xsim-bootstrap`, preserving prefix contents and the stale
 socket; it is not a successful original lifecycle. All four acceptance checks
-remain false. No further original replay is justified before this backend is
-resolved.
+remain false. The later reviewed truthful-error correction permits a bounded fallback
+replay without claiming a real sharing backend.
 
 The initial cold run is separately frozen as `9d2878b1` under
 `bootstrap-watchports-v23b-first-capture-v1`. It observes original bind return
