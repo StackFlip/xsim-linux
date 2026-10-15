@@ -39,6 +39,9 @@ int main(void)
     unsigned char *object = malloc(0xb8);
     assert(object);
     memset(object, 0xa5, 0xb8);
+    int32_t inherited_apptype = 0;
+    memcpy(object + offsetof(struct xsim_spawnattr_legacy, apptype),
+           &inherited_apptype, sizeof(inherited_apptype));
     uint32_t options = 1;
     memcpy(object + 0x80, &options, sizeof(options));
     void *attribute = object;
@@ -96,6 +99,21 @@ int main(void)
         assert(pid == 919 && delegated == 1);
         assert(!memcmp(&saved, &request, sizeof(request)));
     }
+    int32_t unsupported_types[] = {0x400, 0x100, 0x600, -1};
+    request.darwin_role = 0;
+    for (int setexec_mode = 0; setexec_mode < 2; ++setexec_mode) {
+        request.flags = setexec_mode ? 0x40 : 0;
+        for (size_t i = 0; i < sizeof(unsupported_types)/sizeof(unsupported_types[0]); ++i) {
+            request.apptype = unsupported_types[i];
+            struct xsim_spawnattr_legacy saved = request;
+            int pid = 928;
+            assert(xsim_sys_posix_spawn(&pid, "must-not-run-policy", &scoped, NULL, NULL) == -45);
+            assert(pid == 928 && delegated == 1);
+            assert(!memcmp(&saved, &request, sizeof(request)));
+        }
+    }
+    request.apptype = 0;
+    assert(xsim_spawnattr_check_description(&scoped) == 0);
     description.object = NULL;
     assert(xsim_spawnattr_check_description(&description) == 14);
     description.size = 0;

@@ -1,0 +1,358 @@
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -31,6 +31,127 @@
+  * a new dtape task; XNU also increments its shared pidversion counter at
+  * process creation and exec. Never inherit a donor identity version. */
+ static uint32_t dtape_next_pidversion;
++static uint64_t dtape_next_policy_generation;
++
++/* BEGIN XSIM TASK POLICY STATE
++ * XNU xnu-12377.1.9 task_policy.c:250-254 initializes bg_iotier to 2.
++ * Fork inherits selected policy but resets role (:734-764); exec preserves
++ * role (:2198-2205). Scheduling/importance effects need independent proof.
++ */
++static uint64_t dtape_allocate_policy_generation(void) {
++ uint64_t current = __atomic_load_n(&dtape_next_policy_generation, __ATOMIC_RELAXED);
++ for (;;) {
++  if (current == UINT64_MAX) return 0;
++  uint64_t next = current + 1;
++  if (__atomic_compare_exchange_n(&dtape_next_policy_generation, &current, next,
++      false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return next;
++ }
++}
++
++static void dtape_task_policy_initialize(dtape_task_t* task, dtape_task_t* parent,
++ enum dtape_task_creation_reason reason, uint64_t generation) {
++ task->policy_provenance = (struct xsim_task_policy_provenance){
++  .generation = generation, .creation_reason = reason
++ };
++ task->exec_copy = reason == DTAPE_TASK_CREATE_EXEC;
++ task->xnu_task.requested_policy.trp_bg_iotier = 2;
++ if (parent) {
++  task_lock(&parent->xnu_task);
++  /* Only XNU task_policy.c:734-764 inherited request fields. Suppression,
++   * boost and all effective fields are deliberately not copied. */
++  task->xnu_task.requested_policy.trp_apptype = parent->xnu_task.requested_policy.trp_apptype;
++  task->xnu_task.requested_policy.trp_int_darwinbg = parent->xnu_task.requested_policy.trp_int_darwinbg;
++  task->xnu_task.requested_policy.trp_ext_darwinbg = parent->xnu_task.requested_policy.trp_ext_darwinbg;
++  task->xnu_task.requested_policy.trp_int_iotier = parent->xnu_task.requested_policy.trp_int_iotier;
++  task->xnu_task.requested_policy.trp_ext_iotier = parent->xnu_task.requested_policy.trp_ext_iotier;
++  task->xnu_task.requested_policy.trp_int_iopassive = parent->xnu_task.requested_policy.trp_int_iopassive;
++  task->xnu_task.requested_policy.trp_ext_iopassive = parent->xnu_task.requested_policy.trp_ext_iopassive;
++  task->xnu_task.requested_policy.trp_bg_iotier = parent->xnu_task.requested_policy.trp_bg_iotier;
++  task->xnu_task.requested_policy.trp_terminated = parent->xnu_task.requested_policy.trp_terminated;
++  task->xnu_task.requested_policy.trp_qos_clamp = parent->xnu_task.requested_policy.trp_qos_clamp;
++  task->policy_provenance.known_fields = parent->policy_provenance.known_fields &
++   (XSIM_TASK_POLICY_KNOWN_APPTYPE | XSIM_TASK_POLICY_KNOWN_BACKGROUND | XSIM_TASK_POLICY_KNOWN_CLAMP);
++  if (reason == DTAPE_TASK_CREATE_EXEC) {
++   task->xnu_task.requested_policy.trp_role = parent->xnu_task.requested_policy.trp_role;
++   task->policy_provenance.known_fields |= parent->policy_provenance.known_fields & XSIM_TASK_POLICY_KNOWN_ROLE;
++  } else if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE) {
++   /* The adaptive transformation also mutates IPC importance. No such
++    * backend is admitted here; the raw inherited value is not authoritative. */
++   task->policy_provenance.known_fields &= ~XSIM_TASK_POLICY_KNOWN_APPTYPE;
++  }
++  task_unlock(&parent->xnu_task);
++ } else if (reason == DTAPE_TASK_CREATE_ROOT || reason == DTAPE_TASK_CREATE_KERNEL) {
++  task->policy_provenance.known_fields = XSIM_TASK_POLICY_KNOWN_ROLE |
++   XSIM_TASK_POLICY_KNOWN_APPTYPE | XSIM_TASK_POLICY_KNOWN_BACKGROUND |
++   XSIM_TASK_POLICY_KNOWN_CLAMP | XSIM_TASK_POLICY_KNOWN_SUPPRESSION;
++ }
++ if (reason == DTAPE_TASK_CREATE_FORK) {
++  task->xnu_task.requested_policy.trp_role = TASK_UNSPECIFIED;
++  task->policy_provenance.known_fields |= XSIM_TASK_POLICY_KNOWN_ROLE;
++ }
++ /* XNU task_policy.c:827 assigns effective role directly. Nothing here
++  * computes a task ceiling, suppression or importance effect. */
++ if (task->policy_provenance.known_fields & XSIM_TASK_POLICY_KNOWN_ROLE) {
++  task->xnu_task.effective_policy.tep_role = task->xnu_task.requested_policy.trp_role;
++  task->policy_provenance.known_effective_fields = XSIM_TASK_POLICY_KNOWN_ROLE;
++ }
++ task->policy_provenance.implemented_effects = 0;
++}
++
++boolean_t task_is_exec_copy(task_t task) {
++ return task && __atomic_load_n(&dtape_task_for_xnu_task(task)->exec_copy, __ATOMIC_ACQUIRE);
++}
++
++void dtape_task_publish(dtape_task_t* task) {
++ /* XNU kern_exec.c:5208 clears transient exec-copy before publication.
++  * Process calls this under its replacement lock immediately before the
++  * completed check-in becomes visible. Immutable creation provenance stays. */
++ if (task) __atomic_store_n(&task->exec_copy, false, __ATOMIC_RELEASE);
++}
++
++uint64_t dtape_task_policy_generation(dtape_task_t* task) {
++ if (!task) return 0;
++ task_lock(&task->xnu_task);
++ uint64_t generation = task->xnu_task.active ? task->policy_provenance.generation : 0;
++ task_unlock(&task->xnu_task);
++ return generation;
++}
++
++int dtape_task_policy_thread_snapshot(dtape_task_t* task,
++ struct dtape_task_policy_thread_snapshot* out) {
++ if (!task || !out || &task->xnu_task == kernel_task) return KERN_INVALID_ARGUMENT;
++ task_lock(&task->xnu_task);
++ int result = KERN_NOT_SUPPORTED;
++ if (!task->xnu_task.active) result = KERN_TERMINATED;
++ else if ((task->policy_provenance.known_fields &
++   (XSIM_TASK_POLICY_KNOWN_APPTYPE | XSIM_TASK_POLICY_KNOWN_SCHEDULER)) ==
++   (XSIM_TASK_POLICY_KNOWN_APPTYPE | XSIM_TASK_POLICY_KNOWN_SCHEDULER) &&
++   (task->policy_provenance.known_effective_fields & XSIM_TASK_POLICY_KNOWN_SCHEDULER) &&
++   (task->policy_provenance.implemented_effects & XSIM_TASK_POLICY_EFFECT_LEGACY_CEILING)) {
++  *out = (struct dtape_task_policy_thread_snapshot){
++   .generation = task->policy_provenance.generation,
++   .known_fields = task->policy_provenance.known_fields,
++   .implemented_effects = task->policy_provenance.implemented_effects,
++   .apptype = task->xnu_task.requested_policy.trp_apptype,
++   .qos_ceiling = task->xnu_task.effective_policy.tep_qos_ceiling
++  };
++  result = KERN_SUCCESS;
++ }
++ task_unlock(&task->xnu_task);
++ return result;
++}
++
++int dtape_task_policy_thread_lease_begin(dtape_task_t* task,
++ uint64_t expected_generation, uint64_t* cookie) {
++ if (!task || !expected_generation || !cookie) return KERN_INVALID_ARGUMENT;
++ return KERN_NOT_SUPPORTED;
++}
++
++int dtape_task_policy_thread_lease_end(dtape_task_t* task, uint64_t cookie) {
++ if (!task || !cookie) return KERN_INVALID_ARGUMENT;
++ return KERN_NOT_SUPPORTED;
++}
++/* END XSIM TASK POLICY STATE */
+ 
+ void dtape_task_init(void) {
+ 	// this will assign to kernel_task
+@@ -48,12 +169,19 @@
+ 	#error Unknown architecture
+ #endif
+ 
+-	if (!dtape_task_create(NULL, 0, NULL, arch)) {
++	if (!dtape_task_create(NULL, 0, NULL, arch, DTAPE_TASK_CREATE_KERNEL)) {
+ 		panic("Failed to create kernel task");
+ 	}
+ };
+ 
+-dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void* context, dserver_rpc_architecture_t architecture) {
++dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void* context, dserver_rpc_architecture_t architecture, enum dtape_task_creation_reason reason) {
++ /* No existing caller has fresh-root launch authority. Keep ROOT dormant
++  * until a server-owned PID/starttime launch record and scheduler check exist.
++  * EXTERNAL discovery must never relabel historical untracked policy. */
++ if (reason == DTAPE_TASK_CREATE_ROOT) return NULL;
++ if (reason < DTAPE_TASK_CREATE_KERNEL || reason > DTAPE_TASK_CREATE_EXEC ||
++     ((reason == DTAPE_TASK_CREATE_FORK || reason == DTAPE_TASK_CREATE_EXEC) != (parent_task != NULL)) ||
++     ((reason == DTAPE_TASK_CREATE_KERNEL) != (nsid == 0))) return NULL;
+ 	if (parent_task == NULL && nsid == 0 && kernel_task) {
+ 		dtape_task_t* task = dtape_task_for_xnu_task(kernel_task);
+ 
+@@ -69,6 +197,8 @@
+ 		return task;
+ 	}
+ 
++	uint64_t policy_generation = dtape_allocate_policy_generation();
++	if (!policy_generation) return NULL;
+ 	dtape_task_t* task = malloc(sizeof(dtape_task_t));
+ 	if (!task) {
+ 		return NULL;
+@@ -92,6 +222,7 @@
+ 
+ 	lck_mtx_init(&task->xnu_task.lock, LCK_GRP_NULL, LCK_ATTR_NULL);
+ 	queue_init(&task->xnu_task.threads);
++	dtape_task_policy_initialize(task, parent_task, reason, policy_generation);
+ 
+ 	task->xnu_task.active = true;
+ 
+@@ -120,7 +251,7 @@
+ 	if (parent_task != NULL) {
+ 		task_lock(&parent_task->xnu_task);
+ 		task->credentials = parent_task->credentials;
+-		if (parent_task->saved_pid == nsid) xsim_credentials_exec(&task->credentials);
++		if (reason == DTAPE_TASK_CREATE_EXEC) xsim_credentials_exec(&task->credentials);
+ 		task->xnu_task.sec_token = parent_task->xnu_task.sec_token;
+ 		task->xnu_task.audit_token = parent_task->xnu_task.audit_token;
+ 		task_unlock(&parent_task->xnu_task);
+@@ -311,12 +442,15 @@
+ };
+ 
+ int proc_get_effective_task_policy(task_t task, int flavor) {
+-	dtape_stub();
+-	if (flavor == TASK_POLICY_ROLE) {
+-		return TASK_UNSPECIFIED;
+-	} else {
+-		panic("Unimplemented proc_get_effective_task_policy flavor: %d", flavor);
+-	}
++ /* This internal int API has no Mach error result. -1 is deliberately not
++  * a valid role and cannot grant TASK_GRAPHICS_SERVER-only operations. */
++ if (!task || flavor != TASK_POLICY_ROLE) return -1;
++ dtape_task_t* dtask = dtape_task_for_xnu_task(task);
++ task_lock(task);
++ int role = task->active && (dtask->policy_provenance.known_effective_fields & XSIM_TASK_POLICY_KNOWN_ROLE)
++  ? (int)task->effective_policy.tep_role : -1;
++ task_unlock(task);
++ return role;
+ };
+ 
+ int task_pid(task_t task) {
+@@ -1081,18 +1215,44 @@
+ 	dtape_stub_unsafe();
+ };
+ 
++/* BEGIN XSIM TASK CATEGORY POLICY
++ * XNU xnu-12377.1.9 task_policy.c:582-600. CountInOut is retained; return
++ * exactly the one initialized role word, never extra caller-capacity words.
++ * convert_port_to_task_policy_get retains the task; its MIG deallocator below
++ * releases that real reference on both success and error replies. */
+ kern_return_t task_policy_get(task_t task, task_policy_flavor_t flavor, task_policy_t policy_info, mach_msg_type_number_t* count, boolean_t* get_default) {
+-	dtape_stub_unsafe();
+-};
+-
+-void task_policy_get_deallocate(task_policy_get_t task_policy_get) {
+-	dtape_stub_unsafe();
++ if (!task || task == kernel_task || !policy_info || !count || !get_default)
++  return KERN_INVALID_ARGUMENT;
++ if (flavor != TASK_CATEGORY_POLICY) return KERN_NOT_SUPPORTED;
++ if (*count < TASK_CATEGORY_POLICY_COUNT) return KERN_INVALID_ARGUMENT;
++ dtape_task_t* dtask = dtape_task_for_xnu_task(task);
++ task_lock(task);
++ kern_return_t result = KERN_SUCCESS;
++ if (!task->active) result = KERN_TERMINATED;
++ else if (!*get_default && !(dtask->policy_provenance.known_fields & XSIM_TASK_POLICY_KNOWN_ROLE))
++  result = KERN_NOT_SUPPORTED;
++ else {
++  ((task_category_policy_t)policy_info)->role = *get_default ? TASK_UNSPECIFIED :
++   task->requested_policy.trp_role;
++  *count = TASK_CATEGORY_POLICY_COUNT;
++ }
++ task_unlock(task);
++ return result;
++};
++
++void task_policy_get_deallocate(task_policy_get_t task) {
++ if (task) task_deallocate((task_t)task);
+ };
+ 
+ kern_return_t task_policy_set(task_t task, task_policy_flavor_t flavor, task_policy_t policy_info, mach_msg_type_number_t count) {
+-	dtape_stub_safe();
+-	return KERN_SUCCESS;
+-};
++ if (!task || task == kernel_task || !policy_info) return KERN_INVALID_ARGUMENT;
++ if (flavor == TASK_CATEGORY_POLICY && count < TASK_CATEGORY_POLICY_COUNT)
++  return KERN_INVALID_ARGUMENT;
++ /* A role setter would otherwise bypass exec admission and real ceiling /
++  * importance effects. This slice provides readback only. */
++ return KERN_NOT_SUPPORTED;
++};
++/* END XSIM TASK CATEGORY POLICY */
+ 
+ void task_policy_set_deallocate(task_policy_set_t task_policy_set) {
+ 	return task_deallocate((task_t)task_policy_set);
+@@ -1251,10 +1411,7 @@
+ 	return kr;
+ };
+ 
+-boolean_t task_is_exec_copy(task_t task) {
+-	dtape_stub_safe();
+-	return FALSE;
+-};
++
+ 
+ void task_wait_locked(task_t task, boolean_t until_not_runnable) {
+ 	// this was stubbed in the LKM, so it should be safe to stub here
+--- a/duct-tape/internal-include/darlingserver/duct-tape/task.h
++++ b/duct-tape/internal-include/darlingserver/duct-tape/task.h
+@@ -3,6 +3,7 @@
+ 
+ #include <kern/task.h>
+ #include <xsim-credentials.h>
++#include <xsim-task-policy.h>
+ 
+ #include <darlingserver/rpc.h>
+ #include <darlingserver/duct-tape/condvar.h>
+@@ -26,6 +27,8 @@
+ 	dtape_condvar_t dyld_info_condvar;
+ 	struct proc_ident p_ident;
+ 	struct xsim_credentials credentials;
++	struct xsim_task_policy_provenance policy_provenance;
++	bool exec_copy;
+ 	struct task xnu_task;
+ };
+ 
+--- a/duct-tape/include/darlingserver/duct-tape.h
++++ b/duct-tape/include/darlingserver/duct-tape.h
+@@ -4,6 +4,7 @@
+ #include <stdint.h>
+ #include <stddef.h>
+ #include <stdbool.h>
++#include <xsim-task-policy.h>
+ 
+ #include <libsimple/lock.h>
+ #include <darlingserver/rpc.internal.h>
+@@ -51,7 +52,16 @@
+  *
+  * An @p nsid value of `0` indicates the task being created is the kernel task.
+  */
+-dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void* context, dserver_rpc_architecture_t architecture);
++dtape_task_t* dtape_task_create(dtape_task_t* parent_task, uint32_t nsid, void* context, dserver_rpc_architecture_t architecture, enum dtape_task_creation_reason reason);
++/* Policy snapshots are capability checked and never establish unknown state.
++ * Thread preparation additionally requires a nonblocking admission lease.
++ * This dormant slice supplies no scheduling lease; both lease calls return
++ * KERN_NOT_SUPPORTED until the exec/policy transaction owns actual admission. */
++void dtape_task_publish(dtape_task_t*);
++uint64_t dtape_task_policy_generation(dtape_task_t*);
++int dtape_task_policy_thread_snapshot(dtape_task_t*, struct dtape_task_policy_thread_snapshot*);
++int dtape_task_policy_thread_lease_begin(dtape_task_t*, uint64_t expected_generation, uint64_t* cookie);
++int dtape_task_policy_thread_lease_end(dtape_task_t*, uint64_t cookie);
+ struct dtape_watchports;
+ int dtape_watchports_prepare(dtape_task_t*, const uint32_t*, uint32_t, struct dtape_watchports**);
+ void dtape_watchports_release(struct dtape_watchports*);
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -91,7 +91,16 @@
+ 	}
+ 
+ 	// NOTE: see thread.cpp for why it's okay to use `this` here
+-	_dtapeTask = dtape_task_create(parentProcess ? parentProcess->_dtapeTask : nullptr, _nspid, this, static_cast<dserver_rpc_architecture_t>(_architecture));
++	if (parentProcess) {
++		std::shared_lock parentLock(parentProcess->_rwlock);
++		if (parentProcess->_dead || !parentProcess->_dtapeTask)
++			throw std::system_error(ESRCH, std::generic_category(), "Cannot inherit task policy from a retired parent");
++		_dtapeTask = dtape_task_create(parentProcess->_dtapeTask, _nspid, this,
++			static_cast<dserver_rpc_architecture_t>(_architecture), DTAPE_TASK_CREATE_FORK);
++	} else {
++		_dtapeTask = dtape_task_create(nullptr, _nspid, this,
++			static_cast<dserver_rpc_architecture_t>(_architecture), DTAPE_TASK_CREATE_EXTERNAL);
++	}
+ 	if (!parentProcess) dtape_task_initialize_credentials(_dtapeTask, &initialCredentials);
+ 	_dtapeForkWaitSemaphore = dtape_semaphore_create(_dtapeTask, 0);
+ 
+@@ -113,7 +122,7 @@
+ #else
+ 	#error Unknown architecture
+ #endif
+-	_dtapeTask = dtape_task_create(nullptr, _nspid, this, static_cast<dserver_rpc_architecture_t>(_architecture));
++	_dtapeTask = dtape_task_create(nullptr, _nspid, this, static_cast<dserver_rpc_architecture_t>(_architecture), DTAPE_TASK_CREATE_KERNEL);
+ };
+ 
+ DarlingServer::Process::~Process() {
+@@ -336,7 +345,7 @@
+ 
+ 		// replace the old task with a new task that inherits from it
+ 		auto oldTask = _dtapeTask;
+-		auto newTask = dtape_task_create(oldTask, _nspid, this, static_cast<dserver_rpc_architecture_t>(_architecture));
++		auto newTask = dtape_task_create(oldTask, _nspid, this, static_cast<dserver_rpc_architecture_t>(_architecture), DTAPE_TASK_CREATE_EXEC);
+ 		_dtapeTask = newTask;
+ 
+ 		// now replace the main thread's duct-taped thread with a new one
+@@ -389,6 +398,7 @@
+ 		}
+ 	}
+ 
++	if (didExec) dtape_task_publish(_dtapeTask);
+ 	_pendingReplacement = false;
+ 
+ 	lock.unlock();

@@ -18,3 +18,15 @@ class SpawnAttributeTests(unittest.TestCase):
             result = subprocess.run([str(binary)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("unsupported_before_backend=1", result.stdout)
+
+    def test_daemon_policy_rejected_before_actions_and_rights(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            binary = pathlib.Path(temporary) / "spawn-policy"
+            subprocess.run(["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-DXSIM_WATCHPORTS_ENABLED", "-I", str(ROOT / "native"),
+                            str(ROOT / "tests/spawn_policy_admission_fixture.c"),
+                            str(ROOT / "native/spawnattr.c"), str(ROOT / "native/spawn_ports.c"),
+                            "-o", str(binary)], check=True)
+            result = subprocess.run([str(binary)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("daemon_policy_rejected_before_actions_and_rights=1", result.stdout)

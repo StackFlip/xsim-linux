@@ -58,9 +58,16 @@ int xsim_spawnattr_check_description(const void *description)
         return DARWIN_ENOTSUP;
     }
     uint16_t flags;
-    int32_t role;
+    int32_t role, apptype;
     __builtin_memcpy(&flags, prefix.object + offsetof(struct xsim_spawnattr_legacy, flags), sizeof(flags));
     __builtin_memcpy(&role, prefix.object + offsetof(struct xsim_spawnattr_legacy, darwin_role), sizeof(role));
+    __builtin_memcpy(&apptype, prefix.object + offsetof(struct xsim_spawnattr_legacy, apptype), sizeof(apptype));
+    /* No explicit application type has a policy backend yet. In particular,
+     * DAEMON_INTERACTIVE (0x400) requires real IPC donor/receiver state and
+     * primordial LEGACY QoS, not just retained WATCHPORTS. XNU
+     * xnu-12377.1.9 task_policy.c:2086-2098,2223-2228. Refuse before reading
+     * port/file actions, allocating a transaction or invoking the backend. */
+    if (apptype) return DARWIN_ENOTSUP;
     /* XNU xnu-12377.1.9 kern_exec.c:6406-6418 adds MallocNanoZone=1
      * for NANO_ALLOCATOR; task_policy.c:1987-1989 maps UI role to
      * TASK_DEFAULT_APPLICATION. The pinned backend implements neither.

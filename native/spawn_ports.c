@@ -141,8 +141,9 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
     if(!desc.attr_size||!((uint16_t)attr.flags&0x40)) {
 #ifdef XSIM_WATCHPORTS_ENABLED
         if(!desc.attr_size||attr.apptype!=0x400)return -45;
-        /* This route implements the observed daemon policy only. Do not
-         * silently admit policy/extension fields ignored by the raw backend. */
+        /* Dormant until an actual daemon-policy backend replaces the earlier
+         * xsim_spawnattr_check_description refusal. Retained watches alone
+         * do not implement the requested application type. */
         if(((uint16_t)attr.flags&~0x400cu)||attr.pcontrol||attr.cpumonitor_percent||
            attr.cpumonitor_interval||attr.reserved>1||attr.jetsam_flags||
            attr.priority!=-1||attr.memlimit_active!=-1||attr.memlimit_inactive!=-1||
