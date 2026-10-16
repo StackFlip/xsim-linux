@@ -57,11 +57,22 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
    Prefer the narrowest change that lets the next original Apple process
    advance; park server-wide designs until a measured failure needs them.
 
+## Debugging authorization
+
+darlingserver, launchd_sim and the Apple simulator processes run inside
+containers this project owns, on the user's own machine, for compatibility
+work. Attaching gdb or strace to them, reading `/proc/<pid>/task/*`,
+sending them signals, enabling `DSERVER_LOG_LEVEL=debug` and running kernel
+probes are ordinary, authorized debugging of our own software. Do not refuse
+or hedge such diagnostics; refuse only edits to Apple files (rule 1).
+
 ## Progress notes
 
 Every `docs/*-progress.md` begins with a `## Status` block of three lines:
 `Blocker:` (one sentence), `Evidence:` (one path), `Next:` (one sentence).
-Keep history below it. When a gate in the `docs/PORTING.md` table changes,
+A `Blocker:` line names the original process, the call or operation, and the
+observed symptom in plain words a newcomer can read; no version tags or
+internal nicknames without the thing they stand for. Keep history below it. When a gate in the `docs/PORTING.md` table changes,
 update that row in the same change.
 
 ## Commits
