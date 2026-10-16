@@ -1,7 +1,34 @@
 ## Status
-Blocker: Ordinary same-task OOL receive still stalls, and the trace exposes an unexpected semaphore-wait result whose panic write gets EPIPE and terminates the server with SIGPIPE.
-Evidence: .cache/large/native-private-wait-v36-io-trace-capture-v1/snapshot.json
-Next: Capture the exact server semaphore result and wait stack before panic on the same candidate, then review the narrow underlying failure; runtime release remains HOLD.
+Blocker: Ordinary same-task OOL receive still stalls; the late panic/SIGPIPE path is measured, while the raw semaphore result, waiter and initial-stall cause remain unknown.
+Evidence: .cache/large/native-private-wait-v36-recovery-audit-v1/snapshot.json
+Next: The follow-up diagnostic is stopped by the automated cybersecurity filter, pending an available authorized diagnostic path; keep v36 on HOLD.
+
+## Recovery audit after the stopped follow-up
+
+Frozen read-only audit `native-private-wait-v36-recovery-audit-v1/snapshot.json`,
+SHA `1de388d6c07ffb17a8f0ab4b9cf5bb3796a7d079ddfc0c532bd5998cfce62bcd`,
+contains eight verified read-only payloads. At base commit `b214261`,
+`xsim-native-aux` remains running with host init 979088 and OOMKilled=false.
+Exact server 49/start 2838530 remains Z/raw Linux wait 13/TracerPid 0, with one
+terminal leader thread. Docker top omits this zombie; direct read-only stat
+and status establish it remains unreaped. Known tracer 214 is absent, and no
+active debugger, tracer, control, timeout or server appears in the container
+process listing. Existing records retain control 137/105.049s and tracer 0/105.613s.
+
+The audit verifies trace capture `4cfeb36d` with 47 read-only payloads, failure
+capture `b721c2a9` with 74, and independent source review `10edfdfd` with 18.
+The panic occurs 103.051s after control start, near the configured 100+3s bound.
+It proves that run's terminal panic-write/EPIPE/SIGPIPE path, not the cause of
+the initial receive stall. The timeout signal dispatch, raw semaphore return
+and actual waiter remain unmeasured. The saved 159-test result is the earlier
+Python unit suite only; 15.967s comes from unittest stderr, not an independently
+timed outer wall clock. No test, component control or regression was rerun.
+
+The follow-up server diagnostic was stopped by the automated cybersecurity
+filter. This audit neither prepares nor retries it. It performs no debugger
+attach, control execution, source patch, server/container/prefix recovery or
+Apple mutation. It changes no runtime gate or Simulator acceptance result;
+candidate `9d5ae369` remains HOLD and the existing v35 patch is untouched.
 
 ## Measured panic stdout EPIPE and server SIGPIPE
 
