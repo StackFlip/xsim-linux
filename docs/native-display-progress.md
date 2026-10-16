@@ -1,7 +1,94 @@
 ## Status
-Blocker: Original HID delivers callbacks, but a close-interval supplied SIGSEGV context maps to original IONotificationPortSetDispatchQueue; the pointer value, cause, natural cleanup, baseline deadline behavior and four Simulator acceptance checks remain unresolved.
-Evidence: `.cache/large/display-hid-close-signal-capture-v1/snapshot.json`
-Next: Keep the notification-port lifecycle audit stopped after the unidentified automatic-review rejection; review only its frozen incomplete checkpoint before deciding further scope.
+Blocker: The combined host bridge passes in the parent domain, but the HID close-interval supplied context has RDI zero at original IONotificationPortSetDispatchQueue and its cause, normal cleanup, child-domain UI route and four Simulator acceptance checks remain unresolved.
+Evidence: `.cache/large/display-hid-close-signal-capture-v2/snapshot.json`
+Next: Bootstrap should measure the frozen host bridge in its original child domain while the separate notification-port lifecycle audit remains stopped.
+
+## Frozen UI host bridge passes after owned-container recovery
+
+Frozen `display-ui-bridge-handoff-v1`, snapshot `6e325cbf`, contains 68
+verified read-only payloads. Its `ui-bridge-manifest.json` records the exact
+host commands, platform-7 injection order, real parent-host endpoint contract
+and verification probe. Bootstrap received this immutable handoff directly.
+The separately authorized handoff and runtime capture do not resume the
+earlier rejected notification-port source audit.
+
+The fresh measured run is
+`.cache/evidence/display-ui-bridge-handoff-v2/verification.json`, preserved
+in `display-ui-bridge-handoff-capture-v2`, snapshot `45bcccec` with 118
+verified read-only payloads. On unchanged installed provider
+`457ec3fa`, server 22/start 380341 has the original capability mask
+`a82c25fb` without CAP_SYS_NICE and rtprio 63:63. The platform-7 probe exits
+zero in 30.720 seconds; the complete run takes 36.870 seconds. The software
+renderer is selected, real parent-legacy SFB and Indigo lookups succeed,
+original IOSurface allocation crosses sim-to-host XPC, and original
+CALayer/IOSurface/SFB presents all 256 pixels with zero mismatches and a
+completed reuse fence. Qt receives payload `5e446768` and RGBA `81f61f2b`.
+Original HID callbacks receive keyboard down/up and digitizer events, mask 7.
+The continuous Indigo bridge then registers successfully after the finite
+probe host is removed. Public task-bootstrap lookups still return
+`0x10000003`; this is an explicit parent-domain component result.
+
+The combined probe deliberately skips original HID Close under its recorded
+process-lifetime policy. It proves neither normal HID cleanup nor original
+backboardd startup. The finite Indigo host restarted once after a receive
+failure before completing its registration and three sends. Managed removal
+reports ENOENT/status 1; host absence is checked separately. The same server
+survives and the next actual Mach callback exits zero in 0.390 seconds. The
+Qt receiver exits zero after its one diagnostic frame. No display-owned GUI
+process remains; subsequent measurements in this dispatch are headless.
+
+Recovery records are under
+`.cache/evidence/display-ui-bridge-recovery-v2`. Only `xsim-display` was
+restarted. Its APFS runtime mount uses read-only `ro,allow_other` and the
+existing frozen Linux fuse library. The shared host mount was restored
+read-only as its ordinary owner. The first server recovery inherited excess
+Docker exec capabilities; this was detected before the measurements, stopped,
+and replaced with the exact original capability mask through `setpriv`.
+The accepted measurements use that replacement server and unchanged provider
+bytes. No original Apple file was changed.
+
+## Richer supplied HID close context records a zero RDI and address 0x18
+
+One bounded headless replay uses frozen fixture `8addc6c3` and runner
+`0b26ac78` on that same v6 provider. It compiles the committed default-off
+recorder with no new interposer. Exact commands, output, original image and
+provider hashes, and 55 process metadata samples are retained in
+`.cache/evidence/display-hid-close-signal-v2-runtime` and the frozen
+`display-hid-close-signal-capture-v2` capture, snapshot `ad8c3508` with 111
+verified read-only payloads. A fresh SHA-256 command confirms that both the
+host-mounted image and the container's read-only bound original DMG equal
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+
+Original keyboard/digitizer callbacks reach mask 7, public Stop returns the
+main runloop, and callback removal returns. After close entry, exactly one
+complete 339-byte supplied-context record reports signal 11, siginfo signal
+11, Linux-origin numeric code 1, machine size 184 and delivered RIP
+`0x76305cccb988`. Its supplied RDI, RSI and RAX are zero; RSP is
+`0x7fffffdfcc40`, RBP is `0x7fffffdfcc80` and `si_addr` is `0x18`. The
+supplied exception fault-address field instead equals the delivered RIP.
+These two supplied address fields are retained separately.
+
+The recorded original IOKit UUID and slide map the delivered RIP to unslid
+VM `0x7988`, `IONotificationPortSetDispatchQueue+0x11`. Existing frozen
+instruction evidence from the prior successful capture identifies bytes
+`48 8b 7f 18`, `movq 0x18(%rdi), %rdi`; the supplied zero RDI produces
+effective address `0x18`, matching supplied `si_addr`. This adds the missing
+register/address observation. It does not identify the dynamic caller,
+faulting thread, earlier lifecycle cause or original pre-conversion context.
+The register order agrees with the read-only local XNU
+`osfmk/mach/i386/_structs.h:717-737`; the exception-address layout is at
+`:1253-1259`. No new notification-port source audit was performed.
+
+Observer wait actually reaps Darwin child 116 with raw status 54016, a normal
+diagnostic exit 211. The outer command returns 5 in 29.902 seconds. This
+deliberately replaces natural signal termination and normal teardown; Close
+does not return. Child container PID 315/start 392097 and observer
+312/start 392074 are absent in the final matching metadata sample.
+Server 22/start 380341 survives and the next real Mach callback exits zero in
+0.213 seconds. The managed host removal again reports ENOENT/status 1; its
+process absence is recorded separately. No second HID replay follows.
+Baseline timed-wait behavior, normal cleanup and all four GUI acceptance
+checks remain open.
 
 ## Notification-port source audit stopped; incomplete evidence preserved
 
