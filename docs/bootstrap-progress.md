@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original SpringBoard, RunningBoard and backboardd now spawn and map their executables, but initializer logging/PID-domain waits, functional managed-host readiness and unreaped terminal children prevent a verified UI lifecycle.
-Evidence: `.cache/large/bootstrap-ui-v32-replay-capture-v1/snapshot.json`
-Next: Capture original launchd_sim receiver threads and the actual PID-domain remote-right receiver before making a narrow measured service or backend correction.
+Blocker: The actual RunningBoard PID-domain destination resolves to original launchd_sim with one queued message, but event subscription/delivery, managed-host readiness and full cleanup remain unverified.
+Evidence: `.cache/large/bootstrap-ui-v32-receiver-capture-v4/snapshot.json`
+Next: Inspect the actual parent receiver event subscription, ready state and delivery using fresh identities before making a narrow measured correction.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-prefix`, overlay
@@ -9,6 +9,74 @@ Active owned environment is `xsim-bootstrap`, explicit
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32/ui/configuration`.
 All ten installed production hashes match frozen v32 `dedb41ca`. Server
 51/start 802681 survives. Prior v24b and v31 prefixes remain preserved.
+
+## Measured RunningBoard PID-domain receiver and parent waits
+
+Frozen `bootstrap-ui-v32-receiver-capture-v4`, SHA
+`435293ef51e01ed7d3ab54c67aa5191d7d339b98e5b66c62e8f7f5882f5e0ed1`,
+contains 41 verified read-only payloads. The same v32 provider, prefix and server
+are reused without installation, Apple edits, managed hosts or GUI windows.
+Frozen observer v5 `595ee3bd` uses six samples at 0/60/120/180/240/330 seconds
+with a 360-second capture bound. The actual receiver is mapped at the third
+sample, after 121.69 seconds; the complete diagnostic exits 0 in 144.98 seconds.
+It finishes early after obtaining the first actual child destination.
+
+Original RunningBoard 2443/start 1075085, image SHA `808ddfa7`, waits in the
+same original libxpc PID-domain initializer. A frame decoded against the exact
+installed host kernel captures RPC38, options `0x03114207`, send/receive size
+56, timeout 0 and reply name 2307. Its actual 56-byte complex header has ID
+`0x40000322` and remote name 1799. Reads verify the same PID/start and unchanged
+Linux recvmsg syscall before/after. The OOL memory read returns EIO; no OOL
+payload contents or reason for that read failure is established.
+
+Frozen read-only mapper `f087e697` pauses the owned server, validates its actual
+executable/DWARF SHA `5f07dd3e`, exact prefix/PID/start, target identity and
+capability generation, and reads fields without inferior calls or writes. It
+exits 0 in 0.378 seconds with empty stderr and exactly one valid JSON marker.
+The actual remote object equals RunningBoard's Task4/bootstrap object and
+differs from its registered port 0 object. Its active receive owner is original
+launchd_sim 2403/start 1072972, guest ID 687; receiver name 9479 has queue count
+1 and limit 128. Only this RunningBoard destination is mapped. Neither another
+child's numerically equal name nor the exact queued payload is inferred.
+
+The independent parent sample follows successful mapping. Namespace warnings
+are retained and accepted only with exact inner/outer before-and-after thread
+sets, same PID/start, original image hash and all-stop checks. RunningBoard
+has thread 2443; the parent has 2403/2407/2418/2419. Parent worker 2407 samples
+`_linux_kevent_wait` beneath the adapter event manager. Worker 2418 samples a
+`pthread_canceled` RPC beneath `sys_recvfrom`, `linux_kevent_copyout` and the
+adapter workqueue collection path. Another thread waits in original libdispatch
+sigsuspend; the leader is retired beneath original dispatch_main. These are
+sampled waits, not proof of a persistent failed operation or its cause. Actual
+receive/event subscriptions, ready state and callback delivery remain unmeasured.
+
+Current SpringBoard 2437/start 1075082 is still loading AccountsUI during the
+post-mapping process sample. The current parent's fd 7 is a UNIX SOCK_SEQPACKET pair
+with zero reported queues. This does not repeat the earlier log-datagram witness;
+the prior original logging destination remains a separate retained run.
+Backboardd 2450/start 1075088 also has a target executable map and recvmsg wait,
+but its Mach destination is not mapped in this diagnostic.
+
+Normal unload returns 0 in 20.28 seconds and server 51/start 802681 survives.
+Immediate original mappings remain; a later exact-identity read finds parent
+2403 absent and unreaped children under host launchd 66: SpringBoard raw Linux
+status 134, RunningBoard 0 and backboardd 139, all zombies with empty maps.
+No original fault PC/cause, natural service completion, full lifecycle cleanup,
+managed-host route, UI main or GUI acceptance is proved.
+
+Two earlier receiver attempts are preserved without success claims. Frozen
+31-file `bootstrap-ui-v32-receiver-capture-v1`, SHA `98fef322`, records an
+optional parent namespace warning stopping the collector before mapping; its
+raw parent stack lacks independent after-/proc thread enumeration and is not
+accepted as full coverage. Frozen 34-file v2 `8d3d0477` records six samples
+ending at 60 seconds while original children are still running/loading or in
+pread64. It invokes no stack debugger or mapper and proves no IPC failure.
+The final observer makes child/header/mapping primary, isolates optional
+parent/OOL failures and sizes the window from measured cold loading. Its five
+focused warning/coverage controls pass; final source compiles and receives
+independent review. The existing full repository result is 155 tests passing
+in 16.30 seconds, with no repository source change since that run. All four
+Simulator acceptance checks remain unverified.
 
 ## Measured v32 original UI spawn and initializer waits
 
