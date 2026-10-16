@@ -1,14 +1,87 @@
 ## Status
-Blocker: Original SpringBoard trampoline spawn now returns ENOTSUP45 for its actual APP_DEFAULT0x100 and UI role2 request, while functional managed-host launchctl readiness remains unverified.
-Evidence: `.cache/large/bootstrap-ui-v31c-replay-capture-v1/snapshot.json`
-Next: Install a frozen measured APP_DEFAULT correction, replay the same six original jobs with exact return-stack guards, and capture early target initialization or actual fault context.
+Blocker: Original SpringBoard, RunningBoard and backboardd now spawn and map their executables, but initializer logging/PID-domain waits, functional managed-host readiness and unreaped terminal children prevent a verified UI lifecycle.
+Evidence: `.cache/large/bootstrap-ui-v32-replay-capture-v1/snapshot.json`
+Next: Capture original launchd_sim receiver threads and the actual PID-domain remote-right receiver before making a narrow measured service or backend correction.
 
 Active owned environment is `xsim-bootstrap`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-overlay`, configuration
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32/ui/configuration`.
+All ten installed production hashes match frozen v32 `dedb41ca`. Server
+51/start 802681 survives. Prior v24b and v31 prefixes remain preserved.
+
+## Measured v32 original UI spawn and initializer waits
+
+Frozen `bootstrap-ui-v32-replay-capture-v1`, SHA
+`de4505ccaa3428f7796d85e387c52d4a2a4a46f0f29bfb526e3672346ff80575`,
+contains 252 verified read-only payloads: exact commands, outputs, original
+Apple/provider hashes, all six original/staged dictionaries, live identities,
+observer source, stack samples, socket evidence and failed late reads.
+`bootstrap-ui-v32-spawn-boundary/qualified-summary.json` gives the limits.
+All four GUI acceptance checks remain unverified.
+
+The changed provider justifies one new prefix. All 352 frozen provider files
+and modes verify; the ten installed production hashes match. Unchanged Apple
+truncate exits 0 in 21.22 seconds and grows 19 to 4097 bytes. Full headless
+replay uses measured frozen helper `bootstrap-managed-context-v31-v1`, SHA
+`5feffe39`, preserving its one diagnostic-query omission. Real context setup
+returns 0, but the subsequent launchctl invocation again times out 137 before
+original UI loading. The runner exits 1 in 37.27 seconds; the complete helper
+lasts 75.56 seconds. Submit-handler arrival and functional host routing remain
+unverified. No repeated phase probe or GUI window is launched.
+
+A separate staged six-job diagnostic reuses that exact prefix/configuration,
+loads and unloads normally, and submits no hosts or Qt receiver. It explicitly
+sets `host_route_verified=false`. Original launchd_sim 241/start 831643 records
+three genuine outer spawn returns at their saved PC, thread and return RSP:
+SpringBoard flags `0x400c`, APP_DEFAULT `0x100`, Darwin role 2 now returns 0;
+RunningBoard ADAPTIVE `0x600` and backboardd INTERACTIVE `0x400` also return 0.
+The corrected recorder passes capture quality and excludes nested dispatcher
+returns. Original SpringBoard 394/start 833661, RunningBoard 395/start 833664
+and backboardd 402/start 833669 replace xpcproxy with actual target maps.
+
+Frozen follower v3 `7722e639` attaches only after exact PID/start, original
+image/hash/main bytes, no competing tracer and spawn-debugger handoff checks.
+All three bounded 180-second observers end 124 with timeout SIGINT samples;
+none records an LC_MAIN hit or catches SIGSEGV. Earlier unobserved execution
+or signals remain possible. These are wait samples, not fault locations or
+proof that main was never entered. Each sampled PC is installed host kernel
+`_linux_syscall+9`, VM/file `0x4df4b`. RunningBoard/backboardd saved frames pass
+through Mach RPC and original libxpc `__xpc_init_pid_domain+0x14f`, VM `0x1a65e`,
+then libSystem/dyld initialization. SpringBoard passes through `_sys_sendto`,
+original `___os_log_simple_offset`, libobjc class mapping and dyld initializers.
+
+Later lightweight reads preserve exact identities and unchanged Linux syscall
+state: RunningBoard/backboardd wait in recvmsg on fd 1023; SpringBoard waits
+in sendto on fd 4, length 745. UNIX_DIAG plus fd-holder identities link its
+socket inode 2206870 to peer 2187320, held by original launchd_sim 241/start
+831643 fd 7, with reported receive queue 163. This identifies the actual log
+receiver. Both retained Mach headers are complex 56-byte messages, ID
+`0x40000322`, remote right 1799 and separate reply rights 4867/2563. That name
+alone does not identify the receiver. Requested OOL contents and parent
+thread/queue reads race completed unload and fail; those failures are retained.
+The PID-domain receiver, handler arrival and shared cause remain unverified.
+
+Normal load returns 0, first observed after 1.14 seconds. The 180 process
+samples take 540.41 seconds including accumulated recorder/evidence overhead;
+this is not a 180-second observation or isolated load latency. Normal unload
+returns 0 in 20.47 seconds. No live original maps or managed hosts remain, and
+the exact server survives, but full cleanup fails: subsequent same-identity
+zombies under host launchd 66 retain raw Linux statuses SpringBoard 134,
+RunningBoard 0 and backboardd 139. The earlier observers have already detached;
+these statuses establish neither an original fault PC/cause nor natural
+service completion. Parent 241 is absent. The complete diagnostic lasts
+589.47 seconds. All 155 repository tests pass in 16.30 seconds after selecting
+the measured helper default.
+
+## Previous v31 owned environment
+
+The retained v31 environment used explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v31-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v31-overlay`, configuration
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v31/ui/configuration`.
-All ten installed production hashes match frozen component v31 `2b816bdb`.
-Server 45/start 588710 survives. The prior v24b prefix and overlay are preserved.
+Its production set is frozen component `2b816bdb`; prior server was
+45/start 588710. It is not the active v32 environment.
 
 ## Measured v31 original spawn and host-context boundaries
 

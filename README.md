@@ -84,22 +84,23 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-ui-replay-v31/ui/configuration \
-  --provider-snapshot .cache/large/native-ui-spawn-provider-v31 \
-  --host-snapshot .cache/large/display-host-provider-v2a \
+  --configuration .cache/large/device26-bootstrap-ui-replay-v32/ui/configuration \
+  --provider-snapshot .cache/large/native-app-default-provider-v32 \
+  --host-snapshot .cache/large/bootstrap-managed-context-v31-v1 \
   --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-launch-plan
 ```
 
 The evidence directory must be new. Preflight requires the matching live owned
-server. The current v31 provider passes its kernel component gates. `plan.json` contains exact
-Qt, managed host, original bootstrap and cleanup commands. The optional frozen
-provenance kit selects matching listener/viewer binaries and records actual
-sender and payload hashes. Execution owns and reaps Qt and bounds original
-load/unload inside the container. A separate six-job v31 spawn diagnostic maps
-original RunningBoard and backboardd target executables; their main entry and
-full cleanup remain unverified. SpringBoard's actual APP_DEFAULT0x100 spawn
-returns ENOTSUP. Functional managed-host context readiness also remains open.
+server. The current v32 provider passes its kernel component gates. `plan.json`
+contains exact Qt, managed host, original bootstrap and cleanup commands. The
+optional frozen provenance kit selects matching listener/viewer binaries and
+records actual sender and payload hashes. Execution owns and reaps Qt and
+bounds original load/unload inside the container. A separate six-job v32
+spawn diagnostic records successful original SpringBoard, RunningBoard and
+backboardd spawn returns and target executable maps. Their main entry remains
+unverified: bounded samples show initializer logging/PID-domain waits.
+Functional managed-host readiness and full lifecycle cleanup remain open.
 
 `tools/replay_ui_snapshot.py <frozen-provider-directory> --execute` verifies
 the frozen provider, reuses the owned prefix when its production bytes match,
