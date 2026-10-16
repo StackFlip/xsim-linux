@@ -1,9 +1,87 @@
 ## Status
-Blocker: The repeated original v24b UI requests still return SETEXEC EINVAL for SpringBoard and backboardd and trampoline ENOTSUP for RunningBoard; frozen v31 replay remains pending.
-Evidence: `.cache/large/bootstrap-ui-v24b-replay-baseline-capture-v1/snapshot.json`
-Next: Independently install frozen v31, replay this same six-job configuration headlessly, and capture paired launchd returns plus original target progress and cleanup.
+Blocker: Original SpringBoard trampoline spawn now returns ENOTSUP45 for its actual APP_DEFAULT0x100 and UI role2 request, while functional managed-host launchctl readiness remains unverified.
+Evidence: `.cache/large/bootstrap-ui-v31c-replay-capture-v1/snapshot.json`
+Next: Install a frozen measured APP_DEFAULT correction, replay the same six original jobs with exact return-stack guards, and capture early target initialization or actual fault context.
 
 Active owned environment is `xsim-bootstrap`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v31-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v31-overlay`, configuration
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v31/ui/configuration`.
+All ten installed production hashes match frozen component v31 `2b816bdb`.
+Server 45/start 588710 survives. The prior v24b prefix and overlay are preserved.
+
+## Measured v31 original spawn and host-context boundaries
+
+Frozen `bootstrap-ui-v31c-replay-capture-v1`, SHA
+`b6f0d774d81164d886d599cb241302c97d4f8c0127f9591ac6a652514e62ad78`,
+contains 185 verified read-only files. The focused original request is also
+preserved in `bootstrap-ui-v31c-spawn-boundary-capture-v1`, SHA `cec87320`,
+with 123 verified files. Commands, outputs, provider/original image hashes,
+six original/staged dictionaries, process identities and observer failures
+are retained. All four Simulator acceptance checks remain unverified.
+
+The new provider justifies one new owned prefix. Unchanged Apple truncate
+exits 0 in 23.06 seconds and grows the file from 19 to 4097 bytes. The complete
+turnkey attempt then stops before original UI launch: frozen v2a managed-host
+submission times out at 15 seconds plus its three-second kill bound. The
+runner exits 1 in 38.41 seconds; the complete helper lasts 77.84 seconds.
+Its Qt receiver uses `QT_QPA_PLATFORM=offscreen` and is reaped.
+
+A frozen finite phase probe enters main, gets Task4 and obtains a real
+user-context right through MIG418, each with result 0. Its diagnostic manager
+PID query does not return before 60 seconds plus the five-second kill bound,
+exit 137 in 65.37 seconds. This distinguishes that wait from cold loading.
+Frozen bootstrap launcher `bootstrap-managed-context-v31-v1`, SHA `5feffe39`,
+contains 49 verified read-only files and omits only the print-only manager-PID
+query. Actual Task4 get, MIG418, Task4 set, `LaunchKeepContext=1` and exec of
+real `/bin/launchctl` remain. The measured helper prints real context setup
+result 0 and `manager_pid_query=omitted`, then its launchctl invocation also
+times out. Command invocation does not establish arrival at the submit
+handler. The functional host-service route remains unresolved; the omitted
+diagnostic is not claimed fixed.
+
+An independent spawn-boundary diagnostic uses normal load/unload of the same
+unmodified staged parent job and all six original jobs, without managed hosts
+or a Qt receiver. It explicitly claims no host routing or service readiness.
+Original launchd_sim 1105/start 648175 and its trampoline tank map. The actual
+SpringBoard trampoline request has 184-byte attributes, flags `0x400c`,
+apptype `0x100`, Darwin role 2 and QoS clamp 0. A same-thread return at the
+saved PC and exact entry RSP plus eight contains raw `0xffffffd3`, or -45.
+That APP_DEFAULT request was outside v31's measured component contract.
+
+Original RunningBoard 1271/start 650396 and backboardd 1272/start 650399
+replace their xpcproxy command lines and map their real target executables by
+sample 46, remaining through sample 99. This establishes SETEXEC/mapping
+advance, not main entry. The generic syscall dispatcher also produces nested
+returns at the same PC on the same thread. Two raw values 146 have incorrect
+RSP and are explicitly rejected in `validated-summary.json`, which supersedes
+the earlier unqualified return summaries. The new observer and collector
+require the saved return RSP as well as thread, PC and sequence; public
+xpcproxy boundaries receive the same stack guard. Behavioral controls cover
+same-thread/same-PC nested returns without consuming the pending outer call.
+These source corrections await the next measured replay.
+
+Normal original unload returns 0, but both target mappings remain in the
+immediate cleanup sample. Later exact retained identities are zombies:
+RunningBoard has raw Linux status 0, and backboardd has raw status 139,
+SIGSEGV11 with the core flag. Their live maps are gone and host launchd 60
+has not reaped them. Later debugger attaches therefore fail before any memory
+read. No natural full cleanup or original daemon main is proved.
+
+The earlier backboardd observer's timeout supplies a loader sample before
+termination. Its delivered SIGINT stops at RIP `0x7f360d2854fc`; the same
+PID/start mapping resolves it to original dyld_sim VM/file offset `0x544fc`,
+`mach_o::UnsafeHeader::loadableIntoProcess+0x10a`, image SHA `45e2b52a`.
+That is a sampled initialization PC, not the later SIGSEGV fault PC or its
+cause. No core is found in the recorded checked locations. The supervisor's
+load/root-observer elapsed fields include subsequent observation time and
+are not isolated command latencies. Same server 45/start 588710 survives;
+no live original, managed-host or diagnostic Qt mapping remains. All 155
+repository tests pass in 15.34 seconds after the final stack guards.
+
+## Previous v24b owned environment
+
+The previous environment used explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-overlay`. Frozen provisional
 provider `native-memory-entry-errors-provider-v24b-provisional` (`cfbdcf8d`)

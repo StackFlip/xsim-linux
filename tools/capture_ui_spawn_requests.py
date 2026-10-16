@@ -20,6 +20,7 @@ main, no SpringBoard frame and no GUI.
 
 import argparse
 import hashlib
+import inspect
 import json
 from pathlib import Path
 import re
@@ -37,6 +38,67 @@ XPCPROXY_PUBLIC_CALL = 0x100002E0A
 XPCPROXY_PUBLIC_RETURN = 0x100002E0D
 HOST_KERNEL = "/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib"
 HOST_ADAPTER = "/usr/libexec/darling/usr/lib/system/libxsim_kernel.dylib"
+
+
+class SpawnPairs:
+    """Match returns by the entering thread and its exact saved return PC."""
+
+    def __init__(self):
+        self.pending = {}
+
+    def begin(self, sequence, thread, address, stack, label):
+        key = tuple(thread)
+        if key in self.pending:
+            raise RuntimeError("nested spawn entry on an already observed thread")
+        self.pending[key] = {"sequence": sequence, "address": address, "stack": stack, "label": label}
+
+    def finish(self, thread, address, stack):
+        key = tuple(thread)
+        pending = self.pending.get(key)
+        if pending is None or pending["address"] != address or pending["stack"] != stack:
+            return None
+        return self.pending.pop(key)
+
+    def waiting_at(self, address):
+        return any(item["address"] == address for item in self.pending.values())
+
+
+def paired_return(records, kind, request):
+    """Only evidence explicitly paired to this same entering thread is a result."""
+    stack = (request.get("registers") or {}).get("rsp")
+    if not isinstance(stack, int):
+        return None
+    expected_stack = stack + (8 if kind == "adapter-return" else 0)
+    return next((item for item in records if item.get("kind") == kind
+                 and item.get("paired_same_thread") is True and item.get("thread") == request.get("thread")
+                 and request.get("thread") is not None
+                 and (item.get("registers") or {}).get("rsp") == expected_stack
+                 and (kind != "adapter-return" or item.get("sequence") == request.get("sequence"))), None)
+
+
+def capture_quality(summary, labels):
+    errors = []
+    launchd = summary.get("launchd") or {}
+    if launchd.get("exit_code") not in (0, 124) or not launchd.get("gdb_summary"):
+        errors.append("launchd observer did not finish with a valid summary")
+    requests = launchd.get("requests", [])
+    if not requests or not all(paired_return(launchd.get("returns", []), "adapter-return", request) for request in requests):
+        errors.append("an observed launchd request has no paired same-thread return")
+    stop_reason = (launchd.get("gdb_summary") or {}).get("stop_reason")
+    if (stop_reason not in ("limit", "request-limit", "all-labels-observed")
+            and not (stop_reason == "interrupted" and launchd.get("exit_code") == 124)):
+        errors.append("launchd observer did not reach a normal bounded completion")
+    for label in labels:
+        item = (summary.get("xpcproxy") or {}).get(label) or {}
+        records = item.get("records", [])
+        requests = [record for record in records if record.get("kind") == "public-call"]
+        paired = any(paired_return(records, "public-return", request) for request in requests)
+        if (item.get("exit_code") not in (0, 124) or not requests
+                or not any(record.get("kind") == "adapter-entry" for record in records)
+                or any(record.get("read_error") or record.get("kind") == "read-error" for record in records)
+                or not (paired or item.get("target_exec_observed") is True)):
+            errors.append(label + " has no valid paired return or same-identity target mapping")
+    return {"passed": not errors, "errors": errors}
 
 GDB_COMMON = r'''
 def read(address,size):return bytes(inf.read_memory(address,size))
@@ -85,13 +147,16 @@ for path,sha in live['providers'].items():assert hashlib.sha256(pathlib.Path(pat
 active=None
 ''' + GDB_COMMON + r'''class Point(gdb.Breakpoint):
  def __init__(self,site):
-  assert read(site['address'],16).hex()==site['expected_bytes'];super().__init__('*'+hex(site['address']),type=gdb.BP_HARDWARE_BREAKPOINT);self.kind=site['kind']
+  assert read(site['address'],16).hex()==site['expected_bytes'];super().__init__('*'+hex(site['address']),type=gdb.BP_HARDWARE_BREAKPOINT);self.kind=site['kind'];self.site=site
  def stop(self):
   global active
   r=registers();tid=gdb.selected_thread().ptid;x=dict(kind=self.kind,registers=r,thread=tid)
   try:
+   if live['apple_path'] not in p.joinpath('maps').read_text():
+    print('XSIM_UI_SPAWN '+json.dumps(dict(kind='image-changed',registers=r,thread=tid)),flush=True);return True
+   assert read(self.site['address'],16).hex()==self.site['expected_bytes']
    if self.kind=='public-call':
-    active=tid;x['path']=string(r['rsi']);x['attrp']=r['rcx'];a=struct.unpack('<Q',read(r['rcx'],8))[0] if r['rcx'] else 0
+    active=(tid,r['rsp']);x['path']=string(r['rsi']);x['attrp']=r['rcx'];a=struct.unpack('<Q',read(r['rcx'],8))[0] if r['rcx'] else 0
     if a:x['attributes']=attrs(a,184);x['ports']=ports(x['attributes']['ports'])
     x['file_actions_pointer']=r['rdx']
     if r['rdx']:
@@ -101,9 +166,9 @@ active=None
     if d[0] and d[0]<=4096:x['attributes']=attrs(d[1],d[0])
     if d[4]:x['ports']=ports(d[5],d[4])
     if d[2] and d[2]<=65536:x['file_actions_bytes']=read(d[3],d[2]).hex()
-   elif self.kind=='public-return':x['paired_same_thread']=active==tid;x['result']=r['rax']&0xffffffff
+   elif self.kind=='public-return':x['paired_same_thread']=active==(tid,r['rsp']);x['result']=r['rax']&0xffffffff
   except Exception as e:x['read_error']=str(e)
-  print('XSIM_UI_SPAWN '+json.dumps(x),flush=True);return self.kind=='public-return' and active==tid
+  print('XSIM_UI_SPAWN '+json.dumps(x),flush=True);return self.kind=='public-return' and active==(tid,r['rsp'])
 print('XSIM_UI_IDENTITY '+json.dumps(live));print('XSIM_UI_SITES '+json.dumps(sites))
 for site in sites:Point(site)
 end
@@ -115,7 +180,8 @@ detach
 
 # launchd_sim issues its trampoline spawns through the host adapter. The
 # observer records each request at the adapter entry, then its return value
-# through a temporary hardware breakpoint at the recorded return address.
+# through a hardware breakpoint at the recorded return address. Shared return
+# PCs retain the breakpoint until every matching thread has returned.
 LAUNCHD_TEMPLATE = r'''set pagination off
 set confirm off
 handle SIGINT stop print nopass
@@ -125,7 +191,7 @@ live=LIVE_DATA;sites=SITE_DATA;limit=LIMIT_DATA;inf=gdb.selected_inferior();p=pa
 assert hashlib.sha256(pathlib.Path(live['apple_path']).read_bytes()).hexdigest()==live['apple_sha256']
 assert live['apple_path'] in p.joinpath('maps').read_text()
 for path,sha in live['providers'].items():assert hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()==sha
-''' + GDB_COMMON + r'''last=[]
+''' + GDB_COMMON + inspect.getsource(SpawnPairs) + r'''last=[]
 def on_stop(event):last.append(event)
 gdb.events.stop.connect(on_stop)
 site={s['kind']:s for s in sites}
@@ -134,8 +200,9 @@ entry=gdb.Breakpoint('*'+hex(site['adapter-entry']['address']),type=gdb.BP_HARDW
 legacy=gdb.Breakpoint('*'+hex(site['legacy-backend-entry']['address']),type=gdb.BP_HARDWARE_BREAKPOINT)
 def emit(x):print('XSIM_LAUNCHD_SPAWN '+json.dumps(x),flush=True)
 print('XSIM_UI_IDENTITY '+json.dumps(live));print('XSIM_UI_SITES '+json.dumps(sites),flush=True)
-requests=[];pending=None;labels={};deadline=time.monotonic()+limit['seconds'];stop_reason='limit'
-while time.monotonic()<deadline and len(requests)<limit['max_requests']:
+requests=[];pairs=SpawnPairs();return_points={};labels={};deadline=time.monotonic()+limit['seconds'];stop_reason='limit'
+while time.monotonic()<deadline:
+ if len(requests)>=limit['max_requests'] and not pairs.pending:stop_reason='request-limit';break
  last.clear()
  try:gdb.execute('continue',to_string=True)
  except KeyboardInterrupt:stop_reason='interrupted';break
@@ -146,22 +213,28 @@ while time.monotonic()<deadline and len(requests)<limit['max_requests']:
  numbers=[b.number for b in event.breakpoints];r=registers();tid=gdb.selected_thread().ptid
  try:
   if entry.number in numbers:
+   if len(requests)>=limit['max_requests']:
+    emit(dict(kind='entry-not-recorded',reason='request-limit',thread=tid));continue
    x=dict(kind='adapter-entry',sequence=len(requests),registers=r,thread=tid,path=string(r['rsi']),argv=strings(r['rcx']))
    d=struct.unpack('<6Q',read(r['rdx'],48));x['description']=dict(zip(['attr_size','attr','file_size','files','port_size','ports'],d))
    if d[0] and d[0]<=4096:x['attributes']=attrs(d[1],d[0])
    if d[4]:x['ports']=ports(d[5],d[4])
    if d[2] and d[2]<=65536:x['file_actions_bytes']=read(d[3],d[2]).hex()
    x['return_address']=struct.unpack('<Q',read(r['rsp'],8))[0]
-   requests.append(x);pending=(x['sequence'],tid,x['argv'][1] if len(x['argv'])>1 else None)
-   return_point=gdb.Breakpoint('*'+hex(x['return_address']),type=gdb.BP_HARDWARE_BREAKPOINT)
+   address=x['return_address']
+   if address not in return_points:
+    if len(return_points)>=2:raise RuntimeError('hardware return-breakpoint capacity exceeded')
+    return_points[address]=gdb.Breakpoint('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT)
+   pairs.begin(x['sequence'],tid,address,r['rsp']+8,x['argv'][1] if len(x['argv'])>1 else None);requests.append(x)
   elif legacy.number in numbers:
    x=dict(kind='legacy-backend-entry',registers=r,thread=tid,path=string(r['rsi']))
   else:
-   x=dict(kind='adapter-return',registers=r,thread=tid,result=r['rax']&0xffffffff,sequence=pending[0] if pending else None,paired_same_thread=bool(pending) and pending[1]==tid)
-   if pending and pending[2] and x['paired_same_thread']:labels.setdefault(pending[2],[]).append(x['result'])
-   return_point.delete()
-   pending=None
- except Exception as error:x=dict(kind='read-error',error=str(error),registers=r)
+   matched=pairs.finish(tid,r['rip'],r['rsp'])
+   x=dict(kind='adapter-return',registers=r,thread=tid,result=r['rax']&0xffffffff,sequence=matched['sequence'] if matched else None,paired_same_thread=matched is not None)
+   if matched and matched['label']:labels.setdefault(matched['label'],[]).append(x['result'])
+   if matched and not pairs.waiting_at(r['rip']):return_points.pop(r['rip']).delete()
+ except Exception as error:
+  emit(dict(kind='read-error',error=str(error),registers=r));stop_reason='observer-error';break
  emit(x)
  if limit['labels'] and all(label in labels for label in limit['labels']):stop_reason='all-labels-observed';break
 print('XSIM_LAUNCHD_SUMMARY '+json.dumps(dict(requests=len(requests),labels=labels,stop_reason=stop_reason)),flush=True)
@@ -270,6 +343,7 @@ class Capture:
         self.lock = threading.Lock()
         self.summary = {"runner_evidence": str(runner_evidence), "provider_snapshot_sha256": sha256(provider / "snapshot.json"),
                         "original_apple_images_sha256": self.hashes, "launchd": None, "xpcproxy": {},
+                        "xpcproxy_expected_labels": list(labels),
                         "limitations": "Requests and return codes only; no daemon main, frame or GUI is proved."}
         self.threads = []
         self.seen = {}
@@ -365,11 +439,14 @@ class Capture:
                 time.sleep(0.25)
                 continue
             for live in rows:
-                if not launchd_started and "/RuntimeRoot/sbin/launchd_sim" in live["maps"]:
+                if (not launchd_started and "/RuntimeRoot/sbin/launchd_sim" in live["maps"]
+                        and launchd_sites(live["maps"], self.host_adapter, self.kernel)[0] is not None):
                     launchd_started = True
                     self.start("launchd", self.observe_launchd, live)
                 label = label_of(live["command"])
                 if label in wanted and label not in started_labels and "State:\tZ" not in live["status"]:
+                    if xpcproxy_sites(live["maps"], self.apple_image, self.sim_adapter, self.kernel)[0] is None:
+                        continue
                     key = (label, live["pid"], live["starttime"])
                     first = self.seen.setdefault(key, index)
                     # Attach only to a child that is at most one sample old so
@@ -388,6 +465,21 @@ class Capture:
         self.summary["launchd_observed"] = launchd_started
         self.summary["xpcproxy_observed_labels"] = sorted(started_labels)
         self.summary["xpcproxy_unobserved_labels"] = sorted(wanted - started_labels)
+        targets = {"com.apple.SpringBoard": "System/Library/CoreServices/SpringBoard.app/SpringBoard",
+                   "com.apple.backboardd": "usr/libexec/backboardd", "com.apple.runningboardd": "usr/libexec/runningboardd"}
+        for label, item in self.summary["xpcproxy"].items():
+            identity = item["identity"]
+            item["target_exec_observed"] = False
+            for sample in self.runner_evidence.glob("processes-observed-*.json"):
+                try:
+                    rows = json.loads(sample.read_text())
+                except (OSError, json.JSONDecodeError):
+                    continue
+                for row in rows:
+                    if row["pid"] == identity["pid"] and row["starttime"] == identity["starttime"]:
+                        if label in targets and any(line.rstrip().endswith("/RuntimeRoot/" + targets[label]) for line in row["maps"].splitlines()):
+                            item["target_exec_observed"] = True
+        self.summary["quality"] = capture_quality(self.summary, self.labels)
         self.write_summary()
         return self.summary
 
@@ -421,7 +513,7 @@ def main():
     capture.write_summary()
     print(json.dumps({key: summary.get(key) for key in ("stop_reason", "launchd_observed", "xpcproxy_observed_labels",
                                                          "xpcproxy_unobserved_labels", "elapsed_seconds")}, indent=2))
-    return 0
+    return 0 if summary["quality"]["passed"] else 1
 
 
 if __name__ == "__main__":

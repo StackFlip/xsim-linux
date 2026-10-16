@@ -84,21 +84,22 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-ui-v24b/ui/configuration \
-  --provider-snapshot .cache/large/native-memory-entry-errors-provider-v24b-provisional \
+  --configuration .cache/large/device26-bootstrap-ui-replay-v31/ui/configuration \
+  --provider-snapshot .cache/large/native-ui-spawn-provider-v31 \
   --host-snapshot .cache/large/display-host-provider-v2a \
   --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-launch-plan
 ```
 
 The evidence directory must be new. Preflight requires the matching live owned
-server. The current v24b provider remains provisional. `plan.json` contains exact
+server. The current v31 provider passes its kernel component gates. `plan.json` contains exact
 Qt, managed host, original bootstrap and cleanup commands. The optional frozen
 provenance kit selects matching listener/viewer binaries and records actual
 sender and payload hashes. Execution owns and reaps Qt and bounds original
-load/unload inside the container. The six-job v24b UI attempt cleans up without
-runtime or managed-host survivors, but SpringBoard/backboardd SETEXEC still
-returns EINVAL and RunningBoard trampoline spawn returns ENOTSUP.
+load/unload inside the container. A separate six-job v31 spawn diagnostic maps
+original RunningBoard and backboardd target executables; their main entry and
+full cleanup remain unverified. SpringBoard's actual APP_DEFAULT0x100 spawn
+returns ENOTSUP. Functional managed-host context readiness also remains open.
 
 `tools/replay_ui_snapshot.py <frozen-provider-directory> --execute` verifies
 the frozen provider, reuses the owned prefix when its production bytes match,
@@ -106,7 +107,7 @@ and records the fixed six-job replay and spawn requests. Changed providers
 receive a new owned prefix. Replays use Qt's offscreen platform by default;
 `--show-window` opts into one diagnostic viewer. A diagnostic viewer is not
 evidence of an original iOS screen. The current baseline and retained observer
-failures are recorded in [bootstrap progress](docs/bootstrap-progress.md).
+failures and exact scope are recorded in [bootstrap progress](docs/bootstrap-progress.md).
 See [the four-check capture plan](docs/simulator-acceptance-capture.md). Original
 RunningBoard/distnoted main is verified separately. Service lifecycle, original
 iOS screen and input still need direct evidence.

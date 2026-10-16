@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from tools.prepare_simulator_bootstrap import prepare
-from tools.replay_ui_snapshot import (CACHE, INSTALLED, JOBS, PROGRAMS, children_summary, derive_names, expected_installed_hashes,
+from tools.replay_ui_snapshot import (CACHE, INSTALLED, JOBS, PROGRAMS, children_summary, collect, derive_names, expected_installed_hashes,
                                       install_commands, jobs_equivalent, parse_launchd_log, plan, provider_hashes, required_payloads,
                                       reusable_names, version_token)
 
@@ -93,6 +93,39 @@ class ReplayInstallTests(unittest.TestCase):
         self.assertEqual(mount[-3:], ["ro,allow_other", "/runtime-image.dmg", "/ios-mount-root"])
 
 
+class ReturnEvidenceTests(unittest.TestCase):
+    def test_collector_rejects_wrong_worker_and_unpaired_returns_before_valid_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "verification.json").write_text("{}")
+            thread, other = [1, 10, 0], [1, 11, 0]
+            request = {"kind": "adapter-entry", "sequence": 0, "thread": thread, "registers": {"rsp": 100}, "argv": ["xpcproxy_sim", "com.apple.SpringBoard"]}
+            wrong = {"kind": "adapter-return", "sequence": 0, "thread": other, "paired_same_thread": True, "result": 999, "registers": {"rsp": 108}}
+            unpaired = {**wrong, "thread": thread, "paired_same_thread": False, "result": 998}
+            nested = {**wrong, "thread": thread, "result": 146, "registers": {"rsp": 80}}
+            call = {"kind": "public-call", "thread": thread, "registers": {"rsp": 108}}
+            records = [call, {"kind": "adapter-entry", "thread": thread},
+                       {**wrong, "kind": "public-return"}, {**unpaired, "kind": "public-return"},
+                       {**nested, "kind": "public-return"}]
+            summary = {"xpcproxy_expected_labels": ["com.apple.SpringBoard"],
+                       "launchd": {"exit_code": 0, "gdb_summary": {"stop_reason": "limit"},
+                                   "requests": [request], "returns": [wrong, unpaired, nested]},
+                       "xpcproxy": {"com.apple.SpringBoard": {"exit_code": 0, "records": records}}}
+            path = root / "capture-summary.json"
+            path.write_text(json.dumps(summary))
+            result = collect(root, root)
+            self.assertIsNone(result["capture_launchd_requests"][0]["result"])
+            self.assertIsNone(result["capture_xpcproxy_returns"]["com.apple.SpringBoard"])
+            self.assertFalse(result["capture_quality"]["passed"])
+            summary["launchd"]["returns"].append({**wrong, "thread": thread, "result": 45})
+            records.append({**wrong, "thread": thread, "kind": "public-return", "result": 22})
+            path.write_text(json.dumps(summary))
+            result = collect(root, root)
+            self.assertEqual(result["capture_launchd_requests"][0]["result"], 45)
+            self.assertEqual(result["capture_xpcproxy_returns"]["com.apple.SpringBoard"], 22)
+            self.assertTrue(result["capture_quality"]["passed"])
+
+
 class ReplayParsingTests(unittest.TestCase):
     def test_launchd_log_parser_uses_the_latest_instance_and_attributes_every_spawn_result(self):
         parsed = parse_launchd_log(LOG)
@@ -124,6 +157,21 @@ class ReplayParsingTests(unittest.TestCase):
         self.assertTrue(summary["children"][1]["target_executable_mapped"])
         self.assertEqual(summary["per_label"], {"com.apple.SpringBoard": {"children": 1, "target_executable_mapped": 0},
                                                 "com.apple.backboardd": {"children": 1, "target_executable_mapped": 1}})
+
+    def test_target_mapping_survives_command_change_but_never_pid_reuse(self):
+        target = "200000000-200007000 r-xp 00000000 00:8d 2 /ios-mount-root/x/RuntimeRoot/usr/libexec/backboardd\n"
+        def row(pid, start, command, maps):
+            return {"pid": pid, "starttime": start, "command": command, "maps": maps, "status": "State:\tS (sleeping)\n"}
+        samples = [(0, [row(6, "2", "xpcproxy_sim com.apple.backboardd", "")]),
+                   (1, [row(6, "2", "backboardd", target)]),
+                   (2, [row(6, "3", "backboardd", target)])]
+        summary = children_summary(samples, PROGRAMS)
+        self.assertEqual(len(summary["children"]), 1)
+        self.assertTrue(summary["children"][0]["target_executable_mapped"])
+        self.assertEqual(summary["children"][0]["last_sample"], 1)
+        self.assertEqual(len(summary["target_processes"]), 2)
+        self.assertEqual(summary["target_processes"][0]["observed_xpcproxy_label"], "com.apple.backboardd")
+        self.assertIsNone(summary["target_processes"][1]["observed_xpcproxy_label"])
 
 
 class ReplayStagingTests(unittest.TestCase):

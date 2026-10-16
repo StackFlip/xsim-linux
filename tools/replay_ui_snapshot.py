@@ -35,6 +35,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools.prepare_bootstrap_provider import host_launchd_payload  # noqa: E402
+from tools.capture_ui_spawn_requests import capture_quality, paired_return  # noqa: E402
 from tools.prepare_native_overlay import prepare as prepare_overlay  # noqa: E402
 from tools.prepare_simulator_bootstrap import prepare as prepare_stage  # noqa: E402
 from tools.run_simulator_bootstrap import INSTALLED, PROCESS_SCRIPT, Recorder, sha256, verify_snapshot  # noqa: E402
@@ -224,17 +225,32 @@ def parse_launchd_log(text):
 
 def children_summary(samples, programs):
     """Distinct original xpcproxy children with states and the images they mapped."""
-    children = {}
-    for index, rows in samples:
+    samples = list(samples)
+    labels = {}
+    for _, rows in samples:
         for row in rows:
             parts = row["command"].split()
-            if len(parts) < 2 or parts[0] != "xpcproxy_sim":
-                continue
-            label = parts[1]
-            key = (label, row["pid"], row["starttime"])
-            state = next((line.split("\t", 1)[1] for line in row["status"].splitlines() if line.startswith("State:")), None)
+            if len(parts) >= 2 and parts[0] == "xpcproxy_sim":
+                labels[(row["pid"], row["starttime"])] = parts[1]
+    children = {}
+    target_processes = {}
+    for index, rows in samples:
+        for row in rows:
+            identity = (row["pid"], row["starttime"])
+            label = labels.get(identity)
             mapped = sorted({line.split(maxsplit=5)[5].rstrip() for line in row["maps"].splitlines()
                              if len(line.split(maxsplit=5)) == 6 and "RuntimeRoot/" in line})
+            targets = sorted({path for path in mapped if any(path.endswith("/RuntimeRoot/" + program) for program in programs.values())})
+            if targets:
+                target = target_processes.setdefault(identity, {"pid": row["pid"], "starttime": row["starttime"],
+                    "first_sample": index, "observed_xpcproxy_label": label, "mapped_target_images": []})
+                target["last_sample"] = index
+                target["command"] = row["command"]
+                target["mapped_target_images"] = sorted(set(target["mapped_target_images"]) | set(targets))
+            if label is None:
+                continue
+            key = (label, *identity)
+            state = next((line.split("\t", 1)[1] for line in row["status"].splitlines() if line.startswith("State:")), None)
             program = programs.get(label)
             entry = children.setdefault(key, {"label": label, "pid": row["pid"], "starttime": row["starttime"],
                                               "first_sample": index, "states": [], "target_executable_mapped": False,
@@ -252,7 +268,8 @@ def children_summary(samples, programs):
         item = per_label.setdefault(entry["label"], {"children": 0, "target_executable_mapped": 0})
         item["children"] += 1
         item["target_executable_mapped"] += int(entry["target_executable_mapped"])
-    return {"children": ordered, "per_label": per_label}
+    return {"children": ordered, "per_label": per_label,
+            "target_processes": sorted(target_processes.values(), key=lambda entry: (entry["first_sample"], entry["pid"]))}
 
 
 def read_samples(evidence):
@@ -341,6 +358,7 @@ def collect(evidence_run, capture_output):
     stderr_log = next((value for key, value in logs.items() if key.endswith("launchd_sim.stderr.log")), "")
     summary_path = Path(capture_output) / "capture-summary.json"
     capture = json.loads(summary_path.read_text()) if summary_path.exists() else None
+    quality = capture_quality(capture or {}, (capture or {}).get("xpcproxy_expected_labels", ["com.apple.backboardd", "com.apple.SpringBoard"]))
     return {"runner": {key: verification.get(key) for key in (
                 "exit_code", "elapsed_seconds", "error", "preflight_passed", "installed_provider_matches_snapshot",
                 "original_apple_images_sha256", "provider_snapshot_sha256", "host_snapshot_sha256",
@@ -352,13 +370,16 @@ def collect(evidence_run, capture_output):
             "children": children_summary(read_samples(evidence_run), PROGRAMS),
             "capture": None if capture is None else {key: capture.get(key) for key in (
                 "stop_reason", "launchd_observed", "xpcproxy_observed_labels", "xpcproxy_unobserved_labels", "elapsed_seconds")},
+            "capture_quality": quality,
             "capture_launchd_requests": None if capture is None or not capture.get("launchd") else [
                 {"sequence": r.get("sequence"), "argv": r.get("argv"), "apptype": (r.get("attributes") or {}).get("apptype"),
                  "flags": (r.get("attributes") or {}).get("flags"), "darwin_role": (r.get("attributes") or {}).get("darwin_role"),
-                 "result": next((x.get("result") for x in capture["launchd"].get("returns", []) if x.get("sequence") == r.get("sequence")), None)}
+                 "result": (paired_return(capture["launchd"].get("returns", []), "adapter-return", r) or {}).get("result")}
                 for r in capture["launchd"].get("requests", [])],
             "capture_xpcproxy_returns": None if capture is None else {
-                label: next((r.get("result") for r in item.get("records", []) if r.get("kind") == "public-return"), None)
+                label: next(((paired_return(item.get("records", []), "public-return", r) or {})["result"]
+                             for r in item.get("records", []) if r.get("kind") == "public-call"
+                             and paired_return(item.get("records", []), "public-return", r)), None)
                 for label, item in (capture.get("xpcproxy") or {}).items()}}
 
 
@@ -497,6 +518,7 @@ def execute(args):
         report.update(collect(plan_record["evidence_run"], plan_record["capture"]))
         runner = report["runner"]
         report["exit_code"] = 0 if (run["runner_exit_code"] == 0 and run["capture_exit_code"] == 0
+                                    and report["capture_quality"]["passed"]
                                     and runner.get("original_on_demand_cleanup_completed") is True
                                     and not runner.get("error")) else 1
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError, json.JSONDecodeError) as error:

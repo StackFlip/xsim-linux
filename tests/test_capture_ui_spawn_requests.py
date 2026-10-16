@@ -1,8 +1,8 @@
 import json
 import unittest
 
-from tools.capture_ui_spawn_requests import (LAUNCHD_TEMPLATE, XPCPROXY_TEMPLATE, XPCPROXY_PUBLIC_CALL, apple_mapping,
-                                             label_of, launchd_sites, mapping_base, parse_records, render, xpcproxy_sites)
+from tools.capture_ui_spawn_requests import (LAUNCHD_TEMPLATE, XPCPROXY_TEMPLATE, XPCPROXY_PUBLIC_CALL, SpawnPairs, apple_mapping,
+                                             capture_quality, label_of, launchd_sites, mapping_base, parse_records, render, xpcproxy_sites)
 
 MAPS = """100000000-100007000 r-xp 00004000 00:8d 759624                           /ios-mount-root/root/RuntimeRoot/usr/libexec/xpcproxy_sim
 7337f03c8000-7337f03e0000 r-xp 00000000 00:7d 1 /mnt/DATA/xsim-linux-cache/bootstrap-test-overlay/usr/lib/system/libxsim_kernel.dylib
@@ -25,6 +25,44 @@ class Image:
 
 
 class CaptureToolTests(unittest.TestCase):
+    def test_interleaved_returns_preserve_each_thread_and_the_shared_breakpoint(self):
+        pairs = SpawnPairs()
+        first, second, unrelated = (10, 1, 0), (10, 2, 0), (10, 3, 0)
+        pairs.begin(0, first, 42, 100, "first")
+        self.assertIsNone(pairs.finish(unrelated, 42, 100))
+        self.assertTrue(pairs.waiting_at(42))
+        self.assertIsNone(pairs.finish(first, 42, 80))
+        self.assertTrue(pairs.waiting_at(42))
+        pairs.begin(1, second, 42, 200, "second")
+        self.assertEqual(pairs.finish(second, 42, 200)["sequence"], 1)
+        self.assertTrue(pairs.waiting_at(42))
+        self.assertIsNone(pairs.finish(first, 43, 100))
+        with self.assertRaisesRegex(RuntimeError, "nested"):
+            pairs.begin(2, first, 43, 100, "nested")
+        self.assertEqual(pairs.finish(first, 42, 100)["sequence"], 0)
+        self.assertFalse(pairs.waiting_at(42))
+        self.assertIsNone(pairs.finish(first, 42, 100))
+
+    def test_failed_or_empty_observers_cannot_pass_capture_quality(self):
+        self.assertFalse(capture_quality({}, ["com.apple.SpringBoard"])["passed"])
+        summary = {"launchd": {"exit_code": 1, "gdb_summary": None, "requests": [], "returns": []}}
+        self.assertFalse(capture_quality(summary, ["com.apple.SpringBoard"])["passed"])
+
+    def test_observer_errors_after_a_valid_pair_still_fail_capture_quality(self):
+        thread = [1, 2, 0]
+        launchd = {"exit_code": 0, "gdb_summary": {"stop_reason": "limit"},
+                   "requests": [{"sequence": 0, "thread": thread, "registers": {"rsp": 100}}],
+                   "returns": [{"kind": "adapter-return", "sequence": 0, "thread": thread,
+                                "paired_same_thread": True, "result": 45, "registers": {"rsp": 108}}]}
+        summary = {"launchd": launchd}
+        self.assertTrue(capture_quality(summary, [])["passed"])
+        for reason in ("continue-error: connection closed", "signal", "unexpected-stop", "observer-error", "interrupted"):
+            with self.subTest(reason=reason):
+                launchd["gdb_summary"]["stop_reason"] = reason
+                self.assertFalse(capture_quality(summary, [])["passed"])
+        launchd["exit_code"] = 124
+        self.assertTrue(capture_quality(summary, [])["passed"])
+
     def test_label_comes_only_from_original_xpcproxy_command(self):
         self.assertEqual(label_of("xpcproxy_sim com.apple.SpringBoard      "), "com.apple.SpringBoard")
         self.assertIsNone(label_of("darlingserver /prefix 0 0 4 1"))
@@ -63,7 +101,7 @@ class CaptureToolTests(unittest.TestCase):
         launchd = render(LAUNCHD_TEMPLATE, live, sites, limit)
         self.assertIn(repr(limit), launchd)
         self.assertNotIn("LIMIT_DATA", launchd)
-        self.assertIn("return_point.delete()", launchd)
+        self.assertIn("pairs.finish(tid,r['rip'],r['rsp'])", launchd)
 
     def test_parse_records_separates_identity_sites_records_and_summary(self):
         stdout = "\n".join(["noise", "XSIM_UI_IDENTITY " + json.dumps({"pid": 1}), "XSIM_UI_SITES " + json.dumps([1]),
