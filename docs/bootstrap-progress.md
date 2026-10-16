@@ -1,7 +1,7 @@
 ## Status
-Blocker: The actual RunningBoard PID-domain destination resolves to original launchd_sim with one queued message, but event subscription/delivery, managed-host readiness and full cleanup remain unverified.
-Evidence: `.cache/large/bootstrap-ui-v32-receiver-capture-v4/snapshot.json`
-Next: Inspect the actual parent receiver event subscription, ready state and delivery using fresh identities before making a narrow measured correction.
+Blocker: The original parent channel matches the queued PID-domain destination and a read/reply wait, but its completion path, managed-host readiness and full cleanup remain unverified.
+Evidence: `.cache/large/bootstrap-ui-v32-channel-state-capture-v1/snapshot.json`
+Next: Trace the actual matched channel fill/receive operation and asynchronous thread state before making a narrow measured correction.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-prefix`, overlay
@@ -9,6 +9,67 @@ Active owned environment is `xsim-bootstrap`, explicit
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32/ui/configuration`.
 All ten installed production hashes match frozen v32 `dedb41ca`. Server
 51/start 802681 survives. Prior v24b and v31 prefixes remain preserved.
+
+## Measured parent channel, notification and read/reply correlation
+
+Frozen `bootstrap-ui-v32-channel-state-capture-v1`, SHA
+`c3a9fa1c92ea27e2513edf2cb70a93a8f420670086dcdf1addda5b90d3eb006c`,
+contains 45 verified read-only payloads. The same v32 prefix, provider and server
+are reused. No Apple file, provider, prefix or GUI changes. Reviewed observer
+`0a3f51a6` uses the accepted sparse 360-second window; inspector `3e2e0216`
+extends the prior pure-read mapper with actual parent channels and Thread fields.
+
+At the 120-second sample, original RunningBoard 2941/start 1249682 supplies a
+fresh actual PID-domain header. Both strict inspector commands exit 0 with empty
+stderr and a unique valid JSON marker, in 0.857 and 0.753 seconds. The requested
+free-running sleep is 0.75 seconds; the recorded gap between observer command
+boundaries is 1.071 seconds including fresh identity/header checks, not exact
+target CPU time. UTC and monotonic spans are preserved separately. The actual
+child wait/header is revalidated before the second snapshot; it remains the same.
+Only this child's destination is mapped.
+
+Both snapshots resolve its remote name 1799 to original launchd_sim 2902/start
+1247610, guest PID 998, receiver name 8963, queue count 1/limit 128. The destination
+still equals the child's Task4 object and differs from registered0. Its actual
+server receive-mqueue pointer equals one real MachPort channel's kn_mqueue;
+that channel's port/kn_id is 8963, server fd 46, socket inode 2814701. This is an
+object/mqueue match within the server, beyond equal numeric names. Both snapshots
+record notification count 1, `defer_notification=true`,
+`can_send_notification=false`, general `can_send=true` and empty inbox/outbox. The reported raw waitq type is 1 and is retained without
+applying the helper README's type2/type3 interpretation or inferring membership.
+Two matching observations alone do not establish a permanent stall or cause.
+
+A later accepted parent stack and proc snapshot link the client side. Worker
+2918, guest thread 1014, waits in actual Linux recvfrom on fd 12 for an 80-byte
+reply. The saved channel call header is number 3, guest PID 998/thread 1014;
+its hidden callback return maps to the installed adapter VM `0x10c73`. Client
+fd 12 is SOCK_SEQPACKET inode 2814702, whose actual peer inode 2814701 equals
+the inspector's server fd 46 socket. Both socket queues report 0. Client epoll
+fd 10 subscribes to tfd 12 with userdata equal to the saved client knote pointer
+`0x7b7412704390`. This identifies a subscribed, notified read/reply path for the
+same actual server channel. The opaque client pointer is compared only with
+client epoll userdata, never with a knote address in another process.
+
+The actual parent Thread record for Linux tid 2918/guest 1014 reports running
+true and raw deferral state 1, with active Call and pending Call pointers NULL
+in both snapshots. No RPC31 appears in the captured active/pending fields.
+That does not exclude a transient asynchronous worker call, establish global
+RPC31 absence, or prove a cancellation action/result. This client's later stack
+is in direct recvfrom; the earlier cancellation-call sample is not assumed to
+persist. The notification/read/receive completion path remains the next precise
+boundary to measure. Original image hashes and exact inner/outer before/after
+TID checks qualify both parent and child stack samples; namespace warnings are
+retained.
+
+Normal unload returns 0 in 20.26 seconds and server 51/start 802681 survives.
+The complete diagnostic exits 0 in 148.60 seconds. Immediate original maps
+remain; later exact identities show parent 2902 absent and SpringBoard 2934/start
+1249679, RunningBoard 2941/start 1249682 and backboardd 2947/start 1249685 as
+unreaped zombies under host launchd 66, raw Linux statuses 134/0/139 respectively.
+No original fault PC/cause, full lifecycle cleanup, managed-host route, original
+UI main or GUI acceptance is proved. The existing full test result remains 155
+passing tests in 16.30 seconds; no repository source changed, and no repeated
+full suite was needed for the reviewed observer-only delta and these notes.
 
 ## Measured RunningBoard PID-domain receiver and parent waits
 
