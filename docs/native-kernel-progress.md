@@ -1,7 +1,49 @@
 ## Status
-Blocker: Original UI services have not yet been replayed with the accepted v32 APP_DEFAULT provider.
-Evidence: .cache/large/native-app-default-provider-v32/snapshot.json
-Next: Replay the frozen original UI jobs with v32 and measure their next process boundary.
+Blocker: Original v32 UI completion remains unverified after a sampled parent Mach-channel read wait, and v33 channel API validation remains unrun.
+Evidence: .cache/large/native-machport-read-v33-boundary-capture-v1/snapshot.json
+Next: Complete the pending channel API validation and review before a final provider handoff and original UI replay.
+
+## V33 provisional Mach-port copyout component
+
+Evidence-only capture `native-machport-read-v33-boundary-capture-v1/snapshot.json`,
+SHA `6c50ba1319711f6eb63ba91866b5eb8e6c287e287410ddeddbe44d9644f39200`,
+contains 92 read-only payloads. It preserves completed component and regression
+records, nine source files, build manifests and the separate provisional
+22-file provider candidate `cb7baed4a642dbb20d5410d77549d855bce2fb8db7d2bc7b845754e45548d745`.
+This capture is not a final release handoff.
+
+With an explicit 32 KiB receive buffer, the v32 complex-message control times
+out with exit 137 after 103.054s. The provisional v33 caller I/O RPC lets the
+real caller receive loop service server-to-client allocation during copyout.
+The ordinary kevent control now exits 0 in 23.234s, reports two descriptors
+and verifies all 24,576 out-of-line bytes. Inline reception exits 0 in 21.966s. The probe's
+`via_actual_rpc=0` records its ordinary kevent mode; the adapter uses the new
+caller RPC internally. This isolates a component failure under the reproduction's
+state. It does not establish the cause of the original v32 parent wait.
+
+The existing regression supervisor finished. Exact APP_DEFAULT control passes
+in 70.619s, prior v31 SETEXEC controls in 86.591s, all 18 regressions in 424.296s,
+and BANK in 2.205s with 111 created, 111 released and zero live. Saved continuity
+records retain server 3001/starttime 1461246, executable SHA
+`7362ec50bc78514ac261b62f027a772beaa26e6f7f8d4d9fb25403e73ebddf04`,
+without restart. The explicit owned aux prefix is
+`/mnt/DATA/xsim-linux-cache/native-machport-read-v33-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-machport-read-v33-overlay`. The saved final
+repository run passes 155 tests in 15.614s; no repeat test run was performed for
+this documentation capture.
+
+Saved records contain exact commands, exits, output, elapsed times and provider
+hashes. Original Apple libc SHA is
+`a9c74bab7c339a1b7402366d89c4632d677151a4938c868595ba4f9085787928`;
+original image SHA is
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+No Apple file changed. Channel API/handle-contract validation remains unrun:
+automated content filtering interrupted validation turns before execution.
+The already-running standard regression supervisor completed independently.
+There is no final reviewed v33 provider handoff or original UI replay with v33.
+The measured original v32 channel-read blocker, its unknown completion cause,
+functional host-service gap and all four GUI acceptance checks remain as recorded
+in [bootstrap progress](bootstrap-progress.md).
 
 ## V32 measured original APP_DEFAULT spawn state
 
@@ -22,8 +64,10 @@ The final control passes in 64.99s and the unchanged prior v31 control in
 `/mnt/DATA/xsim-linux-cache/ios26-app-default-v32-overlay`. Full source
 citations, original frozen request and before/after evidence are in
 [UI spawn notes](ui-spawn-state-progress.md) and
-`.cache/evidence/native-app-default-v32/`. Original UI replay with v32 and
-all four GUI acceptance checks remain pending.
+`.cache/evidence/native-app-default-v32/`. Subsequent original v32 replay
+reached target mappings and the parent Mach-channel read described in
+[bootstrap progress](bootstrap-progress.md). Original UI completion and all four
+GUI acceptance checks remain unverified.
 
 ## V31 measured UI spawn state
 

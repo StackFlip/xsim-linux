@@ -62,6 +62,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         sources += ["kernel_init", "spawnattr", "spawn_ports"]
     if with_workqueue: sources += ["workqueue","ulock"]
     if with_workloop: sources += ["workloop","voucher_trap"]
+    if watchports_server_source and "kqchan_mach_port_io" in (watchports_server_source/"scripts/generate-rpc-wrappers.py").read_text(): sources.append("kqchan_rpc")
     if with_bootargs: sources += ["bootargs","bootargs_sysctl"]
     if with_activity: sources.append("activity")
     if with_proc_info: sources += ["proc_info","credentials"]
@@ -129,7 +130,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_signal_redelivery:
         objects += build_sigexc_objects(destination/"signal", original, image, compiler)
     if with_workqueue:
-        objects += build_kqueue_objects(destination/"kqueue",compiler,with_workloop=with_workloop)
+        objects += build_kqueue_objects(destination/"kqueue",compiler,with_workloop=with_workloop,
+            with_channel_rpc="kqchan_rpc" in sources)
     link_flags=["-arch","x86_64","-platform_version","macos","11.0","11.0",
                 "-syslibroot",str(system_root),"-L"+str(system_root/"usr/lib/system"),
                 "-L"+str(system_root/"usr/lib"),"-lsystem_kernel","-ldyld"]

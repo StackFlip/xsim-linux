@@ -12,7 +12,7 @@ PIN = 'b0795a2e1dab5331116770139bfea8d832478f5f'
 
 
 def build_objects(destination, compiler='clang-19', source_root=None, header_root=None,
-                  server_root=None, server_build=None, with_workloop=False):
+                  server_root=None, server_build=None, with_workloop=False, with_channel_rpc=False):
     repo = Path(__file__).resolve().parents[1]
     cache = repo/'.cache/evidence/workqueue-source'
     source_root = (source_root or cache/('darling-libkqueue-'+PIN)).resolve()
@@ -54,6 +54,15 @@ def build_objects(destination, compiler='clang-19', source_root=None, header_roo
             patches[patch.name] = hashlib.sha256(patch.read_bytes()).hexdigest()
             subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
                             '--input',str(patch)],check=True,capture_output=True,text=True)
+    channel_header_sha = None
+    if with_channel_rpc:
+        channel_patch = repo/'native/kqueue-machport-read-rpc.patch'
+        patches[channel_patch.name] = hashlib.sha256(channel_patch.read_bytes()).hexdigest()
+        subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
+                        '--input',str(channel_patch)],check=True,capture_output=True,text=True)
+        channel_header = (repo/'native/kqchan_rpc.h').read_bytes()
+        (source_root/'src/linux/kqchan_rpc.h').write_bytes(channel_header)
+        channel_header_sha = hashlib.sha256(channel_header).hexdigest()
     flags = ['--target=x86_64-apple-macos11.0','-DDARLING=1','-D_DARWIN_C_SOURCE=1',
              '-D__linux__','-DHAVE_SYS_EVENTFD_H','-DHAVE_SYS_SIGNALFD_H',
              '-DHAVE_SYS_TIMERFD_H','-D_XOPEN_SOURCE=600','-std=c99','-O2','-fPIC',
@@ -78,6 +87,7 @@ def build_objects(destination, compiler='clang-19', source_root=None, header_roo
     report={'source_commit':PIN,'source_root':str(original_source_root),
             'compiled_source_root':str(source_root),'header_root':str(header_root),
             'server_root':str(server_root),'server_build':str(server_build),
+            'channel_rpc_header_sha256':channel_header_sha,
             'original_machport_sha256':before_machport,'patches_sha256':patches,
             'sources':{str(path.relative_to(source_root)):hashlib.sha256(path.read_bytes()).hexdigest()
                        for path in sources},'redirected_exports':list(PUBLIC)}

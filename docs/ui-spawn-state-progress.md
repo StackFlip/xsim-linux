@@ -1,7 +1,34 @@
 ## Status
-Blocker: Original UI services have not yet been replayed with the accepted v32 APP_DEFAULT provider.
-Evidence: .cache/large/native-app-default-provider-v32/snapshot.json
-Next: Replay the frozen original UI jobs with v32 and measure their next process boundary.
+Blocker: Original v32 UI completion remains unverified after a sampled parent Mach-channel read wait, and v33 channel API validation remains unrun.
+Evidence: .cache/large/native-machport-read-v33-boundary-capture-v1/snapshot.json
+Next: Complete the pending channel API validation and review before a final provider handoff and original UI replay.
+
+## V33 regression boundary
+
+The evidence-only 92-payload capture
+`native-machport-read-v33-boundary-capture-v1/snapshot.json`, SHA
+`6c50ba1319711f6eb63ba91866b5eb8e6c287e287410ddeddbe44d9644f39200`,
+preserves the provisional 22-file provider candidate `cb7baed4`, current source
+and completed saved results. Its ordinary kevent complex-message control changes
+exit 137 after 103.054s on v32 to exit 0 in 23.234s, with two descriptors and
+24,576 exact out-of-line bytes; inline reception passes in 21.966s.
+
+The exact APP_DEFAULT control passes in 70.619s, prior v31 SETEXEC controls in
+86.591s, all 18 regressions in 424.296s and BANK with 111 created/111 released/zero
+live in 2.205s. Saved continuity records retain server 3001/starttime 1461246 and
+executable SHA `7362ec50bc78514ac261b62f027a772beaa26e6f7f8d4d9fb25403e73ebddf04`.
+The saved final repository run passes 155 tests in 15.614s. Exact commands,
+outputs, source/build inputs, original Apple image and provider hashes are in
+the capture; [kernel notes](native-kernel-progress.md) record the current owned
+prefix and component scope.
+
+Channel API/handle-contract validation remains unrun because automated content
+filtering interrupted its validation turns before execution. The already-running
+standard regression supervisor completed. The capture is not a final release
+handoff. No original UI replay with v33 has occurred, and the component result
+does not establish the cause of the original v32 parent channel-read wait.
+Original UI main/lifecycle, functional host services and all four GUI acceptance
+checks remain unverified.
 
 ## V32 measured original APP_DEFAULT request
 
@@ -60,9 +87,12 @@ server/starttime. Repository discovery passes 155 tests. Full evidence is under
 
 Bootstrap's v31 original replay established the new APP_DEFAULT refusal and
 target executable mappings, then later terminal identities; it did not prove
-original UI main entry or GUI acceptance. Replay of those original jobs with
-v32 is the next gate. This component result claims no original UI lifecycle,
-Simulator boot, SpringBoard frame or completed GUI acceptance check.
+original UI main entry or GUI acceptance. Subsequent v32 replay measured all
+three original outer spawn returns as 0 and target mappings. Later captures
+identified an actual RunningBoard request queued at the original parent and
+that parent's Mach-channel read wait. [Bootstrap progress](bootstrap-progress.md)
+records the exact identities and limits. Original UI completion, Simulator boot,
+SpringBoard frame and all four GUI acceptance checks remain unverified.
 
 ## V31 measured UI spawn state
 

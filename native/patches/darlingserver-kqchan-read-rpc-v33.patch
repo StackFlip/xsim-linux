@@ -1,0 +1,265 @@
+--- a/scripts/generate-rpc-wrappers.py
++++ b/scripts/generate-rpc-wrappers.py
+@@ -650,6 +650,7 @@
+   ('child_pid', 'int32_t'),
+  ], [('value', 'uint64_t')]),
+ 
++ ('kqchan_mach_port_io', [('operation','uint32_t'), ('handle','uint64_t'), ('port_name','uint32_t'), ('receive_buffer','uint64_t'), ('receive_buffer_size','uint64_t'), ('saved_filter_flags','uint64_t'), ('default_buffer','uint64_t'), ('default_buffer_size','uint64_t')], [('socket','@fd'), ('handle','uint64_t'), ('word0','uint64_t'), ('word1','uint64_t'), ('word2','uint64_t'), ('word3','uint64_t'), ('word4','uint64_t'), ('word5','uint64_t'), ('word6','uint64_t'), ('word7','uint64_t'), ('word8','uint64_t')]),
+ ]
+ 
+ ALLOWED_PRIVATE_TYPES = [
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -1318,3 +1318,34 @@
+  } else code = -22;
+  _sendReply(code, value);
+ }
++
++void DarlingServer::Call::KqchanMachPortIo::processCall() {
++ int code = -ESRCH, socket = -1;
++ uint64_t handle = 0, words[9] = {};
++ static_assert(sizeof(((dserver_kqchan_reply_mach_port_read_t*)nullptr)->kev) == sizeof(words));
++ if (auto thread = _thread.lock()) {
++  if (auto process = thread->process()) {
++   if (_body.operation == 0) {
++    try {
++     auto channel = std::make_shared<Kqchan::MachPort>(process, _body.port_name, _body.receive_buffer, _body.receive_buffer_size, _body.saved_filter_flags, true);
++     FD peer(channel->setup());
++     process->registerKqchan(channel);
++     socket = peer.extract();
++     handle = channel->handle();
++     code = 0;
++    } catch (const std::system_error& error) { code = -error.code().value(); }
++      catch (const std::bad_alloc&) { code = -ENOMEM; }
++   } else if (_body.operation == 1) {
++    auto channel = process->findMachPortChannel(_body.handle);
++    if (!channel) code = -ENOENT;
++    else {
++     dserver_kqchan_reply_mach_port_read_t event = {};
++     try { code = channel->readForCaller(_body.default_buffer, _body.default_buffer_size, event); }
++     catch (const std::system_error& error) { code = -error.code().value(); }
++     memcpy(words, &event.kev, sizeof(words));
++    }
++   } else code = -EINVAL;
++  }
++ }
++ _sendReply(code, socket, handle, words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8]);
++}
+--- a/src/kqchan.cpp
++++ b/src/kqchan.cpp
+@@ -7,11 +7,20 @@
+ #include <sys/socket.h>
+ #include <fcntl.h>
+ #include <atomic>
++#include <poll.h>
+ 
+ static DarlingServer::Log kqchanLog("kqchan");
+ static DarlingServer::Log kqchanMachPortLog("kqchan:mach_port");
+ static DarlingServer::Log kqchanProcLog("kqchan:proc");
+ static std::atomic_uint64_t kqchanDebugIDCounter = 0;
++static std::atomic_uint64_t machPortChannelHandleCounter = 1;
++static uint64_t allocateMachPortChannelHandle() {
++ uint64_t next = machPortChannelHandleCounter.load(std::memory_order_relaxed);
++ do {
++  if (next == UINT64_MAX) throw std::system_error(EOVERFLOW, std::generic_category());
++ } while (!machPortChannelHandleCounter.compare_exchange_weak(next, next + 1, std::memory_order_relaxed));
++ return next;
++}
+ 
+ //
+ // base class
+@@ -51,8 +60,11 @@
+ 		throw std::system_error(ret, std::generic_category());
+ 	}
+ 
++	FD serverPeer(fds[0]), clientPeer(fds[1]);
++
+ 	// we'll keep fds[0] and give fds[1] away
+-	_socket = std::make_shared<FD>(fds[0]);
++	_socket = std::make_shared<FD>();
++	*_socket = std::move(serverPeer);
+ 
+ 	kqchanLog.debug() << *this << ": Keeping socket " << fds[0] << " and giving away " << fds[1] << kqchanLog.endLog;
+ 
+@@ -141,7 +153,7 @@
+ 
+ 	DarlingServer::Server::sharedInstance().addMonitor(_monitor);
+ 
+-	return fds[1];
++	return clientPeer.extract();
+ };
+ 
+ void DarlingServer::Kqchan::_sendNotification() {
+@@ -205,9 +217,11 @@
+ // mach port
+ //
+ 
+-DarlingServer::Kqchan::MachPort::MachPort(std::shared_ptr<DarlingServer::Process> process, uint32_t port, uint64_t receiveBuffer, uint64_t receiveBufferSize, uint64_t savedFilterFlags):
++DarlingServer::Kqchan::MachPort::MachPort(std::shared_ptr<DarlingServer::Process> process, uint32_t port, uint64_t receiveBuffer, uint64_t receiveBufferSize, uint64_t savedFilterFlags, bool rpcRead):
+ 	Kqchan(process),
+ 	_port(port),
++	_handle(allocateMachPortChannelHandle()),
++	_rpcRead(rpcRead),
+ 	_receiveBuffer(receiveBuffer),
+ 	_receiveBufferSize(receiveBufferSize),
+ 	_savedFilterFlags(savedFilterFlags)
+@@ -325,16 +339,33 @@
+ 	Thread::kernelAsync([self, thread, receiveBuffer, receiveBufferSize, savedFilterFlags]() {
+ 		kqchanMachPortLog.debug() << *self << ": Handling modification request in microthread" << kqchanMachPortLog.endLog;
+ 
+-		Thread::currentThread()->impersonate(thread);
+-		dtape_kqchan_mach_port_modify(self->_dtapeKqchan, receiveBuffer, receiveBufferSize, savedFilterFlags);
+-		Thread::currentThread()->impersonate(nullptr);
++        int code = 0;
++        {
++            std::unique_lock lock(self->_notificationMutex);
++            if (self->_operationInProgress) code = -EBUSY;
++            else self->_operationInProgress = true;
++        }
++        if (!code) {
++            try {
++                Thread::currentThread()->impersonate(thread);
++                dtape_kqchan_mach_port_modify(self->_dtapeKqchan, receiveBuffer, receiveBufferSize, savedFilterFlags);
++                Thread::currentThread()->impersonate(nullptr);
++            } catch (...) {
++                Thread::currentThread()->impersonate(nullptr);
++                std::unique_lock lock(self->_notificationMutex);
++                self->_operationInProgress = false;
++                throw;
++            }
++            std::unique_lock lock(self->_notificationMutex);
++            self->_operationInProgress = false;
++        }
+ 
+ 		Message msg(sizeof(dserver_kqchan_reply_mach_port_modify_t), 0, self->_checkForEventsAsyncFactory());
+ 
+ 		auto reply = reinterpret_cast<dserver_kqchan_reply_mach_port_modify_t*>(msg.data().data());
+ 
+ 		reply->header.number = dserver_kqchan_msgnum_mach_port_modify;
+-		reply->header.code = 0;
++		reply->header.code = code;
+ 
+ 		kqchanMachPortLog.debug() << *self << ": Sending modification reply/acknowledgement" << kqchanMachPortLog.endLog;
+ 
+@@ -343,6 +374,15 @@
+ };
+ 
+ void DarlingServer::Kqchan::MachPort::_read(uint64_t defaultBuffer, uint64_t defaultBufferSize, pid_t nstid) {
++ if (_rpcRead) {
++  Message msg(sizeof(dserver_kqchan_reply_mach_port_read_t), 0);
++  auto reply = reinterpret_cast<dserver_kqchan_reply_mach_port_read_t*>(msg.data().data());
++  *reply = {};
++  reply->header.number = dserver_kqchan_msgnum_mach_port_read;
++  reply->header.code = -ENOTSUP;
++  _outbox.push(std::move(msg));
++  return;
++ }
+ 	kqchanMachPortLog.debug() << *this << ": received read request with {defaultBuffer=" << defaultBuffer << ",defaultBufferSize=" << defaultBufferSize << "}" << kqchanMachPortLog.endLog;
+ 
+ 	{
+@@ -403,6 +443,38 @@
+ 	});
+ };
+ 
++int DarlingServer::Kqchan::MachPort::readForCaller(uint64_t buffer, uint64_t size, dserver_kqchan_reply_mach_port_read_t& result) {
++ // Called only by a genuine RPC on the owning process's current microthread.
++ // Its ordinary RPC receive loop can service real S2C allocation during OOL copyout.
++ auto caller = Thread::currentThread();
++ if (!_rpcRead || !caller || caller->process() != _process.lock() || caller->impersonatingThread()) return -EPERM;
++ if (size > UINT32_MAX) return -EINVAL;
++ if (size && buffer > UINT64_MAX - size) return -EFAULT;
++ struct pollfd peer = { _socket->fd(), POLLIN, 0 };
++ if (poll(&peer, 1, 0) < 0) return -errno;
++ if (peer.revents & (POLLHUP | POLLERR | POLLNVAL)) return -ENOENT;
++ {
++  std::unique_lock lock(_notificationMutex);
++  if (_operationInProgress) return -EBUSY;
++  _operationInProgress = true;
++  ++_notificationCount;
++  _canSendNotification = true;
++  _deferNotification = true;
++ }
++ int code = 0;
++ try {
++  if (!dtape_kqchan_mach_port_fill(_dtapeKqchan, &result, buffer, size)) code = 0xdead;
++ } catch (...) {
++  { std::unique_lock lock(_notificationMutex); _operationInProgress = false; }
++  _sendDeferredNotification();
++  throw;
++ }
++ { std::unique_lock lock(_notificationMutex); _operationInProgress = false; }
++ _sendDeferredNotification();
++ _checkForEventsAsync();
++ return code;
++}
++
+ void DarlingServer::Kqchan::MachPort::_notify() {
+ 	_sendNotification();
+ };
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -430,6 +430,16 @@
+ 	_kqchannels[kqchan->_idForProcess()] = kqchan;
+ };
+ 
++std::shared_ptr<DarlingServer::Kqchan::MachPort> DarlingServer::Process::findMachPortChannel(uint64_t handle) {
++ if (!handle) return nullptr;
++ std::shared_lock lock(_rwlock);
++ for (const auto& [key, channel] : _kqchannels) {
++  auto mach = std::dynamic_pointer_cast<Kqchan::MachPort>(channel);
++  if (mach && mach->handle() == handle) return mach;
++ }
++ return nullptr;
++}
++
+ void DarlingServer::Process::unregisterKqchan(std::shared_ptr<Kqchan> kqchan) {
+ 	std::unique_lock lock(_rwlock);
+ 
+--- a/internal-include/darlingserver/kqchan.hpp
++++ b/internal-include/darlingserver/kqchan.hpp
+@@ -9,6 +9,7 @@
+ #include <darlingserver/message.hpp>
+ #include <darlingserver/duct-tape.h>
+ #include <darlingserver/logging.hpp>
++#include <darlingserver/rpc-supplement.h>
+ 
+ #define NOTE_EXIT        0x80000000U
+ #define NOTE_FORK        0x40000000U
+@@ -71,6 +72,9 @@
+ 	class Kqchan::MachPort: public Kqchan, public std::enable_shared_from_this<MachPort> {
+ 	private:
+ 		uint32_t _port;
++		uint64_t _handle;
++		bool _rpcRead;
++		bool _operationInProgress = false;
+ 		uint64_t _receiveBuffer;
+ 		uint64_t _receiveBufferSize;
+ 		uint64_t _savedFilterFlags;
+@@ -97,7 +101,7 @@
+ 		virtual std::shared_ptr<Kqchan> sharedFromRoot();
+ 
+ 	public:
+-		MachPort(std::shared_ptr<DarlingServer::Process> process, uint32_t port, uint64_t receiveBuffer, uint64_t receiveBufferSize, uint64_t savedFilterFlags);
++		MachPort(std::shared_ptr<DarlingServer::Process> process, uint32_t port, uint64_t receiveBuffer, uint64_t receiveBufferSize, uint64_t savedFilterFlags, bool rpcRead = false);
+ 		~MachPort();
+ 
+ 		MachPort(const MachPort&) = delete;
+@@ -107,6 +111,8 @@
+ 		MachPort& operator=(MachPort&&) = delete;
+ 
+ 		virtual int setup();
++		uint64_t handle() const { return _rpcRead ? _handle : 0; }
++		int readForCaller(uint64_t buffer, uint64_t size, dserver_kqchan_reply_mach_port_read_t& result);
+ 	};
+ 
+ 	class Kqchan::Process: public Kqchan, public std::enable_shared_from_this<Process> {
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -191,6 +191,7 @@
+ 		void setPendingReplacement();
+ 
+ 		void registerKqchan(std::shared_ptr<Kqchan> kqchan);
++		std::shared_ptr<Kqchan::MachPort> findMachPortChannel(uint64_t handle);
+ 		void unregisterKqchan(std::shared_ptr<Kqchan> kqchan);
+ 
+ 		void registerListeningKqchan(std::shared_ptr<Kqchan::Process> kqchan);

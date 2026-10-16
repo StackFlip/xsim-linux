@@ -57,8 +57,13 @@ def build_objects(destination, image, server_source, compiler='clang-19'):
     full = (generated/'rpc.c').read_text()
     prefix = full[:full.index('int dserver_rpc_explicit_checkin(')]
     body = full[full.index('int dserver_rpc_explicit_watchports('):]
+    channel_rpc = 'kqchan_mach_port_io' in full
     rpc = destination/'watchports_rpc.c'
-    rpc.write_text('#define dserver_rpc_watchports xsim_watchports_rpc\n'+prefix+body)
+    renames = '#define dserver_rpc_watchports xsim_watchports_rpc\n'
+    if channel_rpc:
+        renames += ('#define dserver_rpc_kqchan_mach_port_io xsim_kqchan_io_rpc\n'
+                    '#define dserver_rpc_explicit_kqchan_mach_port_io xsim_kqchan_explicit_io_rpc\n')
+    rpc.write_text(renames+prefix+body)
     tree = ROOT/'.cache/evidence/workqueue-source/header-tree'
     xnu = tree/'src/external/xnu'
     include = tree/'Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/include'
