@@ -3,6 +3,14 @@ Blocker: Ordinary same-task OOL receive still stalls; the late panic/SIGPIPE pat
 Evidence: .cache/large/native-private-wait-v36-recovery-audit-v1/snapshot.json
 Next: The follow-up diagnostic is stopped by the automated cybersecurity filter, pending an available authorized diagnostic path; keep v36 on HOLD.
 
+## Archived unfinished Caller copyout gate work
+
+The unchanged `native/mach_ool_ready_thread_probe.c` (SHA `4cff8cd2`) is
+preserved as unfinished, unreviewed, unbuilt and unrun source after the task
+was stopped. The retained v35 selector patch (SHA `f7ebeabe`) is also committed
+without changing its bytes. These are inactive artifacts; archiving them does
+not change the default builder, installed providers, runtime gates or metrics.
+
 ## Recovery audit after the stopped follow-up
 
 Frozen read-only audit `native-private-wait-v36-recovery-audit-v1/snapshot.json`,
