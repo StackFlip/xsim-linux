@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original SpringBoard SETEXEC fails because the old Task 4 setter rejects its actual receive-immovable, send-movable guarded port; a reviewed kernel correction and original replay remain pending.
-Evidence: `.cache/large/bootstrap-ui-v24b-port-flags-capture-v1/snapshot.json`
-Next: Independently install a frozen kernel correction preserving immovable-send rejection, then replay the same original UI requests and cleanup.
+Blocker: The repeated original v24b UI requests still return SETEXEC EINVAL for SpringBoard and backboardd and trampoline ENOTSUP for RunningBoard; frozen v31 replay remains pending.
+Evidence: `.cache/large/bootstrap-ui-v24b-replay-baseline-capture-v1/snapshot.json`
+Next: Independently install frozen v31, replay this same six-job configuration headlessly, and capture paired launchd returns plus original target progress and cleanup.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-watchports-v24b-prefix`, overlay
@@ -13,6 +13,45 @@ smoke grows 19 bytes to 4097 and exits 0 in 21.82 seconds. Prior prefixes remain
 preserved. The logd configuration is `device26-bootstrap-watchports-v24b`;
 the original six-job UI configuration is `device26-bootstrap-ui-v24b`, both
 under their `ui/configuration` directory and sharing the owned provider prefix.
+
+## Reused-prefix six-job baseline on October 16
+
+Frozen `bootstrap-ui-v24b-replay-baseline-capture-v1`, SHA
+`4e0d5d6f4399c6d51a87341aa1ff586bca9daa5f8841db1be0acbb15624eab4c`,
+contains 142 verified read-only files and records the baseline after the host
+restart. The helper verifies all ten installed
+production hashes against frozen v24b and reuses the same prefix, overlay and
+original six-job configuration. It starts only `xsim-bootstrap` and remounts
+its runtime read-only. It performs no provider installation or prefix creation.
+The unchanged Apple truncate smoke exits 0 in 22.96 seconds and grows the file
+from 19 to 4097 bytes.
+
+The original bounded launch attempt exits 0 in 199.81 seconds after 180
+observation seconds; the complete helper lasts 228.35 seconds. It observes six
+SpringBoard and six backboardd original xpcproxy children, with zero target
+executable mappings. Paired public call/adapter entry/return observations again
+record EINVAL 22 for both SETEXEC requests. Original launchd logs RunningBoard
+trampoline ENOTSUP 45. The inventory records all six original/staged job hashes
+and dictionaries. The notifyd and cfprefsd on-demand requests do not execute in
+this observation, so their spawn attributes remain inferred from job policy.
+
+The initial observer exits 2 because its path guard rejects evidence symlinked
+to large storage. A corrected observer on the same live attempt captures both
+valid SETEXEC pairs and exits 0 in 9.01 seconds. Its launchd observer captures
+one Adaptive request, apptype `0x600` and flags `0x400c`, then exits 1 because
+GDB invalidates its temporary return breakpoint before event inspection. No
+paired launchd return follows from that observer. A final observer starts after
+the runner finishes and records no process observations. Every failure and
+command remains preserved. The explicit return-breakpoint lifetime correction
+is prepared for v31; the complete turnkey spawn capture is not yet proved.
+
+Normal original unload leaves no original or managed-host survivors and
+preserves server 51/start 377246. The runner terminates and reaps its exact Qt
+diagnostic viewer, PID 113174, exit -15. No original target main, frame or GUI
+acceptance check passes. The helper now defaults to Qt's offscreen platform;
+`--show-window` explicitly opts into one diagnostic viewer. Headless execution
+and the launchd return correction still need the next measured replay.
+All 150 repository tests pass in 15.33 seconds.
 
 ## Actual receive-immovable UI port
 

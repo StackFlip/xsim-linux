@@ -4,12 +4,10 @@
 Given a frozen provider directory (snapshot.json, read-only payloads), with
 --execute this tool, inside the bootstrap owner's container only:
 
-1. verifies the snapshot and derives the next bootstrap-ui-replay-<version>
-   prefix, overlay, device and evidence names;
-2. installs the snapshot's production files into xsim-bootstrap exactly as the
-   v24b installation did (stop, copy, start, remount the read-only runtime);
-3. creates the overlay (symlinks to the read-only Apple runtime plus the
-   snapshot's two simulator adapters) and the new Darling prefix, verifies
+1. verifies the snapshot and reuses the owned prefix when providers match;
+2. when providers changed, installs their production files into xsim-bootstrap
+   using the proven stop, copy, start and read-only mount sequence;
+3. creates a new overlay and prefix only for changed providers, verifies
    every installed hash in the container and runs the unchanged Apple truncate
    smoke;
 4. stages the fixed six-job original UI configuration with
@@ -65,6 +63,8 @@ PROGRAMS = {"com.apple.runningboardd": "usr/libexec/runningboardd", "com.apple.b
             "com.apple.cfprefsd.xpc.daemon.system": "usr/sbin/cfprefsd"}
 OBSERVE_SECONDS = 180
 BASELINE_CONFIGURATION = CACHE / "device26-bootstrap-ui-v24b/ui/configuration"
+OWNED_STATE = CACHE / "bootstrap-ui-replay-owned-state.json"
+BASELINE_SNAPSHOT = CACHE / "native-memory-entry-errors-provider-v24b-provisional"
 HOST_LAUNCHD_TARGET = "/usr/libexec/darling/sbin/launchd"
 SIM_PAYLOADS = ("libxsim_kernel_sim.dylib", "libsystem_sim_kernel.dylib")
 HASH_SCRIPT = ("import hashlib,json,pathlib,sys;print(json.dumps({p:hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()"
@@ -89,6 +89,36 @@ def derive_names(snapshot_name, exists=Path.exists, cache=CACHE):
         if not any(exists(Path(names[key])) for key in ("prefix", "overlay", "device", "smoke")):
             return names
     raise ValueError("no free replay name for " + token)
+
+
+def provider_hashes(manifest):
+    return {name: manifest["files"].get(name) for name in (*INSTALLED, *SIM_PAYLOADS, "host-launchd")}
+
+
+def reusable_names(manifest, state_path=OWNED_STATE):
+    """Only reuse the current owner set, never a prefix preserved from older installs."""
+    if state_path.exists():
+        state = json.loads(state_path.read_text())
+    elif BASELINE_SNAPSHOT.exists():
+        state = {"providers": provider_hashes(verify_snapshot(BASELINE_SNAPSHOT)), "names": {
+            "token": "v24b", "run": 1, "base": "bootstrap-ui-replay-v24b",
+            "prefix": str(CACHE / "bootstrap-watchports-v24b-prefix"),
+            "overlay": str(CACHE / "bootstrap-watchports-v24b-overlay"),
+            "device": str(CACHE / "device26-bootstrap-ui-v24b"),
+            "smoke": str(CACHE / "bootstrap-watchports-v24b-truncate"),
+            "evidence_name": "bootstrap-ui-replay-v24b"}}
+    else:
+        return None
+    names = state["names"]
+    for key in ("prefix", "overlay", "device", "smoke"):
+        path = Path(names[key])
+        if path.parent != CACHE or not path.name.startswith(("bootstrap-", "device26-bootstrap-")):
+            raise ValueError("owned replay state escapes the bootstrap domain")
+    if state["providers"] != provider_hashes(manifest):
+        return None
+    if not all(Path(names[key]).exists() for key in ("prefix", "overlay", "device")):
+        raise ValueError("current provider set is missing its owned prefix, overlay or device")
+    return names
 
 
 def required_payloads(manifest):
@@ -269,11 +299,13 @@ def jobs_equivalent(configuration, baseline, substitutions):
 
 
 def bounded_run(recorder, configuration, snapshot, evidence_run, capture_output, overlay, prefix,
-                observe_seconds=OBSERVE_SECONDS, host=HOST_SNAPSHOT, provenance=DISPLAY_PROVENANCE):
+                observe_seconds=OBSERVE_SECONDS, host=HOST_SNAPSHOT, provenance=DISPLAY_PROVENANCE, show_window=False):
     """Original bounded UI run with the request observer beside it."""
     runner = [sys.executable, str(ROOT / "tools/run_simulator_bootstrap.py"), "--configuration", str(configuration),
               "--provider-snapshot", str(snapshot), "--host-snapshot", str(host), "--display-provenance-snapshot", str(provenance),
               "--evidence", str(evidence_run), "--observe-seconds", str(observe_seconds), "--large-evidence", "--execute"]
+    if not show_window:
+        runner.append("--headless")
     capture = [sys.executable, str(ROOT / "tools/capture_ui_spawn_requests.py"), "--runner-evidence", str(evidence_run),
                "--output", str(capture_output), "--provider-snapshot", str(snapshot), "--overlay", str(overlay),
                "--runtime-root", str(RUNTIME_ROOT), "--prefix", str(prefix), "--deadline-seconds", str(observe_seconds + 60)]
@@ -335,8 +367,17 @@ def plan(snapshot, evidence=None, exists=Path.exists):
     manifest = verify_snapshot(snapshot)
     required_payloads(manifest)
     has_host_launchd = host_launchd_payload(snapshot, manifest)
-    names = derive_names(snapshot.name, exists)
-    evidence = Path(evidence).absolute() if evidence else ROOT / ".cache/evidence" / names["evidence_name"]
+    reused = reusable_names(manifest)
+    names = reused or derive_names(snapshot.name, exists)
+    if evidence is None:
+        for number in range(1, 100):
+            candidate = ROOT / ".cache/evidence" / (names["evidence_name"] + ("" if number == 1 else "-r%d" % number))
+            if not exists(candidate) and not exists(candidate.with_name(candidate.name + "-run")):
+                evidence = candidate
+                break
+        if evidence is None:
+            raise ValueError("no free evidence name")
+    evidence = Path(evidence).absolute()
     if evidence.parent != ROOT / ".cache/evidence" or exists(evidence) or exists(evidence.with_name(evidence.name + "-run")):
         raise ValueError("evidence must be a new directory directly under .cache/evidence: " + str(evidence))
     for required in (RUNTIME_ROOT / "sbin/launchd_sim", HOST_SNAPSHOT / "snapshot.json", DISPLAY_PROVENANCE / "snapshot.json",
@@ -346,7 +387,8 @@ def plan(snapshot, evidence=None, exists=Path.exists):
     return {"snapshot": str(snapshot), "snapshot_sha256": sha256(snapshot / "snapshot.json"),
             "has_host_launchd": has_host_launchd, "names": names, "evidence": str(evidence),
             "evidence_run": str(evidence.with_name(evidence.name + "-run")), "capture": str(evidence / "capture"),
-            "install": [command for _, command in install_commands(snapshot, has_host_launchd)],
+            "reuse_owned_prefix": reused is not None,
+            "install": [] if reused else [command for _, command in install_commands(snapshot, has_host_launchd)],
             "expected_installed_hashes": expected_installed_hashes(manifest, names["overlay"], has_host_launchd),
             "jobs": list(JOBS), "observe_seconds": OBSERVE_SECONDS,
             "trace_library_sha256": sha256(TRACE_LIBRARY) if TRACE_LIBRARY.is_file() else None}
@@ -359,22 +401,39 @@ def execute(args):
     manifest = json.loads((snapshot / "snapshot.json").read_text())
     names = plan_record["names"]
     evidence = Path(plan_record["evidence"])
-    evidence.mkdir(parents=True)
+    storage = CACHE / (evidence.name + "-orchestrator-evidence")
+    storage.mkdir(parents=True)
+    evidence.symlink_to(storage, target_is_directory=True)
     recorder = Recorder(evidence)
-    report = {"command": sys.argv, "plan": plan_record, "simulator_booted": False, "acceptance_checks_verified": [False] * 4,
+    report = {"command": [sys.executable, *sys.argv], "plan": plan_record, "simulator_booted": False, "acceptance_checks_verified": [False] * 4,
               "original_ui_main_verified": False, "exit_code": 1}
     prefix, overlay, device = Path(names["prefix"]), Path(names["overlay"]), Path(names["device"])
     try:
+        state = recorder.run("container-state", ["docker", "inspect", "--format", "{{.State.Running}}", CONTAINER])
+        if state["exit_code"] != 0:
+            raise RuntimeError("cannot inspect owned container")
+        if state["stdout"].strip() == "false":
+            if recorder.run("start-owned-container", ["docker", "start", CONTAINER])["exit_code"] != 0:
+                raise RuntimeError("cannot start owned container")
         before = json.loads(recorder.run("processes-before-install", container("python3", "-c", PROCESS_SCRIPT))["stdout"])
         if any("RuntimeRoot/" in p["maps"] or Path(p["command"].split()[0]).name in (
                 "iosurface-remote-server", "sfb-listener", "indigo-input-bridge") for p in before):
             raise RuntimeError("an original runtime process or managed host is live; preserve that run")
         report["servers_before_install"] = [{"pid": p["pid"], "starttime": p["starttime"], "command": p["command"].strip()}
                                             for p in before if p["command"].startswith("darlingserver ")]
-        for phase, command in install_commands(snapshot, plan_record["has_host_launchd"]):
+        if plan_record["reuse_owned_prefix"]:
+            expected = plan_record["expected_installed_hashes"]
+            actual = json.loads(recorder.run("verify-reused-installed-hashes", container("python3", "-c", HASH_SCRIPT, json.dumps(expected)))["stdout"])
+            if actual != expected:
+                raise RuntimeError("reused installed provider differs from frozen snapshot; refusing reinstall or new prefix")
+        for phase, command in ([] if plan_record["reuse_owned_prefix"] else install_commands(snapshot, plan_record["has_host_launchd"])):
             if recorder.run(phase, command, timeout=60)["exit_code"] != 0:
                 raise RuntimeError(phase + " failed; see commands.json")
         probe = container("test", "-r", str(CONTAINER_RUNTIME_ROOT / "usr/bin/truncate"))
+        if plan_record["reuse_owned_prefix"] and recorder.run("readonly-runtime-mounted", probe)["exit_code"] != 0:
+            phase, command = install_commands(snapshot, plan_record["has_host_launchd"])[-1]
+            if recorder.run(phase, command)["exit_code"] != 0:
+                raise RuntimeError("cannot mount read-only runtime")
         for _ in range(60):
             if recorder.run("readonly-runtime-ready", probe)["exit_code"] == 0:
                 break
@@ -383,10 +442,11 @@ def execute(args):
             raise RuntimeError("read-only APFS runtime did not become readable")
         record = recorder.run("original-truncate-sha256", container("sha256sum", str(CONTAINER_RUNTIME_ROOT / "usr/bin/truncate")))
         report["original_apple_truncate_sha256"] = record["stdout"].split()[0] if record["exit_code"] == 0 else None
-        prepare_overlay(RUNTIME_ROOT, overlay, CONTAINER_RUNTIME_ROOT, snapshot / "libxsim_kernel_sim.dylib",
-                        snapshot / "libsystem_sim_kernel.dylib")
-        report["overlay_created"] = str(overlay)
-        if recorder.run("create-prefix", container("sh", "-c", "exec timeout --kill-after=5 90 darling shell /usr/bin/id", prefix=prefix),
+        if not plan_record["reuse_owned_prefix"]:
+            prepare_overlay(RUNTIME_ROOT, overlay, CONTAINER_RUNTIME_ROOT, snapshot / "libxsim_kernel_sim.dylib",
+                            snapshot / "libsystem_sim_kernel.dylib")
+            report["overlay_created"] = str(overlay)
+        if recorder.run("reuse-prefix" if plan_record["reuse_owned_prefix"] else "create-prefix", container("sh", "-c", "exec timeout --kill-after=5 90 darling shell /usr/bin/id", prefix=prefix),
                         timeout=110)["exit_code"] != 0:
             raise RuntimeError("prefix creation failed")
         expected = plan_record["expected_installed_hashes"]
@@ -395,6 +455,7 @@ def execute(args):
         if actual != expected:
             raise RuntimeError("installed provider differs from the snapshot: " +
                                str([path for path in expected if actual.get(path) != expected[path]]))
+        OWNED_STATE.write_text(json.dumps({"providers": provider_hashes(manifest), "names": names}, indent=2) + "\n")
         smoke = Path(names["smoke"])
         smoke.write_bytes(b"original smoke data")
         root = "/Volumes/SystemRoot" + str(overlay)
@@ -404,15 +465,21 @@ def execute(args):
         report["original_truncate_smoke"] = {"exit_code": record["exit_code"], "size": smoke.stat().st_size,
                                              "elapsed_seconds": record["elapsed_seconds"]}
         if record["exit_code"] != 0 or smoke.stat().st_size != 4097:
-            raise RuntimeError("unchanged Apple truncate smoke failed in the new prefix")
+            raise RuntimeError("unchanged Apple truncate smoke failed in the owned prefix")
         servers = [p for p in json.loads(recorder.run("processes-after-prefix", container("python3", "-c", PROCESS_SCRIPT))["stdout"])
                    if p["command"].startswith("darlingserver ")]
         report["servers_after_prefix"] = [{"pid": p["pid"], "starttime": p["starttime"], "command": p["command"].strip()} for p in servers]
         if len(servers) != 1 or servers[0]["command"].split()[1] != str(prefix):
             raise RuntimeError("expected exactly one live server for the new prefix")
-        staged = prepare_stage(RUNTIME_ROOT, device, "/Volumes/SystemRoot" + str(overlay), str(prefix), CONTAINER, DEVICE_UDID, "ui",
-                               "/home/sal", DARWIN_TRACE_LIBRARY, FRAMEBUFFER, HID_MANAGER, DEVICE_PROFILE, DEVICE_NAME, list(JOBS), "root")
+        if plan_record["reuse_owned_prefix"] and (device / "ui/configuration/manifest.json").exists():
+            staged = json.loads((device / "ui/configuration/manifest.json").read_text())
+        else:
+            staged = prepare_stage(RUNTIME_ROOT, device, "/Volumes/SystemRoot" + str(overlay), str(prefix), CONTAINER, DEVICE_UDID, "ui",
+                                   "/home/sal", DARWIN_TRACE_LIBRARY, FRAMEBUFFER, HID_MANAGER, DEVICE_PROFILE, DEVICE_NAME, list(JOBS), "root")
         configuration = Path(staged["configuration"])
+        report["job_inventory"] = {path.stem: {"original_sha256": sha256(RUNTIME_ROOT / "System/Library/LaunchDaemons" / path.name),
+            "staged_sha256": sha256(path), "target_sha256": sha256(RUNTIME_ROOT / PROGRAMS[path.stem]),
+            "job": plistlib.loads(path.read_bytes())} for path in sorted((configuration / "jobs").glob("*.plist"))}
         report["configuration"] = str(configuration)
         report["configuration_manifest_sha256"] = sha256(configuration / "manifest.json")
         if BASELINE_CONFIGURATION.exists():
@@ -425,11 +492,12 @@ def execute(args):
             if not equivalent:
                 raise RuntimeError("staged UI jobs differ from the v24b six-job set: " + "; ".join(found))
         run = bounded_run(recorder, configuration, snapshot, Path(plan_record["evidence_run"]), Path(plan_record["capture"]),
-                          overlay, prefix)
+                          overlay, prefix, show_window=args.show_window)
         report["bounded_run"] = run
         report.update(collect(plan_record["evidence_run"], plan_record["capture"]))
         runner = report["runner"]
-        report["exit_code"] = 0 if (run["runner_exit_code"] == 0 and runner.get("original_on_demand_cleanup_completed") is True
+        report["exit_code"] = 0 if (run["runner_exit_code"] == 0 and run["capture_exit_code"] == 0
+                                    and runner.get("original_on_demand_cleanup_completed") is True
                                     and not runner.get("error")) else 1
     except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError, json.JSONDecodeError) as error:
         report["error"] = str(error)
@@ -446,6 +514,7 @@ def main():
     parser.add_argument("snapshot", type=Path, help="Frozen kernel provider snapshot directory")
     parser.add_argument("--evidence", type=Path, help="New directory under .cache/evidence; default bootstrap-ui-replay-<version>")
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--show-window", action="store_true", help="Opt in to one diagnostic Qt viewer; default is headless")
     args = parser.parse_args()
     if not args.execute:
         print(json.dumps(plan(args.snapshot, args.evidence), indent=2))

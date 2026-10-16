@@ -6,7 +6,8 @@ import unittest
 
 from tools.prepare_simulator_bootstrap import prepare
 from tools.replay_ui_snapshot import (CACHE, INSTALLED, JOBS, PROGRAMS, children_summary, derive_names, expected_installed_hashes,
-                                      install_commands, jobs_equivalent, parse_launchd_log, plan, required_payloads, version_token)
+                                      install_commands, jobs_equivalent, parse_launchd_log, plan, provider_hashes, required_payloads,
+                                      reusable_names, version_token)
 
 LOG = """2026-10-15 09:04:01.772755 <Notice>: hello, launchd UUID: 06B57277-DBF0-307F-8748-72D019EE8314
 2026-10-15 09:04:02.000000 (user/0/com.apple.SpringBoard [10]) <Notice>: xpcproxy_sim spawned with pid 10
@@ -46,6 +47,26 @@ class ReplayNamingTests(unittest.TestCase):
 
 
 class ReplayInstallTests(unittest.TestCase):
+    def test_current_prefix_is_reused_only_for_the_identical_provider_set(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            manifest = {"files": {name: hashlib.sha256(name.encode()).hexdigest()
+                                 for name in (*INSTALLED, "libxsim_kernel_sim.dylib", "libsystem_sim_kernel.dylib", "host-launchd")}}
+            names = {"prefix": str(CACHE / "bootstrap-watchports-v24b-prefix"),
+                     "overlay": str(CACHE / "bootstrap-watchports-v24b-overlay"),
+                     "device": str(CACHE / "device26-bootstrap-ui-v24b"),
+                     "smoke": str(CACHE / "bootstrap-watchports-v24b-truncate")}
+            state.write_text(json.dumps({"providers": provider_hashes(manifest), "names": names}))
+            from unittest.mock import patch
+            with patch.object(Path, "exists", return_value=True):
+                self.assertEqual(reusable_names(manifest, state), names)
+                manifest["files"]["darlingserver"] = "0" * 64
+                self.assertIsNone(reusable_names(manifest, state))
+            names["prefix"] = "/tmp/another-owner-prefix"
+            state.write_text(json.dumps({"providers": provider_hashes(manifest), "names": names}))
+            with self.assertRaisesRegex(ValueError, "bootstrap domain"):
+                reusable_names(manifest, state)
+
     def test_required_payloads_and_expected_hashes_cover_container_and_overlay(self):
         manifest = {"files": {name: hashlib.sha256(name.encode()).hexdigest() for name in (*INSTALLED, "libxsim_kernel_sim.dylib",
                                                                                             "libsystem_sim_kernel.dylib", "host-launchd")}}
@@ -166,8 +187,10 @@ class ReplayPlanTests(unittest.TestCase):
             self.assertEqual(result["install"][0], ["docker", "stop", "--timeout", "10", "xsim-bootstrap"])
             self.assertIn("/usr/bin/darlingserver", result["expected_installed_hashes"])
             evidence_taken.add(result["evidence"])
+            next_run = plan(snapshot, exists=lambda path: str(path) in evidence_taken or "bootstrap-ui-replay" not in str(path))
+            self.assertTrue(next_run["evidence"].endswith("-r2"))
             with self.assertRaisesRegex(ValueError, "evidence must be a new directory"):
-                plan(snapshot, exists=lambda path: str(path) in evidence_taken or "bootstrap-ui-replay" not in str(path))
+                plan(snapshot, evidence=result["evidence"], exists=lambda path: str(path) in evidence_taken or "bootstrap-ui-replay" not in str(path))
             with self.assertRaisesRegex(ValueError, "fixed input missing"):
                 plan(snapshot, exists=lambda path: False)
 

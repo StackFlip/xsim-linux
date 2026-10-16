@@ -63,7 +63,7 @@ class CaptureToolTests(unittest.TestCase):
         launchd = render(LAUNCHD_TEMPLATE, live, sites, limit)
         self.assertIn(repr(limit), launchd)
         self.assertNotIn("LIMIT_DATA", launchd)
-        self.assertIn("temporary=True", launchd)
+        self.assertIn("return_point.delete()", launchd)
 
     def test_parse_records_separates_identity_sites_records_and_summary(self):
         stdout = "\n".join(["noise", "XSIM_UI_IDENTITY " + json.dumps({"pid": 1}), "XSIM_UI_SITES " + json.dumps([1]),

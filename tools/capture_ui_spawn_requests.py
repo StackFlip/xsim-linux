@@ -153,12 +153,13 @@ while time.monotonic()<deadline and len(requests)<limit['max_requests']:
    if d[2] and d[2]<=65536:x['file_actions_bytes']=read(d[3],d[2]).hex()
    x['return_address']=struct.unpack('<Q',read(r['rsp'],8))[0]
    requests.append(x);pending=(x['sequence'],tid,x['argv'][1] if len(x['argv'])>1 else None)
-   gdb.Breakpoint('*'+hex(x['return_address']),type=gdb.BP_HARDWARE_BREAKPOINT,temporary=True)
+   return_point=gdb.Breakpoint('*'+hex(x['return_address']),type=gdb.BP_HARDWARE_BREAKPOINT)
   elif legacy.number in numbers:
    x=dict(kind='legacy-backend-entry',registers=r,thread=tid,path=string(r['rsi']))
   else:
    x=dict(kind='adapter-return',registers=r,thread=tid,result=r['rax']&0xffffffff,sequence=pending[0] if pending else None,paired_same_thread=bool(pending) and pending[1]==tid)
-   if pending and pending[2]:labels.setdefault(pending[2],[]).append(x['result'])
+   if pending and pending[2] and x['paired_same_thread']:labels.setdefault(pending[2],[]).append(x['result'])
+   return_point.delete()
    pending=None
  except Exception as error:x=dict(kind='read-error',error=str(error),registers=r)
  emit(x)
@@ -405,7 +406,8 @@ def main():
     parser.add_argument("--label", action="append", help="xpcproxy labels to observe; default backboardd and SpringBoard")
     args = parser.parse_args()
     output = args.output.absolute()
-    if not output.resolve().is_relative_to((ROOT / ".cache").resolve()) or output.exists():
+    roots = ((ROOT / ".cache").resolve(), (ROOT / ".cache/large").resolve())
+    if not output.is_relative_to(ROOT / ".cache") or not any(output.resolve().is_relative_to(root) for root in roots) or output.exists():
         parser.error("output must be a new directory under .cache")
     output.mkdir(parents=True)
     labels = tuple(args.label) if args.label else ("com.apple.backboardd", "com.apple.SpringBoard")

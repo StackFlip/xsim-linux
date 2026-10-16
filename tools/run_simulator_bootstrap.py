@@ -262,6 +262,7 @@ def main():
     parser.add_argument("--large-evidence", action="store_true",
                         help="Store capture files under .cache/large with an evidence-directory symlink")
     parser.add_argument("--observe-seconds", type=int, default=45)
+    parser.add_argument("--headless", action="store_true", help="Use Qt's offscreen platform without opening a window")
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
     started = time.monotonic()
@@ -403,9 +404,10 @@ print(json.dumps(actual))
         if args.execute:
             viewer_started = time.monotonic()
             viewer_streams = [(evidence / name).open("w") for name in ("qt.stdout.log", "qt.stderr.log")]
-            viewer_process = subprocess.Popen(viewer, stdout=viewer_streams[0], stderr=viewer_streams[1])
+            viewer_environment = dict(os.environ, QT_QPA_PLATFORM="offscreen") if args.headless else None
+            viewer_process = subprocess.Popen(viewer, stdout=viewer_streams[0], stderr=viewer_streams[1], env=viewer_environment)
             report["qt_viewer"] = {"command": viewer, "pid": viewer_process.pid,
-                                   "environment": {key: os.environ.get(key) for key in (
+                                   "environment": {key: (viewer_environment or os.environ).get(key) for key in (
                                        "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "QT_QPA_PLATFORM")},
                                    "original_ios_screen_verified": False}
             deadline = time.monotonic() + 10
