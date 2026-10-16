@@ -1,7 +1,58 @@
 ## Status
-Blocker: Original v32 UI receive completion remains unverified, and the normal-client-only receive candidate also times out in the existing RT handshake.
-Evidence: .cache/large/native-channel-receive-v34-failure-capture-v1/snapshot.json
-Next: Review the newly qualified original allocation target and measure a narrow existing-transport correction before another provider replay.
+Blocker: The source-reviewed v35 allocation-target selector is installed only in the auxiliary owner, with no substantive v35 lifecycle control or regression result after an automated validation interruption.
+Evidence: .cache/large/native-s2c-target-v35-recovery-capture-v1/snapshot.json
+Next: Keep v35 runtime release on HOLD and preserve the installed auxiliary state without retrying the interrupted validation.
+
+## V35 selector source review and installation recovery
+
+Frozen `native-s2c-target-v35-recovery-capture-v1/snapshot.json`, SHA
+`787ca17ce67428d7709d2e5aabdf1b61f1727b12d2aa002acf6da248e282a3ff`,
+contains 55 read-only payloads. It preserves the source-reviewed selector patch,
+build provenance, the internal candidate, completed installation records, earlier
+controls and read-only recovery. This is an incomplete experiment capture, not
+a provider handoff or acceptance result.
+
+The active auxiliary environment is `xsim-native-aux`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-s2c-target-v35-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-s2c-target-v35-overlay`. Internal candidate
+`fe53b0c34a7ecb793b64600d6fde8f0f157cd8dddf39730dfecdb7ad6de6d232`
+contains 14 verified read-only payloads. It restores accepted v32 client bytes
+and changes only the production server to SHA
+`08626d98852201bba0ed504b113ca844d001686ac5186b9b5d38ddb3404d8202`.
+The held v33 RPC and failed v34 receive helper are absent. Bootstrap retains
+its separate unchanged v32 environment.
+
+Source patch `f7ebeabe950608e5de804b4fff434ece6bbbf6e841e0d5f84c92350176f2a980`
+filters known dead, terminating and active/pending Checkout Threads in the
+existing allocation-target selector, including its current-thread path. It
+retains candidate objects under the Process lock, then releases that lock before
+checking Thread state. This avoids destroying a rejected last Thread reference
+while holding the Process lock that its destructor needs. No Thread lock spans
+an S2C wait. Source review is GO for this selection-time policy; it does not
+establish safety for every death after selection or the original wait's cause.
+The no-eligible path preserves the existing null result and truthful failure.
+
+Before installation, the ordinary cross-task allocation control on the prior
+server times out 137 in 73.087 seconds. Its actual live target retains a dead
+Checkout worker while a live main Thread remains. A separate retained-task
+control returns the actual error `0x10000003` with address 0 after target
+departure and finishes cleanup, exit 0 in 21.293 seconds. That is a departed-task
+control, not coverage of a live process with no eligible Thread.
+
+The v35 server build artifact and owned installation completed. The installation
+invocation of Darwin `/usr/bin/true` exits 0; no substantive v35 allocation,
+lifecycle or regression result is present. Automated content-filter interruption
+stopped the subsequent validation. It was not retried or rephrased. Runtime
+release remains HOLD, and the uncommitted candidate patch remains at
+`native/patches/darlingserver-s2c-live-target-v35.patch`.
+
+Read-only recovery observes server 4185/start 2004433 with the exact installed
+ELF above. Both server threads are sleeping and have TracerPid 0. No live probe,
+debugger, stopped process or matching host build/install/control task remains.
+Recovery changes no running domain. The preserved 155-test green record predates
+the v35 server and does not validate it; no new suite was run for this
+documentation-only closeout. Original receive completion, full lifecycle,
+functional hosts and all four Simulator acceptance checks remain unverified.
 
 ## Measured normal-client receive candidate failure
 
@@ -41,7 +92,7 @@ correction was installed. XNU's `osfmk/ipc/ipc_pset.c:1070-1074` requires the
 Mach filter to avoid waiting, while `osfmk/ipc/ipc_kmsg.c:3874` still performs
 real OOL copyout. Both citations refer to the user's read-only XNU clone.
 
-The auxiliary owner now uses explicit
+The failed v34 run used explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/native-channel-receive-v34-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/ios26-channel-receive-v34-overlay`. Server
 3775/starttime 1888052 survives both controls with unchanged accepted v32 ELF.
