@@ -1,16 +1,82 @@
 ## Status
-Blocker: Original launchd_sim on accepted v32 and provisional v35 reaches the same explicit crash-path SIGILL before captured UI spawns; the failed predicate remains unverified.
-Evidence: `.cache/large/bootstrap-ui-v32-comparison-capture-v1/snapshot.json`
-Next: Review retained startup inputs and the direct driver's omitted preparation step before proposing another runtime measurement.
+Blocker: Prepared provisional v35 starts unchanged SpringBoard, backboardd and RunningBoard images, but actual main entry remains unverified and retained initializer waits persist.
+Evidence: `.cache/large/bootstrap-ui-v35-prepared-r2-capture-v1/snapshot.json`
+Next: Qualify the retained v35 initializer receive-wait route before choosing the next bounded kernel change.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-r2-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-r2-overlay`, configuration
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32-r2/ui/configuration`.
-All ten installed production hashes match accepted v32 `dedb41ca`. Current
-server 39/start 2159771 survives. Prior v24b, v31, v32 and provisional v35
-prefixes remain preserved. The latest original-startup comparison does not
-establish service lifecycle or any Simulator GUI acceptance check.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-overlay`, configuration
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v35-r2/ui/configuration`.
+All ten installed production hashes match provisional v35 `da255168`. Current
+server 39/start 2222637 survives. Prior v24b, v31, v32 and first provisional v35
+prefixes remain preserved. V35 component acceptance and final release remain
+HOLD. Original service lifecycle and all four Simulator acceptance checks
+remain unverified.
+
+## Prepared v35 starts all three original UI target images
+
+Frozen `bootstrap-ui-v35-prepared-r2-capture-v1`, SHA
+`dbb31f1e6a9a8acbb23af9ce71812ac231cad7bad96df1bfeecb1796703d9cfc`,
+contains 256 verified read-only payloads. Reviewed driver `912be564` preserves
+the established installer and observers. Its only behavior change is executing
+the two existing bounded `prepare_prefix` commands before observers and load;
+remaining changes select fresh owned paths and evidence names. The new prefix
+follows the installed provider change from accepted v32 to provisional v35.
+No custom switch installer, additional debugger commands or synthetic kernel
+controls are run. No Apple image is edited.
+
+All ten installed production hashes match frozen provisional provider
+`da255168`. Unchanged Apple truncate, SHA `207563e7`, exits 0 in 20.869 seconds
+and grows its file to 4097 bytes. Standard `/bin/mkdir -p /private/var/tmp`
+and `/bin/chmod 1777 /private/var/tmp` each exit 0 in 0.193 and 0.209 seconds.
+A retained host stat records actual mode 01777 and UID/GID 0. Both commands
+explicitly select the bootstrap container and v35-r2 prefix.
+
+Original load returns 0, first observed after 1.136 seconds. Unchanged
+launchd_sim 156/start 2225221 records three outer requests with paired
+same-thread result 0 for SpringBoard, runningboardd and backboardd. The
+unchanged observer finishes with `all-labels-observed`. Existing xpcproxy
+observers record public SETEXEC calls for SpringBoard and backboardd, then
+reach their 60-second bounds with status 124 and no paired public return.
+Independent same-identity maps prove original SpringBoard 320/start 2227449,
+runningboardd 321/start 2227452 and backboardd 322/start 2227457 replace
+xpcproxy. Original image SHA prefixes are `e16fd052`, `808ddfa7` and `f4e3c56c`.
+
+Each existing main/fault follower reaches its 180-second bound with status
+124. Its records contain attachment and the deadline SIGINT, with no actual
+main hit or natural fault observed. Each exact target remains sleeping and
+untraced after its observer, with no terminal wait outcome. Main might have
+been reached before attachment; neither reaching main nor remaining before
+main is established by absence of a breakpoint hit.
+
+Saved-text comparison `5e073e8c` matches each delivered PC and its first 15
+frame returns to the prior v32 image paths and file offsets. SpringBoard's
+retained route includes sendto, simple logging and Objective-C class mapping.
+RunningBoard and backboardd retain the Mach RPC route through
+`__xpc_init_pid_domain+0x14f` and the libSystem/dyld initializer. These are
+deadline observations, not a natural crash. They establish neither the current
+server receiver/allocation target nor a backend cause or selector result.
+The earlier omitted-setup SIGILL is absent in this observation; fresh prefix,
+device state, cache and time remain comparison confounders.
+
+The narrow diagnostic exits 0 in 610.116 seconds, both capture/follower
+supervisors exit 0 and capture quality passes. The installer/master exits 1
+in 648.775 seconds because the inherited full-run cleanup condition is outside
+this narrow driver. Its 180 process samples span 568.316 seconds. Accumulated
+map records grow commands.json to 322,141,211 bytes and repeated rewriting
+adds host I/O; that observation is a tooling limitation, not a runtime-cause
+claim. All evidence resolves under `/mnt/DATA/xsim-linux-cache`; storage
+verification records 193 GB available there and 22 GB on the root filesystem.
+
+Original unload exits 0 in 20.316 seconds. Stderr retains the missing
+overrides.plist warning but no `Error unloading` message. Subsequent captures
+find no original or managed-host maps, and the same untraced server
+39/start 2222637 survives. All experiment supervisor handles are absent.
+These observations establish the bounded unload operation and cleanup
+absence, not a functional service lifecycle or an original terminal status.
+No managed host or Qt window was submitted. All 155 repository tests pass
+in 14.982 seconds, command elapsed 15.124 seconds. No v35 component regression,
+provider release or Simulator acceptance gate passes.
 
 ## Accepted v32 comparison completes during read-only recovery
 
