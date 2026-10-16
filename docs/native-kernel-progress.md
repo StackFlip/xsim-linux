@@ -1,7 +1,44 @@
 ## Status
 Blocker: The source-reviewed v35 allocation-target selector is installed only in the auxiliary owner, with no substantive v35 lifecycle control or regression result after an automated validation interruption.
-Evidence: .cache/large/native-s2c-target-v35-recovery-capture-v1/snapshot.json
-Next: Keep v35 runtime release on HOLD and preserve the installed auxiliary state without retrying the interrupted validation.
+Evidence: .cache/large/native-s2c-target-v35-provisional/snapshot.json
+Next: Bootstrap may measure one bounded original startup with the exact provisional candidate under its frozen scope; component acceptance and final release remain HOLD.
+
+## Provisional v35 original-startup experiment scope
+
+Frozen scope `native-s2c-target-v35-provisional-original-replay-scope-v1`, SHA
+`b359afe1eeae0a3a1c2b062df6c6799c0bf5672a59e4406af4c523cd74abaaaf`,
+contains four verified read-only payloads. Read-only provenance inspection
+revalidates accepted v32 `dedb41ca`, candidate `fe53b0c3` and recovery `787ca17c`,
+including every file hash, mode and complete file inventory. Nine of ten
+candidate production files equal accepted v32 exactly. Only darlingserver
+changes, from `5f07dd3e` to `08626d98`. Its build provenance preserves every
+previous source revision, support input, wrapper and patch hash, adding only
+reviewed selector patch `f7ebeabe`. The recorded build output and installation
+match those frozen bytes, and Apple-preservation metadata is explicit.
+
+The internal candidate lacked the host-launchd provenance required by the
+existing installer. Clean successor `native-s2c-target-v35-provisional`, SHA
+`da2551686ed228b4715a2cf3c2c326970af26f655fda8c2de3cb096c567d6ab6`,
+adds the exact accepted v32 `host-launchd-provenance.json`, SHA `d35c1252`, and
+source-manifest/scope lineage. All 19 payloads and modes verify, the existing
+host-launchd guard passes unchanged, and all ten production hashes remain
+identical to internal `fe53b0c3`. Both earlier snapshots remain unchanged.
+
+This successor can be offered for one provisional, bounded direct original
+six-job startup and normal unload by `xsim-bootstrap`, using its own new prefix
+and explicit DPREFIX. The existing unchanged-Apple truncate installation smoke
+is included as original-executable preflight. The scope requires original image/provider hashes, exact
+process identities, outputs, elapsed time and actual progress or failure. It
+does not authorize the interrupted allocation validation, a reformulation of
+that validation, kernel probes or GUI expansion. V32 debugger binary guards and
+offsets cannot be reused against v35 without separate qualification.
+
+This original-runtime experiment measures the next genuine startup boundary.
+It is not component acceptance, final provider release or evidence for any of
+the four Simulator acceptance checks. No substantive v35 lifecycle or full
+regression result has appeared. Source-review lifetime and causality limits
+remain unchanged. This assessment performs filesystem reads and evidence
+packaging only; it changes no live environment.
 
 ## V35 selector source review and installation recovery
 
