@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original six-job UI startup has not yet been measured with the accepted v31 spawn-state provider.
-Evidence: .cache/large/native-ui-spawn-provider-v31/snapshot.json
-Next: Replay the original UI jobs in bootstrap and act on their next measured failure.
+Blocker: Original UI services have not yet been replayed with the accepted v32 APP_DEFAULT provider.
+Evidence: .cache/large/native-app-default-provider-v32/snapshot.json
+Next: Replay the frozen original UI jobs with v32 and measure their next process boundary.
+
+## V32 measured original APP_DEFAULT request
+
+The frozen original witness `bootstrap-ui-v31c-spawn-boundary-capture-v1`
+(SHA `cec873206d2ed9a7bbea38f872bab084b187d626c6876893621499bd65af1303`)
+contains one validated SpringBoard outer-spawn return. It has the same saved
+thread, PC and entry RSP+8; the other 146 nested raw hits are excluded.
+Its exact 184-byte attributes request flags 0x400c, APP_DEFAULT 0x100,
+Darwin role 2 and zero QoS clamp, with no port actions and three `/dev/null`
+open actions. These are ordinary spawn flags, separate from the prior inner
+Nano SETEXEC request.
+
+The owned original-libc control first reproduced ENOTSUP45 on v31 in 20.98s,
+without publishing a child or changing the PID sentinel. The same exact
+attributes now create an actual child and return 0. The final 64.99s control
+verifies stored application type 5, public category role 7, Nano count 0,
+a real Task4 payload, and actual wait/reaping. It checks app fork inheritance
+(type 5, role 0), app-to-Adaptive real exec (type 3, role 7, receiver true,
+denap false), and app clamp45/failed-exec ENOENT2 preservation of actual
+state and Task4. The prior v31 SETEXEC/Nano/Adaptive/STANDARD/fork/refusal
+control also passes in 83.94s.
+
+The mapping follows the read-only `xnu-12377.1.9` clone: `bsd/kern/kern_exec.c:2609`
+selects APP_DEFAULT and `osfmk/kern/task_policy.c:1987` maps the original
+Darwin role 2 to public role 7. `task_policy.c:2073` marks app live-donor
+eligibility and macOS denap state; `task_policy.c:1094` computes effective
+live-donor state for the admitted unsuppressed default/UI role. The provider
+updates the existing IPC importance object through its real live-donor update,
+with no task or importance lock held. Diagnostic bits 11 mean actual donor,
+live eligibility and denap, with receiver false. This verifies state; it does
+not prove delivery of a donated boost. Explicit daemon replacement clears
+inherited denap before enabling Adaptive receiver state. Unsupported
+application types, roles and nonzero clamps still reject. Priority and QoS
+promotion remain absent under `scheduler_promotion: none`.
+
+The kernel domain is `xsim-native-aux`, explicit prefix
+`/mnt/DATA/xsim-linux-cache/native-app-default-v32-prefix` and overlay
+`/mnt/DATA/xsim-linux-cache/ios26-app-default-v32-overlay`. Tested candidate
+SHA is `7868b3c16e961d2c34bdeef22f52f754ea0b17266580c51c8fcbb4569d3795c3`.
+Server 1837/starttime 714237 has SHA
+`5f07dd3e5810854388e44d51a2be70136683c81534d95bc1b788bca005da921a`.
+The loader is unchanged from v31. Original Apple libc SHA remains
+`a9c74bab7c339a1b7402366d89c4632d677151a4938c868595ba4f9085787928`.
+No Apple file is modified. Commands, elapsed times, exits, output, original
+image and provider identities are under `.cache/evidence/native-app-default-v32/`.
+
+Frozen accepted component `native-app-default-provider-v32/snapshot.json` has SHA
+`dedb41cadb34a55b63c5497e494e46726d8bc251dd054f75d2149f849b6d4712` and 352 read-only payloads.
+Its ten production files exactly match the tested candidate. All 18 regressions
+pass without restarting server 1837; public spawn completes in 84.02s. BANK
+finishes with 111 values created, 111 released and zero live on the same
+server/starttime. Repository discovery passes 155 tests. Full evidence is under
+`.cache/evidence/native-app-default-v32/`,
+`.cache/evidence/native-app-default-v32-regression/` and
+`.cache/evidence/native-app-default-v32-bank/`.
+
+Bootstrap's v31 original replay established the new APP_DEFAULT refusal and
+target executable mappings, then later terminal identities; it did not prove
+original UI main entry or GUI acceptance. Replay of those original jobs with
+v32 is the next gate. This component result claims no original UI lifecycle,
+Simulator boot, SpringBoard frame or completed GUI acceptance check.
 
 ## V31 measured UI spawn state
 

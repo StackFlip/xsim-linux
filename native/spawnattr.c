@@ -62,10 +62,10 @@ int xsim_spawnattr_check_description(const void *description)
     __builtin_memcpy(&flags, prefix.object + offsetof(struct xsim_spawnattr_legacy, flags), sizeof(flags));
     __builtin_memcpy(&role, prefix.object + offsetof(struct xsim_spawnattr_legacy, darwin_role), sizeof(role));
     __builtin_memcpy(&apptype, prefix.object + offsetof(struct xsim_spawnattr_legacy, apptype), sizeof(apptype));
-    /* v31 implements the measured own-task UI role and daemon state.
+    /* v31 implements the measured own-task UI role, app and daemon state.
      * Scheduling stays at the accepted uniform model (promotion: none). */
     trace_request(4, prefix.size, flags, apptype);
-    if (apptype && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) return DARWIN_ENOTSUP;
+    if (apptype && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) return DARWIN_ENOTSUP;
     if (role && role != 2) return DARWIN_ENOTSUP;
     uint64_t qos_clamp;
     __builtin_memcpy(&qos_clamp, prefix.object + offsetof(struct xsim_spawnattr_legacy, qos_clamp), sizeof(qos_clamp));

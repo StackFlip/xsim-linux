@@ -1,0 +1,58 @@
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -149,7 +149,21 @@
+ 	/* Store the XNU daemon importance flags using the existing real IPC
+   * importance object. Scheduling remains the accepted uniform no-op model.
+   * xnu-12377.1.9 task_policy.c:2086-2112. */
+- if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_INTERACTIVE ||
++ /* Observed APP_DEFAULT (0x100): XNU task_policy.c:2073-2083 and
++  * 1094-1117. This provider exposes no background/suppression setters;
++  * the admitted default/UI role therefore computes a live donor. Update
++  * the real IPC importance object, not just its eligibility bit. The task
++  * is not published yet. Scheduler priority/QoS promotion remains absent. */
++ if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_APP_DEFAULT) {
++  ipc_importance_task_mark_donor(task->xnu_task.task_imp_base, false);
++  ipc_importance_task_mark_live_donor(task->xnu_task.task_imp_base, true);
++  ipc_importance_task_mark_receiver(task->xnu_task.task_imp_base, false);
++#if defined(XNU_TARGET_OS_OSX)
++  ipc_importance_task_mark_denap_receiver(task->xnu_task.task_imp_base, true);
++#endif
++  task->xnu_task.effective_policy.tep_live_donor = 1;
++  ipc_importance_task_update_live_donor(task->xnu_task.task_imp_base);
++ } else if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_INTERACTIVE ||
+      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE ||
+      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_STANDARD ||
+      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_BACKGROUND) {
+@@ -157,6 +171,7 @@
+       task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_INTERACTIVE ||
+       task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_STANDARD);
+   ipc_importance_task_mark_live_donor(task->xnu_task.task_imp_base, false);
++  ipc_importance_task_mark_denap_receiver(task->xnu_task.task_imp_base, false);
+   ipc_importance_task_mark_receiver(task->xnu_task.task_imp_base,
+       task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE);
+  }
+@@ -2435,11 +2450,12 @@
+  if (operation == 6) {
+   if (task->spawn_metadata_pending) code = -16;
+   else if ((flags & ~UINT64_C(1)) ||
+-           (apptype != 0 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
++           (apptype != 0 && apptype != 0x100 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
+            (role != 0 && role != 2)) code = -45;
+   else {
+    task->pending_nano = flags;
+-   task->pending_apptype = apptype == 0x400 ? TASK_APPTYPE_DAEMON_INTERACTIVE :
++   task->pending_apptype = apptype == 0x100 ? TASK_APPTYPE_APP_DEFAULT :
++     apptype == 0x400 ? TASK_APPTYPE_DAEMON_INTERACTIVE :
+      apptype == 0x600 ? TASK_APPTYPE_DAEMON_ADAPTIVE :
+      apptype == 0x300 ? TASK_APPTYPE_DAEMON_STANDARD : 0;
+    task->pending_role = role == 2 ? TASK_DEFAULT_APPLICATION : 0;
+@@ -2452,7 +2468,8 @@
+   ipc_importance_task_t imp = task->xnu_task.task_imp_base;
+   *value = ipc_importance_task_is_marked_donor(imp) |
+     ((uint64_t)ipc_importance_task_is_marked_live_donor(imp) << 1) |
+-    ((uint64_t)ipc_importance_task_is_marked_receiver(imp) << 2);
++    ((uint64_t)ipc_importance_task_is_marked_receiver(imp) << 2) |
++    ((uint64_t)ipc_importance_task_is_marked_denap_receiver(imp) << 3);
+  }
+  else code = -22;
+  task_unlock(&task->xnu_task);

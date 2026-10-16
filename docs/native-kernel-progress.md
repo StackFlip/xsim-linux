@@ -1,7 +1,29 @@
 ## Status
-Blocker: Original six-job UI startup has not yet been measured with the accepted v31 spawn-state provider.
-Evidence: .cache/large/native-ui-spawn-provider-v31/snapshot.json
-Next: Replay the original UI jobs in bootstrap and act on their next measured failure.
+Blocker: Original UI services have not yet been replayed with the accepted v32 APP_DEFAULT provider.
+Evidence: .cache/large/native-app-default-provider-v32/snapshot.json
+Next: Replay the frozen original UI jobs with v32 and measure their next process boundary.
+
+## V32 measured original APP_DEFAULT spawn state
+
+Frozen `native-app-default-provider-v32/snapshot.json`, SHA
+`dedb41cadb34a55b63c5497e494e46726d8bc251dd054f75d2149f849b6d4712`, contains 352 read-only
+payloads and the ten tested production files. The exact original SpringBoard
+outer request (184-byte attributes, flags 0x400c, APP_DEFAULT 0x100, Darwin
+role 2, clamp 0, no port actions) now creates a real child; the same control
+first reproduced ENOTSUP45 on v31. Stored application type 5 remains separate
+from public task role 7. Actual IPC donor/live eligibility/denap flags are 11,
+with receiver false. App fork, app-to-Adaptive exec, clamp45 and failed-exec2
+state/Task4 preservation pass. Scheduling promotion remains none.
+
+The final control passes in 64.99s and the unchanged prior v31 control in
+83.94s. All18 regressions and BANK111/111/0 pass on unchanged owned aux server
+1837/starttime714237; 155 repository tests pass. Explicit prefix is
+`/mnt/DATA/xsim-linux-cache/native-app-default-v32-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-app-default-v32-overlay`. Full source
+citations, original frozen request and before/after evidence are in
+[UI spawn notes](ui-spawn-state-progress.md) and
+`.cache/evidence/native-app-default-v32/`. Original UI replay with v32 and
+all four GUI acceptance checks remain pending.
 
 ## V31 measured UI spawn state
 
