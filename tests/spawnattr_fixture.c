@@ -42,6 +42,10 @@ int main(void)
     int32_t inherited_apptype = 0;
     memcpy(object + offsetof(struct xsim_spawnattr_legacy, apptype),
            &inherited_apptype, sizeof(inherited_apptype));
+    memcpy(object + offsetof(struct xsim_spawnattr_legacy, darwin_role),
+           &inherited_apptype, sizeof(inherited_apptype));
+    uint64_t absent_clamp=0;
+    memcpy(object + offsetof(struct xsim_spawnattr_legacy, qos_clamp), &absent_clamp, sizeof(absent_clamp));
     uint32_t options = 1;
     memcpy(object + 0x80, &options, sizeof(options));
     void *attribute = object;
@@ -93,13 +97,12 @@ int main(void)
     for (int mode = 0; mode < 3; ++mode) {
         request.flags = mode == 1 ? 0x40 : 0x4240;
         request.darwin_role = mode == 0 ? 0 : 2;
-        struct xsim_spawnattr_legacy saved = request;
-        int pid = 919;
-        assert(xsim_sys_posix_spawn(&pid, "must-not-exec", &scoped, NULL, NULL) == -45);
-        assert(pid == 919 && delegated == 1);
-        assert(!memcmp(&saved, &request, sizeof(request)));
+        assert(xsim_spawnattr_check_description(&scoped) == 0);
     }
-    int32_t unsupported_types[] = {0x400, 0x100, 0x600, -1};
+    request.qos_clamp=1;
+    assert(xsim_spawnattr_check_description(&scoped)==45);
+    request.qos_clamp=0;
+    int32_t unsupported_types[] = {0x500, 0x100, 0x700, -1};
     request.darwin_role = 0;
     for (int setexec_mode = 0; setexec_mode < 2; ++setexec_mode) {
         request.flags = setexec_mode ? 0x40 : 0;

@@ -26,6 +26,27 @@ def build_objects(destination, image, server_source, compiler='clang-19'):
     shutil.copyfile(ROOT/'native/patches/darling-spawn-watchports.patch', patch)
     subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-d', str(destination),
                     '-i', str(patch)], check=True, capture_output=True)
+    shutil.copyfile(ROOT/'native/spawnattr.h', destination/'spawnattr.h')
+    spawn = '#include \"spawnattr.h\"\n' + raw.read_text()
+    spawn = spawn.replace('ret = LINUX_SYSCALL(__NR_socketpair, 1, 5 | 02000000, 0, gate);', 'ret = watch_token ? LINUX_SYSCALL(__NR_socketpair, 1, 5 | 02000000, 0, gate) : 0;')
+    spawn = spawn.replace('  close_internal(gate[1]);\n  int admitted;', '  if (watch_token) {\n  close_internal(gate[1]);\n  int admitted;')
+    spawn = spawn.replace('  if (ret) goto fail;\n\nno_fork:', '  if (ret) goto fail;\n  }\n\nno_fork:')
+    spawn = spawn.replace('  close_internal(gate[0]);\n\t\tif (my_pid < 0)', '  if (watch_token) close_internal(gate[0]);\n\t\tif (my_pid < 0)')
+    spawn = spawn.replace('  int bound = xsim_watchports_rpc(2, watch_token, NULL, 0, my_pid, &ignored);', '  int bound = 0, sent = sizeof(bound);\n  if (watch_token) {\n  bound = xsim_watchports_rpc(2, watch_token, NULL, 0, my_pid, &ignored);')
+    spawn = spawn.replace('  int sent;\n  do { sent = LINUX_SYSCALL', '  do { sent = LINUX_SYSCALL')
+    spawn = spawn.replace('  close_internal(gate[1]);\n\n\t\tif (pid != NULL)', '  close_internal(gate[1]);\n  }\n\n\t\tif (pid != NULL)')
+    spawn = spawn.replace('\t\tret = sys_execve((char*) path, argvp, envp);', '''
+        if (desc && desc->attrp) {
+            ret = xsim_watchports_rpc(6, (desc->attrp->psa_flags & 0x200) ? 1 : 0,
+                NULL, desc->attrp->psa_apptype, ((const struct xsim_spawnattr_legacy*)desc->attrp)->darwin_role, &ignored);
+            if (ret) goto fail;
+        }
+        ret = sys_execve((char*) path, argvp, envp);
+        if (desc && desc->attrp) {
+            int cleanup = xsim_watchports_rpc(7, 0, NULL, 0, 0, &ignored);
+            if (cleanup) ret = cleanup;
+        }''')
+    raw.write_text(spawn)
     shutil.copyfile(ROOT/'native/watchports.h', destination/'watchports.h')
     generated = destination/'generated'
     generator = destination/'generate-rpc-wrappers.py'

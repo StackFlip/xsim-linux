@@ -66,14 +66,25 @@ static void leave(unsigned exclusive)
 static long ordinary(xsim_spawn_backend original,int *pid,const char *path,
                      const void *description,char **arguments,char **environment)
 {
+    (void)original;
     int error=enter(0);if(error)return -error;
-    long result=original(pid,path,description,arguments,environment);
+    long result;
+#ifdef XSIM_WATCHPORTS_ENABLED
+    const struct description *desc=description;
+    const struct xsim_spawnattr_legacy *attr=desc&&desc->attr_size?desc->attr:0;
+    if(attr&&(attr->apptype||attr->darwin_role||((uint16_t)attr->flags&0x200)))
+        result=xsim_watchports_raw_spawn(pid,path,description,arguments,environment,0);
+    else result=original(pid,path,description,arguments,environment);
+#else
+    result=original(pid,path,description,arguments,environment);
+#endif
     leave(0);return result;
 }
 static long transaction(xsim_spawn_backend original,int *pid,const char *path,
                          struct description desc,struct action *actions,int count,
                          char **arguments,char **environment)
 {
+    (void)original;
     int error;
     /* Validate every send right before changing Task4. Each successful retain
      * has a matching release on every returning path. Explicit NULL is valid. */
@@ -100,7 +111,11 @@ static long transaction(xsim_spawn_backend original,int *pid,const char *path,
          * after this task's port has been changed. The old backend need not
          * see actions that have already been applied. */
         desc.port_size=0;desc.ports=0;
+#ifdef XSIM_WATCHPORTS_ENABLED
+        result=xsim_watchports_raw_spawn(pid,path,&desc,arguments,environment,0);
+#else
         result=original(pid,path,&desc,arguments,environment);
+#endif
         if(!result)result=-5; /* Successful SETEXEC cannot return. */
     }
     int restored=changed?posix_error(task_set_special_port(mach_task_self_,4,prior)):0;
@@ -140,10 +155,9 @@ long xsim_spawn_ports_invoke(xsim_spawn_backend original,int *pid,const char *pa
     /* Never alter a spawning parent's Task4 to emulate child inheritance. */
     if(!desc.attr_size||!((uint16_t)attr.flags&0x40)) {
 #ifdef XSIM_WATCHPORTS_ENABLED
-        if(!desc.attr_size||attr.apptype!=0x400)return -45;
-        /* Dormant until an actual daemon-policy backend replaces the earlier
-         * xsim_spawnattr_check_description refusal. Retained watches alone
-         * do not implement the requested application type. */
+        if(!desc.attr_size||(attr.apptype!=0x400&&attr.apptype!=0x600))return -45;
+        /* Only the measured stored daemon policy is supported; reject
+         * policy/extension fields not handled by the raw backend. */
         if(((uint16_t)attr.flags&~0x400cu)||attr.pcontrol||attr.cpumonitor_percent||
            attr.cpumonitor_interval||attr.reserved>1||attr.jetsam_flags||
            attr.priority!=-1||attr.memlimit_active!=-1||attr.memlimit_inactive!=-1||

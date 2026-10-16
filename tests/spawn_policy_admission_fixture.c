@@ -27,7 +27,7 @@ static long backend(int* pid,const char* path,const void* desc,char** argv,char*
 int main(void) {
  struct xsim_spawnattr_legacy attr={0};
  struct {size_t attr_size;void* attr;size_t file_size;void* files;size_t port_size;void* ports;} desc={sizeof(attr),&attr,3128,(void*)1,32,(void*)1};
- attr.apptype=0x400;
+ attr.apptype=0x500;
  for(int mode=0;mode<2;mode++){
   attr.flags=mode?0x40:0x400c;
   struct xsim_spawnattr_legacy before=attr;int pid=717;

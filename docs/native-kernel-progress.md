@@ -1,7 +1,29 @@
 ## Status
-Blocker: Original UI SETEXEC still requests unsupported Nano/default-role behavior; the earlier v26 WATCHPORTS EPERM remains unexplained.
-Evidence: .cache/large/native-task-special-provider-v27c-diagnostic/snapshot.json
-Next: Implement the requested daemon policy or refuse it before mutation; actual UI staging remains on hold.
+Blocker: Original six-job UI startup has not yet been measured with the accepted v31 spawn-state provider.
+Evidence: .cache/large/native-ui-spawn-provider-v31/snapshot.json
+Next: Replay the original UI jobs in bootstrap and act on their next measured failure.
+
+## V31 measured UI spawn state
+
+Frozen accepted component `native-ui-spawn-provider-v31/snapshot.json`, SHA
+`2b816bdbf5c4a20e2d854eee355d3493191875740795336c6dd092873ab52cee`,
+contains 374 read-only payloads and the exact ten tested production files.
+The original 184-byte SpringBoard attribute control passes real Nano apple[],
+UI role 7, Task4 messages, inherited STANDARD and explicit Adaptive/STANDARD
+SETEXEC. Actual IPC flags, Adaptive fork transformation, pre-mutation clamp 45
+and failed-exec preservation also pass. All 18 regressions and BANK 111/111/0
+pass on unchanged server 1145/starttime518175. Kernel repository discovery
+passed 154 tests after review fixes. [UI spawn notes](ui-spawn-state-progress.md)
+record exact scope, source citations, earlier failures and the frozen handoff.
+
+Owned `xsim-native-aux` now uses explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-ui-spawn-v31c-prefix` and overlay
+`ios26-ui-spawn-v31c-overlay`. Server SHA is
+`0e6085922b6032776130c31d342afb20b8f88d96fa2ad2b8a559497a89746181`.
+The accepted `xsim-native` domain is unchanged. Scheduler promotion is none;
+dormant server frameworks stay inactive. The October 15 coordination decision
+supersedes the historical v27 UI hold below. Original UI services and all four
+Simulator GUI acceptance checks remain unverified.
 
 ## V27 scoped component handoff
 
@@ -48,7 +70,7 @@ without CAP_SYS_NICE. UUID, truthful memory errors, WATCHPORTS signal defaults,
 failed-exec ownership and fork controls also pass. Repository discovery passed
 88 tests. Exact commands, images, provider hashes and retained failed attempts
 are indexed by `.cache/evidence/native-task-special-v27/verification.json`.
-The all18 and BANK records are in `native-task-special-v27-regression` and
+The all 18 and BANK records are in `native-task-special-v27-regression` and
 `native-task-special-v27-bank` under the same evidence root.
 
 Composition review `15f46a41`, setter review `1b52550b`, interrupted-wait review
@@ -60,7 +82,7 @@ inactive option for reproduction. AF_UNIX was disabled in the tested provider.
 
 WATCHPORTS results cover authority and object lifetime under the recorded
 scope. They do not establish full daemon-interactive policy. The current
-backend leaves the apptype0x400 donor/receiver and main-thread QoS effects
+backend leaves the apptype 0x400 donor/receiver and main-thread QoS effects
 unimplemented and untracked; see local XNU `osfmk/kern/task_policy.c:2086-2098`
 and `:2223-2228`. A zero field is not proof of an inherited non-app policy.
 Nano/role effects, anonymous/named VM mapping, original UI startup and all four
@@ -90,7 +112,7 @@ controls. AF_UNIX is disabled and anonymous/named mapping remains unsupported.
 
 The helper, real scheduler/fork lifecycle, original-libc public ctl, UUID,
 truthful memory-entry errors and WATCHPORTS signal/failed-exec/fork controls
-pass. All18 and BANK111/111/0 pass on the same server. The initial WATCHPORTS
+pass. All 18 and BANK 111/111/0 pass on the same server. The initial WATCHPORTS
 exec control returned EPERM; one observed repeat passed, but does not explain
 or replace the failure. Frozen review `87f04643` confirms an independent
 interrupted fork-wait defect in the actual server ELF. A real signal control
@@ -129,7 +151,7 @@ Frozen `native-bootsessionuuid-provider-v23b-provisional/snapshot.json` has SHA
 All1,426 read-only payloads verify. Only host/simulator adapters differ from
 v22d. The actual Linux boot UUID is shared by public/raw/numeric sysctl paths,
 with read-only, buffer/error and fork/exec controls passing against external
-kernel authority. All18 regressions pass on one server, BANK111/111/0 and88
+kernel authority. All 18 regressions pass on one server, BANK 111/111/0 and88
 repository tests pass. Fresh five-watch spawn remains green. Original UUID query passage now passes in frozen bootstrap capture `9fcd5a6e`; see [UUID progress](bootsessionuuid-progress.md).
 
 Bootstrap independently proved the original v22d five-watch, Task4, main and
@@ -167,7 +189,7 @@ The accepted `xsim-native` baseline remains untouched.
 Actual retained watches, authenticated child attachment and release on exec,
 fork, child exit, port death, replacement and receive-right movement pass their
 focused controls. The documented scope disables scheduling promotion exactly
-as XNU's `prioritize_launch=0` mode. All18 regression gates pass on the same
+as XNU's `prioritize_launch=0` mode. All 18 regression gates pass on the same
 server; BANK ends219 created/219 released/0live after a successful111-value
 retry. All86 repository tests pass. Original integration and the four Simulator
 acceptance checks remain open. Source, fault controls, failed attempts and
@@ -185,10 +207,10 @@ All 493 read-only payloads pass the shared verifier. Only host adapter
 
 All ten public action/no-action controls, real-right rollback/reference-count
 checks, deterministic action/ordinary exclusion, positive parallel ordinary
-calls, original callback/manager controls and83 tests pass. All18 gates pass without server restart, and BANK is111 created/111 released/0live.
+calls, original callback/manager controls and83 tests pass. All 18 gates pass without server restart, and BANK is111 created/111 released/0live.
 Independent host context acquisition is blocked in a real Mach RPC before the
 original logd replay; integration and final acceptance remain pending. Ordinary spawn with port actions and
-unsupported action kinds/selectors return45. Raw external task setters and
+unsupported action kinds/selectors return 45. Raw external task setters and
 fork calls are outside wrapper admission. See
 [spawn port action notes](spawn-port-actions-progress.md).
 
@@ -206,7 +228,7 @@ only. Host kernel `fd49fb89`, host adapter `6483f767`, and simulator adapter
 `672b6ffb` are the only production changes from v18.
 
 Focused namespace/buffer and real file lifecycle controls, original Mach-send
-and PROC callbacks, manager priority/lifetimes, concurrent setup, all18 component
+and PROC callbacks, manager priority/lifetimes, concurrent setup, all 18 component
 gates and 83 tests pass. BANK is111 created/111 released/0live on the same
 server, including the final counter read after the supplementary permission
 fixture. Original logd FULLPATH and LC_MAIN pass independently; its subsequent
@@ -262,7 +284,7 @@ tests, all 18 component gates, and BANK lifetime with 111 created/released
 records and zero live pass on the same server without a restart. See
 [manager priority notes](manager-priority-progress.md).
 
-V16 previously passed all18 gates, original PROC and BANK111/111/0. Its exact
+V16 previously passed all 18 gates, original PROC and BANK 111/111/0. Its exact
 five-job unload survives, while distnoted remains alive and no retired-parent
 guard branch was observed. That independent lifecycle limit remains. See
 [queue ownership notes](queue-routing-progress.md) and
@@ -447,7 +469,7 @@ component result, not Simulator boot acceptance.
   setters and target short-BSD64 metadata. Actual Linux identity initializes
   parentless tasks, while fork/exec use Darwin state. Public host and platform7
   lifecycle probes pass, including a real Linux leader in state Z with a live
-  worker reported as process status3. All18 existing gates and BANK lifetime
+  worker reported as process status3. All 18 existing gates and BANK lifetime
   pass on server3033 without restart. The owned root prefix is
   `native-proc-credentials-v8a-prefix`, overlay `ios26-proc-credentials-overlay`,
   and server SHA `ce212140fe3d88b31da5224f7e28edba8338007fd6268a548a84abd7d408266b`.

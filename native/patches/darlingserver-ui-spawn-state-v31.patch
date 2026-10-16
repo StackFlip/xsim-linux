@@ -1,0 +1,183 @@
+--- a/duct-tape/internal-include/darlingserver/duct-tape/task.h
++++ b/duct-tape/internal-include/darlingserver/duct-tape/task.h
+@@ -27,6 +27,10 @@
+ 	struct proc_ident p_ident;
+ 	struct xsim_credentials credentials;
+ 	struct task xnu_task;
++ /* v31: state for this own-task exec only; no scheduler promotion. */
++ uint32_t exec_nano, pending_nano;
++ int32_t pending_apptype, pending_role;
++ bool spawn_metadata_pending;
+ };
+ 
+ __attribute__((always_inline))
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -85,6 +85,9 @@
+ 	dtape_condvar_init(&task->dyld_info_condvar);
+ 	memset(&task->credentials, 0, sizeof(task->credentials));
+ 	memset(&task->xnu_task, 0, sizeof(task->xnu_task));
++ task->exec_nano = task->pending_nano = 0;
++ task->pending_apptype = task->pending_role = 0;
++ task->spawn_metadata_pending = false;
+ 
+ 	// this next section uses code adapted from XNU's task_create_internal() in osfmk/kern/task.c
+ 
+@@ -105,7 +108,33 @@
+ 		task_importance_init_from_parent(&task->xnu_task, &parent_task->xnu_task);
+ 	}
+ 
+-	// this is a hack to force all tasks to have an IPC importance structure associated with them
++	/* XNU task_policy.c:2198-2205 preserves role across exec. Only a
++  * same-PID replacement consumes metadata staged by its own caller. */
++ if (parent_task) {
++  task_lock(&parent_task->xnu_task);
++  task->xnu_task.requested_policy.trp_apptype = parent_task->xnu_task.requested_policy.trp_apptype;
++  /* XNU task_policy.c:748-756: only a real fork transforms Adaptive.
++   * A same-PID exec copy keeps the selected application type. */
++  if (parent_task->saved_pid != nsid &&
++      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE)
++   task->xnu_task.requested_policy.trp_apptype = parent_task->xnu_task.requested_policy.trp_boosted ?
++     TASK_APPTYPE_DAEMON_INTERACTIVE : TASK_APPTYPE_DAEMON_BACKGROUND;
++  if (parent_task->saved_pid == nsid) {
++   task->xnu_task.requested_policy.trp_role = parent_task->xnu_task.requested_policy.trp_role;
++   if (parent_task->spawn_metadata_pending) {
++    if (parent_task->pending_apptype)
++     task->xnu_task.requested_policy.trp_apptype = parent_task->pending_apptype;
++    if (parent_task->pending_role)
++     task->xnu_task.requested_policy.trp_role = parent_task->pending_role;
++    task->exec_nano = parent_task->pending_nano;
++    parent_task->spawn_metadata_pending = false;
++   }
++  }
++  task->xnu_task.effective_policy.tep_role = task->xnu_task.requested_policy.trp_role;
++  task_unlock(&parent_task->xnu_task);
++ }
++
++ // this is a hack to force all tasks to have an IPC importance structure associated with them
+ 	// since i'm not sure where it's normally acquired in XNU.
+ 	// (this is necessary ipc_importance_send() needs the task to have a valid `task_imp_base`)
+ 	if (task->xnu_task.task_imp_base == IIT_NULL) {
+@@ -117,8 +146,23 @@
+ 		ipc_importance_task_release(imp);
+ 	}
+ 
+-	if (parent_task != NULL) {
+-		task_lock(&parent_task->xnu_task);
++	/* Store the XNU daemon importance flags using the existing real IPC
++  * importance object. Scheduling remains the accepted uniform no-op model.
++  * xnu-12377.1.9 task_policy.c:2086-2112. */
++ if (task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_INTERACTIVE ||
++     task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE ||
++     task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_STANDARD ||
++     task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_BACKGROUND) {
++  ipc_importance_task_mark_donor(task->xnu_task.task_imp_base,
++      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_INTERACTIVE ||
++      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_STANDARD);
++  ipc_importance_task_mark_live_donor(task->xnu_task.task_imp_base, false);
++  ipc_importance_task_mark_receiver(task->xnu_task.task_imp_base,
++      task->xnu_task.requested_policy.trp_apptype == TASK_APPTYPE_DAEMON_ADAPTIVE);
++ }
++
++ if (parent_task != NULL) {
++  task_lock(&parent_task->xnu_task);
+ 		task->credentials = parent_task->credentials;
+ 		if (parent_task->saved_pid == nsid) xsim_credentials_exec(&task->credentials);
+ 		task->xnu_task.sec_token = parent_task->xnu_task.sec_token;
+@@ -313,7 +357,10 @@
+ int proc_get_effective_task_policy(task_t task, int flavor) {
+ 	dtape_stub();
+ 	if (flavor == TASK_POLICY_ROLE) {
+-		return TASK_UNSPECIFIED;
++		task_lock(task);
++  int role = task->effective_policy.tep_role;
++  task_unlock(task);
++  return role;
+ 	} else {
+ 		panic("Unimplemented proc_get_effective_task_policy flavor: %d", flavor);
+ 	}
+@@ -1082,11 +1129,19 @@
+ };
+ 
+ kern_return_t task_policy_get(task_t task, task_policy_flavor_t flavor, task_policy_t policy_info, mach_msg_type_number_t* count, boolean_t* get_default) {
+-	dtape_stub_unsafe();
++ if (!task || !policy_info || !count || !get_default) return KERN_INVALID_ARGUMENT;
++ if (flavor != TASK_CATEGORY_POLICY) return KERN_NOT_SUPPORTED;
++ if (*count < TASK_CATEGORY_POLICY_COUNT) return KERN_INVALID_ARGUMENT;
++ task_lock(task);
++ if (!task->active) { task_unlock(task); return KERN_TERMINATED; }
++ ((task_category_policy_t)policy_info)->role = *get_default ? TASK_UNSPECIFIED : task->requested_policy.trp_role;
++ *count = TASK_CATEGORY_POLICY_COUNT;
++ task_unlock(task);
++ return KERN_SUCCESS;
+ };
+ 
+ void task_policy_get_deallocate(task_policy_get_t task_policy_get) {
+-	dtape_stub_unsafe();
++ task_deallocate((task_t)task_policy_get);
+ };
+ 
+ kern_return_t task_policy_set(task_t task, task_policy_flavor_t flavor, task_policy_t policy_info, mach_msg_type_number_t count) {
+@@ -2371,3 +2426,35 @@
+  is_write_unlock(task->xnu_task.itk_space);
+  return present;
+ }
++
++/* Authenticated own-process RPC; called under the process generation lock. */
++int dtape_task_ui_spawn_metadata(dtape_task_t* task, uint32_t operation,
++ uint64_t flags, uint32_t apptype, int32_t role, uint64_t* value) {
++ int code = 0;
++ task_lock(&task->xnu_task);
++ if (operation == 6) {
++  if (task->spawn_metadata_pending) code = -16;
++  else if ((flags & ~UINT64_C(1)) ||
++           (apptype != 0 && apptype != 0x400 && apptype != 0x300 && apptype != 0x600) ||
++           (role != 0 && role != 2)) code = -45;
++  else {
++   task->pending_nano = flags;
++   task->pending_apptype = apptype == 0x400 ? TASK_APPTYPE_DAEMON_INTERACTIVE :
++     apptype == 0x600 ? TASK_APPTYPE_DAEMON_ADAPTIVE :
++     apptype == 0x300 ? TASK_APPTYPE_DAEMON_STANDARD : 0;
++   task->pending_role = role == 2 ? TASK_DEFAULT_APPLICATION : 0;
++   task->spawn_metadata_pending = true;
++  }
++ } else if (operation == 7) task->spawn_metadata_pending = false;
++ else if (operation == 8) *value = task->exec_nano;
++ else if (operation == 9) *value = task->xnu_task.requested_policy.trp_apptype;
++ else if (operation == 10) {
++  ipc_importance_task_t imp = task->xnu_task.task_imp_base;
++  *value = ipc_importance_task_is_marked_donor(imp) |
++    ((uint64_t)ipc_importance_task_is_marked_live_donor(imp) << 1) |
++    ((uint64_t)ipc_importance_task_is_marked_receiver(imp) << 2);
++ }
++ else code = -22;
++ task_unlock(&task->xnu_task);
++ return code;
++}
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -1307,6 +1307,14 @@
+            dtape_watchports_count(process->_dtapeTask);
+    code = 0;
+   }
++ } else if (_body.operation >= 6 && _body.operation <= 10) {
++  // Existing RPC authentication limits metadata to the calling process.
++  std::unique_lock lock(process->_rwlock);
++  auto task = process->_dtapeTask;
++  if (!process->_dead && !process->_pendingReplacement && task) {
++   code = dtape_task_ui_spawn_metadata(task, _body.operation, _body.token,
++       _body.count, _body.child_pid, &value);
++  }
+  } else code = -22;
+  _sendReply(code, value);
+ }
+--- a/duct-tape/include/darlingserver/duct-tape.h
++++ b/duct-tape/include/darlingserver/duct-tape.h
+@@ -57,6 +57,7 @@
+ void dtape_watchports_release(struct dtape_watchports*);
+ int dtape_watchports_attach(dtape_task_t*, dtape_thread_t*, struct dtape_watchports*);
+ void dtape_watchports_transfer(dtape_task_t*, dtape_task_t*, dtape_thread_t*);
++int dtape_task_ui_spawn_metadata(dtape_task_t*, uint32_t, uint64_t, uint32_t, int32_t, uint64_t*);
+ uint32_t dtape_watchports_count(dtape_task_t*);
+ bool dtape_watchports_has(dtape_task_t*);
+ 

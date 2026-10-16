@@ -20,8 +20,10 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(source, destination, image):
+def build(source, destination, image, ui_spawn_server_build=None):
     source, destination = source.resolve(), destination.resolve()
+    if ui_spawn_server_build:
+        ui_spawn_server_build = ui_spawn_server_build.absolute()
     large = (ROOT / '.cache/large').resolve()
     if not source.is_relative_to(large) or not destination.is_relative_to(large):
         raise ValueError('Loader sources and artifacts must stay under .cache/large')
@@ -53,6 +55,8 @@ def build(source, destination, image):
             shutil.copyfile(target, link)
     patch = ROOT / 'native/mldr-thread-lifecycle.patch'
     subprocess.run(['patch', '--batch', '--fuzz=0', '-p4', '-d', str(generated), '-i', str(patch)], check=True)
+    if ui_spawn_server_build:
+        subprocess.run(['patch', '--batch', '--fuzz=0', '-p4', '-d', str(generated), '-i', str(ROOT / 'native/mldr-ui-spawn-state-v31.patch')], check=True)
     base = ['docker', 'run', '--rm', '--user', '1000:1000',
             '--mount', f'type=bind,source={ROOT},target=/workspace,readonly',
             '--mount', f'type=bind,source={destination},target=/build',
@@ -66,8 +70,12 @@ def build(source, destination, image):
                 '-I/workspace/.cache/large/native-server-build/server/include',
                 '-I/workspace/.cache/large/native-server-sources/darlingserver/include',
                 '-I/build', '-I/workspace/.cache/large/native-proc-credentials-initialized-server-build/include']
+    if ui_spawn_server_build:
+        includes = ['-I' + workspace(ui_spawn_server_build / 'server/include'), '-I' + workspace(ui_spawn_server_build / 'include')] + includes
     flags = ['clang-18', '-g', '-O0', '-D_GNU_SOURCE', '-MMD', '-DINSTALL_PREFIX="/usr"', *includes, '-pthread']
     rpc = ROOT / '.cache/large/native-server-build/server/src/rpc.c'
+    if ui_spawn_server_build:
+        rpc = ui_spawn_server_build / 'server/src/rpc.c'
     commands = [base + ['clang-18', source_in_container + '/src/startup/rtsig.c', '-o', '/build/rtsig'],
                 base + ['/build/rtsig', '/build/rtsig.h'],
                 base + flags + ['-include', '/build/source/resources/dserver-rpc-defs.h', '-c', workspace(rpc), '-o', '/build/rpc.o']]
@@ -108,5 +116,6 @@ if __name__ == '__main__':
     parser.add_argument('--source', type=Path, default=ROOT / '.cache/large/native-mldr-source')
     parser.add_argument('--destination', type=Path, required=True)
     parser.add_argument('--builder-image', default='xsim-native-builder:24.04')
+    parser.add_argument('--ui-spawn-server-build', type=Path)
     args = parser.parse_args()
-    build(args.source, args.destination, args.builder_image)
+    build(args.source, args.destination, args.builder_image, args.ui_spawn_server_build)
