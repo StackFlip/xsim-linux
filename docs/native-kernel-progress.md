@@ -1,7 +1,55 @@
 ## Status
-Blocker: Original v32 UI completion remains unverified after a sampled parent Mach-channel read wait, and v33 channel API validation remains unrun.
-Evidence: .cache/large/native-machport-read-v33-boundary-capture-v1/snapshot.json
-Next: Complete the pending channel API validation and review before a final provider handoff and original UI replay.
+Blocker: Original v32 UI receive completion remains unverified, and the normal-client-only receive candidate also times out in the existing RT handshake.
+Evidence: .cache/large/native-channel-receive-v34-failure-capture-v1/snapshot.json
+Next: Review the newly qualified original allocation target and measure a narrow existing-transport correction before another provider replay.
+
+## Measured normal-client receive candidate failure
+
+Frozen `native-channel-receive-v34-failure-capture-v1/snapshot.json`, SHA
+`0d22eef0472b93d1e3e8bb7a4168d7480be8ae902162b8416b0f3010adb192ff`,
+contains 85 read-only payloads. This is a failed experiment capture, not a
+provider handoff. Its exact source, generated decoder, preprocessed source,
+internal candidate and command records remain reproducible. Only this dispatch's
+three builder edits and two new source files were then removed from main.
+
+The owned internal candidate `70674199` keeps the accepted v32 server unchanged,
+SHA `5f07dd3e5810854388e44d51a2be70136683c81534d95bc1b788bca005da921a`.
+It changes the private channel receive to poll its channel and existing normal
+thread socket, servicing the existing S2C decoder one request at a time. It adds
+no server operation. The held v33 RPC is absent from this build. Original Apple
+libc and image hashes remain `a9c74bab` and `e27aaecf` in the exact records.
+
+Ordinary inline reception passes in 20.017 seconds with the original message
+and payload intact. The unchanged ordinary complex-message control times out
+twice with exit 137 in 103.060 and 103.055 seconds, after actual registration and
+send. Neither run proves receive completion or a provider gate. A narrow raw
+trace samples `recvmsg(1023, ...)`. The second saved stack contains address
+candidates for the unchanged kernel's `dserver_rpc_explicit_interrupt_enter`,
+`dserver_rpc_interrupt_enter` and `sigrt_handler`. Its decoded Linux signal
+context saves a two-descriptor raw poll with timeout -1 and result -EINTR.
+This supports interrupted helper execution and an RT interrupt-entry wait.
+A late hardware breakpoint on our helper establishes no absence of execution.
+
+Pinned v32 `src/thread.cpp:1030-1041` sends the RT signal and waits for the
+interrupt-enter semaphore before sending the S2C request at line 1063. Masking
+that signal during the entire wait therefore cannot complete this protocol.
+The reviewer also identified that `src/process.cpp:614-638` may choose a
+thread other than the impersonated caller. The actual original allocation
+destination needs its own qualified evidence; the failed component does not
+establish the original UI's cause. No new server design or selected-thread
+correction was installed. XNU's `osfmk/ipc/ipc_pset.c:1070-1074` requires the
+Mach filter to avoid waiting, while `osfmk/ipc/ipc_kmsg.c:3874` still performs
+real OOL copyout. Both citations refer to the user's read-only XNU clone.
+
+The auxiliary owner now uses explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-channel-receive-v34-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-channel-receive-v34-overlay`. Server
+3775/starttime 1888052 survives both controls with unchanged accepted v32 ELF.
+This prefix holds only the failed internal candidate and is not approved for
+bootstrap use. The accepted `xsim-native` domain is untouched. All 155 repository
+tests pass in 15.254 seconds. Full regressions were not run for this failed
+candidate. Original UI completion, functional hosts and all four GUI acceptance
+checks remain unverified.
 
 ## V33 provisional Mach-port copyout component
 
@@ -37,8 +85,13 @@ hashes. Original Apple libc SHA is
 `a9c74bab7c339a1b7402366d89c4632d677151a4938c868595ba4f9085787928`;
 original image SHA is
 `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
-No Apple file changed. Channel API/handle-contract validation remains unrun:
-automated content filtering interrupted validation turns before execution.
+No Apple file changed. A separately preserved ordinary channel-handle control
+in `native-machport-read-v33-channel-measurement-capture-v1/snapshot.json`, SHA
+`59489c6cb512ac3fb470ed70b64f160e127ffd973368134aa0245a9e36c07316`,
+passes in 21.141 seconds on candidate `cb7baed4`; its failed server-precheck is
+also retained. Caller-identity validation and release review remain incomplete
+after automated content-filter interruptions. This dispatch did not retry that
+work, run the held RPC or install v33 into bootstrap.
 The already-running standard regression supervisor completed independently.
 There is no final reviewed v33 provider handoff or original UI replay with v33.
 The measured original v32 channel-read blocker, its unknown completion cause,
