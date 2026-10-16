@@ -1,17 +1,63 @@
 ## Status
-Blocker: Original launchd_sim on provisional v35 reaches an explicit crash-path SIGILL before captured UI spawns; its trigger and receive completion remain unverified.
-Evidence: `.cache/large/bootstrap-ui-v35-original-sigill-capture-v1/snapshot.json`
-Next: Compare one accepted-v32 startup with the same reviewed observer and fresh stage inputs before attributing this earlier crash to the selector.
+Blocker: Original launchd_sim on accepted v32 and provisional v35 reaches the same explicit crash-path SIGILL before captured UI spawns; the failed predicate remains unverified.
+Evidence: `.cache/large/bootstrap-ui-v32-comparison-capture-v1/snapshot.json`
+Next: Review retained startup inputs and the direct driver's omitted preparation step before proposing another runtime measurement.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-overlay`, configuration
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v35/ui/configuration`.
-All ten installed production hashes match frozen provisional v35 `da255168`;
-only server `08626d98` differs from accepted v32. Current server 51/start
-2085505 survives. Prior v24b, v31 and v32 prefixes remain preserved. This
-installation is an original-startup experiment, not component or final release
-acceptance.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-r2-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-r2-overlay`, configuration
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32-r2/ui/configuration`.
+All ten installed production hashes match accepted v32 `dedb41ca`. Current
+server 39/start 2159771 survives. Prior v24b, v31, v32 and provisional v35
+prefixes remain preserved. The latest original-startup comparison does not
+establish service lifecycle or any Simulator GUI acceptance check.
+
+## Accepted v32 comparison completes during read-only recovery
+
+Frozen `bootstrap-ui-v32-comparison-capture-v1`, SHA
+`1032eac74458fa1a85a8c40da7ef9d3f2edd0cafa02178525586b3dd72d009d3`,
+contains 238 verified read-only payloads. The already-authorized comparison was
+still running when its agent was interrupted. Recovery observes that same
+master, installer, replay and observer process tree to natural completion;
+it issues no new runtime, debugger, build or test commands. Its exact safe
+process reads, terminal handle absence and server status are preserved with
+the completed installer and runtime records. No operation is duplicated.
+
+The path-only frozen driver uses accepted provider `dedb41ca` and a new owned
+prefix following the return from provisional v35 to the accepted provider set.
+All ten installed production hashes match. Unchanged Apple truncate, SHA
+`207563e7`, exits 0 in 20.901 seconds and grows the file to 4097 bytes. The
+original launchd image remains SHA `8ec3fd55`. Original launchctl load returns
+0, first observed after 1.135 seconds. Unchanged launchd_sim 134/start 2162320
+then reports SIGILL at `0x1000426ba`, with zero captured outer spawn requests.
+The existing observer detaches normally; its full capture exits 1 because UI
+spawn capture requirements fail. The existing follower exits 0 with no target
+or main observations. The narrow diagnostic exits 0 in 212.220 seconds; the
+installer/master command exits 1 in 248.329 seconds. These separate command
+outcomes do not prove original startup success.
+
+The accepted v32 comparison repeats the earlier provisional v35 signal and PC.
+This observation does not identify the failed original predicate, its caller,
+the selector's effect or an internal fault cause. Neither retained observer
+captures fault registers, caller frames or the exact original crash message.
+No UI target, functional managed host or Qt frame is established. The direct
+driver runs preflight without `--execute` and then loads the parent job; it
+does not invoke the established `commands['prepare_prefix']` step. Its effect
+on this startup remains unmeasured.
+
+Existing unload returns 0 in 0.253 seconds but explicitly prints
+`launchctl: Error unloading`. The inherited exit-only
+`original_bootstrap_unload_completed=true` field does not prove normal unload.
+Separate cleanup observations find no original or managed-host maps and the
+same untraced server 39/start 2159771 alive. All six host supervisor/observer
+handles are absent after their recorded completion. No terminal wait status
+for original launchd_sim is retained. Normal shutdown, original receive
+completion and all four Simulator acceptance checks remain unverified.
+
+No repository source or provider is changed during recovery and no new suite
+is run. The earlier 155-test result predates this comparison. Provisional v35
+component acceptance and final release remain HOLD; its untracked source patch
+is preserved.
 
 ## Provisional v35 original startup reaches an explicit crash path
 
