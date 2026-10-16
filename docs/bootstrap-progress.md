@@ -1,14 +1,74 @@
 ## Status
-Blocker: The actual channel copyout waits for an allocation reply whose selected parent Thread is marked dead in both snapshots; receive completion, cause, host readiness and full cleanup remain unverified.
-Evidence: `.cache/large/bootstrap-ui-v32-allocation-target-capture-v1/snapshot.json`
-Next: Measure a reviewed correction to existing allocation-target selection, then replay the original channel receive and service initialization.
+Blocker: Original launchd_sim on provisional v35 reaches an explicit crash-path SIGILL before captured UI spawns; its trigger and receive completion remain unverified.
+Evidence: `.cache/large/bootstrap-ui-v35-original-sigill-capture-v1/snapshot.json`
+Next: Compare one accepted-v32 startup with the same reviewed observer and fresh stage inputs before attributing this earlier crash to the selector.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-overlay`, configuration
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32/ui/configuration`.
-All ten installed production hashes match frozen v32 `dedb41ca`. Server
-51/start 802681 survives. Prior v24b and v31 prefixes remain preserved.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-overlay`, configuration
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v35/ui/configuration`.
+All ten installed production hashes match frozen provisional v35 `da255168`;
+only server `08626d98` differs from accepted v32. Current server 51/start
+2085505 survives. Prior v24b, v31 and v32 prefixes remain preserved. This
+installation is an original-startup experiment, not component or final release
+acceptance.
+
+## Provisional v35 original startup reaches an explicit crash path
+
+Frozen `bootstrap-ui-v35-original-sigill-capture-v1`, SHA
+`d2e3cf180c8af7525568f1320e0829fd054ea33290bf6347495dda45a12473da`,
+contains 229 verified read-only payloads. Parent and reviewer authorized one
+bounded direct original six-job startup/unload attempt under scope `b359afe1`.
+No interrupted allocation validation, new debugger commands or synthetic kernel
+probe was run. Reviewed driver `9150b13c` changes paths only and retains the
+existing spawn observer and frozen main/fault follower v3. No managed hosts or
+Qt window were submitted; all four Simulator acceptance checks remain false.
+
+The original 14-file candidate could not pass the existing installer because
+it omitted frozen host-launchd provenance. Clean successor `da255168` adds the
+exact accepted-v32 provenance and scope/source manifests, all 19 payloads
+verified, without changing any of the ten candidate production bytes. The
+existing provenance guard passes. Only the production server differs from v32;
+the new owned prefix follows that provider change. All ten installed hashes
+match. Unchanged Apple truncate exits 0 in 21.162 seconds and grows its file to
+4097 bytes. This establishes the installation smoke, not v35 component tests.
+
+The direct diagnostic completes in 209.838 seconds; the complete installer
+wrapper exits 1 in 249.604 seconds because startup/capture requirements fail.
+Original launchctl load returns 0, first observed after 1.148 seconds. During
+the existing observer, unchanged launchd_sim 147/start 2088176 reports SIGILL
+at PC `0x1000426ba`, before any captured outer spawn request. The observer
+detaches normally. No SpringBoard, backboardd or RunningBoard target/main is
+observed by the follower. The 180 process samples span 207.788 seconds, not an
+isolated startup latency.
+
+Static mapping pins original launchd_sim SHA `8ec3fd55`, Intel UUID
+`06B57277-DBF0-307F-8748-72D019EE8314`, fat slice `0x4000` and retained map
+slide 0. The reported PC maps to original full-file offset `0x466ba`, thin-file
+`0x426ba`, bytes `0f0b`, UD2. It is directly after the `__os_crash` call in
+the common helper bounded by LC_FUNCTION_STARTS at `0x10004268e..0x1000426bc`.
+This identifies an explicit original crash-path location. The observer does
+not retain live fault bytes, caller frames, registers or the exact crash
+message, so the failed predicate and any link to the selector remain unproved.
+The missing overrides.plist warning also appears in retained v32 startup;
+that warning alone does not distinguish this result. The launchd flat log and
+stdout are empty; stderr retains the earlier tank/check-in records.
+
+Unload is an attempted operation, not verified success: launchctl returns 0
+in 0.220 seconds but stderr says `launchctl: Error unloading`. The inherited
+`original_bootstrap_unload_completed=true` field checks exit status only and
+must not be treated as lifecycle evidence. Separate observations find no
+original or managed-host maps, original 147/start 2088176 absent, and the same
+server 51/start 2085505 alive and untraced. No terminal wait status was captured.
+Normal shutdown, original receive progress, full service lifecycle and GUI
+acceptance remain unverified.
+
+All 155 repository tests pass in 15.068 seconds, command elapsed 15.207 seconds.
+This does not replace unrun v35 component/regression acceptance. The completed
+static qualification is preserved; a later automated review interruption ended
+further observer assessment. No enhanced crash observer or repeated runtime
+experiment followed. Current v35 stays provisional and final release remains
+HOLD.
 
 ## Measured selected allocation Thread and its sampled lifecycle
 
