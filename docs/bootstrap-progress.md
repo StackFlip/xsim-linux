@@ -1,17 +1,83 @@
 ## Status
-Blocker: Prepared provisional v35 starts unchanged SpringBoard, backboardd and RunningBoard images, but actual main entry remains unverified and retained initializer waits persist.
-Evidence: `.cache/large/bootstrap-ui-v35-prepared-r2-capture-v1/snapshot.json`
-Next: Qualify the retained v35 initializer receive-wait route before choosing the next bounded kernel change.
+Blocker: Original v35 initializer receive completion and functional service lifecycle remain unverified at a captured interrupt-entry wait, and bounded cleanup is incomplete.
+Evidence: `.cache/large/bootstrap-ui-v35-receive-capture-v1/snapshot.json`
+Next: Qualify selected parent thread 1669's actual Call 24 execution and semaphore state, and account for unreaped terminal targets before further live work.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-overlay`, configuration
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v35-r2/ui/configuration`.
 All ten installed production hashes match provisional v35 `da255168`. Current
-server 39/start 2222637 survives. Prior v24b, v31, v32 and first provisional v35
+server 39/start 2222637 survives. Latest read-only closeout finds the three
+exact UI target leaders terminal but unreaped; their immediately captured
+post-unload states were D/S/S. Prior v24b, v31, v32 and first provisional v35
 prefixes remain preserved. V35 component acceptance and final release remain
 HOLD. Original service lifecycle and all four Simulator acceptance checks
 remain unverified.
+
+## Sparse v35 capture qualifies an interrupt-entry wait
+
+Frozen `bootstrap-ui-v35-receive-capture-v1`, SHA
+`cb3a107d2d1912e43be9d454d35f9b030f13368c6b56095a0d5243f4905cb679`,
+contains 96 verified read-only payloads, including the completed measurement,
+master command records, exact executed source, offline phase proof and
+read-only recovery. The authorized sparse driver `d2d9f283` and mapper
+`90f7be03` reuse the same owned v35-r2 environment and provisional provider
+`da255168`. No provider installation, new prefix or Apple modification occurs.
+The existing idle/stale guard exits 0. Original load exits 0, and matching
+maps identify unchanged launchd_sim 1655/start 2367415, SpringBoard
+1686/start 2369583, RunningBoard 1691/start 2369586 and backboardd
+1696/start 2369589. Their original SHA identities are retained.
+
+Both strict snapshots exit 0. RunningBoard's captured genuine Mach request
+uses send right 1799 and receive name 4611. Actual object identity maps that
+send right to live parent launchd_sim's receive right 9991. Both snapshots
+show queue count 1 and a deferred Mach-port channel with receive buffer 0.
+The allocation runner impersonates parent thread 1668/nstid 164. Saved mmap
+arguments instead select the distinct live parent thread 1669/nstid 165,
+address 106145994168000, with active Call 24, suspended=true and no pending
+call. These are snapshot observations, not proof of target selection-time
+state, execution of Call 24's entry signal, receive completion or a cause.
+The retained message header is valid, but its additional payload read has
+EIO 5; complete descriptor/payload contents are not established.
+
+Offline proof `b8f4c6ec` uses exact server ELF `08626d98`. In both saved
+samples, `_s2cPerform+529`, VM 0xf0931, is the return from
+`dtape_semaphore_down_simple` at `thread.cpp:1036`, waiting on
+`_s2cInterruptEnterSemaphore`. The saved `this` pointer equals selected
+thread 1669 and usingInterrupt is 1. This qualifies an interrupt-entry
+green-light wait, after signal submission and before message address
+publication, send and reply wait. Exact `call.cpp:987` posts entry and
+`:988` waits for exit, but the selected ordinary thread's saved execution
+location and semaphore count/waiter state were not captured. Active Call 24
+alone does not prove the post occurred. No stalled-handshake cause or code
+fix follows, and the earlier v32 reply-wait phase is not carried forward.
+
+The narrow runtime exits 0 in 147.807 seconds; its outer master exits 0
+in 147.884 seconds. Two-snapshot capture completes within 124.211 seconds.
+Original unload exits 0 in 20.278 seconds, but the immediate same-identity
+capture leaves SpringBoard D, RunningBoard S and backboardd S, all untraced.
+Parent 1655 is absent; same untraced server 39/start 2222637 survives. Bounded
+cleanup therefore fails. Later read-only host `/proc` recovery at
+2026-10-16 12:13:33 UTC finds those exact three leaders Z, each raw Linux
+stat wait status 0 and still unreaped. That later terminal evidence does not
+establish timely shutdown or a functional service lifecycle. No active
+measurement, replay or debugger handle remains; historical defunct GDBs
+are retained. Recovery performs no runtime command, probe, debugger or test.
+
+Executed recorder SHA `24902fce` matches the preserved source fix. It
+replaces repeated full-output rewrites with incremental JSON-array writes,
+while preserving exact final formatting, command output, exit status and
+elapsed evidence. Frozen recorder proof `56277873` measures 16 representative
+map outputs at 8.50 times final-file bytes before the fix and 1.0004 times
+afterward. Four compatibility/performance tests and all 159 repository tests
+pass in 15.682 seconds before this measurement. This run retains 27 command
+records in 13,624,432 bytes with three sparse full-map checkpoints. Sparse
+sampling and recorder changes both differ from the prior run, so 147.884
+versus 610.116 seconds is not an isolated recorder speedup measurement.
+Actual daemon main, initializer completion, functional hosts and all four
+Simulator acceptance checks remain unverified. No managed host or Qt window
+was submitted; provisional v35 release remains HOLD.
 
 ## Prepared v35 starts all three original UI target images
 

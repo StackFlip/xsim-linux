@@ -171,6 +171,32 @@ class Recorder:
     def __init__(self, evidence):
         self.evidence = evidence
         self.records = []
+        self._written_count = 0
+        self._written_size = None
+
+    def _write_records(self):
+        path = self.evidence / "commands.json"
+        if self._written_size is not None and len(self.records) == self._written_count + 1:
+            try:
+                with path.open("r+b") as stream:
+                    stream.seek(0, os.SEEK_END)
+                    if stream.tell() == self._written_size:
+                        stream.seek(-3, os.SEEK_END)
+                        if stream.read() == b"\n]\n":
+                            # Keep the live JSON array, but serialize only the new record.
+                            # Readers already retry JSONDecodeError during writes.
+                            tail = "," + json.dumps([self.records[-1]], indent=2)[1:] + "\n"
+                            stream.seek(-3, os.SEEK_END)
+                            stream.write(tail.encode())
+                            self._written_size = stream.tell()
+                            self._written_count = len(self.records)
+                            return
+            except FileNotFoundError:
+                pass
+        # Cached drivers restore preflight records or append/write records themselves.
+        # Rebuild once when the recorder does not own the current file contents.
+        self._written_size = path.write_text(json.dumps(self.records, indent=2) + "\n")
+        self._written_count = len(self.records)
 
     def run(self, phase, command, timeout=25):
         started = time.monotonic()
@@ -188,7 +214,7 @@ class Recorder:
         record = {"phase": phase, "command": command, "exit_code": code,
                   "stdout": stdout, "stderr": stderr, "elapsed_seconds": time.monotonic() - started}
         self.records.append(record)
-        (self.evidence / "commands.json").write_text(json.dumps(self.records, indent=2) + "\n")
+        self._write_records()
         print(json.dumps({"phase": phase, "exit_code": code, "elapsed_seconds": record["elapsed_seconds"]}), flush=True)
         return record
 

@@ -1,11 +1,110 @@
 import hashlib
+import contextlib
+import io
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools.prepare_simulator_bootstrap import prepare
-from tools.run_simulator_bootstrap import ROOT, bounded_darling, child_initializer_command, host_commands, staged_configuration, verify_snapshot
+from tools.run_simulator_bootstrap import Recorder, ROOT, bounded_darling, child_initializer_command, host_commands, staged_configuration, verify_snapshot
+
+
+class RecorderTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.evidence = Path(self.temporary.name)
+        self.progress = io.StringIO()
+        self.output = contextlib.redirect_stdout(self.progress)
+        self.output.__enter__()
+        self.addCleanup(self.output.__exit__, None, None, None)
+
+    def run_record(self, recorder, phase, stdout, stderr="", code=0):
+        command = ["captured-command", phase]
+        with patch("tools.run_simulator_bootstrap.subprocess.run",
+                   return_value=subprocess.CompletedProcess(command, code, stdout, stderr)):
+            return recorder.run(phase, command)
+
+    def assert_records(self, expected):
+        text = (self.evidence / "commands.json").read_text()
+        self.assertEqual(json.loads(text), expected)
+        self.assertEqual(text, json.dumps(expected, indent=2) + "\n")
+
+    def test_records_remain_readable_after_every_command_with_exact_output(self):
+        recorder = Recorder(self.evidence)
+        expected = []
+        for phase, stdout, stderr, code in [
+            ("first", "", "", 0),
+            ("register-original-host-endpoints", 'quoted "text"\\path\n雪', "warning\t☃", 0),
+            ("failed", "partial\n", "failure\r\n", 7),
+        ]:
+            record = self.run_record(recorder, phase, stdout, stderr, code)
+            self.assertEqual(record["command"], ["captured-command", phase])
+            self.assertEqual((record["stdout"], record["stderr"], record["exit_code"]), (stdout, stderr, code))
+            self.assertGreaterEqual(record["elapsed_seconds"], 0)
+            expected.append(record)
+            self.assert_records(expected)
+        # This is the live rendezvous reader's predicate.
+        rows = json.loads((self.evidence / "commands.json").read_text())
+        self.assertTrue(any(row["phase"] == "register-original-host-endpoints" and row["exit_code"] == 0 for row in rows))
+        self.assertEqual([json.loads(line)["phase"] for line in self.progress.getvalue().splitlines()],
+                         [record["phase"] for record in expected])
+
+    def test_resumed_preflight_external_append_and_missing_file_keep_all_records(self):
+        first = Recorder(self.evidence)
+        preflight = self.run_record(first, "preflight", "original hash")
+        recorder = Recorder(self.evidence)
+        recorder.records = json.loads((self.evidence / "commands.json").read_text())
+        resumed = self.run_record(recorder, "resumed", "process maps")
+        self.assert_records([preflight, resumed])
+        external = dict(resumed, phase="bounded-original-ui-run", stdout="see runner.stdout")
+        recorder.records.append(external)
+        (self.evidence / "commands.json").write_text(json.dumps(recorder.records, indent=2) + "\n")
+        cleanup = self.run_record(recorder, "cleanup", "")
+        self.assert_records([preflight, resumed, external, cleanup])
+        (self.evidence / "commands.json").unlink()
+        missing = self.run_record(recorder, "after-missing-file", "retained")
+        self.assert_records([preflight, resumed, external, cleanup, missing])
+
+    def test_timeout_keeps_partial_output_and_null_exit(self):
+        recorder = Recorder(self.evidence)
+        self.run_record(recorder, "before-timeout", "")
+        with patch("tools.run_simulator_bootstrap.subprocess.run",
+                   side_effect=subprocess.TimeoutExpired(["slow"], 1, output=b"partial\xff", stderr=b"error\n")):
+            record = recorder.run("timeout", ["slow"], timeout=1)
+        self.assertIsNone(record["exit_code"])
+        self.assertEqual(record["stdout"], "partial\ufffd")
+        self.assertEqual(record["stderr"], "error\n")
+        self.assert_records(recorder.records)
+
+    def test_repeated_process_outputs_have_linear_write_volume(self):
+        recorder = Recorder(self.evidence)
+        output = json.dumps([{"pid": 320, "starttime": "2227449", "maps":
+                             "100000000-100010000 r-xp 00000000 00:00 1 /original/RuntimeRoot/SpringBoard\n" * 128}])
+        original_open = Path.open
+        writes = []
+
+        def counted_open(path, *args, **kwargs):
+            stream = original_open(path, *args, **kwargs)
+            original_write = stream.write
+
+            def write(value):
+                writes.append(len(value.encode() if isinstance(value, str) else value))
+                return original_write(value)
+
+            stream.write = write
+            return stream
+
+        with patch.object(Path, "open", counted_open):
+            for index in range(16):
+                self.run_record(recorder, "processes-observed-" + str(index), output)
+                self.assert_records(recorder.records)
+        final_size = (self.evidence / "commands.json").stat().st_size
+        self.assertLessEqual(sum(writes), 2 * final_size,
+                             "recording each sample must not rewrite previous command outputs")
 
 
 class BootstrapRunnerTests(unittest.TestCase):
