@@ -1,7 +1,7 @@
 ## Status
-Blocker: The original parent channel matches the queued PID-domain destination and a read/reply wait, but its completion path, managed-host readiness and full cleanup remain unverified.
-Evidence: `.cache/large/bootstrap-ui-v32-channel-state-capture-v1/snapshot.json`
-Next: Trace the actual matched channel fill/receive operation and asynchronous thread state before making a narrow measured correction.
+Blocker: The original parent worker correlates with a saved asynchronous OOL-copyout S2C reply wait, but the specific fill argument, receive completion, managed hosts and full cleanup remain unverified.
+Evidence: `.cache/large/bootstrap-ui-v32-async-state-capture-v1/snapshot.json`
+Next: Qualify the saved fill argument against the matched channel, then measure normal allocation-reply and receive completion before changing the provider.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-prefix`, overlay
@@ -9,6 +9,79 @@ Active owned environment is `xsim-bootstrap`, explicit
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32/ui/configuration`.
 All ten installed production hashes match frozen v32 `dedb41ca`. Server
 51/start 802681 survives. Prior v24b and v31 prefixes remain preserved.
+
+## Measured original parent worker and saved asynchronous copyout
+
+Frozen `bootstrap-ui-v32-async-state-capture-v1`, SHA
+`2768def897b683904a6d86925221bda888ebe1c3101e7d0df6376d6fc99edf34`,
+contains 68 verified read-only payloads. The same v32 provider, prefix and
+server are reused. No Apple file or production provider changed, and no
+managed host or Qt window was submitted. The complete original diagnostic
+exits 0 in 148.843 seconds; its bounded normal unload exits 0 in 20.280 seconds.
+
+Reviewed observer `a240a2bc` retains the frozen receiver/stack collection
+procedure and adds a strict supplemental parser plus bounded pure-read saved
+contexts for at most ten permanent kernel runners. Its six focused parser
+controls pass. Idle validation finds five actual runners twice, with exit 0,
+empty stderr and a unique marker in 0.470 and 0.483 seconds. A stale server
+start is rejected with no marker and the debugger detaches. Actual server
+51/start 802681 and its exact executable/DWARF SHA remain unchanged. Each
+worker permits at most 8 KiB of raw stack plus 64 sixteen-byte frame reads.
+Saved contexts require suspended, non-running, live workers without a
+continuation; their PCs and RBP-chain candidates are saved resume state.
+Temporary runners are not enumerated, and missing frames prove no absence.
+
+At the 120-second original sample, RunningBoard 3990/start 1812176 has an actual
+PID-domain header with destination 1799. Both strict snapshots map it to
+original launchd_sim 3949/start 1809912, receiver 6407, queue 1/128. The actual
+receive mqueue matches that parent's MachPort channel, server fd 52/socket
+4133510. The channel has notification count 1, deferred notifications and empty
+inbox/outbox in both snapshots. Parent worker 3965/guest 1719 has the retained
+call-3 header with guest PID 1703/thread 1719, and waits in native recvfrom on
+fd 12 for an 80-byte reply. Client socket 4133511 peers the matched server socket;
+epoll fd 10's data matches its own captured client knote pointer. Original
+image hashes and before/after identity/thread coverage qualify the samples.
+
+Both supplemental snapshots retain permanent runner 4 impersonating this exact
+parent worker. Its saved RBP frame chain includes MachPort channel fill,
+`ipc_kmsg_copyout_ool_descriptor`, allocation/`_mmap`, and `_s2cPerform+1611`.
+The exact accepted v32 ELF maps the last return to VM `0xf053b`, source
+`thread.cpp:1066`, at the return site of the post-send S2C reply-semaphore wait.
+The recorded disassembly distinguishes it from serialization and interrupt-entry
+waits. This proves the same parent/worker correlation. The saved fill argument
+was not decoded to this specific channel, so the channel and saved operation
+are not yet linked by object identity. Completed allocation replies, receive
+completion and failure cause remain unproved. The read-only XNU reference also separates event filtering from a
+blocking receive at `osfmk/ipc/ipc_pset.c:1070-1074`; that source rule alone does
+not establish this runtime's progress.
+
+The two inspector commands exit 0 with empty stderr and both strict JSON
+markers in 0.856 and 0.853 seconds. Their observer spans are 0.922 and 0.924
+seconds, and the command-boundary gap is 1.040 seconds including revalidation.
+They are two observations, not proof of a permanent stall. The idle baseline
+separately retains a runner impersonating the prior parent 2902/worker 2918;
+that old pointer is not treated as a current live process identity.
+
+Normal unload preserves server 51/start 802681 but leaves immediate original
+maps. A later exact-identity read finds parent 3949 absent and the original
+SpringBoard 3983/start 1812173, RunningBoard 3990 and backboardd 3996/start
+1812180 as unreaped zombies under host launchd 66, raw Linux statuses 134/0/139.
+No original fault PC, natural lifecycle, full cleanup, original UI main or GUI
+acceptance is proved. All 155 repository tests pass in 15.847 seconds, with
+16.039 seconds for the recorded command. Python created unlisted writable
+bytecode inside the original observer directory `a240a2bc`, so that entire
+directory is no longer immutable even though every reviewed source hash remains
+exact. The original directory and manifest are preserved as observed. The final
+68-file capture lists every copied file, including that bytecode, and verifies
+all payloads read-only. Future frozen Python observer invocations use `-B` to
+prevent cache writes into snapshots.
+
+V33 remains HOLD and was not installed here. Preserved normal channel-handle
+measurement `59489c6c` records exit 0 in 21.141 seconds on provisional
+`cb7baed4`; its separate server-precheck exits 1 and is retained. The release's
+caller-identity validation/review did not finish after automated content-filter
+interruptions. No blocked validation was retried, and no final reviewed provider
+handoff or original UI run with v33 is claimed.
 
 ## Measured parent channel, notification and read/reply correlation
 
