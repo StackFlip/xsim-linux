@@ -1,0 +1,86 @@
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -118,6 +118,10 @@
+ 		bool _dead = false;
+ 		std::shared_ptr<Thread> _selfReference = nullptr;
+ 
++		// Only the executing kernel microthread changes this scoped wait identity.
++		bool _privateS2CWaitUsesExecutor = false;
++		static bool _s2cWait(dtape_semaphore_t* semaphore);
++
+ 		static void microthreadWorker();
+ 		static void microthreadContinuation();
+ 
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -84,8 +84,10 @@
+ 		if (!thread) {
+ 			return NULL;
+ 		}
+-		if (auto fakeThread = thread->impersonatingThread()) {
+-			thread = fakeThread;
++		if (!thread->_privateS2CWaitUsesExecutor) {
++			if (auto fakeThread = thread->impersonatingThread()) {
++				thread = fakeThread;
++			}
+ 		}
+ 		return thread->_dtapeThread;
+ 	};
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -1012,12 +1012,36 @@
+ 
+ static DarlingServer::Log s2cLog("s2c");
+ 
++bool DarlingServer::Thread::_s2cWait(dtape_semaphore_t* semaphore) {
++	auto executor = currentThread();
++	if (!executor || executor->process() != Process::kernelProcess() || !executor->impersonatingThread()) {
++		return dtape_semaphore_down_simple(semaphore);
++	}
++
++	// Keep the logical impersonation and its deferral lease intact. Only this
++	// private wait uses the executor's XNU thread for both suspension and wake.
++	struct WaitIdentityScope {
++		bool& state;
++		bool previous;
++		explicit WaitIdentityScope(bool& value): state(value), previous(value) {
++			state = true;
++		}
++		~WaitIdentityScope() noexcept {
++			state = previous;
++		}
++		WaitIdentityScope(const WaitIdentityScope&) = delete;
++		WaitIdentityScope& operator=(const WaitIdentityScope&) = delete;
++	} identity(executor->_privateS2CWaitUsesExecutor);
++
++	return dtape_semaphore_down_simple(semaphore);
++};
++
+ std::optional<DarlingServer::Message> DarlingServer::Thread::_s2cPerform(Message&& call, dserver_s2c_msgnum_t expectedReplyNumber, size_t expectedReplySize) {
+ 	std::optional<Message> reply = std::nullopt;
+ 	bool usingInterrupt = false;
+ 
+ 	// make sure we're the only one performing an S2C call on this thread
+-	if (!dtape_semaphore_down_simple(_s2cPerformSempahore)) {
++	if (!_s2cWait(_s2cPerformSempahore)) {
+ 		// got interrupted while waiting
+ 		return std::nullopt;
+ 	}
+@@ -1033,7 +1057,7 @@
+ 			s2cLog.debug() << *this << ": Sending S2C signal" << s2cLog.endLog;
+ 			usingInterrupt = true;
+ 			sendSignal(LINUX_SIGRTMIN + 1);
+-			if (!dtape_semaphore_down_simple(_s2cInterruptEnterSemaphore)) {
++			if (!_s2cWait(_s2cInterruptEnterSemaphore)) {
+ 				// got interrupted while waiting
+ 				dtape_semaphore_up(_s2cPerformSempahore);
+ 				return std::nullopt;
+@@ -1063,7 +1087,7 @@
+ 	Server::sharedInstance().sendMessage(std::move(call));
+ 
+ 	// now let's wait for the reply
+-	if (!dtape_semaphore_down_simple(_s2cReplySempahore)) {
++	if (!_s2cWait(_s2cReplySempahore)) {
+ 		// got interrupted while waiting
+ 		dtape_semaphore_up(_s2cPerformSempahore);
+ 		return std::nullopt;

@@ -1,7 +1,74 @@
 ## Status
-Blocker: The source-reviewed v35 allocation-target selector is installed only in the auxiliary owner, with no substantive v35 lifecycle control or regression result after an automated validation interruption.
-Evidence: .cache/large/native-s2c-target-v35-provisional/snapshot.json
-Next: Bootstrap may measure one bounded original startup with the exact provisional candidate under its frozen scope; component acceptance and final release remain HOLD.
+Blocker: The private S2C wait-identity candidate still times out in ordinary same-task OOL receive, and its server is later observed exited with signal 13 before regression gates run.
+Evidence: .cache/large/native-private-wait-v36-failure-capture-v2/snapshot.json
+Next: Review the retained failure before any candidate retry, broader change or original-runtime handoff; v36 release remains HOLD.
+
+## Measured private S2C wait-identity candidate failure
+
+Frozen evidence-only `native-private-wait-v36-failure-capture-v2/snapshot.json`,
+SHA `b721c2a917de81057c2a90a160b7d8418170b33079a1a17ff7c8d1298597a9a7`,
+contains 74 verified read-only payloads. It preserves exact command records,
+source bytes, build provenance, the internal candidate and the measured failure.
+Its v1 predecessor omitted the top manifest's explicit Apple-preservation field;
+v2 corrects that metadata while preserving every payload byte. Neither capture
+is an accepted provider handoff.
+
+The three-file source patch `15f1966e` is retained as an inactive failed-experiment
+artifact. The default server builder uses an explicit patch list and does not
+include or discover this patch. It was independently reviewed before build.
+Frozen source review `a22bf4b9` permits compile and ordinary controlled validation.
+The patch appends a default-false flag to the executing Thread and uses a
+previous-value RAII guard only around the three private `_s2cPerform` semaphore
+downs. It retains the executor across suspension and restores state on return or
+C++ exception. Only the current-thread hook bypasses impersonation inside those
+waits. The logical impersonation reference, deferral lease, current-task hook,
+private posts, Call24 and global suspend/resume paths remain unchanged. The
+compiled old Thread member layouts match exactly; the flag is at offset3440,
+and total size changes from3440 to3448.
+
+Build server SHA is
+`dacee2c19a41de61cfd7c1d87d91fe8e239d9e1a5c16e867ed28280108db0970`.
+Every v35 source revision, support input, wrapper and patch hash is preserved,
+with only the reviewed wait patch appended. The untracked v35 selector patch
+`f7ebeabe` remains intact. Internal candidate `9d5ae369` contains 24 verified
+read-only payloads, including the required host-launchd provenance `d35c1252`.
+Only darlingserver differs among its ten production files from provisional v35
+`da255168`. This internal candidate is held from bootstrap replay and release.
+
+Before installation, the unchanged ordinary same-task control on v35 passes
+inline receive0 in32.919s, then complex OOL reception times out137 in103.053s
+following actual registration and send. The new provider set is installed only
+in owned `xsim-native-aux`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-private-wait-v36-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-private-wait-v36-overlay`. The prior v35 server
+is shut down first; its prefix and provider remain preserved. Darwin true exits0
+in3.522s. New server4397/start2658067 runs the candidate. Inline receive passes0
+in20.500s. The same one-thread OOL control still times out137 in103.188s after
+registration and send. No new RPC, cross-task allocation, task-for-pid memory
+probe or original-runtime replay is used. No OOL completion or causal correction
+is established.
+
+The subsequent all18 and BANK supervisors stop in preflight because server4397
+is already a zombie with the same starttime and raw process exit_code13. This
+records termination by signal13, SIGPIPE. The exact send path, wake sequence and
+causal relation to the candidate remain unproved. The server log is empty.
+No substantive regression gate or BANK operation runs, and no retry/restart is
+performed. Independent retained-output review `native-private-wait-v36-failure-source-review-v1`,
+SHA `f1d7fd32`, returns NO-GO for original replay and release. Its 18 read-only
+payloads retain the narrow static review. Probe stdout does not establish guard execution, actual waiter
+identity or the selection shape. Source alone exposes several possible SIGPIPE
+sources, including socket message flushing, a reply-notification pipe and stderr
+logging. No retained syscall, descriptor or siginfo evidence selects among them
+or excludes an externally delivered signal. All159 repository tests pass in15.967s. That Python result does not
+establish server preservation. The accepted `xsim-native`, bootstrap and display
+domains remain untouched.
+
+The user's read-only XNU `osfmk/kern/sync_sema.c:687` assigns sentinel count-1,
+and `:689-697` registers the supplied actual waiter in the semaphore waitq.
+This contract supports selecting an executor identity for a private wait; it
+does not prove the candidate resolves the original captured startup stall.
+Original daemon lifecycle, functional hosts and all four Simulator acceptance
+checks remain unverified.
 
 ## Provisional v35 original-startup experiment scope
 
