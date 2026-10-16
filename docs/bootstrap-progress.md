@@ -1,7 +1,7 @@
 ## Status
-Blocker: The original parent worker correlates with a saved asynchronous OOL-copyout S2C reply wait, but the specific fill argument, receive completion, managed hosts and full cleanup remain unverified.
-Evidence: `.cache/large/bootstrap-ui-v32-async-state-capture-v1/snapshot.json`
-Next: Qualify the saved fill argument against the matched channel, then measure normal allocation-reply and receive completion before changing the provider.
+Blocker: The actual parent channel matches the saved OOL-copyout fill argument, but the allocation destination thread, receive completion, managed hosts and full cleanup remain unverified.
+Evidence: `.cache/large/bootstrap-ui-v32-fill-argument-capture-v1/snapshot.json`
+Next: Match the saved allocation destination to an exact parent Thread and its observed lifecycle before choosing a normal IPC completion change.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-prefix`, overlay
@@ -9,6 +9,41 @@ Active owned environment is `xsim-bootstrap`, explicit
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32/ui/configuration`.
 All ten installed production hashes match frozen v32 `dedb41ca`. Server
 51/start 802681 survives. Prior v24b and v31 prefixes remain preserved.
+
+## Measured saved fill argument matches the actual parent channel
+
+Frozen `bootstrap-ui-v32-fill-argument-capture-v1`, SHA
+`0468417cc9831f93706c21c3d34a2b243beabb9bbb7c981b31039b2d22aada0a`,
+contains 52 read-only payloads. Reviewed successor observer `d3960eeb` adds
+only an aligned, stack-bounded eight-byte argument read at a saved return
+exactly equal to accepted v32 `dtape_kqchan_mach_port_fill+551`. It checks the
+original compiled argument-spill instruction at function offset 11. Seven
+focused parser tests pass, and idle valid/stale controls pass on the same
+server. Its 12 payloads and directory contents remain exact before and after
+execution, all files and directories read-only, with Python invoked using `-B`.
+
+The fresh original run exits 0 in 149.242 seconds on unchanged v32. In the
+first accepted snapshot, original RunningBoard 4517/start 1874201 destination
+1799 maps to original parent 4478/start 1872128, receiver 9735. The matched
+channel's backend pointer is `0x5ccdbf7e0c30`. Permanent runner 5 impersonates
+parent worker 4493/guest 1918; its saved fill argument bytes
+`300c7ebfcd5c0000` decode to that exact backend pointer. This links the actual
+channel to the saved fill/OOL-copyout/allocation/S2C reply-wait operation.
+It does not establish the allocation's destination Thread: `Process::_pickS2CThread`
+can choose another thread. Matching that selected Thread to its observed
+lifecycle is the next qualification, rather than inferring it from other dead
+Thread records or from the impersonated caller.
+
+Only the first mapper snapshot is accepted, command exit 0/empty stderr in
+0.782 seconds. The second command exits 0 in 0.821 seconds but emits a missing
+C++ source-file warning on stderr, so the strict observer rejects it and retains
+the warning; it is not counted as a second verified snapshot. No bound expires.
+Normal unload exits 0 in 20.312 seconds and server 51/start 802681 survives.
+Later exact children are again unreaped zombies, raw statuses 134/0/139, with
+parent 4478 absent. Receive completion, allocation reply, failure cause, host
+readiness and all four GUI acceptance checks remain unverified. The unchanged
+repository still has the recorded 155 passing tests from the preceding result.
+V33 remains HOLD and was not installed.
 
 ## Measured original parent worker and saved asynchronous copyout
 
