@@ -1,7 +1,7 @@
 ## Status
-Blocker: The actual parent channel matches the saved OOL-copyout fill argument, but the allocation destination thread, receive completion, managed hosts and full cleanup remain unverified.
-Evidence: `.cache/large/bootstrap-ui-v32-fill-argument-capture-v1/snapshot.json`
-Next: Match the saved allocation destination to an exact parent Thread and its observed lifecycle before choosing a normal IPC completion change.
+Blocker: The actual channel copyout waits for an allocation reply whose selected parent Thread is marked dead in both snapshots; receive completion, cause, host readiness and full cleanup remain unverified.
+Evidence: `.cache/large/bootstrap-ui-v32-allocation-target-capture-v1/snapshot.json`
+Next: Measure a reviewed correction to existing allocation-target selection, then replay the original channel receive and service initialization.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v32-prefix`, overlay
@@ -9,6 +9,48 @@ Active owned environment is `xsim-bootstrap`, explicit
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v32/ui/configuration`.
 All ten installed production hashes match frozen v32 `dedb41ca`. Server
 51/start 802681 survives. Prior v24b and v31 prefixes remain preserved.
+
+## Measured selected allocation Thread and its sampled lifecycle
+
+Frozen `bootstrap-ui-v32-allocation-target-capture-v1`, SHA
+`18cf52df1a84222ecd3ae838ed4d381da3a7a446e04f738fd7fd5791c31dce25`,
+contains 59 verified read-only payloads. Reviewed observer `8b59d55b` adds
+only each existing parent Thread pointer to the guarded context rows. It adds
+no object dereference. Its 13 payloads and full directory remain exact and
+read-only before and after the run. Idle identity/saved-context/stale controls
+pass with unchanged server 51/start 802681. The same provider and prefix are
+reused; no Apple file is edited and no managed host or Qt window is submitted.
+
+The original diagnostic exits 0 in 147.906 seconds. Both strict mapper commands
+exit 0 with empty stderr in 0.828 and 0.819 seconds. Actual RunningBoard
+4997/start 1914971 destination 1799 maps to original parent 4959/start 1912967,
+receiver 9991. The actual channel backend equals the saved fill argument in
+both snapshots, and permanent runner 2 impersonates current parent worker
+4974/guest 2099 while retaining the OOL-copyout/allocation/S2C reply wait.
+
+The independently reviewed offline decoder uses the same accepted ELF's exact
+`_mmap` return at VM `0xf1094` and prologue `this` spill at frame minus 0x10.
+The eight bytes already present in each captured stack decode the allocation
+target as Thread `0x5ccdbf95fa40`, exactly one Thread in that same parent's
+context rows. This is Linux tid 5027/guest 2152, different from the impersonated
+worker. Both rows report `dead=true`, `running=false`, `suspended=false`,
+`terminating=false`, an active `Call::Checkout` with number 2,
+`defer_reply_for_s2c=true`, and no pending call. This qualifies the selected
+Thread's identity and lifecycle at the two observations. It does not establish
+its state when allocation selected it, the reason for selection, a completed
+allocation reply, or the cause of the original wait. A caller-only receive
+helper has not been shown sufficient for this selected destination.
+
+Normal unload exits 0 in 20.315 seconds and preserves the same live server.
+Later exact reads find parent 4959 absent and original SpringBoard 4991/start
+1914969, RunningBoard 4997 and backboardd 5002/start 1914974 as unreaped zombies,
+raw Linux statuses 134/0/139. Full cleanup, original UI main/lifecycle,
+functional hosts and all four GUI acceptance checks remain unverified. No
+further identical v32 trace is planned. The next useful run needs a reviewed
+provider correction and actual receive-completion evidence. Repository source
+is unchanged since the recorded 155 passing tests; that exact test record is
+included rather than repeating the suite for these evidence-only changes.
+V33 remains HOLD and no replacement provider is installed here.
 
 ## Measured saved fill argument matches the actual parent channel
 
