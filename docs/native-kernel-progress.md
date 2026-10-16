@@ -1,7 +1,64 @@
 ## Status
-Blocker: The private S2C wait-identity candidate still times out in ordinary same-task OOL receive, and its server is later observed exited with signal 13 before regression gates run.
-Evidence: .cache/large/native-private-wait-v36-failure-capture-v2/snapshot.json
-Next: Review the retained failure before any candidate retry, broader change or original-runtime handoff; v36 release remains HOLD.
+Blocker: Ordinary same-task OOL receive still stalls, and the trace exposes an unexpected semaphore-wait result whose panic write gets EPIPE and terminates the server with SIGPIPE.
+Evidence: .cache/large/native-private-wait-v36-io-trace-capture-v1/snapshot.json
+Next: Capture the exact server semaphore result and wait stack before panic on the same candidate, then review the narrow underlying failure; runtime release remains HOLD.
+
+## Measured panic stdout EPIPE and server SIGPIPE
+
+Frozen `native-private-wait-v36-io-trace-capture-v1/snapshot.json`, SHA
+`4cfeb36dfe7229d54e76e91b9c9b70c79b955916365a34feaaa9b3937c69d825`,
+contains 47 verified read-only payloads. One ordinary same-task OOL control runs
+under passive server-only strace. It exits137 in105.049s after registration and
+send, with no receive completion. No provider or source changes occur.
+
+The actual trace identifies TID65 at epoch1792157180.856682 writing138 bytes to
+fd1, `pipe:[6116843]`. Its text begins `darlingserver duct-tape panic:` followed
+by `Failed to lower up-count of duct-taped XNU semaphore`. The write returns-1
+EPIPE. The next recorded signal is SIGPIPE with si_code SI_USER, si_pid49 and
+si_uid0, and both server TIDs terminate. A before-control descriptor snapshot
+maps stdout to that exact pipe; stderr is the distinct pipe6116844. The last
+recorded channel sendmmsg succeeds. This qualifies the immediate death path in
+this run as a panic stdout write to a broken pipe. It does not establish that
+the preceding untraced server4397 died through the same path.
+
+Exact candidate `duct-tape/src/semaphore.c:54-63` maps semaphore_wait results
+other than KERN_SUCCESS and KERN_ABORTED to a generic error. Its simple wrapper
+panics in that error case at `:73`. `duct-tape/src/stubs.c:79-86` prints the panic
+to stdout and flushes before aborting. The actual kernel result, semaphore,
+caller stack and reason for that error remain unmeasured. Guard execution and
+actual waiter/selected-thread identity also remain unproved. The panic write
+occurs103.051s after the control command starts and1.998s before its wrapper
+returns. The configured bound is100+3s; the timeout's own signal dispatch was
+not traced. No global signal-policy or transport correction is justified by
+this result.
+
+The exact current fixture is `f6b7fdaa`, source `01ad3f19`, independently
+qualified for argc2 with the lone `complex` argument. That path uses same-task
+allocation and ordinary kevent64 reception; it selects neither the handle nor
+RPC branch. Read-only SHA, inode, size and timestamp records immediately before
+and after this run match. This newly pinned interval does not repair the missing
+fixture hashes in the earlier four controls described below.
+
+Preparatory plan `04c385cf` refuses its inherited probe pin before any live
+operation. The next attempt refuses a missing container Python interpreter.
+Host Python with existing container tools then verifies the portable metadata
+helper against actual processes. Standard same-prefix startup next exits1 with
+`Cannot open mnt namespace file`. Exact old server4397 and init4412 are zombies;
+the old init namespace is absent. Authorized recovery stops/starts only
+`xsim-native-aux` and remounts the same Apple image read-only. The same prefix,
+overlay, provider `9d5ae369` and ELF `dacee2c1` remain. All partial handles and
+preparatory refusals are retained; none runs an OOL control.
+
+Final portable/recovery plan `889a63a1` starts server49/start2838530 through the
+original explicit-DPREFIX startup command and capture-pipe behavior. Both TIDs49
+and65 attach to strace214 before the single control; the current fixture pin,
+tracer aliveness and remaining-budget guards pass. Tracer exits0 in105.613s.
+Final raw server stat is Z/start2838530/exit_code13 with TracerPid0 and an empty
+server log. No debugger or simultaneous observer is used. All original Apple
+bytes, accepted xsim-native, bootstrap and display domains remain unchanged.
+No all18/BANK expansion or redundant repository test run occurs; the prior159
+Python tests remain the only repository result. This is measured I/O evidence,
+not OOL completion, provider acceptance, original replay or a Simulator GUI.
 
 ## Measured private S2C wait-identity candidate failure
 
@@ -35,7 +92,7 @@ read-only payloads, including the required host-launchd provenance `d35c1252`.
 Only darlingserver differs among its ten production files from provisional v35
 `da255168`. This internal candidate is held from bootstrap replay and release.
 
-Before installation, the unchanged ordinary same-task control on v35 passes
+Before installation, the ordinary same-task command on v35 passes
 inline receive0 in32.919s, then complex OOL reception times out137 in103.053s
 following actual registration and send. The new provider set is installed only
 in owned `xsim-native-aux`, explicit
@@ -43,10 +100,23 @@ in owned `xsim-native-aux`, explicit
 `/mnt/DATA/xsim-linux-cache/ios26-private-wait-v36-overlay`. The prior v35 server
 is shut down first; its prefix and provider remain preserved. Darwin true exits0
 in3.522s. New server4397/start2658067 runs the candidate. Inline receive passes0
-in20.500s. The same one-thread OOL control still times out137 in103.188s after
+in20.500s. The same one-thread OOL command still times out137 in103.188s after
 registration and send. No new RPC, cross-task allocation, task-for-pid memory
 probe or original-runtime replay is used. No OOL completion or causal correction
 is established.
+
+Later pre-start validation finds that these four control records inherited the
+historical probe SHA `d0078364` without hashing the actual executable at run
+time. Their exact fixture bytes are therefore unproved; they cannot establish
+a controlled same-binary comparison. Commands, observed output, exits, elapsed
+times and recorded server identities remain retained. Frozen provenance
+correction `native-private-wait-v36-probe-provenance-qualification-v1`, SHA
+`1107570c`, preserves the current executable `f6b7fdaa`, matching build record
+and source `01ad3f19`. The file timestamp predates the runs, but that only
+supports an inference of unchanged bytes. It does not repair the missing
+contemporaneous hash. The subsequent passive trace plan `04c385cf` refuses at
+this stale pin before any server start, tracer attachment or control. Its
+partial handle and frozen plan remain preserved.
 
 The subsequent all18 and BANK supervisors stop in preflight because server4397
 is already a zombie with the same starttime and raw process exit_code13. This
