@@ -1,19 +1,97 @@
 ## Status
-Blocker: Original v35 initializer receive completion and functional service lifecycle remain unverified at a captured interrupt-entry wait, and bounded cleanup is incomplete.
-Evidence: `.cache/large/bootstrap-ui-v35-receive-capture-v1/snapshot.json`
-Next: Qualify selected parent thread 1669's actual Call 24 execution and semaphore state, and account for unreaped terminal targets before further live work.
+Blocker: Original v35 initializer receive completion remains unverified after selected Call24 entry posting returned, and bounded cleanup leaves three UI processes alive.
+Evidence: `.cache/large/bootstrap-ui-v35-selected-capture-v1/snapshot.json`
+Next: Review the private S2C wait's execution identity and suspend/resume ownership while preserving logical impersonation and deferral lifetime, and account for incomplete owned cleanup.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-overlay`, configuration
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v35-r2/ui/configuration`.
 All ten installed production hashes match provisional v35 `da255168`. Current
-server 39/start 2222637 survives. Latest read-only closeout finds the three
-exact UI target leaders terminal but unreaped; their immediately captured
-post-unload states were D/S/S. Prior v24b, v31, v32 and first provisional v35
+server 51/start 2542282 survives untraced after standard owned recovery.
+Latest bounded unload leaves SpringBoard 270/start 2560768,
+RunningBoard 276/start 2560772 and backboardd 282/start 2560776 D/untraced;
+original parent 238 is absent. No later terminal observation was made.
+Prior v24b, v31, v32 and first provisional v35
 prefixes remain preserved. V35 component acceptance and final release remain
 HOLD. Original service lifecycle and all four Simulator acceptance checks
 remain unverified.
+
+## Fresh v35 Call24 exit wait after owned recovery
+
+Frozen `bootstrap-ui-v35-selected-capture-v1`, SHA
+`1dc53edba3ab31c8b657a1ee559b3422cc4b86989bfbf494c99487fba1bf4363`,
+contains 159 verified read-only payloads. It preserves the actual retained-work
+check, authorized owned recovery, clean idle/stale controls, one fresh original
+measurement, exact source pins and parser evidence. Separate frozen offline
+proof `bootstrap-ui-v35-wait-ownership-source-v1`, SHA
+`f3a8269f6be03e9018399e9500d80df35d912646ec60d6d30a4a81635eafe9bd`,
+contains 24 verified read-only payloads decoding the same retained stacks.
+
+Before recovery, both existing async-only reads exit 0 on server 39/start 2222637.
+Two of four permanent runners retain `_s2cPerform+529` allocation contexts,
+impersonating old parent 156/thread 297 and parent 1655/thread 1668. No original or
+managed-host maps remain. The idle wrapper exits 1 in 2.121 seconds because
+actual retained work refuses another startup, with no marker/tool error.
+Frozen before-state `d35bd78d` preserves both reads. The authorized standard
+recovery stops/starts only `xsim-bootstrap` and remounts the same DMG read-only.
+It reuses the same prefix, overlay, configuration and provider, with no
+installation or new prefix. All ten production hashes and original launchd
+SHA `8ec3fd55` match; actual mountinfo reports `ro` for `/runtime-image.dmg`.
+Existing explicit-prefix Darwin `id` exits 0 in 3.242 seconds. Recovery exits 0
+in 16.442 seconds and records new server 51/start 2542282 S/untraced. Two fresh
+strict idle reads then contain no retained impersonating allocation work;
+the established stale-start 0 request is refused without a success marker.
+Combined refreshed controls exit 0 in 2.440 seconds before original execution.
+
+Reviewed sparse driver `67a05ba9` adds only the strict selected-thread parser
+and third same-stop marker to the existing `d2d9f283` algorithm. Observer
+`486be941` preserves the original primary/async reads and adds one current
+selected ordinary thread, at most 8192 stack bytes/32 frames, plus its two
+semaphores and wait identities. Exact ELF/DWARF and 16 offline parser/fixture
+controls pass, including an independent replay. Constructed contexts are not
+runtime evidence. Recorder source remains `24902fce`; the prior 159-test green
+result is preserved without repeating the repository suite. No provider or
+production source changes during this measurement.
+
+Original load exits 0. Matching unchanged images identify launchd_sim
+238/start 2558349, SpringBoard 270/start 2560768, RunningBoard 276/start 2560772 and
+backboardd 282/start 2560776. Both strict primary, async and selected markers
+pass. RunningBoard send right 1799 maps to live parent receive right 9991,
+queue count 1, through the same deferred channel with receive buffer 0.
+The allocation context selects parent thread 252/nstid 47, distinct from the
+impersonated receive worker 251/nstid 46. Exact retained Call24 `this` and return
+VM 0x4193d prove that entry posting returned and this selected thread is inside
+the exit wait. Its XNU waitq equals the captured exit semaphore waitq. Both
+semaphores are active; raw counts are -1.
+
+Offline proof `f3a8269f` decodes actual entry-wait self XNU 109583625794776,
+dtape 109583625793744 and semaphore 109583625555168 from both retained stacks.
+The outer suspend-hook context is logical worker 251; its recursive call
+receives the actual permanent runner 109583625694672. Thus impersonation
+selects the logical worker as the XNU waiter while suspension redirects onto
+the runner. Source `server.cpp:63-64` resumes the supplied original context
+directly; `thread.cpp:649-651` returns for a thread that is not suspended.
+Captured worker 251 is running=true/suspended=false/deferral_state 2, while the
+runner is suspended/nonrunning. This identifies a specific source routing
+asymmetry if that wake reaches the logical worker. The actual wake invocation,
+current logical XNU wait state and complete causal sufficiency are unmeasured.
+The runner object's own XNU state 0/waitq 0 does not describe that waiter.
+Counts -1 are a sentinel, not a waiter count: the user's read-only XNU
+`osfmk/kern/sync_sema.c:687` stores -1 without counting waiters, and
+`:392-405` can wake one without resetting it. No lost-wakeup, scheduling cause,
+successful correction or provider acceptance is claimed.
+
+The narrow runtime exits 0 in 146.520 seconds; outer execution exits 0
+in 146.587 seconds. Both snapshots finish within 124.833 seconds. The run
+retains 27 command records in 12,189,855 bytes. Original unload exits 0
+in 20.302 seconds, but the immediate same-identity capture leaves all three UI
+targets D/untraced with their original maps. Parent 238 is absent and the same
+server 51/start 2542282 survives S/untraced. Bounded cleanup remains incomplete;
+no later Z/reaping observation or further live action was performed. Actual
+daemon main, receive completion, functional service lifecycle and all four
+Simulator acceptance checks remain unverified. No managed host or Qt window
+was submitted; provisional v35 release remains HOLD.
 
 ## Sparse v35 capture qualifies an interrupt-entry wait
 
