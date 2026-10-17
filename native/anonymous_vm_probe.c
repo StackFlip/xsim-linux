@@ -62,11 +62,17 @@ int main(void)
     if(mach_vm_purgable_control(mach_task_self_,address,1,&state)!=46||state!=0x1234||p[0])return 28;
     if(munmap((void *)(uintptr_t)address,0x40000))return 29;
     for(int mode=0;mode<5;mode++){
+        /* v40: a named entry is a real object now, so the unsupported-object
+         * case uses a valid non-entry port (the task port). */
         address=4096;
         result=mach_vm_map(mode==0?0:mach_task_self_,&address,0x40000,mode==4?4095:0,
-            0x4e000003,mode==1?42:0,0,mode==2,3,mode==3?3:7,2);
+            0x4e000003,mode==1?mach_task_self_:0,0,mode==2,3,mode==3?3:7,2);
         if(result!=46||address!=4096)return 18;
     }
+    address=4096;
+    int bogus=mach_vm_map(mach_task_self_,&address,0x40000,0,0x4e000003,42,0,0,3,7,2);
+    printf("bogus_object_name42 result=%#x address_unchanged=%d\n",bogus,address==4096);fflush(0);
+    if(!bogus||address!=4096)return 31;
     if(allocate((uint64_t *)8)!=1)return 19;
     /* A read-only but readable output forces allocation then copyout rollback. */
     long readonly=__linux_syscall(9,0,4096,3,0x22,-1,0);

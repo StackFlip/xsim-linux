@@ -3,6 +3,12 @@
  * own initially NONVOLATILE object. Only that initial state is implemented;
  * state changes require a reclamation backend and return NOT_SUPPORTED.
  * VM_INHERIT_NONE is backed by actual Linux MADV_DONTFORK, never ignored.
+ * v40: the pages belong to an actual Linux memory file (memfd) mapped
+ * shared, so a later MAP_MEM_VM_SHARE named entry (vm_memory_entry.c:742-751)
+ * can share those very pages with another task instead of copying them. The
+ * descriptor is closed right after mapping; the mapping keeps the file alive.
+ * A named entry is mapped by the server into this task's address space; the
+ * adapter applies the requested VM_INHERIT_NONE itself with MADV_DONTFORK.
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -14,6 +20,9 @@ extern int xsim_original_mach_vm_deallocate(uint32_t,uint64_t,uint64_t);
 extern long xsim_original_sys_fork(void),xsim_original_sys_mmap(void *,size_t,int,int,int,int64_t);
 extern long xsim_original_sys_munmap(void *,size_t);
 enum { K_INVALID_ADDRESS=1,K_RESOURCE_SHORTAGE=6,K_NOT_SUPPORTED=46 };
+enum { SYS_CLOSE=3,SYS_MMAP=9,SYS_MPROTECT=10,SYS_MUNMAP=11,SYS_MADVISE=28,SYS_GETPID=39,
+       SYS_FTRUNCATE=77,SYS_MEMFD_CREATE=319,MFD_CLOEXEC=1,MAP_SHARED=1,MADV_DONTFORK=10,
+       VM_INHERIT_SHARE=0,VM_INHERIT_COPY=1,VM_INHERIT_NONE=2 };
 enum { PAGE=4096,COUNT=128 };
 struct object { uint64_t address,size;int pid,purgeable; };
 struct iovec { void *base;size_t size; };
@@ -59,7 +68,27 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
      * path accepts only a tuple whose whole mapping policy has a backend.
      * max=ALL imposes no extra restriction on later protection changes.
      */
-    if(task!=mach_task_self_||object||offset||copy)return K_NOT_SUPPORTED;
+    if(task!=mach_task_self_)return K_NOT_SUPPORTED;
+    if(object){
+        /* A named entry is mapped by the server (vm_map.c:4182-4199 checks)
+         * as an actual Linux shared mapping, which fork children inherit:
+         * VM_INHERIT_SHARE. NONE is applied here with MADV_DONTFORK under the
+         * same fork lock; COPY has no backend and stays unsupported.
+         */
+        if(copy||(inheritance!=VM_INHERIT_SHARE&&inheritance!=VM_INHERIT_NONE))return K_NOT_SUPPORTED;
+        if(!size||size>INT64_MAX-PAGE)return K_NOT_SUPPORTED;
+        uint64_t rounded=(size+PAGE-1)&~(uint64_t)(PAGE-1),mapped=0;
+        lock();
+        int result=xsim_original_mach_vm_map(task,address,size,mask,flags,object,offset,copy,current,maximum,VM_INHERIT_SHARE);
+        if(result){unlock();return result;}
+        if(!copy_memory(&mapped,(uintptr_t)address,sizeof(mapped),0)){unlock();return K_INVALID_ADDRESS;}
+        if(inheritance==VM_INHERIT_NONE&&__linux_syscall(SYS_MADVISE,(long)mapped,(long)rounded,MADV_DONTFORK,0,0,0)){
+            __linux_syscall(SYS_MUNMAP,(long)mapped,(long)rounded,0,0,0,0);unlock();return K_NOT_SUPPORTED;
+        }
+        forget(mapped,rounded);
+        unlock();return 0;
+    }
+    if(offset||copy)return K_NOT_SUPPORTED;
     if(inheritance!=2){
         return xsim_original_mach_vm_map(task,address,size,mask,flags,object,offset,copy,current,maximum,inheritance);
     }
@@ -71,14 +100,21 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
     unsigned int pid=lock();int slot=-1;
     for(int i=0;i<COUNT;i++)if(!objects[i].size){slot=i;break;}
     if(slot<0){unlock();return K_RESOURCE_SHORTAGE;}
-    long allocated=__linux_syscall(9,(long)(hint&~(uint64_t)(PAGE-1)),(long)rounded,current,0x22,-1,0);
+    /* Zero-filled pages of a fresh anonymous memory file, mapped shared. */
+    long fd=__linux_syscall(SYS_MEMFD_CREATE,(long)"xsim-anonymous",MFD_CLOEXEC,0,0,0,0);
+    if(fd<0){unlock();return K_RESOURCE_SHORTAGE;}
+    if(__linux_syscall(SYS_FTRUNCATE,fd,(long)rounded,0,0,0,0)){
+        __linux_syscall(SYS_CLOSE,fd,0,0,0,0,0);unlock();return K_RESOURCE_SHORTAGE;
+    }
+    long allocated=__linux_syscall(SYS_MMAP,(long)(hint&~(uint64_t)(PAGE-1)),(long)rounded,current,MAP_SHARED,fd,0);
+    __linux_syscall(SYS_CLOSE,fd,0,0,0,0,0);
     if(allocated<0&&allocated>=-4095){unlock();return K_RESOURCE_SHORTAGE;}
-    if(__linux_syscall(28,allocated,(long)rounded,10,0,0,0)){
-        __linux_syscall(11,allocated,(long)rounded,0,0,0,0);unlock();return K_NOT_SUPPORTED;
+    if(__linux_syscall(SYS_MADVISE,allocated,(long)rounded,MADV_DONTFORK,0,0,0)){
+        __linux_syscall(SYS_MUNMAP,allocated,(long)rounded,0,0,0,0);unlock();return K_NOT_SUPPORTED;
     }
     uint64_t result=(uint64_t)allocated;
     if(!copy_memory(&result,(uintptr_t)address,sizeof(result),1)){
-        __linux_syscall(11,allocated,(long)rounded,0,0,0,0);unlock();return K_INVALID_ADDRESS;
+        __linux_syscall(SYS_MUNMAP,allocated,(long)rounded,0,0,0,0);unlock();return K_INVALID_ADDRESS;
     }
     /* A new actual mapping can reuse a range that a raw unmap removed. */
     forget(result,rounded);

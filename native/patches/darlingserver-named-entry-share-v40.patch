@@ -1,0 +1,384 @@
+diff --git a/duct-tape/include/darlingserver/duct-tape/hooks.h b/duct-tape/include/darlingserver/duct-tape/hooks.h
+index 1dde8b7..bd1428f 100644
+--- a/duct-tape/include/darlingserver/duct-tape/hooks.h
++++ b/duct-tape/include/darlingserver/duct-tape/hooks.h
+@@ -63,6 +63,8 @@ typedef bool (*dtape_hook_task_change_protection_f)(void* task_context, uintptr_
+ typedef bool (*dtape_hook_task_sync_memory_f)(void* task_context, uintptr_t address, size_t size, int sync_flags);
+ typedef void (*dtape_hook_task_context_dispose_f)(void* task_context);
+ typedef dtape_eternal_id_t (*dtape_hook_task_eternal_id_f)(void* thread_context);
++/* xsim v40: the task's pid in the server's own pid namespace, i.e. the one that names its /proc entry. */
++typedef int (*dtape_hook_task_linux_pid_f)(void* task_context);
+ 
+ #if DSERVER_EXTENDED_DEBUG
+ 	typedef void (*dtape_hook_task_register_name_f)(void* task_context, uint32_t name, uintptr_t pointer);
+@@ -114,6 +116,7 @@ typedef struct dtape_hooks {
+ 	dtape_hook_task_sync_memory_f task_sync_memory;
+ 	dtape_hook_task_context_dispose_f task_context_dispose;
+ 	dtape_hook_task_eternal_id_f task_eternal_id;
++	dtape_hook_task_linux_pid_f task_linux_pid;
+ 
+ #if DSERVER_EXTENDED_DEBUG
+ 	dtape_hook_task_register_name_f task_register_name;
+diff --git a/duct-tape/src/memory.c b/duct-tape/src/memory.c
+index 3775fe9..ee809fa 100644
+--- a/duct-tape/src/memory.c
++++ b/duct-tape/src/memory.c
+@@ -12,6 +12,8 @@
+ #include <stdlib.h>
+ 
+ #include <mach_debug/mach_debug.h>
++#include <kern/ipc_kobject.h>
++#include <mach/memory_object_types.h>
+ 
+ struct zone {
+ 	const char* name;
+@@ -37,6 +39,11 @@ int memfd_create(const char *name, unsigned int flags);
+ 
+ int close(int fd);
+ int ftruncate(int fd, off_t length);
++int open(const char* path, int flags, ...);
++
++#define DTAPE_O_RDONLY 0
++#define DTAPE_O_RDWR 2
++#define DTAPE_O_CLOEXEC 02000000
+ 
+ #define MAP_ANONYMOUS 0x20
+ #define MAP_SHARED 0x01
+@@ -526,14 +533,189 @@ kern_return_t mach_vm_allocate_kernel(vm_map_t map, mach_vm_offset_t* addr, mach
+ 	}
+ };
+ 
++/*
++ * xsim v40: MAP_MEM_VM_SHARE named entries backed by the actual Linux file
++ * behind a shared mapping.
++ *
++ * XNU xnu-12377.1.9 osfmk/vm/vm_memory_entry.c:742-751 extracts the range
++ * with copy=FALSE and VM_INHERIT_SHARE and keeps the requested protection at
++ * :848-860; later mappings must stay within that protection
++ * (osfmk/vm/vm_map.c:4182-4190) and size (:4196-4199). Linux can only share
++ * pages that already belong to a shared object, so a private mapping stays
++ * truthfully unsupported; the server opens the mapped file itself through
++ * /proc/<pid>/map_files (CAP_SYS_ADMIN) and never copies page contents.
++ */
++
++static char* dtape_append_string(char* cursor, const char* text) {
++	while (*text) {
++		*cursor++ = *text++;
++	}
++	return cursor;
++};
++
++static char* dtape_append_number(char* cursor, uint64_t value, unsigned int base) {
++	char digits[32];
++	int count = 0;
++	do {
++		digits[count++] = "0123456789abcdef"[value % base];
++		value /= base;
++	} while (value);
++	while (count) {
++		*cursor++ = digits[--count];
++	}
++	return cursor;
++};
++
++static int dtape_open_region_backing(dtape_task_t* task, const dtape_memory_region_info_t* region, bool writable) {
++	char path[128];
++	char* cursor = path;
++	int pid = dtape_hooks->task_linux_pid(task->context);
++	uint64_t end = region->start_address + region->page_count * (uint64_t)sysconf(_SC_PAGESIZE);
++
++	if (pid <= 0) {
++		return -1;
++	}
++
++	cursor = dtape_append_string(cursor, "/proc/");
++	cursor = dtape_append_number(cursor, (uint64_t)pid, 10);
++	cursor = dtape_append_string(cursor, "/map_files/");
++	cursor = dtape_append_number(cursor, region->start_address, 16);
++	*cursor++ = '-';
++	cursor = dtape_append_number(cursor, end, 16);
++	*cursor = '\0';
++
++	return open(path, (writable ? DTAPE_O_RDWR : DTAPE_O_RDONLY) | DTAPE_O_CLOEXEC);
++};
++
++static int dtape_reopen_descriptor_readonly(int fd) {
++	char path[64];
++	char* cursor = path;
++
++	cursor = dtape_append_string(cursor, "/proc/self/fd/");
++	cursor = dtape_append_number(cursor, (uint64_t)fd, 10);
++	*cursor = '\0';
++
++	return open(path, DTAPE_O_RDONLY | DTAPE_O_CLOEXEC);
++};
++
++static vm_prot_t dtape_region_vm_protection(const dtape_memory_region_info_t* region) {
++	vm_prot_t protection = VM_PROT_NONE;
++	if (region->protection & dtape_memory_protection_read) {
++		protection |= VM_PROT_READ;
++	}
++	if (region->protection & dtape_memory_protection_write) {
++		protection |= VM_PROT_WRITE;
++	}
++	if (region->protection & dtape_memory_protection_execute) {
++		protection |= VM_PROT_EXECUTE;
++	}
++	return protection;
++};
++
++static int dtape_linux_protection(vm_prot_t protection) {
++	int prot = 0;
++	if (protection & VM_PROT_READ) {
++		prot |= PROT_READ;
++	}
++	if (protection & VM_PROT_WRITE) {
++		prot |= PROT_WRITE;
++	}
++	if (protection & VM_PROT_EXECUTE) {
++		prot |= PROT_EXEC;
++	}
++	return prot;
++};
++
+ kern_return_t _mach_make_memory_entry(vm_map_t target_map, memory_object_size_t* size, memory_object_offset_t offset, vm_prot_t permission, ipc_port_t* object_handle, ipc_port_t parent_entry) {
+-	/* There is no named-entry backend yet. An ordinary client request must
+-	 * not abort the shared server or receive a fabricated memory object.
+-	 * XNU xnu-12377.1.9 vm_memory_entry.c:114-135 clears these outputs on
+-	 * failure. MIG owns these local output pointers, not client memory. */
++	memory_object_size_t requested = *size;
++	vm_prot_t protections = permission & VM_PROT_ALL;
++	uint64_t page_size = (uint64_t)sysconf(_SC_PAGESIZE);
++	uint64_t map_start, map_end, map_size, region_end;
++	dtape_memory_region_info_t region;
++	vm_named_entry_t entry;
++	ipc_port_t handle = IPC_PORT_NULL;
++	int fd;
++
++	/* XNU vm_memory_entry.c:114-135 clears both outputs on every failure.
++	 * MIG owns these local output pointers, not client memory. */
+ 	*size = 0;
+ 	*object_handle = IPC_PORT_NULL;
+-	return KERN_NOT_SUPPORTED;
++
++	if (target_map == VM_MAP_NULL || target_map == kernel_map) {
++		return KERN_INVALID_TASK;
++	}
++
++	/* Only the share flavour on an existing mapping has a backend: no parent
++	 * entry, no cache mode, no protection mask, no named create/copy/reuse
++	 * and no data-address variants. Everything else stays truthfully
++	 * unsupported instead of returning a fabricated object. */
++	if (parent_entry != IPC_PORT_NULL || (permission & ~VM_PROT_ALL) != MAP_MEM_VM_SHARE || protections == VM_PROT_NONE) {
++		return KERN_NOT_SUPPORTED;
++	}
++
++	if (requested == 0 || __builtin_add_overflow(offset, requested, &map_end) || __builtin_add_overflow(map_end, page_size - 1, &map_end)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	map_start = offset & ~(page_size - 1);
++	map_end &= ~(page_size - 1);
++	map_size = map_end - map_start;
++
++	if (!dtape_hooks->task_get_memory_region_info(target_map->dtape_task->context, map_start, &region)) {
++		return KERN_INVALID_ADDRESS;
++	}
++	region_end = region.start_address + region.page_count * page_size;
++
++	/* XNU can extract several map entries; this backend shares one actual mapping. */
++	if (region.start_address > map_start || region_end < map_end) {
++		dtape_log_debug("make_memory_entry: range 0x%llx+0x%llx spans more than one actual mapping", (unsigned long long)map_start, (unsigned long long)map_size);
++		return KERN_NOT_SUPPORTED;
++	}
++
++	/* vm_memory_entry.c:780-786: the mapping must currently grant the requested protection. */
++	if ((dtape_region_vm_protection(&region) & protections) != protections) {
++		return KERN_PROTECTION_FAILURE;
++	}
++
++	/* Private pages have no shareable Linux object; copying them would not be a share. */
++	if (!region.shared) {
++		dtape_log_debug("make_memory_entry: 0x%llx is a private mapping; sharing it is unsupported", (unsigned long long)map_start);
++		return KERN_NOT_SUPPORTED;
++	}
++
++	fd = dtape_open_region_backing(target_map->dtape_task, &region, (protections & VM_PROT_WRITE) != 0);
++	if (fd < 0) {
++		dtape_log_error("make_memory_entry: cannot open the actual backing of 0x%llx through /proc map_files", (unsigned long long)region.start_address);
++		return KERN_NOT_SUPPORTED;
++	}
++
++	entry = kalloc(sizeof(*entry));
++	if (!entry) {
++		close(fd);
++		return KERN_RESOURCE_SHORTAGE;
++	}
++	memset(entry, 0, sizeof(*entry));
++	named_entry_lock_init(entry);
++	entry->backing.copy = VM_MAP_COPY_NULL;
++	entry->is_object = FALSE;
++	entry->is_sub_map = FALSE;
++	entry->is_copy = FALSE;
++	entry->internal = FALSE;
++	entry->offset = 0;
++	entry->data_offset = 0;
++	entry->protection = protections;
++	entry->size = map_size;
++	entry->ref_count = 1;
++	entry->dtape_backing_fd = fd;
++	entry->dtape_backing_offset = region.map_offset + (map_start - region.start_address);
++
++	/* A naked send right travels back to the caller as MOVE_SEND; the
++	 * no-senders notification destroys the entry (ipc_kobject.c IKOT_NAMED_ENTRY). */
++	handle = ipc_kobject_alloc_port((ipc_kobject_t)entry, IKOT_NAMED_ENTRY, IPC_KOBJECT_ALLOC_MAKE_SEND | IPC_KOBJECT_ALLOC_NSREQUEST);
++
++	/* vm_memory_entry.c:903: the reported size is the whole extracted range. */
++	*size = map_size;
++	*object_handle = handle;
++	return KERN_SUCCESS;
+ };
+ 
+ kern_return_t mach_memory_entry_access_tracking(ipc_port_t entry_port, int* access_tracking, uint32_t* access_tracking_reads, uint32_t* access_tracking_writes) {
+@@ -597,9 +779,85 @@ kern_return_t mach_vm_machine_attribute(vm_map_t map, mach_vm_address_t addr, ma
+ };
+ 
+ kern_return_t mach_vm_map_external(vm_map_t target_map, mach_vm_offset_t* address, mach_vm_size_t initial_size, mach_vm_offset_t mask, int flags, ipc_port_t port, vm_object_offset_t offset, boolean_t copy, vm_prot_t cur_protection, vm_prot_t max_protection, vm_inherit_t inheritance) {
+-	/* A successful reply must describe an actual mapping. The legacy stub
+-	 * left the address untouched and silently claimed success. */
+-	return KERN_NOT_SUPPORTED;
++	/* A successful reply must describe an actual mapping. Only a named entry
++	 * with a Darling backing descriptor has one here; anonymous mappings
++	 * through the server and other memory objects stay unsupported. */
++	vm_named_entry_t entry;
++	uint64_t page_size = (uint64_t)sysconf(_SC_PAGESIZE);
++	uint64_t map_size, map_end;
++	uintptr_t hint = 0, result;
++	dtape_memory_flags_t map_flags = dtape_memory_flag_none;
++	int fd, temporary = -1;
++
++	if (target_map == VM_MAP_NULL || target_map == kernel_map) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	if (!IP_VALID(port) || ip_kotype(port) != IKOT_NAMED_ENTRY) {
++		return KERN_NOT_SUPPORTED;
++	}
++	entry = (vm_named_entry_t)ip_get_kobject(port);
++	if (!entry || entry->dtape_backing_fd < 0) {
++		return KERN_NOT_SUPPORTED;
++	}
++
++	/* No copy semantics, no alignment mask, no overwrite/data-address flags.
++	 * A Linux shared mapping is inherited by fork children, which is
++	 * VM_INHERIT_SHARE; COPY has no backend and NONE is applied by the
++	 * self-task adapter with MADV_DONTFORK after this reply. */
++	if (copy || mask || (flags & ~(VM_FLAGS_ANYWHERE | VM_FLAGS_FIXED | VM_FLAGS_ALIAS_MASK)) || inheritance != VM_INHERIT_SHARE) {
++		return KERN_NOT_SUPPORTED;
++	}
++	if (initial_size == 0 || (cur_protection & ~VM_PROT_ALL) || (max_protection & ~VM_PROT_ALL) || (cur_protection & ~max_protection)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	/* vm_map.c:4182-4190 */
++	if ((entry->protection & max_protection) != max_protection || (entry->protection & cur_protection) != cur_protection) {
++		return KERN_INVALID_RIGHT;
++	}
++	if (offset & (page_size - 1)) {
++		return KERN_NOT_SUPPORTED;
++	}
++	if (__builtin_add_overflow(initial_size, page_size - 1, &map_size)) {
++		return KERN_INVALID_ARGUMENT;
++	}
++	map_size &= ~(page_size - 1);
++	/* vm_map.c:4196-4199 */
++	if (__builtin_add_overflow(offset, map_size, &map_end) || map_end > entry->size) {
++		return KERN_INVALID_ARGUMENT;
++	}
++
++	if (!(flags & VM_FLAGS_ANYWHERE)) {
++		if (*address & (page_size - 1)) {
++			return KERN_INVALID_ARGUMENT;
++		}
++		hint = *address;
++		map_flags = dtape_memory_flag_fixed;
++	}
++
++	/* A mapping whose maximum protection excludes WRITE is made through a
++	 * read-only descriptor, so the Linux kernel itself refuses later
++	 * PROT_WRITE changes. EXECUTE cannot be ceilinged the same way. */
++	fd = entry->dtape_backing_fd;
++	if (!(max_protection & VM_PROT_WRITE) && (entry->protection & VM_PROT_WRITE)) {
++		temporary = dtape_reopen_descriptor_readonly(fd);
++		if (temporary < 0) {
++			return KERN_RESOURCE_SHORTAGE;
++		}
++		fd = temporary;
++	}
++
++	result = dtape_hooks->task_map_file(target_map->dtape_task->context, fd, map_size / page_size, dtape_linux_protection(cur_protection), hint, (entry->dtape_backing_offset + offset) / page_size, map_flags);
++	if (temporary >= 0) {
++		close(temporary);
++	}
++	if (!result) {
++		return KERN_NO_SPACE;
++	}
++
++	*address = result;
++	/* The generated kernel stub (_Xmach_vm_map_external) releases the
++	 * request's copied send right itself after KERN_SUCCESS. */
++	return KERN_SUCCESS;
+ };
+ 
+ kern_return_t mach_vm_msync(vm_map_t map, mach_vm_offset_t address, mach_vm_size_t size, vm_sync_t sync_flags) {
+@@ -1461,6 +1720,13 @@ mach_destroy_memory_entry(
+ 			assert(named_entry->backing.copy == VM_MAP_COPY_NULL);
+ 		}
+ 
++#ifdef __DARLING__
++		if (named_entry->dtape_backing_fd >= 0) {
++			close(named_entry->dtape_backing_fd);
++			named_entry->dtape_backing_fd = -1;
++		}
++#endif // __DARLING__
++
+ 		named_entry_unlock(named_entry);
+ 		named_entry_lock_destroy(named_entry);
+ 
+diff --git a/duct-tape/xnu/osfmk/vm/vm_map.h b/duct-tape/xnu/osfmk/vm/vm_map.h
+index 15fa8c8..7098687 100644
+--- a/duct-tape/xnu/osfmk/vm/vm_map.h
++++ b/duct-tape/xnu/osfmk/vm/vm_map.h
+@@ -198,6 +198,12 @@ struct vm_named_entry {
+ 	/* boolean_t */ internal:1,              /* ... an internal object */
+ 	/* boolean_t */ is_sub_map:1,           /* ... a submap? */
+ 	/* boolean_t */ is_copy:1;              /* ... a VM map copy */
++#ifdef __DARLING__
++	/* xsim v40: the actual Linux file behind a shared mapping (MAP_MEM_VM_SHARE).
++	 * -1 for entries without a Darling backing descriptor. */
++	int                     dtape_backing_fd;
++	uint64_t                dtape_backing_offset;   /* byte offset of this entry within that file */
++#endif /* __DARLING__ */
+ #if VM_NAMED_ENTRY_LIST
+ 	queue_chain_t           named_entry_list;
+ 	int                     named_entry_alias;
+diff --git a/src/server.cpp b/src/server.cpp
+index e502e28..130a2be 100644
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -356,6 +356,10 @@ struct DTapeHooks {
+ 		static_cast<DarlingServer::Process*>(task_context)->_dispose();
+ 	};
+ 
++	static int dtape_hook_task_linux_pid(void* task_context) {
++		return static_cast<DarlingServer::Process*>(task_context)->id();
++	};
++
+ 	static dtape_eternal_id_t dtape_hook_task_eternal_id(void* task_context) {
+ 		if (!task_context) {
+ 			return DarlingServer::EternalIDInvalid;
+@@ -427,6 +431,7 @@ struct DTapeHooks {
+ 		.task_sync_memory = dtape_hook_task_sync_memory,
+ 		.task_context_dispose = dtape_hook_task_context_dispose,
+ 		.task_eternal_id = dtape_hook_task_eternal_id,
++		.task_linux_pid = dtape_hook_task_linux_pid,
+ 
+ #if DSERVER_EXTENDED_DEBUG
+ 		.task_register_name = dtape_hook_task_register_name,
