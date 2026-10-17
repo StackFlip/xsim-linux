@@ -1,0 +1,15 @@
+--- a/src/common/kevent.c
++++ b/src/common/kevent.c
+@@ -177,6 +177,12 @@
+         kn->kev.flags |= EV_DISABLE;
+         rv = filt->kn_disable(filt, kn);
+         dbg_printf("kn_disable returned %d", rv);
++    } else if (src->filter == EVFILT_TIMER &&
++               (src->flags & (EV_ADD | EV_ENABLE)) == (EV_ADD | EV_ENABLE)) {
++        /* XNU filt_timertouch applies new parameters before enabling a timer.
++         * Enabling the old note alone would rearm its previous deadline. */
++        kn->kev.udata = src->udata;
++        rv = filt->kn_modify(filt, kn, src);
+     } else if (src->flags & EV_ENABLE) {
+         kn->kev.flags &= ~EV_DISABLE;
+         rv = filt->kn_enable(filt, kn);

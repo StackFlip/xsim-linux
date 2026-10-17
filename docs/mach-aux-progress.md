@@ -2,9 +2,162 @@
 
 ## Status
 
-Blocker: Original IOHIDEventSystem's 50 ms CFRunLoopRunInMode remains in an infinite Mach receive after its dispatch-source deadline; the reason that dispatch timer fails to wake the main loop remains unresolved.
-Evidence: .cache/evidence/native-aux-runloop-timer-20261017/summary.json
-Next: Trace the dispatch-source timer's default-workqueue registration and delivery before choosing a backend change.
+Blocker: Original IOHIDEventSystemClose has a separately captured null-notification-port crash in IONotificationPortSetDispatchQueue; its 50 ms CFRunLoopRunInMode wait now finishes on time.
+Evidence: .cache/evidence/native-aux-dispatch-timer-20261017/summary.json
+Next: Hand off the frozen timer correction and follow the next measured original-process operation, keeping the separately diagnosed Close fault with its owner.
+
+## Dispatch timer rearm loss located and corrected
+
+HID initialization installs a five-minute libdispatch timer before
+CoreFoundation asks for its 50 ms runloop timeout. Both the independent control
+and HID register EVFILT_TIMER through `kevent_qos`, descriptor -1, call flags
+`0x23` on the default workqueue. The adapter forwards these to its own linked
+`xsim_kevent64_impl`, descriptor 3. HID also calls named-workloop `kevent_id`,
+but none of the observed timer registrations uses that route. The timer does
+not migrate to a named workloop.
+
+The timer identity is `0xffffffffffffff00`, event flags `0x15`
+(EV_ADD, EV_ENABLE and EV_ONESHOT), QoS `0x02000000` (event manager) and filter
+flags `0x118` (NOTE_MACHTIME, NOTE_ABSOLUTE and NOTE_LEEWAY). The absolute
+Mach deadline is in `data`; the requested leeway is `ext[1]`, 1000 ticks for
+the runloop deadline. HID's separate continuous-clock timer uses identity
+`0xffffffffffffff03`, flags `0x198` and initially zero leeway. Exact calls,
+returns, decoded fields and conversion outputs are in `decoded-traces.json`.
+
+The loss is in the client adapter's copied Darling libkqueue, not in
+Darlingserver. In `src/common/kevent.c`, `kevent_copyin_one` gives EV_ENABLE
+precedence over EV_ADD. On an existing timer it calls
+`evfilt_timer_knote_enable` without applying the new `data` or filter flags.
+The timer backend therefore successfully arms Linux timerfd 21 with the old
+five-minute deadline. Registration reports success, but the requested short
+deadline never reaches `timerfd_settime`. No expired event is lost downstream.
+
+The failing original HID run, Linux PID 7497, first registers deadline
+22491278360091 ticks, then asks for 22196840913844. GDB records the enable
+branch converting the old value into 294.472041506 seconds, instead of the
+new 50 ms deadline. The later live fdinfo read reports 280.596811038 seconds
+remaining, zero pending ticks, and no timer copyout occurs. The probe receives
+all three HID callbacks but exits 137 at its external bound. In plain words,
+HID's long-lived housekeeping timer makes the stale-deadline bug visible.
+
+The control has the same bug but starts with a nearby deadline. Its first
+registration is 22087522535582 ticks; the replacement is 22087545717557.
+The first timer fires at 22087522728058, before the replacement deadline.
+Dispatch then recreates the consumed one-shot note for the later deadline,
+which fires at 22087546050526. Its timeout completes. That is why a passing
+plain CoreFoundation control did not rule out this conditional timer bug.
+
+The manager is not permanently parked. On unchanged server PID 3780, a GDB
+observer records manager TID 7578 making real semaphore wait/signal calls,
+and debug logs repeatedly record their successful replies while the main
+thread remains in its Mach receive. The Linux timer is simply not due yet.
+After the fix, timer copyout executes on manager TID 7934. Original dispatch
+requests a default global worker with priority `0x840008ff`; the server log
+records worker TID 7958 sending to the probe and then the main thread's Mach
+receive completing with result zero. There is no evidence here of a timer
+firing routed to a stuck named-workloop servicer or a main-queue drain.
+
+`native/patches/libkqueue-timer-add-enable.patch` changes only the measured
+EV_ADD|EV_ENABLE timer branch to call the existing timer modify operation.
+Other filters retain their old branches. `tools/build_native_kqueue.py`
+applies and hashes the patch in its separate build copy. The existing timer
+backend supplies the actual Linux timer; no synthetic timeout, success reply,
+Mach timer arm or public runloop stop is added. Only the host and simulator
+`libxsim_kernel` adapters change. The Darlingserver ELF and the other eight
+production artifacts remain byte-identical to the accepted provider.
+
+The read-only XNU checkout remains at
+`f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`.
+`bsd/kern/kern_event.c:1408-1431` defines timer units, clocks and absolute
+one-shot behavior; `:1771-1817` applies new timer parameters and rearms from
+them in `filt_timertouch`; `:1585-1602` activates a genuinely expired note.
+`:8270-8324` binds `kevent_id` to a named workloop, whereas `:8406-8442`
+selects the default workqueue for KEVENT_FLAG_WORKQ in `kevent_qos`.
+`bsd/sys/event.h:313-326` defines the observed NOTE flags.
+`osfmk/kern/mk_timer.c:140-174` sends messages only for armed Mach timers;
+this consumer's timeout uses the separate dispatch kqueue timer path.
+
+### Focused measurements and capture limits
+
+The small public workqueue regression first reproduces the bug on the old
+provider. It registers a 300-second timer, updates it to 50 ms with exactly
+EV_ADD|EV_ENABLE|EV_ONESHOT and receives no event within one second
+(wait result 49, zero events, probe exit 5). The same executable passes on
+the candidate. `native/dispatch_timer_rearm_probe.c` is the retained source.
+
+The final original HID observation uses
+`native/aux_hid_timed_runloop_probe.c`, derived from the retained legacy
+probe. Its timed call is unchanged; it adds return/timing assertions and
+uses the already verified callback-removal/CFRelease cleanup in place of the
+separately diagnosed null-port Close. It never calls CFRunLoopStop. The
+original libraries receive keyboard down/up and digitizer events, mask 7.
+The 50 ms call returns timed-out result 3 after 62,229,624 ticks under GDB;
+normal cleanup completes and the independently collected probe exit is zero.
+The trace converts the new absolute deadline 22415517803899 into an actual
+35,874,183 ns remaining interval and records timer copyout at 22415519384611.
+
+All three HID observer attempts are retained. Attempt 1 cannot create its
+managed host log through the guest's absolute evidence symlink, so Spawn
+returns zero; it supplies no timed-wait result. Attempt 2 uses a directly
+reachable host-log path and captures the stale deadline and bounded hang.
+Attempt 3 measures the fixed timed fixture. Each starts after the shared
+signal policy passes the synthetic SIGRTMIN+1, breakpoint, SIGTRAP and
+SIGSEGV test in the owned auxiliary container. All breakpoints are in our
+adapter or server, never original Apple text. Control and fixed-HID GDB
+traces record normal inferior exits, then their optional post-exit sampler
+fails on `/proc/0/maps`. The failing-HID optional JSON sampler uses a
+host-only path and fails after printing its thread stacks. Those observer
+exit codes are retained as failures; the separate probe exit codes, complete
+call traces, server logs and live fdinfo provide the stated measurements.
+No fourth HID observer replay ran.
+
+### Same-server regression and frozen handoff
+
+All 18 component gates pass in 412.758 seconds on the new owned server
+PID 7742, start counter 2234059. BANK adds 111 created and 111 released values
+with zero live in 2.399 seconds. The exact complex OOL control passes in
+21.683 seconds with two descriptors and 24,576 matching bytes. The unchanged
+independent CoreFoundation control exits zero in 19.784 seconds; its retained
+idle source returns timed-out result 3 after 51,710,632 ticks, and its real
+source and timer callbacks also pass. The focused rearm control delivers one
+real event after 52,474,144 ticks and exits zero. All 165 repository tests
+pass, including the offline container observer test, in 15.306 seconds.
+Final live readback confirms PID 7742/start 2234059, debug logging enabled,
+and unchanged server SHA
+`1669875979c34d7ba80ba22dbe1284d277467282a83af6f6b62dcb5e2a1624b4`.
+
+The owned prefix is now
+`/mnt/DATA/xsim-linux-cache/native-aux-dispatch-timer-v43-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-aux-dispatch-timer-v43-overlay`.
+The previous auxiliary prefix was shut down only when the two changed
+adapters required this new prefix. No server restart occurs during the
+candidate's HID, control, component, BANK and OOL measurements.
+
+The complete frozen provider is
+`.cache/large/native-aux-dispatch-timer-provider-v43/snapshot.json`, SHA
+`23e8b2b81f6382a664a5d4e07bb4ad43366381a463e4746991e1ee44847746f2`.
+Its 271 payloads include the unchanged loader/server provenance, the two new
+adapters, exact compiled kqueue source and patch, build manifests, diagnostic
+sources/binaries and measured evidence. The measured installation came from
+the frozen candidate SHA
+`d37e2257760d298955401d31064a7c69199563c1dc79cc119fa55346bc0c362d`;
+the accepted bundle contains identical production bytes.
+The frozen capture is
+`.cache/large/native-aux-dispatch-timer-20261017-capture/snapshot.json`, SHA
+`37a3c887982137e7cf2e10a160d54a7a8b77218109360ab594e0b34cbf2cc540`, with 269 payloads.
+Both pass `tools/verify_snapshot.py`; every file is 0444 and every directory
+is 0555. Exact commands, exit codes, output, elapsed times, Apple image hashes
+and measured provider snapshot identities remain under the Evidence path.
+No existing kernel component gate or Simulator acceptance check changes, so
+no metrics entry or other owner's progress/table file is edited.
+
+The original DMG remains
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`,
+and the mapped original IOKit, CoreFoundation, libdispatch and SimulatorClient
+files are rehashed separately. No Apple file is modified. Bootstrap's and
+display's containers, prefixes, notes and in-progress files are untouched.
+This is a timer and original-library component result. No Simulator boot,
+SpringBoard frame, rendered iOS app, BackBoard input or GUI is claimed.
 
 ## Timed runloop wakeup capture on the unchanged auxiliary server
 

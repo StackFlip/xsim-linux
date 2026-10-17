@@ -49,6 +49,10 @@ def build_objects(destination, compiler='clang-19', source_root=None, header_roo
     patches[routing_patch.name] = hashlib.sha256(routing_patch.read_bytes()).hexdigest()
     subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
                     '--input',str(routing_patch)],check=True,capture_output=True,text=True)
+    timer_patch = repo/'native/patches/libkqueue-timer-add-enable.patch'
+    patches[timer_patch.name] = hashlib.sha256(timer_patch.read_bytes()).hexdigest()
+    subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
+                    '--input',str(timer_patch)],check=True,capture_output=True,text=True)
     if with_workloop:
         for patch in (repo/'native/workloop-kevent-data.patch',repo/'native/workloop-kevent-aux.patch'):
             patches[patch.name] = hashlib.sha256(patch.read_bytes()).hexdigest()
