@@ -92,7 +92,7 @@ def main() -> None:
             "observer":"component callback checks keyboard page7/usage4/down/up and digitizer delivery; this callback is not BackBoard or an app",
             "default_namespace":"original child bootstrap lookup resolves the actual parent-host endpoint",
             "standalone_namespace":"--parent-host-domain is permitted only in an explicitly owned parent host prefix",
-            "cleanup":"public callback removal and IOHIDEventSystemClose plus local CF/Mach references; original SimulatorClient manager retains process-lifetime state"},
+            "cleanup":("public callback removal, diagnostic IOHIDEventSystemClose under the close signal recorder, then local CF/Mach references" if args.close_signal_record else "public callback removal and CFRelease only; IOHIDEventSystemClose is not called because the original IOKit never assigns the notification-port field it dereferences (display-hid-close-field-capture-v1); original SimulatorClient manager retains process-lifetime state")},
         "artifacts":{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in (probe,adapter)},
         "original_hid_system_registration_verified":False,"original_hid_system_callback_verified":False,
         "application_input_verified":False,"simulator_boot_verified":False,"commands":commands}

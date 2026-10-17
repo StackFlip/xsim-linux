@@ -251,14 +251,21 @@ int main(int argc,char **argv)
     printf("Original HID cleanup remove_callback after\n"); fflush(0);
     XSIM_CLOSE_FIELD("after_remove_callback");
 #ifdef XSIM_HID_CLOSE_SIGNAL_RECORD
+    /* Diagnostic only: original IOHIDEventSystemClose always faults on this
+     * IOKit because the notification-port field it passes is never assigned
+     * (display-hid-close-field-capture-v1). Only this recorder calls it. */
     if(xsim_close_arm(close_system)) return 15;
-#endif
     XSIM_CLOSE_FIELD("before_close");
     printf("Original HID cleanup close_system before\n"); fflush(0);
     close_system(system,0);
     printf("Original HID cleanup close_system after\n"); fflush(0);
-#ifdef XSIM_HID_CLOSE_SIGNAL_RECORD
     if(xsim_close_disarm()) return 15;
+#else
+    /* Default cleanup matches original consumers: no IOHIDEventSystemClose;
+     * CFRelease takes the __IOHIDEventSystemRelease path, which NULL-checks
+     * the notification-port field before IONotificationPortDestroy. */
+    printf("Original HID cleanup close_system skipped: original IOKit never assigns the notification-port field; process-lifetime policy; resolved close=%p not called\n",
+           (void *)close_system); fflush(0);
 #endif
     printf("Original HID cleanup release_system before\n"); fflush(0);
     CFRelease(system);
@@ -275,7 +282,13 @@ int main(int argc,char **argv)
     printf("Original HID cleanup pool_pop before\n"); fflush(0);
     objc_autoreleasePoolPop(pool);
     printf("Original HID cleanup pool_pop after\n"); fflush(0);
-    printf("Original HID consumer callbacks mask=%u; local event-system closed; original manager uses process lifetime; application input=false\n",seen); fflush(0);
+    printf("Original HID consumer callbacks mask=%u; local event-system %s; original manager uses process lifetime; application input=false\n",seen,
+#ifdef XSIM_HID_CLOSE_SIGNAL_RECORD
+           "closed"
+#else
+           "released without close"
+#endif
+           ); fflush(0);
 #ifdef XSIM_HID_PUBLIC_STOP_CONTROL
     if(!__c11_atomic_load(&stop_completed,__ATOMIC_ACQUIRE)) return 13;
 #endif

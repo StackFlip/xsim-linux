@@ -1,7 +1,38 @@
 ## Status
-Blocker: Original IOHIDEventSystemClose, called only by the display probe's cleanup, faults because original IOKit's IOHIDEventSystemCreate zero-fills the event-system object's notification-port field and no code in this IOKit ever assigns it, while Close passes that NULL to IONotificationPortSetDispatchQueue without a check; no kernel call is involved, so display's remaining work is to drop Close from probe cleanup and wait for an original child-domain backboardd to reach the host bridge.
-Evidence: `.cache/large/display-hid-close-field-capture-v1/snapshot.json`
-Next: Build the combined probe without the IOHIDEventSystemClose call (CFRelease keeps the guarded release path) and keep the frozen host bridge ready for bootstrap's child-domain backboardd measurement.
+Blocker: Display has no local blocker: the display probe now tears down naturally without IOHIDEventSystemClose (exit 0, callbacks mask 7, original CFRelease, no fault), and the frozen host bridge waits for an original child-domain backboardd, which bootstrap's launchd_sim cannot yet start because of the darlingserver out-of-line copyout stall on the kernel/bootstrap critical path.
+Evidence: `.cache/large/display-hid-natural-teardown-capture-v1/snapshot.json`
+Next: Keep the frozen host bridge and the natural-teardown probe ready for bootstrap's child-domain backboardd measurement; no notification-port backend or child-domain work on the display side.
+
+## HID probe tears down naturally without IOHIDEventSystemClose
+
+The narrowest change from the close-field result is applied: the probe's
+default cleanup no longer calls original IOHIDEventSystemClose; it removes
+the callback, prints the resolved but uncalled Close address, and lets
+CFRelease take `__IOHIDEventSystemRelease`, which NULL-checks the
+notification-port field before IONotificationPortDestroy. The Close call
+remains only under the default-off `--close-signal-record` diagnostic, so
+the frozen fault captures stay reproducible; that diagnostic build still
+compiles. Fixture `display-hid-natural-teardown-source-v1b`, snapshot
+`2bbb4b87` (77 payloads), runner `display-hid-natural-teardown-runner-v1b`.
+The run is frozen in `display-hid-natural-teardown-capture-v1`, snapshot
+`5bbc5166`, working copy `.cache/evidence/display-hid-natural-teardown-v1`
+(`runtime-v1b` is the accepted run; `runtime` is the identical first build
+whose final line still said "closed", replaced only for wording).
+
+On the unchanged ctl-v6 prefix/provider `457ec3fa` and the same display
+server 143/start 211390, the original client exits 0 in 21.107 seconds. The
+original keyboard down/up and digitizer callbacks reach mask 7, public stop
+returns the main runloop, callback removal returns, Close is skipped, original
+CFRelease of the event system returns, parent clearing, retained-runloop
+release and pool pop return. The observer's actual wait reaps the child with
+raw status 0 (exited, code 0, no signal, no core); no signal-context record
+is produced and no diagnostic exit is used. Both observer and HID processes
+are absent in the final matching metadata sample. The server survives in
+state S with the same starttime and the next actual Mach callback exits 0
+in 0.187 seconds; managed host removal again reports ENOENT/status 1. The
+container-bound original DMG hashed `e27aaecf` for the record. This is a
+component result for one probe's lifecycle; it proves no backboardd startup,
+Simulator boot, frame or GUI.
 
 ## HID close fault cause: the notification-port field is never assigned
 
