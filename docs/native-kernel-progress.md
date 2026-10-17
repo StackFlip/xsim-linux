@@ -1,7 +1,48 @@
 ## Status
-Blocker: Original backboardd's firehose buffer creation calls the memory-entry backend, receives the truthful unsupported result 46, and Apple's own DISPATCH_CLIENT_CRASH ud2 kills backboardd, runningboardd and logd during startup; no real memory-port backend exists yet.
-Evidence: .cache/large/bootstrap-v39-sigill-fault-capture-v1/snapshot.json
-Next: Bootstrap captures the exact original mach_make_memory_entry_64 tuple at the resolved libdispatch `+0x2a40f` CALL target on its owned process; kernel then implements a narrow real named-entry backend reusing the existing shared descriptor and task_map_file building blocks.
+Blocker: Original logd's anonymous mach_vm_map with a read/write maximum returns 46 and executes ud2 during startup on the last original replay; the corrected provider still needs an original replay.
+Evidence: .cache/large/bootstrap-v40-provisional-logd-map-ceiling-capture-v1/snapshot.json
+Next: Bootstrap replays the corrected frozen provider to measure the original memory-entry and read/write allocation passages and retain the next original startup operation.
+
+## Accepted real memory-entry and read/write allocation components
+
+Frozen `native-named-entry-max-rw-provider-v41/snapshot.json`, SHA `7540acf7`,
+contains 178 verified read-only payloads. Real self-task named entries share
+the existing Linux backing without copying pages. Original logd's exact
+maximum-read/write tuple has an actual NOEXEC backing, confirmed through
+fstatfs, with Linux itself denying executable upgrades. Local extraction,
+VM operations and fork share a recursive PID/TID barrier with exact signal
+mask restoration. Per-map server barriers serialize remote VM mutation;
+named aliases retain their protection ceilings and retire server policy
+through actual MIG removal. Unsupported policies retain truthful errors.
+The measured original firehose request site is libdispatch `+0x29dae`.
+
+Both host and original platform-7 closures pass exact allocation/entry
+requests, shared contents, protection controls, 40 source/port/mapping
+lifetimes, 140 output-copyout rollback controls, actual fork absence and
+500 concurrent source replacements. The host second-task right handoff
+passes. The platform-7 handoff remains unavailable and reports 0 truthfully.
+Independent review accepts the rollback correction; forced MADV_DONTFORK
+failure is source-reviewed rather than separately forced live. Maximum-ALL
+source aliases enforce EXEC ceilings through the Darwin protection entries;
+raw Linux calls bypass that Darwin policy. Maximum-read/write backing and
+its read alias deny EXEC in Linux itself.
+
+All 18 component regressions pass in 440.283 s, BANK 111/111/0 in 2.316 s,
+exact 24,576-byte OOL copyout in 28.050 s, and all 159 repository tests pass.
+Final frozen-provider probes pass in 0.466 and 0.233 s and verify all ten live
+production hashes. Server 2767/start 659129 remains alive with ELF `16698759`.
+The owned prefix is `native-named-entry-max-rw-v41-r2-prefix`, and overlay
+`ios26-named-entry-max-rw-v41-r2-overlay`, under `.cache/large`.
+
+The host facade and adapters are `33a24621`, `b536eace` and `0b9d90f8`.
+Mldr, host launchd, pthread, platform, Simulator bridge and the 256-byte loader
+`d4d4ccae` retain their prior bytes. Production is identical to measured
+candidate `3874d968`, so an existing installation of it retains its prefix.
+Frozen live evidence is `native-named-entry-max-rw-v41-capture-v1/snapshot.json`,
+SHA `6f0dd8a1`, with 98 verified read-only payloads. See
+[memory-entry notes](memory-entry-progress.md) for exact contracts, full
+provenance, preparatory failures and limitations. The original corrected
+replay is separate; no original readiness or GUI acceptance is claimed.
 
 ## Actual firehose memory-port fault and required capture tuple
 
@@ -20,24 +61,14 @@ and Apple's DISPATCH_CLIENT_CRASH executes ud2, killing backboardd,
 runningboardd and logd during startup. This is a deliberate client crash,
 not a graceful branch.
 
-The fault record retains the crash state only. It does **not** retain the
-make-entry call tuple: at the ud2 stub the argument registers are already
-destroyed (RAX/RDI hold the 46 result, RCX the crash string). Bootstrap's
-disassembly further shows `+0x2a452` is the error/crash-report flow, not the
-make-entry return: the result dispatcher at `+0x2a42b` tests EAX from
-`CALL +0x2a40f` into a wrapper around the actual Mach routine. The exact
-original request tuple (target task, size pointer and value, offset,
-permission, object-handle output slot and parent entry) must therefore be
-captured at the resolved `+0x2a40f` CALL target (via the wrapper/GOT into the
-actual Mach symbol) on the bootstrap-owned original process, not assumed
-from frame return PCs. Required capture conditions otherwise stand:
-explicit SIGILL/SIGABRT/SIGSEGV catchpoints (frozen observer `7428ad24`),
-same 256-byte loader and provider, same-thread verification against the
-fault chain (tid 7014/guest 636), pre-call 8-byte reads of the inout size
-slot and the output handle slot, post-return RAX and slot re-reads (XNU
-failure cleanup zeroes both per `osfmk/vm/vm_memory_entry.c:114-132`), and
-the exact client virtual addresses of both slots for byte-exact backend
-copyout verification, matching the earlier logd MIG 4817 record.
+The fault record retains crash state rather than the request tuple. Its
+argument registers already contain the error and crash string. An earlier
+offline inference selected libdispatch `+0x2a40f`; the later original hardware
+capture proved that this is a firehose push call and is not the request.
+The actual request is the call at `+0x29dae`, with return `+0x29db3`, inside
+`_firehose_client_reconnect`. Frozen capture `b1a991dc` establishes the complete
+same-thread tuple and the later SIGILL. The corrected implementation and live
+controls above use that measured tuple.
 
 The server-side building blocks for the real backend already exist in
 `duct-tape/src/memory.c` of the pinned server sources: memfd shared

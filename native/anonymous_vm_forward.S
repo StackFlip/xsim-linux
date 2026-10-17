@@ -49,3 +49,33 @@ _xsim_original_sys_munmap:
     movq ___linux_syscall@GOTPCREL(%rip),%r11
     addq $XSIM_VM_MUNMAP_CONTINUATION_DELTA,%r11
     jmp *%r11
+
+.globl _xsim_original_mach_make_memory_entry_64
+.private_extern _xsim_original_mach_make_memory_entry_64
+_xsim_original_mach_make_memory_entry_64:
+    pushq %rbp
+    movq %rsp,%rbp
+    subq $0xa0,%rsp
+    movq ___linux_syscall@GOTPCREL(%rip),%r11
+    addq $XSIM_VM_MAKE_ENTRY_CONTINUATION_DELTA,%r11
+    jmp *%r11
+
+.globl _xsim_original_sys_mprotect
+.private_extern _xsim_original_sys_mprotect
+_xsim_original_sys_mprotect:
+    pushq %rbp
+    movq %rsp,%rbp
+    subq $0x30,%rsp
+    movq ___linux_syscall@GOTPCREL(%rip),%r11
+    addq $XSIM_VM_MPROTECT_CONTINUATION_DELTA,%r11
+    jmp *%r11
+
+.globl _xsim_original_mach_vm_protect
+.private_extern _xsim_original_mach_vm_protect
+_xsim_original_mach_vm_protect:
+    pushq %rbp
+    movq %rsp,%rbp
+    subq $0x30,%rsp
+    movq ___linux_syscall@GOTPCREL(%rip),%r11
+    addq $XSIM_VM_PROTECT_CONTINUATION_DELTA,%r11
+    jmp *%r11

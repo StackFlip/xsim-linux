@@ -66,7 +66,7 @@ int main(void)
          * case uses a valid non-entry port (the task port). */
         address=4096;
         result=mach_vm_map(mode==0?0:mach_task_self_,&address,0x40000,mode==4?4095:0,
-            0x4e000003,mode==1?mach_task_self_:0,0,mode==2,3,mode==3?3:7,2);
+            0x4e000003,mode==1?mach_task_self_:0,0,mode==2,3,mode==3?5:7,2);
         if(result!=46||address!=4096)return 18;
     }
     address=4096;

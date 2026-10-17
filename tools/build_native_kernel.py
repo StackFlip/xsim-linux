@@ -115,6 +115,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
                      "RECVMSG":"sys_recvmsg_nocancel","FLAGS":"msgflags_bsd_to_linux"}
             extra=[f"-DXSIM_AF_{name}={image.symbols['_'+symbol]-image.symbols['___linux_syscall']}LL"
                    for name,symbol in helpers.items()]
+        if source=="anonymous_vm":
+            extra=["-mstackrealign",f'-DXSIM_VM_DEALLOCATE_MIG_DELTA={image.symbols["__kernelrpc_mach_vm_deallocate"]-image.symbols["___linux_syscall"]}LL']
         if source=="filesystem":
             anchor=image.symbols["___linux_syscall"]
             extra=[f"-D{name}={image.symbols[symbol]-anchor}LL" for name,symbol in
@@ -138,7 +140,10 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             ('_mach_vm_deallocate','554889e54883ec20','XSIM_VM_DEALLOCATE_CONTINUATION_DELTA'),
             ('_sys_fork','554889e54883ec30','XSIM_VM_FORK_CONTINUATION_DELTA'),
             ('_sys_mmap','554889e54883ec40','XSIM_VM_MMAP_CONTINUATION_DELTA'),
-            ('_sys_munmap','554889e54883ec20','XSIM_VM_MUNMAP_CONTINUATION_DELTA')):
+            ('_sys_munmap','554889e54883ec20','XSIM_VM_MUNMAP_CONTINUATION_DELTA'),
+            ('_mach_make_memory_entry_64','554889e54881eca0000000','XSIM_VM_MAKE_ENTRY_CONTINUATION_DELTA'),
+            ('_sys_mprotect','554889e54883ec30','XSIM_VM_MPROTECT_CONTINUATION_DELTA'),
+            ('_mach_vm_protect','554889e54883ec30','XSIM_VM_PROTECT_CONTINUATION_DELTA')):
             expected=bytes.fromhex(prologue);start=image.file_offset(image.symbols[symbol])
             if image.data[start:start+len(expected)]!=expected:
                 raise ValueError('anonymous VM forwarding requires the checked Darling prologue: '+symbol)
@@ -191,7 +196,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_workqueue: probes += ["workqueue_backend_probe","workqueue_probe","ulock_probe"]
     if with_activity: probes.append("activity_probe")
     if with_proc_info: probes.append("proc_identity_probe")
-    if with_anonymous_vm: probes += ["anonymous_vm_probe","memory_entry_share_probe"]
+    if with_anonymous_vm: probes += ["anonymous_vm_probe","memory_entry_share_probe","memory_entry_concurrency_probe","anonymous_vm_max_rw_probe"]
     for probe in probes:
         output=destination/(probe+".o")
         probe_extra=["-DXSIM_WORKQUEUE_INSTALLED"] if probe=="workqueue_probe" else []
@@ -216,6 +221,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_anonymous_vm:
         build_sim_probe(ROOT/'native/anonymous_vm_probe.c',destination,'anonymous_vm_probe_sim')
         build_sim_probe(ROOT/'native/memory_entry_share_probe.c',destination,'memory_entry_share_probe_sim')
+        build_sim_probe(ROOT/'native/memory_entry_concurrency_probe.c',destination,'memory_entry_concurrency_probe_sim')
+        build_sim_probe(ROOT/'native/anonymous_vm_max_rw_probe.c',destination,'anonymous_vm_max_rw_probe_sim')
         build_sim_probe(ROOT/'native/firehose_os_log_probe.c',destination,'firehose_os_log_probe_sim')
     artifacts=[host,simulator,patched,*[destination/name for name in probes]]
     if with_workqueue: artifacts += [destination/name for name in ("workqueue_probe_sim","mach_msg2_probe_sim","ulock_probe_sim","dispatch_async_probe_sim")]
@@ -223,7 +230,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_bootargs: artifacts.append(destination/'bootargs_registry_probe_sim')
     if with_activity: artifacts.append(destination/'activity_probe_sim')
     if with_proc_info: artifacts.append(destination/'proc_identity_probe_sim')
-    if with_anonymous_vm: artifacts += [destination/'anonymous_vm_probe_sim',destination/'memory_entry_share_probe_sim',destination/'firehose_os_log_probe_sim']
+    if with_anonymous_vm: artifacts += [destination/'anonymous_vm_probe_sim',destination/'memory_entry_share_probe_sim',destination/'memory_entry_concurrency_probe_sim',destination/'anonymous_vm_max_rw_probe_sim',destination/'firehose_os_log_probe_sim']
     if with_pthread or with_workqueue: artifacts.append(destination/"libsystem_pthread.dylib")
     if with_platform: artifacts.append(destination/"libsystem_platform.dylib")
     report={"architecture":"x86_64","system_root":str(system_root),

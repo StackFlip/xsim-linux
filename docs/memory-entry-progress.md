@@ -1,7 +1,128 @@
 ## Status
-Blocker: Original logd requires an anonymous RW mapping with inheritance NONE, and the backend still truthfully rejects it.
-Evidence: .cache/evidence/bootstrap-watchports-v24bwarm-logd/analysis.json
-Next: Preserve the proven Linux mapping building blocks while prioritizing the measured original UI SETEXEC failure.
+Blocker: Original logd's anonymous mach_vm_map with a read/write maximum returns 46 and executes ud2 during startup on the last original replay; the corrected provider still needs an original replay.
+Evidence: .cache/large/bootstrap-v40-provisional-logd-map-ceiling-capture-v1/snapshot.json
+Next: Bootstrap replays the corrected frozen memory-entry and read/write allocation provider to measure original backboardd and logd passage and retain the next original operation.
+
+## Real named entries and the original logd read/write ceiling
+
+The authoritative firehose tuple comes from frozen original capture
+`bootstrap-v39-make-entry-tuple-capture-v1`, SHA `b1a991dc`. The real call is
+libdispatch `+0x29dae`, not `+0x2a40f`. Original backboardd passes task self
+259, size 0x40000, its existing anonymous buffer, permission 0x400001 and
+parent 0. The earlier call-site diagnosis below is historical and superseded.
+Frozen provisional original passage `c844e2c0` proves result 0 and a real
+send right on the first implementation, but did not accept that implementation.
+The next frozen original failure `407de832` is logd's anonymous allocation:
+size 0x40000, flags 0x4e000001, current and maximum protection 3, inheritance
+NONE 2. It returns 46 before the original ud2 at VM 0x1000103c6, before unload.
+
+The corrected backend extracts the actual Linux shared backing, without
+copying pages or replacing the source mapping. A real IKOT_NAMED_ENTRY port
+holds the opened backing descriptor until its no-senders destruction. Mapping
+that capability opens the same object in the consuming task. Protection and
+size requests are checked against the entry. Private mappings, parent entries,
+unsupported memory-entry flavors, COPY and exposed SHARE inheritance, partial
+named-alias mutation, and maximum changes remain unsupported.
+
+This follows the user's read-only XNU `xnu-12377.1.9` at
+`osfmk/vm/vm_memory_entry.c:742-751`, which extracts with copy FALSE and
+VM_INHERIT_SHARE, and `:848-860`, which retains backing and requested
+protection. Requested source protection is checked at `:780-786`; named-map
+protection and extent checks are at `osfmk/vm/vm_map.c:4182-4199`. Failed
+make-entry MIG outputs are cleared as in `vm_memory_entry.c:114-132`.
+
+Existing maximum-ALL allocations keep executable-capable memfd backing and
+MADV_DONTFORK. The original logd maximum-read/write tuple instead uses a fresh
+unlinked O_TMPFILE on `/dev/shm`. The backend checks the opened descriptor's
+actual fstatfs NOEXEC flag before mapping. This enforces the absent EXEC right
+in Linux itself. No filesystem-name assumption or false maximum is used.
+The source and read-only consumer alias both reject raw Linux executable
+upgrades. The read alias also rejects raw Linux WRITE. Maximum-ALL source
+aliases enforce EXEC policy through the Darwin protection entries; direct raw
+Linux calls bypass that Darwin policy. This limitation is explicit.
+
+A per-process PID/TID barrier covers local extraction, mapping, unmapping,
+protection and the actual fork entry. Nested internal allocation can reenter;
+each call restores its prior signal mask, and a fork child can retire the
+copied parent lock. The adapter realigns its stack because the legacy fork
+syscall dispatcher supplies an 8-byte-misaligned stack. Separate per-map
+server barriers serialize extraction with remote VM changes. Server and client
+retain named-alias maximum protection. Whole named deallocation uses actual
+MIG removal, retiring the server policy along with the Linux mapping.
+
+Named mapping uses a private local address slot until DONTFORK succeeds and
+caller copyout completes. Failed advice or copyout invokes the same MIG
+removal and clears its reserved client record. This fixes the review's
+exceptional rollback gap. A real control performs 140 failed fixed-address,
+read-only output copyouts, observes result 1 and the unchanged hint, then
+reuses the exact address and successfully invokes the direct MIG EXEC protect
+operation. That final operation would fail if stale READ policy remained.
+
+Owned auxiliary environment is `xsim-native-aux`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-named-entry-max-rw-v41-r2-prefix`,
+overlay `ios26-named-entry-max-rw-v41-r2-overlay`. Live server 2767 has start
+counter 659129 and ELF SHA `16698759`. Host facade `33a24621` and adapters
+`b536eace` and `0b9d90f8` change from accepted v39 along with the server.
+Loader `d4d4ccae` retains the unchanged 256-byte implementation. Mldr, host
+launchd, Simulator bridge, pthread and platform also retain their exact bytes.
+
+Focused host and original platform-7 closure probes pass the exact make-entry
+and consumer tuples, live shared writes, protection errors, 40 source-unmap
+before consumer-map lifetimes, entry release before the final consumer read,
+140 anonymous lifecycles, actual fork absence and full deallocation. The host
+second-task right handoff and mapping passes. The platform-7 registered-port
+handoff remains unavailable and reports second_task_mapping 0 truthfully.
+It is not counted as a second-task pass. The host registered copy persists
+until process exit when Darling rejects replacing that registered set.
+
+Both closures also pass 500 concurrent source replacements, alternating a
+shared mapping and a private dirty mapping. Final host results are 308 shared
+successes and 192 private unsupported results; platform-7 results are 326 and
+174. No successful entry names the clean file behind private dirty pages.
+The read/write allocation probes observe actual TMPFS type 0x1021994 and
+flags 0x102e, reject raw Linux and Darwin EXEC upgrades with EACCES 13,
+preserve read-to-read/write changes, actual fork absence, live named-entry
+sharing, descriptor lifetime and the exact prior signal mask. Across 140
+read-only anonymous output failures, actual `/dev/shm` map count remains 0.
+
+All 18 existing component gates pass in 440.283 s on the same server without
+restart. BANK creates and releases 111 values with zero live references in
+2.316 s. Exact OOL copyout preserves 24,576 actual bytes in 28.050 s. All
+159 repository tests pass, with command wall time 14.896 s. Independent review
+accepts the corrected rollback path. Its MADV_DONTFORK failure branch shares
+the reviewed cleanup path but was not separately forced live.
+
+Accepted component provider `native-named-entry-max-rw-provider-v41`, SHA
+`7540acf74a2b6bfc09b67df22f376de60c142974a3cf3eb2bce9546baf5825d1`, has
+178 verified read-only payloads. All ten production files are byte-identical
+to corrected candidate `3874d968`, so a prefix already using that candidate
+is reused. Final probes run directly from this frozen provider, pass in
+0.466 and 0.233 s, and verify all ten live production hashes. Server
+2767/start 659129 remains unchanged, and final BANK counters remain 111/111/0.
+The actual read-only original Apple DMG is rehashed in 113.038 s and matches
+`e27aaecf`; actual original libc, libdispatch, libsystem_trace, logd and
+backboardd hashes are also retained.
+
+Frozen live capture `native-named-entry-max-rw-v41-capture-v1`, SHA
+`6f0dd8a1dd21c0fa9c27b9a5da35c70f9af503996124185a437b0bb7aec811ed`, has
+98 verified read-only payloads. It includes exact commands, results, streams,
+timings, original image and provider hashes, failed preparatory attempts and
+their qualifications, and the final live provider check.
+
+
+Frozen corrected candidate `native-named-entry-max-rw-provider-v41-candidate-r2`,
+SHA `3874d968`, contains 84 verified read-only payloads. The corrected original
+replay is separate from these component results. No Simulator boot,
+SpringBoard frame, rendered iOS application or GUI acceptance is claimed.
+
+Preparatory failures are retained under
+`.cache/evidence/native-memory-entry-share-v40/`. Revision 6 deadlocked on
+recursive host VM allocation. Revision 7 advanced to a real host launchd fork,
+then its compiler-generated movaps faulted on the legacy dispatcher's stack
+alignment. The corrected adapter's normal host startup exits 0 in 3.583 s.
+The earlier full regressions were explicitly interrupted when the original
+logd tuple and then the reviewed rollback fix superseded their providers;
+they are not counted as complete regressions.
 
 ## Subsequent original anonymous mapping request
 
