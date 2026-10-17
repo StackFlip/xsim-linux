@@ -3,6 +3,27 @@ Blocker: Original backboardd has no measured frame submission because bootstrap'
 Evidence: `.cache/large/display-v37-host-startup-capture-v1/snapshot.json`
 Next: Consume kernel's frozen provider without spawn tracing, rerun the owned bridge without the stderr workaround, then support bootstrap's original backboardd run.
 
+## Owned startup waits for the original runtime mount
+
+`tools/start_display_native.py` turns the measured startup order into an
+owned-container command. It requires the installed provider report, prefix,
+overlay, evidence directory and persistent log path. It verifies the frozen
+source and all ten installed production hashes, including the loader, and
+refuses an existing live server. Before its first Darling invocation it
+waits for original `libSystem.B.dylib` and checks that APFS is mounted
+read-only. After startup it records the server identity, verifies the actual
+stderr file and checks original-file visibility through a real Darwin lookup.
+It never stops a server or container.
+
+Frozen `display-startup-tool-capture-v1`, SHA `77f158cd`, contains 22 verified
+read-only payloads. The unchanged display provider and existing v37 prefix
+start in 2.136 seconds; server 54/start 658602 survives. The frozen managed
+context helper then lists the actual per-user domain and exits zero in
+0.618 seconds. The refusal control leaves the earlier live server untouched.
+All 159 repository tests pass in 18.934 seconds, followed by a successful
+actual Mach callback on that same server. This verifies startup ordering and
+provider identity, not an original backboardd startup or GUI acceptance.
+
 ## Newer provider passes the display bridge with a persistent stderr file
 
 Frozen capture `display-v37-host-startup-capture-v1`, SHA `c50ac545`, contains
