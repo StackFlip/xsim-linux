@@ -172,6 +172,24 @@ Frozen capture `bootstrap-v39-warm-fault-observer-capture-v1`, SHA
 payloads and passes the shared snapshot verifier. All four Simulator
 acceptance checks remain open.
 
+## Offline decode of the memory-port call from the original bytes
+
+This section is offline analysis of the read-only original libdispatch and the
+frozen fault capture `1a87ecf3`; it moves no blocker and no metric. Inside the
+function entered from the call at libdispatch +0x2a44d, the original bytes at
++0x29d83 to +0x29dae set up a six-argument call matching the
+`mach_make_memory_entry_64` signature: r12 = rbp-0x68 holds the 8-byte in-out
+size set to 0x40000, rdi loads the task self port through the GOT slot at
++0x45238, rsi passes rbp-0x68, rdx passes the mapped firehose buffer address,
+rcx holds the immediate permission 0x400001, r8 passes rbp-0x48 as the object
+handle slot pre-zeroed at +0x29ca4, r9 is zeroed for a NULL parent, and the
+call at +0x29dae targets +0x3bbca with its result tested at +0x29dc4. The
+kernel's commit `83c24aa` corrects the capture-site coordination: the
+resolved make-entry call target is the CALL at libdispatch +0x2a40f, and
++0x2a452 is the crash-report flow. A future tuple observer must reconcile
+these two call sites and the slot addresses above with a live same-thread
+capture; no such observer was run in this session.
+
 ## First v39 original replay waits before the firehose mapping
 
 The accepted anonymous mapping provider v39, snapshot SHA
