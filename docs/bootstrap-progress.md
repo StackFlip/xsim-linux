@@ -1,51 +1,110 @@
 ## Status
-Blocker: Original backboardd requests an anonymous purgeable mapping with no child inheritance, receives unsupported error46, then passes a null firehose buffer plus0x800 into logging metadata initialization and crashes with SIGSEGV.
+Blocker: Original backboardd requests an anonymous purgeable mapping with no child inheritance, receives unsupported error 46, then passes a null firehose buffer plus 0x800 into logging metadata initialization and crashes with SIGSEGV.
 Evidence: `.cache/large/bootstrap-v38-trace-firehose-causal-capture-v1/snapshot.json`
-Next: Replay the exact original request after kernel supplies a real narrowly scoped anonymous mapping backend, then measure the next original startup operation.
+Next: Run the warm seven-job replay on the same prefix with the corrected strict hardware observer, capture the intended voucher-return and the real map result under the measured stale-logger EADDRINUSE condition, then measure the next original startup operation.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v38-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v38-overlay`. All ten installed
-production hashes match accepted v38 `470b21d7`. Server34/start727398 runs
-with debug logging and a persistent stderr file. The current seven-job run
-uses `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-logd-v38/ui/configuration`.
-It includes unchanged original logd and the original UI/core jobs. No managed
-display host or Qt is submitted. The six-job configuration remains separately
-staged at `device26-bootstrap-ui-replay-v38/ui/configuration`. All four
-Simulator acceptance checks remain open.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-overlay`. All ten installed
+production hashes match accepted v39 `6aa07b00`. Server 33/start 990777 runs
+the prefix. The seven-job configuration with unchanged original logd is
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-logd-v39/ui/configuration`.
+The six-job configuration remains separately staged at
+`device26-bootstrap-ui-replay-v39/ui/configuration`. No managed display host
+or Qt is submitted. A stale original system-logger socket from the first run
+remains at the truncated 103-byte host path, so a warm replay meets EADDRINUSE
+48. All four Simulator acceptance checks remain open.
+
+## First v39 original replay waits before the firehose mapping
+
+The accepted anonymous mapping provider v39, snapshot SHA
+`6aa07b00c7255e0c38c664e63a89ae1a8cffaa474eed4f383aca6f601cce2159` with 86
+read-only payloads, is installed in the new bootstrap-owned prefix
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-prefix` with overlay
+`bootstrap-ui-replay-v39-overlay`. Install verification
+`.cache/evidence/bootstrap-install-native-anonymous-vm-provider-v39/verification.json`
+records exit 0 in 33.793 seconds, the unchanged server SHA `44e99f6d`, dyld
+`d4d4ccae`, the unchanged 256-byte mldr loader, and the unchanged original
+truncate smoke test growing 19 to 4097 bytes in 20.765 seconds. Server 33 with
+start counter 990777 owns the prefix and all ten installed production hashes
+equal the accepted provider.
+
+The frozen passage tools verified against their snapshot hashes before the
+run: master `1ed98ec5`, driver `c03cb32e`, hardware observer `8618b214` and
+passive SpringBoard monitor `82624e63`. The master launched the exact
+seven-job configuration with genuine logd, no managed display host or Qt, and
+the unchanged 256-byte loader.
+
+The original run itself is clean. The seven original jobs load with exit 0,
+samples at 30, 90 and 180 seconds record live originals, unload returns 0 in
+20.939 seconds, no original survives the 45-second cleanup bound, no forced
+SIGKILL is needed, and server 33 with start counter 990777 survives. The
+passive monitor records the original SpringBoard executable mapping in the
+untraced child 750 at 32.2 seconds after process start with tracer pid 0.
+
+The firehose mapping fix was not measured. The hardware observer attached to
+untraced original backboardd 758, verified the exact original instruction
+bytes at all seven sites and placed four hardware breakpoints in libdispatch,
+but no site hit within the 120-second window. The window ended when the outer
+timeout delivered SIGINT while the main thread waited in a Mach remote
+procedure call, with return register minus 512 for a restartable Linux
+syscall. The frozen observer then printed a passage marker for that generic
+stop, which is an observer flaw and not passage evidence. The independent
+kernel review of the same captured frames resolves the wait through dyld_sim,
+libSystem, libxpc and libsystem_kernel: `_libSystem_initializer` calls
+`__libxpc_initializer`, which calls `__xpc_early_init` and then
+`__xpc_init_pid_domain`, and the genuine Mach receive waits for a reply the
+parent cannot send while its logging blocks on socket 2088495 with no reader.
+This is the known cold-prefix logging condition. Derived evidence is
+`.cache/evidence/native-v39-original-wait-review/stop-frames.json`.
+
+Because the prefix was fresh, the first run bound the original system-logger
+socket at the silently truncated 103-byte host path and the bind returned 0.
+The socket file remains after unload as a stale socket with host inode
+159543513, so the next replay on the same prefix should meet EADDRINUSE 48,
+the condition under which the v38 causal baseline reached the firehose call.
+The exact warm logger condition and socket identity are recorded for that run.
+
+Frozen capture `bootstrap-v39-original-mapping-passage-capture-v1`, SHA
+`afb2f562d0cb0c0347b18a03c9bc125c78b9277c3cf94a2fdec43bdcabf26e31`, holds 74
+payloads and passes the shared snapshot verifier. It preserves the complete
+master, driver, observer and monitor evidence. No passage or acceptance claim
+follows from this run. The separate offline 4096-byte codesign candidate stays
+uninstalled and the 256-byte loader stays in force until an actual original
+map result is captured.
 
 ## Original anonymous mapping failure causes the startup crash
 
-Frozen86-file capture `bootstrap-v38-trace-firehose-causal-capture-v1`, SHA
+Frozen capture with 86 files `bootstrap-v38-trace-firehose-causal-capture-v1`, SHA
 `8a65aca0fea0027488da7b84c38d024b7089e722b47753c8ad4da5d9efe02cac`,
 passes the shared snapshot verifier. It retains original image hashes,
 accepted provider identity, exact commands, hardware breakpoint bytes,
 registers, output buffers and process identities. Hardware breakpoints leave
 Apple instructions unchanged. No inferior calls or memory writes are used.
 
-The first observer catches original backboardd2267 entering
-`_os_trace_metadata_init` with RDI0x800. Before and after its proc_pidinfo call,
-RBX stays0x800. The actual PID/flavor17 request writes the specified56-byte
-buffer and returns56. The original metadata store then faults at RBX+8.
+The first observer catches original backboardd 2267 entering
+`_os_trace_metadata_init` with RDI 0x800. Before and after its proc_pidinfo call,
+RBX stays 0x800. The actual PID/flavor17 request writes the specified 56-byte
+buffer and returns 56. The original metadata store then faults at RBX + 8.
 This excludes proc_pidinfo corrupting a previously valid metadata pointer in
-this run. All four hardware sites are captured; the observer later exits1
+this run. All four hardware sites are captured; the observer later exits 1
 because its post-death script asks for registers after the actual SIGSEGV.
 That recorder error does not turn the original crash into a successful run.
 
-The second observer captures original libdispatch in backboardd4499.
-At Unix1792225077.971207, its actual mach_vm_map request has task259,
-output pointer0x7fffffdff798 initially0x1000, size0x40000, mask0,
-flags0x4e000003, anonymous object0, offset0, copy0, current protection3,
-maximum protection7 and inheritanceNONE2. The return at1792225077.9721994
-is46 and leaves the output0x1000 unchanged. The actual firehose function
-returnsNULL, and its caller receivesNULL. The original caller adds0x800
+The second observer captures original libdispatch in backboardd 4499.
+At Unix time 1792225077.971207, its actual mach_vm_map request has task 259,
+output pointer 0x7fffffdff798 initially holding 0x1000, size 0x40000, mask 0,
+flags 0x4e000003, anonymous object 0, offset 0, copy 0, current protection 3,
+maximum protection 7 and inheritance NONE, value 2. The return at 1792225077.9721994
+is 46 and leaves the output 0x1000 unchanged. The actual firehose function
+returns NULL, and its caller receives NULL. The original caller adds 0x800
 before invoking metadata initialization. Combined with the independent
 metadata-entry observation, this establishes the cause of the startup fault.
-The second observer exits0 after recording the returns and detaches normally.
+The second observer exits 0 after recording the returns and detaches normally.
 Kernel owns the demanded real anonymous mapping backend.
 
-The preceding bounded original run exits0 in263.434s, unloads0 in20.289s
-and preserves server34/start727398. Notifyd remains after the45-second
+The preceding bounded original run exits 0 in 263.434 seconds, unloads with status 0 in 20.289 seconds
+and preserves server 34/start 727398. Notifyd remains after the 45-second
 cleanup bound and requires SIGKILL. Original service readiness and clean
 lifecycle therefore remain unverified. Current seven-job fault evidence is
 distinct from the earlier warm backboardd libunwind crash after unload.
@@ -56,7 +115,7 @@ Actual libdispatch SHA is
 and original libsystem_trace SHA is
 `7af6b3407f78b0d38639cfb00f867a1dd0bd9f1882904f49bf0fdf0f09d9c1e6`.
 
-The earlier seven-job v37 capture `69031b31` records original logd Task4,
+The earlier seven-job v37 capture `69031b31` records original logd Task 4,
 main and paired check-in success. Removing a stale owned logger pathname did
 not resolve its namespace mismatch; the live original bind still reports
 EADDRINUSE48. This is an error fallback, not a fixed logging receiver.
@@ -67,10 +126,10 @@ bridge with the original ephemeral stderr pipe in capture `85dbd5b1`.
 The default server rebuild composition now records the measured v37 server
 patches, including the v35 live target and v37 impersonation handoff, while
 excluding the abandoned v33 RPC-only kqueue experiment. Read-only verification
-against the frozen v37 source succeeds in1.321s. It changes no live provider
+against the frozen v37 source succeeds in 1.321 seconds. It changes no live provider
 and clears no additional blocker. Bootstrap command records now include Unix
 start/end timestamps to distinguish startup faults from unload failures.
-All159 repository tests pass after these tooling changes.
+All 159 repository tests pass after these tooling changes.
 
 ## Original server-to-client copyout advances on v37
 
