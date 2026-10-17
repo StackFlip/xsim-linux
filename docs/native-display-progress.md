@@ -1,7 +1,50 @@
 ## Status
-Blocker: Original backboardd has no measured frame submission because bootstrap's launchd_sim is still blocked sending logging messages.
-Evidence: `.cache/large/display-v37-host-startup-capture-v1/snapshot.json`
-Next: Consume kernel's frozen provider without spawn tracing, rerun the owned bridge without the stderr workaround, then support bootstrap's original backboardd run.
+Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
+Evidence: `.cache/large/display-v38-tracefree-bridge-capture-v1/snapshot.json`
+Next: Support bootstrap's next original backboardd startup and frame measurement using the unchanged frozen host bridge.
+
+## Removing spawn tracing restores the original display handoff
+
+Frozen `display-v38-tracefree-bridge-capture-v1`, SHA `85dbd5b1`, contains
+51 verified read-only payloads. Display installed kernel's accepted frozen
+`native-spawnattr-stderr-provider-v38`, SHA `470b21d7`, which includes the
+measured all18, BANK and out-of-line copy controls. Exactly two production
+files change from the preceding set: host `libxsim_kernel.dylib` is
+`cb200ce0` and simulator `libxsim_kernel_sim.dylib` is `b3dafab1`. The server
+remains `44e99f6d`, and the loader, host launchd and other provider files are
+unchanged. The new owned prefix, overlay and device are
+`display-native-prefix-v38`, `display-native-overlay-v38` and
+`display-native-device-v38`. Installed provider report
+`display-native-provider-v38/snapshot.json` hashes `3df3dedc`.
+
+This run keeps the original ephemeral startup stderr. Both the actual server
+and root launchd fd2 point to pipe `1329727`; no persistent file sink or
+signal-handling change is used. The original frozen handoff `6e325cbf`
+launcher's optional manager-PID query now succeeds, returns actual manager
+PID27 and completes `list` with exit zero in 10.508 seconds. No separately
+updated launcher is selected. Removing the provider diagnostic resolves the
+previous per-user startup failure under the same stderr setup.
+
+The complete unchanged handoff then passes in 27.609 seconds. Its original
+library probe exits zero in 23.726 seconds. Original CALayer, IOSurface and
+SFB produce all 256 diagnostic pixels with zero mismatches, payload
+`5e446768`, RGBA `81f61f2b`, a completed reuse fence and normal graphics
+cleanup. Original HID callbacks reach mask 7, with Close skipped under the
+existing process-lifetime policy. The continuous Indigo host registers after
+the finite host is removed. Server47/start715157 survives, the next actual
+Mach callback exits zero in 0.223 seconds, and a final callback exits zero in
+0.236 seconds. No original backboardd startup, runtime screen, SpringBoard
+frame, application input or GUI acceptance is proved.
+
+The original-file readiness barrier still precedes Darling namespace creation.
+This run checks every used original framework hash and reuses the complete
+DMG digest measured independently in frozen `c50ac545`, with the original
+binding and APFS mount read-only. The redundant fresh rehash exceeded its
+180-second recorder bound; its retry was stopped after 39.640 seconds to
+avoid competing with bootstrap's original UI loading. Both attempts are
+retained, and no fresh full-DMG digest is claimed. Use the frozen original
+digest and actual used-image hashes for repeated component checks rather
+than rereading the 10.6 GB DMG each time.
 
 ## Owned startup waits for the original runtime mount
 
