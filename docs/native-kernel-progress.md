@@ -1,7 +1,40 @@
 ## Status
-Blocker: Original logd's anonymous mach_vm_map with a read/write maximum returns 46 and executes ud2 during startup on the last original replay; the corrected provider still needs an original replay.
-Evidence: .cache/large/bootstrap-v40-provisional-logd-map-ceiling-capture-v1/snapshot.json
-Next: Bootstrap replays the corrected frozen provider to measure the original memory-entry and read/write allocation passages and retain the next original startup operation.
+Blocker: Original logd crashes when converting a null Mach port to a file descriptor during startup; the corrected error path still needs an original replay.
+Evidence: .cache/large/bootstrap-v41-original-passage-capture-v1/snapshot.json
+Next: Replay the frozen fileport correction with original logd and capture its returned error and next startup operation.
+
+## Original logd null fileport validation
+
+Frozen original capture `bootstrap-v41-original-passage-capture-v1`, SHA
+`d3cbaeb5`, proves the first backboardd entry, all six original logd
+maximum-read/write allocations and two original client named-entry maps pass.
+The next logd fault is our facade's legacy `_lkm_call` trap for
+`fileport_makefd(MACH_PORT_NULL)`, not an Apple fault instruction. Captured
+stack arguments independently identify syscall431, legacy request4159 and
+port0. The private deleted Logging/.plist-cache entry46 was tolerated and
+remains unsupported.
+
+The correction returns XNU EINVAL22 for null/dead names through the existing
+public wrappers and ENOTSUP45 for other names, without inventing a descriptor.
+Host/platform-7 public call controls and real-right preservation pass alongside
+memory-entry and maximum-read/write controls. Read-only XNU
+`bsd/kern/kern_descrip.c:5984-5987,6035-6049` defines the invalid-name result. Exact
+source, measurements and limits are in [memory-entry notes](memory-entry-progress.md).
+Original readiness and all four GUI acceptance checks remain unverified.
+
+Bootstrap-ready accepted component
+`native-fileport-null-provider-v42-complete/snapshot.json`, SHA `01272243`,
+has 126 verified read-only payloads and all ten production hashes equal
+accepted component `79630a24` and measured candidate `618a067e`. All 18 gates pass in 417.019 s,
+BANK 111/111/0 in 2.301 s, exact OOL 24,576 bytes in 20.195 s and all 159
+tests in 15.175 s. Final frozen probes and all ten live hashes pass on
+`xsim-native-aux`, prefix `native-fileport-null-v42-r2-prefix`, overlay
+`ios26-fileport-null-v42-r2-overlay`, server 3780/start 873790 with the
+unchanged server ELF `16698759`. Evidence is
+`.cache/evidence/native-fileport-null-v42/`. A metadata-only correction adds
+the omitted provenance files; exact bootstrap/display guards now pass, without
+changing any production bytes or repeating gates. Bootstrap's rejected package
+started no original process. Original replay remains separate.
 
 ## Accepted real memory-entry and read/write allocation components
 

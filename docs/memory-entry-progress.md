@@ -1,7 +1,85 @@
 ## Status
-Blocker: Original logd's anonymous mach_vm_map with a read/write maximum returns 46 and executes ud2 during startup on the last original replay; the corrected provider still needs an original replay.
-Evidence: .cache/large/bootstrap-v40-provisional-logd-map-ceiling-capture-v1/snapshot.json
-Next: Bootstrap replays the corrected frozen memory-entry and read/write allocation provider to measure original backboardd and logd passage and retain the next original operation.
+Blocker: Original logd crashes when converting a null Mach port to a file descriptor during startup; the corrected error path still needs an original replay.
+Evidence: .cache/large/bootstrap-v41-original-passage-capture-v1/snapshot.json
+Next: Replay the frozen fileport correction with original logd and capture its returned error and next startup operation.
+
+## Original logd null fileport validation
+
+Accepted-provider original capture `bootstrap-v41-original-passage-capture-v1`,
+SHA `d3cbaeb5`, proves the first backboardd memory entry succeeds and all six
+original logd maximum-read/write allocations return 0. Original logd also maps
+two real client named entries, objects 9475 and 20227, with successful 0x40000
+READ mappings. These are original-process component passages; daemon readiness
+and all four GUI acceptance checks remain unverified.
+
+The earliest subsequent logd fault is in our compatibility facade, not an
+Apple instruction. Its RIP is `_lkm_call+0x20`, facade VM 0x4f150. The captured
+stack preserves legacy operation 4159 at rsp+12, a return to
+`_sys_fileport_makefd+0x19`, and the null port argument independently at rsp+0
+and rsp+36. Original logd's caller returns to VM 0x10000c31b after
+`launch_activate_socket("BSDSystemLogger", ...)`. The exact analysis and input
+hashes are `.cache/evidence/native-fileport-null-v42/original-fault-analysis.json`.
+The earlier private deleted Logging/.plist-cache memory-entry request returns
+46, but logd continues to successful client maps afterward. It is not the
+immediate cause of this fault and remains truthfully unsupported.
+
+The narrow correction binds BSD syscall 431 to invalid-name validation.
+MACH_PORT_NULL and MACH_PORT_DEAD return raw Darwin EINVAL22. Other names
+return ENOTSUP45 because no fileport descriptor backend exists. No descriptor
+or successful conversion is invented. This follows read-only XNU
+`bsd/kern/kern_descrip.c:5984-5987,6035-6049`, where failed typed IKOT_FILEPORT copyin
+returns EINVAL. The public `fileport_makefd` and `syscall` wrapper bytes are
+unchanged; their existing dispatcher reaches the new checked table entry.
+
+The owned previous-provider public probe reproduces the legacy trap in 0.348 s.
+On the corrected frozen candidate, host and platform-7 public wrappers both
+return -1 with errno22 for null/dead names and errno45 for unsupported names.
+A real send/receive right retains exactly its prior type after unsupported
+conversion, and cleanup succeeds. Focused memory-entry lifetime/rollback and
+maximum-read/write protection probes also pass. The platform-7 registered-port
+handoff probe still reports its unavailable second-task path as 0; the separate
+original logd client maps above do not change that component limitation.
+
+The bootstrap-ready accepted component provider is
+`native-fileport-null-provider-v42-complete/snapshot.json`, SHA `01272243`,
+with 126 verified read-only payloads. All ten production files equal accepted
+component `79630a24` and candidate `618a067e`; an existing installation retains
+its prefix. The facade is
+`75309c0a`, the host adapter `73cae036` and the Simulator adapter `61df4826`.
+The other seven production files retain their v41 bytes, including the
+256-byte loader and server `16698759`.
+
+All 18 component regressions pass in 417.019 s, BANK 111/111/0 in 2.301 s,
+exact 24,576-byte OOL copyout in 20.195 s, and all 159 repository tests pass
+in 15.175 s. Final frozen candidate probes pass in 0.208 and 0.244 s;
+all ten installed production hashes match. The owned environment is
+`xsim-native-aux`, explicit prefix `native-fileport-null-v42-r2-prefix`,
+overlay `ios26-fileport-null-v42-r2-overlay`, server 3780/start 873790.
+Evidence is `.cache/evidence/native-fileport-null-v42/`, especially
+`measure-r2.json`, `regression/summary.json`, `bank/verification.json`,
+`final-unittest.json`, `final-live.json` and `final-context.json`.
+Post-freeze accepted-provider probes also pass in 0.222 and 0.278 s, with the
+same server identity. The read-only live capture is
+`native-fileport-null-v42-capture-v2/snapshot.json`.
+The original-process replay is separate and has no accepted result here.
+
+The first v42 export omitted the host launchd provenance pair. Bootstrap's
+unchanged guard refused the package before any original process started; its
+observer deadline therefore measured no original call. The metadata-only
+complete successor restores host launchd, mldr and server provenance from
+accepted v41, each checked against the unchanged production bytes, and the
+conventional manifest.json name. The shared snapshot verifier, bootstrap host
+launchd guard, display host/loader provenance guards and artifact manifest
+checks all pass in `complete-verification.json`. This packaging correction
+changes no production byte, prefix, component result, original blocker or
+metric. The failed preflight remains separate evidence.
+
+Preparatory failures are retained in the evidence. Rebuilding into an existing
+watchports output directory failed before linking; a fresh build directory
+passed. The first regression driver passed a snapshot directory where the
+verifier requires snapshot.json and exited before running a gate. The corrected
+driver uses the explicit manifest and the same installed server. Neither error
+is an original-process result or a failed kernel component gate.
 
 ## Real named entries and the original logd read/write ceiling
 

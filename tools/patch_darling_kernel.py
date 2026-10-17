@@ -131,7 +131,8 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         requests.append((322,"_xsim_sys_iopolicysys",image.symbols["_sys_iopolicysys"]))
     if with_filesystem:
         requests.extend(((220,"_xsim_sys_getattrlist",image.symbols["_sys_getattrlist"]),
-                         (476,"_xsim_sys_getattrlistat",image.symbols["_sys_getattrlistat"])))
+                         (476,"_xsim_sys_getattrlistat",image.symbols["_sys_getattrlistat"]),
+                         (431,"_xsim_sys_fileport_makefd",image.symbols["_sys_fileport_makefd"])))
     if with_afunix:
         for number,name in ((27,"recvmsg"),(28,"sendmsg"),(29,"recvfrom"),(30,"accept"),
                             (31,"getpeername"),(32,"getsockname"),(98,"connect"),(104,"bind"),

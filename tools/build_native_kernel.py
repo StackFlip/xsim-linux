@@ -191,7 +191,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_work_interval: probes.append("work_interval_probe")
     if with_pthread: probes.append("pthread_compat_probe")
     if with_platform: probes += ["platform_compat_probe","platform_unfair_probe"]
-    if with_filesystem: probes.append("filesystem_probe")
+    if with_filesystem: probes += ["filesystem_probe", "fileport_makefd_probe"]
     if with_channel: probes.append("channel_probe")
     if with_workqueue: probes += ["workqueue_backend_probe","workqueue_probe","ulock_probe"]
     if with_activity: probes.append("activity_probe")
@@ -218,6 +218,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         build_sim_probe(ROOT/'native/activity_probe.c',destination,'activity_probe_sim',('-DXSIM_ACTIVITY_SIMULATOR',))
     if with_proc_info:
         build_sim_probe(ROOT/'native/proc_identity_probe.c',destination,'proc_identity_probe_sim')
+    if with_filesystem:
+        build_sim_probe(ROOT/'native/fileport_makefd_probe.c',destination,'fileport_makefd_probe_sim')
     if with_anonymous_vm:
         build_sim_probe(ROOT/'native/anonymous_vm_probe.c',destination,'anonymous_vm_probe_sim')
         build_sim_probe(ROOT/'native/memory_entry_share_probe.c',destination,'memory_entry_share_probe_sim')
@@ -230,6 +232,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_bootargs: artifacts.append(destination/'bootargs_registry_probe_sim')
     if with_activity: artifacts.append(destination/'activity_probe_sim')
     if with_proc_info: artifacts.append(destination/'proc_identity_probe_sim')
+    if with_filesystem: artifacts.append(destination/'fileport_makefd_probe_sim')
     if with_anonymous_vm: artifacts += [destination/'anonymous_vm_probe_sim',destination/'memory_entry_share_probe_sim',destination/'memory_entry_concurrency_probe_sim',destination/'anonymous_vm_max_rw_probe_sim',destination/'firehose_os_log_probe_sim']
     if with_pthread or with_workqueue: artifacts.append(destination/"libsystem_pthread.dylib")
     if with_platform: artifacts.append(destination/"libsystem_platform.dylib")

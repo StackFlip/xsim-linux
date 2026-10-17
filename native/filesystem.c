@@ -9,6 +9,17 @@ extern int __linux_syscall(int, long, long, long, long, long, long);
 extern int *__error(void);
 extern int fcntl(int, int, ...);
 
+/* XNU kern_descrip.c:6035-6049 rejects failed typed FILEPORT copyin with
+ * EINVAL. Original logd passes MACH_PORT_NULL here. No descriptor backend
+ * exists for other names; preserve a truthful unsupported result for them.
+ * This is a raw BSD syscall-table entry, so return negative Darwin errno.
+ */
+long xsim_sys_fileport_makefd(uint32_t port)
+{
+    if (port == 0 || port == UINT32_MAX) return -22;
+    return -45;
+}
+
 #ifndef XSIM_VCHROOT_POINTER_DELTA
 #error The build must validate filesystem helper offsets
 #endif
