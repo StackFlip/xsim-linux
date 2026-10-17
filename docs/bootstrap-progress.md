@@ -1,19 +1,95 @@
 ## Status
 Blocker: Original libdispatch fails to make the firehose memory port after the successful anonymous mapping, receives truthful error 46, and runs its deliberate ud2 client crash with the message "BUG IN CLIENT OF LIBDISPATCH: Unable to make memory port", so backboardd, runningboardd and logd exit with SIGILL during startup.
-Evidence: `.cache/large/bootstrap-v39-sigill-fault-capture-v1/snapshot.json`
-Next: Kernel supplies the real firehose memory-port backend for the mapped 0x40000 firehose region, then replay measures the next original startup operation.
+Evidence: `.cache/large/bootstrap-v39-make-entry-tuple-capture-v1/snapshot.json`
+Next: Replay the same seven-job configuration on the kernel's next frozen memory-entry provider snapshot and measure whether the captured request returns 0 with a real object handle instead of 46.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-overlay`. All ten installed
-production hashes match accepted v39 `6aa07b00`. Server 33/start 990777 runs
-the prefix. The seven-job configuration with unchanged original logd is
+production hashes match accepted v39 `6aa07b00`. After the host reboot at about
+15:19 local time, server 120/start 74291 runs the prefix; it was started with
+`darling shell /usr/bin/id` and `DSERVER_LOG_LEVEL=debug`, recorded in
+`.cache/evidence/bootstrap-v39-make-entry-tuple-server-start-v1/`. The stale
+`.init.pid` 33 was dead and replaced. Server 33/start 990777 no longer exists. The seven-job configuration with unchanged original logd is
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-logd-v39/ui/configuration`.
 The six-job configuration remains separately staged at
 `device26-bootstrap-ui-replay-v39/ui/configuration`. No managed display host
 or Qt is submitted. A stale original system-logger socket from the first run
 remains at the truncated 103-byte host path, so a warm replay meets EADDRINUSE
 48. All four Simulator acceptance checks remain open.
+
+## The exact original memory-port request is captured on one thread
+
+The fifth warm replay on the same prefix, provider `6aa07b00`, unchanged
+256-byte loader and the same seven-job configuration with genuine logd used a
+bootstrap-owned tuple observer `06e1c855`, derived from the kernel's frozen
+fault observer v3 `7428ad24`, through a master that changes only the observer
+pointer. The original launchd_sim logs the same system-logger bind
+EADDRINUSE 48 at 12:35:37.356379. The observer attached to untraced original
+backboardd, Linux pid 1447, start 101004, guest pid 76, with hardware
+breakpoints only, verified the original instruction bytes at every site, made
+no inferior call and wrote no memory.
+
+The kernel note's resolved site is not the request. Libdispatch +0x2a40f is
+`call _firehose_send_push_async` inside `_firehose_buffer_ring_enqueue`, taken
+only when the connection port is nonzero; it never fired. The measured path is
+`_firehose_buffer_ring_enqueue` calling `_firehose_client_reconnect` at
++0x2a44d with return +0x2a452, the same return address the fault frames show,
+with the firehose buffer in rdi and port 0 in esi. Inside
+`_firehose_client_reconnect` the request is the call at +0x29dae through the
+stub at +0x3bbca. The stub pointer slot at +0x451e0 resolves to Darling's
+libsystem_kernel `_mach_make_memory_entry_64` at vm+0x2bb30, whose bytes match
+the provider file, and the entry breakpoint there sees the same arguments and
+return address +0x29db3 on the same thread.
+
+The captured tuple on thread 1447 at 12:37:39.876 UTC is: target task rdi
+0x103, equal to the process's own `mach_task_self_` value 259; size pointer
+rsi 0x7fffffdfdb48, which is rbp-0x68, holding 0x40000 on entry; offset rdx
+0x7ffad1b54000, the start of the 0x40000-byte anonymous rw-p region
+0x7ffad1b54000-0x7ffad1b94000 in `/proc/1447/maps`, the same value the frame
+keeps at rbp-0x40, whose first bytes are already nonzero; permission rcx 0x400001,
+which decodes to VM_PROT_READ with MAP_MEM_VM_SHARE and no MAP_MEM_NAMED_CREATE,
+MAP_MEM_PURGABLE, MAP_MEM_LEDGER_TAGGED, MAP_MEM_NAMED_REUSE, MAP_MEM_VM_COPY,
+MAP_MEM_USE_DATA_ADDR or cache-mode bits
+(`osfmk/mach/memory_object_types.h:436-446`, `osfmk/mach/vm_prot.h:87`);
+object handle pointer r8 0x7fffffdfdb68, which is rbp-0x48, holding 0 on
+entry; parent entry r9 0, a NULL parent. The return at +0x29db3, 37 ms later,
+holds rax 46 KERN_NOT_SUPPORTED, the size slot unchanged at 0x40000 and the
+handle slot still 0. The explicit signal catchpoint then records SIGILL with
+si_code 2 at 12:37:39.932 UTC on the same thread 1447 at +0x3a040, the ud2 in
+`_firehose_client_reconnect.cold.3` reached from +0x29fa1 after the nonzero
+result test at +0x29dc4, with rax and rdi both 46 and rcx at "BUG IN CLIENT OF
+LIBDISPATCH: Unable to make memory port". The original launchd records
+backboardd 76 exiting due to SIGILL at 12:37:40.231848 and runningboardd 71 at
+12:37:37.998373.
+
+Compared with the offline decode from commit 90c1cde, nothing in the tuple
+differs: the rbp-0x68 size slot, the rbp-0x48 pre-zeroed handle slot, the task
+self load through the +0x45238 slot, the buffer address in rdx, the immediate
+0x400001, the zero parent, the +0x3bbca stub target and the result test at
++0x29dc4 are all confirmed live, and the frame chain +0x2a452, +0x29049,
++0x29333, +0x29357 matches the fault capture `1a87ecf3`. The only correction is to the capture-site
+coordination in kernel commit 83c24aa: the request is the CALL at +0x29dae,
+not +0x2a40f. The call is a MAP_MEM_VM_SHARE extraction of the already mapped
+0x40000 firehose region with read permission and no parent, so the demanded
+backend is a named entry for an existing anonymous mapping, not a fresh
+MAP_MEM_NAMED_CREATE object.
+
+The bounded original run completes. Load returns 0, unload returns 0 in
+20.531 seconds, the measured run takes 278.800 seconds, the observer exits 0
+in 176.407 seconds with gdb attached for 61.831 seconds, and server
+120/start 74291 survives its first full original run. SpringBoard 1436
+survives the 45-second cleanup bound and requires SIGKILL. After the run no
+original Apple process is alive; server 120 and the prefix init launchd 135
+remain intentionally for the next replay, and five mldr zombies (1436, 1459,
+2685, 2697, 2717) remain unreaped under that launchd.
+
+Frozen capture `bootstrap-v39-make-entry-tuple-capture-v1`, SHA
+`b1a991dc7ca2c259aaa7754e0c31094fc0294808bca3c3c809b75a356dd49196`, holds 76
+payloads including the server start, the master, the driver run and the
+hardware observation, and passes the shared snapshot verifier. The fault is
+measured again, not fixed; no blocker changes and no metric is counted. All
+four Simulator acceptance checks remain open.
 
 ## Warm replay clears the firehose mapping and exposes an immediate SIGILL
 
