@@ -1,7 +1,45 @@
 ## Status
-Blocker: Original backboardd crashes in logging initialization after an unsupported anonymous Mach mapping produces a null buffer; the corrected mapping provider still needs an original daemon replay.
-Evidence: .cache/large/bootstrap-v38-trace-firehose-causal-capture-v1/snapshot.json
-Next: Bootstrap replays the accepted frozen mapping provider with the original daemon, unchanged loader and hardware observations of allocation and metadata initialization.
+Blocker: Original backboardd exits with SIGILL after logging metadata initialization, and the faulting operation has not been captured.
+Evidence: .cache/large/bootstrap-v39-warm-firehose-passage-capture-v1/snapshot.json
+Next: Capture the next original backboardd signal with its exact instruction and call frames on the unchanged provider and loader.
+
+## Original logging allocation and metadata initialization pass
+
+Frozen bootstrap capture `bootstrap-v39-warm-firehose-passage-capture-v1`,
+SHA `2cb9966b`, records actual backboardd 2758/start 1100791 on accepted
+provider `6aa07b00` with the unchanged 256-byte loader. The original
+libdispatch `c8916ca8` issues the same 262,144-byte anonymous mapping request
+that previously returned 46. It now returns 0 with real zero-filled backing
+at `0x72e4c4e2b000`. Port construction returns 0, and firehose allocation
+returns that nonnull address. Original libsystem_trace `7af6b340` receives
+the correct metadata pointer, passes the previously faulting store and
+returns to its original callback caller. The hardware observer exits 0 in
+34.835 seconds. Independent frozen review is
+`native-v39-original-passage-review-v1/snapshot.json`, SHA `cf659421`.
+This clears one original allocation and metadata blocker. It does not
+establish daemon readiness, SpringBoard main or any GUI acceptance check.
+
+This is a controlled warm comparison. The original launchd log records the
+system-logger socket bind failing with EADDRINUSE 48 against the retained
+socket path, as in the earlier causal baseline. The first v39 cold replay
+instead blocked in libXPC before the allocation. Its timed-out observer had
+no causal site hits and supplied no mapping proof. Frozen strict observer
+`native-v39-strict-observer-v1`, SHA `032dfddb`, checks the actual hardware
+breakpoint event, exact PC and same-thread call/return history before
+reading results or rotating sites. Timeout SIGINT is explicitly incomplete.
+
+The next measured failure is SIGILL during startup. The observed original
+backboardd exits at 09:04:15.784 UTC after metadata passage; its respawn
+exits with SIGILL at 09:05:39.606. RunningBoard and logd also report SIGILL.
+All precede unload at 09:05:46.718, so these are not shutdown-only faults.
+No exact fault instruction or cause is established. Frozen read-only review
+`native-v39-original-next-failure-review-v1`, SHA `b8ee3c8d`, retains the
+timestamps and earlier logd notification-reply wait and SpringBoard loader
+sample. The complete run exits 0 in 266.304 seconds and unload returns 0
+in 20.412 seconds, but notifyd still requires SIGKILL after the bounded
+cleanup. Server 33/start 990777 survives. All four acceptance checks remain
+open. The strict successor `native-v39-fault-observer-v2`, SHA `de0ecab7`,
+is prepared to retain the next real signal after metadata passage.
 
 ## Original logging allocation and a bounded anonymous mapping backend
 
@@ -79,8 +117,8 @@ the previous accepted provider. Their hashes are `1b9b9468`, `1351a6fd` and
 identical. Loader `d4d4ccae` retains its 256-byte signature-read implementation.
 The accepted snapshot has identical production bytes to corrected provisional
 `807ff309`, so the owned prefix is reused. Bootstrap received this complete
-handoff for the controlled original replay. Original daemon advancement and
-all four Simulator GUI acceptance checks remain unverified.
+handoff for the controlled original replay described above. All four
+Simulator GUI acceptance checks remain unverified.
 Frozen live evidence is `native-anonymous-vm-v39-capture-v1/snapshot.json`,
 SHA `d50054d11542d8518df1caa5dcf994acd9f04b37527b38a60707a1e3e1cc2a95`,
 with 91 verified read-only payloads, including failed preparatory observations

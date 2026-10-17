@@ -1,7 +1,14 @@
 ## Status
-Blocker: Original backboardd reaches a separate unsupported anonymous Mach mapping in logging initialization; the spawn-attribute diagnostic's host SIGPIPE failure is independently cleared.
-Evidence: .cache/large/display-v38-tracefree-bridge-capture-v1/snapshot.json
-Next: Preserve the measured trace-free attribute behavior while kernel work follows the original logging allocation failure.
+Blocker: Original backboardd now passes logging allocation and metadata initialization, then exits with SIGILL at an uncaptured instruction; the spawn-attribute diagnostic's host SIGPIPE failure remains cleared.
+Evidence: .cache/large/bootstrap-v39-warm-firehose-passage-capture-v1/snapshot.json
+Next: Preserve the measured trace-free attribute behavior while the original startup SIGILL is captured.
+
+The warm original capture `2cb9966b` on accepted provider `6aa07b00` verifies
+the logging-map correction and metadata callback passage. Its next observed
+startup failure is SIGILL, with the exact instruction still unknown. See
+[native kernel progress](native-kernel-progress.md) for the controlled logger
+condition and evidence. This is one shared original blocker clearance, not
+an additional spawn-attribute gate.
 
 ## Independent production bridge replay
 
