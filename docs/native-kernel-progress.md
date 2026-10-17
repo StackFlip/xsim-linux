@@ -1,7 +1,64 @@
 ## Status
-Blocker: Original backboardd exits with SIGILL after logging metadata initialization, and the faulting operation has not been captured.
-Evidence: .cache/large/bootstrap-v39-warm-firehose-passage-capture-v1/snapshot.json
-Next: Capture the next original backboardd signal with its exact instruction and call frames on the unchanged provider and loader.
+Blocker: Original backboardd's firehose buffer creation calls the memory-entry backend, receives the truthful unsupported result 46, and Apple's own DISPATCH_CLIENT_CRASH ud2 kills backboardd, runningboardd and logd during startup; no real memory-port backend exists yet.
+Evidence: .cache/large/bootstrap-v39-sigill-fault-capture-v1/snapshot.json
+Next: Bootstrap captures the exact original mach_make_memory_entry_64 tuple on its owned process; kernel then implements a narrow real named-entry backend reusing the existing shared descriptor and task_map_file building blocks.
+
+## Actual firehose memory-port fault and required capture tuple
+
+Bootstrap's frozen `bootstrap-v39-sigill-fault-capture-v1`, SHA `1a87ecf3`,
+on accepted provider `6aa07b00` with the kernel's measured fault observer
+`7428ad24` records the real SIGILL as a SignalEvent on original backboardd
+7014/guest 636 at 09:24:40.644 UTC. RIP `0x7c43f627c040` is libdispatch
+`vm+0x3a040`, a deliberate ud2 crash stub. RAX and RDI hold 46 and RCX points
+to Apple's own string "BUG IN CLIENT OF LIBDISPATCH: Unable to make memory
+port". Frames run from the stub through libdispatch `+0x2a452`, `+0x29049`,
+`+0x29333` and `+0x29357`, called from libsystem_trace `+0x6f10` inside the
+dyld_sim initializer chain. The complete causal chain is established: the
+anonymous map fix and metadata init pass, then firehose buffer creation
+fails to make the memory port, receives the truthful KERN_NOT_SUPPORTED 46,
+and Apple's DISPATCH_CLIENT_CRASH executes ud2, killing backboardd,
+runningboardd and logd during startup. This is a deliberate client crash,
+not a graceful branch.
+
+The fault record retains the crash state only. It does **not** retain the
+make-entry call tuple: at the ud2 stub the argument registers are already
+destroyed (RAX/RDI hold the 46 result, RCX the crash string). Before a real
+named-entry backend is implemented, the exact original demand must be
+captured on the bootstrap-owned original process. Required capture, using
+the same four-site hardware observer scheme (frozen `7428ad24`, explicit
+SIGILL/SIGABRT/SIGSEGV catchpoints, same 256-byte loader and provider):
+
+1. Hardware breakpoints on the `_mach_make_memory_entry` MIG 4817 call
+   instruction inside the libdispatch frame whose return PC is
+   `+0x2a452`, and on its return, with same-thread verification against
+   the fault frames (tid 7014/guest 636 chain through `0x29049`).
+2. Raw argument registers at the call (RDI, RSI, RDX, RCX, R8, R9 plus RAX
+   and the top stack words). Do not assume SysV ordering of the six-tuple
+   `(target_task, *size, offset, permission, parent_entry,
+   *object_handle)`; record raw registers so the mapping is derived from
+   the capture itself, as the earlier logd MIG 4817 record did.
+3. Pre-call client memory reads: the 8-byte value at the size pointer
+   (size is inout on input), and the 8-byte slots at the presumed
+   object-handle output pointer and any parent-entry port name.
+4. Post-return: RAX (expected truthful 46 today) and re-reads of the same
+   size and object-handle slots (expected zero per
+   `osfmk/vm/vm_memory_entry.c:114-132` cleanup).
+5. The exact client virtual addresses of the size and object-handle slots,
+   so a future backend's reply copyout is verified byte-exact, matching the
+   four map/voucher site precedent.
+
+The server-side building blocks for the real backend already exist in
+`duct-tape/src/memory.c` of the pinned server sources: memfd shared
+descriptors (lines 99-124), per-map RB-tree shared entries (lines 67-155,
+186-205) and the `mach_vm_remap_external_shared` composition using
+`task_get_memory_region_info`, `copyinmap` and `task_map_file` (lines
+819-959). XNU SHARE semantics require `vm_map_copy_extract` with
+`copy=FALSE`, `VM_INHERIT_SHARE` (`osfmk/vm/vm_memory_entry.c:742-751`) with
+the entry list and requested protection retained at lines 848-860. The
+documented lost-write race in the existing remap composition must be
+addressed before any shared-content claim; a narrow firehose-only backend
+must still preserve object/capability lifetime and fork/exec inheritance
+truthfully, not fake them.
 
 ## Original logging allocation and metadata initialization pass
 

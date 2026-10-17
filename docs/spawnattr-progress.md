@@ -1,5 +1,5 @@
 ## Status
-Blocker: Original backboardd now passes logging allocation and metadata initialization, then exits with SIGILL at an uncaptured instruction; the spawn-attribute diagnostic's host SIGPIPE failure remains cleared.
+Blocker: Original backboardd's firehose memory-port creation receives the truthful 46 and Apple's DISPATCH_CLIENT_CRASH ud2 kills it during startup; the fault is captured and kernel owns the real memory-port backend. The spawn-attribute diagnostic's host SIGPIPE failure remains cleared.
 Evidence: .cache/large/bootstrap-v39-warm-firehose-passage-capture-v1/snapshot.json
 Next: Preserve the measured trace-free attribute behavior while the original startup SIGILL is captured.
 
