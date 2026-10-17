@@ -65,7 +65,7 @@ SIGPIPE (same OOL stall); v33 ordinary-kevent component pass (stall persists on
 original); v35 selector HOLD and source-only gates; unreaped-children cleanup;
 unexplained v26 WATCHPORTS EPERM (dropped from Blocker: line, not measured)
 
-## 2026-10-17 (cleared 1, new 0)
+## 2026-10-17 (cleared 2, new 2)
 Cleared: original launchd_sim's RunningBoard out-of-line Mach receive stalls
 at the server-to-client copyout. Kernel v37 first passes the same-task component
 control, all18 and BANK, capture62504e91. The original warm replay then completes
@@ -74,5 +74,18 @@ capturee33c621f and frozen with the original run in67990a6c. This is one obstacl
 and one clear, not a second count for independent verification. The warm run's
 system-logger EADDRINUSE48 fallback is explicit; logging, service lifecycle and
 GUI acceptance remain open.
+Cleared: original backboardd purgeable anonymous firehose map returning 46 with
+a NULL firehose buffer and the bad 0x800 metadata pointer, recorded in d32d04b
+and cleared the same day by the warm same-prefix replay's strict hardware
+passage, capture2cb9966b with kernel review cf659421. Counted once across
+bootstrap and kernel notes.
+New: original backboardd purgeable anonymous firehose map (d32d04b; recorded
+and cleared the same day).
+New: original core daemons exit with SIGILL right after logging metadata
+initialization completes, backboardd 175 and respawn 224, runningboardd 168
+and 215, and system logd 182, all before unload, faulting PC unresolved
+(2cb9966b).
 Not counted: repeated original logging backpressure already recorded on v17;
-notification readiness and unreaped or killed children remain under measurement.
+notification readiness and unreaped or killed children remain under measurement;
+observed logd notify_register_tz/localtime_r wait and SpringBoard dyld
+dependency loading at 90 seconds are waits, not unsupported calls.

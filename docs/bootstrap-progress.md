@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd requests an anonymous purgeable mapping with no child inheritance, receives unsupported error 46, then passes a null firehose buffer plus 0x800 into logging metadata initialization and crashes with SIGSEGV.
-Evidence: `.cache/large/bootstrap-v38-trace-firehose-causal-capture-v1/snapshot.json`
-Next: Run the warm seven-job replay on the same prefix with the corrected strict hardware observer, capture the intended voucher-return and the real map result under the measured stale-logger EADDRINUSE condition, then measure the next original startup operation.
+Blocker: Original backboardd exits with SIGILL about 0.2 seconds after its verified logging metadata initialization completes, and original runningboardd and logd exit with the same SIGILL before unload; the faulting instruction is not yet captured.
+Evidence: `.cache/large/bootstrap-v39-warm-firehose-passage-capture-v1/snapshot.json`
+Next: Extend the strict hardware observer past the callback-return to capture the actual SIGILL siginfo, faulting PC and backtrace in a controlled run with the unchanged 256-byte loader, then measure the next original startup operation.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-prefix`, overlay
@@ -14,6 +14,71 @@ The six-job configuration remains separately staged at
 or Qt is submitted. A stale original system-logger socket from the first run
 remains at the truncated 103-byte host path, so a warm replay meets EADDRINUSE
 48. All four Simulator acceptance checks remain open.
+
+## Warm replay clears the firehose mapping and exposes an immediate SIGILL
+
+The warm same-prefix replay ran the exact seven-job configuration with
+genuine logd on the unchanged accepted v39 provider `6aa07b00`, the unchanged
+256-byte loader, no display insertions, and the kernel's frozen strict
+observer handoff `032dfddb`. The derivative master `1664f430` differs from
+master v4 only in the observer pointer.
+
+Because the first run had bound the original system-logger socket at the
+silently truncated 103-byte host path, the warm prefix met the stale-socket
+condition. The original launchd_sim itself logs "Could not bind to system
+logger socket: error = 48: Address already in use" at 09:03:04.290374, and
+the socket file keeps host inode 159543513 unchanged after the run. This is
+the same explicit EADDRINUSE 48 condition as the v38 causal baseline.
+
+Under that condition the strict hardware observer attached to untraced
+original backboardd 2758 and recorded the complete causal chain on one
+thread. The actual mach_vm_map request has size 262144, flags 0x4e000003,
+object 0, offset 0, current protection 3, maximum protection 7, inheritance
+NONE 2 and copy 0, and returns 0. The output slot holds 0x72e4c4e2b000, the
+mapped page reads as zeroes, port construction returns 0, and the voucher
+returns the same non-NULL pointer 0x72e4c4e2b000. The metadata pointer is
+0x72e4c4e2b800, exactly the firehose pointer plus 0x800 from the v38
+baseline. The metadata entry and completed-store breakpoints fire, the
+intended callback-return breakpoint fires at 0x72e4f50bb794, and the final
+stop is a BreakpointEvent with no signal. The strict result is
+map_and_nonnull_voucher_verified true with outcome passage_observed, and the
+observer exits 0 in 93.113 seconds. The kernel's independent derivative
+review `cf659421` verifies the same seven hardware events, and the clearance
+is counted once across both notes.
+
+This clears the committed startup blocker. The original anonymous purgeable
+map request no longer returns 46, the firehose buffer is no longer NULL, and
+the 0x800 metadata pointer is backed by a real readable zeroed mapping
+instead of faulting.
+
+The bounded original run itself completes. Load returns 0, unload returns 0
+in 20.412 seconds, the measured run takes 266.304 seconds, notifyd 3705
+survives the 45-second cleanup bound and requires SIGKILL, and server 33
+with start counter 990777 survives its second full original run.
+
+The next actual startup failure follows 0.2 seconds later. The original
+launchd.log records backboardd 175 exiting due to SIGILL at 09:04:15.783788,
+right after the verified metadata passage at 09:04:15.57. Respawned
+backboardd 224 exits due to SIGILL at 09:05:39.606118, runningboardd 168 at
+09:04:15.323660, runningboardd 215 at 09:05:38.436534, and system logd 182
+at 09:05:42.897752. All five exits precede the unload at about 09:06, so
+they are startup faults and not teardown effects. The faulting instruction is
+not captured. The next controlled run must record the actual SIGILL
+siginfo, PC and backtrace with the same 256-byte loader. Kernel will hand a
+frozen observer continuation extension, display validates the 4096-byte
+loader candidate in its own prefix, and no bootstrap loader change is made
+until this fault is captured.
+
+The earlier 90-second samples show original logd 2765 waiting in
+notify_register_plain, notify_register_tz, tzsetwall_basic and localtime_r at
+original main 0x100009610 for a genuine Mach reply, and SpringBoard 2738
+still in dyld dependency loading. These are observed waits, not new
+unsupported calls.
+
+Frozen capture `bootstrap-v39-warm-firehose-passage-capture-v1`, SHA
+`2cb9966bfcb27ad3cac1ecdecee8b9cdbbdc66a424a3ce17a563e92497429d9d`, holds 82
+payloads and passes the shared snapshot verifier. All four Simulator
+acceptance checks remain open.
 
 ## First v39 original replay waits before the firehose mapping
 
