@@ -59,3 +59,8 @@ Status block update, and one commit on `main` with full model attribution.
 The 18:00 daily review task exists but is disabled; the chief of staff ran
 this evening's review by hand. Re-enable it when the user wants unattended
 daily dispatches.
+
+## Model rotation
+
+Owner rounds alternate providers: Codex, then Claude, then Codex, until the
+goal is done. This round is Codex (gpt-6.1-sol); the next round is Claude.
