@@ -1,0 +1,105 @@
+set pagination off
+set confirm off
+set backtrace limit 0
+handle SIG34 SIG35 nostop noprint pass
+handle SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGVTALRM SIGPROF SIGWINCH SIGCONT SIGURG SIGIO nostop noprint pass
+handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
+# Debugger hardware traps must never be delivered to the inferior.
+handle SIGTRAP stop print nopass
+python
+import gdb,json,pathlib,struct,time
+identity=@@IDENTITY@@;sites=@@SITES@@;advance_site=@@ADVANCE@@;lkm_stub=@@LKM_STUB@@;bound_seconds=@@BOUND@@
+p=pathlib.Path('/proc')/str(identity['pid']);stat=p.joinpath('stat').read_text();assert stat[stat.rindex(')')+2:].split()[19]==identity['starttime'];assert gdb.selected_inferior().pid==identity['pid']
+inf=gdb.selected_inferior();records=[];owned=[];state={'outcome':'incomplete','reason':'not-started','entries':0,'returns':0,'advance_observed':False,'null_port_call':None}
+def emit(tag,value):print(tag+' '+json.dumps(value),flush=True)
+def mem(a,n):
+ try:return bytes(inf.read_memory(a,n)).hex()
+ except Exception as e:return dict(error=str(e))
+def readproc(path):
+ try:return path.read_text()
+ except Exception as error:return 'capture error: '+str(error)
+def u64(a):
+ try:return struct.unpack('<Q',bytes(inf.read_memory(a,8)))[0]
+ except Exception:return None
+def u32(a):
+ try:return struct.unpack('<I',bytes(inf.read_memory(a,4)))[0]
+ except Exception:return None
+def regs():return {k:int(gdb.parse_and_eval('$'+k))&0xffffffffffffffff for k in ['rip','rsp','rbp','rax','rbx','rcx','rdx','rsi','rdi','r8','r9','r10','r11','r12','r13','r14','r15','eflags']}
+def frames(r):
+ f=r['rbp'];out=[];seen=set()
+ for n in range(256):
+  if not f or f in seen or f%8:break
+  seen.add(f);nxt=u64(f);ret=u64(f+8);out.append(dict(frame=f,parent=nxt,return_pc=ret))
+  if nxt is None or nxt<=f or nxt-f>1048576:break
+  f=nxt
+ return out
+def mapline(a):
+ for l in p.joinpath('maps').read_text().splitlines():
+  lo,hi=[int(v,16) for v in l.split()[0].split('-')]
+  if lo<=a<hi:return l
+ return None
+def stop(event):state['last_stop']={'type':type(event).__name__,'signal':getattr(event,'stop_signal',None),'breakpoints':[b.number for b in getattr(event,'breakpoints',[])]}
+gdb.events.stop.connect(stop)
+class Return(gdb.Breakpoint):
+ def __init__(self,request):
+  self.request=request;super().__init__('*'+hex(request['return_pc']),type=gdb.BP_HARDWARE_BREAKPOINT);self.thread=request['thread_number'];owned.append(self)
+ def stop(self):
+  r=regs();a=self.request;out=dict(kind='return',call_id=a['call_id'],tid=gdb.selected_thread().ptid[1],unix_time=time.time(),registers=r,result=r['rax']&0xffffffff,size=u64(a['size_pointer']),handle=u32(a['handle_pointer']))
+  records.append(out);state['returns']+=1;emit('XSIM_FILEPORT_SITE',out)
+  self.enabled=False
+  gdb.post_event(lambda:self.delete() if self.is_valid() else None)
+  return False
+class Entry(gdb.Breakpoint):
+ def __init__(self,site):self.site=site;super().__init__('*'+hex(site['address']),type=gdb.BP_HARDWARE_BREAKPOINT);owned.append(self)
+ def stop(self):
+  r=regs();thread=gdb.selected_thread();a=dict(kind='entry',call_id=len(records),tid=thread.ptid[1],thread_number=thread.global_num,unix_time=time.time(),registers=r,return_pc=u64(r['rsp']),frames=frames(r),target_task=r['rdi'],size_pointer=r['rsi'],size=u64(r['rsi']),source=r['rdx'],source_map=mapline(r['rdx']),permission=r['rcx'],handle_pointer=r['r8'],handle_before=u32(r['r8']),parent=r['r9'],entry_site=self.site)
+  records.append(a);emit('XSIM_FILEPORT_SITE',a);state['entries']+=1
+  live=[b for b in owned if isinstance(b,Return) and b.is_valid() and b.enabled]
+  if len(live)<2:Return(a)
+  else:emit('XSIM_RETURN_NOT_ARMED',dict(reason='hardware-slot-bound',call_id=a['call_id']))
+  return False
+try:
+ for s in sites:
+  actual=mem(s['address'],len(bytes.fromhex(s['expected_bytes'])));assert actual==s['expected_bytes'],(s,actual)
+ for number in range(34,65):gdb.execute('handle SIG'+str(number)+' nostop noprint pass')
+ Entry(sites[0])
+ # Fault signals stop directly; hardware breakpoints retain their own handlers.
+ state['reason']='no-stop-before-bound';state['armed_unix_time']=time.time();state['last_stop']=None
+ emit('XSIM_FILEPORT_ARMED',dict(identity=identity,sites=sites,advance_site=advance_site,lkm_stub=lkm_stub,unix_time=time.time()))
+ while True:
+  state['last_stop']=None
+  gdb.execute('continue')
+  event=state.get('last_stop') or {}
+  signal=event.get('signal')
+  fault_stop=signal in ('SIGSEGV','SIGBUS','SIGILL','SIGABRT') or (signal=='SIGTRAP' and bool(event.get('breakpoints'))) or (event.get('type')=='BreakpointEvent' and bool(event.get('breakpoints')))
+  if fault_stop:
+   def execute(command):
+    try:return gdb.execute(command,to_string=True)
+    except Exception as error:return 'GDB capture error: '+str(error)
+   r=regs();thread=gdb.selected_thread()
+   active=[a for a in records if a['kind']=='entry' and a['tid']==thread.ptid[1] and not any(b['kind']=='return' and b['call_id']==a['call_id'] for b in records)]
+   fault=dict(signal=signal or 'SIGTRAP-at-set-breakpoint',stop_event=event,unix_time=time.time(),faulting_thread=dict(ptid=thread.ptid,global_num=thread.global_num),registers=r,frames=frames(r),siginfo=execute('p $_siginfo'),si_addr=execute('p/x $_siginfo._sifields._sigfault.si_addr'),instruction_bytes=mem(r['rip'],64),rip_map=mapline(r['rip']),symbol=execute('info symbol $rip'),rip_is_lkm_stub=(r['rip']==lkm_stub['address']) if isinstance(lkm_stub.get('address'),int) else None,maps=readproc(p/'maps'),status=readproc(p/'status'),register_memory_samples={k:dict(address=r[k],bytes=mem(r[k],256)) for k in ('rdi','rsi','rdx','rcx','rbx')},stack=mem(r['rsp'],4096),instruction_disassembly=execute('x/16i $rip'),all_registers=execute('info all-registers'),faulting_thread_backtrace=execute('bt full'),gdb_backtrace=execute('thread apply all bt full'),operation_in_flight=dict(unreturned_memory_entry_calls=active,latest_same_thread_records=[a for a in records if a['tid']==thread.ptid[1]][-8:],linux_syscall=readproc(p/'task'/str(thread.ptid[1])/'syscall')))
+   state['fault']=fault;state['fault_signal']=fault['signal'];state['fault_rip']=r['rip']
+   state['outcome']='next-fault-observed';state['reason']='original-signal-stop'
+   emit('XSIM_FILEPORT_FAULT',fault)
+   break
+  if inf.pid==0 or not p.joinpath('stat').exists():
+   state['outcome']='no-fault-before-exit';state['reason']='process-exited-without-catchable-fault'
+   break
+  emit('XSIM_NONFAULT_STOP_CONTINUED',dict(event=event,unix_time=time.time()))
+  if signal and signal not in ('SIGTRAP','SIGSTOP'):
+   gdb.execute('handle '+signal+' nostop noprint pass')
+  if time.time()-state['armed_unix_time']>=bound_seconds:
+   state['reason']='observation-bound-reached';break
+
+except KeyboardInterrupt:state['reason']='observer-interrupted'
+except Exception as e:state['reason']='observer-error';state['error']=repr(e)
+finally:
+ for b in (gdb.breakpoints() or []):
+  if b.is_valid():b.delete()
+ state['records']=records;state['elapsed_seconds']=time.time()-state['armed_unix_time'] if state.get('armed_unix_time') else None
+ emit('XSIM_FILEPORT_STRICT_RESULT',state)
+ try:gdb.execute('detach')
+ except Exception:pass
+ gdb.events.stop.disconnect(stop)
+end

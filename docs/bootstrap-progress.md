@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd crashes with SIGSEGV during startup after a successful mach_make_memory_entry_64 call, but its faulting operation remains uncaptured because the observer detached on SIG35.
-Evidence: `.cache/large/bootstrap-v42-backboardd-fault-capture-v1/snapshot.json`
-Next: Make the focused observer continue through unrelated signal stops before another authorized backboardd fault capture.
+Blocker: Original backboardd's startup SIGSEGV remains uncaptured because the observer passed a debugger SIGTRAP while tracing libsystem_kernel.dylib mach_make_memory_entry_64, terminating the process before a fault instruction or operation was recorded.
+Evidence: `.cache/large/bootstrap-v42-backboardd-fault-capture-v2/snapshot.json`
+Next: Use the corrected SIGTRAP nopass observer for the next authorized capture on the same accepted prefix and provider bytes.
 
 The status block records the measured result on the accepted fileport-corrected
 provider. The previous first startup failure, original logd's null-fileport
@@ -19,6 +19,76 @@ seven original jobs are staged at
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v42/ui/configuration`.
 The loader retains the accepted 256-byte version, and no managed display host
 or Qt is submitted. All four Simulator acceptance checks remain open.
+
+## Measured signal-pass observer replay terminates backboardd with SIGTRAP
+
+The previous attempt's round-2 master was still running when this implementation
+resumed. Its one replay reused the accepted prefix and overlay listed above,
+with explicit DPREFIX, identical installed production bytes, no provider install,
+no server restart and no Apple file change. A new master invocation encountered
+the existing-evidence assertion before starting children; no second replay ran.
+Frozen 92-payload capture `bootstrap-v42-backboardd-fault-capture-v2`, SHA-256
+`729ffb93c6cbaf2aaab07c37ea1cd06cb8369a58f428e8a0f814807166dffff0`,
+passes `tools/verify_snapshot.py`. The matching `.cache/evidence/` link points
+at it. It preserves executed master/observer/driver sources, generated GDB
+commands, exact stdout/stderr, command exits and timings, process identities,
+logs, provider verification, original-image hashes and the final test output.
+Provider manifest SHA remains
+`012722439f47576dc675220928a5f28b2a95bb261708124329553d01c8822cd6`;
+original backboardd SHA remains
+`f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f`.
+The original runtime image SHA is
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+
+Executed observer v2 explicitly sets `handle SIG34 SIG35 nostop noprint pass`,
+passes all real-time signals 34 through 64 and ordinary non-fault signals,
+and continues unrelated stops. It attaches to original backboardd Linux PID
+14032/start 1923895, guest PID 6355. It records two identical same-thread stops
+at `_mach_make_memory_entry_64`, RIP 0x700d0f234b30, at Unix times
+1792258850.6006386 and 1792258850.623744. The observed tuple is target 259,
+size 0x40000, source 0x700cdd007000 in the shared anonymous memfd mapping,
+permission 0x400001, parent 0 and initial output handle 0. No return is
+recorded, so these stops establish neither two completed calls nor success.
+
+The executed observer also sets `handle ... SIGTRAP stop print pass`, which
+allows a debugger trap to reach the inferior. GDB's exact terminal output is:
+
+```text
+Program terminated with signal SIGTRAP, Trace/breakpoint trap.
+The program no longer exists.
+Thread-specific breakpoint 2 deleted - thread 1 no longer in the thread list.
+Thread-specific breakpoint 3 deleted - thread 1 no longer in the thread list.
+```
+
+Launchd independently logs guest 6355 exiting due to SIGTRAP at
+17:40:50.820724. GDB reports `no-fault-before-exit` /
+`process-exited-without-catchable-fault`, exits 0 in 40.530 seconds, and
+retains the PID-namespace warning. Observation is incomplete despite exit 0.
+No startup SIGSEGV RIP, library/symbol offset, instruction bytes, fault
+registers, si_addr, fault stack or crash operation is captured. The earlier
+memory-entry stop is not a fault location. This result supplies no new kernel
+backend demand and advances no Simulator acceptance check.
+
+The repository template now sets `handle SIGTRAP stop print nopass`, retains
+silent pass-through for ordinary signals and the non-fault continue loop,
+records `info all-registers`, `bt full`, si_addr, instruction bytes and pending
+same-thread memory-entry records, and tolerates failed `/proc` capture reads.
+It also removes the GDB backtrace limit and expands the raw frame-chain bound.
+The corrected template, frozen observer v3 and its master are preserved as
+**unexecuted preparation**. They were not replayed under this round's one-replay
+limit, and no fault-capture passage is claimed for them.
+
+Load returns 0; unload returns 0 in 20.397 seconds. The driver exits 1 after
+285.036 seconds because its final `dserver-debug-log` collection times out at
+25.027 seconds and raises `RuntimeError: dserver-debug-log failed; see commands.json`.
+Consequently it writes no final verification.json; the raw command records,
+original logs and final process states remain preserved. Notifyd requires
+SIGKILL after bounded cleanup. The passive monitor exits 0 in 363.046 seconds.
+A separate measured read after cleanup confirms server 33/start 903443 is
+still alive on the same accepted prefix. All 163 tests pass with
+`python3 -m unittest discover -s tests`, exit 0 in 14.683 seconds, with suite
+time 14.549 seconds. Service readiness, clean lifecycle and all four Simulator
+acceptance checks remain unverified.
 
 ## Measured backboardd replay stops observation on SIG35
 
