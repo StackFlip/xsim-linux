@@ -75,6 +75,7 @@ def wait_marker(path: Path, marker: str, timeout: float, process: subprocess.Pop
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--handoff", type=Path, default=LARGE / "display-ui-bridge-handoff-v1")
+    parser.add_argument("--managed-launcher", type=Path, help="launchctl-context from a separate frozen snapshot")
     parser.add_argument("--prefix", default="/mnt/DATA/xsim-linux-cache/display-native-prefix-ctl-v6")
     parser.add_argument("--overlay", type=Path, default=LARGE / "display-native-overlay-ctl-v6")
     parser.add_argument("--device", type=Path, default=LARGE / "display-native-device-ctl-v6")
@@ -113,6 +114,12 @@ def main() -> None:
         report["handoff_snapshot"] = {"path": str(handoff / "snapshot.json"), "sha256": sha256(handoff / "snapshot.json"),
                                       "payloads": len(snapshot["files"])}
         manifest = json.loads((handoff / "ui-bridge-manifest.json").read_text())
+        managed_launcher = args.managed_launcher.resolve() if args.managed_launcher else handoff / "launchctl-context"
+        if args.managed_launcher:
+            launcher_snapshot = verify_snapshot(managed_launcher.parent)
+            launcher_sha = launcher_snapshot["files"][managed_launcher.name]
+            report["managed_launcher"] = {"path": str(managed_launcher), "sha256": launcher_sha,
+                                           "snapshot_sha256": sha256(managed_launcher.parent / "snapshot.json")}
         provider = json.loads(args.provider.read_text())["files"]
         report["provider_snapshot"] = {"path": str(args.provider), "sha256": sha256(args.provider)}
         expected = {"/usr/libexec/darling/usr/lib/system/" + n: provider[n]["sha256"] for n in
@@ -120,6 +127,8 @@ def main() -> None:
         expected.update({"/usr/libexec/darling/sbin/launchd": provider["host-launchd"]["sha256"],
                          "/usr/libexec/darling/usr/lib/dyld": provider["dyld"]["sha256"],
                          "/usr/bin/darlingserver": provider["darlingserver"]["sha256"]})
+        if "mldr" in provider:
+            expected["/usr/libexec/darling/usr/libexec/darling/mldr"] = provider["mldr"]["sha256"]
         for source, dest in (("libxsim_kernel_sim.dylib", "libxsim_kernel.dylib"), ("libsystem_sim_kernel.dylib", "libsystem_sim_kernel.dylib")):
             expected[str(overlay / "usr/lib/system" / dest)] = provider[source]["sha256"]
         for name, item in manifest["original_images"].items():
@@ -129,6 +138,8 @@ def main() -> None:
                      "indigo-host-probe", "indigo-input-bridge", "XsimXPCShmemSim.dylib", "XsimIOSurfaceHostSim.dylib",
                      "XsimHIDHostSim.dylib", "XsimCASoftwareSim.dylib", "XsimXPCStringWire.dylib"):
             expected[str(handoff / name)] = snapshot["files"][name]
+        if args.managed_launcher:
+            expected[str(managed_launcher)] = launcher_sha
         record = runner.run("preflight-hashes", docker_root + ["sha256sum", *expected], 120)
         actual = {line.split(maxsplit=1)[1]: line.split(maxsplit=1)[0] for line in record["stdout"].splitlines()}
         if record["exit_code"] != 0 or actual != expected:
@@ -156,14 +167,14 @@ def main() -> None:
             time.sleep(0.05)
         # Managed hosts, in the manifest order, through the frozen launcher.
         d = guest(handoff)
-        launcher = [f"{d}/launchctl-context", "submit"]
+        launcher = [guest(managed_launcher), "submit"]
         host_env = ["XSIM_HOST_BOOTSTRAP_CONTEXT=inherited", "DYLD_FORCE_FLAT_NAMESPACE=1", "DYLD_FRAMEWORK_PATH=" + d]
         def submit(name: str, extra_env: list[str], argv: list[str]) -> None:
             log = evidence / f"{name}.log"
             log.unlink(missing_ok=True)
             command = darling + launcher + ["-l", labels[name], "-o", guest(log), "-e", guest(log), "--", "/usr/bin/env",
                                             *host_env, *extra_env, *argv]
-            record = runner.run(f"submit-{name}", command, 60)
+            record = runner.run(f"submit-{name}", command, 70)
             if record["exit_code"] != 0:
                 raise RuntimeError(f"Managed submit failed: {name}")
             submitted.append(name)
@@ -215,7 +226,7 @@ def main() -> None:
         # The managed launcher restarts an exited submit job, so the finite Indigo
         # host is removed explicitly before the continuous bridge registers.
         report["indigo_host"]["listener_ready_count"] = indigo_log.count("registration listener ready")
-        remove_indigo = runner.run("remove-Indigo", darling + [f"{d}/launchctl-context", "remove", labels["Indigo"]], 60)
+        remove_indigo = runner.run("remove-Indigo", darling + [guest(managed_launcher), "remove", labels["Indigo"]], 70)
         submitted.remove("Indigo")
         report["indigo_host"]["remove_exit_code"] = remove_indigo["exit_code"]
         absent_deadline = time.monotonic() + 20
@@ -237,7 +248,7 @@ def main() -> None:
         report["failure"] = repr(error)
     finally:
         for name in submitted:
-            runner.run(f"remove-{name}", darling + [f"{guest(handoff)}/launchctl-context", "remove", labels[name]], 60)
+            runner.run(f"remove-{name}", darling + [guest(managed_launcher), "remove", labels[name]], 70)
         pattern = "^" + re.escape(guest(handoff)) + "/(iosurface-remote-server|sfb-listener|indigo-host-probe|indigo-input-bridge)( |$)"
         runner.run("pkill-hosts", docker_root + ["pkill", "-TERM", "-f", pattern], 10)
         for name, process in processes.items():
@@ -257,7 +268,7 @@ def main() -> None:
                             and after["stdout"].split(") ", 1)[1].split()[0] != "Z"}
         runner.run("processes-after", docker_root + ["ps", "-eo", "pid,uid,args"], 10)
         if report["server"]["survived"] and args.next_mach_probe.exists():
-            nxt = runner.run("next-mach", darling + [guest(args.next_mach_probe)], 60)
+            nxt = runner.run("next-mach", darling + [guest(args.next_mach_probe)], 70)
             report["next_mach"] = {"exit_code": nxt["exit_code"], "elapsed_seconds": nxt["elapsed_seconds"]}
         report["records"] = [r["phase"] for r in runner.records]
         report["elapsed_seconds"] = time.monotonic() - started

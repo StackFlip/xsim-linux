@@ -1,7 +1,75 @@
 ## Status
-Blocker: Display has no local blocker: the display probe now tears down naturally without IOHIDEventSystemClose (exit 0, callbacks mask 7, original CFRelease, no fault), and the frozen host bridge waits for an original child-domain backboardd, which bootstrap's launchd_sim cannot yet start because of the darlingserver out-of-line copyout stall on the kernel/bootstrap critical path.
-Evidence: `.cache/large/display-hid-natural-teardown-capture-v1/snapshot.json`
-Next: Keep the frozen host bridge and the natural-teardown probe ready for bootstrap's child-domain backboardd measurement; no notification-port backend or child-domain work on the display side.
+Blocker: Original backboardd has no measured frame submission because bootstrap's launchd_sim is still blocked sending logging messages.
+Evidence: `.cache/large/display-v37-host-startup-capture-v1/snapshot.json`
+Next: Consume kernel's frozen provider without spawn tracing, rerun the owned bridge without the stderr workaround, then support bootstrap's original backboardd run.
+
+## Newer provider passes the display bridge with a persistent stderr file
+
+Frozen capture `display-v37-host-startup-capture-v1`, SHA `c50ac545`, contains
+132 verified read-only payloads. It preserves the failed host submissions,
+client and host frame chains, live Mach queues and host job fields, the exact
+respawn strace, both startup attempts and the successful original-library
+bridge run. Working evidence is under `.cache/evidence/display-v37-*`.
+
+Display installed the ten production files from kernel's frozen measured
+component snapshot `native-s2c-wake-identity-v37-components-v1`, SHA `47de7449`.
+Those bytes match provisional `fdf4c805`; the successor changes metadata only.
+Compared with display's preceding installed set, the server, loader and host
+and simulator adapters change. The new owned prefix, overlay and device are
+`display-native-prefix-v37`, `display-native-overlay-v37` and
+`display-native-device-v37`. Installed report `display-native-provider-v37`
+hashes `fbe9336f`. The production display handoff stays `6e325cbf`.
+
+The first frozen handoff helper stalls in its optional manager-PID query.
+Its actual return frame `0x10000067a` maps to `_vproc_mig_swap_integer`.
+Bootstrap's newer frozen helper `bac9c5e9`, snapshot `5feffe39`, omits that
+query, obtains the real per-user context and execs host `/bin/launchctl`.
+That process then stalls in its initial `vproc_swap_integer` request for
+`VPROC_GSK_IS_MANAGED`, before processing `list`. The 60-second control exits
+137 after 63.100 seconds. Longer startup allowance does not resolve it.
+
+Read-only host state identifies the missing receiver. The real per-user
+launchd job has 45 runs, no live child, raw last status 13 and a ten-second
+restart throttle. Its service receive port holds three queued messages and
+belongs to neither port set while the job is ignored. Two traced respawns
+show the cause directly: our `spawnattr.c` diagnostic writes
+`xsim_spawnattr event=0x4` to inherited stderr, gets `EPIPE` and kills the
+child with `SIGPIPE`. The trace labels children 534/535 and records their
+own PID values 89/90. The parent's matching `CLD_KILLED` reports and raw job
+status confirm the termination. The strace SHA is `4a9574a6`. This is a
+provider diagnostic failure before per-user launchd startup, not failed
+Mach port-set readiness. Kernel received the exact evidence and owns the
+provider correction.
+
+Restarting the same display prefix with stdout and stderr redirected inside
+the container to a persistent regular file lets the per-user launchd and
+all three managed hosts start. No signal disposition or mask changes.
+The first retry exposes a separate startup race: APFS mounts in container
+namespace `4026533803`, but Darling has already created namespace
+`4026534159`, which lacks the original runtime mount. Container hashes pass
+while an actual Darwin lookup cannot see original `libSystem.B.dylib`.
+Waiting for that original file before starting Darling resolves the race.
+Both workarounds preserve the installed provider and reuse the same prefix.
+
+Accepted run `display-v37-durable-bridge-v2/verification.json` exits zero in
+21.991 seconds, with 25.568 seconds for the complete run. Original
+CALayer/IOSurface/SFB renders and transfers all 256 diagnostic pixels with
+zero mismatches, payload `5e446768`, RGBA `81f61f2b`, completed reuse fence
+and normal graphics cleanup. Original HID callbacks receive keyboard down/up
+and digitizer events, mask 7. Existing policy skips HID Close. The continuous
+Indigo host then registers successfully. Server 29/start 625063 survives;
+the next real Mach callback exits zero in 0.204 seconds. All 159 repository
+tests pass in 14.708 seconds, followed by another successful live Mach
+callback. These are component results. No backboardd startup, SpringBoard
+frame, application input or GUI acceptance is proved.
+
+Display setup now validates and installs a frozen loader/provenance pair
+alongside the other providers, uses the container's original read-only
+runtime mount for overlay links and accepts the existing `/ios-mount` link.
+The bridge runner verifies the installed loader hash, accepts a separately
+frozen managed launcher and allows its outer recorder to observe the inner
+timeout's actual exit. No original Apple file changed. The original DMG
+hash is `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
 
 ## HID probe tears down naturally without IOHIDEventSystemClose
 
