@@ -89,3 +89,18 @@ update that row in the same change.
 
 Commit on `main` when a gate passes or a note changes, one commit per
 workstream result, with a message that names the gate. Never push.
+
+AI attribution is mandatory on every AI-created commit. End the message with
+one `Co-Authored-By: Provider Exact Model <attribution-email>` trailer for the
+model making the commit and each other model whose work is included, including
+subagents. Take the exact model name or ID from runtime or orchestration
+metadata; record `model unknown` when that metadata is unavailable. Use the
+provider's noreply address or a configured AI attribution address.
+
+Subagent handoffs must include their model identity and complete attribution
+trailer. Integrators preserve those trailers. Before committing, verify that
+every contributing model has exactly one trailer in the final message, e.g.:
+
+```text
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+```
