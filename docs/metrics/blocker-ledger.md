@@ -88,4 +88,7 @@ and 215, and system logd 182, all before unload, faulting PC unresolved
 Not counted: repeated original logging backpressure already recorded on v17;
 notification readiness and unreaped or killed children remain under measurement;
 observed logd notify_register_tz/localtime_r wait and SpringBoard dyld
-dependency loading at 90 seconds are waits, not unsupported calls.
+dependency loading at 90 seconds are waits, not unsupported calls; the third
+warm fault-observer run (5a056af1) is a narrower diagnosis of the same SIGILL
+obstacle, confirming the termination gives an attached tracer no stop event
+or registers, with the passage itself re-verified.

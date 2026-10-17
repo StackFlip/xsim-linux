@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original backboardd exits with SIGILL about 0.2 seconds after its verified logging metadata initialization completes, and original runningboardd and logd exit with the same SIGILL before unload; the faulting instruction is not yet captured.
-Evidence: `.cache/large/bootstrap-v39-warm-firehose-passage-capture-v1/snapshot.json`
-Next: Extend the strict hardware observer past the callback-return to capture the actual SIGILL siginfo, faulting PC and backtrace in a controlled run with the unchanged 256-byte loader, then measure the next original startup operation.
+Evidence: `.cache/large/bootstrap-v39-warm-fault-observer-capture-v1/snapshot.json`
+Next: Hold for the kernel's corrected measured fault observer, which is validating the fatal-signal handling policy, PID namespace and thread exit semantics against a source-owned SIGILL fixture, then capture the actual SIGILL siginfo, faulting PC and backtrace with the unchanged 256-byte loader.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-prefix`, overlay
@@ -77,6 +77,47 @@ unsupported calls.
 
 Frozen capture `bootstrap-v39-warm-firehose-passage-capture-v1`, SHA
 `2cb9966bfcb27ad3cac1ecdecee8b9cdbbdc66a424a3ce17a563e92497429d9d`, holds 82
+payloads and passes the shared snapshot verifier. All four Simulator
+acceptance checks remain open.
+
+## The attached fault observer cannot catch the post-metadata termination
+
+The third warm replay used the kernel's frozen fault observer handoff
+`de0ecab7` through the minimal master derivative `d11eed5d`, changing only the
+observer pointer, on the same owned prefix, provider `6aa07b00` and unchanged
+256-byte loader. The original launchd_sim logs the same system-logger bind
+EADDRINUSE 48 at 09:11:21.975018.
+
+The strict map and metadata passage re-verifies on a third original backboardd
+instance, Linux pid 4779, guest pid 367. The map returns 0 with a readable
+zeroed mapping, the voucher is non-NULL, and the metadata entry, completed
+store and intended callback-return all fire on one thread, so
+metadata_passage_verified is true. The observer then removes every owned
+hardware breakpoint, records XSIM_ORIGINAL_FAULT_ARMED with no breakpoints
+remaining, and continues to wait for a real signal event.
+
+The termination is not capturable as an in-task stop. The gdb session exits 0
+in 38.834 seconds with the raw report "Program terminated SIGILL" and "the
+program no longer exists", the recorded last stop is null, register sampling
+returns "No registers", and the fault outcome is correctly recorded as
+incomplete with reason interrupted-or-unexpected-stop. The original launchd.log
+independently records runningboardd 363 exiting due to SIGILL at 09:12:38.373348
+and backboardd 367, the observed instance, at 09:12:39.647872, both before the
+unload. So the SIGILL is real and recurs, but it is delivered in a way that
+kills the task without giving an attached tracer a stop event or registers,
+and the faulting instruction remains uncaptured. Kernel is inspecting the
+exact fatal-signal handling policy, PID namespace and thread exit semantics
+and validating a source-owned SIGILL fixture on its live auxiliary server
+before handing the next frozen observer. No bootstrap loader change is made
+and no duplicate observer is written.
+
+The bounded original run itself completes again. Load returns 0, unload
+returns 0 in 20.599 seconds, the measured run takes 274.307 seconds, notifyd
+5891 survives the 45-second cleanup bound and requires SIGKILL, and server 33
+with start counter 990777 survives its third full original run.
+
+Frozen capture `bootstrap-v39-warm-fault-observer-capture-v1`, SHA
+`5a056af1c23d6a0a666696725103a257041bf1d24918f86e0ba7f2bed6f12546`, holds 91
 payloads and passes the shared snapshot verifier. All four Simulator
 acceptance checks remain open.
 
