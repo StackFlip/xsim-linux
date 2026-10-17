@@ -1,21 +1,76 @@
 ## Status
-Blocker: Original RunningBoard and backboardd wait in mach_msg during logging notification setup while original notifyd still loads; a fresh original launchd_sim logger socket separately blocks log sends because no original logd receiver is staged.
-Evidence: `.cache/large/bootstrap-ui-v37-warm-capture-v1/snapshot.json`
-Next: Stage unchanged original logd as the real logger receiver and extend the bounded observation to measure notification readiness and the next original startup failure.
+Blocker: Original backboardd requests an anonymous purgeable mapping with no child inheritance, receives unsupported error46, then passes a null firehose buffer plus0x800 into logging metadata initialization and crashes with SIGSEGV.
+Evidence: `.cache/large/bootstrap-v38-trace-firehose-causal-capture-v1/snapshot.json`
+Next: Replay the exact original request after kernel supplies a real narrowly scoped anonymous mapping backend, then measure the next original startup operation.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v37-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v37-overlay`, configuration
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v37/ui/configuration`.
-All ten installed production hashes match provisional v37 `fdf4c805`, identical
-to component-status successor `47de7449`. Current server is 33/start 584954,
-S/untraced, with `DSERVER_LOG_LEVEL=debug`. Original parent 132 is absent after
-unload. SpringBoard 164, RunningBoard 171 and backboardd 176 are unreaped zombies
-with raw wait statuses 134, 0 and 139 under prefix launchd 48. Original notifyd
-411 remained alive after the 45-second cleanup bound and required SIGKILL;
-its final raw wait status is 9. No original runtime map remains. No managed
-host or Qt was started in the narrow original runs. Service lifecycle, clean
-shutdown and all four Simulator acceptance checks remain unverified.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v38-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v38-overlay`. All ten installed
+production hashes match accepted v38 `470b21d7`. Server34/start727398 runs
+with debug logging and a persistent stderr file. The current seven-job run
+uses `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-logd-v38/ui/configuration`.
+It includes unchanged original logd and the original UI/core jobs. No managed
+display host or Qt is submitted. The six-job configuration remains separately
+staged at `device26-bootstrap-ui-replay-v38/ui/configuration`. All four
+Simulator acceptance checks remain open.
+
+## Original anonymous mapping failure causes the startup crash
+
+Frozen86-file capture `bootstrap-v38-trace-firehose-causal-capture-v1`, SHA
+`8a65aca0fea0027488da7b84c38d024b7089e722b47753c8ad4da5d9efe02cac`,
+passes the shared snapshot verifier. It retains original image hashes,
+accepted provider identity, exact commands, hardware breakpoint bytes,
+registers, output buffers and process identities. Hardware breakpoints leave
+Apple instructions unchanged. No inferior calls or memory writes are used.
+
+The first observer catches original backboardd2267 entering
+`_os_trace_metadata_init` with RDI0x800. Before and after its proc_pidinfo call,
+RBX stays0x800. The actual PID/flavor17 request writes the specified56-byte
+buffer and returns56. The original metadata store then faults at RBX+8.
+This excludes proc_pidinfo corrupting a previously valid metadata pointer in
+this run. All four hardware sites are captured; the observer later exits1
+because its post-death script asks for registers after the actual SIGSEGV.
+That recorder error does not turn the original crash into a successful run.
+
+The second observer captures original libdispatch in backboardd4499.
+At Unix1792225077.971207, its actual mach_vm_map request has task259,
+output pointer0x7fffffdff798 initially0x1000, size0x40000, mask0,
+flags0x4e000003, anonymous object0, offset0, copy0, current protection3,
+maximum protection7 and inheritanceNONE2. The return at1792225077.9721994
+is46 and leaves the output0x1000 unchanged. The actual firehose function
+returnsNULL, and its caller receivesNULL. The original caller adds0x800
+before invoking metadata initialization. Combined with the independent
+metadata-entry observation, this establishes the cause of the startup fault.
+The second observer exits0 after recording the returns and detaches normally.
+Kernel owns the demanded real anonymous mapping backend.
+
+The preceding bounded original run exits0 in263.434s, unloads0 in20.289s
+and preserves server34/start727398. Notifyd remains after the45-second
+cleanup bound and requires SIGKILL. Original service readiness and clean
+lifecycle therefore remain unverified. Current seven-job fault evidence is
+distinct from the earlier warm backboardd libunwind crash after unload.
+The original runtime DMG retains independently verified SHA
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+Actual libdispatch SHA is
+`c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459`,
+and original libsystem_trace SHA is
+`7af6b3407f78b0d38639cfb00f867a1dd0bd9f1882904f49bf0fdf0f09d9c1e6`.
+
+The earlier seven-job v37 capture `69031b31` records original logd Task4,
+main and paired check-in success. Removing a stale owned logger pathname did
+not resolve its namespace mismatch; the live original bind still reports
+EADDRINUSE48. This is an error fallback, not a fixed logging receiver.
+The host stderr SIGPIPE failure is separate. Accepted v38 removes optional
+adapter tracing, and display independently repeats its unchanged frozen
+bridge with the original ephemeral stderr pipe in capture `85dbd5b1`.
+
+The default server rebuild composition now records the measured v37 server
+patches, including the v35 live target and v37 impersonation handoff, while
+excluding the abandoned v33 RPC-only kqueue experiment. Read-only verification
+against the frozen v37 source succeeds in1.321s. It changes no live provider
+and clears no additional blocker. Bootstrap command records now include Unix
+start/end timestamps to distinguish startup faults from unload failures.
+All159 repository tests pass after these tooling changes.
 
 ## Original server-to-client copyout advances on v37
 

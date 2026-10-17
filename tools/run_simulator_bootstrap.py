@@ -199,6 +199,7 @@ class Recorder:
         self._written_count = len(self.records)
 
     def run(self, phase, command, timeout=25):
+        started_unix_time = time.time()
         started = time.monotonic()
         try:
             result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
@@ -212,7 +213,8 @@ class Recorder:
             if isinstance(stderr, bytes):
                 stderr = stderr.decode(errors="replace")
         record = {"phase": phase, "command": command, "exit_code": code,
-                  "stdout": stdout, "stderr": stderr, "elapsed_seconds": time.monotonic() - started}
+                  "stdout": stdout, "stderr": stderr, "elapsed_seconds": time.monotonic() - started,
+                  "started_unix_time": started_unix_time, "finished_unix_time": time.time()}
         self.records.append(record)
         self._write_records()
         print(json.dumps({"phase": phase, "exit_code": code, "elapsed_seconds": record["elapsed_seconds"]}), flush=True)

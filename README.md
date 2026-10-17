@@ -7,10 +7,12 @@ display and input bridge. A macOS VM is outside the project scope.
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. The current v37 server
-completes the original asynchronous Mach message copyout that previously
-stalled startup. A warm run finishes both bootstrap imports, but logging,
-daemon readiness and clean shutdown remain incomplete. Separate original
+Linux process and starts unchanged UI executables. The current v38 provider
+retains the working original asynchronous Mach message copyout and fixes a
+host diagnostic pipe failure. Original backboardd now has a measured startup
+blocker: its anonymous mapping request returns unsupported error46, leaving
+a null logging buffer that causes SIGSEGV. Daemon readiness and clean
+shutdown remain incomplete. Separate original
 CALayer and HID diagnostics verify real graphics and input components. They
 do not establish an iOS screen or application interaction.
 
@@ -78,8 +80,8 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-ui-replay-v37/ui/configuration \
-  --provider-snapshot .cache/large/native-s2c-wake-identity-v37-provisional \
+  --configuration .cache/large/device26-bootstrap-ui-replay-v38/ui/configuration \
+  --provider-snapshot .cache/large/native-spawnattr-stderr-provider-v38 \
   --host-snapshot .cache/large/bootstrap-managed-context-v31-v1 \
   --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-launch-plan

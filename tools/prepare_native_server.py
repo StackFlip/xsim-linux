@@ -55,7 +55,8 @@ PATCHES = [PATCH, ROOT / "native/patches/darlingserver-eventlink-traps.patch",
            ROOT / "native/patches/darlingserver-fork-wait-interruption.patch",
            ROOT / "native/patches/darlingserver-ui-spawn-state-v31.patch",
            ROOT / "native/patches/darlingserver-app-default-v32.patch",
-           ROOT / "native/patches/darlingserver-kqchan-read-rpc-v33.patch"]
+           ROOT / "native/patches/darlingserver-s2c-live-target-v35.patch",
+           ROOT / "native/patches/darlingserver-s2c-impersonation-handoff-v37.patch"]
 
 # Reviewed offline composition f5ef8648; this option grants no runtime authority.
 DORMANT_PATCHES_SHA256 = {
