@@ -1,7 +1,62 @@
 ## Status
-Blocker: The combined host bridge passes in the parent domain, but the HID close-interval supplied context has RDI zero at original IONotificationPortSetDispatchQueue and its cause, normal cleanup, child-domain UI route and four Simulator acceptance checks remain unresolved.
-Evidence: `.cache/large/display-hid-close-signal-capture-v2/snapshot.json`
-Next: Bootstrap should measure the frozen host bridge in its original child domain while the separate notification-port lifecycle audit remains stopped.
+Blocker: Original IOHIDEventSystemClose, called only by the display probe's cleanup, faults because original IOKit's IOHIDEventSystemCreate zero-fills the event-system object's notification-port field and no code in this IOKit ever assigns it, while Close passes that NULL to IONotificationPortSetDispatchQueue without a check; no kernel call is involved, so display's remaining work is to drop Close from probe cleanup and wait for an original child-domain backboardd to reach the host bridge.
+Evidence: `.cache/large/display-hid-close-field-capture-v1/snapshot.json`
+Next: Build the combined probe without the IOHIDEventSystemClose call (CFRelease keeps the guarded release path) and keep the frozen host bridge ready for bootstrap's child-domain backboardd measurement.
+
+## HID close fault cause: the notification-port field is never assigned
+
+One bounded headless replay on the unchanged ctl-v6 prefix/provider
+(installed snapshot `457ec3fa`) uses the committed default-off
+`--close-field-readback` instrument, frozen fixture
+`display-hid-close-field-source-v1` snapshot `b751c3d4` (77 payloads) and
+runner `display-hid-close-field-runner-v1`. The run, offline disassembly and
+result record are frozen in `display-hid-close-field-capture-v1`, snapshot
+`ea3941df`, with the working copy under
+`.cache/evidence/display-hid-close-field-v1`. The container-bound original
+DMG hashed `e27aaecf` again before the record was frozen. The server was
+started by display after the host reboot: PID 143, starttime 211390, the
+same `a82c25fb` capability mask and rtprio 63:63 as before; it survives the
+run and the next actual Mach callback exits 0 in 0.189 seconds.
+
+Measured field values. The probe reads the pointer at offset 0x60 of the
+object returned by original IOHIDEventSystemCreate (`0x7fa5b37125f0`), the
+field that original IOHIDEventSystemClose (unslid `0x2fe06`, IOKit UUID
+`1bf481cd`) loads at `0x2fe87` and passes to IONotificationPortSetDispatchQueue.
+It is `0x0` after create, after open, after the original SimHIDSystem spawn,
+after the three original callbacks (mask 7), after callback removal and
+immediately before Close. Close then faults as before: signal 11, delivered
+RIP at `IONotificationPortSetDispatchQueue+0x11`, RDI 0, `si_addr` 0x18,
+diagnostic exit 211; the observer exits 5 after 50.013 seconds. The field is
+never assigned.
+
+Static cause, from the full x86_64 disassembly of the original IOKit (SHA
+`4cac30af`): IOHIDEventSystemCreate zero-fills object bytes 0x10..0x1c8 with
+`rep stosb` at `0x7cc3b` and then stores only offsets 0x10, 0x18, 0x28..0x50,
+0x80, 0x90, 0x98, 0xa0, 0xb0, 0x1a8, 0x1b0 and 0x1b8. Neither Create, Open
+nor `__IOHIDEventSystemRegister` stores to 0x60 or calls
+IONotificationPortCreate. All thirteen `0x60(%reg)` stores in the image
+belong to other object types (HIDEvent, IOHIDElement, IOHIDManager,
+IOHIDSession, IOHIDUserDevice, IOMIGMachPort, service/session filters and
+clients), and all seven IONotificationPortCreate callers are device, manager,
+service and power-management paths. So the field is dead on this build.
+Close reads it unconditionally and IONotificationPortSetDispatchQueue's first
+instruction is `movq 0x18(%rdi), %rdi` with no NULL guard, whereas
+`__IOHIDEventSystemRelease` tests the same field before
+IONotificationPortDestroy. No kernel call, Mach operation or unsupported
+darlingserver answer is involved; the fault is deterministic user-space
+behavior of the original IOKit and cannot be changed without editing an
+Apple file.
+
+Who calls Close: nothing inside IOKit, and a byte scan of original
+backboardd, SpringBoard, BackBoardServices, SimulatorClient and SimulatorHID
+finds no reference to the IOHIDEventSystemClose symbol; BackBoardServices
+uses only the IOHIDEventSystemClient API. The display probe's cleanup is the
+only caller. The narrowest change is therefore to remove Close from the
+probe's cleanup, as the combined bridge probe already does under its
+process-lifetime policy; CFRelease of the system keeps the guarded release
+path. This is a component result about one original function; it proves no
+backboardd startup, Simulator boot, frame or GUI. Managed host removal again
+reports ENOENT/status 1 and process absence is recorded separately.
 
 ## Frozen UI host bridge passes after owned-container recovery
 

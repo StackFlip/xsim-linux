@@ -19,11 +19,14 @@ def main() -> None:
     parser.add_argument("--public-stop-control",action="store_true",help="Separate callback/close control: stop the retained main runloop once after actual callback mask 7")
     parser.add_argument("--linux-process-identity",action="store_true",help="Opt-in actual Linux PID/starttime metadata before HID initialization")
     parser.add_argument("--close-signal-record",action="store_true",help="Default-off SIGSEGV context record around Close; diagnostic exit211/212 replaces natural teardown")
+    parser.add_argument("--close-field-readback",action="store_true",help="Default-off read-only print of the event-system object pointer field that Close hands to IONotificationPortSetDispatchQueue")
     args=parser.parse_args(); output=args.output.resolve(); output.mkdir(parents=True,exist_ok=True)
     if args.public_stop_control and (not args.runloop_activity or args.mach_transport_trace):
         parser.error("--public-stop-control requires --runloop-activity and excludes --mach-transport-trace")
     if args.close_signal_record and (not args.public_stop_control or not args.linux_process_identity or args.mach_transport_trace):
         parser.error("--close-signal-record requires --public-stop-control and --linux-process-identity, and excludes --mach-transport-trace")
+    if args.close_field_readback and not args.close_signal_record:
+        parser.error("--close-field-readback requires --close-signal-record")
     bundle=HID.parent
     plist=bundle/"Info.plist"; metadata=plistlib.loads(plist.read_bytes())
     if metadata.get("NSPrincipalClass")!="SimHIDSystem" or metadata.get("CFBundleExecutable")!="SimulatorHID":
@@ -66,6 +69,7 @@ def main() -> None:
         if args.close_signal_record:
             cmd.insert(1,"-DXSIM_HID_CLOSE_SIGNAL_RECORD")
             cmd.insert(1,"-fno-builtin")
+        if args.close_field_readback: cmd.insert(1,"-DXSIM_HID_CLOSE_FIELD_READBACK")
         subprocess.run(cmd,check=True); commands.append(cmd)
     adapter=output/"XsimHIDHostSim.dylib"
     cmd=["ld64.lld","-arch","x86_64","-platform_version","ios-simulator","26.5","26.5","-dylib",
@@ -76,7 +80,7 @@ def main() -> None:
     cmd=["ld64.lld","-arch","x86_64","-platform_version","ios-simulator","26.5","26.5","-o",str(probe),
          str(output/"indigo_system_probe_hid_system_sim.o"),*[str(stubs/(name+".tbd")) for name in declarations]]
     subprocess.run(cmd,check=True); commands.append(cmd)
-    report={"installed":False,"platform_id":7,"runloop_activity_diagnostic":args.runloop_activity,"mach_transport_trace_diagnostic":args.mach_transport_trace,"public_stop_control":args.public_stop_control,"linux_process_identity":args.linux_process_identity,"close_signal_recorder":args.close_signal_record,"close_signal_exit_semantics":"Diagnostic211/212 replaces natural SIGSEGV termination; no normal teardown claim" if args.close_signal_record else "unchanged","images":provenance,
+    report={"installed":False,"platform_id":7,"runloop_activity_diagnostic":args.runloop_activity,"mach_transport_trace_diagnostic":args.mach_transport_trace,"public_stop_control":args.public_stop_control,"linux_process_identity":args.linux_process_identity,"close_signal_recorder":args.close_signal_record,"close_field_readback":args.close_field_readback,"close_signal_exit_semantics":"Diagnostic211/212 replaces natural SIGSEGV termination; no normal teardown claim" if args.close_signal_record else "unchanged","images":provenance,
         "bundle":{"path":str(bundle),"Info_plist_sha256":hashlib.sha256(plist.read_bytes()).hexdigest(),"principal_class":"SimHIDSystem"},
         "environment":{"SIMULATOR_HID_SYSTEM_MANAGER":"the original SimulatorHID.framework bundle directory"},
         "host_adapter":{"image":str(adapter),"original_caller":"SimulatorHID+0x5589","gate_address":"0x5584","gate_bytes":gate.hex(),

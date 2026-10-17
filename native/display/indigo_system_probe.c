@@ -98,6 +98,28 @@ static void stop_after_callbacks(void)
 }
 #endif
 
+#ifdef XSIM_HID_CLOSE_FIELD_READBACK
+#ifndef XSIM_HID_CLOSE_SIGNAL_RECORD
+#error Close field readback requires the close signal recorder fixture
+#endif
+/* Read-only observation of one private pointer field in our own process.
+ * The original IOHIDEventSystemClose (unslid 0x2fe06 in IOKit UUID
+ * 1bf481cd...) loads 0x60 of the system object at 0x2fe87 and passes it as
+ * the notification port to IONotificationPortSetDispatchQueue. Printing that
+ * field at each lifecycle point shows whether anything ever assigns it. */
+static void readback_close_field(const char *phase,void *system,void *close_fn)
+{
+    struct xsim_dl_info info={0};
+    unsigned long unslid=(dladdr(close_fn,&info) && info.base)?(unsigned long)((uintptr_t)close_fn-(uintptr_t)info.base):0;
+    void *value=*(void **)((char *)system+0x60);
+    printf("hid_close_field phase=%s system=%p close_unslid=0x%lx iokit_uuid_verified=%d offset=0x60 value=%p\n",
+           phase,system,unslid,xsim_apple_image_uuid(close_fn,"1bf481cdb4ff359bbeeee9ec17c6ef3c"),value);
+    fflush(0);
+}
+#define XSIM_CLOSE_FIELD(phase) readback_close_field(phase,system,(void *)close_system)
+#else
+#define XSIM_CLOSE_FIELD(phase) ((void)0)
+#endif
 static uint32_t observe_event(void *target,void *refcon,void *sender,void *event)
 {
     (void)refcon;
@@ -179,12 +201,15 @@ int main(int argc,char **argv)
     void *system=create(0);
     printf("Original IOHIDEventSystemCreate returned %p\n",system); fflush(0);
     if(!system) { clear_parent(); return 5; }
+    XSIM_CLOSE_FIELD("after_create");
     unsigned char opened=open_system(system,0,0,0,0);
     printf("Original IOHIDEventSystemOpen returned %u\n",opened); fflush(0);
     if(!opened) { CFRelease(system); clear_parent(); return 6; }
+    XSIM_CLOSE_FIELD("after_open");
     set_callback(system,observe_event,&observed,0);
     unsigned char spawned=spawn(system);
     printf("Original SimulatorClient spawned original SimHIDSystem: %u\n",spawned); fflush(0);
+    XSIM_CLOSE_FIELD("after_spawn");
 #ifdef XSIM_HID_RUNLOOP_ACTIVITY_TRACE
     if(!xsim_apple_image_uuid(CFRunLoopObserverCreate,"73bd3cb3ff29306daae06aae91a1d76d")) return 8;
     void *runloop=CFRunLoopGetCurrent();
@@ -220,12 +245,15 @@ int main(int argc,char **argv)
 #endif
     unsigned seen=__c11_atomic_load(&observed,__ATOMIC_ACQUIRE);
     printf("Original HID cleanup begin callbacks mask=%u\n",seen); fflush(0);
+    XSIM_CLOSE_FIELD("after_callbacks");
     printf("Original HID cleanup remove_callback before\n"); fflush(0);
     set_callback(system,0,0,0);
     printf("Original HID cleanup remove_callback after\n"); fflush(0);
+    XSIM_CLOSE_FIELD("after_remove_callback");
 #ifdef XSIM_HID_CLOSE_SIGNAL_RECORD
     if(xsim_close_arm(close_system)) return 15;
 #endif
+    XSIM_CLOSE_FIELD("before_close");
     printf("Original HID cleanup close_system before\n"); fflush(0);
     close_system(system,0);
     printf("Original HID cleanup close_system after\n"); fflush(0);
