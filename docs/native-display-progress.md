@@ -1,7 +1,68 @@
 ## Status
 Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
-Evidence: `.cache/large/display-v41-qt-original-hid-capture-v1/snapshot.json`
-Next: Support bootstrap's next original backboardd startup and frame measurement using the unchanged frozen host bridge.
+Evidence: `.cache/large/display-host-bridge-installable-v3/snapshot.json`
+Next: Bootstrap can install the frozen bridge beside its owned prefix and wire its original child-domain host rendezvous for the backboardd frame measurement.
+
+## Installable host bridge passes the fresh-prefix component gate
+
+Frozen handoff `.cache/large/display-host-bridge-installable-v3`, snapshot SHA-256
+`db26af07da5305af4e86cdc16a571648e99c18b7ede69bd5d064a6cd3ab6db13`, contains
+270 hashed, read-only payloads. All files are listed in `snapshot.json`.
+Its 68-file bridge is byte-identical to frozen production bridge `6e325cbf`,
+including SFB, IOSurface, HID, the CA software renderer, runtime host
+constructor, Qt viewer and continuous input bridge. Accepted v41 provider
+`7540acf7` and the verifier's frozen Python dependency closure are included
+for the display-owned replay. No compiler or mutable build directory is read.
+
+The [installation procedure](display-bridge-handoff.md) takes just the
+snapshot path and the destination owner's `DPREFIX`:
+
+```sh
+python3 -B "$SNAPSHOT/tools/install_display_handoff.py" "$SNAPSHOT" "$DPREFIX"
+```
+
+The installer verifies the complete snapshot, copies the bridge to
+`${DPREFIX}-bridge`, verifies the installed copy, and writes
+`${DPREFIX}-display-launch-plan.json` with relocated host commands and original
+child-job adapter environments. It neither runs a container command nor
+replaces kernel providers. Bootstrap can use its own accepted provider and
+original liblaunch_sim parent-right rendezvous. That child-domain route and
+the constructor's original backboardd execution remain unverified.
+
+Measured evidence is under
+`.cache/evidence/display-host-bridge-handoff-v1/`, including `replay-v3.json`,
+`summary.json`, `unittest-final.json` and `measured/` with the exact install,
+startup, verifier, original-framework hash, Qt, Mach and cleanup records.
+The fresh owned prefix is `display-handoff-prefix-v3`; its sibling provider,
+overlay, device and installed bridge use that same stem. Only `xsim-display`
+was stopped or installed into. Provider installation takes 14.865 seconds,
+bridge installation 0.194 seconds and checked startup 2.646 seconds. The
+complete frozen replay exits zero in 47.678 seconds. The installed provider
+report hashes `8983064a`; all ten production hashes match frozen v41.
+
+The unchanged verifier with `--qt-input --xvfb` passes in 29.707 seconds.
+Its original-library probe exits zero in 25.879 seconds. Original CALayer,
+IOSurface and SFB report 256 pixels with zero mismatches, a completed reuse
+fence and normal graphics cleanup. A separate comparison of all 256 Qt PNG
+pixels against the frozen v41 frame also finds zero mismatches. Payload
+`5e446768` and RGBA `81f61f2b` are unchanged. Qt keyboard down/up and pointer
+down/up produce four successful actual Indigo Mach sends. Original HID
+callbacks receive keyboard down/up and digitizer down at 0.25/0.75, reaching
+mask 7. Pointer-up callback delivery remains unverified after callback removal.
+The frame sender and HID registrant share audit PID 48 and generation 76.
+Server 65/start1891591 survives; the next actual Mach callback exits zero in
+0.193 seconds. All 163 repository tests pass in 18.973 seconds.
+
+The complete original DMG SHA-256 is
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`, inherited
+from frozen v41; each original framework actually used is hashed again.
+No Apple file changed. The first packaging attempt found a root-owned prefix
+write failure. The second showed that staging inside a prefix prevents
+Darling's initial setup, which requires an absent directory. Both failed
+attempts and their snapshots are retained. The accepted installer stages
+beside the prefix and the focused tests cover that initialization constraint.
+These are component results; the backboardd frame blocker and all four
+Simulator acceptance checks are unchanged.
 
 ## Named-memory backend preserves graphics and actual Qt input
 
