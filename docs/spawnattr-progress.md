@@ -1,7 +1,29 @@
 ## Status
-Blocker: Original xpcproxy crosses the missing binding but waits for its parent, whose process-event registration returns ENOTSUP45; daemon main remains unverified.
-Evidence: .cache/evidence/bootstrap-v13-core/verification.json
-Next: Implement the observed process-event contract and preserve truthful unsupported policy errors; the original dataless policy request remains unobserved.
+Blocker: Original launchd_sim's managed graphics services still need independent replay after a spawn-attribute diagnostic killed the host's per-user launchd with SIGPIPE.
+Evidence: .cache/large/native-spawnattr-stderr-provider-v38/snapshot.json
+Next: Replay the frozen trace-free provider in the consuming owners' prefixes while preserving the actual unsupported dataless-policy results.
+
+## Removed stderr tracing after measured host startup failure
+
+Accepted provider `native-spawnattr-stderr-provider-v38`, snapshot SHA
+`470b21d7416018cd0530a687710338247e688487052e8039e965d4b9d10e2039`, removes the
+optional direct stderr writes from this module. Display's frozen cause capture
+`c50ac545` observes the real host per-user launchd's diagnostic write returning
+EPIPE, followed by SIGPIPE and repeated child deaths. The historical tracing
+option described below is retired; the builder rejects it. Policy validation,
+attribute storage, errno and ordinary signal behavior are preserved.
+
+The same public control on the previous provider dies with raw Linux status 13
+for both setter and spawn. On the new provider, the closed-stderr setter exits
+0 with errno 247, policy storage and signal state intact, and actual public
+spawn executes and reaps `/usr/bin/true` with status 0. A separate ordinary
+write to the same kind of broken pipe still dies by SIGPIPE. Genuine
+managed-context list now completes in 0.580 s, compared with the earlier
+63.056 s timeout. All 18 gates, BANK 111 created/released with zero live,
+exact OOL reception and 159 repository tests pass. See
+[native kernel progress](native-kernel-progress.md) for hashes, live prefix,
+server identity and evidence. No dataless filesystem backend or Simulator GUI
+is claimed by this correction.
 
 ## Missing original binding and real attribute storage
 

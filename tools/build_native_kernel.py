@@ -27,8 +27,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
           with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, with_afunix=False, pthread_provider=None, with_signal_redelivery=False):
     if watchports_server_source and not with_kernel_init:
         raise ValueError("watchports require the spawn adapter")
-    if spawnattr_trace and not with_kernel_init:
-        raise ValueError("spawnattr tracing requires the spawn attribute adapter")
+    if spawnattr_trace:
+        raise ValueError("spawnattr tracing was removed: writing inherited stderr can terminate a client with SIGPIPE")
     if with_workloop and not with_workqueue:
         raise ValueError("workloop requires the real workqueue/event engine")
     pthread_manifest=None
@@ -80,7 +80,6 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         output=destination/(source+".o")
         extra=[f"-DXSIM_VOUCHER_POINTER_DELTA={delta}ULL"] if source=="voucher" else []
         if source=="spawn_ports" and watchports_server_source: extra.append("-DXSIM_WATCHPORTS_ENABLED")
-        if source=="spawnattr" and spawnattr_trace: extra.append("-DXSIM_SPAWNATTR_TRACE")
         if source=="platform_compat":
             extra=[f"-DXSIM_PLATFORM_PFZ_POINTER_DELTA={platform_delta}ULL"]
             extra += [f"-D{name}={platform.symbols[symbol]-platform.symbols['___libplatform_init']}ULL"
@@ -245,7 +244,7 @@ if __name__=="__main__":
     parser.add_argument("--with-signal-redelivery",action="store_true")
     parser.add_argument("--with-channel",action="store_true")
     parser.add_argument("--with-kernel-init",action="store_true")
-    parser.add_argument("--spawnattr-trace",action="store_true")
+    parser.add_argument("--spawnattr-trace",action="store_true",help="Retired option; inherited-stderr tracing is rejected")
     parser.add_argument("--watchports-server-source",type=Path)
     parser.add_argument("--with-workqueue",action="store_true")
     parser.add_argument("--with-workloop",action="store_true")

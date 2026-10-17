@@ -1,7 +1,73 @@
 ## Status
-Blocker: Original launchd_sim receiving RunningBoard's out-of-line Mach message has not yet been replayed on the v37 server; on v35 the server runner that performed the copyout mmap waited as the impersonated receiving thread, that thread was deferred, and the client's answer woke the wrong identity.
-Evidence: .cache/large/native-s2c-wake-identity-v37-capture-v1/snapshot.json
-Next: Bootstrap replays its original six-job startup once on provisional v37 `fdf4c805` in its own prefix; v36 stays HOLD.
+Blocker: Original SpringBoard has no verified main entry or screen frame in the current startup observation; its captured thread still performs signature reads in the compatibility loader.
+Evidence: .cache/large/native-spawnattr-stderr-provider-v38/snapshot.json
+Next: Bootstrap and display replay the trace-free provider with the original services, then kernel work follows their next measured failing call.
+
+## Trace-free spawn provider and original S2C passage
+
+Accepted `.cache/large/native-spawnattr-stderr-provider-v38/snapshot.json`, SHA
+`470b21d7416018cd0530a687710338247e688487052e8039e965d4b9d10e2039`, contains
+79 verified read-only payloads. Only the host and Simulator `libxsim_kernel`
+adapters change from the measured v37 provider. Their new hashes are
+`cb200ce0` and `b3dafab1`. Server `44e99f6d`, loader, host launchd, dyld,
+pthread and platform bytes remain identical. The current owned auxiliary
+prefix is `native-spawnattr-stderr-v38-prefix`, with overlay
+`ios26-spawnattr-stderr-v38-overlay`, under `.cache/large`.
+
+Display's frozen cause capture `c50ac545` records the real per-user host
+launchd writing our optional spawn-attribute diagnostic to inherited stderr,
+receiving EPIPE, and dying by SIGPIPE. The native adapter now contains no such
+write or diagnostic. The builder rejects the retired `--spawnattr-trace` option.
+Attribute storage and policy errors retain their previous implementation.
+No signal handler, signal mask or global signal policy changes.
+
+Evidence `.cache/evidence/native-spawnattr-stderr-v38/` pins the unchanged
+probe `d09644ef`. On the old provider, its setter, real-spawn and ordinary-write
+cases each retain raw Linux status 13. On the new provider, the setter exits 0
+in 0.207 s with errno 247, policy bytes and signal disposition/mask preserved.
+Real public spawn executes `/usr/bin/true`, reaps status 0 and exits 0 in 0.271 s.
+The separate ordinary broken-pipe write still dies by SIGPIPE, raw status 13.
+This preserves the real broken-pipe behavior described by the user's read-only
+XNU `bsd/kern/sys_pipe.c:933-936` and `bsd/kern/sys_generic.c:601-605`.
+
+The same frozen managed-context launcher that timed out in 63.056 s on v37
+now lists its actual per-user manager's jobs in 0.580 s. All 18 component gates
+pass in 500.947 s, BANK creates and releases 111 vouchers with zero live records
+in 3.712 s, and the exact 24,576-byte OOL control passes in 20.828 s. Server
+PID 1973, start time 652605, survives all gates with unchanged executable hash.
+All 159 repository tests pass in 14.742 s. The accepted snapshot has identical
+production bytes to provisional `51a2c534`, so the owned prefix is reused.
+The other owners received the frozen handoff for independent replay.
+
+Separately, independent original-runtime review
+`native-v37-original-s2c-review-capture-v1/snapshot.json`, SHA `e33c621f`, pins
+original launchd_sim `8ec3fd55`, parent PID 132/start 585432, and v37 server
+`44e99f6d`. Two real async receive exchanges hand impersonation back, complete
+interrupt-enter, S2C reply and interrupt-exit, map and copy out 24,576 and 61,440
+bytes, then resume the original client and complete its next RPC. The warm
+run's stale logger pathname returns EADDRINUSE 48, unlike the cold queued-log
+wait. That condition is explicit and is not a logging fix. Original payload
+contents were not compared; full daemon lifecycle and GUI acceptance remain
+unverified. Bootstrap records the corresponding original gate and cleanup.
+
+## Public port-set readiness control
+
+Frozen `native-portset-readiness-capture-v1/snapshot.json`, SHA `6d3fa1b1`,
+contains ten verified read-only payloads. Source-owned host control
+`native/mach_portset_readiness_probe.c` exits 0 in 0.344 s on the same v37
+server. A message queued before registration and a message sent after a real
+100 ms wait both produce non-consuming EVFILT_MACHPORT readiness with the
+actual member name in `data`. Public receive status retains one queued message.
+Removing the member leaves that message queued, the empty set polls idle, and
+an ordinary Mach receive then obtains the exact original payload. Both cases
+clean up normally. The same control passes on v38 in 0.364 s. The Simulator
+variant compiles but was not run.
+
+This bounded result matches the read-only XNU
+`osfmk/ipc/ipc_pset.c:1020-1032` and `:1064-1070` non-consuming filter path.
+It does not establish every port-set race. Display's actual stalled context
+port had no demand-set membership because its host child repeatedly died by
+SIGPIPE, which led to the measured diagnostic correction above.
 
 ## Verified v37 component handoff and same-prefix control
 
