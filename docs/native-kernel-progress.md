@@ -1,7 +1,86 @@
 ## Status
-Blocker: Ordinary same-task OOL receive still stalls; the late panic/SIGPIPE path is measured, while the raw semaphore result, waiter and initial-stall cause remain unknown.
-Evidence: .cache/large/native-private-wait-v36-recovery-audit-v1/snapshot.json
-Next: The follow-up diagnostic is stopped by the automated cybersecurity filter, pending an available authorized diagnostic path; keep v36 on HOLD.
+Blocker: Original launchd_sim receiving RunningBoard's out-of-line Mach message has not yet been replayed on the v37 server; on v35 the server runner that performed the copyout mmap waited as the impersonated receiving thread, that thread was deferred, and the client's answer woke the wrong identity.
+Evidence: .cache/large/native-s2c-wake-identity-v37-capture-v1/snapshot.json
+Next: Bootstrap replays its original six-job startup once on provisional v37 `fdf4c805` in its own prefix; v36 stays HOLD.
+
+## Measured S2C wake identity and the v37 impersonation handoff
+
+Frozen capture `native-s2c-wake-identity-v37-capture-v1/snapshot.json`, SHA
+`62504e918c4ccac9712a6958c0d22d79939f56fe0ba5f8eaf0cb034b6660350d`, holds 56
+read-only payloads: every command with exit code, output and elapsed time, the
+v35 and v37 server logs at `DSERVER_LOG_LEVEL=debug`, two gdb captures of the
+live stall, the control records and the all18/BANK records. The original Apple
+image was rehashed for this run: `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`
+in 209.2 s. The fixture is the unchanged `probe-sim` `f6b7fdaa`, hashed before
+and after each control.
+
+Answer to the dispatch question: yes, both sides use the same semaphore object,
+and the duct-tape layer wakes the wrong microthread. On the v35 server
+`08626d98` (pid 609/start 311862, prefix `native-s2c-target-v35-prefix`) the
+ordinary same-task OOL control exits 137 in 103.120 s (first run pid 303:
+137/103.056 s). gdb attached five seconds after the `s2c` log line "Sending
+S2C signal" reads, with zero script errors: the kernel async runner Thread
+`0x5fd170c8d910` (nstid 4194304) is `_suspended=1` and `_impersonating=0x5fd170cb8880`;
+its saved fiber context unwinds through `Thread::suspend` (thread.cpp:610),
+`dtape_hook_thread_suspend` (server.cpp:59 via :50, the impersonation redirect),
+`thread_block_parameter` (duct-tape/src/thread.c:539), `semaphore_wait_internal`
+(sync_sema.c:787), `dtape_semaphore_down_simple` (semaphore.c:67),
+`Thread::_s2cPerform` (thread.cpp:1036, the interrupt-enter down), `Thread::_mmap`,
+`Process::allocatePages`, `vm_map_copyout_kernel_buffer`,
+`ipc_kmsg_copyout_ool_descriptor`, `mach_msg_receive_results`,
+`filt_machportprocess`, `dtape_kqchan_mach_port_fill` and the
+`Kqchan::MachPort::_read` lambda (kqchan.cpp:393) that impersonates the client.
+The runner's own XNU thread `0x5fd170c8ebd8` has state 0 and `waitq=0x0`: it is
+registered nowhere. The client thread Thread `0x5fd170cb8880` (tid 680, nstid 22)
+owns `_s2cInterruptEnterSemaphore` dtape `0x5fd170ca19a0`, XNU semaphore
+`0x5fd170cb7160`, count -1, and the only thread on that semaphore's waitq
+`0x5fd170cb7170` is the client's own XNU thread `0x73c1e0024668` (state TH_WAIT,
+`waitq=0x5fd170cb7170`). The identity comes from `dtape_hook_current_thread`
+(server.cpp:79-88), which substitutes the impersonated thread; `thread_unblock`
+(duct-tape/src/thread.c:557-578) then resumes that waiter's context, and
+`Thread::resume()` (thread.cpp:646-654) returns at once because the client Thread
+is not suspended. XNU registers `current_thread()` as the waiter with count -1
+(`osfmk/kern/sync_sema.c:661-700`) and keeps -1 after a successful wakeup
+(`:339-401`), which is the "both -1" bootstrap reads when a sibling launchd_sim
+thread answers call 24.
+
+In this one-thread control the client never reaches call 24: the impersonation
+also defers the impersonated thread (`Thread::impersonate` thread.cpp:706-735,
+`doWork` thread.cpp:402-406). The log shows "Received call #14
+(dserver_callnum_interrupt_enter)" followed by "680(22): execution was deferred";
+gdb reads `_deferralState=DeferredPending`, `_pendingCall` = that call,
+`_running=1`, exit semaphore count 0, and the client thread sits in `recvfrom`
+inside the SIGRTMIN+1 handler (sigexc.c:195 sends interrupt_enter before :227
+s2c_perform). v36 changed only the wait identity and therefore still stalled;
+its later panic was the destroyed semaphore returning KERN_TERMINATED
+(`sync_sema.c:140-190`, `:605-620`) at client death.
+
+Patch `native/patches/darlingserver-s2c-impersonation-handoff-v37.patch`, SHA
+`1b8d958612b4a99a6bdc1b1c4e5fd9d37d8b0bc814ec7d5e41eed77600a5bcd8`, 102 lines
+over the v35 tree: `_s2cPerform` hands the executor's impersonation back for the
+S2C exchange (the runner waits as itself and the client thread is undeferred) and
+takes it back before the interrupt-exit up, so the client stays deferred while
+the runner finishes the receive; `_pickS2CThread` prefers the impersonated
+receiver, which is the thread XNU copies out from (`osfmk/ipc/mach_msg.c:279-294`,
+`osfmk/ipc/ipc_kmsg.c:3803-3874`); `dtape_semaphore_down` ends a wait whose
+semaphore was destroyed as interrupted instead of panicking. Build
+`native-s2c-wake-identity-v37-server-build1` (16.1 s) gives server
+`44e99f6d2730c7180ab694d5c63cb9ab04ff99ea7996499e5ed5782155407aec`. Provisional
+`native-s2c-wake-identity-v37-provisional`, snapshot SHA
+`fdf4c80576c4ff845806125c298442de88f64ff45a23dd64fd59348e9e7ac25d`, changes only
+the server among the ten v35 production files.
+
+Measured on `xsim-native-aux`, new prefix `native-s2c-wake-identity-v37-prefix`,
+overlay `ios26-s2c-wake-identity-v37-overlay`, server 815/start 341653 with debug
+logging: the same OOL control exits 0 in 19.894 s with
+`complex_ool_exact=1 descriptors=2 bytes=24576`; the log shows "handing back
+impersonation", call #14, call #24, "Got green light", "Received S2C reply",
+"taking back impersonation", `_mmap returned ... errno_result=0`, call #15.
+Inline reception passes 0/20.157 s; all18 passes 402.167 s with 18 of 18 gates
+on the same server; BANK passes 2.346 s with 111 created, 111 released, 0 live;
+server identity and SHA are unchanged before and after. 159 repository tests
+pass in 14.301 s. This is a component result: no original launchd_sim replay,
+Simulator boot, SpringBoard frame or GUI is claimed.
 
 ## Archived unfinished Caller copyout gate work
 

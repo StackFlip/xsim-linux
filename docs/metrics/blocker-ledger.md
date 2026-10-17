@@ -64,3 +64,11 @@ Not counted: HID close RDI-zero narrowing (47a38ec); v36 duct-tape panic and
 SIGPIPE (same OOL stall); v33 ordinary-kevent component pass (stall persists on
 original); v35 selector HOLD and source-only gates; unreaped-children cleanup;
 unexplained v26 WATCHPORTS EPERM (dropped from Blocker: line, not measured)
+
+## 2026-10-17 (cleared 1, new 0)
+Cleared: kernel component ordinary same-task out-of-line Mach receive stall:
+the impersonating kernel runner waited as the client thread's XNU identity and
+the client thread was deferred, measured with gdb on the live v35 server and
+passed by patch v37 on the OOL control, all18 and BANK (capture 62504e91)
+Not counted: the original launchd_sim RunningBoard receive stays bootstrap's
+blocker until it is replayed on v37
