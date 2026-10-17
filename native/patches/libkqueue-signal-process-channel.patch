@@ -1,0 +1,302 @@
+--- a/src/linux/signal.c
++++ b/src/linux/signal.c
+@@ -1,219 +1,107 @@
+-/*
+- * Copyright (c) 2009 Mark Heily <mark@heily.com>
+- *
+- * Permission to use, copy, modify, and distribute this software for any
+- * purpose with or without fee is hereby granted, provided that the above
+- * copyright notice and this permission notice appear in all copies.
+- *
+- * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+- * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+- * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+- * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+- * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+- * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+- * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+- */
+-
++/* Darwin EVFILT_SIGNAL observes process signal delivery independently of the
++ * receiving thread and its public disposition. Linux signalfd steals a blocked
++ * thread's signal and misses a signal handled by another unblocked thread.
++ * Use an in-process server channel, notified before SIG_IGN is applied. */
++#include <errno.h>
++#include <fcntl.h>
++#include <unistd.h>
++#include <string.h>
++#include <darling/emulation/linux_premigration/ext/for-libkqueue.h>
++#include <darlingserver/rpc-supplement.h>
+ #include "private.h"
+ 
+-#if HAVE_SYS_SIGNALFD_H
+-# include <sys/signalfd.h>
+-#else
+-#define signalfd(a,b,c) syscall(SYS_signalfd, (a), (b), (c))
+-#define SFD_NONBLOCK 04000
+-struct signalfd_siginfo
++#define XSIM_SIGNAL_CHANNEL 0x08000000U
++
++int evfilt_signal_copyout(struct kevent64_s *dst, struct knote *src, void *ptr UNUSED)
+ {
+-  uint32_t ssi_signo;
+-  int32_t ssi_errno;
+-  int32_t ssi_code;
+-  uint32_t ssi_pid;
+-  uint32_t ssi_uid;
+-  int32_t ssi_fd;
+-  uint32_t ssi_tid;
+-  uint32_t ssi_band;
+-  uint32_t ssi_overrun;
+-  uint32_t ssi_trapno;
+-  int32_t ssi_status;
+-  int32_t ssi_int;
+-  uint64_t ssi_ptr;
+-  uint64_t ssi_utime;
+-  uint64_t ssi_stime;
+-  uint64_t ssi_addr;
+-  uint8_t __pad[48];
+-};
+-#endif
+-
+-static void
+-signalfd_reset(int sigfd)
+-{
+-    struct signalfd_siginfo sig;
+-    ssize_t n;
+-
+-    /* Discard any pending signal */
+-    n = read(sigfd, &sig, sizeof(sig));
+-    if (n < 0 || n != sizeof(sig)) {
+-        if (errno == EWOULDBLOCK)
+-            return;
+-        //FIXME: eintr?
+-        dbg_perror("read(2) from signalfd");
+-        abort();
++    dserver_kqchan_call_notification_t notification;
++    dserver_kqchan_call_proc_read_t call;
++    dserver_kqchan_reply_proc_read_t reply;
++    int fd = src->kdata.kn_signalfd;
++    kevent_int_to_64(&src->kev, dst);
++    if (recv(fd, &notification, sizeof(notification), 0) != sizeof(notification) ||
++        notification.header.number != dserver_kqchan_msgnum_notification) {
++        errno = EIO; return -1;
+     }
++    memset(&call, 0, sizeof(call));
++    call.header.number = dserver_kqchan_msgnum_proc_read;
++    call.header.pid = getpid();
++    call.header.tid = THREAD_ID;
++    if (send(fd, &call, sizeof(call), 0) != sizeof(call) ||
++        recv(fd, &reply, sizeof(reply), 0) != sizeof(reply) ||
++        reply.header.number != dserver_kqchan_msgnum_proc_read) {
++        errno = EIO; return -1;
++    }
++    if (reply.header.code == 0xdead) {
++        dst->filter = EVFILT_DROP; return 0;
++    }
++    if (reply.header.code || reply.fflags != XSIM_SIGNAL_CHANNEL || reply.data <= 0) {
++        errno = EIO; return -1;
++    }
++    dst->fflags = 0;
++    dst->data = reply.data;
++    return 0;
+ }
+ 
+-static int
+-signalfd_add(int epfd, int sigfd, void *ptr)
++static int signal_enable(struct filter *filt, struct knote *kn)
+ {
+-    struct epoll_event ev;
+-    int rv;
+-
+-    /* Add the signalfd to the kqueue's epoll descriptor set */
+-    memset(&ev, 0, sizeof(ev));
+-    ev.events = EPOLLIN;
+-    ev.data.ptr = ptr;
+-    rv = epoll_ctl(epfd, EPOLL_CTL_ADD, sigfd, &ev);
+-    if (rv < 0) {
+-        dbg_perror("epoll_ctl(2)");
+-        return (-1);
+-    }
+-
+-    return (0);
++    struct epoll_event event;
++    memset(&event, 0, sizeof(event));
++    event.events = EPOLLIN;
++    event.data.ptr = kn;
++    int result = epoll_ctl(filter_epfd(filt), EPOLL_CTL_ADD, kn->kdata.kn_signalfd, &event);
++    return result < 0 && errno == EEXIST ? 0 : result;
+ }
+ 
+-static int
+-signalfd_create(int epfd, void *ptr, int signum)
++int evfilt_signal_knote_create(struct filter *filt, struct knote *kn)
+ {
+-    static int flags = SFD_NONBLOCK;
+-    sigset_t sigmask;
+-    int sigfd;
+-
+-    /* Create a signalfd */
+-    sigemptyset(&sigmask);
+-    sigaddset(&sigmask, signum);
+-    sigfd = signalfd(-1, &sigmask, flags);
+-
+-    /* WORKAROUND: Flags are broken on kernels older than Linux 2.6.27 */
+-    if (sigfd < 0 && errno == EINVAL && flags != 0) {
+-        flags = 0;
+-        sigfd = signalfd(-1, &sigmask, flags);
++    int fd = -1;
++    kn->kdata.kn_signalfd = -1;
++    if (!kn->kev.ident || kn->kev.ident >= 32) { errno = EINVAL; return -1; }
++    int result = _dserver_rpc_kqchan_proc_open_4libkqueue(getpid(),
++            XSIM_SIGNAL_CHANNEL | (unsigned)kn->kev.ident, &fd);
++    if (result < 0) { errno = result == -12 ? ENOMEM : result == -22 ? EINVAL : EIO; return -1; }
++    kn->kdata.kn_signalfd = fd;
++    kn->kev.flags |= EV_CLEAR;
++    if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || signal_enable(filt, kn) < 0) {
++        int saved = errno;
++        (void)__close_for_kqueue(fd); kn->kdata.kn_signalfd = -1;
++        errno = saved; return -1;
+     }
+-    if (sigfd < 0) {
+-        dbg_perror("signalfd(2)");
+-        goto errout;
+-    }
+-    fcntl(sigfd, F_SETFD, FD_CLOEXEC);
+-
+-    /* Block the signal handler from being invoked */
+-    if (sigprocmask(SIG_BLOCK, &sigmask, NULL) < 0) {
+-        dbg_perror("sigprocmask(2)");
+-        goto errout;
+-    }
+-
+-    signalfd_reset(sigfd);
+-
+-    if (signalfd_add(epfd, sigfd, ptr) < 0)
+-        goto errout;
+-
+-    dbg_printf("added sigfd %d to epfd %d (signum=%d)", sigfd, epfd, signum);
+-
+-    return (sigfd);
+-
+-errout:
+-    (void) __close_for_kqueue(sigfd);
+-    return (-1);
++    return 0;
+ }
+ 
+-int
+-evfilt_signal_copyout(struct kevent64_s *dst, struct knote *src, void *x UNUSED)
++int evfilt_signal_knote_modify(struct filter *filt UNUSED, struct knote *kn UNUSED,
++                              const struct kevent64_s *kev UNUSED)
+ {
+-    int sigfd;
+-
+-    sigfd = src->kdata.kn_signalfd;
+-
+-    signalfd_reset(sigfd);
+-
+-    kevent_int_to_64(&src->kev, dst);
+-    /* NOTE: dst->data should be the number of times the signal occurred,
+-       but that information is not available.
+-     */
+-    dst->data = 1;  
+-
+-    return (0);
++    return 0;
+ }
+ 
+-int
+-evfilt_signal_knote_create(struct filter *filt, struct knote *kn)
++int evfilt_signal_knote_delete(struct filter *filt, struct knote *kn)
+ {
+-    int fd;
+-
+-    fd = signalfd_create(filter_epfd(filt), kn, kn->kev.ident);
+-    if (fd > 0) {
+-        kn->kev.flags |= EV_CLEAR;
+-        kn->kdata.kn_signalfd = fd;
+-        return (0);
+-    } else {
+-        kn->kdata.kn_signalfd = -1;
+-        return (-1);
+-    }
++    int fd = kn->kdata.kn_signalfd;
++    if (fd < 0) return 0;
++    /* Closing also removes a disabled note from the server's listener list. */
++    (void)epoll_ctl(filter_epfd(filt), EPOLL_CTL_DEL, fd, NULL);
++    int result = __close_for_kqueue(fd);
++    if (!result) kn->kdata.kn_signalfd = -1;
++    return result;
+ }
+ 
+-int
+-evfilt_signal_knote_modify(struct filter *filt UNUSED, 
+-        struct knote *kn UNUSED, 
+-        const struct kevent64_s *kev UNUSED)
++int evfilt_signal_knote_enable(struct filter *filt, struct knote *kn)
+ {
+-    /* Nothing to do since the signal number does not change. */
+-
+-    return (0);
++    return signal_enable(filt, kn);
+ }
+ 
+-int
+-evfilt_signal_knote_delete(struct filter *filt, struct knote *kn)
++int evfilt_signal_knote_disable(struct filter *filt, struct knote *kn)
+ {
+-    const int sigfd = kn->kdata.kn_signalfd;
+-
+-    /* Needed so that delete() can be called after disable() */
+-    if (kn->kdata.kn_signalfd == -1)
+-        return (0);
+-
+-    if (epoll_ctl(filter_epfd(filt), EPOLL_CTL_DEL, sigfd, NULL) < 0) {
+-        dbg_perror("epoll_ctl(2)");
+-        return (-1);
+-    }
+-
+-    if (__close_for_kqueue(sigfd) < 0) {
+-        dbg_perror("close(2)");
+-        return (-1);
+-    }
+-
+-    /* NOTE: This does not call sigprocmask(3) to unblock the signal. */
+-    kn->kdata.kn_signalfd = -1;
+-
+-    return (0);
++    /* Retain the subscribed channel and real counts while delivery is disabled. */
++    int result = epoll_ctl(filter_epfd(filt), EPOLL_CTL_DEL, kn->kdata.kn_signalfd, NULL);
++    return result < 0 && errno == ENOENT ? 0 : result;
+ }
+ 
+-int
+-evfilt_signal_knote_enable(struct filter *filt, struct knote *kn)
+-{
+-    dbg_printf("enabling ident %u", (unsigned int) kn->kev.ident);
+-    return evfilt_signal_knote_create(filt, kn);
+-}
+-
+-int
+-evfilt_signal_knote_disable(struct filter *filt, struct knote *kn)
+-{
+-    dbg_printf("disabling ident %u", (unsigned int) kn->kev.ident);
+-    return evfilt_signal_knote_delete(filt, kn);
+-}
+-
+-
+ const struct filter evfilt_signal = {
+-    EVFILT_SIGNAL,
+-    NULL,
+-    NULL,
+-    evfilt_signal_copyout,
+-    evfilt_signal_knote_create,
+-    evfilt_signal_knote_modify,
+-    evfilt_signal_knote_delete,
+-    evfilt_signal_knote_enable,
+-    evfilt_signal_knote_disable,         
++    EVFILT_SIGNAL, NULL, NULL, evfilt_signal_copyout,
++    evfilt_signal_knote_create, evfilt_signal_knote_modify,
++    evfilt_signal_knote_delete, evfilt_signal_knote_enable, evfilt_signal_knote_disable,
+ };

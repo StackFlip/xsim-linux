@@ -53,6 +53,10 @@ def build_objects(destination, compiler='clang-19', source_root=None, header_roo
     patches[timer_patch.name] = hashlib.sha256(timer_patch.read_bytes()).hexdigest()
     subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
                     '--input',str(timer_patch)],check=True,capture_output=True,text=True)
+    signal_patch = repo/'native/patches/libkqueue-signal-process-channel.patch'
+    patches[signal_patch.name] = hashlib.sha256(signal_patch.read_bytes()).hexdigest()
+    subprocess.run(['patch','--batch','--fuzz=0','--strip=1','--directory',str(source_root),
+                    '--input',str(signal_patch)],check=True,capture_output=True,text=True)
     if with_workloop:
         for patch in (repo/'native/workloop-kevent-data.patch',repo/'native/workloop-kevent-aux.patch'):
             patches[patch.name] = hashlib.sha256(patch.read_bytes()).hexdigest()

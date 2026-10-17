@@ -2,9 +2,169 @@
 
 ## Status
 
-Blocker: Original backboardd, and every original process, dies with SIGSEGV at libunwind `_Unwind_RaiseException+0x18f` when an exception crosses libdispatch's `_dispatch_client_callout`, because Apple's x86_64 libdispatch file carries a mislinked unwind personality pointer that reads as 0x20019008070c10; this lives in Apple's bytes, so no loader, provider or kernel change can correct it.
-Evidence: .cache/evidence/native-aux-unwind-personality-20261017/summary.json
-Next: Hand the Apple-side attribution to bootstrap so its SIMULATOR_PRODUCT_CLASS environment fix removes backboardd's throw itself, and follow the next measured original-process operation on the unchanged v43 provider.
+Blocker: Original logd, notifyd and runningboardd survive launchd_sim unload's SIGTERM for more than 45 seconds, and their shutdown has not been retried with corrected signal event delivery.
+Evidence: .cache/evidence/native-aux-sigterm-20261017/summary.json
+Next: Compose the frozen signal delivery correction with the concurrent kernel workloop result, then replay original daemon unload in bootstrap's owned container.
+
+## SIGTERM dispatch signal loss reproduced and corrected
+
+The round-5 libunwind result below is closed history. An exception escaping
+Apple's dispatch block is fatal by Apple's intended personality semantics;
+its x86_64 link defect changes the fatal signature, and rule 1 excludes edits
+to those bytes. This dispatch instead targets acceptance check 2. Bootstrap's
+round-5 original logd, notifyd and runningboardd survived the 45-second cleanup
+bound after launchd_sim unload and needed SIGKILL. Their original shutdown is
+not replayed here, and acceptance check 2 remains unverified.
+
+### The source-owned process pair
+
+`native/aux_sigterm_probe.c` runs A and B under the unchanged original iOS
+libraries. A uses public `posix_spawn`, waits for B's readiness, sends public
+`kill(child, SIGTERM)`, and checks public `waitpid`. B creates its own session
+before readiness, isolating the existing default-redelivery process-group
+behavior. This does not accept the separate shared-group signal controls or
+install the dormant redelivery provider from the older signal notes.
+
+| B's state | Accepted timer provider before this fix | Final signal provider |
+| --- | --- | --- |
+| Default disposition, blocked in `mach_msg` receive | Pass, child status 15 | Pass, child status 15 |
+| Default disposition, blocked in `kevent64` | Pass, child status 15 | Pass, child status 15 |
+| Ignored SIGTERM, registered dispatch signal source on a serial queue, main thread in `CFRunLoopRunInMode` | Fail, no callback after 8 seconds, fixture exit 6 and SIGKILL cleanup | Pass, callback count 1, child status 0 |
+
+The dispatch fixture reads back disposition `SIG_IGN` only after its
+registration callback. A retained idle CoreFoundation source keeps the main
+runloop waiting. Original mapped library hashes include libdispatch
+`c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459`,
+libsystem_c `a9c74bab7c339a1b7402366d89c4632d677151a4938c868595ba4f9085787928`
+and CoreFoundation `ec19d9e032c9bb066183cdcc90b40b1519002f5eaf62d264685f423932ecfbc9`.
+The original runtime image SHA remains
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+
+### Where the signal was lost
+
+The failing capture observes Linux SIGTERM with `si_code=0` in B's worker,
+then darlingserver's `sigprocess` returns signal 15, and the client returns
+from its ignored-signal path. GDB's breakpoint in our
+`evfilt_signal_copyout` never fires. The old backend creates Linux signalfd
+and blocks the signal only in the registering thread. Another unblocked
+worker handles and consumes the signal, leaving signalfd unreadable. The
+loss is between real Linux signal delivery and the kqueue signal knote,
+not in A's kill or the default-fatal Mach wait.
+
+The default Mach capture also records `interrupt_enter` aborting the pending
+receive with `MACH_RCV_INTERRUPTED` (`0x10004005`), followed by default signal
+termination. The default kqueue capture observes SIGTERM and actual signal
+termination while B is in its kevent wait. No backend wake defect is
+reproduced in either default case.
+
+### Narrow backend change and XNU references
+
+`native/patches/darlingserver-signal-knote.patch` posts process-directed
+signal observations to self-only subscriptions on the existing process
+channel before the client applies `SIG_IGN`. Each channel maintains its own
+real count, including while delivery is disabled. Thread-directed
+`SI_TKILL` is excluded; signal-channel retargeting and invalid subscriptions
+return errors. Existing process lifecycle subscriptions discard these signal
+notifications.
+
+`native/patches/libkqueue-signal-process-channel.patch` replaces signalfd
+with that channel for EVFILT_SIGNAL. Copyout returns the actual accumulated
+count. Enable and disable change epoll delivery while keeping the subscription;
+delete closes it. Registration does not replace the public disposition or
+change a signal mask. The two builders apply and hash these patches. Native
+adapter module sources, including workloop, equal the accepted timer snapshot.
+
+The user's read-only XNU `xnu-12377.1.9` reference defines SIGTERM as `SA_KILL`
+in `bsd/sys/signalvar.h:145`. In `bsd/kern/kern_sig.c`, positive-pid `kill`
+calls `psignal` at `:1392-1413`; `psignal` enters the common path at
+`:2584-2587`. That path posts `NOTE_SIGNAL` before discarding ignored signals
+at `:2125-2138`, excluding `PSIG_THREAD`; default-fatal signals call
+`thread_abort` at `:2496-2510`, while other interruptible waits use
+`thread_abort_safely` at `:2553-2560`. The default catcher terminates the
+current process at `:3087-3088,3183-3186`. Signal knotes attach only to the current
+process at `:3254-3267`, increment a matching signal count at `:3300-3314`,
+and copy and clear that count at `:3344-3351`.
+
+For libdispatch, the pinned upstream reference is commit
+`2361ffb78a76f7ee488cd052eb0bc5c767118bf9`:
+[`src/event/event.c:312-321`](https://github.com/apple-oss-distributions/libdispatch/blob/2361ffb78a76f7ee488cd052eb0bc5c767118bf9/src/event/event.c#L312)
+defines its signal source as EVFILT_SIGNAL with EV_CLEAR and additive data;
+[`src/source.c:1177-1217`](https://github.com/apple-oss-distributions/libdispatch/blob/2361ffb78a76f7ee488cd052eb0bc5c767118bf9/src/source.c#L1177)
+merges the event and wakes the source's target queue. The actual runtime
+library result is measured separately above.
+
+### Final measurements and retained failed attempts
+
+The three final pair runs exit zero in
+54.160, 58.831
+and 57.467 seconds. All three GDB observers exit
+zero. The dispatch trace records Linux SIGTERM, then
+`SIGNAL_KNOTE_COPYOUT_RETURN 0 COUNT 1`, and normal exit. The shared observer
+policy passed `tests.test_aux_timer_observer` in the owned container against
+SIGRTMIN+1, a breakpoint, a program SIGTRAP and a final SIGSEGV before live
+attachment. Breakpoints are in our adapter, not Apple text.
+
+The native knote control also passes: two independent queues each receive
+count 2, a disabled note retains count 2, deleting one note leaves the other
+receiving count 1, and the ignored disposition remains unchanged. Public
+`pthread_kill` produces no process signal event. Exact commands, outer exits,
+public child statuses, stdout/stderr, elapsed times, original image and
+provider identities are retained under the Evidence path. The first BANK
+runner completed 108 creations and releases with zero live values, then failed
+its final sentinel-path conversion because the evidence directory resolves
+outside the repository. Its error and partial counters are retained in
+`bank-attempt1-path-error`; repeating BANK with a small real repository-local
+output directory passes on the same server.
+
+Initial pair attempts expired a 15-second readiness bound during B's library
+startup, before A sent SIGTERM; the bound became 60 seconds. The first
+candidate passed the three cases but its regression was stopped after six
+completed gates when review found the need to exclude thread-directed
+signals. That interrupted wrapper exited 143 and is retained as a partial
+run, not acceptance. The corrected provider uses a new prefix. One final
+kqueue observer attempt expired its separate 55-second readiness polling
+bound before attachment, although B subsequently terminated correctly; its
+outer elapsed duration was not retained, as stated in
+`capture-final-readiness-failure.json`. The bounded retry uses 110 seconds
+and captures both remaining cases. No case has more than three capture
+attempts, and failed preparation does not count as a passing measurement.
+
+All 18 component gates pass in 494.154 seconds on
+server PID 9821, start counter 2607949, with no restart during
+the final probes, regression, BANK and OOL measurements. BANK adds 111
+created and 111 released values, with 0 live, in
+2.321 seconds. The exact complex OOL control passes
+in 19.765 seconds with two descriptors and
+24,576 matching bytes. `python3 -m unittest discover -s tests` passes all
+165 tests in 15.104 seconds, with the auxiliary
+observer test enabled. Final live readback preserves the same server identity
+and ELF SHA `89f8013225a62dbec0b91872017d0aea168066a8447a3e6b74a37d503b734fe1`.
+
+### Frozen handoff and remaining original-process check
+
+The owned live prefix is
+`/mnt/DATA/xsim-linux-cache/native-aux-sigterm-v45-r2-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/ios26-aux-sigterm-v45-r2-overlay`.
+The complete accepted provider is
+`.cache/large/native-aux-sigterm-provider-v45/snapshot.json`, SHA
+`1e4f4d481297d5efa96a89550520d385c67ddae65478b2059262b15e3f95a86c`.
+Its production bytes equal the measured frozen candidate
+`a2bb4b28a8ff42674ec71c0db724ce68011e95054585198650d4883096819a9c`. Only darlingserver and
+the host/simulator adapters differ from the accepted timer provider; no
+Apple file changes. The frozen capture is
+`.cache/large/native-aux-sigterm-20261017-capture/snapshot.json`, SHA
+`34498f644382f7a97fe36cde57f00266cfa120c2e516eeca76a5522a14012215`. Both manifests pass the
+shared verifier; payloads are 0444 and directories 0555.
+
+The observation point remains the existing signal-processing RPC. Signals
+blocked in every Linux thread, and kernel-generated signals that bypass
+that RPC, remain outside this component result. Original daemons' own exit
+scheduling is also unmeasured. Bootstrap should compose this frozen correction
+with the concurrent workloop result before its owned original UI unload
+replay. This dispatch does not establish clean shutdown, a Simulator boot,
+a SpringBoard frame, an iOS app or a GUI. No existing PORTING table gate or
+metric changes, and no other owner's container, prefix or progress note is
+touched.
 
 ## Exception unwind fault attributed to Apple's mislinked x86_64 libdispatch
 

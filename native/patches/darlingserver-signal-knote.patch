@@ -1,0 +1,112 @@
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -20,6 +20,7 @@
+ #include "darlingserver/registry.hpp"
+ #include <darlingserver/thread.hpp>
+ #include <darlingserver/process.hpp>
++#include <darlingserver/kqchan.hpp>
+ #include <darlingserver/call.hpp>
+ #include <darlingserver/server.hpp>
+ #include <darlingserver/logging.hpp>
+@@ -956,6 +957,13 @@
+ 		std::unique_lock lock(_rwlock);
+ 		_interrupts.top().signal = 0;
+ 		_processingSignal = true;
++	}
++
++	// Notify process signal knotes before the client applies SIG_IGN. Unlike
++	// Linux signalfd, a Darwin signal knote does not consume a thread's signal.
++	// XNU excludes PSIG_THREAD, which corresponds to Linux SI_TKILL.
++	if ((code == SI_USER || code == SI_QUEUE) && bsdSignalNumber > 0 && bsdSignalNumber < 32) {
++		_process->_notifyListeningKqchannels(NOTE_SIGNAL, bsdSignalNumber);
+ 	}
+ 
+ 	dtape_thread_process_signal(_dtapeThread, bsdSignalNumber, linuxSignalNumber, code, signalAddress);
+--- a/src/kqchan.cpp
++++ b/src/kqchan.cpp
+@@ -433,7 +433,7 @@
+ //
+ // process
+ //
+-// TODO: NOTE_REAP and NOTE_SIGNAL
++// TODO: NOTE_REAP
+ //
+ 
+ DarlingServer::Kqchan::Process::Process(std::shared_ptr<DarlingServer::Process> process, pid_t nspid, uint32_t flags):
+@@ -471,6 +471,18 @@
+ 
+ 	auto targetProcess = *maybeTargetProcess;
+ 
++	// Signal subscriptions are in-process only. The low byte is the signal
++	// number in this internal channel mode, not EVFILT_PROC tracking flags.
++	if (_flags & NOTE_SIGNAL) {
++		if ((_flags & ~0x080000ffU) || !(_flags & 0xff) || (_flags & 0xff) >= 32) {
++			throw std::system_error(EINVAL, std::generic_category());
++		}
++		if (targetProcess != _process.lock()) {
++			throw std::system_error(EPERM, std::generic_category());
++		}
++	}
++
++
+ 	_targetProcess = targetProcess;
+ 
+ 	int fd = Kqchan::setup();
+@@ -527,14 +539,15 @@
+ void DarlingServer::Kqchan::Process::_modify(uint32_t flags) {
+ 	std::unique_lock lock(_mutex);
+ 
+-	_flags = flags;
++	const bool invalidSignalChange = ((flags | _flags) & NOTE_SIGNAL) && flags != _flags;
++	if (!invalidSignalChange) _flags = flags;
+ 
+ 	Message msg(sizeof(dserver_kqchan_reply_proc_modify_t), 0, _checkForEventsAsyncFactory());
+ 
+ 	auto reply = reinterpret_cast<dserver_kqchan_reply_proc_modify_t*>(msg.data().data());
+ 
+ 	reply->header.number = dserver_kqchan_msgnum_proc_modify;
+-	reply->header.code = 0;
++	reply->header.code = invalidSignalChange ? -EINVAL : 0;
+ 
+ 	kqchanProcLog.debug() << *this << ": Sending modification reply/acknowledgement" << kqchanProcLog.endLog;
+ 
+@@ -602,6 +615,12 @@
+ 				// if this event contains no events that the user is interested in, drop it
+ 				kqchanProcLog.debug() << *this << ": event does not contain any events the user is interested in; dropping event" << kqchanProcLog.endLog;
+ 				continue;
++			}
++
++			if (savedFlags & NOTE_SIGNAL) {
++				// The signal branch already validated the signal number and stores
++				// the real number of observations in data. No child tracking.
++				break;
+ 			}
+ 
+ 			if (savedFlags & NOTE_TRACK) {
+@@ -644,6 +663,26 @@
+ };
+ 
+ void DarlingServer::Kqchan::Process::_notify(uint32_t event, int64_t data) {
++	// Each channel has an independent counter, including disabled notes. This
++	// preserves XNU's process-wide broadcast without changing signal masks.
++	{
++		std::unique_lock lock(_mutex);
++		if (_flags & NOTE_SIGNAL) {
++			if (event != NOTE_SIGNAL || data != (_flags & 0xff)) return;
++			if (!_events.empty()) {
++				++_events.back().data;
++			} else {
++				Event signalEvent;
++				signalEvent.events = NOTE_SIGNAL;
++				signalEvent.data = 1;
++				signalEvent.newKqchan = nullptr;
++				_events.push_back(std::move(signalEvent));
++			}
++			if (_socket) _sendNotification();
++			return;
++		}
++		if (event == NOTE_SIGNAL) return;
++	}
+ 	Event newEvent;
+ 
+ 	kqchanProcLog.debug() << *this << ": notified with {event=" << event << ",data=" << data << "}" << kqchanProcLog.endLog;
