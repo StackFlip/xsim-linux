@@ -35,6 +35,7 @@ AUX_DMG=$CACHE/runtime26-original-readonly.dmg
 AUX_CRED_MOUNT=$CACHE/native-credentials-runtime-mount
 AUX_RUNTIME_MOUNT=$CACHE/native-aux-runtime-mount
 CONTAINERS=(xsim-native xsim-native-aux xsim-bootstrap xsim-display)
+DISPLAY_FUSE_LIB=$CACHE/display-root-runtime-environment-v5/fuse-lib
 MOUNT_WAIT_SECONDS=20
 
 failures=0
@@ -145,6 +146,7 @@ ensure_mount() {
     fi
     local -a exec_args=(docker exec -d)
     [ "$user" != "-" ] && exec_args+=(--user "$user")
+    [ "$c" = xsim-display ] && exec_args+=(--env "LD_LIBRARY_PATH=$DISPLAY_FUSE_LIB")
     exec_args+=("$c" "$APFS" "$@")
     log "run   ${exec_args[*]}"
     if ! "${exec_args[@]}"; then
@@ -181,17 +183,11 @@ ensure_mount xsim-native-aux root "$AUX_CRED_MOUNT" /ios-mount \
 ensure_mount xsim-native-aux ubuntu "$AUX_RUNTIME_MOUNT" "$AUX_RUNTIME_MOUNT" \
     "$AUX_DMG" "$AUX_RUNTIME_MOUNT"
 
-# xsim-display mounts nothing: /ios-mount -> mnt/DATA/xsim-linux-cache/runtime26-mount
-# through the cache bind, which only works if the container started after step 1.
-if container_running xsim-display; then
-    if in_container_listing_ok xsim-display /ios-mount/root; then
-        skip "xsim-display:/ios-mount sees host runtime26-mount ($(docker exec xsim-display readlink /ios-mount))"
-    else
-        fail "xsim-display:/ios-mount is empty; it was running before the host mount existed. The display owner must restart xsim-display (docker restart xsim-display) and re-run this script."
-    fi
-else
-    fail "xsim-display not running"
-fi
+# xsim-display: root-owned reader at /ios-mount-root like bootstrap, but the
+# container image lacks libfuse3, so apfs-fuse needs the recorded library path
+# (display-ui-bridge-recovery-v2/container-mount.json).
+ensure_mount xsim-display root /ios-mount-root /ios-mount \
+    -o ro,allow_other /runtime-image.dmg /ios-mount-root
 
 # --- summary ----------------------------------------------------------------
 log "== docker ps"
