@@ -2,9 +2,104 @@
 
 ## Status
 
-Blocker: Original IOHIDEventSystemClose has a separately captured null-notification-port crash in IONotificationPortSetDispatchQueue; its 50 ms CFRunLoopRunInMode wait now finishes on time.
-Evidence: .cache/evidence/native-aux-dispatch-timer-20261017/summary.json
-Next: Hand off the frozen timer correction and follow the next measured original-process operation, keeping the separately diagnosed Close fault with its owner.
+Blocker: Original backboardd, and every original process, dies with SIGSEGV at libunwind `_Unwind_RaiseException+0x18f` when an exception crosses libdispatch's `_dispatch_client_callout`, because Apple's x86_64 libdispatch file carries a mislinked unwind personality pointer that reads as 0x20019008070c10; this lives in Apple's bytes, so no loader, provider or kernel change can correct it.
+Evidence: .cache/evidence/native-aux-unwind-personality-20261017/summary.json
+Next: Hand the Apple-side attribution to bootstrap so its SIMULATOR_PRODUCT_CLASS environment fix removes backboardd's throw itself, and follow the next measured original-process operation on the unchanged v43 provider.
+
+## Exception unwind fault attributed to Apple's mislinked x86_64 libdispatch
+
+Bootstrap's round-4 capture (commit `192ef9f`) left one question open: why
+libunwind loads its personality pointer from libdispatch VM `0x43c5e`, inside
+`__TEXT,__eh_frame`, and calls the non-canonical value `0x20019008070c10`.
+This round reproduces the fault with original-library probes on the auxiliary
+container, decodes the exact unwind records, and attributes it to Apple's file.
+
+### Measured probe cases on the unchanged v43 provider
+
+`native/aux_exception_unwind_probe_cxx.cpp` (libc++abi `__gxx_personality_v0`)
+and `native/aux_exception_unwind_probe_objc.m` (libobjc `__objc_personality_v0`,
+Foundation `NSException` raised inside `@try`) run five cases each on the owned
+prefix `/mnt/DATA/xsim-linux-cache/native-aux-dispatch-timer-v43-prefix`,
+server PID 7742/start 2234059 before and after, with explicit `DPREFIX`.
+Each probe installs an in-process `sigaction` reporter; no debugger attaches.
+
+| case | throw and catch | C++ | Objective-C |
+| --- | --- | --- | --- |
+| direct | no Apple frame between throw and catch | exit 0, caught | exit 0, caught `XSIMUnwindProbe` |
+| inside | both inside a `dispatch_sync` block | exit 0, caught | exit 0, caught |
+| across | throw inside `dispatch_sync` block, catch outside | SIGSEGV si_code 128, RIP `...6c8f`, RAX `0x20019008070c10` | same signature |
+| continue | our thunk, correct indirect CIE personality returning 8 | exit 0, caught | exit 0, caught |
+| fatal | our thunk, personality returning 3 (Apple's noexcept semantics) | SIGABRT, "terminating due to uncaught exception of type int" | SIGABRT, NSException uncaught report |
+
+The `across` cases reproduce backboardd's signature exactly. The `inside`
+cases show that the ordinary `@try/@catch` inside a block survives, so a
+framework only dies when an exception escapes a block. The `continue` and
+`fatal` thunks in `native/aux_exception_unwind_thunk.S` copy the callout's
+prologue, force DWARF compact mode with a `.cfi_escape` nop and carry a
+correctly linked `DW_EH_PE_indirect|pcrel|sdata4` CIE personality; under the
+same mapping libunwind resolves and calls them correctly. Exact commands,
+exits, stdout, stderr and elapsed times are in `probe-runs.json`.
+
+### How the personality pointer is derived
+
+Original libdispatch SHA `c8916ca8…3351c459`, x86_64 slice at fat offset
+`0x4000`, linked by ld 1267.0 (`LC_BUILD_VERSION` tool 3). `__TEXT,__eh_frame`
+is at VM `0x43a40`, size `0x408`. Its only `zPR` CIE is at section offset
+`0x208`, VM `0x43c48`, augmentation data `9B 04 00 00 00 10`: personality
+encoding `0x9b`, a signed 32-bit pc-relative displacement of 4 stored at VM
+`0x43c5a`, then FDE encoding `0x10`. The displacement resolves to `0x43c5e`,
+the CIE's own `R` byte; the eight bytes there, `10 0c 07 08 90 01 20 00`,
+are the value libunwind loads. Four FDEs use this CIE: `_dispatch_client_callout`
+(`0x1b3a3`), `callout2` (`0x1b3ab`), `callout3`/`callout3_a` (`0x1b3b3`) and
+`callout4` (`0x1b3bb`). `__unwind_info` gives those functions encodings
+`0x04000224`, `0x04000248`, `0x04000270` and `0x04000298`, DWARF mode with the
+FDE offset, and its personality array has zero entries. No `__DATA_CONST`
+fixup targets `0x1b39d`, so the personality slot was never emitted.
+
+The intended personality is the private function immediately before the
+callouts, `___dispatch_noexcept_personality` at `0x1b39d`, bytes
+`b8 03 00 00 00 c3`: it returns 3, `_URC_FATAL_PHASE1_ERROR`, which makes an
+exception escaping a dispatch block end in libc++abi `terminate`. The arm64
+slice of the same file proves this: its `zPR` CIE displacement `0x37de` reaches
+`__DATA_CONST,__got` slot `0x480a0`, whose chained rebase targets `0x1be84`,
+the arm64 `___dispatch_noexcept_personality`, and its personality array lists
+that slot. Only the x86_64 slice is mislinked.
+
+libunwind (original SHA `bc71dace…1407fb`) takes the standard path, cited from
+llvm-project `llvmorg-19.1.0` `libunwind/src` and copied into the evidence:
+`UnwindCursor.hpp:2607-2612` finds the compact entry, `compactSaysUseDwarf`
+selects the DWARF record, `getInfoFromDwarfSection` stores
+`_info.handler = cieInfo.personality` at `:1639`; `DwarfParser.hpp:377-382`
+parses the `P` augmentation with `getEncodedP`; `AddressSpace.hpp:331,356`
+apply `DW_EH_PE_pcrel` and the `DW_EH_PE_indirect` load, which is the measured
+`mov (%rax),%rax` at libunwind VM `0x3b3e`; `UnwindLevel1.c:152-175` calls the
+personality in phase 1, the measured `callq *%rax` at VM `0x6c8f` with
+`edi=1`, `esi=_UA_SEARCH_PHASE`.
+
+The value is not an unslid shared-cache pointer, an unapplied bind or a
+mis-selected code path. The field is a pc-relative displacement into the same
+`__TEXT` segment, invariant under any slide; `__TEXT` has no chained-fixup
+chain; this runtime root ships no dyld_sim shared cache (no
+`System/Library/Caches/com.apple.dyld`; Apple builds one on a macOS host with
+`Contents/Resources/update_dyld_sim_shared_cache`, a macOS tool), and a cache
+build cannot invent the missing slot either. Under rule 1 the bytes stay as
+they are. No patch, provider, prefix or server change is produced, so the 18
+component gates, BANK and the exact OOL control are not re-run; the live server
+PID 7742/start 2234059 is unchanged and the accepted provider remains
+`23e8b2b81f6382a664a5d4e07bb4ad43366381a463e4746991e1ee44847746f2`.
+
+Consequence for the critical path: backboardd's crash is Apple's
+"exception escaped a dispatch callout" terminate case, turned into SIGSEGV by
+the missing slot; on Apple's own host it would abort as well. Removing the
+throw (bootstrap's `SIMULATOR_PRODUCT_CLASS` staging) is the only fix. The
+frozen capture is
+`.cache/large/native-aux-unwind-personality-20261017-capture/snapshot.json`,
+SHA `5ee1f6632208cfb2398ea9d8037ba55dcfafb8fb95be02978a9680b35fbb1506`,
+31 payloads, verified by `tools/verify_snapshot.py`. Original image SHA remains
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`; no Apple
+file is modified, and no other owner's container, prefix or note is touched.
+This is a component attribution; no Simulator boot, SpringBoard frame,
+rendered iOS app or GUI is claimed.
 
 ## Dispatch timer rearm loss located and corrected
 
