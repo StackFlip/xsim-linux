@@ -91,4 +91,8 @@ observed logd notify_register_tz/localtime_r wait and SpringBoard dyld
 dependency loading at 90 seconds are waits, not unsupported calls; the third
 warm fault-observer run (5a056af1) is a narrower diagnosis of the same SIGILL
 obstacle, confirming the termination gives an attached tracer no stop event
-or registers, with the passage itself re-verified.
+or registers, with the passage itself re-verified; the captured fault
+(1a87ecf3) names the exact mechanism of that same SIGILL obstacle, libdispatch's
+"Unable to make memory port" client crash on truthful error 46, so it is a
+narrower diagnosis and not a second count, and the obstacle stays uncleared
+until a real memory-port backend passes a measured original replay.

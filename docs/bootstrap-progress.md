@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd exits with SIGILL about 0.2 seconds after its verified logging metadata initialization completes, and original runningboardd and logd exit with the same SIGILL before unload; the faulting instruction is not yet captured.
-Evidence: `.cache/large/bootstrap-v39-warm-fault-observer-capture-v1/snapshot.json`
-Next: Hold for the kernel's corrected measured fault observer, which is validating the fatal-signal handling policy, PID namespace and thread exit semantics against a source-owned SIGILL fixture, then capture the actual SIGILL siginfo, faulting PC and backtrace with the unchanged 256-byte loader.
+Blocker: Original libdispatch fails to make the firehose memory port after the successful anonymous mapping, receives truthful error 46, and runs its deliberate ud2 client crash with the message "BUG IN CLIENT OF LIBDISPATCH: Unable to make memory port", so backboardd, runningboardd and logd exit with SIGILL during startup.
+Evidence: `.cache/large/bootstrap-v39-sigill-fault-capture-v1/snapshot.json`
+Next: Kernel supplies the real firehose memory-port backend for the mapped 0x40000 firehose region, then replay measures the next original startup operation.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-prefix`, overlay
@@ -78,6 +78,57 @@ unsupported calls.
 Frozen capture `bootstrap-v39-warm-firehose-passage-capture-v1`, SHA
 `2cb9966bfcb27ad3cac1ecdecee8b9cdbbdc66a424a3ce17a563e92497429d9d`, holds 82
 payloads and passes the shared snapshot verifier. All four Simulator
+acceptance checks remain open.
+
+## The actual SIGILL is libdispatch's firehose memory-port client crash
+
+The fourth warm replay used the kernel's corrected measured fault observer
+handoff `7428ad24` through the minimal master derivative `241823ee`, changing
+only the observer pointer, on the same owned prefix, provider `6aa07b00` and
+unchanged 256-byte loader. The original launchd_sim logs the same
+system-logger bind EADDRINUSE 48 at 09:23:24.474217.
+
+The strict map and metadata passage re-verifies on a fourth original backboardd
+instance, Linux pid 7014, guest pid 636, before the observer deletes its
+hardware code breakpoints and arms the explicit signal catchpoint. The
+catchpoint captures the real termination as a SignalEvent with SIGILL at Unix
+time 09:24:40.644068, and the original launchd records the same instance
+exiting due to SIGILL at 09:24:40.823794.
+
+The faulting instruction is libdispatch's deliberate crash stub. RIP is
+0x7c43f627c040, libdispatch virtual offset 0x3a040, whose bytes are ud2
+followed by the movsxd rax, edi and lea rcx crash-report stores. RAX and RDI
+both hold 46, KERN_NOT_SUPPORTED, and the string sampled at RCX is Apple's own
+message "BUG IN CLIENT OF LIBDISPATCH: Unable to make memory port". Adjacent
+strings name the other firehose crash paths: "Unable to register with logd",
+"firehose_drain_notifications_once() failed" and "firehose_mig_server doesn't
+handle replies". The frame chain runs from the crash stub through
+libdispatch+0x2a452, +0x29049, +0x29333 and +0x29357, called from
+libsystem_trace+0x6f10 inside the dyld_sim initializer chain, with the
+outermost frames reaching libdispatch+0x1b3a9, libsystem_trace+0x11c21 and
+BackBoardServices.
+
+The causal chain is now complete and measured. The v39 anonymous map fix
+succeeds, the metadata initialization passes, and then original libdispatch
+firehose buffer creation tries to make the firehose memory port. The truthful
+memory-entry backend returns KERN_NOT_SUPPORTED 46, and Apple's
+DISPATCH_CLIENT_CRASH executes ud2, which is the SIGILL that kills backboardd,
+runningboardd and logd during startup. This also resolves the open question
+from the memory-entry notes: the firehose path is a deliberate client crash,
+not a graceful static error branch. Kernel owns the demanded real memory-port
+backend for the already mapped 0x40000 firehose region.
+
+The bounded original run completes again. Load returns 0, unload returns 0 in
+20.322 seconds, the measured run takes 275.313 seconds, notifyd 8119 survives
+the 45-second cleanup bound and requires SIGKILL, and server 33 with start
+counter 990777 survives its fourth full original run. The original launchd.log
+records the same SIGILL exits for runningboardd 631 and 707, backboardd 636
+and 730, and system logd 644, all before the unload.
+
+Frozen capture `bootstrap-v39-sigill-fault-capture-v1`, SHA
+`1a87ecf339d419afcd2fdebafe1d70a37adeeebb6eae1917d5432d726012f81c`, holds 88
+payloads and passes the shared snapshot verifier. The actual faulting
+instruction is captured; the fault itself is not fixed. All four Simulator
 acceptance checks remain open.
 
 ## The attached fault observer cannot catch the post-metadata termination
