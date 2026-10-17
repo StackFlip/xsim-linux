@@ -1,21 +1,97 @@
 ## Status
-Blocker: Original v35 initializer receive completion remains unverified after selected Call24 entry posting returned, and bounded cleanup leaves three UI processes alive.
-Evidence: `.cache/large/bootstrap-ui-v35-selected-capture-v1/snapshot.json`
-Next: Review the private S2C wait's execution identity and suspend/resume ownership while preserving logical impersonation and deferral lifetime, and account for incomplete owned cleanup.
+Blocker: Original launchd_sim thread 287 (container nstid 35), the thread darlingserver signalled for RunningBoard's out-of-line copy, has already taken real-time signal 35 and sits inside the signal handler's server call 24 (S2CPerform) sleeping in recvmsg on fd 1022 for a reply that never comes; signal 35 is neither blocked nor pending on it or any other launchd_sim thread, so the stall is the server-side wait on the interrupt-enter semaphore, not a lost or blocked client signal.
+Evidence: `.cache/large/bootstrap-ui-v35-client-stall-capture-v3/snapshot.json`
+Next: Hold the client side as measured and rerun this same frozen driver only after a kernel patch claims to wake the interrupt-enter semaphore waiter.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-overlay`, configuration
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v35-r2/ui/configuration`.
-All ten installed production hashes match provisional v35 `da255168`. Current
-server 51/start 2542282 survives untraced after standard owned recovery.
-Latest bounded unload leaves SpringBoard 270/start 2560768,
-RunningBoard 276/start 2560772 and backboardd 282/start 2560776 D/untraced;
-original parent 238 is absent. No later terminal observation was made.
-Prior v24b, v31, v32 and first provisional v35
-prefixes remain preserved. V35 component acceptance and final release remain
-HOLD. Original service lifecycle and all four Simulator acceptance checks
-remain unverified.
+All ten installed production hashes match provisional v35 `da255168`. After the
+2026-10-17 host reboot the owner's current server is 162/start 254614 S/untraced,
+started by Darwin `id` with the explicit prefix. Latest bounded unload leaves
+SpringBoard 317/start 277073, runningboardd 324/start 277079 and backboardd
+328/start 277082 as unreaped zombies under prefix launchd 177, plus three
+zombie gdb 389/432/458; original parent 285 is absent and no original runtime
+map remains. Prior v24b, v31, v32 and first provisional v35 prefixes remain
+preserved. V35 component acceptance and final release remain HOLD. Original
+service lifecycle and all four Simulator acceptance checks remain unverified.
+
+## v3 client-side capture names the signalled launchd_sim thread at the stall
+
+Frozen `bootstrap-ui-v35-client-stall-capture-v3`, SHA `983c6ba5c3806a03bfff764cfbcabe61f4d1f1deb10511c8de4e272d92b50ecc`,
+contains the single replay requested by coordination 2026-10-16 decision 3,
+its server start, the frozen driver and the DMG hash. Driver snapshot
+`bootstrap-ui-v35-client-stall-driver-v3`, SHA `9b580a6a`, is last night's
+unfrozen v1 driver plus per-thread gdb backtraces, the S2C signal facts, a
+client-side `/proc` pass taken before any debugger touches the parent or the
+server, an optional server mapper join and a bounded cleanup with full
+process accounting. A v2 freeze of the same driver failed before any runtime
+command because it imported `thread_states.py` for its constant
+(`.cache/evidence/bootstrap-ui-v35-client-stall-v2/failed-command.json`).
+
+After this morning's host reboot and `tools/recover_environment.sh`, the owned
+container had no server. `start_server.py` verifies provider `da255168`, all
+ten installed hashes and original launchd SHA `8ec3fd55`, then runs Darwin
+`id` with the explicit v35-r2 prefix; exit 0 in 9.9 seconds records new server
+162/start 254614 (`.cache/evidence/bootstrap-ui-v35-client-stall-v2-server-start`).
+The Apple image `iOS_26.5_Universal_Simulator_23F77.dmg` (10,597,197,700 bytes,
+bind-mounted read-only as `/runtime-image.dmg`) hashes to the previously
+recorded `e27aaecf`.
+
+The replay exits 0 in 195.9 seconds (`.cache/evidence/bootstrap-ui-v35-client-stall-v3`).
+Original load exits 0 at 06:44:54 UTC and matching maps identify launchd_sim
+285/start 271839, SpringBoard 317, runningboardd 324 and backboardd 328. At
+120.7 seconds runningboardd is in recvmsg with a valid captured mach_msg
+RPC 38 header addressed to the parent's receive right, which is the stall.
+The first `/proc` pass is read-only and precedes every gdb attach. It records,
+for all four launchd_sim threads and each child's single thread, `stat`,
+`status`, `wchan`, `syscall` and the kernel `stack`.
+
+S2C signal: `src/thread.cpp:1035` sends `LINUX_SIGRTMIN + 1` through
+`tgkill` (`:1438`), so it is thread-directed and shows in a thread's `SigPnd`,
+never in `ShdPnd`. The generated header `native-server-rebuild/src/startup/rtsig.h`
+defines `LINUX_SIGRTMIN 34`, giving signal 35; the installed provider server
+`08626d98` was built by the same `xsim-native-builder:24.04` image
+(`server-provenance.json`) but is a different binary from the current rebuild
+output `63b86c40`. Every launchd_sim thread catches signal 35 (`SigCgt`
+`000000077fdafeff`).
+
+Thread states at the stall, launchd_sim 285 (`s2c-target-thread.json`,
+`launchd-sim-frames-symbolized.json` via `llvm-nm` on the provider dylib):
+
+| Linux tid / nstid | syscall | wchan | SigBlk | SigPnd | ShdPnd | signal 35 | frames (innermost first) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 287 / 35, server-selected S2C target, active server call 24 | recvmsg fd 0x3fe | `__skb_wait_for_more_packets` | `000000007ffbfeff` | 0 | 0 | caught, not blocked, not pending | `_dserver_rpc_explicit_s2c_perform+0x2a2`, `_dserver_rpc_s2c_perform+0x2e`, `_sigrt_handler+0x14e`, `_sig_restorer` |
+| 298 / 46, impersonated receive worker | recvmsg fd 0x3fa | `__skb_wait_for_more_packets` | `000000007ffbfeff` | 0 | 0 | caught, not blocked, not pending | `_dserver_rpc_explicit_pthread_canceled+0x2b1`, `_dserver_rpc_pthread_canceled+0x34`, `_sys_pthread_canceled+0x37`, `_sys_recvfrom+0x25`, `__darling_bsd_syscall+0x32`, libxsim_kernel `+0xccfa` |
+| 285 / 33, main | rt_sigsuspend | `sigsuspend` | `fffffffe7ffbfeff` | 0 | 0 | caught, blocked, not pending | `__darling_thread_terminate+0x2b`, `_sys_bsdthread_terminate+0x46` |
+| 299 / 47 | rt_sigsuspend | `sigsuspend` | 0 | 0 | 0 | caught, not blocked, not pending | `__darling_bsd_syscall+0x32`, libdispatch `+0x19e60` |
+
+Thread 287 therefore already took signal 35: it is inside Darling's
+`sigrt_handler`, which issued server call 24 and is waiting in recvmsg for the
+reply that `_s2cPerform` would send after the interrupt-enter semaphore wakes.
+The mapper, run afterwards on the owner's server only, independently selects
+the same thread 287/nstid 35 with active call 24 in the exit wait and names
+298/nstid 46 as the impersonated worker. The gdb attach to launchd_sim is
+all-stop and read-only; `/proc` passes before, after and five seconds later
+show identical syscall, wchan and masks on all four threads, and
+`voluntary_ctxt_switches` rise by exactly 2 per thread across the attach and
+by 0 afterwards. The children at the stall: SpringBoard 317 running in
+userspace, runningboardd 324 and backboardd 328 each sleeping in recvmsg on
+fd 0x3ff with no signal blocked or pending. `dserver.log` is empty at the
+default level.
+
+Bounded cleanup: unload exits 0 in 20.24 seconds and parent 285 is absent.
+All three children are zombies within 40.1 seconds without any SIGKILL
+(SpringBoard wait 134, backboardd 139, runningboardd 0) under prefix launchd
+177, which does not reap them; container PID 1 is `sleep infinity`. Processes
+left alive in `xsim-bootstrap` (`processes-final-all.json`): PID 1 `sleep`,
+25 `apfs-fuse`, server 162/start 254614 S with its prefix jobs 177, 182-186
+(launchd, shellspawn, memberd, securityd, opendirectoryd, iokitd), zombies
+317/324/328, and three zombie gdb 389/432/458 from the bounded attaches.
+No original runtime map remains. This is a client-side diagnosis of the same
+stall; no blocker is cleared, no gate row changes, and no Simulator boot,
+frame, GUI, service lifecycle or clean shutdown is claimed.
 
 ## Fresh v35 Call24 exit wait after owned recovery
 
