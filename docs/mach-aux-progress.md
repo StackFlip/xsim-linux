@@ -2,9 +2,147 @@
 
 ## Status
 
-Blocker: Original IOHIDEventSystem's timed runloop probe remains in CFRunLoopRunInMode's Mach receive after HID callbacks; the earlier worker-routing SIGSEGV does not reproduce on the current auxiliary provider.
-Evidence: .cache/evidence/native-aux-iohid-fault-20261017/summary.json
-Next: Trace the timed runloop's timer wakeup on the unchanged auxiliary server before choosing a backend change.
+Blocker: Original IOHIDEventSystem's 50 ms CFRunLoopRunInMode remains in an infinite Mach receive after its dispatch-source deadline; the reason that dispatch timer fails to wake the main loop remains unresolved.
+Evidence: .cache/evidence/native-aux-runloop-timer-20261017/summary.json
+Next: Trace the dispatch-source timer's default-workqueue registration and delivery before choosing a backend change.
+
+## Timed runloop wakeup capture on the unchanged auxiliary server
+
+The measured wait does not request either of the proposed server timeout
+operations. Original CoreFoundation creates a dispatch-source timer for the
+RunInMode deadline. Its original `__CFRunLoopRun` disassembly at VM
+`0x91f09-0x92030` selects a global queue, creates the timer source, installs
+its handlers, calls `dispatch_source_set_timer` and resumes the source.
+The `mk_timer_create` reply alone does not establish an armed Mach timer.
+No `mk_timer_arm_trap` or `mk_timer_expire` occurs in the captured server
+intervals. An expiration-message loss or a duct-tape failure to resume a
+thread after that message is therefore not established.
+
+The final live sample records Linux PID/TID 6171, Darwin PID/TID 621, blocked
+in original `__CFRunLoopServiceMachPort+0x91` from `__CFRunLoopRun+0x54e`.
+The actual server trap receives options `0x07000806`, send size 0, receive
+size 3072, receive name 14339, timeout argument `0xffffffff`, priority 0 and
+message/receive buffer `0x7fffffdff100`. The options omit
+`MACH_RCV_TIMEOUT`, bit `0x100`. The server's matching saved receive object
+is `0x5dc389448b00`, its continuation is `ipc_mqueue_receive_continue`,
+its receive state is `MACH_RCV_IN_PROGRESS`, and its wait result is -1.
+The server thread is suspended with XNU state 1, `wait_timer_active=0` and
+`wait_timer_is_set=false`. These are a genuine indefinite receive and its
+inactive timeout, not an ignored finite receive deadline.
+
+Four `ipc_pset_add` calls insert ports `0x5dc38936b2a0`,
+`0x5dc389459420`, `0x5dc389417810` and `0x5dc389439d70` into that same
+receive-set object. This records actual insertions, not a complete final
+membership audit. The live table walk stopped on a null kernel object before
+reaching the timer port and receive set. The original timer-create reply
+returns name 13831; no arm request supplies it with a deadline. Complete
+server debug logs, a probe-only log selection, trap arguments, thread state,
+registers, frame chains and mapped-image hashes are retained in the evidence.
+
+The unchanged probe requests 0.05 seconds. The original runloop's saved frame
+records absolute deadline 21139571639600 and dispatch-source object
+`0x7fddd47122f0`. The observation clock is 21140864020931 ns, already
+1,292,381,331 ns past that deadline. The frame offsets come from the
+disassembly of the actual mapped CoreFoundation, with its caller chain
+retained. The stack slot originally holding the seconds argument later holds
+flags, so its raw double interpretation is not a preserved argument value.
+Linux timer descriptors 18, 21 and 22 have zero pending ticks;
+descriptor 18 is disarmed, while 21 and 22 have about 292 and 43192 seconds
+remaining. No sampled descriptor has the overdue 50 ms deadline. This does
+not identify the particular dispatch timer knote or prove why its earlier
+deadline did not reach the timer backend. The event-manager thread's sampled
+semaphore wait is also insufficient to claim a deadlock.
+
+In plain words, the runloop's dispatch timer does not supply its timeout
+wakeup after HID initialization. The requested choice between a lost armed
+Mach timer, an ignored Mach receive timeout and a delivered timer message
+with no thread wakeup rests on operations this consumer did not request.
+The exact defect inside dispatch timer registration or delivery remains
+uncaptured. This round adds no speculative darlingserver patch, installs no
+provider and creates no prefix.
+
+The read-only XNU reference remains commit
+`f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`.
+`osfmk/ipc/mach_msg.c:787-802` forwards the receive parameters;
+`osfmk/ipc/ipc_mqueue.c:991-1003` uses a deadline only when
+`MACH_RCV_TIMEOUT` is present, otherwise deadline zero.
+`osfmk/kern/clock.c:1642-1654` converts a requested interval to an absolute
+deadline. `osfmk/kern/mk_timer.c:140-174` sends the real timer message only
+for an armed timer. The separate kqueue timer contract is described at
+`bsd/kern/kern_event.c:1408-1431`. Inventing an arm or imposing a receive
+timeout would change Apple's request rather than implement those semantics.
+
+### Observer validation and capture limits
+
+Before the first Apple-process attachment, the new auxiliary observer policy
+passes `tests/test_aux_timer_observer.py` against a synthetic Linux program
+inside the owned auxiliary container. It delivers SIGRTMIN+1, suppresses the
+program's artificial SIGTRAP, handles a debugger breakpoint without passing
+the trap into the inferior, and captures the subsequent SIGSEGV. The first
+offline invocation failed because it passed a host-only symlink path to the
+container; resolving the temporary directory fixes that test before any
+Apple attachment. Apple-process samples use no breakpoints and do not
+continue the inferior under GDB. Tracing breakpoints are in our own server.
+The server already has `DSERVER_LOG_LEVEL=debug` in its live environment.
+
+All three permitted replays are retained. Attempt 1 reaches callbacks but
+its driver loses completion bookkeeping on a missing prior script path;
+the recovered raw wait and server trace remain, without an invented client
+exit status. Attempts 2 and 3 both receive all three HID callbacks and exit
+137 at the external 75-second bound. Attempt 2's host submit reports an
+existing job and uses the retained managed host. Attempt 3's stale-job removal
+returns "No such process", then its fresh submission succeeds. Its saved-frame sample and
+live server thread dump are authoritative. Failed supplementary registry
+inspection, the corrected frame-selection error and a late read of a reused
+thread address are explicitly marked unusable in the evidence. No fourth
+HID replay ran.
+
+### Same-server regression and frozen evidence
+
+All 18 component gates pass in 482.350 seconds on server PID 3780, start
+counter 873790. The exact OOL control passes in 19.792 seconds with two
+descriptors and 24,576 matching bytes. BANK's first run stops before the
+survivor check because the runner requires an output path that resolves
+inside the repository, while this round's large evidence directory resolves
+onto the data disk. Its completed checks and path error remain in `bank/`.
+Repeating BANK with a small repository-local output directory passes in
+2.531 seconds, adding 111 created and 111 released values with zero live;
+the copied complete result is `bank-retry/verification.json`. This changes
+only the output path, with no server restart or provider installation.
+
+The independent original CoreFoundation control also passes on that server,
+exiting 0 in 19.981 seconds. Its signaled source returns handled-source 4;
+the same retained, valid, unsignaled source returns timed-out 3 after
+51,584,889 Mach ticks; its one-shot timer invokes the real callback and
+public stop, returning stopped 2 after 22,773,207 ticks. Normal source/timer
+cleanup completes. This is evidence against a generic failure of timed
+CFRunLoop operation on the current provider. It does not fix the conditional
+wait after HID initialization.
+
+All 165 repository tests pass in 19.523 seconds, including the actual offline
+observer test with `XSIM_OBSERVER_TEST_CONTAINER=xsim-native-aux`.
+The live prefix remains
+`/mnt/DATA/xsim-linux-cache/native-fileport-null-v42-r2-prefix`, with overlay
+`/mnt/DATA/xsim-linux-cache/ios26-fileport-null-v42-r2-overlay`.
+The final live read confirms PID 3780/start counter 873790 and server SHA
+`1669875979c34d7ba80ba22dbe1284d277467282a83af6f6b62dcb5e2a1624b4`.
+All ten installed production hashes still match the accepted provider
+snapshot SHA
+`012722439f47576dc675220928a5f28b2a95bb261708124329553d01c8822cd6`.
+Rehashing the original DMG again gives
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+
+The frozen evidence snapshot is
+`.cache/large/native-aux-runloop-timer-20261017-capture/snapshot.json`, SHA
+`2b6d9880f05ec831676a99f3725b7dd58f82b2cc901c5da6fa3cacd9be7a9c65`.
+Its 303 listed payloads retain the unchanged provider, exact diagnostic
+inputs, all three capture attempts, observer scripts/test, original image
+identities, regressions and limitations. Every file is 0444 and every
+directory 0555; the shared snapshot verifier passes. Large evidence lives
+on the data disk through the `.cache/evidence/` symlink. This is an evidence
+snapshot, not a changed provider. No PORTING gate or metric advances, and
+no Simulator boot, SpringBoard frame, iOS app, BackBoard input or GUI is
+claimed. Bootstrap's and display's files and live domains remain untouched.
 
 ## IOHID fault capture on the current auxiliary installation
 
