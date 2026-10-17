@@ -1,7 +1,50 @@
 ## Status
 Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
-Evidence: `.cache/large/display-qt-original-hid-capture-v1/snapshot.json`
+Evidence: `.cache/large/display-v41-qt-original-hid-capture-v1/snapshot.json`
 Next: Support bootstrap's next original backboardd startup and frame measurement using the unchanged frozen host bridge.
+
+## Named-memory backend preserves graphics and actual Qt input
+
+Frozen complete composition `display-v41-qt-original-hid-capture-v1`, SHA
+`9df7da3b`, contains 305 verified read-only payloads. It includes all 178
+payloads from accepted component provider `7540acf7`, the unchanged frozen
+production bridge `6e325cbf`, installed-provider metadata and the actual
+installation, startup, graphics/input and test evidence. All ten installed
+production hashes match the accepted provider, including its 256-byte
+signature-reader loader `d4d4ccae`. The earlier 4096-byte loader is not part
+of this composition.
+
+The changed provider set uses a fresh owned prefix, overlay and device,
+`display-native-prefix-v41`, `display-native-overlay-v41` and
+`display-native-device-v41`. Installed report `display-native-provider-v41`
+hashes `d9beb64f`. Installation takes 11.355 seconds. Checked startup takes
+2.348 seconds, with the original read-only mount ready before Darling
+startup and the recorded persistent stderr file.
+
+The unchanged verifier's `--qt-input --xvfb` run passes in 34.245 seconds;
+the original-library probe exits zero in 29.890 seconds. Original CALayer,
+IOSurface and SFB transfer all 256 component pixels with zero mismatches,
+payload `5e446768`, RGBA `81f61f2b`, a completed reuse fence and normal
+graphics cleanup. Qt emits keyboard usage 4 down/up and pointer down/up
+at 0.25/0.75. The production continuous Indigo bridge sends all four
+actual Mach messages successfully. Original HID callbacks receive keyboard
+down/up and digitizer down, reaching mask 7. The frame sender and HID
+registrant share audit PID 48 and generation 76. Pointer-up callback
+delivery remains unverified after callback removal. The bridge records
+normal EOF cleanup with four events delivered.
+
+Server 65/start729133 survives; the next actual Mach callback exits zero
+in 0.245 seconds. All six display protocol and frozen-boundary tests pass.
+The accepted provider's full 159 repository tests, all 18 component gates,
+BANK 111/111/0 and out-of-line copy evidence are included as lineage, not
+claimed as another display-owned run. The complete DMG digest is inherited
+from the previous frozen capture, while actual used-image hashes are
+checked again. No production source changes were needed.
+
+This verifies that the new named-entry and maximum-RW backend preserves
+the graphics and input component path. Original launchd_sim child endpoint
+lookup, constructor configuration, backboardd startup, a SpringBoard frame,
+application input and all four Simulator acceptance checks remain unverified.
 
 ## Actual Qt input reaches the original HID consumer
 
