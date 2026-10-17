@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original backboardd's firehose buffer creation calls the memory-entry backend, receives the truthful unsupported result 46, and Apple's own DISPATCH_CLIENT_CRASH ud2 kills backboardd, runningboardd and logd during startup; no real memory-port backend exists yet.
 Evidence: .cache/large/bootstrap-v39-sigill-fault-capture-v1/snapshot.json
-Next: Bootstrap captures the exact original mach_make_memory_entry_64 tuple on its owned process; kernel then implements a narrow real named-entry backend reusing the existing shared descriptor and task_map_file building blocks.
+Next: Bootstrap captures the exact original mach_make_memory_entry_64 tuple at the resolved libdispatch `+0x2a40f` CALL target on its owned process; kernel then implements a narrow real named-entry backend reusing the existing shared descriptor and task_map_file building blocks.
 
 ## Actual firehose memory-port fault and required capture tuple
 
@@ -22,30 +22,22 @@ not a graceful branch.
 
 The fault record retains the crash state only. It does **not** retain the
 make-entry call tuple: at the ud2 stub the argument registers are already
-destroyed (RAX/RDI hold the 46 result, RCX the crash string). Before a real
-named-entry backend is implemented, the exact original demand must be
-captured on the bootstrap-owned original process. Required capture, using
-the same four-site hardware observer scheme (frozen `7428ad24`, explicit
-SIGILL/SIGABRT/SIGSEGV catchpoints, same 256-byte loader and provider):
-
-1. Hardware breakpoints on the `_mach_make_memory_entry` MIG 4817 call
-   instruction inside the libdispatch frame whose return PC is
-   `+0x2a452`, and on its return, with same-thread verification against
-   the fault frames (tid 7014/guest 636 chain through `0x29049`).
-2. Raw argument registers at the call (RDI, RSI, RDX, RCX, R8, R9 plus RAX
-   and the top stack words). Do not assume SysV ordering of the six-tuple
-   `(target_task, *size, offset, permission, parent_entry,
-   *object_handle)`; record raw registers so the mapping is derived from
-   the capture itself, as the earlier logd MIG 4817 record did.
-3. Pre-call client memory reads: the 8-byte value at the size pointer
-   (size is inout on input), and the 8-byte slots at the presumed
-   object-handle output pointer and any parent-entry port name.
-4. Post-return: RAX (expected truthful 46 today) and re-reads of the same
-   size and object-handle slots (expected zero per
-   `osfmk/vm/vm_memory_entry.c:114-132` cleanup).
-5. The exact client virtual addresses of the size and object-handle slots,
-   so a future backend's reply copyout is verified byte-exact, matching the
-   four map/voucher site precedent.
+destroyed (RAX/RDI hold the 46 result, RCX the crash string). Bootstrap's
+disassembly further shows `+0x2a452` is the error/crash-report flow, not the
+make-entry return: the result dispatcher at `+0x2a42b` tests EAX from
+`CALL +0x2a40f` into a wrapper around the actual Mach routine. The exact
+original request tuple (target task, size pointer and value, offset,
+permission, object-handle output slot and parent entry) must therefore be
+captured at the resolved `+0x2a40f` CALL target (via the wrapper/GOT into the
+actual Mach symbol) on the bootstrap-owned original process, not assumed
+from frame return PCs. Required capture conditions otherwise stand:
+explicit SIGILL/SIGABRT/SIGSEGV catchpoints (frozen observer `7428ad24`),
+same 256-byte loader and provider, same-thread verification against the
+fault chain (tid 7014/guest 636), pre-call 8-byte reads of the inout size
+slot and the output handle slot, post-return RAX and slot re-reads (XNU
+failure cleanup zeroes both per `osfmk/vm/vm_memory_entry.c:114-132`), and
+the exact client virtual addresses of both slots for byte-exact backend
+copyout verification, matching the earlier logd MIG 4817 record.
 
 The server-side building blocks for the real backend already exist in
 `duct-tape/src/memory.c` of the pinned server sources: memfd shared
