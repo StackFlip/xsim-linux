@@ -66,9 +66,13 @@ original); v35 selector HOLD and source-only gates; unreaped-children cleanup;
 unexplained v26 WATCHPORTS EPERM (dropped from Blocker: line, not measured)
 
 ## 2026-10-17 (cleared 1, new 0)
-Cleared: kernel component ordinary same-task out-of-line Mach receive stall:
-the impersonating kernel runner waited as the client thread's XNU identity and
-the client thread was deferred, measured with gdb on the live v35 server and
-passed by patch v37 on the OOL control, all18 and BANK (capture 62504e91)
-Not counted: the original launchd_sim RunningBoard receive stays bootstrap's
-blocker until it is replayed on v37
+Cleared: original launchd_sim's RunningBoard out-of-line Mach receive stalls
+at the server-to-client copyout. Kernel v37 first passes the same-task component
+control, all18 and BANK, capture62504e91. The original warm replay then completes
+24,576/61,440-byte copyouts and real parent replies, independently reviewed in
+capturee33c621f and frozen with the original run in67990a6c. This is one obstacle
+and one clear, not a second count for independent verification. The warm run's
+system-logger EADDRINUSE48 fallback is explicit; logging, service lifecycle and
+GUI acceptance remain open.
+Not counted: repeated original logging backpressure already recorded on v17;
+notification readiness and unreaped or killed children remain under measurement.

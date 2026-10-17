@@ -1,21 +1,83 @@
 ## Status
-Blocker: Original launchd_sim thread 287 (container nstid 35), the thread darlingserver signalled for RunningBoard's out-of-line copy, has already taken real-time signal 35 and sits inside the signal handler's server call 24 (S2CPerform) sleeping in recvmsg on fd 1022 for a reply that never comes; signal 35 is neither blocked nor pending on it or any other launchd_sim thread, so the stall is the server-side wait on the interrupt-enter semaphore, not a lost or blocked client signal.
-Evidence: `.cache/large/bootstrap-ui-v35-client-stall-capture-v3/snapshot.json`
-Next: Hold the client side as measured and rerun this same frozen driver only after a kernel patch claims to wake the interrupt-enter semaphore waiter.
+Blocker: Original RunningBoard and backboardd wait in mach_msg during logging notification setup while original notifyd still loads; a fresh original launchd_sim logger socket separately blocks log sends because no original logd receiver is staged.
+Evidence: `.cache/large/bootstrap-ui-v37-warm-capture-v1/snapshot.json`
+Next: Stage unchanged original logd as the real logger receiver and extend the bounded observation to measure notification readiness and the next original startup failure.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v35-r2-overlay`, configuration
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v35-r2/ui/configuration`.
-All ten installed production hashes match provisional v35 `da255168`. After the
-2026-10-17 host reboot the owner's current server is 162/start 254614 S/untraced,
-started by Darwin `id` with the explicit prefix. Latest bounded unload leaves
-SpringBoard 317/start 277073, runningboardd 324/start 277079 and backboardd
-328/start 277082 as unreaped zombies under prefix launchd 177, plus three
-zombie gdb 389/432/458; original parent 285 is absent and no original runtime
-map remains. Prior v24b, v31, v32 and first provisional v35 prefixes remain
-preserved. V35 component acceptance and final release remain HOLD. Original
-service lifecycle and all four Simulator acceptance checks remain unverified.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v37-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v37-overlay`, configuration
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v37/ui/configuration`.
+All ten installed production hashes match provisional v37 `fdf4c805`, identical
+to component-status successor `47de7449`. Current server is 33/start 584954,
+S/untraced, with `DSERVER_LOG_LEVEL=debug`. Original parent 132 is absent after
+unload. SpringBoard 164, RunningBoard 171 and backboardd 176 are unreaped zombies
+with raw wait statuses 134, 0 and 139 under prefix launchd 48. Original notifyd
+411 remained alive after the 45-second cleanup bound and required SIGKILL;
+its final raw wait status is 9. No original runtime map remains. No managed
+host or Qt was started in the narrow original runs. Service lifecycle, clean
+shutdown and all four Simulator acceptance checks remain unverified.
+
+## Original server-to-client copyout advances on v37
+
+Frozen first capture `bootstrap-ui-v37-first-capture-v1`, SHA `2ac0e4b6`, holds
+75 read-only payloads. Frozen warm capture `bootstrap-ui-v37-warm-capture-v1`,
+SHA `67990a6c`, holds 89 read-only payloads. Both pass the shared snapshot
+verifier. They preserve exact commands, exits, stdout/stderr, timings, original
+images, installed hashes, client frames and cleanup observations. The unchanged
+runtime DMG hashes to `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`
+in 100.490 seconds. New provider bytes require the new owned v37 prefix and
+overlay. Unchanged original truncate exits 0 in 22.323 seconds and grows the
+19-byte smoke file to 4,097 bytes.
+
+The first turnkey attempt never loads the original runtime. Managed IOSurface
+submission and removal each expire at their 15+3-second bound after actual
+managed-context acquisition returns 0. Display independently identifies a
+separate host problem: the provider's optional spawn-attribute diagnostic writes
+to an inherited stderr pipe with no reader, so a real per-user host launchd
+gets EPIPE and SIGPIPE. A durable regular-file startup sink passes on the same
+production bytes. Kernel owns a trace-free provider successor. This host
+stderr problem is separate from the original simulator's system logger socket.
+
+The first original-only six-job run loads launchd_sim 282 and unchanged UI
+children 314/315/316. At 120 seconds, two parent workers block in Linux sendto
+on fd10, lengths 208 and 273, with unix_wait_for_peer. Original launchd and
+libsystem_sim_platform logging callers lead there. The fd identifies socket
+inode 864397; its live peer/queue is not captured before unload. RunningBoard
+and backboardd wait in original libxpc initialization. This resembles the
+historical missing SystemLoggingSocket claimant, but that resemblance alone
+does not establish the current receiver state. Run exits 0 in 147.511 seconds,
+unload exits 0 in 20.342 seconds, and server 39/start 532961 survives. The three
+children become zombies under prefix launchd 54, so clean shutdown fails.
+
+Owned recovery then reuses the same provider, prefix, overlay and configuration,
+without an installation or new prefix. It starts server 33/start 584954 with
+debug logs. Frozen driver `84cf96ec` samples actual client threads, live socket
+peers and exact v37 server fibers at 60 and 120 seconds. Both server inspections
+have zero errors and no S2C semaphore waiter. This warm original launch reports
+EADDRINUSE48 for the existing system logger pathname, then finishes both System
+and iOSUser import phases. This is an original error fallback, not a logging
+fix or a successful logger lifecycle.
+
+The full debug log proves two completed asynchronous copyouts into original
+launchd_sim 132/start 585432. Runner 4194304 temporarily returns parent thread
+145/nstid46's impersonation, receives actual calls 14 and 24, gets the S2C
+reply, restores impersonation and completes mmap with errno0. Actual writes
+transfer 24,576 and 61,440 bytes and the parent receives the copyout, replies to
+call24 and resumes through call15. Independent kernel review freezes the exact
+chains as `native-v37-original-s2c-review-capture-v1`, SHA `e33c621f`. This passes
+the narrow original S2C receive gate. It does not prove the logging fallback
+caused that pass or establish daemon readiness.
+
+At 120 seconds, the original RunningBoard and backboardd frame chains include
+returns corresponding to their main functions, then notification calls during
+logging setup. The live main-byte comparison has not yet been performed for this capture, so
+this result records those frames without a new main gate claim. Notifyd is
+actually requested and maps as PID411 but remains in the loader in the bounded
+sample; SpringBoard also remains in the loader. Warm run exits 0 in 199.963
+seconds; unload exits 0 in 20.290 seconds. Original parent disappears and the
+same server survives, but the child zombies and forced notifyd cleanup leave
+service lifecycle and clean shutdown false. No actual screen, application
+interaction or GUI acceptance is claimed.
 
 ## v3 client-side capture names the signalled launchd_sim thread at the stall
 

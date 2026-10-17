@@ -4,21 +4,15 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-The Simulator is **not booting yet**. No SpringBoard screen or iOS app has been
-rendered. Apple's unchanged iOS `truncate` initializes, enters main and resizes
-a real file from 19 to 4,097 bytes with exit status zero. In a separate bootstrap
-container, the original trampoline completes its parent check-in and the
-original `launchd_sim` imports both System and iOSUser domains and spawns
-unchanged `xpcproxy_sim` children for RunningBoard and distnoted. Accepted v14
-also executes both original daemon main functions, verified against their
-original Apple images and live frame chains. Their lifecycles remain incomplete,
-and accepted v14 original unload crashes the owned Darling server with SIGSEGV.
-A provisional queue and lifecycle provider now restores actual canonical
-host lookup and original on-demand unload with the same server and no runtime
-or host survivors. The original spawn diagnostic reaches an unsupported
-fileport export before creating its child. Frozen
-managed host jobs preserve the display services' real per-user bootstrap
-namespace. GUI acceptance remains incomplete.
+The Simulator is not booting yet. No SpringBoard screen or iOS app has been
+rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
+from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
+Linux process and starts unchanged UI executables. The current v37 server
+completes the original asynchronous Mach message copyout that previously
+stalled startup. A warm run finishes both bootstrap imports, but logging,
+daemon readiness and clean shutdown remain incomplete. Separate original
+CALayer and HID diagnostics verify real graphics and input components. They
+do not establish an iOS screen or application interaction.
 
 ## Verified progress
 
@@ -84,23 +78,22 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-ui-replay-v32/ui/configuration \
-  --provider-snapshot .cache/large/native-app-default-provider-v32 \
+  --configuration .cache/large/device26-bootstrap-ui-replay-v37/ui/configuration \
+  --provider-snapshot .cache/large/native-s2c-wake-identity-v37-provisional \
   --host-snapshot .cache/large/bootstrap-managed-context-v31-v1 \
   --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-launch-plan
 ```
 
 The evidence directory must be new. Preflight requires the matching live owned
-server. The current v32 provider passes its kernel component gates. `plan.json`
-contains exact Qt, managed host, original bootstrap and cleanup commands. The
-optional frozen provenance kit selects matching listener/viewer binaries and
-records actual sender and payload hashes. Execution owns and reaps Qt and
-bounds original load/unload inside the container. A separate six-job v32
-spawn diagnostic records successful original SpringBoard, RunningBoard and
-backboardd spawn returns and target executable maps. Their main entry remains
-unverified: bounded samples show initializer logging/PID-domain waits.
-Functional managed-host readiness and full lifecycle cleanup remain open.
+server. The v37 provider passes its kernel component gates and the original
+launchd server-to-client copyout gate. `plan.json` contains exact Qt, managed
+host, original bootstrap and cleanup commands. Functional managed hosts require
+a durable startup stderr sink on these provider bytes; an inherited pipe can
+kill the per-user host manager when optional diagnostic output has no reader.
+The kernel owner is preparing a provider without that unsafe trace. Original
+system-logger socket backpressure is a separate startup blocker. Current
+measurements and exact owned paths are in [bootstrap progress](docs/bootstrap-progress.md).
 
 `tools/replay_ui_snapshot.py <frozen-provider-directory> --execute` verifies
 the frozen provider, reuses the owned prefix when its production bytes match,
