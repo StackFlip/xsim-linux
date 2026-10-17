@@ -1,23 +1,116 @@
 ## Status
-Blocker: On the last accepted provider, original libdispatch fails to make the firehose memory port after the successful anonymous mapping, receives truthful error 46, and runs its deliberate ud2 client crash with the message "BUG IN CLIENT OF LIBDISPATCH: Unable to make memory port", so backboardd, runningboardd and logd exit with SIGILL during startup.
-Evidence: `.cache/large/bootstrap-v39-make-entry-tuple-capture-v1/snapshot.json`
-Next: Replay the corrected frozen provider to verify both backboardd's real memory-entry result and original logd's anonymous mapping with a read/write maximum, after the kernel's protection and concurrency checks pass.
+Blocker: Original logd calls fileport_makefd with a null Mach port and crashes in the compatibility kernel's unsupported syscall stub instead of receiving EINVAL during startup.
+Evidence: `.cache/large/bootstrap-v41-original-passage-capture-v1/snapshot.json`
+Next: Wait for the kernel's narrow null/invalid fileport_makefd correction, then replay the unchanged seven originals on the owned prefix to measure the next original operation.
 
-The status block records the last accepted-provider blocker. The provisional
-observations below do not clear it or count as a gate or metric.
+The status block records the measured result on the accepted provider. The two
+previously demanded passages now pass in unchanged original processes, and the
+first original startup failure has moved to the fileport operation above.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v40-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v40-overlay`. All ten installed
-production hashes match the frozen provisional memory-entry provider
-`native-memory-entry-share-v40-provisional-r5`, snapshot SHA `e2120753`.
-Server 39/start 517126 runs that prefix. The seven original jobs are staged at
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v40/ui/configuration`.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v41-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v41-overlay`. All ten installed
+production hashes equal the accepted named-entry/read-write provider
+`native-named-entry-max-rw-provider-v41`, snapshot SHA `7540acf7`, whose
+production bytes are identical to the installed candidate `3874d968`. Server
+33/start 720123 runs that prefix. The seven original jobs are staged at
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v41/ui/configuration`.
 The loader retains the accepted 256-byte version, and no managed display host
-or Qt is submitted. The provider is unaccepted because source VM replacement
-serialization, Linux mapping maximum protection and registered-port handoff
-still require correction and measurement. Its original diagnostic result does
-not establish those contracts. All four Simulator acceptance checks remain open.
+or Qt is submitted. All four Simulator acceptance checks remain open.
+
+## Accepted-provider original passages and the next original failures
+
+Frozen capture `bootstrap-v41-original-passage-capture-v1`, SHA
+`d3cbaeb5bb278d451f1a284985d0b252030952efeb50084b1dc1b424405f7e61`, contains
+130 read-only payloads and passes the shared snapshot verifier. It preserves
+the failed first install attempt and the successful retry, both bounded
+original runs with their driver, observer and passive-monitor evidence, and the
+executed install and master sources. The accepted provider `7540acf7` and the
+installed candidate `3874d968` have identical `production_sha256` for all ten
+files, and all ten installed hashes in the new prefix were verified equal to
+the accepted provider before the replay, so the metadata-only acceptance needed
+no reinstall or second prefix. Unchanged original truncate exits 0 in 20.594
+seconds and grows the 19-byte smoke file to 4097 bytes. All 159 repository
+tests pass in 15.122 seconds on the unchanged repository during this work.
+
+The cold run reproduces only the known cold logger-blocked waits. Load returns
+0 and unload returns 0 in 20.360 seconds, and the measured run takes 213.337
+seconds. Original logd performs 28 ordinary maximum-ALL-7 mach_vm_map
+call/return pairs, all returning 0 with nonzero output addresses, and never
+reaches the maximum-read/write tuple or any make-entry call. Backboardd stays
+alive in the `__xpc_init_pid_domain` receive wait through the full 180-second
+window and no make-entry call fires. One teardown observation is retained
+exactly as observed, without a cause claim: after unload begins, the attached
+observer records SIGSEGV with si_code 128 (SI_KERNEL, si_addr 0) at original
+libunwind `__Unwind_RaiseException+0x127`, the `call *%rax` to the exception
+personality routine, with a non-canonical RAX of 0x20019008070c10. The
+observed fact is the non-canonical call target during teardown unwinding; why
+the personality pointer is invalid is not established.
+
+The warm same-prefix run meets the expected system-logger bind EADDRINUSE 48 at
+14:26:50.859235 and measures both demanded passages. Load returns 0, unload
+returns 0 in 20.384 seconds, and the measured run takes 260.346 seconds.
+
+Backboardd's make-entry passage is complete on one thread. Original
+backboardd, guest PID 200, Linux PID 4204 with start counter 768342, thread
+4204, calls `mach_make_memory_entry_64` at libdispatch +0x29dae at
+1792247285.7836 with target task 259 equal to its own task self, the size slot
+at rbp-0x68 holding 0x40000, the source at the shared `/memfd:xsim-anony`
+region 0x7aee0a832000, permission 0x400001, the pre-zeroed handle slot at
+rbp-0x48 and a null parent. The resolved target equals the facade's
+`_mach_make_memory_entry_64` with bytes matching the installed facade, and
+the same-thread return at 1792247285.8215 holds result 0, the handle slot
+raw value 0310000000000000 (port 4099) and the size slot unchanged at
+0x40000. Only this first make-entry has a measured full tuple.
+
+Original logd, guest PID 205, Linux PID 4209 with start counter 768346, passes
+the read/write ceiling: six complete `mach_vm_map` calls with target 259,
+size 0x40000, flags 0x4e000001, anonymous object 0, current protection 3,
+maximum protection 3 and inheritance NONE 2 all return 0 with nonzero output
+addresses. Thirty-one further ordinary maximum-ALL-7 mappings also return 0.
+The previously failing 46-to-ud2 chain no longer occurs on either site.
+
+The first original startup exit moves to the fileport operation, measured end
+to end on logd's main thread 4209 at 1792247352.319. The outer original call is
+`launch_activate_socket("BSDSystemLogger", ...)` at original logd VM
+0x10000c316 through the `_launch_activate_socket` stub. The immediate
+operation inside it is `fileport_makefd(MACH_PORT_NULL)`: the BSD syscall
+number 4159 (0x103f) is saved at rbp-4, stack offset 12, the null port input
+sits at the caller's rbp-0xc, stack offset 36, and the saved rsi at stack
+offset 0 is 0. The compatibility facade path runs `__darling_bsd_syscall+0x32`,
+then `_sys_fileport_makefd+0x19`, then `_lkm_call+0x20`, and executes its
+deliberate ud2 at libsystem_kernel VM 0x4f150, so logd dies with SIGILL
+si_code 2. The read-only XNU reference `bsd/kern/kern_descrip.c:6035-6049`
+returns EINVAL for a typed IKOT_FILEPORT copyin failure on a null or invalid
+port name, so the truthful expected answer is EINVAL 22, not a trap and not a
+fabricated descriptor. Kernel owns this narrow null/invalid correction.
+
+An earlier tolerated failure is kept distinct and is not conflated with the
+immediate fault. At 1792247350.939, logd thread 5872 calls
+`mach_make_memory_entry_64` with target 259, size 56216, permission 0x400001
+and a null parent over the read-only private mapping of the unlinked
+`.plist-cache.bgK7aePC` file, and receives 46. Logd continues, and then maps
+two client firehose buffers through real named entries, ports 9475 and 20227,
+with read-only protections, both returning 0. Private file-backed sharing
+remains an open backend demand, but it did not kill logd.
+
+The later exits follow logd's death. Runningboardd, guest 194, exits with
+SIGILL at 14:29:13.6 per the launchd log without an attached observer.
+Backboardd's same thread 4204 then takes SIGILL at 1792247355.081, 2.8 seconds
+after logd's exit, at Apple's deliberate ud2 at libdispatch +0x3a05a with RAX
+and RDI both 46 and the message "BUG IN CLIENT OF LIBDISPATCH: Unable to make
+memory port", reached through the firehose reconnect chain +0x2a452 and
++0x29049. The kernel's identification of a second make-entry call at
+libdispatch +0x29e41 is disassembly inference from the crash frames, not a
+measured call: the paired record proves only the first +0x29dae make-entry
+success, and the later request's full tuple was not captured because the
+passage observer removes its breakpoints after the first verified passage.
+
+Server 33 with start counter 720123 survives both full original runs. Notifyd
+survives the 45-second cleanup bound of the warm run and requires SIGKILL.
+Original service readiness, clean lifecycle, the original SpringBoard screen
+and all four Simulator acceptance checks remain false.
+
 
 ## Original logd requires an anonymous mapping with a read/write maximum
 

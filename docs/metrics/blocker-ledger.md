@@ -65,7 +65,7 @@ SIGPIPE (same OOL stall); v33 ordinary-kevent component pass (stall persists on
 original); v35 selector HOLD and source-only gates; unreaped-children cleanup;
 unexplained v26 WATCHPORTS EPERM (dropped from Blocker: line, not measured)
 
-## 2026-10-17 (cleared 2, new 2)
+## 2026-10-17 (cleared 3, new 3)
 Cleared: original launchd_sim's RunningBoard out-of-line Mach receive stalls
 at the server-to-client copyout. Kernel v37 first passes the same-task component
 control, all18 and BANK, capture62504e91. The original warm replay then completes
@@ -96,3 +96,22 @@ or registers, with the passage itself re-verified; the captured fault
 "Unable to make memory port" client crash on truthful error 46, so it is a
 narrower diagnosis and not a second count, and the obstacle stays uncleared
 until a real memory-port backend passes a measured original replay.
+Cleared: original backboardd and logd SIGILL startup crashes from the
+libdispatch "Unable to make memory port" client crash on truthful error 46
+and the logd read/write-maximum allocation failure. Kernel's accepted
+named-entry/read-write provider 7540acf7 passes all 18 gates, BANK 111/111/0
+and exact OOL on one server 2767, and bootstrap's warm replay on the accepted
+ten bytes measures backboardd's make-entry returning 0 with real port 4099 and
+logd's six maximum-read/write mappings returning 0, capture d3cbaeb5. Counted
+once for the accepted backend's measured original passage.
+New: original logd's launch socket-activation path calls fileport_makefd with
+a null Mach port and the compatibility kernel's unimplemented legacy-module
+route executes its deliberate ud2 instead of the EINVAL that XNU
+bsd/kern/kern_descrip.c:6035-6049 returns for a null port name, killing logd
+during startup; runningboardd and backboardd exit in the same startup,
+backboardd via the firehose reconnect make-entry returning 46 (d3cbaeb5).
+Not counted: logd's earlier tolerated 56,216-byte private file-backed
+make-entry 46 remains an open backend demand but did not kill the process;
+the cold run's teardown libunwind SIGSEGV with a non-canonical call target is
+an unload-time observation with no established cause; notifyd cleanup and
+service readiness remain under measurement.
