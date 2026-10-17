@@ -1,7 +1,48 @@
 ## Status
 Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
-Evidence: `.cache/large/display-v38-tracefree-bridge-capture-v1/snapshot.json`
+Evidence: `.cache/large/display-v39-anonymous-vm-bridge-capture-v1/snapshot.json`
 Next: Support bootstrap's next original backboardd startup and frame measurement using the unchanged frozen host bridge.
+
+## Anonymous mapping hooks preserve the original display bridge
+
+Frozen `display-v39-anonymous-vm-bridge-capture-v1`, SHA `0701bb25`, contains
+44 verified read-only payloads. Display installs the complete accepted
+`native-anonymous-vm-provider-v39`, SHA `6aa07b00`, after kernel's corrected
+18 gates, BANK, out-of-line copy and 159 repository tests pass. The installed
+report `display-native-provider-v39/snapshot.json` hashes `d0bd03a5`. Its
+three changed clients are kernel `1b9b9468`, host adapter `1351a6fd` and
+simulator adapter `4d3641df`; server `44e99f6d`, loader `567cdff9` and the
+other production files remain unchanged. The owned prefix, overlay and
+device are `display-native-prefix-v39`, `display-native-overlay-v39` and
+`display-native-device-v39`.
+
+Display's read-only review found a concurrent fork window between mmap and
+MADV_DONTFORK, plus stale purgeable state after public MAP_FIXED replacement.
+The corrected provider locks the actual fork entry and retires replaced
+mapping records. Independent review of kernel's retained controls confirms
+that a forced competing fork waits until DONTFORK is installed, the actual
+child lacks the mapping, failed replacement preserves contents and state,
+and successful replacement retires the old state. The frozen capture includes
+that review and its measured evidence pointers.
+
+The original-file and read-only mount checks precede the first Darling call.
+Startup succeeds in 3.557 seconds with the original ephemeral stderr pipe
+`1949934`, shared by server48 and root launchd63. No persistent sink is used.
+The unchanged frozen display handoff `6e325cbf` then passes in 25.169 seconds.
+Its original-library client exits zero in 21.734 seconds. Original CALayer,
+IOSurface and SFB transfer all 256 diagnostic pixels with zero mismatches,
+payload `5e446768`, RGBA `81f61f2b`, an actual reuse fence and normal graphics
+cleanup. Original HID callbacks reach mask7, and continuous Indigo registers
+after the finite host is removed. Server48/start996237 survives and the next
+actual Mach callback exits zero in 0.221 seconds.
+
+This run references the independently frozen complete DMG digest `e27aaecf`
+and verifies the actual original framework hashes on the read-only mount.
+It does not reread the full DMG. The first preparation script had an import
+path error after installation but before Darling startup; the retained resume
+uses that same prefix and provider. No original Apple file changed. These
+are component results; original backboardd startup, a SpringBoard frame,
+application input and GUI acceptance remain unverified.
 
 ## Removing spawn tracing restores the original display handoff
 
