@@ -1,7 +1,51 @@
 ## Status
 Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
-Evidence: `.cache/large/display-v39-anonymous-vm-bridge-capture-v1/snapshot.json`
+Evidence: `.cache/large/display-v39-chunk4096-bridge-capture-v2/snapshot.json`
 Next: Support bootstrap's next original backboardd startup and frame measurement using the unchanged frozen host bridge.
+
+## Larger signature reads preserve the original bridge
+
+Frozen complete composition `display-codesign4096-v39-measured-v1`, SHA
+`cbe244a7`, contains 141 verified read-only payloads. It combines accepted
+kernel provider `6aa07b00` with only the Darling loader from frozen candidate
+`bootstrap-codesign-chunk4096-provider-v1`, SHA `3b4f797a`. The loader hash
+changes from `d4d4ccae` to `96b882bf`; all nine other production hashes match
+accepted v39. The signature reader uses a 4,096-byte buffer instead of 256
+bytes. Frozen offline equivalence covers five original images and 88 boundary
+and error cases. Display does not rebuild a provider or edit shared source.
+
+The complete provisional composition `ea7d90ca` is installed in the new owned
+prefix, overlay and device `display-native-prefix-v39-chunk4096`,
+`display-native-overlay-v39-chunk4096` and
+`display-native-device-v39-chunk4096`. Installed provider report
+`display-native-provider-v39-chunk4096/snapshot.json` hashes `eaf34609`.
+The measured successor changes metadata and adds evidence; its production
+bytes are identical. Its component acceptance covers the graphics/HID bridge
+only. It explicitly records that all18 has not been rerun with the changed
+loader; the accepted v39 full-gate records remain under lineage.
+
+Frozen evidence `display-v39-chunk4096-bridge-capture-v2`, SHA `97b07a7f`,
+contains 45 verified read-only payloads. The unchanged original-library probe
+exits zero in 18.308 seconds, compared with 21.734 seconds for the preceding
+v39 loader. The complete run takes 22.159 seconds versus 25.169 seconds.
+The observed probe difference is 3.426 seconds in one run per provider, not an
+isolated performance benchmark or an original daemon startup measurement.
+
+Original CALayer, IOSurface and SFB still transfer all 256 diagnostic pixels
+with zero mismatches, the same payload `5e446768` and RGBA `81f61f2b`, an
+actual reuse fence and normal graphics cleanup. Original HID callbacks reach
+mask7, and continuous Indigo registers after finite-host removal. Actual
+server48/start1139000 survives and the next Mach callback exits zero in
+0.197 seconds. Its ephemeral stderr pipe `2283562` is shared with root
+launchd63. The original-file barrier precedes Darling startup. The run uses
+the independently frozen DMG digest and hashes the actual original frameworks
+on the read-only mount, without another full-DMG read.
+
+The first evidence-packaging attempt collided with its own manifest filename.
+That failed directory is retained and is not a valid handoff; the verified v2
+capture uses a separate payload filename. No runtime or provider bytes changed
+for this retry. Original backboardd initialization, a SpringBoard frame,
+application input and all four Simulator acceptance checks remain unverified.
 
 ## Anonymous mapping hooks preserve the original display bridge
 
