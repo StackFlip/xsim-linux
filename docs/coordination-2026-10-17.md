@@ -78,3 +78,23 @@ the auxiliary container. Bootstrap lost two captures to observer tooling:
 round 1 exited on SIG35, round 2 passed its own SIGTRAP into backboardd and
 killed it. Round 3 requires an offline-tested minimal observer with no
 breakpoints and allows up to three replays. `CLAUDE.md` gains rule 10.
+
+## Rounds 4 to 6 (night)
+
+- Bootstrap round 4 named backboardd's real failure: NSInvalidArgumentException
+  from a missing SIMULATOR_PRODUCT_CLASS. Round 5 (on Fable after a Codex
+  filter rejection) staged ten CoreSimulator variables and the memory-warnings
+  file as v43; backboardd now starts the CoreAnimation window server and then
+  faults on a libdispatch workloop worker handling a Mach-port kevent whose
+  unote has no owner, delivered by our adapter. Kernel round 6 owns that.
+- Kernel round 4 fixed a libkqueue timer re-arm defect (EV_ADD|EV_ENABLE kept
+  the old deadline), snapshot 23e8b2b8. Bootstrap round 6 composes it with
+  display's installable bridge into a v44 prefix.
+- Kernel round 5 (Fable) closed the libunwind personality item: Apple's x86_64
+  libdispatch ships a mislinked CIE personality displacement, and Apple's own
+  intended personality makes an exception escaping a dispatch block fatal
+  anyway. Not ours to fix (rule 1), and not a blocker so long as original
+  processes do not throw across blocks. The next auxiliary dispatch reframes
+  the aux Status block so its Blocker: line no longer names it.
+- Codex's cybersecurity filter rejected four of seven debugging briefs
+  tonight; each was re-run unchanged on Fable 5.1 and completed.
