@@ -24,7 +24,8 @@ from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_p
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, with_afunix=False, pthread_provider=None, with_signal_redelivery=False):
+          with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, with_afunix=False, pthread_provider=None, with_signal_redelivery=False,
+          with_anonymous_vm=False):
     if watchports_server_source and not with_kernel_init:
         raise ValueError("watchports require the spawn adapter")
     if spawnattr_trace:
@@ -66,6 +67,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_bootargs: sources += ["bootargs","bootargs_sysctl"]
     if with_activity: sources.append("activity")
     if with_proc_info: sources += ["proc_info","credentials"]
+    if with_anonymous_vm: sources.append("anonymous_vm")
     # Other agents may improve a module while this build is running. Compile
     # and hash the same immutable bytes instead of hashing mutable inputs after
     # compilation. Headers live beside these copies, preserving local includes.
@@ -126,6 +128,25 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         objects.append(str(output))
     if watchports_server_source:
         objects += build_watchports_objects(destination/"watchports",image,watchports_server_source.resolve(),compiler)
+    assembly_sources={}
+    if with_anonymous_vm:
+        source=source_directory/'anonymous_vm_forward.S'
+        source.write_bytes((ROOT/'native/anonymous_vm_forward.S').read_bytes())
+        extra=[]
+        for symbol,prologue,define in (
+            ('_mach_vm_map','554889e54156534883ec60','XSIM_VM_MAP_CONTINUATION_DELTA'),
+            ('_mach_vm_deallocate','554889e54883ec20','XSIM_VM_DEALLOCATE_CONTINUATION_DELTA'),
+            ('_sys_fork','554889e54883ec30','XSIM_VM_FORK_CONTINUATION_DELTA'),
+            ('_sys_mmap','554889e54883ec40','XSIM_VM_MMAP_CONTINUATION_DELTA'),
+            ('_sys_munmap','554889e54883ec20','XSIM_VM_MUNMAP_CONTINUATION_DELTA')):
+            expected=bytes.fromhex(prologue);start=image.file_offset(image.symbols[symbol])
+            if image.data[start:start+len(expected)]!=expected:
+                raise ValueError('anonymous VM forwarding requires the checked Darling prologue: '+symbol)
+            extra.append(f'-D{define}={image.symbols[symbol]+len(expected)-image.symbols["___linux_syscall"]}')
+        output=destination/'anonymous_vm_forward.o'
+        subprocess.run([compiler,'--target=x86_64-apple-macos11.0','-fPIC',*extra,'-c',str(source),'-o',str(output)],check=True)
+        objects.append(str(output))
+        assembly_sources[source.name]=hashlib.sha256(source.read_bytes()).hexdigest()
     if with_signal_redelivery:
         objects += build_sigexc_objects(destination/"signal", original, image, compiler)
     if with_workqueue:
@@ -146,7 +167,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
@@ -170,6 +191,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_workqueue: probes += ["workqueue_backend_probe","workqueue_probe","ulock_probe"]
     if with_activity: probes.append("activity_probe")
     if with_proc_info: probes.append("proc_identity_probe")
+    if with_anonymous_vm: probes.append("anonymous_vm_probe")
     for probe in probes:
         output=destination/(probe+".o")
         probe_extra=["-DXSIM_WORKQUEUE_INSTALLED"] if probe=="workqueue_probe" else []
@@ -191,12 +213,15 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         build_sim_probe(ROOT/'native/activity_probe.c',destination,'activity_probe_sim',('-DXSIM_ACTIVITY_SIMULATOR',))
     if with_proc_info:
         build_sim_probe(ROOT/'native/proc_identity_probe.c',destination,'proc_identity_probe_sim')
+    if with_anonymous_vm:
+        build_sim_probe(ROOT/'native/anonymous_vm_probe.c',destination,'anonymous_vm_probe_sim')
     artifacts=[host,simulator,patched,*[destination/name for name in probes]]
     if with_workqueue: artifacts += [destination/name for name in ("workqueue_probe_sim","mach_msg2_probe_sim","ulock_probe_sim","dispatch_async_probe_sim")]
     if with_workloop: artifacts.append(destination/'voucher_trap_probe_sim')
     if with_bootargs: artifacts.append(destination/'bootargs_registry_probe_sim')
     if with_activity: artifacts.append(destination/'activity_probe_sim')
     if with_proc_info: artifacts.append(destination/'proc_identity_probe_sim')
+    if with_anonymous_vm: artifacts.append(destination/'anonymous_vm_probe_sim')
     if with_pthread or with_workqueue: artifacts.append(destination/"libsystem_pthread.dylib")
     if with_platform: artifacts.append(destination/"libsystem_platform.dylib")
     report={"architecture":"x86_64","system_root":str(system_root),
@@ -220,6 +245,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "bootargs_compatibility":with_bootargs,
             "activity_id_transport":with_activity,
             "proc_identity_transport":with_proc_info,
+            "anonymous_self_vm":with_anonymous_vm,
+            "assembly_sources":assembly_sources,
             "artifacts":{path.name:{"path":str(path),"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}
                          for path in artifacts},
             "sources":{source:hashlib.sha256((source_directory/(source+".c")).read_bytes()).hexdigest()
@@ -251,8 +278,9 @@ if __name__=="__main__":
     parser.add_argument("--with-bootargs",action="store_true")
     parser.add_argument("--with-activity",action="store_true")
     parser.add_argument("--with-proc-info",action="store_true")
+    parser.add_argument("--with-anonymous-vm",action="store_true")
     parser.add_argument("--compiler",default="clang-19")
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm)

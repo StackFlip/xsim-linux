@@ -48,7 +48,8 @@ def set_platform(path, platform):
 
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
-          with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False):
+          with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False,
+          with_anonymous_vm=False):
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
@@ -59,6 +60,9 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
                                      "_kqueue_close","_kqueue_closed_fd","_kqueue_dup","___ulock_wait","___ulock_wake")
     if with_workloop: redirects+=("_host_create_mach_voucher_trap",)
     if with_activity: redirects+=("_mach_generate_activity_id",)
+    if with_anonymous_vm:
+        redirects+=("_mach_vm_map","_mach_vm_deallocate","_mach_vm_purgable_control",
+                    "_sys_fork","_sys_mmap","_sys_munmap")
     if with_signal_redelivery:
         if hashlib.sha256(original.read_bytes()).hexdigest() != "7c4fb3bdf9093cca7e7e6d6533bf8f3595133b30480740fd29d47f199224f5c6":
             raise ValueError("signal redirection requires the exact pinned client")
@@ -110,6 +114,9 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         if symbol=="_host_create_mach_voucher_trap": target="_xsim_host_create_mach_voucher_trap"
         if symbol=="_mach_generate_activity_id": target="_xsim_mach_generate_activity_id"
         if symbol=="_sigexc_handler": target="_xsim_sigexc_handler"
+        if symbol in ("_mach_vm_map","_mach_vm_deallocate","_mach_vm_purgable_control",
+                      "_sys_fork","_sys_mmap","_sys_munmap"):
+            target="_xsim"+symbol
         if symbol in credential_symbols: target="_xsim"+symbol
         if symbol in ("_os_unfair_lock_lock","_os_unfair_lock_unlock"):
             target="_xsim"+symbol

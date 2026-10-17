@@ -1,7 +1,19 @@
 ## Status
-Blocker: Original launchd_sim's managed graphics services still need independent replay after a spawn-attribute diagnostic killed the host's per-user launchd with SIGPIPE.
-Evidence: .cache/large/native-spawnattr-stderr-provider-v38/snapshot.json
-Next: Replay the frozen trace-free provider in the consuming owners' prefixes while preserving the actual unsupported dataless-policy results.
+Blocker: Original backboardd reaches a separate unsupported anonymous Mach mapping in logging initialization; the spawn-attribute diagnostic's host SIGPIPE failure is independently cleared.
+Evidence: .cache/large/display-v38-tracefree-bridge-capture-v1/snapshot.json
+Next: Preserve the measured trace-free attribute behavior while kernel work follows the original logging allocation failure.
+
+## Independent production bridge replay
+
+Display's frozen `display-v38-tracefree-bridge-capture-v1`, SHA `85dbd5b1`,
+passes the unchanged production launcher with the original ephemeral stderr
+pipe, with no regular-file sink or helper override. The real managed host
+context works. Original CALayer/IOSurface/SFB reproduces all 256 pixels and
+HID mask 7, then completes fences and normal cleanup. The probe exits 0 in
+23.726 s. Server 47/start 715157 survives, and the next Mach request exits 0
+in 0.223 s. This closes the diagnostic regression; SpringBoard and Simulator
+GUI acceptance remain open. The original logging-map failure is recorded in
+[native kernel progress](native-kernel-progress.md).
 
 ## Removed stderr tracing after measured host startup failure
 

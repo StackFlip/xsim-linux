@@ -1,7 +1,98 @@
 ## Status
-Blocker: Original SpringBoard has no verified main entry or screen frame in the current startup observation; its captured thread still performs signature reads in the compatibility loader.
-Evidence: .cache/large/native-spawnattr-stderr-provider-v38/snapshot.json
-Next: Bootstrap and display replay the trace-free provider with the original services, then kernel work follows their next measured failing call.
+Blocker: Original backboardd crashes in logging initialization after an unsupported anonymous Mach mapping produces a null buffer; the corrected mapping provider still needs an original daemon replay.
+Evidence: .cache/large/bootstrap-v38-trace-firehose-causal-capture-v1/snapshot.json
+Next: Bootstrap replays the accepted frozen mapping provider with the original daemon, unchanged loader and hardware observations of allocation and metadata initialization.
+
+## Original logging allocation and a bounded anonymous mapping backend
+
+Bootstrap's frozen original capture `bootstrap-v38-trace-firehose-causal-capture-v1`,
+SHA `8a65aca0`, observes the actual backboardd request. Original libdispatch
+`c8916ca8` calls `mach_vm_map` with size 262,144, address hint 4096, flags
+`0x4e000003`, object and offset zero, no copy, current protection 3, maximum 7
+and inheritance 2. Result 46 leaves the hint unchanged. Firehose allocation
+returns null. The original caller adds 2048 and invokes trace metadata
+initialization with pointer `0x800`; its store faults at `0x808`.
+
+An earlier frozen derivative `native-original-trace-metadata-capture-v2`,
+SHA `be99d503`, maps three actual startup faults to original libsystem_trace
+`7af6b340`, VM offset `0x71c3`, `_os_trace_metadata_init+0x98`. The four-site
+original observation then proves the pointer is already wrong on entry.
+The process-info query returns 56 and preserves RBX. Its exact 56-byte output
+matches read-only XNU `bsd/sys/proc_info_private.h:45-55` and
+`bsd/kern/proc_info.c:2224-2231`. No process-info change is warranted. The
+separate warm libunwind fault occurred after unload and is not a startup cause.
+
+The owned auxiliary baseline `native-anonymous-vm-map-baseline-capture-v1`,
+SHA `a66d20de`, reproduces result 46 and unchanged output for inheritance 2.
+The corresponding inheritance-1 requests allocate real pages and deallocate
+normally. These controls identify the wrapper's different paths; they do not
+establish purgeability semantics for the existing inheritance-1 implementation.
+
+The new self-task path uses real Linux anonymous mmap with the requested
+current protection and MADV_DONTFORK. It accepts anonymous ANYWHERE mappings
+with no copy or mask, inheritance NONE and maximum ALL. Other tasks, objects
+and unsupported policies retain truthful unsupported results. A bounded
+registry records distinct initially nonvolatile allocations. GET reports that
+state; transitions without a reclamation backend return 46 without changing
+the caller's state. Whole-object Mach deallocation and successful public
+munmap or mmap replacement retire the record. The checked actual fork entry
+holds the same lock across clone, covering direct vfork and spawn aliases.
+
+This follows read-only XNU `osfmk/mach/vm_inherit.h:85-87`,
+`osfmk/mach/vm_statistics.h:277-278,867`, and
+`osfmk/vm/vm_map.c:3322-3383`. Purgeable allocations start NONVOLATILE and
+remain distinct. No volatile transition, reclamation queue or ledger support
+is claimed. The maximum-protection subset avoids advertising an unavailable
+restriction on subsequent protection changes.
+
+Corrected provisional snapshot `807ff309` passes the exact tuple and lifecycle
+control on host in 0.222 s and through the original platform-7 closure in
+19.588 s. All 262,144 bytes begin zero. Real sentinels, initial state, unsupported
+state change, child mapping absence and parent contents pass. Across 140
+lifecycles, actual Mach deallocation and public munmap leave no tracked object.
+A failed MAP_FIXED request preserves the selected backing and state; a
+successful replacement has new zero-filled backing and no stale purgeable
+record. Invalid pointers return 1, including read-only output copyout rollback.
+
+The first candidate's review found a fork race between mmap and DONTFORK and
+stale records after MAP_FIXED replacement. It was not accepted. The corrected
+provider coordinates the actual fork and mapping entries. A hardware-only
+forced interleaving holds the allocator after actual mmap, runs a second real
+thread into a failed fork-lock CAS before clone, then observes MADV_DONTFORK
+return 0 and actual `rw-p`/`dc` mapping flags. After deleting all breakpoints,
+the actual child has no mapping and is reaped. Parent sentinels and state
+remain intact, and actual deallocation succeeds. The parent and debugger exit
+0. Evidence is `.cache/evidence/native-anonymous-vm-v39/forced-fork-commands.json`.
+Display independently reviewed both corrections and the measured controls.
+
+Accepted `native-anonymous-vm-provider-v39/snapshot.json`, SHA
+`6aa07b00c7255e0c38c664e63a89ae1a8cffaa474eed4f383aca6f601cce2159`, contains
+86 verified read-only payloads. Corrected all 18 gates pass in 406.512 s,
+BANK lifetime in 2.293 s and exact OOL copyout in 19.779 s. All 159 repository
+tests pass in 14.775 s. Auxiliary server 3549/start 915848 survives with hash
+`44e99f6d`. The current owned prefix is `native-anonymous-vm-v39-r2-prefix`,
+with overlay `ios26-anonymous-vm-v39-r2-overlay` under `.cache/large`.
+
+Only the host kernel facade and host/Simulator native adapters change from
+the previous accepted provider. Their hashes are `1b9b9468`, `1351a6fd` and
+`4d3641df`. Server, mldr, host launchd, pthread, platform and loader remain
+identical. Loader `d4d4ccae` retains its 256-byte signature-read implementation.
+The accepted snapshot has identical production bytes to corrected provisional
+`807ff309`, so the owned prefix is reused. Bootstrap received this complete
+handoff for the controlled original replay. Original daemon advancement and
+all four Simulator GUI acceptance checks remain unverified.
+Frozen live evidence is `native-anonymous-vm-v39-capture-v1/snapshot.json`,
+SHA `d50054d11542d8518df1caa5dcf994acd9f04b37527b38a60707a1e3e1cc2a95`,
+with 91 verified read-only payloads, including failed preparatory observations
+and their qualifications.
+
+Display also independently reproduces the prior trace-free spawn fix with the
+unchanged production display handoff and original ephemeral stderr pipe.
+Frozen `display-v38-tracefree-bridge-capture-v1`, SHA `85dbd5b1`, contains 51
+verified payloads. Manager list and the complete CALayer/IOSurface/SFB bridge
+pass, including all 256 pixels, HID mask 7, fences and cleanup. The probe exits
+0 in 23.726 s; server 47/start 715157 survives and its next Mach request exits
+0 in 0.223 s. This is a component result, with all GUI acceptance still open.
 
 ## Trace-free spawn provider and original S2C passage
 
