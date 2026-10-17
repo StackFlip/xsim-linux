@@ -3,6 +3,30 @@ Blocker: Original launchd_sim receiving RunningBoard's out-of-line Mach message 
 Evidence: .cache/large/native-s2c-wake-identity-v37-capture-v1/snapshot.json
 Next: Bootstrap replays its original six-job startup once on provisional v37 `fdf4c805` in its own prefix; v36 stays HOLD.
 
+## Verified v37 component handoff and same-prefix control
+
+The metadata-only successor
+`.cache/large/native-s2c-wake-identity-v37-components-v1/snapshot.json`, SHA
+`47de74492eac43f7c82e3bc1e7111a5c3ec745a97a613e226807dbcab73afc05`, contains
+26 verified read-only payloads. Its ten production hashes match provisional
+`fdf4c805` exactly. It records the existing all18, BANK and OOL component passes
+without changing the provisional snapshot or implying original-runtime acceptance.
+The original bootstrap replay and final provider release remain pending.
+
+Fresh measured control `.cache/evidence/native-v37-continuation/summary.json`
+reuses the current auxiliary prefix and server PID 815, start time 341653,
+SHA `44e99f6d`. The unchanged fixture `f6b7fdaa`, hashed before and after,
+receives both descriptors and all 24,576 exact OOL bytes, exits 0 in 20.396 s,
+and leaves that server alive.
+`commands.json` records every command, exit code, stdout/stderr and elapsed time;
+`provenance.json` pins the original Apple image SHA and prior measured hash record.
+Frozen capture `native-v37-continuation-capture-v1/snapshot.json`, SHA
+`316c5eab711a9c8df0663b1a84b81750bfcfd8268a7bd1915bd23455082ccb49`,
+retains these records and both measurement and packaging scripts.
+An explicit-DPREFIX shutdown retires the leftover v35 prefix in 0.039 s, leaving
+only the v37 server live in `xsim-native-aux`. No provider changes or new prefix
+are involved. Accepted `xsim-native` and the other owners' domains are untouched.
+
 ## Measured S2C wake identity and the v37 impersonation handoff
 
 Frozen capture `native-s2c-wake-identity-v37-capture-v1/snapshot.json`, SHA
