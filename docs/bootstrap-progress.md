@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd exits with SIGSEGV during startup on the accepted fileport-corrected provider, and no observer captured its faulting instruction or cause, so the next original operation is undiagnosed.
-Evidence: `.cache/large/bootstrap-v42-fileport-correction-original-capture-v1/snapshot.json`
-Next: Attach a focused fault observer to original backboardd in the next authorized replay to capture the SIGSEGV instruction and its original operation.
+Blocker: Original backboardd crashes with SIGSEGV during startup after a successful mach_make_memory_entry_64 call, but its faulting operation remains uncaptured because the observer detached on SIG35.
+Evidence: `.cache/large/bootstrap-v42-backboardd-fault-capture-v1/snapshot.json`
+Next: Make the focused observer continue through unrelated signal stops before another authorized backboardd fault capture.
 
 The status block records the measured result on the accepted fileport-corrected
 provider. The previous first startup failure, original logd's null-fileport
@@ -19,6 +19,59 @@ seven original jobs are staged at
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v42/ui/configuration`.
 The loader retains the accepted 256-byte version, and no managed display host
 or Qt is submitted. All four Simulator acceptance checks remain open.
+
+## Measured backboardd replay stops observation on SIG35
+
+One replay reused the accepted prefix and overlay listed above, without a
+provider install, server restart or Apple file change. Frozen capture
+`bootstrap-v42-backboardd-fault-capture-v1`, snapshot SHA-256
+`ff4e9f7b352b5817152a94dda8841159a58eee66b75085166287f33e476906a5`,
+contains 80 read-only payloads and passes `tools/verify_snapshot.py`. The
+`.cache/evidence/bootstrap-v42-backboardd-fault-capture-v1` link points to it.
+It preserves the executed master, retargeted observer, unchanged driver,
+commands with exits, stdout/stderr and elapsed times, process maps, logs,
+original-image hashes, provider provenance and test output. The complete
+provider manifest SHA remains
+`012722439f47576dc675220928a5f28b2a95bb261708124329553d01c8822cd6`;
+preflight verifies the installed production bytes. Original backboardd SHA-256
+is `f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f`.
+
+Attachment succeeded to original backboardd, Linux PID 10368/start 1869437,
+guest PID 4336 in this replay. Guest PID 200 identifies the earlier run, not
+this process. Hardware breakpoints capture one same-thread
+`mach_make_memory_entry_64` entry and return at Unix times 1792258303.1320784
+and 1792258303.1384552. Target task is 259, size is 0x40000, source is
+0x7e0415fa0000 in the shared anonymous memfd mapping, permission is 0x400001,
+parent is null, and the pre-zeroed handle becomes port 3075 with result 0.
+This is a successful component passage, not the faulting operation.
+
+The inherited observer exits its continue loop on an unrelated signal stop.
+Its exact strict result is
+`interrupted-or-unexpected-stop:{"type": "SignalEvent", "signal": "SIG35", "breakpoints": []}`.
+GDB reports `Thread 23 "mldr" received signal SIG35, Real-time event 35.`
+on LWP 12064 at RIP 0x7e0445864f4b. That is the SIG35 stop address, not a
+SIGSEGV address. GDB detaches at Unix time 1792258378.6393793, after 113.034
+seconds armed; its command exits 0 in 113.460 seconds. GDB also warns
+`Target and debugger are in different PID namespaces; thread lists and other data are likely unreliable.  Connect to gdbserver inside the container.`
+The observer result remains incomplete despite its zero command exit.
+
+Launchd records original backboardd's SIGSEGV at 17:33:01.572290, about 2.9
+seconds after detachment and before unload starts at Unix time
+1792258384.1264646. No SIGSEGV RIP, library, symbol offset, instruction bytes,
+fault registers, si_addr, fault stack or operation in flight was captured;
+none is inferred from the earlier successful call or the SIG35 stop. There
+was no second replay. Continuing through unrelated signal stops is the next
+observer correction needed to capture this fault.
+
+Load returns 0; unload returns 0 in 20.616 seconds. The measured driver takes
+278.472 seconds. Original logd 10374 and notifyd 11228 require SIGKILL after
+the 45-second cleanup bound. Server 33/start 903443 survives. All 159 tests
+pass in 17.382 seconds with `python3 -m unittest discover -s tests`.
+After concurrent workstream commits, a final suite also passes all 163 tests
+in 14.571 seconds; its command and outputs are recorded in
+`.cache/large/bootstrap-v42-backboardd-final-tests.json`.
+Service readiness, clean lifecycle and all four Simulator acceptance checks
+remain unverified.
 
 ## Accepted v42 fileport correction clears logd's startup crash
 
