@@ -65,7 +65,7 @@ SIGPIPE (same OOL stall); v33 ordinary-kevent component pass (stall persists on
 original); v35 selector HOLD and source-only gates; unreaped-children cleanup;
 unexplained v26 WATCHPORTS EPERM (dropped from Blocker: line, not measured)
 
-## 2026-10-17 (cleared 3, new 3)
+## 2026-10-17 (cleared 4, new 4)
 Cleared: original launchd_sim's RunningBoard out-of-line Mach receive stalls
 at the server-to-client copyout. Kernel v37 first passes the same-task component
 control, all18 and BANK, capture62504e91. The original warm replay then completes
@@ -115,3 +115,13 @@ make-entry 46 remains an open backend demand but did not kill the process;
 the cold run's teardown libunwind SIGSEGV with a non-canonical call target is
 an unload-time observation with no established cause; notifyd cleanup and
 service readiness remain under measurement.
+Cleared: original logd's null fileport_makefd SIGILL startup crash. Kernel's
+accepted v42 provider validates null and dead port names with EINVAL 22 and
+passes all 18 gates, BANK and exact OOL on one server, and bootstrap's warm
+replay on the accepted ten bytes measures original logd advancing past the
+launch_activate_socket return site with return 0 and running the whole
+window without SIGILL (capture ec5463ed). Counted once for the accepted
+correction's measured original passage.
+New: original backboardd exits with SIGSEGV during startup about 6.8 seconds
+after logd's measured advance, before unload, with no observer attached so
+the faulting instruction and cause are uncaptured (ec5463ed).

@@ -1,22 +1,72 @@
 ## Status
-Blocker: Original logd calls fileport_makefd with a null Mach port and crashes in the compatibility kernel's unsupported syscall stub instead of receiving EINVAL during startup.
-Evidence: `.cache/large/bootstrap-v41-original-passage-capture-v1/snapshot.json`
-Next: Wait for the kernel's narrow null/invalid fileport_makefd correction, then replay the unchanged seven originals on the owned prefix to measure the next original operation.
+Blocker: Original backboardd exits with SIGSEGV during startup on the accepted fileport-corrected provider, and no observer captured its faulting instruction or cause, so the next original operation is undiagnosed.
+Evidence: `.cache/large/bootstrap-v42-fileport-correction-original-capture-v1/snapshot.json`
+Next: Attach a focused fault observer to original backboardd in the next authorized replay to capture the SIGSEGV instruction and its original operation.
 
-The status block records the measured result on the accepted provider. The two
-previously demanded passages now pass in unchanged original processes, and the
-first original startup failure has moved to the fileport operation above.
+The status block records the measured result on the accepted fileport-corrected
+provider. The previous first startup failure, original logd's null-fileport
+SIGILL crash, no longer occurs: logd advances past its socket-activation call
+and survives the whole observation window.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v41-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v41-overlay`. All ten installed
-production hashes equal the accepted named-entry/read-write provider
-`native-named-entry-max-rw-provider-v41`, snapshot SHA `7540acf7`, whose
-production bytes are identical to the installed candidate `3874d968`. Server
-33/start 720123 runs that prefix. The seven original jobs are staged at
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v41/ui/configuration`.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v42-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v42-overlay`. All ten installed
+production hashes equal the accepted fileport provider: installed candidate
+`618a067e`, accepted component `79630a24` and the authoritative complete replay
+metadata successor `01272243` carry identical production bytes, and the prefix
+was retained without reinstall. Server 33/start 903443 runs that prefix. The
+seven original jobs are staged at
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v42/ui/configuration`.
 The loader retains the accepted 256-byte version, and no managed display host
 or Qt is submitted. All four Simulator acceptance checks remain open.
+
+## Accepted v42 fileport correction clears logd's startup crash
+
+Frozen capture `bootstrap-v42-fileport-correction-original-capture-v1`, SHA
+`ec5463ed4d76b328decd981a6689173765339a16ab59483c29874204ba934ef8`, contains
+141 read-only payloads and passes the shared snapshot verifier. It preserves
+the candidate install, the failed candidate preflight (rejected in 0.06
+seconds by the host-launchd provenance guard, packaging evidence only), the
+dry preflight on the complete successor, both bounded original runs with the
+focused observer and passive monitor, and the executed master and observer
+sources.
+
+The cold run reproduces the known cold logger-blocked wait: load 0, unload 0
+in 20.381 seconds, run 213.642 seconds, the observer attaches to original
+logd 3000 and records zero entries and no fault, no original survives
+cleanup and no SIGKILL is required. The warm same-prefix run meets the
+system-logger bind EADDRINUSE 48 at 15:03:14.739753. Load returns 0, unload
+returns 0 in 20.449 seconds, and the run takes 263.073 seconds.
+
+The measured correction result on original logd 4651/start 986737: the
+observer verifies the provider facade bytes at the old `_sys_fileport_makefd`
+site and records zero executions there, because the v42 correction routes
+syscall 431 through a new handler adapter. The raw syscall-boundary
+entry/return of the null fileport was therefore NOT captured in this original
+run; the -1/errno22 result at that boundary is the kernel's accepted
+component public and syscall probe evidence, not an original-process
+capture. What is measured here is the original-visible outcome: at
+1792249545.077 the original main thread executes past the
+`launch_activate_socket` return site at logd VM 0x10000c31b with return value
+0 and eight live frames, and logd then runs through the whole observation
+window without SIGILL, SIGABRT or SIGSEGV, staying alive until cleanup. The
+previous first startup failure no longer occurs, and runningboardd likewise
+records no startup exit.
+
+The next measured startup exit is original backboardd, guest 200, which exits
+due to SIGSEGV at 15:05:51.897831, about 6.8 seconds after logd's measured
+advance and before unload. No observer was attached to backboardd in this
+focused logd run, so the faulting instruction and cause are uncaptured and
+the tuple is not inferred; this unobserved exit is the next measured target.
+
+Cleanup is bounded, not clean: runningboardd 4631, logd 4651 and notifyd 5482
+survive the 45-second cleanup bound and require SIGKILL; the parent and
+SpringBoard are absent at the final read; backboardd is absent after its
+SIGSEGV exit. Server 33 with start counter 903443 survives both full original
+runs. All 159 repository tests pass in 14.736 seconds after the measured
+runs. Service readiness, clean lifecycle, the original SpringBoard screen and
+all four Simulator acceptance checks remain false.
+
 
 ## Accepted-provider original passages and the next original failures
 
