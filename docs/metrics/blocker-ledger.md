@@ -9,6 +9,26 @@ binary (or the host path serving it) hits, taken from the `Blocker:` lines in
 obstacle, wording changes, a duplicate across notes, "remains unverified", and
 dormant/offline source gates are not counted.
 
+The CSV retains the recorded daily counts and adds four derived columns:
+
+- `net_change` is `new_blockers - blockers_cleared`. Positive means the
+  recorded backlog grew that day; negative means it shrank.
+- `cumulative_new_blockers` sums `new_blockers` through that date.
+- `cumulative_cleared_blockers` sums `blockers_cleared` through that date.
+- `remaining_blockers` is `cumulative_new_blockers - cumulative_cleared_blockers`.
+  It also equals the previous day's remaining count plus today's `net_change`.
+
+The opening balance is zero before the first recorded day, 2026-10-12.
+For example, 27 new and 20 cleared on 2026-10-13 adds seven to the one
+already remaining, leaving eight. The recorded totals through 2026-10-17
+are 45 new and 35 cleared, leaving ten.
+
+These balances describe the existing ledger, whose historical counts are
+unchanged. They are not a reconciled inventory of current unique bugs or an
+estimate of undiscovered blockers. Older progress notes contain stale and
+duplicate status lines. When adding a day or correcting historical counts,
+recalculate the derived columns for that row and every later row.
+
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
 
