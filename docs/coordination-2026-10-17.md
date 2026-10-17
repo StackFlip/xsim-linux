@@ -68,3 +68,13 @@ cybersecurity filter, that one task is re-dispatched unchanged on Claude
 Fable 5.1, and the next dispatch returns to Codex. GLM 5.3 on OpenCode is
 the fallback only when Codex is filtered and Fable has no usage left.
 Between sessions the user prefers alternating Codex and Claude rounds.
+
+## Rounds 2 and 3 (late evening)
+
+Display passed its handoff gate (`display-host-bridge-installable-v3`).
+Kernel refreshed its stale Status and truthfully kept error 46 for private
+file-backed named entries; it now works the measured IOHID workloop fault on
+the auxiliary container. Bootstrap lost two captures to observer tooling:
+round 1 exited on SIG35, round 2 passed its own SIGTRAP into backboardd and
+killed it. Round 3 requires an offline-tested minimal observer with no
+breakpoints and allows up to three replays. `CLAUDE.md` gains rule 10.

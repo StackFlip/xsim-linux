@@ -57,6 +57,12 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
    Prefer the narrowest change that lets the next original Apple process
    advance; park server-wide designs until a measured failure needs them.
 
+10. A debugger observer (gdb script, strace wrapper, ptrace helper) must pass
+    an offline test in `tests/` against a synthetic host program that raises
+    the run's ordinary signals (SIGRTMIN+1, a breakpoint trap) and then
+    faults, before it attaches to an original Apple process. A capture round
+    may replay up to three times; record every attempt.
+
 ## Debugging authorization
 
 darlingserver, launchd_sim and the Apple simulator processes run inside
