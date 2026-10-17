@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd gets SIGSEGV in libunwind.dylib __Unwind_RaiseException+0x18f at call *%rax while invoking an exception personality routine through the non-canonical address 0x20019008070c10; the initiating Mach or syscall operation remains unestablished.
-Evidence: `.cache/large/bootstrap-v42-backboardd-fault-capture-v4/snapshot.json`
-Next: Capture the origin of backboardd's exception and its personality-pointer lookup on the unchanged accepted provider before assigning a kernel backend demand.
+Blocker: Original backboardd throws NSInvalidArgumentException when camera-model initialization converts the missing SIMULATOR_PRODUCT_CLASS environment value to NSString, then crashes while libunwind reads its personality target from unchanged libdispatch executable unwind bytes.
+Evidence: `.cache/large/bootstrap-v42-backboardd-exception-capture-v5/snapshot.json`
+Next: Stage the original device's SIMULATOR_PRODUCT_CLASS in the bootstrap child environment and replay the accepted provider to test this exception's origin, keeping the separate unwind-record defect explicit.
 
 The status block records the measured result on the accepted fileport-corrected
 provider. The previous first startup failure, original logd's null-fileport
@@ -19,6 +19,117 @@ seven original jobs are staged at
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v42/ui/configuration`.
 The loader retains the accepted 256-byte version, and no managed display host
 or Qt is submitted. All four Simulator acceptance checks remain open.
+
+## Measured exception origin and executable unwind-page capture
+
+Frozen 239-payload snapshot `bootstrap-v42-backboardd-exception-capture-v5`,
+SHA-256 `3ef1a785e456df1242160c03ba91991611b310e7c13f910eb0e9944cb6093219`,
+passes `tools/verify_snapshot.py`; the matching `.cache/evidence/` link points
+to the same read-only directory. Three replays reuse the accepted prefix,
+overlay and ten production bytes listed above, with explicit DPREFIX on every
+Darling invocation. There is no provider install, server restart or Apple-file
+change. Each original preflight verifies installed-provider equality against
+manifest `012722439f47576dc675220928a5f28b2a95bb261708124329553d01c8822cd6`.
+Original backboardd SHA remains
+`f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f`,
+and original runtime image SHA remains
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+
+The observer derives internal breakpoint addresses from original Mach-O symbol
+tables and live mappings for `objc_exception_throw`, `__cxa_throw` and
+`_Unwind_RaiseException`. It keeps SIGTRAP nostop/noprint/nopass and records
+`bt 20`, raw frame chains, registers, object bytes, C++ type_info names and
+selected call returns. Attempt 2 adds exception-field inspection and a hardware
+read watchpoint. Each executed version first passes the retained Linux fixture
+with two SIGRTMIN+1 signals, int3, all three internal exception breakpoints and
+a final null SIGSEGV. The watchpoint version also proves a synthetic slot read.
+Final broad syscall tracing is opt-in after attempt 3's measured failure;
+its final source passes the fixture in both modes. No original replay is
+claimed for that final configuration-only change.
+
+Attempts 1 and 2 capture original backboardd Linux PIDs 23973 and 28906
+throwing a C++ exception with type_info name `NSException`. Attempt 2 reads
+the Objective-C object's name `NSInvalidArgumentException` and reason
+`*** +[NSString stringWithCString:]: NULL cString` directly from its constant
+name string and inline reason string, without an inferior method call.
+The raw frame chain leads through CMCapture's
+`___FigCaptureGetModelSpecificName_block_invoke+0x35`, AVFCapture's gestalt
+database construction and AttentionAwareness's service initialization in
+backboardd. The original CMCapture disassembly shows
+`getenv("SIMULATOR_PRODUCT_CLASS")` immediately before the NSString conversion.
+A separate live read of PID 28906's environment confirms that variable is
+absent while `SIMULATOR_MODEL_IDENTIFIER=iPhone18,5` is present. Together the
+throw, original instructions and live environment identify the originating
+operation as conversion of the missing camera-model environment value, rather
+than a failed memory-entry call. A direct getenv return was not captured.
+Nearest-symbol results at return PCs that equal a following symbol boundary
+are not treated as proof of that following method's execution.
+
+Both faults repeat libunwind `__Unwind_RaiseException+0x18f`, `call *%rax`,
+RAX `0x20019008070c10`, si_code 128 and si_addr zero. Attempt 2 faults at
+`0x7421a00a6c8f`; its read watchpoint stops immediately after libunwind
+`LocalAddressSpace::getEncodedP+0x11e`, VM `0x3b3e`, executes
+`mov (%rax),%rax`. The stopped PC is VM `0x3b41`, with RAX already equal
+to the bad value. The read address is `0x7421a2685c5e`, libdispatch VM
+`0x43c5e`, original universal-file offset `0x47c5e`. The complete covering
+mapping is:
+
+```text
+7421a2642000-7421a2687000 r-xp 00004000 00:62 759006 /ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/lib/system/libdispatch.dylib
+```
+
+This is a private executable `__TEXT,__eh_frame` page, not a writable
+personality-pointer page. The slot's bytes are `10 0c 07 08 90 01 20 00`.
+The entire 4 KiB page equals the original file, SHA-256
+`55d21ceccfd1f31a84e5d8f95cb75360231de440f96cc14eeea5f78f5b13a188`.
+Original libdispatch SHA is
+`c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459`.
+Original libunwind SHA is
+`bc71daceb4bb2970750aae8aea74ddcc22495a885635a8e3d72848d21f1407fb`.
+Live comparison processes SpringBoard 28895 and logd 28914 expose the same
+slot bytes at their own slides; this establishes byte equality, not SpringBoard
+readiness or successful exception handling.
+
+LLVM independently decodes the CIE at libdispatch VM `0x43c48`, section offset
+`0x208`, with augmentation `zPR`, personality encoding `0x9b` and signed
+PC-relative displacement 4 stored at VM `0x43c5a`. That computes indirect slot
+`0x43c5e`, inside the CIE's own augmentation/frame instructions. The remaining
+page bytes also equal disk; there is no evidence of other unfixed pointer
+slots on it. The chained-fixup starts table has no chain for `__TEXT`.
+This is an invalid indirect unwind-record target already present in the file
+and live comparison mappings. It supplies no evidence that a private __DATA
+fixup was lost or that the kernel's private-file named-entry refusal caused
+this crash. Why this original unwind record has that displacement remains
+unresolved. The same non-canonical call signature was previously seen during
+teardown in the blocker ledger; this capture explains these two new faults,
+without asserting an unrecorded throw origin for the historical fault.
+
+Attempt 1's fault occurs 6.857 seconds after unload starts; attempt 2's fault
+occurs 12.095 seconds before unload. Their observers exit 0 after 192.281 and
+173.422 seconds total, 116.497 and 109.308 seconds attached. Thus the originating
+initialization call is measured even though fault timing spans unload in one
+run. Drivers exit 0 in 260.126 and 260.436 seconds; load/unload return 0 and
+unload takes 20.378 and 20.421 seconds. Runningboardd, logd and notifyd require
+SIGKILL after the cleanup bound in both runs.
+
+Attempt 3 adds Linux syscall catchpoints, after its offline regression passes,
+to obtain the throwing thread's last return. It produces 721,828 syscall stops
+but captures no exception or fault before bounded cleanup kills backboardd.
+Its exact result is `observer-error: error('Command aborted.')`, incomplete;
+GDB exits 0, but the observer wrapper exits 1 after 255.395 seconds total,
+183.392 seconds attached. Selected Darwin returns are also absent from the
+successful captures. The last Mach/syscall return at the throw remains
+uncaptured; no syscall result is inferred from the exception. The third driver
+exits 0 in 260.935 seconds, unload returns 0 in 20.710 seconds, and backboardd,
+runningboardd, logd and notifyd require SIGKILL. No fourth replay ran.
+
+The final test command `python3 -m unittest discover -s tests` exits 0 in
+15.130 seconds, suite time 14.992 seconds: 164 tests pass and one independent
+auxiliary-observer test skips because host GDB is unavailable. The independent
+final live read confirms server 33/start 903443 survives all three runs on the
+same prefix. Exception-origin and unwind-page observation are component
+results. Service readiness, clean lifecycle and all four Simulator acceptance
+checks remain unverified.
 
 ## Measured breakpoint-free observer captures backboardd's unwinder fault
 

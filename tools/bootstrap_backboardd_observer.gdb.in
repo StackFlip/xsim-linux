@@ -5,42 +5,223 @@ handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop nopri
 handle SIGTRAP nostop noprint nopass
 handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
 python
-import gdb, json, pathlib, time
-state = {'outcome': 'incomplete', 'started_unix_time': time.time()}
+import gdb, json, pathlib, time, struct, sys, hashlib, os
+sys.path.insert(0, '/workspace')
+state = {'outcome': 'incomplete', 'started_unix_time': time.time(), 'exceptions': [], 'calls': [], 'slot_reads': []}
+last_returns = {}
+last_syscalls = {}
+syscall_count = 0
+syscall_breakpoint = None
+images = {}
+armed = set()
 def capture(command):
     try:
         return gdb.execute(command, to_string=True)
     except gdb.error as error:
         return 'GDB capture error: ' + str(error)
+def emit(kind, value):
+    print('XSIM_' + kind + ' ' + json.dumps(value), flush=True)
+def memory(address, size):
+    return bytes(gdb.selected_inferior().read_memory(address, size))
+def word(address):
+    return struct.unpack('<Q', memory(address, 8))[0]
+def string(address):
+    data = bytearray()
+    for i in range(512):
+        ch = memory(address+i, 1)
+        if ch == b'\0': break
+        data.extend(ch)
+    return data.decode(errors='replace')
+def maps():
+    return pathlib.Path('/proc/%d/maps' % gdb.selected_inferior().pid).read_text()
+def rows():
+    for line in maps().splitlines():
+        f = line.split(maxsplit=5)
+        lo, hi = (int(x,16) for x in f[0].split('-'))
+        yield lo, hi, f, line
+def frames():
+    result = []
+    try:
+        fp = int(gdb.parse_and_eval('$rbp'))
+        for i in range(20):
+            nxt, pc = struct.unpack('<QQ', memory(fp,16))
+            result.append({'fp':fp, 'pc':pc})
+            if nxt <= fp or nxt-fp > 1048576: break
+            fp = nxt
+    except Exception as error:
+        result.append({'error':str(error)})
+    return result
+def safe_bytes(address, size):
+    try: return memory(address,size).hex()
+    except Exception as error: return str(error)
+def pointed_object(address):
+    result = {'address':address, 'bytes':safe_bytes(address,128), 'fields':[]}
+    for off in range(0,80,8):
+        try:
+            pointer=word(address+off)
+            if pointer<4096 or pointer>=0x800000000000: continue
+            field=dict(offset=off,pointer=pointer,bytes=safe_bytes(pointer,128))
+            try: field['cstring']=string(pointer)
+            except Exception: pass
+            try:
+                flags=word(pointer+8); buf=word(pointer+16); length=word(pointer+24)
+                field['cfstring_layout']=dict(flags=flags,buffer=buf,length=length)
+                if 0<length<4096:
+                    field['string_buffer']=memory(buf,min(length*2,8192)).hex()
+            except Exception: pass
+            result['fields'].append(field)
+        except Exception: pass
+    return result
+class SlotRead(gdb.Breakpoint):
+    def __init__(self,address):
+        super().__init__('*(unsigned long long*)%#x'%address,type=gdb.BP_WATCHPOINT,wp_class=gdb.WP_READ,internal=True)
+        self.address=address
+    def stop(self):
+        if len(state['slot_reads'])<80:
+            item=dict(address=self.address,pc=int(gdb.parse_and_eval('$pc')),registers=capture('info registers'),instructions=capture('x/12i $pc-24'),frames=frames(),backtrace=capture('bt 20'),unix_time=time.time())
+            state['slot_reads'].append(item);emit('SLOT_READ',item)
+        return False
+class Returned(gdb.FinishBreakpoint):
+    def __init__(self, name, args):
+        super().__init__(internal=True)
+        self.name, self.args = name, args
+    def stop(self):
+        item = dict(name=self.name, args=self.args, rax=int(gdb.parse_and_eval('$rax')), thread=list(gdb.selected_thread().ptid), unix_time=time.time())
+        last_returns[tuple(gdb.selected_thread().ptid)] = item
+        state['calls'].append(item)
+        emit('RETURN',item)
+        return False
+class Entry(gdb.Breakpoint):
+    def __init__(self, name, address):
+        super().__init__('*%#x'%address, internal=True)
+        self.name = name
+    def stop(self):
+        try:
+            regs = {r:int(gdb.parse_and_eval('$'+r)) for r in ('rdi','rsi','rdx','rcx','r8','r9','rsp','rbp','rax')}
+            if self.name in ('__cxa_throw','objc_exception_throw','_Unwind_RaiseException'):
+                item = dict(name=self.name, registers=regs, thread=list(gdb.selected_thread().ptid), unix_time=time.time(), backtrace=capture('bt 20'), frame_chain=frames(), last_return=last_returns.get(tuple(gdb.selected_thread().ptid)), last_linux_syscall_return=last_syscalls.get(tuple(gdb.selected_thread().ptid)), object_bytes=safe_bytes(regs['rdi'],256))
+                if self.name == 'objc_exception_throw': item['object_fields']=pointed_object(regs['rdi'])
+                if self.name == '__cxa_throw':
+                    try: item['type_info_name'] = string(word(regs['rsi']+8))
+                    except Exception as error: item['type_error'] = str(error)
+                item['stack_bytes'] = safe_bytes(regs['rsp'],8192)
+                state['exceptions'].append(item)
+                emit('EXCEPTION',item)
+            else:
+                if self.name == 'getenv':
+                    if string(regs['rdi']) != 'SIMULATOR_PRODUCT_CLASS': return False
+                    regs['variable'] = string(regs['rdi'])
+                Returned(self.name,regs)
+        except Exception as error: emit('BREAKPOINT_ERROR',dict(name=self.name,error=str(error)))
+        return False
+def arm():
+    # The host fixture exports the same entry names to exercise internal traps.
+    for name in ('__cxa_throw','objc_exception_throw','_Unwind_RaiseException'):
+        try:
+            address=int(gdb.parse_and_eval('&'+name))
+            Entry(name,address)
+        except gdb.error: pass
+    try: SlotRead(int(gdb.parse_and_eval('&xsim_fixture_personality_slot')))
+    except gdb.error: pass
+    try: from xsim.macho import MachO
+    except ImportError: return
+    wanted = {'_getenv':'getenv','___cxa_throw':'__cxa_throw','_objc_exception_throw':'objc_exception_throw','__Unwind_RaiseException':'_Unwind_RaiseException','_mach_make_memory_entry_64':'mach_make_memory_entry_64','__mach_make_memory_entry_64':'mach_make_memory_entry_64','_sysctlbyname':'sysctlbyname','___sysctl':'sysctl','_sysctl':'sysctl','___mach_vm_map':'mach_vm_map','_mach_vm_map':'mach_vm_map','___kevent_qos':'kevent_qos','_kevent_qos':'kevent_qos','___open':'open','___open_nocancel':'open_nocancel','_IOConnectCallMethod':'IOConnectCallMethod'}
+    for lo,hi,f,line in rows():
+        if len(f)!=6 or 'r-x' not in f[1] or not f[5].endswith(('libc++abi.dylib','libobjc.A.dylib','libunwind.dylib','libsystem_kernel.dylib','IOKit','libdispatch.dylib','libsystem_c.dylib')): continue
+        path=f[5]
+        try:
+            imagepath=pathlib.Path(path)
+            if not imagepath.exists(): imagepath=pathlib.Path('/proc/%d/root'%gdb.selected_inferior().pid)/path.lstrip('/')
+            raw=imagepath.read_bytes(); image=MachO(raw)
+            fat=0
+            if raw[:4]==b'\xca\xfe\xba\xbe':
+                fat=next(struct.unpack_from('>5I',raw,8+20*i)[2] for i in range(struct.unpack_from('>I',raw,4)[0]) if struct.unpack_from('>I',raw,8+20*i)[0]==0x01000007)
+            off=int(f[2],16)-fat
+            seg=next(s for s in image.segments if s.file_offset<=off<s.file_offset+s.file_size)
+            slide=lo-(seg.address+off-seg.file_offset)
+            images[path]=dict(slide=slide, sha256=hashlib.sha256(raw).hexdigest())
+            if path.endswith('libdispatch.dylib'): SlotRead(slide+0x43c5e)
+            for symbol,name in wanted.items():
+                if symbol in image.symbols and (path,symbol) not in armed:
+                    address=slide+image.symbols[symbol]; Entry(name,address); armed.add((path,symbol)); emit('ARM',dict(name=name,address=address,path=path))
+        except Exception as error: emit('ARM_ERROR',dict(path=path,error=str(error)))
+def slot_capture(value):
+    matches=[]; errors=[]; needle=struct.pack('<Q',value)
+    if value < 0x800000000000: return dict(matches=[],errors=[],reason='call target is canonical; no encoded-pointer scan')
+    for lo,hi,f,line in rows():
+        if len(f)!=6 or not f[1].startswith('r') or not f[5].startswith('/') or hi-lo>268435456: continue
+        try:
+            for start in range(lo,hi,1048576):
+                data=memory(start,min(1048583,hi-start)); pos=data.find(needle)
+                while pos>=0:
+                    address=start+pos; page=address&~4095
+                    file_offset=int(f[2],16)+page-lo
+                    live=memory(page,4096)
+                    with open(f[5],'rb') as backing:
+                        backing.seek(file_offset); disk=backing.read(4096)
+                    item=dict(address=address,mapping=line,file_page_offset=file_offset,page_address=page,live_page=live.hex(),disk_page=disk.hex(),slot_disk=disk[address-page:address-page+8].hex(),slot_live=needle.hex(),pages_equal=live==disk,nearby=capture('x/12gx %#x'%(address-32)),healthy=[])
+                    for p in pathlib.Path('/proc').iterdir():
+                        if not p.name.isdigit() or int(p.name)==gdb.selected_inferior().pid: continue
+                        try:
+                            othermaps=(p/'maps').read_text()
+                            if not any('/RuntimeRoot/usr/libexec/logd' in l or '/SpringBoard.app/SpringBoard' in l for l in othermaps.splitlines()): continue
+                            for other in othermaps.splitlines():
+                                fields=other.split(maxsplit=5)
+                                if len(fields)!=6 or fields[5]!=f[5]: continue
+                                a,b=(int(x,16) for x in fields[0].split('-')); ofs=int(fields[2],16)
+                                targetoff=file_offset+address-page
+                                if ofs<=targetoff<ofs+b-a:
+                                    target=a+targetoff-ofs
+                                    with open(str(p/'mem'),'rb',buffering=0) as mem:
+                                        mem.seek(target); sample=mem.read(8)
+                                    item['healthy'].append(dict(pid=int(p.name),mapping=other,address=target,slot=sample.hex()))
+                        except Exception as error: pass
+                    matches.append(item); emit('SLOT',item)
+                    pos=data.find(needle,pos+1)
+        except Exception as error: errors.append(dict(mapping=line,error=str(error)))
+    return dict(matches=matches,errors=errors)
 def stopped(event):
+    global syscall_count
     state['signal'] = getattr(event, 'stop_signal', None)
+    if syscall_breakpoint is not None and syscall_breakpoint in getattr(event,'breakpoints',[]):
+        syscall_count += 1
+        value=int(gdb.parse_and_eval('$rax'))
+        if value >= 1<<63: value -= 1<<64
+        # Linux x86 ptrace syscall-entry stops put -ENOSYS in RAX. Do not
+        # label that entry sentinel as a completed return.
+        if value != -38:
+            last_syscalls[tuple(gdb.selected_thread().ptid)] = dict(number=int(gdb.parse_and_eval('$orig_rax')),return_value=value,pc=int(gdb.parse_and_eval('$pc')),thread=list(gdb.selected_thread().ptid),unix_time=time.time())
 gdb.events.stop.connect(stopped)
 try:
+    arm()
+    # Broad tracing is opt-in: the measured original run produced 721,828
+    # stops without reaching the exception before cleanup.
+    if os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE') == '1':
+        gdb.execute('catch syscall',to_string=True)
+        syscall_breakpoint=gdb.breakpoints()[-1]
+        gdb.execute('commands %d\nsilent\nend'%syscall_breakpoint.number,to_string=True)
     print('XSIM_FAULT_ARMED', flush=True)
     while gdb.selected_inferior().pid:
         state['signal'] = None
         gdb.execute('continue')
         if state['signal'] in ('SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGABRT'):
-            state.update(outcome='fault-observed', unix_time=time.time(),
-                         rip=int(gdb.parse_and_eval('$pc')),
-                         faulting_thread=list(gdb.selected_thread().ptid))
-            state['maps'] = pathlib.Path('/proc/%d/maps' % gdb.selected_inferior().pid).read_text()
-            for command in ('p/x $pc', 'info symbol $pc', 'info sharedlibrary',
-                            'x/8i $pc-16', 'x/i $pc', 'info registers',
-                            'p $_siginfo', 'p/x $_siginfo._sifields._sigfault.si_addr',
-                            'bt', 'thread apply all bt 8'):
+            state.update(outcome='fault-observed', unix_time=time.time(), rip=int(gdb.parse_and_eval('$pc')), faulting_thread=list(gdb.selected_thread().ptid))
+            state['maps'] = maps()
+            state['frame_chain']=frames()
+            state['images']=images
+            for command in ('p/x $pc','info symbol $pc','info sharedlibrary','x/80i $pc-192','x/i $pc','info registers','p $_siginfo','p/x $_siginfo._sifields._sigfault.si_addr','info frame','x/128gx $rbp-1024','bt 20','thread apply all bt 8'):
                 print('XSIM_CAPTURE ' + command + '\n' + capture(command), flush=True)
+            state['slots']=slot_capture(int(gdb.parse_and_eval('$rax')))
             break
-    if state['outcome'] == 'incomplete':
-        state['reason'] = 'process-exited-without-fault'
+    if state['outcome'] == 'incomplete': state['reason'] = 'process-exited-without-fault'
 except KeyboardInterrupt:
     state['reason'] = 'observer-interrupted'
 except Exception as error:
     state['reason'] = 'observer-error: ' + repr(error)
 finally:
-    if gdb.selected_inferior().pid:
-        state['detach'] = capture('detach')
+    if gdb.selected_inferior().pid: state['detach'] = capture('detach')
     gdb.events.stop.disconnect(stopped)
+    state['syscall_stop_count']=syscall_count
     state['elapsed_seconds'] = time.time() - state['started_unix_time']
     print('XSIM_FAULT_RESULT ' + json.dumps(state), flush=True)
 end

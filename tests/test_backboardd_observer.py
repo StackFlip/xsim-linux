@@ -16,7 +16,7 @@ class BackboarddObserverTests(unittest.TestCase):
         self.assertIsNotNone(shutil.which('gcc'), 'gcc is required for observer regression')
         # The owned container supplies GDB when the Linux host has none. The
         # statically linked fixture remains an ordinary Linux program in both.
-        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
+        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', '--env', 'XSIM_OBSERVER_SYSCALL_TRACE=' + os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE', '0'), 'xsim-bootstrap']
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='observer-test-') as tmp:
             directory = Path(tmp).resolve()
             source = directory / 'signals.c'
@@ -33,6 +33,11 @@ class BackboarddObserverTests(unittest.TestCase):
 static volatile sig_atomic_t handled;
 static void handler(int signal) { handled++; }
 __attribute__((noinline)) static void null_fault(void) { *(volatile int *)0 = 1; }
+volatile unsigned long long xsim_fixture_personality_slot = 0x20019008070c10;
+struct type_info { void *vtable; char *name; };
+__attribute__((noinline)) void __cxa_throw(void *obj, struct type_info *type, void *destroy) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void objc_exception_throw(void *obj) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void _Unwind_RaiseException(void *obj) { __asm__ volatile("" ::: "memory"); }
 int main(int argc, char **argv) {
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
     signal(SIGRTMIN+1, handler);
@@ -42,10 +47,16 @@ int main(int argc, char **argv) {
     printf("handled=%d\n", handled); fflush(stdout);
     __asm__ volatile("int3");
     puts("survived-int3"); fflush(stdout);
+    struct type_info type = {0, "synthetic_exception"};
+    char obj[256] = "synthetic object";
+    volatile unsigned long long sample = xsim_fixture_personality_slot;
+    __cxa_throw(obj, &type, 0);
+    objc_exception_throw(obj);
+    _Unwind_RaiseException(obj);
     null_fault();
 }
 ''')
-            compiled = subprocess.run(['gcc', '-g', '-O0', '-static', '-o', str(binary), str(source)], capture_output=True, text=True)
+            compiled = subprocess.run(['gcc', '-g', '-O0', '-static', '-Wl,--allow-multiple-definition', '-o', str(binary), str(source)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             process = subprocess.Popen(prefix + [str(binary), str(ready), str(go)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
@@ -68,6 +79,11 @@ int main(int argc, char **argv) {
                 self.assertIn('#0', observed.stdout)
                 self.assertIn('null_fault', observed.stdout)
                 self.assertIn('detached', records[0]['detach'].lower())
+                self.assertEqual([x['name'] for x in records[0]['exceptions']], ['__cxa_throw', 'objc_exception_throw', '_Unwind_RaiseException'])
+                self.assertEqual(records[0]['exceptions'][0]['type_info_name'], 'synthetic_exception')
+                self.assertTrue(records[0]['slot_reads'])
+                if os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE') == '1':
+                    self.assertIsNotNone(records[0]['exceptions'][0]['last_linux_syscall_return'])
                 self.assertIn('handled=2', output)
                 self.assertIn('survived-int3', output)
                 self.assertNotIn('terminated with signal SIGTRAP', observed.stdout)

@@ -1,4 +1,4 @@
-"""Attach the breakpoint-free observer to original backboardd in our container."""
+"""Attach the exception and fault observer to original backboardd in our container."""
 import argparse
 import hashlib
 import json
@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--provider-snapshot', type=Path, required=True)
+    parser.add_argument('--trace-linux-syscalls', action='store_true', help='Opt into broad ptrace tracing; measured to prevent capture in a bounded original replay')
     args = parser.parse_args()
     evidence = args.evidence.absolute()
     assert evidence.parent == ROOT / '.cache/evidence' and not evidence.exists()
@@ -38,7 +39,7 @@ def main():
     evidence.symlink_to(storage, target_is_directory=True)
     recorder = Recorder(evidence)
     started = time.monotonic()
-    report = dict(runtime_apple_files_modified=False, breakpoints_used=False,
+    report = dict(runtime_apple_files_modified=False, breakpoints_used=True,
                   provider_snapshot_sha256=hashlib.sha256((args.provider_snapshot / 'snapshot.json').read_bytes()).hexdigest())
     try:
         target = None
@@ -55,8 +56,9 @@ def main():
         # Identity is checked in the debugger before continuing the attached task.
         guard = "python import pathlib; p=pathlib.Path('/proc/%d/stat'); s=p.read_text(); assert s[s.rindex(')')+2:].split()[19] == %r" % (target['pid'], target['starttime'])
         result = recorder.run('original-backboardd-first-fault', [
-            'docker', 'exec', '--user', 'root', 'xsim-bootstrap',
-            'timeout', '--signal=INT', '--kill-after=3', '220',
+            'docker', 'exec', '--user', 'root', '--env',
+            'XSIM_OBSERVER_SYSCALL_TRACE=' + ('1' if args.trace_linux_syscalls else '0'),
+            'xsim-bootstrap', 'timeout', '--signal=INT', '--kill-after=3', '220',
             'gdb', '-q', '-nx', '-batch', '-iex', 'set non-stop off',
             '-p', str(target['pid']), '-ex', guard, '-x', str(script.resolve())], timeout=226)
         report['observer_exit_code'] = result['exit_code']
