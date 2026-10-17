@@ -1,7 +1,52 @@
 ## Status
 Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
-Evidence: `.cache/large/display-v39-chunk4096-bridge-capture-v2/snapshot.json`
+Evidence: `.cache/large/display-qt-original-hid-capture-v1/snapshot.json`
 Next: Support bootstrap's next original backboardd startup and frame measurement using the unchanged frozen host bridge.
+
+## Actual Qt input reaches the original HID consumer
+
+Frozen `display-qt-original-hid-capture-v1`, SHA `abd6614f`, contains 48
+verified read-only payloads. The existing frozen production handoff
+`6e325cbf` and installed display provider `eaf34609` are unchanged. The
+owned prefix, overlay and device remain `display-native-prefix-v39-chunk4096`,
+`display-native-overlay-v39-chunk4096` and
+`display-native-device-v39-chunk4096`. After the container restart, checked
+startup restores that same prefix in 4.952 seconds, with actual original
+runtime visibility and a read-only mount before the first Darling call.
+The server uses the recorded persistent stderr file.
+
+`tools/verify_ui_bridge_handoff.py --qt-input --xvfb` replaces the finite
+diagnostic Indigo sender with the unchanged continuous production bridge.
+It waits for the original HID consumer to register, checks the Qt window's
+actual PID and geometry, then delivers real XTEST keyboard and pointer
+events to that window on its own X server. The original 16-by-16 CALayer
+component frame supplies the viewport. No replacement pixels are generated.
+
+Qt emits keyboard usage 4 down/up and pointer down/up at normalized
+coordinates 0.25/0.75. The continuous bridge sends four actual Indigo Mach
+messages successfully. Original SimulatorClient, SimulatorHID and IOKit
+receive the keyboard down/up and digitizer down callbacks, reaching mask 7.
+Both the original frame sender and HID registrant have audit PID 47 and
+generation 74. The original pointer-up callback is not observed after the
+probe removes its callback; its Mach send succeeds. The continuous bridge
+records normal EOF cleanup with four events delivered before its managed
+job restarts and is removed.
+
+The original-library probe exits zero in 18.529 seconds; the complete run
+takes 31.197 seconds. Original CALayer, IOSurface and SFB still transfer
+all 256 component pixels with no mismatches, payload `5e446768`, RGBA
+`81f61f2b`, a completed reuse fence and normal graphics cleanup. Server
+113/start508757 survives, and the next actual Mach callback exits zero in
+0.243 seconds. All 159 repository tests pass.
+
+This closes the previous gap between the Qt-to-Indigo-decoder proof and
+the finite-host-to-original-HID-callback proof. It measures the retained
+parent-right adapters planned for backboardd, using the explicit parent
+host domain. The original launchd_sim child endpoint lookup and constructor
+route are still unverified. The complete DMG digest is inherited from the
+earlier frozen capture; actual used-image hashes are checked again here.
+No backboardd startup, SpringBoard frame, application input, production
+Wayland input or Simulator acceptance check is proved.
 
 ## Larger signature reads preserve the original bridge
 

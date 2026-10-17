@@ -5,6 +5,8 @@ Order: preflight hashes, Qt receiver, managed IOSurface/SFB/Indigo hosts, the
 platform-7 probe through the per-user context exec helper, Qt frame readback,
 continuous-bridge re-registration, managed removal, server survival, next Mach
 callback. Every command is recorded with exit code, output and elapsed time.
+With --qt-input, the production continuous Indigo bridge replaces the finite
+sender and actual Qt XTEST events must reach the original HID callbacks.
 This is a component result in the explicit parent host domain, not a child
 launchd_sim domain, SpringBoard, GUI or Simulator boot.
 """
@@ -72,6 +74,58 @@ def wait_marker(path: Path, marker: str, timeout: float, process: subprocess.Pop
     return False
 
 
+def qt_input_probe(runner, command, seconds, processes, environment):
+    """Drive the actual Qt window after the original HID consumer registers."""
+    evidence = runner.evidence
+    started = time.monotonic()
+    stdout = evidence / "probe.stdout"
+    stderr = evidence / "probe.stderr"
+    with stdout.open("w") as out, stderr.open("w") as err:
+        process = subprocess.Popen(command, stdout=out, stderr=err)
+        processes["probe"] = process
+        try:
+            if not wait_marker(stdout, "indigo_registration=1", seconds, process):
+                raise RuntimeError("Original HID consumer did not register before Qt input")
+            viewer = processes["viewer"]
+            if not wait_marker(evidence / "viewer.log", "Darwin Indigo input sender connected", 10, viewer):
+                raise RuntimeError("Production Indigo bridge did not connect to Qt")
+            found = runner.run("qt-window", ["xdotool", "search", "--all", "--onlyvisible", "--pid",
+                               str(viewer.pid), "--name", "^iOS runtime display$"], 5, environment)
+            if found["exit_code"] != 0 or not found["stdout"].strip():
+                raise RuntimeError("Original CALayer component frame has no owned Qt window")
+            window = found["stdout"].splitlines()[0]
+            owner = runner.run("qt-window-owner", ["xdotool", "getwindowpid", window], 5, environment)
+            if owner["exit_code"] != 0 or owner["stdout"].strip() != str(viewer.pid):
+                raise RuntimeError("Input target is not the owned Qt receiver")
+            geometry = runner.run("qt-window-geometry", ["xdotool", "getwindowgeometry", "--shell", window], 5, environment)
+            fields = dict(line.split("=", 1) for line in geometry["stdout"].splitlines())
+            width, height = int(fields["WIDTH"]), int(fields["HEIGHT"])
+            fitted = min(width, height)  # The original component frame is square.
+            x, y = (width - fitted) // 2 + fitted // 4, (height - fitted) // 2 + 3 * fitted // 4
+            actions = [("focus", ["windowfocus", "--sync", window]),
+                       ("key-down", ["keydown", "a"]), ("key-up", ["keyup", "a"]),
+                       ("pointer-position", ["mousemove", "--window", window, str(x), str(y)]),
+                       ("pointer-down", ["mousedown", "1"]), ("pointer-up", ["mouseup", "1"])]
+            for phase, arguments in actions:
+                action = runner.run("qt-" + phase, ["xdotool", *arguments], 5, environment)
+                if action["exit_code"] != 0:
+                    raise RuntimeError("Qt XTEST action failed: " + phase)
+            process.wait(timeout=seconds + 10)
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill(); process.wait(timeout=5)
+    record = {"phase": "probe", "command": command, "exit_code": process.returncode,
+              "stdout": stdout.read_text(), "stderr": stderr.read_text(),
+              "elapsed_seconds": time.monotonic() - started, "utc": utc()}
+    runner.records.append(record)
+    (evidence / "probe.json").write_text(json.dumps(record, indent=2) + "\n")
+    return record
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--handoff", type=Path, default=LARGE / "display-ui-bridge-handoff-v1")
@@ -86,7 +140,12 @@ def main() -> None:
     parser.add_argument("--server-starttime", default="1225279")
     parser.add_argument("--next-mach-probe", type=Path, default=LARGE / "display-host-provider-v2a/dispatch-mach-source-probe")
     parser.add_argument("--probe-seconds", type=int, default=120)
+    parser.add_argument("--qt-input", action="store_true",
+                        help="Use Qt XTEST keyboard/pointer events and the production continuous Indigo bridge")
+    parser.add_argument("--xvfb", action="store_true", help="Use an owned X server for --qt-input")
     args = parser.parse_args()
+    if args.xvfb and not args.qt_input:
+        parser.error("--xvfb requires --qt-input")
     if not args.prefix.startswith("/mnt/DATA/xsim-linux-cache/display-"):
         parser.error("this tool may run only an owned display prefix")
     handoff, overlay, device, evidence = (getattr(args, n).resolve() for n in ("handoff", "overlay", "device", "evidence"))
@@ -107,6 +166,7 @@ def main() -> None:
     input_socket = ROOT / f".cache/ubh-{token}-input.sock"
     labels = {name: f"org.xsim.display.{args.run_id}.{name}" for name in ("IOSurface", "SFB", "Indigo", "IndigoBridge")}
     processes: dict[str, subprocess.Popen] = {}
+    xserver = None
     submitted = []
     try:
         # Preflight: frozen handoff, installed provider, original images, server identity.
@@ -155,9 +215,22 @@ def main() -> None:
         # Qt receiver on Linux.
         viewer_command = [str(handoff / "xsim-display"), "--socket", str(frame_socket), "--input-socket", str(input_socket),
                           "--save-frame", str(evidence / "frame.png"), "--report", str(evidence / "frame.json"),
-                          "--exit-after-frame", "--timeout", str(args.probe_seconds + 60)]
+                          "--timeout", str(args.probe_seconds + 60)]
+        if not args.qt_input:
+            viewer_command.append("--exit-after-frame")
         report["viewer_command"] = viewer_command
-        env = dict(os.environ, QT_QPA_PLATFORM="xcb")
+        env = dict(os.environ, QT_QPA_PLATFORM="xcb", QT_XCB_NO_XI2="1")
+        if args.xvfb:
+            xserver = subprocess.Popen(["Xvfb", "-displayfd", "1", "-screen", "0", "800x1000x24", "-nolisten", "tcp"],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            number = xserver.stdout.readline().strip()
+            if not number.isdecimal():
+                raise RuntimeError("Owned X server did not allocate a display")
+            env["DISPLAY"] = ":" + number
+        report["input_route"] = {"production_continuous_bridge": args.qt_input, "XTEST": args.qt_input,
+                                  "owned_Xvfb": args.xvfb, "DISPLAY": env.get("DISPLAY"),
+                                  "namespace": "explicit parent host domain; child launchd_sim route unverified",
+                                  "viewport": "original 16x16 CALayer component frame; no iOS screen"}
         logs = {"viewer": (evidence / "viewer.log").open("w")}
         processes["viewer"] = subprocess.Popen(viewer_command, stdout=logs["viewer"], stderr=subprocess.STDOUT, env=env)
         deadline = time.monotonic() + 15
@@ -189,8 +262,10 @@ def main() -> None:
                 "--width", "1170", "--height", "2532", "--apple-library", guest(APPLE), "--trace-origin", "1"])
         if not wait_marker(evidence / "SFB.log", "presentation listener ready", 30):
             raise RuntimeError("SFB listener did not report readiness")
-        submit("Indigo", [], [f"{d}/indigo-host-probe"])
-        if not wait_marker(evidence / "Indigo.log", "registration listener ready", 30):
+        indigo_name = "IndigoBridge" if args.qt_input else "Indigo"
+        indigo_argv = [f"{d}/indigo-input-bridge", guest(input_socket)] if args.qt_input else [f"{d}/indigo-host-probe"]
+        submit(indigo_name, ["XSIM_INDIGO_TRACE_ORIGIN=1"] if args.qt_input else [], indigo_argv)
+        if not wait_marker(evidence / f"{indigo_name}.log", "registration listener ready", 30):
             raise RuntimeError("Indigo host probe did not report readiness")
         # The platform-7 probe through the per-user context helper.
         inserts = ":".join(f"{d}/{n}" for n in ("XsimXPCShmemSim.dylib", "XsimIOSurfaceHostSim.dylib", "XsimHIDHostSim.dylib", "XsimCASoftwareSim.dylib"))
@@ -200,7 +275,7 @@ def main() -> None:
                          "XSIM_CA_SOFTWARE_RENDERER=1", f"{d}/bootstrap-context-exec", guest(overlay), guest(device), inserts,
                          f"{d}/ui-bridge-probe-sim", "--parent-host-domain"]
         report["probe_command"] = probe_command
-        probe = runner.run("probe", probe_command, args.probe_seconds + 15)
+        probe = qt_input_probe(runner, probe_command, args.probe_seconds, processes, env) if args.qt_input else runner.run("probe", probe_command, args.probe_seconds + 15)
         (evidence / "probe.stdout").write_text(probe["stdout"])
         text = probe["stdout"]
         final = re.search(r"ui_bridge result (.*)", text)
@@ -212,6 +287,8 @@ def main() -> None:
                            "stages": re.findall(r"ui_bridge stage=.*", text)}
         # Qt frame readback and listener provenance.
         frame_ok = wait_marker(evidence / "frame.json", "payload", 20)
+        if args.qt_input:
+            processes["viewer"].terminate()
         try:
             report["viewer_exit"] = processes["viewer"].wait(timeout=20)
         except subprocess.TimeoutExpired:
@@ -220,30 +297,40 @@ def main() -> None:
         report["frame"] = frame
         sfb_log = (evidence / "SFB.log").read_text(errors="replace")
         report["sfb_provenance"] = re.findall(r"SFB frame provenance: .*", sfb_log)
-        indigo_log = (evidence / "Indigo.log").read_text(errors="replace")
-        report["indigo_host"] = {"events_sent": len(re.findall(r"Indigo actual Mach event delivered", indigo_log)),
+        indigo_log = (evidence / f"{indigo_name}.log").read_text(errors="replace")
+        report["indigo_host"] = {"events_sent": len(re.findall(r"Qt input delivered as actual Indigo Mach event" if args.qt_input else r"Indigo actual Mach event delivered", indigo_log)),
                                  "digitizer_bytes_352": "bytes=352" in indigo_log, "log": indigo_log[-2000:]}
-        # The managed launcher restarts an exited submit job, so the finite Indigo
-        # host is removed explicitly before the continuous bridge registers.
-        report["indigo_host"]["listener_ready_count"] = indigo_log.count("registration listener ready")
-        remove_indigo = runner.run("remove-Indigo", darling + [guest(managed_launcher), "remove", labels["Indigo"]], 70)
-        submitted.remove("Indigo")
-        report["indigo_host"]["remove_exit_code"] = remove_indigo["exit_code"]
-        absent_deadline = time.monotonic() + 20
-        listing = None
-        while time.monotonic() < absent_deadline:
-            listing = subprocess.run(docker_root + ["ps", "-eo", "pid,uid,args"], capture_output=True, text=True, timeout=10).stdout
-            if f"{d}/indigo-host-probe" not in listing:
-                break
-            time.sleep(0.5)
-        runner.run("processes-after-indigo-remove", docker_root + ["ps", "-eo", "pid,uid,args"], 10)
-        report["indigo_host"]["absent_after_remove"] = listing is not None and f"{d}/indigo-host-probe" not in listing
-        submit("IndigoBridge", [], [f"{d}/indigo-input-bridge", guest(input_socket)])
-        report["continuous_bridge_reregistered"] = wait_marker(evidence / "IndigoBridge.log", "Continuous Indigo registration listener ready", 20)
-        report["passed"] = bool(probe["exit_code"] == 0 and fields.get("passed") == "1" and fields.get("software_renderer") == "1"
-                                and fields.get("sfb_presentation") == "1" and fields.get("iosurface_remote") == "1"
-                                and fields.get("indigo_hid") == "1" and frame_ok and report["indigo_host"]["events_sent"] == 3
-                                and report["continuous_bridge_reregistered"])
+        if args.qt_input:
+            callbacks = report["probe"]["callbacks"]
+            inputs = (evidence / "viewer.log").read_text()
+            input_ok = all(marker in text for marker in ("usage=4 down=1", "usage=4 down=0", "digitizer x=0.250000 y=0.750000 range=1 touch=1"))
+            input_ok = input_ok and len(callbacks) >= 3 and inputs.count("Qt input emitted:") >= 3 and report["indigo_host"]["events_sent"] >= 3
+            report["actual_qt_to_original_hid_callback_verified"] = input_ok
+            report["original_hid_system_registration_verified"] = input_ok
+            report["production_wayland_input_verified"] = False
+            report["passed"] = bool(probe["exit_code"] == 0 and fields.get("passed") == "1" and frame_ok and input_ok)
+        if not args.qt_input:
+            # The managed launcher restarts an exited submit job, so the finite Indigo
+            # host is removed explicitly before the continuous bridge registers.
+            report["indigo_host"]["listener_ready_count"] = indigo_log.count("registration listener ready")
+            remove_indigo = runner.run("remove-Indigo", darling + [guest(managed_launcher), "remove", labels["Indigo"]], 70)
+            submitted.remove("Indigo")
+            report["indigo_host"]["remove_exit_code"] = remove_indigo["exit_code"]
+            absent_deadline = time.monotonic() + 20
+            listing = None
+            while time.monotonic() < absent_deadline:
+                listing = subprocess.run(docker_root + ["ps", "-eo", "pid,uid,args"], capture_output=True, text=True, timeout=10).stdout
+                if f"{d}/indigo-host-probe" not in listing:
+                    break
+                time.sleep(0.5)
+            runner.run("processes-after-indigo-remove", docker_root + ["ps", "-eo", "pid,uid,args"], 10)
+            report["indigo_host"]["absent_after_remove"] = listing is not None and f"{d}/indigo-host-probe" not in listing
+            submit("IndigoBridge", [], [f"{d}/indigo-input-bridge", guest(input_socket)])
+            report["continuous_bridge_reregistered"] = wait_marker(evidence / "IndigoBridge.log", "Continuous Indigo registration listener ready", 20)
+            report["passed"] = bool(probe["exit_code"] == 0 and fields.get("passed") == "1" and fields.get("software_renderer") == "1"
+                                    and fields.get("sfb_presentation") == "1" and fields.get("iosurface_remote") == "1"
+                                    and fields.get("indigo_hid") == "1" and frame_ok and report["indigo_host"]["events_sent"] == 3
+                                    and report["continuous_bridge_reregistered"])
     except (RuntimeError, subprocess.SubprocessError, OSError, ValueError, KeyError) as error:
         report["failure"] = repr(error)
     finally:
@@ -260,6 +347,8 @@ def main() -> None:
                     process.kill(); process.wait(timeout=5)
         for log in logs.values() if "logs" in locals() else []:
             log.close()
+        if xserver is not None:
+            xserver.terminate(); xserver.wait(timeout=5)
         for socket in (frame_socket, input_socket):
             socket.unlink(missing_ok=True)
         after = runner.run("server-after", docker_root + ["cat", f"/proc/{args.server_pid}/stat"], 10)
