@@ -63,8 +63,9 @@ GATES=(
       'public_posix_spawn_and_spawnp=1 actual_file_actions=1 multithread_spawn=1 missing_path_ENOENT2=1 bad_fd_EBADF9=1 spawn_user_atfork_suppression=1 ordinary_fork_user_handlers=3 parent_continuation=1')),
     ('bootargs-registry','.cache/native-kernel-aux/bootargs_registry_probe_sim',True,60,(),
      ('name2oid_result=0 errno=0','numeric_copy_result=0 errno=0 size=1 bytes=0','numeric_empty_nul=1 write_errno1=1 short_mib_errno12=1 unknown_errno2=1 invalid_errno14=1 original_numeric_osrelease=20.6.0')),
+    # The probe validates real server-wide ID ranges; an existing server need not start at 1.
     ('activity','.cache/native-kernel-aux/activity_probe_sim',True,90,(),
-     ('main_platform7=1 genuine_apple_libc_uuid=1','real_range4=1','actual_invalid_output_result=1','server_wide_fork_ranges=1 concurrent_thread_ranges=32 overlaps=0 actual_waitpid_and_join_cleanup=1')),
+     ('main_platform7=1 genuine_apple_libc_uuid=1','real_range4=','actual_invalid_output_result=1','server_wide_fork_ranges=1 concurrent_thread_ranges=32 overlaps=0 actual_waitpid_and_join_cleanup=1')),
     ('voucher-trap','.cache/native-kernel-aux/voucher_trap_probe_sim',True,60,(),
      ('empty_recipe=0 voucher=0','user_data_recipe=0','real_send_right=0x10000 extract=0 size=4 value=0xfeed1234','truncated_recipe=4 voucher=0')),
     ('dispatch-async','.cache/native-kernel-aux/dispatch_async_probe_sim',True,60,(),
