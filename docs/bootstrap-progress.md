@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd's startup SIGSEGV remains uncaptured because the observer passed a debugger SIGTRAP while tracing libsystem_kernel.dylib mach_make_memory_entry_64, terminating the process before a fault instruction or operation was recorded.
-Evidence: `.cache/large/bootstrap-v42-backboardd-fault-capture-v2/snapshot.json`
-Next: Use the corrected SIGTRAP nopass observer for the next authorized capture on the same accepted prefix and provider bytes.
+Blocker: Original backboardd gets SIGSEGV in libunwind.dylib __Unwind_RaiseException+0x18f at call *%rax while invoking an exception personality routine through the non-canonical address 0x20019008070c10; the initiating Mach or syscall operation remains unestablished.
+Evidence: `.cache/large/bootstrap-v42-backboardd-fault-capture-v4/snapshot.json`
+Next: Capture the origin of backboardd's exception and its personality-pointer lookup on the unchanged accepted provider before assigning a kernel backend demand.
 
 The status block records the measured result on the accepted fileport-corrected
 provider. The previous first startup failure, original logd's null-fileport
@@ -19,6 +19,87 @@ seven original jobs are staged at
 `/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v42/ui/configuration`.
 The loader retains the accepted 256-byte version, and no managed display host
 or Qt is submitted. All four Simulator acceptance checks remain open.
+
+## Measured breakpoint-free observer captures backboardd's unwinder fault
+
+Frozen 117-payload capture `bootstrap-v42-backboardd-fault-capture-v4`, SHA-256
+`8e5202a98553d1f7410f6d6ba0ebe3ca1468b5884e7ed06c0276a1932374f048`,
+passes `tools/verify_snapshot.py`; its `.cache/evidence/` link points to the
+same read-only directory. It preserves both attempts, executed tooling,
+original-image and installed-provider verification, exact commands with exits
+and elapsed times, raw GDB stdout/stderr, offline regression transcript,
+post-capture symbolization and final live-server state.
+
+The observer now has no breakpoints, inferior calls or memory-entry tracing.
+It silently passes SIG34, SIG35, SIGCHLD, SIGUSR1, SIGUSR2, SIGPIPE, SIGALRM
+and SIGWINCH, and silently suppresses SIGTRAP. It records the first
+SIGSEGV/SIGBUS/SIGILL/SIGABRT with PC, symbol query, shared-library list,
+disassembly, registers, siginfo, backtrace and all-thread backtraces, then
+detaches. The new retained host-only regression compiles a tiny static Linux
+C program with GCC in a temporary directory. The fixture handles SIGRTMIN+1
+twice, survives int3 under this exact observer, then reaches its NULL
+SIGSEGV. Assertions verify the RIP, si_addr zero, si_code 1, backtrace and
+clean detach. The host lacks GDB, so its GCC-built fixture runs under GDB in
+the owned bootstrap container. The offline gate passed before attempt 1;
+the raw-transcript gate passed again before attempt 2. All 164 tests pass
+in the final run, exit 0 in 14.802 seconds, suite time 14.679 seconds.
+
+Both attempts reuse the prefix and overlay listed above, with explicit
+DPREFIX on every Darling command, unchanged provider bytes and no server
+restart or Apple-file change. Provider manifest SHA remains
+`012722439f47576dc675220928a5f28b2a95bb261708124329553d01c8822cd6`;
+each preflight verifies installed-provider equality. Original backboardd SHA
+is `f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f`;
+the runtime image provenance SHA is
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+
+Attempt 1 never reaches backboardd. The bootstrap launch process Linux PID
+15578/guest 6581 exits almost immediately; the saved server events record
+`sigexc_handler(8, ...)` and RIP `0x77d3be95a3ae`, without a captured mapping
+or instruction. The observer exits 1 after 120.148 seconds with
+`AssertionError('No untraced original backboardd within 120 seconds')`.
+No target GDB session can run in that attempt. The driver exits 0 in
+198.993 seconds, load/unload both return 0, unload takes 0.245 seconds,
+and no original survives cleanup. The master reaps the already finished
+observer at 199.122 seconds; that is not the observer's execution duration.
+
+Attempt 2 attaches to original backboardd Linux PID 18559/start 2013098,
+guest PID 6640. At Unix time 1792259819.175454 it records SIGSEGV at
+RIP `0x7351178a6c8f`, instruction bytes `ff d0`, `call *%rax`, in the
+original runtime's `libunwind.dylib`. GDB reports `No symbol matches $pc`
+and lists only ELF shared libraries. The preserved symbolization script
+therefore uses the fault-time mapping, original x86_64 Mach-O slice at
+file offset 0x4000, text slide `0x7351178a0000`, and the original symbol
+table to resolve VM `0x6c8f` to `__Unwind_RaiseException+0x18f`.
+The original libunwind SHA is
+`bc71daceb4bb2970750aae8aea74ddcc22495a885635a8e3d72848d21f1407fb`.
+
+RAX is `0x20019008070c10`, a non-canonical indirect call target. RDI and
+RSI are both 1, RDX is `0x434c4e47432b2b00`, RCX is `0x7f9ee0708130`,
+R8 is `0x7fffffdfd9d0`, RBP is `0x7fffffdfe0a0`, and RSP is
+`0x7fffffdfd490`. Siginfo records si_code 128 and si_addr zero. The
+operation at the fault is exception unwinding invoking its personality
+routine. The initiating Mach/syscall operation, why the personality address
+is invalid, and whether this is the earlier startup exit remain unestablished.
+GDB's raw backtrace is poorly unwound and is preserved without treating its
+stack values as a reliable calling chain. No memory-entry failure is inferred.
+
+The fault precedes unload by 0.201 seconds and follows the driver's final
+stack samples. Its separate attempt to attach to the already observed
+backboardd fails with `process 18559 is already traced by process 19415`;
+the fault observer stays attached. The observer captures the requested fault
+fields, detaches cleanly and exits 0 after 115.382 seconds attached,
+184.176 seconds total. Launchd independently records guest 6640 exiting due
+to SIGSEGV at 17:56:59.455147. A third replay is unnecessary after this capture.
+
+Attempt 2's driver differs only by seeking to the last 16 MiB of the debug
+log before reading, avoiding the earlier round's whole-log read timeout.
+It exits 0 in 260.149 seconds; load/unload return 0 and unload takes
+20.427 seconds. Runningboardd, logd and notifyd survive the cleanup bound
+and require SIGKILL. Server PID 33/start 903443 survives both attempts and
+the independent final read. The fault-observation component is captured;
+service readiness, clean lifecycle and all four Simulator acceptance checks
+remain unverified.
 
 ## Measured signal-pass observer replay terminates backboardd with SIGTRAP
 
