@@ -1,22 +1,127 @@
 ## Status
-Blocker: Original libdispatch fails to make the firehose memory port after the successful anonymous mapping, receives truthful error 46, and runs its deliberate ud2 client crash with the message "BUG IN CLIENT OF LIBDISPATCH: Unable to make memory port", so backboardd, runningboardd and logd exit with SIGILL during startup.
+Blocker: On the last accepted provider, original libdispatch fails to make the firehose memory port after the successful anonymous mapping, receives truthful error 46, and runs its deliberate ud2 client crash with the message "BUG IN CLIENT OF LIBDISPATCH: Unable to make memory port", so backboardd, runningboardd and logd exit with SIGILL during startup.
 Evidence: `.cache/large/bootstrap-v39-make-entry-tuple-capture-v1/snapshot.json`
-Next: Replay the same seven-job configuration on the kernel's next frozen memory-entry provider snapshot and measure whether the captured request returns 0 with a real object handle instead of 46.
+Next: Replay the corrected frozen provider to verify both backboardd's real memory-entry result and original logd's anonymous mapping with a read/write maximum, after the kernel's protection and concurrency checks pass.
+
+The status block records the last accepted-provider blocker. The provisional
+observations below do not clear it or count as a gate or metric.
 
 Active owned environment is `xsim-bootstrap`, explicit
-`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-prefix`, overlay
-`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v39-overlay`. All ten installed
-production hashes match accepted v39 `6aa07b00`. After the host reboot at about
-15:19 local time, server 120/start 74291 runs the prefix; it was started with
-`darling shell /usr/bin/id` and `DSERVER_LOG_LEVEL=debug`, recorded in
-`.cache/evidence/bootstrap-v39-make-entry-tuple-server-start-v1/`. The stale
-`.init.pid` 33 was dead and replaced. Server 33/start 990777 no longer exists. The seven-job configuration with unchanged original logd is
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-logd-v39/ui/configuration`.
-The six-job configuration remains separately staged at
-`device26-bootstrap-ui-replay-v39/ui/configuration`. No managed display host
-or Qt is submitted. A stale original system-logger socket from the first run
-remains at the truncated 103-byte host path, so a warm replay meets EADDRINUSE
-48. All four Simulator acceptance checks remain open.
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v40-prefix`, overlay
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v40-overlay`. All ten installed
+production hashes match the frozen provisional memory-entry provider
+`native-memory-entry-share-v40-provisional-r5`, snapshot SHA `e2120753`.
+Server 39/start 517126 runs that prefix. The seven original jobs are staged at
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v40/ui/configuration`.
+The loader retains the accepted 256-byte version, and no managed display host
+or Qt is submitted. The provider is unaccepted because source VM replacement
+serialization, Linux mapping maximum protection and registered-port handoff
+still require correction and measurement. Its original diagnostic result does
+not establish those contracts. All four Simulator acceptance checks remain open.
+
+## Original logd requires an anonymous mapping with a read/write maximum
+
+Frozen capture `bootstrap-v40-provisional-logd-map-ceiling-capture-v1`, SHA
+`407de8322dd8332cb9a4bf48fd33f5727ebe2a38af2443d76752f60e14600493`,
+contains 76 read-only payloads and passes the shared snapshot verifier. The
+same frozen provisional provider, owned prefix, 256-byte loader and seven
+unchanged original jobs remain selected. This is the next measured startup
+failure after the provisional backboardd memory-entry passage. It clears no
+accepted gate and is not counted in metrics.
+
+The first logd observer selected the original executable and libdispatch
+before libsystem_kernel had mapped. It raised StopIteration before attaching.
+The corrected frozen observer `fa10ce05` waits for all three actual executable
+mappings and attaches to the same original logd instance in that running
+replay. It verifies the real kernel function bytes and uses hardware
+breakpoints at `mach_vm_map` and `mach_make_memory_entry_64`, plus paired
+hardware return sites and explicit signal catchpoints. No software code
+breakpoint, inferior call, memory write or Apple edit is used. It records 34
+same-thread call/return pairs, no make-entry call, no missing return and no
+hardware-slot or observer error.
+
+At 13:58:41.721047 UTC, unchanged original logd, Linux PID 4313 with start counter 584254,
+thread 4313, calls `mach_vm_map` with target 259, address slot initially 0,
+size 0x40000, mask 0, flags 0x4e000001, anonymous object 0, object offset 0, copy 0,
+current protection 3, maximum protection 3 and inheritance NONE, value 2. The actual
+return at original VM 0x100010237, at 13:58:41.721923, is 46 and leaves the
+address slot 0. At 13:58:41.723065 the same thread takes SIGILL, si_code2, at
+original VM 0x1000103c6, whose `ud2` instruction and surrounding 64 bytes match
+the original read-only image. The original logd SHA is `42b47338`, Intel UUID
+`ccf58412-60cb-3564-9373-c291b48854a8`. Launchd records that instance's SIGILL
+at 13:58:41.930037. Unload starts at 13:58:52.869096, so the hardware fault
+precedes teardown by 11.146 seconds and is a genuine startup failure.
+
+This request differs from the successful original firehose allocation in its
+maximum protection. It requires read/write, value 3 rather than all protections, value 7. XNU preserves
+current and maximum protection separately in
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/vm/vm_map.c:17661` and
+`:17662`, and rejects an ordinary protection request above the maximum at
+`:5973-5977`. Merely accepting the tuple while allowing executable pages would
+not implement that contract. Kernel owns the actual backing and enforced
+read/write ceiling, along with the outstanding named-entry concurrency fixes.
+No further original replay is needed until its corrected frozen handoff.
+
+The measured run exits 0 in 265.434 seconds, load returns 0 and unload returns 0
+in 20.474 seconds. Notifyd survives the 45-second cleanup bound and requires
+SIGKILL. Server 39 with start counter 517126 survives; no original remains live after cleanup,
+while terminal child zombies remain. Original service readiness, clean lifecycle,
+the original SpringBoard screen and all four acceptance checks remain false.
+
+## Provisional original memory-entry passage
+
+Frozen capture `bootstrap-v40-provisional-original-passage-capture-v1`, SHA
+`c844e2c0f2ebab5d69097ca5a3b62fe6aa53c9db240480d7d283b1518e19bc0f`,
+contains 143 read-only payloads and passes the shared snapshot verifier. It
+preserves the owned preflight, all installation attempts, exact driver and
+observer sources, original images and process identities, commands, streams,
+timings and both bounded original runs. No accepted gate or metric changes.
+
+The current provisional provider changes only the server and the two xsim
+adapters from accepted v39. Bootstrap verified all ten installed production
+hashes. The changed provider set required the new owned prefix and overlay.
+Unchanged original Apple truncate exits 0 in 20.692 seconds and grows the
+19-byte smoke file to 4097 bytes. The seven original job dictionaries compare
+equal to the preceding configuration after only owner path substitutions.
+The first Docker stop reports that it could not receive an exit event even
+though the container then exits 137. A verified stopped-state retry installs
+the frozen files and restores the read-only runtime before namespace creation.
+Both failed preliminary attempts and the successful retry are retained.
+
+The cold run exits 0 in 218.660 seconds, load returns 0, and unload returns 0
+in 20.388 seconds. It records no memory-entry hardware hit. At 180 seconds,
+two original launchd_sim workers are blocked in Linux sendto on logging fd 10,
+with matching saved buffer addresses and lengths. One buffer holds Apple's
+RunningBoard KeepAlive warning; the other holds an original libdispatch
+kevent-add diagnostic, errno 45 for a process source on guest PID 64. The actual
+RunningBoard and logd frames wait in original libxpc `__xpc_init_pid_domain`
+inside the dyld initializer chain. SpringBoard is blocked sending an
+Objective-C diagnostic through `_objc_syslog` during `_objc_init`. These are
+real logging and initializer waits before the requested operation. No original
+survives cleanup, no SIGKILL is required, and server 39 survives. A later
+backboardd SIGSEGV occurs after unload begins and is a teardown observation.
+
+The warm same-prefix run logs the actual system-logger bind failure
+EADDRINUSE 48 at 13:49:52.580262 UTC. The focused observer attaches to unchanged
+original backboardd, Linux PID2457, and verifies original call-site and kernel
+entry bytes before using hardware breakpoints. At 13:51:10.192708 UTC it
+observes libdispatch +0x29dae calling the genuine kernel function on the same
+thread with target 259, size 0x40000, permission 0x400001 and parent 0. The source
+is the real shared `/memfd:xsim-anonymous` mapping. The actual return at
+13:51:10.221458 is 0, the size remains 0x40000 and the output port name is 4099.
+This is original process passage of the previously failing request on an
+explicitly provisional backend, not acceptance of that backend.
+
+Original logd exits due to SIGILL at 13:52:21.312299 UTC, before unload. Its
+faulting operation is the next diagnostic target. The observed later same-thread
+backboardd SIGILL at libdispatch +0x3a05a, again carrying errno 46 and "Unable to
+make memory port", occurs at 13:52:54.734059 after unload starts at
+13:52:34.335803. It cannot establish a new startup failure. The bounded warm
+run exits 0 in 260.482 seconds and unload returns 0 in 20.409 seconds. Notifyd
+survives the 45-second cleanup bound and requires SIGKILL. Server39 with start
+counter 517126 survives both runs. Service readiness, clean lifecycle and all
+four Simulator acceptance checks remain false. The repository suite passes
+all 159 tests in 16.403 seconds.
 
 ## The exact original memory-port request is captured on one thread
 
