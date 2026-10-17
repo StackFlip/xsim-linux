@@ -1,7 +1,82 @@
 ## Status
-Blocker: Original logd crashes when converting a null Mach port to a file descriptor during startup; the corrected error path still needs an original replay.
-Evidence: .cache/large/bootstrap-v41-original-passage-capture-v1/snapshot.json
-Next: Replay the frozen fileport correction with original logd and capture its returned error and next startup operation.
+Blocker: Original backboardd exits with SIGSEGV during startup after a successful memory-entry call, but its faulting operation remains uncaptured because the observer detached on SIG35.
+Evidence: .cache/large/bootstrap-v42-backboardd-fault-capture-v1/snapshot.json
+Next: Use bootstrap's observer correction to capture backboardd's actual faulting operation while retaining truthful unsupported errors for private file-backed memory entries.
+
+## Private file-backed memory-entry demand remains unsupported
+
+Bootstrap's accepted original capture `ec5463ed4d76b328decd981a6689173765339a16ab59483c29874204ba934ef8`
+clears the stale logd null-fileport crash named in the previous Status block.
+Original logd executes past `launch_activate_socket` with return 0 and survives
+the observation window. The syscall's raw null-port return was not captured
+in that original run. Backboardd's later startup SIGSEGV has no captured fault
+instruction or request tuple, so it is not attributed to memory-entry creation.
+
+Bootstrap updated its note during this dispatch. New frozen original capture
+`bootstrap-v42-backboardd-fault-capture-v1`, SHA
+`ff4e9f7b352b5817152a94dda8841159a58eee66b75085166287f33e476906a5`,
+measures backboardd's first 0x40000 shared-anonymous make-entry returning 0
+with real port 3075. Its observer detaches on SIG35 before the later SIGSEGV.
+No different faulting operation is named, so there is no replacement backend
+demand to switch to. The Status evidence points to this newer measured result.
+
+The open backend request is the earlier measured logd tuple, task self 259,
+size 56,216, permission `0x400001`, parent 0, over a read-only private mapping
+of an unlinked `.plist-cache` file. Error 46 is `KERN_NOT_SUPPORTED`, not
+`KERN_INVALID_ARGUMENT` 4, per read-only XNU
+`osfmk/mach/kern_return.h:298`. The new
+`native/file_private_memory_entry_probe.c` reproduces that policy and size on
+its own unlinked file, with both clean and privately dirtied controls. It does
+not reproduce the original address or file contents, or backboardd's uncaptured
+reconnect tuple. A successful backend must share private contents, retain source
+writes after a protection change, and survive source and port release.
+
+No correct private-file backend was implemented or released in this dispatch.
+The truthful 46 remains. Reopening the file exposes clean backing instead of
+private dirty pages. A detached copy is not SHARE. XNU
+`osfmk/vm/vm_memory_entry.c:742-751` extracts with copy FALSE;
+`osfmk/vm/vm_map.c:18314-18321,18505-18546` shadows where needed and marks
+both source and extracted object shared. The existing Darling remap composition
+in `duct-tape/src/memory.c:905-917` explicitly documents its lost-write race
+between copying pages and replacing the source. Reusing it would also require
+preserving the original private mapping's fork inheritance. The accepted client
+barrier serializes VM calls, not arbitrary stores. These are missing backend
+mechanisms, not grounds to invent a successful port. There is no new server
+patch or cleared original blocker for this result.
+
+The owned live environment is now `xsim-native`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-file-private-entry-v43-prefix`,
+overlay `ios26-file-private-entry-v43-overlay`. Only this container was installed
+or restarted. It received the existing accepted frozen provider `01272243`;
+all ten live production hashes match. Server 602/start 1887908, ELF `16698759`,
+survives all final controls without a restart. No production bytes differ from
+accepted v42. The first server retained a root-inaccessible FUSE mount; the
+recorded mount correction and same-prefix restart precede the successful gates.
+Its failed loader-only runs are retained separately.
+
+The host probe returns truthful 46 for both clean and dirty controls in 0.256 s;
+the original platform-7 closure does likewise in 24.834 s. The dirty source's
+first byte is 0x33 while the underlying file still contains 0x22. These are
+measured refusals, not successful memory-entry gates. All 18 baseline component
+gates pass in 451.210 s, BANK ends at 111 created/111 released/0 live in
+2.715 s, and the exact OOL control preserves 24,576 bytes in 24.241 s on that
+same server. `python3 -m unittest discover -s tests` passes all 163 tests in
+17.015 s, command wall time 17.180 s.
+
+Frozen diagnostic package
+`.cache/large/native-file-private-entry-v43-diagnostic-r2/snapshot.json`, SHA
+`2fe55da43bec15b857401dd6a5790955392f346d585481c336a00f239b192696`,
+contains 195 read-only payloads and passes the snapshot verifier. It includes
+the unchanged accepted provider, both diagnostic binaries and source, exact
+commands, exits, output, timing, original-image hashes, same-server controls,
+the observed bootstrap note and XNU source evidence. Its metadata explicitly
+sets `backend_implemented=false` and `backend_success=false`. The first frozen
+package omitted the explicit unchanged-Apple-runtime field and was rejected;
+the metadata-only successor preserves that failed verification. No production
+file changed and no component gate was repeated for this packaging correction.
+Post-freeze probe and live-hash results are in
+`.cache/evidence/native-file-private-entry-v43/final-live.json`. No original
+blocker, metrics count or Simulator acceptance check advances.
 
 ## Original logd null fileport validation
 

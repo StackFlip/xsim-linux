@@ -1,7 +1,16 @@
 ## Status
-Blocker: Original logd crashes when converting a null Mach port to a file descriptor during startup; the corrected error path still needs an original replay.
-Evidence: .cache/large/bootstrap-v41-original-passage-capture-v1/snapshot.json
-Next: Replay the frozen fileport correction with original logd and capture its returned error and next startup operation.
+Blocker: Original backboardd exits with SIGSEGV during startup after a successful memory-entry call, but its faulting operation remains uncaptured because the observer detached on SIG35.
+Evidence: .cache/large/bootstrap-v42-backboardd-fault-capture-v1/snapshot.json
+Next: Use bootstrap's observer correction to capture backboardd's actual faulting operation while retaining truthful unsupported errors for private file-backed memory entries.
+
+## Current private file-backed demand
+
+The logd null-fileport startup crash is cleared by bootstrap's original capture
+`ec5463ed`; the raw syscall return was not captured. The current measured
+backboardd SIGSEGV remains undiagnosed. The private file-backed make-entry
+request remains unsupported with truthful error 46. See the newest section of
+[native kernel notes](native-kernel-progress.md) for the exact diagnostic probe,
+XNU contract and same-server evidence. No private-file backend is released.
 
 ## Original logd null fileport validation
 

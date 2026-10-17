@@ -196,7 +196,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_workqueue: probes += ["workqueue_backend_probe","workqueue_probe","ulock_probe"]
     if with_activity: probes.append("activity_probe")
     if with_proc_info: probes.append("proc_identity_probe")
-    if with_anonymous_vm: probes += ["anonymous_vm_probe","memory_entry_share_probe","memory_entry_concurrency_probe","anonymous_vm_max_rw_probe"]
+    if with_anonymous_vm: probes += ["anonymous_vm_probe","memory_entry_share_probe","memory_entry_concurrency_probe","anonymous_vm_max_rw_probe","file_private_memory_entry_probe"]
     for probe in probes:
         output=destination/(probe+".o")
         probe_extra=["-DXSIM_WORKQUEUE_INSTALLED"] if probe=="workqueue_probe" else []
@@ -224,6 +224,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         build_sim_probe(ROOT/'native/anonymous_vm_probe.c',destination,'anonymous_vm_probe_sim')
         build_sim_probe(ROOT/'native/memory_entry_share_probe.c',destination,'memory_entry_share_probe_sim')
         build_sim_probe(ROOT/'native/memory_entry_concurrency_probe.c',destination,'memory_entry_concurrency_probe_sim')
+        build_sim_probe(ROOT/'native/file_private_memory_entry_probe.c',destination,'file_private_memory_entry_probe_sim')
         build_sim_probe(ROOT/'native/anonymous_vm_max_rw_probe.c',destination,'anonymous_vm_max_rw_probe_sim')
         build_sim_probe(ROOT/'native/firehose_os_log_probe.c',destination,'firehose_os_log_probe_sim')
     artifacts=[host,simulator,patched,*[destination/name for name in probes]]
@@ -233,7 +234,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_activity: artifacts.append(destination/'activity_probe_sim')
     if with_proc_info: artifacts.append(destination/'proc_identity_probe_sim')
     if with_filesystem: artifacts.append(destination/'fileport_makefd_probe_sim')
-    if with_anonymous_vm: artifacts += [destination/'anonymous_vm_probe_sim',destination/'memory_entry_share_probe_sim',destination/'memory_entry_concurrency_probe_sim',destination/'anonymous_vm_max_rw_probe_sim',destination/'firehose_os_log_probe_sim']
+    if with_anonymous_vm: artifacts += [destination/'anonymous_vm_probe_sim',destination/'memory_entry_share_probe_sim',destination/'memory_entry_concurrency_probe_sim',destination/'file_private_memory_entry_probe_sim',destination/'anonymous_vm_max_rw_probe_sim',destination/'firehose_os_log_probe_sim']
     if with_pthread or with_workqueue: artifacts.append(destination/"libsystem_pthread.dylib")
     if with_platform: artifacts.append(destination/"libsystem_platform.dylib")
     report={"architecture":"x86_64","system_root":str(system_root),
