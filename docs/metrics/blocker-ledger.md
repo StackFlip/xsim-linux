@@ -49,3 +49,18 @@ f2e2687); HID runloop wake / SIGSEGV in IONotificationPortSetDispatchQueue
 (d69f97f to 2152253); UI Nano/default-role policy (c94b24f); unexplained v26
 WATCHPORTS EPERM (c94b24f); default-signal redelivery broadcast to process group
 (03fe297); logd anonymous RW mapping with inheritance NONE (cf3e171)
+
+## 2026-10-16 (cleared 3, new 2)
+Cleared: SpringBoard SETEXEC Task4 receive-immovable rejection, measured by the
+original v31 replay (7cdc9f2, 0c07b25); UI Nano/default-role policy including
+the SpringBoard APP_DEFAULT ENOTSUP45, measured by the original v32 replay
+(855db89, 202d8a6); launchd_sim explicit crash-path SIGILL before UI spawns,
+recorded and passed the same day by the prepared-prefix v35 replay (978e414,
+9bd79bf)
+New: original launchd_sim parent Mach channel / RunningBoard out-of-line
+receive stalls on the server-to-client copyout (8b8803f, ae50c86; narrowed
+only by 001324e to 0983bd9); launchd_sim crash-path SIGILL (978e414)
+Not counted: HID close RDI-zero narrowing (47a38ec); v36 duct-tape panic and
+SIGPIPE (same OOL stall); v33 ordinary-kevent component pass (stall persists on
+original); v35 selector HOLD and source-only gates; unreaped-children cleanup;
+unexplained v26 WATCHPORTS EPERM (dropped from Blocker: line, not measured)
