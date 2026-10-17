@@ -1,24 +1,230 @@
 ## Status
-Blocker: Original backboardd throws NSInvalidArgumentException when camera-model initialization converts the missing SIMULATOR_PRODUCT_CLASS environment value to NSString, then crashes while libunwind reads its personality target from unchanged libdispatch executable unwind bytes.
-Evidence: `.cache/large/bootstrap-v42-backboardd-exception-capture-v5/snapshot.json`
-Next: Stage the original device's SIMULATOR_PRODUCT_CLASS in the bootstrap child environment and replay the accepted provider to test this exception's origin, keeping the separate unwind-record defect explicit.
+Blocker: Original backboardd crashes with SIGSEGV on a newly created libdispatch workloop worker thread while it handles a Mach-port kevent whose udata names a dispatch unote with a zero owner reference, so libdispatch dereferences address 7 at _dispatch_kevent_mach_msg_recv+0x38 right after the CoreAnimation window server starts.
+Evidence: `.cache/large/bootstrap-v43-environment-memorypressure-capture-v1/snapshot.json`
+Next: Kernel makes the workloop and kqueue providers deliver Mach-port kevents only for live registered unotes (or names the stale receipt they return); bootstrap replays the same v43 staging on the frozen result and keeps the libunwind personality-target item open.
 
 The status block records the measured result on the accepted fileport-corrected
-provider. The previous first startup failure, original logd's null-fileport
-SIGILL crash, no longer occurs: logd advances past its socket-activation call
-and survives the whole observation window.
+provider with the v43 environment staging. The two previous first failures no
+longer occur: original backboardd reads `SIMULATOR_PRODUCT_CLASS=V159`, its
+camera-model block returns without throwing, and with the empty
+memory-warning file present libdispatch's simulator memory-pressure
+initializer no longer crashes. backboardd now starts the CoreAnimation window
+server and reaches a kevent delivery defect on a workloop worker thread.
 
 Active owned environment is `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v42-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v42-overlay`. All ten installed
-production hashes equal the accepted fileport provider: installed candidate
-`618a067e`, accepted component `79630a24` and the authoritative complete replay
-metadata successor `01272243` carry identical production bytes, and the prefix
-was retained without reinstall. Server 33/start 903443 runs that prefix. The
+production hashes equal the accepted fileport provider (manifest
+`012722439f47576dc675220928a5f28b2a95bb261708124329553d01c8822cd6`); the
+prefix was retained without reinstall and server 33/start 903443 runs it. The
 seven original jobs are staged at
-`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v42/ui/configuration`.
-The loader retains the accepted 256-byte version, and no managed display host
-or Qt is submitted. All four Simulator acceptance checks remain open.
+`/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v43/ui/configuration`
+(manifest SHA `2d2b7224…`), sharing the v42 device data directory, which now
+also holds the empty `var/run/memory_warning_simulation` file. The loader
+retains the accepted 256-byte version, and no managed display host or Qt is
+submitted. All four Simulator acceptance checks remain open.
+
+## Measured v43 environment staging clears two backboardd startup failures
+
+Frozen 231-payload snapshot `bootstrap-v43-environment-memorypressure-capture-v1`,
+SHA-256 `e02afc177f6fa3aaedf5195d86c0969e0ccf9c1c29657866f7874dfa6d317ed3`,
+passes `tools/verify_snapshot.py`; the matching `.cache/evidence/` link points
+to the same read-only directory. Every replay reuses the accepted v42 prefix,
+overlay and ten production bytes with explicit DPREFIX; there is no provider
+install, server restart, provider byte change or Apple-file change. Original
+backboardd SHA remains `f4e3c56c…`, original runtime image SHA
+`e27aaecf…`, original libdispatch `c8916ca8…`, original QuartzCore
+`548b9d4a…`.
+
+### Environment derivation
+
+The complete child environment CoreSimulator gives launchd_sim and its jobs
+is built by `-[SimDevice createLaunchdJobWithBinpref:enableCheckedAllocations:extraEnvironment:disabledJobs:error:]`
+from `-[SimDevice environment]`, which merges `-[SimDeviceType environment]`,
+`-[SimRuntime environment]` and the SimDeviceIO providers'
+`providerEnvironmentVars`, then adds its own keys. The derivation scripts
+(`derivation/xref.py`, `derivation/annotate.py`) resolve chained-fixup
+selector, class and CFString references in the x86_64 slice; the annotated
+listings and the runtime-wide reader sweep are in the snapshot's
+`derivation/` directory.
+
+Abbreviations: R = `/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v42-overlay`
+(SimRuntime root), H = `/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/device26-bootstrap-ui-replay-v42/data`
+(SimDevice dataPath), P = the staged device type's `Contents/Resources`
+directory under `apple-system26`, F = the CoreSimulator `Resources/Platforms/iphoneos`
+tree. `C:` offsets are x86_64-slice virtual addresses in the original
+CoreSimulator binary (universal file SHA-256 `f83201af…`, slice at fat
+offset 16384); `D:` keys are from the iPhone 17e `profile.plist` (SHA-256
+`d7aca161…`); `T:` keys are from the runtime's `profile.plist` (SHA-256
+`c31b7048…`). Readers are the original RuntimeRoot binaries whose bytes
+contain the name (`derivation/runtime-readers.txt`).
+
+| Variable | Value for the staged device | Source | Staged in v42 | Runtime readers |
+| --- | --- | --- | --- | --- |
+| `SIMULATOR_MAINSCREEN_PITCH` | `460.000000` | `-[SimDeviceType environment]` C:0x67f63–0x67fa2, `mainScreenDPI` height component through `%lf`; D:`mainScreenHeightDPI` | no, added | libMobileGestalt |
+| `SIMULATOR_MAINSCREEN_SCALE` | `3.000000` by `%f` (C:0x67fc6–0x67ff8); v42 spells `3.0` | D:`mainScreenScale` | yes, spelling kept | libMobileGestalt |
+| `SIMULATOR_MAINSCREEN_WIDTH` | `1170` | C:0x6801c–0x6804d, `%.0lf`; D:`mainScreenWidth` | yes | libMobileGestalt |
+| `SIMULATOR_MAINSCREEN_HEIGHT` | `2532` | C:0x68077–0x680a1; D:`mainScreenHeight` | yes | libMobileGestalt |
+| `SIMULATOR_CAPABILITIES` | `P/capabilities.plist` | C:0x680c1–0x68109, bundle `pathForResource:@"capabilities" ofType:@"plist"` | no, added | libMobileGestalt |
+| `SIMULATOR_MODEL_IDENTIFIER` | `iPhone18,5` | C:0x68189–0x681a1; D:`modelIdentifier` | yes | CoreFoundation, Security, libMobileGestalt, 7 more |
+| `SIMULATOR_PRODUCT_CLASS` | `V159` | C:0x681c1–0x681d9, `productClass`; D:`productClass` (C:0x667e8 `initWithBundle:`) | no, added | CMCapture, CoreMedia, GPUToolsCapture, RoomScanCore |
+| `SIMULATOR_LEGACY_ASSET_SUFFIX` | `iphone` | D:`environment` dictionary via `environment_extra` (C:0x67efc) | yes | CoreFoundation, CoreServices |
+| `SIMULATOR_DEVICE_NAME` | `iPhone 17e` | `-[SimDeviceType environment]` first stores `springBoardConfigName` (C:0x68129–0x6817d); `-[SimDevice environment]` overwrites with the device `name` (C:0x50441–0x50466) | yes | CMCapture, libMobileGestalt, libsystem_trace |
+| `DYLD_ROOT_PATH` | `R` | `-[SimRuntime environment]` C:0x92ccd–0x92cec, `root` | yes | dyld_sim (as `SIMULATOR_ROOT` family) |
+| `DYLD_FALLBACK_FRAMEWORK_PATH` | `R/System/Library/Frameworks` | C:0x92d08–0x92d4c | no, added | none in RuntimeRoot strings; dyld_sim consumes it |
+| `DYLD_FALLBACK_LIBRARY_PATH` | `R/usr/lib` | C:0x92d6f–0x92db1 | no, added | same |
+| `SIMULATOR_ROOT` | `R` | C:0x92e6d–0x92e94 | yes | dyld_sim, IOKit, GraphicsServices, Metal, 81 more |
+| `SIMULATOR_RUNTIME_VERSION` | `26.5` | C:0x92eb0–0x92ec8, `versionString`; T:`defaultVersionString` | yes | CoreServices |
+| `SIMULATOR_RUNTIME_BUILD_VERSION` | `23F77` | C:0x92ee4–0x92efc, `buildVersionString`; RuntimeRoot `SystemVersion.plist` | yes | libsystem_c, libdispatch, CoreServices, GPUToolsCapture |
+| `PATH` | `R/usr/bin:R/bin:R/usr/sbin:R/sbin:R/usr/local/bin` | C:0x92f18–0x92fe7 | no, added | shell convention; no explicit getenv reader found |
+| `IPHONE_SIMULATOR_ROOT` | `R` | C:0x93025–0x93046 | yes | Foundation, UIKitCore, CoreFoundation, 184 more |
+| `LS_ENABLE_BUNDLE_LOCALIZATION_CACHING` | `1` | T:`environment` via `-[SimRuntime environment_extra]` (C:0x92c77) | yes | not in RuntimeRoot strings (LaunchServices reads a different spelling) |
+| `SIMULATOR_ARCHS` | `x86_64` | `-[SimDevice environment]` C:0x4ffd8–0x50016, `supportedArchStrings` joined by `" "`; C:0x3f360 intersects host candidates (`i386`, `x86_64` on an Intel host) with D and T `supportedArchs` | yes | libdyld, CoreServices, InstalledContentLibrary |
+| `SIMULATOR_UDID` | `6d9e9396-3ecf-4ed2-8ff6-dbd0cc34934b` | C:0x50039–0x50073, `UDID.UUIDString` (NSUUID prints upper case; v42 lower-case spelling kept) | yes, spelling kept | notifyd, diagnosticd, libsystem_trace, 12 more |
+| `CFFIXED_USER_HOME` | `H` | C:0x50093–0x500b5, `dataPath` | yes | CoreFoundation (as home) |
+| `HOME` | `H` | C:0x500d4–0x500e9 | yes | everything |
+| `SIMULATOR_SHARED_RESOURCES_DIRECTORY` | `H` | C:0x50108–0x5011d | yes | logd, OSLog, CoreFoundation, 62 more |
+| `SIMULATOR_LOG_ROOT` | host `~/Library/Logs/CoreSimulator/<UDID>`; staged `H/Library/Logs` | C:0x50139–0x50151, `logPath` = C:0x508a0 `%@/Library/Logs/CoreSimulator/%@` under the host home | yes, project path kept | notifyd, libsystem_asl, syslogd, 7 more |
+| `SIMULATOR_HOST_HOME` | `/home/sal` | C:0x5016d–0x50195, `NSHomeDirectory().sim_realPath` | yes | none in RuntimeRoot strings |
+| `TMPDIR` | `H/tmp/` | C:0x501c2–0x50219, `dataPath/tmp` + `/` | yes | everything |
+| `SIMULATOR_VERSION_INFO` | `CoreSimulator 1051.55 - Device: iPhone 17e (6D9E9396-3ECF-4ED2-8FF6-DBD0CC34934B) - Runtime: iOS 26.5 (23F77) - DeviceType: iPhone 17e` | C:0x5024a–0x50437 format `CoreSimulator %@ - Device: %@ (%@) - Runtime: %@ (%@) - DeviceType: %@`; CoreSimulator `Info.plist` CFBundleVersion `1051.55`; runtime bundle name `iOS 26.5`; device type bundle name `iPhone 17e` | no, added | libsystem_sim_platform, libsystem_trace |
+| `SIMULATOR_MEMORY_WARNINGS` | `H/var/run/memory_warning_simulation` | C:0x50475–0x5049d, `memoryWarningFilePath` = C:0x50967 `dataPath` + `/var/run/memory_warning_simulation` | no, added | libdispatch |
+| `IPHONE_SHARED_RESOURCES_DIRECTORY` | `H` | C:0x504af–0x504d4 | yes | launchd_sim, RunningBoardServices, 11 more |
+| `XPC_SIMULATOR_LAUNCHD_NAME` | `org.xsim.device.<UDID>.launchd_sim` | C:0x5062c–0x5064f, `launchdJobName` (CoreSimulator spells it `com.apple.CoreSimulator.SimDevice.<UDID>`, C:0x3d6ab); the project name is the service the parent job registers | yes, project label kept | launchd_sim, launchd_sim_trampoline, libxpc |
+| `IPHONE_TVOUT_EXTENDED_PROPERTIES` | `H/Library/Application Support/Simulator/extended_display.plist` | C:0x5066b–0x506e3, only when the device supports `SimFeatureCarPlay` (D `supportedFeaturesConditionalOnRuntime` and T `supportedFeaturesConditionalOnDeviceType` both list `com.apple.carplay`) | no, added | none in RuntimeRoot strings |
+| `SIMULATOR_EXTENDED_DISPLAY_PROPERTIES` | same path | C:0x506e6–0x506fd, same gate | no, added | backboardd, BackBoardServices, UIKitCore, SimulatorClient |
+| `SIMULATOR_FRAMEBUFFER_FRAMEWORK` | `F/Library/PrivateFrameworks/SimFramebuffer.framework/SimFramebuffer` | `providerEnvironmentVars` (C:0x4ff78, ivar 0xe8 filled by the SimDeviceIO providers); the string lives in SimRenderingServices' `SimRenderServer` and in `SimFramebuffer` | yes | SimFramebufferClient |
+| `SIMULATOR_HID_SYSTEM_MANAGER` | `F/Library/Frameworks/SimulatorHID.framework` | same mechanism; string in `IndigoLegacyHIDServices` | yes | SimulatorClient |
+
+Left out, with the reason:
+
+- `SIMULATOR_BOOT_TIME`: `createLaunchdJobWithBinpref:…` (C:0x402b8–0x40335)
+  stores `%lu` of `[NSDate date].timeIntervalSince1970` at job creation. It
+  is a per-boot wall-clock value; a staged constant would be a fabricated
+  boot time. Only host-side `SimulatorHID` names it. Not staged.
+- `DYLD_SHARED_CACHE_DIR`: set only when `dyldSharedCachePath` exists
+  (C:0x92deb–0x92e36); the runtime has no
+  `System/Library/Caches/com.apple.dyld` and no host cache directory. Not
+  staged.
+- `VM_KERNEL_PAGE_SIZE_4K`, `ROSETTA_DISABLE_AOT`: gated on
+  `sim_host_arch() == CPU_TYPE_ARM64` (C:0x403d9–0x404a9). The host is Intel.
+  Not applicable.
+- `DYLD_INSERT_LIBRARIES` (libgmalloc), `MallocStackLogging`,
+  `NSZombieEnabled`, `DYLD_PRINT_LIBRARIES`, `DYLD_PRINT_APIS`,
+  `CA_PRINT_TREE` and the `com.apple.CoreSimulator` `Environment` dictionary
+  (C:0x504e0–0x50747): simulator user-defaults debug switches, unset.
+- Read by runtime binaries but set by no CoreSimulator code path:
+  `SIMULATOR_ARM` and `XPC_SIMULATOR_HOLDING_TANK_HACK` (launchd_sim,
+  xpcproxy_sim, trampoline), `SIMULATOR_SYSLOG_SOCKET` (launchd_sim,
+  libsystem_sim_platform), `SIMULATOR_AUDIO_SETTINGS_PATH` (AudioToolbox,
+  AudioSession), `SIMULATOR_CARRIER_STRING` (SpringBoard),
+  `SIMULATOR_ROOT_PATH` (ManagedConfiguration), and the HealthRecords and
+  iCloudDriveCore test strings. No value source exists; not staged.
+- `ChildDefaults`: CoreSimulator moves `CFFIXED_USER_HOME`, `HOME`,
+  `TMPDIR`, `DYLD_FALLBACK_FRAMEWORK_PATH` and `DYLD_FALLBACK_LIBRARY_PATH`
+  from `Child` into a `ChildDefaults` dictionary (C:0x4080a–0x40a7b) so a
+  job plist may override them. The staging keeps them in `Child` and in
+  every job plist; this remains a listed schema omission.
+
+The staged v43 `environment.json` (diff in `environment-v42-v43.diff`) adds
+ten variables: `SIMULATOR_PRODUCT_CLASS`, `SIMULATOR_MAINSCREEN_PITCH`,
+`SIMULATOR_CAPABILITIES`, `SIMULATOR_VERSION_INFO`, `SIMULATOR_MEMORY_WARNINGS`,
+`SIMULATOR_EXTENDED_DISPLAY_PROPERTIES`, `IPHONE_TVOUT_EXTENDED_PROPERTIES`,
+`DYLD_FALLBACK_FRAMEWORK_PATH`, `DYLD_FALLBACK_LIBRARY_PATH` and `PATH`; the
+25 v42 entries are unchanged. `tools/prepare_simulator_bootstrap.py` now
+derives the same ten from the device type profile, its sibling
+`capabilities.plist`, the runtime root and an optional
+`--coresimulator-version`, and `prepare_device_data` creates the empty
+memory-warning file the way `-[SimDevice _onBootstrapQueue_eraseContentsAndSettingsUsingInitialDataPath:error:]`
+does (C:0x48e9e–0x48f4d: create the parent directory, `open(path,
+O_WRONLY|O_CREAT, 0644)`, `close`); `-[SimDevice validateAndFixStateUsingInitialDataPath:]`
+treats a device whose file is missing as still being created. Both are
+covered by `tests/test_simulator_bootstrap.py`. The live v43 configuration
+bytes were not regenerated between attempts; the file was created in the
+shared data directory by the same tool function
+(`device-data-memory-warning-file.json`).
+
+### Replays
+
+Three replays were allowed. Attempt 1 belongs to the earlier uncommitted
+session and is recorded under `previous-session-attempt-1/`: its observer ran
+with a 100-second bound and a 3-second kill-after, received SIGINT at the
+bound, was SIGKILLed before it could remove its breakpoints, and original
+backboardd 38162 then trapped 3.9 seconds later at the leftover `int3` at
+`getenv` (server log `sigexc: handler (5)`, RIP equal to the armed getenv
+address plus one). It names no original failure. The committed observer
+bound is restored to 220 seconds with a 60-second kill-after; the observer
+and its SIGINT detach path pass the offline fixture (`offline-gate.json`,
+165 tests).
+
+Attempt 2 (original backboardd 41474, start 2329866) measures the staged
+environment live: the final `/proc/<pid>/environ` carries all ten added
+values. 122.2 seconds after attach `getenv("SIMULATOR_PRODUCT_CLASS")`
+returns `V159`, and `___FigCaptureGetModelSpecificName_block_invoke` reaches
+its `ret` with a non-null result; no `__cxa_throw`,
+`objc_exception_throw` or `_Unwind_RaiseException` fires and the libdispatch
+unwind slot is never read. 133.4 seconds after attach the main thread
+executes `ud2` at libdispatch `__dispatch_ios_simulator_memorypressure_init.cold.1+0x24`
+(VM `0x39119`, universal file offset `0x3d119`), SIGILL with si_code 2. The
+initializer calls `open$NOCANCEL(getenv("SIMULATOR_MEMORY_WARNINGS"),
+O_EVTONLY)`; the result is -1 and the thread's errno, loaded into RAX before
+the trap, is 2 (ENOENT): the file did not exist in the staged data. The
+message stored before the trap is `BUG IN LIBDISPATCH: Failed to create fd
+to simulator memory pressure file`. The frame chain is
+`_dispatch_source_memorypressure_create` ← `dispatch_source_create` ←
+QuartzCore `CA::Render::init_memory_warnings_` ← `CA::Render::Server::start`
+← `shared_server_init` ← `+[CAWindowServer serverWithOptions:]` ←
+backboardd `__mh_execute_header+0x2568c`, so backboardd was starting the
+CoreAnimation window server. The observer exits 0 after 195.2 seconds and
+detaches cleanly.
+
+Attempt 3 (original backboardd 45658, start 2387969) runs with the file
+present. The same camera-model passage occurs at 113.0 seconds. The
+memory-pressure initializer no longer traps. 131.4 seconds after attach a
+workloop worker thread (LWP 51197, created 0.11 seconds earlier through
+checkin, `thread_self_trap`, `set_thread_handles` and `semaphore_signal`)
+faults with SIGSEGV, si_code 1, si_addr `0x7`, at libdispatch
+`__dispatch_kevent_mach_msg_recv+0x38` (VM `0x26b9b`), instruction
+`movl 0x8(%rax),%edx`. The function loads `du->du_owner_wref` from the
+kevent's udata (RDI `0x7fdddb7132e0`) plus 8, complements it to recover the
+owning `dispatch_mach_t`, and reads its reference count: the owner word is
+zero, so RAX is -1 and the read targets address 7. The message header RDX
+`0x71eb1b175e70` has a non-zero local port and a size below the trailer
+bound, kevent flags are `0x191` (EV_ADD, EV_ONESHOT, EV_DISPATCH,
+EV_UDATA_SPECIFIC), R12 is `0x18` and R9 `0xffffffff800020ff`. The return
+chain is `__dispatch_event_loop_merge+0x7c` (after
+`callq __dispatch_kevent_drain`) ← `__dispatch_workloop_worker_thread+0x307`
+← `libxsim_kernel _deliver+0x1c1` (`native/workloop.c` `deliver()`), so the
+event was delivered by the kernel owner's workloop provider from
+`xsim_sys_kevent_id`. Whether the udata is a stale receipt for an
+uninstalled unote or a mismatched registration is not determined here; the
+delivered `kevent_qos_s` bytes were not captured because the fault capture
+reads below the faulting frame. The observer's post-capture slot scan raised
+a Python error on the negative RAX after every capture command had
+completed; the outcome remains `fault-observed` and it detaches cleanly.
+
+Drivers exit 0 in 260.547 and 248.019 seconds; load returns 0 and unload
+returns 0 in 20.397 and 8.667 seconds. At the 180-second sample launchd_sim,
+SpringBoard, runningboardd, logd and notifyd are alive in both attempts and
+backboardd is still mapped, held by the observer. Server 33/start 903443
+survives all three runs with identical identity. Cleanup after unload still
+requires SIGKILL for logd and notifyd (attempt 2) and for runningboardd,
+logd and notifyd (attempt 3). The final test command
+`python3 -m unittest discover -s tests` exits 0 in 15.174 seconds: 165
+tests pass and one independent auxiliary-observer test skips.
+
+Open item, not on the Blocker line: the previous round's libunwind finding
+stands unchanged. When an exception is thrown, `__Unwind_RaiseException+0x18f`
+calls through a personality pointer read from libdispatch's
+`__TEXT,__eh_frame` CIE at VM `0x43c5e`, yielding the non-canonical target
+`0x20019008070c10`; those bytes equal the file and the mappings of healthy
+logd and SpringBoard processes. No exception was thrown in this round, so
+the path was not exercised; it will matter again as soon as any original
+process throws.
+
+Environment staging, camera-model passage, memory-pressure passage and the
+window-server start are component results. Service readiness, clean
+lifecycle and all four Simulator acceptance checks remain unverified.
 
 ## Measured exception origin and executable unwind-page capture
 

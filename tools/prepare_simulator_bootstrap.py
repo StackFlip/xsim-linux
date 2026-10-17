@@ -12,6 +12,25 @@ import uuid
 
 GUI_JOBS = ("com.apple.runningboardd", "com.apple.backboardd", "com.apple.SpringBoard")
 TOOL_MARKER = "xsim-linux-isolated-bootstrap-v1"
+MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
+
+
+def prepare_device_data(data):
+    """Create the device data entries original CoreSimulator creates at device creation.
+
+    -[SimDevice _onBootstrapQueue_eraseContentsAndSettingsUsingInitialDataPath:error:]
+    creates the memory-warning file's directory and the empty file with
+    open(path, O_WRONLY|O_CREAT, 0644); libdispatch's simulator memory-pressure
+    initializer later opens that path with O_EVTONLY and crashes on ENOENT.
+    """
+    data = Path(data)
+    for relative in ("tmp", "var/run", "Library/Logs", "Library/Logs/DiagnosticReports",
+                     "var/db/com.apple.dt.automationmode", "Containers"):
+        (data / relative).mkdir(parents=True, exist_ok=True)
+    warning = data / MEMORY_WARNING_FILE
+    if not warning.exists():
+        warning.touch(mode=0o644)
+    return warning
 
 
 def absolute(value):
@@ -22,7 +41,8 @@ def absolute(value):
 
 def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, host_home, trace_library=None,
             framebuffer_framework=None, hid_system_manager=None, device_type_profile=None, device_name=None,
-            job_labels=None, container_user=None, configuration_name=None, child_environment=None):
+            job_labels=None, container_user=None, configuration_name=None, child_environment=None,
+            coresimulator_version=None):
     darwin_runtime, prefix = absolute(darwin_runtime), absolute(prefix)
     if container_user not in (None, "root"):
         raise ValueError("container_user must be root or omitted")
@@ -56,11 +76,19 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
     darwin_configuration = darwin_base + "/" + configuration_name + "/configuration"
     label = "org.xsim.device." + udid + ".launchd_sim"
     logs = darwin_data + "/Library/Logs"
+    # Keys and values follow original CoreSimulator: -[SimRuntime environment],
+    # -[SimDeviceType environment] and -[SimDevice environment] (see the
+    # bootstrap progress note's environment table for the instruction ranges).
     environment = {"DYLD_ROOT_PATH": darwin_runtime, "IPHONE_SIMULATOR_ROOT": darwin_runtime,
-        "SIMULATOR_ROOT": darwin_runtime, "HOME": darwin_data, "CFFIXED_USER_HOME": darwin_data,
+        "SIMULATOR_ROOT": darwin_runtime,
+        "DYLD_FALLBACK_FRAMEWORK_PATH": darwin_runtime + "/System/Library/Frameworks",
+        "DYLD_FALLBACK_LIBRARY_PATH": darwin_runtime + "/usr/lib",
+        "PATH": ":".join(darwin_runtime + suffix for suffix in ("/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin")),
+        "HOME": darwin_data, "CFFIXED_USER_HOME": darwin_data,
         "SIMULATOR_SHARED_RESOURCES_DIRECTORY": darwin_data, "IPHONE_SHARED_RESOURCES_DIRECTORY": darwin_data,
         "TMPDIR": darwin_data + "/tmp/", "SIMULATOR_UDID": udid, "SIMULATOR_ARCHS": "x86_64",
         "SIMULATOR_LOG_ROOT": logs, "SIMULATOR_HOST_HOME": absolute(host_home),
+        "SIMULATOR_MEMORY_WARNINGS": darwin_data + "/" + MEMORY_WARNING_FILE,
         "XPC_SIMULATOR_LAUNCHD_NAME": label, "LS_ENABLE_BUNDLE_LOCALIZATION_CACHING": "1"}
     for key, value in (("SIMULATOR_FRAMEBUFFER_FRAMEWORK", framebuffer_framework),
                        ("SIMULATOR_HID_SYSTEM_MANAGER", hid_system_manager)):
@@ -86,11 +114,33 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
             if field not in profile:
                 raise ValueError(f"device-type profile lacks {field}")
             environment[variable] = str(profile[field])
+        # -[SimDeviceType environment] also publishes productClass, the height
+        # DPI through "%lf" and the bundle's capabilities.plist path.
+        if "productClass" in profile:
+            environment["SIMULATOR_PRODUCT_CLASS"] = str(profile["productClass"])
+        if "mainScreenHeightDPI" in profile:
+            environment["SIMULATOR_MAINSCREEN_PITCH"] = "%f" % float(profile["mainScreenHeightDPI"])
+        capabilities = device_type_profile.resolve().with_name("capabilities.plist")
+        if capabilities.is_file():
+            environment["SIMULATOR_CAPABILITIES"] = "/Volumes/SystemRoot" + str(capabilities)
+        if profile.get("supportedFeaturesConditionalOnRuntime", {}).get("com.apple.carplay"):
+            # -[SimDevice environment] gates both names on the CarPlay feature.
+            extended = darwin_data + "/Library/Application Support/Simulator/extended_display.plist"
+            environment["IPHONE_TVOUT_EXTENDED_PROPERTIES"] = extended
+            environment["SIMULATOR_EXTENDED_DISPLAY_PROPERTIES"] = extended
         environment.update(profile.get("environment", {}))
         sources.append({"device_type_profile": str(device_type_profile.resolve()),
                         "sha256": hashlib.sha256(profile_bytes).hexdigest()})
     if device_name:
         environment["SIMULATOR_DEVICE_NAME"] = device_name
+    if coresimulator_version and device_name and device_type_profile:
+        # -[SimDevice environment] format string; NSUUID prints upper case.
+        environment["SIMULATOR_VERSION_INFO"] = (
+            "CoreSimulator %s - Device: %s (%s) - Runtime: iOS %s (%s) - DeviceType: %s" % (
+                coresimulator_version, device_name, udid.upper(),
+                environment.get("SIMULATOR_RUNTIME_VERSION", ""),
+                environment.get("SIMULATOR_RUNTIME_BUILD_VERSION", ""),
+                device_type_profile.resolve().parent.parent.parent.name.removesuffix(".simdevicetype")))
     runtime_environment = dict(environment)
     if child_environment:
         if any(key not in ("DYLD_INSERT_LIBRARIES", "XSIM_RUNTIME_HOST_INIT", "XSIM_IOSURFACE_HOST_BRIDGE",
@@ -175,9 +225,7 @@ def prepare(runtime, output, darwin_runtime, prefix, container, udid, stage, hos
         for name in previous["generated_files"]:
             if name.startswith("jobs/") and name not in files:
                 (configuration / name).unlink(missing_ok=True)
-    for relative in ("tmp", "var/run", "Library/Logs", "Library/Logs/DiagnosticReports",
-                     "var/db/com.apple.dt.automationmode", "Containers"):
-        (data / relative).mkdir(parents=True, exist_ok=True)
+    prepare_device_data(data)
     identity_path.write_text(json.dumps({"tool": TOOL_MARKER, "device_udid": udid}, indent=2) + "\n")
     (configuration / "jobs").mkdir(parents=True, exist_ok=True)
     for name, content in files.items():
@@ -220,11 +268,13 @@ def main():
     parser.add_argument("--device-type-profile", type=Path, help="Original read-only .simdevicetype Resources/profile.plist")
     parser.add_argument("--device-name", help="Name for the isolated device")
     parser.add_argument("--job", action="append", help="Original LaunchDaemon label to stage; repeat for ordered bring-up")
+    parser.add_argument("--coresimulator-version", help="CFBundleVersion of the original CoreSimulator framework for SIMULATOR_VERSION_INFO")
     args = parser.parse_args()
     result = prepare(args.runtime_root, args.output, args.darwin_runtime_root, args.prefix,
                      args.container, args.device_udid, args.stage, args.host_home, args.trace_library,
                      args.framebuffer_framework, args.hid_system_manager, args.device_type_profile,
-                     args.device_name, args.job, args.container_user)
+                     args.device_name, args.job, args.container_user,
+                     coresimulator_version=args.coresimulator_version)
     print(json.dumps({key: result[key] for key in ("configuration", "data_root", "parent_service", "stage")}, indent=2))
 
 

@@ -148,18 +148,43 @@ class SimulatorBootstrapTests(unittest.TestCase):
             (jobs / (label + ".plist")).write_bytes(plistlib.dumps({
                 "Label": label, "ProgramArguments": ["/usr/sbin/notifyd"],
                 "MachServices": {label: True}, "LimitLoadToSessionType": "System"}))
-        profile = self.root / "profile.plist"
+        resources = self.root / "iPhone 17e.simdevicetype/Contents/Resources"
+        resources.mkdir(parents=True)
+        profile = resources / "profile.plist"
         profile.write_bytes(plistlib.dumps({"mainScreenWidth": 1170, "mainScreenHeight": 2532,
-            "mainScreenScale": 3.0, "modelIdentifier": "iPhone18,5",
+            "mainScreenScale": 3.0, "modelIdentifier": "iPhone18,5", "productClass": "V159",
+            "mainScreenWidthDPI": 460, "mainScreenHeightDPI": 460,
+            "supportedFeaturesConditionalOnRuntime": {"com.apple.carplay": True},
             "environment": {"SIMULATOR_LEGACY_ASSET_SUFFIX": "iphone"}}))
+        (resources / "capabilities.plist").write_bytes(plistlib.dumps({"capabilities": {}}))
         result = prepare(self.runtime, self.output, "/runtime", self.prefix, "test-container", None,
                          "ui", "/home/test", device_type_profile=profile, device_name="Linux iPhone",
-                         job_labels=("com.apple.notifyd", "com.apple.runningboardd"))
+                         job_labels=("com.apple.notifyd", "com.apple.runningboardd"),
+                         coresimulator_version="1051.55")
         configuration = Path(result["configuration"])
         environment = json.loads((configuration / "environment.json").read_text())
         self.assertEqual(environment["SIMULATOR_MAINSCREEN_WIDTH"], "1170")
         self.assertEqual(environment["SIMULATOR_MODEL_IDENTIFIER"], "iPhone18,5")
         self.assertEqual(environment["SIMULATOR_DEVICE_NAME"], "Linux iPhone")
+        # Original CoreSimulator's SimDeviceType and SimDevice environment values.
+        self.assertEqual(environment["SIMULATOR_PRODUCT_CLASS"], "V159")
+        self.assertEqual(environment["SIMULATOR_MAINSCREEN_PITCH"], "460.000000")
+        self.assertEqual(environment["SIMULATOR_CAPABILITIES"],
+                         "/Volumes/SystemRoot" + str(resources / "capabilities.plist"))
+        data = Path(result["data_root"])
+        darwin_data = "/Volumes/SystemRoot" + str(data)
+        self.assertEqual(environment["SIMULATOR_MEMORY_WARNINGS"], darwin_data + "/var/run/memory_warning_simulation")
+        self.assertTrue((data / "var/run/memory_warning_simulation").is_file())
+        self.assertEqual((data / "var/run/memory_warning_simulation").stat().st_size, 0)
+        self.assertEqual(environment["IPHONE_TVOUT_EXTENDED_PROPERTIES"],
+                         darwin_data + "/Library/Application Support/Simulator/extended_display.plist")
+        self.assertEqual(environment["SIMULATOR_EXTENDED_DISPLAY_PROPERTIES"], environment["IPHONE_TVOUT_EXTENDED_PROPERTIES"])
+        self.assertEqual(environment["DYLD_FALLBACK_FRAMEWORK_PATH"], "/runtime/System/Library/Frameworks")
+        self.assertEqual(environment["DYLD_FALLBACK_LIBRARY_PATH"], "/runtime/usr/lib")
+        self.assertEqual(environment["PATH"], "/runtime/usr/bin:/runtime/bin:/runtime/usr/sbin:/runtime/sbin:/runtime/usr/local/bin")
+        self.assertEqual(environment["SIMULATOR_VERSION_INFO"],
+                         "CoreSimulator 1051.55 - Device: Linux iPhone (%s) - Runtime: iOS  () - DeviceType: iPhone 17e"
+                         % result["device_udid"].upper())
         self.assertEqual(result["source_files"][0]["device_type_profile"], str(profile))
         prepare(self.runtime, self.output, "/runtime", self.prefix, "test-container", None,
                 "ui", "/home/test", job_labels=("com.apple.notifyd",))

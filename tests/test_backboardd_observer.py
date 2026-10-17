@@ -38,6 +38,8 @@ struct type_info { void *vtable; char *name; };
 __attribute__((noinline)) void __cxa_throw(void *obj, struct type_info *type, void *destroy) { __asm__ volatile("" ::: "memory"); }
 __attribute__((noinline)) void objc_exception_throw(void *obj) { __asm__ volatile("" ::: "memory"); }
 __attribute__((noinline)) void _Unwind_RaiseException(void *obj) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void xsim_camera_model_init(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void xsim_camera_model_return(void) { __asm__ volatile("" ::: "memory"); }
 int main(int argc, char **argv) {
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
     signal(SIGRTMIN+1, handler);
@@ -53,6 +55,9 @@ int main(int argc, char **argv) {
     __cxa_throw(obj, &type, 0);
     objc_exception_throw(obj);
     _Unwind_RaiseException(obj);
+    xsim_camera_model_init();
+    xsim_camera_model_return();
+    if (argc > 3) raise(SIGINT);
     null_fault();
 }
 ''')
@@ -82,11 +87,35 @@ int main(int argc, char **argv) {
                 self.assertEqual([x['name'] for x in records[0]['exceptions']], ['__cxa_throw', 'objc_exception_throw', '_Unwind_RaiseException'])
                 self.assertEqual(records[0]['exceptions'][0]['type_info_name'], 'synthetic_exception')
                 self.assertTrue(records[0]['slot_reads'])
+                self.assertIn('xsim_camera_model_init', [x['name'] for x in records[0]['calls']])
+                self.assertIn('final_stacks', records[0])
+                self.assertIn('xsim_camera_model_return', [x['name'] for x in records[0]['calls']])
                 if os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE') == '1':
                     self.assertIsNotNone(records[0]['exceptions'][0]['last_linux_syscall_return'])
                 self.assertIn('handled=2', output)
                 self.assertIn('survived-int3', output)
                 self.assertNotIn('terminated with signal SIGTRAP', observed.stdout)
+                # The same tested observer must detach with thread evidence when
+                # the observation bound interrupts a live process.
+                ready.unlink()
+                go.unlink()
+                stalled = subprocess.Popen(prefix + [str(binary), str(ready), str(go), 'interrupt'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                try:
+                    deadline = time.monotonic() + 10
+                    while not ready.exists() and time.monotonic() < deadline:
+                        time.sleep(.01)
+                    self.assertTrue(ready.exists())
+                    sample = subprocess.run(prefix + ['gdb', '-q', '-nx', '-batch', '-p', ready.read_text(), '-ex', 'shell touch ' + str(go), '-x', str(observer)], capture_output=True, text=True, timeout=20)
+                    self.assertEqual(sample.returncode, 0, sample.stdout + sample.stderr)
+                    bounded = [json.loads(line.removeprefix('XSIM_FAULT_RESULT ')) for line in sample.stdout.splitlines() if line.startswith('XSIM_FAULT_RESULT ')][0]
+                    self.assertEqual(bounded['outcome'], 'stall-observed', sample.stdout)
+                    self.assertIn('final_stacks', bounded)
+                    self.assertIn('detached', bounded['detach'].lower())
+                finally:
+                    if stalled.poll() is None:
+                        stalled.kill()
+                    stalled.communicate()
+
             finally:
                 if process.poll() is None:
                     process.kill()

@@ -58,9 +58,9 @@ def main():
         result = recorder.run('original-backboardd-first-fault', [
             'docker', 'exec', '--user', 'root', '--env',
             'XSIM_OBSERVER_SYSCALL_TRACE=' + ('1' if args.trace_linux_syscalls else '0'),
-            'xsim-bootstrap', 'timeout', '--signal=INT', '--kill-after=3', '220',
+            'xsim-bootstrap', 'timeout', '--signal=INT', '--kill-after=60', '220',
             'gdb', '-q', '-nx', '-batch', '-iex', 'set non-stop off',
-            '-p', str(target['pid']), '-ex', guard, '-x', str(script.resolve())], timeout=226)
+            '-p', str(target['pid']), '-ex', guard, '-x', str(script.resolve())], timeout=290)
         report['observer_exit_code'] = result['exit_code']
         records = [json.loads(line.removeprefix('XSIM_FAULT_RESULT ')) for line in result['stdout'].splitlines() if line.startswith('XSIM_FAULT_RESULT ')]
         report['observation'] = records[-1] if records else dict(outcome='incomplete', reason='missing-result')
@@ -68,7 +68,7 @@ def main():
         report['error'] = repr(error)
     report['elapsed_seconds'] = time.monotonic() - started
     (evidence / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
-    return 0 if report.get('observation', {}).get('outcome') == 'fault-observed' else 1
+    return 0 if report.get('observation', {}).get('outcome') in ('fault-observed','stall-observed') else 1
 
 
 if __name__ == '__main__':

@@ -87,6 +87,8 @@ class Returned(gdb.FinishBreakpoint):
         self.name, self.args = name, args
     def stop(self):
         item = dict(name=self.name, args=self.args, rax=int(gdb.parse_and_eval('$rax')), thread=list(gdb.selected_thread().ptid), unix_time=time.time())
+        if self.name == 'getenv' and item['rax']:
+            item['cstring'] = string(item['rax'])
         last_returns[tuple(gdb.selected_thread().ptid)] = item
         state['calls'].append(item)
         emit('RETURN',item)
@@ -111,12 +113,16 @@ class Entry(gdb.Breakpoint):
                 if self.name == 'getenv':
                     if string(regs['rdi']) != 'SIMULATOR_PRODUCT_CLASS': return False
                     regs['variable'] = string(regs['rdi'])
-                Returned(self.name,regs)
+                if self.name == 'getenv': arm()
+                if self.name == 'xsim_camera_model_return':
+                    item=dict(name=self.name,registers=regs,unix_time=time.time(),frames=frames())
+                    state['calls'].append(item);emit('CAMERA_COMPLETE',item)
+                else: Returned(self.name,regs)
         except Exception as error: emit('BREAKPOINT_ERROR',dict(name=self.name,error=str(error)))
         return False
 def arm():
     # The host fixture exports the same entry names to exercise internal traps.
-    for name in ('__cxa_throw','objc_exception_throw','_Unwind_RaiseException'):
+    for name in ('__cxa_throw','objc_exception_throw','_Unwind_RaiseException','xsim_camera_model_init','xsim_camera_model_return'):
         try:
             address=int(gdb.parse_and_eval('&'+name))
             Entry(name,address)
@@ -125,9 +131,9 @@ def arm():
     except gdb.error: pass
     try: from xsim.macho import MachO
     except ImportError: return
-    wanted = {'_getenv':'getenv','___cxa_throw':'__cxa_throw','_objc_exception_throw':'objc_exception_throw','__Unwind_RaiseException':'_Unwind_RaiseException','_mach_make_memory_entry_64':'mach_make_memory_entry_64','__mach_make_memory_entry_64':'mach_make_memory_entry_64','_sysctlbyname':'sysctlbyname','___sysctl':'sysctl','_sysctl':'sysctl','___mach_vm_map':'mach_vm_map','_mach_vm_map':'mach_vm_map','___kevent_qos':'kevent_qos','_kevent_qos':'kevent_qos','___open':'open','___open_nocancel':'open_nocancel','_IOConnectCallMethod':'IOConnectCallMethod'}
+    wanted = {'_getenv':'getenv','___cxa_throw':'__cxa_throw','_objc_exception_throw':'objc_exception_throw','__Unwind_RaiseException':'_Unwind_RaiseException','___FigCaptureGetModelSpecificName_block_invoke':'xsim_camera_model_init'}
     for lo,hi,f,line in rows():
-        if len(f)!=6 or 'r-x' not in f[1] or not f[5].endswith(('libc++abi.dylib','libobjc.A.dylib','libunwind.dylib','libsystem_kernel.dylib','IOKit','libdispatch.dylib','libsystem_c.dylib')): continue
+        if len(f)!=6 or 'r-x' not in f[1] or not f[5].endswith(('libc++abi.dylib','libobjc.A.dylib','libunwind.dylib','libsystem_kernel.dylib','IOKit','libdispatch.dylib','libsystem_c.dylib','CMCapture')): continue
         path=f[5]
         try:
             imagepath=pathlib.Path(path)
@@ -140,7 +146,14 @@ def arm():
             seg=next(s for s in image.segments if s.file_offset<=off<s.file_offset+s.file_size)
             slide=lo-(seg.address+off-seg.file_offset)
             images[path]=dict(slide=slide, sha256=hashlib.sha256(raw).hexdigest())
-            if path.endswith('libdispatch.dylib'): SlotRead(slide+0x43c5e)
+            if path.endswith('libdispatch.dylib') and (path,'slot') not in armed:
+                SlotRead(slide+0x43c5e);armed.add((path,'slot'))
+            if path.endswith('/CMCapture') and (path,'camera-return') not in armed:
+                symbol='___FigCaptureGetModelSpecificName_block_invoke'
+                if symbol in image.symbols:
+                    address=slide+image.symbols[symbol]+0xe6
+                    assert memory(address,1)==b'\xc3'
+                    Entry('xsim_camera_model_return',address);armed.add((path,'camera-return'))
             for symbol,name in wanted.items():
                 if symbol in image.symbols and (path,symbol) not in armed:
                     address=slide+image.symbols[symbol]; Entry(name,address); armed.add((path,symbol)); emit('ARM',dict(name=name,address=address,path=path))
@@ -204,6 +217,9 @@ try:
     while gdb.selected_inferior().pid:
         state['signal'] = None
         gdb.execute('continue')
+        if state['signal'] == 'SIGINT':
+            state.update(outcome='stall-observed', reason='bounded-observation-interrupt', unix_time=time.time())
+            break
         if state['signal'] in ('SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGABRT'):
             state.update(outcome='fault-observed', unix_time=time.time(), rip=int(gdb.parse_and_eval('$pc')), faulting_thread=list(gdb.selected_thread().ptid))
             state['maps'] = maps()
@@ -219,7 +235,13 @@ except KeyboardInterrupt:
 except Exception as error:
     state['reason'] = 'observer-error: ' + repr(error)
 finally:
-    if gdb.selected_inferior().pid: state['detach'] = capture('detach')
+    if gdb.selected_inferior().pid:
+        state['final_maps'] = maps()
+        state['final_threads'] = capture('info threads')
+        state['final_stacks'] = capture('thread apply all bt 20')
+        state['final_registers'] = capture('thread apply all info registers')
+        state['final_environment'] = pathlib.Path('/proc/%d/environ' % gdb.selected_inferior().pid).read_bytes().replace(b'\0',b'\n').decode(errors='replace')
+        state['detach'] = capture('detach')
     gdb.events.stop.disconnect(stopped)
     state['syscall_stop_count']=syscall_count
     state['elapsed_seconds'] = time.time() - state['started_unix_time']

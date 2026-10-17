@@ -65,7 +65,7 @@ SIGPIPE (same OOL stall); v33 ordinary-kevent component pass (stall persists on
 original); v35 selector HOLD and source-only gates; unreaped-children cleanup;
 unexplained v26 WATCHPORTS EPERM (dropped from Blocker: line, not measured)
 
-## 2026-10-17 (cleared 4, new 4)
+## 2026-10-17 (cleared 6, new 5)
 Cleared: original launchd_sim's RunningBoard out-of-line Mach receive stalls
 at the server-to-client copyout. Kernel v37 first passes the same-task component
 control, all18 and BANK, capture62504e91. The original warm replay then completes
@@ -125,3 +125,19 @@ correction's measured original passage.
 New: original backboardd exits with SIGSEGV during startup about 6.8 seconds
 after logd's measured advance, before unload, with no observer attached so
 the faulting instruction and cause are uncaptured (ec5463ed).
+Cleared: original backboardd's NSInvalidArgumentException during CMCapture
+camera-model initialization. The v43 staging adds the ten child-environment
+variables derived from original CoreSimulator, and the measured replay shows
+getenv("SIMULATOR_PRODUCT_CLASS") returning V159 and the camera-model block
+returning without a throw (capture e02afc17, attempts 2 and 3).
+Cleared: original backboardd's SIGILL at libdispatch
+__dispatch_ios_simulator_memorypressure_init.cold.1+0x24, which trapped when
+open(SIMULATOR_MEMORY_WARNINGS, O_EVTONLY) returned ENOENT; creating the empty
+memory-warning file as CoreSimulator does at device creation lets the
+initializer and the CoreAnimation window-server start pass (e02afc17,
+attempt 3).
+New: original backboardd faults with SIGSEGV, si_addr 7, at libdispatch
+__dispatch_kevent_mach_msg_recv+0x38 on a new workloop worker thread: the
+Mach-port kevent delivered through libxsim_kernel _deliver carries a udata
+whose unote owner reference is zero (e02afc17, attempt 3). The libunwind
+personality-target item stays open and uncounted.
