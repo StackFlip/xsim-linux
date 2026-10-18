@@ -49,7 +49,9 @@ def set_platform(path, platform):
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False,
-          with_anonymous_vm=False):
+          with_anonymous_vm=False, with_fileport=False):
+    if with_fileport and not with_filesystem:
+        raise ValueError("the fileport backend replaces the filesystem makefd binding")
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
@@ -133,6 +135,8 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         requests.extend(((220,"_xsim_sys_getattrlist",image.symbols["_sys_getattrlist"]),
                          (476,"_xsim_sys_getattrlistat",image.symbols["_sys_getattrlistat"]),
                          (431,"_xsim_sys_fileport_makefd",image.symbols["_sys_fileport_makefd"])))
+    if with_fileport:
+        requests.append((430,"_xsim_sys_fileport_makeport",image.symbols["_sys_fileport_makeport"]))
     if with_afunix:
         for number,name in ((27,"recvmsg"),(28,"sendmsg"),(29,"recvfrom"),(30,"accept"),
                             (31,"getpeername"),(32,"getsockname"),(98,"connect"),(104,"bind"),

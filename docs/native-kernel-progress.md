@@ -1,7 +1,93 @@
 ## Status
-Blocker: Original launchd_sim's system-logger socket (rebinding its 92-byte guest path after the first launch failed with EADDRINUSE 48, and its log datagram sends waited forever on a full receiver, deadlocking logd start-up) is corrected in frozen provider v45 by our own exact-contract probes, but no original launchd_sim run has used v45 yet.
-Evidence: .cache/large/native-afunix-provider-v45/snapshot.json
-Next: Bootstrap installs frozen v45 (SHA be121dac) into its own new prefix and replays the unchanged original launchd_sim/logd/SpringBoard round with the same parent_service label, checking unlink-rebind across two launches and that log senders no longer wait in unix_wait_for_peer.
+Blocker: Original launchd_sim died with SIGILL when libxpc's fd wrapper called fileport_makeport (an old-API trap) while handing logd its system-logger socket; frozen provider v46 now gives fileport_makeport and fileport_makefd a real backend that passes our own live host and platform-7 probes, but no original launchd_sim run has used v46 yet.
+Evidence: .cache/large/native-fileport-provider-v46/snapshot.json
+Next: Bootstrap installs frozen v46 (SHA 860ef609) into its own new prefix and replays the same parent_service label twice, expecting logd's socket activation to succeed and arm its read source, the logger queue to drain, and backboardd to get past PurpleWorkspacePort registration.
+
+## Frozen v46 fileport backend component
+
+Accepted frozen snapshot `.cache/large/native-fileport-provider-v46/snapshot.json`,
+SHA `860ef609d5d3b5faaa60af71df141d3ffbcaf2d741edf0f29bb77d78720ba25e`, 207
+read-only payloads, passes `tools/verify_snapshot.py` and bootstrap's
+`host_launchd_payload` preflight (the same pinned `host-launchd-provenance.json`
+`d35c1252` as v45). Its production bytes equal measured candidate
+`native-fileport-provider-v46-candidate-r2` (`2873db66…`; r1 `a992a280…` had
+the same production bytes). Against accepted v45 `be121dac…` exactly four
+production files change (`production-comparison.json`): `darlingserver`
+`d3ab2acf`→`9db00c1c` (v45's 28 patches plus
+`native/patches/darlingserver-fileport-v46.patch`, built by
+`tools/build_fileport_v46_server.py`), `libsystem_kernel.dylib`
+`d9958c0c`→`3aafe276` (one added load-time binding: BSD table slot 430 to
+`_xsim_sys_fileport_makeport`; slot 431 was already bound),
+`libxsim_kernel.dylib` `16d96a30`→`9e082ea8` and `libxsim_kernel_sim.dylib`
+`fff7f4d1`→`e0b05271` (`native/fileport.c` with `--with-fileport`). The other
+six are identical. Rebuilding v45's configuration with the changed tools
+reproduces `d9958c0c` exactly; its adapter differs only by embedded libkqueue
+build-path strings.
+
+Contract (read-only XNU `xnu-12377.1.9` `f6217f89`): `bsd/kern/syscalls.master:648-649`
+numbers 430/431; `bsd/kern/kern_descrip.c:5880-5946` makeport (EBADF, `fg_sendable`
+`:390-403` else EINVAL, EAGAIN on port allocation, copyout of the name with EFAULT
+deallocating it); `:6026-6049` makefd (failed typed IKOT_FILEPORT send copyin is
+EINVAL, the caller's right is copied) and `:5978-6011` (lowest fd, shared
+fileglob, FP_CLOEXEC). Darlingserver already compiled XNU's
+`osfmk/kern/ipc_misc.c` fileport kobject with `fileport_releasefg` stubbed. The
+patch keeps that XNU code unchanged: the fileglob is the server's own
+reference to the caller's Linux open file description, received by
+SCM_RIGHTS; the no-senders notification closes it. makefd returns a
+close-on-exec duplicate of the same open file description. One RPC is
+appended after watchports, so no existing call number moves. Linux objects
+without a sendable XNU type (anon inodes including epoll, which is Darling's
+kqueue, plus pidfd and nsfs) return EINVAL 22.
+
+Live on owned `xsim-native`, server 13458/start 3127086, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-fileport-v46-prefix`, overlay
+`ios26-fileport-v46-overlay`, original image `e27aaecf…` (evidence
+`.cache/evidence/native-fileport-v46/`, summary `summary.md`). Everything below ran on
+that one server without a restart:
+- `native/fileport_probe.c` under `tools/fileport_live_probe.py` passes all 11
+  checks on host and platform 7 (`live/host.json`, `live/platform7.json`). The
+  observer reads darlingserver's and the probes' descriptor tables at each
+  checkpoint without attaching to anything. Results: EBADF 9 for bad
+  descriptors, EINVAL 22 for a kqueue, EFAULT 14 with no leaked name,
+  EINVAL 22 for null names and plain rights, EMFILE 24 when the table is full.
+  makeport yields one SEND right; makefd gives the lowest fd, close-on-exec,
+  and leaves the right in place. Offset and status flags are shared; an
+  independent open is not.
+- A forked sender sends a bound datagram socket and a file over a real Mach
+  message, closes them and exits. Darlingserver alone then holds them. The
+  receiver's makefd yields the same device:inode, the inherited offset 17 and
+  the sender's bound name. It then follows logd's sequence: O_NONBLOCK,
+  SO_RCVBUF, poll, EVFILT_READ, three byte-exact datagrams, then EAGAIN.
+- On platform 7, original libxpc in the exited sender wraps the socket with
+  `xpc_array_set_fd` and sends it with `xpc_pipe_simpleroutine`. The
+  receiver's `xpc_pipe_receive` and `xpc_array_dup_fd` return that same bound
+  socket.
+- Lifetimes: recipient death (SIGKILL), an abandoned name, and a copy queued
+  in a destroyed port all release correctly. The last right empties the
+  server while the descriptor keeps working. Server descriptors go 36 → 36.
+- The v42 null-name probe still passes; non-fileport names now return EINVAL
+  22. The v45 AF_UNIX path, overflow, stream and 106-byte unlink/rebind
+  probes pass on host and platform 7.
+- All 18 gates pass in 416.105 s with no restart; BANK 111/111/0, exact OOL
+  24,576 bytes, and the original `truncate` exits 0 (19 → 4097). 183 tests
+  pass, 1 skipped.
+
+Installation note: old servers here become zombies (the container init does
+not reap them). Restarting on the same prefix failed twice with "Cannot open mnt
+namespace file" until the stale `.init.pid` naming zombie 2908 was removed
+(state Z recorded in `install.json`).
+
+Separate findings, unchanged: Darling's kqueue keeps a duplicate of a socket
+registered for EVFILT_READ when the kqueue is closed without EV_DELETE. A
+control with no fileport reproduces it. Under the simulator libSystem, the
+mach_ports_register rendezvous across fork did not deliver the port.
+
+Limits: descriptor guards and FG_CONFINED are not enforced (Darling records
+neither). Type admission is by Linux file type and pseudo-filesystem.
+FD_CLOEXEC is set just after SCM_RIGHTS receipt. Transport failures return
+EIO 5. Each live fileport holds one server descriptor. PROC_PIDLISTFILEPORTS
+and posix_spawn fileport actions are absent. No original launchd_sim run, no
+Simulator boot, frame or GUI is claimed.
 
 ## Frozen v45 AF_UNIX canonical path and XNU datagram overflow component
 

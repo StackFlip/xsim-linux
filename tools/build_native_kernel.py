@@ -25,7 +25,10 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, with_afunix=False, pthread_provider=None, with_signal_redelivery=False,
-          with_anonymous_vm=False):
+          with_anonymous_vm=False, with_fileport=False):
+    if with_fileport and not (with_filesystem and watchports_server_source and
+            "('fileport', [" in (watchports_server_source/"scripts/generate-rpc-wrappers.py").read_text()):
+        raise ValueError("the fileport backend needs the filesystem table and a server source with the fileport RPC")
     if watchports_server_source and not with_kernel_init:
         raise ValueError("watchports require the spawn adapter")
     if spawnattr_trace:
@@ -57,6 +60,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_platform: sources.append("platform_compat")
     if with_filesystem: sources.append("filesystem")
     if with_afunix: sources.append("afunix")
+    if with_fileport: sources.append("fileport")
     if with_channel: sources.append("channel")
     if with_kernel_init:
         verify_spawnattr_provider(original)
@@ -125,6 +129,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
                     ("XSIM_UNEXPAND_POINTER_DELTA","_vchroot_unexpand"),
                     ("XSIM_GETATTRLISTAT_POINTER_DELTA","_sys_getattrlistat"),
                     ("XSIM_ERRNO_POINTER_DELTA","_errno_linux_to_bsd"))]
+            if with_fileport: extra.append("-DXSIM_FILEPORT_BACKEND")
         subprocess.run([compiler,*flags,*extra,"-c",str(source_directory/(source+".c")),
                         "-o",str(output)],check=True)
         objects.append(str(output))
@@ -172,7 +177,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm,with_fileport)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
@@ -192,6 +197,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_pthread: probes.append("pthread_compat_probe")
     if with_platform: probes += ["platform_compat_probe","platform_unfair_probe"]
     if with_filesystem: probes += ["filesystem_probe", "fileport_makefd_probe"]
+    if with_fileport: probes.append("fileport_probe")
     if with_channel: probes.append("channel_probe")
     if with_workqueue: probes += ["workqueue_backend_probe","workqueue_probe","ulock_probe"]
     if with_activity: probes.append("activity_probe")
@@ -200,6 +206,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     for probe in probes:
         output=destination/(probe+".o")
         probe_extra=["-DXSIM_WORKQUEUE_INSTALLED"] if probe=="workqueue_probe" else []
+        if probe=="fileport_makefd_probe" and with_fileport: probe_extra=["-DXSIM_FILEPORT_BACKEND"]
         subprocess.run([compiler,*flags,*probe_extra,"-c",str(ROOT/"native"/(probe+".c")),
                         "-o",str(output)],check=True)
         subprocess.run([linker,*link_flags,"-L"+str(destination),"-lSystem","-lxsim_kernel",
@@ -219,7 +226,10 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_proc_info:
         build_sim_probe(ROOT/'native/proc_identity_probe.c',destination,'proc_identity_probe_sim')
     if with_filesystem:
-        build_sim_probe(ROOT/'native/fileport_makefd_probe.c',destination,'fileport_makefd_probe_sim')
+        build_sim_probe(ROOT/'native/fileport_makefd_probe.c',destination,'fileport_makefd_probe_sim',
+                        ('-DXSIM_FILEPORT_BACKEND',) if with_fileport else ())
+    if with_fileport:
+        build_sim_probe(ROOT/'native/fileport_probe.c',destination,'fileport_probe_sim',('-DXSIM_FILEPORT_XPC_PIPE',))
     if with_anonymous_vm:
         build_sim_probe(ROOT/'native/anonymous_vm_probe.c',destination,'anonymous_vm_probe_sim')
         build_sim_probe(ROOT/'native/memory_entry_share_probe.c',destination,'memory_entry_share_probe_sim')
@@ -234,6 +244,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_activity: artifacts.append(destination/'activity_probe_sim')
     if with_proc_info: artifacts.append(destination/'proc_identity_probe_sim')
     if with_filesystem: artifacts.append(destination/'fileport_makefd_probe_sim')
+    if with_fileport: artifacts.append(destination/'fileport_probe_sim')
     if with_anonymous_vm: artifacts += [destination/'anonymous_vm_probe_sim',destination/'memory_entry_share_probe_sim',destination/'memory_entry_concurrency_probe_sim',destination/'file_private_memory_entry_probe_sim',destination/'anonymous_vm_max_rw_probe_sim',destination/'firehose_os_log_probe_sim']
     if with_pthread or with_workqueue: artifacts.append(destination/"libsystem_pthread.dylib")
     if with_platform: artifacts.append(destination/"libsystem_platform.dylib")
@@ -246,6 +257,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "platform_compatibility":with_platform,
             "filesystem_compatibility":with_filesystem,
             "afunix_prefix_alias":with_afunix,
+            "fileport_backend":with_fileport,
             "signal_default_redelivery":with_signal_redelivery,
             "channel_attributes":with_channel,
             "kernel_callback_translation":with_kernel_init,
@@ -292,8 +304,9 @@ if __name__=="__main__":
     parser.add_argument("--with-activity",action="store_true")
     parser.add_argument("--with-proc-info",action="store_true")
     parser.add_argument("--with-anonymous-vm",action="store_true")
+    parser.add_argument("--with-fileport",action="store_true")
     parser.add_argument("--compiler",default="clang-19")
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm,args.with_fileport)

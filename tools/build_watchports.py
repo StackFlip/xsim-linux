@@ -63,6 +63,9 @@ def build_objects(destination, image, server_source, compiler='clang-19'):
     if channel_rpc:
         renames += ('#define dserver_rpc_kqchan_mach_port_io xsim_kqchan_io_rpc\n'
                     '#define dserver_rpc_explicit_kqchan_mach_port_io xsim_kqchan_explicit_io_rpc\n')
+    if 'int dserver_rpc_explicit_fileport(' in full:
+        renames += ('#define dserver_rpc_fileport xsim_fileport_rpc\n'
+                    '#define dserver_rpc_explicit_fileport xsim_fileport_explicit_rpc\n')
     rpc.write_text(renames+prefix+body)
     tree = ROOT/'.cache/evidence/workqueue-source/header-tree'
     xnu = tree/'src/external/xnu'

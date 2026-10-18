@@ -1,0 +1,228 @@
+diff --git a/duct-tape/CMakeLists.txt b/duct-tape/CMakeLists.txt
+index 5950c7f..5421d4f 100644
+--- a/duct-tape/CMakeLists.txt
++++ b/duct-tape/CMakeLists.txt
+@@ -270,6 +270,7 @@ add_library(darlingserver_duct_tape STATIC
+ 	src/psynch.c
+ 	src/condvar.c
+ 	src/debug.c
++	src/fileport.c
+ 
+ 	xnu/libkern/os/refcnt.c
+ 	xnu/libkern/gen/OSAtomicOperations.c
+diff --git a/duct-tape/include/darlingserver/duct-tape.h b/duct-tape/include/darlingserver/duct-tape.h
+index fe2dce3..453b4b2 100644
+--- a/duct-tape/include/darlingserver/duct-tape.h
++++ b/duct-tape/include/darlingserver/duct-tape.h
+@@ -59,6 +59,9 @@ int dtape_watchports_attach(dtape_task_t*, dtape_thread_t*, struct dtape_watchpo
+ void dtape_watchports_transfer(dtape_task_t*, dtape_task_t*, dtape_thread_t*);
+ int dtape_task_ui_spawn_metadata(dtape_task_t*, uint32_t, uint64_t, uint32_t, int32_t, uint64_t*);
+ uint32_t dtape_watchports_count(dtape_task_t*);
++int dtape_fileport_makeport(dtape_task_t*, int*, uint32_t*);
++void dtape_fileport_deallocate_name(dtape_task_t*, uint32_t);
++int dtape_fileport_makefd(dtape_task_t*, uint32_t, int*);
+ bool dtape_watchports_has(dtape_task_t*);
+ 
+ dtape_thread_t* dtape_thread_create(dtape_task_t* task, uint64_t nsid, void* context);
+diff --git a/duct-tape/src/fileport.c b/duct-tape/src/fileport.c
+new file mode 100644
+index 0000000..5e54fc7
+--- /dev/null
++++ b/duct-tape/src/fileport.c
+@@ -0,0 +1,114 @@
++/* XNU fileports (bsd/kern/kern_descrip.c sys_fileport_makeport and
++ * sys_fileport_makefd, osfmk/kern/ipc_misc.c) for Linux-backed descriptors.
++ *
++ * The fileglob of a fileport is the server's own reference to the caller's
++ * Linux open file description, received by SCM_RIGHTS. The port is a real
++ * IKOT_FILEPORT kobject with an armed no-senders request; XNU's unchanged
++ * fileport_notify releases that reference when the last send right goes
++ * away. makefd duplicates the reference, so the recipient shares the same
++ * open file description (offset and status flags), like XNU's shared fileglob.
++ */
++#include <darlingserver/duct-tape/stubs.h>
++#include <darlingserver/duct-tape.h>
++#include <darlingserver/duct-tape/task.h>
++#include <darlingserver/duct-tape/log.h>
++#include <kern/ipc_kobject.h>
++#include <kern/ipc_misc.h>
++#include <kern/kalloc.h>
++#include <ipc/ipc_object.h>
++#include <ipc/ipc_port.h>
++#include <mach/mach_port.h>
++
++int close(int fd);
++int fcntl(int fd, int cmd, ...);
++int* __errno_location(void);
++
++#define DTAPE_F_DUPFD_CLOEXEC 1030
++#define DTAPE_LINUX_EMFILE 24
++#define DTAPE_LINUX_ENFILE 23
++
++struct dtape_fileport_file {
++	int fd;
++};
++
++/* ipc_misc.c:94-99 calls this after the last send right is gone. */
++void fileport_releasefg(struct fileglob* fg) {
++	struct dtape_fileport_file* file = (struct dtape_fileport_file*)fg;
++
++	close(file->fd);
++	kfree(file, sizeof(*file));
++};
++
++/* kern_descrip.c:5880-5946. *fd is consumed (set to -1) once the port owns
++ * it; on any later failure the port's no-senders path closes it. */
++int dtape_fileport_makeport(dtape_task_t* task, int* fd, uint32_t* out_name) {
++	struct dtape_fileport_file* file;
++	ipc_port_t fileport;
++	mach_port_name_t name;
++
++	if (!task->xnu_task.active) {
++		return -3; /* ESRCH */
++	}
++
++	file = kalloc(sizeof(*file));
++	if (!file) {
++		return -35; /* EAGAIN: resource shortage */
++	}
++	file->fd = *fd;
++
++	fileport = fileport_alloc((struct fileglob*)file);
++	if (fileport == IPC_PORT_NULL) {
++		kfree(file, sizeof(*file));
++		return -35; /* EAGAIN */
++	}
++	*fd = -1;
++
++	/* Destroys the right (and so releases the file) on failure. */
++	name = ipc_port_copyout_send(fileport, task->xnu_task.itk_space);
++	if (!MACH_PORT_VALID(name)) {
++		return -22; /* EINVAL */
++	}
++
++	*out_name = name;
++	return 0;
++};
++
++/* sys_fileport_makeport's error path: drop the name it copied out. */
++void dtape_fileport_deallocate_name(dtape_task_t* task, uint32_t name) {
++	(void)mach_port_deallocate(task->xnu_task.itk_space, name);
++};
++
++/* kern_descrip.c:6026-6049 and 5978-6011. A failed typed send copyin, or a
++ * right that does not name an active fileport, is EINVAL. The caller's own
++ * right is copied, never consumed. */
++int dtape_fileport_makefd(dtape_task_t* task, uint32_t name, int* out_fd) {
++	ipc_object_t object = IO_NULL;
++	struct dtape_fileport_file* file;
++	int result = -22; /* EINVAL */
++
++	if (!MACH_PORT_VALID(name)) {
++		return -22;
++	}
++	if (ipc_object_copyin(task->xnu_task.itk_space, name, MACH_MSG_TYPE_COPY_SEND,
++	    &object, 0, NULL, 0) != KERN_SUCCESS) {
++		return -22;
++	}
++
++	/* The copied send right keeps the port and its file alive here. */
++	file = (struct dtape_fileport_file*)fileport_port_to_fileglob((ipc_port_t)object);
++	if (file) {
++		int fd = fcntl(file->fd, DTAPE_F_DUPFD_CLOEXEC, 0);
++		if (fd >= 0) {
++			*out_fd = fd;
++			result = 0;
++		} else {
++			int error = *__errno_location();
++			/* The server cannot hold another reference: a resource shortage,
++			 * not a property of the caller's descriptor table. */
++			result = (error == DTAPE_LINUX_EMFILE || error == DTAPE_LINUX_ENFILE) ? -23 /* ENFILE */ : -12 /* ENOMEM */;
++		}
++	}
++
++	ipc_port_release_send((ipc_port_t)object);
++	return result;
++};
+diff --git a/duct-tape/src/stubs.c b/duct-tape/src/stubs.c
+index dc1cfa5..358c902 100644
+--- a/duct-tape/src/stubs.c
++++ b/duct-tape/src/stubs.c
+@@ -97,10 +97,6 @@ int cpu_number(void) {
+ 	return 0;
+ };
+ 
+-void fileport_releasefg(struct fileglob* fg) {
+-	dtape_stub();
+-};
+-
+ void workq_deallocate_safe(struct workqueue* wq) {
+ 	dtape_stub();
+ };
+diff --git a/scripts/generate-rpc-wrappers.py b/scripts/generate-rpc-wrappers.py
+index 97d78ac..9dac661 100755
+--- a/scripts/generate-rpc-wrappers.py
++++ b/scripts/generate-rpc-wrappers.py
+@@ -649,6 +649,14 @@ calls = [
+   ('names', 'const uint32_t*', 'uint64_t'), ('count', 'uint32_t'),
+   ('child_pid', 'int32_t'),
+  ], [('value', 'uint64_t')]),
++ # Appended after watchports: XNU fileport_makeport(430)/fileport_makefd(431).
++ # operation 1 moves `fd` into a new IKOT_FILEPORT kobject and copies its send
++ # right name out to `address`; operation 2 returns a descriptor for `name`.
++ # Results are negative Darwin errno.
++ ('fileport', [
++  ('operation', 'uint32_t'), ('fd', '@fd'), ('name', 'uint32_t'),
++  ('address', 'uint64_t'),
++ ], [('value', 'uint64_t'), ('new_fd', '@fd')]),
+ 
+ ]
+ 
+diff --git a/src/call.cpp b/src/call.cpp
+index 98cabad..10a2d70 100644
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -1318,3 +1318,43 @@ void DarlingServer::Call::Watchports::processCall() {
+  } else code = -22;
+  _sendReply(code, value);
+ }
++
++void DarlingServer::Call::Fileport::processCall() {
++ int code = -22;
++ uint32_t name = 0;
++ int newFD = -1;
++ auto thread = _thread.lock();
++ auto process = thread ? thread->process() : nullptr;
++ if (!process || process->nsid() != _header.pid) {
++  _sendReply(-3, 0, -1); return;
++ }
++ dtape_task_t* task = nullptr;
++ {
++  std::shared_lock lock(process->_rwlock);
++  if (!process->_dead && !process->_pendingReplacement && process->_dtapeTask) {
++   task = process->_dtapeTask;
++   dtape_task_retain(task);
++  }
++ }
++ if (!task) { _sendReply(-3, 0, -1); return; }
++ if (_body.operation == 1) {
++  // The client validated the descriptor type; the received descriptor is the
++  // server's reference to the caller's actual open file description.
++  if (_body.fd < 0) code = -9;
++  else {
++   code = dtape_fileport_makeport(task, &_body.fd, &name);
++   int error = 0;
++   // copyout(portnamep) after the name exists, as XNU does; a bad address
++   // drops that name again and reports EFAULT.
++   if (!code && !process->writeMemory(_body.address, &name, sizeof(name), &error)) {
++    dtape_fileport_deallocate_name(task, name);
++    name = 0;
++    code = -14;
++   }
++  }
++ } else if (_body.operation == 2) {
++  code = dtape_fileport_makefd(task, _body.name, &newFD);
++ }
++ dtape_task_release(task);
++ _sendReply(code, name, newFD);
++}

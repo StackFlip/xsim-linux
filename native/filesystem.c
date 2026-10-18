@@ -14,11 +14,13 @@ extern int fcntl(int, int, ...);
  * exists for other names; preserve a truthful unsupported result for them.
  * This is a raw BSD syscall-table entry, so return negative Darwin errno.
  */
+#ifndef XSIM_FILEPORT_BACKEND
 long xsim_sys_fileport_makefd(uint32_t port)
 {
     if (port == 0 || port == UINT32_MAX) return -22;
     return -45;
 }
+#endif
 
 #ifndef XSIM_VCHROOT_POINTER_DELTA
 #error The build must validate filesystem helper offsets
