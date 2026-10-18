@@ -1,7 +1,64 @@
 ## Status
-Blocker: Original SpringBoard runs its whole 180-second observation window without reaching the display path: its single thread keeps loading the UI stack but is repeatedly blocked in a log-datagram send on a socket no process drains, and no original child contacts the frozen display bridge.
-Evidence: `.cache/large/bootstrap-v44-mach-lifetime-replay-capture-v1/snapshot.json`
-Next: Bootstrap replays the same staged jobs with the prepared runtime-host observer attached to original backboardd plus a launchd_sim logging-reader diagnostic, to measure constructor state and why no reader drains the system-logger socket.
+Blocker: Original launchd_sim cannot bind the simulator system-logger socket in any replayed run after the first in a server lifetime — both bind attempts return EADDRINUSE 48 with no filesystem node and no live binding at the truncated host path — so its descriptor global stays -1, original logd's activate returns -1 and never arms its read source, and no process ever drains the producers' log datagrams.
+Evidence: `.cache/large/bootstrap-v44-logger-reader-capture-v1/snapshot.json`
+Next: Bootstrap hands the measured syslogsock bind leak (server-lifetime Darling socket-layer state, unreachable from staging) with the pinned reader contract to the kernel owner for a darlingserver/LKM bind-translation fix, then replays the same staged jobs expecting launchd.log free of the bind error, a real logd reader and drained producers.
+
+## System-logger reader diagnostic: launchd_sim bind leak, no reader ever armed
+
+Frozen 357-payload capture `bootstrap-v44-logger-reader-capture-v1`, manifest
+SHA-256
+`c4549df4301916a7c7e500a6c67cbb01cd951c846ad134fe8188400545dfcfe2`,
+passes `tools/verify_snapshot.py`. It preserves the offline reader-contract
+disassembly (`reader-contract-logd-disassembly.txt`, `reader-contract.md`),
+the new rule-10-gated logger observer sources
+(`tools/bootstrap_logger_observer.gdb.in`,
+`tools/observe_logger_reader.py`,
+`tests/test_logger_observer.py`), the replay with its pre-load stale-node
+survey/removal, the round driver, every attempt (1-6, including the two
+no-op name-collision preflight rejections and the survey-syntax abort that
+ran no original process) and the matching `.cache/evidence/` symlinks.
+
+The same accepted provider bytes, owned `bootstrap-ui-replay-v44-r2` prefix,
+seven staged jobs, frozen display bridge and Qt xcb window as the accepted
+Mach-lifetime round are reused without reinstall. The new
+`tools/observe_logger_reader.py` attaches a read-only gdb observer
+(`bootstrap_logger_observer.gdb.in`, offline-gated by
+`tests/test_logger_observer.py` with SIGRTMIN+1, int3 and a null fault
+against a synthetic host program before any original attach) to original
+launchd_sim and original logd, resolving slide from the mapped image and
+recording both sides' measured sites and globals; the replay adds a
+read-only system-logger inventory (unix table, var/tmp socket nodes with
+inodes and birth times, launchd_sim environment) at each 30/90/180 s sample
+plus a pre-load stale-socket-node survey and removal.
+
+Measured attempt 6 (after the pre-load removal): the stale 103-byte
+truncated host node from the 11:30 UTC run is surveyed not live-bound and
+removed (`stale_system_logger_socket.removed=true`), then original
+launchd_sim still fails both `bind` attempts with EADDRINUSE 48 —
+"Could not bind to system logger socket: error = 48" in its launchd.log —
+leaving its descriptor global at -1 (measured claim branch
+"not_opened", 0x10001440c). Original logd's
+`launch_activate_socket("BSDSystemLogger")` then returns -1 (measured
+`invalid_fd` branch), so its DISPATCH_SOURCE_TYPE_READ reader is never
+armed (`setup_flag`/`source` globals stay 0) and no process drains the
+producers' datagrams. Load 0, unload 0 in 0.371 s, server 60/starttime
+1809033 survives with the same identity, runningboardd/backboardd/logd/
+notifyd survive as before, all four acceptance checks stay false.
+
+The controlling contrast is the a3-original-resumed run in this same
+server's first lifetime: its launchd.log has no bind error and its fresh
+103-byte truncated socket node was created at 11:30:34.868 UTC. EADDRINUSE
+without an existing filesystem node and without a live kernel binding
+cannot come from the Linux bind, so the failure is synthesized by Darling
+socket-layer state keyed to the syslogsock name that survives the original
+holder's death — reachable only through the darlingserver/LKM bind path
+translation, which the kernel owner patches. Bootstrap staging cannot and
+does not hide or drop log datagrams; the pre-load node removal fixes only
+the stale filesystem artifact. The runtime-host constructor state remains
+unverified (the init dylib is not mapped in these narrow runs, no fault
+fires), the launchd observer's own SIGILL capture is a deliberate ud2 crash
+stub table reached on the host side, and the full tests pass with 166 green
+and one independent observer test skipping.
 
 ## Kernel-corrected Mach-lifetime replay: five originals survive, first clean lifecycle, still no frame
 

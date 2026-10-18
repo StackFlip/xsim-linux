@@ -1,0 +1,186 @@
+set pagination off
+set confirm off
+set print thread-events off
+handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop noprint pass
+handle SIGTRAP nostop noprint nopass
+handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
+python
+import gdb, json, pathlib, time, struct, sys, hashlib
+sys.path.insert(0, '/workspace')
+SITES = json.loads(r'''SITES_JSON''')
+GLOBALS_TABLE = json.loads(r'''GLOBALS_JSON''')
+TARGET = json.loads(r'''TARGET_JSON''')
+state = {'outcome': 'incomplete', 'started_unix_time': time.time(), 'reason': None,
+         'target': TARGET, 'sites': [], 'globals_samples': [], 'fd_inventory': []}
+def capture(command):
+    try:
+        return gdb.execute(command, to_string=True)
+    except gdb.error as error:
+        return 'GDB capture error: ' + str(error)
+def emit(kind, value):
+    print('XSIM_' + kind + ' ' + json.dumps(value), flush=True)
+def memory(address, size):
+    return bytes(gdb.selected_inferior().read_memory(address, size))
+def word(address):
+    return struct.unpack('<Q', memory(address, 8))[0]
+def string(address):
+    data = bytearray()
+    for i in range(512):
+        ch = memory(address+i, 1)
+        if ch == b'\0': break
+        data.extend(ch)
+    return data.decode(errors='replace')
+def maps():
+    return pathlib.Path('/proc/%d/maps' % gdb.selected_inferior().pid).read_text()
+def fd_inventory():
+    root = pathlib.Path('/proc/%d/fd' % gdb.selected_inferior().pid)
+    rows = {}
+    try:
+        for fd in root.iterdir():
+            try:
+                rows[fd.name] = dict(link=str(fd.readlink()),
+                                      fdinfo=(fd.parent.parent / 'fdinfo' / fd.name).read_text())
+            except OSError as error:
+                rows[fd.name] = dict(error=str(error))
+    except OSError as error:
+        rows['error'] = str(error)
+    return rows
+def resolve(spec):
+    kind = spec[0]
+    if kind == 'vm':
+        return spec[1] + slide
+    if kind == 'sym':
+        value = int(gdb.parse_and_eval('&' + spec[1]))
+        return value + (spec[2] if len(spec) > 2 else 0)
+    raise ValueError('unknown site spec ' + repr(spec))
+def global_value(specs):
+    last = None
+    for spec in specs:
+        try:
+            kind = spec[0]
+            if kind == 'vm':
+                address = spec[1] + slide
+            elif kind == 'sym':
+                address = int(gdb.parse_and_eval('&' + spec[1]))
+            else:
+                raise ValueError('unknown global spec ' + repr(spec))
+            size = {'byte': 1, 'int': 4, 'qword': 8}[spec[-1]]
+            return dict(address=address, size=size,
+                        value=struct.unpack({1: '<B', 4: '<i', 8: '<Q'}[size], memory(address, size))[0])
+        except Exception as error:
+            last = error
+    raise last
+def globals_sample(label):
+    sample = dict(label=label, unix_time=time.time(),
+                   globals={name: global_value(spec) for name, spec in GLOBALS_TABLE.items()},
+                   fd_inventory=fd_inventory())
+    state['globals_samples'].append(sample)
+    emit('LOGGER_GLOBALS', sample)
+def frames():
+    result = []
+    try:
+        fp = int(gdb.parse_and_eval('$rbp'))
+        for i in range(20):
+            nxt, pc = struct.unpack('<QQ', memory(fp,16))
+            result.append({'fp':fp, 'pc':pc})
+            if nxt <= fp or nxt-fp > 1048576: break
+            fp = nxt
+    except Exception as error:
+        result.append({'error':str(error)})
+    return result
+class Site(gdb.Breakpoint):
+    def __init__(self, name, spec, captures):
+        super().__init__('*%#x' % resolve(spec), internal=True)
+        self.name, self.captures = name, list(captures or [])
+    def stop(self):
+        try:
+            regs = {r: int(gdb.parse_and_eval('$'+r)) & ((1<<64)-1) for r in ('rdi','rsi','rdx','rcx','r8','r9','rax','rbx')}
+            item = dict(name=self.name, registers=regs, thread=list(gdb.selected_thread().ptid), unix_time=time.time())
+            for capture in self.captures:
+                try:
+                    if capture == 'str-rdi':
+                        item['rdi_string'] = string(regs['rdi'])
+                    elif capture == 'deref-int-rdi':
+                        item['rdi_int'] = struct.unpack('<i', memory(regs['rdi'], 4))[0]
+                    elif capture == 'sockaddr-rsi':
+                        raw = memory(regs['rsi'], 106)
+                        item['rsi_sockaddr_raw'] = raw.hex()
+                        item['rsi_sockaddr_path'] = raw[2:].split(b'\0')[0].decode(errors='replace')
+                    else:
+                        item['capture_' + capture] = capture('x/4gx $' + capture)
+                except Exception as error:
+                    item['capture_error_' + capture] = str(error)
+            state['sites'].append(item)
+            emit('LOGGER_SITE', item)
+        except Exception as error:
+            emit('LOGGER_SITE_ERROR', dict(name=self.name, error=str(error)))
+        return False
+def compute_slide():
+    global slide
+    slide = 0
+    suffix = TARGET.get('map_suffix') or TARGET['original_path']
+    for line in maps().splitlines():
+        f = line.split(maxsplit=5)
+        if len(f) != 6 or 'r-x' not in f[1] or not f[5].endswith(suffix):
+            continue
+        # The staged images are universal binaries whose x86_64 __TEXT
+        # begins at TARGET['text_vm'] (0x100000000) with fat_offset 16384.
+        lo = int(f[0].split('-')[0], 16)
+        slide = lo - (TARGET['text_vm'] + int(f[2], 16) - TARGET['text_file_offset'] - TARGET['fat_offset'])
+        break
+    else:
+        raise ValueError('target mapping not found: ' + suffix)
+    state['slide'] = slide
+    emit('LOGGER_SLIDE', dict(slide=slide))
+def armed():
+    count = 0
+    for name, spec in SITES.items():
+        site = spec[0]
+        captures = spec[1] if len(spec) > 1 else []
+        Site(name, site, captures)
+        count += 1
+    return count
+def stopped(event):
+    state['signal'] = getattr(event, 'stop_signal', None)
+gdb.events.stop.connect(stopped)
+try:
+    assert hashlib.sha256(pathlib.Path(TARGET['original_path']).read_bytes()).hexdigest() == TARGET['original_sha256'], 'original image hash mismatch'
+    compute_slide()
+    count = armed()
+    globals_sample('armed')
+    print('XSIM_LOGGER_ARMED ' + json.dumps(dict(sites=count)), flush=True)
+    while gdb.selected_inferior().pid:
+        state['signal'] = None
+        gdb.execute('continue')
+        if state['signal'] == 'SIGINT':
+            state.update(outcome='stall-observed', reason='bounded-observation-interrupt', unix_time=time.time())
+            break
+        if state['signal'] in ('SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGABRT'):
+            state.update(outcome='fault-observed', unix_time=time.time(), rip=int(gdb.parse_and_eval('$pc')), faulting_thread=list(gdb.selected_thread().ptid))
+            state['maps'] = maps()
+            state['frame_chain'] = frames()
+            for command in ('p/x $pc', 'info symbol $pc', 'info sharedlibrary', 'x/80i $pc-192', 'x/i $pc', 'info registers', 'p $_siginfo', 'p/x $_siginfo._sifields._sigfault.si_addr', 'info frame', 'bt 20', 'thread apply all bt 8'):
+                print('XSIM_CAPTURE ' + command + '\n' + capture(command), flush=True)
+            break
+    if state['outcome'] == 'incomplete':
+        state['reason'] = 'process-exited-without-fault'
+except KeyboardInterrupt:
+    state['reason'] = 'observer-interrupted'
+except Exception as error:
+    state['reason'] = 'observer-error: ' + repr(error)
+finally:
+    if gdb.selected_inferior().pid:
+        try:
+            globals_sample('final')
+        except Exception as error:
+            state['final_globals_error'] = str(error)
+        try:
+            state['final_threads'] = capture('info threads')
+            state['final_stacks'] = capture('thread apply all bt 20')
+        except Exception as error:
+            state['final_capture_error'] = str(error)
+        state['detach'] = capture('detach')
+    gdb.events.stop.disconnect(stopped)
+    state['elapsed_seconds'] = time.time() - state['started_unix_time']
+    print('XSIM_LOGGER_RESULT ' + json.dumps(state), flush=True)
+end

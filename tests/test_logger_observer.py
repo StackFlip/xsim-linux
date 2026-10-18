@@ -1,0 +1,200 @@
+"""Offline rule-10 gate for the system-logger reader observer.
+
+The same gdb script that later attaches to original launchd_sim/logd runs
+here against a synthetic host program that raises the run's ordinary
+signals (SIGRTMIN+1, a breakpoint trap), walks every logger-reader site and
+then faults at a null address. No Apple code is involved.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+FIXTURE_SITES = {
+    'activate_call': [['sym', 'xsim_logger_fixture_activate_call'], ['str-rdi']],
+    'activate_return': [['sym', 'xsim_logger_fixture_activate_return']],
+    'activate_fail': [['sym', 'xsim_logger_fixture_activate_fail']],
+    'empty_fail': [['sym', 'xsim_logger_fixture_empty_fail']],
+    'fd_load': [['sym', 'xsim_logger_fixture_fd_load'], ['deref-int-rdi']],
+    'invalid_fd': [['sym', 'xsim_logger_fixture_invalid_fd']],
+    'setsockopt_return': [['sym', 'xsim_logger_fixture_setsockopt_return']],
+    'fcntl_return': [['sym', 'xsim_logger_fixture_fcntl_return']],
+    'source_create': [['sym', 'xsim_logger_fixture_source_create']],
+    'source_resume': [['sym', 'xsim_logger_fixture_source_resume']],
+    'handler_entry': [['sym', 'xsim_logger_fixture_handler']],
+    'bind_call': [['sym', 'xsim_logger_fixture_bind_call'], ['sockaddr-rsi']],
+    'bind_return': [['sym', 'xsim_logger_fixture_bind_return']],
+    'setenv_return': [['sym', 'xsim_logger_fixture_setenv_return']],
+    'fd_store': [['sym', 'xsim_logger_fixture_fd_store']],
+}
+FIXTURE_GLOBALS = {
+    'setup_flag': [['sym', 'xsim_logger_fixture_flag', 'byte']],
+    'source': [['sym', 'xsim_logger_fixture_source', 'qword']],
+    'queue': [['sym', 'xsim_logger_fixture_queue', 'qword']],
+}
+
+FIXTURE_SOURCE = r'''
+#include <signal.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+#include <stdint.h>
+static volatile sig_atomic_t handled;
+static void handler(int signal) { handled++; }
+char xsim_logger_fixture_flag = 0;
+void *xsim_logger_fixture_source = 0, *xsim_logger_fixture_queue = 0;
+int xsim_logger_fixture_fd = -1;
+__attribute__((noinline)) void xsim_logger_fixture_bind_call(int zero, void *sockaddr) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) int xsim_logger_fixture_bind_return(void) { return 0; }
+__attribute__((noinline)) int xsim_logger_fixture_setenv_return(void) { return 0; }
+__attribute__((noinline)) void xsim_logger_fixture_fd_store(int fd) { xsim_logger_fixture_fd = fd; }
+__attribute__((noinline)) int xsim_logger_fixture_activate_call(const char *name) { __asm__ volatile("" ::: "memory"); return 0; }
+__attribute__((noinline)) int xsim_logger_fixture_activate_return(void) { return 0; }
+__attribute__((noinline)) void xsim_logger_fixture_activate_fail(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void xsim_logger_fixture_empty_fail(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void xsim_logger_fixture_fd_load(int *fd) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void xsim_logger_fixture_invalid_fd(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) int xsim_logger_fixture_setsockopt_return(void) { return 0; }
+__attribute__((noinline)) int xsim_logger_fixture_fcntl_return(void) { return 0; }
+__attribute__((noinline)) void *xsim_logger_fixture_source_create(int fd) { return &xsim_logger_fixture_flag; }
+__attribute__((noinline)) void xsim_logger_fixture_source_resume(void *source) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void xsim_logger_fixture_handler(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) static void null_fault(void) { __asm__ volatile("mov $-1, %%rax; movl $1, 0" ::: "rax", "memory"); }
+int main(int argc, char **argv) {
+    prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
+    signal(SIGRTMIN+1, handler);
+    FILE *ready = fopen(argv[1], "w"); fprintf(ready, "%d", getpid()); fclose(ready);
+    while (access(argv[2], F_OK)) usleep(10000);
+    raise(SIGRTMIN+1); raise(SIGRTMIN+1);
+    printf("handled=%d\n", handled); fflush(stdout);
+    __asm__ volatile("int3");
+    puts("survived-int3"); fflush(stdout);
+    char sun[106]; for (int i = 0; i < 106; i++) sun[i] = 0;
+    xsim_logger_fixture_bind_call(0, sun);
+    xsim_logger_fixture_bind_return();
+    xsim_logger_fixture_setenv_return();
+    xsim_logger_fixture_fd_store(8);
+    const char *name = "BSDSystemLogger";
+    int result = xsim_logger_fixture_activate_call(name);
+    if (result) { xsim_logger_fixture_activate_fail(); return 1; }
+    result = xsim_logger_fixture_activate_return();
+    if (xsim_logger_fixture_fd < 0) { xsim_logger_fixture_empty_fail(); return 1; }
+    xsim_logger_fixture_fd_load(&xsim_logger_fixture_fd);
+    if (xsim_logger_fixture_fd < 0) { xsim_logger_fixture_invalid_fd(); return 1; }
+    xsim_logger_fixture_setsockopt_return();
+    xsim_logger_fixture_fcntl_return();
+    xsim_logger_fixture_flag = 1;
+    xsim_logger_fixture_queue = &xsim_logger_fixture_flag;
+    xsim_logger_fixture_source = xsim_logger_fixture_source_create(xsim_logger_fixture_fd);
+    xsim_logger_fixture_source_resume(xsim_logger_fixture_source);
+    xsim_logger_fixture_handler();
+    if (argc > 3) raise(SIGINT);
+    null_fault();
+}
+'''
+
+
+class LoggerObserverTests(unittest.TestCase):
+    def test_logger_sites_signals_and_fault_are_captured_and_detach(self):
+        self.assertIsNotNone(shutil.which('gcc'), 'gcc is required for observer regression')
+        from tools.observe_logger_reader import render_script
+        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
+        with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='logger-observer-test-') as tmp:
+            directory = Path(tmp).resolve()
+            binary = directory / 'signals'
+            ready = directory / 'ready'
+            go = directory / 'go'
+            observer = directory / 'observe.gdb'
+            source = directory / 'signals.c'
+            source.write_text(FIXTURE_SOURCE)
+            compiled = subprocess.run(['gcc', '-g', '-O0', '-static', '-Wl,--allow-multiple-definition', '-o', str(binary), str(source)], capture_output=True, text=True)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            target = dict(original_path=str(binary), original_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+                         text_vm=0, text_file_offset=0, fat_offset=0)
+            render_script(observer, FIXTURE_SITES, FIXTURE_GLOBALS, target)
+            process = subprocess.Popen(prefix + [str(binary), str(ready), str(go)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertTrue(ready.exists(), 'fixture never became ready')
+                observed = subprocess.run(prefix + ['gdb', '-q', '-nx', '-batch', '-p', ready.read_text(),
+                                                   '-ex', 'shell touch ' + str(go), '-x', str(observer)],
+                                           capture_output=True, text=True, timeout=30)
+                output, error = process.communicate(timeout=10)
+                if os.environ.get('XSIM_LOGGER_OBSERVER_TEST_TRACE'):
+                    print(observed.stdout + observed.stderr + output + error)
+                self.assertEqual(observed.returncode, 0, observed.stdout + observed.stderr)
+                records = [json.loads(line.removeprefix('XSIM_LOGGER_RESULT ')) for line in observed.stdout.splitlines() if line.startswith('XSIM_LOGGER_RESULT ')]
+                self.assertEqual(len(records), 1, observed.stdout)
+                record = records[0]
+                self.assertEqual(record['outcome'], 'fault-observed', observed.stdout)
+                self.assertEqual(record['signal'], 'SIGSEGV')
+                self.assertGreater(record['rip'], 0)
+                self.assertIn('si_addr = 0x0', observed.stdout)
+                self.assertIn('#0', observed.stdout)
+                self.assertIn('null_fault', observed.stdout)
+                self.assertIn('detached', record['detach'].lower())
+                names = [site['name'] for site in record['sites']]
+                self.assertEqual(names, ['bind_call', 'bind_return', 'setenv_return', 'fd_store',
+                                          'activate_call', 'activate_return', 'fd_load',
+                                          'setsockopt_return', 'fcntl_return', 'source_create',
+                                          'source_resume', 'handler_entry'])
+                self.assertNotIn('activate_fail', names)
+                self.assertNotIn('empty_fail', names)
+                self.assertNotIn('invalid_fd', names)
+                activate = next(site for site in record['sites'] if site['name'] == 'activate_call')
+                self.assertEqual(activate['rdi_string'], 'BSDSystemLogger')
+                fd_load = next(site for site in record['sites'] if site['name'] == 'fd_load')
+                self.assertEqual(fd_load['rdi_int'], 8)
+                bind = next(site for site in record['sites'] if site['name'] == 'bind_call')
+                self.assertEqual(len(bytes.fromhex(bind['rsi_sockaddr_raw'])), 106)
+                self.assertTrue(record['sites'])
+                labels = [sample['label'] for sample in record['globals_samples']]
+                self.assertIn('armed', labels)
+                self.assertIn('final', labels)
+                final = record['globals_samples'][-1]['globals']
+                self.assertEqual(final['setup_flag']['value'], 1)
+                self.assertNotEqual(final['source']['value'], 0)
+                self.assertNotEqual(final['queue']['value'], 0)
+                self.assertTrue(record['globals_samples'][-1]['fd_inventory'])
+                self.assertIn('handled=2', output)
+                self.assertIn('survived-int3', output)
+                self.assertNotIn('terminated with signal SIGTRAP', observed.stdout)
+                # The same tested observer must detach with thread evidence when
+                # the observation bound interrupts a live process.
+                ready.unlink()
+                go.unlink()
+                stalled = subprocess.Popen(prefix + [str(binary), str(ready), str(go), 'interrupt'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                try:
+                    deadline = time.monotonic() + 10
+                    while not ready.exists() and time.monotonic() < deadline:
+                        time.sleep(.01)
+                    self.assertTrue(ready.exists())
+                    sample = subprocess.run(prefix + ['gdb', '-q', '-nx', '-batch', '-p', ready.read_text(),
+                                                      '-ex', 'shell touch ' + str(go), '-x', str(observer)],
+                                            capture_output=True, text=True, timeout=30)
+                    self.assertEqual(sample.returncode, 0, sample.stdout + sample.stderr)
+                    bounded = [json.loads(line.removeprefix('XSIM_LOGGER_RESULT ')) for line in sample.stdout.splitlines() if line.startswith('XSIM_LOGGER_RESULT ')][0]
+                    self.assertEqual(bounded['outcome'], 'stall-observed', sample.stdout)
+                    self.assertIn('final_stacks', bounded)
+                    self.assertIn('detached', bounded['detach'].lower())
+                finally:
+                    if stalled.poll() is None:
+                        stalled.kill()
+                        stalled.communicate()
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
+
+
+if __name__ == '__main__':
+    unittest.main()
