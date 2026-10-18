@@ -1,7 +1,87 @@
 ## Status
-Blocker: When original logd asks launchd_sim for its system-logger socket (`launch_activate_socket("BSDSystemLogger")`), original launchd_sim wraps the descriptor with `fileport_makeport` and the compatibility libsystem_kernel executes its old-LKM trap (`ud2`), so launchd_sim dies with SIGILL, logd's activation fails and backboardd then aborts while registering PurpleWorkspacePort.
-Evidence: `.cache/large/bootstrap-afunix-v45-r1-capture-v1/snapshot.json`
-Next: The kernel owner gives `fileport_makeport` and `fileport_makefd` a real backend (a send right naming the open file, truthful EBADF/EINVAL/EAGAIN otherwise); bootstrap then installs it in a new owned prefix and replays the same label twice, expecting logd's read source, a drained logger queue and backboardd past PurpleWorkspacePort.
+Blocker: Original logd, after it receives its system-logger socket through the now-working fileport path and drains datagrams for about 15 seconds, calls `dispatch_sync`; libdispatch's workloop ownership request (an EVFILT_WORKLOOP sync-wake kevent) gets EALREADY 37 from our workloop backend, so logd dies with SIGILL ("Unexpected error from kevent") and SpringBoard, backboardd and runningboardd follow with SIGILL when their log reconnect cannot make a memory port.
+Evidence: `.cache/large/bootstrap-fileport-v46-r1-capture-v1/snapshot.json`
+Next: The kernel owner gives a sync-wake change on an existing, already-woken workloop note XNU's touch semantics (no error, `kern_event.c:2654-2760`, today `native/workloop.c:233` returns 37) with a probe that wakes twice before the waiter deletes; bootstrap then replays the same label twice on a new owned prefix, expecting logd to keep draining and the UI daemons to stay up long enough to contact the display hosts.
+
+## Accepted v46 fileport provider: launchd_sim survives, logd activates and reads, then a workloop EALREADY kills logd
+
+Round `bootstrap-fileport-v46-r1`, frozen 268-payload capture
+`bootstrap-fileport-v46-r1-capture-v1`, manifest SHA-256
+`9557ddd75e051a0c1f7783e879270567c4594929cf41b0378fc7b7de66d80aee`, passes
+`tools/verify_snapshot.py`. `handoff.md` inside it is the kernel handoff.
+Worker: Anthropic claude-opus-5-5.
+
+Installation. The accepted kernel provider `native-fileport-provider-v46`
+(manifest `860ef609…`, 207 read-only payloads) changes the installed set, so
+it goes into a new owned prefix:
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v46-prefix`, overlay
+`bootstrap-ui-replay-v46-overlay`, device directory
+`device26-bootstrap-ui-replay-v46`, and the frozen bridge beside the prefix
+(`…-v46-prefix-bridge`). `prepare.py` exits 0 in 37.15 s and restarts only
+`xsim-bootstrap`. All ten installed hashes equal the manifest (darlingserver
+`9db00c1c…`, libsystem_kernel `3aafe276…`, host libxsim `9e082ea8…`, simulator
+libxsim `e0b05271…`, six unchanged). The new server (PID 61, start 3292445)
+runs ELF `9db00c1c…` with the private `/v` alias of the prefix. Unchanged Apple
+truncate exits 0 in 21.415 s and grows 19 to 4097 bytes. The staged configuration
+is the v45 one re-pathed only for prefix, overlay and configuration, with the
+same seven jobs, environment, SIMULATOR_UDID and **original** parent_service
+label. The owned-state manifest records this state.
+
+Observers. The logger observer gains an image-relative site kind with an
+image hash check and three original libxpc sites: `_fileport_makeport`'s
+return, `_xpc_fd_create`'s result with the new port name, and the
+`fileport_makefd` entry. The rule-10 fixture (`tests/test_logger_observer.py`)
+covers both additions, and all four observer fixtures pass before any attach.
+
+Three original launches of the same label ran on the same server and prefix
+with a real Qt xcb window on `:1`, all three bridge hosts and the parent
+rendezvous: `master.py 1 first` (exit 0, 285.806 s), `master.py 1 second`
+(exit 0, 283.084 s) and a control, `XSIM_CONTROL_NO_LOGD_OBSERVER=1 master.py 2
+second` (exit 0, 282.647 s), which leaves logd unobserved. All three measure:
+
+- launchd_sim's 106-byte syslogsock `bind` returns 0 each time, with a new inode
+  per launch (159651824, 159651995, 159652153) and the truncated path ENOENT.
+  Both imports finish.
+- When logd activates, original libxpc `_fileport_makeport` returns 0 and
+  `_xpc_fd_create` holds a real send-right name (84483, 44551, 84739).
+  launchd_sim no longer traps. It is alive at 30, 90 and 180 s and exits only at
+  unload.
+- Original logd's `fileport_makefd` receives port 0x3907 / 0x4a0b.
+  `launch_activate_socket("BSDSystemLogger")` returns 0 with descriptor 40.
+  `SO_RCVBUF` and `O_NONBLOCK` return 0, the READ source is created and resumed,
+  and the handler runs 188 / 130 times, each on a different thread. The logger
+  head datagram changes (163 to 716/728 bytes), and launchd_sim's sender drops
+  from 9,472 to 4,608 bytes in launch 1. The queue is not empty at 180 s, which is
+  after logd has died. No handler hang, so the recvfrom flag defect was not
+  reached. logd (makefd) does not spawn, so the reviewer's CLOEXEC assumption
+  still holds.
+- About 15 s after activation, original logd takes SIGILL at libdispatch VM
+  0x38ebf (`_dispatch_event_loop_ensure_ownership.cold.4`, "BUG IN LIBDISPATCH:
+  Unexpected error from kevent") with error 37 (EALREADY), reached from logd's
+  `dispatch_sync` at 0x100009410 through
+  `_dispatch_lane_barrier_sync_invoke_and_complete`. The kevent is a single
+  EVFILT_WORKLOOP change with ident = the thread's self port, EV_ADD|EV_DISABLE,
+  `NOTE_WL_SYNC_WAKE|NOTE_WL_DISCOVER_OWNER`. Our backend's only EALREADY on that
+  path is `native/workloop.c:233` (already-signalled sync-wake note). XNU
+  `bsd/kern/kern_event.c:2654-2760` accepts the touch, and its only EALREADY is a
+  second thread request (`:2445-2451`). The mapping to line 233 is source
+  inference. In the control, the unobserved logd also exits on SIGILL about 9 s
+  after activation.
+- Within 2 s, SpringBoard, backboardd and runningboardd exit on SIGILL. The
+  backboardd observer measures `_firehose_client_reconnect.cold.4` "Unable to
+  make memory port" with kern_return 46, after its log push to the dead logd
+  fails. That is downstream of logd's death; which of the two VM_SHARE
+  `mach_make_memory_entry_64` calls returned 46 is not distinguished.
+  backboardd's runtime-host constructor again reads 1/1/0 (ready_mask 7) at
+  90 s. SpringBoard reads 0/0/0. No original contacts the display hosts and no
+  frame arrives.
+- Unload returns 0 in about 20.3 s each time. notifyd (and, in the control, a
+  respawned SpringBoard) needs SIGKILL. Server 61/3292445 survives all three.
+  Server socket descriptors before load and after unload are 25/22, 22/22 and
+  22/22, so no fileport-held socket leaks across relaunch. Server pidfds grow by
+  6 or 7 per launch, which is noted for the kernel owner.
+
+Full tests pass (183, one skipped). All four acceptance checks remain false.
 
 ## Accepted v45 AF_UNIX provider: full-path bind and rebind, imports finish, constructor ready, launchd_sim traps in fileport_makeport
 

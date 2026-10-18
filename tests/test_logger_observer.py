@@ -66,6 +66,12 @@ __attribute__((noinline)) int xsim_logger_fixture_fcntl_return(void) { return 0;
 __attribute__((noinline)) void *xsim_logger_fixture_source_create(int fd) { return &xsim_logger_fixture_flag; }
 __attribute__((noinline)) void xsim_logger_fixture_source_resume(void *source) { __asm__ volatile("" ::: "memory"); }
 __attribute__((noinline)) void xsim_logger_fixture_handler(void) { __asm__ volatile("" ::: "memory"); }
+__asm__(".text\n.globl xsim_logger_fixture_fd_create\nxsim_logger_fixture_fd_create:\n"
+        "push %rbp\nmov %rsp, %rbp\nsub $16, %rsp\nmovl $4099, -0xc(%rbp)\nxor %eax, %eax\n"
+        ".globl xsim_logger_fixture_fd_create_result\nxsim_logger_fixture_fd_create_result:\n"
+        "nop\nleave\nret\n");
+int xsim_logger_fixture_fd_create(void);
+__attribute__((noinline)) int xsim_logger_fixture_makefd(unsigned port) { __asm__ volatile("" ::: "memory"); return 8; }
 __attribute__((noinline)) static void null_fault(void) { __asm__ volatile("mov $-1, %%rax; movl $1, 0" ::: "rax", "memory"); }
 int main(int argc, char **argv) {
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
@@ -81,6 +87,8 @@ int main(int argc, char **argv) {
     xsim_logger_fixture_bind_return();
     xsim_logger_fixture_setenv_return();
     xsim_logger_fixture_fd_store(8);
+    xsim_logger_fixture_fd_create();
+    xsim_logger_fixture_makefd(4099);
     const char *name = "BSDSystemLogger";
     int result = xsim_logger_fixture_activate_call(name);
     if (result) { xsim_logger_fixture_activate_fail(); return 1; }
@@ -118,7 +126,14 @@ class LoggerObserverTests(unittest.TestCase):
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             target = dict(original_path=str(binary), original_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                          text_vm=0, text_file_offset=0, fat_offset=0)
-            render_script(observer, FIXTURE_SITES, FIXTURE_GLOBALS, target)
+            # Image-relative sites (as used for original libxpc) resolve through
+            # the fixture's own executable mapping; non-PIE text starts at 0x400000.
+            symbols = dict(line.split()[::-2] for line in subprocess.run(['nm', str(binary)], capture_output=True, text=True, check=True).stdout.splitlines() if len(line.split()) == 3)
+            sites = dict(FIXTURE_SITES)
+            sites['xpc_fd_create_result'] = [['image', '/' + binary.name, int(symbols['xsim_logger_fixture_fd_create_result'], 16), 0x400000, 0], ['deref-int-rbp-0xc']]
+            sites['xpc_fileport_makefd_entry'] = [['image', '/' + binary.name, int(symbols['xsim_logger_fixture_makefd'], 16), 0x400000, 0]]
+            target['image_sha256'] = {'/' + binary.name: target['original_sha256']}
+            render_script(observer, sites, FIXTURE_GLOBALS, target)
             process = subprocess.Popen(prefix + [str(binary), str(ready), str(go)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 10
@@ -144,6 +159,7 @@ class LoggerObserverTests(unittest.TestCase):
                 self.assertIn('detached', record['detach'].lower())
                 names = [site['name'] for site in record['sites']]
                 self.assertEqual(names, ['bind_call', 'bind_return', 'setenv_return', 'fd_store',
+                                          'xpc_fd_create_result', 'xpc_fileport_makefd_entry',
                                           'activate_call', 'activate_return', 'fd_load',
                                           'setsockopt_return', 'fcntl_return', 'source_create',
                                           'source_resume', 'handler_entry'])
@@ -152,6 +168,12 @@ class LoggerObserverTests(unittest.TestCase):
                 self.assertNotIn('invalid_fd', names)
                 activate = next(site for site in record['sites'] if site['name'] == 'activate_call')
                 self.assertEqual(activate['rdi_string'], 'BSDSystemLogger')
+                created = next(site for site in record['sites'] if site['name'] == 'xpc_fd_create_result')
+                self.assertEqual(created['rbp_minus_0xc_int'], 4099)
+                self.assertEqual(created['registers']['rax'] & 0xffffffff, 0)
+                makefd = next(site for site in record['sites'] if site['name'] == 'xpc_fileport_makefd_entry')
+                self.assertEqual(makefd['registers']['rdi'] & 0xffffffff, 4099)
+                self.assertNotIn('arm_errors', record)
                 fd_load = next(site for site in record['sites'] if site['name'] == 'fd_load')
                 self.assertEqual(fd_load['rdi_int'], 8)
                 bind = next(site for site in record['sites'] if site['name'] == 'bind_call')

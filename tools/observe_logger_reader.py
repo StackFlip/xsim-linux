@@ -41,6 +41,15 @@ LOGD_SITES = {
     'source_resume': [['vm', 0x10000c4d2]],
     'handler_entry': [['vm', 0x10000c5cf]],
 }
+# Original libxpc (usr/lib/system/libxpc.dylib, x86_64 slice at fat offset
+# 16384, __TEXT vmaddr 0) fileport sites from the read-only disassembly:
+# __xpc_fileport_makeport returns from its _fileport_makeport stub at 0x21143
+# (raw syscall result in eax); _xpc_fd_create tests the translated error at
+# 0x18930 with the new port name at -0xc(%rbp); _xpc_fd_dup tail-calls
+# __xpc_fileport_makefd at 0x2115e with the received port name in edi.
+LIBXPC = '/RuntimeRoot/usr/lib/system/libxpc.dylib'
+LIBXPC_SHA256 = 'e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313'
+LOGD_SITES['xpc_fileport_makefd_entry'] = [['image', LIBXPC, 0x2115e, 0, 16384]]
 LOGD_GLOBALS = {
     'setup_flag': [['vm', 0x10003bb5c, 'byte']],
     'source': [['vm', 0x10003bb80, 'qword']],
@@ -54,6 +63,8 @@ LAUNCHD_SITES = {
     'claim_socket': [['vm', 0x100013ea4]],
     'already_claimed': [['vm', 0x10001437e]],
     'not_opened': [['vm', 0x10001440c]],
+    'xpc_fileport_makeport_return': [['image', LIBXPC, 0x21143, 0, 16384]],
+    'xpc_fd_create_result': [['image', LIBXPC, 0x18930, 0, 16384], ['deref-int-rbp-0xc']],
 }
 LAUNCHD_GLOBALS = {
     'system_logger_fd': [['vm', 0x10005ec00, 'int']],
@@ -133,7 +144,8 @@ def main():
         script = evidence / 'observe.gdb'
         identity = dict(original_path=target['original_path'], original_sha256=target['original_sha256'],
                         text_vm=target['text_vm'], text_file_offset=target['text_file_offset'],
-                        fat_offset=target['fat_offset'], map_suffix=target['map_suffix'])
+                        fat_offset=target['fat_offset'], map_suffix=target['map_suffix'],
+                        image_sha256={LIBXPC: LIBXPC_SHA256})
         render_script(script, target['sites'], target['globals'], identity)
         guard = "python import pathlib; p=pathlib.Path('/proc/%d/stat'); s=p.read_text(); assert s[s.rindex(')')+2:].split()[19] == %r" % (found['pid'], found['starttime'])
         result = recorder.run('original-' + args.target + '-logger-observer', [

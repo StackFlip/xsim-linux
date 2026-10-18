@@ -52,7 +52,23 @@ def resolve(spec):
     if kind == 'sym':
         value = int(gdb.parse_and_eval('&' + spec[1]))
         return value + (spec[2] if len(spec) > 2 else 0)
+    if kind == 'image':
+        # ['image', map_suffix, vm, text_vm, fat_offset]: a site inside another
+        # mapped image (for example original libxpc), slid by that image's own
+        # executable mapping.
+        return spec[2] + image_slide(spec[1], spec[3], spec[4])
     raise ValueError('unknown site spec ' + repr(spec))
+def image_slide(suffix, text_vm, fat_offset):
+    for line in maps().splitlines():
+        f = line.split(maxsplit=5)
+        if len(f) == 6 and 'r-x' in f[1] and f[5].endswith(suffix):
+            expected = TARGET.get('image_sha256', {}).get(suffix)
+            if expected:
+                assert hashlib.sha256(pathlib.Path(f[5]).read_bytes()).hexdigest() == expected, 'image hash mismatch: ' + suffix
+            value = int(f[0].split('-')[0], 16) - (text_vm + int(f[2], 16) - fat_offset)
+            state.setdefault('image_slides', {})[suffix] = value
+            return value
+    raise ValueError('image mapping not found: ' + suffix)
 def global_value(specs):
     last = None
     for spec in specs:
@@ -102,6 +118,9 @@ class Site(gdb.Breakpoint):
                         item['rdi_string'] = string(regs['rdi'])
                     elif capture == 'deref-int-rdi':
                         item['rdi_int'] = struct.unpack('<i', memory(regs['rdi'], 4))[0]
+                    elif capture == 'deref-int-rbp-0xc':
+                        # libxpc _xpc_fd_create keeps the fileport name at -0xc(%rbp).
+                        item['rbp_minus_0xc_int'] = struct.unpack('<I', memory(int(gdb.parse_and_eval('$rbp')) - 0xc, 4))[0]
                     elif capture == 'sockaddr-rsi':
                         raw = memory(regs['rsi'], 106)
                         item['rsi_sockaddr_raw'] = raw.hex()
@@ -137,8 +156,12 @@ def armed():
     for name, spec in SITES.items():
         site = spec[0]
         captures = spec[1] if len(spec) > 1 else []
-        Site(name, site, captures)
-        count += 1
+        try:
+            Site(name, site, captures)
+            count += 1
+        except Exception as error:
+            state.setdefault('arm_errors', {})[name] = str(error)
+            emit('LOGGER_ARM_ERROR', dict(name=name, error=str(error)))
     return count
 def stopped(event):
     state['signal'] = getattr(event, 'stop_signal', None)

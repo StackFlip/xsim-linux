@@ -162,7 +162,7 @@ Mach-port kevent delivered through libxsim_kernel _deliver carries a udata
 whose unote owner reference is zero (e02afc17, attempt 3). The libunwind
 personality-target item stays open and uncounted.
 
-## 2026-10-18 (cleared 1, new 2)
+## 2026-10-18 (cleared 2, new 3)
 New: once original launchd_sim binds its system-logger socket (fresh
 parent_service control), its own log sends and SpringBoard's block in Linux
 unix_wait_for_peer on that socket's full datagram queue. Darwin drops the
@@ -185,3 +185,16 @@ SIGILL, and backboardd then aborts registering PurpleWorkspacePort (a82d07b0).
 This is distinct from the 2026-10-13 fileport_makeport item: that one was the
 spawn diagnostic's unsupported return, and this is the real activation path of
 the original launchd_sim.
+Cleared: the same launchd_sim fileport_makeport trap. On accepted kernel v46,
+the bootstrap replay with the original label (capture 9557ddd7, two launches
+plus a logd-unobserved control) measures original libxpc fileport_makeport
+returning 0 with a real port name. launchd_sim stays alive to unload. Original
+logd's launch_activate_socket returns 0 with descriptor 40, and its
+SO_RCVBUF, O_NONBLOCK, read source and handler all run.
+New: about 15 s later, original logd takes SIGILL in libdispatch
+_dispatch_event_loop_ensure_ownership ("Unexpected error from kevent"). Its
+EVFILT_WORKLOOP NOTE_WL_SYNC_WAKE|NOTE_WL_DISCOVER_OWNER change gets EALREADY
+37 from our workloop backend (native/workloop.c:233), where XNU accepts the
+touch (kern_event.c:2654-2760). The SpringBoard, backboardd and runningboardd
+SIGILLs that follow include the already-recorded firehose "Unable to make
+memory port" 46 crash on reconnect, which adds no count.

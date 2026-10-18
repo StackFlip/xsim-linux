@@ -7,15 +7,17 @@ display and input bridge. A macOS VM is outside the project scope.
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. On the accepted
-Mach-lifetime-corrected kernel provider, original launchd_sim, SpringBoard,
-runningboardd, backboardd and logd now stay alive through the whole bounded
-window, unload cleanly without any SIGKILL, and the server survives: the
-captured backboardd Mach-registration deletion race is fixed. The remaining
-measured blocker is before the frame: SpringBoard keeps initializing but is
-repeatedly blocked sending log datagrams that no process reads, and no
-original child contacts the frozen display bridge. Daemon readiness, the
-runtime-host constructor and clean bootstrap completion remain incomplete.
+Linux process and starts unchanged UI executables. On the accepted v46
+kernel provider, original launchd_sim binds its system-logger socket at the
+full path on every launch and hands it to original logd through a real
+fileport. launchd_sim stays alive until unload. logd receives the descriptor,
+arms its read source and drains log datagrams, and backboardd's runtime-host
+constructor reports ready. The current measured blocker is before the frame:
+about 15 seconds after activation, logd dies with SIGILL because the workloop
+backend answers a libdispatch sync-wake kevent with EALREADY, which XNU accepts.
+SpringBoard, backboardd and runningboardd then crash when their log reconnect
+cannot make a memory port. No original child contacts the frozen display
+bridge yet. Daemon stability and clean bootstrap completion remain incomplete.
 Separate original CALayer and HID diagnostics verify real graphics and input
 components. They do not establish an iOS screen or application interaction.
 
