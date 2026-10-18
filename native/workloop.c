@@ -275,6 +275,27 @@ static int ordinary_change(struct loop *loop,struct xsim_kevent_qos *event)
     if(event->flags&DISABLE)event->flags&=~ENABLE;
     struct note *note=find_ordinary(loop,event);
     if(!note && (!(event->flags&ADD) || (event->flags&DELETE)))return 2;
+    if(note && !note->detached && event->filter==-8 && (note->event.flags&0x180)==0x180) {
+        /* XNU kern_event.c:4211-4216 retains a disabled DISPATCH2 note
+         * until its delivered event is acknowledged. Returning success here
+         * would let the client free udata while a real callback still owns it. */
+        if((event->flags&DELETE) && !(event->flags&ENABLE) && note->disabled) {
+            note->deferred=1;return 36; /* EINPROGRESS */
+        }
+        if(note->deferred && !(event->flags&DELETE)) {
+            if(!(event->flags&ENABLE))return 0;
+            /* A deferred note's next enable delivers its terminal DELETE
+             * event, with no further receive. Remove the actual backend now;
+             * the retained identity supplies that acknowledgement below. */
+            struct event64 deletion={.ident=event->ident,.filter=event->filter,
+                .flags=0x186,.udata=event->udata},receipt={0};
+            int result=kevent64(loop->descriptor,&deletion,1,&receipt,1,IMMEDIATE|ERROR_EVENTS,0);
+            if(result<0)return *__error();
+            if(result && (receipt.flags&ERROR) && receipt.data)return (int)receipt.data;
+            note->detached=1;note->disabled=0;
+            semaphore_signal(loop->wake);return 0;
+        }
+    }
     if(note && note->detached) {
         if(event->flags&DELETE) {
             if(!(event->flags&ENABLE) && note->disabled) {note->deferred=1;return 36;}
@@ -349,6 +370,7 @@ static int collect(struct loop *loop,struct xsim_kevent_qos *output,int capacity
         }
         output[count++]=delivered;
         if(event.flags&0x100)note->disabled=1;
+        if(event.filter==-8 && (event.flags&0x190)==0x190)note->deferred=1;
         if((event.flags&0x10) && (event.flags&0x180)!=0x180)*note=(struct note){0};
         /* Level-triggered descriptors remain ready until the recipient
          * consumes them. Deliver one such event per callback/poll rather

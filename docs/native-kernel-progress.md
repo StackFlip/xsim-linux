@@ -1,7 +1,77 @@
 ## Status
-Blocker: Original backboardd exits with SIGSEGV during startup after a successful memory-entry call, but its faulting operation remains uncaptured because the observer detached on SIG35.
-Evidence: .cache/large/bootstrap-v42-backboardd-fault-capture-v1/snapshot.json
-Next: Use bootstrap's observer correction to capture backboardd's actual faulting operation while retaining truthful unsupported errors for private file-backed memory entries.
+Blocker: Original backboardd still crashes reading a zeroed kevent unote owner at __dispatch_kevent_mach_msg_recv+0x38 because a Mach-port registration DELETE succeeds while another thread already holds its copied callback event; the accepted v44 deferred-delete correction has no measured original replay yet, so bootstrap must run the original UI jobs on the accepted provider with a real Qt DISPLAY=:1 window.
+Evidence: .cache/large/native-mach-lifetime-provider-v44/snapshot.json
+Next: Bootstrap installs the accepted v44 provider and captures the unchanged original UI jobs to measure whether backboardd survives Mach reception with a live unote owner; no original passage is claimed by the component result below.
+
+## Accepted Mach DISPATCH2 deferred-delete component
+
+Bootstrap's frozen original capture `bootstrap-v44-mach-unote-capture-v1`, SHA
+`cc96c4dea24b58e4ad939471e7a9f8e3391c6b55f9da8155001988e4688270a5`,
+measures the causal race on original backboardd Linux PID 3224/start
+1697837: sequence 341 enters DELETE `0x192` on named loop
+140251761776128 with port 26115, udata `0x7f8ee8711ef0` and a live owner
+word; sequence 343 enters callback delivery on another thread with the same
+port, udata, flags `0x191` and the same live owner; sequence 344 returns the
+DELETE successful; sequence 348 then enters original Mach reception with all
+64 captured unote bytes zero and faults at address 7. Read-only XNU
+`bsd/kern/kern_event.c:4211-4216` instead marks a disabled EV_DISPATCH2 knote
+for deferred deletion and returns EINPROGRESS when DELETE lacks EV_ENABLE,
+and `:4371-4385,4433-4438` delivers the terminal DELETE through the retained
+identity. The verification record is
+`.cache/evidence/native-mach-lifetime-v44/original-race-frozen-verification.json`.
+
+The narrow correction lives in `native/workloop.c`: a DELETE without ENABLE
+on a disabled DISPATCH2 EVFILT_MACHPORT note now returns truthful EINPROGRESS
+36 and marks the note deferred; the subsequent ENABLE removes the real
+backend and delivers the terminal DELETE `0x186` acknowledgement without
+consuming the still-owned next receive; collection marks a delivered
+filter `-8` DELETE|ONESHOT|DISPATCH2 `0x190` event deferred so the udata stays
+owned until the terminal acknowledgement. The new
+`native/workloop_mach_lifetime_probe.c` exercises six modes. On the prior v43
+provider the disabled DELETE returned success with receipt errno 0 where 36
+is expected (exit 5, `before-modes.json`); on the candidate every mode passes
+(`after-modes.json`, `after-extended.json`), including the exact captured
+tuple ADD `0x395`/fflags `0x0700020e`, DELETE `0x192`, which returns receipt
+errno 36 and then the terminal `0x192` acknowledgement with the post-ack real
+receive preserving message id 1988 (`exact-original-flags.json`,
+`captured-flags.json`).
+
+Measured candidate `native-mach-lifetime-provider-v44-candidate-r2`, snapshot
+SHA `0050397d3d86e1b3c8a3aa5bb2280a6723a835ea403a7db17f060d814a3d5615`,
+changes only `libxsim_kernel.dylib` (`070f37fc`) and
+`libxsim_kernel_sim.dylib` (`eccd0ae3`) among the ten production files of
+accepted v43 `23e8b2b8`. All ten installed hashes match on the owned
+`xsim-native`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-mach-lifetime-v44-prefix`, overlay
+`ios26-mach-lifetime-v44-overlay`, server 128/start counter 1708377 with ELF
+`16698759`. All 18 component gates pass in 469.521 seconds cumulative on
+that one server (`regression/summary.json`,
+`all_selected_passed=true`, no restart), BANK ends 111 created/111
+released/0 live (`bank/verification.json`), the exact 24,576-byte OOL
+copyout passes in 27.474 seconds (`ool.json`), and
+`python3 -m unittest discover -s tests` passes 165 tests with one
+independent auxiliary-observer skip in 14.943 seconds (`final-tests.json`).
+The independent display reviewer approved the bounded workloop source change,
+and the additional live controls it requested passed on this server.
+
+Accepted frozen snapshot
+`.cache/large/native-mach-lifetime-provider-v44/snapshot.json`, SHA
+`fd703e31d3ada01249d804bfece01ab535bf276df4de506a72ba50f5f758db87`, has 191
+read-only payloads, preserves the measured candidate production bytes
+exactly, and passes `tools/verify_snapshot.py`. Its evidence tree carries
+the before/after controls, build provenance, source contract, the original
+race records and all regression/BANK/test outputs. A closing control on the
+live server repeats the exact original DELETE tuple: exit 0 in 19.704
+seconds with the same receipt, terminal acknowledgement, preserved post-ack
+receive and cleanup, and server 128/start 1708377 survives
+(`closing-run.json`).
+
+This is component acceptance only. The corrected original replay, service
+readiness, clean lifecycle and all four Simulator GUI acceptance checks
+remain unverified and are bootstrap's next capture round. Distinct
+simultaneous live udata notes for one ident/filter remain unsupported 45,
+default-queue vanished delivery and absent-note ADD|DELETE soft deletion
+stay outside this correction, and BANK accounting/persona remain unsupported.
 
 ## Private file-backed memory-entry demand remains unsupported
 
