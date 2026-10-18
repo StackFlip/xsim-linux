@@ -50,6 +50,11 @@ class UnixSocketPeers(unittest.TestCase):
                 self.assertEqual(connected[0]["type"], "dgram")
                 self.assertGreaterEqual(connected[0]["peer_rqueue"], 1)
                 self.assertEqual(connected[0]["peer"], os.fstat(receiver.fileno()).st_ino)
+                peer_memory, own_memory = connected[0]["peer_meminfo"], connected[0]["meminfo"]
+                # Linux charges queued unix datagrams to the sender (skb_set_owner_w).
+                self.assertEqual(peer_memory["rcvbuf"], receiver.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF))
+                self.assertGreater(own_memory["wmem_alloc"], 0)
+                self.assertGreater(own_memory["sndbuf"], 0)
             finally:
                 sender.kill(); sender.wait(); receiver.close()
 

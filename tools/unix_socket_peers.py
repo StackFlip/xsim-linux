@@ -1,9 +1,10 @@
 """Read-only AF_UNIX peer inventory for original processes (NETLINK_SOCK_DIAG).
 
 For each pid it maps fd -> socket inode from /proc/<pid>/fd, dumps the unix
-socket table with UDIAG_SHOW_NAME|PEER|RQLEN and reports, per socket fd, the
-socket type, state, bound name, peer inode, the peer's bound name and the
-peer's receive-queue length. A datagram sender blocked in unix_wait_for_peer
+socket table with UDIAG_SHOW_NAME|PEER|RQLEN|MEMINFO and reports, per socket
+fd, the socket type, state, bound name, peer inode, the peer's bound name, the
+peer's receive-queue length and both sides' socket memory (sk_meminfo:
+receive allocation/buffer, send allocation/buffer, drops). A datagram sender blocked in unix_wait_for_peer
 is waiting for exactly that peer's queue. Nothing is attached or signalled.
 """
 import json
@@ -13,8 +14,10 @@ import struct
 import sys
 
 SOCK_DIAG_BY_FAMILY = 20
-UDIAG_SHOW_NAME, UDIAG_SHOW_PEER, UDIAG_SHOW_RQLEN = 0x1, 0x4, 0x10
-UNIX_DIAG_NAME, UNIX_DIAG_PEER, UNIX_DIAG_RQLEN = 0, 2, 4
+UDIAG_SHOW_NAME, UDIAG_SHOW_PEER, UDIAG_SHOW_RQLEN, UDIAG_SHOW_MEMINFO = 0x1, 0x4, 0x10, 0x20
+UNIX_DIAG_NAME, UNIX_DIAG_PEER, UNIX_DIAG_RQLEN, UNIX_DIAG_MEMINFO = 0, 2, 4, 5
+# linux/sock_diag.h SK_MEMINFO_* order
+MEMINFO = ("rmem_alloc", "rcvbuf", "wmem_alloc", "sndbuf", "fwd_alloc", "wmem_queued", "optmem", "backlog", "drops")
 
 
 def dump_unix():
@@ -22,7 +25,7 @@ def dump_unix():
     sock.settimeout(10)
     # struct unix_diag_req: family u8, protocol u8, pad u16, states u32, ino u32, show u32, cookie[2] u32
     request = struct.pack("=BBHIIIII", socket.AF_UNIX, 0, 0, 0xffffffff, 0,
-                          UDIAG_SHOW_NAME | UDIAG_SHOW_PEER | UDIAG_SHOW_RQLEN, 0xffffffff, 0xffffffff)
+                          UDIAG_SHOW_NAME | UDIAG_SHOW_PEER | UDIAG_SHOW_RQLEN | UDIAG_SHOW_MEMINFO, 0xffffffff, 0xffffffff)
     sock.send(struct.pack("=IHHII", 16 + len(request), SOCK_DIAG_BY_FAMILY, 0x301, 1, 0) + request)
     table = {}
     while True:
@@ -48,6 +51,9 @@ def dump_unix():
                     row["peer"] = struct.unpack("=I", payload[:4])[0]
                 elif attr == UNIX_DIAG_RQLEN:
                     row["rqueue"], row["wqueue"] = struct.unpack("=II", payload[:8])
+                elif attr == UNIX_DIAG_MEMINFO:
+                    values = struct.unpack("=%dI" % (len(payload) // 4), payload[:len(payload) // 4 * 4])
+                    row["meminfo"] = dict(zip(MEMINFO, values))
                 cursor += (attr_len + 3) & ~3
             table[inode] = row
             offset += (length + 3) & ~3
@@ -77,6 +83,7 @@ def inventory(pids):
                 row["peer_name"] = peer.get("name")
                 row["peer_rqueue"] = peer.get("rqueue")
                 row["peer_type"] = peer.get("type")
+                row["peer_meminfo"] = peer.get("meminfo")
             sockets[fd] = row
         result[str(pid)] = sockets
     return result

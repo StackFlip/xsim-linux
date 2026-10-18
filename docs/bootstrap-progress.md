@@ -1,7 +1,90 @@
 ## Status
-Blocker: When original launchd_sim does bind its system-logger socket (fresh name), its own log sends and SpringBoard's block in Linux `sendmsg` once that socket's queue is full, where Darwin would drop the datagram and continue, so launchd_sim stops answering the libxpc start-up requests that original logd, backboardd and runningboardd wait on, and logd never reaches its socket activation.
-Evidence: `.cache/large/bootstrap-syslogsock-fresh-bind-r1-capture-v1/snapshot.json`
-Next: The kernel owner gives AF_UNIX datagram sends Darwin's full-receiver behaviour (the datagram is dropped with a truthful error and the sender never blocks), together with the deferred 103-byte path fix; bootstrap then replays the same fresh-name control expecting logd activation, a drained queue and the runtime-host constructor.
+Blocker: When original logd asks launchd_sim for its system-logger socket (`launch_activate_socket("BSDSystemLogger")`), original launchd_sim wraps the descriptor with `fileport_makeport` and the compatibility libsystem_kernel executes its old-LKM trap (`ud2`), so launchd_sim dies with SIGILL, logd's activation fails and backboardd then aborts while registering PurpleWorkspacePort.
+Evidence: `.cache/large/bootstrap-afunix-v45-r1-capture-v1/snapshot.json`
+Next: The kernel owner gives `fileport_makeport` and `fileport_makefd` a real backend (a send right naming the open file, truthful EBADF/EINVAL/EAGAIN otherwise); bootstrap then installs it in a new owned prefix and replays the same label twice, expecting logd's read source, a drained logger queue and backboardd past PurpleWorkspacePort.
+
+## Accepted v45 AF_UNIX provider: full-path bind and rebind, imports finish, constructor ready, launchd_sim traps in fileport_makeport
+
+Round `bootstrap-afunix-v45-r1`, frozen 182-payload capture
+`bootstrap-afunix-v45-r1-capture-v1`, manifest SHA-256
+`a82d07b01246127cea903a3b7738e85bcb2e46059e69261757f8a2dbb250a3e6`, passes
+`tools/verify_snapshot.py`; `handoff.md` inside it is the kernel handoff.
+Worker: Anthropic claude-opus-5-5.
+
+Installation. The accepted kernel provider `native-afunix-provider-v45`
+(manifest `be121dac…`, 194 read-only payloads, verify and host-launchd
+preflight pass) changes the installed set, so it goes into a new owned prefix:
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v45-prefix`, overlay
+`bootstrap-ui-replay-v45-overlay`, device directory
+`device26-bootstrap-ui-replay-v45`, and the frozen bridge beside the prefix
+(`…-v45-prefix-bridge`, from `display-host-bridge-installable-v3`). The
+guarded sequence restarts only `xsim-bootstrap`. All ten installed hashes equal
+the manifest. The new server (PID 42, start 2831132) runs ELF `d3ab2acf…` with
+a private `/v` bind mount of the prefix. Unchanged Apple truncate exits 0 in
+21.336 s and grows 19 to 4097 bytes. The staged configuration is the v44-r2
+one, re-pathed only for prefix, overlay and configuration. It keeps the seven
+jobs, the v43 environment, SIMULATOR_UDID `6d9e9396-…`, the shared v42 data and
+the **original** parent_service label. The owned-state manifest records this
+state.
+
+The observer gate passes before any attach. It covers the backboardd, logger
+and runtime-host fixtures (SIGRTMIN+1, int3, fault) and the read-only
+sock_diag inventory, which now also reports socket memory
+(`tools/unix_socket_peers.py`, `tests/test_unix_socket_peers.py`). Two
+original launches of the same label ran on the same server and prefix, one
+attempt each: `master.py 1 first` exits 0 in 262.945 s and `master.py 1 second`
+exits 0 in 264.480 s. Both run with a real Qt xcb window on `:1`, all three
+bridge hosts and the parent rendezvous. Both measure the same sequence:
+
+- Original launchd_sim's 106-byte `bind` of
+  `/private/var/tmp/org.xsim.device.6d9e…launchd_sim/syslogsock` returns 0, with
+  fd global 8 and ready 1. The kernel binds it through the length-preserving
+  alias `/v/////////////private/var/tmp/…/syslogsock`. The node is at the full
+  path, the 103-byte truncated path stays ENOENT, and the node survives the
+  holder's death, as on XNU. On the second launch the old node (inode
+  159639053) is present before load, `bind` still returns 0, and a new node
+  (inode 159639206) is born at that moment. Canonical unlink and rebind of the
+  same label work without EADDRINUSE.
+- Both domains log "exiting bootstrap mode". runningboardd, backboardd, logd,
+  SpringBoard and on-demand notifyd all reach "service state: running". This
+  is the first time both imports finish with the logger bound.
+- `net.unix.max_dgram_qlen` is 10, the same in the container and in the
+  server's net namespace. launchd_sim's own logger sender fd 10 holds a constant
+  9,472 bytes against sndbuf 212,992. No original thread is in
+  `unix_wait_for_peer`, `sock_alloc_send_pskb` or `sock_wait_for_wmem` at any
+  sample. This clears the previous logging deadlock. SpringBoard has no
+  syslogsock connection in these samples.
+- In original backboardd, `_xsim_runtime_host_initialize` and
+  `_configure_runtime_child` return 0. `_ready/_attempted/_last_result` read
+  1/1/0, which is ready_mask 7. The gdb observer and the no-stop reader at 90 s
+  agree. SpringBoard's words stay 0/0/0.
+- Original logd calls `launch_activate_socket("BSDSystemLogger")` for the first
+  time (…388.046, then …876.126 on the second launch). About 10 ms later,
+  original launchd_sim takes SIGILL on a worker thread at host libsystem_kernel
+  VM 0x4f150. That is `_lkm_call`'s `ud2` after "Something called the old LKM
+  API (nr = 4158)". The frames are `_sys_fileport_makeport+0x2a` ←
+  `__darling_bsd_syscall` ← original libxpc `_xpc_fd_create` (VM 0x18930) ←
+  `_xpc_array_set_fd` ← launchd_sim 0x10002c1d8. logd's activation returns 5
+  and takes its fail branch, so the read source, SO_RCVBUF/O_NONBLOCK setup and
+  handler are never reached. XNU `bsd/kern/kern_descrip.c:5879-5955` instead
+  looks up the fd, checks it is sendable and copies out a fileport send right.
+  The matching receive side is `fileport_makefd` (`:5977`, `:6035`).
+- Twelve seconds later, original backboardd aborts (wait 134) in GraphicsServices
+  `_GSRegisterPurpleNamedPortInPrivateNamespace` (VM 0x2777-0x288e). Both
+  `bootstrap_check_in2("PurpleWorkspacePort")` and its `bootstrap_register2`
+  fallback fail, so it syslogs "Couldn't register … with the bootstrap server"
+  and aborts. The name is in the staged MachServices. The kern_return value
+  was not captured, and the abort follows launchd_sim's death. SpringBoard
+  exits 78 and runningboardd exits 0; their causes were not measured. No
+  original contacts the display hosts, so no frame arrives.
+- With launchd_sim already gone, unload returns 0 in 0.243 s and 0.246 s. The
+  orphaned logd and notifyd need SIGKILL. Server 42/2831132 keeps its identity
+  through both runs.
+
+The independent review conditions are retained in the handoff. This round
+did not exercise a small SO_SNDBUF, a higher qlen, write/writev datagrams,
+paths outside the prefix, or the recvfrom flag defect. The full tests pass
+(174, one skipped, 17.13 s). All four acceptance checks remain false.
 
 ## Fresh parent_service control: first bind succeeds, datagram back-pressure deadlocks logging
 

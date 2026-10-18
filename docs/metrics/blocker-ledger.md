@@ -162,7 +162,7 @@ Mach-port kevent delivered through libxsim_kernel _deliver carries a udata
 whose unote owner reference is zero (e02afc17, attempt 3). The libunwind
 personality-target item stays open and uncounted.
 
-## 2026-10-18 (cleared 0, new 1)
+## 2026-10-18 (cleared 1, new 2)
 New: once original launchd_sim binds its system-logger socket (fresh
 parent_service control), its own log sends and SpringBoard's block in Linux
 unix_wait_for_peer on that socket's full datagram queue. Darwin drops the
@@ -172,3 +172,16 @@ runningboardd, and logd never reaches launch_activate_socket (capture
 6d9d2b9d, attempts 2 and 3). The successful first bind is a namespace control
 and is not counted as cleared: repeated launches still meet EADDRINUSE 48
 until the kernel fixes the 103-byte truncation.
+Cleared: the same datagram back-pressure deadlock. On accepted kernel v45, the
+bootstrap replay with the original label (capture a82d07b0, two launches) has
+no original thread in unix_wait_for_peer at any sample. Both imports finish,
+all five services reach running and logd reaches launch_activate_socket. The
+103-byte truncation was never counted as its own blocker. Its full-path bind
+and same-label rebind pass in the same capture, which adds no count.
+New: when original logd activates BSDSystemLogger, original launchd_sim calls
+fileport_makeport through libxpc xpc_fd_create. The compatibility
+libsystem_kernel executes its old-LKM ud2 (nr 4158), launchd_sim dies with
+SIGILL, and backboardd then aborts registering PurpleWorkspacePort (a82d07b0).
+This is distinct from the 2026-10-13 fileport_makeport item: that one was the
+spawn diagnostic's unsupported return, and this is the real activation path of
+the original launchd_sim.
