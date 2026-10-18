@@ -1,7 +1,89 @@
 ## Status
-Blocker: Original backboardd crashes in libdispatch Mach-message reception because one workloop thread successfully deletes a Mach-port registration while another already holds its callback event, and the latter then reads the zeroed unote owner at address 7.
-Evidence: `.cache/large/bootstrap-v44-mach-unote-capture-v1/snapshot.json`
-Next: Bootstrap replays the same original UI jobs and frozen display bridge on the kernel owner's independently accepted Mach-registration lifetime correction, using a real Qt window on DISPLAY=:1.
+Blocker: Original SpringBoard runs its whole 180-second observation window without reaching the display path: its single thread keeps loading the UI stack but is repeatedly blocked in a log-datagram send on a socket no process drains, and no original child contacts the frozen display bridge.
+Evidence: `.cache/large/bootstrap-v44-mach-lifetime-replay-capture-v1/snapshot.json`
+Next: Bootstrap replays the same staged jobs with the prepared runtime-host observer attached to original backboardd plus a launchd_sim logging-reader diagnostic, to measure constructor state and why no reader drains the system-logger socket.
+
+## Kernel-corrected Mach-lifetime replay: five originals survive, first clean lifecycle, still no frame
+
+Frozen 63-payload capture `bootstrap-v44-mach-lifetime-replay-capture-v1`, SHA-256
+`3094c753dcf7fe6b88d0ad9d43a8da58efab9280f4cee747e0900a481adb78c0`,
+passes `tools/verify_snapshot.py`; the matching `.cache/evidence/` link points
+at the same read-only directory. It preserves the replay/bridge/observer
+sources, the failed and successful provider-composition attempts, the
+complete resumed-run evidence with every command, stream, timing and process
+identity, the prepared runtime-host observer and the owned state.
+
+The accepted kernel handoff `native-mach-lifetime-provider-v44` (191 payloads,
+SHA `fd703e31d3ada01249d804bfece01ab535bf276df4de506a72ba50f5f758db87`) omits
+only `host-launchd-provenance.json`, which the bootstrap preflight guard
+requires, so the first attempt-3 replay was rejected in 0.400 seconds with
+`Host launchd requires frozen payload and provenance` and its observer
+exhausted the 120-second no-target bound. No original process ran in that
+attempt; both failures are preserved. The frozen metadata-only composition
+`bootstrap-mach-lifetime-provider-v44-complete-v2` (192 payloads, manifest
+SHA `e0444f92e0b840218e0feb33a8243697550075c12c56779da163ce0190932e40`)
+copies the accepted kernel snapshot and adds exactly that provenance file
+from the accepted timer provider `23e8b2b8…`; the host-launchd production
+bytes `cedfb834…` are unchanged and match the provenance, all ten production
+hashes equal the accepted kernel provider, and `tools/verify_snapshot.py`
+passes. No provider binary changed and the owned
+`bootstrap-ui-replay-v44-r2` prefix is reused without reinstall; unchanged
+Apple truncate exits 0 in 21.070 seconds and grows the 19-byte smoke file
+to 4097 bytes.
+
+The resumed attempt-3 replay runs the same seven staged jobs on the shared
+v42 device data with a real Qt window: `QT_QPA_PLATFORM=xcb`,
+`DISPLAY=:1`, visible window id 27262982 with recorded geometry and a
+before-original screenshot. The frozen display bridge
+(`display-host-bridge-installable-v3`, snapshot `db26af07…`, bridge bytes
+`6e325cbf…`) is installed beside the prefix; all three managed hosts report
+ready — `com.apple.IOSurface.Remote`, the SimFramebuffer presentation
+listener as `com.apple.CoreSimulator.SimFramebufferServer`, and the
+continuous Indigo input bridge — and the original liblaunch_sim
+parent-context rendezvous returns 0 in 19.947 seconds.
+
+The corrected run measures 349.253 seconds and exits 0. Load returns 0 and
+unload returns 0 in 20.377 seconds. Original launchd_sim 2300, SpringBoard
+2337, runningboardd 2338, backboardd 2339 and logd 2340 are all alive at
+the 30-, 90- and 180-second samples with unchanged identities: the
+previously captured zero-owner unote race no longer faults backboardd, which
+runs the whole window that ended its earlier instances at `__dispatch_kevent_mach_msg_recv+0x38`.
+At the final sample runningboardd, backboardd and logd each keep a single
+thread idle in Mach receive on the kernel socket (fd 1023) waiting for their
+next request. SpringBoard has grown to 564 MB resident with 1.79 GB of
+mapped libraries, but its only thread is caught at the 30-second (D) and
+180-second (S) samples blocked in `sendto` on its logging socket fd 4, a
+745-byte datagram wait in `unix_wait_for_peer`, after 24,257 voluntary
+switches. launchd_sim has seven threads but none reads the system-logger
+socket: two of its own workers are themselves blocked sending on fd 10
+(208- and 273-byte datagrams), and its launchd.log retains only the twelve
+direct startup lines — no job spawn, exit or bind-result record was ever
+written to it. This sharpens the known logger boundary: the claimed
+system-logger socket has no running reader on either the producer side
+(SpringBoard) or the launchd_sim side.
+
+No original process contacts any bridge host — the ready markers are the
+only bridge log lines — so no frame arrives: `frame.png`/`frame.json` are
+never written, the runtime window screenshot is therefore not taken, and
+the Qt viewer exits on its SIGTERM stop after receiving nothing. After
+unload, all four original daemons exit on their own inside the cleanup
+bound (alive at cleanup-0, zombies with the same identity three seconds
+later), no SIGKILL is needed, `originals_still_live_after_45s` is empty, and
+server 60/starttime 1809033 survives with the same identity. This is the
+first bounded original run in this project whose cleanup needs no signal
+kill at all.
+
+The observer prepared for this round (runtime-host constructor state:
+`_ready`/`_attempted`/`_last_result` from `XsimRuntimeHostInitSim.dylib`,
+plus `_xsim_runtime_host_initialize` and `_configure_runtime_child`
+breakpoints) passed its offline fixture gate with event tracing enabled
+before attempt 3; the corrected provider run itself is passive, so no
+runtime-host constructor state was measured and constructor readiness
+remains unverified. `python3 -m unittest discover -s tests` exits 0 in
+15.189 seconds: 165 tests pass, one independent auxiliary-observer test
+skips. The runtime-host constructor state, service readiness, clean
+bootstrap completion, the SpringBoard frame and all four Simulator
+acceptance checks remain unverified.
 
 ## Original Mach registration deletion races a copied callback event
 

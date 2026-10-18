@@ -41,6 +41,7 @@ __attribute__((noinline)) void objc_exception_throw(void *obj) { __asm__ volatil
 __attribute__((noinline)) void _Unwind_RaiseException(void *obj) { __asm__ volatile("" ::: "memory"); }
 __attribute__((noinline)) void xsim_camera_model_init(void) { __asm__ volatile("" ::: "memory"); }
 __attribute__((noinline)) void xsim_camera_model_return(void) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) int xsim_runtime_host_initialize(void) { return 7; }
 struct kevent { uint64_t ident; int16_t filter; uint16_t flags; int32_t qos; uint64_t udata; uint32_t fflags,xflags; int64_t data; uint64_t ext[4]; };
 __attribute__((noinline)) long xsim_sys_kevent_id(uint64_t id, struct kevent *changes, int nchanges, struct kevent *events, int nevents, void *data, void *available, unsigned flags) { events[0]=changes[0]; return 1; }
 struct job { void *loop; struct kevent events[32]; int count,error; };
@@ -63,6 +64,7 @@ int main(int argc, char **argv) {
     _Unwind_RaiseException(obj);
     xsim_camera_model_init();
     xsim_camera_model_return();
+    xsim_runtime_host_initialize();
     uint64_t unote[8]={0,0x12345678}, message[16]={0};
     struct kevent event={.ident=0x303,.filter=-8,.flags=0x191,.udata=(uintptr_t)unote}, output[1];
     xsim_sys_kevent_id(0x1234,&event,1,output,1,0,0,0x403);
@@ -104,6 +106,7 @@ int main(int argc, char **argv) {
                 self.assertIn('xsim_camera_model_init', [x['name'] for x in records[0]['calls']])
                 self.assertIn('final_stacks', records[0])
                 self.assertIn('xsim_camera_model_return', [x['name'] for x in records[0]['calls']])
+                self.assertEqual(next(x['rax'] for x in records[0]['calls'] if x['name']=='xsim_runtime_host_initialize'),7)
                 if os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE') == '1':
                     self.assertIsNotNone(records[0]['exceptions'][0]['last_linux_syscall_return'])
                 self.assertIn('handled=2', output)

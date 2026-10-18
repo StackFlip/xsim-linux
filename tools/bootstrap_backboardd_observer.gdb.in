@@ -56,6 +56,16 @@ def frames():
 def safe_bytes(address, size):
     try: return memory(address,size).hex()
     except Exception as error: return str(error)
+def runtime_host_state():
+    result = []
+    for path, image in images.items():
+        if 'runtime_host_status_addresses' not in image: continue
+        item = dict(path=path, sha256=image['sha256'], values={})
+        for name,address in image['runtime_host_status_addresses'].items():
+            try: item['values'][name] = struct.unpack('<i',memory(address,4))[0]
+            except Exception as error: item['values'][name] = str(error)
+        result.append(item)
+    return result
 def pointed_object(address):
     result = {'address':address, 'bytes':safe_bytes(address,128), 'fields':[]}
     for off in range(0,80,8):
@@ -177,7 +187,7 @@ def arm():
                 KeventEntry(kind,int(gdb.parse_and_eval('&'+name)));armed.add(('fixture',name))
             except gdb.error: pass
     # The host fixture exports the same entry names to exercise internal traps.
-    for name in ('__cxa_throw','objc_exception_throw','_Unwind_RaiseException','xsim_camera_model_init','xsim_camera_model_return'):
+    for name in ('__cxa_throw','objc_exception_throw','_Unwind_RaiseException','xsim_camera_model_init','xsim_camera_model_return','xsim_runtime_host_initialize'):
         try:
             address=int(gdb.parse_and_eval('&'+name))
             Entry(name,address)
@@ -186,9 +196,9 @@ def arm():
     except gdb.error: pass
     try: from xsim.macho import MachO
     except ImportError: return
-    wanted = {'_getenv':'getenv','___cxa_throw':'__cxa_throw','_objc_exception_throw':'objc_exception_throw','__Unwind_RaiseException':'_Unwind_RaiseException','___FigCaptureGetModelSpecificName_block_invoke':'xsim_camera_model_init'}
+    wanted = {'_getenv':'getenv','___cxa_throw':'__cxa_throw','_objc_exception_throw':'objc_exception_throw','__Unwind_RaiseException':'_Unwind_RaiseException','___FigCaptureGetModelSpecificName_block_invoke':'xsim_camera_model_init','_xsim_runtime_host_initialize':'xsim_runtime_host_initialize','_configure_runtime_child':'configure_runtime_child'}
     for lo,hi,f,line in rows():
-        if len(f)!=6 or 'r-x' not in f[1] or not f[5].endswith(('libc++abi.dylib','libobjc.A.dylib','libunwind.dylib','libsystem_kernel.dylib','libxsim_kernel.dylib','IOKit','libdispatch.dylib','libsystem_c.dylib','CMCapture')): continue
+        if len(f)!=6 or 'r-x' not in f[1] or not f[5].endswith(('libc++abi.dylib','libobjc.A.dylib','libunwind.dylib','libsystem_kernel.dylib','libxsim_kernel.dylib','XsimRuntimeHostInitSim.dylib','IOKit','libdispatch.dylib','libsystem_c.dylib','CMCapture')): continue
         path=f[5]
         try:
             imagepath=pathlib.Path(path)
@@ -201,6 +211,8 @@ def arm():
             seg=next(s for s in image.segments if s.file_offset<=off<s.file_offset+s.file_size)
             slide=lo-(seg.address+off-seg.file_offset)
             images[path]=dict(slide=slide, sha256=hashlib.sha256(raw).hexdigest())
+            if path.endswith('/XsimRuntimeHostInitSim.dylib'):
+                images[path]['runtime_host_status_addresses']={name:slide+image.symbols[name] for name in ('_ready','_attempted','_last_result') if name in image.symbols}
             if kevent_trace:
                 for symbol,kind in (('_xsim_sys_kevent_id','kevent-entry'),('_deliver','workloop-deliver'),('__dispatch_kevent_mach_msg_recv','mach-receive')):
                     if symbol in image.symbols and (path,symbol) not in armed:
@@ -285,6 +297,8 @@ try:
             state['maps'] = maps()
             state['frame_chain']=frames()
             state['images']=images
+            state['runtime_host_state']=runtime_host_state()
+            emit('RUNTIME_HOST_STATE',state['runtime_host_state'])
             for command in ('p/x $pc','info symbol $pc','info sharedlibrary','x/80i $pc-192','x/i $pc','info registers','p $_siginfo','p/x $_siginfo._sifields._sigfault.si_addr','info frame','x/128gx $rbp-1024','bt 20','thread apply all bt 8'):
                 print('XSIM_CAPTURE ' + command + '\n' + capture(command), flush=True)
             state['slots']=slot_capture(int(gdb.parse_and_eval('$rax')))
@@ -296,6 +310,7 @@ except Exception as error:
     state['reason'] = 'observer-error: ' + repr(error)
 finally:
     if gdb.selected_inferior().pid:
+        state['final_runtime_host_state']=runtime_host_state()
         try: state['final_maps'] = maps()
         except OSError as error: state['final_maps_error'] = str(error)
         state['final_threads'] = capture('info threads')

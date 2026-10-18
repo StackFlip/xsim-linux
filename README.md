@@ -7,14 +7,17 @@ display and input bridge. A macOS VM is outside the project scope.
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. The current v38 provider
-retains the working original asynchronous Mach message copyout and fixes a
-host diagnostic pipe failure. Original backboardd now has a measured startup
-blocker: its anonymous mapping request returns unsupported error46, leaving
-a null logging buffer that causes SIGSEGV. Daemon readiness and clean
-shutdown remain incomplete. Separate original
-CALayer and HID diagnostics verify real graphics and input components. They
-do not establish an iOS screen or application interaction.
+Linux process and starts unchanged UI executables. On the accepted
+Mach-lifetime-corrected kernel provider, original launchd_sim, SpringBoard,
+runningboardd, backboardd and logd now stay alive through the whole bounded
+window, unload cleanly without any SIGKILL, and the server survives: the
+captured backboardd Mach-registration deletion race is fixed. The remaining
+measured blocker is before the frame: SpringBoard keeps initializing but is
+repeatedly blocked sending log datagrams that no process reads, and no
+original child contacts the frozen display bridge. Daemon readiness, the
+runtime-host constructor and clean bootstrap completion remain incomplete.
+Separate original CALayer and HID diagnostics verify real graphics and input
+components. They do not establish an iOS screen or application interaction.
 
 ## Verified progress
 
@@ -93,8 +96,10 @@ launchd server-to-client copyout gate. `plan.json` contains exact Qt, managed
 host, original bootstrap and cleanup commands. Functional managed hosts require
 a durable startup stderr sink on these provider bytes; an inherited pipe can
 kill the per-user host manager when optional diagnostic output has no reader.
-The kernel owner is preparing a provider without that unsafe trace. Original
-system-logger socket backpressure is a separate startup blocker. Current
+The accepted providers no longer write that unsafe trace. Original
+system-logger socket backpressure is a separate startup blocker: the
+corrected-provider replay measures launchd_sim with no reader thread while its
+own workers and SpringBoard block sending to it. Current
 measurements and exact owned paths are in [bootstrap progress](docs/bootstrap-progress.md).
 
 `tools/replay_ui_snapshot.py <frozen-provider-directory> --execute` verifies
