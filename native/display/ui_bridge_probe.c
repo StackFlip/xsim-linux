@@ -242,6 +242,7 @@ static unsigned (*event_type)(const void *);
 static long (*event_integer)(const void *, uint32_t);
 static double (*event_float)(const void *, uint32_t);
 static _Atomic unsigned observed, stop_requested;
+static unsigned required_callbacks = 7;
 static void *main_runloop;
 
 static uint32_t observe_event(void *target, void *refcon, void *sender, void *event)
@@ -254,18 +255,19 @@ static uint32_t observe_event(void *target, void *refcon, void *sender, void *ev
         printf("ui_bridge hid callback=keyboard page=7 usage=4 down=%ld thread_port=%u main=%d\n",
                down, pthread_mach_thread_np(pthread_self()), pthread_main_np());
     } else if (type == 11) {
-        bit = 4;
+        long range = event_integer(event, 0xb0008), touch = event_integer(event, 0xb0009);
+        bit = touch ? 4 : (required_callbacks == 15 && !range ? 8 : 0);
         printf("ui_bridge hid callback=digitizer x=%f y=%f range=%ld touch=%ld thread_port=%u main=%d\n",
-               event_float(event, 0xb0000), event_float(event, 0xb0001), event_integer(event, 0xb0008),
-               event_integer(event, 0xb0009), pthread_mach_thread_np(pthread_self()), pthread_main_np());
+               event_float(event, 0xb0000), event_float(event, 0xb0001), range,
+               touch, pthread_mach_thread_np(pthread_self()), pthread_main_np());
     }
     if (bit) {
         unsigned mask = __c11_atomic_fetch_or(&observed, bit, __ATOMIC_ACQ_REL) | bit;
         fflush(0);
         /* Public stop control: the measured v6 behavior is that the timed
          * main RunInMode does not return on its own after callbacks. */
-        if (mask == 7 && !__c11_atomic_exchange(&stop_requested, 1, __ATOMIC_ACQ_REL)) {
-            printf("ui_bridge hid public_stop mask=7\n"); fflush(0);
+        if (mask == required_callbacks && !__c11_atomic_exchange(&stop_requested, 1, __ATOMIC_ACQ_REL)) {
+            printf("ui_bridge hid public_stop mask=%u\n", mask); fflush(0);
             CFRunLoopStop(main_runloop);
         }
     }
@@ -275,6 +277,9 @@ static uint32_t observe_event(void *target, void *refcon, void *sender, void *ev
 static int stage_hid(uint32_t parent, int *close_attempted)
 {
     *close_attempted = 0;
+    required_callbacks = flag("XSIM_UI_BRIDGE_REQUIRE_POINTER_UP") ? 15 : 7;
+    printf("ui_bridge stage=hid required_callbacks_mask=%u pointer_up_required=%d\n",
+           required_callbacks, required_callbacks == 15); fflush(0);
     const char *manager = getenv("SIMULATOR_HID_SYSTEM_MANAGER");
     int (*use_parent)(uint32_t) = dlsym((void *)(intptr_t)-2, "xsim_hid_host_use_parent_port");
     void (*clear_parent)(void) = dlsym((void *)(intptr_t)-2, "xsim_hid_host_clear_parent_port");
@@ -309,11 +314,11 @@ static int stage_hid(uint32_t parent, int *close_attempted)
     unsigned char spawned = spawn(system);
     printf("ui_bridge stage=hid spawned=%u indigo_registration=%u\n", spawned, spawned); fflush(0);
     unsigned iterations = 0;
-    if (spawned) for (; iterations < 400 && __c11_atomic_load(&observed, __ATOMIC_ACQUIRE) != 7; ++iterations) {
+    if (spawned) for (; iterations < 400 && __c11_atomic_load(&observed, __ATOMIC_ACQUIRE) != required_callbacks; ++iterations) {
         int result = CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, 1);
         printf("ui_bridge hid runloop iteration=%u result=%d mask=%u\n", iterations, result,
                __c11_atomic_load(&observed, __ATOMIC_ACQUIRE)); fflush(0);
-        if (__c11_atomic_load(&observed, __ATOMIC_ACQUIRE) != 7) usleep(50000);
+        if (__c11_atomic_load(&observed, __ATOMIC_ACQUIRE) != required_callbacks) usleep(50000);
     }
     unsigned mask = __c11_atomic_load(&observed, __ATOMIC_ACQUIRE);
     set_callback(system, 0, 0, 0);
@@ -330,7 +335,7 @@ static int stage_hid(uint32_t parent, int *close_attempted)
     }
     if (clear_parent) clear_parent();
     CFRelease(main_runloop);
-    return spawned && mask == 7;
+    return spawned && mask == required_callbacks;
 }
 
 int main(int argc, char **argv)

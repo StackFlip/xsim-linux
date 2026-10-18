@@ -1,7 +1,54 @@
 ## Status
 Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
-Evidence: `.cache/large/display-host-bridge-installable-v3/snapshot.json`
+Evidence: `.cache/evidence/display-pointer-up-v1/measured/verification.json`
 Next: Bootstrap can install the frozen bridge beside its owned prefix and wire its original child-domain host rendezvous for the backboardd frame measurement.
+
+## Qt pointer release reaches the original HID callback
+
+Frozen diagnostic capture `.cache/large/display-pointer-up-v1-capture`, SHA-256
+`4a78a4606e479cec118fa751bcf7cd9cb7ae6d127c51f2732af25b2afc84c4a0`, contains
+70 verified read-only payloads. The separate nine-file diagnostic probe
+snapshot `display-pointer-up-v1-probe` hashes `986e3133`. The production bridge
+`6e325cbf`, installed provider `8983064a` and all ten production provider hashes
+remain unchanged. The same owned `display-handoff-prefix-v3`, sibling overlay,
+device and installed bridge are reused. Checked startup restores its original
+read-only runtime mount before the first Darling invocation in 3.921 seconds.
+
+The prior mask-7 probe removed its original HID callback as soon as keyboard
+down/up and digitizer down arrived. The new opt-in
+`XSIM_UI_BRIDGE_REQUIRE_POINTER_UP=1` waits for a separate release bit and mask
+15 before callback removal. The verifier's `--require-pointer-up --qt-input
+--xvfb` selects that mode; `--probe` accepts the separately frozen diagnostic
+after checking its snapshot and actual in-container hash. It requires an
+original digitizer release at x 0.25, y 0.75 with range 0 and touch 0, all four
+callbacks, and four successful sends by the unchanged continuous Indigo bridge.
+
+The measured run passes in 31.560 seconds. Original SimulatorClient,
+SimulatorHID and IOKit receive keyboard usage 4 down/up, digitizer down with
+range 1 and touch 1, then digitizer up with range 0 and touch 0. Both digitizer
+callbacks carry x 0.25 and y 0.75. The original-library probe exits zero in
+23.867 seconds after mask 15 and normal callback removal. The bridge records
+all four actual Mach sends and normal EOF cleanup. No host input encoder,
+Apple image or runtime provider was changed.
+
+The existing original CALayer/IOSurface/SFB viewport supplies the input target.
+All 256 pixels still match, with payload `5e446768`, RGBA `81f61f2b`, a completed
+reuse fence and normal graphics cleanup. Frame sender and HID registrant have
+the same audited PID 47 and generation 74. Server 54/start1665097 survives;
+the following actual Mach callback exits zero in 0.223 seconds. All 165 tests
+run in 14.867 seconds, with 164 passing and one independent observer test
+skipped. Exact build, startup, Qt action, original-image hash, command, output,
+timing and cleanup records are under `.cache/evidence/display-pointer-up-v1/`.
+The complete original DMG SHA-256 is inherited from frozen v41 as
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`; each
+original framework used is hashed again.
+
+This closes the parent-domain pointer-release callback gap. Original
+backboardd startup, child-domain constructor configuration, a SpringBoard
+frame and an input-driven change to the actual iOS screen remain unverified.
+The installable production bridge remains `display-host-bridge-installable-v3`;
+the diagnostic add-on does not replace it. All four Simulator acceptance checks
+and the backboardd frame blocker are unchanged.
 
 ## Installable host bridge passes the fresh-prefix component gate
 

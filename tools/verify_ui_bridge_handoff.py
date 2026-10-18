@@ -130,6 +130,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--handoff", type=Path, default=LARGE / "display-ui-bridge-handoff-v1")
     parser.add_argument("--managed-launcher", type=Path, help="launchctl-context from a separate frozen snapshot")
+    parser.add_argument("--probe", type=Path, help="platform-7 diagnostic from a separate frozen snapshot")
     parser.add_argument("--prefix", default="/mnt/DATA/xsim-linux-cache/display-native-prefix-ctl-v6")
     parser.add_argument("--overlay", type=Path, default=LARGE / "display-native-overlay-ctl-v6")
     parser.add_argument("--device", type=Path, default=LARGE / "display-native-device-ctl-v6")
@@ -143,9 +144,12 @@ def main() -> None:
     parser.add_argument("--qt-input", action="store_true",
                         help="Use Qt XTEST keyboard/pointer events and the production continuous Indigo bridge")
     parser.add_argument("--xvfb", action="store_true", help="Use an owned X server for --qt-input")
+    parser.add_argument("--require-pointer-up", action="store_true", help="Require the original HID digitizer release callback too")
     args = parser.parse_args()
     if args.xvfb and not args.qt_input:
         parser.error("--xvfb requires --qt-input")
+    if args.require_pointer_up and not args.qt_input:
+        parser.error("--require-pointer-up requires --qt-input")
     if not args.prefix.startswith("/mnt/DATA/xsim-linux-cache/display-"):
         parser.error("this tool may run only an owned display prefix")
     handoff, overlay, device, evidence = (getattr(args, n).resolve() for n in ("handoff", "overlay", "device", "evidence"))
@@ -174,6 +178,12 @@ def main() -> None:
         report["handoff_snapshot"] = {"path": str(handoff / "snapshot.json"), "sha256": sha256(handoff / "snapshot.json"),
                                       "payloads": len(snapshot["files"])}
         manifest = json.loads((handoff / "ui-bridge-manifest.json").read_text())
+        client_probe = args.probe.resolve() if args.probe else handoff / "ui-bridge-probe-sim"
+        if args.probe:
+            probe_snapshot = verify_snapshot(client_probe.parent)
+            probe_sha = probe_snapshot["files"][client_probe.name]
+            report["diagnostic_probe"] = {"path": str(client_probe), "sha256": probe_sha,
+                                           "snapshot_sha256": sha256(client_probe.parent / "snapshot.json")}
         managed_launcher = args.managed_launcher.resolve() if args.managed_launcher else handoff / "launchctl-context"
         if args.managed_launcher:
             launcher_snapshot = verify_snapshot(managed_launcher.parent)
@@ -200,6 +210,8 @@ def main() -> None:
             expected[str(handoff / name)] = snapshot["files"][name]
         if args.managed_launcher:
             expected[str(managed_launcher)] = launcher_sha
+        if args.probe:
+            expected[str(client_probe)] = probe_sha
         record = runner.run("preflight-hashes", docker_root + ["sha256sum", *expected], 120)
         actual = {line.split(maxsplit=1)[1]: line.split(maxsplit=1)[0] for line in record["stdout"].splitlines()}
         if record["exit_code"] != 0 or actual != expected:
@@ -272,8 +284,9 @@ def main() -> None:
         probe_command = ["docker", "exec", "--user", "root", "--env", "DPREFIX=" + args.prefix, "xsim-display",
                          "timeout", "--kill-after=5", str(args.probe_seconds), "darling", "shell", "env",
                          "SIMULATOR_HID_SYSTEM_MANAGER=" + guest(HID.parent), "SIMULATOR_FRAMEBUFFER_FRAMEWORK=" + guest(SFB),
+                         "XSIM_UI_BRIDGE_REQUIRE_POINTER_UP=" + ("1" if args.require_pointer_up else "0"),
                          "XSIM_CA_SOFTWARE_RENDERER=1", f"{d}/bootstrap-context-exec", guest(overlay), guest(device), inserts,
-                         f"{d}/ui-bridge-probe-sim", "--parent-host-domain"]
+                         guest(client_probe), "--parent-host-domain"]
         report["probe_command"] = probe_command
         probe = qt_input_probe(runner, probe_command, args.probe_seconds, processes, env) if args.qt_input else runner.run("probe", probe_command, args.probe_seconds + 15)
         (evidence / "probe.stdout").write_text(probe["stdout"])
@@ -305,6 +318,12 @@ def main() -> None:
             inputs = (evidence / "viewer.log").read_text()
             input_ok = all(marker in text for marker in ("usage=4 down=1", "usage=4 down=0", "digitizer x=0.250000 y=0.750000 range=1 touch=1"))
             input_ok = input_ok and len(callbacks) >= 3 and inputs.count("Qt input emitted:") >= 3 and report["indigo_host"]["events_sent"] >= 3
+            pointer_up = "digitizer x=0.250000 y=0.750000 range=0 touch=0" in text
+            pointer_up = pointer_up and "callbacks_mask=15 callback_removed=1" in text
+            if args.require_pointer_up:
+                input_ok = input_ok and pointer_up and len(callbacks) >= 4 and report["indigo_host"]["events_sent"] >= 4
+            report["original_pointer_up_callback_required"] = args.require_pointer_up
+            report["original_pointer_up_callback_verified"] = pointer_up
             report["actual_qt_to_original_hid_callback_verified"] = input_ok
             report["original_hid_system_registration_verified"] = input_ok
             report["production_wayland_input_verified"] = False
