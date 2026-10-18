@@ -1,7 +1,89 @@
 ## Status
-Blocker: Original backboardd crashes with SIGSEGV on a newly created libdispatch workloop worker thread while it handles a Mach-port kevent whose udata names a dispatch unote with a zero owner reference, so libdispatch dereferences address 7 at _dispatch_kevent_mach_msg_recv+0x38 right after the CoreAnimation window server starts.
-Evidence: `.cache/large/bootstrap-v43-environment-memorypressure-capture-v1/snapshot.json`
-Next: Kernel makes the workloop and kqueue providers deliver Mach-port kevents only for live registered unotes (or names the stale receipt they return); bootstrap replays the same v43 staging on the frozen result and keeps the libunwind personality-target item open.
+Blocker: Original backboardd crashes in libdispatch Mach-message reception because one workloop thread successfully deletes a Mach-port registration while another already holds its callback event, and the latter then reads the zeroed unote owner at address 7.
+Evidence: `.cache/large/bootstrap-v44-mach-unote-capture-v1/snapshot.json`
+Next: Bootstrap replays the same original UI jobs and frozen display bridge on the kernel owner's independently accepted Mach-registration lifetime correction, using a real Qt window on DISPLAY=:1.
+
+## Original Mach registration deletion races a copied callback event
+
+Frozen 192-payload capture `bootstrap-v44-mach-unote-capture-v1`, SHA-256
+`cc96c4dea24b58e4ad939471e7a9f8e3391c6b55f9da8155001988e4688270a5`,
+passes `tools/verify_snapshot.py`. The evidence link names the same read-only
+capture. `original-udata-timeline.json` derives six chronological records from
+350 individually emitted `XSIM_KEVENT` records in the original debugger stdout.
+The raw stdout and the extraction script are retained.
+
+The actual current owned state is recorded in
+`.cache/large/bootstrap-ui-replay-owned-state.json`. It selects
+`DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v44-prefix` and
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v44-overlay` in `xsim-bootstrap`,
+with frozen timer provider `native-aux-dispatch-timer-provider-v43`, manifest
+SHA-256 `23e8b2b81f6382a664a5d4e07bb4ad43366381a463e4746991e1ee44847746f2`.
+All ten installed production hashes match. The preceding session installed
+this provider and staged the frozen display bridge without updating this note;
+its complete mutable capture is preserved under `prior-session-timer-bridge/`.
+The v43 environment and shared v42 device data remain unchanged. Only the
+host and Simulator adapters differ from the prior fileport provider.
+
+All xsim containers were stopped after a host restart. The first guarded
+preflight preserved its provider mismatch before invoking Darling. Bootstrap
+then selected its actual v44 state, restored its original APFS mount read-only,
+and restarted only `xsim-bootstrap`, retaining the same prefix and bytes.
+Server 209 with start counter 1676917 survived the measured original run.
+The separate host read-only APFS mount was also restored after attempt 1's
+original-image preflight found it absent. No original process ran in that
+attempt; its observer exhausted the 120-second no-target bound. Every failed
+command and the later successful startup are retained.
+
+In measured attempt 2, original backboardd Linux PID 3224, start 1697837,
+registers port 26115 with udata `0x7f8ee8711ef0` on named loop
+140251761776128. The exact sequence is:
+
+- At 1792321878.524922, its main thread adds flags `0x395`; return is zero.
+- At 1792321892.746381, thread 9248 requests DELETE `0x192`, with a live owner.
+- At 1792321892.935001, thread 9252 enters the callback delivery with that same
+  port, udata and loop, flags `0x191`, and the same live owner word.
+- At 1792321892.940963, the DELETE returns zero on thread 9248.
+- At 1792321892.955904, thread 9252 enters original Mach reception with all
+  64 captured unote bytes zero and owner word zero, then faults at original
+  libdispatch VM `0x26b9b`, `__dispatch_kevent_mach_msg_recv+0x38`, address 7.
+
+This measures a successful deletion racing an already copied callback event.
+Pinned XNU `bsd/kern/kern_event.c:4211-4216` instead marks a disabled
+EV_DISPATCH2 registration for deferred deletion and returns EINPROGRESS when
+DELETE lacks EV_ENABLE. The kernel owner has the exact original tuple and
+owns the correction; no provider correction is inferred from this capture.
+
+The observer captures the actual signal, registers, message and all event
+records before its finalization fails. Its then-current normalization of RAX
+minus one causes an unnecessary encoded-pointer scan of sign-extended
+canonical addresses. That scan delays finalization until bounded original
+cleanup removes the target; reading `/proc/3224/environ` then fails, so the
+observer exits 1 and its wrapper reports `incomplete`. The preserved raw fault
+and chronology remain usable evidence. The source now skips both canonical
+address ranges and preserves completed evidence if final proc reads fail.
+The corrected observer is preparation for the next replay, not a claim that
+it ran on this original process. Its offline fixture raises SIGRTMIN+1 twice,
+executes an int3, exercises event entry/return/delivery and faults with RAX
+minus one. All 165 repository tests pass with event tracing enabled in
+15.411 seconds; one independent auxiliary-observer test skips.
+
+The original driver exits zero in 262.975 seconds. Load returns zero; unload
+returns zero in 0.271 seconds. RunningBoard, backboardd, logd and notifyd still
+need SIGKILL after the 45-second cleanup bound. Frozen bridge `6e325cbf` has
+all 68 installed payloads checked against installable snapshot `db26af07`.
+IOSurface, SFB and continuous Indigo hosts report ready. Original liblaunch_sim
+parent-context registration returns zero in 21.837 seconds. The Qt receiver
+runs with `QT_QPA_PLATFORM=offscreen`, receives no frame, and is terminated
+with status -15 after managed-host removal. Original processes map all five
+child adapters, but no runtime-host constructor completion is logged, so
+constructor readiness and child display-service use remain unverified.
+
+Original runtime DMG SHA remains `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`;
+backboardd remains `f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f`
+and libdispatch remains `c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459`.
+No Apple file changed. All four Simulator acceptance checks remain open.
+
+## Previous v43 environment
 
 The status block records the measured result on the accepted fileport-corrected
 provider with the v43 environment staging. The two previous first failures no
@@ -11,7 +93,7 @@ memory-warning file present libdispatch's simulator memory-pressure
 initializer no longer crashes. backboardd now starts the CoreAnimation window
 server and reaches a kevent delivery defect on a workloop worker thread.
 
-Active owned environment is `xsim-bootstrap`, explicit
+The prior v43 owned environment was `xsim-bootstrap`, explicit
 `DPREFIX=/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v42-prefix`, overlay
 `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v42-overlay`. All ten installed
 production hashes equal the accepted fileport provider (manifest

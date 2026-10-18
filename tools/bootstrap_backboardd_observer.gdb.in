@@ -14,6 +14,8 @@ syscall_count = 0
 syscall_breakpoint = None
 images = {}
 armed = set()
+kevent_trace = os.environ.get('XSIM_OBSERVER_KEVENT_TRACE') == '1'
+state['kevents'] = []
 def capture(command):
     try:
         return gdb.execute(command, to_string=True)
@@ -72,6 +74,53 @@ def pointed_object(address):
             result['fields'].append(field)
         except Exception: pass
     return result
+def kevents(address, count):
+    result = []
+    for index in range(min(max(count,0),32)):
+        location = address + index*72
+        raw = memory(location,72)
+        ident, filt, flags, qos, udata, fflags, xflags, data, *ext = struct.unpack('<QhHiQIIq4Q',raw)
+        item = dict(address=location,raw=raw.hex(),ident=ident,filter=filt,flags=flags,qos=qos,udata=udata,fflags=fflags,xflags=xflags,data=data,ext=ext)
+        if filt == -8 and udata > 4096:
+            item['unote'] = safe_bytes(udata,64)
+            try: item['owner_word'] = word(udata+8)
+            except Exception: pass
+        result.append(item)
+    return result
+class KeventReturned(gdb.FinishBreakpoint):
+    def __init__(self, item):
+        super().__init__(internal=True)
+        self.item = item
+    def stop(self):
+        try:
+            count = int(gdb.parse_and_eval('$rax'))
+            item = dict(kind='kevent-return',call=self.item['sequence'],result=count,thread=list(gdb.selected_thread().ptid),unix_time=time.time())
+            if 0 < count <= 32: item['events'] = kevents(self.item['output'],count)
+            state['kevents'].append(item); emit('KEVENT',item)
+        except Exception as error: emit('KEVENT_ERROR',dict(error=str(error)))
+        return False
+class KeventEntry(gdb.Breakpoint):
+    def __init__(self,name,address):
+        super().__init__('*%#x'%address,internal=True)
+        self.name=name
+    def stop(self):
+        try:
+            regs={r:int(gdb.parse_and_eval('$'+r)) & ((1<<64)-1) for r in ('rdi','rsi','rdx','rcx','r8','r9','rsp')}
+            item=dict(kind=self.name,sequence=len(state['kevents']),registers=regs,thread=list(gdb.selected_thread().ptid),unix_time=time.time())
+            if self.name == 'kevent-entry':
+                item.update(id=regs['rdi'],changes=kevents(regs['rsi'],regs['rdx']),output=regs['rcx'],flags=word(regs['rsp']+16))
+                KeventReturned(item)
+            elif self.name == 'workloop-deliver':
+                # callback_job starts with loop*, events[32], count and error.
+                count=struct.unpack('<i',memory(regs['rdi']+8+32*72,4))[0]
+                item.update(events=kevents(regs['rdi']+8,count),loop=word(regs['rdi']))
+                if item['loop'] > 4096: item['id']=word(item['loop'])
+            elif self.name == 'mach-receive':
+                item.update(unote=safe_bytes(regs['rdi'],64),message=safe_bytes(regs['rdx'],128),frames=frames())
+                item['owner_word']=word(regs['rdi']+8)
+            state['kevents'].append(item); emit('KEVENT',item)
+        except Exception as error: emit('KEVENT_ERROR',dict(name=self.name,error=str(error)))
+        return False
 class SlotRead(gdb.Breakpoint):
     def __init__(self,address):
         super().__init__('*(unsigned long long*)%#x'%address,type=gdb.BP_WATCHPOINT,wp_class=gdb.WP_READ,internal=True)
@@ -121,6 +170,12 @@ class Entry(gdb.Breakpoint):
         except Exception as error: emit('BREAKPOINT_ERROR',dict(name=self.name,error=str(error)))
         return False
 def arm():
+    if kevent_trace:
+        for name,kind in (('xsim_sys_kevent_id','kevent-entry'),('xsim_fixture_deliver','workloop-deliver'),('xsim_fixture_mach_receive','mach-receive')):
+            if ('fixture',name) in armed: continue
+            try:
+                KeventEntry(kind,int(gdb.parse_and_eval('&'+name)));armed.add(('fixture',name))
+            except gdb.error: pass
     # The host fixture exports the same entry names to exercise internal traps.
     for name in ('__cxa_throw','objc_exception_throw','_Unwind_RaiseException','xsim_camera_model_init','xsim_camera_model_return'):
         try:
@@ -133,7 +188,7 @@ def arm():
     except ImportError: return
     wanted = {'_getenv':'getenv','___cxa_throw':'__cxa_throw','_objc_exception_throw':'objc_exception_throw','__Unwind_RaiseException':'_Unwind_RaiseException','___FigCaptureGetModelSpecificName_block_invoke':'xsim_camera_model_init'}
     for lo,hi,f,line in rows():
-        if len(f)!=6 or 'r-x' not in f[1] or not f[5].endswith(('libc++abi.dylib','libobjc.A.dylib','libunwind.dylib','libsystem_kernel.dylib','IOKit','libdispatch.dylib','libsystem_c.dylib','CMCapture')): continue
+        if len(f)!=6 or 'r-x' not in f[1] or not f[5].endswith(('libc++abi.dylib','libobjc.A.dylib','libunwind.dylib','libsystem_kernel.dylib','libxsim_kernel.dylib','IOKit','libdispatch.dylib','libsystem_c.dylib','CMCapture')): continue
         path=f[5]
         try:
             imagepath=pathlib.Path(path)
@@ -146,6 +201,10 @@ def arm():
             seg=next(s for s in image.segments if s.file_offset<=off<s.file_offset+s.file_size)
             slide=lo-(seg.address+off-seg.file_offset)
             images[path]=dict(slide=slide, sha256=hashlib.sha256(raw).hexdigest())
+            if kevent_trace:
+                for symbol,kind in (('_xsim_sys_kevent_id','kevent-entry'),('_deliver','workloop-deliver'),('__dispatch_kevent_mach_msg_recv','mach-receive')):
+                    if symbol in image.symbols and (path,symbol) not in armed:
+                        KeventEntry(kind,slide+image.symbols[symbol]);armed.add((path,symbol));emit('ARM',dict(name=kind,address=slide+image.symbols[symbol],path=path))
             if path.endswith('libdispatch.dylib') and (path,'slot') not in armed:
                 SlotRead(slide+0x43c5e);armed.add((path,'slot'))
             if path.endswith('/CMCapture') and (path,'camera-return') not in armed:
@@ -159,8 +218,9 @@ def arm():
                     address=slide+image.symbols[symbol]; Entry(name,address); armed.add((path,symbol)); emit('ARM',dict(name=name,address=address,path=path))
         except Exception as error: emit('ARM_ERROR',dict(path=path,error=str(error)))
 def slot_capture(value):
+    value &= (1<<64)-1
     matches=[]; errors=[]; needle=struct.pack('<Q',value)
-    if value < 0x800000000000: return dict(matches=[],errors=[],reason='call target is canonical; no encoded-pointer scan')
+    if value < 0x800000000000 or value >= 0xffff800000000000: return dict(matches=[],errors=[],reason='call target is canonical; no encoded-pointer scan')
     for lo,hi,f,line in rows():
         if len(f)!=6 or not f[1].startswith('r') or not f[5].startswith('/') or hi-lo>268435456: continue
         try:
@@ -236,11 +296,13 @@ except Exception as error:
     state['reason'] = 'observer-error: ' + repr(error)
 finally:
     if gdb.selected_inferior().pid:
-        state['final_maps'] = maps()
+        try: state['final_maps'] = maps()
+        except OSError as error: state['final_maps_error'] = str(error)
         state['final_threads'] = capture('info threads')
         state['final_stacks'] = capture('thread apply all bt 20')
         state['final_registers'] = capture('thread apply all info registers')
-        state['final_environment'] = pathlib.Path('/proc/%d/environ' % gdb.selected_inferior().pid).read_bytes().replace(b'\0',b'\n').decode(errors='replace')
+        try: state['final_environment'] = pathlib.Path('/proc/%d/environ' % gdb.selected_inferior().pid).read_bytes().replace(b'\0',b'\n').decode(errors='replace')
+        except OSError as error: state['final_environment_error'] = str(error)
         state['detach'] = capture('detach')
     gdb.events.stop.disconnect(stopped)
     state['syscall_stop_count']=syscall_count

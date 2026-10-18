@@ -31,6 +31,7 @@ def main():
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--provider-snapshot', type=Path, required=True)
     parser.add_argument('--trace-linux-syscalls', action='store_true', help='Opt into broad ptrace tracing; measured to prevent capture in a bounded original replay')
+    parser.add_argument('--trace-kevents', action='store_true', help='Record named workloop changes and original Mach event delivery')
     args = parser.parse_args()
     evidence = args.evidence.absolute()
     assert evidence.parent == ROOT / '.cache/evidence' and not evidence.exists()
@@ -58,6 +59,7 @@ def main():
         result = recorder.run('original-backboardd-first-fault', [
             'docker', 'exec', '--user', 'root', '--env',
             'XSIM_OBSERVER_SYSCALL_TRACE=' + ('1' if args.trace_linux_syscalls else '0'),
+            '--env', 'XSIM_OBSERVER_KEVENT_TRACE=' + ('1' if args.trace_kevents else '0'),
             'xsim-bootstrap', 'timeout', '--signal=INT', '--kill-after=60', '220',
             'gdb', '-q', '-nx', '-batch', '-iex', 'set non-stop off',
             '-p', str(target['pid']), '-ex', guard, '-x', str(script.resolve())], timeout=290)

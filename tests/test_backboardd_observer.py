@@ -16,7 +16,7 @@ class BackboarddObserverTests(unittest.TestCase):
         self.assertIsNotNone(shutil.which('gcc'), 'gcc is required for observer regression')
         # The owned container supplies GDB when the Linux host has none. The
         # statically linked fixture remains an ordinary Linux program in both.
-        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', '--env', 'XSIM_OBSERVER_SYSCALL_TRACE=' + os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE', '0'), 'xsim-bootstrap']
+        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', '--env', 'XSIM_OBSERVER_SYSCALL_TRACE=' + os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE', '0'), '--env', 'XSIM_OBSERVER_KEVENT_TRACE=' + os.environ.get('XSIM_OBSERVER_KEVENT_TRACE', '0'), 'xsim-bootstrap']
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='observer-test-') as tmp:
             directory = Path(tmp).resolve()
             source = directory / 'signals.c'
@@ -30,9 +30,10 @@ class BackboarddObserverTests(unittest.TestCase):
 #include <stdio.h>
 #include <sys/prctl.h>
 #include <unistd.h>
+#include <stdint.h>
 static volatile sig_atomic_t handled;
 static void handler(int signal) { handled++; }
-__attribute__((noinline)) static void null_fault(void) { *(volatile int *)0 = 1; }
+__attribute__((noinline)) static void null_fault(void) { __asm__ volatile("mov $-1, %%rax; movl $1, 0" ::: "rax", "memory"); }
 volatile unsigned long long xsim_fixture_personality_slot = 0x20019008070c10;
 struct type_info { void *vtable; char *name; };
 __attribute__((noinline)) void __cxa_throw(void *obj, struct type_info *type, void *destroy) { __asm__ volatile("" ::: "memory"); }
@@ -40,6 +41,11 @@ __attribute__((noinline)) void objc_exception_throw(void *obj) { __asm__ volatil
 __attribute__((noinline)) void _Unwind_RaiseException(void *obj) { __asm__ volatile("" ::: "memory"); }
 __attribute__((noinline)) void xsim_camera_model_init(void) { __asm__ volatile("" ::: "memory"); }
 __attribute__((noinline)) void xsim_camera_model_return(void) { __asm__ volatile("" ::: "memory"); }
+struct kevent { uint64_t ident; int16_t filter; uint16_t flags; int32_t qos; uint64_t udata; uint32_t fflags,xflags; int64_t data; uint64_t ext[4]; };
+__attribute__((noinline)) long xsim_sys_kevent_id(uint64_t id, struct kevent *changes, int nchanges, struct kevent *events, int nevents, void *data, void *available, unsigned flags) { events[0]=changes[0]; return 1; }
+struct job { void *loop; struct kevent events[32]; int count,error; };
+__attribute__((noinline)) void xsim_fixture_deliver(struct job *job) { __asm__ volatile("" ::: "memory"); }
+__attribute__((noinline)) void xsim_fixture_mach_receive(void *unote, int flags, void *message) { __asm__ volatile("" ::: "memory"); }
 int main(int argc, char **argv) {
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
     signal(SIGRTMIN+1, handler);
@@ -57,6 +63,12 @@ int main(int argc, char **argv) {
     _Unwind_RaiseException(obj);
     xsim_camera_model_init();
     xsim_camera_model_return();
+    uint64_t unote[8]={0,0x12345678}, message[16]={0};
+    struct kevent event={.ident=0x303,.filter=-8,.flags=0x191,.udata=(uintptr_t)unote}, output[1];
+    xsim_sys_kevent_id(0x1234,&event,1,output,1,0,0,0x403);
+    struct job job={.events={event},.count=1};
+    xsim_fixture_deliver(&job);
+    xsim_fixture_mach_receive(unote,0x191,message);
     if (argc > 3) raise(SIGINT);
     null_fault();
 }
@@ -83,6 +95,8 @@ int main(int argc, char **argv) {
                 self.assertIn('si_code = 1', observed.stdout)
                 self.assertIn('#0', observed.stdout)
                 self.assertIn('null_fault', observed.stdout)
+                self.assertEqual(records[0]['slots']['matches'], [])
+                self.assertNotIn('observer-error', records[0].get('reason',''))
                 self.assertIn('detached', records[0]['detach'].lower())
                 self.assertEqual([x['name'] for x in records[0]['exceptions']], ['__cxa_throw', 'objc_exception_throw', '_Unwind_RaiseException'])
                 self.assertEqual(records[0]['exceptions'][0]['type_info_name'], 'synthetic_exception')
@@ -94,6 +108,13 @@ int main(int argc, char **argv) {
                     self.assertIsNotNone(records[0]['exceptions'][0]['last_linux_syscall_return'])
                 self.assertIn('handled=2', output)
                 self.assertIn('survived-int3', output)
+                if os.environ.get('XSIM_OBSERVER_KEVENT_TRACE') == '1':
+                    events = records[0]['kevents']
+                    self.assertEqual([x['kind'] for x in events], ['kevent-entry','kevent-return','workloop-deliver','mach-receive'])
+                    self.assertEqual(events[0]['changes'][0]['owner_word'],0x12345678)
+                    self.assertEqual(events[1]['events'][0]['udata'],events[0]['changes'][0]['udata'])
+                    self.assertEqual(events[2]['events'][0]['flags'],0x191)
+                    self.assertEqual(events[3]['owner_word'],0x12345678)
                 self.assertNotIn('terminated with signal SIGTRAP', observed.stdout)
                 # The same tested observer must detach with thread evidence when
                 # the observation bound interrupts a live process.
