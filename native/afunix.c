@@ -40,6 +40,41 @@ static int local_socket(int fd)
     return result<0?(int)translated(result):family==1;
 }
 static int received_address(struct address *out,const unsigned char *raw,unsigned length,int fd);
+/* XNU uipc_send SOCK_DGRAM (bsd/kern/uipc_usrreq.c:565-582) appends the
+ * datagram to the receiver with sbappendaddr; when the receiver has no room
+ * sbconcat_mbufs refuses it and sbappendaddr frees it and reports ENOBUFS
+ * (bsd/kern/uipc_socket2.c:1238-1242,1397-1408). The sender's own so_snd is
+ * never charged, so sosendcheck does not wait (bsd/kern/uipc_socket.c:1934-1966)
+ * and sendit returns the error (bsd/kern/uipc_syscalls.c:1371-1381). Linux
+ * instead waits in unix_wait_for_peer. For AF_UNIX SOCK_DGRAM only, the one
+ * call (never the descriptor flags) is made non-waiting. Linux EAGAIN is
+ * reported as ENOBUFS only when the sender's own write allocation is below
+ * its send buffer, i.e. the receiver queue was full. Exhaustion of the
+ * Linux sender buffer keeps its previous result (waiting when the caller
+ * waits), because XNU has no corresponding condition. */
+#define DARWIN_MSG_DONTWAIT 0x80
+#define DARWIN_EAGAIN 35
+#define DARWIN_ENOBUFS 55
+static int local_datagram(int fd)
+{
+    int value=0;unsigned size=sizeof(value);
+    if(__linux_syscall(55,fd,1,39,(long)&value,(long)&size,0)<0 || value!=1)return 0;
+    size=sizeof(value);
+    return __linux_syscall(55,fd,1,3,(long)&value,(long)&size,0)==0 && value==2;
+}
+static int receiver_full(int fd)
+{
+    int buffer=0,queued=0;unsigned size=sizeof(buffer);
+    if(__linux_syscall(55,fd,1,7,(long)&buffer,(long)&size,0)<0)return 0;
+    if(__linux_syscall(16,fd,0x5411,(long)&queued,0,0,0)<0)return 0; /* SIOCOUTQ */
+    return queued<buffer;
+}
+static int caller_nonblocking(int fd,int flags)
+{
+    if(flags&DARWIN_MSG_DONTWAIT)return 1;
+    int status=__linux_syscall(72,fd,3,0,0,0,0);
+    return status>=0 && (status&0x800);
+}
 static int expand(struct path_args *path)
 {
     path->flags=1;
@@ -223,7 +258,7 @@ long xsim_sys_accept_nocancel(int fd,void *name,unsigned *length)
 }
 long xsim_sys_accept(int fd,void *name,unsigned *length)
 { int error=cancel();return error?error:xsim_sys_accept_nocancel(fd,name,length); }
-long xsim_sys_sendto_nocancel(int fd,const void *data,size_t size,int flags,const void *name,unsigned length)
+static long sendto_once(int fd,const void *data,size_t size,int flags,const void *name,unsigned length)
 {
     if(!name)return HELPER(SENDTO,long (*)(int,const void *,size_t,int,const void *,unsigned))(fd,data,size,flags,name,length);
     struct address address;int error=input(&address,name,length);
@@ -231,6 +266,14 @@ long xsim_sys_sendto_nocancel(int fd,const void *data,size_t size,int flags,cons
     if(error)return error;
     int linux_flags=HELPER(FLAGS,int (*)(int))(flags);
     return translated(__linux_syscall(44,fd,(long)data,size,linux_flags,(long)address.bytes,address.length));
+}
+long xsim_sys_sendto_nocancel(int fd,const void *data,size_t size,int flags,const void *name,unsigned length)
+{
+    if(!local_datagram(fd))return sendto_once(fd,data,size,flags,name,length);
+    long result=sendto_once(fd,data,size,flags|DARWIN_MSG_DONTWAIT,name,length);
+    if(result!=-DARWIN_EAGAIN)return result;
+    if(receiver_full(fd))return -DARWIN_ENOBUFS;
+    return caller_nonblocking(fd,flags)?result:sendto_once(fd,data,size,flags,name,length);
 }
 long xsim_sys_sendto(int fd,const void *data,size_t size,int flags,const void *name,unsigned length)
 { int error=cancel();return error?error:xsim_sys_sendto_nocancel(fd,data,size,flags,name,length); }
@@ -251,7 +294,7 @@ long xsim_sys_recvfrom(int fd,void *data,size_t size,int flags,void *name,unsign
 { int error=cancel();return error?error:xsim_sys_recvfrom_nocancel(fd,data,size,flags,name,length); }
 /* Keep the existing ancillary-data and descriptor transfer backend. Only the
  * address is replaced; its scratch storage is never the user's short buffer. */
-long xsim_sys_sendmsg_nocancel(int fd,const struct message *message,int flags)
+static long sendmsg_once(int fd,const struct message *message,int flags)
 {
     struct message local;if(copy(&local,message,sizeof(local),0))return -14;
     struct address address;
@@ -265,6 +308,14 @@ long xsim_sys_sendmsg_nocancel(int fd,const struct message *message,int flags)
         }
     }
     return HELPER(SENDMSG,long (*)(int,const struct message *,int))(fd,&local,flags);
+}
+long xsim_sys_sendmsg_nocancel(int fd,const struct message *message,int flags)
+{
+    if(!local_datagram(fd))return sendmsg_once(fd,message,flags);
+    long result=sendmsg_once(fd,message,flags|DARWIN_MSG_DONTWAIT);
+    if(result!=-DARWIN_EAGAIN)return result;
+    if(receiver_full(fd))return -DARWIN_ENOBUFS;
+    return caller_nonblocking(fd,flags)?result:sendmsg_once(fd,message,flags);
 }
 long xsim_sys_sendmsg(int fd,const struct message *message,int flags)
 { int error=cancel();return error?error:xsim_sys_sendmsg_nocancel(fd,message,flags); }

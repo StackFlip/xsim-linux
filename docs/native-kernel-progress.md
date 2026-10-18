@@ -1,7 +1,89 @@
 ## Status
-Blocker: Original launchd_sim's system-logger socket bind fails with EADDRINUSE 48 on every replay because the installed Darling bind translation truncates the expanded host path to 103 bytes and binds a wrong real socket node (directly under var/tmp, inside the truncated service name) that the guest's own full-path unlink cannot remove, while that node lives in the darlingserver private overlay mount namespace where no container-side removal can reach it.
-Evidence: .cache/large/native-syslogsock-bind-lifetime-evidence-v1/snapshot.json
-Next: Build the v45 provider with the dormant authenticated /v prefix-alias adapters (--with-afunix, native/afunix.c) plus a new darlingserver patch bind-mounting the prefix overlay to /v inside the server namespace, gated by native/afunix_path_probe.c canonical-unlink-rebind and the full regression/BANK/OOL set, then hand the frozen provider to bootstrap for the unchanged original replay.
+Blocker: Original launchd_sim's system-logger socket (rebinding its 92-byte guest path after the first launch failed with EADDRINUSE 48, and its log datagram sends waited forever on a full receiver, deadlocking logd start-up) is corrected in frozen provider v45 by our own exact-contract probes, but no original launchd_sim run has used v45 yet.
+Evidence: .cache/large/native-afunix-provider-v45/snapshot.json
+Next: Bootstrap installs frozen v45 (SHA be121dac) into its own new prefix and replays the unchanged original launchd_sim/logd/SpringBoard round with the same parent_service label, checking unlink-rebind across two launches and that log senders no longer wait in unix_wait_for_peer.
+
+## Frozen v45 AF_UNIX canonical path and XNU datagram overflow component
+
+Accepted frozen snapshot `.cache/large/native-afunix-provider-v45/snapshot.json`,
+SHA `be121dace190e445e4034c876600d23bf437e498528bf333c2c2bd76148f1e75`, 194
+read-only payloads, passes `tools/verify_snapshot.py` and bootstrap's
+`host_launchd_payload` preflight (pinned `host-launchd-provenance.json`
+`d35c1252`, the same file bootstrap completed v44 with). Its production bytes
+equal measured candidate `native-afunix-provider-v45-candidate-r1`
+(`7d8fe62b…`). Against accepted v44 `fd703e31…` exactly four production files
+change: `darlingserver` `16698759`→`d3ab2acf` (v44's 27 server patches, the
+auxiliary signal-knote patch still excluded, plus
+`native/patches/darlingserver-afunix-prefix-alias-v45.patch`, built by
+`tools/build_afunix_v45_server.py`), `libsystem_kernel.dylib`
+`75309c0a`→`d9958c0c` (only 15 added BSD syscall-table bindings 27-32, 98,
+104, 133, 401-404, 409, 413; redirects unchanged), `libxsim_kernel.dylib`
+`070f37fc`→`16d96a30` and `libxsim_kernel_sim.dylib` `eccd0ae3`→`fff7f4d1`
+(`native/afunix.c` enabled with `--with-afunix`). The other six are identical.
+
+Path identity: the server patch bind-mounts (non-recursive) the prefix overlay
+at `/v` right after the overlay mount, inside the server's slave mount
+namespace; failure only warns. The dormant adapter authenticates `/v` by
+device/inode and encodes the guest name as `/v` plus one separator per byte of
+BSD zero padding, so Linux keeps the original sockaddr length and the full
+real node is created; names it cannot represent return ENOTSUP 45 rather than
+truncating. Measured: `/v` is mounted only in server mount namespace with the
+prefix's dev 182/ino 2; the container namespace sees an empty directory.
+
+Datagram overflow: XNU `uipc_send` SOCK_DGRAM (`bsd/kern/uipc_usrreq.c:565-582`,
+xnu-12377.1.9 `f6217f89`) appends with `sbappendaddr`; a full receiver is
+refused in `sbconcat_mbufs` (`uipc_socket2.c:1238-1242`) and freed with
+ENOBUFS (`:1397-1408`); the sender's `so_snd` is never charged so
+`sosendcheck` never waits (`uipc_socket.c:1934-1966`) and `sendit` returns the
+error (`uipc_syscalls.c:1371-1381`), for connected, unconnected and
+non-blocking senders alike. The adapter makes only AF_UNIX SOCK_DGRAM
+`sendto`/`sendmsg` calls non-waiting per call and reports Linux EAGAIN as
+ENOBUFS 55 only when `SIOCOUTQ` is below `SO_SNDBUF` (the receiver queue was
+full; Linux control `linux-control.json`: 11 queued, outq 14080 < 212992).
+Linux sender-buffer exhaustion keeps its previous result. Descriptor flags are
+never touched; streams are not affected.
+
+Live on owned `xsim-native`, server 1776/start 2632201, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-afunix-v45-prefix`, overlay
+`ios26-afunix-v45-overlay`, original image `e27aaecf…` (evidence
+`.cache/evidence/native-afunix-v45/`, summary `summary.md`):
+- Before, on accepted v44 server 128: bind returns a wrong 48-byte name and the
+  overflow sender waits in sendmsg until the 60 s timeout (`before-v44.json`;
+  that prefix's `/private/var/tmp` was still in the deleted-behind-overlay state
+  from the previous round, so the control used `/private/tmp`).
+- `native/afunix_dgram_probe.c` reproduces launchd_sim's exact contract
+  (92-byte guest path, sockaddr 106, unlink-then-bind): first launch unlink
+  ENOENT 2, bind 0, getsockname exact 106, live second bind EADDRINUSE 48; a
+  concurrent launch while the holder lives gets 48; after the holder exits a
+  bind without unlink gets 48 (XNU leaves the node), and unlink 0 plus rebind 0
+  succeed on three further launches, each with a new inode
+  (`bind-lifecycle.json`).
+- Overflow, host and simulator builds: 11 datagrams accepted, then connected
+  sendmsg, connected sendto, send, unconnected sendto, unconnected sendmsg,
+  MSG_DONTWAIT send and O_NONBLOCK sendto all return ENOBUFS 55 in under 1 ms;
+  flags unchanged; all 11 payloads drain byte-exact in order with nothing extra
+  queued; resend after drain succeeds. Non-blocking full stream returns EAGAIN
+  35; a blocking 1 MiB stream send waits for its reader and delivers exactly
+  (`overflow.json`). `native/afunix_path_probe.c` passes host and simulator
+  (`path-contract.json`).
+- All 18 component gates pass on server 1776 in 417.349 s with no restart
+  (`regression/summary.json`), BANK 111/111/0 (`bank/`), exact 24,576-byte OOL
+  (`ool.json`), original `truncate` `207563e7…` exits 0 and grows 19→4097
+  (`truncate-smoke.json`). `python3 -m unittest discover -s tests` passes 174
+  with one independent skip. A closing run of the frozen probe repeats bind,
+  rebind and overflow on the same server
+  (`.cache/evidence/native-afunix-v45-closing/closing-run.json`).
+
+Separate measured finding, not changed: pinned Darling `sys_recvfrom_nocancel`
+computes `linux_flags` but passes the raw Darwin flags (`recvfrom.c:34`), so
+`recv(MSG_DONTWAIT)` reaches Linux as MSG_EOR and waits
+(`recvfrom-flags-defect/`, syscall 45 flags 0x80). recvmsg translates
+correctly. No original process is yet measured depending on it.
+
+Limits: write/writev on datagram sockets keep Linux waiting; Linux holds 11
+datagrams per receiver where XNU holds 4096 bytes. This is component evidence
+only; no Simulator boot, frame or GUI is claimed and the four acceptance
+checks remain unverified.
 
 ## Measured system-logger bind lifetime: truncated real node in a server-private overlay, not a bind registry
 
