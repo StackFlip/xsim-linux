@@ -161,3 +161,14 @@ __dispatch_kevent_mach_msg_recv+0x38 on a new workloop worker thread: the
 Mach-port kevent delivered through libxsim_kernel _deliver carries a udata
 whose unote owner reference is zero (e02afc17, attempt 3). The libunwind
 personality-target item stays open and uncounted.
+
+## 2026-10-18 (cleared 0, new 1)
+New: once original launchd_sim binds its system-logger socket (fresh
+parent_service control), its own log sends and SpringBoard's block in Linux
+unix_wait_for_peer on that socket's full datagram queue. Darwin drops the
+datagram and continues instead (XNU uipc_usrreq.c:565-582). Because of this,
+launchd_sim never answers the libxpc start-up of logd, backboardd and
+runningboardd, and logd never reaches launch_activate_socket (capture
+6d9d2b9d, attempts 2 and 3). The successful first bind is a namespace control
+and is not counted as cleared: repeated launches still meet EADDRINUSE 48
+until the kernel fixes the 103-byte truncation.

@@ -1,9 +1,75 @@
 ## Status
-Blocker: Original launchd_sim cannot bind the simulator system-logger socket in any replayed run after the first in a server lifetime — both bind attempts return EADDRINUSE 48 with no filesystem node and no live binding at the truncated host path — so its descriptor global stays -1, original logd's activate returns -1 and never arms its read source, and no process ever drains the producers' log datagrams.
-Evidence: `.cache/large/bootstrap-v44-logger-reader-capture-v1/snapshot.json`
-Next: Bootstrap hands the measured syslogsock bind leak (server-lifetime Darling socket-layer state, unreachable from staging) with the pinned reader contract to the kernel owner for a darlingserver/LKM bind-translation fix, then replays the same staged jobs expecting launchd.log free of the bind error, a real logd reader and drained producers.
+Blocker: When original launchd_sim does bind its system-logger socket (fresh name), its own log sends and SpringBoard's block in Linux `sendmsg` once that socket's queue is full, where Darwin would drop the datagram and continue, so launchd_sim stops answering the libxpc start-up requests that original logd, backboardd and runningboardd wait on, and logd never reaches its socket activation.
+Evidence: `.cache/large/bootstrap-syslogsock-fresh-bind-r1-capture-v1/snapshot.json`
+Next: The kernel owner gives AF_UNIX datagram sends Darwin's full-receiver behaviour (the datagram is dropped with a truthful error and the sender never blocks), together with the deferred 103-byte path fix; bootstrap then replays the same fresh-name control expecting logd activation, a drained queue and the runtime-host constructor.
+
+## Fresh parent_service control: first bind succeeds, datagram back-pressure deadlocks logging
+
+Round `bootstrap-syslogsock-fresh-bind-r1`, frozen 198-payload capture
+`bootstrap-syslogsock-fresh-bind-r1-capture-v1`, manifest SHA-256
+`6d9d2b9da09c4ff7c999f1e2005e4cf69f4dec77565206acd5b487cf502f4d74`, passes
+`tools/verify_snapshot.py`; `handoff.md` inside it is the kernel handoff.
+The run used the same server (PID 60, starttime 1809033), owned v44-r2 prefix and frozen provider `e0444f92…` with no
+reinstall. The new `tools/stage_fresh_parent_service.py` copies the accepted
+staged configuration byte for byte and changes only the parent_service label
+and the configuration path. SIMULATOR_UDID, the seven jobs, the adapters and
+the host services stay the same. The guest socket path is 92 bytes and fits
+Darwin's 104-byte `sun_path`. The expanded host path is 152 bytes, and Darling
+cuts it at 103, keeping only the first 10 UUID characters, so a fresh name
+needs fresh leading characters.
+
+Attempt 1 aborted in 0.8 s in the round driver (`NameError`). No original
+process ran and the fresh path stayed untouched. Attempts 2 (`77031fe4…`) and 3
+(`a09a9cd7…`, a second fresh name because attempt 2 left its truncated node
+behind) are measured original runs and agree:
+
+- Before load, a server-namespace `stat` (`nsenter -t 60 -m`) gives ENOENT for the
+  fresh truncated path. Original launchd_sim's
+  `bind(7, "/private/var/tmp/<fresh>/syslogsock", 106)` returns 0, and a real
+  socket node is born at the same moment with a live binding. launchd_sim's
+  globals end at `system_logger_fd=7` and `ready=1`. The old name's node is
+  still visible inside the server (nlink 0, ctime 12:17:10, which is attempt
+  6's container-side unlink). The container view gets ENOENT.
+- A sock_diag peer inventory (`tools/unix_socket_peers.py`) shows launchd_sim's
+  fd 10 and SpringBoard's fd 4 as datagram sockets connected to that receiver
+  (launchd_sim's fd 7). Its queue is never drained. Two launchd_sim workers and
+  later SpringBoard stay in `unix_wait_for_peer` at every sample. The
+  container's `max_dgram_qlen` is 10. XNU `uipc_send` drops a datagram sent to
+  a full receiver and does not block the sender
+  (`bsd/kern/uipc_usrreq.c:565-582`).
+- The logd observer records no site: `launch_activate_socket` is never called.
+  logd, backboardd and runningboardd each have one thread waiting in its
+  darlingserver `recvmsg`. backboardd's stack shows original dyld_sim →
+  libSystem initializer → libxpc initializer → mach_msg. The fresh launchd.log
+  stops at "entering bootstrap mode".
+- The runtime-host constructor was not reached, and did not fail. The init
+  dylib is mapped, but `_ready/_attempted/_last_result` read 0/0/0 at 30, 90 and
+  180 s through the offline-gated no-stop reader `tools/runtime_host_status.py`,
+  and the gdb observer's final read agrees. Its `__DATA_CONST` still holds
+  unapplied binds while the other four inserted adapters are bound, because
+  libSystem's initializer runs first.
+- The Qt xcb window on `:1` was visible and all three host services and the
+  parent rendezvous ran, but no frame arrived. Unload returned 0 in 20.36 s and
+  20.35 s. All originals exited without SIGKILL and the server identity was unchanged.
+
+This control does not fix the socket path. Repeated launches still need the kernel's
+truncation fix. The earlier replays that "worked" only did so because
+EADDRINUSE left launchd_sim without the socket, so nothing blocked on it. The
+capture also keeps `attempts-audit-logger-reader-v1.md`, which documents the
+previous round's attempts without renaming them. That round had three distinct
+original runs (1, 4 and 6). Attempts 2 and 3 were 0.2 s collision aborts whose
+`original/` directories repeat attempt 1's output. Attempt 5 aborted in
+preflight. The full test suite passes: 171 tests, one skipped.
 
 ## System-logger reader diagnostic: launchd_sim bind leak, no reader ever armed
+
+Correction (2026-10-18, kernel `native-syslogsock-bind-lifetime-evidence-v1`
+SHA `47a66f0e…` and the fresh-name round above): the "Darling socket-layer
+state" inference below is wrong. The EADDRINUSE comes from a real socket node
+under the 103-byte truncated name. That node is still present in
+darlingserver's private overlay mount namespace (`darlingserver.cpp:600`),
+which the container-side survey and removal never see. The text below is kept
+as history.
 
 Frozen 357-payload capture `bootstrap-v44-logger-reader-capture-v1`, manifest
 SHA-256
