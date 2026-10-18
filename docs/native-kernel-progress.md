@@ -1,7 +1,83 @@
 ## Status
-Blocker: Original backboardd still crashes reading a zeroed kevent unote owner at __dispatch_kevent_mach_msg_recv+0x38 because a Mach-port registration DELETE succeeds while another thread already holds its copied callback event; the accepted v44 deferred-delete correction has no measured original replay yet, so bootstrap must run the original UI jobs on the accepted provider with a real Qt DISPLAY=:1 window.
-Evidence: .cache/large/native-mach-lifetime-provider-v44/snapshot.json
-Next: Bootstrap installs the accepted v44 provider and captures the unchanged original UI jobs to measure whether backboardd survives Mach reception with a live unote owner; no original passage is claimed by the component result below.
+Blocker: Original launchd_sim's system-logger socket bind fails with EADDRINUSE 48 on every replay because the installed Darling bind translation truncates the expanded host path to 103 bytes and binds a wrong real socket node (directly under var/tmp, inside the truncated service name) that the guest's own full-path unlink cannot remove, while that node lives in the darlingserver private overlay mount namespace where no container-side removal can reach it.
+Evidence: .cache/large/native-syslogsock-bind-lifetime-evidence-v1/snapshot.json
+Next: Build the v45 provider with the dormant authenticated /v prefix-alias adapters (--with-afunix, native/afunix.c) plus a new darlingserver patch bind-mounting the prefix overlay to /v inside the server namespace, gated by native/afunix_path_probe.c canonical-unlink-rebind and the full regression/BANK/OOL set, then hand the frozen provider to bootstrap for the unchanged original replay.
+
+## Measured system-logger bind lifetime: truncated real node in a server-private overlay, not a bind registry
+
+Frozen read-only diagnostic
+`.cache/large/native-syslogsock-bind-lifetime-evidence-v1/snapshot.json`, SHA
+`47a66f0e4cc17bd0527856a40fa7e0a64f8a02b734d2986ff48c6a4923041092`, passes
+`tools/verify_snapshot.py` with 8 payloads. It preserves the probe source
+(`native/syslogsock_lifetime_probe.c`), both round drivers, the three
+retained attempt records (attempt 1's qualified guest-path and non-root
+failures, attempt 2's case matrix, round 3's root-visible discrimination)
+and the live mount-namespace comparison, all on unchanged accepted v44
+provider bytes, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-mach-lifetime-v44-prefix`, server
+128/starttime 1708377, ELF `16698759…`, original image SHA `e27aaecf…`.
+
+The probe reproduces original launchd_sim's exact bind contract from
+bootstrap's reader contract (`bootstrap-v44-logger-reader-capture-v1`,
+manifest SHA `c4549df4…`): AF_UNIX SOCK_DGRAM, BSD sockaddr 106,
+service-shaped absolute guest path, guest unlink-then-bind. On one live
+server: a unique never-bound service name binds 0 and appears live in
+`/proc/net/unix` at a truncated 103-byte host path (inode 4513026); a second
+bind while the holder is alive takes the real EADDRINUSE 48; after the
+holder's normal exit the kernel binding disappears but the node persists, so
+the same name rebinds EADDRINUSE 48; the guest unlink of the full path
+returns ENOENT 2 because bind never created that name; and a second unique
+name binds 0 on the same server in the same lifetime.
+
+Round 3 discriminated the after-death error with root-visible surveys:
+after a container-side `rm -rf prefix/private/var/tmp` verified absent, the
+guest `mkdir /private/var/tmp` still returned EEXIST 17 and the same-name
+bind still returned EADDRINUSE 48, sixty seconds later no asynchronous
+remover existed, and a root removal of the (absent) truncated node changed
+nothing. The server lives in mount namespace `mnt:[4026534096]` with the
+prefix overlay (`lowerdir=/usr/libexec/darling,upperdir=<prefix>`,
+`darlingserver.cpp:600,631-636` after `unshare(CLONE_NEWNS)`) mounted only
+there; every `docker exec` — this driver's surveys and `rm`, and bootstrap's
+whole staging pipeline including its pre-load stale-node removal — runs in
+the container namespace `mnt:[4026533403]`, which has no overlay at the
+prefix. Deleting upperdir files behind the server's overlay leaves the
+server's kernel dcache presenting the guest directory and stale socket node,
+so container-side cleanup cannot clear the error.
+
+The truncation site is pinned in the Darling sources preserved with the v24
+scope: `sys_bind` calls `sockaddr_fixup_from_bsd`
+(`src/libsystem_kernel/emulation/src/xnu_syscall/bsd/impl/network/bind.c:29`),
+which `vchroot_expand`s the guest path and `strncpy`s it into
+`sun_path[104]` with a forced NUL
+(`…/bsd/helper/network/duct.c:32-33`, header `…/duct.h:14-24`), cutting the
+~141-byte expanded host path at 103 bytes. XNU's `unp_bind` returns
+EADDRINUSE whenever namei finds the name
+(`bsd/kern/uipc_usrreq.c:1205-1211`) and `unp_detach` releases the vnode
+without unlinking (`:1058-1072`); on real Darwin the producer's own unlink
+always targets the real bound name, so the original contract works there.
+
+No name-keyred bind registry is needed to explain any measurement: a real
+node present in the server's overlay view, created under a truncated name
+the guest cannot unlink, produces every observed EADDRINUSE. Bootstrap's
+earlier "Darling socket-layer bind registry leak" inference is thereby
+refined: the leak is filesystem state in the server-private overlay
+namespace, not a synthesized error table, and no staging-side cleanup can
+or should clear it. The narrow fix is the committed dormant alias adapter
+(`native/afunix.c`, `afunix_prefix_alias`), already wired behind
+`tools/build_native_kernel.py --with-afunix` with BSD socket numbers 27-32,
+98, 104, 133 and 401-413 bound in `tools/patch_darling_kernel.py`, and gated
+by `native/afunix_path_probe.c` (canonical unlink removes the actual bound
+inode, `:76-78`, and unrepresentable long forms reject with ENOTSUP 45
+before bind, `:141-147`); design scope and the real Linux alias proof are
+`.cache/large/native-afunix-v24-scope/contract.json`, SHA `509fe55d…`. The
+missing piece before a v45 candidate is a new darlingserver patch bind-mounting
+the prefix overlay to `/v` inside the server namespace so `root_alias()`
+(`native/afunix.c:49-64`) authenticates dev/inode and guest bind/unlink hit
+the same node. That build, its new prefix, the `afunix_path_probe` gate, all
+18 regressions, BANK, the exact OOL control and the freeze are the next
+kernel dispatch; `python3 -m unittest discover -s tests` passes 166 with
+one independent auxiliary-observer skip for this result. No Simulator boot,
+frame or GUI acceptance is claimed.
 
 ## Accepted Mach DISPATCH2 deferred-delete component
 
