@@ -1,7 +1,72 @@
 ## Status
-Blocker: Original backboardd has not submitted a verified runtime frame through the child-domain display services.
-Evidence: `.cache/evidence/display-pointer-up-v1/measured/verification.json`
-Next: Bootstrap can install the frozen bridge beside its owned prefix and wire its original child-domain host rendezvous for the backboardd frame measurement.
+Blocker: Original backboardd dies when its firehose log reconnect cannot create the second Mach memory port, returning 46 before it submits a runtime frame.
+Evidence: `.cache/large/display-firehose-reconnect-v1-capture/snapshot.json`
+Next: Kernel must support sharing the original libtrace reconnect metadata allocated by mach_vm_allocate while preserving its allocation and fork semantics, then bootstrap measures the original backboardd request and frame path.
+
+## Original reconnect metadata uses a separate allocation path
+
+Frozen 46-payload diagnostic capture `display-firehose-reconnect-v1-capture`,
+SHA-256 `a01be1a6b908c85bd6185eaff2eec466c65994a23667efb631ac828b88df2c79`,
+passes `tools/verify_snapshot.py`. Its `handoff.md` records the narrow kernel
+demand, original control flow, measured commands and XNU contracts. The complete
+working evidence is `.cache/evidence/display-firehose-reconnect-v1/`.
+
+Read-only disassembly resolves an ambiguity in bootstrap's frozen v46 capture
+`9557ddd7`. Original backboardd's measured libdispatch crash at `+0x3a05a`
+is `firehose_client_reconnect.cold.4`, reached from the second
+`mach_make_memory_entry_64` call at `+0x29e41`, through return `+0x29e46`
+and `+0x29fb4/+0x29fb6`. The first call at `+0x29dae` fails through cold.3,
+whose trap is `+0x3a040`. The second call's source and size come from the
+original libtrace reconnect hook. They are not necessarily the initial
+0x40000-byte firehose buffer. This identifies the call by original control
+flow; the v46 observer did not measure its full tuple.
+
+New display-owned `native/display/firehose_reconnect_probe.c` calls the actual
+original libtrace `__os_trace_get_reconnect_info` at `+0x79fe` after checking
+image UUID `411712bb8b373dde87967cb3339575e9` and its instruction prologue.
+It then issues the second call's actual operation and compares it with the
+initial firehose map/share operation in the same process. Its main is ours;
+this is an original-library diagnostic, not a backboardd execution claim.
+It uses no debugger observer, stand-in logger or Apple modification.
+
+Two measured executions return 46 in 28.107 and 30.019 seconds on the unchanged
+display provider. In the second, the original libtrace callback returns zero
+with a real 0x3000-byte private anonymous `rw-p` allocation. Its subsequent
+make-entry request uses task259, size0x3000, permission0x400001 and parent0.
+The result is 46 with port 0 and unchanged size. The initial-firehose control
+maps 0x40000 bytes using flags 0x4e000003, current 3, maximum 7 and inheritance NONE 2;
+its actual source is shared `rw-s /memfd:xsim-anonymous`, and map and make-entry
+both return 0. All mapping and port cleanup returns 0. The first attempt's maps
+scan stopped before these source ranges; the second diagnostic fixes only that
+scan, and both attempts are retained.
+
+Original libtrace's own code allocates reconnect metadata with
+`mach_vm_allocate(..., VM_FLAGS_ANYWHERE)` at `+0x7f86`, rather than the
+memfd-backed `mach_vm_map` route. The original library hashes `7af6b340` and
+libdispatch hashes `c8916ca8`. The complete DMG digest is inherited from frozen
+v41 as `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`;
+the used library is hashed again. The exact backboardd metadata size and mapping
+remain unmeasured. This is separate from logd's tolerated private plist-file
+sharing request and downstream of v46 logd's earlier workloop EALREADY failure.
+
+XNU reference revision `f6217f89`, `osfmk/vm/vm_user.c:139-163`, defines the
+zero-fill allocation. `osfmk/vm/vm_kern.c:1344-1355` uses default protections,
+maximum ALL and default inheritance. `osfmk/mach/vm_inherit.h:86,90` defines
+that inheritance as COPY 1. Simply routing through the existing firehose
+inheritance NONE 2 path, or changing inherited private pages to MAP_SHARED,
+would change the contract. `osfmk/vm/vm_memory_entry.c:740-749` extracts the
+actual source with copy FALSE and inheritance SHARE. An independent copy of the
+bytes does not implement sharing. The real backend belongs to kernel.
+
+Only `xsim-display` is started. The existing `display-handoff-prefix-v3`,
+sibling overlay, provider and device are reused without installing anything.
+Installed report `8983064a` retains accepted source provider `7540acf7`.
+The anonymous-VM adapter source is byte-identical between v41 and v46,
+hash `6f68e60f`; the measured server here is v41, not v46. Server 53 with start counter 641914
+survives, and a following actual Mach callback returns 0 in 0.211 seconds.
+All 183 repository tests pass with one skip in 21.377 seconds. The production
+display bridge is unchanged. No frame, original service-readiness result or
+Simulator acceptance check advances.
 
 ## Qt pointer release reaches the original HID callback
 
