@@ -5,7 +5,28 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Current safety-filter checkpoint on 2026-10-19
+## Current original SpringBoard handle PID result on 2026-10-19
+
+A fresh unchanged-provider replay captures original RBSProcessHandle
+`currentProcess` returning a nonnull handle. The same main-thread pointer
+passes through FrontBoard registration and the original getter, whose field
+at offset `0x40` and signed EAX return are -1. FrontBoard receives that exact
+-1. Independent review accepts the ordered call chain, pointer equality,
+original image hashes, mapped identities and all thirteen live instruction
+validations. Nil messaging is excluded for this tuple. The producer of the
+handle's -1 field and the responsible backend remain unobserved.
+
+The observer detaches before the assertion branch. Fresh launchd logs
+separately record this SpringBoard's SIGTRAP exit. No frame arrives by
+1650.253 seconds. Cleanup needs forced original and managed-host termination;
+final inventories are clear, server45/start4915432 and baseline host launchd60
+survive, and accepted providers remain unchanged. Unregister/removal result1105
+requires an owned managed-context check before the next replay. Frozen
+216-payload capture `0d41c203` and the exact measured summary are in
+[bootstrap progress](bootstrap-progress.md). All 201 tests complete with one
+existing skip. All four Simulator acceptance checks remain false.
+
+## Historical safety-filter checkpoint on 2026-10-19
 
 The bootstrap diagnosis subagent returned `This content was flagged for possible
 cybersecurity risk.` The user's commit-and-stop instruction applies. No retry,
@@ -27,7 +48,7 @@ remain preserved. Exact checkpoint is
 No gate or metric advances. All four Simulator acceptance checks remain false.
 See [bootstrap progress](bootstrap-progress.md).
 
-## Latest accepted original SpringBoard FrontBoard assertion on 2026-10-19
+## Earlier original SpringBoard FrontBoard assertion on 2026-10-19
 
 The final replay captures original SpringBoard's main-thread int3 in
 FrontBoard process-source registration. The signed low-32-bit return from a
@@ -311,7 +332,7 @@ runtime mounted read-only through APFS FUSE.
 | Genuine original numeric credentials clear backboardd accessibility wait; migration reply remains | `.cache/large/bootstrap-v53-original-numeric-credentials-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-foreign-sync-v53-r1/capture3-measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 313-payload capture `1052faec` preserves all three attempts on unchanged kernel `9e851811`, display `300c98f1`, v53 prefix/server61/start4242721. Owned frozen helper `c8330269` uses real Darwin setgid/setuid1000; public getter/proc/audit/fork/exec controls, denied root regain, truthful ENOENT, numeric original truncate0/21.855s and19-to4097 bytes pass. Registrar retains actual root host rights, temporarily selects verified euid1000 for original liblaunch_sim register/find/unregister and restores root; live missing-domain1102 cleanup passes. Direct64-byte original backboardd26028/SpringBoard26022 queries confirm all six IDs1000; Linux UID remains0. Host ps0/0 with unsupported539 remains a separate unresolved metadata discrepancy. Backboardd31699/start4429830 main advances to actual CFRunLoop and original VM0x10000e107, clearing its observed root-only AX wait. SpringBoard31693/start4429824 still waits in BKS system-shell check-in VM0x51323; backboardd worker38057 waits in DataMigration sendMessageSync/migrateCheckingNecessity/DMPerformMigration. No deadlock or missing-job claim. Qualified zero-breakpoint observers detach after bounded stalls. Driver0/410.967s, master0/411.444s, unload0/20.728s; four daemon survivors need SIGKILL, Qt reaped, final inventory clean and same server survives/TracerPid0. No frame in300s; all197 tests pass/skip1. Round exhausted and all four acceptance checks remain false. |
 
 | Original datamigrator handlers, wrapper main and successive plugin loading | `.cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-migration-reply-v53-r1/attempt1-measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 167-payload capture `93d9544d` reuses kernel `9e851811`, display `300c98f1`, numeric helper `c8330269`, v53 prefix/server61/start4242721 and persistent device data. Original wrapper63402 maps 00LaunchServicesMigrator/ContainerMigrator at300s, wrapper70621 maps WebBookmarks at450s and wrapper72701 maps MobileSafari at600s. Original datamigrator59658/Darwin45722 runs actual DMMigrator handlers; worker62712 waits synchronous runPluginAtPath XPC and worker62630 queues behind migration state. A separate main snapshot waits in original QuartzCore backing-store synchronization from NSRunLoop, without proving persistent stall. Wrapper70621 main reaches original VM0x100003251 and XPC NSRunLoop; worker71867 reads through actual dyld read_nocancel while WebBookmarks is mapped. No unsupported call/fault is captured. Backboardd48844 main remains CFRunLoop, worker58678 waits DMPerformMigration and SpringBoard48839 waits BKS system-shell check-in. Zero-breakpoint qualified observers detach; two initial180s migration-image discovery expirations remain preserved. Driver0/707.644s, master1/708.427s due those expirations, unload0/20.425s; four daemon survivors need SIGKILL, Qt reaches650s no-frame timeout/exit5, final inventory clean and same server survives/TracerPid0. All197 tests pass/skip1. One replay used, two remain. No frame in600s and all four acceptance checks remain false. |
-| Original SpringBoard FrontBoard process-source registration trap | `.cache/evidence/bootstrap-current-process-v53-r1/filter-stop/summary.json`, `.cache/large/bootstrap-v53-frontboard-invalid-pid-trap-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-migration-reply-v53-r1/attempt3-measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | The next current-process capture stops under the user's filter rule; later tuple results remain unknown and unaccepted. Existing-run cleanup preserves server45/start4915432 and unchanged providers; no gate or metric advances. The pre-stop suite passes 200 tests with one skip; no post-stop tests run. The accepted evidence remains unchanged. Frozen 371-payload capture `a4bea201` retains unchanged kernel `9e851811`, display `300c98f1` and numeric helper `c8330269`. Failed host-only preparation returns 1105 before any original load; owned recovery preserves the prefix and replaces server61 with server45/start4915432. Two qualified attachments to original SpringBoard699 validate all six loader sites. A completed main-thread int3 record matches original FrontBoard bytes at VM0x719ca; its parent return0x51d4 proves the branch after a signed nonpositive pid-message return. Receiver, exact value, validity and backend cause remain unknown; nil messaging is not excluded. The chain reaches real _SBSystemAppMain. Independent Codex review accepts only this completed record; later GDB abort134 leaves overall capture incomplete and final SIGILL PC/earlier exit78 caller unknown. Eleven wrappers exit eight0/oneSIGSEGV/twoSIGKILL; datamigrator exits0 without proving every plugin or final reply. No frame in1353.476s. Driver0/1459.515s, unregister0, unload0/20.536s; four daemon survivors require SIGKILL. Qt is reaped, final inventory clear, server survives/TracerPid0 and all199 tests pass/skip1. Round exhausted; all four acceptance checks false. |
+| Original SpringBoard nonnull current-process handle returns PID -1 | `.cache/large/bootstrap-v53-current-process-pid-minus-one-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 216-payload capture `0d41c203` preserves fresh unchanged kernel `9e851811`, display `300c98f1`, numeric helper `c8330269`, existing v53 prefix and server45/start4915432. Third qualified attachment to original SpringBoard719451/start5365112 validates thirteen original sites and records the twelve intended ordered calls on main ptid719451. RBSProcessHandle currentProcess returns nonnull handle105553144594624; raw/retained returns, registration RSI, pid-send RDI and original getter all match. ISA matches the original class; object+0x40 is ffffffff and both original getter/FrontBoard signed EAX are-1. Independent review accepts this narrow tuple and excludes nil messaging; producer branch/getpid/identity initialization/backend remain unobserved. Observer0/169.240s detaches before the assertion; fresh launchd separately records initial SpringBoard SIGTRAP. Two earlier clean bounded windows have zero hits and selected chains in actual BKS system-shell check-in. One original replay, three attachments, no provider changes. Migration has ten wrapper exit0/oneSIGSEGV/twoSIGKILL; datamigrator exits0 without proving all plugin success. No frame by1650.253s. Driver0/1749.821s, unregister1/result1105, unload0/0.212s and removals3/result1105; five original survivors and remaining owned host processes need forced cleanup. Qt reaped-15; final inventories clear, server45 and baseline launchd60 preserved; sixteen installed and seventy-two bridge hashes match. All201 tests complete/skip1. Metrics unchanged and all four Simulator acceptance checks remain false. |
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
@@ -335,30 +356,35 @@ measured evidence and next actions are
 in the three-line status at the top of [bootstrap progress](bootstrap-progress.md).
 The v51-r3 and earlier prefixes remain preserved.
 
-Original SpringBoard reaches real `_SBSystemAppMain` and traps while the
-FrontBoard framework registers a process event source. Its completed int3
-record, original bytes and caller prove that a signed `pid` message return is
-nonpositive. The exact value and receiver identity, validity and origin are
-unobserved; nil messaging remains possible. Original code obtains the receiver
-through RBSProcessHandle `currentProcess`, whose actual return needs capture
-before any provider change.
+Original SpringBoard reaches real `_SBSystemAppMain`. A fresh accepted
+same-thread capture proves RBSProcessHandle `currentProcess` returns a nonnull
+handle whose original `pid` getter and FrontBoard return signed -1. The raw
+and retained handle, registration argument and getter receiver are the same
+pointer, with the original class ISA and `ffffffff` at offset `0x40`. Nil
+messaging is excluded. The original handle producer, getpid result, identity
+initialization and responsible backend need measurement before any provider
+change. The earlier completed int3 record establishes the original FrontBoard
+assertion branch; the fresh observer detaches before that branch.
 
-The overall observer fails later with a GDB exited-thread assertion. Its
+An earlier observer failed later with a GDB exited-thread assertion. Its
 completed trap record has independent image, byte and branch validation;
 its final result, later SIGILL PC and the earlier replacement exit-78 caller
-remain unknown. Qualify concurrent thread exit before the next observer
-attaches. All six loader sites now validate their actual mapped inode, frozen
-hash and live instruction bytes before arming.
+remain unknown. The fresh observer passes concurrent-thread-exit qualification
+before all three attachments and completes the intended tuple without errors.
+All thirteen FrontBoard and RunningBoardServices sites validate their mapped
+identities, frozen image hashes and live instruction bytes before arming.
 
-The final original sample has no frame at 1353.476 seconds. Four daemon
-survivors require forced cleanup; the final original, managed-host, debugger
-and synthetic inventory is clear, Qt is reaped and server 45 survives with
-TracerPid 0. Accepted kernel, display and numeric helper bytes are unchanged.
-Frozen `a4bea201` preserves the separate failed preparation, owned recovery,
-measured original run, observer failures, independent review and cleanup.
-All three original replays in this round are used. No speculative job,
-graphics acknowledgement or provider is added. None of the four acceptance
-checks advances.
+The latest original sample has no frame at 1650.253 seconds. Five original
+parent/daemon survivors and remaining owned managed hosts require forced
+cleanup. Final original, managed-host, debugger, synthetic and host-wrapper
+inventories are clear; Qt is reaped, baseline launchd60 is preserved and
+server45 survives with TracerPid 0. Accepted kernel, display and numeric helper
+bytes are unchanged. Frozen `0d41c203` preserves this latest replay, complete
+tuple, independent review and cleanup. The fresh round closes after one
+original replay and three attachments. Historical `a4bea201` preserves the
+earlier failed preparation, owned recovery and partial trap capture. No
+provider changes, metric changes or Simulator acceptance advances follow this
+narrow diagnosis. Check/recover the owned managed context before another run.
 
 ### Snapshot handoffs and historical boundaries
 

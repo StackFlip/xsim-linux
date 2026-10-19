@@ -1,9 +1,76 @@
 ## Status
-Blocker: Original SpringBoard traps while FrontBoard registers a process event source after a pid message returns a nonpositive value; the receiver and producer are unknown.
-Evidence: .cache/evidence/bootstrap-current-process-v53-r1/filter-stop/summary.json
-Next: Stopped under the user's filter rule; no retry or fallback follows this checkpoint.
+Blocker: Original SpringBoard receives a nonnull RBSProcessHandle from currentProcess whose pid getter returns -1 during FrontBoard process-source registration; the handle producer is unknown.
+Evidence: .cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json
+Next: Check the owned managed host context, then qualify a capture of the original handle producer, getpid and identity/handle initializer results with pointer correlation.
 
-## Current-process capture stopped under the user's filter rule
+## Original currentProcess returns a handle whose pid is -1
+
+The fresh resumed capture is independent of the earlier stopped round, whose
+later tuple contents remain unread. Accepted kernel `9e851811`, display
+`300c98f1`, numeric helper `c8330269`, the existing v53 prefix and persistent
+device data remain unchanged. No provider or Apple file changes.
+
+Original SpringBoard Linux 719451/starttime 5365112, Darwin 89364, executes
+all twelve intended call records on main-thread ptid `[719451,719451,0]`.
+FrontBoard sends `currentProcess`, original RunningBoardServices obtains a
+connection and returns handle 105553144594624, and FrontBoard retains and
+passes that exact pointer to registration in RSI. The subsequent `pid`
+message and original RBSProcessHandle getter receive that same object in RDI.
+Its ISA matches the original RBSProcessHandle class receiver, and its field
+at offset `0x40` contains `ffffffff`. Both the original getter and FrontBoard
+receive signed EAX -1. Nil messaging is excluded for this chain. Original
+FrontBoard SHA `14faf5ae` and RunningBoardServices SHA `dc488f5c`, mapped
+inodes and sixteen live instruction bytes at all thirteen sites independently
+validate. `same-thread-current-process-proof.json` and
+`independent-codex-review.md` preserve the proof and its limits.
+
+The successful third attachment exits 0 in 169.240 seconds including its
+wrapper and detaches at the requested `pid_return`, before the assertion
+branch. It captures no later trap PC. Fresh original launchd logs separately
+record this SpringBoard's SIGTRAP exit at 20:05:35.091012 UTC, then start a
+genuine replacement. The first two bounded attachments arm all thirteen
+sites, capture zero hits and detach cleanly. Their selected frame chains
+reach real `_SBSystemAppMain`, FrontBoard system-shell initialization and
+BackBoardServices' synchronous check-in wait at VM `0x51323`. The selected
+thread identity was not recorded for those final chains. Scheduling pauses,
+attachment gaps and actual original identities are preserved; this is one
+original replay with three attachments, not three replays.
+
+No handle-construction branch, getpid return, identity initializer, handshake,
+service reply or backend failure is observed. The original producer block
+and the next narrow observation sites are in `handle-producer-static.txt`.
+The next capture must correlate the connection, block and byref pointers
+across any dispatch thread change before attributing the -1 field.
+
+Original migration continues through thirteen wrapper exits: ten exit(0),
+one SIGSEGV and two SIGKILL. Datamigrator exits 0 at 20:05:43.297135 UTC;
+this does not prove every plugin or the final migration reply succeeds.
+Actual SFB check-in, 1170x2532/scale3 mode and swapchain creation remain
+present. No frame arrives by the final 1650.253-second sample. Driver exits
+0 in 1749.821 seconds; its master also exits 0.
+
+Parent unregister fails with managed-context result1105/exit1. Unload exits
+0 in 0.212 seconds, but five original parent/daemon identities need SIGKILL
+after grace. Three managed label removals return exit3/result1105. Their
+remaining bridge hosts require identity-checked termination, including the
+new subordinate host launchd718906 and two late reparented bridge processes.
+Qt is reaped with status -15. Final independent inventories contain no live
+original, bridge, debugger, synthetic fixture or host run wrapper. Explicit
+baseline checks preserve server45/start4915432/TracerPid0 and host
+launchd60/start4915434. Sixteen installed kernel/addon paths and seventy-two
+composite bridge paths retain their expected hashes. Check/recover the owned
+managed context before another replay; no new prefix is needed.
+
+All 201 repository tests complete with one existing skip in 58.891 seconds,
+including synthetic ordinary signals, concurrent thread exits and bounded
+detach before attachment. No repository source changes follow qualification.
+Frozen `bootstrap-v53-current-process-pid-minus-one-capture-v1`, manifest SHA
+`0d41c203337f0b9866d8fc9b734510fff2bbfc457ef5ee019b7a95b45a2d7b6b`,
+preserves 216 read-only payloads and passes the shared verifier. This narrows
+the existing blocker; metrics and all four Simulator acceptance checks do
+not advance. Worker and independent reviewer: OpenAI gpt-6.1-sol.
+
+## Historical current-process capture stopped under the user's filter rule
 
 The bootstrap diagnosis subagent returned `This content was flagged for possible
 cybersecurity risk.` The user explicitly required a local commit and stop on
