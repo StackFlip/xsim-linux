@@ -71,6 +71,33 @@ EXIT_SITES = {
     for name, vm in (('exit_entry', 0x5ae8c), ('immediate_exit_entry', 0x5a837),
                      ('triple_exit_stub', 0x7cc00), ('double_exit_stub', 0x7cce4))
 }
+FRONTBOARD = '/RuntimeRoot/System/Library/PrivateFrameworks/FrontBoard.framework/FrontBoard'
+PROCESS_IMAGES = {FRONTBOARD: '14faf5aed26f512dfee54de0a4c7b055060bdd75e84a0bd9ef3e05950ce5b99a'}
+PROCESS_SITES = {
+    name: [['image', FRONTBOARD, vm, 0, 16384], captures]
+    for name, vm, captures in (
+        ('current_process_send', 0x71107, ['raw-object-rdi', 'selector-rsi']),
+        ('current_process_raw_return', 0x7110d, ['raw-object-rax']),
+        ('current_process_retained_return', 0x71115, ['raw-object-rax']),
+        ('register_source_send', 0x7111e, ['raw-object-rsi']),
+        ('register_source_return', 0x71123, ['raw-object-rax']),
+        ('pid_send', 0x4ea5, ['raw-object-rdi', 'selector-rsi']),
+        ('pid_return', 0x4eab, ['signed-eax']),
+    )
+}
+RBS = '/RuntimeRoot/System/Library/PrivateFrameworks/RunningBoardServices.framework/RunningBoardServices'
+PROCESS_IMAGES[RBS] = 'dc488f5c6f09de666210a5fe3d34e9ccc843f79ddbf0ea1fecfa3b6dfe25db5c'
+PROCESS_SITES.update({
+    name: [['image', RBS, vm, 0, 16384], captures]
+    for name, vm, captures in (
+        ('rbs_current_process_entry', 0x35a4b, ['raw-object-rdi']),
+        ('rbs_shared_connection_return', 0x35a66, ['raw-object-rax']),
+        ('rbs_connection_handle_entry', 0x43199, ['rbs-connection']),
+        ('rbs_connection_handle_return', 0x35a79, ['raw-object-rax']),
+        ('rbs_pid_load', 0x383e9, ['raw-object-rdi']),
+        ('rbs_pid_return', 0x383ec, ['signed-eax']),
+    )
+})
 
 TARGETS = {
     'backboardd': ('usr/libexec/backboardd',
@@ -117,14 +144,18 @@ def main():
                         help='Record original libc exit status and caller without changing the result')
     traces.add_argument('--trace-loader-exit', action='store_true',
                         help='Record the accepted Darling loader exit/halt caller and message')
+    traces.add_argument('--trace-current-process', action='store_true',
+                        help='Capture original FrontBoard currentProcess and pid registers without inferior calls')
     parser.add_argument('--preserve-traps', action='store_true',
                         help='Capture SIGTRAP and preserve its actual delivery and disposition')
     args = parser.parse_args()
     assert 1 <= args.bound_seconds <= 600
-    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit
+    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit or args.trace_current_process
     assert not traced or args.target == 'springboard'
     images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else EXIT_IMAGES if args.trace_exit else {}
     sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else EXIT_SITES if args.trace_exit else {}
+    if args.trace_current_process:
+        images, sites = PROCESS_IMAGES, PROCESS_SITES
     if args.trace_loader_exit:
         from xsim.macho import MachO
         loader = (args.provider_snapshot / 'dyld').read_bytes()
@@ -167,6 +198,11 @@ def main():
                             text_vm=0x100000000, text_file_offset=0, fat_offset=16384,
                             map_suffix='/RuntimeRoot/' + program, image_sha256=images)
             identity['preserve_sigtrap'] = args.preserve_traps
+            if args.trace_current_process:
+                identity['selected_thread_only'] = True
+                identity['detach_after_site'] = 'pid_return'
+                identity['image_sha256'] = {}
+                identity['checked_mapped_images'] = {name: dict(sha256=digest) for name, digest in images.items()}
             if args.trace_loader_exit:
                 # The Darwin mount namespace path is not necessarily reachable
                 # through /proc/PID/root. Validate the mapped inode directly.
@@ -205,7 +241,7 @@ def main():
         any('exit_caller' in site for site in report.get('observation', {}).get('sites', [])))
     (evidence / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
     observed_exit = report['exit_entry_observed'] and 'inferior_exit' in report.get('observation', {})
-    return 0 if observed_exit or report.get('observation', {}).get('outcome') in ('fault-observed', 'stall-observed', 'trap-exit-observed') else 1
+    return 0 if observed_exit or report.get('observation', {}).get('outcome') in ('fault-observed', 'stall-observed', 'trap-exit-observed', 'unhandled-trap-detached', 'sites-observed') else 1
 
 
 if __name__ == '__main__':

@@ -146,6 +146,17 @@ class Site(gdb.Breakpoint):
                         item['exit_caller'] = dict(status=status, return_pc=caller,
                             return_address_location=regs['rsp'], frame_chain=frames(),
                             caller_bytes=memory(max(0, caller - 32), 48).hex(), maps=maps())
+                    elif capture.startswith('raw-object-'):
+                        register = capture.removeprefix('raw-object-')
+                        address = regs[register]
+                        item[capture] = dict(address=address, bytes=memory(address, 80).hex() if address else None)
+                    elif capture == 'rbs-connection':
+                        address = regs['rdi']
+                        item['rbs_connection'] = dict(address=address, bytes=memory(address, 160).hex() if address else None)
+                    elif capture == 'selector-rsi':
+                        item['selector'] = string(regs['rsi']) if regs['rsi'] else None
+                    elif capture == 'signed-eax':
+                        item['signed_eax'] = struct.unpack('<i', struct.pack('<I', regs['rax'] & 0xffffffff))[0]
                     elif capture == 'deref-int-rdi':
                         item['rdi_int'] = struct.unpack('<i', memory(regs['rdi'], 4))[0]
                     elif capture == 'deref-int-rbp-0xc':
@@ -223,6 +234,9 @@ class Site(gdb.Breakpoint):
                     item['capture_error_' + capture] = str(error)
             state['sites'].append(item)
             emit('LOGGER_SITE', item)
+            if self.name == TARGET.get('detach_after_site'):
+                state['completed_site'] = self.name
+                return True
         except Exception as error:
             emit('LOGGER_SITE_ERROR', dict(name=self.name, error=str(error)))
         return False
@@ -279,16 +293,30 @@ try:
         state['signal'] = None
         command, resume = resume, 'continue'
         gdb.execute(command)
+        if state.get('completed_site'):
+            state.update(outcome='sites-observed', reason='requested-site-captured')
+            break
         if state['preserves_sigtrap'] and state['signal'] == 'SIGTRAP' and gdb.selected_inferior().pid:
             item = dict(signal='SIGTRAP', unix_time=time.time(), rip=int(gdb.parse_and_eval('$pc')),
                         maps=maps(), siginfo=capture('p $_siginfo'),
                         faulting_thread=list(gdb.selected_thread().ptid),
                         registers=capture('info registers'),
                         instruction_bytes=capture('x/32bx $pc-16'),
-                        final_stacks=capture('thread apply all bt 20'),
+                        final_stacks=None if TARGET.get('selected_thread_only') else capture('thread apply all bt 20'),
                         final_frame_chains=[dict(thread=list(gdb.selected_thread().ptid), frames=frames())])
             state['trap_observations'].append(item)
             emit('LOGGER_TRAP', item)
+            if TARGET.get('selected_thread_only'):
+                status = pathlib.Path('/proc/%d/status' % gdb.selected_inferior().pid).read_text()
+                dispositions = {line.split(':')[0]: int(line.split()[1], 16)
+                                for line in status.splitlines() if line.startswith(('SigCgt:', 'SigIgn:'))}
+                item['kernel_signal_dispositions'] = dispositions
+                if not (dispositions['SigCgt'] | dispositions['SigIgn']) & (1 << 4):
+                    # GDB 15 mishandles group exit with concurrent exiting
+                    # threads. Deliver this unhandled application trap while
+                    # detaching, before the debugger processes group exit.
+                    state.update(outcome='unhandled-trap-detached', reason='default-sigtrap-disposition')
+                    break
             resume = 'signal SIGTRAP'
             continue
         if state['signal'] == 'SIGINT':
@@ -298,7 +326,8 @@ try:
             state.update(outcome='fault-observed', unix_time=time.time(), rip=int(gdb.parse_and_eval('$pc')), faulting_thread=list(gdb.selected_thread().ptid))
             state['maps'] = maps()
             state['frame_chain'] = frames()
-            for command in ('p/x $pc', 'info symbol $pc', 'info sharedlibrary', 'x/80i $pc-192', 'x/i $pc', 'info registers', 'p $_siginfo', 'p/x $_siginfo._sifields._sigfault.si_addr', 'info frame', 'bt 20', 'thread apply all bt 8'):
+            commands = ('p/x $pc', 'x/i $pc', 'info registers', 'p $_siginfo') if TARGET.get('selected_thread_only') else ('p/x $pc', 'info symbol $pc', 'info sharedlibrary', 'x/80i $pc-192', 'x/i $pc', 'info registers', 'p $_siginfo', 'p/x $_siginfo._sifields._sigfault.si_addr', 'info frame', 'bt 20', 'thread apply all bt 8')
+            for command in commands:
                 print('XSIM_CAPTURE ' + command + '\n' + capture(command), flush=True)
             break
     if state['outcome'] == 'incomplete':
@@ -317,13 +346,19 @@ finally:
         except Exception as error:
             state['final_globals_error'] = str(error)
         try:
-            state['final_threads'] = capture('info threads')
-            state['final_stacks'] = capture('thread apply all bt 20')
+            if TARGET.get('selected_thread_only'):
+                state['final_selected_frame_chain'] = frames()
+            else:
+                state['final_threads'] = capture('info threads')
+                state['final_stacks'] = capture('thread apply all bt 20')
         except Exception as error:
             state['final_capture_error'] = str(error)
         if state['preserves_sigtrap'] and state['signal'] in ('SIGTRAP', 'SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGABRT'):
             state['signal_delivery_on_detach'] = state['signal']
-            state['queued_signal_result'] = capture('queue-signal ' + state['signal'])
+            if TARGET.get('selected_thread_only'):
+                state['detach_signal_policy'] = capture('handle ' + state['signal'] + ' stop print pass')
+            else:
+                state['queued_signal_result'] = capture('queue-signal ' + state['signal'])
         state['detach'] = capture('detach')
     gdb.events.stop.disconnect(stopped)
     gdb.events.exited.disconnect(exited)

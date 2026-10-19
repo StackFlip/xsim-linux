@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original SpringBoard traps while FrontBoard registers a process event source after a pid message returns a nonpositive value; the receiver and producer are unknown.
-Evidence: .cache/large/bootstrap-v53-frontboard-invalid-pid-trap-capture-v1/snapshot.json
-Next: Qualify an observer for exiting threads, then capture the receiver and origin of FrontBoard's nonpositive pid return before changing a provider.
+Evidence: .cache/evidence/bootstrap-current-process-v53-r1/filter-stop/summary.json
+Next: Stopped under the user's filter rule; no retry or fallback follows this checkpoint.
+
+## Current-process capture stopped under the user's filter rule
+
+The bootstrap diagnosis subagent returned `This content was flagged for possible
+cybersecurity risk.` The user explicitly required a local commit and stop on
+that rejection, with no Claude subagents or GLM fallback. No diagnosis retry,
+build, test, probe, observer, original replay, provider freeze or installation
+follows the stop. Later diagnostic contents remain unread. The receiver,
+exact pid return and producer remain unknown and unaccepted, and the accepted
+original FrontBoard assertion above remains the blocker.
+
+Before the stop, the concurrent-thread-exit synthetic control passed with the
+run's natural signals. The full suite passed 200 tests with one existing skip
+in 47.653 seconds, after earlier failed fixture attempts preserved in the
+same command record. The committed observer and test hashes match the final
+pre-stop qualification. These are existing validation records; no test ran
+after the rejection. One unchanged-provider original replay was in progress.
+The first attachment armed all 13 FrontBoard and RunningBoardServices sites,
+observed for 599.875 seconds and detached cleanly. The next attachment used
+the same original SpringBoard 639477/starttime 5156723. The last reported
+sample at 1052.02 seconds was still migrating Stocks, TV, Tones and Vibrations,
+with no tuple or frame reported. Cleanup discovered an already-started third
+attachment; no result from the later attachments is accepted.
+
+Checkpoint cleanup froze the exact scheduling runners, detached the existing
+debugger, unregistered the existing parent and unloaded it with exit 0 in
+20.773 seconds. The three managed-label removals returned 1; final process
+inventory, rather than those statuses, establishes cleanup. Exact-identity
+termination cleared remaining owned originals, a reparented SpringBoard,
+Python wrappers and Qt. Final inventory has no live owned original, managed
+host, debugger or run wrapper. Baseline supervisor, server 45/starttime
+4915432 with TracerPid 0, prefix, persistent data and accepted kernel
+`9e851811`, display `300c98f1` and numeric helper `c8330269` remain preserved.
+All cleanup commands, statuses, durations, identities, original-image hashes
+and provider identity are in the checkpoint Evidence path. No gate, metric or
+Simulator acceptance check advances; all four acceptance checks remain false.
 
 ## Original SpringBoard reaches FrontBoard's invalid PID assertion
 
