@@ -1,7 +1,101 @@
 ## Status
-Blocker: Automatically restarted original SpringBoard processes exit with status 78 before any frame reaches Qt, and the actual exit caller is unknown.
-Evidence: .cache/large/bootstrap-v53-migration-exit-replacement-capture-v1/snapshot.json
-Next: Validate the loader file identity in its actual namespace, qualify the corrected observer, then capture the exit caller with the one remaining original replay.
+Blocker: Original SpringBoard traps while FrontBoard registers a process event source after a pid message returns a nonpositive value; the receiver and producer are unknown.
+Evidence: .cache/large/bootstrap-v53-frontboard-invalid-pid-trap-capture-v1/snapshot.json
+Next: Qualify an observer for exiting threads, then capture the receiver and origin of FrontBoard's nonpositive pid return before changing a provider.
+
+## Original SpringBoard reaches FrontBoard's invalid PID assertion
+
+The third and final original replay captures a completed main-thread int3
+record in original FrontBoard. The overall observer then fails with GDB abort
+134, so it has no accepted final result. An independent Codex review validates
+only the completed trap record, original image identity, live bytes, frame
+chain and the conditional branch below. The final SIGILL PC and the earlier
+replacement exit-78 caller remain unknown.
+
+Original SpringBoard Linux 699/starttime 4919834, Darwin 93, reaches the real
+SpringBoard framework `_SBSystemAppMain`, `_FBSystemShellInitialize`,
+FBSceneManager, FBProcessManager and workspace-dispatcher initialization.
+Its main executes original FrontBoard int3 at VM `0x719ca`; the captured PC
+is `0x719cb`, immediately before the original ud2. All 32 live bytes at
+VM `0x719bb` match original FrontBoard SHA `14faf5ae` and its mapped inode.
+The caller's saved return is VM `0x51d4`, after the exact cold.3 call in
+`registerSourceWithProcessHandle:`. Independent original launchd logs record
+this SpringBoard's SIGTRAP exit at 18:41:55.548198 UTC.
+
+Original code sends `pid` at VM `0x4ea5`, then tests signed eax at `0x4eab`.
+The nonpositive branch at `0x4ead` reaches that cold.3 call. Its original
+CFString is `invalid pid for %@`. This establishes only a signed low-32-bit
+message-send return less than or equal to zero. The exact value, receiver
+pointer, object validity and responsible backend are not captured; nil
+messaging remains unexcluded. The preceding original initializer sends
+`currentProcess` to the imported RBSProcessHandle class at VM `0x71107`, then
+passes its retained return to registration at `0x7111e`. That return needs
+measurement before any compatibility change. Compact proof and review are
+`attempt3-frontboard-invalid-pid-proof.json` and
+`attempt3-partial-analysis/independent-codex-review.md` in the working round.
+
+The corrected observer validates a mapped file through `/proc/PID/map_files`,
+its device/inode, the accepted frozen hash and 16 live bytes at every site.
+It does not assume `/proc/PID/root` resolves Darwin namespace paths. Btrfs's
+filesystem versus subvolume device numbers are checked through the open
+descriptor's mount ID. Negative controls reject another inode, a wrong hash
+and changed instruction bytes. All nine synthetic signal/trap/exit controls
+pass before attachment, including handled SIGRTMIN+1, a real int3, subsequent
+fault, natural unhandled-trap exit and bounded detach. Observer SIGINT is
+explicitly suppressed on detach; natural traps and fatal signals are passed.
+All 199 repository tests pass with one existing skip in 35.236 seconds.
+
+Both actual attachments select the same initial SpringBoard. The first arms
+all six accepted loader sites against inode 30934010/device 00:4d and dyld
+SHA `d4d4ccae`, observes no hit or trap for its 600-second window and detaches.
+Its GDB exit event with code None at detach is not an original process exit.
+The second emits all six validations and two completed trap records before
+GDB's `get_thread_regcache` assertion about an exited thread. Its later text
+reports SIGILL without a completed final PC. The second trap record is in
+another worker at the host syscall wrapper, not another main-thread fault.
+The observer command exits 134 after 336.768 seconds. Its missing final
+result, raw output and namespace warning remain preserved; no further
+observer or original replay follows it. Rapid concurrent thread exit needs
+qualification before the next observer can attach.
+
+Before this actual replay, preparation fails in 4.820 seconds at the first
+managed host submit with context 0/error 1105. No original runtime loads and
+no observer attaches. A separate read-only managed-context query corroborates
+that failure. The documented owned-container recovery preserves the same
+prefix, overlay, persistent data and all ten installed provider hashes,
+remounts the original APFS image read-only and verifies a real nonzero managed
+context/result 0. Old server 61 is replaced by server 45/starttime 4915432;
+accepted kernel `9e851811`, display `300c98f1` and numeric helper `c8330269`
+remain unchanged. The failed preparation and discovery request are retained
+separately and do not count as another original replay.
+
+Actual migration again loads original plugins. Eleven wrappers exit eight
+times with status 0, once with SIGSEGV and twice with SIGKILL during ordinary
+running. Original datamigrator Darwin 4976 exits 0 at 18:42:02.464259 UTC;
+this proves neither every plugin's success nor the final migration reply.
+Later original backboardd instances exit SIGILL twice without a fault capture,
+and one automatic SpringBoard replacement exits 0 with its caller unobserved.
+These later events establish no causal explanation for the captured assertion.
+
+SFB check-in, the 1170x2532 mode, swapchain and Indigo connection remain
+present. No frame arrives by the final 1353.476-second sample. Driver exits
+0 in 1459.515 seconds. Parent unregister succeeds; original unload exits 0 in
+20.536 seconds. RunningBoard, backboardd, logd and notifyd require
+identity-checked SIGKILL after the grace period. Managed remove commands obtain
+valid contexts but return ENOENT; their jobs are absent afterward. Qt is
+terminated and reaped with status -15. Independent final inventory has no live
+original, bridge, debugger or synthetic fixture. Server 45 survives with
+TracerPid 0, and installed hashes still match accepted providers. Clean full
+service lifecycle and all four Simulator acceptance checks remain false.
+
+Frozen `bootstrap-v53-frontboard-invalid-pid-trap-capture-v1`, manifest SHA
+`a4bea201cb54b59bada361f0cef98342269bddcdd0d1b03a9b2c4dacb9eacd79`,
+contains 371 read-only payloads and passes the shared verifier. Working summary
+is `.cache/evidence/bootstrap-migration-reply-v53-r1/attempt3-measured-summary.json`.
+It preserves all exact commands, outputs, timings, hashes, failed preparation,
+recovery, observer failures, completed records, independent review and cleanup.
+All three original replays in this round are used; no fourth replay runs.
+Worker and independent reviewer: OpenAI gpt-6.1-sol.
 
 ## Migration orchestrator exits and automatic SpringBoard replacements exit 78
 

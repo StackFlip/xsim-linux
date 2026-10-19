@@ -168,7 +168,12 @@ def main():
                             map_suffix='/RuntimeRoot/' + program, image_sha256=images)
             identity['preserve_sigtrap'] = args.preserve_traps
             if args.trace_loader_exit:
-                identity['image_files'] = {'/usr/lib/dyld': '/proc/%d/root/usr/lib/dyld' % target['pid']}
+                # The Darwin mount namespace path is not necessarily reachable
+                # through /proc/PID/root. Validate the mapped inode directly.
+                identity['image_sha256'] = {}
+                identity['checked_mapped_images'] = {'/usr/lib/dyld': dict(
+                    sha256=images['/usr/lib/dyld'],
+                    aliases=['/usr/libexec/darling/usr/lib/dyld'])}
             render_script(script, sites, {}, identity)
         else:
             source = Path(__file__).with_name('bootstrap_startup_trap_observer.gdb' if args.preserve_traps else 'bootstrap_backboardd_observer.gdb.in')

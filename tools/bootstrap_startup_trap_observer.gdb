@@ -4,6 +4,7 @@ set print thread-events off
 handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop noprint pass
 handle SIGTRAP stop print nopass
 handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
+handle SIGINT stop print nopass
 python
 import gdb,json,pathlib,struct,time
 state=dict(outcome='incomplete',started_unix_time=time.time(),signals_only=True,

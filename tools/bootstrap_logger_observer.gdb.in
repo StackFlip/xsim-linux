@@ -4,6 +4,7 @@ set print thread-events off
 handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop noprint pass
 handle SIGTRAP nostop noprint nopass
 handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
+handle SIGINT stop print nopass
 python
 import gdb, json, pathlib, time, struct, sys, hashlib, math
 sys.path.insert(0, '/workspace')
@@ -121,7 +122,15 @@ def frames():
     return result
 class Site(gdb.Breakpoint):
     def __init__(self, name, spec, captures):
-        super().__init__('*%#x' % resolve(spec), internal=True)
+        address = resolve(spec)
+        if spec[0] == 'image' and spec[1] in TARGET.get('checked_mapped_images', {}):
+            from tools.observer_mapped_image import checked_image_site
+            checked = TARGET['checked_mapped_images'][spec[1]]
+            validation = checked_image_site(gdb.selected_inferior().pid, maps(),
+                spec[1], address, checked['sha256'], memory, checked.get('aliases', []))
+            state.setdefault('mapped_site_validations', {})[name] = validation
+            emit('LOGGER_MAPPED_SITE', dict(name=name, **validation))
+        super().__init__('*%#x' % address, internal=True)
         self.name, self.captures = name, list(captures or [])
     def stop(self):
         try:
@@ -273,6 +282,10 @@ try:
         if state['preserves_sigtrap'] and state['signal'] == 'SIGTRAP' and gdb.selected_inferior().pid:
             item = dict(signal='SIGTRAP', unix_time=time.time(), rip=int(gdb.parse_and_eval('$pc')),
                         maps=maps(), siginfo=capture('p $_siginfo'),
+                        faulting_thread=list(gdb.selected_thread().ptid),
+                        registers=capture('info registers'),
+                        instruction_bytes=capture('x/32bx $pc-16'),
+                        final_stacks=capture('thread apply all bt 20'),
                         final_frame_chains=[dict(thread=list(gdb.selected_thread().ptid), frames=frames())])
             state['trap_observations'].append(item)
             emit('LOGGER_TRAP', item)

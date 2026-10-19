@@ -74,12 +74,20 @@ class StartupTrapObserverTests(unittest.TestCase):
             compiled = subprocess.run(['gcc', '-static', '-g', '-O0', '-fno-omit-frame-pointer',
                 '-o', str(binary), str(source)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            for trace_exit in (False, True):
+            symbols = subprocess.run(['nm', str(binary)], capture_output=True, text=True, check=True)
+            exit_vm = int(next(line.split()[0] for line in symbols.stdout.splitlines()
+                               if line.endswith(' fixture_exit_entry')), 16)
+            for trace_exit in (False, True, 'mapped'):
                 if trace_exit:
                     from tools.observe_logger_reader import render_script
                     target = dict(original_path=str(binary), original_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                                   text_vm=0, text_file_offset=0, fat_offset=0, preserve_sigtrap=True)
-                    render_script(observer, {'exit_entry': [['sym', 'fixture_exit_entry'], ['exit-caller']]}, {}, target)
+                    site = ['sym', 'fixture_exit_entry']
+                    if trace_exit == 'mapped':
+                        target['checked_mapped_images'] = {str(binary): dict(
+                            sha256=target['original_sha256'], aliases=[str(binary)])}
+                        site = ['image', str(binary), exit_vm, 0x400000, 0]
+                    render_script(observer, {'exit_entry': [site, ['exit-caller']]}, {}, target)
                 else:
                     shutil.copyfile(ROOT / 'tools/bootstrap_startup_trap_observer.gdb', observer)
                 marker = 'XSIM_LOGGER_RESULT ' if trace_exit else 'XSIM_FAULT_RESULT '
@@ -103,7 +111,12 @@ class StartupTrapObserverTests(unittest.TestCase):
                             self.assertEqual(len(rows), 1, observed.stdout + observed.stderr)
                             result = rows[0]
                             self.assertTrue(result['preserves_sigtrap'])
-                            self.assertEqual(result['armed_breakpoint_count'], 1 if trace_exit else 0)
+                            self.assertEqual(result['armed_breakpoint_count'], 1 if trace_exit else 0,
+                                             observed.stdout + observed.stderr)
+                            if trace_exit == 'mapped':
+                                validation = result['mapped_site_validations']['exit_entry']
+                                self.assertEqual(validation['sha256'], target['original_sha256'])
+                                self.assertEqual(len(validation['instruction_bytes']), 32)
                             self.assertEqual(len(result['trap_observations']), 1, observed.stdout + observed.stderr)
                             if trace_exit:
                                 self.assertEqual(len(result['sites']), 0 if mode == 'unhandled' else 1)
