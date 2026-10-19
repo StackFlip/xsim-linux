@@ -98,6 +98,25 @@ PROCESS_SITES.update({
         ('rbs_pid_return', 0x383ec, ['signed-eax']),
     )
 })
+PRODUCER_SITES = dict(PROCESS_SITES)
+PRODUCER_SITES.update({
+    name: [['image', RBS, vm, 0, 16384], captures]
+    for name, vm, captures in (
+        ('rbs_handle_dispatch_call', 0x4321e, ['rbs-block-rsi']),
+        ('rbs_handle_dispatch_return', 0x43223, ['rbs-byref-rbx']),
+        ('rbs_handle_block_entry', 0x1b0b1, ['rbs-block-rdi']),
+        ('rbs_handle_existing_test', 0x1b0f1, ['rbs-block-rbx']),
+        ('rbs_handle_state_test', 0x1b100, ['rbs-block-rbx']),
+        ('rbs_handle_fallback_entry', 0x1b10e, ['rbs-block-rbx']),
+        ('rbs_handle_getpid_return', 0x1b162, ['signed-eax', 'rbs-block-rbx']),
+        ('rbs_identity_call', 0x1b174, ['signed-ecx', 'raw-object-rdx', 'selector-rsi', 'rbs-block-rbx']),
+        ('rbs_identity_return', 0x1b177, ['raw-object-rax', 'rbs-block-rbx']),
+        ('rbs_handle_init_call', 0x1b19b, ['raw-object-rdi', 'raw-object-rdx', 'selector-rsi', 'rbs-block-rbx']),
+        ('rbs_handle_init_return', 0x1b19e, ['raw-object-rax', 'rbs-block-rbx']),
+        ('rbs_handle_fallback_stored', 0x1b1ae, ['rbs-block-rbx']),
+        ('rbs_handle_existing_return', 0x1b1cd, ['rbs-block-rbx']),
+    )
+})
 
 TARGETS = {
     'backboardd': ('usr/libexec/backboardd',
@@ -146,16 +165,20 @@ def main():
                         help='Record the accepted Darling loader exit/halt caller and message')
     traces.add_argument('--trace-current-process', action='store_true',
                         help='Capture original FrontBoard currentProcess and pid registers without inferior calls')
+    traces.add_argument('--trace-handle-producer', action='store_true',
+                        help='Correlate original connection, dispatch block, identity and handle construction')
     parser.add_argument('--preserve-traps', action='store_true',
                         help='Capture SIGTRAP and preserve its actual delivery and disposition')
     args = parser.parse_args()
-    assert 1 <= args.bound_seconds <= 600
-    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit or args.trace_current_process
+    assert 1 <= args.bound_seconds <= (2400 if args.trace_handle_producer else 600)
+    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit or args.trace_current_process or args.trace_handle_producer
     assert not traced or args.target == 'springboard'
     images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else EXIT_IMAGES if args.trace_exit else {}
     sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else EXIT_SITES if args.trace_exit else {}
     if args.trace_current_process:
         images, sites = PROCESS_IMAGES, PROCESS_SITES
+    if args.trace_handle_producer:
+        images, sites = PROCESS_IMAGES, PRODUCER_SITES
     if args.trace_loader_exit:
         from xsim.macho import MachO
         loader = (args.provider_snapshot / 'dyld').read_bytes()
@@ -198,7 +221,7 @@ def main():
                             text_vm=0x100000000, text_file_offset=0, fat_offset=16384,
                             map_suffix='/RuntimeRoot/' + program, image_sha256=images)
             identity['preserve_sigtrap'] = args.preserve_traps
-            if args.trace_current_process:
+            if args.trace_current_process or args.trace_handle_producer:
                 identity['selected_thread_only'] = True
                 identity['detach_after_site'] = 'pid_return'
                 identity['image_sha256'] = {}
@@ -225,7 +248,10 @@ def main():
             '--env', 'XSIM_OBSERVER_SYSCALL_TRACE=0', '--env', 'XSIM_OBSERVER_KEVENT_TRACE=0',
             'xsim-bootstrap', 'timeout', '--signal=INT', '--kill-after=15', str(args.bound_seconds),
             'gdb', '-q', '-nx', '-batch', '-iex', 'set non-stop off',
-            '-p', str(target['pid']), '-ex', guard, '-x', str(script.resolve())],
+            '-p', str(target['pid']), '-ex', guard,
+            '-ex', 'set logging file ' + str((evidence / 'observer-live.log').resolve()),
+            '-ex', 'set logging overwrite on', '-ex', 'set logging enabled on',
+            '-x', str(script.resolve())],
             timeout=args.bound_seconds + 45)
         report['observer_exit_code'] = result['exit_code']
         marker = 'XSIM_LOGGER_RESULT ' if traced else 'XSIM_FAULT_RESULT '

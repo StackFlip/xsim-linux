@@ -1,7 +1,49 @@
 ## Status
 Blocker: Original SpringBoard receives a nonnull RBSProcessHandle from currentProcess whose pid getter returns -1 during FrontBoard process-source registration; the handle producer is unknown.
-Evidence: .cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json
-Next: Check the owned managed host context, then qualify a capture of the original handle producer, getpid and identity/handle initializer results with pointer correlation.
+Evidence: .cache/evidence/bootstrap-current-process-v53-resume-r2/filter-stop/summary.json
+Next: Stopped under the user's filter rule; no retry or fallback follows this checkpoint.
+
+## Handle-producer capture stopped under the user's filter rule
+
+The bootstrap subagent returned `This content was flagged for possible
+cybersecurity risk.` The user's commit-and-stop instruction applies. Later
+producer contents remain unread and unaccepted. The original handle producer,
+getpid result and identity/handle initialization remain unknown. The accepted
+nonnull handle and PID -1 tuple at commit `64a914d` remains the runtime blocker.
+
+Before the stop, the producer observer and its synthetic control pass the
+202-test repository suite with one existing skip in 50.658 seconds. The
+control reproduces the earlier 64-byte block overread at an unmapped boundary;
+the final observer reads the original 48-byte block. Independent review
+verifies the corrected boundary behavior, copied-block and forwarded-byref
+correlation, ordinary signals, concurrent thread exits, fault delivery and
+live logging. All six current source hashes match that pre-stop qualification.
+No test, build, probe, new observer, replay, provider freeze or installation
+follows the rejection. These source additions are preparation, not an accepted
+producer result or gate advancement.
+
+One unchanged-provider original replay and one 2200-second observer attachment
+were in progress. Cleanup freezes the exact master, driver and observer wrapper
+before interrupting existing GDB 146821. Original SpringBoard 145652/starttime 5630021
+then has TracerPid 0. Cleanup terminates the frozen wrappers without resuming
+their diagnosis or consuming later outputs. Original unregister returns 0;
+parent unload returns 0 in 20.451 seconds. The three managed-label removals
+return 1/ENOENT, and inventories establish that their hosts are absent. Qt and
+three surviving original daemons receive identity-checked SIGTERM; remaining
+logd requires SIGKILL. An oversized cleanup argv fails before spawning a child;
+the failed argv and missing-duration limitation are preserved, then the helper
+passes only identity fields. This cleanup error establishes no runtime result.
+
+Final independent inventories contain no live owned original, bridge, debugger,
+synthetic fixture or host run wrapper. Baseline server 40/starttime 5581110 and host
+launchd 55/starttime 5581111 survive with TracerPid 0. The existing v53 prefix and
+persistent device data remain preserved. Sixteen installed provider paths and
+seventy-two composite bridge paths retain their expected hashes. Accepted
+kernel `9e851811`, display `300c98f1` and numeric helper `c8330269` are unchanged.
+Exact cleanup commands, exits, timings, identities, qualification and hashes
+are in the checkpoint Evidence path. No gate or metric advances, and all four
+Simulator acceptance checks remain false. Worker and cleanup reviewer:
+OpenAI gpt-6.1-sol.
 
 ## Original currentProcess returns a handle whose pid is -1
 

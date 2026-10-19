@@ -30,6 +30,22 @@ def memory(address, size):
     return bytes(gdb.selected_inferior().read_memory(address, size))
 def word(address):
     return struct.unpack('<Q', memory(address, 8))[0]
+def raw_object(address, size=80):
+    return dict(address=address, bytes=memory(address, size).hex() if address else None)
+def byref_snapshot(address):
+    result = raw_object(address, 48)
+    if address:
+        forwarding = word(address + 8)
+        result['forwarding'] = raw_object(forwarding, 48)
+        if forwarding:
+            result['value'] = raw_object(word(forwarding + 0x28))
+    return result
+def block_snapshot(address):
+    result = raw_object(address, 48)
+    if address:
+        result['connection'] = raw_object(word(address + 0x20), 160)
+        result['byref'] = byref_snapshot(word(address + 0x28))
+    return result
 def double_value(raw):
     value = struct.unpack('<d', raw)[0]
     return dict(bytes=raw.hex(), value=value if math.isfinite(value) else str(value))
@@ -153,10 +169,17 @@ class Site(gdb.Breakpoint):
                     elif capture == 'rbs-connection':
                         address = regs['rdi']
                         item['rbs_connection'] = dict(address=address, bytes=memory(address, 160).hex() if address else None)
+                    elif capture.startswith('rbs-block-'):
+                        register = capture.removeprefix('rbs-block-')
+                        item['rbs_block'] = block_snapshot(regs[register])
+                    elif capture == 'rbs-byref-rbx':
+                        item['rbs_byref'] = byref_snapshot(regs['rbx'])
                     elif capture == 'selector-rsi':
                         item['selector'] = string(regs['rsi']) if regs['rsi'] else None
                     elif capture == 'signed-eax':
                         item['signed_eax'] = struct.unpack('<i', struct.pack('<I', regs['rax'] & 0xffffffff))[0]
+                    elif capture == 'signed-ecx':
+                        item['signed_ecx'] = struct.unpack('<i', struct.pack('<I', regs['rcx'] & 0xffffffff))[0]
                     elif capture == 'deref-int-rdi':
                         item['rdi_int'] = struct.unpack('<i', memory(regs['rdi'], 4))[0]
                     elif capture == 'deref-int-rbp-0xc':
@@ -347,6 +370,7 @@ finally:
             state['final_globals_error'] = str(error)
         try:
             if TARGET.get('selected_thread_only'):
+                state['final_selected_thread'] = list(gdb.selected_thread().ptid)
                 state['final_selected_frame_chain'] = frames()
             else:
                 state['final_threads'] = capture('info threads')
