@@ -5,7 +5,22 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Current safety-filter checkpoint on 2026-10-19
+## Current original managed observation on 2026-10-19
+
+Accepted kernel `9e851811` is independently installed with unchanged display
+addon `300c98f1` in bootstrap's new owned v53 prefix. An uninstrumented measured
+run keeps the same original launchd_sim, SpringBoard and backboardd alive
+through 300 seconds. Original SFB check-in, 1170x2532 mode and swapchain creation
+succeed; actual Indigo registration connects the Qt input socket. No frame
+arrives. Original launchd additionally reports demanded migration jobs. Their
+main functions and complete lifecycles remain unverified. No original
+synchronous-IPC call/return was captured, so survival does not establish that
+specific gate passed. The next bounded capture will identify the current wait
+or fault. Frozen baseline `c4ef2689` and exact evidence are in
+[bootstrap progress](bootstrap-progress.md). All four acceptance checks remain
+false, and full cleanup still needs forced daemon termination.
+
+## Historical safety-filter checkpoint on 2026-10-19
 
 The kernel subagent hit a cybersecurity filter rejection. The user's
 commit-and-stop instruction applies. Only existing evidence inspection,
@@ -26,7 +41,7 @@ Exact checkpoint is `.cache/evidence/native-sync-ipc-foreign-v53-r1/filter-stop-
 see [kernel progress](native-kernel-progress.md). All four Simulator acceptance
 checks remain false.
 
-## Current original backboardd boundary on 2026-10-19
+## Historical original backboardd boundary on 2026-10-19
 
 A resumed measured run on unchanged accepted providers identifies the actual
 backboardd synchronous IPC refusal. Its active workloop has owner 0 and
@@ -234,7 +249,8 @@ runtime mounted read-only through APFS FUSE.
 | Original backboardd foreign-servicer synchronous IPC predicate | `.cache/large/bootstrap-v52-original-backboardd-foreign-servicer-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-backboardd-sync-tuple-v52-r1/measured-tuple-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 120-payload capture `8b372c6c` verifies one resumed attempt with unchanged kernel `108bb9e4`, display `300c98f1`, owned v51-r3 prefix and server43/start2824516. Original backboardd35025/start3381206 worker40995 has actual owner0/active1/priority0 and bound servicer76803 different from current pthread Mach76299. Supported filter-17/flags9/fflags0x80000100/xflags0 and full debounce match precede a paired return45 with no retained note. Same worker then faults SIGILL at original libdispatch VM0x38bdf, RAX/RDI45/R12request74759. Same-worker thread-self reply independently returns76299; RPC83 returns45/state0x10400040000, with no RPC84 before the fault. Exact-current five observer fixtures and all195 repository tests pass with one existing skip. Raw PID-namespace warning is retained; all-stop observation may perturb scheduling and establishes one tuple, not its frequency. Driver0/410.252s, master0/411.780s, unload0/23.281s; three daemon survivors need SIGKILL, Qt is reaped and final inventory is clean on the same server with TracerPid0. No frame arrives in300s; all four acceptance checks remain false. Kernel owns the real authenticated bound-servicer attachment and lifetime backend. |
 
 
-| Accepted foreign-servicer synchronous IPC attachment component | `.cache/large/native-sync-ipc-provider-v53-accepted-r2/snapshot.json`, `.cache/evidence/native-sync-ipc-foreign-v53-resume-r1/summary.json`, [kernel progress](native-kernel-progress.md) | Frozen 505-payload provider `9e851811` passes independent packaging verification with all payloads and manifest mode 0444 and directories mode 0555. Production bytes match measured candidate `0c5024f2`; only darlingserver and the two libxsim_kernel adapters differ from accepted v51. The resumed dispatch reuses server13375/start3436794, SHA `34c9fad6`, existing prefix and overlay with no provider install or restart. Existing 18 focused controls and 18 regression gates, BANK111/111/0, two OOL descriptors/24576 bytes, repeated-wake controls and unchanged truncate19-to4097/exit0 remain preserved. Fresh 195 repository tests pass with one existing skip in30.017s. Fresh host/platform-7 controls observe actual foreign target linkage and replies with zero final backend state; final platform-7 control exits0 in20.398s after accepted-snapshot and installed-hash verification, and the same server survives with TracerPid0. The freeze repair stages writable directories in new accepted-r2 before freezing them; historical partial accepted-r1 remains untouched and unaccepted. Required Linux priority promotion remains unsupported45. Each 16-iteration death control observes 16 attachments and zero refusals; both race outcomes and allocation-window interleaving are unproved. Changed-provider original backboardd replay remains pending; this component result advances no Simulator acceptance check and all four remain false. |
+| Accepted foreign-servicer synchronous IPC attachment component | `.cache/large/native-sync-ipc-provider-v53-accepted-r2/snapshot.json`, `.cache/evidence/native-sync-ipc-foreign-v53-resume-r1/summary.json`, [kernel progress](native-kernel-progress.md) | Frozen 505-payload provider `9e851811` passes independent packaging verification with all payloads and manifest mode 0444 and directories mode 0555. Production bytes match measured candidate `0c5024f2`; only darlingserver and the two libxsim_kernel adapters differ from accepted v51. The resumed dispatch reuses server13375/start3436794, SHA `34c9fad6`, existing prefix and overlay with no provider install or restart. Existing 18 focused controls and 18 regression gates, BANK111/111/0, two OOL descriptors/24576 bytes, repeated-wake controls and unchanged truncate19-to4097/exit0 remain preserved. Fresh 195 repository tests pass with one existing skip in30.017s. Fresh host/platform-7 controls observe actual foreign target linkage and replies with zero final backend state; final platform-7 control exits0 in20.398s after accepted-snapshot and installed-hash verification, and the same server survives with TracerPid0. The freeze repair stages writable directories in new accepted-r2 before freezing them; historical partial accepted-r1 remains untouched and unaccepted. Required Linux priority promotion remains unsupported45. Each 16-iteration death control observes 16 attachments and zero refusals; both race outcomes and allocation-window interleaving are unproved. Bootstrap measures the changed-provider original replay separately below; this component result advances no Simulator acceptance check and all four remain false. |
+| Original SpringBoard and backboardd survive changed-provider managed observation | `.cache/large/bootstrap-v53-original-survival-baseline-v1/snapshot.json`, `.cache/evidence/bootstrap-foreign-sync-v53-r1/baseline-measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 95-payload baseline `c4ef2689` independently verifies accepted kernel `9e851811` with unchanged display addon `300c98f1` in new owned v53 prefix. Ten kernel and 71 composite bridge hashes match; unchanged truncate exits0/19-to4097 bytes. Same original parent250/start4246689, SpringBoard465/start4248742 and backboardd471/start4248750 survive full300s; SpringBoard has16 threads and backboardd40. Actual SFB check-in,1170x2532/scale3 mode and swapchain creation succeed; Indigo registration connects Qt input. No frame arrives. Original launchd reports demanded datamigrator/migrationpluginwrapper startup and wrapper exit0; their mains/lifecycles remain unverified. No original sync-IPC call/return is captured, so that specific gate is unproved. Driver0/408.329s, unload0/20.643s; four daemons require SIGKILL, Qt is reaped, final inventory clean and same server61/start4242721 survives with TracerPid0. All195 tests pass/skip1. All four Simulator acceptance checks remain false. |
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
@@ -246,26 +262,24 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v51-r3-prefix` and its matching overlay,
-with configuration `device26-bootstrap-ui-replay-v51-r3/ui/configuration`.
-Its accepted kernel is `108bb9e4`, display addon is `300c98f1` and preserved
-server is 43/starttime 2824516. Current measured evidence and next actions are
+Bootstrap owns `bootstrap-ui-replay-v53-prefix` and its matching overlay,
+with configuration `device26-bootstrap-ui-replay-v53/ui/configuration`.
+Its accepted kernel is `9e851811`, unchanged display addon is `300c98f1` and
+server is 61/starttime 4242721. Current measured evidence and next actions are
 in the three-line status at the top of [bootstrap progress](bootstrap-progress.md).
-The stopped v51-r2 and earlier prefixes remain preserved.
+The v51-r3 and earlier prefixes remain preserved.
 
-The next measured failure is original backboardd's synchronous IPC request for
-a loop served by another thread. The narrow accepted backend supports the
-current servicer only. Kernel owns a real authenticated foreign-servicer
-attachment, donation and cleanup implementation; its status is in
-[kernel progress](native-kernel-progress.md). Its changed candidate has completed
-component controls but the accepted freeze failed; the kernel cybersecurity
-filter stop permits only checkpoint bookkeeping. No changed-provider bootstrap
-installation or original replay occurred. The partially populated accepted-named
-directory remains unaccepted. Display's original valid geometry
-result remains accepted; its status is in [display progress](native-display-progress.md).
-No frame or input-to-screen acceptance exists. The latest managed run cleans
-all original and managed processes, preserves the server and advances none of
-the four Simulator acceptance checks. Historical gate details remain above.
+Original SpringBoard and backboardd survive the latest managed observation
+with SFB check-in, valid display mode and swapchain creation. No frame arrives
+in 300 seconds. The next narrow capture must identify their current wait or
+fault. Kernel's real foreign-servicer attachment component is accepted in
+`9e851811`; its actual original operation remains unobserved in this
+uninstrumented baseline. The earlier partial r1 directory remains unaccepted.
+Display's original valid geometry result remains accepted; its status is in
+[display progress](native-display-progress.md). No frame or input-to-screen
+acceptance exists. The latest completed managed run cleans all original and
+managed processes after forced daemon termination and preserves the server.
+None of the four Simulator acceptance checks advances.
 
 ### Snapshot handoffs and historical boundaries
 

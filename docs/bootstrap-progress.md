@@ -1,7 +1,59 @@
 ## Status
-Blocker: Original backboardd asks to attach synchronous IPC to a workloop served by another thread, receives unsupported error 45 and triggers SIGILL before a frame arrives.
-Evidence: .cache/large/bootstrap-v52-original-backboardd-foreign-servicer-capture-v1/snapshot.json
-Next: Kernel must implement a real attachment to the authenticated bound servicer, retain its lifetime and prove cleanup before bootstrap replays the unchanged original jobs.
+Blocker: Original SpringBoard and backboardd remain alive after display swapchain creation, but no frame reaches Qt during 300 seconds.
+Evidence: .cache/large/bootstrap-v53-original-survival-baseline-v1/snapshot.json
+Next: Capture the current original SpringBoard and backboardd wait or fault with the qualified bounded signal observer on the same owned prefix.
+
+## Original SpringBoard and backboardd survive the changed-provider observation
+
+Bootstrap independently verifies accepted kernel snapshot
+`native-sync-ipc-provider-v53-accepted-r2`, manifest SHA
+`9e8518118da0ef06c55b5be6c221922737d25d57cdd000009c5bc0e22f1975ec`,
+and unchanged display addon `300c98f1`. Changed kernel production bytes require
+new owned `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v53-prefix` and
+matching overlay, with configuration under
+`device26-bootstrap-ui-replay-v53/ui/configuration`. The v51-r3 prefix and
+prior evidence remain preserved. Preparation exits 0; unchanged original
+truncate exits 0 and grows 19 bytes to 4097. All ten installed kernel hashes
+and all 71 composite display bridge hashes match their frozen payloads.
+The exact seven jobs, environment, original parent label and shared v42 data
+remain equivalent after required owned-path substitutions.
+
+The display addon's qualification still names accepted kernel `108bb9e4` in
+its unchanged frozen metadata. This run measures the new composition with
+`9e851811` separately. It retains the explicit IOSurface server-only
+`DYLD_LIBRARY_PATH`, original 1170x2532 mode, scale 3 and measured refresh.
+No Apple file or frozen qualification metadata changes.
+
+Attempt 1 uses no debugger or breakpoints. Same original launchd_sim Linux
+250/starttime 4246689, SpringBoard 465/starttime 4248742 and backboardd
+471/starttime 4248750 remain alive at the full 300-second sample. SpringBoard
+has 16 threads and backboardd 40. Original SFB check-in, configured mode and
+swapchain creation succeed. The actual Indigo guest send-right registration
+connects the Qt input socket. No frame arrives. That routing result does not
+establish input-to-screen behavior. Original launchd additionally reports
+starting datamigrator and migrationpluginwrapper through demanded services,
+and reports the latter exiting 0. Their actual main functions and complete
+lifecycles are not independently established.
+
+This uninstrumented run records no original synchronous-IPC request or return.
+Survival does not prove that specific original operation passed. The next
+narrow capture must identify the current active wait or fault rather than
+carry forward the historical handoff trap as the current measured failure.
+
+Driver exits 0 in 408.329 seconds. Original unload exits 0 in 20.643 seconds.
+RunningBoard, backboardd, logd and notifyd need identity-checked SIGKILL after
+the 45-second grace. Qt is reaped and an independent final inventory finds no
+live original, managed host or debugger. Same server 61/starttime 4242721
+survives with TracerPid 0. Full service lifecycle and all four Simulator
+acceptance checks remain false. All 195 repository tests pass with one existing
+skip in 30.880 seconds. No cybersecurity filter rejection occurs.
+
+Frozen baseline `bootstrap-v53-original-survival-baseline-v1`, manifest SHA
+`c4ef268997ee9d49a729f73df805283b99a140ae33bdb7c52e7e26a1e761a80b`,
+contains 95 read-only payloads and passes the shared verifier. Exact commands,
+exit codes, output, timings, original image hashes, provider composition and
+cleanup are under `.cache/evidence/bootstrap-foreign-sync-v53-r1/` and the
+preserved `-a1-original` directory. Worker OpenAI gpt-6.1-sol.
 
 ## Original backboardd foreign-servicer synchronous IPC tuple measured
 
