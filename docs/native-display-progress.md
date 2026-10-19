@@ -1,7 +1,57 @@
 ## Status
-Blocker: Original SpringBoard's CARenderServer lookup returns raw 32 with no port and its display monitor traps on an empty CADisplay list in a replay where original launchd_sim disappears.
-Evidence: `.cache/evidence/bootstrap-display-bounds-r1/`
-Next: Measure original backboardd's CA server check-in in the managed Simulator namespace after the parent synchronous IPC backend advances.
+Blocker: Original SpringBoard receives a real display with empty selected mode and zero bounds, then its display-configuration assertion throws and libunwind faults.
+Evidence: `.cache/evidence/bootstrap-sync-ipc-v51-managed-r1-a2-springboard-observer/`
+Next: Measure original SpringBoard with the frozen display-mode addon and capture the original CA allocator request that the host IOSurface service rejects.
+
+## Original SFB mode correction and next allocation boundary
+
+Bootstrap's frozen 237-payload capture `595db370` proves genuine backboardd
+CA check-in and port-set insertion, followed by original SpringBoard lookup
+and a successful 329-byte display query. The returned list contains one real
+host display. Its selected FBS mode is empty, actual bounds are zero and
+pointScale is 1.0. The observer's old `fbs_current_mode_return` label actually
+follows the rotation getter; it does not measure `CADisplay.currentMode`.
+
+The original SFB consumer now measures the missing host contract directly.
+The unchanged listener advertises width 1170 and height 2532 but leaves
+preferred UI scale, pixel format, color space and refresh zero. Original
+QuartzCore `SimDisplay::map_surfaces` tests its current mode's refresh word at
+VM `0x2b28b9` and selects empty modes and zero size when it is zero. Original
+`SimFramebufferServer`'s mode constructor at VM `0x37565` identifies the packed
+fields. QuartzCore computes seconds as `100.0 / refresh`, so the unit is
+hundredths of hertz. Original host server code at `0x10a08-0x10a43` maps named
+sRGB to color-space 1. Its pixel-format switch accepts packed BGRA.
+
+The corrected listener requires explicit runtime refresh metadata, reports
+the configured mode and supplies those real CPU backend fields. The selected
+original iPhone 17e profile, model `iPhone18,5`, hashes `d7aca161` and provides
+1170 by 2532 with integer UI scale 3. The same XCB Qt backend used by the viewer
+reports actual output `eDP-1`, 143.881735255 Hz, encoded as 14388 centihertz.
+No missing physical metadata receives an invented refresh. The original SFB
+getter returns the complete configured mode and actual device/canvas sizes.
+The old-listener control exits 20 in 21.970 seconds; the corrected run exits
+zero in 20.613 seconds. All 192 repository tests pass with one skip in
+29.405 seconds.
+
+Frozen listener-only addon `.cache/large/display-sfb-mode-addon-v1`, snapshot
+SHA-256 `85e76ca583f3d1c29eb5480cf2134c8f83ea2bd4edbc922ecc8fdbbdcb7fa116`,
+contains 15 verified read-only payloads. Its `addon.json` records full host
+arguments, source/base hashes and the accepted synchronous-IPC kernel
+reference `108bb9e4`. It includes no kernel or server executable. The existing
+display prefix and all installed provider bytes remain unchanged. Bootstrap
+owns its new-prefix installation and subsequent original-process validation.
+
+Evidence is `.cache/evidence/display-sfb-mode-v1/`. Socket-path, direct-task
+namespace and missing enable-environment preparation failures are retained;
+none is interpreted as a backend result. The successful component uses the
+existing managed host and context-exec launchers. A supplementary original
+local CA server explicitly calls its own `_detectSimDisplays`, returns 1 and
+enumerates one display, then creates a real SFB swapchain. Actual
+IOSurface.Remote method 2 returns `0xe00002c2` with zero allocated bytes;
+original CA bounds therefore remain zero. That run exits 20 in 20.581 seconds.
+The next task must capture that actual request before changing the allocator.
+This is a component correction, not a SpringBoard geometry or frame result;
+all Simulator acceptance checks remain false.
 
 ## Original CA startup observer preparation
 

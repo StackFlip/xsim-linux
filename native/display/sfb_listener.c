@@ -101,7 +101,8 @@ static int load_apple(struct AppleSFB *api, const char *path)
              api->swapchain && api->reply && api->deallocate) ? -1 : 0;
 }
 
-static void add_display(struct AppleSFB *api, void *reply, uint32_t width, uint32_t height)
+static void add_display(struct AppleSFB *api, void *reply, uint32_t width, uint32_t height,
+                        uint32_t scale, uint32_t refresh)
 {
     unsigned char properties[180] = {0};
     const char uid[] = "xsim-linux-display", name[] = "Linux CPU display";
@@ -115,6 +116,13 @@ static void add_display(struct AppleSFB *api, void *reply, uint32_t width, uint3
     unsigned char mode[35] = {0};
     xsim_write_u32(mode, 1); /* Display ID used to associate this mode. */
     xsim_write_u32(mode + 4, width); xsim_write_u32(mode + 8, height);
+    /* Original SimFramebufferServer DisplayMode(mode:) and QuartzCore's
+     * SimDisplay consume these packed words. Refresh is hundredths of Hz;
+     * leaving it zero makes Apple's map_surfaces publish empty modes/size. */
+    xsim_write_u32(mode + 12, scale);
+    xsim_write_u32(mode + 20, XSIM_FRAME_BGRA);
+    xsim_write_u32(mode + 24, 1); /* QuartzCore's supported CPU color space. */
+    xsim_write_u32(mode + 28, refresh);
     mode[32] = mode[34] = 1; /* Preferred/current mode. */
     api->mode(reply, mode);
 }
@@ -124,7 +132,8 @@ int main(int argc, char **argv)
     if (argc < 4) {
         printf("Usage: sfb-listener <Mach-service> <Darling-viewer-socket> "
                "--diagnostic|--runtime [--frames N] [--apple-library PATH] "
-               "[--width N --height N] [--diagnostic-timeout-ms N] [--trace-origin 0|1]\n"); return 2;
+               "[--width N --height N --scale N --refresh-centihz N] "
+               "[--diagnostic-timeout-ms N] [--trace-origin 0|1]\n"); return 2;
     }
     uint32_t flags;
     if (!strcmp(argv[3], "--diagnostic")) flags = XSIM_FRAME_DIAGNOSTIC;
@@ -132,6 +141,7 @@ int main(int argc, char **argv)
     else return 2;
     long limit = 0, width = 16, height = 16, diagnosticHold = 0;
     long diagnosticTimeout = 10000;
+    long scale = 1, refresh = 0;
     int traceOrigin = 0;
     struct AppleSFB api = {0};
     for (int i = 4; i < argc; i += 2) {
@@ -139,6 +149,8 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--frames")) limit = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--width")) width = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--height")) height = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--scale")) scale = strtol(argv[i + 1], 0, 10);
+        else if (!strcmp(argv[i], "--refresh-centihz")) refresh = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--hold-fence-ms") && flags)
             diagnosticHold = strtol(argv[i + 1], 0, 10);
         else if (!strcmp(argv[i], "--diagnostic-timeout-ms") && flags)
@@ -154,6 +166,12 @@ int main(int argc, char **argv)
     if (diagnosticTimeout <= 0 || diagnosticTimeout > 120000 ||
         limit < 0 || diagnosticHold < 0 || diagnosticHold > 5000 || width <= 0 || height <= 0 || width > XSIM_FRAME_MAX_DIMENSION ||
         height > XSIM_FRAME_MAX_DIMENSION) return 2;
+    if (scale < 1 || scale > 8 || refresh < 0 || refresh > 100000 ||
+        (refresh && refresh < 3000)) return 2;
+    if (!flags && !refresh) {
+        printf("Runtime display refresh is unavailable; supply measured --refresh-centihz\n");
+        return 2;
+    }
     if (!flags && !api.create) return 2;
     int fd = xsim_display_connect(argv[2]);
     if (fd < 0) return 3;
@@ -207,7 +225,11 @@ int main(int argc, char **argv)
         mach_msg_destroy(bytes); return 10;
     }
     void *reply = api.create && replyPort ? api.create((int)messageID, session) : 0;
-    if (messageID == 2 && reply) add_display(&api, reply, (uint32_t)width, (uint32_t)height);
+    if (messageID == 2 && reply) {
+        add_display(&api, reply, (uint32_t)width, (uint32_t)height, (uint32_t)scale, (uint32_t)refresh);
+        printf("SFB configured mode: width=%ld height=%ld preferred_ui_scale=%ld pixel_format=0x%x colorspace=1 hdr=0 refresh_centihz=%ld\n",
+               width, height, scale, XSIM_FRAME_BGRA, refresh); fflush(0);
+    }
     unsigned presentations = 0;
     uint32_t diagnosticFencePort = 0;
     uint64_t offset = metadata + 28;
