@@ -135,3 +135,41 @@ gate, metric or `Blocker:` line. All four Simulator acceptance checks remain
 false.
 
 Worker: Anthropic `claude-opus-5-5`.
+
+## Round 4 Codex review of the Qt stale-frame change
+
+OpenAI `gpt-6.1-sol` reviewed `8ce3d47` and found no correctness regression
+in the changed code. The window context disconnects the new callback before
+server teardown can access the destroyed window. A complete-frame disconnect
+marks the retained frame stale; reconnect keeps that state until a complete
+new frame clears it. Partial-frame disconnect still exits 3. The overlay
+paints over the cached frame without changing its pixels, saved PNG, report,
+input handling or automation title. No code or test changes were needed.
+
+`python3 -m unittest discover -s tests -p test_display.py -v` passed all
+three existing host-only tests in 2.572 seconds, exit 0. These tests build
+the Qt viewer and use synthetic sockets under offscreen Qt. The command and
+captured output are preserved in
+`.cache/evidence/viewer-stale-frame-codex-review-20261019/review-test.txt`.
+
+Round 3's five original screenshots, montage and synthetic scripts existed
+under `/tmp/xsim-stale-check` and are now copied to that evidence directory.
+They are synthetic Linux viewer diagnostics, not Simulator screenshots.
+`montage.png` shows waiting, live, disconnected, reconnected and new-frame
+states. Representative originals are `2-disconnected.png` and
+`3-reconnected.png`. Round 4 inspected the montage and preserved these files;
+it did not rerun the manual scripts. `README.txt` records that provenance
+and `sha256.json` lists the copied files' hashes.
+
+This review started no container, Darling, Apple process, runtime probe or
+provider operation. The full suite and both runtime verification scripts
+were not run. Commit hooks are disabled for the documentation commit so
+they cannot start additional checks. `git diff --check` passed.
+
+The accepted SpringBoard blocker remains the nonnull `currentProcess`
+handle whose `pid` is -1; its producer and responsible backend are unknown.
+The stopped investigation remains stopped. All four Simulator acceptance
+checks remain false. This review identifies no independent viewer task
+that materially advances those checks within the current stop boundary.
+
+Worker: OpenAI `gpt-6.1-sol`.
