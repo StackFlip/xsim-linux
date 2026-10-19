@@ -56,6 +56,23 @@ def frames():
 def safe_bytes(address, size):
     try: return memory(address,size).hex()
     except Exception as error: return str(error)
+def thread_frame_chains():
+    original = gdb.selected_thread()
+    result = []
+    try:
+        for thread in gdb.selected_inferior().threads():
+            try:
+                thread.switch()
+                registers = {name: int(gdb.parse_and_eval('$' + name))
+                             for name in ('rip', 'rsp', 'rbp')}
+                result.append(dict(thread=list(thread.ptid), registers=registers,
+                                   frames=frames()))
+            except Exception as error:
+                result.append(dict(thread=list(thread.ptid), error=str(error)))
+    finally:
+        if original and original.is_valid():
+            original.switch()
+    return result
 def runtime_host_state():
     result = []
     for path, image in images.items():
@@ -316,6 +333,7 @@ finally:
         state['final_threads'] = capture('info threads')
         state['final_stacks'] = capture('thread apply all bt 20')
         state['final_registers'] = capture('thread apply all info registers')
+        state['final_frame_chains'] = thread_frame_chains()
         try: state['final_environment'] = pathlib.Path('/proc/%d/environ' % gdb.selected_inferior().pid).read_bytes().replace(b'\0',b'\n').decode(errors='replace')
         except OSError as error: state['final_environment_error'] = str(error)
         state['detach'] = capture('detach')

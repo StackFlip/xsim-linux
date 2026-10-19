@@ -105,6 +105,12 @@ int main(int argc, char **argv) {
                 self.assertTrue(records[0]['slot_reads'])
                 self.assertIn('xsim_camera_model_init', [x['name'] for x in records[0]['calls']])
                 self.assertIn('final_stacks', records[0])
+                self.assertEqual(len(records[0]['final_frame_chains']), 1)
+                chain = records[0]['final_frame_chains'][0]
+                self.assertEqual(chain['thread'][0], process.pid if not prefix else int(ready.read_text()))
+                self.assertEqual(chain['registers']['rip'], records[0]['rip'])
+                self.assertEqual(chain['frames'][0]['fp'], chain['registers']['rbp'])
+                self.assertGreater(len(chain['frames']), 1)
                 self.assertIn('xsim_camera_model_return', [x['name'] for x in records[0]['calls']])
                 self.assertEqual(next(x['rax'] for x in records[0]['calls'] if x['name']=='xsim_runtime_host_initialize'),7)
                 if os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE') == '1':
@@ -134,6 +140,10 @@ int main(int argc, char **argv) {
                     bounded = [json.loads(line.removeprefix('XSIM_FAULT_RESULT ')) for line in sample.stdout.splitlines() if line.startswith('XSIM_FAULT_RESULT ')][0]
                     self.assertEqual(bounded['outcome'], 'stall-observed', sample.stdout)
                     self.assertIn('final_stacks', bounded)
+                    self.assertEqual(len(bounded['final_frame_chains']), 1)
+                    chain = bounded['final_frame_chains'][0]
+                    self.assertEqual(chain['frames'][0]['fp'], chain['registers']['rbp'])
+                    self.assertGreater(len(chain['frames']), 1)
                     self.assertIn('detached', bounded['detach'].lower())
                 finally:
                     if stalled.poll() is None:

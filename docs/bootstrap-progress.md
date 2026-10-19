@@ -1,7 +1,82 @@
 ## Status
-Blocker: Original logd, after it receives its system-logger socket through the now-working fileport path and drains datagrams for about 15 seconds, calls `dispatch_sync`; libdispatch's workloop ownership request (an EVFILT_WORKLOOP sync-wake kevent) gets EALREADY 37 from our workloop backend, so logd dies with SIGILL ("Unexpected error from kevent") and SpringBoard, backboardd and runningboardd follow with SIGILL when their log reconnect cannot make a memory port.
-Evidence: `.cache/large/bootstrap-fileport-v46-r1-capture-v1/snapshot.json`
-Next: The kernel owner gives a sync-wake change on an existing, already-woken workloop note XNU's touch semantics (no error, `kern_event.c:2654-2760`, today `native/workloop.c:233` returns 37) with a probe that wakes twice before the waiter deletes; bootstrap then replays the same label twice on a new owned prefix, expecting logd to keep draining and the UI daemons to stay up long enough to contact the display hosts.
+Blocker: Original SpringBoard aborts with SIGABRT during startup before producing a frame, and original launchd_sim disappears before the 300-second sample; neither faulting operation is captured yet, although logd now drains for more than 53 seconds and backboardd reaches the real display hosts.
+Evidence: `.cache/large/bootstrap-workloop-v47-r1-capture-v1/snapshot.json`
+Next: Capture SpringBoard's first abort and launchd_sim's disappearance with the rule-10-tested observers, compare minimal parent observation against the delayed logger observer, and identify the actual failing operation before adding services or expanding the kernel backend.
+
+## Accepted v47 original logger progress and backboardd display-host contact
+
+Frozen 241-payload capture `bootstrap-workloop-v47-r1-capture-v1`, manifest
+SHA-256 `a2d89235b027d7ac58f51126cc20decabb9fa3f20957dacd14c27a377eb1c7c2`,
+passes `tools/verify_snapshot.py`. Its `handoff.md` contains exact commands,
+identity/hash evidence, source variants and the observer limits. Worker OpenAI
+gpt-6.1-sol. All four Simulator acceptance checks remain false.
+
+The kernel owner's accepted repeated-sync-wake provider `cb4e59d2` has the
+same ten production hashes and pinned host-launchd provenance as the frozen
+candidate `c5cca993` installed while regressions ran. Only the two libxsim
+adapters change from v46. The new owned prefix is
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v47-prefix`, with
+`bootstrap-ui-replay-v47-overlay`, `device26-bootstrap-ui-replay-v47` and its
+frozen prefix bridge. The seven job dictionaries, child environment and original
+parent-service label equal v46 after only required path substitutions. All ten
+installed hashes and the private `/v` alias match. Server 41/start 682316 runs
+unchanged ELF `9db00c1c`. Installation exits 0 in 38.893 seconds; original Apple
+truncate exits 0 in 25.631 seconds and grows 19 bytes to 4097.
+
+The first same-label launch exits 0 in 293.615 seconds. Its original identities
+survive the 180-second sample, but logd activates only after unload starts and
+backboardd's later SIGABRT is also after unload. That attempt cannot establish
+startup passage. The second launch keeps the same configuration, providers,
+prefix and observers while extending observation to 300 seconds. It exits 0 in
+396.697 seconds. Original logd receives its real fileport and descriptor 40,
+activation/SO_RCVBUF/O_NONBLOCK all return 0, and 604 read-handler entries run
+for 53.135 seconds after activation, before unload. Its observer ends at the
+bound without EALREADY 37 or SIGILL; logd is alive at the 300-second sample.
+This clears the observed 15-second crash window. The exact ownership-kevent
+return is not directly captured in this original run.
+
+Original backboardd Linux PID 6855/start 724800 has guest PID 1793. The SFB
+host records that same audit PID with generation 233 on messages 1 and 2 and
+reports that the Apple client checked in. Indigo registers its actual send
+right 5123, and Qt reports the Darwin input sender connected. Backboardd's
+constructor reads 1/1/0, ready_mask 7. These are the first measured original
+backboardd contacts with those display hosts. The host logs do not provide
+per-message timestamps; their exact file mtimes are retained without treating
+them as precise check-in times. Qt runs as a real xcb window on `DISPLAY=:1`.
+No frame arrives, and no original IOSurface.Remote request is observed.
+
+The next startup failure is original SpringBoard's SIGABRT at 06:49:35.993,
+before unload. Original launchd_sim then disappears before the 300-second
+sample. Their actual faulting operations remain uncaptured. Repeated failed
+lookups for `com.apple.diagnosticd` and
+`com.apple.distributed_notifications@1v3` from runningboardd/backboardd are
+measured but not established as causal. Do not infer a kernel defect or add
+those jobs from the lookup logs alone. First unload returns 0 in 20.329 seconds
+and requires logd/notifyd SIGKILL; second unload returns 0 in 0.303 seconds
+after parent disappearance and requires runningboardd/backboardd/logd/notifyd
+SIGKILL. Server 41/start 682316 survives both launches. Server socket descriptors
+return to 22 after each cleanup, while pidfds increase. Clean service lifecycle
+is unverified.
+
+Both launches delay logd activation until near the launchd logger observer's
+220-second detach. This is a possible observer effect, not proven causation.
+The next round must keep instrumentation narrow. The existing backboardd
+observer now preserves raw per-thread frame chains at its final stop; both
+fault and bounded-SIGINT synthetic fixtures pass before further original use.
+That diagnostic addition was made after these original observers rendered and
+is preparation only. All four observer fixtures pass; the full suite runs 183
+tests with one skip. Failed fixture prerequisites and the initial wrong-cwd test
+invocation remain in the evidence rather than being discarded.
+
+The older v46 fault command stdout already contains a 1 KiB stack dump.
+Decoding its actual reconnect locals gives private anonymous source sizes
+`0x22000`, `0x19000`, `0x19000` and output port 0 across three original faults.
+The display owner's frozen `display-firehose-reconnect-v1-capture` (`a01be1a6`)
+resolves cold.4 to the second make-entry call by original control flow. This
+corrects the old ambiguity about the two calls and the assumed fixed `0x40000`
+size. The full original call-entry tuple remains unmeasured. The separate
+original-library `0x3000` component shares the same allocation class; no new
+private-anonymous backend is included in v47.
 
 ## Accepted v46 fileport provider: launchd_sim survives, logd activates and reads, then a workloop EALREADY kills logd
 
