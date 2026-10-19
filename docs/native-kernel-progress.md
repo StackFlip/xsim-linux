@@ -1,7 +1,67 @@
 ## Status
 Blocker: Original backboardd's synchronous IPC request targets another workloop servicer, receives unsupported error 45 and traps in libdispatch before a frame arrives.
-Evidence: .cache/evidence/native-sync-ipc-foreign-v53-r1/filter-stop-summary.json
-Next: Stopped after a cybersecurity filter rejection under the user's commit-and-stop rule; preserve the measured candidate and incomplete handoff without further execution.
+Evidence: .cache/evidence/native-sync-ipc-foreign-v53-resume-r1/summary.json
+Next: Bootstrap must independently verify the accepted foreign-servicer provider and measure unchanged original backboardd and SpringBoard with those bytes.
+
+## Resumed foreign-servicer component accepted handoff
+
+The user's renewed request authorizes resumption after the historical filter
+checkpoint. No cybersecurity filter rejection occurs in this kernel dispatch.
+No production source or installed provider bytes change. All ten installed
+hashes match candidate `0c5024f2`, and the owned server remains Linux
+13375/starttime 3436794 with ELF SHA `34c9fad6` and TracerPid 0. The existing
+`native-sync-ipc-v53-r1-prefix` and `ios26-sync-ipc-v53-r1-overlay` are reused
+with explicit DPREFIX. No other owner's container or prefix changes.
+
+The failed freeze copied the accepted base's directory mode 0555 with
+`shutil.copytree`. Its script changed file modes but left copied directories
+read-only, so adding the new v53 source failed. The repaired command stages a
+new directory with writable copied directories and files, then clears all
+write bits after writing and hashing the complete payload. It never changes
+the base, candidate or historical partial accepted-r1 snapshot. Exact repaired
+script and command are in the evidence directory above.
+
+Frozen `.cache/large/native-sync-ipc-provider-v53-accepted-r2/snapshot.json`,
+SHA-256 `9e8518118da0ef06c55b5be6c221922737d25d57cdd000009c5bc0e22f1975ec`,
+passes the snapshot verifier with 505 payloads. Every payload and manifest is
+mode 0444; all directories are mode 0555. Production hashes match the measured
+candidate exactly. Relative to accepted v51, only darlingserver and the host
+and simulator libxsim_kernel adapters change. The frozen package preserves
+both the original completed controls and the resumed validation evidence.
+Historical accepted-r1 remains unaccepted and must not be installed.
+
+The pre-stop evidence remains the complete 18 focused controls, all 18
+regression gates on the same server, BANK 111/111/0, two OOL descriptors with
+24,576 bytes, repeated wake controls and unchanged original truncate growing
+19 to 4097 bytes with exit 0. No fresh regression rerun is needed because the
+production bytes and server identity are unchanged. The resumed repository
+suite runs 195 tests in 30.017 seconds and exits 0 with one existing skip.
+Its exact ResourceWarning output is retained. The historical final suite had
+no skips; the new result does not replace that historical record.
+
+Fresh host and genuine platform-7 public foreign-servicer attachment controls
+pass. The platform-7 control exits 0 in 20.127 seconds, observes caller Mach
+6147 and actual target Mach 10243, attaches the real target inheritor Linux
+thread 798 and receives the actual reply. Public queues are absent and backend
+loop/note/bound counts return to zero. A final uninstrumented platform-7
+control exits 0 in 20.398 seconds after accepted-snapshot and installed-hash
+verification, followed by the same server identity check. Its exact output is
+in the summary above.
+
+The existing XNU contract remains read-only reference revision
+`f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`, tag `xnu-12377.1.9`.
+`bsd/kern/kern_event.c:2048-2054` chooses the owner or actual bound worker as
+turnstile inheritor; `osfmk/ipc/ipc_pset.c:611-665` validates the real right and
+attaches its actual linkage. Required Linux priority promotion still returns
+unsupported error 45. The death-race controls cover 16 attachments and zero
+refusals each, plus separate dead-target rejection. They do not establish both
+race outcomes or the allocation-window interleaving.
+
+This is a component handoff. Original backboardd has not run on these changed
+providers in this kernel dispatch; the observed original blocker above stays
+unchanged. No frame, Simulator boot, service-lifecycle acceptance or GUI is
+claimed, and all four full acceptance checks remain false. Worker OpenAI
+gpt-6.1-sol, with complete attribution recorded in the frozen manifest.
 
 ## Foreign-servicer component checkpoint at filter stop
 
