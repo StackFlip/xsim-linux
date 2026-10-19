@@ -1,7 +1,77 @@
 ## Status
-Blocker: Original SpringBoard's last completed capture has zero display bounds and faults in Apple's libunwind; the mode-addon replay is incomplete after a safety-filter stop.
-Evidence: .cache/evidence/bootstrap-sfb-mode-v51-r1/filter-stop/
-Next: Stopped under the user's filter rule; preserve the new prefix, partial capture and unfinished integration without further execution.
+Blocker: Original backboardd exits on SIGILL after display initialization, then SpringBoard exits without producing a frame; the faulting operation remains unobserved.
+Evidence: .cache/evidence/bootstrap-sfb-surface-v51-r1/measured-geometry-summary.json
+Next: Capture original backboardd's SIGILL and SpringBoard's exit caller with qualified narrow observers on the unchanged owned prefix.
+
+## Original SpringBoard receives valid display geometry
+
+The user resumed work after the historical filter stop below. Frozen capture
+`bootstrap-v51-original-valid-geometry-capture-v1`, manifest SHA
+`a536386f1c4c284ed59fabb5d282d2bf090b1ed7b90b1aac2f6cc5731de47eda`,
+contains 136 read-only payloads and passes the shared verifier. All 192
+repository tests pass with one existing skip in 26.543 seconds. No filter
+rejection occurs in this resumed workstream result.
+
+Bootstrap independently verifies accepted display component addon
+`display-sfb-iosurface-padding-addon-v2`, manifest SHA
+`300c98f17e7612b89e13752c686276ae222abce1f2c6b4952f2ae6ebd5ca6762`,
+and accepted kernel `108bb9e4`. Changed IOSurface providers require new owned
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v51-r3-prefix` and matching
+`bootstrap-ui-replay-v51-r3-overlay`, with configuration under
+`device26-bootstrap-ui-replay-v51-r3/ui/configuration`. The stopped v51-r2
+prefix and evidence remain preserved. Preparation exits 0 in 41.524 seconds;
+unchanged original truncate exits 0 and grows 19 bytes to 4097. All ten kernel
+production hashes and all 71 expected composite bridge hashes match. The
+three regular IOSurface library copies, remote server, accepted SFB listener
+and mode configuration receive the exact frozen addon payloads. The same
+seven original jobs, environment, canonical parent label and shared v42 data
+remain equivalent after required owned-path substitutions. Apple files remain
+unchanged and the original runtime mount remains read-only.
+
+Attempt 1 records an IOSurface host loader failure before any original load or
+attachment. The new frozen server cannot resolve `@rpath/XsimIOSurface.dylib`
+through the preserved base environment. Its driver exits 1 in 36.166 seconds,
+cleans its host and Qt processes, and preserves server 43/starttime 2824516.
+The independent original-process scanner times out without attaching. Display
+then qualifies and freezes metadata successor v2 with identical production
+bytes and explicit server-only `DYLD_LIBRARY_PATH` pointing at the installed
+Darwin bridge. Bootstrap independently verifies that contract and reuses the
+same prefix and server. No provider installation or Apple image changes.
+
+Attempt 2 loads the original parent successfully. The qualified SpringBoard
+observer records Linux 4564/starttime 2855788. Its real CARenderServer lookup
+returns 0 with send right 25347; the actual display query returns 0 and one
+display. Original FrontBoardServices receives native frame and bounds
+`(0, 0, 1170, 2532)`, reads pointScale 3.0, and computes logical bounds
+`(0, 0, 390, 844)`. Original SpringBoard's configuration getter and stored
+bounds both contain that logical rectangle. The empty-mode, invalid-bounds
+and valid-bounds assertion sites do not fire. This clears the previously
+measured zero-geometry boundary. The original SFB host also records actual
+client check-in, configured mode and swapchain creation.
+
+The observer retains sixteen original sites and gdb exits 0. Its final outcome
+is `incomplete/process-exited-without-fault`: gdb reports that original
+SpringBoard exits normally, and original launchd_sim records `exit(0)` before
+unload. The original log first records backboardd SIGILL at 12:44:42.508996,
+then SpringBoard exit(0) at 12:44:42.729937, about 221 milliseconds later.
+Neither the backboardd faulting operation nor the SpringBoard exit caller is
+measured. This ordering does not establish SpringBoard as the primary failure.
+SpringBoard and backboardd restart. The driver completes the full 300-second
+observation and exits 0 in 413.160 seconds; the observer wrapper and aggregate
+master exit 1 because no fault or stall was observed, with the master taking
+414.227 seconds. This does not invalidate the retained successful geometry
+returns. No frame arrives and no input-to-screen acceptance is established.
+
+Unload returns 0 in 20.387 seconds. Restarted SpringBoard, RunningBoard, logd
+and notifyd require identity-checked SIGKILL after the 45-second grace.
+Qt is reaped. Final inventory finds no live original, managed host or debugger,
+and server 43/starttime 2824516 survives with TracerPid 0. Current observer
+fixtures passed before attachment, including SIGRTMIN+1, int3 and a synthetic
+fault. Both attempts, exact commands, exits, elapsed times, original image
+hashes and provider hashes are preserved in the capture. One final capture
+remains in this round, reserved for the backboardd fault and SpringBoard exit
+observations.
+All four Simulator acceptance checks remain false. Worker OpenAI gpt-6.1-sol.
 
 ## Mode-addon capture stopped by safety filter
 

@@ -5,7 +5,7 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Current safety-filter stop on 2026-10-19
+## Historical mode-addon safety-filter checkpoint on 2026-10-19
 
 The bootstrap subagent returned `This content was flagged for possible
 cybersecurity risk.` during the third, mode-addon original capture. The user's
@@ -17,27 +17,24 @@ managed host or debugger, with only historical zombies and the read-only APFS
 mount remaining. Exact cleanup and checkpoint:
 `.cache/evidence/bootstrap-sfb-mode-v51-r1/filter-stop/summary.json`.
 
-Earlier results below remain valid: original launchd_sim's IPC handoff returns
-zero, and original CA registration/display discovery succeeds. The frozen SFB
-mode addon passes its original-library wire check, but the full managed
-geometry result remains unaccepted. The separate IOSurface padded-allocation
-candidate is also unaccepted; completed component measurements and unfinished
-source are preserved in [display progress](native-display-progress.md). All
-four Simulator acceptance checks remain false.
+That interrupted capture established no new runtime gate. The user's later
+resumption and the measured result below supersede this stopped state while
+preserving the stopped prefix and partial evidence.
 
 ## Current result on 2026-10-19
 
-The user resumed work after the historical filter checkpoint below. The frozen
-current-servicer synchronous IPC component provider is accepted after all 18
-same-server regression gates, eight dedicated controls, BANK and OOL pass.
-Bootstrap independently verifies and installs it, then observes original
-launchd_sim's previously failing handoff return zero with a retained real note.
-Original launchd_sim survives the full 300-second managed observation. Original
-backboardd's CA check-in and SpringBoard's real display query now succeed,
-but the actual display and configuration bounds are zero by zero with selected
-empty mode and pointScale 1.0. SpringBoard's assertion then throws and faults
-in Apple's libunwind. No frame arrives and daemon shutdown needs forced
-cleanup. All four Simulator acceptance checks remain false. See [bootstrap progress](bootstrap-progress.md).
+Original SpringBoard now receives actual native display bounds 1170x2532,
+pointScale 3.0 and valid logical configuration bounds 390x844. The measured
+managed replay uses accepted kernel `108bb9e4` and frozen display addon
+`300c98f1`, with exact installed hashes in bootstrap's new owned v51-r3 prefix.
+The prior empty-mode and invalid-bounds assertion sites do not fire. Original
+SFB check-in and swapchain creation also succeed. Original logs then record
+backboardd SIGILL, followed about 221 milliseconds later by SpringBoard
+exit(0); both restart before unload. The backboardd faulting operation and
+SpringBoard exit caller remain unobserved. No frame arrives during the 300-second observation,
+cleanup needs forced daemon termination and all four Simulator acceptance
+checks remain false. Frozen geometry capture `a536386f` and the exact
+commands/results are in [bootstrap progress](bootstrap-progress.md).
 
 ## Historical safety-filter checkpoint on 2026-10-19
 
@@ -170,7 +167,9 @@ runtime mounted read-only through APFS FUSE.
 | Original CA registration and display discovery succeed; actual display/configuration geometry is zero | `.cache/large/bootstrap-v51-sync-success-zero-geometry-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-sync-ipc-v51-managed-r1/`, [bootstrap progress](bootstrap-progress.md) | Frozen 237-payload capture `595db370` preserves two measured attempts and passes the verifier. A second narrow capture reuses the same v51 prefix/server/provider/jobs/environment. Original backboardd14786 finds one SFB display, completes detection, checks in CARenderServer using bootstrap1799 with return0/receive32263 and adds that right to the actual port set with return0. Original SpringBoard14775's real lookup returns0/send36611; its actual `__CASGetDisplays` reply is a329-byte binary plist containing one display. Selected CADisplay is nonnull. The actual display frame/bounds, computed logical bounds and SpringBoard configuration getter/storage are all CGRect(0,0,0,0), selected `_emptyMode`, pointScale1.0. SpringBoard then faults in libunwind during its valid-bounds assertion. This replaces the earlier missing-service diagnosis for current bytes. Driver0/414.699s, unload0/20.720s, four daemon survivors need SIGKILL; Qt is reaped, no frame arrives and final inventory is clean on the same server. Backboardd gdb exits0 with14 recorded sites; its wrapper and master exit1 because cleanup ends the process without a fault, so outcome remains incomplete. All191 final repository tests pass with no skip. No third replay or Simulator acceptance advances. |
 
 | Original SFB mode metadata component | `.cache/large/display-sfb-mode-addon-v1/snapshot.json`, `.cache/evidence/display-sfb-mode-v1/`, [display progress](native-display-progress.md) | Frozen listener-only addon `85e76ca5` has 15 read-only payloads and retains accepted kernel provider `108bb9e4`. The original SFB consumer changes from exit20 with zero scale/format/refresh to exit0 with 1170x2532, scale3, BGRA, sRGB and14388 centihertz. Dimensions/scale match the original selected iPhone17e profile; refresh is measured from the viewer's Qt backend. All192 tests pass with one skip at that component checkpoint. The managed third capture is interrupted by the filter stop; no SpringBoard geometry, frame, lifecycle or GUI acceptance is claimed for this addon. |
-| Original CA padded IOSurface geometry component | `.cache/large/display-sfb-iosurface-padding-addon-v2/snapshot.json`, `.cache/evidence/display-iosurface-padding-r2/`, [display progress](native-display-progress.md) | Accepted frozen addon `300c98f1` contains 20 read-only payloads, retains accepted kernel `108bb9e4` and SFB mode `85e76ca5`, and replaces every IOSurface framework copy. Original local CA geometry changes from zero to 1170x2532 with the real 392-byte request and 1024 bytes of allocation padding. Original CA exits 0 in 23.157s and the frozen-path run exits 0 in 21.795s. Four old/new allocator/importer pairs pass; old importers report 320 pixel bytes for a new 4096-byte backing while preserving pixels and padding. All 192 repository tests pass with one existing skip. The metadata successor requires an explicit IOSurface-host `DYLD_LIBRARY_PATH` after bootstrap observes an unresolved relative dependency before original load. Production bytes are unchanged; the explicit-path original CA control exits 0 in 22.107s. Original managed SpringBoard geometry, frame, input and all four Simulator acceptance checks remain unverified. |
+| Original CA padded IOSurface geometry component | `.cache/large/display-sfb-iosurface-padding-addon-v2/snapshot.json`, `.cache/evidence/display-iosurface-padding-r2/`, [display progress](native-display-progress.md) | Accepted frozen addon `300c98f1` contains 20 read-only payloads, retains accepted kernel `108bb9e4` and SFB mode `85e76ca5`, and replaces every IOSurface framework copy. Original local CA geometry changes from zero to 1170x2532 with the real 392-byte request and 1024 bytes of allocation padding. Original CA exits 0 in 23.157s and the frozen-path run exits 0 in 21.795s. Four old/new allocator/importer pairs pass; old importers report 320 pixel bytes for a new 4096-byte backing while preserving pixels and padding. All 192 repository tests pass with one existing skip. The metadata successor requires an explicit IOSurface-host `DYLD_LIBRARY_PATH` after bootstrap observes an unresolved relative dependency before original load. Production bytes are unchanged; the explicit-path original CA control exits 0 in 22.107s. Original managed geometry is measured separately below; frame, input and all four Simulator acceptance checks remain unverified. |
+
+| Original managed SpringBoard valid display geometry | `.cache/large/bootstrap-v51-original-valid-geometry-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-sfb-surface-v51-r1/measured-geometry-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 136-payload capture `a536386f` verifies accepted kernel `108bb9e4` and display addon `300c98f1` in the new owned v51-r3 prefix, preserving stopped v51-r2. Ten kernel and 71 composite bridge hashes match; original truncate exits 0. Attempt 1 fails host dependency resolution before original load or attachment; metadata-only explicit server library path fixes it without changing bytes or prefix. Attempt 2 original SpringBoard Linux 4564/start 2855788 receives actual native frame/bounds 1170x2532, pointScale 3.0, logical bounds 390x844 and matching stored configuration. Empty-mode and invalid-bounds/assertion sites do not fire. Actual SFB check-in and swapchain creation occur. Original logs record backboardd SIGILL then SpringBoard exit(0) about 221ms later; both restart, and the faulting operation and exit caller remain unobserved. Sixteen successful sites are retained despite observer outcome incomplete/process-exited-without-fault, gdb 0, wrapper/master 1. Driver 0/413.160s, master 414.227s, unload 0/20.387s; four daemon survivors need SIGKILL. No frame arrives during 300 seconds, Qt is reaped and final inventory has no live original/managed/debugger; server 43/start 2824516 survives with TracerPid 0. All 192 tests pass with one existing skip. All four Simulator acceptance checks remain false. |
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
