@@ -1,0 +1,83 @@
+set pagination off
+set confirm off
+set print thread-events off
+handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop noprint pass
+handle SIGTRAP nostop noprint nopass
+handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
+python
+import gdb, json, os, pathlib, struct, time
+config = OBSERVER_CONFIG
+observations = []
+def read(address, size):
+    return bytes(gdb.selected_inferior().read_memory(address, size))
+def emit(kind, value):
+    print('XSIM_SYNC_LOOP_' + kind + ' ' + json.dumps(value), flush=True)
+class Entry(gdb.Breakpoint):
+    def stop(self):
+        try:
+            loop = int(gdb.parse_and_eval('$rdi'))
+            event = int(gdb.parse_and_eval('$rsi'))
+            raw = read(event, 72)
+            fields = struct.unpack('<QhHiQIIq4Q', raw)
+            if fields[1] != -17 or fields[5] & 0x8000000f != 0x80000000:
+                return False
+            names = ('id','descriptor','error','stopping','active','request_pending',
+                     'wake','owner','servicer','references','callbacks','ctl_retained','sched_priority')
+            loop_raw = read(loop, 56)
+            item = dict(unix_time=time.time(), thread=list(gdb.selected_thread().ptid),
+                        loop_address=loop, loop_bytes=loop_raw.hex(),
+                        loop=dict(zip(names, struct.unpack('<QiiiiiIIIIIii', loop_raw))),
+                        event_address=event, event_bytes=raw.hex(),
+                        event=dict(ident=fields[0],filter=fields[1],flags=fields[2],qos=fields[3],
+                                   udata=fields[4],fflags=fields[5],xflags=fields[6],data=fields[7],
+                                   ext=list(fields[8:])))
+            address, mask, expected = fields[9:12]
+            if address:
+                actual = struct.unpack('<Q', read(address, 8))[0]
+                item['debounce'] = dict(address=address, actual=actual, mask=mask,
+                                       expected=expected, actual_masked=actual & mask,
+                                       expected_masked=expected & mask, matches=actual & mask == expected & mask)
+            gs = int(gdb.parse_and_eval('$gs_base'))
+            pthread = struct.unpack('<Q', read(gs, 8))[0]
+            item['pthread'] = dict(gs_base=gs, pointer=pthread,
+                                   mach_thread=struct.unpack('<I', read(pthread + 0xf8, 4))[0],
+                                   mach_thread_offset=0xf8)
+            observations.append(item)
+            emit('REQUEST', item)
+            self.enabled = False
+        except Exception as error:
+            emit('ERROR', dict(error=str(error)))
+        return False
+entry = Entry(config['entry'], internal=True)
+go = os.environ.get('XSIM_SYNC_LOOP_GO')
+if go:
+    pathlib.Path(go).touch()
+try:
+    gdb.execute('continue')
+    outcome = 'inferior-exited' if not gdb.selected_inferior().pid else 'stopped'
+except KeyboardInterrupt:
+    outcome = 'bounded-interrupt'
+except gdb.error as error:
+    outcome = 'gdb-error: ' + str(error)
+try:
+    signal = int(gdb.parse_and_eval('$_siginfo.si_signo'))
+except gdb.error:
+    signal = None
+if signal == 2:
+    outcome = 'bounded-interrupt'
+elif signal in (4, 6, 7, 11):
+    outcome = 'fault-observed'
+try:
+    final_thread = list(gdb.selected_thread().ptid)
+    final_registers = {name: int(gdb.parse_and_eval('$' + name))
+                       for name in ('rip', 'rsp', 'rbp', 'rax', 'rdi', 'r12')}
+except gdb.error:
+    final_thread, final_registers = None, {}
+try:
+    gdb.execute('detach')
+    detached = True
+except gdb.error:
+    detached = False
+emit('RESULT', dict(outcome=outcome, observations=observations, signal=signal,
+                    final_thread=final_thread, final_registers=final_registers, detached=detached))
+end

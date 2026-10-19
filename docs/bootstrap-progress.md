@@ -1,7 +1,55 @@
 ## Status
 Blocker: Original launchd_sim's synchronous IPC handoff returns unsupported error 45 for a special-reply send-once port with no linkage and traps before any iOS frame arrives.
 Evidence: .cache/evidence/bootstrap-sync-ipc-v50-managed-r1/
-Next: Kernel must use the matched original port-state handoff to implement the demanded IPC operation before bootstrap repeats the managed UI run.
+Next: Kernel must use the measured current-servicer workloop tuple for the real IPC attachment backend; preserve the owned container until its frozen provider is ready.
+
+## Actual workloop owner and current servicer measured
+
+A second, warm managed capture fills the kernel owner's specific missing
+workloop destination fields without changing the provider or prefix. Frozen
+`bootstrap-v50-original-sync-ipc-loop-state-v1`, SHA
+`095d13763cc8e9e572da908cb3f7b67f19534ad836656b922e9d5ef25fec3c47`,
+contains 28 read-only payloads and passes the shared verifier. Final full-round
+capture `bootstrap-v50-managed-sync-ipc-capture-v2`, SHA `bd923574`, preserves
+268 read-only payloads and also passes. Both captures
+remain in `.cache/evidence/bootstrap-sync-ipc-v50-managed-r1/`. There is no
+third replay in this round.
+
+At entry to our byte-checked `_workloop_change`, original launchd_sim Linux
+6563/start 1926559, Darwin PID 4786, worker Linux 11966/Darwin 9634 has actual
+loop id 140153380173040, descriptor 12, owner 0, active 1, servicer 1036295,
+request_pending 0, references 2, callbacks 1708 and ctl_retained 0. The observer
+retains all 56 loop bytes and all 72 event bytes. The actual event requests
+port 974091 with filter -17, flags 9 and fflags `0x80000100`. Its actual
+ext[1] value is 140153380173040, matching ext[3] under the full-width mask.
+The actual current pthread Mach thread name is 1036295, equal to the measured
+bound servicer. The installed pthread provider's disassembly proves the GS0
+pointer and +0xf8 field; actual server `thread_self_trap` replies immediately
+before and after this operation independently return the same port for the same
+Linux worker. No target identity or owner is inferred from a probe.
+
+The matching server RPC 83 at 1792404656.845237 reads port 974091 and the same
+special-reply send-once state `0x10400040000`, returning -45. Its reply at
+1792404657.152450 records error 45. The same actual original worker then takes
+SIGILL with RAX/RDI 45 and R12 974091. The measured loop has no separate owner;
+its bound servicer is the real current worker. Read-only local XNU
+`bsd/kern/kern_event.c:2037-2056` selects owner or bound servicer, and
+`:2354-2412` allocates the actual turnstile and attaches the port. Link state 4
+still does not prove an active inheritance chain. Kernel received the frozen
+fields for its next real backend decision.
+
+The new observer reads one matching request in our adapter and disables its
+breakpoint. Synthetic fixtures raise the run's ordinary SIGRTMIN+1 and int3,
+exercise real loop/event/debounce/thread reads, then fault; the second case
+checks bounded SIGINT and detach. Both pass before the original attachment.
+The unchanged original provider is not rebuilt or reinstalled. The driver
+exits 0 in 396.262 seconds and master in 397.407 seconds; original unload
+returns 0 in 0.455 seconds. Four daemons again need identity-checked SIGKILL,
+Qt is reaped, the same server survives and no frame arrives. Final inventory
+finds no live original, managed host or debugger and confirms TracerPid 0.
+All 188 tests pass in 31.636 seconds. All four Simulator acceptance checks
+remain false. The owned diagnostic container is held stable
+pending the kernel handoff.
 
 ## Original launchd synchronous IPC request and port role reproduced
 
