@@ -1,7 +1,57 @@
 ## Status
-Blocker: Original backboardd dies when its firehose log reconnect cannot create the second Mach memory port, returning 46 before it submits a runtime frame.
-Evidence: `.cache/large/display-firehose-reconnect-v1-capture/snapshot.json`
-Next: Kernel must support sharing the original libtrace reconnect metadata allocated by mach_vm_allocate while preserving its allocation and fork semantics, then bootstrap measures the original backboardd request and frame path.
+Blocker: Original SpringBoard's CARenderServer lookup returns raw 32 with no port and its display monitor traps on an empty CADisplay list in a replay where original launchd_sim disappears.
+Evidence: `.cache/evidence/bootstrap-display-bounds-r1/`
+Next: Measure original backboardd's CA server check-in in the managed Simulator namespace after the parent synchronous IPC backend advances.
+
+## Original CA server registration contract and managed host diagnostic
+
+Frozen 48-payload capture
+`.cache/large/display-carenderserver-contract-v1-capture-r2/snapshot.json`,
+SHA-256 `f288aef45065b07ccb7e11690c540510210bdb35beaba50d878311351c49c9e0`,
+passes the read-only snapshot verifier. Exact management commands, output,
+elapsed times, original image hashes, diagnostic bytes and source disassembly
+are in `.cache/evidence/display-carenderserver-contract-v1/`. This result does
+not change a Simulator acceptance gate.
+
+Original QuartzCore `CARenderServerRegister` calls `bootstrap_check_in`,
+not `bootstrap_register`. Its `register_name` at VM `0x1671d0` uses the default
+name `com.apple.CARenderServer`, calls check-in at `0x16721d`, and adds the
+returned receive right to its actual server port set at `0x1672e4`.
+`CARenderServerStart` starts the actual render thread. In original
+`shared_server_init`, thread startup at `0x2681f2`, CAWindowServer initialization
+and `_detectSimDisplays` at `0x2682a6` precede check-in at `0x26849c`.
+A true `options["local"]` skips that check-in. Thus observed SFB contact alone
+does not establish CA registration. The staged original backboardd job already
+declares this Mach service with `ResetAtClose=true`; adding a host stand-in
+does not address the unmeasured original initialization boundary.
+
+New `native/display/ca_render_server_probe.c` loads the unchanged UUID-checked
+original QuartzCore in a real host launchd job declaring that Mach service.
+On the unchanged display v41 provider, original start returns 1 and running
+becomes 1, while original registration returns 0. Actual task bootstrap is
+2307 but the linked lazy `bootstrap_port` remains 0. A direct original libxpc
+lookup using that actual task right returns `0x10000003` with no port.
+Original shutdown returns and running becomes 0. The conditional CADisplay
+query is never executed. This host-managed original-library diagnostic does
+not reproduce genuine launchd_sim child initialization, prove original
+backboardd registration or establish the cause of the managed SpringBoard
+failure. No original global, Apple file or provider is modified.
+
+The job records exit 7. Managed load and unload return zero in 0.754 and
+0.453 seconds. The asynchronous original child duration was not separately
+measured. The initial `/home/sal` rather than `/workspace` path failure is
+retained under `attempt-1/`; it launched no original diagnostic. The corrected
+run uses the same owned `display-handoff-prefix-v3`; all ten installed
+production hashes still match accepted v41 `7540acf7`, report `8983064a`.
+No probe survives cleanup; server 53/start 641914 survives. No debugger
+observer attaches. The production host bridge is unchanged.
+
+Read-only XNU revision `f6217f89`, `osfmk/ipc/mach_port.c:1382-1462`, defines
+real receive-right and port-set checks for `mach_port_move_member`;
+`mach_port.c:870-883` defines user-reference lifetime. All 188 repository tests
+pass in 35.673 seconds with one skip. The final measured real Mach callback
+exits zero in 0.385 seconds and receives message 4242 with payload
+`0xfeed1234`. No original runtime frame or Simulator screen is claimed.
 
 ## Original display configuration assertion and isolated discovery baseline
 
