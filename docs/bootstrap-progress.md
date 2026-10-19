@@ -1,7 +1,63 @@
 ## Status
-Blocker: Original SpringBoard and backboardd remain alive after display swapchain creation, but no frame reaches Qt during 300 seconds.
-Evidence: .cache/large/bootstrap-v53-original-survival-baseline-v1/snapshot.json
-Next: Capture the current original SpringBoard and backboardd wait or fault with the qualified bounded signal observer on the same owned prefix.
+Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while backboardd waits for an AccessibilityUtilities synchronous reply, and Qt receives no frame.
+Evidence: .cache/large/bootstrap-v53-original-reply-waits-capture-v1/snapshot.json
+Next: Identify the actual AccessibilityUtilities reply recipient and migration dependency from original requests, staged jobs and endpoint evidence before selecting another replay.
+
+## Original system-shell and accessibility reply waits measured
+
+Attempt 2 reuses accepted kernel `9e851811`, unchanged display `300c98f1`,
+the v53 owned prefix, exact seven jobs/environment and server 61/starttime
+4242721. The uninstrumented baseline below remains preserved separately.
+The unchanged signal-only observer passes its synthetic SIGRTMIN+1,
+breakpoint-trap, null-fault and bounded-interrupt/detach fixture in 1.158
+seconds before either original attachment. Exact source hashes are recorded.
+Both original observers arm zero software breakpoints or watchpoints.
+
+Original backboardd Linux 16603/starttime 4291231 remains alive with 40
+threads at its bounded capture. Its main thread waits through actual
+`mach_msg_overwrite` server RPC from original AccessibilityUtilities
+`_AXIPCSendData` at VM `0xcbd6c`. The preserved original caller chain includes
+`-[AXIPCClient sendMessage:withError:]`,
+`-[AXBackBoardServer accessibilityPreferenceAsMobile:domain:]` at VM `0x2e27a`,
+libAccessibility preference retrieval and BackBoard
+`-[AXBackBoardServerInstance _setAXPreferenceAsMobile:]`, while handling an
+incoming AX IPC message. The recipient and the actual pending request remain
+unidentified by this stack alone.
+
+Original SpringBoard Linux 16598/starttime 4291225 remains alive with 16
+threads. Its main thread waits through original libdispatch
+`_dispatch_mach_send_and_wait_for_reply` at VM `0x1cb4b`, synchronous libxpc
+and BoardServices. Its actual caller is BackBoardServices
+`-[BKSSystemShellService _checkInWithServerForReason:waitForDataMigration:]`
+at VM `0x51323`, from FrontBoard initialization and `_SBSystemAppMain`.
+Neither main-thread stack establishes a deadlock, missing original job,
+shared cause, or successful original synchronous-IPC attachment return.
+The current named waits replace the historical trap as the measured blocker.
+
+Both observers report `stall-observed` after bounded SIGINT and detach.
+Their gdb commands return 124 because `timeout` supplies that interrupt;
+the observer wrappers return 0 in 306.329 and 330.552 seconds. The original
+image hashes, maps, registers, raw frame chains, all-thread stacks and symbol
+normalization are preserved. Raw PID-namespace warnings remain in evidence;
+all-stop debugging can alter scheduling.
+
+No frame arrives during the 300-second managed observation. Driver exits 0
+in 388.930 seconds and master exits 0 in 389.462 seconds. Original unload
+exits 0 in 0.923 seconds; RunningBoard, backboardd, logd and notifyd need
+identity-checked SIGKILL after the grace period. Both observers detach, Qt is
+reaped and independent final inventory finds no live original, managed host
+or debugger. The same server survives with TracerPid 0. No source observer
+change follows the passing 195-test suite recorded below. Full lifecycle and
+all four Simulator acceptance checks remain false. No filter rejection occurs.
+Two attempts have run in this capture round; one remains available.
+
+Frozen `bootstrap-v53-original-reply-waits-capture-v1`, manifest SHA
+`c25890d5ee51a83e34c2040c291e8e0c16d4acb6c0588ca6dd3f8313ef194255`,
+contains 128 read-only payloads and passes the shared verifier. Exact commands,
+exit codes, output, elapsed times and image/provider hashes are under
+`.cache/evidence/bootstrap-foreign-sync-v53-r1/` and its `-a2-original`,
+`-a2-backboardd-signal-observer` and `-a2-springboard-signal-observer`
+siblings. Worker OpenAI gpt-6.1-sol.
 
 ## Original SpringBoard and backboardd survive the changed-provider observation
 
