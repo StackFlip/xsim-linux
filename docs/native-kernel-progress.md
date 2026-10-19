@@ -1,11 +1,102 @@
 ## Status
-Blocker: Original SpringBoard traps in FrontBoardServices when its display monitor cannot find the main CADisplay.
-Evidence: .cache/evidence/native-close-errno-v49/original-verification.json
-Next: Bootstrap must replay the unchanged SpringBoard with the frozen close-notification provider and its managed display services.
+Blocker: Original launchd_sim's captured synchronous IPC handoff returned ENOTSUP 45, and the kernel-owned replay has not recreated that request.
+Evidence: .cache/evidence/native-sync-ipc-v50/summary.json
+Next: Bootstrap must reproduce the captured original handoff with the diagnostic provider and measure its actual port role before kernel attachment work.
+
+## Synchronous IPC port controls and bounded reproduction limit
+
+This dispatch advances no original operation or acceptance gate. Three bounded
+kernel-owned original replays did not recreate the captured launchd_sim
+`__dispatch_sync_ipc_handoff_begin` request. The original failure remains the
+truthful ENOTSUP 45 result in
+`.cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/ipc-handoff.md`.
+The actual request's port role and inheritance state remain unmeasured. The
+read-only validation RPC is diagnostic work, not an attachment backend; v48 and
+the diagnostic sets here remain unaccepted. The passing v49 entitlement result
+and all four unproved Simulator acceptance checks retain their prior scope.
+
+The kernel owner currently runs diagnostic server 5658/start 1728486 in
+`xsim-native`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-sync-ipc-v50-r2-prefix`, overlay
+`ios26-sync-ipc-v50-r2-overlay`. The server ELF is
+`7e3702112d8157ff063f4d931efc84173a6e275aef0ade11c8ca69591b186c2b`, the
+previously prepared v48 validation server, with no new server rebuild. All ten
+installed production hashes match frozen unlogged diagnostic snapshot
+`native-sync-ipc-v50-diagnostic-r2`, SHA
+`3b29207aadf8c6f13378ce525426ae44e24479bb49b2d846b1ea313dd3976b4d`.
+The complete frozen handoff is
+`.cache/large/native-sync-ipc-v50-diagnostic-handoff-r3/snapshot.json`, SHA
+`dd0a364443846ad42cc34414bd31c5a7bbbee3d9b82bada5eb04c406ad3489e0`.
+Its 320 read-only payloads pass the shared verifier. Production bytes equal the
+measured r2 set; it adds all three captures, generated configurations, exact
+install/observer commands and the corrected observer as context for bootstrap.
+Only the server and two adapters differ from frozen v49. Both close-notification
+source hashes equal v49; its real platform7 close controls also pass on the
+first diagnostic set. The v49 prefix/overlay and immutable handoff are preserved.
+The globally accepted provider is still v47.
+
+Read-only XNU `osfmk/ipc/ipc_pset.c:611-668`, tag `xnu-12377.1.9`, commit
+`f6217f89`, rejects ordinary send-once rights and absent inheritance chains with
+ENOENT. Eligible active chains require a real attachment. The debounce and
+attach sequence is in `bsd/kern/kern_event.c:2344-2419,2470-2494`. Live host and
+genuine platform7 request/reply controls now prove the distinction on the actual
+server:
+
+- An ordinary send-once reply right has actual state `0x40000` and returns
+  ENOENT 2 through both the validation RPC and public kevent receipt.
+- A special reply send-once right has actual state `0x10400040000` and returns
+  ENOTSUP 45. It has an existing chain, so diagnostic validation does not claim
+  attachment or substitute an invented success.
+- Both real reply messages complete, with send/join/sender result zero, one
+  send-once reference before replying, and no attached workloop note claimed.
+
+Exact commands, outputs, timings, original image SHA `e27aaecf...` and provider
+hashes are under `.cache/evidence/native-sync-ipc-v50/`. The same original
+launchd_sim SHA `8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3`
+runs in all three attempts:
+
+1. The on-demand replay imports both domains and completes original host-client
+   endpoint register/find/unregister, but emits no synchronous IPC event. Its
+   separate raw getenv request times out and the original getenv returns null;
+   the helper's exit zero does not prove environment lookup. Unload exits zero
+   after 20.264 s. Evidence is `original-attempt1/`.
+2. Seven original jobs plus the actual root host context run under a fixture-
+   tested signal-only observer, which arms no software, watchpoint or syscall
+   breakpoints. It reaches its 180 s bound, exits 124 and detaches. The original
+   launchd process had closed stderr and reused fd 2 as a kqueue, so the generated
+   diagnostic adapter's stderr output cannot establish original port state.
+   This attempt is retained as `original-core-attempt2/`; unload exits zero after
+   20.453 s. That logged diagnostic set is not the current installation.
+3. The final replay uses unlogged adapters and a tested observer on our own
+   server's validation function. Original launchd is Linux PID 5756/start
+   1732772, Darwin PID 34. The server observer records eight real calls, all from
+   control PIDs 41 and 48, and zero from original launchd. Both original domains
+   import and original daemon startup activity is logged, but the captured
+   synchronous IPC request is not recreated. The original signal observer
+   reaches 180.081 s; the server observer reaches 210.105 s. Both exit 124 and
+   detach. Unload exits zero after 20.439 s; owned original survivors are cleaned
+   up and the same server survives with TracerPid zero and no live debugger.
+   Evidence is `original-core-attempt3/`. There is no fourth replay in this round.
+
+The new read-only server observer passes a synthetic host program with two
+SIGRTMIN+1 signals, an int3 trap, actual return-state and task-identity reads,
+then a fault and detach. A second offline case verifies timeout SIGINT and
+detach. The first executed server script labeled SIGINT as `fault-observed`;
+its raw capture is preserved. `summary.json` classifies it from actual signal 2
+as `bounded-interrupt`, and the committed observer corrects this label. No
+server fault is claimed from that timeout. Fixture setup failures and every
+capture command remain in the evidence. All 186 repository tests pass, one
+skipped, after the outcome correction.
+
+Current bootstrap independently passes the earlier standalone CADisplay setup
+and reaches a display-bounds assertion in `_SBSystemAppMain`; that is owned by
+bootstrap/display and documented in `docs/bootstrap-progress.md`. Faithful
+reproduction of the separate launchd request belongs with that managed setup.
+No speculative attachment backend was added on the basis of controls alone.
 
 ## Measured SpringBoard close-notification errno component
 
-The kernel owner now runs provisional close-notification bytes in `xsim-native`,
+For the measured close component, the kernel owner ran provisional bytes in `xsim-native`,
 explicit `DPREFIX=/mnt/DATA/xsim-linux-cache/native-close-errno-v49-prefix`,
 overlay `ios26-close-errno-v49-overlay`, server 1190/start 1575319. Server bytes
 remain accepted v47 `9db00c1c`. The last globally accepted provider remains v47

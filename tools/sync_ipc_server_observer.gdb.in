@@ -1,0 +1,65 @@
+set pagination off
+set confirm off
+set print thread-events off
+handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop noprint pass
+handle SIGTRAP nostop noprint nopass
+handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
+python
+import gdb, json, os, pathlib, struct, time
+observations = []
+outcome = 'incomplete'
+def emit(kind, value):
+    print('XSIM_SYNC_IPC_SERVER_' + kind + ' ' + json.dumps(value), flush=True)
+class Returned(gdb.FinishBreakpoint):
+    def __init__(self, item, address):
+        super().__init__(gdb.newest_frame(), internal=True)
+        self.item, self.address = item, address
+    def stop(self):
+        item = self.item
+        try:
+            item['result'] = int(self.return_value)
+            item['state'] = struct.unpack('<Q', bytes(gdb.selected_inferior().read_memory(self.address, 8)))[0]
+            item['return_unix_time'] = time.time()
+        except Exception as error:
+            item['error'] = str(error)
+        observations.append(item)
+        emit('PORT', item)
+        return False
+class Entered(gdb.Breakpoint):
+    def stop(self):
+        item = dict(unix_time=time.time(), task_address=int(gdb.parse_and_eval('$rdi')),
+                    name=int(gdb.parse_and_eval('$rsi')) & 0xffffffff,
+                    thread=list(gdb.selected_thread().ptid))
+        try:
+            item['task_context'] = str(gdb.parse_and_eval('((dtape_task_t*)$rdi)->context'))
+            item['task_saved_pid'] = int(gdb.parse_and_eval('((dtape_task_t*)$rdi)->saved_pid'))
+        except gdb.error:
+            pass
+        Returned(item, int(gdb.parse_and_eval('$rdx')))
+        return False
+entered = Entered('dtape_workloop_sync_ipc_validate', internal=True)
+go = os.environ.get('XSIM_SYNC_OBSERVER_GO')
+if go:
+    pathlib.Path(go).touch()
+try:
+    gdb.execute('continue')
+    outcome = 'fault-observed' if gdb.selected_inferior().pid else 'inferior-exited'
+except KeyboardInterrupt:
+    outcome = 'bounded-interrupt'
+except gdb.error as error:
+    outcome = 'gdb-error: ' + str(error)
+try:
+    signal = str(gdb.parse_and_eval('$_siginfo.si_signo'))
+except gdb.error:
+    signal = None
+if signal == '2':
+    outcome = 'bounded-interrupt'
+elif signal in ('4', '6', '7', '11'):
+    outcome = 'fault-observed'
+try:
+    gdb.execute('detach')
+    detached = True
+except gdb.error:
+    detached = False
+emit('RESULT', dict(outcome=outcome, observations=observations, signal=signal, detached=detached))
+end
