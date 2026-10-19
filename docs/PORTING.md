@@ -5,6 +5,17 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Coordination restart on 2026-10-19
+
+The requested first round on Anthropic `claude-opus-5-5` stopped at a provider
+safety filter after read-only discovery. It changed no files and ran no tests,
+builds, probes or original replays. The second round on OpenAI `gpt-6.1-sol`
+records that stop and the current alternating-model policy in
+[the coordination handoff](coordination-2026-10-19.md). It performs only
+read-only source/document inspection and checkpoint bookkeeping. The stopped
+runtime investigation remains stopped. Accepted blocker, gates, metrics and
+all four Simulator acceptance checks are unchanged.
+
 ## Current handle-producer safety-filter checkpoint on 2026-10-19
 
 The bootstrap subagent returned `This content was flagged for possible
