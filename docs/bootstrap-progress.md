@@ -1,7 +1,73 @@
 ## Status
-Blocker: Original SpringBoard aborts with SIGABRT during startup before producing a frame, and original launchd_sim disappears before the 300-second sample; neither faulting operation is captured yet, although logd now drains for more than 53 seconds and backboardd reaches the real display hosts.
-Evidence: `.cache/large/bootstrap-workloop-v47-r1-capture-v1/snapshot.json`
-Next: Capture SpringBoard's first abort and launchd_sim's disappearance with the rule-10-tested observers, compare minimal parent observation against the delayed logger observer, and identify the actual failing operation before adding services or expanding the kernel backend.
+Blocker: Original SpringBoard aborts after its entitlement loader's successful close changes errno from ERANGE 34 to ENOENT 2, and original launchd_sim traps in libdispatch's synchronous Mach IPC handoff when a workloop kevent returns ENOTSUP 45.
+Evidence: `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`
+Next: Work is halted at the user's request after the provider credit rejection; resume from the frozen original close-errno and synchronous IPC handoff failures without changing Apple files.
+
+## Original startup failures captured; work stopped on user request
+
+The user requested stop and commit after the provider credit rejection. No new
+runtime goal work follows that request. The already-running third capture was
+allowed to finish unload and cleanup. Its final read-only inventory finds no
+live original runtime process. Qt is reaped and server 41/start 682316 remains
+alive. The owned accepted-v47 prefix and seven-job stage are unchanged.
+
+Two small frozen handoffs preserve the measured failures and pass
+`tools/verify_snapshot.py`:
+
+- `bootstrap-v47-sync-ipc-failure-capture-v1`, 93 payloads, manifest
+  `c401231527e47246cdf29ac4d3d8380c8eb68ba6c1e299774d88a1208d6d1063`.
+- `bootstrap-v47-close-errno-failure-capture-v1`, 21 payloads, manifest
+  `46e9d4f83dc7b388fa0575c77f3e565b57cdd0a51615a5730ba18e9628021fcb`.
+
+Full runner records, all three attempts, source variants and final cleanup are
+retained under `.cache/evidence/bootstrap-v47-startup-fault-r2/`. Worker OpenAI
+gpt-6.1-sol. Attempt drivers exit 0 in 524.995, 517.126 and 393.325 seconds;
+unload returns 0 in 1.196, 0.526 and 0.392 seconds. Each requires SIGKILL for
+runningboardd, backboardd, logd and notifyd after original parent death. Qt exits
+on requested SIGTERM and the same server survives every attempt. All four
+Simulator acceptance checks remain false.
+
+Attempt 1 uses signal-only observers on original SpringBoard and launchd_sim,
+with zero armed breakpoints. Original launchd_sim takes SIGILL at
+1792393388.518 in original libdispatch VM `0x38bdf`,
+`__dispatch_sync_ipc_handoff_begin.cold.1`, with RAX/RDI 45. Its raw frame chain
+passes through the asynchronous Mach IPC handoff and named-workloop worker.
+The actual 72-byte fault-time event at RBP-0x48 decodes to ident 1025031,
+EVFILT_WORKLOOP -17, flags `0x9`, QoS 0, fflags `0x80000100`, data 0,
+udata `0x7fb690f07510`, ext `[0,0x7fb650f42260,UINT64_MAX,0x7fb690f07510]`.
+The event bytes are measured; immediate-update transport arguments are source
+inference. This is the actual cause of parent disappearance. Kernel work on
+that unsupported operation remains unaccepted and is preserved separately.
+
+SpringBoard's actual abort originates in `+[SpringBoardUI load]`'s entitlement
+assertion during dyld initialization. Attempts 2 and 3 leave the parent, logd
+and backboardd unobserved and narrowly capture the original
+BaseBoard/Security/Simulator-kernel chain. Status operation 0 returns success
+with flags 1. Entitlement operation 7 receives the real caller PID/audit token
+and an eight-byte output, writes the genuine `fade7171/0xbb11` sizing header,
+then returns -1 with ENOENT 2. Security therefore does not take its expected
+ERANGE 34 retry and the original UI entitlement result is false.
+
+Attempt 3 resolves the cause without inventing an entitlement backend. The
+original Apple Simulator helper reads the executable's actual
+`__TEXT,__entitlements`, sets errno 34, and preserves it through free. Its close
+then returns 0 but changes the same errno cell to 2. Security reads that exact
+same cell. The 47,881-byte original x86_64 section contains
+`com.apple.springboard-ui.client=true`, SHA `1c0a08dc`; the code-signature XML
+entitlement dictionary is empty and must remain distinguished from that
+Simulator section. There is no missing metadata or errno-address mismatch.
+Mapping the close-time clobber to our void close-notification callback at
+`native/workqueue.c:76-91` is source inference, pending an independent installed
+close probe. The called libkqueue cleanup deliberately ignores failed DELETE
+checks. No Apple file was altered and no entitlement was fabricated.
+
+The observer now supports a signal-only mode and per-thread raw frame chains,
+plus checked image-relative Security frame and errno-cell reads. Synthetic
+fixtures exercise ordinary SIGRTMIN+1, int3, a fault and bounded SIGINT before
+each changed observer attaches. All four observer gates and the full 183-test
+suite with one skip pass. Exact commands and timings remain in the evidence.
+The earlier accepted-v47 original logd draining and backboardd host-contact
+result below remains valid; this diagnosis adds no frame or GUI claim.
 
 ## Accepted v47 original logger progress and backboardd display-host contact
 

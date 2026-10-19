@@ -71,6 +71,20 @@ __asm__(".text\n.globl xsim_logger_fixture_fd_create\nxsim_logger_fixture_fd_cre
         ".globl xsim_logger_fixture_fd_create_result\nxsim_logger_fixture_fd_create_result:\n"
         "nop\nleave\nret\n");
 int xsim_logger_fixture_fd_create(void);
+__asm__(".text\n.globl xsim_logger_fixture_csops\nxsim_logger_fixture_csops:\n"
+        "push %rbp\nmov %rsp, %rbp\npush %rbx\nsub $56, %rsp\nmov %rdi, %rbx\n"
+        "mov %rsi, -0x30(%rbp)\nmov %rdx, -0x38(%rbp)\nmov %rdx, %rcx\n"
+        "mov %rsi, %rdx\nmov $7, %esi\nmov $123, %edi\nlea 0x10(%rbx), %r8\n"
+        ".globl xsim_logger_fixture_csops_entry\nxsim_logger_fixture_csops_entry:\nnop\n"
+        "lea 0x44(%rbx), %rax\nmovl $34, (%rax)\n"
+        ".globl xsim_logger_fixture_errno_store\nxsim_logger_fixture_errno_store:\nnop\n"
+        ".globl xsim_logger_fixture_after_free\nxsim_logger_fixture_after_free:\nnop\n"
+        "movl $2, (%rax)\n"
+        ".globl xsim_logger_fixture_after_close\nxsim_logger_fixture_after_close:\nnop\n"
+        "mov $-1, %eax\nmovl $78, 0x40(%rbx)\n"
+        ".globl xsim_logger_fixture_csops_return\nxsim_logger_fixture_csops_return:\nnop\n"
+        "add $56, %rsp\npop %rbx\nleave\nret\n");
+int xsim_logger_fixture_csops(void *task, void *buffer, unsigned long length);
 __attribute__((noinline)) int xsim_logger_fixture_makefd(unsigned port) { __asm__ volatile("" ::: "memory"); return 8; }
 __attribute__((noinline)) static void null_fault(void) { __asm__ volatile("mov $-1, %%rax; movl $1, 0" ::: "rax", "memory"); }
 int main(int argc, char **argv) {
@@ -89,6 +103,10 @@ int main(int argc, char **argv) {
     xsim_logger_fixture_fd_store(8);
     xsim_logger_fixture_fd_create();
     xsim_logger_fixture_makefd(4099);
+    unsigned char task[72] = {0}, buffer[8];
+    for (int i=0; i<32; i++) task[16+i] = i;
+    for (int i=0; i<8; i++) buffer[i] = 0xaa;
+    xsim_logger_fixture_csops(task, buffer, sizeof(buffer));
     const char *name = "BSDSystemLogger";
     int result = xsim_logger_fixture_activate_call(name);
     if (result) { xsim_logger_fixture_activate_fail(); return 1; }
@@ -132,6 +150,11 @@ class LoggerObserverTests(unittest.TestCase):
             sites = dict(FIXTURE_SITES)
             sites['xpc_fd_create_result'] = [['image', '/' + binary.name, int(symbols['xsim_logger_fixture_fd_create_result'], 16), 0x400000, 0], ['deref-int-rbp-0xc']]
             sites['xpc_fileport_makefd_entry'] = [['image', '/' + binary.name, int(symbols['xsim_logger_fixture_makefd'], 16), 0x400000, 0]]
+            for suffix in ('entry', 'return'):
+                sites['csops_' + suffix] = [['sym', 'xsim_logger_fixture_csops_' + suffix], ['security-csops-frame']]
+            sites['errno_store'] = [['sym', 'xsim_logger_fixture_errno_store'], ['remember-errno-rax']]
+            sites['after_free'] = [['sym', 'xsim_logger_fixture_after_free'], ['saved-errno']]
+            sites['after_close'] = [['sym', 'xsim_logger_fixture_after_close'], ['saved-errno']]
             target['image_sha256'] = {'/' + binary.name: target['original_sha256']}
             render_script(observer, sites, FIXTURE_GLOBALS, target)
             process = subprocess.Popen(prefix + [str(binary), str(ready), str(go)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -160,6 +183,7 @@ class LoggerObserverTests(unittest.TestCase):
                 names = [site['name'] for site in record['sites']]
                 self.assertEqual(names, ['bind_call', 'bind_return', 'setenv_return', 'fd_store',
                                           'xpc_fd_create_result', 'xpc_fileport_makefd_entry',
+                                          'csops_entry', 'errno_store', 'after_free', 'after_close', 'csops_return',
                                           'activate_call', 'activate_return', 'fd_load',
                                           'setsockopt_return', 'fcntl_return', 'source_create',
                                           'source_resume', 'handler_entry'])
@@ -173,6 +197,21 @@ class LoggerObserverTests(unittest.TestCase):
                 self.assertEqual(created['registers']['rax'] & 0xffffffff, 0)
                 makefd = next(site for site in record['sites'] if site['name'] == 'xpc_fileport_makefd_entry')
                 self.assertEqual(makefd['registers']['rdi'] & 0xffffffff, 4099)
+                entered = next(site for site in record['sites'] if site['name'] == 'csops_entry')
+                returned = next(site for site in record['sites'] if site['name'] == 'csops_return')
+                self.assertEqual(entered['registers']['rdi'], 123)
+                self.assertEqual(entered['registers']['rsi'], 7)
+                self.assertEqual(entered['registers']['rdx'], entered['csops_frame']['buffer_address'])
+                self.assertEqual(entered['registers']['rcx'], 8)
+                self.assertEqual(entered['csops_frame']['buffer_bytes'], 'aa' * 8)
+                self.assertEqual(entered['csops_frame']['audit_token'], bytes(range(32)).hex())
+                self.assertEqual(entered['csops_frame']['task_errno'], 0)
+                self.assertEqual(returned['registers']['rax'] & 0xffffffff, 0xffffffff)
+                self.assertEqual(returned['csops_frame']['task_errno'], 78)
+                saved = [next(site for site in record['sites'] if site['name'] == name)['errno_cell']
+                         for name in ('errno_store', 'after_free', 'after_close')]
+                self.assertEqual([cell['value'] for cell in saved], [34, 34, 2])
+                self.assertEqual(len({cell['address'] for cell in saved}), 1)
                 self.assertNotIn('arm_errors', record)
                 fd_load = next(site for site in record['sites'] if site['name'] == 'fd_load')
                 self.assertEqual(fd_load['rdi_int'], 8)

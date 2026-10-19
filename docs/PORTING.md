@@ -111,6 +111,8 @@ runtime mounted read-only through APFS FUSE.
 | Accepted repeated workloop sync-wake touch provider (component scope) | `.cache/large/native-workloop-sync-wake-provider-v47-r1/snapshot.json`, `.cache/evidence/native-workloop-sync-wake-v47/summary.md`, [workloop notes](workloop-progress.md) | Accepted 219-payload v47 `cb4e59d2` has the same production bytes as provisional `c5cca993` and changes only the host/simulator adapters from v46 (`0ae558bc`/`6fae4f97`); server and syscall table are unchanged. An existing signalled EVFILT_WORKLOOP SYNC_WAKE touch now succeeds while preserving sticky wake state, actual debounce and owner discovery, matching read-only XNU `kern_event.c:2166-2177,2654-2760`. Public host/platform-7 probes reproduce EALREADY 37 on v46 and pass repeated wakes before gated waiter deletion on v47, including owner update, sticky later wait and cleanup. All 18 gates pass on one live server; BANK 111/111/0, exact 24,576-byte OOL, unchanged Apple truncate and 183 tests with one skip pass. Original startup progress is measured separately below; all four acceptance checks remain false. |
 | Original logd sustained draining and original backboardd display-host contact | `.cache/large/bootstrap-workloop-v47-r1-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 241-payload capture `a2d89235` proves candidate/accepted ten-production-hash and host-launchd-provenance equivalence on the new owned v47 prefix, server 41/start 682316, with the same seven jobs and original label. Original truncate exits 0 in 25.631 seconds. The first 180-second run activates logd only during unload and is inconclusive for startup. The second observation extends to 300 seconds: original logd activates before unload, receives fd 40, successfully sets SO_RCVBUF/O_NONBLOCK and runs 604 read-handler entries over 53.135 seconds without the prior EALREADY/SIGILL, remaining alive at 300 seconds. The ownership-kevent return itself is not captured. Original backboardd Linux 6855/start 724800 is guest/audit PID 1793, generation 233 in SFB messages 1/2; the host reports Apple client check-in. Indigo registers send right 5123 and Qt receives the input sender connection. No frame arrives. Original SpringBoard aborts before unload, and launchd_sim disappears before the 300-second sample; both faulting operations remain uncaptured. Repeated missing diagnosticd/distributed-notifications lookups are not proved causal. Drivers exit 0 in 293.615/396.697 seconds, unload returns 0, daemon cleanup needs SIGKILL and the same server survives. Logd activation near the 220-second parent-observer detach is a possible observer effect. All four acceptance checks remain false. |
 
+| Original startup failure diagnosis: close errno clobber and synchronous IPC handoff refusal | `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`, `.cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen handoffs `46e9d4f8` and `c4012315` preserve actual original failures on unchanged accepted v47. A zero-breakpoint signal observer captures launchd_sim SIGILL in libdispatch synchronous IPC handoff with error 45; the actual fault-time workloop event has flags 0x9 and fflags 0x80000100. Narrow subsequent observers capture original SpringBoard's genuine op7 sizing header, original Simulator helper errno 34 after its store and free, then successful close returning 0 while the same cell changes to 2; Security reads that cell, the entitlement result is false and SpringBoardUI aborts. The original Simulator __TEXT entitlement is true; no missing metadata, fabricated grant or Apple-file edit is involved. The inner close callback remains a source-based suspect pending an installed probe/fix. Three drivers exit 0, unload returns 0, four daemon survivors require SIGKILL, Qt is reaped and server 41/start 682316 survives; final cleanup finds no live original runtime process. All observer gates and 183 tests with one skip pass. Work stops on the user's request after provider credit rejection; all four acceptance checks remain false. |
+
 
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
@@ -123,23 +125,26 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-The current original-process blocker is SpringBoard's startup SIGABRT and
-launchd_sim disappearing before the 300-second sample, with their faulting
-operations not yet captured. On accepted v47 bytes, original logd drains for
-53 seconds without its previous workloop crash, and original backboardd checks
-in with the real SFB host and registers with Indigo. No frame arrives. The
-latest frozen bootstrap capture is `a2d89235`; [bootstrap progress](bootstrap-progress.md)
-names the current owned prefix and exact next capture. Keep the next diagnosis
-focused on the actual abort and parent disappearance, including a control for
-the possible 220-second logger-observer effect. Missing-service lookup logs
-alone do not establish a required new job.
+Work is halted at the user's request after the provider credit rejection.
+The owned bootstrap prefix remains accepted v47, with its original runtime
+processes cleaned up, Qt reaped and server 41/start 682316 alive. No new runtime
+work should start without a user resume.
 
-The kernel owner has accepted the narrow repeated-sync-wake component as
-`cb4e59d2`. The separate private-anonymous reconnect memory-entry demand remains
-unsupported; [display progress](native-display-progress.md) and frozen
-`display-firehose-reconnect-v1-capture` distinguish its actual original-library
-metadata source from the first firehose buffer. Older measured boundaries below
-are historical context, not the present blocker.
+The captured SpringBoard startup abort follows a genuine Simulator entitlement
+sizing operation: the original helper finds its actual `__TEXT,__entitlements`,
+sets ERANGE 34 and preserves it through free, but successful close changes that
+same errno cell to ENOENT 2. Original Security then returns no entitlement and
+SpringBoardUI asserts. The separate launchd_sim disappearance is now a captured
+SIGILL from its synchronous Mach IPC handoff receiving ENOTSUP 45. Frozen
+`46e9d4f8` and `c4012315` preserve both failures. The close-notification callback
+is the source-based suspect; it has not yet passed an installed fix. Kernel
+synchronous-IPC work is also unaccepted. See [bootstrap progress](bootstrap-progress.md)
+for exact operations, cleanup, observer limits and preserved work.
+
+Accepted v47 `cb4e59d2` still proves the repeated-sync-wake component. Its earlier
+original replay records 53 seconds of logd draining and original backboardd
+SFB/Indigo contact. No frame arrives and all four Simulator acceptance checks
+remain false. Historical boundaries follow.
 
 ### Snapshot handoffs and historical boundaries
 

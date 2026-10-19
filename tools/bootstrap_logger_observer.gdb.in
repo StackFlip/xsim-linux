@@ -12,6 +12,7 @@ GLOBALS_TABLE = json.loads(r'''GLOBALS_JSON''')
 TARGET = json.loads(r'''TARGET_JSON''')
 state = {'outcome': 'incomplete', 'started_unix_time': time.time(), 'reason': None,
          'target': TARGET, 'sites': [], 'globals_samples': [], 'fd_inventory': []}
+remembered_errno = {}
 def capture(command):
     try:
         return gdb.execute(command, to_string=True)
@@ -121,6 +122,25 @@ class Site(gdb.Breakpoint):
                     elif capture == 'deref-int-rbp-0xc':
                         # libxpc _xpc_fd_create keeps the fileport name at -0xc(%rbp).
                         item['rbp_minus_0xc_int'] = struct.unpack('<I', memory(int(gdb.parse_and_eval('$rbp')) - 0xc, 4))[0]
+                    elif capture == 'security-csops-frame':
+                        # Original Security _csops_task keeps these arguments
+                        # in its own frame across csops_audittoken.
+                        rbp = int(gdb.parse_and_eval('$rbp'))
+                        output = word(rbp - 0x30)
+                        length = word(rbp - 0x38)
+                        item['csops_frame'] = dict(
+                            buffer_address=output, buffer_length=length,
+                            buffer_bytes=memory(output, min(length, 256)).hex(),
+                            audit_token=memory(regs['rbx'] + 0x10, 32).hex(),
+                            task_errno=struct.unpack('<i', memory(regs['rbx'] + 0x40, 4))[0],
+                            r14d=int(gdb.parse_and_eval('$r14')) & 0xffffffff)
+                    elif capture in ('remember-errno-rax', 'saved-errno'):
+                        thread = tuple(gdb.selected_thread().ptid)
+                        if capture == 'remember-errno-rax':
+                            remembered_errno[thread] = regs['rax']
+                        address = remembered_errno[thread]
+                        item['errno_cell'] = dict(address=address,
+                            value=struct.unpack('<i', memory(address, 4))[0])
                     elif capture == 'sockaddr-rsi':
                         raw = memory(regs['rsi'], 106)
                         item['rsi_sockaddr_raw'] = raw.hex()

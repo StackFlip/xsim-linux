@@ -150,6 +150,39 @@ int main(int argc, char **argv) {
                         stalled.kill()
                     stalled.communicate()
 
+                # Signal-only mode must add no software breakpoints or watchpoints.
+                # Run the same ordinary signals and trap before the actual fault.
+                ready.unlink()
+                go.unlink()
+                signal_only = subprocess.Popen(prefix + [str(binary), str(ready), str(go)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                try:
+                    deadline = time.monotonic() + 10
+                    while not ready.exists() and time.monotonic() < deadline:
+                        time.sleep(.01)
+                    self.assertTrue(ready.exists())
+                    sample = subprocess.run(prefix + ['gdb', '-q', '-nx', '-batch', '-p', ready.read_text(),
+                                                     '-ex', "python import os; os.environ['XSIM_OBSERVER_SIGNALS_ONLY']='1'",
+                                                     '-ex', 'shell touch ' + str(go), '-x', str(observer)],
+                                            capture_output=True, text=True, timeout=20)
+                    output, error = signal_only.communicate(timeout=10)
+                    self.assertEqual(sample.returncode, 0, sample.stdout + sample.stderr)
+                    record = [json.loads(line.removeprefix('XSIM_FAULT_RESULT ')) for line in sample.stdout.splitlines() if line.startswith('XSIM_FAULT_RESULT ')][0]
+                    self.assertTrue(record['signals_only'])
+                    self.assertEqual(record['armed_breakpoint_count'], 0)
+                    self.assertEqual(record['outcome'], 'fault-observed')
+                    self.assertEqual(record['signal'], 'SIGSEGV')
+                    self.assertEqual(record['exceptions'], [])
+                    self.assertEqual(record['calls'], [])
+                    self.assertEqual(record['slot_reads'], [])
+                    self.assertTrue(record['final_frame_chains'])
+                    self.assertIn('handled=2', output)
+                    self.assertIn('survived-int3', output)
+                    self.assertIn('detached', record['detach'].lower())
+                finally:
+                    if signal_only.poll() is None:
+                        signal_only.kill()
+                    signal_only.communicate()
+
             finally:
                 if process.poll() is None:
                     process.kill()

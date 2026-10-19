@@ -15,6 +15,8 @@ syscall_breakpoint = None
 images = {}
 armed = set()
 kevent_trace = os.environ.get('XSIM_OBSERVER_KEVENT_TRACE') == '1'
+signals_only = os.environ.get('XSIM_OBSERVER_SIGNALS_ONLY') == '1'
+state['signals_only'] = signals_only
 state['kevents'] = []
 def capture(command):
     try:
@@ -295,10 +297,12 @@ def stopped(event):
             last_syscalls[tuple(gdb.selected_thread().ptid)] = dict(number=int(gdb.parse_and_eval('$orig_rax')),return_value=value,pc=int(gdb.parse_and_eval('$pc')),thread=list(gdb.selected_thread().ptid),unix_time=time.time())
 gdb.events.stop.connect(stopped)
 try:
-    arm()
+    if not signals_only:
+        arm()
+    state['armed_breakpoint_count'] = len(gdb.breakpoints() or [])
     # Broad tracing is opt-in: the measured original run produced 721,828
     # stops without reaching the exception before cleanup.
-    if os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE') == '1':
+    if not signals_only and os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE') == '1':
         gdb.execute('catch syscall',to_string=True)
         syscall_breakpoint=gdb.breakpoints()[-1]
         gdb.execute('commands %d\nsilent\nend'%syscall_breakpoint.number,to_string=True)
