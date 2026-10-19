@@ -69,6 +69,9 @@ def build_objects(destination, image, server_source, compiler='clang-19'):
     if 'int dserver_rpc_explicit_workloop_sync_ipc(' in full:
         renames += ('#define dserver_rpc_workloop_sync_ipc xsim_workloop_sync_ipc_rpc\n'
                     '#define dserver_rpc_explicit_workloop_sync_ipc xsim_workloop_sync_ipc_explicit_rpc\n')
+    if 'int dserver_rpc_explicit_workloop_sync_ipc_backend(' in full:
+        renames += ('#define dserver_rpc_workloop_sync_ipc_backend xsim_workloop_sync_ipc_backend_rpc\n'
+                    '#define dserver_rpc_explicit_workloop_sync_ipc_backend xsim_workloop_sync_ipc_backend_explicit_rpc\n')
     rpc.write_text(renames+prefix+body)
     tree = ROOT/'.cache/evidence/workqueue-source/header-tree'
     xnu = tree/'src/external/xnu'

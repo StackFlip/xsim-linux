@@ -5,6 +5,18 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Safety-filter checkpoint on 2026-10-19
+
+Work stopped after the bootstrap subagent returned
+`This content was flagged for possible cybersecurity risk.`, following the
+user's explicit commit-and-stop rule. The current-servicer synchronous IPC
+candidate is unaccepted: eight dedicated controls, BANK and OOL pass, while
+its new-server regression has 11 passes, one unresolved timeout and six
+incomplete gates. No accepted handoff or original replay ran with those bytes.
+The owned kernel prefix is shut down. All four Simulator acceptance checks
+remain false; no gate or metric advances. See [kernel checkpoint](native-kernel-progress.md)
+and `.cache/evidence/native-sync-ipc-v51-preparation/filter-stop-summary.json`.
+
 ## Verified state on 2026-10-13
 
 The Intel host can read the supplied Xcode 26.6 and iOS 26.5 universal archives.

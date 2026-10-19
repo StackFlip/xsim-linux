@@ -19,7 +19,10 @@ class WorkloopSyncIpcObserverTests(unittest.TestCase):
     def test_timeout_interrupt_detaches(self):
         self.run_fixture(True)
 
-    def run_fixture(self, bounded):
+    def test_normal_exit_preserves_completed_returns(self):
+        self.run_fixture(False, normal_exit=True)
+
+    def run_fixture(self, bounded, normal_exit=False):
         local = bool(shutil.which('gdb'))
         container = os.environ.get('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-bootstrap')
         prefix = [] if local else ['docker', 'exec', '--user', 'root', container]
@@ -30,15 +33,19 @@ class WorkloopSyncIpcObserverTests(unittest.TestCase):
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 static volatile sig_atomic_t handled;
 static void handler(int signal) {(void)signal;handled++;}
 struct event {uint64_t ident;int16_t filter;uint16_t flags;int32_t qos;uint64_t udata;uint32_t fflags,xflags;int64_t data;uint64_t ext[4];};
-struct loop {uint64_t id;int descriptor,error,stopping,active,request_pending;uint32_t wake,owner,servicer,references,callbacks;int ctl_retained,sched_priority;};
+struct note {int used,signalled,waiting,vanish_requested,detached,disabled,deferred;uint32_t wake;struct event event;};
+struct loop {uint64_t id;int descriptor,error,stopping,active,request_pending;uint32_t wake,owner,servicer,references,callbacks;int ctl_retained,sched_priority;struct note notes[64];};
 __attribute__((noinline)) int workloop_change(struct loop *loop,struct event *event) {
-    __asm__ volatile("" : : "r"(loop), "r"(event) : "memory");return 45;
+    __asm__ volatile("" : : "r"(loop), "r"(event) : "memory");
+    if(event->data){loop->notes[0].used=1;loop->notes[0].event=*event;return 0;}
+    return 45;
 }
 int main(int argc,char **argv) {
     prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,handler);
@@ -53,7 +60,9 @@ int main(int argc,char **argv) {
     workloop_change(&loop,&event);
     event.fflags=0x80000100;event.ext[1]=(uintptr_t)&value;event.ext[2]=UINT64_MAX;event.ext[3]=value;
     int result=workloop_change(&loop,&event);
-    printf("handled=%d survived_int3=1 result=%d\n",handled,result);fflush(stdout);
+    event.data=1;int passed=workloop_change(&loop,&event);
+    printf("handled=%d survived_int3=1 result=%d passed=%d\n",handled,result,passed);fflush(stdout);
+    if(argc>3 && !strcmp(argv[3],"exit"))return 0;
     if(argc>3)sleep(3);
     __asm__ volatile("movl $1, 0" ::: "memory");return 0;
 }
@@ -61,8 +70,8 @@ int main(int argc,char **argv) {
             subprocess.run(['gcc', '-g', '-O0', '-static', '-Wall', '-Wextra', '-Werror', str(source), '-o', str(binary)], check=True)
             script = directory / 'observe.gdb'
             script.write_text((ROOT / 'tools/workloop_sync_ipc_observer.gdb.in').read_text().replace(
-                'OBSERVER_CONFIG', repr({'entry': 'workloop_change'})))
-            target = subprocess.Popen([*prefix, str(binary), str(ready), str(go), *(['bounded'] if bounded else [])],
+                'OBSERVER_CONFIG', repr({'entry': '*workloop_change', 'max_observations': 2})))
+            target = subprocess.Popen([*prefix, str(binary), str(ready), str(go), *(['exit'] if normal_exit else ['bounded'] if bounded else [])],
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 5
@@ -79,10 +88,13 @@ int main(int argc,char **argv) {
                         if line.startswith('XSIM_SYNC_LOOP_RESULT ')]
                 self.assertEqual(len(rows), 1, observed.stdout + observed.stderr)
                 row = rows[0]
-                self.assertEqual(row['outcome'], 'bounded-interrupt' if bounded else 'fault-observed')
-                self.assertTrue(row['detached'])
-                self.assertEqual(row['signal'], 2 if bounded else 11)
-                self.assertEqual(len(row['observations']), 1, observed.stdout)
+                self.assertEqual(row['outcome'], 'inferior-exited' if normal_exit else 'bounded-interrupt' if bounded else 'fault-observed')
+                self.assertEqual(row['detached'], not normal_exit)
+                self.assertEqual(row['signal'], None if normal_exit else 2 if bounded else 11)
+                self.assertEqual(len(row['observations']), 2, observed.stdout)
+                self.assertEqual([r['result'] for r in row['observations']], [45, 0])
+                self.assertEqual(row['observations'][0]['retained_sync_notes'], [])
+                self.assertEqual(row['observations'][1]['retained_sync_notes'], [dict(ident=0xe6a0f, flags=9, fflags=0x80000100)])
                 request = row['observations'][0]
                 self.assertEqual(request['loop'], dict(id=0x1234,descriptor=7,error=0,stopping=0,active=1,request_pending=2,
                                                       wake=0x103,owner=0x203,servicer=0x303,references=4,callbacks=5,
@@ -95,7 +107,7 @@ int main(int argc,char **argv) {
                 self.assertEqual(request['pthread']['mach_thread'], 0x3303)
                 self.assertEqual(request['thread'][0], target.pid if local else int(ready.read_text()))
                 self.assertIn('handled=2 survived_int3=1 result=45', stdout, stderr)
-                self.assertEqual(target.returncode, -signal.SIGSEGV if local else 128 + signal.SIGSEGV)
+                self.assertEqual(target.returncode, 0 if normal_exit else -signal.SIGSEGV if local else 128 + signal.SIGSEGV)
             finally:
                 if target.poll() is None:
                     if not local and ready.exists():

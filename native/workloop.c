@@ -51,6 +51,9 @@ struct loop {
     int ctl_retained,sched_priority;
     struct note notes[CAPACITY];
     struct xsim_kevent_qos pending[EVENTS];int count;
+#ifdef XSIM_SYNC_IPC_BACKEND
+    int sync_ipc_registered;
+#endif
 };
 struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice;uint32_t started;unsigned char data[32768];};
 /* Only the measured RR contract is supported by the candidate. */
@@ -194,6 +197,18 @@ static int owner_from_value(uint64_t value,uint32_t *owner)
 }
 #ifdef XSIM_SYNC_IPC_VALIDATION
 extern int xsim_workloop_sync_ipc_rpc(uint32_t,int *,uint64_t *);
+#ifdef XSIM_SYNC_IPC_BACKEND
+extern int xsim_workloop_sync_ipc_backend_rpc(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t);
+static int sync_backend(unsigned int op,uint64_t id,uint32_t name,uint32_t servicer,uint64_t output)
+{
+    int result=xsim_workloop_sync_ipc_backend_rpc(op,id,name,servicer,output);
+    return result>=0 && result<=105?result:5;
+}
+long xsim_sys_setpriority(int which,int who,int priority)
+{return -sync_backend(7,(uint32_t)priority,(uint32_t)which,(uint32_t)who,0);}
+int xsim_workloop_sync_ipc_backend_inspect(uint64_t id,uint64_t *state)
+{return sync_backend(6,id,0,0,(uintptr_t)state);}
+#endif
 /* The server verifies actual right type and port inheritance state. It
  * returns ENOENT for a missing/ineligible chain, never a false attachment.
  * A live eligible chain remains ENOTSUP until it has a real turnstile backend. */
@@ -212,6 +227,13 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event)
     if(!note && (event->flags&DELETE))return event->flags&ADD?0:2;
     if(!note && !(event->flags&ADD))return 2;
     if(note && (note->event.fflags&0x8000000fU)!=0x80000000U)return 22;
+#ifdef XSIM_SYNC_IPC_BACKEND
+    if(note && (event->flags&DELETE)) {
+        int error=sync_backend(2,loop->id,(uint32_t)event->ident,0,0);
+        if(error)return error;
+        *note=(struct note){0};return 0;
+    }
+#endif
     if(!(event->flags&DISABLE) || (event->fflags&(UPDATE_QOS|DISCOVER_OWNER)))return 22;
     if(event->ext[1]) {
         if(event->ext[1]&7U)return 14;
@@ -222,8 +244,20 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event)
         if((value&event->ext[2])!=(expected&event->ext[2]))
             return event->fflags&IGNORE_STALE?0:70;
     }
-    uint64_t state=0;
-    return xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&state);
+#ifdef XSIM_SYNC_IPC_BACKEND
+    if(note){note->event=*event;return 0;}
+    uint64_t port_state=0;
+    int eligibility=xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&port_state);
+    if(eligibility!=45)return eligibility;
+    uint32_t current=pthread_mach_thread_np(pthread_self());
+    if(loop->owner || !loop->active || loop->servicer!=current || loop->sched_priority)return 45;
+    note=empty_note(loop);if(!note)return 12;
+    int error=sync_backend(1,loop->id,(uint32_t)event->ident,current,0);
+    if(error)return error;
+    loop->sync_ipc_registered=1;note->used=1;note->event=*event;return 0;
+#else
+    uint64_t state=0;return xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&state);
+#endif
 }
 #endif
 static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struct note **blocked)
@@ -263,6 +297,12 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
         else if(event->fflags&DISCOVER_OWNER)error=owner_from_value(actual,&new_owner);
     }
     uint32_t current=pthread_mach_thread_np(pthread_self());
+#ifdef XSIM_SYNC_IPC_BACKEND
+    if(new_owner && new_owner!=loop->servicer && new_owner!=loop->owner) {
+        for(int i=0;i<CAPACITY;i++)if(loop->notes[i].used &&
+            (loop->notes[i].event.fflags&0x8000000fU)==0x80000000U)return 45;
+    }
+#endif
     if((event->fflags&END_OWNER) && new_owner==current)loop->owner=0;
     if(error)return error==70 && (event->fflags&IGNORE_STALE)?0:error;
     if(!note && (event->flags&DELETE))return 0; /* EV_ADD|EV_DELETE */
@@ -506,7 +546,12 @@ static void *deliver(void *context)
     /* Match pinned pthread.c:2397-2405 for real outside-QoS workers. */
     unsigned long priority=outside?_pthread_qos_class_encode(0x15,0,0x04000000):job->priority;
     _pthread_setspecific_static(4,(const void *)(uintptr_t)priority);
-    lock();job->loop->servicer=pthread_mach_thread_np(pthread_self());unlock();
+    lock();job->loop->servicer=pthread_mach_thread_np(pthread_self());
+#ifdef XSIM_SYNC_IPC_BACKEND
+    if(job->loop->sync_ipc_registered)
+        job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,0);
+#endif
+    unlock();if(job->error)goto done;
     void *events=job->events;int count=job->count;uint64_t id=job->loop->id;
     int callback_pid=__linux_syscall(39,0,0,0,0,0,0);
     callback(&id,&events,&count);
@@ -541,6 +586,14 @@ static void *deliver(void *context)
         }
     }
 done:
+#ifdef XSIM_SYNC_IPC_BACKEND
+    lock();
+    if(job->loop->sync_ipc_registered && job->loop->servicer==pthread_mach_thread_np(pthread_self())) {
+        int unbind=sync_backend(4,job->loop->id,0,0,0);
+        if(!job->error)job->error=unbind;
+    }
+    unlock();
+#endif
     {
         int restored=restore_schedule(&scope);
         if(!job->error)job->error=restored;
@@ -551,6 +604,9 @@ done:
 static void release_locked(struct loop *loop){if(!loop->references)__builtin_trap();--loop->references;}
 static void free_loop(struct loop *loop)
 {
+#ifdef XSIM_SYNC_IPC_BACKEND
+    if(loop->sync_ipc_registered && sync_backend(5,loop->id,0,0,0))__builtin_trap();
+#endif
     for(int i=0;i<CAPACITY;i++)if(loop->notes[i].wake)semaphore_destroy(mach_task_self_,loop->notes[i].wake);
     close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);
 }

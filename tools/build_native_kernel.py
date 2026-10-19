@@ -25,7 +25,10 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, with_afunix=False, pthread_provider=None, with_signal_redelivery=False,
-          with_anonymous_vm=False, with_fileport=False, with_sync_ipc_validation=False):
+          with_anonymous_vm=False, with_fileport=False, with_sync_ipc_validation=False,with_sync_ipc_backend=False):
+    if with_sync_ipc_backend and not (with_sync_ipc_validation and watchports_server_source and
+            "('workloop_sync_ipc_backend', [" in (watchports_server_source/'scripts/generate-rpc-wrappers.py').read_text()):
+        raise ValueError('sync IPC attachment requires its diagnostic validation and exact matching server RPC')
     if with_sync_ipc_validation and not (with_workloop and watchports_server_source and
             "('workloop_sync_ipc', [" in (watchports_server_source/'scripts/generate-rpc-wrappers.py').read_text()):
         raise ValueError('sync IPC validation requires workloops and the matching server RPC')
@@ -98,6 +101,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
         if source=="workqueue": extra=["-DXSIM_WORKQUEUE_ENABLE_FEATURES"]
         if source=="workqueue" and with_workloop: extra.append("-DXSIM_WORKLOOP_ENABLE_FEATURES")
         if source=="workloop" and with_sync_ipc_validation: extra.append("-DXSIM_SYNC_IPC_VALIDATION")
+        if source=="workloop" and with_sync_ipc_backend: extra.append("-DXSIM_SYNC_IPC_BACKEND")
         if source=="ulock":
             extra=[f"-D{name}={image.symbols[symbol]-image.symbols['___linux_syscall']}LL" for name,symbol in
                    (("XSIM_ULOCK_WAIT_DELTA","_sys_ulock_wait"),("XSIM_ULOCK_WAKE_DELTA","_sys_ulock_wake"))]
@@ -181,7 +185,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm,with_fileport)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm,with_fileport,with_sync_ipc_backend)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
@@ -272,6 +276,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "workqueue_compatibility":with_workqueue,
             "workloop_compatibility":with_workloop,
             "sync_ipc_validation":with_sync_ipc_validation,
+            "sync_ipc_backend":with_sync_ipc_backend,
             "bootargs_compatibility":with_bootargs,
             "activity_id_transport":with_activity,
             "proc_identity_transport":with_proc_info,
@@ -311,8 +316,9 @@ if __name__=="__main__":
     parser.add_argument("--with-anonymous-vm",action="store_true")
     parser.add_argument("--with-fileport",action="store_true")
     parser.add_argument("--with-sync-ipc-validation",action="store_true",help="Validate actual IPC rights/chains; active-chain attachment remains unsupported")
+    parser.add_argument("--with-sync-ipc-backend",action="store_true",help="Bounded current-servicer IPC attachment with serialized priority-change admission")
     parser.add_argument("--compiler",default="clang-19")
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm,args.with_fileport,args.with_sync_ipc_validation)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm,args.with_fileport,args.with_sync_ipc_validation,args.with_sync_ipc_backend)

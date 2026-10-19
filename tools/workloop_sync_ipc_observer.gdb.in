@@ -12,6 +12,31 @@ def read(address, size):
     return bytes(gdb.selected_inferior().read_memory(address, size))
 def emit(kind, value):
     print('XSIM_SYNC_LOOP_' + kind + ' ' + json.dumps(value), flush=True)
+class Returned(gdb.Breakpoint):
+    def __init__(self, item, address):
+        super().__init__('*' + hex(address), internal=True)
+        self.item = item
+    def stop(self):
+        if list(gdb.selected_thread().ptid) != self.item['thread']:
+            return False
+        try:
+            self.item['return_unix_time'] = time.time()
+            self.item['result'] = struct.unpack('<i', struct.pack('<I', int(gdb.parse_and_eval('$rax')) & 0xffffffff))[0]
+            self.item['event_bytes_after'] = read(self.item['event_address'], 72).hex()
+            notes = read(self.item['loop_address'] + 56, 64 * 104)
+            retained = []
+            for offset in range(0, len(notes), 104):
+                if not struct.unpack_from('<i', notes, offset)[0]:
+                    continue
+                event = struct.unpack_from('<QhHiQIIq4Q', notes, offset + 32)
+                if event[1] == -17 and event[5] & 0x8000000f == 0x80000000:
+                    retained.append(dict(ident=event[0], flags=event[2], fflags=event[5]))
+            self.item['retained_sync_notes'] = retained
+            emit('RETURN', self.item)
+        except Exception as error:
+            self.item['return_error'] = str(error)
+        self.enabled = False
+        return False
 class Entry(gdb.Breakpoint):
     def stop(self):
         try:
@@ -44,7 +69,9 @@ class Entry(gdb.Breakpoint):
                                    mach_thread_offset=0xf8)
             observations.append(item)
             emit('REQUEST', item)
-            self.enabled = False
+            Returned(item, struct.unpack('<Q', read(int(gdb.parse_and_eval('$rsp')), 8))[0])
+            if len(observations) >= config.get('max_observations', 1):
+                self.enabled = False
         except Exception as error:
             emit('ERROR', dict(error=str(error)))
         return False
@@ -68,7 +95,8 @@ if signal == 2:
 elif signal in (4, 6, 7, 11):
     outcome = 'fault-observed'
 try:
-    final_thread = list(gdb.selected_thread().ptid)
+    thread = gdb.selected_thread()
+    final_thread = list(thread.ptid) if thread else None
     final_registers = {name: int(gdb.parse_and_eval('$' + name))
                        for name in ('rip', 'rsp', 'rbp', 'rax', 'rdi', 'r12')}
 except gdb.error:

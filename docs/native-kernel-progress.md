@@ -1,7 +1,113 @@
 ## Status
-Blocker: Original launchd_sim's synchronous IPC handoff targets a special-reply send-once right and receives unsupported error 45 because no real workloop attachment exists.
-Evidence: .cache/evidence/native-sync-ipc-port-review-r1/
-Next: Measure the original destination workloop's owner and bound servicer before implementing the matching attachment and cleanup.
+Blocker: Original launchd_sim still faults in its synchronous IPC handoff with unsupported error 45; the real attachment candidate remains unaccepted after the safety-filter stop.
+Evidence: .cache/evidence/native-sync-ipc-v51-preparation/
+Next: Stopped under the user's filter rule; preserve this checkpoint without further execution.
+
+## Safety-filter checkpoint; work stopped
+
+The bootstrap subagent stopped with the exact error
+`This content was flagged for possible cybersecurity risk.` The user explicitly
+requires committing and stopping on any filter, without a retry, rephrasing,
+Claude or GLM fallback. No further test, capture, build, install or original
+replay ran after that stop instruction.
+
+The kernel runner was identity-checked and frozen before another gate could
+launch, then terminated. Shutdown of only the owned
+`native-sync-ipc-v51-r3-prefix` returned 0. The final cleanup inventory confirms
+no live darlingserver, mldr, darling or gdb in `xsim-native`; historical zombies
+remain for container PID 1 to reap. The read-only runtime mount remains. The
+installed candidate bytes are preserved, but its server is stopped.
+
+Candidate 3 remains **unaccepted**. Eight dedicated host/platform-7 controls,
+BANK 111/111/0 and the exact OOL control pass. The new server regression has
+11 completed passes, one unresolved process-identity timeout (exit 124 with
+all success markers), and six incomplete gates: bootargs registry (interrupted
+by stop cleanup), activity, voucher trap, dispatch async, ulock and Mach
+auxiliary transport. The isolated timeout replay did not run; its exit-stage
+cause remains unverified. Candidate 2's earlier 18/18 result cannot validate
+candidate 3's different server. The last completed full repository suite has
+189 tests, one skip and exit 0; it precedes the final bootstrap observer
+preparation edits. No post-filter suite ran.
+
+Frozen candidate 3 remains
+`native-sync-ipc-provider-v51-candidate-r3/snapshot.json`, SHA
+`b0b618199ed0802b4179156f1fdf3e8464343ea111da5ba5ecf825fe741788bb`.
+No accepted handoff was created or installed by bootstrap, and no original
+replay used these bytes. All four Simulator acceptance checks remain false.
+Completed source and the fixture-tested observer preparation are checkpointed
+without advancing any gate or metric. Exact outcomes and cleanup identities:
+`.cache/evidence/native-sync-ipc-v51-preparation/filter-stop-summary.json`,
+`filter-stop-cleanup.json`, `filter-stop-survivor-cleanup.json` and
+`filter-stop-final-owned-state.json`.
+
+## Current-servicer attachment candidate and measured lifetime repair
+
+The frozen original ownership capture now supplies the missing identity:
+`bootstrap-v50-original-sync-ipc-loop-state-v1/snapshot.json`, SHA
+`095d13763cc8e9e572da908cb3f7b67f19534ad836656b922e9d5ef25fec3c47`.
+Original launchd_sim Linux 6563/start 1926559, worker Linux 11966/Darwin
+9634, uses loop 140153380173040 with owner 0, active 1 and servicer 1036295.
+That servicer equals the actual pthread Mach port at GS:0 + 0xf8 and the
+server's independent thread-self replies. Debounce matches. Actual special
+reply port 974091 remains state `0x10400040000` and receives error 45.
+
+An opt-in candidate now creates a real retained XNU knote, real workloop
+turnstile and real current-thread inheritor for this measured shape. Ordinary
+send-once rights remain ENOENT 2; unsupported ownership, required Linux
+priority promotion and other shapes remain ENOTSUP 45. Every BSD
+`setpriority` request in this candidate returns 45 without changing Linux
+policy, including before and after attachment: there is no process-wide
+priority backend. The inherited no-effect `thread_policy_set` path remains
+outside this claim. Internal callback scheduling precedes BIND or follows
+UNBIND; BIND revalidates each retained actual donor. This is a bounded
+current-servicer backend, not a general Linux scheduler or a Simulator boot.
+
+The first candidate crashed in the actual XNU stash path: its 42-bit knote
+queue field truncated an ordinary Linux malloc pointer. The provider's
+vendored knote representation now preserves all 64 pointer bits. The
+read-only XNU reference clone and runtime Apple images remain unchanged.
+The full server rebuild changes knote size 128 to 136 and its embedded Mach
+channel object 192 to 200; all server translation units agree. This affects
+all server knotes and requires the full existing regression suite.
+
+Candidate 2, frozen SHA
+`72808ad9581516194c84e3786b03836375b0b85b06408a8f9f169676385cd6ba`,
+passes strict real host and platform-7 controls: special-reply state 4 becomes
+state 2, the real send-once right retains one reference, actual reply and join
+succeed, explicit note removal and queue destruction complete. Public BSD
+priority mutations return 45 with actual Linux nice 12 unchanged before,
+during and after attachment. Its separate joined-owner control fails: a
+retired owner remains the actual inheritor. A fixture-tested read-only trace
+shows actual thread checkout reaches `dtape_thread_dying` but does not reach
+its retained kernel cleanup. Checkout clears its reply thread before sending
+the direct reply, bypassing normal active-call deactivation and preventing
+`_scheduleRelease`. Candidate 3 explicitly completes that exact checkout
+while retaining both call and thread through the direct reply.
+
+Candidate 3, frozen SHA
+`b0b618199ed0802b4179156f1fdf3e8464343ea111da5ba5ecf825fe741788bb`,
+runs on owned server Linux 10396/start 2246009, ELF SHA
+`e2d0bc37685a70f80fbd31d87c2a7a2e3d67177f9564d445519dc9ee11e687bf`,
+with explicit prefix `native-sync-ipc-v51-r3-prefix` and overlay
+`ios26-sync-ipc-v51-r3-overlay`. All eight host/platform-7 controls pass:
+actual unclean task exit, joined-owner retirement, empty fork-child registry,
+new actual-thread binding with retained-donor revalidation, detach before the
+real reply, and strict original-shaped callback attachment. The lower-priority
+servicer control actually sets its own Linux nice to 19 and receives truthful
+45 with state 4 and no retained loop or note; the waiting donor still receives
+the real reply. Public BSD mutations return 45 with actual nice 12 unchanged.
+BANK proves 111 created/111 released/0 live, including the real recipient of a
+departed donor. The explicit OOL control preserves both descriptors and all
+24576 bytes. The same-server regression stopped incomplete under the filter rule above.
+Its first process-identity attempt printed all required success markers but
+reached its 90-second deadline, so it is not counted as passing. Its cause
+remains unverified; the isolated replay was not executed.
+No original runtime or Simulator acceptance gate advances on these controls.
+
+Build, immutable provider manifests, exact owned-container commands, failed
+attempts and observer fixtures are in
+`.cache/evidence/native-sync-ipc-v51-preparation/`. The new original ownership
+capture is an independent bootstrap handoff, not an additional kernel replay.
 
 ## Original synchronous IPC port state and strict attachment control
 

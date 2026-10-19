@@ -17,19 +17,62 @@ typedef struct _opaque_pthread_t *pthread_t;
 extern int pthread_create(pthread_t *,const void *,void *(*)(void *),void *);
 extern int pthread_join(pthread_t,void **);
 extern int getpid(void);
+extern int fork(void),waitpid(int,int *,int),usleep(unsigned int);
+extern void _exit(int) __attribute__((noreturn));
+extern pthread_t pthread_self(void);
+extern uint32_t pthread_mach_thread_np(pthread_t);
+extern int *__error(void);
+extern int setpriority(int,int,int);
+extern int __linux_syscall(int,long,long,long,long,long,long);
+extern unsigned long _pthread_qos_class_encode(unsigned int,int,unsigned long);
+extern int semaphore_create(uint32_t,uint32_t *,int,int),semaphore_signal(uint32_t);
+extern int semaphore_timedwait(uint32_t,uint64_t),semaphore_destroy(uint32_t,uint32_t);
 extern void *dlopen(const char *,int),*dlsym(void *,const char *);
 static int (*inspect)(uint64_t,struct xsim_workloop_snapshot *);
 static uint32_t service;
 static int (*validate)(uint32_t,uint64_t *);
 static atomic_int failed;
 static int require_attachment;
+static int (*destroy_loop)(uint64_t);
+static uint32_t callback_done;
+static int callback_result;
+static atomic_int callback_requested;
 static uint64_t word;
 static const uint64_t key=0xabcdef004848;
+static int roundtrip(int);
+static int (*backend)(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t);
+static int (*backend_inspect)(uint64_t,uint64_t *);
+static uint32_t lifetime_reply;
+static int lifetime_result;
+static int priority_refusal;
 struct message {struct xsim_mach_header header;uint64_t payload;unsigned char trailer[128];};
 struct sender_state {int special;uint32_t reply;int result;};
 static void worker(unsigned long p){(void)p;atomic_store(&failed,1);}
 static void callback(uint64_t *k,void **list,int *n)
-{(void)k;(void)list;*n=0;atomic_store(&failed,1);}
+{
+    (void)list;*n=0;
+    if(!require_attachment || *k!=key || atomic_exchange(&callback_requested,2)!=1){atomic_store(&failed,1);return;}
+    callback_result=roundtrip(1);
+    if(semaphore_signal(callback_done))atomic_store(&failed,1);
+}
+struct priority_result {int before,after,result,error;};
+static void *priority_setter(void *argument)
+{
+    struct priority_result *result=argument;
+    result->before=20-__linux_syscall(140,0,0,0,0,0,0);
+    *__error()=0;
+    result->result=setpriority(0,0,result->before+1);result->error=*__error();
+    result->after=20-__linux_syscall(140,0,0,0,0,0,0);
+    return 0;
+}
+static int priority_control(const char *phase)
+{
+    struct priority_result result={0};pthread_t thread;
+    if(pthread_create(&thread,0,priority_setter,&result)||pthread_join(thread,0))return 1;
+    printf("priority_mutation phase=%s before=%d after=%d result=%d errno=%d\n",
+        phase,result.before,result.after,result.result,result.error);
+    return result.result!=-1 || result.error!=45 || result.after!=result.before;
+}
 static uint64_t pair(uint32_t lo,uint32_t hi){return lo|((uint64_t)hi<<32);}
 static void *sender(void *argument)
 {
@@ -52,6 +95,83 @@ static long change(uint64_t id,struct xsim_kevent_qos *e,int *error)
     *error=r==1 && (receipt.flags&0x4000)?(int)receipt.data:r?-1:0;
     return r;
 }
+static void *lifetime_owner(void *unused)
+{
+    (void)unused;
+    struct message msg={0};
+    lifetime_result=mach_msg2_internal(&msg,2|0x100|(8ULL<<32),0,0,0,pair(0,service),pair(sizeof(msg),0),5000);
+    if(lifetime_result || msg.header.id!=0x4848){lifetime_result=1;return 0;}
+    lifetime_reply=msg.header.remote;
+    if(priority_refusal && __linux_syscall(141,0,0,19,0,0,0)){lifetime_result=3;return 0;}
+    lifetime_result=backend(1,key,lifetime_reply,pthread_mach_thread_np(pthread_self()),0);
+    uint64_t state=0,actual[4]={0};
+    if(priority_refusal) {
+        int nice=20-__linux_syscall(140,0,0,0,0,0,0);
+        int valid=validate(lifetime_reply,&state),inspected=backend_inspect(key,actual);
+        printf("actual_lower_priority_servicer_nice=%d result=%d state=0x%llx loops=%llu notes=%llu bound=%llu\n",nice,lifetime_result,
+            (unsigned long long)state,(unsigned long long)actual[0],(unsigned long long)actual[1],(unsigned long long)actual[3]);
+        lifetime_result=lifetime_result!=45 || nice!=19 || valid!=45 || inspected ||
+            state!=0x10400040000ULL || actual[0] || actual[1] || actual[2] || actual[3];
+    } else if(validate(lifetime_reply,&state)!=45 || backend_inspect(key,actual) ||
+       state!=0x10200040000ULL || actual[0]!=1 || actual[1]!=1 || !actual[2] || !actual[3])lifetime_result=2;
+    printf("lifetime_attached result=%d state=0x%llx loops=%llu notes=%llu inheritor=%llu bound=%llu\n",
+        lifetime_result,(unsigned long long)state,(unsigned long long)actual[0],
+        (unsigned long long)actual[1],(unsigned long long)actual[2],(unsigned long long)actual[3]);fflush(0);
+    return 0;
+}
+static int backend_lifetimes(int task_exit)
+{
+    uint64_t actual[4]={0};
+    if(backend_inspect(key,actual) || actual[0] || actual[1] || actual[2] || actual[3])return 20;
+    struct sender_state state={.special=1};pthread_t waiting,owner;
+    if(pthread_create(&waiting,0,sender,&state))return 21;
+    if(task_exit) {
+        lifetime_owner(0);
+        if(lifetime_result)return 22;
+        printf("unclean_task_exit_with_actual_attached_note=1\n");fflush(0);_exit(0);
+    }
+    if(pthread_create(&owner,0,lifetime_owner,0)||pthread_join(owner,0)||lifetime_result)return 23;
+    if(priority_refusal) {
+        struct message reply={.payload=0x8877665544332211};
+        if(mach_msg2_internal(&reply,1|(8ULL<<32),pair(18,32),pair(lifetime_reply,0),pair(0,0x4849),0,0,0) ||
+           pthread_join(waiting,0) || state.result)return 31;
+        printf("actual_priority_promotion_required_ENOTSUP45=1 no_linkage_mutation=1 actual_reply=1 cleanup=1\n");
+        return 0;
+    }
+    for(int i=0;i<1000;i++) {
+        if(backend_inspect(key,actual))return 24;
+        if(!actual[2])break;
+        usleep(1000);
+    }
+    printf("owner_thread_died loops=%llu notes=%llu inheritor=%llu bound=%llu\n",
+        (unsigned long long)actual[0],(unsigned long long)actual[1],
+        (unsigned long long)actual[2],(unsigned long long)actual[3]);
+    if(actual[0]!=1 || actual[1]!=1 || actual[2] || actual[3])return 25;
+    int child=fork(),status=-1;
+    if(child<0)return 26;
+    if(!child) {
+        uint64_t inherited[4]={0};
+        int error=backend_inspect(key,inherited);
+        printf("fork_child_backend error=%d loops=%llu notes=%llu inheritor=%llu bound=%llu\n",error,
+            (unsigned long long)inherited[0],(unsigned long long)inherited[1],
+            (unsigned long long)inherited[2],(unsigned long long)inherited[3]);fflush(0);
+        _exit(error || inherited[0] || inherited[1] || inherited[2] || inherited[3]);
+    }
+    if(waitpid(child,&status,0)!=child || status)return 27;
+    if(backend(3,key,0,pthread_mach_thread_np(pthread_self()),0) || backend_inspect(key,actual) ||
+       actual[0]!=1 || actual[1]!=1 || !actual[2] || actual[3]!=1)return 28;
+    printf("real_current_thread_rebind=1 donor_revalidated=1 inheritor=%llu\n",(unsigned long long)actual[2]);
+    if(backend(2,key,lifetime_reply,0,0))return 29;
+    uint64_t raw=0;uint32_t refs=0;
+    if(validate(lifetime_reply,&raw)!=45 || raw!=0x10400040000ULL ||
+       mach_port_get_refs(mach_task_self_,lifetime_reply,2,&refs) || refs!=1)return 30;
+    struct message reply={.payload=0x8877665544332211};
+    if(mach_msg2_internal(&reply,1|(8ULL<<32),pair(18,32),pair(lifetime_reply,0),pair(0,0x4849),0,0,0) ||
+       pthread_join(waiting,0) || state.result)return 31;
+    if(backend(5,key,0,0,0) || backend_inspect(key,actual) || actual[0] || actual[1] || actual[2] || actual[3])return 32;
+    printf("real_thread_death_cleanup=1 fork_registry_empty=1 actual_rebind=1 detach_before_reply_state4=1 right_refs1=1 actual_reply=1 task_death_prior_cleanup=1 loops0_notes0_bound0=1\n");
+    return 0;
+}
 static int roundtrip(int special)
 {
     struct sender_state state={.special=special};pthread_t thread;
@@ -66,6 +186,8 @@ static int roundtrip(int special)
         .fflags=0x80000100U,.ext={0,(uintptr_t)&word,UINT64_MAX,key}};
     uint64_t port_state=0;
     int validation=validate?validate(reply,&port_state):-1;
+    struct xsim_workloop_snapshot initial={0};
+    if(special && require_attachment && inspect(key,&initial))return 10;
     int error=-1;long count=change(key,&e,&error);
     printf("server_validation=%d actual_port_state=0x%llx\n",validation,(unsigned long long)port_state);
     printf("sync_ipc special=%d request_id=%d reply_name=%u actual_type=0x%x refs=%u result=%ld receipt=%d\n",
@@ -84,8 +206,9 @@ static int roundtrip(int special)
         /* A client-side note alone cannot prove a real server attachment.
          * Match the actual original state-4 special reply and require XNU's
          * WORKLOOP_KNOTE state, retaining the real send-once right. */
-        if(port_state!=0x10400040000ULL || error || count || present || attached.notes!=1 ||
+        if(port_state!=0x10400040000ULL || error || count || present || attached.notes!=initial.notes+1 ||
            linked_state!=0x10200040000ULL || refs_error || linked_refs!=1)attachment_error=8;
+        if(!attachment_error && priority_control("attached"))attachment_error=11;
     }
     /* No request is consumed by kevent; the actual send-once right must still reply. */
     msg=(struct message){.payload=0x8877665544332211};
@@ -105,7 +228,7 @@ static int roundtrip(int special)
         struct xsim_workloop_snapshot detached={0};
         int present=inspect(key,&detached);
         printf("attachment_cleanup named_state=%d notes=%u\n",present,detached.notes);
-        if((present!=0 && present!=2) || detached.notes)attachment_error=9;
+        if(present || detached.notes!=initial.notes)attachment_error=9;
     }
     return attachment_error;
 }
@@ -142,17 +265,42 @@ int main(int argc,char **argv)
     if(provenance())return 30;
 #endif
     if(argc!=2 && argc!=3)return 1;
-    if(argc==3) {
+    int lifetime_mode=0;
+    if(argc==3 && !strcmp(argv[2],"--backend-lifetimes"))lifetime_mode=1;
+    else if(argc==3 && !strcmp(argv[2],"--backend-task-exit"))lifetime_mode=2;
+    else if(argc==3 && !strcmp(argv[2],"--backend-priority-refusal")){lifetime_mode=1;priority_refusal=1;}
+    else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
         require_attachment=1;
     }
     void *p=dlopen(argv[1],2);if(!p)return 2;
     inspect=(int (*)(uint64_t,struct xsim_workloop_snapshot *))dlsym(p,"xsim_workloop_inspect");if(!inspect)return 3;
+    destroy_loop=(int (*)(uint64_t))dlsym(p,"xsim_workloop_destroy");if(!destroy_loop)return 3;
     struct xsim_workqueue_config config={.version=2,.worker_callback=worker,.workloop_callback=callback};
     if(pthread_workqueue_setup(&config,sizeof(config))||mach_port_allocate(mach_task_self_,1,&service)||
        mach_port_insert_right(mach_task_self_,service,service,20))return 4;
     validate=(int (*)(uint32_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_validate");
-    int first=roundtrip(0),second=roundtrip(1);
+    if(lifetime_mode) {
+        backend=(int (*)(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t))dlsym(p,"xsim_workloop_sync_ipc_backend_rpc");
+        backend_inspect=(int (*)(uint64_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_backend_inspect");
+        if(!backend || !backend_inspect || !validate)return 19;
+        int error=backend_lifetimes(lifetime_mode==2);
+        if(mach_port_destroy(mach_task_self_,service))return 33;
+        return error;
+    }
+    int first=roundtrip(0),second=0;
+    if(require_attachment) {
+        if(priority_control("before") || semaphore_create(mach_task_self_,&callback_done,0,0))return 12;
+        atomic_store(&callback_requested,1);
+        struct xsim_kevent_qos request={.ident=key,.filter=-17,.flags=1,.fflags=1,
+            .qos=(int)_pthread_qos_class_encode(0x15,0,0)};
+        int error=0;
+        if(change(key,&request,&error)||error || semaphore_timedwait(callback_done,30))return 13;
+        second=callback_result;
+        request.flags=2;
+        if(change(key,&request,&error)||error || destroy_loop(key) || semaphore_destroy(mach_task_self_,callback_done))return 14;
+        if(priority_control("after"))return 15;
+    } else second=roundtrip(1);
     struct xsim_workloop_snapshot state={0};int present=inspect(key,&state);
     printf("pid=%d ordinary=%d special=%d named_state=%d notes=%u failure=%d\n",
         getpid(),first,second,present,state.notes,atomic_load(&failed));
