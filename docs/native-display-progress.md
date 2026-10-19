@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while datamigrator waits for an original migration plugin's reply, and no frame reaches Qt despite valid display geometry.
 Evidence: `.cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json`
-Next: Display measures why original Core Animation's local render server never renders a committed context (its rendered counter stays zero), now that IOSurface value and bulk-attachment failures are excluded.
+Next: After explicit resume, finish the interrupted local Core Animation display-state and render-pass diagnostic recorded in the round 6 shutdown checkpoint; both stopped investigations remain stopped.
+
+## Round 6 user-requested shutdown checkpoint
+
+The user interrupted this display-only round to shut down the laptop. Work
+stopped immediately. No tests, builds, probes or investigation followed the
+interrupt. The accepted blocker, PORTING gates, metrics and all four acceptance
+checks remain unchanged. Neither stopped investigation was reopened, and no
+unaccepted producer capture was read.
+
+Round 5's frozen manifest and all 51 read-only payload hashes were verified.
+A fresh unchanged-provider local CA baseline exits 10 in 19.572 seconds;
+committed/updated/rendered counters again reach 1/1/0 and 2/2/0. This repeats
+the accepted component result without advancing a gate.
+
+Unfinished changes in `native/display/ca_transaction_sync_probe.c` print the
+original display's enabled/disabled/update state and render method encoding.
+An optional `XSIM_CA_EXPLICIT_RENDER=1` path calls original `renderForTime:`
+only after checking its method ABI. That path has not been exercised. An
+initial compile failure from a direct function cast is preserved; its corrected
+build succeeds. The second attempt submitted the host jobs, but no client
+result was persisted before interruption. No new diagnosis or backend fix is
+accepted. The full test suite was not run; these changes need validation on
+explicit resume.
+
+Identity-checked cleanup stops task managed launchd 4172/start5948387 and its
+IOSurface/SFB jobs 4175/start5948412 and 4190/start5948451. Managed removal
+returns exit 1; TERM and then KILL clear the exact managed context. Final
+inventory has no task original process, host job, wrapper or Qt viewer.
+Baseline server 53 survives untouched, and all ten installed provider hashes
+match. No other owner container, prefix, server or Apple file was changed.
+
+Evidence is `.cache/evidence/display-ca-render-pass-v1/checkpoint.json`, with
+exact cleanup commands/results in `shutdown/commands.json`. Frozen capture
+`.cache/large/display-ca-render-pass-shutdown-capture-v1/snapshot.json`
+(SHA-256 `b0199f8dd5d499d175df3df2808a77151614524f22b57673729384aeb385f5bf`) preserves the baseline, failed preparation,
+interrupted attempt, source, runner and cleanup. Worker OpenAI `gpt-6.1-sol`.
 
 ## Original IOSurface values and bulk attachments excluded from the CA render gap
 

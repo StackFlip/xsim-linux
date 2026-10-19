@@ -3,6 +3,7 @@
 #include "apple_image.h"
 #include "bootstrap_legacy.h"
 extern void *dlopen(const char *, int), *dlsym(void *, const char *);
+extern char *getenv(const char *);
 extern int printf(const char *, ...), fflush(void *);
 extern uint32_t mach_task_self_;
 extern int task_get_special_port(uint32_t, int, uint32_t *), mach_port_deallocate(uint32_t, uint32_t);
@@ -88,6 +89,16 @@ int main(int argc, char **argv)
     const void *displays = objc_msgSend(server, sel_registerName("displays"));
     if (!displays || CFArrayGetCount(displays) != 1) { stop(); return 8; }
     void *display = (void *)CFArrayGetValueAtIndex(displays, 0);
+    void *(*object_class)(void *) = dlsym((void *)(intptr_t)-2, "object_getClass");
+    void *(*instance_method)(void *, void *) = dlsym((void *)(intptr_t)-2, "class_getInstanceMethod");
+    const char *(*method_type)(void *) = dlsym((void *)(intptr_t)-2, "method_getTypeEncoding");
+    if (!object_class || !instance_method || !method_type) { stop(); return 8; }
+    const char *render_type = method_type(instance_method(object_class(display), sel_registerName("renderForTime:")));
+    const char *explicit_render = getenv("XSIM_CA_EXPLICIT_RENDER");
+    printf("ca_sync_probe display_enabled=%u disabled=%u disables_updates=%u render_method_type=%s explicit_render=%u\n",
+           send_bool(display, sel_registerName("enabled")), send_bool(display, sel_registerName("disabled")),
+           send_bool(display, sel_registerName("disablesUpdates")), render_type ? render_type : "missing",
+           explicit_render && explicit_render[0] == '1'); fflush(0);
     uint32_t display_id = send_unsigned(display, sel_registerName("displayId"));
     const void **displayable_key = dlsym(ca, "kCAContextDisplayable");
     const void **display_id_key = dlsym(ca, "kCAContextDisplayId");
@@ -125,6 +136,19 @@ int main(int argc, char **argv)
         objc_msgSend(transaction, sel_registerName("flush"));
         printf("ca_sync_probe round=%u flush_return=1 seconds=%.9g draws=%u commit_id=%u\n",
                round, seconds_since(start), draws, send_unsigned(context, sel_registerName("commitId"))); fflush(0);
+        if (explicit_render && explicit_render[0] == '1') {
+            /* Call the original display entry point, never synthesize a frame or
+             * change an original object field. Check the method ABI first. */
+            const char expected[] = "v24@0:8d16";
+            unsigned i = 0;
+            while (render_type && render_type[i] == expected[i] && expected[i]) ++i;
+            if (!render_type || render_type[i] != expected[i]) { stop(); return 12; }
+            double (*current_time)(void) = dlsym(ca, "CACurrentMediaTime");
+            if (!current_time) { stop(); return 12; }
+            printf("ca_sync_probe round=%u original_render_begin=1\n", round); fflush(0);
+            set_double(display, sel_registerName("renderForTime:"), current_time());
+            printf("ca_sync_probe round=%u original_render_return=1\n", round); fflush(0);
+        }
         unsigned char (*wait_rendering)(void *, void *, double) = (void *)objc_msgSend;
         start = mach_absolute_time();
         /* UUID-checked read-only diagnostic counters from original

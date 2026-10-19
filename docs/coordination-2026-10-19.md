@@ -196,3 +196,21 @@ All 202 tests pass with one skip. No filter rejection occurred. All four
 Simulator acceptance checks remain false.
 
 Worker: Anthropic `claude-opus-5-5`.
+
+## Round 6 Codex shutdown checkpoint
+
+The user interrupted the independent display render-pass task for laptop
+shutdown. Round 5's frozen 51-payload capture verifies. A fresh local CA
+baseline repeats exit 10 and rendered counter zero. Unfinished probe changes
+add display-state/method-ABI reporting and an unexercised explicit original
+render entry point. The interrupted attempt has no persisted client result;
+no new diagnosis is accepted. No tests, builds or probes followed the stop.
+
+Exact owned display jobs and their managed context were identity-checked and
+stopped. No task work remains live; baseline display server 53 and all ten
+installed provider hashes survive unchanged. No other container was touched.
+Evidence and resume details are in the round 6 section of
+[display progress](native-display-progress.md) and
+`.cache/evidence/display-ca-render-pass-v1/checkpoint.json`.
+No gate, metric or acceptance check advances. Both stopped investigations
+remain stopped. Worker OpenAI `gpt-6.1-sol`.
