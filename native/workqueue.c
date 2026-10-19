@@ -75,6 +75,10 @@ static void unlock(void) { atomic_flag_clear_explicit(&state_lock,memory_order_r
  * Serialize that implicit deletion with delivery and the QoS sidecar too. */
 void xsim_workqueue_closed_fd(int fd)
 {
+    /* Legacy libkernel calls this export directly. Backend deletion checks
+     * are bookkeeping and must not replace the caller's errno. */
+    int *error=__error();
+    int saved_error=*error;
     int published=atomic_load_explicit(&ready,memory_order_acquire);
     if(published && event_lock)event_enter();
 #ifdef XSIM_WORKLOOP_ENABLE_FEATURES
@@ -89,6 +93,7 @@ void xsim_workqueue_closed_fd(int fd)
         }
         event_leave();
     }
+    *error=saved_error;
 }
 static int priority_nice(unsigned long priority)
 {

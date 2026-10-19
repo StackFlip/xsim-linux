@@ -41,10 +41,17 @@ extern int xsim_kqueue_close(int);
 extern int xsim_kqueue_owns_fd(int);
 extern void kqueue_closed_fd(int);
 extern int kqueue_close(int);
+extern int *__error(void);
 static void queue_closed_fd(int fd)
 {
+    /* Both registries may issue unsuccessful EV_DELETE checks. This void
+     * notification runs inside close cleanup and must not replace the
+     * caller's errno, including an earlier failure being cleaned up. */
+    int *error=__error();
+    int saved_error=*error;
     xsim_workqueue_closed_fd(fd);
     kqueue_closed_fd(fd);
+    *error=saved_error;
 }
 static int queue_close(int fd)
 {

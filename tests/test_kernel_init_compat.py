@@ -16,6 +16,8 @@ class KernelInitializerCompatibilityTests(unittest.TestCase):
 #include "kernel_init.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <errno.h>
+int *__error(void) {return &errno;}
 static void *typed_malloc(size_t size, uint64_t type) {
     (void)size; (void)type; abort();
 }
@@ -28,8 +30,8 @@ void xsim_kqueue_spawn_child(void) {}
 int xsim_kqueue_owns_fd(int fd) {return fd==7;}
 int xsim_kqueue_close(int fd) {if(fd!=7)abort();close_phases|=1;return 1;}
 int kqueue_close(int fd) {if(fd!=8)abort();close_phases|=2;return 1;}
-void xsim_workqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=4;}
-void kqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=8;}
+void xsim_workqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=4;errno=2;}
+void kqueue_closed_fd(int fd) {if(fd!=9)abort();close_phases|=8;errno=9;}
 #endif
 static void prepare(unsigned int flags,...) {phases|=1;wrong_flags|=flags!=1;}
 static void parent(unsigned int flags,...) {phases|=2;wrong_flags|=flags!=1;}
@@ -63,9 +65,12 @@ int main(int argc, const char **argv) {
        offsetof(struct xsim_kernel_functions,kqueue_close)!=0x90)return 15;
     if(!translated->kqueue_close||!translated->kqueue_closed_fd)return 16;
     if(translated->kqueue_close(7)!=1||translated->kqueue_close(8)!=1)return 17;
+    errno=34;
     translated->kqueue_closed_fd(9);
     if(close_phases!=15)return 18;
+    if(errno!=34)return 20;
     puts("complete_Darling_callback_prefix=1 close_uses_queue_owner=1 monitored_close_reaches_both_registries=1");
+    puts("void_close_notification_preserves_errno_across_both_registries=1");
 #else
     if(translated->kqueue_close||translated->kqueue_closed_fd)return 19;
 #endif
@@ -111,3 +116,4 @@ int main(int argc, const char **argv) {
         result=subprocess.run([str(self.queue_binary)],capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn("close_uses_queue_owner=1 monitored_close_reaches_both_registries=1",result.stdout)
+        self.assertIn("void_close_notification_preserves_errno_across_both_registries=1",result.stdout)

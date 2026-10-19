@@ -1,7 +1,82 @@
 ## Status
-Blocker: Original launchd_sim crashes in libdispatch after its synchronous IPC handoff kevent returns ENOTSUP 45.
-Evidence: .cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json
-Next: After the user's credit pause ends, validate the candidate against actual server IPC state and collect live owner-container proof before freezing any provider.
+Blocker: Original SpringBoard traps in FrontBoardServices when its display monitor cannot find the main CADisplay.
+Evidence: .cache/evidence/native-close-errno-v49/original-verification.json
+Next: Bootstrap must replay the unchanged SpringBoard with the frozen close-notification provider and its managed display services.
+
+## Measured SpringBoard close-notification errno component
+
+The kernel owner now runs provisional close-notification bytes in `xsim-native`,
+explicit `DPREFIX=/mnt/DATA/xsim-linux-cache/native-close-errno-v49-prefix`,
+overlay `ios26-close-errno-v49-overlay`, server 1190/start 1575319. Server bytes
+remain accepted v47 `9db00c1c`. The last globally accepted provider remains v47
+`cb4e59d2`; its prefix and overlay are preserved. The incomplete synchronous IPC
+candidate below remains disabled and unaccepted. No Simulator or GUI acceptance
+check passes from this result.
+
+Frozen handoff `.cache/large/native-close-errno-provider-v49-platform7-r3/snapshot.json`,
+SHA `4647ee62e0b2ede04ab2493ec0e7bd39bd36346914757586efcf1ad7cabd688c`,
+contains 238 read-only payloads and passes `tools/verify_snapshot.py`. Production
+bytes equal measured r2 `ed28ac7d`. Against accepted v47, only the host adapter
+`1784085c` and Simulator adapter `72fb3a8e` change. Kernel syscall table, server,
+loader and pthread/platform files remain identical. `sync_ipc_validation` is
+false. This handoff deliberately records `component_acceptance=false`, with
+separate passing platform7 close and original entitlement lookup results.
+
+Bootstrap's original failure capture showed ERANGE 34 becoming ENOENT 2 during
+successful close in the original entitlement sizing helper. Public host and
+platform7 controls reproduce that exact change on accepted v47 for real files,
+registered pipe reads and unregistered pipe writes. Invalid and repeated closes
+still report EBADF 9. The correction saves the caller's errno across our exported
+workqueue close notification and the modern initializer's wrapper around both
+our and the original libc registries. It preserves both cleanup calls and leaves
+the error-returning descriptor close route unchanged. Compiled fixtures exercise
+the actual C callbacks and fail before the correction, then pass after it.
+The public platform7 controls pass with the genuine Apple libc UUID checked.
+XNU's close success and invalid-fd contract is at the read-only reference
+`bsd/kern/kern_descrip.c:5389-5441`, tag `xnu-12377.1.9`, commit `f6217f89`.
+The errno preservation requirement is also directly measured in the original
+Apple helper rather than inferred from that reference.
+
+One capture attempt runs unchanged original SpringBoard, SHA
+`e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb`,
+on the kernel-owned container. The existing observer passes its offline signal,
+breakpoint, fault and errno-cell fixture before attaching. Original Security's
+ops7 sizing call writes `fade7171` and required length 47889, then returns -1 with
+actual task errno 34. All 158 observed successful helper closes preserve 34.
+Security retries with length 47889, receives the actual Apple entitlement XML
+and returns 0 with task errno 0. The original SpringBoardUI entitlement result
+is 1, crossing its former assertion. No entitlement or Apple byte is changed.
+Original image SHA remains `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+Exact commands, exit codes, stdout/stderr, timings, map identities and observations
+are under `.cache/evidence/native-close-errno-v49/original-r2-attempt1/`.
+
+The standalone original run subsequently faults with SIGILL at slice VM
+`0xb2da8`, the `ud2` in original FrontBoardServices
+`-[FBSDisplayMonitor _initWithBookendObserver:transformer:].cold.5`.
+Read-only disassembly and its original literal identify the assertion as
+"failed to find the main CADisplay". The original command exits 1 after 77.203 s;
+the observer exits 0. This standalone kernel probe has no managed display
+services, so bootstrap's full service environment must establish the next
+runtime boundary. Server1190/start 1575319 survives and the original process is
+retired as a zombie. All 184 repository tests pass, one skipped.
+
+Limits and retained attempts:
+
+- Host public close still changes 34 to 2. Live slot inspection shows its weak
+  cleanup binding resolves to the original strong libc callback in libSystem,
+  while direct calls to both patched notification exports preserve 34. This
+  inherited host path is outside the passing platform7 component; no universal
+  close-preservation claim or globally accepted v49 provider is made.
+- The first installation script selected the old v47 snapshot accidentally.
+  `attempt1-wrong-provider-install.json` and `candidate-r1-after-host.json`
+  retain that invalid validation, with actual v47 provenance recorded separately
+  from the intended candidate. Corrected `install.json` and `installed-hashes.json`
+  verify the r2 bytes before the passing platform7 and original runs. Restart
+  initially rejected a stale zombie init PID; its identity and removal are
+  retained. The owned prefix was reused for this correction.
+- The full 18-gate regression and BANK lifetime were not repeated for this
+  provisional narrow handoff. The existing global v47 acceptance remains intact.
+  Bootstrap has the frozen snapshot for independent original runtime replay.
 
 ## Unverified synchronous IPC checkpoint at credit pause
 
