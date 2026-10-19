@@ -198,3 +198,49 @@ EVFILT_WORKLOOP NOTE_WL_SYNC_WAKE|NOTE_WL_DISCOVER_OWNER change gets EALREADY
 touch (kern_event.c:2654-2760). The SpringBoard, backboardd and runningboardd
 SIGILLs that follow include the already-recorded firehose "Unable to make
 memory port" 46 crash on reconnect, which adds no count.
+
+## 2026-10-19 (cleared 4, new 4)
+
+Cleared: original logd's repeated workloop ownership wake EALREADY 37 / SIGILL.
+On accepted v47, the original replay records 604 logger read callbacks over
+53.135 seconds and logd alive at 300 seconds, beyond its previous 15-second
+failure window (5cf0aeb, capture a2d89235). The original ownership-kevent return
+is not directly captured.
+
+New and cleared: original SpringBoard aborts because a successful close changes
+its entitlement-sizing errno from ERANGE 34 to ENOENT 2 (1d0b404). The platform-7
+correction preserves 34, Security retries 47,889 bytes successfully and the
+genuine entitlement result becomes 1 (e6053b7, 78f0719, capture 92572ac7).
+The separate host public-close route remains unaccepted; this clear covers the
+measured original Simulator failure.
+
+New and cleared: original launchd_sim's synchronous IPC handoff returns 45 and
+libdispatch traps (1d0b404). Accepted current-servicer attachment returns 0
+with a real retained note, and original launchd_sim survives the 300-second
+observation (ba1c993, 978a37a, capture 5baf61eb). Port-role and current-servicer
+captures narrow this same obstacle and add no counts.
+
+New and cleared: original SpringBoard receives zero display/configuration
+bounds and throws its valid-bounds assertion before faulting in libunwind
+(78f0719, 978a37a, capture 595db370). The combined mode/allocation replay
+measures native bounds 1170 by 2532, pointScale 3 and logical/stored bounds
+390 by 844, without the empty-mode or bounds-assertion sites firing
+(2333acc, capture a536386f). The standalone original CA padding measurements
+in 3fbfd09 are component qualification, not an additional clear.
+
+New: original backboardd exits with SIGILL after display initialization, before
+any frame arrives (2333acc, capture a536386f). The original launchd_sim log
+records that exit at 12:44:42.508996 and SpringBoard exit(0) about 221
+milliseconds later. The faulting operation and SpringBoard exit caller remain
+unobserved. Count this newly recorded post-display failure once; the later
+SpringBoard exit is not a separate blocker or proof of causality. No particular
+kernel operation or historical firehose failure is established as its cause.
+
+Not counted: historical firehose reconnect failures already in the ledger;
+CARenderServer lookup failures during parent death and subsequent display
+diagnosis; observer preparation; filter checkpoints; standalone SFB/IOSurface
+qualification and mixed-version controls; the relocated host's library-path
+preparation failure and metadata retry (091391d), which did not become a
+separate Blocker: line. No frame, clean lifecycle or Simulator acceptance check
+passes. The day's four new and four cleared obstacles leave the recorded
+balance at 52 new, 41 cleared and 11 remaining.
