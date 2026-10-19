@@ -3,6 +3,40 @@ Blocker: Original SpringBoard's CARenderServer lookup returns raw 32 with no por
 Evidence: `.cache/evidence/bootstrap-display-bounds-r1/`
 Next: Measure original backboardd's CA server check-in in the managed Simulator namespace after the parent synchronous IPC backend advances.
 
+## Original CA startup observer preparation
+
+Display-owned `tools/observe_display_ca_startup.py` reuses the existing
+`bootstrap_logger_observer.gdb.in` without changing it. Fifteen checked original
+QuartzCore sites record render-thread startup, SFB connection creation and
+connection, copied display list and count, display-info initialization,
+`_detectSimDisplays` return, and the actual CA registration path. Check-in entry
+at VM `0x16721d` records the bootstrap right, service string and output address;
+return `0x167222` records the raw result and receive-right name. The existing
+generic capture calls this field `server_lookup`; here it describes
+`bootstrap_check_in`. Return `0x1672e9` records `mach_port_move_member`'s actual
+result. Read-only XNU revision `f6217f89`, `osfmk/ipc/mach_port.c:1382-1462`,
+requires a genuine receive right and port-set right for that operation.
+
+Evidence is `.cache/evidence/display-ca-startup-observer-v1/`. The synthetic
+fixture runs inside the unchanged owned `xsim-display` container and passes
+in 1.093 seconds. It survives SIGRTMIN+1 and an `int3`, captures synthetic
+check-in failure 1102 with no port and success 0 with port 1799, visits all
+fifteen sites, then captures SIGSEGV and detaches. A second fixture captures
+bounded SIGINT and detaches. All 191 repository tests pass with one skip in
+30.905 seconds. The following genuine Mach callback exits zero in 0.263 seconds
+with message 4242 and payload `0xfeed1234`; server 53/start 641914 survives.
+All ten installed provider hashes still match the accepted v41 display bundle.
+Original backboardd hashes `f4e3c56c` and QuartzCore hashes `548b9d4a` again.
+
+The helper is handed to bootstrap for its own original managed replay using
+`--evidence`, `--provider-snapshot` and `--bound-seconds 390`. Display attaches
+only to the synthetic fixtures in this preparation. No original process runs,
+provider changes, display gate or metric advances. Missed sites cannot prove
+an operation was skipped before attachment, and an empty discovery result
+cannot identify its cause without the earlier captured return. The Status
+block retains the earlier measured original-process failure pending the next
+managed capture.
+
 ## Original CA server registration contract and managed host diagnostic
 
 Frozen 48-payload capture
