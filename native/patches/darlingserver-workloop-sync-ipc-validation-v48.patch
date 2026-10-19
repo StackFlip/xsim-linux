@@ -1,0 +1,105 @@
+diff --git a/duct-tape/CMakeLists.txt b/duct-tape/CMakeLists.txt
+--- a/duct-tape/CMakeLists.txt
++++ b/duct-tape/CMakeLists.txt
+@@ -271,6 +271,7 @@
+ 	src/condvar.c
+ 	src/debug.c
+ 	src/fileport.c
++	src/sync-ipc-validation.c
+ 
+ 	xnu/libkern/os/refcnt.c
+ 	xnu/libkern/gen/OSAtomicOperations.c
+diff --git a/duct-tape/include/darlingserver/duct-tape.h b/duct-tape/include/darlingserver/duct-tape.h
+--- a/duct-tape/include/darlingserver/duct-tape.h
++++ b/duct-tape/include/darlingserver/duct-tape.h
+@@ -62,6 +62,7 @@
+ int dtape_fileport_makeport(dtape_task_t*, int*, uint32_t*);
+ void dtape_fileport_deallocate_name(dtape_task_t*, uint32_t);
+ int dtape_fileport_makefd(dtape_task_t*, uint32_t, int*);
++int dtape_workloop_sync_ipc_validate(dtape_task_t*, uint32_t, uint64_t*);
+ bool dtape_watchports_has(dtape_task_t*);
+ 
+ dtape_thread_t* dtape_thread_create(dtape_task_t* task, uint64_t nsid, void* context);
+diff --git a/scripts/generate-rpc-wrappers.py b/scripts/generate-rpc-wrappers.py
+--- a/scripts/generate-rpc-wrappers.py
++++ b/scripts/generate-rpc-wrappers.py
+@@ -657,6 +657,8 @@
+   ('operation', 'uint32_t'), ('fd', '@fd'), ('name', 'uint32_t'),
+   ('address', 'uint64_t'),
+  ], [('value', 'uint64_t'), ('new_fd', '@fd')]),
++ # Bounded XNU sync-IPC validation, appended so no prior call number moves.
++ ('workloop_sync_ipc', [('name', 'uint32_t')], [('error', 'int32_t'), ('state', 'uint64_t')]),
+ 
+ ]
+ 
+diff --git a/src/call.cpp b/src/call.cpp
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -1358,3 +1358,22 @@
+  dtape_task_release(task);
+  _sendReply(code, name, newFD);
+ }
++
++void DarlingServer::Call::WorkloopSyncIpc::processCall() {
++ auto thread = _thread.lock();
++ auto process = thread ? thread->process() : nullptr;
++ if (!process || process->nsid() != _header.pid) { _sendReply(0, 3, 0); return; }
++ dtape_task_t* task = nullptr;
++ {
++  std::shared_lock lock(process->_rwlock);
++  if (!process->_dead && !process->_pendingReplacement && process->_dtapeTask) {
++   task = process->_dtapeTask;
++   dtape_task_retain(task);
++  }
++ }
++ if (!task) { _sendReply(0, 3, 0); return; }
++ uint64_t state = 0;
++ int result = dtape_workloop_sync_ipc_validate(task, _body.name, &state);
++ dtape_task_release(task);
++ _sendReply(0, -result, state);
++}
+diff --git a/duct-tape/src/sync-ipc-validation.c b/duct-tape/src/sync-ipc-validation.c
+new file mode 100644
+--- /dev/null
++++ b/duct-tape/src/sync-ipc-validation.c
+@@ -0,0 +1,40 @@
++/* XNU xnu-12377.1.9 ipc_pset.c:611-668 validates an existing port and
++ * inheritance chain before attaching a workloop knote. Missing rights,
++ * ineligible rights and PORT_SYNC_LINK_ANY really are ENOENT. A valid live
++ * chain still needs workloop turnstile support, so it remains ENOTSUP.
++ * Never report a successful attachment without actually establishing one.
++ */
++#include <darlingserver/duct-tape.h>
++#include <darlingserver/duct-tape/task.h>
++#include <kern/ipc_kobject.h>
++#include <ipc/ipc_entry.h>
++#include <ipc/ipc_object.h>
++#include <ipc/ipc_port.h>
++#include <ipc/ipc_right.h>
++#include <ipc/ipc_space.h>
++
++int dtape_workloop_sync_ipc_validate(dtape_task_t* task, uint32_t name, uint64_t* state) {
++ ipc_space_t space = task->xnu_task.itk_space;
++ ipc_entry_t entry;
++ *state = 0;
++ if (!task->xnu_task.active) return -3;
++ if (ipc_right_lookup_read(space, name, &entry) != KERN_SUCCESS) return -2;
++ ipc_entry_bits_t bits = entry->ie_bits & MACH_PORT_TYPE_ALL_RIGHTS;
++ *state = bits;
++ if (!(bits & (MACH_PORT_TYPE_RECEIVE | MACH_PORT_TYPE_SEND | MACH_PORT_TYPE_SEND_ONCE))) {
++  is_read_unlock(space);
++  return -2;
++ }
++ ipc_port_t port = ip_object_to_port(entry->ie_object);
++ ip_lock(port);
++ is_read_unlock(space);
++ *state |= ((uint64_t)port->ip_sync_link_state << 32) |
++           ((uint64_t)port->ip_specialreply << 40) |
++           ((uint64_t)!!ip_is_kobject(port) << 41);
++ int eligible = (bits & MACH_PORT_TYPE_RECEIVE) ?
++     (!port->ip_specialreply && !ip_is_kobject(port)) :
++     ((bits & MACH_PORT_TYPE_SEND_ONCE) && port->ip_specialreply);
++ int result = !ip_active(port) || !eligible || port->ip_sync_link_state == PORT_SYNC_LINK_ANY ? -2 : -45;
++ ip_unlock(port);
++ return result;
++}

@@ -1,7 +1,52 @@
 ## Status
-Blocker: Original logd died during dispatch_sync when its workloop ownership wake returned EALREADY; the repeated-wake correction now passes live host and platform-7 probes, while original-process passage remains unproved.
-Evidence: .cache/large/native-workloop-sync-wake-provider-v47-r1/snapshot.json
-Next: Bootstrap replays the original parent_service label with the frozen repeated-wake provider and measures whether logd keeps draining and the UI daemons stay alive.
+Blocker: Original launchd_sim crashes in libdispatch after its synchronous IPC handoff kevent returns ENOTSUP 45.
+Evidence: .cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json
+Next: After the user's credit pause ends, validate the candidate against actual server IPC state and collect live owner-container proof before freezing any provider.
+
+## Unverified synchronous IPC checkpoint at credit pause
+
+Work paused by user on 2026-10-19 after the delegated provider rejected work
+because of its credit limit. Accepted v47 remains the last accepted provider,
+snapshot SHA `cb4e59d2974dd0feadefddd029c708b9167b26dc74333b8d81d7aa2c9c0f17ca`.
+The v48 candidate is incomplete, unaccepted and unverified. This checkpoint
+advances no gate and proves no Simulator boot, SpringBoard frame or GUI.
+
+Bootstrap's frozen failure capture records original launchd_sim crashing in
+`__dispatch_sync_ipc_handoff_begin.cold.1` after an ENOTSUP 45 receipt. Its
+fault-time event has filter -17, flags `0x9`, fflags `0x80000100`, ident
+1025031 and the original debounce address/value. Exact commands, outcomes,
+timings, observer output and original image identity are retained in the
+capture. The original Apple image SHA is
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+
+Preserved source adds an opt-in real-port validation RPC, a server patch and
+builder, adapter build integration, and host/platform-7 request/reply probes.
+The intended validation distinguishes missing or ineligible chains from a
+live chain that still lacks a real attachment backend. Its behavior has not
+passed live validation and must not replace accepted v47 or be handed to
+another owner as an accepted provider.
+
+Existing diagnostics are under `.cache/evidence/native-workloop-sync-ipc-v48/`.
+`before-v47.json` retains all three baseline attempts. The corrected host and
+platform-7 probes exit 5 after ordinary send-once requests receive 45; actual
+request/reply traffic completes. The initial attempt also contains a failed
+special-reply exchange and is retained. `build-probes.json` records probe
+compilation. `server-build.json` retains two failed preparation/build attempts
+and later successful offline server builds, including r3 SHA
+`7e3702112d8157ff063f4d931efc84173a6e275aef0ade11c8ca69591b186c2b`.
+`build-provider.json` records a failed adapter build whose matching-server-RPC
+precondition was unmet. These records are preparation and baseline evidence,
+not a passing candidate run. No tests or runtime probes were started for this
+stop-and-commit checkpoint.
+
+Read-only process inspection at the pause found no live kernel build, probe
+or debugger in `xsim-native`. Accepted darlingserver PID 250 and its host
+services remain running against
+`/mnt/DATA/xsim-linux-cache/native-workloop-sync-wake-v47-prefix` and
+`ios26-workloop-sync-wake-v47-overlay`. No server or container was stopped.
+Resume by reviewing the incomplete candidate and matching RPC/build provenance,
+then measuring real port state and truthful receipts on the owned container.
+Only a passing live result can support a frozen handoff or acceptance change.
 
 ## Frozen v47 repeated workloop sync-wake component
 

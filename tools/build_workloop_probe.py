@@ -11,11 +11,14 @@ sys.path.insert(0,str(ROOT))
 from xsim.macho import MachO
 
 
-def build(runtime,destination,poll=False,auxiliary=False,timer=False,sync_wake=False,host=False):
+def build(runtime,destination,poll=False,auxiliary=False,timer=False,sync_wake=False,host=False,sync_ipc=False):
     destination.mkdir(parents=True,exist_ok=True)
     poll=poll or auxiliary
     source=ROOT/('native/workloop_sync_wake_probe.c' if sync_wake else 'native/mach_timer_probe.c' if timer else 'native/workloop_poll_probe.c' if poll else 'native/workloop_probe.c')
     stem=('workloop_sync_wake_probe' if host else 'workloop_sync_wake_probe_sim') if sync_wake else 'mach_timer_probe_sim' if timer else 'workloop_aux_probe_sim' if auxiliary else 'workloop_poll_probe_sim' if poll else 'workloop_probe_sim'
+    if sync_ipc:
+        source=ROOT/'native/workloop_sync_ipc_probe.c'
+        stem='workloop_sync_ipc_probe'+('' if host else '_sim')
     libc_path=runtime/'usr/lib/system/libsystem_c.dylib'
     original=libc_path.read_bytes();libc=MachO(original)
     command=next(offset for kind,offset,_ in libc.commands if kind==0x1b)
@@ -56,8 +59,10 @@ if __name__=='__main__':
     parser.add_argument('--timer',action='store_true',help='Build the genuine preallocated Mach timer lifecycle probe')
     parser.add_argument('--sync-wake',action='store_true',help='Check repeated wake touches before the waiter deletes its note')
     parser.add_argument('--host',action='store_true',help='Build the sync-wake probe for the host Darwin namespace')
+    parser.add_argument('--sync-ipc',action='store_true',help='Check the original synchronous IPC handoff request with actual request/reply threads')
     args=parser.parse_args()
     if args.timer and (args.poll or args.auxiliary):parser.error('--timer cannot be combined with workloop variants')
     if args.sync_wake and (args.timer or args.poll or args.auxiliary):parser.error('--sync-wake cannot be combined with other variants')
-    if args.host and not args.sync_wake:parser.error('--host requires --sync-wake')
-    build(args.runtime_root,args.output,args.poll,args.auxiliary,args.timer,args.sync_wake,args.host)
+    if args.sync_ipc and (args.timer or args.poll or args.auxiliary or args.sync_wake):parser.error('--sync-ipc cannot be combined with other variants')
+    if args.host and not (args.sync_wake or args.sync_ipc):parser.error('--host requires --sync-wake or --sync-ipc')
+    build(args.runtime_root,args.output,args.poll,args.auxiliary,args.timer,args.sync_wake,args.host,args.sync_ipc)

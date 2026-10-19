@@ -192,11 +192,51 @@ static int owner_from_value(uint64_t value,uint32_t *owner)
     if(thread_info(name,3,info,&count))return 105; /* EOWNERDEAD */
     *owner=name;return 0;
 }
+#ifdef XSIM_SYNC_IPC_VALIDATION
+extern int xsim_workloop_sync_ipc_rpc(uint32_t,int *,uint64_t *);
+/* The server verifies actual right type and port inheritance state. It
+ * returns ENOENT for a missing/ineligible chain, never a false attachment.
+ * A live eligible chain remains ENOTSUP until it has a real turnstile backend. */
+int xsim_workloop_sync_ipc_validate(uint32_t name,uint64_t *state)
+{
+    int error=5;
+    int code=xsim_workloop_sync_ipc_rpc(name,&error,state);
+    /* Transport failures cannot masquerade as a real ENOENT. */
+    if(code)return 5;
+    if(error==2 || error==3 || error==45)return error;
+    return 5; /* includes an unexpected attachment success */
+}
+static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event)
+{
+    struct note *note=find_note(loop,event->ident,WORKLOOP_FILTER);
+    if(!note && (event->flags&DELETE))return event->flags&ADD?0:2;
+    if(!note && !(event->flags&ADD))return 2;
+    if(note && (note->event.fflags&0x8000000fU)!=0x80000000U)return 22;
+    if(!(event->flags&DISABLE) || (event->fflags&(UPDATE_QOS|DISCOVER_OWNER)))return 22;
+    if(event->ext[1]) {
+        if(event->ext[1]&7U)return 14;
+        uint64_t value=0,expected=event->ext[3];
+        int error=copy_memory(&value,(const void *)(uintptr_t)event->ext[1],8,0);
+        if(error)return error;
+        event->ext[3]=value;
+        if((value&event->ext[2])!=(expected&event->ext[2]))
+            return event->fflags&IGNORE_STALE?0:70;
+    }
+    uint64_t state=0;
+    return xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&state);
+}
+#endif
 static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struct note **blocked)
 {
     unsigned int command=event->fflags&0x8000000fU;
     if(event->xflags || event->fflags&~0x800001ffU)return 45;
-    if(command==0x80000000U)return 45; /* no real turnstile sync IPC backend */
+    if(command==0x80000000U) {
+#ifdef XSIM_SYNC_IPC_VALIDATION
+        return sync_ipc_change(loop,event);
+#else
+        return 45; /* no real turnstile sync IPC backend */
+#endif
+    }
     if(command!=REQUEST && command!=SYNC_WAIT && command!=SYNC_WAKE)return 22;
     if(command==REQUEST && event->ident!=loop->id)return 22;
     if(command!=REQUEST && event->ident==loop->id)return 22;
