@@ -1,4 +1,4 @@
-"""Observe fatal signals without arming breakpoints in original startup code."""
+"""Observe original startup faults and optionally checked narrow call sites."""
 import argparse
 import hashlib
 import json
@@ -33,6 +33,37 @@ ENTITLEMENT_SITES = {
     'simulator_entitlement_after_free': [['image', SIM_KERNEL, 0xf22, 0, 16384], ['saved-errno']],
     'simulator_entitlement_after_close': [['image', SIM_KERNEL, 0xf2a, 0, 16384], ['saved-errno']],
 }
+SPRINGBOARD_FRAMEWORK = '/RuntimeRoot/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard'
+FRONTBOARD_SERVICES = '/RuntimeRoot/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices'
+QUARTZCORE = '/RuntimeRoot/System/Library/Frameworks/QuartzCore.framework/QuartzCore'
+DISPLAY_IMAGES = {
+    SPRINGBOARD_FRAMEWORK: '388caface0971705884317126bcfe088da9be8bad013482c18a507afc9dfd32a',
+    FRONTBOARD_SERVICES: 'a9dbdd983af5cb224b330aa6596f1ad4bf4fc8cc1dcd5446252c59727677fc79',
+    QUARTZCORE: '548b9d4ae89c727c43d76d24d3c902fa502545d449984ba66d6534f7eab9561b',
+}
+DISPLAY_SITES = {
+    'ca_server_lookup_entry': [['image', QUARTZCORE, 0x17151a, 0, 16384], ['ca-server-lookup-entry']],
+    'ca_server_lookup_user_entry': [['image', QUARTZCORE, 0x1716fa, 0, 16384], ['ca-server-lookup-user-entry']],
+    'ca_server_lookup_result': [['image', QUARTZCORE, 0x17151f, 0, 16384], ['ca-server-lookup-result']],
+    'ca_query_server_port_return': [['image', QUARTZCORE, 0x193f4, 0, 16384]],
+    'ca_query_displays_return': [['image', QUARTZCORE, 0x19409, 0, 16384], ['ca-display-query']],
+    'ca_display_plist_parsed': [['image', QUARTZCORE, 0x194d0, 0, 16384]],
+    'ca_display_array_count': [['image', QUARTZCORE, 0x194f3, 0, 16384]],
+    'fbs_cadisplays_return': [['image', FRONTBOARD_SERVICES, 0x74c17, 0, 16384]],
+    'fbs_selected_cadisplay_return': [['image', FRONTBOARD_SERVICES, 0x74c33, 0, 16384]],
+    'fbs_current_mode_return': [['image', FRONTBOARD_SERVICES, 0x2fca6, 0, 16384]],
+    'fbs_empty_mode_return': [['image', FRONTBOARD_SERVICES, 0x3007b, 0, 16384]],
+    'fbs_display_frame_return': [['image', FRONTBOARD_SERVICES, 0x300b3, 0, 16384], ['rect-rbp-0x1a0']],
+    'fbs_selected_point_scale': [['image', FRONTBOARD_SERVICES, 0x30105, 0, 16384], ['xmm0-double']],
+    'fbs_display_bounds_return': [['image', FRONTBOARD_SERVICES, 0x30138, 0, 16384], ['rect-rbp-0x1a0']],
+    'fbs_point_scale_zero_test': [['image', FRONTBOARD_SERVICES, 0x30160, 0, 16384], ['fbs-display-frame']],
+    'fbs_logical_bounds_computed': [['image', FRONTBOARD_SERVICES, 0x301dd, 0, 16384], ['fbs-display-frame']],
+    'sb_configuration_bounds_return': [['image', SPRINGBOARD_FRAMEWORK, 0xa93c81, 0, 16384], ['rect-rbp-0x58', 'sb-display-configuration']],
+    'sb_configuration_display_return': [['image', SPRINGBOARD_FRAMEWORK, 0xa93cc8, 0, 16384]],
+    'sb_invalid_bounds_branch': [['image', SPRINGBOARD_FRAMEWORK, 0xa93d43, 0, 16384], ['rect-rbp-0x58', 'sb-display-configuration']],
+    'sb_assertion_display_bounds': [['image', SPRINGBOARD_FRAMEWORK, 0xc52e67, 0, 16384], ['rect-rbp-0x80']],
+    'sb_assertion_current_mode': [['image', SPRINGBOARD_FRAMEWORK, 0xc52ea9, 0, 16384]],
+}
 
 TARGETS = {
     'launchd': ('sbin/launchd_sim', '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3'),
@@ -64,11 +95,17 @@ def main():
     parser.add_argument('--provider-snapshot', type=Path, required=True)
     parser.add_argument('--target', choices=TARGETS, required=True)
     parser.add_argument('--bound-seconds', type=int, default=360)
-    parser.add_argument('--trace-entitlements', action='store_true',
+    traces = parser.add_mutually_exclusive_group()
+    traces.add_argument('--trace-entitlements', action='store_true',
                         help='Record the checked SpringBoardUI/BaseBoard/Security call sites')
+    traces.add_argument('--trace-display-configuration', action='store_true',
+                        help='Record original CGRect, selected mode and pointScale before the display assertion')
     args = parser.parse_args()
     assert 1 <= args.bound_seconds <= 600
-    assert not args.trace_entitlements or args.target == 'springboard'
+    traced = args.trace_entitlements or args.trace_display_configuration
+    assert not traced or args.target == 'springboard'
+    images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else {}
+    sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else {}
     evidence = args.evidence.absolute()
     assert evidence.parent == ROOT / '.cache/evidence' and not evidence.exists()
     storage = BASE / ('evidence-' + evidence.name)
@@ -77,13 +114,13 @@ def main():
     recorder = Recorder(evidence)
     started = time.monotonic()
     program, image_hash = TARGETS[args.target]
-    report = dict(runtime_apple_files_modified=False, breakpoints_used=args.trace_entitlements,
+    report = dict(runtime_apple_files_modified=False, breakpoints_used=traced,
                   target_name=args.target, original_sha256=image_hash,
                   provider_snapshot_sha256=hashlib.sha256((args.provider_snapshot / 'snapshot.json').read_bytes()).hexdigest())
     try:
         target = None
         while time.monotonic() - started < 180:
-            required = list(ENTITLEMENT_IMAGES) if args.trace_entitlements else []
+            required = list(images)
             rows = container_python(recorder, 'find-original-' + args.target, SCAN, program, json.dumps(required))
             if rows:
                 target = rows[0]
@@ -92,12 +129,12 @@ def main():
         assert target, 'No untraced original %s within 180 seconds' % args.target
         report['target'] = target
         script = evidence / 'observe.gdb'
-        if args.trace_entitlements:
+        if traced:
             source = Path(__file__).with_name('bootstrap_logger_observer.gdb.in')
             identity = dict(original_path=target['original_path'], original_sha256=image_hash,
                             text_vm=0x100000000, text_file_offset=0, fat_offset=16384,
-                            map_suffix='/RuntimeRoot/' + program, image_sha256=ENTITLEMENT_IMAGES)
-            render_script(script, ENTITLEMENT_SITES, {}, identity)
+                            map_suffix='/RuntimeRoot/' + program, image_sha256=images)
+            render_script(script, sites, {}, identity)
         else:
             source = Path(__file__).with_name('bootstrap_backboardd_observer.gdb.in')
             script.write_bytes(source.read_bytes())
@@ -115,11 +152,11 @@ def main():
             '-p', str(target['pid']), '-ex', guard, '-x', str(script.resolve())],
             timeout=args.bound_seconds + 45)
         report['observer_exit_code'] = result['exit_code']
-        marker = 'XSIM_LOGGER_RESULT ' if args.trace_entitlements else 'XSIM_FAULT_RESULT '
+        marker = 'XSIM_LOGGER_RESULT ' if traced else 'XSIM_FAULT_RESULT '
         records = [json.loads(line.removeprefix(marker)) for line in result['stdout'].splitlines()
                    if line.startswith(marker)]
         report['observation'] = records[-1] if records else dict(outcome='incomplete', reason='missing-result')
-        if records and not args.trace_entitlements:
+        if records and not traced:
             assert records[-1]['signals_only'] and records[-1]['armed_breakpoint_count'] == 0
     except Exception as error:
         report['error'] = repr(error)

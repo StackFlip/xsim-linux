@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original SpringBoard throws in transformDisplayConfiguration: for invalid display bounds and faults in libunwind; original launchd_sim disappears before the 180-second sample with its current fault uncaptured.
-Evidence: `.cache/large/bootstrap-close-errno-v49-main-capture-v1/snapshot.json`
-Next: Capture the actual original configuration and CADisplay bounds, selected mode and pointScale on the same seven-job replay before changing a provider.
+Blocker: Original SpringBoard's CARenderServer lookup returns raw 32 with no port and its display monitor traps on an empty CADisplay list in a replay where original launchd_sim disappears.
+Evidence: .cache/evidence/bootstrap-display-bounds-r1/
+Next: Await a user resume before any further diagnostics or provider installation.
+
+## Display lookup capture preserved at the filter stop
+
+Two completed replays in `.cache/evidence/bootstrap-display-bounds-r1/` retain
+the same seven original jobs, environment, owned v49 prefix and platform7
+provider `4647ee62`. The first reaches the original display monitor's empty
+CADisplay assertion and SIGILL before the selected geometry sites. The second
+records eleven actual original QuartzCore calls to `bootstrap_look_up` for
+`com.apple.CARenderServer`, each returning raw 32 with service port 0. No
+`CASGetDisplays` call occurs; the original display list and selected display
+return null. Actual configuration/CADisplay bounds, mode and pointScale remain
+unmeasured. Raw 32 is not labeled an unknown-service error. Original launchd_sim
+is alive at the 90-second sample and absent at 180 seconds; its current failure
+is uncaptured, so no causal link is asserted.
+
+The drivers exit zero in 390.355 and 390.340 seconds; unload exits zero in
+0.293 and 0.277 seconds. Both cleanups require identity-checked termination of
+RunningBoard, backboardd, logd and notifyd; Qt is reaped and the same server
+42/start 1622397 survives. No frame or acceptance check passes. The completed
+offline observer gate covers CGRect, selected mode, pointScale and actual CA
+lookup/query captures. All 186 tests pass with one skip in the retained final
+run. The three observer/test source hashes exactly match the tested attempt-2
+provenance; they were preserved without a new test run or runtime action.
+
+Work halted after a delegated safety-filter rejection under the user's explicit
+commit-and-stop instruction. The completed observer changes and evidence are
+saved; there is no retry, fallback, further capture or provider installation.
+The synchronous IPC diagnostic provider was not installed in bootstrap, and
+all four Simulator acceptance checks remain false.
 
 ## Original SpringBoard entitlement retry and main progress
 

@@ -5,7 +5,7 @@ handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop nopri
 handle SIGTRAP nostop noprint nopass
 handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
 python
-import gdb, json, pathlib, time, struct, sys, hashlib
+import gdb, json, pathlib, time, struct, sys, hashlib, math
 sys.path.insert(0, '/workspace')
 SITES = json.loads(r'''SITES_JSON''')
 GLOBALS_TABLE = json.loads(r'''GLOBALS_JSON''')
@@ -13,6 +13,7 @@ TARGET = json.loads(r'''TARGET_JSON''')
 state = {'outcome': 'incomplete', 'started_unix_time': time.time(), 'reason': None,
          'target': TARGET, 'sites': [], 'globals_samples': [], 'fd_inventory': []}
 remembered_errno = {}
+remembered_ca_lookup = {}
 def capture(command):
     try:
         return gdb.execute(command, to_string=True)
@@ -24,6 +25,14 @@ def memory(address, size):
     return bytes(gdb.selected_inferior().read_memory(address, size))
 def word(address):
     return struct.unpack('<Q', memory(address, 8))[0]
+def double_value(raw):
+    value = struct.unpack('<d', raw)[0]
+    return dict(bytes=raw.hex(), value=value if math.isfinite(value) else str(value))
+def rectangle(address):
+    raw = memory(address, 32)
+    return dict(address=address, bytes=raw.hex(),
+                values={name: double_value(raw[i*8:i*8+8])['value']
+                        for i, name in enumerate(('x', 'y', 'width', 'height'))})
 def string(address):
     data = bytearray()
     for i in range(512):
@@ -111,7 +120,7 @@ class Site(gdb.Breakpoint):
         self.name, self.captures = name, list(captures or [])
     def stop(self):
         try:
-            regs = {r: int(gdb.parse_and_eval('$'+r)) & ((1<<64)-1) for r in ('rdi','rsi','rdx','rcx','r8','r9','rax','rbx')}
+            regs = {r: int(gdb.parse_and_eval('$'+r)) & ((1<<64)-1) for r in ('rdi','rsi','rdx','rcx','r8','r9','rax','rbx','rbp','rsp','r12','r13','r14','r15')}
             item = dict(name=self.name, registers=regs, thread=list(gdb.selected_thread().ptid), unix_time=time.time())
             for capture in self.captures:
                 try:
@@ -134,6 +143,49 @@ class Site(gdb.Breakpoint):
                             audit_token=memory(regs['rbx'] + 0x10, 32).hex(),
                             task_errno=struct.unpack('<i', memory(regs['rbx'] + 0x40, 4))[0],
                             r14d=int(gdb.parse_and_eval('$r14')) & 0xffffffff)
+                    elif capture.startswith('rect-rbp-'):
+                        offset = int(capture.removeprefix('rect-rbp-'), 0)
+                        item[capture] = rectangle(regs['rbp'] - offset)
+                    elif capture == 'xmm0-double':
+                        value = float(gdb.parse_and_eval('$xmm0.v2_double[0]'))
+                        item['xmm0_double'] = double_value(struct.pack('<d', value))
+                    elif capture == 'sb-display-configuration':
+                        # The original FBSDisplayConfiguration bounds getter
+                        # copies a CGRect from self+0x28 on this checked image.
+                        item['display_configuration'] = dict(address=regs['rbx'],
+                            bounds=rectangle(regs['rbx'] + 0x28))
+                    elif capture == 'fbs-display-frame':
+                        # Original _initWithImmutableDisplay keeps the selected
+                        # FBS mode and returned pointScale in these frame slots.
+                        rbp = regs['rbp']
+                        item['display_frame'] = dict(selected_mode=word(rbp - 0xb8),
+                            display=regs['r14'],
+                            point_scale=double_value(memory(rbp - 0x100, 8)),
+                            native_bounds=rectangle(rbp - 0x1a0),
+                            logical_bounds=rectangle(rbp - 0x180))
+                    elif capture in ('ca-server-lookup-entry', 'ca-server-lookup-user-entry'):
+                        output = regs['rcx'] if capture.endswith('user-entry') else regs['rdx']
+                        lookup = dict(bootstrap_port=regs['rdi'] & 0xffffffff,
+                                      service_name=string(regs['rsi']), output_address=output)
+                        remembered_ca_lookup[tuple(gdb.selected_thread().ptid)] = lookup
+                        item['server_lookup'] = dict(lookup)
+                    elif capture == 'ca-server-lookup-result':
+                        lookup = remembered_ca_lookup[tuple(gdb.selected_thread().ptid)]
+                        item['server_lookup'] = dict(lookup, result=regs['rax'] & 0xffffffff,
+                            service_port=struct.unpack('<I', memory(lookup['output_address'], 4))[0])
+                    elif capture == 'ca-display-query':
+                        rbp = regs['rbp']
+                        address = word(rbp - 0x48)
+                        length = struct.unpack('<I', memory(rbp - 0x4c, 4))[0]
+                        result = regs['rax'] & 0xffffffff
+                        query = dict(result=result if result < (1 << 31) else result - (1 << 32),
+                                     service_port=regs['r13'] & 0xffffffff,
+                                     output_address=address, output_length=length)
+                        if result == 0 and address and length:
+                            bounded = min(length, 1048576)
+                            query['bytes'] = memory(address, bounded).hex()
+                            query['truncated'] = length > bounded
+                        item['display_query'] = query
                     elif capture in ('remember-errno-rax', 'saved-errno'):
                         thread = tuple(gdb.selected_thread().ptid)
                         if capture == 'remember-errno-rax':
