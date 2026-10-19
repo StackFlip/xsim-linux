@@ -199,7 +199,7 @@ touch (kern_event.c:2654-2760). The SpringBoard, backboardd and runningboardd
 SIGILLs that follow include the already-recorded firehose "Unable to make
 memory port" 46 crash on reconnect, which adds no count.
 
-## 2026-10-19 (cleared 4, new 4)
+## 2026-10-19 (cleared 7, new 7)
 
 Cleared: original logd's repeated workloop ownership wake EALREADY 37 / SIGILL.
 On accepted v47, the original replay records 604 logger read callbacks over
@@ -235,12 +235,58 @@ milliseconds later. The faulting operation and SpringBoard exit caller remain
 unobserved. Count this newly recorded post-display failure once; the later
 SpringBoard exit is not a separate blocker or proof of causality. No particular
 kernel operation or historical firehose failure is established as its cause.
+Cleared later the same day: captures narrow it to backboardd's synchronous IPC
+request against a workloop served by another thread, which receives error 45
+and traps in libdispatch (a049ed8, 8be5f33, e5e7848). On the accepted
+foreign-servicer provider (084cad7), original backboardd and SpringBoard both
+stay alive after display swapchain creation for the 300-second observation
+(ad6bed7). That run's no-frame result is the symptom the next two entries
+narrow, not a separate count.
+
+New and cleared: original backboardd waits for an AccessibilityUtilities
+synchronous reply (f31901f). Running it with genuine emulated numeric Darwin
+credentials clears that wait (676d51e, snapshot
+bootstrap-v53-original-numeric-credentials-capture-v1).
+
+New and cleared: original SpringBoard waits for BackBoardServices system-shell
+check-in while the migration path is still running (f31901f). Captures narrow
+the wait to a backboardd worker waiting on DataMigration and then to
+datamigrator waiting on its original migration plugins (676d51e, 02ae480); these
+add no counts. In the longer replay datamigrator exits 0 after the final
+DataMigration reply and SpringBoard proceeds past the wait (4cc43e5, snapshot
+bootstrap-v53-migration-exit-replacement-capture-v1).
+
+New: original SpringBoard traps (SIGTRAP), and the processes launchd restarts in
+its place exit with status 78, before any frame (4cc43e5). The trap is in
+FrontBoard's process event source registration (fd9a5d4): the RBSProcessHandle
+returned by currentProcess is non-null but reports pid -1 (64a914d). The handle
+producer is unknown. The narrowings add no counts.
 
 Not counted: historical firehose reconnect failures already in the ledger;
 CARenderServer lookup failures during parent death and subsequent display
 diagnosis; observer preparation; filter checkpoints; standalone SFB/IOSurface
 qualification and mixed-version controls; the relocated host's library-path
 preparation failure and metadata retry (091391d), which did not become a
-separate Blocker: line. No frame, clean lifecycle or Simulator acceptance check
-passes. The day's four new and four cleared obstacles leave the recorded
-balance at 52 new, 41 cleared and 11 remaining.
+separate Blocker: line; the display note's copy of the migration wait
+(3762a11), which duplicates the bootstrap line; the local CAContext component
+probe whose rendering completion stays false (3762a11); the Qt viewer's
+stale-frame marking (8ce3d47, 3f8bd53); the interrupted workloop tuple capture
+(7c989ce). The native-kernel note's Blocker line still names the cleared
+foreign-servicer IPC failure and the display note's still names the cleared
+migration wait. Both lines are stale, not open obstacles. No frame, clean
+lifecycle or Simulator acceptance check passes. The day's seven new and seven
+cleared obstacles leave the recorded balance at 55 new, 44 cleared and 11
+remaining.
+
+## 2026-10-20 (cleared 0, new 0)
+
+No Blocker: line changes. The xsim-display IOSurface.Remote host now serves
+surface values (methods 9-12) and bulk attachments (20, 21). Original CA's 18
+swapchain-surface metadata requests now succeed where they returned unsupported,
+but CA's rendered counter stays at zero and no SFB presentation or Qt frame
+arrives (420b05f, capture f9222831). That rules out IOSurface metadata as the
+cause of the render gap. It is not counted because it never appeared on a
+Blocker: line and the gap remains open. 1ae6a4f checkpoints unfinished
+display probe diagnostics at the user's shutdown, with no gate change. The open
+SpringBoard pid -1 blocker is unchanged. The balance stays at 55 new, 44
+cleared and 11 remaining.
