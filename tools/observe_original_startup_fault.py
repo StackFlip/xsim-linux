@@ -51,7 +51,7 @@ DISPLAY_SITES = {
     'ca_display_array_count': [['image', QUARTZCORE, 0x194f3, 0, 16384]],
     'fbs_cadisplays_return': [['image', FRONTBOARD_SERVICES, 0x74c17, 0, 16384]],
     'fbs_selected_cadisplay_return': [['image', FRONTBOARD_SERVICES, 0x74c33, 0, 16384]],
-    'fbs_current_mode_return': [['image', FRONTBOARD_SERVICES, 0x2fca6, 0, 16384]],
+    'fbs_rotation_return': [['image', FRONTBOARD_SERVICES, 0x2fca6, 0, 16384]],
     'fbs_empty_mode_return': [['image', FRONTBOARD_SERVICES, 0x3007b, 0, 16384]],
     'fbs_display_frame_return': [['image', FRONTBOARD_SERVICES, 0x300b3, 0, 16384], ['rect-rbp-0x1a0']],
     'fbs_selected_point_scale': [['image', FRONTBOARD_SERVICES, 0x30105, 0, 16384], ['xmm0-double']],

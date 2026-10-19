@@ -5,17 +5,31 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Safety-filter checkpoint on 2026-10-19
+## Current result on 2026-10-19
+
+The user resumed work after the historical filter checkpoint below. The frozen
+current-servicer synchronous IPC component provider is accepted after all 18
+same-server regression gates, eight dedicated controls, BANK and OOL pass.
+Bootstrap independently verifies and installs it, then observes original
+launchd_sim's previously failing handoff return zero with a retained real note.
+Original launchd_sim survives the full 300-second managed observation. Original
+backboardd's CA check-in and SpringBoard's real display query now succeed,
+but the actual display and configuration bounds are zero by zero with selected
+empty mode and pointScale 1.0. SpringBoard's assertion then throws and faults
+in Apple's libunwind. No frame arrives and daemon shutdown needs forced
+cleanup. All four Simulator acceptance checks remain false. See [bootstrap progress](bootstrap-progress.md).
+
+## Historical safety-filter checkpoint on 2026-10-19
 
 Work stopped after the bootstrap subagent returned
 `This content was flagged for possible cybersecurity risk.`, following the
-user's explicit commit-and-stop rule. The current-servicer synchronous IPC
-candidate is unaccepted: eight dedicated controls, BANK and OOL pass, while
-its new-server regression has 11 passes, one unresolved timeout and six
-incomplete gates. No accepted handoff or original replay ran with those bytes.
-The owned kernel prefix is shut down. All four Simulator acceptance checks
-remain false; no gate or metric advances. See [kernel checkpoint](native-kernel-progress.md)
-and `.cache/evidence/native-sync-ipc-v51-preparation/filter-stop-summary.json`.
+user's explicit commit-and-stop rule. At that checkpoint the current-servicer
+synchronous IPC candidate was unaccepted: eight dedicated controls, BANK and
+OOL passed, while its new-server regression had 11 passes, one unresolved
+timeout and six incomplete gates. No accepted handoff or original replay ran with those bytes.
+The owned kernel prefix was shut down. All four Simulator acceptance checks
+remained false; that stop advanced no gate or metric. See the
+[kernel checkpoint](native-kernel-progress.md) and `.cache/evidence/native-sync-ipc-v51-preparation/filter-stop-summary.json`.
 
 ## Verified state on 2026-10-13
 
@@ -130,6 +144,11 @@ runtime mounted read-only through APFS FUSE.
 
 
 
+| Accepted current-servicer synchronous IPC attachment component | `.cache/large/native-sync-ipc-provider-v51-accepted-r1/snapshot.json`, `.cache/evidence/native-sync-ipc-v51-resume/`, [kernel progress](native-kernel-progress.md) | Frozen 353-payload provider `108bb9e4` has candidate3 production bytes `b0b61819`. All 18 gates, eight actual host/platform-7 controls, both repeated-wake controls, BANK 111/111/0, exact two-descriptor 24,576-byte OOL and unchanged truncate 19-to4097/exit0 pass on server11102/start2438785. All190 tests pass with one skip. The historical process-identity timeout does not reproduce in two unchanged 90-second controls; its cause remains unknown. The backend retains an actual knote/turnstile and current-thread inheritor; unsupported shapes and required Linux priority promotion still return45. No runtime activation environment is needed. This is component acceptance. |
+| Original synchronous IPC attachment succeeds and parent survives managed observation | `.cache/large/bootstrap-v51-original-sync-ipc-success-v1/snapshot.json`, `.cache/evidence/bootstrap-sync-ipc-v51-managed-r1/`, [bootstrap progress](bootstrap-progress.md) | Frozen 12-payload handoff `5baf61eb` records original launchd_sim423/start2523655 worker6649's actual request887047 and return0 with retained real sync note; loop owner0/active1/servicer948999 equals the actual pthread Mach name and debounce matches. All ten installed production hashes match accepted `108bb9e4` on new owned v51 prefix/server42/start2519701. The same seven jobs/environment and canonical label are preserved. Original truncate exits0/26.118s. Parent lives through300s and stops on unload SIGTERM15. Original SpringBoard896 reaches display configuration but faults in libunwind during its actual assertion chain at VM0xc52f51. Driver0/410.227s, master0/414.045s, unload0/20.672s; restarted SpringBoard plus four daemons need SIGKILL, Qt is reaped, no frame arrives, no original/managed/debugger remains and the same server survives with TracerPid0. Full lifecycle and all four Simulator acceptance checks remain false. |
+
+| Original CA registration and display discovery succeed; actual display/configuration geometry is zero | `.cache/large/bootstrap-v51-sync-success-zero-geometry-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-sync-ipc-v51-managed-r1/`, [bootstrap progress](bootstrap-progress.md) | Frozen 237-payload capture `595db370` preserves two measured attempts and passes the verifier. A second narrow capture reuses the same v51 prefix/server/provider/jobs/environment. Original backboardd14786 finds one SFB display, completes detection, checks in CARenderServer using bootstrap1799 with return0/receive32263 and adds that right to the actual port set with return0. Original SpringBoard14775's real lookup returns0/send36611; its actual `__CASGetDisplays` reply is a329-byte binary plist containing one display. Selected CADisplay is nonnull. The actual display frame/bounds, computed logical bounds and SpringBoard configuration getter/storage are all CGRect(0,0,0,0), selected `_emptyMode`, pointScale1.0. SpringBoard then faults in libunwind during its valid-bounds assertion. This replaces the earlier missing-service diagnosis for current bytes. Driver0/414.699s, unload0/20.720s, four daemon survivors need SIGKILL; Qt is reaped, no frame arrives and final inventory is clean on the same server. Backboardd gdb exits0 with14 recorded sites; its wrapper and master exit1 because cleanup ends the process without a fault, so outcome remains incomplete. All191 final repository tests pass with no skip. No third replay or Simulator acceptance advances. |
+
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
 
@@ -140,39 +159,42 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-The user resumed work on 2026-10-19. Bootstrap now owns
-`bootstrap-ui-replay-v50-prefix` and `bootstrap-ui-replay-v50-overlay`, using
-frozen diagnostic handoff `dd0a3644`. All ten installed production hashes match.
-The prior v49 prefix and overlay are preserved. The diagnostic provider remains
-unaccepted; the globally accepted provider remains v47 `cb4e59d2`.
+Bootstrap owns `bootstrap-ui-replay-v51-prefix` and
+`bootstrap-ui-replay-v51-overlay`, with configuration
+`device26-bootstrap-ui-replay-v51/ui/configuration`. All ten installed production
+hashes match the frozen accepted synchronous IPC component provider
+`108bb9e4`. The v50 diagnostic prefix and overlay remain preserved. Kernel owns
+its separate container and prefix; owners do not share live prefixes.
 
-A full managed original replay now matches launchd_sim Linux696/Darwin59's
-actual synchronous IPC request, port944655, with the server's real state
-`0x10400040000` and error45, immediately followed by original libdispatch
-SIGILL at VM0x38bdf. The port is a special-reply send-once right in NO_LINKAGE
-state4. An active inheritance chain or real attachment remains unproved.
-Frozen handoff `927ab09b` supplies the measured port role that earlier kernel
-replays could not recreate. A warm second capture, frozen `095d1376`, measures
-the actual loop owner0, active1 and bound servicer1036295 equal to the current
-real pthread Mach thread. All72 event bytes, actual masked debounce and
-independent server thread-self replies agree. Its matched port974091 receives45
-and the same original worker traps. Kernel owns the next real attachment
-backend using this current-servicer tuple; no third replay is made.
+Original launchd_sim's actual synchronous IPC request now returns zero and
+retains its real workloop note. The observed current servicer equals the actual
+pthread Mach thread, and the debounce matches. Parent survival through the full
+300-second managed observation clears the previous captured error45/SIGILL
+boundary. Frozen original proof is `bootstrap-v51-original-sync-ipc-success-v1`,
+manifest `5baf61eb`.
 
-The full 300-second observation receives no frame. Original backboardd reaches
-runtime-host ready mask7 and Qt receives its Indigo connection. Original unload
-returns0, but four daemons still need identity-checked SIGKILL after45seconds.
-Final inventory finds no live original runtime, managed service or debugger,
-Qt is reaped and the same server60/start1841168 survives with TracerPid0.
-All188 tests pass after the second capture. All four Simulator acceptance checks remain false.
+The next captured failure is original SpringBoard's display initialization.
+Its unchanged executable reaches `_SBSystemAppMain`, `FBSystemShellInitialize`
+and `FBSDisplayMonitor`. It then faults in original libunwind while throwing the
+assertion in `SBMainDisplayConfigurationTransformer` at VM `0xc52f51`. A second qualified capture measures actual display/configuration bounds
+`(0, 0, 0, 0)`, selected `_emptyMode` and pointScale 1.0. Original backboardd
+finds one SFB display, checks in CARenderServer with return0/right32263 and
+adds it to the real port set with return0. SpringBoard's genuine lookup then
+returns0/right36611 and its actual 329-byte display query returns one display.
+The earlier raw32 lookups belong to v49; current failure is zero geometry
+after successful registration and discovery. Display owns the narrow original
+SFB mode/geometry contract correction.
 
-The earlier v49 result still establishes genuine SpringBoard entitlement sizing
-and retry, actual Apple metadata and UI entitlement result1. Its original frame
-chain reaches `_SBSystemAppMain` and display initialization. Later display
-captures reach an empty CADisplay assertion and record eleven original
-CARenderServer lookups returning raw32 with no port and no CASGetDisplays call.
-Actual bounds, mode and pointScale remain unmeasured. See
-[bootstrap progress](bootstrap-progress.md) for exact operations and ownership.
+Original backboardd reaches runtime-host ready mask7 and Qt receives the Indigo
+sender connection, but no frame arrives. Unload returns0 after20.672seconds;
+restarted SpringBoard, RunningBoard, backboardd, logd and notifyd still need
+identity-checked SIGKILL after45seconds. Final inventory finds no live original,
+managed service or debugger, Qt is reaped and the same server42/start2519701
+survives with TracerPid0. The final suite passes all191 tests with no skip after the observer-label
+correction. Full-round frozen capture `595db370` passes the shared verifier.
+All four Simulator acceptance checks remain false. See
+[bootstrap progress](bootstrap-progress.md) for the current capture and next
+measured display boundary.
 
 ### Snapshot handoffs and historical boundaries
 

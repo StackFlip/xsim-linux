@@ -7,19 +7,21 @@ display and input bridge. A macOS VM is outside the project scope.
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. On the accepted v46
-kernel provider, original launchd_sim binds its system-logger socket at the
-full path on every launch and hands it to original logd through a real
-fileport. launchd_sim stays alive until unload. logd receives the descriptor,
-arms its read source and drains log datagrams, and backboardd's runtime-host
-constructor reports ready. The current measured blocker is before the frame:
-about 15 seconds after activation, logd dies with SIGILL because the workloop
-backend answers a libdispatch sync-wake kevent with EALREADY, which XNU accepts.
-SpringBoard, backboardd and runningboardd then crash when their log reconnect
-cannot make a memory port. No original child contacts the frozen display
-bridge yet. Daemon stability and clean bootstrap completion remain incomplete.
-Separate original CALayer and HID diagnostics verify real graphics and input
-components. They do not establish an iOS screen or application interaction.
+Linux process and starts unchanged UI executables. The accepted synchronous
+IPC component provider now lets its actual previously failing handoff return
+zero with a real retained workloop note. Original launchd_sim survives a full
+300-second managed observation and stops on unload.
+
+Original backboardd now registers its actual CA render service, and original
+SpringBoard receives one display through that service. Its actual display and
+configuration bounds are zero by zero, with selected empty mode and pointScale
+1.0. SpringBoard then throws the valid-bounds assertion in
+`SBMainDisplayConfigurationTransformer` and faults in Apple's libunwind. Original
+backboardd contacts the framebuffer and input hosts, and Qt receives its Indigo
+sender connection, but no iOS frame arrives. Shutdown still requires forced
+cleanup of surviving daemons. Separate original CALayer and HID diagnostics
+verify graphics and input components. They do not establish an iOS screen or
+application interaction.
 
 ## Verified progress
 
@@ -85,16 +87,16 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-ui-replay-v38/ui/configuration \
-  --provider-snapshot .cache/large/native-spawnattr-stderr-provider-v38 \
+  --configuration .cache/large/device26-bootstrap-ui-replay-v51/ui/configuration \
+  --provider-snapshot .cache/large/native-sync-ipc-provider-v51-accepted-r1 \
   --host-snapshot .cache/large/bootstrap-managed-context-v31-v1 \
   --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-launch-plan
 ```
 
 The evidence directory must be new. Preflight requires the matching live owned
-server. The v37 provider passes its kernel component gates and the original
-launchd server-to-client copyout gate. `plan.json` contains exact Qt, managed
+server. The current provider passes its kernel component gates and the original
+launchd synchronous IPC attachment gate. `plan.json` contains exact Qt, managed
 host, original bootstrap and cleanup commands. Functional managed hosts require
 a durable startup stderr sink on these provider bytes; an inherited pipe can
 kill the per-user host manager when optional diagnostic output has no reader.

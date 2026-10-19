@@ -1,7 +1,121 @@
 ## Status
-Blocker: Original launchd_sim's synchronous IPC handoff returns unsupported error 45 for a special-reply send-once port with no linkage and traps before any iOS frame arrives.
-Evidence: .cache/evidence/bootstrap-sync-ipc-v50-managed-r1/
-Next: Kernel must use the measured current-servicer workloop tuple for the real IPC attachment backend; preserve the owned container until its frozen provider is ready.
+Blocker: Original SpringBoard receives a real display but its configuration bounds are zero by zero, so its display assertion throws and faults in Apple's libunwind.
+Evidence: .cache/evidence/bootstrap-sync-ipc-v51-managed-r1/
+Next: Display must correct the measured zero geometry or selected empty mode at the original framebuffer-to-QuartzCore boundary, then bootstrap repeats the original configuration check.
+
+## Original render-server check-in succeeds, but actual display bounds are zero
+
+Frozen full-round capture
+`bootstrap-v51-sync-success-zero-geometry-capture-v1`, manifest SHA
+`595db370e5525cd559c34ace6a6ceb71a59a41883e87abd9019df8127b9d29ef`,
+contains 237 read-only payloads and passes the shared verifier. The resumed
+full repository suite passes all 191 tests with no skip in 26.780 seconds.
+No third original replay runs in this workstream result.
+
+Attempt 2 reuses the same accepted provider, prefix, server, seven jobs,
+environment, shared data and canonical parent label as attempt 1. It adds only
+the qualified original display observers. The exact-current CA and logger
+fixtures pass in `xsim-bootstrap` before attachment, including SIGRTMIN+1,
+int3, fault, bounded interrupt and real check-in success/failure results.
+
+Original backboardd Linux 14786, starttime 2578006, obtains a nonnull SFB
+connection and display array, measures one display, and completes
+`_detectSimDisplays` with return 1. Its actual
+`bootstrap_check_in("com.apple.CARenderServer")` uses bootstrap right 1799,
+returns 0 and supplies receive right 32263. The actual port-set membership
+operation returns 0. Fourteen original QuartzCore sites fire; the invalid
+bootstrap branch does not fire. Other return registers remain raw values until
+the original function ABI establishes their meaning. Its gdb exits 0 and
+preserves those sites. Cleanup later kills the surviving original, so the
+observer reports `incomplete/process-exited-without-fault`, its wrapper exits 1,
+and the aggregate master exits 1 in 415.738 seconds. That final outcome is not
+a registration failure or an observed backboardd fault.
+
+Original SpringBoard Linux 14775, starttime 2577999, independently looks up
+`com.apple.CARenderServer` through bootstrap right 1799. The genuine lookup
+returns 0 with send right 36611. Its actual `__CASGetDisplays` query returns 0
+with a 329-byte binary plist containing one display, id 1, named
+`Linux CPU display`, device name `xsim-linux-display`. The selected CADisplay
+is nonnull. Original FrontBoardServices selects its `_emptyMode`, reads a real
+pointScale of 1.0 and receives CGRect `(0, 0, 0, 0)` for both the display frame
+and bounds. Its computed logical bounds are also zero. Original SpringBoard's
+configuration getter, stored bounds and invalid-bounds branch all contain the
+same zero rectangle. It then throws the valid-bounds assertion and faults in
+original libunwind. These measurements replace the earlier missing-service
+hypothesis for the current provider. They do not yet identify which original
+SFB mode/geometry accessor or serialization step first loses the dimensions.
+
+The historical site label `fbs_current_mode_return` at VM `0x2fca6` is
+misleading: checked original disassembly shows a rotation getter followed by
+`_FBSDisplayRotationFromCADisplayRotation`. Its register does not measure
+`CADisplay.currentMode`. The source label is now `fbs_rotation_return`; raw
+attempt-2 evidence retains the original label. The separately observed
+`_emptyMode` return at VM `0x3007b`, actual bounds and pointScale are valid.
+
+The driver completes its full 300-second observation and exits 0 in 414.699
+seconds. Unload returns 0 in 20.720 seconds. RunningBoard, backboardd, logd and
+notifyd require identity-checked SIGKILL after the 45-second grace. Qt is
+reaped and no frame arrives. Final inventory exits 0: no live original,
+managed host or debugger remains, and server 42/starttime 2519701 survives
+with TracerPid 0. There is no third replay in this round. Actual values and
+raw observer evidence are in `display-values-attempt-2.json`,
+`backboardd-values-attempt-2.json` and the two attempt directories under
+`.cache/evidence/bootstrap-sync-ipc-v51-managed-r1/`. All four Simulator
+acceptance checks remain false.
+
+## Original synchronous IPC attachment succeeds on the accepted provider
+
+The user resumed work after the historical filter checkpoint. Accepted frozen
+provider `native-sync-ipc-provider-v51-accepted-r1`, manifest SHA
+`108bb9e4e9124a853caddf5b74607f5c7d76e94a877271d9adef0a94bd6e98b4`,
+contains 353 read-only payloads and passes independent verification. Kernel's
+18 same-server gates, eight host/platform-7 controls, BANK 111/111/0, exact
+OOL, original truncate and full suite establish bounded component acceptance.
+No runtime activation environment switch is needed.
+
+Bootstrap installs that immutable handoff only in its own container. Changed
+production bytes require a new owned prefix,
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v51-prefix`, and overlay
+`bootstrap-ui-replay-v51-overlay`, with
+`device26-bootstrap-ui-replay-v51/ui/configuration`. All ten production hashes
+match. Server 42/starttime 2519701 runs ELF `e2d0bc37` and has the verified
+`/v` alias. Preparation exits 0 in 41.228 seconds; unchanged original truncate
+exits 0 in 26.118 seconds and grows 19 bytes to 4097. The seven original jobs,
+environment, canonical parent label and shared v42 data match the previous
+stage after only required owned-path substitutions. Apple files remain
+unchanged and the runtime DMG remains mounted read-only.
+
+Frozen original handoff `bootstrap-v51-original-sync-ipc-success-v1`, SHA
+`5baf61eb24d9f61a98dd7bc778e25176500c2cbca7678e7cd2e35953e2dcb063`,
+contains 12 read-only payloads and passes verification. Original launchd_sim
+Linux 423/starttime 2523655, worker 6649, requests special-reply port 887047
+with filter -17, flags 9 and fflags `0x80000100` at 1792410543.4683642.
+The actual `_workloop_change` returns 0 at 1792410543.471404 and retains the
+real sync note. Loop owner 0, active 1 and servicer 948999 match the actual
+pthread Mach thread 948999. Full raw loop/event bytes and matching full-width
+debounce are preserved. Read-only XNU
+`bsd/kern/kern_event.c:2037-2056,2354-2412` describes the real servicer
+inheritor and attachment contract. This original request clears the previous
+error 45/SIGILL boundary. The parent survives the full 300-second window and
+stops on unload SIGTERM 15; the observer detaches.
+
+Original SpringBoard 896/starttime 2525795 reaches `_SBSystemAppMain+7441`,
+`FBSystemShellInitialize` and `FBSDisplayMonitor`. Its signal-only observer
+captures SIGSEGV in original libunwind `__Unwind_RaiseException+399`, with the
+actual assertion chain at SpringBoard VM `0xc52f51` and normal method return
+at VM `0xa93d4e`. SpringBoard restarts automatically. The source round retains
+the actual frame chain and image hashes in `springboard-fault-symbolized.json`.
+
+Attempt 1 driver exits 0 in 410.227 seconds and master exits 0 in 414.045
+seconds. Unload returns 0 in 20.672 seconds, but restarted SpringBoard 7375,
+RunningBoard 905, backboardd 907, logd 912 and notifyd 2376 require
+identity-checked SIGKILL after 45 seconds. Backboardd's constructor reads
+1/1/0, ready mask 7, and Qt receives the Indigo sender connection. No frame
+arrives. Qt is reaped, no live original, managed host or debugger remains,
+and the same server survives with TracerPid 0. All eight current observer
+fixtures and all 190 repository tests pass before this replay. Final full-suite
+results and the complete frozen round are recorded above. Worker OpenAI
+gpt-6.1-sol.
 
 ## Actual workloop owner and current servicer measured
 
@@ -4619,7 +4733,7 @@ identity. The fault capture script is `.cache/evidence/debug_bootstrap_child.py`
 
 ## Owned execution state
 
-Bootstrap work owns only `xsim-bootstrap`, currently using
+This historical execution checkpoint owns only `xsim-bootstrap` and used
 `/mnt/DATA/xsim-linux-cache/bootstrap-aux-v5-prefix` and its
 `/mnt/DATA/xsim-linux-cache/bootstrap-aux-v5-overlay`. Kernel work owns
 `xsim-native`; display work owns `xsim-display`. The container's default prefix
