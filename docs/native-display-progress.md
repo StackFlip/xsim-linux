@@ -1,7 +1,65 @@
 ## Status
-Blocker: Original SpringBoard receives a real display with empty selected mode and zero bounds, then its display-configuration assertion throws and libunwind faults.
-Evidence: `.cache/evidence/bootstrap-sync-ipc-v51-managed-r1-a2-springboard-observer/`
-Next: Stopped under the user's filter rule; complete the unaccepted allocation regression and mixed-client checks before any IOSurface handoff when work resumes.
+Blocker: Original SpringBoard's last completed managed display initialization receives zero bounds and throws its configuration assertion; corrected allocation bytes still need an independent managed replay.
+Evidence: `.cache/evidence/display-iosurface-padding-r2/`
+Next: Bootstrap installs the frozen corrected IOSurface and display-mode addon with its accepted kernel provider, then measures original SpringBoard geometry, frames and shutdown.
+
+## Original CA padded-allocation component accepted
+
+The user resumed work after the historical filter checkpoint below. No filter
+rejection occurred during this display dispatch. The allocator source from
+`f802556` remains unchanged. Original CA's actual request needs 1024 bytes of
+allocation padding beyond its pixel span. The corrected allocator backs that
+extent with real shared memory and retains its existing size and format
+limits. Its live control preserves the default 320-byte allocation, reports
+the padded 4096-byte allocation, verifies zero-fill and final-byte shared
+writeback, and rejects undersized, overflowing and invalid-stride requests.
+
+Four live cross-process controls verify old exporter/new importer, new
+exporter/old importer, padded new exporter/old importer and padded new/new.
+Each records its actual allocator image with `dladdr`, imports a real surface
+Mach port and verifies shared pixel writes and seed 2. The new importer reads
+an old header's zero padding correctly. An old importer reports the original
+320-byte pixel span for a new 4096-byte padded backing. Its pixel writes reach
+the owner and preserve the padded final byte; full allocation-size agreement
+between versions is not claimed. The first control exits 9 only after the
+successful exchange because legacy unregister returns 1103. The final probe
+records that distinct cleanup result. Both the failed attempt and successful
+controls remain in evidence. Process exit releases each exporting process.
+
+The rebuilt production host and accepted SFB mode listener run together with
+unchanged original QuartzCore. Original CA detects one display and reports
+bounds `(0,0,1170,2532)` with local scale 1, exiting zero in 23.157 seconds.
+Three genuine IOSurface method-2 allocations succeed with 36962304 mapped
+bytes. Methods 9, 11, 20 and 21 retain truthful unsupported results. All 192
+repository tests pass with one existing skip in 26.844 seconds. The original
+Apple library hashes, inherited read-only runtime-image SHA, ten installed
+provider hashes, exact commands, exits, outputs and timings are consolidated
+in `.cache/evidence/display-iosurface-padding-r2/verification.json`,
+`provenance.json`, `commands.json` and `full-suite.json`.
+
+Frozen combined addon
+`.cache/large/display-sfb-iosurface-padding-addon-v1/snapshot.json`, SHA-256
+`091916eb47fcb1144fecdbcc5f863971ce9612af12229f8f9f59f118ed12d1d5`, has
+20 verified read-only payloads. It includes the corrected CPU library and
+IOSurface host, the unchanged accepted SFB listener and mode configuration,
+source and qualification evidence. Its install contract replaces all three
+library paths: `XsimIOSurface.dylib`, `IOSurface.framework/IOSurface` and
+`IOSurface.framework/Versions/A/IOSurface`. The base bridge has regular copies
+at its framework paths. Updating only the standalone dylib is insufficient.
+It includes no kernel provider or Apple image and retains the bootstrap
+accepted kernel reference `108bb9e4`. Bootstrap independently verifies and
+installs it in its own new prefix.
+
+A final original-CA run executes the frozen host, library/framework and listener
+paths. It again detects one display, reports `(0,0,1170,2532)` and exits zero
+in 21.795 seconds. Managed removal returns `No such process` after those jobs
+have exited. The final inventory has no live original probe, managed host or
+Qt receiver; the existing historical zombies remain. Display server
+53/starttime 641914 survives. All ten installed production hashes remain the
+existing display provider `7540acf7`; no prefix or installed provider changes.
+The display component runs do not establish managed SpringBoard geometry or
+combined bootstrap-kernel behavior. No frame, GUI, input, full lifecycle or
+Simulator acceptance check advances. Final evidence is `final-summary.json`.
 
 ## Unaccepted IOSurface padding checkpoint at filter stop
 
