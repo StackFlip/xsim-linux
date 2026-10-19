@@ -50,14 +50,15 @@ int main(int argc,char **argv) {
             subprocess.run(['gcc','-g','-O0','-static','-Wall','-Wextra','-Werror',str(source),'-o',str(binary)],check=True)
             observer=directory/'observe.gdb'
             observer.write_bytes((ROOT/'tools/sync_ipc_server_observer.gdb.in').read_bytes())
-            target_prefix=[] if local_gdb else ['docker','exec','--user','root','xsim-native']
+            container=os.environ.get('XSIM_OBSERVER_TEST_CONTAINER','xsim-native')
+            target_prefix=[] if local_gdb else ['docker','exec','--user','root',container]
             target=subprocess.Popen([*target_prefix,str(binary),str(ready),str(go),*(['bounded'] if bounded else [])],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             try:
                 deadline=time.monotonic()+5
                 while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(ready.exists())
                 env=dict(os.environ,XSIM_SYNC_OBSERVER_GO=str(go))
-                prefix=[] if local_gdb else ['docker','exec','--user','root','--env','XSIM_SYNC_OBSERVER_GO='+str(go),'xsim-native']
+                prefix=[] if local_gdb else ['docker','exec','--user','root','--env','XSIM_SYNC_OBSERVER_GO='+str(go),container]
                 bound=['timeout','--signal=INT','--kill-after=3','1'] if bounded else []
                 result=subprocess.run([*prefix,*bound,'gdb','-q','-nx','-batch','-p',ready.read_text(),'-x',str(observer)],capture_output=True,text=True,env=env,timeout=15)
                 self.assertEqual(result.returncode,124 if bounded else 0,result.stdout+result.stderr)

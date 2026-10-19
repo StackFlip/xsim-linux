@@ -1,7 +1,70 @@
 ## Status
-Blocker: Original SpringBoard's CARenderServer lookup returns raw 32 with no port and its display monitor traps on an empty CADisplay list in a replay where original launchd_sim disappears.
-Evidence: .cache/evidence/bootstrap-display-bounds-r1/
-Next: Await a user resume before any further diagnostics or provider installation.
+Blocker: Original launchd_sim's synchronous IPC handoff returns unsupported error 45 for a special-reply send-once port with no linkage and traps before any iOS frame arrives.
+Evidence: .cache/evidence/bootstrap-sync-ipc-v50-managed-r1/
+Next: Kernel must use the matched original port-state handoff to implement the demanded IPC operation before bootstrap repeats the managed UI run.
+
+## Original launchd synchronous IPC request and port role reproduced
+
+The user resumed work on 2026-10-19. One full managed original replay now
+recreates the earlier launchd failure and measures its actual request port.
+Frozen handoff `bootstrap-v50-original-sync-ipc-port-state-v1`, manifest SHA
+`927ab09b5e7ae659c97e9fa1f289801244b156a17de8552aab0a8c8b2446dd03`,
+contains 31 read-only payloads and passes the shared verifier. Full managed
+capture `bootstrap-v50-managed-sync-ipc-capture-v1`, SHA `b16e226b`, preserves
+150 read-only payloads and also passes. The source round
+is `.cache/evidence/bootstrap-sync-ipc-v50-managed-r1/`. Worker OpenAI
+gpt-6.1-sol. All four Simulator acceptance checks remain false.
+
+Bootstrap installs only frozen diagnostic handoff
+`native-sync-ipc-v50-diagnostic-handoff-r3`, SHA `dd0a3644`, into the new owned
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v50-prefix`, overlay
+`bootstrap-ui-replay-v50-overlay`, and `device26-bootstrap-ui-replay-v50`
+configuration. The prior v49 prefix and overlay are preserved. All ten installed
+production hashes match. Only the server and two adapters differ from v49.
+Installation and preparation exit 0 in 44.434 seconds; unchanged Apple truncate
+exits 0 and grows 19 bytes to 4097. Server 60/start 1841168 runs ELF `7e370211`
+and has the required `/v` alias. The seven original jobs, environment, shared
+v42 data and canonical parent label match v49 after required path changes.
+The diagnostic provider remains unaccepted; globally accepted v47 is unchanged.
+
+Original launchd_sim Linux 696/start 1850122, Darwin PID 59, worker Linux
+5231/Darwin 4367, makes actual RPC 83 `workloop_sync_ipc` at
+1792403832.928962. The server observer reads name 944655 and actual state
+`0x10400040000`, returning -45 at 1792403833.1501553. The matching server reply
+records error 45 at 1792403833.151010. At 1792403833.1556304 the same original
+launchd takes SIGILL in original libdispatch VM `0x38bdf`,
+`__dispatch_sync_ipc_handoff_begin.cold.1`, with RAX/RDI 45 and R12 944655.
+The server observer has exactly one validation observation, from this original
+process, with no control process mixed into the result. This establishes the
+current cause of original launchd disappearance.
+
+The port has a send-once right, the special-reply bit, and link state 4,
+`PORT_SYNC_LINK_NO_LINKAGE` in the pinned server. This does not establish an
+active inheritance chain or a successful attachment. Read-only local XNU
+`osfmk/ipc/ipc_pset.c:611-665` checks the real right class and inheritance before
+attachment; `bsd/kern/kern_event.c:2344-2417` describes debounce and attachment.
+No backend or success value is invented. Kernel owns the next implementation
+and received the frozen matched evidence.
+
+Both observers pass synthetic SIGRTMIN+1, int3, fault and interrupt gates before
+attachment. The original launchd observer arms zero breakpoints. The read-only
+server observer detaches on SIGINT with outcome `bounded-interrupt`, not a
+server fault. Its interrupt helper successfully signals the main gdb plus a
+same-executable helper, then exits 1 because it counted two processes instead
+of one. The raw error and completed observer result are preserved. The initial
+final-inventory helper also matches its own command text; its corrected process
+prefix check passes and both runs remain in the evidence.
+
+The full 300-second observation completes. Original backboardd's constructor
+reaches 1/1/0, ready mask 7, and Qt receives the Indigo sender connection, but
+no frame arrives. The driver exits 0 in 394.393 seconds and the master exits 0
+in 395.589 seconds. Original unload exits 0 in 0.284 seconds. RunningBoard,
+backboardd, logd and notifyd still require identity-checked SIGKILL after the
+45-second grace. Final inventory finds no live original runtime, managed host
+or debugger; Qt is reaped and the same server survives with TracerPid 0.
+The clean lifecycle gate remains false. All 186 repository tests pass in
+22.778 seconds. The fixture accepts `XSIM_OBSERVER_TEST_CONTAINER` so bootstrap
+can run its synthetic server-observer tests inside its own container.
 
 ## Display lookup capture preserved at the filter stop
 

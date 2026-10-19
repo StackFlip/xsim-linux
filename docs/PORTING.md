@@ -114,6 +114,8 @@ runtime mounted read-only through APFS FUSE.
 | Original startup failure diagnosis: close errno clobber and synchronous IPC handoff refusal | `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`, `.cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen handoffs `46e9d4f8` and `c4012315` preserve actual original failures on unchanged accepted v47. A zero-breakpoint signal observer captures launchd_sim SIGILL in libdispatch synchronous IPC handoff with error 45; the actual fault-time workloop event has flags 0x9 and fflags 0x80000100. Narrow subsequent observers capture original SpringBoard's genuine op7 sizing header, original Simulator helper errno 34 after its store and free, then successful close returning 0 while the same cell changes to 2; Security reads that cell, the entitlement result is false and SpringBoardUI aborts. The original Simulator __TEXT entitlement is true; no missing metadata, fabricated grant or Apple-file edit is involved. The inner close callback remains a source-based suspect pending an installed probe/fix. Three drivers exit 0, unload returns 0, four daemon survivors require SIGKILL, Qt is reaped and server 41/start 682316 survives; final cleanup finds no live original runtime process. All observer gates and 183 tests with one skip pass. Work stops on the user's request after provider credit rejection; all four acceptance checks remain false. |
 | Original SpringBoard entitlement sizing retry and main progress | `.cache/large/bootstrap-close-errno-v49-main-capture-v1/snapshot.json`, `.cache/large/native-close-errno-provider-v49-platform7-r3/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 133-payload capture `92572ac7` independently runs platform-7 close provider `4647ee62` in the bootstrap owner's new v49 prefix with the same seven jobs, environment and canonical label. All ten installed hashes match; only host/simulator libxsim change from accepted v47. Global component acceptance remains false because the separate original host public-close route still clobbers errno. Original SpringBoard's genuine op7 sizing call preserves ERANGE 34 through free and successful close, Security retries 47,889 bytes with actual Apple XML and return 0, and the UI entitlement result is 1. The saved original frame chain reaches `_SBSystemAppMain`, system-shell and display initialization. The next actual fault is SIGSEGV in libunwind during an Objective-C throw from `SBMainDisplayConfigurationTransformer transformDisplayConfiguration:.cold.1`; checked original disassembly identifies its valid-bounds assertion, while actual CGRect dimensions and mode remain unmeasured. Original backboardd again contacts SFB/Indigo, but no frame arrives. The driver exits 0 in 386.186 seconds, unload returns 0 in 0.259 seconds, four daemon survivors need SIGKILL, Qt is reaped and server 42/start 1622397 survives. Parent launchd_sim disappears before 180 seconds with its current fault uncaptured. Final inventory has no live runtime or managed service. All 184 tests pass with one skip; all four acceptance checks remain false.  Follow-up display captures in `.cache/evidence/bootstrap-display-bounds-r1/` reach an empty CADisplay assertion; the second records eleven original CARenderServer lookups returning raw 32 with port 0 and no CASGetDisplays call while launchd_sim disappears between the 90/180-second samples. Bounds remain unmeasured. The tested observer sources and 186-test/one-skip result are preserved at the user's filter stop; no diagnostic provider is installed and no acceptance advances. |
 
+| Original synchronous IPC request port role | `.cache/large/bootstrap-v50-original-sync-ipc-port-state-v1/snapshot.json`, `.cache/evidence/bootstrap-sync-ipc-v50-managed-r1/`, [bootstrap progress](bootstrap-progress.md) | Frozen 31-payload handoff `927ab09b` matches original launchd_sim Linux696/Darwin59's actual RPC83/name944655 to the server's real special-reply send-once state `0x10400040000`, result45, and original SIGILL in libdispatch VM0x38bdf milliseconds later. Link-state4 is NO_LINKAGE, not an active inheritance chain or attachment proof. All ten frozen diagnostic production hashes match provider `dd0a3644` in a new bootstrap-owned prefix; the same seven jobs/environment and canonical label are preserved. One 300-second managed observation receives no frame; driver0/394.393s, master0/395.589s and unload0/0.284s. Four daemon survivors require SIGKILL, Qt is reaped, no original/managed/debugger remains and server60/start1841168 survives with TracerPid0. Both observer fixtures pass before attach and all186 tests pass. Kernel owns the next actual IPC implementation; the diagnostic provider remains unaccepted and all four acceptance checks remain false. |
+
 
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
@@ -127,31 +129,33 @@ runtime files remain unchanged.
 ## Current blockers and ownership
 
 The user resumed work on 2026-10-19. Bootstrap now owns
-`bootstrap-ui-replay-v49-prefix` and `bootstrap-ui-replay-v49-overlay`, using
-frozen platform-7 close provider `4647ee62`. Its ten installed production hashes
-are verified; the separate host public-close defect leaves global component
-acceptance false. The latest measured run cleans up all live original runtime
-and managed services, reaps Qt and preserves server 42/start 1622397.
+`bootstrap-ui-replay-v50-prefix` and `bootstrap-ui-replay-v50-overlay`, using
+frozen diagnostic handoff `dd0a3644`. All ten installed production hashes match.
+The prior v49 prefix and overlay are preserved. The diagnostic provider remains
+unaccepted; the globally accepted provider remains v47 `cb4e59d2`.
 
-Original SpringBoard now completes genuine entitlement sizing and retry,
-preserving ERANGE 34 across close and reading its actual Apple metadata. The UI
-entitlement result is 1. Its saved original frame chain reaches
-`_SBSystemAppMain` and display initialization, then throws from
-`SBMainDisplayConfigurationTransformer transformDisplayConfiguration:`'s
-valid-bounds assertion and faults during original libunwind exception handling.
-Frozen capture `92572ac7` preserves that main-progress result. Two later display
-captures reach an empty CADisplay assertion; the second records eleven original
-CARenderServer lookups returning raw 32 with no port and no CASGetDisplays call.
-Actual bounds, selected mode and pointScale remain unmeasured. Work is halted
-at the user's safety-filter stop; no new diagnostic provider was installed. Original backboardd contacts SFB/Indigo, but no
-frame arrives and all four Simulator acceptance checks remain false.
+A full managed original replay now matches launchd_sim Linux696/Darwin59's
+actual synchronous IPC request, port944655, with the server's real state
+`0x10400040000` and error45, immediately followed by original libdispatch
+SIGILL at VM0x38bdf. The port is a special-reply send-once right in NO_LINKAGE
+state4. An active inheritance chain or real attachment remains unproved.
+Frozen handoff `927ab09b` supplies the measured port role that earlier kernel
+replays could not recreate. Kernel owns the next demanded IPC implementation.
 
-Original launchd_sim disappears before the latest 180-second sample with its
-fault uncaptured. The earlier actual SIGILL from synchronous Mach IPC handoff
-receiving ENOTSUP 45 remains in frozen `c4012315`; synchronous-IPC work remains
-unaccepted. Accepted v47 `cb4e59d2` still proves its repeated-sync-wake component.
-See [bootstrap progress](bootstrap-progress.md) for exact operations, ownership,
-cleanup and observer limits. Historical boundaries follow.
+The full 300-second observation receives no frame. Original backboardd reaches
+runtime-host ready mask7 and Qt receives its Indigo connection. Original unload
+returns0, but four daemons still need identity-checked SIGKILL after45seconds.
+Final inventory finds no live original runtime, managed service or debugger,
+Qt is reaped and the same server60/start1841168 survives with TracerPid0.
+All186 tests pass. All four Simulator acceptance checks remain false.
+
+The earlier v49 result still establishes genuine SpringBoard entitlement sizing
+and retry, actual Apple metadata and UI entitlement result1. Its original frame
+chain reaches `_SBSystemAppMain` and display initialization. Later display
+captures reach an empty CADisplay assertion and record eleven original
+CARenderServer lookups returning raw32 with no port and no CASGetDisplays call.
+Actual bounds, mode and pointScale remain unmeasured. See
+[bootstrap progress](bootstrap-progress.md) for exact operations and ownership.
 
 ### Snapshot handoffs and historical boundaries
 
