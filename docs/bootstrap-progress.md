@@ -1,7 +1,74 @@
 ## Status
-Blocker: Original SpringBoard aborts after its entitlement loader's successful close changes errno from ERANGE 34 to ENOENT 2, and original launchd_sim traps in libdispatch's synchronous Mach IPC handoff when a workloop kevent returns ENOTSUP 45.
-Evidence: `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`
-Next: Work is halted at the user's request after the provider credit rejection; resume from the frozen original close-errno and synchronous IPC handoff failures without changing Apple files.
+Blocker: Original SpringBoard throws in transformDisplayConfiguration: for invalid display bounds and faults in libunwind; original launchd_sim disappears before the 180-second sample with its current fault uncaptured.
+Evidence: `.cache/large/bootstrap-close-errno-v49-main-capture-v1/snapshot.json`
+Next: Capture the actual original configuration and CADisplay bounds, selected mode and pointScale on the same seven-job replay before changing a provider.
+
+## Original SpringBoard entitlement retry and main progress
+
+The user resumed work on 2026-10-19. Frozen 133-payload capture
+`bootstrap-close-errno-v49-main-capture-v1`, manifest SHA
+`92572ac7aa657e44ffb557e9baf9229966a7a24aae7bab3c274aa429840ec867`,
+passes the shared snapshot verifier. Exact commands, return codes, stdout/stderr,
+times, original Apple image hashes and provider hashes are in its `handoff.md`
+and source round `.cache/evidence/bootstrap-close-errno-validation-r1/`.
+Worker OpenAI gpt-6.1-sol. All four Simulator acceptance checks remain false.
+
+The frozen platform-7 close provider `native-close-errno-provider-v49-platform7-r3`,
+manifest `4647ee62`, has exactly the live-tested r2 production bytes. Only host
+libxsim `1784085c` and simulator libxsim `72fb3a8e` differ from accepted v47.
+All ten installed hashes match. Its global component acceptance remains false:
+the separate original host public-close route still changes errno 34 to 2.
+The platform-7 close and original entitlement paths pass. No unaccepted
+synchronous-IPC provider is installed.
+
+The changed provider set uses the new owned
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v49-prefix` and
+`bootstrap-ui-replay-v49-overlay`, with `device26-bootstrap-ui-replay-v49`
+configuration. The seven original job dictionaries, environment, shared v42
+data and canonical parent label match the prior stage after required path
+substitution. Installation/preparation exits 0 in 36.036 seconds. Unchanged
+original Apple truncate exits 0 in 20.635 seconds and grows 19 to 4097 bytes.
+Server 42/start 1622397 has unchanged ELF `9db00c1c` and the checked `/v` alias.
+
+One measured original replay preserves the full 300-second observation and
+unchanged entitlement observer. Synthetic SIGRTMIN+1, int3 and fault fixtures
+pass before attachment. Original SpringBoard Linux 879/start 1627846, guest 91,
+performs its genuine Security operation-7 sizing request with eight bytes. The
+original helper's errno cell stays ERANGE 34 through free and successful close.
+Security receives that same 34, retries with 47,889 bytes and receives the real
+Apple entitlement XML with return 0. SpringBoardUI's actual entitlement result
+is 1. The previous entitlement startup failure is cleared without editing an
+Apple file or fabricating a grant.
+
+The saved original frame chain now includes `_SBSystemAppMain+7441` at
+VM `0x9d86`, `FBSystemShellInitialize` and `FBSDisplayMonitor` initialization.
+SpringBoard later takes SIGSEGV in original libunwind
+`__Unwind_RaiseException+399`. Its actual call chain passes Objective-C exception
+throwing and `SBMainDisplayConfigurationTransformer`'s
+`transformDisplayConfiguration:.cold.1+367`, VM `0xc52f51`.
+Checked original disassembly identifies the valid-bounds assertion in
+`SBMainDisplayConfigurationTransformer.m:62`. The actual configuration bounds,
+CADisplay bounds, selected mode and pointScale were not captured. A missing
+CADisplay or particular dimensions are not established. This managed run passes
+the earlier standalone empty-display boundary.
+
+Original backboardd Linux 885/start 1627853 has guest/audit PID 97, generation
+113. SFB records messages 1/2 and Apple check-in; Indigo registers send right
+2563 and Qt receives the Darwin input sender connection. Backboardd's constructor
+reads 1/1/0, interpreted ready_mask 7. No frame arrives at any sample. The
+original launchd logs, host logs and final 16 MiB of server debug output are
+preserved; their bounded contents do not identify a CARenderServer lookup.
+
+The driver exits 0 in 386.186 seconds. Original launchd_sim is alive at 90
+seconds and absent at 180; its fault is unobserved in this attempt. The earlier
+actual synchronous Mach IPC ENOTSUP 45 remains separate frozen evidence.
+Original unload exits 0 in 0.259 seconds. Parent endpoint unregistration returns
+1102 after parent death; removing all three managed host labels returns
+ENOENT with exit 1. RunningBoard, backboardd, logd and notifyd require
+identity-checked SIGKILL after the 45-second grace. Final inventory finds no
+live original runtime or managed service, Qt is reaped and the same server
+survives. Clean lifecycle remains unverified. Final unittest discovery passes
+184 tests with one skip in 17.391 seconds.
 
 ## Original startup failures captured; work stopped on user request
 
