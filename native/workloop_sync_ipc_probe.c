@@ -46,7 +46,9 @@ static int (*backend_inspect)(uint64_t,uint64_t *);
 static uint32_t lifetime_reply;
 static int lifetime_result;
 static int priority_refusal;
-static int foreign_servicer;
+static int foreign_servicer,foreign_attachment,foreign_priority;
+static uint32_t destination_mach;
+static uint64_t destination_tid;
 static const uint64_t destination_key=0xabcdef004849;
 static uint32_t destination_ready,destination_release,destination_done;
 struct message {struct xsim_mach_header header;uint64_t payload;unsigned char trailer[128];};
@@ -56,6 +58,9 @@ static void callback(uint64_t *k,void **list,int *n)
 {
     (void)list;*n=0;
     if(foreign_servicer && *k==destination_key) {
+        destination_mach=pthread_mach_thread_np(pthread_self());
+        destination_tid=(unsigned int)__linux_syscall(186,0,0,0,0,0,0);
+        if(foreign_priority && __linux_syscall(141,0,0,19,0,0,0))atomic_store(&failed,1);
         if(semaphore_signal(destination_ready) || semaphore_timedwait(destination_release,30) ||
            semaphore_signal(destination_done))atomic_store(&failed,1);
         return;
@@ -216,10 +221,20 @@ static int roundtrip(int special)
         /* A client-side note alone cannot prove a real server attachment.
          * Match the actual original state-4 special reply and require XNU's
          * WORKLOOP_KNOTE state, retaining the real send-once right. */
-        if(port_state!=0x10400040000ULL || error!=(foreign_servicer?45:0) ||
-           count!=(foreign_servicer?1:0) || present || attached.notes!=initial.notes+!foreign_servicer ||
-           linked_state!=(foreign_servicer?0x10400040000ULL:0x10200040000ULL) ||
+        int refused=foreign_servicer && !foreign_attachment;
+        if(port_state!=0x10400040000ULL || error!=(refused?45:0) ||
+           count!=(refused?1:0) || present || attached.notes!=initial.notes+!refused ||
+           linked_state!=(refused?0x10400040000ULL:0x10200040000ULL) ||
            refs_error || linked_refs!=1)attachment_error=8;
+        if(foreign_attachment) {
+            uint64_t actual[4]={0};
+            int checked=backend_inspect(target,actual);
+            uint32_t caller=pthread_mach_thread_np(pthread_self());
+            printf("foreign_attachment caller_mach=%u target_mach=%u target_tid=%llu inheritor=%llu actual_link=%d retained_notes=%llu\n",
+                caller,destination_mach,(unsigned long long)destination_tid,(unsigned long long)actual[2],
+                linked_state==0x10200040000ULL,(unsigned long long)actual[1]);
+            if(checked || caller==destination_mach || actual[2]!=destination_tid || actual[1]!=1)attachment_error=12;
+        }
         if(foreign_servicer)printf("foreign_servicer_control actual_special_reply=1 truthful_refusal=%d no_linkage_mutation=%d destination_callbacks=%u\n",
             error==45,linked_state==port_state,attached.callbacks);
         if(!attachment_error && !foreign_servicer && priority_control("attached"))attachment_error=11;
@@ -246,6 +261,156 @@ static int roundtrip(int special)
     }
     return attachment_error;
 }
+
+/* Direct-backend controls isolate target admission and retained donation from
+ * callback bookkeeping. The public foreign callback mode separately proves
+ * that kevent_id forwards the actual bound destination. */
+extern int mach_msg(void *,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
+extern int task_get_special_port(uint32_t,int,uint32_t *),task_set_special_port(uint32_t,int,uint32_t);
+struct held_target {uint32_t ready,release,mach;uint64_t tid;int nice,result;};
+static void *hold_target(void *argument)
+{
+    struct held_target *target=argument;
+    target->mach=pthread_mach_thread_np(pthread_self());
+    target->tid=(unsigned int)__linux_syscall(186,0,0,0,0,0,0);
+    if(target->nice && __linux_syscall(141,0,0,target->nice,0,0,0))target->result=1;
+    if(semaphore_signal(target->ready) || semaphore_timedwait(target->release,10))target->result=2;
+    return 0;
+}
+static int start_target(struct held_target *target,pthread_t *thread)
+{
+    return semaphore_create(mach_task_self_,&target->ready,0,0) ||
+        semaphore_create(mach_task_self_,&target->release,0,0) ||
+        pthread_create(thread,0,hold_target,target) || semaphore_timedwait(target->ready,10) || target->result;
+}
+static int finish_target(struct held_target *target,pthread_t thread)
+{
+    return semaphore_signal(target->release) || pthread_join(thread,0) || target->result ||
+        semaphore_destroy(mach_task_self_,target->ready) || semaphore_destroy(mach_task_self_,target->release);
+}
+static int receive_request(struct sender_state *state,pthread_t *thread,uint32_t *reply)
+{
+    struct message request={0};
+    if(pthread_create(thread,0,sender,state))return 1;
+    int result=mach_msg2_internal(&request,2|0x100|(8ULL<<32),0,0,0,pair(0,service),pair(sizeof(request),0),5000);
+    *reply=request.header.remote;
+    return result || request.header.id!=0x4848 || request.payload!=0x1122334455667788;
+}
+static int finish_request(uint32_t reply,pthread_t thread,struct sender_state *state)
+{
+    struct message response={.payload=0x8877665544332211};
+    return mach_msg2_internal(&response,1|(8ULL<<32),pair(18,32),pair(reply,0),pair(0,0x4849),0,0,0) ||
+        pthread_join(thread,0) || state->result;
+}
+static int rejected_target(uint32_t reply,uint32_t target,const char *label)
+{
+    uint64_t raw=0,actual[4]={0};uint32_t refs=0;
+    int error=backend(1,key,reply,target,0);
+    int invalid=error!=45 || validate(reply,&raw)!=45 || raw!=0x10400040000ULL ||
+        backend_inspect(key,actual) || actual[0] || actual[1] || actual[2] || actual[3] ||
+        mach_port_get_refs(mach_task_self_,reply,2,&refs) || refs!=1;
+    printf("target_rejected kind=%s target=%u result=%d state=0x%llx notes=%llu inheritor=%llu refs=%u no_mutation=%d\n",
+        label,target,error,(unsigned long long)raw,(unsigned long long)actual[1],(unsigned long long)actual[2],refs,!invalid);fflush(0);
+    return invalid;
+}
+struct transferred_thread {
+    struct xsim_mach_header header;
+    uint32_t count;
+    struct {uint32_t name,pad;uint16_t pad2;uint8_t disposition,type;} port;
+    uint32_t sender;
+    unsigned char trailer[128];
+};
+static int foreign_task_target(uint32_t reply)
+{
+    uint32_t inbox=0;
+    if(mach_port_allocate(mach_task_self_,1,&inbox) || mach_port_insert_right(mach_task_self_,inbox,inbox,20))return 1;
+    /* Fork inherits task special ports rather than the parent's IPC names.
+     * Use the same genuine seatbelt-port rendezvous as fileport_probe.c. */
+    if(task_set_special_port(mach_task_self_,7,inbox))return 5;
+    int child=fork();if(child<0)return 2;
+    if(!child) {
+        uint32_t inherited=0;
+        if(task_get_special_port(mach_task_self_,7,&inherited) || !inherited)_exit(10);
+        struct transferred_thread message={.header={.bits=0x80000000U|19U|(21U<<8),.size=44,.remote=inherited,.local=mach_reply_port(),.id=0x5353},
+            .count=1,.port={.name=pthread_mach_thread_np(pthread_self()),.disposition=19},.sender=(uint32_t)getpid()};
+        uint32_t ack=message.header.local;
+        int error=mach_msg(&message,3|0x100,44,sizeof(message),ack,5000,0);
+        _exit(error || message.header.id!=0x5354);
+    }
+    struct transferred_thread received={0};
+    if(mach_msg(&received,2|0x100,0,sizeof(received),inbox,5000,0) ||
+       received.header.id!=0x5353 || received.count!=1 || received.sender==(uint32_t)getpid())return 3;
+    int refused=rejected_target(reply,received.port.name,"foreign_task");
+    struct xsim_mach_header ack={.bits=18,.size=sizeof(ack),.remote=received.header.remote,.id=0x5354};
+    int status=-1;
+    if(mach_msg(&ack,1,sizeof(ack),0,0,0,0) || waitpid(child,&status,0)!=child || status ||
+       mach_port_destroy(mach_task_self_,received.port.name) || mach_port_destroy(mach_task_self_,inbox))return 4;
+    return refused;
+}
+struct attach_from_thread {uint32_t reply,target;int result;};
+static void *attach_elsewhere(void *argument)
+{
+    struct attach_from_thread *request=argument;
+    request->result=backend(1,key,request->reply,request->target,0);
+    return 0;
+}
+static int foreign_backend_controls(int race,int task_exit)
+{
+    struct held_target target={0};pthread_t target_thread,waiting;
+    struct sender_state sender_state={.special=1};uint32_t reply=0;
+    if(start_target(&target,&target_thread))return 40;
+    if(receive_request(&sender_state,&waiting,&reply))return 41;
+    if(race) {
+        unsigned int attached=0,refused=0;
+        for(int i=0;i<16;i++) {
+            struct attach_from_thread request={.reply=reply,.target=target.mach};pthread_t attaching;
+            if(pthread_create(&attaching,0,attach_elsewhere,&request) || finish_target(&target,target_thread) || pthread_join(attaching,0))return 42;
+            if(request.result!=0 && request.result!=45)return 43;
+            if(request.result==0)++attached;else ++refused;
+            uint64_t actual[4]={0};
+            if(backend_inspect(key,actual) || actual[2] || actual[3])return 44;
+            if(actual[1] && backend(2,key,reply,0,0))return 45;
+            if(backend(5,key,0,0,0))return 46;
+            if(i!=15) {target=(struct held_target){0};if(start_target(&target,&target_thread))return 47;}
+        }
+        if(finish_request(reply,waiting,&sender_state))return 48;
+        printf("foreign_attach_exit_race_iterations=16 attached=%u refused=%u dead_target_never_retained=1 actual_reply=1 cleanup=1\n",attached,refused);return 0;
+    }
+    if(!task_exit) {
+        if(rejected_target(reply,0x7fffff03U,"missing") || rejected_target(reply,service,"non_thread"))return 49;
+        int transferred=foreign_task_target(reply);
+        if(transferred){printf("foreign_task_control_error=%d\n",transferred);fflush(0);return 49;}
+        uint32_t dead=target.mach;
+        if(finish_target(&target,target_thread) || rejected_target(reply,dead,"dead"))return 50;
+        target=(struct held_target){0};if(start_target(&target,&target_thread))return 51;
+    }
+    struct attach_from_thread request={.reply=reply,.target=target.mach};pthread_t attaching;
+    if(pthread_create(&attaching,0,attach_elsewhere,&request) || pthread_join(attaching,0) || request.result)return 52;
+    uint64_t actual[4]={0},raw=0;
+    if(backend_inspect(key,actual) || actual[0]!=1 || actual[1]!=1 || actual[2]!=target.tid || actual[3]!=1 ||
+       validate(reply,&raw)!=45 || raw!=0x10200040000ULL)return 53;
+    printf("attaching_caller_joined=1 target_tid=%llu actual_inheritor=%llu real_link=1 notes1=1\n",
+        (unsigned long long)target.tid,(unsigned long long)actual[2]);fflush(0);
+    if(task_exit){printf("foreign_target_unclean_task_exit_with_attached_note=1\n");fflush(0);_exit(0);}
+    if(finish_target(&target,target_thread))return 54;
+    for(int i=0;i<1000;i++) {
+        if(backend_inspect(key,actual))return 55;
+        if(!actual[2])break;
+        usleep(1000);
+    }
+    if(actual[0]!=1 || actual[1]!=1 || actual[2] || actual[3])return 56;
+    printf("foreign_target_joined=1 inheritor0=1 retained_note1=1\n");
+    int child=fork(),status=-1;if(child<0)return 57;
+    if(!child) {uint64_t state[4]={0};_exit(backend_inspect(key,state) || state[0] || state[1] || state[2] || state[3]);}
+    if(waitpid(child,&status,0)!=child || status)return 58;
+    if(backend(3,key,0,pthread_mach_thread_np(pthread_self()),0) || backend_inspect(key,actual) ||
+       actual[2]!=(unsigned int)__linux_syscall(186,0,0,0,0,0,0) || actual[1]!=1 || actual[3]!=1)return 59;
+    if(backend(2,key,reply,0,0) || backend(5,key,0,0,0) || validate(reply,&raw)!=45 || raw!=0x10400040000ULL ||
+       finish_request(reply,waiting,&sender_state) || backend_inspect(key,actual) || actual[0] || actual[1] || actual[2] || actual[3])return 60;
+    printf("foreign_target_lifetimes=1 caller_exit_preserves_target=1 target_death_unbinds=1 fork_registry_empty=1 donor_revalidated_rebind=1 detach=1 actual_reply=1 loops0_notes0_bound0=1\n");
+    return 0;
+}
+
 #ifdef XSIM_WORKLOOP_SIMULATOR
 struct image_info {const char *path;void *base;const char *symbol;void *address;};
 extern int dladdr(const void *,struct image_info *);
@@ -283,7 +448,12 @@ int main(int argc,char **argv)
     if(argc==3 && !strcmp(argv[2],"--backend-lifetimes"))lifetime_mode=1;
     else if(argc==3 && !strcmp(argv[2],"--backend-task-exit"))lifetime_mode=2;
     else if(argc==3 && !strcmp(argv[2],"--backend-priority-refusal")){lifetime_mode=1;priority_refusal=1;}
+    else if(argc==3 && !strcmp(argv[2],"--foreign-backend-controls"))lifetime_mode=3;
+    else if(argc==3 && !strcmp(argv[2],"--foreign-death-race"))lifetime_mode=4;
+    else if(argc==3 && !strcmp(argv[2],"--foreign-task-exit"))lifetime_mode=5;
     else if(argc==3 && !strcmp(argv[2],"--foreign-servicer-control")){require_attachment=1;foreign_servicer=1;}
+    else if(argc==3 && !strcmp(argv[2],"--require-foreign-attachment")){require_attachment=1;foreign_servicer=1;foreign_attachment=1;}
+    else if(argc==3 && !strcmp(argv[2],"--foreign-priority-refusal")){require_attachment=1;foreign_servicer=1;foreign_priority=1;}
     else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
         require_attachment=1;
@@ -299,11 +469,13 @@ int main(int argc,char **argv)
     if(pthread_workqueue_setup(&config,sizeof(config))||mach_port_allocate(mach_task_self_,1,&service)||
        mach_port_insert_right(mach_task_self_,service,service,20))return 4;
     validate=(int (*)(uint32_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_validate");
-    if(lifetime_mode) {
+    if(lifetime_mode || foreign_attachment) {
         backend=(int (*)(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t))dlsym(p,"xsim_workloop_sync_ipc_backend_rpc");
         backend_inspect=(int (*)(uint64_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_backend_inspect");
         if(!backend || !backend_inspect || !validate)return 19;
-        int error=backend_lifetimes(lifetime_mode==2);
+    }
+    if(lifetime_mode) {
+        int error=lifetime_mode>=3?foreign_backend_controls(lifetime_mode==4,lifetime_mode==5):backend_lifetimes(lifetime_mode==2);
         if(mach_port_destroy(mach_task_self_,service))return 33;
         return error;
     }
@@ -338,8 +510,18 @@ int main(int argc,char **argv)
         if(priority_control("after"))return 15;
     } else second=roundtrip(1);
     struct xsim_workloop_snapshot state={0};int present=inspect(key,&state);
+    for(int i=0;present==0 && i<1000;i++) {
+        usleep(1000);present=inspect(key,&state);
+    }
     printf("pid=%d ordinary=%d special=%d named_state=%d notes=%u failure=%d\n",
         getpid(),first,second,present,state.notes,atomic_load(&failed));
+    if(present!=2)return 34;
+    if(foreign_servicer && inspect(destination_key,&state)!=2)return 35;
+    if(foreign_attachment) {
+        uint64_t actual[4]={0};
+        if(backend_inspect(destination_key,actual) || actual[0] || actual[1] || actual[2] || actual[3])return 36;
+        printf("foreign_public_queues_absent=1 backend_loops0_notes0_bound0=1\n");
+    }
     if(mach_port_destroy(mach_task_self_,service)||first||second||atomic_load(&failed))return 5;
     printf("actual_sync_request_reply_threads=1 ordinary_send_once_ENOENT=1 attachment_required=%d cleanup=1\n",require_attachment);
     return 0;

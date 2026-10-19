@@ -249,10 +249,9 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event)
     uint64_t port_state=0;
     int eligibility=xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&port_state);
     if(eligibility!=45)return eligibility;
-    uint32_t current=pthread_mach_thread_np(pthread_self());
-    if(loop->owner || !loop->active || loop->servicer!=current || loop->sched_priority)return 45;
+    if(loop->owner || !loop->active || !loop->servicer || loop->sched_priority)return 45;
     note=empty_note(loop);if(!note)return 12;
-    int error=sync_backend(1,loop->id,(uint32_t)event->ident,current,0);
+    int error=sync_backend(1,loop->id,(uint32_t)event->ident,loop->servicer,0);
     if(error)return error;
     loop->sync_ipc_registered=1;note->used=1;note->event=*event;return 0;
 #else

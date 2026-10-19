@@ -5,6 +5,27 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Current safety-filter checkpoint on 2026-10-19
+
+The kernel subagent hit a cybersecurity filter rejection. The user's
+commit-and-stop instruction applies. Only existing evidence inspection,
+documentation and a local checkpoint commit follow; no retry, fallback,
+probe, test, build, freeze, installation or original replay follows the stop.
+
+Before the stop, the changed foreign-servicer candidate passes 18 focused
+controls, all 18 regression gates and 195 repository tests without skips.
+Completed BANK, OOL, repeated-wake, original truncate and final platform-7
+controls are preserved. These component results do not advance the original
+backboardd boundary below. The accepted freeze fails with PermissionError
+copying `workloop_sync_ipc_backend_v53.c`; the partially populated
+`native-sync-ipc-provider-v53-accepted-r1` directory is unaccepted and must
+not be installed or handed off. The earlier component-summary acceptance
+flag does not establish a valid frozen handoff. Existing artifacts and the
+last recorded kernel server state remain preserved without container changes.
+Exact checkpoint is `.cache/evidence/native-sync-ipc-foreign-v53-r1/filter-stop-summary.json`;
+see [kernel progress](native-kernel-progress.md). All four Simulator acceptance
+checks remain false.
+
 ## Current original backboardd boundary on 2026-10-19
 
 A resumed measured run on unchanged accepted providers identifies the actual
@@ -16,7 +37,7 @@ and thread-self replies independently corroborate the tuple; no backend RPC 84
 from that worker precedes the fault. The 300-second managed observation still
 receives no frame. Frozen capture `8b372c6c` and cleanup are in
 [bootstrap progress](bootstrap-progress.md). All four acceptance checks remain
-false; kernel owns the next real foreign-servicer attachment implementation.
+false; changed-provider original replay remains unmeasured.
 
 ## Historical tuple-capture safety-filter stop on 2026-10-19
 
@@ -212,6 +233,9 @@ runtime mounted read-only through APFS FUSE.
 
 | Original backboardd foreign-servicer synchronous IPC predicate | `.cache/large/bootstrap-v52-original-backboardd-foreign-servicer-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-backboardd-sync-tuple-v52-r1/measured-tuple-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 120-payload capture `8b372c6c` verifies one resumed attempt with unchanged kernel `108bb9e4`, display `300c98f1`, owned v51-r3 prefix and server43/start2824516. Original backboardd35025/start3381206 worker40995 has actual owner0/active1/priority0 and bound servicer76803 different from current pthread Mach76299. Supported filter-17/flags9/fflags0x80000100/xflags0 and full debounce match precede a paired return45 with no retained note. Same worker then faults SIGILL at original libdispatch VM0x38bdf, RAX/RDI45/R12request74759. Same-worker thread-self reply independently returns76299; RPC83 returns45/state0x10400040000, with no RPC84 before the fault. Exact-current five observer fixtures and all195 repository tests pass with one existing skip. Raw PID-namespace warning is retained; all-stop observation may perturb scheduling and establishes one tuple, not its frequency. Driver0/410.252s, master0/411.780s, unload0/23.281s; three daemon survivors need SIGKILL, Qt is reaped and final inventory is clean on the same server with TracerPid0. No frame arrives in300s; all four acceptance checks remain false. Kernel owns the real authenticated bound-servicer attachment and lifetime backend. |
 
+
+| Foreign-servicer synchronous IPC candidate measured; handoff incomplete at filter stop | `.cache/evidence/native-sync-ipc-foreign-v53-r1/filter-stop-summary.json`, [kernel progress](native-kernel-progress.md) | Before the cybersecurity filter stop, candidate `0c5024f2` builds and passes nine host plus nine genuine platform-7 controls and all 18 required regression gates on server13375/start3436794, SHA `34c9fad6`. The client forwards the actual bound servicer; the backend retains an authenticated same-task target with real linkage, lifetime, policy checks and truthful unsupported errors. Each 16-iteration death control observes 16 attachments and zero refusals; both race outcomes and allocation-window interleaving are unproved. The first regression wrapper exits -15 with three completed records preserved; 15 gates continue on the same server, all 18 totaling402.633s. The final source suite passes195 tests without skips in30.000s. Existing final records show BANK111/111/0, two OOL descriptors/24576 bytes, both repeated-wake controls, original truncate exit0/19-to4097 bytes, final uninstrumented platform-7 foreign attachment exit0/19.619s, matching ten installed hashes and server TracerPid0. Accepted freeze fails with PermissionError copying `workloop_sync_ipc_backend_v53.c`; the partial `native-sync-ipc-provider-v53-accepted-r1` directory is unaccepted despite the earlier component-summary flag. No accepted handoff, bootstrap installation or changed-provider original replay occurs. Work stops under the user's filter rule; no acceptance check or metric advances and all four Simulator acceptance checks remain false. |
+
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
 
@@ -233,7 +257,11 @@ The next measured failure is original backboardd's synchronous IPC request for
 a loop served by another thread. The narrow accepted backend supports the
 current servicer only. Kernel owns a real authenticated foreign-servicer
 attachment, donation and cleanup implementation; its status is in
-[kernel progress](native-kernel-progress.md). Display's original valid geometry
+[kernel progress](native-kernel-progress.md). Its changed candidate has completed
+component controls but the accepted freeze failed; the kernel cybersecurity
+filter stop permits only checkpoint bookkeeping. No changed-provider bootstrap
+installation or original replay occurred. The partially populated accepted-named
+directory remains unaccepted. Display's original valid geometry
 result remains accepted; its status is in [display progress](native-display-progress.md).
 No frame or input-to-screen acceptance exists. The latest managed run cleans
 all original and managed processes, preserves the server and advances none of

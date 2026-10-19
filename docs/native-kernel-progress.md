@@ -1,7 +1,95 @@
 ## Status
-Blocker: Original backboardd's synchronous IPC handoff returns unsupported error 45 and traps in libdispatch before any frame; the rejected workloop condition remains unmeasured.
-Evidence: .cache/evidence/native-sync-ipc-backboardd-v52-r1/
-Next: Bootstrap uses the qualified tuple observer in a new capture round to measure the failed handoff's owner, activity, servicer and scheduling state on the unchanged accepted provider.
+Blocker: Original backboardd's synchronous IPC request targets another workloop servicer, receives unsupported error 45 and traps in libdispatch before a frame arrives.
+Evidence: .cache/evidence/native-sync-ipc-foreign-v53-r1/filter-stop-summary.json
+Next: Stopped after a cybersecurity filter rejection under the user's commit-and-stop rule; preserve the measured candidate and incomplete handoff without further execution.
+
+## Foreign-servicer component checkpoint at filter stop
+
+The kernel subagent ended with a cybersecurity filter rejection. The parent
+coordinator applied the user's commit-and-stop instruction. No retry,
+rephrasing, model fallback, build, test, probe, provider freeze, installation
+or original replay follows this stop. Only existing evidence inspection,
+documentation and the local checkpoint commit follow. Existing artifacts and
+the last recorded owned server state remain preserved; this bookkeeping makes
+no container changes.
+
+Bootstrap's accepted original capture `8b372c6c` identifies the actual failure:
+backboardd's supported synchronous IPC request has owner 0, active 1 and
+scheduler priority 0, but bound servicer 76803 differs from the caller's actual
+Mach thread 76299. The original request returns 45 and the same worker traps
+in libdispatch. That remains the original-process boundary. The changed
+candidate has not run original backboardd or SpringBoard. Bootstrap still uses
+accepted kernel `108bb9e4` and display addon `300c98f1`; all four Simulator
+acceptance checks remain false.
+
+Before the stop, the reviewed candidate retains an authenticated same-task
+bound servicer, checks its lifetime and actual donor/target policy, attaches a
+real special-reply port to its workloop turnstile, and retains truthful
+unsupported priority errors. The client forwards its actual bound servicer.
+The independent source review covers reference balance, revalidation and death
+cleanup. The read-only XNU reference chooses an owner or bound thread at
+`bsd/kern/kern_event.c:2048-2054` and attaches synchronous IPC at
+`osfmk/ipc/ipc_pset.c:611-665`. The server and client builds exit 0. Prepared
+sources match the reviewed copies; the server binary SHA is `34c9fad6`.
+
+Existing completed focused evidence records nine host and nine genuine
+platform-7 controls passing, including actual foreign target identity,
+linkage, reply, caller exit, target death, rebind, fork-empty state and final
+zero backend state. Missing, non-thread, foreign-task and dead targets return
+45 without linkage mutation. Required Linux priority promotion returns 45.
+Each 16-iteration death race observes 16 attachments and zero refusals. These
+are completion-side cleanup observations plus separate dead-target rejection;
+they do not establish both race outcomes or an allocation-window interleaving.
+The final probe source SHA is
+`823750e3c5aedeba224b23b6dc45a4cb31db7da8526cc89adc502dc36b29ccd8`.
+The public probe now requires queue absence and zero backend state rather than
+merely printing a cleanup marker. The initial failed cross-task probe and
+earlier control attempts remain preserved.
+
+All 18 required regression gates pass on recorded server 13375, totaling
+402.633 seconds. The first host wrapper is stopped with exit -15 because its
+outer bound is too short for the full batch. Its first three completed gate
+records are preserved byte-for-byte; the remaining 15 continue on the same
+provider and server. `regression-wrapper-correction.json`, the interrupted
+command and the successful continuation retain that history. The latest full
+suite runs 195 tests without skips and exits 0 in 30.000 seconds. No tests run
+after the filter stop.
+
+Other pre-existing completed records show BANK 111 values created, 111 released
+and zero live; two OOL descriptors preserving 24,576 bytes; both repeated-wake
+controls passing; and unchanged original truncate exiting 0 in 19.666 seconds
+with the output file growing from 19 to 4097 bytes. Its original SHA is
+`207563e70d76fe8ffc70265c61f0ce9e400888df4e0c6cbff945552cbd446f54`.
+The final uninstrumented platform-7 foreign attachment control exits 0 in
+19.619 seconds with a real reply, actual target inheritor and zero final
+backend state. Recorded final server identity remains 13375/starttime 3436794,
+SHA `34c9fad6`, TracerPid 0. All ten final installed production hashes match
+candidate snapshot `0c5024f2`. These results existed before the stop; none was
+rerun for this checkpoint.
+
+Kernel's installed candidate prefix is
+`/mnt/DATA/xsim-linux-cache/native-sync-ipc-v53-r1-prefix`, with overlay
+`ios26-sync-ipc-v53-r1-overlay`. Its candidate snapshot is
+`.cache/large/native-sync-ipc-provider-v53-candidate-r1/snapshot.json`, SHA
+`0c5024f252dd0b33f2cd5f9b94fb35e0b946e222a19c2ac4cd0c4dc0ee5d1b15`.
+The runtime DMG SHA remains
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+No other owner's container or prefix changes.
+
+The attempted accepted freeze fails with PermissionError while copying
+`workloop_sync_ipc_backend_v53.c` into
+`.cache/large/native-sync-ipc-provider-v53-accepted-r1/`.
+`freeze-accepted.log` retains the failure. That partially populated directory
+is unaccepted and must not be installed or handed off. The earlier
+`component-summary.json` sets `component_acceptance: true` before the failed
+freeze; it records completed controls but does not establish a valid frozen
+handoff. Its bytes remain preserved. Dispatch acceptance and original replay
+remain incomplete, and no accepted provider handoff is announced.
+
+Exact completed command records, outputs, durations and identities are under
+`.cache/evidence/native-sync-ipc-foreign-v53-r1/`; the stop summary points to
+each result. No acceptance check or metric advances at this checkpoint.
+Worker and independent reviewer OpenAI gpt-6.1-sol.
 
 ## Backboardd handoff refusal and foreign-servicer control
 
