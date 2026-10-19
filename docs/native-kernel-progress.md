@@ -1,9 +1,83 @@
 ## Status
-Blocker: Original launchd_sim still faults in its synchronous IPC handoff with unsupported error 45; the real attachment candidate remains unaccepted after the safety-filter stop.
-Evidence: .cache/evidence/native-sync-ipc-v51-preparation/
-Next: Stopped under the user's filter rule; preserve this checkpoint without further execution.
+Blocker: Original launchd_sim last faults in its synchronous IPC handoff with unsupported error 45; the accepted current-servicer backend still needs an original replay.
+Evidence: .cache/evidence/native-sync-ipc-v51-resume/
+Next: Bootstrap independently verifies and installs the frozen accepted provider, then measures original launchd_sim's synchronous IPC handoff and the next startup result.
 
-## Safety-filter checkpoint; work stopped
+## Resumed current-servicer component acceptance
+
+The user renewed authorization after the filter checkpoint below. No filter
+rejection occurred during this kernel dispatch. The installed candidate 3
+production files remain unchanged. All ten installed hashes match the frozen
+candidate before and after the run. Restarting the preserved owned prefix first
+found an old `.init.pid` pointing to zombie server 10396 without a mount
+namespace. The exact failed start and the verified removal of only that stale
+owned PID marker are recorded. No new prefix or provider installation was
+needed.
+
+Owned `xsim-native` now runs server Linux 11102, starttime 2438785, ELF SHA
+`e2d0bc37685a70f80fbd31d87c2a7a2e3d67177f9564d445519dc9ee11e687bf`.
+Every invocation passes explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-sync-ipc-v51-r3-prefix`;
+the overlay is `ios26-sync-ipc-v51-r3-overlay`. The read-only runtime mount and
+original Apple files are unchanged. No other owner's container or prefix
+changed.
+
+The exact process-identity timeout replay exits 0 in 41.305 seconds with real
+fork, exec, mapped main UUID and child-reaping markers. Its full regression
+repeat exits 0 in 40.620 seconds. The old 90-second timeout did not reproduce;
+its exit-stage cause remains unknown, and its exit 124 remains a failed
+historical attempt. No source or timeout changed to obtain these passes.
+All 18 regression gates pass on this same server without a restart, totaling
+445.806 seconds. This replaces the previous incomplete candidate 3 regression
+with a complete measured result.
+
+All eight host and genuine platform-7 attachment controls pass. They verify
+actual special-reply linkage to a retained knote, the real current-thread
+inheritor, joined-owner retirement, empty fork-child registry, retained-donor
+revalidation, rebind, detach, actual reply and task-exit cleanup. A real
+lower-priority Linux servicer sets nice 19 and receives error 45 without a
+linkage mutation; its waiting donor still receives the actual reply. Public
+BSD priority changes likewise return 45 without changing Linux nice. Both
+preserved repeated-sync-wake controls pass. These results retain the bounded
+priority scope documented below.
+
+BANK records 111 values created, 111 released and zero live, including a
+recipient retaining its departed donor's actual identity. The OOL control
+preserves both descriptors and all 24,576 bytes. Apple's unchanged `truncate`
+SHA `207563e70d76fe8ffc70265c61f0ce9e400888df4e0c6cbff945552cbd446f54`
+exits 0 in 21.113 seconds and grows a real file from 19 to 4,097 bytes.
+The original runtime DMG SHA remains
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+All 190 repository tests pass with one skip in 25.146 seconds. Exact commands,
+exits, output, timings, original-image and provider hashes are in the evidence
+directory, including the retained failed start and freeze attempt.
+
+The accepted component handoff is
+`.cache/large/native-sync-ipc-provider-v51-accepted-r1/snapshot.json`, SHA
+`108bb9e4e9124a853caddf5b74607f5c7d76e94a877271d9adef0a94bd6e98b4`.
+All 353 payloads are read-only and pass the shared verifier. Production bytes
+exactly equal candidate 3, manifest SHA
+`b0b618199ed0802b4179156f1fdf3e8464343ea111da5ba5ecf825fe741788bb`.
+Acceptance adds evidence and metadata only. A failed initial freeze preserved
+the candidate directory's read-only mode before extra evidence could be added;
+its incomplete copy remains separately named and is not a handoff.
+The completed handoff contains build/source provenance, the old checkpoint,
+and all resumed evidence. Owners already using candidate 3 retain their prefix
+and production bytes.
+
+No runtime activation environment variable is needed. The adapter is compiled
+with `XSIM_SYNC_IPC_VALIDATION` and `XSIM_SYNC_IPC_BACKEND` and routes only the
+measured current-servicer shape. Read-only XNU tag `xnu-12377.1.9`, commit
+`f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`, provides the right-class and
+real attachment contract at `osfmk/ipc/ipc_pset.c:611-668` and real
+owner/servicer inheritor selection at `bsd/kern/kern_event.c:2037-2056`.
+Unsupported shapes and required Linux priority promotion still return 45.
+Original launchd_sim has not yet run with this accepted backend. Its original
+handoff failure, full service lifecycle and all four Simulator GUI acceptance
+checks remain unresolved. Bootstrap owns that independent replay and the
+corresponding `docs/PORTING.md` table update.
+
+## Previous safety-filter checkpoint
 
 The bootstrap subagent stopped with the exact error
 `This content was flagged for possible cybersecurity risk.` The user explicitly
