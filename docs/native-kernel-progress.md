@@ -1,7 +1,71 @@
 ## Status
-Blocker: Original launchd_sim's captured synchronous IPC handoff returned ENOTSUP 45, and the kernel-owned replay has not recreated that request.
-Evidence: .cache/evidence/native-sync-ipc-v50/summary.json
-Next: Bootstrap must reproduce the captured original handoff with the diagnostic provider and measure its actual port role before kernel attachment work.
+Blocker: Original launchd_sim's synchronous IPC handoff targets a special-reply send-once right and receives unsupported error 45 because no real workloop attachment exists.
+Evidence: .cache/evidence/native-sync-ipc-port-review-r1/
+Next: Measure the original destination workloop's owner and bound servicer before implementing the matching attachment and cleanup.
+
+## Original synchronous IPC port state and strict attachment control
+
+Bootstrap independently recreates the original request in frozen
+`bootstrap-v50-original-sync-ipc-port-state-v1`, manifest SHA
+`927ab09b5e7ae659c97e9fa1f289801244b156a17de8552aab0a8c8b2446dd03`.
+Its 31 read-only payloads pass the shared verifier. Original launchd_sim Linux
+696/start 1850122, Darwin 59, worker Linux 5231/Darwin 4367, requests actual
+port 944655. The server observes state `0x10400040000` and returns -45 at
+1792403833.1501553; the matching RPC reply carries error 45 at
+1792403833.151010. The original faults at 1792403833.1556304 in libdispatch
+VM `0x38bdf`, `__dispatch_sync_ipc_handoff_begin.cold.1`, with RAX/RDI 45 and
+R12 944655. This establishes the original request's port role, superseding the
+previous reproduction limit below. It does not advance that operation.
+
+The literal state means a send-once right, a special-reply port and link state
+4, `PORT_SYNC_LINK_NO_LINKAGE`. It does not prove active inheritance. Read-only
+XNU tag `xnu-12377.1.9`, commit `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`,
+`osfmk/ipc/ipc_pset.c:611-668` validates right class and rejects link state ANY
+0 before a real attachment; it does not reject this state 4 as ENOENT.
+`bsd/kern/kern_event.c:2037-2056` chooses the actual workloop owner or bound
+servicer as inheritor, and `:2344-2419` requires debounce and turnstile
+attachment. The diagnostic RPC carries only the port name. The original
+destination loop and its real ownership still need measurement before choosing
+that backend. Bootstrap received the exact requested tuple and unchanged
+adapter symbol/layout references for a bounded warm capture.
+
+The pinned server has fatal stubs for `kqueue_alloc_turnstile` and
+`kqueue_turnstile`, at `duct-tape/src/kqchan.c:288-290` and
+`duct-tape/src/stubs.c:150-152`. Merely replacing 45 with success or returning
+ENOENT for the measured state would conceal the missing operation. No provider
+or scheduling code changed. The source contracts and their hashes are retained
+in `.cache/evidence/native-sync-ipc-port-review-r1/source-contract.json`.
+
+`native/workloop_sync_ipc_probe.c` now offers `--require-attachment`. It starts
+real request/reply threads and requires the observed initial state 4, a
+successful kevent, one retained named note, the actual server's
+WORKLOOP_KNOTE state 2, an unchanged send-once reference, the real reply and
+terminal note cleanup. A client-side note alone cannot pass it. This is a red
+control for future implementation, not a passing attachment gate or a complete
+test of inheritance scheduling.
+
+On the unchanged owned `xsim-native`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-sync-ipc-v50-r2-prefix`, overlay
+`ios26-sync-ipc-v50-r2-overlay`, host strict mode exits 5 in 0.246 seconds and
+genuine platform-7 strict mode exits 5 in 27.125 seconds. Both observe receipt
+45, zero retained notes and server link state still 4. Both actual replies
+complete, and the send-once reference remains 1 before reply. Default diagnostic
+mode still exits 0 on host in 0.244 seconds and platform 7 in 27.128 seconds,
+with ordinary send-once ENOENT 2 and special-reply unsupported 45. Platform 7
+checks its genuine Apple libc UUID. Exact commands, exits, output, elapsed
+times, binary hashes, original image SHA and provider SHA are in the evidence
+directory. These controls do not recreate the original destination workloop.
+
+Frozen diagnostic probe handoff `native-sync-ipc-strict-gate-r1`, manifest SHA
+`863511452f007b3c557cbf1cc0c719159b8bfd6d17917139dc4d27bb40f96bd8`,
+contains 19 read-only payloads and passes the shared verifier. It contains no
+new provider and does not authorize installation from a mutable build. Server
+5658/start 1728486 and installed diagnostic provider `3b29207a` remain unchanged.
+Globally accepted v47 remains the last accepted provider. All four Simulator
+acceptance checks remain false. All 188 repository tests pass in 34.648 seconds,
+with one skip, including bootstrap's new ownership-observer fixtures. The final
+live audit verifies all ten installed production hashes and the same untraced
+server. No server restart or new prefix was needed.
 
 ## Synchronous IPC port controls and bounded reproduction limit
 

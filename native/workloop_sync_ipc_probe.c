@@ -3,6 +3,7 @@
 #include "mach_msg2.h"
 #include <stdatomic.h>
 extern int printf(const char *,...),fflush(void *);
+extern int strcmp(const char *,const char *);
 extern int pthread_workqueue_setup(const struct xsim_workqueue_config *,size_t);
 extern int kevent_id(uint64_t,const struct xsim_kevent_qos *,int,struct xsim_kevent_qos *,int,void *,unsigned long *,unsigned int);
 extern uint32_t mach_task_self_;
@@ -21,6 +22,7 @@ static int (*inspect)(uint64_t,struct xsim_workloop_snapshot *);
 static uint32_t service;
 static int (*validate)(uint32_t,uint64_t *);
 static atomic_int failed;
+static int require_attachment;
 static uint64_t word;
 static const uint64_t key=0xabcdef004848;
 struct message {struct xsim_mach_header header;uint64_t payload;unsigned char trailer[128];};
@@ -68,6 +70,23 @@ static int roundtrip(int special)
     printf("server_validation=%d actual_port_state=0x%llx\n",validation,(unsigned long long)port_state);
     printf("sync_ipc special=%d request_id=%d reply_name=%u actual_type=0x%x refs=%u result=%ld receipt=%d\n",
         special,msg.header.id,reply,type,refs,count,error);fflush(0);
+    int attachment_error=0;
+    if(special && require_attachment) {
+        struct xsim_workloop_snapshot attached={0};
+        uint64_t linked_state=0;
+        int present=inspect(key,&attached);
+        int linked_validation=validate?validate(reply,&linked_state):-1;
+        uint32_t linked_refs=0;
+        int refs_error=mach_port_get_refs(mach_task_self_,reply,2,&linked_refs);
+        printf("attachment_required=1 initial_state=0x%llx receipt=%d named_state=%d notes=%u linked_validation=%d linked_state=0x%llx linked_refs=%u refs_error=%d\n",
+            (unsigned long long)port_state,error,present,attached.notes,linked_validation,
+            (unsigned long long)linked_state,linked_refs,refs_error);
+        /* A client-side note alone cannot prove a real server attachment.
+         * Match the actual original state-4 special reply and require XNU's
+         * WORKLOOP_KNOTE state, retaining the real send-once right. */
+        if(port_state!=0x10400040000ULL || error || count || present || attached.notes!=1 ||
+           linked_state!=0x10200040000ULL || refs_error || linked_refs!=1)attachment_error=8;
+    }
     /* No request is consumed by kevent; the actual send-once right must still reply. */
     msg=(struct message){.payload=0x8877665544332211};
     int send=mach_msg2_internal(&msg,1|(8ULL<<32),pair(18,32),pair(reply,0),pair(0,0x4849),0,0,0);
@@ -75,14 +94,20 @@ static int roundtrip(int special)
     printf("actual_reply special=%d send=%d join=%d sender_result=%d\n",special,send,join,state.result);
     if(send||join||state.result||!(type&0x40000)||refs!=1)return 4;
     if(special) {
-        /* A live chain may remain unsupported; never require false success. */
+        /* Diagnostic mode permits a truthful refusal of an eligible port. */
         if(error!=0&&error!=2&&error!=45)return 5;
     }else if(error!=2)return 6; /* XNU excludes ordinary SEND_ONCE rights. */
     if(!error) {
         e.flags=7;e.fflags=0x80000000U;e.ext[1]=0;
         if(change(key,&e,&error)||error)return 7;
     }
-    return 0;
+    if(special && require_attachment) {
+        struct xsim_workloop_snapshot detached={0};
+        int present=inspect(key,&detached);
+        printf("attachment_cleanup named_state=%d notes=%u\n",present,detached.notes);
+        if((present!=0 && present!=2) || detached.notes)attachment_error=9;
+    }
+    return attachment_error;
 }
 #ifdef XSIM_WORKLOOP_SIMULATOR
 struct image_info {const char *path;void *base;const char *symbol;void *address;};
@@ -116,7 +141,11 @@ int main(int argc,char **argv)
 #ifdef XSIM_WORKLOOP_SIMULATOR
     if(provenance())return 30;
 #endif
-    if(argc!=2)return 1;
+    if(argc!=2 && argc!=3)return 1;
+    if(argc==3) {
+        if(strcmp(argv[2],"--require-attachment"))return 1;
+        require_attachment=1;
+    }
     void *p=dlopen(argv[1],2);if(!p)return 2;
     inspect=(int (*)(uint64_t,struct xsim_workloop_snapshot *))dlsym(p,"xsim_workloop_inspect");if(!inspect)return 3;
     struct xsim_workqueue_config config={.version=2,.worker_callback=worker,.workloop_callback=callback};
@@ -128,6 +157,6 @@ int main(int argc,char **argv)
     printf("pid=%d ordinary=%d special=%d named_state=%d notes=%u failure=%d\n",
         getpid(),first,second,present,state.notes,atomic_load(&failed));
     if(mach_port_destroy(mach_task_self_,service)||first||second||atomic_load(&failed))return 5;
-    printf("actual_sync_request_reply_threads=1 ordinary_send_once_ENOENT=1 no_false_active_chain_success=1 cleanup=1\n");
+    printf("actual_sync_request_reply_threads=1 ordinary_send_once_ENOENT=1 attachment_required=%d cleanup=1\n",require_attachment);
     return 0;
 }
