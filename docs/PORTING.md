@@ -5,6 +5,24 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Current safety-filter stop on 2026-10-19
+
+The parent coordinator reports a bootstrap subagent cybersecurity filter
+rejection during the next original backboardd workloop tuple capture. The
+user's commit-and-stop rule applies. The tuple result is unknown and
+unaccepted; no diagnostic contents are processed after the rejection.
+No retry, fallback, build, test, observer or original replay follows the stop.
+Only identity-checked shutdown of the existing capture and checkpoint
+bookkeeping follow. Final inventory has no live original, managed host or
+debugger. Bootstrap server 43/starttime 2824516, its existing v51-r3 prefix
+and all accepted provider bytes remain preserved. Exact cleanup and checkpoint
+are `.cache/evidence/bootstrap-backboardd-sync-tuple-v51-r1/filter-stop/summary.json`.
+
+The measured result below remains valid. Original backboardd's error 45,
+subsequent SpringBoard exit(0), valid display geometry and absent frame remain
+the observed runtime boundary. This stop resolves no eligibility predicate
+and advances no gate, metric or Simulator acceptance check.
+
 ## Historical mode-addon safety-filter checkpoint on 2026-10-19
 
 The bootstrap subagent returned `This content was flagged for possible

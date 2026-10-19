@@ -1,7 +1,45 @@
 ## Status
 Blocker: Original backboardd's synchronous IPC handoff reports unsupported error 45 and triggers SIGILL in libdispatch; SpringBoard then calls exit(0) before a frame arrives.
-Evidence: .cache/evidence/bootstrap-sfb-surface-v51-r1/measured-fault-exit-summary.json
-Next: Determine which actual backboardd workloop eligibility field rejects its current thread before proposing another kernel change or original replay.
+Evidence: .cache/evidence/bootstrap-backboardd-sync-tuple-v51-r1/filter-stop/
+Next: Stopped under the user's filter rule; preserve the unaccepted tuple capture and unchanged provider state without further execution.
+
+## Safety-filter checkpoint during original workloop tuple capture
+
+The parent coordinator reports a cybersecurity filter rejection from the
+bootstrap subagent during the original backboardd workloop tuple capture.
+The user's commit-and-stop rule applies. No retry, rephrasing, fallback,
+new build, test, observer or original replay follows the stop. Only existing
+capture shutdown, identity-checked cleanup and checkpoint bookkeeping follow.
+The tuple result remains unknown and unaccepted; debugger contents were not
+processed after the rejection. The preceding measured backboardd error 45,
+SpringBoard exit(0), valid geometry and absent-frame results remain the latest
+accepted observations. No gate, metric or Simulator acceptance check advances.
+
+Partial evidence is preserved under
+`.cache/evidence/bootstrap-backboardd-sync-tuple-v51-r1/` and the sibling
+`-a1-original` and `-a1-tuple-observer` directories. Completion metadata alone
+records observer-command exit 0 in 124.950 seconds and wrapper time 184.361
+seconds. The driver has no final verification file at the stop. These metadata
+do not establish what tuple was observed or whether a predicate was resolved.
+All previously prepared source work is already committed through `e5e7848`.
+
+Cleanup freezes the exact host master 1036360/starttime 3049661, replay
+1036361/starttime 3049665 and Qt 1036707/starttime 3049770 before terminating
+them. All three host PIDs are absent afterward. An existing original unload
+is already running, so cleanup starts no duplicate unload. Its command exits
+before the frozen runner records its result; its exit status remains unknown.
+Identity-checked RunningBoard, logd and notifyd leftovers require SIGKILL
+following the grace period. Managed-job removals return 1 after those jobs
+are absent. Final identity/status inventory has no live original, managed
+host or debugger. The existing bootstrap server 43/starttime 2824516 and
+`bootstrap-ui-replay-v51-r3-prefix` remain preserved. No display or kernel
+container changes, provider installation or Apple-file edits occur.
+
+Exact cleanup commands, exit codes, outputs, timings and frozen runner
+identities are under `filter-stop/`; `summary.json` and
+`final-host-runner-identities.json` record the handback. The accepted kernel
+reference remains `108bb9e4` and display addon remains `300c98f1`. No test
+runs after the stop. All four Simulator acceptance checks remain false.
 
 ## Original backboardd handoff failure and downstream SpringBoard exit
 
