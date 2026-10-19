@@ -8,10 +8,26 @@ python
 import gdb, json, os, pathlib, struct, time
 config = OBSERVER_CONFIG
 observations = []
+request_count = 0
 def read(address, size):
     return bytes(gdb.selected_inferior().read_memory(address, size))
 def emit(kind, value):
     print('XSIM_SYNC_LOOP_' + kind + ' ' + json.dumps(value), flush=True)
+def frames():
+    frame = int(gdb.parse_and_eval('$rbp'))
+    result = []
+    for _ in range(12):
+        if not frame or frame & 7:
+            break
+        try:
+            following, pc = struct.unpack('<QQ', read(frame, 16))
+        except gdb.error:
+            break
+        result.append(dict(fp=frame, pc=pc))
+        if following <= frame or following - frame > 1048576:
+            break
+        frame = following
+    return result
 class Returned(gdb.Breakpoint):
     def __init__(self, item, address):
         super().__init__('*' + hex(address), internal=True)
@@ -33,12 +49,15 @@ class Returned(gdb.Breakpoint):
                     retained.append(dict(ident=event[0], flags=event[2], fflags=event[5]))
             self.item['retained_sync_notes'] = retained
             emit('RETURN', self.item)
+            if self.item['result'] == config.get('stop_after_result'):
+                entry.enabled = False
         except Exception as error:
             self.item['return_error'] = str(error)
         self.enabled = False
         return False
 class Entry(gdb.Breakpoint):
     def stop(self):
+        global request_count
         try:
             loop = int(gdb.parse_and_eval('$rdi'))
             event = int(gdb.parse_and_eval('$rsi'))
@@ -68,9 +87,16 @@ class Entry(gdb.Breakpoint):
                                    mach_thread=struct.unpack('<I', read(pthread + 0xf8, 4))[0],
                                    mach_thread_offset=0xf8)
             observations.append(item)
+            request_count += 1
+            maximum = config.get('max_observations', 1)
+            if config.get('stop_after_result') is not None and len(observations) > maximum:
+                del observations[:-maximum]
             emit('REQUEST', item)
-            Returned(item, struct.unpack('<Q', read(int(gdb.parse_and_eval('$rsp')), 8))[0])
-            if len(observations) >= config.get('max_observations', 1):
+            item['caller_return_address'] = struct.unpack('<Q', read(int(gdb.parse_and_eval('$rsp')), 8))[0]
+            item['caller_frame_chain'] = frames()
+            Returned(item, item['caller_return_address'])
+            if ((config.get('stop_after_result') is None and len(observations) >= maximum) or
+                    request_count >= config.get('max_total_requests', 4096)):
                 self.enabled = False
         except Exception as error:
             emit('ERROR', dict(error=str(error)))
@@ -102,10 +128,15 @@ try:
 except gdb.error:
     final_thread, final_registers = None, {}
 try:
+    final_maps = pathlib.Path('/proc/%d/maps' % gdb.selected_inferior().pid).read_text()
+except OSError:
+    final_maps = ''
+try:
     gdb.execute('detach')
     detached = True
 except gdb.error:
     detached = False
 emit('RESULT', dict(outcome=outcome, observations=observations, signal=signal,
-                    final_thread=final_thread, final_registers=final_registers, detached=detached))
+                    final_thread=final_thread, final_registers=final_registers, detached=detached,
+                    request_count=request_count, final_maps=final_maps))
 end

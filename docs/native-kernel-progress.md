@@ -1,7 +1,81 @@
 ## Status
-Blocker: Original SpringBoard's display configuration transformation raises an assertion and then faults with SIGSEGV in libunwind before any frame arrives.
-Evidence: .cache/evidence/bootstrap-sync-ipc-v51-managed-r1/
-Next: Bootstrap measures the original SpringBoard display configuration and assertion arguments; preserve the accepted kernel provider while that capture identifies the next required contract.
+Blocker: Original backboardd's synchronous IPC handoff returns unsupported error 45 and traps in libdispatch before any frame; the rejected workloop condition remains unmeasured.
+Evidence: .cache/evidence/native-sync-ipc-backboardd-v52-r1/
+Next: Bootstrap uses the qualified tuple observer in a new capture round to measure the failed handoff's owner, activity, servicer and scheduling state on the unchanged accepted provider.
+
+## Backboardd handoff refusal and foreign-servicer control
+
+Bootstrap's third and final capture in its geometry round observes original
+backboardd Linux 13568/starttime 2928228, worker 20184, taking SIGILL at original
+libdispatch VM 0x38bdf, `__dispatch_sync_ipc_handoff_begin.cold.1`, with error 45
+and reply-port name 76043. The original call chain includes
+`__dispatch_mach_ipc_handoff_async`, nested Mach lane draining and a workloop
+worker. Original SpringBoard exits with status 0 about 0.48 seconds later from
+BackBoardServices VM 0x516a6; this is not a measured SpringBoard fault or proof
+of the cause of backboardd's failure. Frozen full-round capture
+`bootstrap-v51-backboardd-sync-ipc-exit-capture-v1`, SHA `0d20b055`, preserves
+the observers, exact original-image identities and server log window.
+
+The retained server window narrows the failure without another original run.
+Worker 20184's actual Mach thread name is 75527. Its validation RPC 83 at
+1792414532.997994 returns error 45 with state `0x10400040000`, matching the
+accepted launchd_sim special-reply send-once right with no linkage. No backend
+RPC 84 occurs before its SIGILL at 1792414533.0034444. The remaining refusal
+is the client gate at `native/workloop.c:253`, which checks owner, activity,
+current servicer and requested scheduler priority. The capture does not tell
+which predicate failed. The earlier launchd_sim passage stays accepted.
+
+The new probe-only foreign-servicer mode supplies a narrow measured control.
+One real callback holds destination workloop B active while callback A receives
+a real special-reply request and applies the same SYNC_IPC kevent to B.
+The existing tuple observer measures owner 0, active 1, scheduling priority 0,
+bound servicer 10243 and current thread 9987, then return 45. Its current-servicer
+control instead measures servicer/current 3075 and return 0. Both original
+platform-7 libc runs exit 0 in 24.685 and 24.905 seconds, complete their actual
+Mach replies and clean up. The refused port stays unlinked with one send-once
+reference, and the destination note count does not change. This reproduces
+one exact client refusal; it does not establish that original backboardd used
+the same foreign-servicer shape.
+
+These controls reuse the accepted kernel-owned `native-sync-ipc-v51-r3-prefix`,
+overlay `ios26-sync-ipc-v51-r3-overlay` and server 11102/starttime 2438785.
+All ten installed production hashes match accepted `108bb9e4` before and after.
+No provider, Apple file, other owner's prefix or server is changed. The first
+observer preparation fails before attachment because the probe's nested Linux
+PID is absent from the outer container's procfs. That attempt is preserved;
+the measured controls select the actual executable mapping and start time.
+
+Read-only XNU `bsd/kern/kern_event.c:2344-2417,2470-2488` performs debounce and
+port attachment without requiring the caller to equal the bound servicer.
+Its inheritor is the existing owner, otherwise the workqueue's bound thread,
+at `kern_event.c:2048-2054`; `osfmk/ipc/ipc_pset.c:611-665` links the actual
+eligible port. If the next original tuple confirms a foreign servicer, a real
+extension must retain and validate that target and link donation to its
+turnstile. Dropping the client guard or reporting success with no such backend
+would be incorrect. No production implementation changes in this result.
+
+The reusable helper `tools/observe_workloop_sync_ipc.py` reuses the existing
+observer template. It follows successful requests until return 45, keeps 128
+recent tuples and caps the total at 4096 requests. It records each actual loop,
+event, debounce comparison, current Mach thread, caller frames and return,
+then captures the eventual signal and maps or bounded interrupt and detaches.
+Original-file and adapter hashes, process start time and entry bytes are checked
+before observation. The synthetic fixture survives SIGRTMIN+1 and int3, checks
+fault, interrupt and normal exit, and verifies that a successful return followed
+by 45 is retained with bounded history. The original failed tuple remains
+unmeasured until bootstrap's distinct next round. No runtime gate, metric,
+frame or Simulator acceptance check advances in this kernel diagnosis.
+
+Frozen observer-only handoff
+`.cache/large/native-sync-ipc-backboardd-observer-v52-r2/snapshot.json`, SHA
+`db436b9c7e9e66c15037f24d437f862de8e9af8b1c40bb0bb79d9834de4dc369`,
+contains 18 verified read-only payloads and its exact command in `handoff.json`.
+It includes the helper's dependencies and qualified source, with no installed
+provider changes. All 195 repository tests pass without skips in 29.868 seconds.
+The final uninstrumented platform-7 current-servicer control exits 0 in
+20.264 seconds with real attachment, reply and cleanup; the same owned server
+survives. Exact commands, statuses, durations, original-image and provider
+hashes are retained in the evidence directory above. Worker OpenAI gpt-6.1-sol.
 
 ## Original launchd_sim synchronous IPC succeeds
 

@@ -4,6 +4,7 @@
 #include <stdatomic.h>
 extern int printf(const char *,...),fflush(void *);
 extern int strcmp(const char *,const char *);
+extern char *getenv(const char *);
 extern int pthread_workqueue_setup(const struct xsim_workqueue_config *,size_t);
 extern int kevent_id(uint64_t,const struct xsim_kevent_qos *,int,struct xsim_kevent_qos *,int,void *,unsigned long *,unsigned int);
 extern uint32_t mach_task_self_;
@@ -45,12 +46,20 @@ static int (*backend_inspect)(uint64_t,uint64_t *);
 static uint32_t lifetime_reply;
 static int lifetime_result;
 static int priority_refusal;
+static int foreign_servicer;
+static const uint64_t destination_key=0xabcdef004849;
+static uint32_t destination_ready,destination_release,destination_done;
 struct message {struct xsim_mach_header header;uint64_t payload;unsigned char trailer[128];};
 struct sender_state {int special;uint32_t reply;int result;};
 static void worker(unsigned long p){(void)p;atomic_store(&failed,1);}
 static void callback(uint64_t *k,void **list,int *n)
 {
     (void)list;*n=0;
+    if(foreign_servicer && *k==destination_key) {
+        if(semaphore_signal(destination_ready) || semaphore_timedwait(destination_release,30) ||
+           semaphore_signal(destination_done))atomic_store(&failed,1);
+        return;
+    }
     if(!require_attachment || *k!=key || atomic_exchange(&callback_requested,2)!=1){atomic_store(&failed,1);return;}
     callback_result=roundtrip(1);
     if(semaphore_signal(callback_done))atomic_store(&failed,1);
@@ -181,14 +190,15 @@ static int roundtrip(int special)
     if(recv||msg.header.id!=0x4848||msg.payload!=0x1122334455667788)return 2;
     uint32_t reply=msg.header.remote,type=0,refs=0;
     if(mach_port_type(mach_task_self_,reply,&type)||mach_port_get_refs(mach_task_self_,reply,2,&refs))return 3;
-    word=key;
-    struct xsim_kevent_qos e={.ident=reply,.filter=-17,.flags=9,.udata=key,
-        .fflags=0x80000100U,.ext={0,(uintptr_t)&word,UINT64_MAX,key}};
+    uint64_t target=foreign_servicer && special?destination_key:key;
+    word=target;
+    struct xsim_kevent_qos e={.ident=reply,.filter=-17,.flags=9,.udata=target,
+        .fflags=0x80000100U,.ext={0,(uintptr_t)&word,UINT64_MAX,target}};
     uint64_t port_state=0;
     int validation=validate?validate(reply,&port_state):-1;
     struct xsim_workloop_snapshot initial={0};
-    if(special && require_attachment && inspect(key,&initial))return 10;
-    int error=-1;long count=change(key,&e,&error);
+    if(special && require_attachment && inspect(target,&initial))return 10;
+    int error=-1;long count=change(target,&e,&error);
     printf("server_validation=%d actual_port_state=0x%llx\n",validation,(unsigned long long)port_state);
     printf("sync_ipc special=%d request_id=%d reply_name=%u actual_type=0x%x refs=%u result=%ld receipt=%d\n",
         special,msg.header.id,reply,type,refs,count,error);fflush(0);
@@ -196,7 +206,7 @@ static int roundtrip(int special)
     if(special && require_attachment) {
         struct xsim_workloop_snapshot attached={0};
         uint64_t linked_state=0;
-        int present=inspect(key,&attached);
+        int present=inspect(target,&attached);
         int linked_validation=validate?validate(reply,&linked_state):-1;
         uint32_t linked_refs=0;
         int refs_error=mach_port_get_refs(mach_task_self_,reply,2,&linked_refs);
@@ -206,9 +216,13 @@ static int roundtrip(int special)
         /* A client-side note alone cannot prove a real server attachment.
          * Match the actual original state-4 special reply and require XNU's
          * WORKLOOP_KNOTE state, retaining the real send-once right. */
-        if(port_state!=0x10400040000ULL || error || count || present || attached.notes!=initial.notes+1 ||
-           linked_state!=0x10200040000ULL || refs_error || linked_refs!=1)attachment_error=8;
-        if(!attachment_error && priority_control("attached"))attachment_error=11;
+        if(port_state!=0x10400040000ULL || error!=(foreign_servicer?45:0) ||
+           count!=(foreign_servicer?1:0) || present || attached.notes!=initial.notes+!foreign_servicer ||
+           linked_state!=(foreign_servicer?0x10400040000ULL:0x10200040000ULL) ||
+           refs_error || linked_refs!=1)attachment_error=8;
+        if(foreign_servicer)printf("foreign_servicer_control actual_special_reply=1 truthful_refusal=%d no_linkage_mutation=%d destination_callbacks=%u\n",
+            error==45,linked_state==port_state,attached.callbacks);
+        if(!attachment_error && !foreign_servicer && priority_control("attached"))attachment_error=11;
     }
     /* No request is consumed by kevent; the actual send-once right must still reply. */
     msg=(struct message){.payload=0x8877665544332211};
@@ -222,11 +236,11 @@ static int roundtrip(int special)
     }else if(error!=2)return 6; /* XNU excludes ordinary SEND_ONCE rights. */
     if(!error) {
         e.flags=7;e.fflags=0x80000000U;e.ext[1]=0;
-        if(change(key,&e,&error)||error)return 7;
+        if(change(target,&e,&error)||error)return 7;
     }
     if(special && require_attachment) {
         struct xsim_workloop_snapshot detached={0};
-        int present=inspect(key,&detached);
+        int present=inspect(target,&detached);
         printf("attachment_cleanup named_state=%d notes=%u\n",present,detached.notes);
         if(present || detached.notes!=initial.notes)attachment_error=9;
     }
@@ -269,9 +283,14 @@ int main(int argc,char **argv)
     if(argc==3 && !strcmp(argv[2],"--backend-lifetimes"))lifetime_mode=1;
     else if(argc==3 && !strcmp(argv[2],"--backend-task-exit"))lifetime_mode=2;
     else if(argc==3 && !strcmp(argv[2],"--backend-priority-refusal")){lifetime_mode=1;priority_refusal=1;}
+    else if(argc==3 && !strcmp(argv[2],"--foreign-servicer-control")){require_attachment=1;foreign_servicer=1;}
     else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
         require_attachment=1;
+    }
+    if(getenv("XSIM_SYNC_IPC_OBSERVER_PAUSE")) {
+        printf("sync_ipc_probe_observer_ready namespace_pid=%d\n",__linux_syscall(39,0,0,0,0,0,0));fflush(0);
+        usleep(5000000);
     }
     void *p=dlopen(argv[1],2);if(!p)return 2;
     inspect=(int (*)(uint64_t,struct xsim_workloop_snapshot *))dlsym(p,"xsim_workloop_inspect");if(!inspect)return 3;
@@ -291,6 +310,15 @@ int main(int argc,char **argv)
     int first=roundtrip(0),second=0;
     if(require_attachment) {
         if(priority_control("before") || semaphore_create(mach_task_self_,&callback_done,0,0))return 12;
+        if(foreign_servicer) {
+            if(semaphore_create(mach_task_self_,&destination_ready,0,0) ||
+               semaphore_create(mach_task_self_,&destination_release,0,0) ||
+               semaphore_create(mach_task_self_,&destination_done,0,0))return 16;
+            struct xsim_kevent_qos destination={.ident=destination_key,.filter=-17,.flags=1,.fflags=1,
+                .qos=(int)_pthread_qos_class_encode(0x15,0,0)};
+            int error=0;
+            if(change(destination_key,&destination,&error) || error || semaphore_timedwait(destination_ready,30))return 17;
+        }
         atomic_store(&callback_requested,1);
         struct xsim_kevent_qos request={.ident=key,.filter=-17,.flags=1,.fflags=1,
             .qos=(int)_pthread_qos_class_encode(0x15,0,0)};
@@ -299,6 +327,14 @@ int main(int argc,char **argv)
         second=callback_result;
         request.flags=2;
         if(change(key,&request,&error)||error || destroy_loop(key) || semaphore_destroy(mach_task_self_,callback_done))return 14;
+        if(foreign_servicer) {
+            if(semaphore_signal(destination_release) || semaphore_timedwait(destination_done,30))return 18;
+            request.ident=destination_key;
+            if(change(destination_key,&request,&error) || error || destroy_loop(destination_key) ||
+               semaphore_destroy(mach_task_self_,destination_ready) ||
+               semaphore_destroy(mach_task_self_,destination_release) ||
+               semaphore_destroy(mach_task_self_,destination_done))return 18;
+        }
         if(priority_control("after"))return 15;
     } else second=roundtrip(1);
     struct xsim_workloop_snapshot state={0};int present=inspect(key,&state);

@@ -22,7 +22,10 @@ class WorkloopSyncIpcObserverTests(unittest.TestCase):
     def test_normal_exit_preserves_completed_returns(self):
         self.run_fixture(False, normal_exit=True)
 
-    def run_fixture(self, bounded, normal_exit=False):
+    def test_follow_success_until_refusal_keeps_bounded_recent_requests(self):
+        self.run_fixture(False, follow_refusal=True)
+
+    def run_fixture(self, bounded, normal_exit=False, follow_refusal=False):
         local = bool(shutil.which('gdb'))
         container = os.environ.get('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-bootstrap')
         prefix = [] if local else ['docker', 'exec', '--user', 'root', container]
@@ -59,8 +62,9 @@ int main(int argc,char **argv) {
     struct event event={.ident=0xe6a0f,.filter=-17,.flags=9,.udata=0x5678,.fflags=1};
     workloop_change(&loop,&event);
     event.fflags=0x80000100;event.ext[1]=(uintptr_t)&value;event.ext[2]=UINT64_MAX;event.ext[3]=value;
-    int result=workloop_change(&loop,&event);
-    event.data=1;int passed=workloop_change(&loop,&event);
+    int follow=argc>3 && !strcmp(argv[3],"follow");
+    event.data=follow?1:0;int result=workloop_change(&loop,&event);
+    event.data=follow?0:1;int passed=workloop_change(&loop,&event);
     printf("handled=%d survived_int3=1 result=%d passed=%d\n",handled,result,passed);fflush(stdout);
     if(argc>3 && !strcmp(argv[3],"exit"))return 0;
     if(argc>3)sleep(3);
@@ -69,9 +73,12 @@ int main(int argc,char **argv) {
 ''')
             subprocess.run(['gcc', '-g', '-O0', '-static', '-Wall', '-Wextra', '-Werror', str(source), '-o', str(binary)], check=True)
             script = directory / 'observe.gdb'
+            config = {'entry': '*workloop_change', 'max_observations': 2}
+            if follow_refusal:
+                config.update(stop_after_result=45, max_observations=1, max_total_requests=4)
             script.write_text((ROOT / 'tools/workloop_sync_ipc_observer.gdb.in').read_text().replace(
-                'OBSERVER_CONFIG', repr({'entry': '*workloop_change', 'max_observations': 2})))
-            target = subprocess.Popen([*prefix, str(binary), str(ready), str(go), *(['exit'] if normal_exit else ['bounded'] if bounded else [])],
+                'OBSERVER_CONFIG', repr(config)))
+            target = subprocess.Popen([*prefix, str(binary), str(ready), str(go), *(['follow'] if follow_refusal else ['exit'] if normal_exit else ['bounded'] if bounded else [])],
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 5
@@ -91,6 +98,21 @@ int main(int argc,char **argv) {
                 self.assertEqual(row['outcome'], 'inferior-exited' if normal_exit else 'bounded-interrupt' if bounded else 'fault-observed')
                 self.assertEqual(row['detached'], not normal_exit)
                 self.assertEqual(row['signal'], None if normal_exit else 2 if bounded else 11)
+                if not normal_exit:
+                    self.assertIn(str(binary), row['final_maps'])
+                if follow_refusal:
+                    returns = [json.loads(line.removeprefix('XSIM_SYNC_LOOP_RETURN ')) for line in observed.stdout.splitlines()
+                               if line.startswith('XSIM_SYNC_LOOP_RETURN ')]
+                    self.assertEqual([item['result'] for item in returns], [0, 45])
+                    self.assertEqual(row['request_count'], 2)
+                    self.assertEqual(len(row['observations']), 1)
+                    self.assertEqual(row['observations'][0]['result'], 45)
+                    self.assertGreater(row['observations'][0]['caller_return_address'], 0)
+                    self.assertTrue(row['observations'][0]['caller_frame_chain'])
+                    self.assertTrue(row['observations'][0]['debounce']['matches'])
+                    self.assertIn('handled=2 survived_int3=1 result=0 passed=45', stdout, stderr)
+                    self.assertEqual(target.returncode, -signal.SIGSEGV if local else 128 + signal.SIGSEGV)
+                    return
                 self.assertEqual(len(row['observations']), 2, observed.stdout)
                 self.assertEqual([r['result'] for r in row['observations']], [45, 0])
                 self.assertEqual(row['observations'][0]['retained_sync_notes'], [])
