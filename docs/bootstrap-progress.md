@@ -1,7 +1,70 @@
 ## Status
-Blocker: Original backboardd's synchronous IPC handoff reports unsupported error 45 and triggers SIGILL in libdispatch; SpringBoard then calls exit(0) before a frame arrives.
-Evidence: .cache/evidence/bootstrap-backboardd-sync-tuple-v51-r1/filter-stop/
-Next: Stopped under the user's filter rule; preserve the unaccepted tuple capture and unchanged provider state without further execution.
+Blocker: Original backboardd asks to attach synchronous IPC to a workloop served by another thread, receives unsupported error 45 and triggers SIGILL before a frame arrives.
+Evidence: .cache/large/bootstrap-v52-original-backboardd-foreign-servicer-capture-v1/snapshot.json
+Next: Kernel must implement a real attachment to the authenticated bound servicer, retain its lifetime and prove cleanup before bootstrap replays the unchanged original jobs.
+
+## Original backboardd foreign-servicer synchronous IPC tuple measured
+
+The user resumed work after the historical filter stop below. One new capture
+runs the unchanged accepted kernel `108bb9e4` and display addon `300c98f1` in
+the existing owned `bootstrap-ui-replay-v51-r3-prefix` and overlay, server
+43/starttime 2824516. No provider installation, new prefix or Apple-file edit
+occurs. All ten kernel production hashes and 71 composite bridge hashes match.
+Frozen observer `db436b9c` passes verification and the exact-current five
+fixtures pass in 7.351 seconds before attachment. They include SIGRTMIN+1,
+int3, a real synthetic fault, normal exit, interrupt/detach and successful
+requests followed by refusal. All 195 repository tests pass with one existing
+skip in 32.758 seconds.
+
+Original backboardd Linux 35025/starttime 3381206, worker 40995, makes the
+actual synchronous IPC request for port 74759 at 1792419062.3989053. Its loop
+owner is 0, active is 1 and scheduler priority is 0. Its bound servicer is
+Mach thread 76803, while this worker's actual pthread Mach thread is 76299.
+The full 72-byte event has filter -17, flags 9, fflags `0x80000100`, xflags 0
+and an exact full-width debounce match. The paired completed return is 45,
+without capture or return errors and without a retained sync note. The same
+worker then takes SIGILL with RAX/RDI 45 and R12 74759. Final mappings and
+unchanged original libdispatch SHA `c8916ca8` normalize its fault to VM
+`0x38bdf`, `__dispatch_sync_ipc_handoff_begin.cold.1`, bytes `0f0b`.
+
+Independent server correlation confirms that exact worker's `thread_self_trap`
+returns 76299 at 1792419062.396574. Its RPC 83 reply at
+1792419062.399800 reports error 45 and state `0x10400040000`; no RPC 84 from
+that worker appears before its fault. This resolves the previously unmeasured
+predicate in `native/workloop.c:253`: the bound servicer differs from the
+caller. It does not justify removing the eligibility check or returning a
+fabricated success. The read-only local XNU reference chooses a workloop owner
+or bound thread as inheritor at `bsd/kern/kern_event.c:2037-2056` and performs
+sync-IPC attachment at `:2354-2417`. Kernel owns the real foreign-servicer
+attachment and lifetime implementation.
+
+A separate read-only reviewer confirms the paired request/return/result,
+original identity and hashes, supported event, debounce and same-worker fault.
+The raw gdb warning is preserved verbatim: "Target and debugger are in
+different PID namespaces; thread lists and other data are likely unreliable.
+Connect to gdbserver inside the container." The same-worker server identity
+corroborates the pthread Mach-name read. Gdb uses all-stop scheduling and may
+perturb timing; this is one observed request, not a claim about frequency.
+
+Observer command exits 0 in 121.243 seconds; its wrapper takes 185.847 seconds.
+Driver exits 0 in 410.252 seconds, master exits 0 in 411.780 seconds, and unload
+returns 0 in 23.281 seconds. RunningBoard, logd and notifyd need
+identity-checked SIGKILL after the 45-second grace. Qt is reaped; final
+inventory has no live original, managed host or debugger. The same server
+survives with TracerPid 0. No frame arrives in the 300-second observation and
+all four Simulator acceptance checks remain false. No further replay is made;
+two attempts remain unused in this new round.
+
+Frozen full-round handoff
+`bootstrap-v52-original-backboardd-foreign-servicer-capture-v1`, manifest SHA
+`8b372c6cffd93f53f69f10868eed6681f481bcaa76765e2d92cbb366d11b168a`,
+contains 120 read-only payloads and passes the shared verifier. Exact commands,
+stdout/stderr, elapsed times, original-image/provider hashes, raw server window
+and final cleanup are under `.cache/evidence/bootstrap-backboardd-sync-tuple-v52-r1/`.
+A read-only whole-file log scan is terminated by exact helper identity and
+replaced with a bounded timestamp-window read; both attempts are retained.
+No cybersecurity filter rejection occurs in this resumed workstream result.
+Worker and independent reviewer OpenAI gpt-6.1-sol.
 
 ## Safety-filter checkpoint during original workloop tuple capture
 
