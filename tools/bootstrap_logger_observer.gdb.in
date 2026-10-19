@@ -12,6 +12,10 @@ GLOBALS_TABLE = json.loads(r'''GLOBALS_JSON''')
 TARGET = json.loads(r'''TARGET_JSON''')
 state = {'outcome': 'incomplete', 'started_unix_time': time.time(), 'reason': None,
          'target': TARGET, 'sites': [], 'globals_samples': [], 'fd_inventory': []}
+state['preserves_sigtrap'] = bool(TARGET.get('preserve_sigtrap'))
+state['trap_observations'] = []
+if state['preserves_sigtrap']:
+    gdb.execute('handle SIGTRAP stop print nopass', to_string=True)
 remembered_errno = {}
 remembered_ca_lookup = {}
 def capture(command):
@@ -74,7 +78,8 @@ def image_slide(suffix, text_vm, fat_offset):
         if len(f) == 6 and 'r-x' in f[1] and f[5].endswith(suffix):
             expected = TARGET.get('image_sha256', {}).get(suffix)
             if expected:
-                assert hashlib.sha256(pathlib.Path(f[5]).read_bytes()).hexdigest() == expected, 'image hash mismatch: ' + suffix
+                image_file = TARGET.get('image_files', {}).get(suffix, f[5])
+                assert hashlib.sha256(pathlib.Path(image_file).read_bytes()).hexdigest() == expected, 'image hash mismatch: ' + suffix
             value = int(f[0].split('-')[0], 16) - (text_vm + int(f[2], 16) - fat_offset)
             state.setdefault('image_slides', {})[suffix] = value
             return value
@@ -243,6 +248,12 @@ def armed():
     return count
 def stopped(event):
     state['signal'] = getattr(event, 'stop_signal', None)
+    if state['preserves_sigtrap'] and state['signal'] is None and not isinstance(event, gdb.BreakpointEvent):
+        try:
+            if int(gdb.parse_and_eval('$_siginfo.si_signo')) == 5:
+                state['signal'] = 'SIGTRAP'
+        except gdb.error:
+            pass
 def exited(event):
     state['inferior_exit'] = dict(exit_code=getattr(event, 'exit_code', None), unix_time=time.time())
 gdb.events.stop.connect(stopped)
@@ -251,11 +262,22 @@ try:
     assert hashlib.sha256(pathlib.Path(TARGET['original_path']).read_bytes()).hexdigest() == TARGET['original_sha256'], 'original image hash mismatch'
     compute_slide()
     count = armed()
+    state['armed_breakpoint_count'] = count
     globals_sample('armed')
     print('XSIM_LOGGER_ARMED ' + json.dumps(dict(sites=count)), flush=True)
+    resume = 'continue'
     while gdb.selected_inferior().pid:
         state['signal'] = None
-        gdb.execute('continue')
+        command, resume = resume, 'continue'
+        gdb.execute(command)
+        if state['preserves_sigtrap'] and state['signal'] == 'SIGTRAP' and gdb.selected_inferior().pid:
+            item = dict(signal='SIGTRAP', unix_time=time.time(), rip=int(gdb.parse_and_eval('$pc')),
+                        maps=maps(), siginfo=capture('p $_siginfo'),
+                        final_frame_chains=[dict(thread=list(gdb.selected_thread().ptid), frames=frames())])
+            state['trap_observations'].append(item)
+            emit('LOGGER_TRAP', item)
+            resume = 'signal SIGTRAP'
+            continue
         if state['signal'] == 'SIGINT':
             state.update(outcome='stall-observed', reason='bounded-observation-interrupt', unix_time=time.time())
             break
@@ -267,7 +289,10 @@ try:
                 print('XSIM_CAPTURE ' + command + '\n' + capture(command), flush=True)
             break
     if state['outcome'] == 'incomplete':
-        state['reason'] = 'process-exited-without-fault'
+        if state['preserves_sigtrap'] and state['trap_observations']:
+            state.update(outcome='trap-exit-observed', reason='process-exited-after-trap')
+        else:
+            state['reason'] = 'process-exited-without-fault'
 except KeyboardInterrupt:
     state['reason'] = 'observer-interrupted'
 except Exception as error:
@@ -283,6 +308,9 @@ finally:
             state['final_stacks'] = capture('thread apply all bt 20')
         except Exception as error:
             state['final_capture_error'] = str(error)
+        if state['preserves_sigtrap'] and state['signal'] in ('SIGTRAP', 'SIGSEGV', 'SIGBUS', 'SIGILL', 'SIGABRT'):
+            state['signal_delivery_on_detach'] = state['signal']
+            state['queued_signal_result'] = capture('queue-signal ' + state['signal'])
         state['detach'] = capture('detach')
     gdb.events.stop.disconnect(stopped)
     gdb.events.exited.disconnect(exited)

@@ -1,7 +1,90 @@
 ## Status
-Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while datamigrator waits for an original migration plugin's reply, and no frame reaches Qt.
-Evidence: .cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json
-Next: Allow a longer same-provider observation while recording actual migration plugin advancement before treating a sampled wait as a compatibility failure.
+Blocker: Automatically restarted original SpringBoard processes exit with status 78 before any frame reaches Qt, and the actual exit caller is unknown.
+Evidence: .cache/large/bootstrap-v53-migration-exit-replacement-capture-v1/snapshot.json
+Next: Validate the loader file identity in its actual namespace, qualify the corrected observer, then capture the exit caller with the one remaining original replay.
+
+## Migration orchestrator exits and automatic SpringBoard replacements exit 78
+
+Attempt 2 reuses kernel `9e851811`, display `300c98f1`, numeric helper
+`c8330269`, the owned v53 prefix/configuration, server 61/starttime 4242721
+and persistent v42 device data. No installed provider or Apple image changes.
+The original observation starts at 1800 seconds, extends to 3600 seconds for
+actual automatic SpringBoard replacements, then is shortened after the last
+authorized observer request. Exact live duration-control mutations are in
+`attempt2-extension-steering.json` and `attempt2-cleanup-steering.json`.
+The final sample is at 2550.236 seconds. Driver exits 0 in 2638.412 seconds.
+
+The unchanged migration path loads additional original plugins. Read-only,
+identity-checked maps show KeyboardUIMigrator, LanguageAssetMigrator,
+MessageAccountsMigrator and MobileAsset in wrapper Linux 108832, followed by
+PassbookDataMigrator and PreferencesMigrator in Linux 111345. These are
+loading observations, not proof of each plugin's result. Actual launchd logs
+record 13 wrapper exits: ten exit(0), one SIGSEGV and two SIGKILL. The SIGSEGV
+belongs to the MobileSafari-mapped wrapper Darwin 77254; the second SIGKILL
+belongs to the Passbook/Preferences-mapped wrapper Darwin 94981. These signals
+occur during ordinary observation, separately from our later cleanup. Their
+causes are unknown; no timeout, watchdog or unsupported operation is inferred.
+
+Original datamigrator Linux 83588/Darwin 67664 exits 0 at
+17:50:00.016921 UTC. This proves the orchestration process exits zero after
+those plugin faults. It does not prove every plugin succeeded or capture the
+final DataMigration reply. Original SpringBoard Linux 78294/Darwin 62502
+exits from SIGTRAP at 17:49:56.459787 UTC without an attached observer. Its
+trap PC and caller remain unknown. Timing alone establishes no causal link.
+Original launchd automatically restarts its unchanged constantly-running job.
+Thirteen replacement exits with status 78 are recorded before cleanup,
+including several before any attachment. Their original executable maps are
+verified, but their actual SpringBoard main entry is unverified.
+
+Three qualified observer requests inspect genuine replacements within this
+same replay; none captures an exit caller. The zero-breakpoint trap-preserving
+request observes Linux 121002 exit 78 with zero traps. The original libc-exit
+request arms all four checked sites in Linux 122193, observes zero hits and
+exit 78. At arming that one-thread process has original PodcastsFoundation
+open on FD4. The final own-loader request observes Linux 123726 exit 78 but
+arms zero sites: every image-validation attempt fails with ENOENT for
+`/proc/123726/root/usr/lib/dyld`. Its recorded maps do contain `/usr/lib/dyld`
+with device 00:4d/inode 30934010; its one-thread FD inventory has original
+NetworkExtension open on FD4 at arming. The actual root/mount namespace alias
+was not surveyed. Those FD snapshots describe the arming instant, not the
+phase or caller at final exit. The loader diagnostic is unaccepted and the
+halt string remains unknown. No retry follows this final capture request.
+
+The new opt-in observer preserves actual SIGTRAP delivery, distinguishes
+application traps from debugger breakpoints and queues genuine fatal signals
+on detach. Synthetic controls cover handled SIGRTMIN+1 and int3 followed by
+a real fault, an unhandled int3, and bounded detach while alive, for both the
+signal-only and exit-caller modes. Failed fixture iterations and their
+identity-checked synthetic cleanup remain preserved. The final exact source
+passes all six controls before the final original attachment; all 198
+repository tests pass with one existing skip in 38.074 seconds. The older
+signal-only observer suppresses SIGTRAP: its earlier absence of captured
+faults excludes no original trap. The long driver's raw
+`unperturbed_by_debuggers: true` flag applies only to the initial migration
+and first SpringBoard exit; the summary explicitly corrects its scope for
+the three later attachments. No compatibility provider changes are justified.
+
+SFB check-in, 1170x2532 mode, swapchain and Indigo registration remain present,
+but no frame arrives in 2550 seconds. Qt runs on xcb/:1 and is terminated and
+reaped with status -15. Parent unregister and three managed remove calls fail
+with context result 1105; unload exits 0 in 0.247 seconds but six original
+survivors require identity-checked SIGKILL after the 45-second grace period.
+Independent inspection then finds three bridge hosts still alive. Cleanup
+kills this run's subordinate host launchd 78188/starttime 4589905 and its
+three exact bridge children, preserving baseline launchd 76/starttime 4242735
+and server 61. Final independent inventory has no live original, managed
+bridge, debugger or synthetic fixture. The same server survives with
+TracerPid 0. Full clean lifecycle and all four acceptance checks remain false.
+Two original replays are used; one remains in this capture round.
+
+Frozen `bootstrap-v53-migration-exit-replacement-capture-v1`, manifest SHA
+`150c89f8e63b40eb5936b1750a65bb4f5d5fb9f7b28eec2ef08d5dcf910d9a68`,
+contains 351 read-only payloads and passes the shared verifier. Working summary is
+`.cache/evidence/bootstrap-migration-reply-v53-r1/attempt2-measured-summary.json`.
+It preserves exact reproduction, qualifications, commands, timing, original
+image/provider hashes, process maps/FDs, ordinary exits, negative observer
+results and cleanup. Earlier measured attempt 1 remains frozen as `93d9544d`.
+Worker OpenAI gpt-6.1-sol.
 
 ## Original migration plugins advance during a 600-second observation
 

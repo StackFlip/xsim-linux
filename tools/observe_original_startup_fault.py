@@ -115,12 +115,28 @@ def main():
                         help='Record original CGRect, selected mode and pointScale before the display assertion')
     traces.add_argument('--trace-exit', action='store_true',
                         help='Record original libc exit status and caller without changing the result')
+    traces.add_argument('--trace-loader-exit', action='store_true',
+                        help='Record the accepted Darling loader exit/halt caller and message')
+    parser.add_argument('--preserve-traps', action='store_true',
+                        help='Capture SIGTRAP and preserve its actual delivery and disposition')
     args = parser.parse_args()
     assert 1 <= args.bound_seconds <= 600
-    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit
+    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit
     assert not traced or args.target == 'springboard'
     images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else EXIT_IMAGES if args.trace_exit else {}
     sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else EXIT_SITES if args.trace_exit else {}
+    if args.trace_loader_exit:
+        from xsim.macho import MachO
+        loader = (args.provider_snapshot / 'dyld').read_bytes()
+        symbols = MachO(loader).symbols
+        checked = {'_exit': 0x54240, '__exit': 0xe3e3c, '_native_exit': 0xea5b0,
+                   '_sys_exit': 0xfeba0, '__ZN4dyld4haltEPKc': 0x7e60,
+                   '__ZL11dyldAPIhaltPKcS0_': 0x24420}
+        assert all(symbols.get(name) == vm for name, vm in checked.items()), 'loader symbols changed'
+        images = {'/usr/lib/dyld': hashlib.sha256(loader).hexdigest()}
+        sites = {name: [['image', '/usr/lib/dyld', vm, 0, 0],
+                        ['str-rdi'] if 'halt' in name else ['exit-caller']]
+                 for name, vm in checked.items()}
     evidence = args.evidence.absolute()
     assert evidence.parent == ROOT / '.cache/evidence' and not evidence.exists()
     storage = BASE / ('evidence-' + evidence.name)
@@ -130,6 +146,7 @@ def main():
     started = time.monotonic()
     program, image_hash = TARGETS[args.target]
     report = dict(runtime_apple_files_modified=False, breakpoints_used=traced,
+                  preserves_sigtrap=args.preserve_traps,
                   target_name=args.target, original_sha256=image_hash,
                   provider_snapshot_sha256=hashlib.sha256((args.provider_snapshot / 'snapshot.json').read_bytes()).hexdigest())
     try:
@@ -149,9 +166,12 @@ def main():
             identity = dict(original_path=target['original_path'], original_sha256=image_hash,
                             text_vm=0x100000000, text_file_offset=0, fat_offset=16384,
                             map_suffix='/RuntimeRoot/' + program, image_sha256=images)
+            identity['preserve_sigtrap'] = args.preserve_traps
+            if args.trace_loader_exit:
+                identity['image_files'] = {'/usr/lib/dyld': '/proc/%d/root/usr/lib/dyld' % target['pid']}
             render_script(script, sites, {}, identity)
         else:
-            source = Path(__file__).with_name('bootstrap_backboardd_observer.gdb.in')
+            source = Path(__file__).with_name('bootstrap_startup_trap_observer.gdb' if args.preserve_traps else 'bootstrap_backboardd_observer.gdb.in')
             script.write_bytes(source.read_bytes())
         report['observer_source_sha256'] = hashlib.sha256(source.read_bytes()).hexdigest()
         guard = ("python import pathlib,hashlib; p=pathlib.Path('/proc/%d'); "
@@ -176,11 +196,11 @@ def main():
     except Exception as error:
         report['error'] = repr(error)
     report['elapsed_seconds'] = time.monotonic() - started
-    report['exit_entry_observed'] = bool(args.trace_exit and
+    report['exit_entry_observed'] = bool((args.trace_exit or args.trace_loader_exit) and
         any('exit_caller' in site for site in report.get('observation', {}).get('sites', [])))
     (evidence / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
     observed_exit = report['exit_entry_observed'] and 'inferior_exit' in report.get('observation', {})
-    return 0 if observed_exit or report.get('observation', {}).get('outcome') in ('fault-observed', 'stall-observed') else 1
+    return 0 if observed_exit or report.get('observation', {}).get('outcome') in ('fault-observed', 'stall-observed', 'trap-exit-observed') else 1
 
 
 if __name__ == '__main__':

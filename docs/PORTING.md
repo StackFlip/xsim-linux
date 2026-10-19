@@ -5,24 +5,29 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Current original migration plugin progression on 2026-10-19
+## Current migration exits and SpringBoard replacement boundary on 2026-10-19
 
-A 600-second unchanged-provider replay observes successive original migration
-plugins in different wrapper processes: 00LaunchServicesMigrator and
-ContainerMigrator, then WebBookmarks, then MobileSafari. Original datamigrator
-runs its real request handlers and waits for a plugin-wrapper XPC reply.
-A separate main-thread snapshot reaches original QuartzCore backing-store
-synchronization from the NSRunLoop; it establishes no persistent graphics
-stall. Original backboardd main remains in its genuine CoreFoundation event
-loop, while its migration worker and SpringBoard's system-shell check-in
-continue waiting. No captured unsupported call or fault justifies a new
-adapter. The next observation should allow more time while measuring actual
-plugin progress. Accepted kernel `9e851811`, display `300c98f1`, numeric helper
-`c8330269`, the v53 prefix/server and persistent device data remain unchanged.
-Frozen 167-payload capture `93d9544d` preserves exact measured identities and
-cleanup. No frame arrives in 600 seconds; daemon cleanup still needs forced
-termination. All 197 tests pass with one existing skip, and all four Simulator
-acceptance checks remain false. See [bootstrap progress](bootstrap-progress.md).
+A 2550-second unchanged-provider observation reaches original datamigrator
+exit(0), after thirteen wrapper exits including one SIGSEGV and two SIGKILL.
+Additional original plugin maps prove continued loading, not successful
+migration of every plugin. The initial SpringBoard exits from SIGTRAP with
+its caller unobserved; launchd then automatically starts genuine replacements
+that repeatedly exit 78. Their executable mappings are verified, but actual
+SpringBoard main entry and exit caller remain unknown. Three qualified
+same-replay observers capture exit 78 without a caller. The last loader
+request arms zero sites because `/proc/123726/root/usr/lib/dyld` is absent,
+although its recorded maps contain `/usr/lib/dyld`. That diagnostic remains
+unaccepted; the next capture must validate the file alias in the actual
+namespace before attachment.
+
+Accepted kernel `9e851811`, display `300c98f1`, numeric helper `c8330269`,
+the v53 prefix/server and persistent device data remain unchanged. Frozen
+351-payload capture `150c89f8` preserves exact outcomes and forced
+cleanup. No frame arrives in 2550 seconds. All original, bridge and debugger
+processes are stopped; the same server survives. All 198 tests pass with one
+existing skip. Two original replays are used and one remains in this capture
+round. All four acceptance checks remain false. See
+[bootstrap progress](bootstrap-progress.md).
 
 ## Historical safety-filter checkpoint on 2026-10-19
 
@@ -260,6 +265,7 @@ runtime mounted read-only through APFS FUSE.
 | Genuine original numeric credentials clear backboardd accessibility wait; migration reply remains | `.cache/large/bootstrap-v53-original-numeric-credentials-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-foreign-sync-v53-r1/capture3-measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 313-payload capture `1052faec` preserves all three attempts on unchanged kernel `9e851811`, display `300c98f1`, v53 prefix/server61/start4242721. Owned frozen helper `c8330269` uses real Darwin setgid/setuid1000; public getter/proc/audit/fork/exec controls, denied root regain, truthful ENOENT, numeric original truncate0/21.855s and19-to4097 bytes pass. Registrar retains actual root host rights, temporarily selects verified euid1000 for original liblaunch_sim register/find/unregister and restores root; live missing-domain1102 cleanup passes. Direct64-byte original backboardd26028/SpringBoard26022 queries confirm all six IDs1000; Linux UID remains0. Host ps0/0 with unsupported539 remains a separate unresolved metadata discrepancy. Backboardd31699/start4429830 main advances to actual CFRunLoop and original VM0x10000e107, clearing its observed root-only AX wait. SpringBoard31693/start4429824 still waits in BKS system-shell check-in VM0x51323; backboardd worker38057 waits in DataMigration sendMessageSync/migrateCheckingNecessity/DMPerformMigration. No deadlock or missing-job claim. Qualified zero-breakpoint observers detach after bounded stalls. Driver0/410.967s, master0/411.444s, unload0/20.728s; four daemon survivors need SIGKILL, Qt reaped, final inventory clean and same server survives/TracerPid0. No frame in300s; all197 tests pass/skip1. Round exhausted and all four acceptance checks remain false. |
 
 | Original datamigrator handlers, wrapper main and successive plugin loading | `.cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-migration-reply-v53-r1/attempt1-measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 167-payload capture `93d9544d` reuses kernel `9e851811`, display `300c98f1`, numeric helper `c8330269`, v53 prefix/server61/start4242721 and persistent device data. Original wrapper63402 maps 00LaunchServicesMigrator/ContainerMigrator at300s, wrapper70621 maps WebBookmarks at450s and wrapper72701 maps MobileSafari at600s. Original datamigrator59658/Darwin45722 runs actual DMMigrator handlers; worker62712 waits synchronous runPluginAtPath XPC and worker62630 queues behind migration state. A separate main snapshot waits in original QuartzCore backing-store synchronization from NSRunLoop, without proving persistent stall. Wrapper70621 main reaches original VM0x100003251 and XPC NSRunLoop; worker71867 reads through actual dyld read_nocancel while WebBookmarks is mapped. No unsupported call/fault is captured. Backboardd48844 main remains CFRunLoop, worker58678 waits DMPerformMigration and SpringBoard48839 waits BKS system-shell check-in. Zero-breakpoint qualified observers detach; two initial180s migration-image discovery expirations remain preserved. Driver0/707.644s, master1/708.427s due those expirations, unload0/20.425s; four daemon survivors need SIGKILL, Qt reaches650s no-frame timeout/exit5, final inventory clean and same server survives/TracerPid0. All197 tests pass/skip1. One replay used, two remain. No frame in600s and all four acceptance checks remain false. |
+| Original migration orchestrator exit and automatic SpringBoard replacement exits | `.cache/large/bootstrap-v53-migration-exit-replacement-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-migration-reply-v53-r1/attempt2-measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Unchanged kernel9e851811/display300c98f1/numeric-helperc8330269 and same v53 prefix/server. Additional real plugin maps advance; 13 wrappers exit ten0/oneSIGSEGV/twoSIGKILL during ordinary running. Datamigrator83588/Darwin67664 exits0; this does not prove all plugins succeed or capture the final reply. Initial SpringBoard62502 exitsSIGTRAP with callerunknown; unchanged job restarts automatically and13 replacements exit78 before cleanup. Actual replacement main is unverified. Qualified trap-only observer captures exit78/no trap; four original libc exit sites arm but receive no hits; final own-loader observer arms0 because /proc/123726/root/usr/lib/dyld is absent despite mapped /usr/lib/dyld. Exit caller/halt string remainunknown; loader diagnostic unaccepted. All198 tests pass/skip1. Driver0/2638.412s, finalsample2550.236s/no frame, unregister/remove fail1105, unload0/.247s, six original survivors plus run-owned managed launchd/three bridges need identity-checkedSIGKILL; final inventory clean and server61/start4242721 survives/TracerPid0. Frozen 351 payloads/150c89f8. Two replays used, one remains; all four acceptance checks false. |
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
@@ -283,20 +289,23 @@ in the three-line status at the top of [bootstrap progress](bootstrap-progress.m
 The v51-r3 and earlier prefixes remain preserved.
 
 Original backboardd's main reaches its actual CoreFoundation event loop after
-a genuine numeric Darwin credential transition. SpringBoard still waits for
-system-shell check-in and backboardd's worker waits for DataMigration. The
-new capture verifies original datamigrator request handlers, wrapper main and
-successive original plugin loading over 600 seconds. The next same-provider
-observation should allow more time and distinguish continuing plugin progress
-from a persistent unsupported operation. One replay is used in this assigned
-round and two remain. No speculative original job or graphics acknowledgement
-is added. Kernel's foreign-servicer attachment component remains accepted in
-`9e851811`; its original attachment request/return remains unobserved here.
-Display's geometry and SFB path remain accepted. No frame or input-to-screen
-acceptance exists. The latest run cleans all original/managed/debugger
-processes after forced daemon termination and preserves the same server.
-Exact commands, stacks and plugin identities are preserved in bootstrap's
-`93d9544d` frozen handoff. None of the four acceptance checks advances.
+a genuine numeric Darwin credential transition. The longer same-provider
+observation reaches datamigrator exit(0) after ten wrapper exit(0), one SIGSEGV
+and two SIGKILL; successful completion of every plugin and the final reply
+remain unverified. Initial SpringBoard terminates from SIGTRAP, followed by
+automatic replacements that exit 78. The trap caller and replacement exit
+caller remain unknown; executable mapping alone does not prove main entry.
+The loader observer's file alias fails validation and arms zero sites, so
+validate its actual namespace/file identity before the remaining replay.
+Two original replays are used in this assigned round and one remains.
+No speculative job, graphics acknowledgement or provider is added. Kernel's
+foreign-servicer component remains accepted in `9e851811`; its original
+attachment request/return remains unobserved here. Display's geometry and SFB
+path remain accepted. No frame or input-to-screen acceptance exists. The
+latest run needs forced original and managed-host cleanup, then leaves no
+live original/bridge/debugger and preserves the same server. Exact commands,
+qualified observer source, maps, exits and cleanup are frozen as
+`150c89f8`. None of the four acceptance checks advances.
 
 ### Snapshot handoffs and historical boundaries
 
