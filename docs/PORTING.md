@@ -5,6 +5,26 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Current safety-filter stop on 2026-10-19
+
+The bootstrap subagent returned `This content was flagged for possible
+cybersecurity risk.` during the third, mode-addon original capture. The user's
+commit-and-stop rule applies. No retry, fallback, new build, test or capture
+runs after this stop. The capture is incomplete and establishes no new runtime
+gate. Bootstrap's new `bootstrap-ui-replay-v51-r2-prefix` is shut down; its
+runners and Qt process are terminated. Final inventory has no live original,
+managed host or debugger, with only historical zombies and the read-only APFS
+mount remaining. Exact cleanup and checkpoint:
+`.cache/evidence/bootstrap-sfb-mode-v51-r1/filter-stop/summary.json`.
+
+Earlier results below remain valid: original launchd_sim's IPC handoff returns
+zero, and original CA registration/display discovery succeeds. The frozen SFB
+mode addon passes its original-library wire check, but the full managed
+geometry result remains unaccepted. The separate IOSurface padded-allocation
+candidate is also unaccepted; completed component measurements and unfinished
+source are preserved in [display progress](native-display-progress.md). All
+four Simulator acceptance checks remain false.
+
 ## Current result on 2026-10-19
 
 The user resumed work after the historical filter checkpoint below. The frozen
@@ -149,6 +169,8 @@ runtime mounted read-only through APFS FUSE.
 
 | Original CA registration and display discovery succeed; actual display/configuration geometry is zero | `.cache/large/bootstrap-v51-sync-success-zero-geometry-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-sync-ipc-v51-managed-r1/`, [bootstrap progress](bootstrap-progress.md) | Frozen 237-payload capture `595db370` preserves two measured attempts and passes the verifier. A second narrow capture reuses the same v51 prefix/server/provider/jobs/environment. Original backboardd14786 finds one SFB display, completes detection, checks in CARenderServer using bootstrap1799 with return0/receive32263 and adds that right to the actual port set with return0. Original SpringBoard14775's real lookup returns0/send36611; its actual `__CASGetDisplays` reply is a329-byte binary plist containing one display. Selected CADisplay is nonnull. The actual display frame/bounds, computed logical bounds and SpringBoard configuration getter/storage are all CGRect(0,0,0,0), selected `_emptyMode`, pointScale1.0. SpringBoard then faults in libunwind during its valid-bounds assertion. This replaces the earlier missing-service diagnosis for current bytes. Driver0/414.699s, unload0/20.720s, four daemon survivors need SIGKILL; Qt is reaped, no frame arrives and final inventory is clean on the same server. Backboardd gdb exits0 with14 recorded sites; its wrapper and master exit1 because cleanup ends the process without a fault, so outcome remains incomplete. All191 final repository tests pass with no skip. No third replay or Simulator acceptance advances. |
 
+| Original SFB mode metadata component | `.cache/large/display-sfb-mode-addon-v1/snapshot.json`, `.cache/evidence/display-sfb-mode-v1/`, [display progress](native-display-progress.md) | Frozen listener-only addon `85e76ca5` has 15 read-only payloads and retains accepted kernel provider `108bb9e4`. The original SFB consumer changes from exit20 with zero scale/format/refresh to exit0 with 1170x2532, scale3, BGRA, sRGB and14388 centihertz. Dimensions/scale match the original selected iPhone17e profile; refresh is measured from the viewer's Qt backend. All192 tests pass with one skip at that component checkpoint. The managed third capture is interrupted by the filter stop; no SpringBoard geometry, frame, lifecycle or GUI acceptance is claimed for this addon. |
+
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.
 
@@ -159,12 +181,14 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v51-prefix` and
-`bootstrap-ui-replay-v51-overlay`, with configuration
-`device26-bootstrap-ui-replay-v51/ui/configuration`. All ten installed production
-hashes match the frozen accepted synchronous IPC component provider
-`108bb9e4`. The v50 diagnostic prefix and overlay remain preserved. Kernel owns
-its separate container and prefix; owners do not share live prefixes.
+Bootstrap owns stopped `bootstrap-ui-replay-v51-r2-prefix` and
+`bootstrap-ui-replay-v51-r2-overlay`, with configuration
+`device26-bootstrap-ui-replay-v51-r2/ui/configuration`. All ten kernel production
+hashes retain accepted provider `108bb9e4`; its bridge listener comes from frozen
+mode addon `85e76ca5`. The earlier v51 and v50 prefixes and overlays remain
+preserved. No further execution is authorized in this dispatch after the filter
+stop. Kernel owns its separate container and prefix; owners do not share live
+prefixes.
 
 Original launchd_sim's actual synchronous IPC request now returns zero and
 retains its real workloop note. The observed current servicer equals the actual

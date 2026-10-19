@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original SpringBoard receives a real display but its configuration bounds are zero by zero, so its display assertion throws and faults in Apple's libunwind.
-Evidence: .cache/evidence/bootstrap-sync-ipc-v51-managed-r1/
-Next: Display must correct the measured zero geometry or selected empty mode at the original framebuffer-to-QuartzCore boundary, then bootstrap repeats the original configuration check.
+Blocker: Original SpringBoard's last completed capture has zero display bounds and faults in Apple's libunwind; the mode-addon replay is incomplete after a safety-filter stop.
+Evidence: .cache/evidence/bootstrap-sfb-mode-v51-r1/filter-stop/
+Next: Stopped under the user's filter rule; preserve the new prefix, partial capture and unfinished integration without further execution.
+
+## Mode-addon capture stopped by safety filter
+
+The bootstrap model returned `This content was flagged for possible
+cybersecurity risk.` The parent coordinator froze the exact managed runner
+identities, shut down only the bootstrap-owned v51-r2 prefix, then terminated
+its frozen runners and Qt process. Shutdown exits zero. Final container
+inventory has no live original runtime, managed host or debugger; the read-only
+runtime mount and historical zombies remain. Cleanup commands, results and
+source hashes are in the evidence directory above. No new test, build, capture
+or original replay runs after the filter stop.
+
+Before the stop, bootstrap independently verifies frozen listener-only addon
+`85e76ca583f3d1c29eb5480cf2134c8f83ea2bd4edbc922ecc8fdbbdcb7fa116`
+and installs it in new `bootstrap-ui-replay-v51-r2-prefix` and overlay, preserving
+the earlier v51 base. All ten accepted kernel production hashes remain unchanged
+from `108bb9e4`. Exact SFB argv uses the actual selected iPhone17e profile,
+1170x2532, scale3 and measured Qt refresh14388 centihertz. Preparation exits0 in
+41.583 seconds, original truncate exits0, and exact-current observer fixtures
+pass before attachment. Attempt3 starts the same seven UI jobs and environment
+with required path substitutions. Its driver and overall lifecycle result are
+incomplete; no new geometry or frame acceptance is claimed. All four Simulator
+acceptance checks remain false.
+
+Future builder/verifier mode-configuration plumbing is checkpointed as
+preparation. Its generated argv check is recorded in
+`../future-caller-mode-verification.json`. The last completed repository suite
+has192 tests, exit0, no skip, in28.696 seconds. It precedes the final unaccepted
+IOSurface allocation edits, and no post-stop suite is run.
 
 ## Original render-server check-in succeeds, but actual display bounds are zero
 

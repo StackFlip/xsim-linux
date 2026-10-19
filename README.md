@@ -4,6 +4,11 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
+Work is stopped after a bootstrap subagent safety-filter rejection, following
+the user's commit-and-stop rule. The mode-addon runtime capture is incomplete;
+its owned prefix and Qt process are shut down. The IOSurface padded-allocation
+candidate remains unaccepted. See [the current checkpoint](docs/PORTING.md).
+
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a

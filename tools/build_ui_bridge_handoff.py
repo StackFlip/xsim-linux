@@ -26,6 +26,7 @@ from build_runtime_sfb_probe import SFB
 from run_simulator_bootstrap import verify_snapshot
 from verify_display_provenance import frozen
 from verify_native_display import APPLE, guest
+from sfb_mode_configuration import load_mode_configuration, mode_arguments
 import build_native_display
 
 LARGE = Path("/mnt/DATA/xsim-linux-cache")
@@ -43,7 +44,7 @@ SOURCES = ("ui_bridge_probe.c", "bootstrap_legacy.c", "bootstrap_legacy.h", "boo
            "weak_map_compat.m", "sfb_fence_compat.c", "ulock_compat.c", "viewer.cpp", "CMakeLists.txt")
 TOOLS = ("build_ui_bridge_handoff.py", "build_native_display.py", "build_indigo_probe.py", "build_iosurface_host_bridge.py",
          "build_indigo_system_probe.py", "build_ca_software.py", "build_native_xpc_shmem.py", "build_runtime_host_init.py",
-         "verify_ui_bridge_handoff.py")
+         "verify_ui_bridge_handoff.py", "sfb_mode_configuration.py")
 PROBE_SYMBOLS = {
     "libSystem": ("/usr/lib/libSystem.B.dylib", [
         "_NDR_record", "___bzero", "_dladdr", "_dlerror", "_dlopen", "_dlsym", "_fflush", "_printf", "_getenv", "_getpid",
@@ -84,7 +85,7 @@ def tbd(directory: Path, declarations: dict) -> list[Path]:
     return stubs
 
 
-def job_manifest(output: Path, string_wire_snapshot: dict) -> dict:
+def job_manifest(output: Path, string_wire_snapshot: dict, host_mode_configuration: dict) -> dict:
     """Exact environment and injection each staged UI job and host process needs."""
     d = guest(output)
     p7 = [f"{d}/{name}" for name in ("XsimXPCShmemSim.dylib", "XsimIOSurfaceHostSim.dylib", "XsimHIDHostSim.dylib",
@@ -103,6 +104,7 @@ def job_manifest(output: Path, string_wire_snapshot: dict) -> dict:
     return {
         "handoff": "display-ui-bridge-handoff-v1",
         "purpose": "backboardd-ready host bridge: host services in the Darling parent domain plus platform-7 adapters for original UI jobs",
+        "host_mode_configuration": host_mode_configuration,
         "host_processes_in_order": [
             {"name": "xsim-display", "side": "linux", "command": [str(output / "xsim-display"), "--socket", "<linux frame socket>",
                                                                "--input-socket", "<linux input socket>", "--save-frame", "<png>", "--report", "<json>"],
@@ -116,7 +118,7 @@ def job_manifest(output: Path, string_wire_snapshot: dict) -> dict:
              "environment": {**host_env, "SIMULATOR_FRAMEBUFFER_FRAMEWORK": "1",
                              "DYLD_INSERT_LIBRARIES": f"{d}/XsimLog.dylib:{d}/XsimWeakMap.dylib:{d}/XsimFence.dylib:{d}/XsimUlock.dylib"},
              "arguments": [f"{d}/sfb-listener", "com.apple.CoreSimulator.SimFramebufferServer", "<darwin frame socket>", "--runtime",
-                           "--width", "1170", "--height", "2532", "--apple-library", guest(APPLE), "--trace-origin", "1"],
+                           *mode_arguments(host_mode_configuration), "--apple-library", guest(APPLE), "--trace-origin", "1"],
              "ready_marker": "presentation listener ready"},
             {"name": "indigo-host-probe", "side": "darwin-host", "when": "verification probe only; finite: waits for one registration, sends keyboard down/up and one digitizer event, exits",
              "environment": host_env, "arguments": [f"{d}/indigo-host-probe"], "ready_marker": "registration listener ready",
@@ -164,7 +166,10 @@ def main() -> None:
     parser.add_argument("--viewer-build", type=Path, default=LARGE / "display-ui-bridge-viewer-build-v1")
     parser.add_argument("--sysroot", type=Path, default=ROOT / ".cache/darling-root/usr/libexec/darling")
     parser.add_argument("--string-wire", type=Path, default=LARGE / "display-host-string-wire-v1")
+    parser.add_argument("--host-mode-configuration", type=Path, required=True,
+                        help="Original selected-profile geometry and same-backend measured Qt refresh JSON")
     args = parser.parse_args()
+    host_mode_configuration = load_mode_configuration(args.host_mode_configuration)
     output, build, viewer_build, sysroot = (getattr(args, n).resolve() for n in ("output", "build", "viewer_build", "sysroot"))
     for path in (output, build, viewer_build):
         if not path.is_relative_to(LARGE) or not path.name.startswith("display-"):
@@ -235,7 +240,8 @@ def main() -> None:
     (framework / "Versions/A").mkdir(parents=True)
     (framework / "Versions/A/IOSurface").symlink_to("../../../XsimIOSurface.dylib")
     (framework / "IOSurface").symlink_to("Versions/A/IOSurface")
-    manifest = job_manifest(output, string_wire)
+    shutil.copyfile(args.host_mode_configuration, output / "host-mode-configuration.json")
+    manifest = job_manifest(output, string_wire, host_mode_configuration)
     manifest["build_records"] = records
     manifest["source_sha256"] = {f"native/display/{n}": sha256(ROOT / "native/display" / n) for n in SOURCES}
     manifest["tool_sha256"] = {f"tools/{n}": sha256(tools / n) for n in TOOLS}

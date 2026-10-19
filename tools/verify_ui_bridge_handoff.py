@@ -28,6 +28,7 @@ from build_indigo_probe import HID
 from build_runtime_sfb_probe import SFB
 from run_simulator_bootstrap import verify_snapshot
 from verify_native_display import APPLE, guest
+from sfb_mode_configuration import load_mode_configuration, mode_arguments
 
 LARGE = Path("/mnt/DATA/xsim-linux-cache")
 EXPECTED_PAYLOAD_SHA256_PREFIX = "5e446768"  # prior accepted 16x16 red/blue CALayer frame
@@ -131,6 +132,8 @@ def main() -> None:
     parser.add_argument("--handoff", type=Path, default=LARGE / "display-ui-bridge-handoff-v1")
     parser.add_argument("--managed-launcher", type=Path, help="launchctl-context from a separate frozen snapshot")
     parser.add_argument("--probe", type=Path, help="platform-7 diagnostic from a separate frozen snapshot")
+    parser.add_argument("--host-mode-configuration", type=Path,
+                        help="Explicit measured mode JSON; defaults to the frozen handoff's configuration")
     parser.add_argument("--prefix", default="/mnt/DATA/xsim-linux-cache/display-native-prefix-ctl-v6")
     parser.add_argument("--overlay", type=Path, default=LARGE / "display-native-overlay-ctl-v6")
     parser.add_argument("--device", type=Path, default=LARGE / "display-native-device-ctl-v6")
@@ -178,6 +181,10 @@ def main() -> None:
         report["handoff_snapshot"] = {"path": str(handoff / "snapshot.json"), "sha256": sha256(handoff / "snapshot.json"),
                                       "payloads": len(snapshot["files"])}
         manifest = json.loads((handoff / "ui-bridge-manifest.json").read_text())
+        mode_path = args.host_mode_configuration or handoff / "host-mode-configuration.json"
+        host_mode_configuration = load_mode_configuration(mode_path)
+        report["host_mode_configuration"] = {"path": str(mode_path), "sha256": sha256(mode_path),
+                                             "configuration": host_mode_configuration}
         client_probe = args.probe.resolve() if args.probe else handoff / "ui-bridge-probe-sim"
         if args.probe:
             probe_snapshot = verify_snapshot(client_probe.parent)
@@ -271,7 +278,7 @@ def main() -> None:
         submit("SFB", ["SIMULATOR_FRAMEBUFFER_FRAMEWORK=1",
                        f"DYLD_INSERT_LIBRARIES={d}/XsimLog.dylib:{d}/XsimWeakMap.dylib:{d}/XsimFence.dylib:{d}/XsimUlock.dylib"],
                [f"{d}/sfb-listener", "com.apple.CoreSimulator.SimFramebufferServer", guest(frame_socket), "--runtime",
-                "--width", "1170", "--height", "2532", "--apple-library", guest(APPLE), "--trace-origin", "1"])
+                *mode_arguments(host_mode_configuration), "--apple-library", guest(APPLE), "--trace-origin", "1"])
         if not wait_marker(evidence / "SFB.log", "presentation listener ready", 30):
             raise RuntimeError("SFB listener did not report readiness")
         indigo_name = "IndigoBridge" if args.qt_input else "Indigo"
