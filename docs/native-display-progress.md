@@ -1,7 +1,55 @@
 ## Status
 Blocker: Original SpringBoard receives a real display with empty selected mode and zero bounds, then its display-configuration assertion throws and libunwind faults.
 Evidence: `.cache/evidence/bootstrap-sync-ipc-v51-managed-r1-a2-springboard-observer/`
-Next: Measure original SpringBoard with the frozen display-mode addon and capture the original CA allocator request that the host IOSurface service rejects.
+Next: Stopped under the user's filter rule; complete the unaccepted allocation regression and mixed-client checks before any IOSurface handoff when work resumes.
+
+## Unaccepted IOSurface padding checkpoint at filter stop
+
+Work stopped when the bootstrap subagent returned
+`This content was flagged for possible cybersecurity risk.`, following the
+user's explicit commit-and-stop rule. No retry, rephrasing, model fallback,
+build, test, diagnostic capture or callback runs after that stop. Only owned
+display cleanup, evidence preservation and this checkpoint commit follow it.
+Evidence is `.cache/evidence/display-ca-iosurface-allocation-v1/`, particularly
+`filter-stop-summary.json` and `filter-stop-cleanup.json`. Frozen source/debug
+checkpoint `.cache/large/display-iosurface-padding-unaccepted-filter-stop-v1`
+is explicitly unaccepted and prohibits installation as a provider handoff.
+
+The completed original CA experiment captures its actual 392-byte serialized
+IOSurface request and decoded dictionary. It requests width 1170, height 2532,
+stride 4864, four bytes per element, packed BGRA and allocation size 12316672.
+The pixel span is 12315648 bytes; the requested allocation includes 1024 bytes
+of page padding. The host decoder succeeds, but `iosurface_cpu.m` rejects
+the allocation because its old validation requires exact equality with the
+pixel span. Original CA returns bounds zero; the diagnostic exits 20 in
+26.654 seconds. No kernel export is involved.
+
+The unaccepted source change backs the requested extent with real shared
+memory, rejects undersized and overflowing requests, and reports the actual
+allocation size. A field in the existing 48-byte shared header's former tail
+padding records that extent without changing other field offsets. Explicit
+mixed-old/new-client interoperability is still untested. A completed live
+control exits zero in 0.351 seconds, preserves the default 320-byte allocation,
+creates a real 4096-byte padded allocation, observes zero-fill and shared
+writeback at its last byte, and rejects undersized, overflowing and invalid
+stride requests.
+
+Before the filter stop, the own-container original-library CA retry completes
+with exit zero in 28.260 seconds. Original `_detectSimDisplays` returns 1,
+enumerates one display and returns bounds `(0,0,1170,2532)`. Three genuine
+method-2 allocations succeed with 36962304 mapped bytes. Methods 9, 11, 20
+and 21 continue to return unsupported. This measures component progress only.
+The complete repository suite has not run after this allocation change, no
+allocation addon is accepted, and original managed backboardd/SpringBoard
+have not run with these bytes. No gate, metric, frame or Simulator acceptance
+check advances. The earlier 192-test result belongs to the separate mode
+addon commit.
+
+The completed run removes its managed jobs. Stop cleanup checks that no owned
+probe, host service or Qt receiver remains live; dead probe zombies are
+retained in the final inventory. The unchanged display server 53/start 641914
+survives. Installed kernel/provider bytes are unchanged. No final callback
+or test is launched after the filter stop.
 
 ## Original SFB mode correction and next allocation boundary
 

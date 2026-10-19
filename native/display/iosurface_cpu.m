@@ -59,7 +59,14 @@ struct SurfaceStorage {
     uint32_t magic, version, width, height, stride, format;
     uint64_t mapping_bytes;
     uint32_t id, seed, locked;
+    /* This word occupies the version-1 header's former tail padding. Older
+     * readers retain every field offset and ignore it. Zero in an older
+     * allocation means the original stride*height size. */
+    uint32_t allocation_bytes;
 };
+_Static_assert(sizeof(struct SurfaceStorage) == 48, "preserve shared surface header size");
+_Static_assert(__builtin_offsetof(struct SurfaceStorage, allocation_bytes) == 44,
+               "allocation size uses only reserved header padding");
 
 struct MachHeader { uint32_t bits, size, remote, local, voucher; int32_t id; };
 struct LookupRequest { struct MachHeader header; uint32_t magic, version; };
@@ -120,14 +127,16 @@ static int number(const void *properties, const void *key, uint32_t *value, int 
 
 static int storage_valid(const struct SurfaceStorage *storage)
 {
+    uint64_t pixelBytes = (uint64_t)storage->stride * storage->height;
+    uint64_t allocationBytes = storage->allocation_bytes ? storage->allocation_bytes : pixelBytes;
     return storage->magic == XSIM_SURFACE_MAGIC && storage->version == 1 &&
         storage->width && storage->height &&
         storage->width <= XSIM_FRAME_MAX_DIMENSION &&
         storage->height <= XSIM_FRAME_MAX_DIMENSION &&
         (uint64_t)storage->stride >= (uint64_t)storage->width * 4 &&
         (storage->format == XSIM_FRAME_BGRA || storage->format == XSIM_FRAME_RGBA) &&
-        storage->mapping_bytes >= XSIM_SURFACE_PAGE +
-                                  (uint64_t)storage->stride * storage->height &&
+        allocationBytes >= pixelBytes && allocationBytes <= XSIM_FRAME_MAX_BYTES &&
+        storage->mapping_bytes >= XSIM_SURFACE_PAGE + allocationBytes &&
         storage->mapping_bytes <= XSIM_FRAME_MAX_BYTES + XSIM_SURFACE_PAGE &&
         !(storage->mapping_bytes % XSIM_SURFACE_PAGE);
 }
@@ -156,10 +165,12 @@ static int storage_valid(const struct SurfaceStorage *storage)
     }
     if (!stride) stride = (width * 4 + 63) & ~63u;
     uint64_t bytes = (uint64_t)stride * height;
-    if (stride < width * 4 || bytes > XSIM_FRAME_MAX_BYTES || (allocSize && allocSize != bytes)) {
+    uint64_t allocationBytes = allocSize ? allocSize : bytes;
+    if (stride < width * 4 || bytes > XSIM_FRAME_MAX_BYTES || allocationBytes < bytes ||
+        allocationBytes > XSIM_FRAME_MAX_BYTES) {
         [self release]; return 0;
     }
-    _mappingBytes = (XSIM_SURFACE_PAGE + bytes + XSIM_SURFACE_PAGE - 1) &
+    _mappingBytes = (XSIM_SURFACE_PAGE + allocationBytes + XSIM_SURFACE_PAGE - 1) &
                     ~(uint64_t)(XSIM_SURFACE_PAGE - 1);
     uint32_t identity = __atomic_add_fetch(&nextID, 1, __ATOMIC_RELAXED);
     snprintf(_sharedName, sizeof(_sharedName), "/xsim-iosurface-%d-%u", getpid(), identity);
@@ -172,7 +183,7 @@ static int storage_valid(const struct SurfaceStorage *storage)
     if (_storage == (void *)-1) { _storage = 0; [self release]; return 0; }
     *_storage = (struct SurfaceStorage){XSIM_SURFACE_MAGIC, 1, width, height,
         stride, format, _mappingBytes,
-        ((uint32_t)getpid() << 16) ^ identity, 0, 0};
+        ((uint32_t)getpid() << 16) ^ identity, 0, 0, (uint32_t)allocationBytes};
     return self;
 }
 
@@ -304,7 +315,8 @@ unsigned long IOSurfaceGetHeight(IOSurface *s) { return [s height]; }
 unsigned long IOSurfaceGetBytesPerRow(IOSurface *s) { return [s bytesPerRow]; }
 unsigned long IOSurfaceGetBytesPerElement(IOSurface *s) { return [s bytesPerElement]; }
 unsigned long IOSurfaceGetAllocSize(IOSurface *s)
-{ return s ? (unsigned long)s->_storage->stride * s->_storage->height : 0; }
+{ return s ? (s->_storage->allocation_bytes ? s->_storage->allocation_bytes :
+             (unsigned long)s->_storage->stride * s->_storage->height) : 0; }
 uint32_t IOSurfaceGetPixelFormat(IOSurface *s) { return [s pixelFormat]; }
 uint32_t IOSurfaceGetID(IOSurface *s) { return s ? s->_storage->id : 0; }
 uint32_t IOSurfaceGetSeed(IOSurface *s)

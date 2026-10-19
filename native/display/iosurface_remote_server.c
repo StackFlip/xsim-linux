@@ -18,6 +18,9 @@ extern int IOSurfaceUnlock(const void *, uint32_t, uint32_t *);
 extern const void *IOCFUnserializeBinary(const char *, unsigned long, const void *, unsigned long, const void **);
 extern unsigned long CFGetTypeID(const void *), CFDictionaryGetTypeID(void);
 extern void CFRelease(const void *);
+#ifdef XSIM_REMOTE_PROPERTIES_DIAGNOSTIC
+extern void CFShow(const void *);
+#endif
 extern void *calloc(size_t, size_t);
 extern void free(void *);
 extern int printf(const char *, ...), fflush(void *), strcmp(const char *, const char *);
@@ -155,12 +158,28 @@ static uint32_t create_or_lookup(struct Peer *peer, xpc_object_t request, xpc_ob
     if (property) {
         size_t length = 0;
         const char *data = xpc_dictionary_get_data(request, "PropertiesDictionary", &length);
+#ifdef XSIM_REMOTE_PROPERTIES_DIAGNOSTIC
+        printf("IOSurface.Remote allocation request properties_length=%llu serialized_hex=",
+               (unsigned long long)length);
+        if (data && length <= 65536)
+            for (size_t i = 0; i < length; ++i) printf("%02x", (unsigned char)data[i]);
+        printf("\n"); fflush(0);
+#endif
         if (!data || !length || length > 65536) return BAD_ARGUMENT;
         const void *error = 0;
         const void *properties = IOCFUnserializeBinary(data, length, 0, 0, &error);
+#ifdef XSIM_REMOTE_PROPERTIES_DIAGNOSTIC
+        printf("IOSurface.Remote allocation decode properties=%p error=%p\n", properties, error); fflush(0);
+        if (properties) CFShow(properties);
+        if (error) CFShow(error);
+#endif
         if (error) CFRelease(error);
         if (!properties) return BAD_ARGUMENT;
         if (CFGetTypeID(properties) == CFDictionaryGetTypeID()) surface = IOSurfaceCreate(properties);
+#ifdef XSIM_REMOTE_PROPERTIES_DIAGNOSTIC
+        printf("IOSurface.Remote allocation original_host_IOSurfaceCreate_return=%p dictionary=%d\n",
+               surface, CFGetTypeID(properties) == CFDictionaryGetTypeID()); fflush(0);
+#endif
         CFRelease(properties);
         if (!surface) return BAD_ARGUMENT;
     } else if (xpc_dictionary_get_value(request, "LookupID")) {
