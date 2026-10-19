@@ -24,6 +24,8 @@ class DisplayWindow : public QWidget {
 public:
     QImage frame;
     bool diagnostic = false;
+    // Non-empty while the shown frame is from a producer that disconnected.
+    QString staleReason;
     std::function<void(uint32_t, double, double, uint32_t, uint32_t)> input;
     bool touchDown = false;
     QPointF lastTouch;
@@ -111,6 +113,10 @@ protected:
             return;
         }
         painter.drawImage(frameRectangle(), frame);
+        if (staleReason.isEmpty()) return;
+        painter.fillRect(rect(), QColor(0, 0, 0, 160));
+        painter.setPen(Qt::white);
+        painter.drawText(rect(), Qt::AlignCenter | Qt::TextWordWrap, staleReason);
     }
 };
 
@@ -192,6 +198,11 @@ int main(int argc, char **argv) {
         QLocalSocket *socket = server.nextPendingConnection();
         if (connected) { socket->abort(); socket->deleteLater(); return; }
         connected = true;
+        if (!window.staleReason.isEmpty()) {
+            std::fprintf(stderr, "Producer reconnected; last frame stays stale until a new frame\n");
+            window.staleReason = "Producer reconnected\nLast frame is stale until a new frame arrives";
+            window.update();
+        }
         socket->setReadBufferSize(XSIM_FRAME_MAX_BYTES + XSIM_FRAME_HEADER_SIZE);
         auto buffer = std::make_shared<QByteArray>();
         auto lastSequence = std::make_shared<uint64_t>(0);
@@ -231,6 +242,7 @@ int main(int argc, char **argv) {
                     QImage::Format_ARGB32 : QImage::Format_RGBA8888);
                 window.frame = image.copy();
                 window.diagnostic = flags & XSIM_FRAME_DIAGNOSTIC;
+                window.staleReason.clear();
                 window.setWindowTitle(window.diagnostic ? "IOSurface transport diagnostic" :
                                       "iOS runtime display");
                 window.update();
@@ -269,10 +281,16 @@ int main(int argc, char **argv) {
                 if (exitAfter && receivedFrames >= exitAfter) { app.quit(); return; }
             }
         });
-        QObject::connect(socket, &QLocalSocket::disconnected, &app, [&, socket, buffer] {
+        // Scoped to the window: server teardown after exec() disconnects sockets
+        // once the window is gone.
+        QObject::connect(socket, &QLocalSocket::disconnected, &window, [&, socket, buffer] {
             if (!buffer->isEmpty()) {
                 std::fprintf(stderr, "Producer disconnected with an incomplete frame\n");
                 app.exit(3);
+            } else if (!window.frame.isNull()) {
+                std::fprintf(stderr, "Producer disconnected; marking the last frame stale\n");
+                window.staleReason = "Producer disconnected\nLast frame is stale";
+                window.update();
             }
             connected = false;
             socket->deleteLater();

@@ -81,3 +81,57 @@ stopped investigation or create empty checkpoint commits.
 
 Worker: OpenAI `gpt-6.1-sol`. Round 1 identity and outcome were supplied by
 the coordinator from the T3 task result. The checkpoint includes no Opus code.
+
+## Round 3 Qt stale-frame state on Opus
+
+Anthropic `claude-opus-5-5` implemented the independent GUI follow-up in
+`native/display/viewer.cpp`, starting from `226d7f0`. This round did not
+resume or reframe the stopped runtime investigation. It started no container,
+Darling prefix, Apple process, replay, observer or provider change, and it
+installed nothing.
+
+When a producer disconnects after a complete frame, the viewer keeps the last
+frame, dims it and draws "Producer disconnected / Last frame is stale" over it.
+It also logs `Producer disconnected; marking the last frame stale` to stderr.
+A reconnect before a new frame changes the overlay to "Producer reconnected /
+Last frame is stale until a new frame arrives" and logs that state. The next
+complete frame clears the overlay. A disconnect with an incomplete frame still
+exits with status 3. Window titles do not change. `tools/verify_qt_indigo.py`
+selects `^IOSurface transport diagnostic$` after its fixture producer closes,
+and `tools/verify_ui_bridge_handoff.py` selects `^iOS runtime display$`. The
+stale state therefore appears in the painted window and on stderr, not in the
+title. Input forwarding and the `--report` and `--save-frame` outputs are
+unchanged.
+
+The disconnect handler now runs with `window` as its context object. The first
+test run crashed with SIGSEGV (status -11) after `--exit-after-frame`, because
+`server` is destroyed after `window` and its socket teardown emitted
+`disconnected` into a handler that now reads `window.frame`. Qt drops the
+connection when `window` is destroyed.
+
+Validation, host-only:
+
+- `python3 -m unittest discover -s tests -p test_display.py -v` builds
+  `native/display` with CMake and Ninja in a temporary directory and runs the
+  viewer under offscreen Qt with synthetic packets. Unchanged baseline: 3 tests
+  OK. With the change: 3 tests OK in 2.5 s.
+- Manual check under `xvfb-run` with `QT_QPA_PLATFORM=xcb`, using a temporary
+  build under `/tmp/xsim-stale-check`. A synthetic 16x16 diagnostic producer
+  sent a frame, disconnected, reconnected and sent a new frame. Root-window
+  screenshots show waiting text, the live frame, the dimmed disconnected
+  overlay, the dimmed reconnected overlay and then the new undimmed frame.
+  Stderr showed the disconnected, reconnected and final disconnected lines.
+- Under the same Xvfb setup,
+  `xdotool search --all --onlyvisible --pid <viewer> --name '^IOSurface transport diagnostic$'`
+  found the window (exit 0) after the producer disconnected.
+- One earlier attempt inherited the desktop's `QT_QPA_PLATFORM=wayland;xcb`.
+  The viewer opened briefly on the user's Wayland session and was terminated.
+  The script made no other changes to that session.
+
+Not run: the full `tests` suite, `tools/verify_qt_indigo.py`,
+`tools/verify_ui_bridge_handoff.py` and any runtime probe. This change affects
+the Linux viewer only. It renders no simulator pixels and does not change any
+gate, metric or `Blocker:` line. All four Simulator acceptance checks remain
+false.
+
+Worker: Anthropic `claude-opus-5-5`.
