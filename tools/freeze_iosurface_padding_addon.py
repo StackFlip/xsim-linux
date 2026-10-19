@@ -28,7 +28,8 @@ def main():
     evidence = json.loads((args.evidence / 'verification.json').read_text())
     if not all(evidence.get(key) is True for key in
                ('original_ca_geometry_verified', 'mixed_allocator_imports_verified',
-                'repository_tests_passed', 'installed_provider_hashes_unchanged')):
+                'repository_tests_passed', 'installed_provider_hashes_unchanged',
+                'host_library_path_verified')):
         raise ValueError('component qualification is incomplete')
     for name in ('XsimIOSurface.dylib', 'iosurface-remote-server'):
         if sha256(args.build / name) != evidence['production_sha256'][name]:
@@ -61,6 +62,8 @@ def main():
                  mode_addon_snapshot=str(mode), mode_addon_snapshot_sha256=sha256(mode / 'snapshot.json'),
                  production_sha256={name: sha256(output / name) for _, name in copies},
                  install_files=[name for _, name in copies],
+                 host_environment={'iosurface-remote-server': {
+                     'DYLD_LIBRARY_PATH': '<installed-bridge>'}},
                  accepted_component=True, original_managed_geometry_verified=False,
                  source_sha256={name: sha256(ROOT / name) for name in sources},
                  component_evidence=str(args.evidence.resolve()),
@@ -72,6 +75,8 @@ def main():
         'All three IOSurface library paths must receive the identical corrected bytes.\n'
         'The base bridge contains regular framework copies, not symlinks.\n'
         'Use the accepted listener_arguments and host-mode-configuration.json.\n'
+        'Set the IOSurface host environment from addon.json host_environment.\n'
+        'DYLD_LIBRARY_PATH must name the actual owner-installed bridge directory.\n'
         'Retain all other bridge files, environments and the accepted kernel reference.\n'
         'This snapshot contains no kernel/server provider executable or Apple image.\n'
         'The owner creates a new prefix when its installed provider set changes.\n'

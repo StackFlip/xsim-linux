@@ -3,6 +3,32 @@ Blocker: Original SpringBoard's last completed managed display initialization re
 Evidence: `.cache/evidence/display-iosurface-padding-r2/`
 Next: Bootstrap installs the frozen corrected IOSurface and display-mode addon with its accepted kernel provider, then measures original SpringBoard geometry, frames and shutdown.
 
+## Explicit IOSurface host library path after bootstrap integration failure
+
+Bootstrap's first combined-addon launch does not reach any original Apple
+process. Its host loader cannot find `@rpath/XsimIOSurface.dylib` and reports
+`Referenced from: //-bridge/iosurface-remote-server` despite the recorded full
+installed executable argument. The display component's successful launch had
+an explicit addon directory in its framework search path. Depending on
+`@loader_path` was insufficient for the relocated bootstrap host launch.
+The exact downstream failure is retained as `bootstrap-remote-loader-failure.log`
+and linked in the updated component verification. This changes no original
+SpringBoard blocker or Simulator acceptance gate.
+
+The IOSurface host now requires `DYLD_LIBRARY_PATH` set to the full Darwin
+path of its actual installed bridge directory, alongside its existing
+framework path and other environment. No production bytes change. An owned
+original-CA measurement with this explicit host-only library path exits zero
+in 22.107 seconds and again reports `(0,0,1170,2532)`. The frozen metadata-only
+successor is `.cache/large/display-sfb-iosurface-padding-addon-v2/snapshot.json`,
+SHA-256 `300c98f17e7612b89e13752c686276ae222abce1f2c6b4952f2ae6ebd5ca6762`,
+with 20 read-only payloads. `addon.json` now records the host environment
+contract. All executable/library/framework payloads equal the first addon.
+All 192 repository tests pass with one existing skip in 28.991 seconds.
+Final contract evidence is `library-contract-summary.json` and
+`library-contract-suite.json`. Bootstrap can reuse its installed prefix and
+bytes for this environment-only retry. The earlier addon remains preserved; use the successor for new handoffs.
+
 ## Original CA padded-allocation component accepted
 
 The user resumed work after the historical filter checkpoint below. No filter
