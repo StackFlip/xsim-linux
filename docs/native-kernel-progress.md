@@ -37,7 +37,7 @@ The globally accepted provider is still v47.
 
 Read-only XNU `osfmk/ipc/ipc_pset.c:611-668`, tag `xnu-12377.1.9`, commit
 `f6217f89`, rejects ordinary send-once rights and absent inheritance chains with
-ENOENT. Eligible active chains require a real attachment. The debounce and
+ENOENT. A successful handoff requires a real attachment. The debounce and
 attach sequence is in `bsd/kern/kern_event.c:2344-2419,2470-2494`. Live host and
 genuine platform7 request/reply controls now prove the distinction on the actual
 server:
@@ -45,8 +45,11 @@ server:
 - An ordinary send-once reply right has actual state `0x40000` and returns
   ENOENT 2 through both the validation RPC and public kevent receipt.
 - A special reply send-once right has actual state `0x10400040000` and returns
-  ENOTSUP 45. It has an existing chain, so diagnostic validation does not claim
-  attachment or substitute an invented success.
+  ENOTSUP 45. This decodes to special-reply bit 1 and link state 4,
+  `PORT_SYNC_LINK_NO_LINKAGE` in the pinned server header
+  `duct-tape/xnu/osfmk/ipc/ipc_port.h:257-262`. It does not prove an active
+  inheritance chain. Diagnostic validation does not claim attachment or
+  substitute an invented success.
 - Both real reply messages complete, with send/join/sender result zero, one
   send-once reference before replying, and no attached workloop note claimed.
 
@@ -93,6 +96,12 @@ and reaches a display-bounds assertion in `_SBSystemAppMain`; that is owned by
 bootstrap/display and documented in `docs/bootstrap-progress.md`. Faithful
 reproduction of the separate launchd request belongs with that managed setup.
 No speculative attachment backend was added on the basis of controls alone.
+
+Work stopped after a delegated task hit a safety filter, as the user requested.
+Frozen handoff `dd0a3644` stays immutable. Its "active chain" wording is
+superseded by the literal state-4 interpretation above; that handoff does not
+authorize an installation or establish an active original inheritance chain.
+No runtime work, replay, rebuild or installation followed the stop instruction.
 
 ## Measured SpringBoard close-notification errno component
 
