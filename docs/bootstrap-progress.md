@@ -1,7 +1,75 @@
 ## Status
-Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while a backboardd worker waits for DataMigration's synchronous reply, and no frame reaches Qt.
-Evidence: .cache/large/bootstrap-v53-original-numeric-credentials-capture-v1/snapshot.json
-Next: Trace the actual original datamigrator and migrationpluginwrapper dependency in a new assigned capture round without adding a speculative service.
+Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while datamigrator waits for an original migration plugin's reply, and no frame reaches Qt.
+Evidence: .cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json
+Next: Allow a longer same-provider observation while recording actual migration plugin advancement before treating a sampled wait as a compatibility failure.
+
+## Original migration plugins advance during a 600-second observation
+
+Attempt 1 of a new three-replay capture round reuses accepted kernel
+`9e851811`, display `300c98f1`, numeric bootstrap helper `c8330269`, the v53
+prefix/configuration and server 61/starttime 4242721. No installed provider,
+Apple image, original job or persistent device data changes. The existing
+signal-only observer gains checked original datamigrator and
+migrationpluginwrapper image identities. Its exact current synthetic
+SIGRTMIN+1, int3, fault and bounded-detach fixture passes before attachment.
+All 197 repository tests pass with one existing skip in 31.281 seconds.
+
+The 600-second observation records different original plugin images in
+successive wrapper processes. At 300 seconds Linux 63402 maps
+`00LaunchServicesMigrator` and `ContainerMigrator`; at 450 seconds Linux
+70621 maps `WebBookmarks`; at 600 seconds Linux 72701 maps `MobileSafari`.
+The paths, original SHA-256 values and exact process identities are preserved
+in `attempt1-plugin-progress.json`. Original launchd logs also record wrapper
+exit(0) followed immediately by a new demanded wrapper launch. This proves
+successive plugin loading. It does not prove successful migration results or
+the final DataMigration reply. No unsupported call or fault is captured, so
+these observations justify more time before a compatibility change.
+
+Original datamigrator Linux 59658/Darwin 45722 reaches its actual DMMigrator
+request handlers. Worker 62712 waits in
+`DMMigrationPluginWrapperConnection runPluginAtPath:withIdentifier:parameters:completion:`
+and synchronous XPC, through the original per-plugin migration implementation.
+Worker 62630 waits behind the migration-state queue. Its main independently
+waits in original QuartzCore `CA::Render::Context::wait_for_synchronize`,
+through `CABackingStoreUpdate_`, `CALayer _display` and a transaction commit
+from the NSRunLoop. One snapshot establishes neither a persistent graphics
+stall nor causality with the plugin worker. The existing original Apple
+CASSynchronize reply path remains the backend; no host acknowledgement is
+substituted.
+
+A readiness-timed snapshot confirms original wrapper Linux 70621/starttime
+4543862 has seven threads. Its main reaches original `_main` VM
+`0x100003251`, XPC's genuine NSRunLoop and CoreFoundation Mach reception.
+Its WebBookmarks plugin is mapped while worker 71867 is in Darling dyld's
+real `read_nocancel` path. Two earlier snapshots caught wrapper initializers.
+Both initial migration-image discovery requests expire after 180 seconds
+before the demanded images load; their failures and all later same-replay
+observer requests are retained. Qualified observers arm zero breakpoints
+and detach. Original backboardd Linux 48844 main remains in its genuine
+CoreFoundation event loop; worker 58678 waits in `DMPerformMigration`.
+Original SpringBoard Linux 48839 main still waits at BackBoardServices
+system-shell check-in VM `0x51323`. Raw namespace warnings and all-stop
+scheduling effects remain explicit. Read-only original Objective-C metadata
+and matching image hashes name the executable's private methods.
+
+SFB check-in, the 1170x2532 mode, swapchain creation and Indigo registration
+succeed. No frame arrives in 600 seconds. Driver exits 0 in 707.644 seconds;
+master exits 1 in 708.427 seconds because it includes the two expired initial
+observer discoveries. Unload exits 0 in 20.425 seconds. RunningBoard,
+backboardd, logd and notifyd require identity-checked SIGKILL after the grace
+period. Qt reaches its 650-second no-frame timeout with exit 5 during cleanup
+and is reaped. Independent final inventory has no live original, managed host
+or debugger; the same server survives with TracerPid 0. Full service lifecycle
+and all four Simulator acceptance checks remain false. One original replay
+is used and two remain in this capture round.
+
+Frozen `bootstrap-v53-migration-plugin-progression-capture-v1`, manifest SHA
+`93d9544d77facc2350d8ac5282c095e20904fef5c38fc534eb3c7733d736e5ac`,
+contains 167 read-only payloads and passes the shared verifier. It preserves
+exact commands, exits, outputs, timings, original image/provider identities,
+all observer discovery failures, plugin progression, normalized stacks and
+cleanup. Working evidence is `.cache/evidence/bootstrap-migration-reply-v53-r1/`.
+Worker OpenAI gpt-6.1-sol.
 
 ## Genuine original numeric credentials clear the backboardd accessibility wait
 

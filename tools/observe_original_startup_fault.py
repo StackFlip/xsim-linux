@@ -78,6 +78,10 @@ TARGETS = {
     'launchd': ('sbin/launchd_sim', '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3'),
     'springboard': ('System/Library/CoreServices/SpringBoard.app/SpringBoard',
                     'e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
+    'datamigrator': ('System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.datamigrator.xpc/com.apple.datamigrator',
+                     'c3778c56d75c962106e23381a960d062bfc4cf6da7461516dac11b84927229f8'),
+    'migrationpluginwrapper': ('System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.migrationpluginwrapper.xpc/com.apple.migrationpluginwrapper',
+                               'ba800ceed8816f64741d60ea0e7609c9cd21a8ed82c55ed6b63cd7c541b0d92a'),
 }
 SCAN = r'''
 import json,pathlib,sys
