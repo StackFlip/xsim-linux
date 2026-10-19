@@ -1,7 +1,49 @@
 ## Status
-Blocker: Original launchd_sim last faults in its synchronous IPC handoff with unsupported error 45; the accepted current-servicer backend still needs an original replay.
-Evidence: .cache/evidence/native-sync-ipc-v51-resume/
-Next: Bootstrap independently verifies and installs the frozen accepted provider, then measures original launchd_sim's synchronous IPC handoff and the next startup result.
+Blocker: Original SpringBoard's display configuration transformation raises an assertion and then faults with SIGSEGV in libunwind before any frame arrives.
+Evidence: .cache/evidence/bootstrap-sync-ipc-v51-managed-r1/
+Next: Bootstrap measures the original SpringBoard display configuration and assertion arguments; preserve the accepted kernel provider while that capture identifies the next required contract.
+
+## Original launchd_sim synchronous IPC succeeds
+
+Independent bootstrap replay now closes the original synchronous IPC operation
+that returned error 45. Frozen handoff
+`.cache/large/bootstrap-v51-original-sync-ipc-success-v1/snapshot.json` has SHA
+`5baf61eb24d9f61a98dd7bc778e25176500c2cbca7678e7cd2e35953e2dcb063`.
+The kernel owner independently verifies all 12 read-only payloads and reads the
+original request, return and retained-note evidence. The accepted provider
+manifest remains `108bb9e4e9124a853caddf5b74607f5c7d76e94a877271d9adef0a94bd6e98b4`.
+No source, build, prefix or provider bytes change for this note update.
+
+Unchanged original launchd_sim Linux 423/starttime 2523655, worker 6649,
+returns 0 from `_workloop_change` at 1792410543.471404. Its actual request uses
+port 887047, filter -17, flags 9 and fflags `0x80000100`. A real synchronous
+note for that port remains retained after return. Actual loop owner 0,
+active 1 and bound servicer 948999 match the observed pthread Mach port
+948999, with the full-width debounce equal to its expected value. Original
+launchd_sim SHA is
+`8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3`.
+The parent survives the 300-second observation without the previous IPC
+SIGILL, then receives unload SIGTERM 15 and the observer detaches.
+
+Driver and master exit 0 after 410.227 and 414.045 seconds. Unload exits 0
+after 20.672 seconds, but five daemon survivors still require SIGKILL after
+45 seconds. The first original SpringBoard Linux 896/starttime 2525795
+raises the display configuration assertion in
+`SBMainDisplayConfigurationTransformer transformDisplayConfiguration:` and
+then faults in original libunwind `__Unwind_RaiseException`, VM `0x6c8f`.
+It restarts automatically. The measured summary records no frame at any
+sample. Bootstrap is capturing the actual display configuration next.
+This proves the original IPC operation has advanced; service lifecycle and
+all four full Simulator acceptance checks remain unproved.
+
+The final genuine platform-7 strict Mach callback exits 0 in 23.274 seconds
+on kernel-owned server 11102/starttime 2438785, using the same explicit
+`native-sync-ipc-v51-r3-prefix` and unchanged accepted bytes. Actual attachment,
+reply, retained-right cleanup and truthful unsupported priority returns pass.
+Independent review, exact commands, output, timings and original-image/provider
+hashes are in `.cache/evidence/native-sync-ipc-v51-original-note-r1/`. The
+server and accepted prefix remain preserved for the next measured kernel
+failure. Bootstrap owns the `docs/PORTING.md` gate update and display replay.
 
 ## Resumed current-servicer component acceptance
 
@@ -72,10 +114,10 @@ measured current-servicer shape. Read-only XNU tag `xnu-12377.1.9`, commit
 real attachment contract at `osfmk/ipc/ipc_pset.c:611-668` and real
 owner/servicer inheritor selection at `bsd/kern/kern_event.c:2037-2056`.
 Unsupported shapes and required Linux priority promotion still return 45.
-Original launchd_sim has not yet run with this accepted backend. Its original
-handoff failure, full service lifecycle and all four Simulator GUI acceptance
-checks remain unresolved. Bootstrap owns that independent replay and the
-corresponding `docs/PORTING.md` table update.
+At this component checkpoint the original replay was still pending. The
+independent original proof above now closes that IPC handoff operation. Full
+service lifecycle and all four Simulator GUI acceptance checks remain
+unresolved. Bootstrap owns the corresponding `docs/PORTING.md` table update.
 
 ## Previous safety-filter checkpoint
 
