@@ -3,6 +3,58 @@ Blocker: Original backboardd dies when its firehose log reconnect cannot create 
 Evidence: `.cache/large/display-firehose-reconnect-v1-capture/snapshot.json`
 Next: Kernel must support sharing the original libtrace reconnect metadata allocated by mach_vm_allocate while preserving its allocation and fork semantics, then bootstrap measures the original backboardd request and frame path.
 
+## Original display configuration assertion and isolated discovery baseline
+
+Managed bootstrap on the close-errno provider reaches original
+`SBMainDisplayConfigurationTransformer transformDisplayConfiguration:` before
+throwing an assertion, then faults in `__Unwind_RaiseException`. Its measured
+frames are `.cache/evidence/bootstrap-close-errno-validation-r1/springboard-resolved-frames.json`.
+Read-only display analysis identifies the earlier assertion as
+"We expect a valid bounds for configuration" in original
+`SBMainDisplayConfigurationTransformer.m:62`. Width and height must each exceed
+`BSCGFloatEpsilon` and remain below `DBL_MAX`; the actual CGRect and its cause
+are not yet measured. Evidence and exact original disassembly are under
+`.cache/evidence/display-cadisplay-main-v1/`. Frozen 72-payload capture
+`.cache/large/display-cadisplay-main-v1-capture/snapshot.json`, SHA-256
+`d2e7b959d9cdd61be8b4857148a20eebe0fb6ef314a5d04b3eab6aca2f021929`,
+passes the read-only snapshot verifier.
+
+The original transformer obtains the configuration CGRect with x86_64
+`objc_msgSend_stret` at SpringBoard.framework VM `0xa93c7c`; the return at
+`0xa93c81` leaves four doubles at `rbp-0x58`, with width at `rbp-0x48` and height
+at `rbp-0x40`. The framework hashes `388cafac`. Original FrontBoardServices
+constructs logical bounds from `CADisplay.bounds` divided by the selected
+`FBSDisplayMode.pointScale`; a zero scale deliberately selects
+`CGRectInfinite` at VM `0x30167`. That branch is a source-based distinction
+for bootstrap's next qualified observer, not an observed scale result.
+
+Original QuartzCore discovers displays through the real
+`com.apple.CARenderServer` and `__CASGetDisplays` RPC. Its original backboardd
+window server obtains SFB display state through `SFBConnectionCopyDisplays`
+and `SimDisplay::update_simdisplay_info`, which calls the original current-mode,
+device-size and canvas-size accessors. Our `sfb_listener.c:104` supplies the
+SFB properties and mode. Existing CALayer/SFB diagnostics enumerate a display
+and create an explicit 16 by 16 swapchain; they do not verify the original
+CA/FBS mode, scale or logical bounds contract. The current managed fault and
+actual values must determine any change to that bridge.
+
+A separate original-library diagnostic runs twice in the owned unchanged
+`display-handoff-prefix-v3`, using accepted v41 `7540acf7` and installed report
+`8983064a`. The second run exits 20 in 29.874 seconds with original
+`+[CADisplay displays]` nil, count zero, `firstObject` nil and `mainDisplay` nil.
+Its frozen five-file probe snapshot is `63637626`; all ten actual installed
+provider hashes still match. No original backboardd or CA render server runs
+in this isolated namespace, so the result is an expected missing-service
+baseline. It does not reproduce the managed startup cause. The extra original
+libxpc lookup returns invalid destination through the actual task bootstrap
+right, while the lazy global remains zero. Server 53 survives, no probe
+process remains and no observer attached. Apple images, providers, production
+bridge and all Simulator acceptance checks remain unchanged. The Status block
+retains the earlier measured original-process blocker pending bootstrap's
+next actual dimensions. All 184 repository tests run in 17.869 seconds, with
+183 passing and one skip; a following real Mach callback exits zero in 0.331
+seconds.
+
 ## Original reconnect metadata uses a separate allocation path
 
 Frozen 46-payload diagnostic capture `display-firehose-reconnect-v1-capture`,
