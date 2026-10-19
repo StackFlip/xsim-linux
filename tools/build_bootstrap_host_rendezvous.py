@@ -28,6 +28,7 @@ def main():
         parser.error("frozen output must be new")
     output.mkdir()
     source = ROOT / "native/bootstrap_host_rendezvous.c"
+    numeric_source = ROOT / "native/bootstrap_numeric_exec.c"
     client = args.runtime_root / "usr/lib/system/host/liblaunch_sim.dylib"
     system = ROOT / ".cache/darling-root/usr/libexec/darling"
     binary = output / "bootstrap-host-rendezvous"
@@ -37,6 +38,10 @@ def main():
          "-Wall", "-Wextra", "-Werror", "-fno-stack-protector", "-c", str(source), "-o", str(output / "helper.o")],
         ["ld64.lld", "-arch", "x86_64", "-platform_version", "macos", "11", "11", "-syslibroot", str(system),
          "-L" + str(system / "usr/lib"), "-lSystem", str(output / "helper.o"), "-o", str(binary)],
+        ["clang-19", "--target=x86_64-apple-macos11.0", "-ffreestanding", "-std=c11", "-O2",
+         "-Wall", "-Wextra", "-Werror", "-fno-stack-protector", "-c", str(numeric_source), "-o", str(output / "numeric.o")],
+        ["ld64.lld", "-arch", "x86_64", "-platform_version", "macos", "11", "11", "-syslibroot", str(system),
+         "-L" + str(system / "usr/lib"), "-lSystem", str(output / "numeric.o"), "-o", str(output / "bootstrap-numeric-exec")],
     ]
     records = []
     for command in commands:
@@ -51,18 +56,21 @@ def main():
                 "_launch_sim_register_endpoint", "_launch_sim_find_endpoint", "_launch_sim_unregister_endpoint")):
             raise ValueError("original liblaunch_sim is missing the required endpoint ABI")
     shutil.copyfile(source, output / source.name)
+    shutil.copyfile(numeric_source, output / numeric_source.name)
     manifest = {"original_client": str(client.resolve()), "original_client_sha256": sha256(client),
                 "source_sha256": sha256(source), "runtime_execution_verified": False,
-                "scope": "Registers actual root managed-host context and service rights using unchanged liblaunch_sim; no UI execution."}
+                "numeric_source_sha256": sha256(numeric_source),
+                "scope": "Real managed-host rights with opt-in temporary registrar euid1000; numeric Darwin credential exec uses the accepted backend. Linux credentials stay unchanged."}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     (output / "helper.o").unlink()
+    (output / "numeric.o").unlink()
     files = {path.name: sha256(path) for path in output.iterdir()}
     snapshot = {"owner": "bootstrap", "runtime_apple_files_modified": False, "frozen": True,
                 "files": files, "original_client_sha256": manifest["original_client_sha256"],
                 "runtime_execution_verified": False}
     (output / "snapshot.json").write_text(json.dumps(snapshot, indent=2) + "\n")
     for path in output.iterdir():
-        path.chmod(0o555 if path == binary else 0o444)
+        path.chmod(0o555 if path in (binary, output / "bootstrap-numeric-exec") else 0o444)
     output.chmod(0o555)
     print(json.dumps({"snapshot": str(output / "snapshot.json"),
                       "snapshot_sha256": sha256(output / "snapshot.json"), "runtime_execution_verified": False}, indent=2))

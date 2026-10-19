@@ -12,6 +12,10 @@ extern void *dlopen(const char *, int), *dlsym(void *, const char *);
 extern char *dlerror(void);
 extern int dlclose(void *), printf(const char *, ...), fflush(void *);
 extern int getpid(void), getuid(void), geteuid(void), strcmp(const char *, const char *);
+extern int seteuid(unsigned), *__error(void);
+extern char *getenv(const char *);
+extern int proc_pidinfo(int, int, uint64_t, void *, int);
+extern int task_info(uint32_t, int, void *, uint32_t *);
 extern unsigned alarm(unsigned);
 extern int usleep(unsigned);
 
@@ -24,6 +28,31 @@ static const char *names[] = {
     "com.apple.CoreSimulator.SimFramebufferServer",
     "IndigoHIDRegistrationPort"
 };
+struct registrar_identity {
+    uint32_t pid, ppid, pgid, status;
+    char command[16];
+    uint32_t flags, uid, gid, ruid, rgid, suid, sgid, reserved;
+};
+
+static int verify_identity(unsigned euid, const struct registrar_identity *before)
+{
+    struct registrar_identity value = {0};
+    int bytes = proc_pidinfo(getpid(), 13, 1, &value, sizeof(value));
+    uint32_t token[8] = {0}, count = 8;
+    int audit_error = task_info(mach_task_self_, 15, token, &count);
+    int okay = bytes == 64 && value.pid == (unsigned)getpid() &&
+        getuid() == 0 && (unsigned)geteuid() == euid && value.ruid == 0 &&
+        value.uid == euid && value.suid == before->suid &&
+        value.gid == before->gid && value.rgid == before->rgid && value.sgid == before->sgid &&
+        !audit_error && count == 8 && token[1] == euid && token[2] == before->gid &&
+        token[3] == 0 && token[4] == before->rgid && token[5] == (unsigned)getpid() && token[7];
+    printf("registrar_identity expected_euid=%u proc_bytes=%d ruid=%u euid=%u suid=%u "
+           "rgid=%u egid=%u sgid=%u verified=%d\n", euid, bytes,
+           value.ruid, value.uid, value.suid, value.rgid, value.gid, value.sgid, okay);
+    printf("registrar_audit error=%d count=%u euid=%u egid=%u ruid=%u rgid=%u "
+           "pid=%u generation=%u\n", audit_error, count, token[1], token[2], token[3], token[4], token[5], token[7]);
+    return okay;
+}
 
 static void result(const char *operation, const char *name, int error, uint32_t port)
 {
@@ -38,8 +67,16 @@ int main(int argc, char **argv)
     int parent_only = !strcmp(argv[1], "register-parent") || !strcmp(argv[1], "unregister-parent");
     if (!unregister && strcmp(argv[1], "register") && strcmp(argv[1], "register-parent")) return 64;
     if (getuid() || geteuid()) return 77;
+    const char *requested_euid = getenv("XSIM_BOOTSTRAP_REGISTRAR_EUID");
+    int nonroot_registrar = requested_euid && !strcmp(requested_euid, "1000");
+    if (requested_euid && !nonroot_registrar && strcmp(requested_euid, "0")) return 64;
+    struct registrar_identity before = {0};
+    if (nonroot_registrar &&
+        (proc_pidinfo(getpid(), 13, 1, &before, sizeof(before)) != 64 ||
+         before.pid != (unsigned)getpid() || before.ruid || before.uid || before.suid)) return 77;
     alarm(120);
     int failed = 0, registered[4] = {0};
+    int changed_euid = 0;
     uint32_t parent = 0, ports[4] = {0};
     void *host = 0, *original = 0;
     int (*reg)(const char *, const char *, uint32_t) = 0;
@@ -80,6 +117,15 @@ int main(int argc, char **argv)
         error = mach_port_type(mach_task_self_, ports[i], &type);
         result("actual_right_type", names[i], error, type);
         if (error || !(type & 0x10000)) { failed = 1; goto cleanup; }
+    }
+    /* Retain the genuine root host rights before selecting the original
+     * child's actual credential for its unchanged endpoint policy. */
+    if (nonroot_registrar) {
+        error = seteuid(1000);
+        changed_euid = geteuid() != 0;
+        printf("registrar_credential select_result=%d errno=%d uid=%d euid=%d\n",
+               error, *__error(), getuid(), geteuid());
+        if (error || !verify_identity(1000, &before)) { failed = 1; goto cleanup; }
     }
     for (unsigned i = 0; i < (parent_only ? 1u : 4u); ++i) {
         uint32_t found = 0;
@@ -123,6 +169,12 @@ cleanup:
             error = unreg(argv[3], names[i]);
             result("rollback_original_registration", names[i], error, 0);
         }
+    }
+    if (changed_euid) {
+        error = seteuid(0);
+        printf("registrar_credential restore_result=%d errno=%d uid=%d euid=%d\n",
+               error, *__error(), getuid(), geteuid());
+        if (error || !verify_identity(0, &before)) failed = 1;
     }
     for (unsigned i = 0; i < 4; ++i) if (ports[i]) {
         error = mach_port_deallocate(mach_task_self_, ports[i]);

@@ -1,7 +1,101 @@
 ## Status
-Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while backboardd waits for an AccessibilityUtilities synchronous reply, and Qt receives no frame.
-Evidence: .cache/large/bootstrap-v53-original-reply-waits-capture-v1/snapshot.json
-Next: Identify the actual AccessibilityUtilities reply recipient and migration dependency from original requests, staged jobs and endpoint evidence before selecting another replay.
+Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while a backboardd worker waits for DataMigration's synchronous reply, and no frame reaches Qt.
+Evidence: .cache/large/bootstrap-v53-original-numeric-credentials-capture-v1/snapshot.json
+Next: Trace the actual original datamigrator and migrationpluginwrapper dependency in a new assigned capture round without adding a speculative service.
+
+## Genuine original numeric credentials clear the backboardd accessibility wait
+
+Attempt 3 retains accepted kernel `9e851811`, display `300c98f1`, owned v53
+prefix/overlay and server 61/starttime 4242721. The root baseline and its
+configuration remain preserved. The new
+`device26-bootstrap-ui-replay-v53/ui/configuration-numeric` clone changes only
+configuration paths and prepends the owned numeric credential wrapper to the
+generated parent job. All seven staged original Apple UI job byte sequences,
+parent label, shared v42 data and display environment remain unchanged.
+No original Apple file, frozen kernel or display provider changes.
+
+The prior original libAccessibility caller explains the narrow experiment.
+`_copyValuePreferenceApp` calls `geteuid` at VM `0x9347`. A zero result selects
+VM `0x9514` and the captured BackBoardServer preference request at `0x954d`;
+a nonzero result selects normal CFPreferences retrieval at `0x9354`.
+Original AXBackBoardServer's service-name constant is
+`com.apple.accessibility.AXBackBoardServer`, and its client constructor uses
+that name. This static evidence suggests a self-service request in the root
+case; the actual root-run destination port was not captured. Failed
+AccessibilityUIServer lookups alone did not justify adding a service.
+
+The owned numeric exec wrapper uses supported public `setgid(1000)` then
+`setuid(1000)`. It verifies actual public getters, the 64-byte short-BSD
+credential record and TASK_AUDIT_TOKEN. Its real/effective/saved UID/GID are
+1000 before exec, after fork and after child exec. The audit generation
+changes on actual fork and exec. Root regain fails with EPERM 1. A missing
+child exits 126 with ENOENT 2. Unchanged original truncate runs through the
+same wrapper, exits 0 in 21.855 seconds and grows 19 bytes to 4097. The local
+read-only XNU `bsd/kern/kern_prot.c:726-755` distinguishes the privileged
+real/effective/saved-ID transition. No getter or kernel answer is replaced.
+Linux host credentials remain root; this is a genuine emulated Darwin task
+credential transition, not a Linux privilege drop. UID 1000 is an existing
+Linux account; Darwin name lookups for ubuntu/mobile fail, so no invented
+account record is used.
+
+The opt-in registrar obtains all four actual root managed-host rights first,
+then temporarily selects effective UID 1000 through the accepted backend.
+It verifies the credential record and audit token before original endpoint
+operations, restores verified root state on cleanup and releases its rights.
+A live missing-domain control returns truthful error 1102, restores root and
+cleans all four rights. Two regression tests exercise failed setters, bad
+credential/audit metadata, wrongly permitted root regain, endpoint rollback,
+credential restoration and truthful restoration failure. All 197 repository
+tests pass with one existing skip in 29.276 seconds. Frozen owned helper
+`bootstrap-host-rendezvous-numeric-v53-v2`, SHA `c8330269`, preserves exact
+source/build records and passes verification. The original runtime-launch
+helper remains unchanged because this managed replay does not use it.
+
+Actual unchanged liblaunch_sim register/find/unregister now succeed against
+the numeric original parent, and each registrar verifies restoration to root.
+A narrow frozen public target query returns 64 bytes for original backboardd
+Darwin PID 26028 and SpringBoard 26022, with all six real/effective/saved
+UID/GID values 1000 and actual parent 25990. A separate host `ps` prints 0/0
+with an unsupported syscall 539 warning. That metadata discrepancy remains
+unresolved; the direct target query and exact original call paths are kept.
+
+Qualified unchanged signal-only observers report bounded stalls without a
+fault, arm zero breakpoints and detach. Original backboardd Linux
+31699/starttime 4429830 now runs its actual main event loop through
+CoreFoundation `CFRunLoopRun` and `CFRunLoopServiceMachPort`, returning to
+original backboardd VM `0x10000e107`. Its main no longer occupies the observed
+root-only accessibility preference path. Original SpringBoard Linux
+31693/starttime 4429824 still waits in BackBoardServices system-shell check-in
+at VM `0x51323` through synchronous BoardServices/XPC. Backboardd worker 38057
+waits in DataMigration `-[DMXPCConnection sendMessageSync:]`,
+`-[DMConnection migrateCheckingNecessity:lastRelevantPlugin:testMigrationInfrastructureOnly:]`
+and `DMPerformMigration`. The actual original migration request/reply path
+needs the next focused investigation. These snapshots establish no deadlock
+or missing original job. All-stop timing and raw PID-namespace warnings remain
+explicit.
+
+Original SFB check-in, configured 1170x2532 mode and swapchain creation still
+succeed, and Indigo registration connects Qt input. No frame arrives during
+300 seconds. One Qt keyboard emission is logged; without a rendered frame it
+establishes no input-to-screen result. Backboardd and SpringBoard observers
+complete in 301.370 and 323.104 seconds; expected timeout exits are 124 and
+both wrappers return 0. Driver exits 0 in 410.967 seconds, master 0 in 411.444
+seconds and original unload 0 in 20.728 seconds. RunningBoard, backboardd,
+logd and notifyd require identity-checked SIGKILL after the grace period.
+Independent final inventory has no live original, managed host or debugger;
+Qt is reaped and the same server survives with TracerPid 0. Full lifecycle
+and all four Simulator acceptance checks remain false. No filter rejection
+occurs. All three attempts in this capture round are used; no fourth replay
+runs.
+
+Frozen `bootstrap-v53-original-numeric-credentials-capture-v1`, manifest SHA
+`1052faec12306633c834b1cc7139c768583bd3e3fd612c4498ff52f5bb22bfd6`,
+contains 313 read-only payloads and passes the shared verifier. It preserves
+all three original attempts, paired observers, numeric controls, helper and
+query source/build payloads, exact commands, exits, outputs, timings, original
+image hashes and provider hashes. Mutable working evidence remains under
+`.cache/evidence/bootstrap-foreign-sync-v53-r1/` and its attempt siblings.
+Worker and read-only credential advisor OpenAI gpt-6.1-sol.
 
 ## Original system-shell and accessibility reply waits measured
 
