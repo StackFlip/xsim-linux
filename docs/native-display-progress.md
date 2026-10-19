@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original SpringBoard's last completed managed display initialization receives zero bounds and throws its configuration assertion; corrected allocation bytes still need an independent managed replay.
-Evidence: `.cache/evidence/display-iosurface-padding-r2/`
-Next: Bootstrap installs the frozen corrected IOSurface and display-mode addon with its accepted kernel provider, then measures original SpringBoard geometry, frames and shutdown.
+Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while datamigrator waits for an original migration plugin's reply, and no frame reaches Qt despite valid display geometry.
+Evidence: `.cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json`
+Next: Bootstrap continues the unchanged-provider migration observation; the separate local Core Animation synchronization control below does not establish a persistent graphics stall.
+
+## Original local CA transaction synchronization returns promptly
+
+Frozen 43-payload component capture
+`.cache/large/display-ca-transaction-sync-capture-v1/snapshot.json`, SHA-256
+`5d71365ff48dc2f1df73311b9484788b747eeea72ee68e72008ef3f64fbfe38c`,
+preserves all three probe runs, source, build commands, executable hashes,
+host logs, original image/provider identities, timings and cleanup. Working
+evidence is `.cache/evidence/display-ca-transaction-sync-v1/`. No debugger
+attaches and no production provider, prefix or Apple file changes.
+
+The new owned probe creates original CAWindowServer and CAContext objects,
+draws through original CALayer/CoreGraphics callbacks, flushes two actual
+transactions and calls original `waitForRenderingWithTimeout:2`. It does not
+use the earlier `renderInContext:` diagnostic or manually submit SFB pixels.
+The final run exits 10 in 23.963 seconds after normal original cleanup.
+Both draw callbacks execute. Flushes return in 32.406 and 0.527 milliseconds;
+the actual context commit IDs are 1 and 2.
+
+The original rendering waits each return false promptly, in 1.316 and
+1.225 milliseconds. Read-only original context counters change from
+committed/updated/rendered 1/0/0 to 1/1/0, then from 2/1/0 to 2/2/0.
+The checked original success-reply branch at QuartzCore VM `0x11848a`
+updates these counters. These observations support actual local synchronization
+reply processing, while rendering completion remains false. They establish
+neither a timeout nor successful composition. SFB check-in, mode and swapchain
+creation occur, but no presentation or Qt frame arrives.
+
+Original `CA::Context::synchronize` uses its local `CA::Render::Context`
+request path here. That original backend sends or queues its own 36-byte
+`sync` reply. Its receiver at VM `0xc7f6a` uses 1000-millisecond Mach receive
+timeouts. XNU defines the receive and timeout bits in
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/mach/message.h:1008` and
+`:1029`; send-once dispositions are at `:342` and `:345`. Original disassembly
+is preserved in the earlier runtime-render-boundary evidence. The distinct
+remote `CASSynchronize` MIG 40201 path is not exercised by this component.
+No host acknowledgement is substituted.
+
+The first nil-options local-context run exits 10 in 20.442 seconds after one
+draw and a false rendering result in 0.764 milliseconds. The second run uses
+the actual original display ID and exported displayable-context keys, draws
+twice and exits 10 in 20.443 seconds. The final source additionally records
+the counters immediately after each wait. All preparation failures remain in
+the capture, including an initially missing build-only link declaration and
+an unavailable container Python command used for final identity metadata.
+
+All runs reuse owned `display-handoff-prefix-v3`, its unchanged v41 display
+provider `7540acf7`, and accepted display addon `300c98f1` through frozen paths
+with the explicit host library environment contract. They do not qualify
+bootstrap's different accepted kernel `9e851811` or reproduce original
+datamigrator's remote context. Bootstrap's separate frozen `93d9544d` records
+successive migration plugins during 600 seconds; one main-thread CA wait
+does not establish a persistent stall or its causal relation to migration.
+
+All 197 repository tests pass with one existing skip in 30.142 seconds.
+Managed removal returns ENOENT after the hosts have already exited; final
+inventory has no live probe, graphics host or Qt receiver. Server 53/starttime
+641914 survives with TracerPid 0, all ten installed production hashes match,
+and a following real Mach callback receives message 4242/payload `0xfeed1234`
+in 0.227 seconds. No Simulator acceptance check or metric advances.
+Worker OpenAI gpt-6.1-sol.
 
 ## Explicit IOSurface host library path after bootstrap integration failure
 

@@ -1,0 +1,150 @@
+/* Original CA transaction/synchronization component. The local context owns
+ * Apple's render context; no adapter generates a synchronization reply. */
+#include "apple_image.h"
+#include "bootstrap_legacy.h"
+extern void *dlopen(const char *, int), *dlsym(void *, const char *);
+extern int printf(const char *, ...), fflush(void *);
+extern uint32_t mach_task_self_;
+extern int task_get_special_port(uint32_t, int, uint32_t *), mach_port_deallocate(uint32_t, uint32_t);
+extern void *objc_autoreleasePoolPush(void), *sel_registerName(const char *), *objc_msgSend(void *, void *, ...);
+extern void objc_autoreleasePoolPop(void *);
+extern const void *CFDictionaryCreate(const void *, const void **, const void **, long, const void *, const void *);
+extern const void *CFStringCreateWithCString(const void *, const char *, unsigned);
+extern const void *CFNumberCreate(const void *, int, const void *);
+extern long CFArrayGetCount(const void *);
+extern const void *CFArrayGetValueAtIndex(const void *, long);
+extern const unsigned char kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks;
+extern const void *kCFBooleanTrue;
+extern void CFRelease(const void *);
+extern uint64_t mach_absolute_time(void);
+extern int mach_timebase_info(void *);
+struct Rect { double x, y, width, height; };
+static unsigned draws;
+static void (*fill_color)(void *, double, double, double, double);
+static void (*fill_rect)(void *, struct Rect);
+
+static void draw_layer(void *self, void *selector, void *layer, void *context)
+{
+    (void)self; (void)selector; (void)layer;
+    fill_color(context, 1, 0, 0, 1);
+    fill_rect(context, (struct Rect){0, 0, 16, 16});
+    ++draws;
+    printf("ca_sync_probe original_draw_callback=%u context=%p\n", draws, context); fflush(0);
+}
+
+static double seconds_since(uint64_t start)
+{
+    struct { uint32_t numerator, denominator; } scale;
+    if (mach_timebase_info(&scale) || !scale.denominator) return -1;
+    return (double)(mach_absolute_time() - start) * scale.numerator / scale.denominator / 1e9;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 2) return 2;
+    printf("ca_sync_probe original_library_component=1 simulator_acceptance=0\n"); fflush(0);
+    void *pool = objc_autoreleasePoolPush();
+    int (*use_xpc)(const char *) = dlsym((void *)(intptr_t)-2, "xsim_xpc_shmem_use_provider");
+    int (*use_parent)(uint32_t) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_use_parent_port");
+    void *sfb = dlopen(argv[1], 2);
+    void *ca = dlopen("/System/Library/Frameworks/QuartzCore.framework/QuartzCore", 2);
+    void *cg = dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", 2);
+    void *server_class = ca ? dlsym(ca, "OBJC_CLASS_$_CAWindowServer") : 0;
+    if (!use_xpc || !use_parent || use_xpc("/usr/lib/system/libxpc.dylib") || !sfb || !cg ||
+        !xsim_apple_image_uuid(server_class, "cfc8fddc7c8a337e85119c201e360279") ||
+        !xsim_apple_image_uuid(dlsym(cg, "CGContextFillRect"), "da0e11a09ab03e0c9f9ae6170ff121fc") ||
+        !xsim_apple_image_uuid(dlsym(sfb, "SFBConnectionCreate"), "2558e10ed0373bedabcdf81a7285e6c9")) return 3;
+    uint32_t bootstrap = 0, port = 0;
+    if (task_get_special_port(mach_task_self_, 4, &bootstrap) || !bootstrap || use_parent(bootstrap)) return 4;
+    int lookup = xsim_bootstrap_legacy_lookup(bootstrap, "com.apple.CoreSimulator.SimFramebufferServer", &port);
+    mach_port_deallocate(mach_task_self_, bootstrap);
+    printf("ca_sync_probe host_sfb_lookup=%d port=%u\n", lookup, port); fflush(0);
+    if (lookup || !port) return 4;
+    void (*set_server)(uint32_t) = dlsym(sfb, "_SFBSetServerPort");
+    void (*stop)(void) = dlsym(ca, "CARenderServerShutdown");
+    void *(*allocate_class)(void *, const char *, size_t) = dlsym((void *)(intptr_t)-2, "objc_allocateClassPair");
+    void (*register_class)(void *) = dlsym((void *)(intptr_t)-2, "objc_registerClassPair");
+    unsigned char (*add_method)(void *, void *, void *, const char *) = dlsym((void *)(intptr_t)-2, "class_addMethod");
+    void *(*get_class)(const char *) = dlsym((void *)(intptr_t)-2, "objc_getClass");
+    fill_color = dlsym(cg, "CGContextSetRGBFillColor");
+    fill_rect = dlsym(cg, "CGContextFillRect");
+    if (!set_server || !stop || !allocate_class || !register_class || !add_method || !get_class || !fill_color || !fill_rect) return 5;
+    set_server(port); mach_port_deallocate(mach_task_self_, port);
+    const void *key = CFStringCreateWithCString(0, "local", 0x08000100);
+    const void *options = CFDictionaryCreate(0, &key, &kCFBooleanTrue, 1,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    printf("ca_sync_probe original_window_server_begin=1\n"); fflush(0);
+    void *server = objc_msgSend(server_class, sel_registerName("serverWithOptions:"), options);
+    CFRelease(options); CFRelease(key);
+    unsigned char (*send_bool)(void *, void *) = (void *)objc_msgSend;
+    unsigned char detected = send_bool(server, sel_registerName("_detectSimDisplays"));
+    printf("ca_sync_probe original_window_server=%p detected=%u\n", server, detected); fflush(0);
+    if (!server || !detected) { stop(); return 6; }
+    void *context_class = dlsym(ca, "OBJC_CLASS_$_CAContext");
+    void *transaction = dlsym(ca, "OBJC_CLASS_$_CATransaction");
+    void *layer_class = dlsym(ca, "OBJC_CLASS_$_CALayer");
+    if (!context_class || !transaction || !layer_class) { stop(); return 7; }
+    unsigned (*send_unsigned)(void *, void *) = (void *)objc_msgSend;
+    const void *displays = objc_msgSend(server, sel_registerName("displays"));
+    if (!displays || CFArrayGetCount(displays) != 1) { stop(); return 8; }
+    void *display = (void *)CFArrayGetValueAtIndex(displays, 0);
+    uint32_t display_id = send_unsigned(display, sel_registerName("displayId"));
+    const void **displayable_key = dlsym(ca, "kCAContextDisplayable");
+    const void **display_id_key = dlsym(ca, "kCAContextDisplayId");
+    if (!displayable_key || !display_id_key) { stop(); return 8; }
+    const void *number = CFNumberCreate(0, 3, &display_id);
+    const void *keys[] = {*displayable_key, *display_id_key};
+    const void *values[] = {kCFBooleanTrue, number};
+    const void *context_options = CFDictionaryCreate(0, keys, values, 2,
+        &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    void *context = objc_msgSend(server_class, sel_registerName("contextWithOptions:"), context_options);
+    CFRelease(context_options); CFRelease(number);
+    printf("ca_sync_probe local_context=%p id=%u valid=%u\n", context,
+           send_unsigned(context, sel_registerName("contextId")), send_bool(context, sel_registerName("valid"))); fflush(0);
+    if (!context) { stop(); return 8; }
+    void *delegate_class = allocate_class(get_class("NSObject"), "XsimTransactionDrawDelegate", 0);
+    if (!delegate_class || !add_method(delegate_class, sel_registerName("drawLayer:inContext:"), (void *)draw_layer, "v@:@@")) return 9;
+    register_class(delegate_class);
+    void *delegate = objc_msgSend(objc_msgSend(delegate_class, sel_registerName("alloc")), sel_registerName("init"));
+    void *layer = objc_msgSend(layer_class, sel_registerName("layer"));
+    void (*set_rect)(void *, void *, struct Rect) = (void *)objc_msgSend;
+    void (*set_double)(void *, void *, double) = (void *)objc_msgSend;
+    objc_msgSend(transaction, sel_registerName("begin"));
+    objc_msgSend(transaction, sel_registerName("setDisableActions:"), 1);
+    set_rect(layer, sel_registerName("setFrame:"), (struct Rect){0, 0, 16, 16});
+    set_double(layer, sel_registerName("setContentsScale:"), 1);
+    objc_msgSend(layer, sel_registerName("setDelegate:"), delegate);
+    objc_msgSend(context, sel_registerName("setLayer:"), layer);
+    unsigned all_ready = 1;
+    for (unsigned round = 1; round <= 2; ++round) {
+        if (round > 1) objc_msgSend(transaction, sel_registerName("begin"));
+        objc_msgSend(layer, sel_registerName("setNeedsDisplay"));
+        uint64_t start = mach_absolute_time();
+        printf("ca_sync_probe round=%u commit_begin=1 draws=%u\n", round, draws); fflush(0);
+        objc_msgSend(transaction, sel_registerName("commit"));
+        objc_msgSend(transaction, sel_registerName("flush"));
+        printf("ca_sync_probe round=%u flush_return=1 seconds=%.9g draws=%u commit_id=%u\n",
+               round, seconds_since(start), draws, send_unsigned(context, sel_registerName("commitId"))); fflush(0);
+        unsigned char (*wait_rendering)(void *, void *, double) = (void *)objc_msgSend;
+        start = mach_absolute_time();
+        /* UUID-checked read-only diagnostic counters from original
+         * CA::Context::synchronize VM0x118068 and VM0x11849d. */
+        const unsigned char *impl = objc_msgSend(context, sel_registerName("contextImpl"));
+        printf("ca_sync_probe round=%u synchronize_begin=1 timeout=2 display_id=%u committed=%u updated=%u rendered=%u\n",
+               round, display_id, *(const volatile uint32_t *)(impl + 0x80),
+               *(const volatile uint32_t *)(impl + 0x84), *(const volatile uint32_t *)(impl + 0x88)); fflush(0);
+        unsigned char ready = wait_rendering(context, sel_registerName("waitForRenderingWithTimeout:"), 2.0);
+        printf("ca_sync_probe round=%u synchronize_return=%u seconds=%.9g draws=%u committed=%u updated=%u rendered=%u\n",
+               round, ready, seconds_since(start), draws, *(const volatile uint32_t *)(impl + 0x80),
+               *(const volatile uint32_t *)(impl + 0x84), *(const volatile uint32_t *)(impl + 0x88)); fflush(0);
+        all_ready &= ready;
+    }
+    objc_msgSend(context, sel_registerName("setLayer:"), 0);
+    objc_msgSend(context, sel_registerName("invalidate"));
+    objc_msgSend(layer, sel_registerName("setDelegate:"), 0);
+    objc_msgSend(delegate, sel_registerName("release"));
+    stop(); set_server(0);
+    printf("ca_sync_probe original_cleanup_return=1 draws=%u\n", draws); fflush(0);
+    objc_autoreleasePoolPop(pool);
+    return draws < 2 ? 11 : all_ready ? 0 : 10;
+}
