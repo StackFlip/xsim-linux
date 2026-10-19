@@ -1,7 +1,60 @@
 ## Status
 Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while datamigrator waits for an original migration plugin's reply, and no frame reaches Qt despite valid display geometry.
 Evidence: `.cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json`
-Next: Bootstrap continues the unchanged-provider migration observation; the separate local Core Animation synchronization control below does not establish a persistent graphics stall.
+Next: Display measures why original Core Animation's local render server never renders a committed context (its rendered counter stays zero), now that IOSurface value and bulk-attachment failures are excluded.
+
+## Original IOSurface values and bulk attachments excluded from the CA render gap
+
+Original CA's three swapchain surfaces each sent IOSurface.Remote methods
+9, 11, 20 and 21. The host answered every one with unsupported `0xe00002c7`.
+These are surface metadata requests from the unchanged runtime IOSurface client
+(x86_64 slice SHA-256 `19228dac`). `_IOSurfaceClientSetValue` at `0x9d5e`
+sends method 9 with a binary `IOCFSerialize`d `PropertiesDictionary`, either
+`{key, value}` or `{isSetValues: true, value: dictionary}`. Its reply is
+ignored. `_IOSurfaceClientCopyAllValues` at `0x9ed5` sends method 10 and
+deserializes the reply's `PropertiesDictionary`. `_IOSurfaceClientRemoveValue`
+at `0xa41d` sends method 11 with a `PropertyKey` string, or method 12 to
+remove all values. Bulk set (method 20, `0xb691`) and get (method 21,
+`0xb71a`) return their result to the caller. Their fields, XPC types and exact
+data lengths come from the serializers at `0xc71c` and `0xc998`.
+
+`native/display/iosurface_remote_server.c` now stores values and validated
+bulk-attachment fields on the shared surface allocation and returns them.
+Unknown fields, wrong types and wrong lengths return `BAD_ARGUMENT`. The other
+unsupported methods are unchanged. The accepted server recipe reproduces the
+accepted `2647ea6e` byte for byte before the change. The new server is
+`a40cb231`. It runs only as a launchd job from its own build directory; no
+prefix, overlay or installed provider changes.
+
+New `native/display/iosurface_values_probe.c` drives the original client through
+set, copy, set-values, remove, remove-all and bulk set/get. On the accepted
+server it exits 3 in 19.675 seconds because the value cannot be read back.
+On the new server it exits 0 in 19.636 seconds, and every request and the
+final surface release succeed.
+
+The unchanged original CA transaction probe, built from accepted source
+`6fa48684`, then runs with the new server, the accepted SFB listener and Qt.
+All 18 swapchain-surface metadata requests now return 0. The client still
+exits 10, in 19.619 seconds. Both draw callbacks run and both flushes commit.
+Committed/updated/rendered move to 1/1/0 and then 2/2/0, and each
+`waitForRenderingWithTimeout:` returns false in under 1 millisecond. The SFB
+listener sees only messages 1, 2 and 9: check-in, mode, swapchain. No
+presentation reaches the listener and Qt receives no frame. So the IOSurface
+metadata failures do not explain why CA never renders. The next display step
+is CA's own SimServer render pass.
+
+Frozen capture `.cache/large/display-iosurface-values-capture-v1/snapshot.json`,
+SHA-256 `f92228319dac38dd42a48b50b4cf3adb61ce05cac00afafef0b0df6623643ef2`,
+holds 51 read-only payloads: both server builds, sources, scripts, every
+attempt and `verification.json`. Two preparation failures are kept: a missing
+`_memcmp` link declaration, and a first probe without the accepted host-bridge
+parent-port selection. That probe's surface creation failed, exit 2. All
+original Apple image hashes match the accepted provenance. The installed
+provider hashes are unchanged before and after each run, and the final
+inventory returns to baseline with server PID 53 alive. No debugger attached.
+SpringBoard and the stopped handle-producer and kernel investigations are not
+involved. All 202 repository tests pass with one existing skip in 48.33 seconds.
+No Simulator acceptance check or metric advances. Worker Anthropic claude-opus-5-5.
 
 ## Original local CA transaction synchronization returns promptly
 

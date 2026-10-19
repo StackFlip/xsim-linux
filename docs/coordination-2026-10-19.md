@@ -173,3 +173,26 @@ checks remain false. This review identifies no independent viewer task
 that materially advances those checks within the current stop boundary.
 
 Worker: OpenAI `gpt-6.1-sol`.
+
+## Round 5 IOSurface metadata component on Opus
+
+Anthropic `claude-opus-5-5` chose a display task separate from both stopped
+investigations. It uses only `xsim-display` and its existing
+`display-handoff-prefix-v3`. It involves no SpringBoard, RunningBoard handle,
+bootstrap container or kernel synchronous-IPC provider. It reads no unaccepted
+capture.
+
+Original CA's swapchain surfaces sent IOSurface.Remote value and
+bulk-attachment requests that the host answered with unsupported. The
+IOSurface host now implements those methods, using the wire contract decoded
+from the unchanged runtime client. An original-client contract probe fails
+on the accepted server and passes on the new one. The unchanged original CA
+transaction probe then gets success on all 18 metadata requests. Its rendered
+counter still stays zero and no presentation or Qt frame arrives. This
+excludes IOSurface metadata as the cause of the CA render gap. Evidence is
+`.cache/large/display-iosurface-values-capture-v1/snapshot.json`
+(`f9222831`); details are in [display progress](native-display-progress.md).
+All 202 tests pass with one skip. No filter rejection occurred. All four
+Simulator acceptance checks remain false.
+
+Worker: Anthropic `claude-opus-5-5`.
