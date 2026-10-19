@@ -1,7 +1,75 @@
 ## Status
-Blocker: Original backboardd exits on SIGILL after display initialization, then SpringBoard exits without producing a frame; the faulting operation remains unobserved.
-Evidence: .cache/evidence/bootstrap-sfb-surface-v51-r1/measured-geometry-summary.json
-Next: Capture original backboardd's SIGILL and SpringBoard's exit caller with qualified narrow observers on the unchanged owned prefix.
+Blocker: Original backboardd's synchronous IPC handoff reports unsupported error 45 and triggers SIGILL in libdispatch; SpringBoard then calls exit(0) before a frame arrives.
+Evidence: .cache/evidence/bootstrap-sfb-surface-v51-r1/measured-fault-exit-summary.json
+Next: Determine which actual backboardd workloop eligibility field rejects its current thread before proposing another kernel change or original replay.
+
+## Original backboardd handoff failure and downstream SpringBoard exit
+
+The final third capture uses the same accepted providers, r3 prefix, seven
+jobs, environment, original parent label and server as the successful geometry
+run below. Frozen full-round capture
+`bootstrap-v51-backboardd-sync-ipc-exit-capture-v1`, manifest SHA
+`0d20b0551d00b9e06901c2ce07f1c46c5b9e7600b84aed57874de35cf164d407`,
+contains 233 read-only payloads and passes verification. It includes all
+three attempts, the exact observer sources and the relevant server log window.
+No fourth replay is allowed in this capture round. All 193 repository tests
+pass with one existing skip in 26.296 seconds.
+
+The original-process observer now supports a backboardd signal-only target
+and four byte-checked original libc exit entry/stub sites for SpringBoard.
+A new generic exit capture reads signed EDI, the immediate return address at
+RSP, bounded raw frame chains, caller bytes and maps. The observer records
+gdb's exited event code without treating an ordinary exit as a fault.
+Before attachment, four focused fixtures pass in 2.848 seconds, including
+SIGRTMIN+1, int3, a synthetic fault, signed exit arguments, actual normal
+exit(0) and bounded detach. No process result or original Apple image is
+changed by this instrumentation.
+
+Original backboardd Linux 13568, worker 20184, takes SIGILL at
+1792414533.0034444 in original libdispatch VM `0x38bdf`,
+`__dispatch_sync_ipc_handoff_begin.cold.1`. Its actual fault registers contain
+RAX/RDI 45 and R12 76043. The zero-breakpoint signal observer preserves the
+raw frame chains, mappings, registers and fault disassembly. The original
+libdispatch image SHA is `c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459`.
+
+The exact same original worker's server `thread_self_trap` reply at
+1792414532.986559 returns real Mach thread 75527. Its RPC 83 validation
+reply at 1792414532.998362 reports error 45 and state `0x10400040000`.
+No RPC 84 backend request from that original worker appears before the fault.
+Concurrent RPC 84 requests from another process are preserved rather than
+misattributed. The client code at `native/workloop.c:253` still requires
+no separate owner, an active loop, matching current servicer and zero
+scheduler priority after validation. Which actual backboardd field fails is
+unmeasured; the accepted launchd current-servicer result remains valid.
+The read-only local XNU reference selects the workloop owner or bound
+servicer as inheritor in `bsd/kern/kern_event.c:2037-2056` and allocates the
+attachment turnstile at `:2354-2355`; it does not justify inventing the missing
+backboardd state.
+The inclusive server log window 1792414532.985 through 1792414533.004
+contains 845 lines and 114432 bytes, SHA `a762c4b2`, with the complete read
+source hash and byte count recorded beside it.
+
+Original SpringBoard then enters actual libc `exit(0)` from original
+BackBoardServices VM `0x516a6`; its immediate return address, caller bytes
+and raw frame chain are retained. It reaches the original libc low-level
+exit stub with the same status 0. Gdb records actual inferior exit code 0
+at 1792414533.48149, after the observed backboardd fault. This identifies
+the later exit operation without claiming that SpringBoard caused the primary
+failure. Original launchd's adjacent process-exit-reason and resource-query
+warnings occur while reaping the already dead jobs. The read-only local XNU
+`bsd/sys/proc_info_private.h:170-171` names flavor 25 as exit-reason basic
+information, and `bsd/kern/proc_info.c:2450-2460` copies that exit-reason
+metadata. Those warnings do not identify the cause of the preceding deaths.
+
+Both targeted observers and the aggregate master exit 0. The driver completes
+its 300-second observation and exits 0 in 404.829 seconds; the master takes
+405.551 seconds. Unload returns 0 in 20.499 seconds. RunningBoard, logd and
+notifyd require identity-checked SIGKILL after the 45-second grace. No frame
+arrives, Qt is reaped, and final inventory finds no live original, managed
+host or debugger. The same server 43/starttime 2824516 survives with TracerPid
+0. Kernel receives the frozen failure evidence for its next narrow component
+investigation. All four Simulator acceptance checks remain false. Worker
+OpenAI gpt-6.1-sol.
 
 ## Original SpringBoard receives valid display geometry
 

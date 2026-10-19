@@ -64,8 +64,17 @@ DISPLAY_SITES = {
     'sb_assertion_display_bounds': [['image', SPRINGBOARD_FRAMEWORK, 0xc52e67, 0, 16384], ['rect-rbp-0x80']],
     'sb_assertion_current_mode': [['image', SPRINGBOARD_FRAMEWORK, 0xc52ea9, 0, 16384]],
 }
+LIBSYSTEM_C = '/RuntimeRoot/usr/lib/system/libsystem_c.dylib'
+EXIT_IMAGES = {LIBSYSTEM_C: 'a9c74bab7c339a1b7402366d89c4632d677151a4938c868595ba4f9085787928'}
+EXIT_SITES = {
+    name: [['image', LIBSYSTEM_C, vm, 0, 16384], ['exit-caller']]
+    for name, vm in (('exit_entry', 0x5ae8c), ('immediate_exit_entry', 0x5a837),
+                     ('triple_exit_stub', 0x7cc00), ('double_exit_stub', 0x7cce4))
+}
 
 TARGETS = {
+    'backboardd': ('usr/libexec/backboardd',
+                   'f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'),
     'launchd': ('sbin/launchd_sim', '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3'),
     'springboard': ('System/Library/CoreServices/SpringBoard.app/SpringBoard',
                     'e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
@@ -100,12 +109,14 @@ def main():
                         help='Record the checked SpringBoardUI/BaseBoard/Security call sites')
     traces.add_argument('--trace-display-configuration', action='store_true',
                         help='Record original CGRect, selected mode and pointScale before the display assertion')
+    traces.add_argument('--trace-exit', action='store_true',
+                        help='Record original libc exit status and caller without changing the result')
     args = parser.parse_args()
     assert 1 <= args.bound_seconds <= 600
-    traced = args.trace_entitlements or args.trace_display_configuration
+    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit
     assert not traced or args.target == 'springboard'
-    images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else {}
-    sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else {}
+    images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else EXIT_IMAGES if args.trace_exit else {}
+    sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else EXIT_SITES if args.trace_exit else {}
     evidence = args.evidence.absolute()
     assert evidence.parent == ROOT / '.cache/evidence' and not evidence.exists()
     storage = BASE / ('evidence-' + evidence.name)
@@ -161,8 +172,11 @@ def main():
     except Exception as error:
         report['error'] = repr(error)
     report['elapsed_seconds'] = time.monotonic() - started
+    report['exit_entry_observed'] = bool(args.trace_exit and
+        any('exit_caller' in site for site in report.get('observation', {}).get('sites', [])))
     (evidence / 'verification.json').write_text(json.dumps(report, indent=2) + '\n')
-    return 0 if report.get('observation', {}).get('outcome') in ('fault-observed', 'stall-observed') else 1
+    observed_exit = report['exit_entry_observed'] and 'inferior_exit' in report.get('observation', {})
+    return 0 if observed_exit or report.get('observation', {}).get('outcome') in ('fault-observed', 'stall-observed') else 1
 
 
 if __name__ == '__main__':

@@ -126,6 +126,12 @@ class Site(gdb.Breakpoint):
                 try:
                     if capture == 'str-rdi':
                         item['rdi_string'] = string(regs['rdi'])
+                    elif capture == 'exit-caller':
+                        caller = word(regs['rsp'])
+                        status = struct.unpack('<i', struct.pack('<I', regs['rdi'] & 0xffffffff))[0]
+                        item['exit_caller'] = dict(status=status, return_pc=caller,
+                            return_address_location=regs['rsp'], frame_chain=frames(),
+                            caller_bytes=memory(max(0, caller - 32), 48).hex(), maps=maps())
                     elif capture == 'deref-int-rdi':
                         item['rdi_int'] = struct.unpack('<i', memory(regs['rdi'], 4))[0]
                     elif capture == 'deref-int-rbp-0xc':
@@ -237,7 +243,10 @@ def armed():
     return count
 def stopped(event):
     state['signal'] = getattr(event, 'stop_signal', None)
+def exited(event):
+    state['inferior_exit'] = dict(exit_code=getattr(event, 'exit_code', None), unix_time=time.time())
 gdb.events.stop.connect(stopped)
+gdb.events.exited.connect(exited)
 try:
     assert hashlib.sha256(pathlib.Path(TARGET['original_path']).read_bytes()).hexdigest() == TARGET['original_sha256'], 'original image hash mismatch'
     compute_slide()
@@ -276,6 +285,7 @@ finally:
             state['final_capture_error'] = str(error)
         state['detach'] = capture('detach')
     gdb.events.stop.disconnect(stopped)
+    gdb.events.exited.disconnect(exited)
     state['elapsed_seconds'] = time.time() - state['started_unix_time']
     print('XSIM_LOGGER_RESULT ' + json.dumps(state), flush=True)
 end
