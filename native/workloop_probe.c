@@ -189,8 +189,8 @@ int main(int argc,char **argv)
     if(atomic_load(&wait_return))return 16;
     event=(struct xsim_kevent_qos){.ident=0x111,.filter=-17,.flags=1|8,.fflags=8,.udata=key_a};
     if(change(key_a,&event,&receipt)||pthread_join(waiter,0)||!atomic_load(&wait_return))return 17;
-    if(change(key_a,&event,&receipt)!=1 || receipt.data!=37)return 18;
-    printf("sync_wait_blocked=1 real_wake=1 duplicate_wake=37\n");
+    if(change(key_a,&event,&receipt))return 18;
+    printf("sync_wait_blocked=1 real_wake=1 duplicate_wake=0\n");
     struct xsim_workloop_snapshot a,b;
     if(xsim_workloop_inspect(key_a,&a)||xsim_workloop_inspect(key_b,&b))return 19;
     printf("keyed_descriptors=%d,%d requests=%d,%d pipe=%d mach=%d callbacks=%u,%u errors=%d,%d failure=%d\n",

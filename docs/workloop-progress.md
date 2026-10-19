@@ -1,7 +1,60 @@
 ## Status
-Blocker: Original startup and HID adoption remain incomplete despite the accepted named close/delete correction.
-Evidence: .cache/evidence/native-vanished-v18/verification.json
-Next: Follow bootstrap’s next measured original startup boundary and display’s host-reaping evidence without changing the accepted provider speculatively.
+Blocker: Original logd died during dispatch_sync when its workloop ownership wake returned EALREADY; the repeated-wake correction now passes live host and platform-7 probes, while original-process passage remains unproved.
+Evidence: .cache/large/native-workloop-sync-wake-provider-v47-r1/snapshot.json
+Next: Bootstrap replays the original parent_service label with the frozen repeated-wake provider and measures whether logd keeps draining and the UI daemons stay alive.
+
+## Repeated sync-wake touch on an existing note
+
+Bootstrap's frozen v46 capture `9557ddd7` identifies original logd's
+`dispatch_sync` ownership request as `EVFILT_WORKLOOP`, `EV_ADD|EV_DISABLE`,
+`NOTE_WL_SYNC_WAKE|NOTE_WL_DISCOVER_OWNER`. Our backend returned EALREADY 37
+when that note was already signalled. The original libdispatch treats that
+receipt as fatal. The association with this precise backend branch was source
+inference in the original capture.
+
+`native/workloop_sync_wake_probe.c` makes that branch reproducible through
+public `pthread_workqueue_setup` and `kevent_id`. A real Darwin waiter blocks;
+a Mach semaphore gate prevents it deleting its note after the first wake.
+The next ownership-discovery wake returns an error receipt with data 37 on
+v46, both on host and platform 7, exiting 10. The platform-7 probe verifies the
+original Apple libc UUID. See `before-v46.json`, including every attempt and
+the initial failed run before the read-only runtime mount was restored.
+
+The correction removes the duplicate-wake rejection. It retains the wake bit
+until deletion, continues debounce and real thread-owner validation on every
+touch, and avoids accumulating semaphore credits for an already-signalled
+note. XNU `xnu-12377.1.9`, commit `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`,
+read-only `/home/sal/repo/apple-oss-distributions/xnu/bsd/kern/kern_event.c:2166-2177`
+retains accepted command flags. Its validation and touch at `:2654-2760`
+accept another SYNC_WAKE and skip blocking a later SYNC_WAIT after the wake.
+EALREADY at `:2445-2451` concerns a second thread-request attachment instead.
+No Apple file changes and no unavailable scheduler/turnstile behavior is added.
+
+Live on owned `xsim-native`, server 250/start 666569, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-workloop-sync-wake-v47-prefix`,
+overlay `ios26-workloop-sync-wake-v47-overlay`, original runtime image SHA-256
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`:
+host exits 0 in 0.276 s and platform 7 exits 0 in 28.979 s. Both prove the
+repeated wake before gated deletion, an actual owner update to null, a
+nonblocking sticky SYNC_WAIT, deletion/retirement, and wake-before-wait.
+`live-host.json` and `live-platform7.json` include exact commands, provider and
+program hashes, outputs and elapsed time. This is a component result. The
+original logd, SpringBoard and GUI acceptance require bootstrap's separate run.
+
+The final accepted snapshot `native-workloop-sync-wake-provider-v47-r1`, manifest
+SHA `cb4e59d2974dd0feadefddd029c708b9167b26dc74333b8d81d7aa2c9c0f17ca`,
+contains 219 read-only payloads, verifies, and has the same production bytes as
+the measured candidate `c5cca993`. Only the two adapters differ from accepted
+v46; the server and syscall table are unchanged. All 18 regression gates pass
+in 611.953 s on the same server, including the updated baseline that requires
+repeated-wake success. BANK 111/111/0, exact 24,576-byte OOL, original truncate
+20 to 4097, and 183 repository tests with one skip pass. See the snapshot's
+`evidence/summary.md` and `evidence/handoff.md`.
+
+The first provisional original bootstrap run does not establish passage:
+logd activated only after unload began near observer detach. Its 180-second
+survival is inconclusive. Bootstrap is observing a longer second run; the
+component snapshot records original-runtime acceptance as false.
 
 
 The current close-driven named registration work is recorded in
@@ -44,7 +97,8 @@ Async thread requests preserve their full metadata, check the original
 64-bit debounce word against mask/expected value and return the loaded value.
 ESTALE returns 70; IGNORE_ESTALE does not attach, delete or wake. Owner discovery
 validates real Mach thread rights. SYNC_WAIT/SYNC_WAKE use real blocking/wake
-semaphores and reject repeated wakes. Bound servicers and actual owners may
+semaphores and retain the signalled state across repeated wake touches. Bound
+servicers and actual owners may
 perform IMMEDIATE polls with their caller-owned data arena; unbound output,
 unsupported stack-down allocation/parking modes, sync-IPC turnstiles and
 unavailable filters return errors.
@@ -56,7 +110,8 @@ real callbacks and closes backing descriptors and semaphores.
 The first standalone real Darwin probe passed in isolated `xsim-bootstrap`:
 separate keyed kqueues, callback thread identity, maintenance nice19, exact
 pipe byte and Mach payload, stale/ignored debounce, invalid address EFAULT14,
-blocked sync-wait/real wake/EALREADY37, state removal and closed descriptors.
+blocked sync-wait/real wake and the historical EALREADY37 before the correction
+above, state removal and closed descriptors.
 No mocked XPC/kqueue result is used in this probe. The installed public
 platform7 route also passed with the live original Apple libc UUID, real
 syscall375 binding and feature bitmap 0xd0:

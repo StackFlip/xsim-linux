@@ -1,7 +1,55 @@
 ## Status
-Blocker: Original launchd_sim died with SIGILL when libxpc's fd wrapper called fileport_makeport (an old-API trap) while handing logd its system-logger socket; frozen provider v46 now gives fileport_makeport and fileport_makefd a real backend that passes our own live host and platform-7 probes, but no original launchd_sim run has used v46 yet.
-Evidence: .cache/large/native-fileport-provider-v46/snapshot.json
-Next: Bootstrap installs frozen v46 (SHA 860ef609) into its own new prefix and replays the same parent_service label twice, expecting logd's socket activation to succeed and arm its read source, the logger queue to drain, and backboardd to get past PurpleWorkspacePort registration.
+Blocker: Original logd died during dispatch_sync when its workloop ownership wake returned EALREADY; the repeated-wake correction now passes live host and platform-7 probes, while original-process passage remains unproved.
+Evidence: .cache/large/native-workloop-sync-wake-provider-v47-r1/snapshot.json
+Next: Bootstrap replays the original parent_service label with the frozen repeated-wake provider and measures whether logd keeps draining and the UI daemons stay alive.
+
+## Frozen v47 repeated workloop sync-wake component
+
+Accepted snapshot `.cache/large/native-workloop-sync-wake-provider-v47-r1/snapshot.json`,
+SHA `cb4e59d2974dd0feadefddd029c708b9167b26dc74333b8d81d7aa2c9c0f17ca`,
+contains 219 read-only payloads and passes `tools/verify_snapshot.py`. Its production
+bytes equal measured candidate `c5cca993`. Against accepted v46 only
+`libxsim_kernel.dylib` (`9e082ea8` to `0ae558bc`) and
+`libxsim_kernel_sim.dylib` (`e0b05271` to `6fae4f97`) change. The server
+`9db00c1c`, kernel syscall table, loader, pthread/platform and host launchd
+payloads are identical. Pinned host-launchd provenance remains `d35c1252` and
+bootstrap's payload preflight passes.
+
+The original v46 bootstrap run reached logd's real socket activation and read
+handler, then libdispatch crashed on an EALREADY receipt for its ownership
+wake. `native/workloop_sync_wake_probe.c` now reproduces the exact repeated
+`SYNC_WAKE|DISCOVER_OWNER` touch through public APIs, with the waiter held
+behind a real semaphore before deletion. It fails with receipt 37 on v46,
+both host and platform 7. The correction removes that duplicate-wake rejection,
+retains the signalled state until deletion, and preserves actual debounce and
+owner checks on every touch. XNU's accepted-command retention and touch behavior
+are at the read-only reference `bsd/kern/kern_event.c:2166-2177,2654-2760`,
+`xnu-12377.1.9` commit `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`.
+See [workloop notes](workloop-progress.md) for the contract and red/green proof.
+
+Measured on owned `xsim-native`, explicit
+`DPREFIX=/mnt/DATA/xsim-linux-cache/native-workloop-sync-wake-v47-prefix`,
+overlay `ios26-workloop-sync-wake-v47-overlay`, server 250/start 666569,
+original image `e27aaecf...`, evidence `.cache/evidence/native-workloop-sync-wake-v47/`:
+
+- Public repeated-wake probes pass host in 0.276 s and platform 7 in 28.979 s,
+  with original Apple libc UUID verified. They also prove owner update to null,
+  sticky later SYNC_WAIT, gated deletion, retirement and wake-before-wait.
+- All 18 gates pass in 611.953 s with no server restart. The updated baseline
+  internally requires duplicate-wake success. BANK is 111 created, 111 released,
+  zero live; the complex OOL payload matches all 24,576 bytes; unchanged Apple
+  truncate exits 0 and grows a real file from 20 to 4097 bytes.
+- Repository tests pass, 183 run and one skipped. The dispatch attaches no
+  debugger to an original Apple process. BANK's checker observes our own server.
+
+The first provisional bootstrap run kept the originals alive for 180 s, but
+logd activated only after unload began near the observer's detach. That does
+not prove original passage of the repeated-wake path. A longer second replay
+is pending. No original lifecycle, Simulator boot, SpringBoard frame or GUI
+is claimed. Private-anonymous `mach_vm_allocate` sharing remains a separate
+unsupported operation, unchanged by this provider.
+
+
 
 ## Frozen v46 fileport backend component
 

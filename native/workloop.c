@@ -230,7 +230,7 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
         note=empty_note(loop);if(!note)return 12;
         if(command!=REQUEST && semaphore_create(mach_task_self_,&note->wake,0,0))return 12;
         note->used=1;note->event=*event;
-    }else if(command==SYNC_WAKE && note->signalled && !(event->flags&DELETE))return 37;
+    }
     if(new_owner==loop->servicer)new_owner=0;
     if((event->fflags&DISCOVER_OWNER) && !(event->fflags&END_OWNER))loop->owner=new_owner;
     if(event->flags&DELETE) {
@@ -249,8 +249,13 @@ static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struc
     }else {
         note->event.fflags|=old_commands;
         if(command==SYNC_WAKE) {
+            /* XNU kern_event.c:2187-2195,2690-2700,2715-2760 accepts
+             * repeated touches, retaining SYNC_WAKE until deletion. Owner
+             * discovery and debounce above still apply on every touch.
+             * A repeated wake must not accumulate semaphore credits. */
+            int needs_wake=!note->signalled && note->waiting;
             note->signalled=1;
-            if(note->waiting)semaphore_signal(note->wake);
+            if(needs_wake)semaphore_signal(note->wake);
         }else if(!note->signalled) {
             if(note->waiting)return 16;
             note->waiting=1;*blocked=note;
