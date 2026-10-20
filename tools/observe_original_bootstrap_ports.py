@@ -84,6 +84,7 @@ PEER_DEFINITIONS = {
     'listener_invalidation_reason': (LIBXPC, 0x101e1, 'listener-invalidation-reason'),
     'listener_resumed': (LIBXPC, 0x10242, 'listener-resumed'),
     'listener_rejected': (LIBXPC, 0x102ae, 'listener-rejected'),
+    'listener_cancel_entry': (LIBXPC, 0xdf88, 'listener-cancel-entry'),
 }
 
 

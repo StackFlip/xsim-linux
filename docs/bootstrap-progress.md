@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original runningboardd rejects SpringBoard's authenticated peer after its application listener callback, with peer flag1 and copied reason xpc_connection_cancel(), while SpringBoard waits for its RunningBoard handshake.
-Evidence: .cache/evidence/bootstrap-v54-listener-callback-r1/measured-summary.json
-Next: Capture the actual original xpc_connection_cancel caller for the callback's new peer before changing a backend.
+Blocker: Original runningboardd cancels SpringBoard's peer inside its RBConnectionListener callback and rejects the check-in; the actual result that leads to cancellation remains unmeasured.
+Evidence: .cache/evidence/bootstrap-v54-cancel-caller-r1/measured-summary.json
+Next: Capture the original listener block's actual lookup result and zero-result branch before diagnosing a backend failure.
+
+## Original RunningBoard listener callback is the cancellation caller
+
+One replay preserves accepted provider `2ef48088`, v54 prefix, server95/start1771861,
+host110/start1771906, exact v42 data/UUID, seven jobs and72 bridge bytes. The new
+original `_xpc_connection_cancel` entry at VMdf88 captures only a retained callback's
+actual peer while that callback is active on the same worker. Each scope admits
+at most four cancellations. Direct returnPC[RSP] plus at most15 actual RBP-chain
+return PCs have explicit mapping/read/unwind errors and enclosing-frame limits.
+Eleven focused tests cover real nested cancellation stacks, unrelated peer/worker,
+after-return suppression, read errors and bounds with ordinary signals/trap/fault
+and actual detach. All225 tests pass without skips in63.517s on six stable hashes.
+
+Original runningboardd805249/start2787387 arms23 guarded sites at95.301s;
+SpringBoard805245/start2787383 arms13 at139.450s, with1000s/970s observer bounds
+from an upfront1200s plan. All23 peer/13 client mapped guards match SHA/inode/live
+bytes. Current original SpringBoard namespace PID80074 matches the fresh audit in
+scope9; version926 remains observed without an independent task-audit query.
+
+Peer worker809626 receives that check-in, observes requirementAL1 and calls the
+application callback with peer140533241543520. Within that active callback, actual
+`_xpc_connection_cancel` RDI equals the captured peer. Its actual direct return
+normalizes to original RunningBoard
+`___29-[RBConnectionListener start]_block_invoke_2` VM3f86d, offset793.
+Five actual RBP links pass through os_activity, the enclosing listener block,
+libxpc event handler/Mach event and libdispatch, reaching the observed handler
+frame. All six captured48-byte caller windows match immutable image SHA/file
+offsets. This uses saved mappings/raw bytes and disk identity, without a fresh
+mapped-fd guard per unwound frame or a complete-stack claim. The callback then
+returns with byte1, terminated reason `xpc_connection_cancel()` and actual
+rejection102ae/common1008a. The condition feeding cancellation remains unknown.
+
+All55 retained scopes complete the same nine-site chain and actual cancel caller,
+with enclosing frame observed:26 current-client80074/version926 and29 separately
+observed80081/version927. Peer746/client312 records include26 successful modern
+lookup/send cycles. All55 scopes close, without scope/cancel/event/payload drops.
+One pending-event overwrite,55 pending non-check-in contexts,2244 unselected Mach
+results,1058 calls per interface site and one unassociated connect remain explicit.
+No absent or suppressed record becomes proof of absent activity.
+
+Qualified detach exits0 in289.498s/245.304s. Selected main stacks remain peer
+CoreFoundation Mach receive and client RBSConnection `_connection`/dispatch ownership
+wait, without a backend diagnosis. Early stop finishes the450s sample, full snapshot
+452.465s. Primary driver0/567.127s, outer wrapper0/567.527s and master0/567.828s
+remain distinct from the initial1200s plan. Unload0/20.478s needs four exact
+SIGKILLs for runningboardd/logd/notifyd/cfprefsd; Qt exits-15. Post-unload
+SpringBoard133/backboardd134 are cleanup-era statuses, without a located startup
+fault or clean-shutdown claim. Final inventory excludes zombies, preserves exact
+untraced95/110 and finds no live owned runtime/debugger/bridge or extra host
+manager. All16 installed/72 bridge hashes match. Five frame samples through450s
+are empty; all four Simulator acceptance checks remain false.
+
+Read-only original disassembly identifies a preceding dispatch result/test and
+zero branch at3f704/3f718/3f722/3f81c. Static selector-reference target bytes include
+`processForAuditToken:`; actual runtime selector, returned result and branch are
+not yet captured. No provider, configuration or entitlement change is justified.
+
+Evidence: `.cache/evidence/bootstrap-v54-cancel-caller-r1/`, separate original/
+client/peer directories and `.cache/evidence/bootstrap-v54-cancel-caller-preparation-r1/`.
+Frozen448-payload capture `4b8dc2de`:
+`.cache/large/bootstrap-v54-cancel-caller-capture-v1/snapshot.json`.
 
 ## Original application listener rejects SpringBoard's peer after its callback
 

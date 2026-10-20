@@ -12,8 +12,9 @@ Original runningboardd also successfully activates its listener and connects
 the returned receive port. Its original handler receives SpringBoard's check-in
 with a matching sender audit PID and a true peer-requirement result. The
 application listener then rejects the peer with copied reason
-`xpc_connection_cancel()`. Its actual cancellation caller remains unmeasured.
-All 223 tests pass without skips in the owned container. All four Simulator
+`xpc_connection_cancel()`. The actual caller is its original RunningBoard
+listener callback; the result leading to cancellation remains unmeasured.
+All 225 tests pass without skips in the owned container. All four Simulator
 acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).

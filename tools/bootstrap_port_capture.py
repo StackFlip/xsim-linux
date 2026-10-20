@@ -101,6 +101,69 @@ class BootstrapPortCapture:
         scopes = self.checkins.setdefault(thread, {})
         def count(name):
             self.handler_counts[name] = self.handler_counts.get(name, 0) + 1
+        if action == 'listener-cancel-entry':
+            matching = [s for s in scopes.values() if s['selected'] and
+                        s.get('callback_active') and s.get('callback_peer') == regs['rdi']]
+            if not matching:
+                count('unselected-cancel')
+                return None
+            scope = matching[-1]
+            if scope.get('cancel_count', 0) >= 4:
+                count('cancel-per-scope-limit')
+                return None
+            scope['cancel_count'] = scope.get('cancel_count', 0) + 1
+            result = dict(checkin_id=scope['id'], listener=scope['listener'],
+                          frame=scope['frame'], original_message=scope['message'],
+                          peer=regs['rdi'], cancel_entry_rsp=regs['rsp'],
+                          cancel_entry_rbp=regs['rbp'], enclosing_frame_observed=False)
+            maps = self.maps().splitlines()
+            def pc_record(pc):
+                row = next((line for line in maps if
+                    int(line.split()[0].split('-')[0], 16) <= pc - 1 <
+                    int(line.split()[0].split('-')[1], 16)), None)
+                item = dict(return_pc=pc, mapping=row)
+                if row is None:
+                    item['unavailable'] = 'return PC outside saved mappings'
+                else:
+                    try:
+                        item['bytes_before_return'] = self.memory(pc - 32, 48).hex()
+                    except Exception as error:
+                        item['unavailable'] = str(error)
+                return item
+            try:
+                result['direct_caller'] = pc_record(self.word(regs['rsp']))
+            except Exception as error:
+                result['direct_caller'] = dict(unavailable=str(error))
+            frames, frame, seen = [], regs['rbp'], set()
+            # Direct return plus at most15 real RBP-chain return PCs. A failed
+            # unwind produces an explicit error rather than an invented frame.
+            for index in range(15):
+                item = dict(index=index, frame=frame)
+                if not frame or frame % 8 or frame in seen:
+                    item['unwind_error'] = 'null, unaligned or repeated frame'
+                    frames.append(item)
+                    break
+                seen.add(frame)
+                try:
+                    following, pc = struct.unpack('<QQ', self.memory(frame, 16))
+                except Exception as error:
+                    item['unwind_error'] = str(error)
+                    frames.append(item)
+                    break
+                item.update(next=following, caller=pc_record(pc))
+                frames.append(item)
+                if frame == scope['frame']:
+                    result['enclosing_frame_observed'] = True
+                    break
+                if following <= frame or following - frame > 1024*1024:
+                    item['unwind_error'] = 'next frame is not a bounded ascending RBP link'
+                    break
+                frame = following
+            else:
+                result['frame_limit_reached'] = True
+            result['frames'] = frames
+            count('selected-cancel')
+            return result
         if action == 'mach-event-entry':
             listener = self.listeners.get(regs['rdi'])
             if listener is None:
@@ -177,12 +240,14 @@ class BootstrapPortCapture:
                     count('unmatched-callback-arguments')
                     return None
                 scope['callback_peer'] = regs['r15']
+                scope['callback_active'] = True
                 result['boundary'] = 'application listener callback call'
                 return result
             if scope.get('callback_peer') != regs['r15']:
                 count('unmatched-callback-peer')
                 return None
             if action == 'listener-callback-return':
+                scope['callback_active'] = False
                 # The original callback has no boolean return. Its caller
                 # compares this actual byte after the callback completes.
                 result['post_callback_peer_byte'] = self.memory(regs['r15'] + 0x60, 1)[0]

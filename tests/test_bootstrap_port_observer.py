@@ -167,8 +167,69 @@ __asm__(
 CALLBACK_SOURCE = PEER_SOURCE.replace('int main(',CALLBACK_EXTRA+'\nint main(').replace(
     'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
 
+CANCEL_EXTRA = CALLBACK_EXTRA.replace(
+    'static void fixture_listener_callback(void *listener,void *peer) {', r'''
+extern void fixture_cancel(void *);
+static void fixture_cancel_layer(void *peer) { fixture_cancel(peer); }
+__asm__(".text\n.global fixture_cancel\nfixture_cancel:\npush %rbp\nmov %rsp,%rbp\nnop\nleave\nret\n");
+static void fixture_listener_callback(void *listener,void *peer) {
+    fixture_cancel((void *)1);
+    fixture_cancel_layer(peer);
+''')
+CANCEL_SOURCE = PEER_SOURCE.replace('int main(',CANCEL_EXTRA+'\nint main(').replace(
+    'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
+
 
 class BootstrapPortObserverTests(unittest.TestCase):
+    def test_cancel_caller_bounds_active_peer_worker_and_unwind_errors(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        reads=[]
+        data=bytearray(8192)
+        struct.pack_into('<Q',data,0x100,0x2400)
+        struct.pack_into('<QQ',data,0x600,0x1700,0x2500)
+        struct.pack_into('<QQ',data,0x700,0x1800,0x2600)
+        struct.pack_into('<QQ',data,0x800,0,0x2700)
+        def memory(address,size):
+            reads.append((address,size));offset=address-0x1000
+            if not 0<=offset<=len(data)-size:raise ValueError('outside synthetic allocation')
+            return bytes(data[offset:offset+size])
+        capture=BootstrapPortCapture({},memory,lambda:'1000-3000 rwxp 00000000 00:01 1 fixture')
+        scope=dict(id=1,listener=0x111,frame=0x1800,message=0x2000,selected=True,
+                   callback_peer=0x222,callback_active=True)
+        capture.checkins[(1,2,0)]={0x1800:scope}
+        regs=dict(rdi=1,rsp=1,rbp=1)
+        self.assertIsNone(capture.capture('listener-cancel-entry',regs,(1,2,0)))
+        regs['rdi']=0x222
+        self.assertIsNone(capture.capture('listener-cancel-entry',regs,(1,3,0)))
+        scope['callback_active']=False
+        self.assertIsNone(capture.capture('listener-cancel-entry',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        scope['callback_active']=True;regs.update(rsp=0x1100,rbp=0x1600)
+        actual=capture.capture('listener-cancel-entry',regs,(1,2,0))
+        self.assertEqual(actual['direct_caller']['return_pc'],0x2400)
+        self.assertEqual([x['caller']['return_pc']for x in actual['frames']],[0x2500,0x2600,0x2700])
+        self.assertTrue(actual['enclosing_frame_observed'])
+        regs['rbp']=0x1fff
+        error=capture.capture('listener-cancel-entry',regs,(1,2,0))
+        self.assertFalse(error['enclosing_frame_observed'])
+        self.assertIn('unwind_error',error['frames'][0])
+        regs['rbp']=0x4000
+        self.assertIn('unwind_error',capture.capture('listener-cancel-entry',regs,(1,2,0))['frames'][0])
+        regs['rbp']=0x1600;struct.pack_into('<Q',data,0x100,0x9999)
+        self.assertIn('unavailable',capture.capture('listener-cancel-entry',regs,(1,2,0))['direct_caller'])
+        reads.clear();regs.update(rsp=1,rbp=1)
+        self.assertIsNone(capture.capture('listener-cancel-entry',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        self.assertEqual(capture.handler_counts['cancel-per-scope-limit'],1)
+        scope.update(cancel_count=0,frame=0x2f00)
+        for frame in range(0x1600,0x1800,16):
+            struct.pack_into('<QQ',data,frame-0x1000,frame+16,0x2500)
+        regs.update(rsp=0x1100,rbp=0x1600)
+        limited=capture.capture('listener-cancel-entry',regs,(1,2,0))
+        self.assertTrue(limited['frame_limit_reached'])
+        self.assertEqual(len(limited['frames']),15)
+        self.assertFalse(limited['enclosing_frame_observed'])
+
     def test_listener_callback_peer_scope_and_reason_read_bounds(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         reads=[]
@@ -402,7 +463,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def test_listener_callback_branches_with_signals_and_recursive_scope(self):
         self.run_signal_fixture(True, True, True)
 
-    def run_signal_fixture(self, peer, handler=False, callback=False):
+    def test_cancel_nested_real_caller_stack_with_signals(self):
+        self.run_signal_fixture(True, True, True, True)
+
+    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
@@ -446,7 +510,9 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 'listener_resumed': ('fixture_listener_resumed','listener-resumed'),
                 'listener_rejected': ('fixture_listener_rejected','listener-rejected'),
             }
-        source_text=CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
+        if cancel:
+            definitions['listener_cancel_entry']=('fixture_cancel','listener-cancel-entry')
+        source_text=CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
@@ -478,7 +544,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
                     for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',source_text),('client-identity.json',identity_output.read_text()),('client-identity.py',CLIENT_IDENTITY_SCAN)]:
                         (saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
@@ -528,6 +594,16 @@ class BootstrapPortObserverTests(unittest.TestCase):
                         for call in called:
                             close=next(x for x in closes if x['checkin_id']==call['checkin_id'])
                             self.assertEqual(close['listener'],call['listener'])
+                        if cancel:
+                            cancellations=[x for x in values if 'direct_caller'in x]
+                            self.assertEqual(len(cancellations),6)
+                            self.assertTrue(all(x['enclosing_frame_observed']for x in cancellations))
+                            self.assertTrue(all(len(x['frames'])<=15 for x in cancellations))
+                            for item in cancellations:
+                                self.assertIn(str(binary),item['direct_caller']['mapping'])
+                                call=next(x for x in called if x['checkin_id']==item['checkin_id'])
+                                self.assertEqual(item['peer'],call['peer'])
+                            self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['counts']['unselected-cancel'],6)
                     return
                 if peer:
                     self.assertEqual([(x['kind'],x['name'],x['type'],x['flags'])for x in calls],
