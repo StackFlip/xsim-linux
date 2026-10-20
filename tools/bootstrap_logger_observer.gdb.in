@@ -19,6 +19,10 @@ if state['preserves_sigtrap']:
     gdb.execute('handle SIGTRAP stop print nopass', to_string=True)
 remembered_errno = {}
 remembered_ca_lookup = {}
+sandbox_scope = TARGET.get('sandbox_scope')
+sandbox_active = {}
+if sandbox_scope:
+    state['sandbox_scope'] = dict(begun=0, ended=0, suppressed_site_hits={})
 def capture(command):
     try:
         return gdb.execute(command, to_string=True)
@@ -182,8 +186,21 @@ class Site(gdb.Breakpoint):
         self.name, self.captures = name, list(captures or [])
     def stop(self):
         try:
+            thread = tuple(gdb.selected_thread().ptid)
+            if sandbox_scope:
+                active = sandbox_active.setdefault(thread, [])
+                scope_state = state['sandbox_scope']
+                if self.name == sandbox_scope['begin_site']:
+                    scope_state['begun'] += 1
+                    active.append(scope_state['begun'])
+                if self.name in sandbox_scope['guarded_sites'] and not active:
+                    counts = scope_state['suppressed_site_hits']
+                    counts[self.name] = counts.get(self.name, 0) + 1
+                    return False
             regs = {r: int(gdb.parse_and_eval('$'+r)) & ((1<<64)-1) for r in ('rdi','rsi','rdx','rcx','r8','r9','rax','rbx','rbp','rsp','r12','r13','r14','r15')}
             item = dict(name=self.name, registers=regs, thread=list(gdb.selected_thread().ptid), unix_time=time.time())
+            if sandbox_scope and sandbox_active[thread]:
+                item['sandbox_scope_id'] = sandbox_active[thread][-1]
             for capture in self.captures:
                 try:
                     if capture == 'str-rdi':
@@ -341,6 +358,12 @@ class Site(gdb.Breakpoint):
                     item['capture_error_' + capture] = str(error)
             state['sites'].append(item)
             emit('LOGGER_SITE', item)
+            if sandbox_scope and self.name == sandbox_scope['end_site']:
+                if sandbox_active[thread]:
+                    sandbox_active[thread].pop()
+                    state['sandbox_scope']['ended'] += 1
+                else:
+                    state['sandbox_scope'].setdefault('unmatched_returns', []).append(item)
             if self.name == TARGET.get('detach_after_site'):
                 state['completed_site'] = self.name
                 return True

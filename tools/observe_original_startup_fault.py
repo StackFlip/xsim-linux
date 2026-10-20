@@ -289,6 +289,11 @@ def main():
                 identity['checked_mapped_images'] = {name: dict(sha256=digest) for name, digest in images.items()}
                 identity['checked_mapped_images'][HOST_KERNEL]['aliases'] = [
                     '/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib']
+                identity['sandbox_scope'] = dict(
+                    begin_site='rbs_sandbox_check_call', end_site='rbs_sandbox_check_return',
+                    guarded_sites=['sandbox_check_entry', 'sandbox_backend_call',
+                                   'sandbox_backend_return', 'provider_sandbox_entry',
+                                   'provider_sandbox_raw_return'])
             if args.trace_loader_exit:
                 # The Darwin mount namespace path is not necessarily reachable
                 # through /proc/PID/root. Validate the mapped inode directly.

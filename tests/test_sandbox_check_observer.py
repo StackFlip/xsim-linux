@@ -44,17 +44,44 @@ SOURCE = CONNECTION_SOURCE.replace('static void *event_worker(void *argument) {'
     EXTRA+'\nstatic void *event_worker(void *argument) {').replace(
     'EventBlock *block=argument;',
     'EventBlock *block=argument; setup_gs(); fixture_rbs(123,"mach-lookup",0x40000002,"com.example.runningboard"); fixture_rbs(123,0,0,(void *)1);')
+SCOPED_HELPERS = r'''
+extern int fixture_sandbox(int,const char *,unsigned,const char *);
+static atomic_int fixture_interleave_enabled, fixture_interleave_once;
+static void *fixture_unrelated(void *argument) {
+    setup_gs(); fixture_sandbox(777,"mach-lookup",2,"com.example.unrelated");
+    return 0;
+}
+static void fixture_interleave(void) {
+    if (atomic_load(&fixture_interleave_enabled) &&
+        !atomic_exchange(&fixture_interleave_once,1)) {
+        pthread_t thread;
+        pthread_create(&thread,0,fixture_unrelated,0); pthread_join(thread,0);
+    }
+}
+'''
+SCOPED_SOURCE = SOURCE.replace('extern int fixture_rbs',SCOPED_HELPERS+'\nextern int fixture_rbs').replace(
+    '"lea fixture_policy', '"call fixture_interleave\\n"\n"lea fixture_policy').replace(
+    'setup_gs(); fixture_rbs',
+    'setup_gs(); fixture_sandbox(777,"mach-lookup",2,"com.example.before"); atomic_store(&fixture_interleave_enabled,1); fixture_rbs').replace(
+    'fixture_rbs(123,0,0,(void *)1);',
+    'fixture_rbs(123,0,0,(void *)1); atomic_store(&fixture_interleave_enabled,0); fixture_sandbox(888,"mach-lookup",2,"com.example.after");')
 
 
 class SandboxCheckObserverTests(unittest.TestCase):
     def test_arguments_backend_errno_and_direct_entry_return_address(self):
+        self.run_control(False)
+
+    def test_backend_capture_requires_active_rbs_call_on_that_worker(self):
+        self.run_control(True)
+
+    def run_control(self, scoped):
         from tools.observe_logger_reader import render_script
         prefix=[] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='sandbox-observer-') as tmp:
             directory=Path(tmp).resolve()
             source,binary,observer=[directory/n for n in ('fixture.c','fixture','observe.gdb')]
             ready,go,live=[directory/n for n in ('ready','go','observer-live.log')]
-            source.write_text(SOURCE)
+            source.write_text(SCOPED_SOURCE if scoped else SOURCE)
             built=subprocess.run(['gcc','-static','-pthread','-g','-O0','-fno-omit-frame-pointer',
                                   '-o',str(binary),str(source)],capture_output=True,text=True)
             self.assertEqual(built.returncode,0,built.stderr)
@@ -77,6 +104,9 @@ class SandboxCheckObserverTests(unittest.TestCase):
             target=dict(original_path=str(binary),original_sha256=digest,text_vm=0,
                         text_file_offset=0,fat_offset=0,preserve_sigtrap=True,selected_thread_only=True,
                         checked_mapped_images={str(binary):dict(sha256=digest)})
+            if scoped:
+                target['sandbox_scope']=dict(begin_site='call',end_site='result',
+                    guarded_sites=['entry','backend','provider','raw','backend_return'])
             render_script(observer,sites,{},target)
             process=subprocess.Popen(prefix+[str(binary),str(ready),str(go)],
                                      stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
@@ -90,7 +120,7 @@ class SandboxCheckObserverTests(unittest.TestCase):
                 started=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=30)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/'sandbox-check';saved.mkdir(parents=True,exist_ok=True)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('sandbox-check-scoped' if scoped else 'sandbox-check');saved.mkdir(parents=True,exist_ok=True)
                     for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),
                                        ('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text())]:
                         (saved/name).write_text(value)
@@ -125,5 +155,15 @@ class SandboxCheckObserverTests(unittest.TestCase):
                 self.assertIn('handled=3',output);self.assertEqual(len(row['trap_observations']),1)
                 self.assertIn('detached',row['detach'].lower())
                 self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                if scoped:
+                    scope=row['sandbox_scope']
+                    self.assertEqual((scope['begun'],scope['ended']),(2,2))
+                    self.assertNotIn('unmatched_returns',scope)
+                    self.assertEqual(scope['suppressed_site_hits'],dict.fromkeys(
+                        ['entry','backend','provider','raw','backend_return'],3))
+                    for index in range(2):
+                        for name in ['call','entry','backend','provider','raw','backend_return','result']:
+                            self.assertEqual(byname[name][index]['sandbox_scope_id'],index+1)
+                    self.assertNotIn('sandbox_scope_id',byname['disconnect'][0])
             finally:
                 stop_fixture(process,ready,binary,prefix);process.communicate()

@@ -3,6 +3,35 @@ Blocker: Original SpringBoard's sandbox_check for com.apple.runningboard reaches
 Evidence: .cache/evidence/bootstrap-rbs-sandbox-check-v53-20261020-r1/measured-summary.json
 Next: Kernel ownership must provide a real Sandbox policy-query backend for the measured syscall before bootstrap adopts another frozen provider.
 
+## Scoped sandbox observer preparation for a future replay
+
+The measured syscall blocker and the Status block above remain unchanged.
+After the accepted original capture, the observer adds a per-worker active
+RBS call scope around its five backend capture sites. Queries before or after
+that call, and queries on another worker while it is active, skip register,
+string, header, errno and caller-map capture. Suppressed-hit counts remain in
+the final result. Scope IDs correlate each retained call and return.
+
+The synthetic control executes two sequential target scopes, unrelated
+same-worker queries before and after them, and an unrelated concurrent worker
+during the first active scope. All sixteen target/disconnect records remain;
+fifteen backend hits are suppressed, three at each guarded site. Both scopes
+close, actual errno/caller checks pass, and ordinary signals, breakpoint trap
+and final fault remain delivered. This control does not test nested scopes,
+skipped returns or thread-ID reuse. The guard still hits debugger breakpoints
+and does not eliminate their timing effects.
+
+Focused qualification passes two tests. All 211 repository tests pass without
+skips in 57.274 seconds and independent review accepts all eight current source
+hashes. Frozen `bootstrap-sandbox-observer-scope-preparation-v1`, manifest SHA
+`5aa812ca452597456f4369ca8794265cce25086f99f086db30b174b78b1e4bd8`,
+preserves 120 read-only payloads and passes the shared verifier. Exact evidence
+is `.cache/evidence/bootstrap-sandbox-observer-scope-preparation-v1/`.
+No original attachment, replay, provider adoption or runtime claim uses this
+revision yet. It is preparation only; the prior original capture `0d208403`
+retains its exact unfiltered raw source and evidence. No Blocker line, gate,
+metric or Simulator acceptance changes. Worker and reviewer: OpenAI gpt-6.1-sol.
+
 ## Original RunningBoard mach lookup reaches unimplemented syscall 381
 
 One fresh unchanged-provider replay qualifies the narrower observer before
