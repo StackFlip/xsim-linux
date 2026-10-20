@@ -49,7 +49,7 @@ def set_platform(path, platform):
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False,
-          with_anonymous_vm=False, with_fileport=False,with_sync_ipc_backend=False):
+          with_anonymous_vm=False, with_fileport=False,with_sync_ipc_backend=False,with_sandbox=False):
     if with_fileport and not with_filesystem:
         raise ValueError("the fileport backend replaces the filesystem makefd binding")
     if original.resolve()==destination.resolve():
@@ -149,6 +149,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
     if with_workloop: requests.extend(((375,"_xsim_sys_kevent_id",0),
                                       (530,"_xsim_sys_kqueue_workloop_ctl",0)))
     if with_sync_ipc_backend: requests.append((96,"_xsim_sys_setpriority",image.symbols["_sys_setpriority"]))
+    if with_sandbox: requests.append((381,"_xsim_sys_sandbox_ms",0))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))
     if with_proc_info:

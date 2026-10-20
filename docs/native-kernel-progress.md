@@ -1,7 +1,86 @@
 ## Status
-Blocker: Original backboardd's synchronous IPC request targets another workloop servicer, receives unsupported error 45 and traps in libdispatch before a frame arrives.
-Evidence: .cache/evidence/native-sync-ipc-foreign-v53-resume-r1/summary.json
-Next: Bootstrap must independently verify the accepted foreign-servicer provider and measure unchanged original backboardd and SpringBoard with those bytes.
+Blocker: Original SpringBoard's Sandbox check for com.apple.runningboard returns error 78 and RunningBoard closes its connection in the latest original-process replay.
+Evidence: .cache/evidence/native-sandbox-v54-r1/final-closure.json
+Next: Bootstrap must verify and install the frozen backend in its own new prefix, then measure the original SpringBoard query and connection before claiming runtime advancement.
+
+## Measured Sandbox queries for actual unconfined tasks
+
+The original-process boundary is independently accepted in
+`.cache/evidence/bootstrap-rbs-sandbox-check-v53-20261020-r1/`.
+Original SpringBoard's self mach-lookup request reaches syscall 381 with the
+unchanged Sandbox/call2 header and returns raw -78, then public -1/errno 78;
+RunningBoard closes that connection. The old provider has no slot 381 backend.
+A measured unchanged-provider platform-7 control confirms truthful unsupported
+results before this implementation. Initial owned-container/APFS restoration
+failures remain preserved and are not counted as passing controls.
+
+The new backend records actual no-profile state. Only the startup child that
+this server creates consumes its retained pidfd/start-time seed. Actual forks
+carry explicit authenticated parent delegation through one-shot lifetime and
+exec-generation-bound cookies. UNKNOWN imports never become unconfined from
+a missing parent, a name or current parent relationship alone. Checked exact
+self NULL/mach-lookup queries return zero only for this real state; profile
+installation, unknown policy/operation, cross-process and UNKNOWN requests
+remain truthful errors. No Mach service-existence shortcut supplies the result.
+[The contract](sandbox-none-backend.md) states the supported ABI and limits.
+
+Frozen `.cache/large/native-sandbox-provider-v54-accepted-r1/snapshot.json`,
+SHA-256 `2ef48088c042a169450ce9e0dd200f49d5054dd51bc5145f32762280666b3385`,
+contains 716 verified read-only payloads. Only darlingserver, host
+libsystem_kernel and the host/simulator libxsim_kernel adapters change from
+accepted v53. All ten installed production hashes match. The kernel owner
+uses `native-sandbox-v54-r1-prefix` and `ios26-sandbox-v54-r1-overlay` in
+`xsim-native`; the prior prefix and frozen provider remain available for
+rollback. No other owner's live prefix or provider changes in this dispatch.
+
+Genuine original platform-7 Sandbox/libc controls cover self/NULL queries,
+failed profile requests with unchanged state/output, raw UNKNOWN self using
+its actual syscall PID, live foreign PID refusal, real public fork and exec,
+16 concurrent real public forks and checked socket-descriptor closure.
+Actual public posix_spawn children using both ordinary and role/apptype
+backends query self/NULL zero and reap normally. Real delegation, replay,
+expiry and 36 abandoned bound-child cleanup controls pass. The exec stale
+cookie overlaps expiry; the orphan cookie was never bound. These negatives
+prove rejection/no accidental promotion, while reviewed source establishes
+lifecycle retirement rules rather than an isolated runtime retirement claim.
+
+All eighteen functional regressions pass on the same server. Fifteen pass
+their default bounds; three original timeouts remain preserved. Separate
+uninstrumented wider-bound runs complete with all required markers and exit
+zero: spawn 201.193 seconds within 300, bootargs 49.181 within 150 and ulock
+45.042 within 150. Default timing is not accepted. Two diagnostic spawn runs
+also complete normally in 209.453 and 228.214 seconds. A qualified bounded
+observer captures the main's pipe read and the child's initial PC in the
+unchanged signature-verifier SHA loop; that one PC does not establish the
+cause of all timing increases. Both pre-attach guard refusals and the
+unknown outer status from the first aborted recorder remain explicit.
+The shared image guard now rejects an unavailable mount alias and requires
+full identity/hash/live-byte validation of any fallback; focused fixtures pass.
+
+The final repository suite passes 214 tests without skips in 76.402 seconds.
+BANK ownership returns to 111 created/111 released/zero live, anonymous VM
+passes actual fork and 140 lifecycles, foreign-servicer IPC cleans up, and
+unchanged original truncate grows 19 bytes to 4097 with exit zero. After fresh
+frozen verification and installed-hash checks, the final uninstrumented
+platform-7 core control exits zero in 61.133 seconds. Server Linux 359,
+start time 1376860, SHA `3d1582ff`, survives with TracerPid zero before and after.
+Post-run hashes still match all ten providers; no live probe or debugger
+survivors remain. The inventory lists historical zombies separately and
+preserves the normal server/launchd baseline.
+Independent source, component, diagnostic and frozen reviews are preserved.
+
+Read-only XNU `bsd/kern/syscalls.master:563` declares syscall 381;
+`security/mac_base.c:1564-1617` dispatches registered policy hooks and returns
+ENOPOLICY when absent, and `security/mac_policy.h:1864-1895` assigns copying
+and access semantics to the policy. The new NONE result follows documented
+Sandbox restriction semantics plus actual server-owned state, not that
+missing-policy error. Primary references and the explicit inference are
+frozen with the component.
+
+Original SpringBoard has not run on these changed bytes. This is a component
+handoff for independent receiving-owner replay. No Simulator boot, frame,
+application rendering, GUI or pointer-input acceptance is claimed; all four
+Simulator checks remain false.
 
 ## Resumed foreign-servicer component accepted handoff
 

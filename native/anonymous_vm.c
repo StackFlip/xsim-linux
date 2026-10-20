@@ -13,6 +13,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdatomic.h>
+#ifdef XSIM_SANDBOX_BACKEND
+#include "sandbox.h"
+#endif
 extern long __linux_syscall(long,long,long,long,long,long,long);
 extern uint32_t mach_task_self_;
 extern int xsim_original_mach_vm_map(uint32_t,uint64_t *,uint64_t,uint64_t,int,uint32_t,uint64_t,int,int,int,int);
@@ -259,7 +262,24 @@ long xsim_sys_fork(void)
      * Fork cannot snapshot the interval between mmap and MADV_DONTFORK.
      * Child-side helpers may reacquire the copied lock using the new PID.
      */
-    struct lock_token token=lock();long result=xsim_original_sys_fork();unlock(token);return result;
+#ifdef XSIM_SANDBOX_BACKEND
+    struct xsim_sandbox_fork origin;
+    xsim_sandbox_fork_prepare(&origin);
+#endif
+    struct lock_token token=lock();
+#ifdef XSIM_SANDBOX_BACKEND
+    xsim_sandbox_fork_arm(&origin);
+#endif
+    long result=xsim_original_sys_fork();
+#ifdef XSIM_SANDBOX_BACKEND
+    xsim_sandbox_fork_after(&origin,result);
+#endif
+    unlock(token);
+#ifdef XSIM_SANDBOX_BACKEND
+    xsim_sandbox_fork_finish(&origin,result);
+    token=lock();xsim_sandbox_fork_retire(&origin);unlock(token);
+#endif
+    return result;
 }
 int xsim_mach_vm_purgable_control(uint32_t task,uint64_t address,int control,int *state)
 {

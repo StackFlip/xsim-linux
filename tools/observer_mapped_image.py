@@ -31,10 +31,14 @@ def checked_image_site(pid, maps_text, suffix, address, expected_sha256,
                     # reports the filesystem device. The open descriptor's
                     # mount ID identifies that filesystem without path guesses.
                     info = Path('/proc/self/fdinfo/%d' % stream.fileno()).read_text()
-                    mount_id = next(line.split()[1] for line in info.splitlines()
-                                    if line.startswith('mnt_id:'))
-                    mount = next(line.split() for line in Path('/proc/self/mountinfo').read_text().splitlines()
-                                 if line.split()[0] == mount_id)
+                    mount_id = next((line.split()[1] for line in info.splitlines()
+                                     if line.startswith('mnt_id:')), None)
+                    if mount_id is None:
+                        raise ValueError('backing descriptor mount ID unavailable')
+                    mount = next((line.split() for line in Path('/proc/self/mountinfo').read_text().splitlines()
+                                  if line.split()[0] == mount_id), None)
+                    if mount is None:
+                        raise ValueError('backing descriptor mount absent from namespace')
                     device = tuple(map(int, mount[2].split(':')))
                 if device != (major, minor) or stat.st_ino != inode:
                     raise ValueError('backing device/inode mismatch')

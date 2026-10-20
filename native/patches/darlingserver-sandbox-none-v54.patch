@@ -1,0 +1,265 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -110,6 +110,7 @@
+ 	src/server.cpp
+ 	src/message.cpp
+ 	src/call.cpp
++	src/sandbox.cpp
+ 	src/sync-ipc-linux.cpp
+ 	src/registry.cpp
+ 	src/logging.cpp
+diff --git a/internal-include/darlingserver/process.hpp b/internal-include/darlingserver/process.hpp
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -98,6 +98,11 @@
+ 		std::weak_ptr<Process> _parentProcess;
+ 		bool _startSuspended = false;
+ 		bool _pendingReplacement = false;
++		bool _sandboxNone = false;
++		uint64_t _sandboxGeneration = 0;
++		struct SandboxFork { uint64_t parentGeneration=0, childGeneration=0, bornAfter=0, expires=0; bool bound=false; std::weak_ptr<Process> child; };
++		std::unordered_map<uint64_t, SandboxFork> _sandboxForks;
++		void _initializeSandboxRoot();
+ 		std::unordered_map<uintptr_t, std::shared_ptr<Kqchan>> _kqchannels;
+ 		std::unordered_map<uintptr_t, std::weak_ptr<Kqchan::Process>> _listeningKqchannels;
+ 		dtape_semaphore_t* _dtapeForkWaitSemaphore;
+@@ -131,7 +136,7 @@
+ 
+ 		friend struct ::DTapeHooks;
+ 
+-		bool _readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode) const;
++		bool _readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode, bool alreadyLocked = false) const;
+ 
+ 		void _notifyListeningKqchannels(uint32_t event, int64_t data);
+ 
+@@ -227,6 +232,7 @@
+ 
+ 		static std::shared_ptr<Process> currentProcess();
+ 		static std::shared_ptr<Process> kernelProcess();
++		static void seedSandboxRoot(pid_t pid);
+ 
+ 		void logToStream(Log::Stream& stream) const;
+ 
+diff --git a/src/process.cpp b/src/process.cpp
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -95,6 +95,7 @@
+ 	_dtapeTask = dtape_task_create(parentProcess ? parentProcess->_dtapeTask : nullptr, _nspid, this, static_cast<dserver_rpc_architecture_t>(_architecture));
+ 	if (!parentProcess) dtape_task_initialize_credentials(_dtapeTask, &initialCredentials);
+ 	_dtapeForkWaitSemaphore = dtape_semaphore_create(_dtapeTask, 0);
++	_initializeSandboxRoot();
+ 
+ 	processLog.info() << "New process created with ID " << _pid << " and NSID " << _nspid;
+ };
+@@ -206,13 +207,13 @@
+ 	_startSuspended = startSuspended;
+ };
+ 
+-bool DarlingServer::Process::_readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode) const {
++bool DarlingServer::Process::_readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode, bool alreadyLocked) const {
+ 	struct iovec local;
+ 	struct iovec remote;
+ 	const auto func = isWrite ? process_vm_writev : process_vm_readv;
+ 	static DarlingServer::Log processMemoryAccessLog("procmem");
+ 
+-	if (isDead()) {
++	if (alreadyLocked ? _dead : isDead()) {
+ 		processMemoryAccessLog.error()
+ 			<< "Failed to "
+ 			<< (isWrite ? "write " : "read ")
+@@ -423,6 +424,8 @@
+ 	processLog.info() << "Process " << id() << " (" << nsid() << ") is now pending replacement" << processLog.endLog;
+ 
+ 	_pendingReplacement = true;
++	_sandboxForks.clear();
++	++_sandboxGeneration;
+ };
+ 
+ void DarlingServer::Process::registerKqchan(std::shared_ptr<Kqchan> kqchan) {
+@@ -764,6 +767,8 @@
+ 
+ 		processLog.info() << *this << ": process dying" << processLog.endLog;
+ 		_dead = true;
++		_sandboxForks.clear();
++		++_sandboxGeneration;
+ 		threads = _threads;
+ 
+ 		// clear out all kqchannels we own
+diff --git a/src/darlingserver.cpp b/src/darlingserver.cpp
+--- a/src/darlingserver.cpp
++++ b/src/darlingserver.cpp
+@@ -756,6 +756,8 @@
+ 	sigaction(SIGUSR1, &leak_info_action, NULL);
+ #endif
+ 
++	// Retain the actual created child before it can execute or send a call.
++	DarlingServer::Process::seedSandboxRoot(launchdGlobalPID);
+ 	// create the server
+ 	auto server = new DarlingServer::Server(prefix);
+ 
+diff --git a/scripts/generate-rpc-wrappers.py b/scripts/generate-rpc-wrappers.py
+--- a/scripts/generate-rpc-wrappers.py
++++ b/scripts/generate-rpc-wrappers.py
+@@ -660,6 +660,7 @@
+  # Bounded XNU sync-IPC validation, appended so no prior call number moves.
+  ('workloop_sync_ipc', [('name', 'uint32_t')], [('error', 'int32_t'), ('state', 'uint64_t')]),
+  ('workloop_sync_ipc_backend', [('operation', 'uint32_t'), ('id', 'uint64_t'), ('name', 'uint32_t'), ('servicer', 'uint32_t'), ('output', 'uint64_t')], [], XNU_TRAP_CALL | XNU_TRAP_NO_DTAPE_DEF),
++ ('sandbox', [('operation', 'uint32_t'), ('policy', 'uint64_t'), ('request', 'int32_t'), ('address', 'uint64_t'), ('token', 'uint64_t'), ('child_pid', 'int32_t')], [('value', 'uint64_t')]),
+ 
+ ]
+ 
+diff --git a/src/sandbox.cpp b/src/sandbox.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/sandbox.cpp
+@@ -0,0 +1,149 @@
++/* Actual no-profile state for server-created tasks. Apple sandbox.7 says
++ * restrictions are installed explicitly and inherited. XNU mac_base.c:1564
++ * delegates policy calls; missing policy alone is never an access grant.
++ * Unknown imports stay unknown. No profile installation is implemented. */
++#include <darlingserver/process.hpp>
++#include <darlingserver/call.hpp>
++#include <darlingserver/thread.hpp>
++#include <darlingserver/registry.hpp>
++#include <sys/syscall.h>
++#include <sys/random.h>
++#include <poll.h>
++#include <unistd.h>
++#include <cstring>
++#include <mutex>
++#include <fstream>
++#include <sstream>
++#include <chrono>
++namespace {
++std::mutex seedLock;
++pid_t seedPID = -1;
++int seedFD = -1;
++uint64_t seedStart = 0;
++uint64_t now() {return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
++bool identity(pid_t pid, uint64_t& start, pid_t& parent) {
++ std::ifstream file("/proc/"+std::to_string(pid)+"/stat"); std::string text;
++ if (!std::getline(file,text)) return false;
++ auto end=text.rfind(')'); if(end==std::string::npos) return false;
++ std::istringstream fields(text.substr(end+2)); std::string state, word;
++ if(!(fields>>state>>parent) || state=="Z" || state=="X")return false;
++ for(int field=5;field<22;field++)if(!(fields>>word))return false;
++ return bool(fields>>start) && start;
++}
++}
++void DarlingServer::Process::seedSandboxRoot(pid_t pid) {
++ std::lock_guard lock(seedLock);
++ if(seedPID!=-1)throw std::runtime_error("Sandbox root already seeded");
++ pid_t parent; uint64_t start;
++ int fd=syscall(SYS_pidfd_open,pid,0);
++ if(fd<0 || !identity(pid,start,parent)) {
++  if(fd>=0)close(fd);
++  throw std::runtime_error("Cannot retain actual Sandbox root lifetime");
++ }
++ seedPID=pid;seedFD=fd;seedStart=start;
++}
++void DarlingServer::Process::_initializeSandboxRoot() {
++ std::lock_guard lock(seedLock);
++ if(_pid!=seedPID || seedFD<0)return;
++ uint64_t start=0;pid_t parent=0;struct pollfd fd={seedFD,POLLIN,0};
++ if(poll(&fd,1,0)==0 && identity(_pid,start,parent) && start==seedStart)
++  _sandboxNone=true;
++ close(seedFD);seedFD=-1; // one actual root, never a later import
++}
++void DarlingServer::Call::Sandbox::processCall() {
++ auto thread=_thread.lock();auto process=thread?thread->process():nullptr;
++ if(!process || process->nsid()!=_header.pid){_sendReply(-3,0);return;}
++ int code=-78;uint64_t value=0;
++ if(_body.operation==0) {
++  std::shared_lock lock(process->_rwlock);
++  if(process->_dead || process->_pendingReplacement || !process->_dtapeTask){_sendReply(-3,0);return;}
++  auto read=[&](uint64_t address,void* data,size_t count){return process->_readOrWriteMemory(false,address,data,count,nullptr,true);};
++  auto string=[&](uint64_t address,std::string& output,size_t limit){
++   if(!address)return -14;
++   for(size_t i=0;i<limit;i++) {char c;if(address+i<address || !read(address+i,&c,1))return -14;if(!c)return 0;output+=c;}
++   return -63;
++  };
++  std::string policy;code=string(_body.policy,policy,64);
++  if(!code && (policy!="Sandbox" || _body.request!=2))code=-78;
++  struct Header {uint64_t result,pid,operation,filter,argument;uint8_t flags,reserved[7];} header{};
++  static_assert(sizeof(header)==48);
++  if(!code && !read(_body.address,&header,sizeof(header)))code=-14;
++  if(!code && header.pid!=uint64_t(int64_t(process->nsid())))code=-45;
++  if(!code && !process->_sandboxNone)code=-45;
++  if(!code) {
++   bool reserved=false;for(auto byte:header.reserved)reserved|=byte!=0;
++   if(reserved)code=-78;
++   else if(!header.operation) {if(header.filter || header.flags || header.argument)code=-78;}
++   else {
++    std::string operation,service;
++    code=string(header.operation,operation,32);
++    if(!code && (operation!="mach-lookup" || header.filter!=6 || header.flags!=1))code=-78;
++    if(!code)code=string(header.argument,service,1024);
++    if(!code && service.empty())code=-78;
++   }
++  }
++  // Restrict this first backend to aligned scalar copyout, which cannot span
++  // a page. Invalid addresses use the same exact-copy primitive as fileports.
++  if(!code && (!header.result || header.result>UINT64_MAX-7))code=-14;
++  if(!code && (header.result&7))code=-45;
++  if(!code) {
++   uint64_t result=0;
++   if(!process->_readOrWriteMemory(true,header.result,&result,sizeof(result),nullptr,true))code=-14;
++   else value=1;
++  }
++ } else if(_body.operation==1) {
++  std::unique_lock lock(process->_rwlock);
++  if(process->_dead || process->_pendingReplacement)code=-3;
++  else if(!process->_sandboxNone)code=0; // no capability, normal fork still works
++  else {
++   for(auto it=process->_sandboxForks.begin();it!=process->_sandboxForks.end();) {
++    auto child=it->second.child.lock();
++    if(it->second.expires<=now() || (it->second.bound && (!child || child->isDead())))it=process->_sandboxForks.erase(it);
++    else ++it;
++   }
++   if(process->_sandboxForks.size()>=32){_sendReply(-12,0);return;}
++   uint64_t token=0;
++   if(getrandom(&token,sizeof(token),0)!=sizeof(token) || !token)code=-12;
++   else {
++    Process::SandboxFork fork;
++    fork.parentGeneration=process->_sandboxGeneration;fork.expires=now()+5000;
++    fork.bornAfter=Process::_watchBirthCounter.load();
++    if(!process->_sandboxForks.emplace(token,fork).second)code=-12;
++    else {code=0;value=token;}
++   }
++  }
++ } else if(_body.operation==2) {
++  auto found=processRegistry().lookupEntryByNSID(_body.child_pid);
++  auto child=found?*found:nullptr;
++  if(!child){_sendReply(-3,0);return;}
++  if(child==process || child->parentProcess()!=process){_sendReply(-45,0);return;}
++  std::unique_lock parentLock(process->_rwlock);std::shared_lock childLock(child->_rwlock);
++  auto it=process->_sandboxForks.find(_body.token);
++  if(it==process->_sandboxForks.end())code=-45;
++  else if(process->_dead || !process->_sandboxNone || process->_pendingReplacement || child->_dead || child->_pendingReplacement ||
++          it->second.parentGeneration!=process->_sandboxGeneration || child->_watchBirthSequence<=it->second.bornAfter || it->second.bound || it->second.expires<=now())code=-45;
++  else {
++   uint64_t start;pid_t parent;
++   if(!identity(child->id(),start,parent) || parent!=process->id())code=-45;
++   else {it->second.bound=true;it->second.child=child;it->second.childGeneration=child->_sandboxGeneration;code=0;}
++  }
++ } else if(_body.operation==3) {
++  auto parent=process->parentProcess();
++  if(!parent || parent==process){_sendReply(-45,0);return;}
++  std::unique_lock parentLock(parent->_rwlock);std::unique_lock childLock(process->_rwlock);
++  auto it=parent->_sandboxForks.find(_body.token);
++  if(it==parent->_sandboxForks.end())code=-45;
++  else {
++   uint64_t start;pid_t actualParent;
++   if(parent->_dead || !parent->_sandboxNone || parent->_pendingReplacement || process->_dead || process->_pendingReplacement ||
++      it->second.parentGeneration!=parent->_sandboxGeneration || !it->second.bound || it->second.expires<=now() || it->second.child.lock()!=process ||
++      it->second.childGeneration!=process->_sandboxGeneration || !identity(process->id(),start,actualParent) || actualParent!=parent->id())code=-45;
++   else {process->_sandboxNone=true;code=0;value=1;}
++   parent->_sandboxForks.erase(it); // either consume or reject, never reuse
++  }
++ } else if(_body.operation==4) {
++  std::unique_lock lock(process->_rwlock);
++  process->_sandboxForks.erase(_body.token);code=0;
++ }
++ _sendReply(code,value);
++}
