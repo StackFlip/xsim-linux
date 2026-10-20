@@ -244,8 +244,154 @@ __asm__(
 METHOD_SOURCE = PEER_SOURCE.replace('int main(',METHOD_EXTRA+'\nint main(').replace(
     'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
 
+LOWER_EXTRA = METHOD_EXTRA.replace(r'''static uint64_t fixture_lower(void *receiver,void *selector,uint64_t ident,void *object,uint32_t flag) {
+    return ident;
+}''', r'''
+extern uint64_t fixture_actual_lower(void *,void *,uint64_t,void *,uint32_t);
+static unsigned fixture_lower_counter;
+static uint64_t fixture_resolve(void *receiver,void *selector,uint64_t ident,void *object,uint64_t *properties,unsigned mode) {
+    *properties=0x8888;
+    if(mode==3) fixture_actual_lower(receiver,(void *)fixture_lower_selector,ident,object,1);
+    return mode==1 ? 0 : 0x7777;
+}
+static uint64_t fixture_identity(void *receiver,void *selector,unsigned mode) {
+    return receiver && mode!=2 ? 0xaaaa : 0;
+}
+static const char fixture_resolve_selector[]="_resolveProcessWithIdentifier:auditToken:properties:";
+static const char fixture_identity_selector[]="identity";
+static uint64_t fixture_lower(void *receiver,void *selector,uint64_t ident,void *object,uint32_t flag) {
+    for(unsigned i=0;i<4;i++) fixture_actual_lower(receiver,selector,ident,object,flag);
+    return ident;
+}
+__asm__(
+".text\n.global fixture_actual_lower\nfixture_actual_lower:\npush %rbp\nmov %rsp,%rbp\n"
+"push %rbx\npush %r12\npush %r13\npush %r14\npush %r15\nsub $0xb8,%rsp\n"
+"mov %rdi,%r12\nmov %rdx,%r13\nmov %rcx,%r14\nmov %r8d,%r15d\n"
+"mov fixture_lower_counter(%rip),%ebx\nincl fixture_lower_counter(%rip)\n"
+"xor %edi,%edi\ntest %ebx,%ebx\njnz 1f\nmov $0x9999,%edi\n1:\n"
+".global fixture_cache_result\nfixture_cache_result:\nnop\ntest %rdi,%rdi\njz 2f\n"
+"mov %rdi,%r15\njmp 4f\n2:\n"
+"mov %r12,%rdi\nlea fixture_resolve_selector(%rip),%rsi\nmov %r13,%rdx\nmov %r14,%rcx\n"
+"lea -0xe0(%rbp),%r8\nmovq $0,(%r8)\nmov %ebx,%r9d\n"
+".global fixture_resolve_call\nfixture_resolve_call:\nnop\ncall fixture_resolve\nmov %rax,%r14\n"
+"mov %r14,%rdi\nlea fixture_identity_selector(%rip),%rsi\nmov %ebx,%edx\n"
+".global fixture_identity_call\nfixture_identity_call:\nnop\ncall fixture_identity\n"
+".global fixture_identity_result\nfixture_identity_result:\nnop\ntest %rax,%rax\njz 3f\n"
+"mov %rax,%r15\njmp 4f\n3:\n.global fixture_identity_null\nfixture_identity_null:\nnop\nxor %r15d,%r15d\n"
+"4:\n.global fixture_lower_result\nfixture_lower_result:\nnop\nmov %r15,%rax\n"
+"add $0xb8,%rsp\npop %r15\npop %r14\npop %r13\npop %r12\npop %rbx\nleave\nret\n");
+''').replace('_processForIdentifier:auditToken:startTracking:',
+             '_processForIdentifier:withAuditToken:forceStartTracking:')
+LOWER_SOURCE = PEER_SOURCE.replace('int main(',LOWER_EXTRA+'\nint main(').replace(
+    'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
+
 
 class BootstrapPortObserverTests(unittest.TestCase):
+    def test_lower_scope_arguments_stack_out_pointer_and_retirement(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        reads=[]
+        def memory(address,size):
+            reads.append((address,size))
+            if (address,size)==(0x1420,8):return struct.pack('<Q',0x8888)
+            raise ValueError('unavailable synthetic pointer')
+        capture=BootstrapPortCapture({},memory,lambda:'')
+        method=dict(receiver=0x333,audit_argument_object=0x555,selector_pointer=0x444)
+        scope=dict(id=1,listener=0x111,frame=0x1900,message=0x1400,selected=True,
+                   callback_peer=0x222,callback_active=True,lookup_pending={},
+                   method_frames={0x1700:method})
+        capture.checkins[(1,2,0)]={0x1900:scope}
+        regs=dict(rdi=0x333,rsi=0x444,rdx=0x7777,rcx=0x555,r8=1,
+                  rsp=0x1508,rbp=0x1700,rax=0,r14=0,r15=0)
+        self.assertIsNone(capture.capture('lower-lookup-entry',regs,(1,2,0)))
+        scope['lookup_pending']={'receiver':0x333}
+        capture.capture('method-lookup-lower-call',regs,(1,2,0))
+        reads.clear()
+        self.assertIsNone(capture.capture('lower-lookup-entry',regs,(1,3,0)))
+        for name in ('rdi','rsi','rdx','rcx','r8'):
+            wrong=dict(regs);wrong[name]+=1
+            self.assertIsNone(capture.capture('lower-lookup-entry',wrong,(1,2,0)))
+        self.assertEqual(reads,[])
+        self.assertEqual(capture.capture('lower-lookup-entry',regs,(1,2,0))['lower_frame'],0x1500)
+        regs.update(rbp=0x1500,r8=1)
+        call=capture.capture('lower-lookup-resolve-call',regs,(1,2,0))
+        self.assertFalse(call['properties_pointer_matches_frame'])
+        regs.update(rdi=0,r14=0)
+        identity=capture.capture('lower-lookup-identity-call',regs,(1,2,0))
+        self.assertTrue(identity['receiver_is_null'])
+        self.assertIn('properties_unavailable',identity)
+        self.assertNotIn((1,8),reads)
+        regs.update(rdi=0x333,r8=0x1420)
+        call=capture.capture('lower-lookup-resolve-call',regs,(1,2,0))
+        self.assertTrue(call['properties_pointer_matches_frame'])
+        self.assertTrue(call['arguments_match_lower_entry'])
+        regs.update(rdi=0x7777,r14=0x7777)
+        identity=capture.capture('lower-lookup-identity-call',regs,(1,2,0))
+        self.assertEqual(identity['properties_object'],0x8888)
+        self.assertEqual(reads.count((0x1420,8)),1)
+        result=capture.capture('lower-lookup-identity-result',regs,(1,2,0))
+        self.assertTrue(result['identity_is_null'])
+        self.assertEqual(result['identity_receiver'],0x7777)
+        self.assertIn('before original R15',capture.capture('lower-lookup-identity-null',regs,(1,2,0))['boundary'])
+        capture.capture('lower-lookup-result',regs,(1,2,0))
+        self.assertEqual(capture.summary()['checkin_handler']['remaining_lower_frames'],{})
+        regs.update(rdi=0x333,rsi=0x444,rdx=0x7777,rcx=0x555,r8=1)
+        capture.capture('lower-lookup-entry',regs,(1,2,0))
+        regs.update(rbp=0x1700)
+        result=capture.capture('method-lookup-result',regs,(1,2,0))
+        self.assertEqual(result['lower_frames_open_at_method_return'],1)
+        self.assertEqual(capture.summary()['checkin_handler']['remaining_lower_frames'],{})
+        self.assertEqual(capture.summary()['checkin_handler']['pending_lower_dispatches'],{})
+        reads.clear()
+        self.assertIsNone(capture.capture('lower-lookup-entry',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+
+    def test_lower_frame_reuse_caps_and_unavailable_properties(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        reads=[]
+        def memory(address,size):
+            reads.append((address,size));raise ValueError('unavailable synthetic pointer')
+        capture=BootstrapPortCapture({},memory,lambda:'')
+        arguments=dict(receiver=0x333,selector_pointer=0x444,identifier=0x7777,
+                       opaque_audit_object=0x555,flag=1)
+        method=dict(lower_pending=dict(arguments))
+        scope=dict(id=1,listener=0x111,frame=0x1900,selected=True,callback_peer=0x222,
+                   callback_active=True,lookup_pending={'receiver':0x333},
+                   method_frames={0x1800:method})
+        capture.checkins[(1,2,0)]={0x1900:scope}
+        regs=dict(rdi=0x333,rsi=0x444,rdx=0x7777,rcx=0x555,r8=1,
+                  rsp=0x1708,rbp=0x1700,rax=0,r14=0x7777,r15=0)
+        capture.capture('lower-lookup-entry',regs,(1,2,0))
+        regs['rdx']=1
+        self.assertIsNone(capture.capture('lower-lookup-entry',regs,(1,2,0)))
+        self.assertEqual(capture.summary()['checkin_handler']['remaining_lower_frames'],{})
+        self.assertIsNone(capture.capture('lower-lookup-identity-call',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        regs['rdx']=0x7777
+        for i in range(16):
+            regs['rsp']=0x4008+i*0x100
+            self.assertIsNotNone(capture.capture('lower-lookup-entry',regs,(1,2,0)))
+        regs['rsp']=0x6008
+        self.assertIsNone(capture.capture('lower-lookup-entry',regs,(1,2,0)))
+        self.assertEqual(capture.summary()['checkin_handler']['counts']['lower-frame-limit'],1)
+        self.assertEqual(reads,[])
+        regs.update(rsp=0x4008,rbp=0x4000,r8=0x3f20,rdx=1)
+        result=capture.capture('lower-lookup-resolve-call',regs,(1,2,0))
+        self.assertFalse(result['arguments_match_lower_entry'])
+        regs.update(rdi=0x7777)
+        result=capture.capture('lower-lookup-identity-call',regs,(1,2,0))
+        self.assertIn('properties_unavailable',result)
+        self.assertNotIn((0x3f20,8),reads)
+        regs.update(rdi=0x333,rdx=0x7777)
+        capture.capture('lower-lookup-resolve-call',regs,(1,2,0))
+        regs['rdi']=0x7777
+        result=capture.capture('lower-lookup-identity-call',regs,(1,2,0))
+        self.assertIn('unavailable synthetic pointer',result['properties_unavailable'])
+        self.assertIn((0x3f20,8),reads)
+        del method['lower_pending']
+        reads.clear()
+        self.assertIsNone(capture.capture('lower-lookup-identity-call',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+
     def test_method_pending_interval_identity_frames_and_nil_branch(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         reads=[]
@@ -635,7 +781,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def test_internal_method_identifier_branches_and_nested_frames_with_signals(self):
         self.run_signal_fixture(True, True, True, True, True, True)
 
-    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False):
+    def test_lower_cache_resolver_identity_and_nested_frames_with_signals(self):
+        self.run_signal_fixture(True, True, True, True, True, True, True)
+
+    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False, lower=False):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
@@ -698,7 +847,17 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 'method_lower_call': ('fixture_lower_call','method-lookup-lower-call'),
                 'method_lookup_result': ('fixture_method_result','method-lookup-result'),
             }
-        source_text=METHOD_SOURCE if method else LOOKUP_SOURCE if lookup else CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
+        if lower:
+            definitions |= {
+                'lower_lookup_entry': ('fixture_actual_lower','lower-lookup-entry'),
+                'lower_cache_result': ('fixture_cache_result','lower-lookup-cache-result'),
+                'lower_resolve_call': ('fixture_resolve_call','lower-lookup-resolve-call'),
+                'lower_identity_call': ('fixture_identity_call','lower-lookup-identity-call'),
+                'lower_identity_result': ('fixture_identity_result','lower-lookup-identity-result'),
+                'lower_identity_null': ('fixture_identity_null','lower-lookup-identity-null'),
+                'lower_lookup_result': ('fixture_lower_result','lower-lookup-result'),
+            }
+        source_text=LOWER_SOURCE if lower else METHOD_SOURCE if method else LOOKUP_SOURCE if lookup else CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
@@ -730,7 +889,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-method'if method else'bootstrap-lookup'if lookup else'bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-lower'if lower else'bootstrap-method'if method else'bootstrap-lookup'if lookup else'bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
                     for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',source_text),('client-identity.json',identity_output.read_text()),('client-identity.py',CLIENT_IDENTITY_SCAN)]:
                         (saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
@@ -810,6 +969,19 @@ class BootstrapPortObserverTests(unittest.TestCase):
                                 self.assertEqual(sum(not x['result_is_null']for x in results),1)
                                 self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['pending_outer_dispatches'],{})
                                 self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['remaining_method_frames'],{})
+                                if lower:
+                                    entries=[x for x in values if x.get('boundary')=='actual guarded lower process lookup entry']
+                                    cache=[x for x in values if 'cached_process'in x]
+                                    identities=[x for x in values if 'retained_resolver_handle'in x]
+                                    results=[x for x in values if 'lower_return_candidate'in x]
+                                    self.assertEqual((len(entries),len(cache),len(identities),len(results)),(5,5,4,5))
+                                    self.assertEqual(sum(not x['cache_result_is_null']for x in cache),1)
+                                    self.assertEqual(sum(x['receiver_is_null']for x in identities),1)
+                                    self.assertTrue(all(x['properties_object']==0x8888 for x in identities))
+                                    self.assertTrue(all(x['receiver_matches_resolver_handle']for x in identities))
+                                    self.assertEqual(sum(x['result_is_null']for x in results),2)
+                                    self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['pending_lower_dispatches'],{})
+                                    self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['remaining_lower_frames'],{})
                     return
                 if peer:
                     self.assertEqual([(x['kind'],x['name'],x['type'],x['flags'])for x in calls],

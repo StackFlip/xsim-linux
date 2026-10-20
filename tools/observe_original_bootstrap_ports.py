@@ -98,6 +98,13 @@ PEER_DEFINITIONS = {
     'method_identifier_null': (RUNNINGBOARD, 0x53b06, 'method-lookup-identifier-null'),
     'method_lower_call': (RUNNINGBOARD, 0x53af3, 'method-lookup-lower-call'),
     'method_lookup_result': (RUNNINGBOARD, 0x53b09, 'method-lookup-result'),
+    'lower_lookup_entry': (RUNNINGBOARD, 0x53c05, 'lower-lookup-entry'),
+    'lower_cache_result': (RUNNINGBOARD, 0x53cb4, 'lower-lookup-cache-result'),
+    'lower_resolve_call': (RUNNINGBOARD, 0x53da7, 'lower-lookup-resolve-call'),
+    'lower_identity_call': (RUNNINGBOARD, 0x53dd6, 'lower-lookup-identity-call'),
+    'lower_identity_result': (RUNNINGBOARD, 0x53de4, 'lower-lookup-identity-result'),
+    'lower_identity_null': (RUNNINGBOARD, 0x53ecd, 'lower-lookup-identity-null'),
+    'lower_lookup_result': (RUNNINGBOARD, 0x543bf, 'lower-lookup-result'),
 }
 
 

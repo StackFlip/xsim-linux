@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original runningboardd creates SpringBoard's process identifier, but _processForIdentifier:withAuditToken:forceStartTracking: returns nil and its listener cancels the peer.
-Evidence: .cache/evidence/bootstrap-v54-method-implementation-r1/measured-summary.json
-Next: Capture the original lower lookup's cache, resolver and identity results before changing a backend.
+Blocker: Original runningboardd finds no cached SpringBoard process and retains a nil handle after _resolveProcessWithIdentifier:auditToken:properties:, then cancels the peer.
+Evidence: .cache/evidence/bootstrap-v54-lower-method-r1/measured-summary.json
+Next: Measure the resolver's actual rbs_pid result, signed branch, properties lookup and raw return before changing a backend.
+
+## Original lower lookup has no cached process or retained resolver handle
+
+One unchanged-provider replay reuses server1303754/start3193483 and
+host1303769/start3193486, v54 prefix/overlay, accepted `2ef48088`,72 bridge bytes,
+seven numeric jobs and exact v42 data/UUID. No restart or provider adoption occurs.
+Seven additional sites qualify with18 focused controls and all232 tests/no skips
+in63.654s on six stable source hashes. The real41-site synthetic program preserves
+ordinary signals/trap/fault and actual detach, with cache hit/miss, nil handle,
+non-null handle/nil identity, positive and nested paths. Same-frame wrong-argument
+reentry clears old selection before reads; bounds and unavailable pointers stay
+explicit. Only the previously recorded exact resolver out-pointer allows an8-byte
+stack read; opaque objects remain opaque.
+
+Original runningboardd1677916/start3393651 arms41 mapped guards at76.636s;
+SpringBoard1677913/start3393648 arms13 at114.218s. Bounds1000s/995s derive from
+an upfront1200s observation plan. All41/13 mapped image guards and exact live
+instruction windows independently validate.
+
+Current-client scope9 on worker1682098 enters the actual lower implementation
+with the same receiver/identifier/opaque audit object/flag1 as its enclosing
+method. The actual cached process is0. The next actual terminated selector is
+`_resolveProcessWithIdentifier:auditToken:properties:` on non-null receiver
+134211846629184, identifier134211843465952 and opaque audit object140687231225856.
+Its exact R8 out-pointer equals lower-frameRBP-0xe0 and is recorded before use.
+At the later `identity` dispatch, retained resolver handleR14 and actual receiverRDI
+are both0; the separately read8-byte out-properties slot is0. Retained identityRAX
+is0, followed by actual nil branch53ecd, commonR15zero, enclosing method/outer nil
+and cancellation/rejection/common close. The raw resolver return before retain
+is unmeasured. This is a nil retained resolver handle and a message to nil; it
+is not evidence that a non-null handle's identity method fails.
+
+The fresh token matches current SpringBoard NSpid10873/version246, without an
+independent original self/task-audit version query. All13 completed26-site scopes
+follow that chain:3 current-client scopes and10 separately observed PID10878/
+version244. Scope14 stops after its resolver call at detach. One outer dispatch,
+method frame, pending lower dispatch, lower frame and check-in scope remain
+explicit, alongside14 pending non-check-in contexts and unselected counts.
+There are436 peer/48 client records, no record/byte/cap drops. Qualified detaches
+exit0 in227.757s/190.113s; actual main waits remain CFRunLoop Mach receive and
+SpringBoard RBS dispatch ownership. No backend cause follows from those waits.
+
+A host controller notices a complete current-client chain and invokes the existing
+qualified detach immediately. Early stop finishes the pending300s sample at
+300.229s, full snapshot304.045s. Primary driver0/411.323s, outer wrapper0/411.613s,
+master0/411.914s and unload0/20.351s remain distinct. Four exact SIGKILLs affect
+runningboardd/logd/notifyd/cfprefsd; SpringBoard133/backboardd134 are teardown
+statuses, with no located startup fault. Qt exits-15; all three helper removes
+return1/ENOENT, without a global unregistration or clean-shutdown claim. Final
+live inventory equals the exact recovered nine-process baseline, with no live
+owned originals/debuggers/bridges/extra manager. All16 installed/72 bridge hashes,
+14 configuration hashes and root/data inodes match. Four frame samples through
+300s are empty. All four Simulator acceptance checks remain false.
+
+Evidence: `.cache/evidence/bootstrap-v54-lower-method-r1/`; qualification
+`.cache/evidence/bootstrap-v54-lower-method-preparation-r1/`.
+Immutable `549`-payload capture `0d72f38a`:
+`.cache/large/bootstrap-v54-lower-method-capture-v1/snapshot.json`.
+The original resolver implementation and raw return remain unmeasured; the static
+next proposal covers its actual `rbs_pid` getter, signed branch, positive-path
+`propertiesForPid:` dispatch/raw result, and direct caller raw resolver return.
 
 ## Original method creates an identifier before the lower lookup returns nil
 
