@@ -290,3 +290,20 @@ Blocker: line and the gap remains open. 1ae6a4f checkpoints unfinished
 display probe diagnostics at the user's shutdown, with no gate change. The open
 SpringBoard pid -1 blocker is unchanged. The balance stays at 55 new, 44
 cleared and 11 remaining.
+
+## 2026-10-21 (cleared 0, new 0)
+
+The original launchd_sim status/properties subgate passes on bootstrap receiving
+composition `ee66a3dd`. Its real query returns 0/0x24000000, the original platform
+mask and helper take the positive continuation, and the same-run RunningBoard
+properties request returns 0 with non-null attributes. The subsequent lookup
+still returns no SpringBoard process despite a non-null resolver handle and
+identity. This narrows the existing process-handle/pid-1 obstacle recorded on
+2026-10-19; it does not clear that obstacle or add a distinct one. The earlier
+status-mask narrowing was not separately counted. Exact evidence is
+`.cache/evidence/bootstrap-status-adoption-v59-r1/measured-summary.json`.
+
+Provider adoption, observer qualification, the auxiliary memorystatus diagnosis
+and the display receiving audit add no distinct blocker counts. No frame or
+Simulator acceptance check passes. The recorded balance remains 55 new,
+44 cleared and 11 remaining.

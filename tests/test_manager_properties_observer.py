@@ -48,7 +48,7 @@ __asm__(
 ".global fixture_helper_result\nfixture_helper_result:\nnop\ntest %al,%al\njnz 1f\n"
 ".global fixture_denial\nfixture_denial:\nnop\nmov $0x888,%edi\nlea errorkey(%rip),%rsi\nmov $144,%edx\n"
 ".global fixture_serialize\nfixture_serialize:\nnop\nmovq $0x888,(%rbx)\njmp 2f\n"
-"1:\nmovq $0x777,(%rbx)\n2:\nxor %eax,%eax\n"
+"1:\n.global fixture_success\nfixture_success:\nnop\nmovq $0x777,(%rbx)\n2:\nxor %eax,%eax\n"
 ".global fixture_handler_close\nfixture_handler_close:\nnop\n"
 "add $0x20,%rsp\npop %r15\npop %r14\npop %r12\npop %rbx\nleave\nret\n"
 ".global fixture_helper\nfixture_helper:\npush %rbp\nmov %rsp,%rbp\npush %rbx\npush %rax\n"
@@ -87,6 +87,7 @@ DEFINITIONS = {
     'csops_errno_pointer':('fixture_errno','csops-errno-pointer'),
     'csops_success_mask':('fixture_success_mask','csops-success-mask'),
     'helper_result':('fixture_helper_result','helper-result'),
+    'handler_success':('fixture_success','handler-success'),
     'denial_branch':('fixture_denial','denial-branch'),
     'error_serialize_call':('fixture_serialize','error-serialize-call'),
     'handler_close':('fixture_handler_close','handler-close'),
@@ -221,26 +222,40 @@ class ManagerPropertiesObserverTests(unittest.TestCase):
             self.assertIn(spec[1],(PARENT,HOST_KERNEL))
 
     def test_real_manager_status_branches_nested_signals_trap_fault_and_detach(self):
+        self.exercise_real_manager(False)
+
+    def test_real_tail_dispatch_status_branches_signals_trap_fault_and_detach(self):
+        self.exercise_real_manager(True)
+
+    def exercise_real_manager(self, tail_dispatch):
         from tools.observe_logger_reader import render_script
         prefix = observer_prefix()
+        source_text = SOURCE
+        definitions = dict(DEFINITIONS)
+        if tail_dispatch:
+            source_text = source_text.replace('static int backend_status(', 'static int64_t backend_status(')
+            source_text = source_text.replace('fixture_backend:\\npush %rbp\\nmov %rsp,%rbp\\nsub $0x30,%rsp\\ncall backend_status\\ncltq\\n',
+                                              'fixture_backend:\\njmp backend_status\\n')
+            del definitions['backend_result']
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='manager-observer-')as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
-            source.write_text(SOURCE)
+            source.write_text(source_text)
             compiled=subprocess.run(['gcc','-static','-pthread','-g','-O0','-fno-omit-frame-pointer','-o',str(binary),str(source)],capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stderr)
             output=subprocess.run(['nm',str(binary)],capture_output=True,text=True,check=True)
             symbols={line.split()[-1]:int(line.split()[0],16)for line in output.stdout.splitlines()if len(line.split())==3}
             data=binary.read_bytes();digest=hashlib.sha256(data).hexdigest()
             metadata=dict(requestor_namespace_pid=77,target_namespace_pid=93,
-                          site_actions={name:action for name,(_,action)in DEFINITIONS.items()})
+                          backend_entry_kind='tail-dispatch' if tail_dispatch else 'frame',
+                          site_actions={name:action for name,(_,action)in definitions.items()})
             for name,symbol in [('handler_caller','fixture_dispatch_return'),('helper_caller','fixture_helper_result')]:
                 offset=symbols[symbol]-0x400000
                 metadata[name]=dict(image_suffix=str(binary),file_offset=offset,
                                     bytes_before_return=data[offset-32:offset+16].hex())
             from tools.observe_original_bootstrap_ports import manager_site_specs, PARENT_TEXT_VM
             full_vms={name:(str(binary),PARENT_TEXT_VM+symbols[symbol]-0x400000,action)
-                      for name,(symbol,action)in DEFINITIONS.items()}
+                      for name,(symbol,action)in definitions.items()}
             sites=manager_site_specs(full_vms,parent_image=str(binary),parent_fat_offset=0)
             target=dict(original_path=str(binary),original_sha256=digest,text_vm=0,text_file_offset=0,fat_offset=0,
                         preserve_sigtrap=True,selected_thread_only=True,
@@ -255,14 +270,14 @@ class ManagerPropertiesObserverTests(unittest.TestCase):
                 started=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 stdout,stderr=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/'manager-properties';saved.mkdir(parents=True,exist_ok=True)
-                    for name,value in [('fixture.c',SOURCE),('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',stdout),('fixture.stderr',stderr),('observer-live.log',live.read_text()),('observe.gdb',observer.read_text())]:(saved/name).write_text(value)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('manager-properties-tail' if tail_dispatch else 'manager-properties');saved.mkdir(parents=True,exist_ok=True)
+                    for name,value in [('fixture.c',source_text),('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',stdout),('fixture.stderr',stderr),('observer-live.log',live.read_text()),('observe.gdb',observer.read_text())]:(saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-started,fixture_exit_code=process.returncode,fixture_sha256=digest),indent=2)+'\n')
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 records=[json.loads(line.removeprefix('XSIM_LOGGER_RESULT '))for line in result.stdout.splitlines()if line.startswith('XSIM_LOGGER_RESULT ')]
                 self.assertEqual(len(records),1,result.stdout);record=records[0]
                 self.assertEqual(record['outcome'],'fault-observed');self.assertEqual(record['signal'],'SIGSEGV')
-                self.assertEqual(record['armed_breakpoint_count'],16);self.assertNotIn('arm_errors',record)
+                self.assertEqual(record['armed_breakpoint_count'],len(definitions));self.assertNotIn('arm_errors',record)
                 self.assertEqual(len(record['trap_observations']),1);self.assertIn('after-trap handled=3',stdout)
                 self.assertIn('detached',record['detach'].lower())
                 self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else-signal.SIGSEGV)
@@ -270,8 +285,15 @@ class ManagerPropertiesObserverTests(unittest.TestCase):
                 values=[r['manager_properties_capture']for r in captures]
                 self.assertEqual([x['public_status_signed32']for x in values if'public_status_signed32'in x],[0,0,-1,0,0])
                 self.assertEqual([x['actual_error_pointer_read']['value']for x in values if'actual_error_pointer_read'in x],[3])
-                self.assertEqual([x['helper_al']for x in values if'helper_al'in x],[0,1,0,0,0])
-                self.assertTrue(all(x['matched_helper_interval']for x in values if'helper_al'in x))
+                self.assertEqual([x['helper_al']for x in values if'matched_helper_interval'in x],[0,1,0,0,0])
+                self.assertTrue(all(x['matched_helper_interval']for x in values if'matched_helper_interval'in x))
+                successes=[x for x in values if x.get('boundary')=='actual handler platform-status success continuation']
+                self.assertEqual(len(successes),2)
+                self.assertEqual([x['matched_positive_helper']for x in successes],[True,False])
+                if tail_dispatch:
+                    backends=[x for x in values if x.get('backend_entry_kind')=='tail-dispatch']
+                    self.assertEqual(len(backends),5)
+                    self.assertTrue(all('backend_frame'not in x and 'backend_frame'not in x['actual_arguments']for x in backends))
                 self.assertTrue(all(x['requestor_audit'][5]==77 for x in values))
                 self.assertTrue(any(x.get('target_pid')==94 and not x['target_matches']for x in values))
                 summary=record['manager_properties_summary']

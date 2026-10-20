@@ -1,9 +1,98 @@
 ## Status
-Blocker: Original launchd_sim rejects SpringBoard properties when csops_audittoken returns status flags 1 for RunningBoard, missing the required platform-binary bit.
-Evidence: .cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json
-Next: Work stopped after the kernel-agent cybersecurity filter rejection; preserve this checkpoint without adoption, replay or fallback.
+Blocker: Original runningboardd's processForAuditToken returns no SpringBoard process after its lower lookup receives non-null properties, a resolver handle and an identity.
+Evidence: .cache/evidence/bootstrap-status-adoption-v59-r1/measured-summary.json
+Next: Observe the selected original lifecycle block, task-name permission precheck and actual task-name and audit results on the retained provider and prefix.
 
-## First-filter stop after auxiliary status observations
+## Original manager platform status and properties gates pass
+
+The user's continuation resumes technical work. The frozen qualified status
+provider is now integrated into `xsim-bootstrap`; the previous stop below is
+history. No Apple file changes and no other owner's container is operated.
+
+The full receiving composition is
+`.cache/large/bootstrap-csops-status-v59-provider-r1/snapshot.json`, SHA
+`ee66a3ddbe8a80a239c4c0766c4691495ce6d9a8aaf2770266e966f44a81a8b4`.
+It combines accepted `2ef48088` with qualified delta `3319cf63`, preserving
+bootstrap host launchd `cedfb834`. Four host files and the simulator adapter
+change; the original simulator bridge stays identical. The exact nine-file
+rollback archive, root candidate extraction and stopped-container restoration
+all pass byte, owner, mode and nanosecond timestamp checks before installation.
+The launcher remains root-owned mode 04755.
+
+Owned state now selects `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v59-prefix`
+and its matching overlay/device. The previous prefix and namespace marker stay
+preserved. Seven numeric jobs, Darwin UID 1000, the original UUID, parent label
+and v42 persistent data root stay unchanged. All 72 new bridge payloads match
+the accepted frozen composite `24c52c9f`. The inherited launch plan retains v53
+host paths in this first run; a separate live check records the actual mapped paths and confirms their
+fresh backing-file hashes match the frozen composite. It does not compare
+process memory or bind mapping inodes to the current pathnames. Correct those generated paths before a later replay, without
+changing the provider or creating another prefix.
+
+Original truncate exits 0 in 53.274 seconds and changes the actual file from
+19 to 4097 bytes. The repository suite passes 322 tests without skips in
+70.391 seconds with stable sources and synthetic observers confined to
+`xsim-bootstrap`. Both framed and tail-dispatch fixtures pass ordinary signals,
+a breakpoint trap, fault capture and detach before any original attachment.
+Current disassembly and all mapped instruction guards pass. The current csops
+stub is a tail jump, so the observer removes its unreachable old return site
+and assumes no backend frame. The dormant stub is not executed in this run;
+actual public dispatcher raw and public results are observed, not a direct
+adapter return.
+
+Original launchd_sim is Linux PID 157373/start 6796712. Its selected scope 8
+separates runningboardd requestor Linux PID 157878/start 6800686, audit PID
+94/version 133, from original SpringBoard Linux PID 157874/start 6800663,
+namespace PID 90. The exact four-byte status query returns 0 and output
+`0x24000000`. The original helper tests mask `0x04000000`, returns low AL 1,
+and enters its actual positive continuation at VM `0x10001f540`. Five selected
+scopes prove this passage. No errno or named-entitlement cause is claimed.
+
+Same-run RunningBoard checkin 7 carries actual SpringBoard audit PID 90/version
+136. Its routine 712 returns 0 with non-null attributes and properties. Its
+resolver then returns a non-null handle and identity. The subsequent
+`_processForIdentifier:withAuditToken:forceStartTracking:` still returns nil,
+propagating through `processForAuditToken:` to the original listener's zero
+branch. This clears the status/properties subgate and narrows the existing
+process-handle failure. The inner failing call or branch is not measured.
+The read-only XNU reference at `bsd/kern/kern_proc.c:3582-3598,3623-3645`
+requires the actual target and audit generation and copies actual status bits.
+No full signing validity, enforcement or entitlements are inferred from this
+compatibility policy.
+
+Both observers detach with status 0, preserving 104 parent and 2048 peer
+records. Parent scopes close 16/16 with no event/byte drops. The peer reaches
+its declared record cap and reports 1171 event drops, with zero byte drops;
+selected complete chains precede that cap. The joined chains use raw live
+SITE JSON lines. The final observer summary retains mutable nested entry
+dictionaries, so those nested dictionaries are not per-event snapshots;
+event-local results, registers and timestamps agree. The initial 900-second budget is
+shortened after the measured passage. The final observation is 450.193 seconds;
+the original driver returns 0 in 589.285 seconds and the master in 590.086.
+Unload returns 0 in 20.675 seconds. Runningboardd, logd, notifyd and cfprefsd
+need exact-identity SIGKILL at the cleanup bound. SpringBoard and backboardd
+have cleanup-interval raw statuses 133 and 134; no startup fault location or
+clean lifecycle follows. Qt exits on SIGTERM. No frame arrives in five samples.
+Both injected runtime-host constructors reach 1/1/0, which proves their
+registration result only.
+
+Final closure restores the exact eight-process pre-UI baseline, with server
+87/start 6778591 and regular output sinks surviving. No original, observer,
+bridge host or extra manager remains live. All 16 installed, 72 bridge and 14
+configuration hashes match. Original executable hashes match before/after;
+the earlier whole-DMG identity is retained without claiming a new whole-image
+hash. All four Simulator acceptance checks remain false. The distinct-obstacle
+metrics remain unchanged because the process-handle failure still exists.
+
+Exact commands, results, timing, rollback archives, source hashes, current
+instruction bytes and joined original records are under the Status evidence
+path's directory and its adjacent `-original`, `-launchd_sim-observer` and
+`-runningboardd-observer` directories. The independently accepted frozen aggregate has 647 read-only
+payloads at `.cache/large/bootstrap-status-adoption-v59-result-capture-r1/snapshot.json`,
+SHA `3641a40572c7c2abbc758ce3fda7ddb7650039ecee0eb2f2f9a6e8aef3686213`. The independent preflight and final
+reviews are included; the snapshot verifier passes.
+
+## Earlier first-filter stop after auxiliary status observations
 
 Technical work stopped after a kernel-agent cybersecurity filter rejection,
 under the user's instruction to commit completed work and stop at the first

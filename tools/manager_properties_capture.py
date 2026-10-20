@@ -106,7 +106,8 @@ class ManagerPropertiesCapture:
                     helper['csops'].pop('backend_frame', None)
                     self.count('backend-frame-reused')
         parent_actions = ('handler-pid-call', 'handler-pid-result', 'helper-call',
-                          'helper-result', 'denial-branch', 'error-serialize-call', 'handler-close')
+                          'helper-result', 'handler-success', 'denial-branch',
+                          'error-serialize-call', 'handler-close')
         if action in parent_actions:
             scope = scopes.get(regs['rbp'])
         elif action == 'helper-entry':
@@ -159,6 +160,7 @@ class ManagerPropertiesCapture:
         elif action == 'helper-call':
             matched = regs['rdi'] == scope['audit_pointer'] and regs['rsi'] & 0xffffffff == 0x04000000
             scope.pop('helper', None)
+            scope.pop('helper_al', None)
             scope['helper_pending'] = matched
             result.update(actual_audit_pointer=regs['rdi'], actual_mask=regs['rsi'] & 0xffffffff,
                           helper_call_selected=matched)
@@ -175,8 +177,13 @@ class ManagerPropertiesCapture:
         elif action == 'helper-result':
             result.update(raw_helper_result=regs['rax'], helper_al=regs['rax'] & 0xff,
                           matched_helper_interval=bool(scope.get('helper')))
+            scope['helper_al'] = regs['rax'] & 0xff if scope.get('helper') else None
             scope.pop('helper', None)
             scope['helper_pending'] = False
+        elif action == 'handler-success':
+            result.update(boundary='actual handler platform-status success continuation',
+                          matched_positive_helper=bool(scope.get('helper_al')),
+                          helper_al=scope.get('helper_al'))
         elif action == 'denial-branch':
             result['boundary'] = 'actual taken handler denial branch'
         elif action == 'error-serialize-call':
@@ -209,8 +216,16 @@ class ManagerPropertiesCapture:
                 return None
             result['helper_frame'] = helper['frame']
             if action == 'backend-entry':
-                call['backend_frame'] = regs['rsp'] - 8
-                result.update(backend_frame=call['backend_frame'], actual_arguments=dict(call),
+                # The current provider jumps to its adapter before creating a
+                # frame. Its RBP still belongs to an earlier caller.
+                if self.metadata.get('backend_entry_kind') == 'tail-dispatch':
+                    result.update(backend_entry_kind='tail-dispatch',
+                                  backend_return_stack=regs['rsp'],
+                                  backend_return_pc=self.pointed(regs['rsp'], 8))
+                else:
+                    call['backend_frame'] = regs['rsp'] - 8
+                    result['backend_frame'] = call['backend_frame']
+                result.update(actual_arguments=dict(call),
                               actual_backend_audit=self.pointed(call['audit_pointer'], 32))
             elif action == 'csops-errno-pointer':
                 if call.get('public_status', 0) == 0:

@@ -142,10 +142,23 @@ def metadata(snapshot, role):
     manifest = verify_snapshot(snapshot)
     image = (snapshot / 'libsystem_kernel.dylib').read_bytes()
     macho = MachO(image)
-    assert macho.symbols['_mach_msg_overwrite_trap_impl'] == 0x68bb0
-    assert macho.data[macho.file_offset(0x68c93):macho.file_offset(0x68c93)+6] == bytes.fromhex('4883c4405dc3')
     if role == 'launchd_sim':
-        definitions = MANAGER_DEFINITIONS
+        definitions = dict(MANAGER_DEFINITIONS)
+        definitions['handler_success'] = (PARENT, 0x10001f540, 'handler-success')
+        backend = macho.symbols['_sys_csops_audittoken']
+        public = macho.symbols['_csops_audittoken']
+        assert macho.data[macho.file_offset(public):macho.file_offset(public)+5] == bytes.fromhex('b8aa000000')
+        definitions['backend_entry'] = (HOST_KERNEL, backend, 'backend-entry')
+        definitions['public_raw_result'] = (HOST_KERNEL, public+10, 'public-raw-result')
+        tail_dispatch = macho.data[macho.file_offset(backend):macho.file_offset(backend)+2] == bytes.fromhex('ff25')
+        if tail_dispatch:
+            # Bytes after this jump belong to the previous implementation and
+            # are unreachable on the installed status adapter path.
+            del definitions['backend_result']
+        else:
+            assert macho.data[macho.file_offset(backend):macho.file_offset(backend)+4] == bytes.fromhex('554889e5')
+            assert macho.data[macho.file_offset(backend+45):macho.file_offset(backend+45)+6] == bytes.fromhex('4883c4205dc3')
+            definitions['backend_result'] = (HOST_KERNEL, backend+45, 'backend-result')
         checked = {PARENT:dict(sha256=PARENT_SHA256), HOST_KERNEL:dict(
             sha256=manifest['files']['libsystem_kernel.dylib'],
             aliases=['/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib'])}
@@ -153,7 +166,10 @@ def metadata(snapshot, role):
         capture = dict(site_actions={name:action for name,(_,_,action)in definitions.items()},
                        maximum_scopes=16,maximum_nested_scopes=4,maximum_records=512,
                        maximum_record_bytes=2*1024*1024,**MANAGER_CALLERS)
+        capture['backend_entry_kind'] = 'tail-dispatch' if tail_dispatch else 'frame'
         return sites,checked,capture
+    assert macho.symbols['_mach_msg_overwrite_trap_impl'] == 0x68bb0
+    assert macho.data[macho.file_offset(0x68c93):macho.file_offset(0x68c93)+6] == bytes.fromhex('4883c4405dc3')
     checked = {LIBXPC: dict(sha256=LIBXPC_SHA256), HOST_KERNEL: dict(
         sha256=manifest['files']['libsystem_kernel.dylib'],
         aliases=['/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib'])}
