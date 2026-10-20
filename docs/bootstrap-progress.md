@@ -3,7 +3,65 @@ Blocker: Original launchd_sim rejects SpringBoard properties when csops_audittok
 Evidence: .cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json
 Next: Receive a frozen provider with qualified executable and audit-generation status authority before adopting it and replaying the original manager status/helper chain.
 
-## Startup descriptor receipt passes auxiliary controls
+## Original runningboardd startup image matches the frozen verdict
+
+One auxiliary startup receipt binds original runningboardd to server process
+identity 70, exec epoch 3 and audit PID 81/version 145. The actual object is
+device 149/inode 759597, file size 134336 bytes, slice offset 16384/length 35776
+and mapped header 0x100000000. Before guest entry, its full image and four
+file-backed mapped segments totaling 35776 bytes match the frozen approved
+verdict `c9877c23`, policy `71dbe4d4` and validator `75f2eb56`. The original
+executable remains SHA
+`808ddfa7f8e255655ed1d6a0ff8e24ba8c6d602715b3117c3ce2238cb4579592`.
+
+This is a historical startup comparison. The runtime mount is read-only, but
+backing persistence remains `UNKNOWN` and status authority remains 0. Mapping
+protection checks establish required bits only; exact protections remain unproved.
+No signing-status classification, platform flag or current status answer follows
+from this join. A read-only mount observation does not establish ongoing
+backing stability. No fresh whole-DMG hash was measured.
+
+The frozen component provider is
+`.cache/large/native-main-image-join-v58-provider-r1/snapshot.json`, SHA
+`2067feaa774fd3aa0b79acb278f7851b3ee5585a6548666cac397f1bb4cd7564`.
+Its original truncate, callback, original LibXPC, real fork/exec and
+late/malformed/failed-exec controls exit 0 in 25.327, 22.024, 20.722, 40.641
+and 26.657 seconds. Twelve refusal RPCs return closed acknowledgments; paired
+server descriptor inventories remain exactly equal at 28. The subsequent
+original runningboardd command emits `Unimplemented syscall (440)`. The local
+read-only XNU names syscall 440 `memorystatus_control` at
+`bsd/kern/syscalls.master:667`. Its wrapper exits 0 in 22.023 seconds; that
+exit does not establish daemon initialization or service readiness.
+
+Exact evidence is
+`.cache/evidence/native-main-image-join-v58-aux-run-r1/measured-summary.json`,
+`actual-runningboardd-receipt.json` and `actual-runningboardd-join.json`.
+The auxiliary owner is stopped after restoring all nine host provider files
+and archived metadata. Bootstrap and display providers remain unchanged.
+The final source-stable suite passes 316 tests without skips in 68.586 seconds,
+with synthetic observers explicitly confined to `xsim-native-aux`. Its exact
+commands and hashes are in
+`.cache/evidence/native-main-image-join-v58-owner-suite-r1/repository-tests.json`
+and `source-stability.json`. The complete 576-payload read-only capture is
+`.cache/large/native-main-image-join-v58-result-capture-r1/snapshot.json`, SHA
+`53ee191063cd6b8b1bb0f1c08529662c02a150b7f371539e0e981bd2b4013451`.
+
+The original launchd_sim platform-status rejection remains the bootstrap
+Blocker and its original evidence stays current. No provider is adopted,
+no original manager is replayed, no original-operation gate or metric advances,
+and all four Simulator acceptance checks remain false.
+
+A final read-only bootstrap baseline check exits 0 in 0.609 seconds, preserving
+the same nine processes, 16 installed provider hashes, 72 bridge hashes,
+regular server sinks, read-only mount and three original image hashes. No
+original process runs and no bootstrap prefix, provider or configuration changes.
+The fourteen configuration files are not rehashed. Independent verification
+checks the aggregate and provider payloads, actual receipt/verdict association
+and source-stable test evidence. Commands and consistency checks are in
+`.cache/evidence/bootstrap-main-image-join-v58-integration-r1/`, frozen at
+`.cache/large/bootstrap-main-image-join-v58-integration-r1-capture-v1/snapshot.json`.
+
+## Earlier startup descriptor receipt passes auxiliary controls
 
 The server now opens a loader startup phase for an actual process and witnessed
 exec generation. Before guest entry, the pinned loader transfers the descriptor
