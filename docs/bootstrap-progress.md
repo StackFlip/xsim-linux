@@ -1,7 +1,71 @@
 ## Status
-Blocker: Original SpringBoard waits for its RunningBoard connection after successful modern service lookup and Mach send, without measured receipt by runningboardd.
-Evidence: .cache/evidence/bootstrap-v54-modern-bootstrap-r1/measured-summary.json
-Next: Identify runningboardd's actual listener registration path and receive-right owner, then capture receipt of the client's XPC check-in before changing a backend.
+Blocker: Original SpringBoard waits for its RunningBoard handshake after runningboardd successfully activates its listener and connects the returned receive port, without captured message receipt or a failing backend.
+Evidence: .cache/evidence/bootstrap-v54-peer-channel-r1/measured-summary.json
+Next: Capture the original RunningBoard check-in handler's actual message, sender audit and peer-requirement result before changing a backend.
+
+## Original RunningBoard listener activation and channel setup succeed
+
+One replay reuses the unchanged v54 prefix, accepted provider `2ef48088`,
+server95/start1771861, host110/start1771906, exact v42 data/UUID, seven numeric
+jobs and72 bridge bytes. Static original disassembly identifies the listener's
+internal `__xpc_activate_endpoint` path instead of public `bootstrap_check_in3`.
+The revised peer observer captures common connection creation for actual names,
+internal activation and dispatch channel arguments. Receive selection uses only
+ports from captured successful activation or associated channel setup. A separate
+read-only client identity survey permits an already traced client while peer
+attachment retains its untraced guard. No provider or configuration changes occur.
+
+All219 repository tests pass without skips in61.437s on unchanged qualified
+sources. Five focused controls include real ordinary signals, trap/fault delivery,
+traced-client identity, six-register activation ABI, nested scopes, output-pointer
+failure handling, post-scope port selection, audit filtering and explicit budgets.
+Limits are64 channels/activations,2048 capture events,4MiB decoded capture payload
+and8 nonclient receives per observed port; the payload limit excludes other GDB
+log fields. Matching current client audit PID bypasses the nonclient quota.
+
+Original runningboardd394958/start2373937 arms12 mapped original/provider sites
+at111.400s; SpringBoard394953/start2373931 arms13 at165.929s. Bounds998s/944s
+derive from an upfront1200s driver budget with90s reserved before cleanup. Actual
+client namespace PID38628 is captured with exact original SHA/PID/start identity.
+
+On the peer main thread, original `com.apple.runningboard.resource_notify` and
+`com.apple.runningboard` activation each use type6, handle0, flags0 and routine
+0x325. Actual Mach requests160/144 bytes receive72-byte replies. Original Mach,
+pipe, response-error, interface and activation results are0. Extracted and
+copied-out receive names are14339 and18951. For RunningBoard, common creation
+records object140487288704864/channel140487288705136; that exact channel then
+connects with receive18951/send18951 in the peer task. All12 peer guards, including
+original libdispatch, and all13 client guards match mapped inode/SHA/live bytes.
+
+The peer records220 events:100 common creations,100 channel connects and two
+complete activation chains. Created names include `com.apple.runningboard.peer`
+with the observed client PID38628. These strings do not establish an authenticated
+message receipt. There are no selected unscoped receive records;3125 unselected
+Mach results,1491 unscoped calls per interface site and one unassociated connect
+remain explicit limits. No event or payload budget drops occur, and no scopes
+remain open. Pointer reuse and historical task-local names do not establish
+current receive-right ownership or equality across tasks. The client separately
+completes46 successful modern lookup/send cycles,552 events with no drops.
+
+Qualified interrupts detach both observers with0: peer424.309s/client369.782s.
+The actual selected peer main remains in CoreFoundation's Mach-port receive;
+the client main remains in RBSConnection `_connection`/dispatch ownership wait.
+No failing backend follows from either sample. Early stop completes the pending
+600s observation sample, full snapshot603.932s. Driver0/733.767s and
+master0/734.435s preserve the initial1200s budget and early stop separately.
+Unload0/20.724s needs four exact SIGKILLs for runningboardd/logd/notifyd/cfprefsd;
+Qt exits-15. SpringBoard133/backboardd134 are cleanup-era zombie statuses, both
+sleeping before unload, without a newly captured startup fault. Independent final
+inventory finds no live originals/debuggers/managed bridge or additional host
+manager; exact95/110 survive untraced. All16 installed/72 bridge hashes match.
+Six frame samples over600s are empty; all four Simulator acceptance checks false.
+
+Evidence: `.cache/evidence/bootstrap-v54-peer-channel-r1/` and its separate
+original/client/peer observer directories; preparation and exact-source controls
+are in `.cache/evidence/bootstrap-v54-peer-channel-preparation-r1/`.
+Frozen462-payload capture
+`.cache/large/bootstrap-v54-peer-channel-capture-v1/snapshot.json` has SHA
+`a28f6e1dfabcb8ddd8a738edeca71b63b7596ebae8d7dd3b972e4f0c694c8f83`.
 
 ## Original modern RunningBoard lookup and client send succeed
 

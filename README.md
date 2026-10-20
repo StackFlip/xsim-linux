@@ -8,9 +8,10 @@ The latest original SpringBoard replay clears its measured Sandbox blocker:
 its exact `com.apple.runningboard` query now returns 0/errno 0 through the real
 backend, and the original access helper returns true. A fresh replay also
 completes modern service lookup and the next Mach send for that service.
-The connection still waits; actual runningboardd receipt and the cause of the
-previously captured interrupted handshake remain unmeasured.
-All 217 tests pass without skips in the owned container. All four Simulator
+Original runningboardd also successfully activates its listener and connects
+the returned receive port. The connection still waits; actual message receipt
+and the cause of the interrupted handshake remain unmeasured.
+All 219 tests pass without skips in the owned container. All four Simulator
 acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).

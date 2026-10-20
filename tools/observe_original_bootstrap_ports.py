@@ -21,6 +21,8 @@ from xsim.macho import MachO
 LIBXPC = '/RuntimeRoot/usr/lib/system/libxpc.dylib'
 LIBXPC_SHA256 = 'e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313'
 HOST_KERNEL = '/usr/lib/system/libsystem_kernel.dylib'
+LIBDISPATCH = '/RuntimeRoot/usr/lib/system/libdispatch.dylib'
+LIBDISPATCH_SHA256 = 'c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459'
 PROGRAMS = {
     'springboard': ('System/Library/CoreServices/SpringBoard.app/SpringBoard',
         'e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
@@ -29,6 +31,25 @@ PROGRAMS = {
 }
 SERVICE_NAMES = ['com.apple.runningboard', 'com.apple.runningboard.watchdog',
                  'com.apple.runningboard.resource_notify']
+CLIENT_IDENTITY_SCAN = r'''
+import hashlib,json,pathlib,sys
+suffix,digest=sys.argv[1:3];out=[]
+for p in pathlib.Path('/proc').iterdir():
+ if not p.name.isdigit():continue
+ try:
+  first=(p/'stat').read_text();start=first[first.rindex(')')+2:].split()[19]
+  maps=(p/'maps').read_text();matching=[l.split(maxsplit=5)[5] for l in maps.splitlines() if l.endswith(suffix) and 'r-xp' in l]
+  if not matching:continue
+  status=(p/'status').read_text();actual=hashlib.sha256(pathlib.Path(matching[0]).read_bytes()).hexdigest()
+  last=(p/'stat').read_text()
+  if last[last.rindex(')')+2:].split()[19]!=start or actual!=digest:continue
+  out.append(dict(pid=int(p.name),starttime=start,original_path=matching[0],original_sha256=actual,
+   argv=[x.decode(errors='replace') for x in (p/'cmdline').read_bytes().split(b'\0') if x],
+   namespace_pid=int(next(l.split()[-1] for l in status.splitlines() if l.startswith('NSpid:'))),
+   tracer_pid=int(next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:'))),status=status))
+ except OSError:pass
+print(json.dumps(out))
+'''
 DEFINITIONS = {
     'checkin_entry': (LIBXPC, 0x15cdd, 'checkin-entry'),
     'checkin_port': (LIBXPC, 0x15d57, 'port-extracted'),
@@ -44,6 +65,16 @@ DEFINITIONS = {
     'mach_entry': (HOST_KERNEL, 0x68bb0, 'mach-entry'),
     'mach_result': (HOST_KERNEL, 0x68c93, 'mach-result'),
 }
+PEER_DEFINITIONS = {
+    name: spec for name, spec in DEFINITIONS.items()
+    if name.startswith(('interface_', 'mach_'))
+} | {
+    'connection_created': (LIBXPC, 0xc852, 'connection-created'),
+    'activate_entry': (LIBXPC, 0x3b46, 'activate-entry'),
+    'activate_port': (LIBXPC, 0x3bee, 'port-extracted'),
+    'activate_result': (LIBXPC, 0x3c1c, 'activate-result'),
+    'channel_connect': (LIBDISPATCH, 0x1b6d8, 'channel-connect'),
+}
 
 
 def metadata(snapshot, role):
@@ -55,11 +86,18 @@ def metadata(snapshot, role):
     checked = {LIBXPC: dict(sha256=LIBXPC_SHA256), HOST_KERNEL: dict(
         sha256=manifest['files']['libsystem_kernel.dylib'],
         aliases=['/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib'])}
+    definitions = DEFINITIONS
+    if role == 'runningboardd':
+        definitions = PEER_DEFINITIONS
+        checked[LIBDISPATCH] = dict(sha256=LIBDISPATCH_SHA256)
     sites = {name: [['image', image, vm, 0, 0 if image == HOST_KERNEL else 16384], []]
-             for name, (image, vm, _) in DEFINITIONS.items()}
+             for name, (image, vm, _) in definitions.items()}
     capture = dict(service_names=SERVICE_NAMES,
-        site_actions={name: action for name, (_, _, action) in DEFINITIONS.items()},
-        observe_listener_receives=role == 'runningboardd', maximum_packet_bytes=2048)
+        site_actions={name: action for name, (_, _, action) in definitions.items()},
+        observe_listener_receives=role == 'runningboardd', maximum_packet_bytes=2048,
+        receive_seeded_only=role == 'runningboardd', maximum_channels=64,
+        maximum_activations=64, maximum_records=2048,
+        maximum_record_bytes=4*1024*1024, maximum_nonclient_receives_per_port=8)
     return sites, checked, capture
 
 
@@ -93,6 +131,16 @@ def main():
             time.sleep(.5)
         assert target, 'No untraced original with required mappings within600s'
         report['target'] = target
+        if args.target == 'runningboardd':
+            clients = container_python(rec, 'client-audit-pid-context', CLIENT_IDENTITY_SCAN,
+                                       '/RuntimeRoot/'+PROGRAMS['springboard'][0],
+                                       PROGRAMS['springboard'][1])
+            report['client_audit_pid_context'] = clients
+            if len(clients) == 1:
+                capture['client_audit_pid'] = clients[0]['namespace_pid']
+            report['client_audit_pid_context_limit'] = (
+                'Captured namespace PID only; no independent task audit version query. '
+                'Absent or ambiguous client leaves audit selection unresolved.')
         identity = dict(original_path=target['original_path'], original_sha256=digest,
             text_vm=0x100000000, text_file_offset=0, fat_offset=16384,
             map_suffix='/RuntimeRoot/'+program, preserve_sigtrap=True,

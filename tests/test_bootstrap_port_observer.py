@@ -67,9 +67,80 @@ static void exercise(void) {
 '''
 SOURCE = SIGNAL_SOURCE.replace('int main(', EXTRA+'\nint main(').replace(
     'fixture_exit_entry(78);', 'exercise(); fixture_exit_entry(78);')
+PEER_EXTRA = r'''
+extern int fixture_activate(const char *,int,uint64_t,uint64_t,uint32_t *,void *,int);
+extern void fixture_peer_created(const char *,void *,uint64_t);
+extern void fixture_channel_connect(uint64_t,uint32_t,uint32_t,void *);
+__asm__(
+".text\n.global fixture_peer_created\nfixture_peer_created:\npush %r15\npush %r12\n"
+"mov %rdi,%r15\nmov %rsi,%r12\nmov %rdx,%rax\n"
+".global fixture_created_point\nfixture_created_point:\nnop\npop %r12\npop %r15\nret\n"
+".global fixture_channel_connect\nfixture_channel_connect:\nret\n"
+".global fixture_activate\nfixture_activate:\npush %rbp\nmov %rsp,%rbp\n"
+"push %r12\npush %r14\nmov %r8,%r14\nmov 16(%rbp),%r12d\n"
+"mov %r12d,%edi\ncall fixture_exchange\ntest %r12d,%r12d\njnz 1f\n"
+"mov $101,%eax\nmov %r14,%rcx\n"
+".global fixture_activate_port\nfixture_activate_port:\nnop\nmov %eax,(%rcx)\n"
+"1:\n.global fixture_activate_result\nfixture_activate_result:\nnop\n"
+"mov %r12d,%eax\npop %r14\npop %r12\nleave\nret\n");
+static void peer_exercise(void) {
+    uint32_t receive=0; unsigned char packet[128]={0};
+    fixture_peer_created("com.example.actual-listener",(void *)0x111,0x222);
+    fixture_activate("com.example.actual-listener",6,0,0x200,&receive,0,0);
+    fixture_activate(0,6,0,0x200,(uint32_t *)1,0,1100);
+    fixture_channel_connect(0x222,202,0,0);
+    peer_local=202; fixture_mach(packet,2,0,128,999,0,0,packet,0);
+    peer_local=101; fixture_mach(packet,2,0,128,999,0,0,packet,0);
+    peer_local=888; fixture_mach(packet,2,0,128,999,0,0,packet,0);
+    printf("peer receive=%u\n",receive); fflush(stdout);
+}
+'''
+PEER_SOURCE = SOURCE.replace('static void fixture_fill(', 'static uint32_t peer_local=101;\nstatic void fixture_fill(').replace(
+    'Header h={0,32,404,101,0,1234};', 'Header h={0,32,404,peer_local,0,1234};').replace(
+    'int main(', PEER_EXTRA+'\nint main(').replace('exercise(); fixture_exit_entry(78);',
+    'peer_exercise(); fixture_exit_entry(78);')
 
 
 class BootstrapPortObserverTests(unittest.TestCase):
+    def test_peer_activation_nested_scopes_and_capture_budgets(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        data=bytearray(4096);struct.pack_into('<Q',data,0x100,0x1800)
+        struct.pack_into('<I',data,0x80,101)
+        def memory(address,size):
+            offset=address-0x1000
+            self.assertGreaterEqual(offset,0);self.assertLessEqual(offset+size,len(data))
+            return bytes(data[offset:offset+size])
+        regs=dict.fromkeys(('rdi','rsi','rdx','rcx','r8','r9','rax','rbx','rbp','rsp','r12','r13','r14','r15'),0)
+        regs.update(rsp=0x1100,r8=0x1080,rsi=6,rcx=512)
+        capture=BootstrapPortCapture(dict(service_names=[],maximum_records=1),memory,
+            lambda:'1000-2000 rwxp 00000000 00:01 1 fixture')
+        first=capture.capture('activate-entry',regs,(1,2,0))
+        self.assertIsNone(first['call']['name'])
+        self.assertIsNone(capture.capture('activate-entry',regs,(1,2,0)))
+        regs['r12']=1100;regs['r8']=1
+        self.assertIsNone(capture.capture('activate-result',regs,(1,2,0)))
+        regs['r12']=0
+        self.assertIsNone(capture.capture('activate-result',regs,(1,2,0)))
+        summary=capture.summary()
+        self.assertEqual(summary['remaining_calls'],{})
+        self.assertEqual(summary['observed_receive_names'],[101])
+        self.assertEqual(summary['budget']['emitted'],1)
+        self.assertEqual(summary['budget']['event_limit_drops'],3)
+        limited=BootstrapPortCapture(dict(service_names=[],maximum_record_bytes=1),memory,lambda:'')
+        regs.update(rax=2,r12=3,r15=0)
+        self.assertIsNone(limited.capture('connection-created',regs,(1,2,0)))
+        self.assertEqual(limited.summary()['budget']['byte_limit_drops'],1)
+        self.assertEqual(limited.summary()['channels'][0]['channel'],2)
+        limited.metadata['maximum_channels']=1
+        regs.update(rax=3,r15=1)
+        self.assertIsNone(limited.capture('connection-created',regs,(1,2,0)))
+        self.assertEqual(limited.summary()['suppressed']['connection-created'],1)
+        capped=BootstrapPortCapture(dict(service_names=[],maximum_activations=0),memory,lambda:'')
+        regs.update(rdi=1)
+        self.assertIsNone(capped.capture('activate-entry',regs,(1,2,0)))
+        self.assertIsNone(capped.capture('activate-result',regs,(1,2,0)))
+        self.assertEqual(capped.summary()['remaining_calls'],{})
+
     def test_listener_and_returned_name_traffic_after_bootstrap_scope_closes(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         data=bytearray(4096);reads=[]
@@ -100,6 +171,14 @@ class BootstrapPortObserverTests(unittest.TestCase):
         received=capture.capture('mach-result',regs,(1,2,0))
         self.assertIsNone(received['call_id']);self.assertTrue(received['matches_returned_local_receive_name'])
         self.assertEqual(received['packet']['trailer']['audit_token'],[3,4,5,6,7,8,9,10])
+        capture.metadata.update(maximum_nonclient_receives_per_port=0,client_audit_pid=8)
+        struct.pack_into('<I',data,0x448,77)
+        self.assertIsNone(capture.capture('mach-entry',regs,(1,2,0)))
+        self.assertIsNone(capture.capture('mach-result',regs,(1,2,0)))
+        self.assertEqual(capture.summary()['suppressed']['nonclient-receive-limit'],1)
+        struct.pack_into('<I',data,0x448,8)
+        self.assertIsNone(capture.capture('mach-entry',regs,(1,2,0)))
+        self.assertTrue(capture.capture('mach-result',regs,(1,2,0))['matches_observed_client_audit_pid'])
         struct.pack_into('<I',data,0x40c,999)
         self.assertIsNone(capture.capture('mach-entry',regs,(1,2,0)))
         self.assertIsNone(capture.capture('mach-result',regs,(1,2,0)))
@@ -136,7 +215,14 @@ class BootstrapPortObserverTests(unittest.TestCase):
         reads.clear();self.assertIn('unavailable',capture.packet(0,128,True));self.assertEqual(reads,[])
 
     def test_modern_bootstrap_and_mach_audit_with_signals_trap_and_fault(self):
+        self.run_signal_fixture(False)
+
+    def test_peer_activation_channel_and_receipt_with_signals_trap_and_fault(self):
+        self.run_signal_fixture(True)
+
+    def run_signal_fixture(self, peer):
         from tools.observe_logger_reader import render_script
+        from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
         definitions = {
             'checkin_entry': ('fixture_checkin','checkin-entry'),
@@ -153,10 +239,20 @@ class BootstrapPortObserverTests(unittest.TestCase):
             'mach_entry': ('fixture_mach','mach-entry'),
             'mach_result': ('fixture_mach_result','mach-result'),
         }
+        if peer:
+            definitions = {name: value for name,value in definitions.items()
+                           if name.startswith(('pipe_', 'error_', 'interface_', 'mach_'))} | {
+                'connection_created': ('fixture_created_point','connection-created'),
+                'activate_entry': ('fixture_activate','activate-entry'),
+                'activate_port': ('fixture_activate_port','port-extracted'),
+                'activate_result': ('fixture_activate_result','activate-result'),
+                'channel_connect': ('fixture_channel_connect','channel-connect'),
+            }
+        source_text=PEER_SOURCE if peer else SOURCE
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
-            source.write_text(SOURCE)
+            source.write_text(source_text)
             compiled=subprocess.run(['gcc','-static','-pthread','-g','-O0','-fno-omit-frame-pointer','-o',str(binary),str(source)],capture_output=True,text=True)
             self.assertEqual(compiled.returncode,0,compiled.stderr)
             nm=subprocess.run(['nm',str(binary)],capture_output=True,text=True,check=True)
@@ -167,32 +263,57 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 preserve_sigtrap=True,selected_thread_only=True,
                 checked_mapped_images={str(binary):dict(sha256=digest)},
                 bootstrap_ports=dict(service_names=['com.apple.runningboard'],
-                    site_actions={name:action for name,(_,action) in definitions.items()}))
+                    site_actions={name:action for name,(_,action) in definitions.items()},
+                    observe_listener_receives=peer,receive_seeded_only=peer,client_audit_pid=77))
             render_script(observer,sites,{},target)
+            identity_script=directory/'client-identity.py';identity_script.write_text(CLIENT_IDENTITY_SCAN)
+            identity_output=directory/'client-identity.json'
             process=subprocess.Popen(prefix+[str(binary),str(ready),str(go),'handled-fault-churn'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             try:
                 deadline=time.monotonic()+10
                 while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(ready.exists())
-                command=prefix+['gdb','-q','-nx','-batch','-p',ready.read_text(),'-ex','set logging file '+str(live),'-ex','set logging overwrite on','-ex','set logging enabled on','-ex','shell touch '+str(go),'-x',str(observer)]
+                identity_command=['python3','-B',str(identity_script),str(binary),digest]
+                identity_ex='python import subprocess,pathlib; pathlib.Path('+repr(str(identity_output))+').write_text(subprocess.check_output('+repr(identity_command)+',text=True))'
+                command=prefix+['gdb','-q','-nx','-batch','-p',ready.read_text(),'-ex','set logging file '+str(live),'-ex','set logging overwrite on','-ex','set logging enabled on','-ex',identity_ex,'-ex','shell touch '+str(go),'-x',str(observer)]
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/'bootstrap-ports';saved.mkdir(parents=True,exist_ok=True)
-                    for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',SOURCE)]:
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
+                    for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',source_text),('client-identity.json',identity_output.read_text()),('client-identity.py',CLIENT_IDENTITY_SCAN)]:
                         (saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                identities=json.loads(identity_output.read_text())
+                self.assertEqual(len(identities),1)
+                self.assertEqual(identities[0]['namespace_pid'],int(ready.read_text()))
+                self.assertGreater(identities[0]['tracer_pid'],0)
+                self.assertEqual(identities[0]['original_sha256'],digest)
                 records=[json.loads(line.removeprefix('XSIM_LOGGER_RESULT '))for line in result.stdout.splitlines()if line.startswith('XSIM_LOGGER_RESULT ')]
                 self.assertEqual(len(records),1,result.stdout);record=records[0]
                 self.assertEqual(record['outcome'],'fault-observed');self.assertEqual(record['signal'],'SIGSEGV')
                 self.assertEqual(record['armed_breakpoint_count'],len(definitions));self.assertNotIn('arm_errors',record)
                 self.assertEqual(len(record['trap_observations']),1);self.assertIn('after-trap handled=3',output)
-                self.assertIn('bootstrap receive=101 send=202',output);self.assertIn('detached',record['detach'].lower())
+                self.assertIn('peer receive=101'if peer else'bootstrap receive=101 send=202',output)
+                self.assertIn('detached',record['detach'].lower())
                 self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
                 captures=record['sites'];self.assertFalse([r for r in captures if any(k.startswith('capture_error')for k in r)])
                 values=[r['bootstrap_port_capture']for r in captures]
                 calls=[x['call']for x in values if 'call'in x]
+                if peer:
+                    self.assertEqual([(x['kind'],x['name'],x['type'],x['flags'])for x in calls],
+                        [('activate','com.example.actual-listener',6,512),('activate',None,6,512)])
+                    outcomes=[x for x in values if 'port_read'in x]
+                    self.assertEqual([(x['result'],x['port_read'],x.get('port'))for x in outcomes],
+                        [(0,True,101),(1100,False,None)])
+                    channel=next(x for x in values if 'connection'in x)
+                    self.assertEqual((channel['channel'],channel['receive_port'],channel['connection']['object']),(0x222,202,0x111))
+                    receives=[x for x in values if x.get('call_id')is None and x.get('matches_returned_local_receive_name')]
+                    self.assertEqual([x['packet']['header']['local']for x in receives],[202,101])
+                    self.assertTrue(all(x['matches_observed_client_audit_pid']for x in receives))
+                    self.assertEqual(record['bootstrap_ports_summary']['observed_receive_names'],[101,202])
+                    self.assertEqual(record['bootstrap_ports_summary']['remaining_calls'],{})
+                    return
                 self.assertEqual([(x['kind'],x['name'],x['flags'])for x in calls],
                     [('checkin','com.apple.runningboard',4),('lookup','com.apple.runningboard',8),('lookup','com.apple.runningboard',8)])
                 self.assertTrue(all(x['caller']['return_pc'] for x in calls))

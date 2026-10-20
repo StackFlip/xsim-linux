@@ -3,6 +3,7 @@
 Port names remain local to one observed task. Only actual matching delivery
 and an authenticated receive trailer can establish a remote endpoint.
 """
+import json
 import struct
 
 
@@ -16,6 +17,10 @@ class BootstrapPortCapture:
         self.calls, self.messages, self.known_ports = {}, {}, set()
         self.sequence = 0
         self.suppressed = {}
+        self.channels, self.receive_ports = {}, set()
+        self.nonclient_receives = {}
+        self.budget = dict(candidates=0, emitted=0, emitted_bytes=0,
+                           event_limit_drops=0, byte_limit_drops=0)
 
     def word(self, address):
         return struct.unpack('<Q', self.memory(address, 8))[0]
@@ -73,8 +78,54 @@ class BootstrapPortCapture:
         return result
 
     def capture(self, action, regs, thread):
+        value = self._capture(action, regs, thread)
+        if value is None:
+            return None
+        self.budget['candidates'] += 1
+        size = len(json.dumps(value).encode())
+        if self.budget['emitted'] >= self.metadata.get('maximum_records', 4096):
+            self.budget['event_limit_drops'] += 1
+            return None
+        if self.budget['emitted_bytes'] + size > self.metadata.get('maximum_record_bytes', 8*1024*1024):
+            self.budget['byte_limit_drops'] += 1
+            return None
+        self.budget['emitted'] += 1
+        self.budget['emitted_bytes'] += size
+        return value
+
+    def _capture(self, action, regs, thread):
         thread = tuple(thread)
         calls = self.calls.setdefault(thread, [])
+        if action == 'connection-created':
+            channel = regs['rax']
+            if channel not in self.channels and len(self.channels) >= self.metadata.get('maximum_channels', 64):
+                self.suppressed[action] = self.suppressed.get(action, 0) + 1
+                return None
+            item = dict(channel=channel, object=regs['r12'], name=self.string(regs['r15']))
+            self.channels[channel] = item
+            return item
+        if action == 'channel-connect':
+            channel, receive = regs['rdi'], regs['rsi'] & 0xffffffff
+            if channel not in self.channels:
+                self.suppressed[action] = self.suppressed.get(action, 0) + 1
+                return None
+            if receive not in (0, 0xffffffff):
+                self.receive_ports.add(receive)
+            return dict(channel=channel, connection=self.channels[channel], receive_port=receive,
+                        send_port=regs['rdx'] & 0xffffffff, checkin_message=regs['rcx'],
+                        caller=self.caller(regs))
+        if action == 'activate-entry':
+            if self.sequence >= self.metadata.get('maximum_activations', 64):
+                calls.append(None)
+                self.suppressed[action] = self.suppressed.get(action, 0) + 1
+                return None
+            self.sequence += 1
+            call = dict(id=self.sequence, kind='activate', name=self.string(regs['rdi']),
+                        type=regs['rsi'] & 0xffffffff, handle=regs['rdx'], flags=regs['rcx'],
+                        output_port_address=regs['r8'], non_launching_address=regs['r9'],
+                        caller=self.caller(regs))
+            calls.append(call)
+            return dict(call=call)
         if action in ('checkin-entry', 'lookup-entry'):
             kind = action.split('-')[0]
             name = self.string(regs['rsi'] if kind == 'checkin' else regs['rdi'])
@@ -97,14 +148,14 @@ class BootstrapPortCapture:
             calls.append(call)
             return dict(call=call)
         active = calls[-1] if calls else None
-        if action in ('checkin-result', 'lookup-result'):
+        if action in ('checkin-result', 'lookup-result', 'activate-result'):
             call = calls.pop() if calls else None
             if call is None:
                 return None
             expected = action.split('-')[0]
             if call['kind'] != expected:
                 raise ValueError('bootstrap return does not match active call')
-            status = signed32(regs['r12'] if expected == 'checkin' else regs['r15'])
+            status = signed32(regs['r15'] if expected == 'lookup' else regs['r12'])
             result = dict(call_id=call['id'], kind=expected, name=call['name'],
                           result=status, port_read=False)
             pointer = call['output_port_address']
@@ -114,6 +165,8 @@ class BootstrapPortCapture:
                               output_port_address=pointer)
                 if port:
                     self.known_ports.add(port)
+                    if expected in ('checkin', 'activate'):
+                        self.receive_ports.add(port)
             return result
         if action == 'mach-entry':
             options = regs['rsi'] & 0xffffffff
@@ -143,12 +196,24 @@ class BootstrapPortCapture:
             packet = None
             if status == 0 and record['options'] & 2:
                 packet = self.packet(record['receive_address'], record['receive_size'], True)
-            known_receive = bool(packet and packet.get('header', {}).get('local') in self.known_ports)
+            local = packet.get('header', {}).get('local') if packet else None
+            receive_names = self.receive_ports if self.metadata.get('receive_seeded_only') else self.known_ports
+            known_receive = bool(packet and local in receive_names)
             if not record['selected'] and not known_receive:
                 self.suppressed[action] = self.suppressed.get(action, 0) + 1
                 return None
+            audit = (packet or {}).get('trailer', {}).get('audit_token')
+            expected_pid = self.metadata.get('client_audit_pid')
+            matches_client = bool(audit and expected_pid is not None and audit[5] == expected_pid)
+            if not record['selected'] and known_receive and not matches_client:
+                count = self.nonclient_receives.get(local, 0)
+                self.nonclient_receives[local] = count + 1
+                if count >= self.metadata.get('maximum_nonclient_receives_per_port', 8):
+                    self.suppressed['nonclient-receive-limit'] = self.suppressed.get('nonclient-receive-limit', 0) + 1
+                    return None
             return dict(**record, result=status, packet=packet,
-                        matches_returned_local_receive_name=known_receive)
+                        matches_returned_local_receive_name=known_receive,
+                        matches_observed_client_audit_pid=matches_client)
         if not active:
             self.suppressed[action] = self.suppressed.get(action, 0) + 1
             return None
@@ -173,6 +238,8 @@ class BootstrapPortCapture:
 
     def summary(self):
         return dict(calls_begun=self.sequence, observed_returned_local_ports=sorted(self.known_ports),
+                    observed_receive_names=sorted(self.receive_ports), channels=list(self.channels.values()),
+                    budget=self.budget,
                     port_scope='task-local returned names; current right lifetime and remote object identity unproved',
                     suppressed=self.suppressed,
                     remaining_calls={str(k): len(v) for k, v in self.calls.items() if v})
