@@ -1,7 +1,77 @@
 ## Status
-Blocker: Original SpringBoard repeatedly receives XPC connection-interrupted events and no RunningBoard handshake response while the original runningboardd peer remains alive.
-Evidence: .cache/evidence/bootstrap-v54-rbs-connection-r1/measured-summary.json
-Next: Capture the actual service check-in, bootstrap lookup and Mach transport results for com.apple.runningboard before assigning a backend cause.
+Blocker: Original SpringBoard waits for its RunningBoard connection after successful modern service lookup and Mach send, without measured receipt by runningboardd.
+Evidence: .cache/evidence/bootstrap-v54-modern-bootstrap-r1/measured-summary.json
+Next: Identify runningboardd's actual listener registration path and receive-right owner, then capture receipt of the client's XPC check-in before changing a backend.
+
+## Original modern RunningBoard lookup and client send succeed
+
+One original replay reuses the same v54 prefix, accepted provider `2ef48088`,
+server95/start1771861, host110/start1771906, v42 data/UUID, seven numeric jobs
+and all72 bridge bytes. No installation or prefix change occurs. The new
+read-only observer captures original public bootstrap arguments/results,
+original interface/pipe results and bounded Mach messages/audit trailers.
+All217 repository tests pass without skips in57.313s with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap`. Three focused controls cover
+the ABI, ordinary signals, trap/fault delivery, trailer capacity bounds and
+listener selection after a bootstrap scope closes. Existing connection and
+scoped Sandbox controls also pass with the changed optional logger integration.
+
+Read-only mapped readiness starts the runningboardd277645/start2176525
+observer at91.107s and SpringBoard277640/start2176519 at133.078s. Both arm
+all13 sites with actual mapped inode/SHA/live-byte checks against unchanged
+original libxpc and the accepted host kernel provider. Bounds1000s/976s derive
+from the upfront1200s driver budget, reserving90s before cleanup.
+
+SpringBoard worker281660 calls original `__xpc_look_up_endpoint` for
+`com.apple.runningboard`, type7, handle0, lookup-handle0, flags8. Its actual
+routine0x324 sends a172-byte request and receives a116-byte reply. The original
+pipe, response error getter, interface and public lookup all return0. Extracted
+and copied-out port names are13315 in this task. An ensuing52-byte complex XPC
+check-in message to that same local name returns Mach send0. All53 complete
+twelve-record cycles agree,636 records without site errors. This excludes a
+failed modern lookup in these captures; send success does not prove peer receipt.
+
+The actual reply carries a52-byte audit trailer entirely within the172-byte
+receive capacity, UID/GID1000 and audit PID24507/version397. The already saved
+parent launchd_sim277445/start2173655 status has namespace PID24507; the client
+and runningboardd have24540 and24545. Thus the reply PID matches the parent
+namespace identity. No independent task audit token/version query was made,
+and this is not evidence that runningboardd received the later check-in.
+Read-only XNU references are saved in `xnu-reference.json`: audit token copying
+at `osfmk/ipc/ipc_kmsg.c:539-548`, trailer layout at
+`osfmk/mach/message.h:758-765` and alignment at line905.
+
+The peer remains live sleeping with9 threads, but produces no selected service
+records. Its summary explicitly retains1543 filtered other-name lookup entries,
+1665 unscoped interface calls and3450 unselected Mach receive results. These
+counts establish an observation limit, not failed service registration. No
+cross-task numeric port comparison establishes object equality. Both qualified
+SIGINT captures detach with0, peer428.935s and client387.022s. The actual peer
+main normalizes through CoreFoundation's Mach-port run-loop receive; the client
+main still waits in RBSConnection `_connection` VM0x43548 through dispatch
+ownership. These sampled waits establish no failing backend or queue owner.
+
+After sufficient new evidence, early termination takes effect at the already
+scheduled600s sample; the full original-state snapshot is at602.788s.
+Driver0/722.125s and master0/722.771s preserve the
+initial1200s plan and the actual early stop separately. Unload0/20.590s still
+needs exact SIGKILL cleanup for runningboardd/logd/notifyd/cfprefsd; Qt exits-15.
+SpringBoard133 and backboardd134 are post-unload zombie statuses, both sleeping
+before unload, without a newly captured fault site. Final independent inventory
+excludes zombies and finds no live original, observer or managed bridge;
+the exact95/110 baselines survive untraced. All16 installed and72 bridge hashes
+match. The first final inventory also retains transient host `/sbin/launchd`
+277379/start2173354 under110; an exact follow-up finds it absent without a signal,
+and the settled inventory contains only the baseline host manager/server.
+Six frame samples are empty; all four Simulator acceptance checks remain
+false. The earlier interrupted-handshake result remains accepted, while this
+run narrows its unknown cause to operations after successful lookup/send.
+
+Evidence: `.cache/evidence/bootstrap-v54-modern-bootstrap-r1/`, its separate
+original/client/peer observer directories, and
+the frozen513-payload capture
+`.cache/large/bootstrap-v54-modern-bootstrap-capture-v1/snapshot.json`,
+SHA `12deb336c7c53b349af7e7b984d790fdfeb68fe6ad88bf649a239b1eb70bcdb1`.
 
 ## Original RunningBoard XPC handshake is interrupted with a live peer
 

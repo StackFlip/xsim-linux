@@ -99,6 +99,10 @@ def string(address):
     return data.decode(errors='replace')
 def maps():
     return pathlib.Path('/proc/%d/maps' % gdb.selected_inferior().pid).read_text()
+bootstrap_ports = None
+if TARGET.get('bootstrap_ports'):
+    from tools.bootstrap_port_capture import BootstrapPortCapture
+    bootstrap_ports = BootstrapPortCapture(TARGET['bootstrap_ports'], memory, maps)
 def fd_inventory():
     root = pathlib.Path('/proc/%d/fd' % gdb.selected_inferior().pid)
     rows = {}
@@ -199,6 +203,12 @@ class Site(gdb.Breakpoint):
                     return False
             regs = {r: int(gdb.parse_and_eval('$'+r)) & ((1<<64)-1) for r in ('rdi','rsi','rdx','rcx','r8','r9','rax','rbx','rbp','rsp','r12','r13','r14','r15')}
             item = dict(name=self.name, registers=regs, thread=list(gdb.selected_thread().ptid), unix_time=time.time())
+            if bootstrap_ports and self.name in TARGET['bootstrap_ports']['site_actions']:
+                value = bootstrap_ports.capture(
+                    TARGET['bootstrap_ports']['site_actions'][self.name], regs, thread)
+                if value is None:
+                    return False
+                item['bootstrap_port_capture'] = value
             if sandbox_scope and sandbox_active[thread]:
                 item['sandbox_scope_id'] = sandbox_active[thread][-1]
             for capture in self.captures:
@@ -494,5 +504,7 @@ finally:
     gdb.events.stop.disconnect(stopped)
     gdb.events.exited.disconnect(exited)
     state['elapsed_seconds'] = time.time() - state['started_unix_time']
+    if bootstrap_ports:
+        state['bootstrap_ports_summary'] = bootstrap_ports.summary()
     print('XSIM_LOGGER_RESULT ' + json.dumps(state), flush=True)
 end

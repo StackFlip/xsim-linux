@@ -6,11 +6,12 @@ display and input bridge. A macOS VM is outside the project scope.
 
 The latest original SpringBoard replay clears its measured Sandbox blocker:
 its exact `com.apple.runningboard` query now returns 0/errno 0 through the real
-backend, and the original access helper returns true. It now repeatedly
-receives XPC connection-interrupted events and no RunningBoard handshake response while the original peer remains alive. Actual
-service registration and the failed transport operation remain to be measured.
-All 214 tests pass with one default skip, whose exact control separately passes
-in the owned container. All four Simulator acceptance checks remain false.
+backend, and the original access helper returns true. A fresh replay also
+completes modern service lookup and the next Mach send for that service.
+The connection still waits; actual runningboardd receipt and the cause of the
+previously captured interrupted handshake remain unmeasured.
+All 217 tests pass without skips in the owned container. All four Simulator
+acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).
 
