@@ -1,0 +1,30 @@
+--- a/src/startup/mldr/mldr.c
++++ b/src/startup/mldr/mldr.c
+@@ -42,6 +42,7 @@
+ #include <sys/socket.h>
+ #include <sys/un.h>
+ #include <darlingserver/rpc.h>
++#include "startup_commit.h"
+ #include <sys/ptrace.h>
+ #include <pthread.h>
+ #include <sys/utsname.h>
+@@ -289,7 +290,9 @@
+ 		mldr_load_results.main_slice_offset, mldr_load_results.main_slice_size,
+ 		mldr_load_results.mh, &observed);
+ 	#endif
+-	int descriptor_closed = main_fd < 0 ? -1 : close(main_fd);
++	int commit_status = xsim_startup_commit(main_fd, mldr_load_results.main_slice_offset,
++		mldr_load_results.main_slice_size, mldr_load_results.mh);
++	int descriptor_closed = main_fd < 0 ? -1 : 0;
+ 	#ifdef XSIM_MAIN_DESCRIPTOR_DIAGNOSTIC
+ 	fprintf(stderr, "XSIM_MAIN_DESCRIPTOR pid=%d error=%d fd_closed=%d "
+ 		"dev=%llu ino=%llu size=%llu slice=%llu:%llu header=%#lx mount_readonly=%d "
+@@ -301,6 +304,8 @@
+ 	#else
+ 	(void)descriptor_closed;
+ 	#endif
++	/* Unconfirmed closure forbids every guest instruction. */
++	if (commit_status) _exit(commit_status);
+ 	start_thread(&mldr_load_results);
+ 
+ 	__builtin_unreachable();

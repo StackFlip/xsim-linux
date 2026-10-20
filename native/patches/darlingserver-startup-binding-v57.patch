@@ -1,0 +1,270 @@
+--- a/scripts/generate-rpc-wrappers.py
++++ b/scripts/generate-rpc-wrappers.py
+@@ -662,6 +662,7 @@
+  ('workloop_sync_ipc_backend', [('operation', 'uint32_t'), ('id', 'uint64_t'), ('name', 'uint32_t'), ('servicer', 'uint32_t'), ('output', 'uint64_t')], [], XNU_TRAP_CALL | XNU_TRAP_NO_DTAPE_DEF),
+  ('sandbox', [('operation', 'uint32_t'), ('policy', 'uint64_t'), ('request', 'int32_t'), ('address', 'uint64_t'), ('token', 'uint64_t'), ('child_pid', 'int32_t')], [('value', 'uint64_t')]),
+ 
++ ('main_image_commit', [('image', '@fd'), ('offset', 'uint64_t'), ('size', 'uint64_t'), ('header', 'uint64_t')], [('epoch', 'uint64_t'), ('audit_pid', 'uint32_t'), ('audit_version', 'uint32_t'), ('closed', 'uint32_t')]),
+ ]
+ 
+ ALLOWED_PRIVATE_TYPES = [
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -22,6 +22,7 @@
+ 
+ #include <sys/types.h>
+ #include <exec_witness.hpp>
++#include <startup_binding.hpp>
+ #include <xsim-credentials.h>
+ #include <memory>
+ #include <atomic>
+@@ -99,6 +100,10 @@
+ 		std::weak_ptr<Process> _parentProcess;
+ 		bool _startSuspended = false;
+ 		bool _pendingReplacement = false;
++        Xsim::StartupBinding _startupBinding;
++        uint64_t _startupEpoch = 0;
++        Xsim::StartupIdentity _startupIdentityLocked() const;
++        void _openStartupLocked(bool witnessedExec);
+         Xsim::ExecWitness _execWitness;
+         uint64_t _execTransaction = 0;
+         std::shared_ptr<FD> _execListener;
+@@ -242,7 +247,10 @@
+ 
+ 		static std::shared_ptr<Process> currentProcess();
+ 		static std::shared_ptr<Process> kernelProcess();
+-		static void seedSandboxRoot(pid_t pid);
++		static void seedStartupRoot(pid_t pid, const char* loaderPath);
++        int commitMainImage(int fd, bool callerMain, uint64_t offset, uint64_t size,
++            uintptr_t header, uint64_t& epoch, uint32_t& auditPid, uint32_t& auditVersion);
++        static void seedSandboxRoot(pid_t pid);
+ 
+ 		void logToStream(Log::Stream& stream) const;
+ 
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -296,6 +296,86 @@
+ 	return _readOrWriteMemory(true, remoteAddress, const_cast<void*>(localBuffer), length, errorCode);
+ };
+ 
++
++#ifndef XSIM_STARTUP_LOADER_SHA256
++#define XSIM_STARTUP_LOADER_SHA256 ""
++#endif
++extern "C" int xsim_startup_audit(void*, uint32_t*, uint32_t*);
++namespace {
++    Xsim::LoaderPin startupLoader;
++    std::unique_ptr<Xsim::ExecWitness> startupRoot;
++    uint64_t startupRootTransaction = 0;
++    pid_t startupRootPid = -1;
++    int startupRootError = ENOTSUP;
++    std::mutex startupRootMutex;
++}
++void DarlingServer::Process::seedStartupRoot(pid_t pid, const char* loaderPath) {
++    auto root = std::make_unique<Xsim::ExecWitness>();
++    int error = startupLoader.initialize(loaderPath, XSIM_STARTUP_LOADER_SHA256);
++    if (!error) error = root->initialize(pid);
++    if (!error) error = root->prepare(reinterpret_cast<uintptr_t>(&Process::seedStartupRoot), startupRootTransaction);
++    startupRootPid = pid; startupRootError = error;
++    if (!error) startupRoot = std::move(root);
++}
++Xsim::StartupIdentity DarlingServer::Process::_startupIdentityLocked() const {
++    uint32_t pid = 0, version = 0;
++    if (!_dtapeTask || xsim_startup_audit(_dtapeTask, &pid, &version)) return {};
++    return {static_cast<uint64_t>(_eid), _startupEpoch, reinterpret_cast<uintptr_t>(_dtapeTask), pid, version};
++}
++void DarlingServer::Process::_openStartupLocked(bool witnessedExec) {
++    bool witnessedRoot = false;
++    {
++        std::lock_guard rootLock(startupRootMutex);
++        if (startupRootPid == _pid) {
++            if (startupRoot) {
++                auto observation = startupRoot->observe(startupRootTransaction);
++                witnessedRoot = observation.state == Xsim::ExecWitness::State::Replaced;
++            }
++            processLog.info() << "XSIM_STARTUP_ROOT pid=" << _pid << " error=" << startupRootError
++                << " replaced=" << witnessedRoot << processLog.endLog;
++            startupRoot.reset(); startupRootPid = -1;
++        }
++    }
++    if (!witnessedExec && !witnessedRoot) return;
++    _startupBinding.reset();
++    int error = EOVERFLOW;
++    if (_startupEpoch != UINT64_MAX) {
++        ++_startupEpoch;
++        error = _startupBinding.open(_pid, _startupIdentityLocked(), startupLoader);
++    }
++    auto identity = _startupIdentityLocked();
++    processLog.info() << "XSIM_STARTUP_OPEN pid=" << _pid << " nspid=" << _nspid
++        << " process=" << _eid << " epoch=" << _startupEpoch << " audit_pid=" << identity.auditPid
++        << " audit_version=" << identity.auditVersion << " error=" << error << processLog.endLog;
++}
++int DarlingServer::Process::commitMainImage(int fd, bool callerMain, uint64_t offset, uint64_t size,
++        uintptr_t header, uint64_t& epoch, uint32_t& auditPid, uint32_t& auditVersion) {
++    Xsim::OwnedDescriptor owned(fd);
++    epoch = 0; auditPid = 0; auditVersion = 0;
++    std::unique_lock lock(_rwlock);
++    int error = 0;
++    if (_dead) error = ESRCH;
++    else if (!callerMain || _replacementInProgress || _execTransaction || !_mainCheckinSeen) error = EPERM;
++    if (error) _startupBinding.cancelPending();
++    else {
++        // consume adopts immediately and owns this FD on every return path.
++        owned.value = -1;
++        error = _startupBinding.consume(fd, _startupIdentityLocked(), startupLoader, offset, size, header);
++    }
++    if (!error) {
++        auto identity = _startupIdentityLocked();
++        epoch = identity.epoch; auditPid = identity.auditPid; auditVersion = identity.auditVersion;
++    }
++    auto receipt = _startupBinding.receipt();
++    processLog.info() << "XSIM_MAIN_RECEIPT pid=" << _pid << " nspid=" << _nspid
++        << " process=" << _eid << " epoch=" << epoch << " audit_pid=" << auditPid
++        << " audit_version=" << auditVersion << " error=" << error
++        << " device=" << receipt.device << " inode=" << receipt.inode << " file_size=" << receipt.fileSize
++        << " offset=" << receipt.offset << " size=" << receipt.size << " header=" << receipt.header
++        << " status_authority=0" << processLog.endLog;
++    return -error;
++}
++
+ int DarlingServer::Process::notifyCheckin(Architecture architecture, bool mainThread) {
+ 	std::unique_lock lock(_rwlock);
+ 	if (_dead) {
+@@ -425,7 +505,10 @@
+         _replacementInProgress = false;
+         _execCheckinBlocked = false;
+     }
+-    if (mainThread) _mainCheckinSeen = true;
++    if (mainThread) {
++        _mainCheckinSeen = true;
++        _openStartupLocked(didExec);
++    }
+ 	_pendingReplacement = false;
+ 
+ 	lock.unlock();
+@@ -496,6 +579,7 @@
+     int error = _execWitness.executableAddress(address);
+     if (!error) error = _execWitness.prepare(address, transaction);
+     if (error) return -error;
++    _startupBinding.reset();
+     _execTransaction = transaction;
+     _execDarling = darling;
+     _execListener = std::move(listener);
+@@ -863,6 +947,7 @@
+ 
+ 		processLog.info() << *this << ": process dying" << processLog.endLog;
+ 		_dead = true;
++        _startupBinding.reset();
+         _execWitness.reset();
+         _execTransaction = 0;
+         _execListener.reset();
+--- a/src/darlingserver.cpp
++++ b/src/darlingserver.cpp
+@@ -743,6 +743,9 @@
+ 	// this is the parent
+ 	close(childWaitFDs[0]);
+ 
++	// Capture the actual waiting root child and old mm before dropping privilege.
++	DarlingServer::Process::seedStartupRoot(launchdGlobalPID, DarlingServer::Config::defaultMldrPath.data());
++
+ 	// drop our privileges
+ 	perma_drop_privileges(originalUID, originalGID);
+ 	prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
+--- a/internal-include/darlingserver/call.hpp
++++ b/internal-include/darlingserver/call.hpp
+@@ -47,6 +47,8 @@
+ 
+ 	protected:
+ 		std::weak_ptr<Thread> _thread;
++        std::weak_ptr<Process> _authenticatedProcess;
++        bool _descriptorShapeValid = false;
+ 		Address _replyAddress;
+ 		dserver_rpc_callhdr_t _header;
+ 
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -54,7 +54,7 @@
+ 			throw std::invalid_argument("Invalid call number");
+ 	}
+ 
+-	if ((header->number & DSERVER_CALL_UNMANAGED_FLAG) == 0) {
++	if ((header->number & DSERVER_CALL_UNMANAGED_FLAG) == 0 && header->number != dserver_callnum_main_image_commit) {
+ 		// now let's lookup (and possibly create) the process and thread making this call
+ 		process = processRegistry().registerIfAbsent(header->pid, [&]() {
+ 			std::shared_ptr<Process> tmp = nullptr;
+@@ -122,6 +122,18 @@
+ 			throw std::runtime_error("System-reported message PID != darlingserver-recorded PID");
+ 		}
+ 	}
++
++    // Startup commit never creates a Process/Thread from caller-controlled IDs.
++    // SCM_CREDENTIALS selects the actual existing process. Header TID remains
++    // only a hint; the exact pinned preguest loader has one authorized main.
++    if (header->number == dserver_callnum_main_image_commit) {
++        auto actual = processRegistry().lookupEntryByID(requestMessage.pid());
++        if (actual) process = *actual;
++        if (process) {
++            auto main = threadRegistry().lookupEntryByID(process->id());
++            if (main) thread = *main;
++        }
++    }
+ 
+ 	auto pidString = (process) ? (std::to_string(process->id()) + " (" + std::to_string(process->nsid()) + ")") : (std::to_string(header->pid) + " (-1)");
+ 	auto tidString = (thread) ? (std::to_string(thread->id()) + " (" + std::to_string(thread->nsid()) + ")") : (std::to_string(header->tid) + " (-1)");
+@@ -197,6 +209,20 @@
+ 
+ 	// finally, let's construct the call class
+ 
++    const bool isMainImageCommit = header->number == dserver_callnum_main_image_commit;
++    if (isMainImageCommit && requestMessage.data().size() < sizeof(dserver_rpc_call_main_image_commit_t)) {
++        auto savedHeader = *header;
++        requestMessage.data().resize(sizeof(dserver_rpc_call_main_image_commit_t), 0);
++        header = reinterpret_cast<dserver_rpc_callhdr_t*>(requestMessage.data().data());
++        *header = savedHeader;
++        reinterpret_cast<dserver_rpc_call_main_image_commit_t*>(header)->body.image = -1;
++    }
++    bool mainDescriptorShape = false;
++    if (header->number == dserver_callnum_main_image_commit &&
++            requestMessage.data().size() == sizeof(dserver_rpc_call_main_image_commit_t)) {
++        auto body = reinterpret_cast<dserver_rpc_call_main_image_commit_t*>(header);
++        mainDescriptorShape = requestMessage.descriptors().size() == 1 && body->body.image == 0;
++    }
+ 	#define CALL_CASE(_callName, _className) \
+ 		case dserver_callnum_ ## _callName: { \
+ 			if (requestMessage.data().size() < sizeof(dserver_rpc_call_ ## _callName ## _t)) { \
+@@ -214,6 +240,10 @@
+ 
+ 	#undef CALL_CASE
+ 
++    result->_authenticatedProcess = process;
++    if (isMainImageCommit) {
++        result->_descriptorShapeValid = mainDescriptorShape;
++    }
+ 	if (thread) {
+ 		thread->setPendingCall(result);
+ 		return result;
+@@ -288,6 +318,24 @@
+  * would like to retain ownership, it should `dup()` the descriptor and pass the `dup()`ed descriptor to `_sendReply` instead.
+  *
+  */
++
++void DarlingServer::Call::MainImageCommit::processCall() {
++    FD descriptor(_body.image);
++    _body.image = -1;
++    uint64_t epoch = 0;
++    uint32_t pid = 0, version = 0;
++    int code = -ESRCH;
++    uint32_t closed = 0;
++    if (auto process = _authenticatedProcess.lock()) {
++        auto thread = _thread.lock();
++        bool callerMain = thread && thread->process() == process && thread->id() == process->id() &&
++            _header.pid == process->nsid() && _header.tid == _header.pid && _descriptorShapeValid;
++        code = process->commitMainImage(descriptor.extract(), callerMain,
++            _body.offset, _body.size, _body.header, epoch, pid, version);
++        closed = 1;
++    }
++    _sendReply(code, epoch, pid, version, closed);
++}
+ 
+ void DarlingServer::Call::Checkin::processCall() {
+ 	// the Call instance creation already took care of registering the process and thread.

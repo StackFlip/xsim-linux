@@ -1,7 +1,104 @@
 ## Status
 Blocker: Original launchd_sim rejects runningboardd's properties request after csops_audittoken returns flags 1 without the platform-binary bit.
-Evidence: .cache/evidence/native-main-image-v56-aux-run-r8/measured-summary.json
-Next: Bind the real main descriptor to a server-owned loader startup phase and witnessed exec generation before implementing signing-status answers.
+Evidence: .cache/evidence/native-startup-binding-v57-result/measured-summary.json
+Next: Validate the current executable record, immutable full backing and verified signing policy before answering original runningboardd status.
+
+
+## Server-owned main descriptor receipt passes
+
+The static loader now transfers the actual main descriptor and selected slice
+with an appended `main_image_commit` RPC86 before guest entry. Existing RPC
+numbers are unchanged. The server pins the final static loader SHA at build
+time, retains its actual backing descriptor and captures the real root child's
+pidfd and old address space before dropping privilege or releasing that child.
+Only a witnessed root replacement or the existing real exec witness can open
+one startup slot. That slot binds the actual Process identity, exec epoch,
+resulting dtape task and its real audit PID/version after Checkin replacement.
+A fork alone or duplicate Checkin opens no slot.
+
+SCM credentials select the existing actual Process. Caller-supplied PID/TID
+fields cannot create registrations or select another process for this RPC.
+The actual main Thread must belong to that Process. The first owner attempt
+consumes the slot, including unknown images and complete-header/short-body or
+wrong-descriptor requests. The generated RPC returns a separate closed-phase
+acknowledgement even for an UNKNOWN receipt. Our silent loader closes its own
+FD and exits125 before any guest instruction if closure is unconfirmed.
+It adds no pre-entry diagnostic I/O.
+
+The frozen provider is
+`.cache/large/native-startup-binding-v57-provider-r1/snapshot.json`, SHA
+`7cb4d83b8ec9b913227d8c09a9e6016c2b26ff52ba85c7e5463484bef5b25146`.
+Server `36d5d830e7fe5d06a79655c29abf32bb1fdb21e2b13bd7bfe815ddd4d9bf6558`
+pins loader
+`60088e1d2f74015dc28db52a737c8bc50507cb8f956f06745aaca1fc2c8f0f17`.
+Standalone code generation, loader compilation and final server regeneration
+produce identical hashes for all three generated RPC files.
+
+The measured run is
+`.cache/evidence/native-startup-binding-v57-aux-run-r1/measured-summary.json`.
+All five controls use actual auxiliary server PID113/start5605784, with
+TracerPid0 in each inventory:
+
+- Original Apple truncate exits0 in26.728 seconds, growing the owned file
+  from19 to4097 bytes. Its unchanged SHA is `207563e7`. The server receives
+  actual device149/inode758707, file size101392, selected slice16384:27472 and
+  header0x100000000, bound to actual Process9/epoch3/audit PID14/version28.
+- The post-guest callback/dlopen/pthread control exits0 in23.225 seconds.
+- The original LibXPC functional control exits0 in23.226 seconds.
+- Actual fork/exec identity exits0 in43.252 seconds, preserving child unique
+  identity54 and actual parent44 while audit generation changes104 to105.
+- The post-guest RPC control exits0 in26.797 seconds. Twelve repeated,
+  foreign-header and short-body requests return truthful EALREADY or EPERM,
+  closed1 and zero authority outputs. Every record remains attributed to actual
+  actor434/ns70 with its empty receipt unchanged. Paired server FD inventories
+  remain identical at28 entries. A failed exec returns ENOENT and preserves
+  the actual task audit generation.
+
+`actual-binding-proof.json` and `same-server-identities.json` in that evidence
+directory contain the parsed exact records. The root old-mm witness also
+passes and binds its actual main. Other host mappings that fail device/object
+matching remain truthful UNKNOWN/ESTALE and receive closure acknowledgement.
+The controls do not query another target's historical receipt through an API.
+
+The final suite passes304 tests, zero skips, in70.811 seconds outer time and
+70.569 seconds unittest time. Source hashes are identical before and after.
+Evidence is `.cache/evidence/native-startup-binding-v57-owner-suite-r2/`.
+The first suite preflight is preserved: the previous frozen Python helper had
+mode0444 and could not execute. A new independent copy of the exact installed
+Python3.12.3-1ubuntu0.17 bytes under DATA has mode0555. Its temporary auxiliary
+symlink is removed after the synthetic observer tests. No package is installed.
+
+The prefix is
+`/mnt/DATA/xsim-linux-cache/native-startup-binding-v57-aux-r1-prefix`; the
+existing static-loader overlay and read-only Apple runtime are reused.
+Both two-file install and exact rollback archives pass staging verification.
+All nine baseline host files have their exact bytes and metadata restored;
+auxiliary is stopped, PID0/OOMKilledfalse. Reinstall this matching frozen
+provider before reusing that prefix. No other owner's provider is adopted.
+
+The aggregate contains657 read-only payloads at
+`.cache/large/native-startup-binding-v57-result-capture-r1/snapshot.json`, SHA
+`239d37c4cf935ed3bff760c170b2bd0e5ac708e2e8e39cb715797504ac85be8c`.
+It includes final source/tests, exact commands and outputs, provider/build
+provenance, revised preparation attempts, owner suite attempts and independent
+reviews. Executable helper modes are preserved; its aggregate copy is
+independent of the helper used by tests.
+
+This is a historical descriptor receipt component. It checks actual file
+identity, selected slice, executable/private mapping and header/load-command
+bytes. It does not verify every segment, immutable full backing, code-signing
+policy or current executable validity after guest entry. The current-mm witness
+is confined to the exact pinned loader's mandatory preguest path, with no
+untrusted shared-mm participant before commit. An old-mm retainer prevents
+witnessed exec admission; this is not arbitrary-process current-mm equality.
+Raw untracked exec after receipt can leave historical metadata. Such metadata
+must never authorize a future status reply.
+
+Read-only XNU `bsd/kern/kern_proc.c:3582-3598` requires actual PID/audit-version
+matching; `:3623-3646` obtains status from actual process signing and platform
+state. This component provides none of that signing authority. The original
+launchd_sim/runningboardd rejection, all four acceptance checks and metrics are
+unchanged.
 
 ## Main descriptor retention passes with pre-entry diagnostics disabled
 

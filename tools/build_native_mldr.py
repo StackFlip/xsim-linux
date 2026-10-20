@@ -21,8 +21,9 @@ def digest(path):
 
 
 def build(source, destination, image, ui_spawn_server_build=None,
-          observe_main_image=False, static=False, retain_main_image=False):
-    retain_main_image = retain_main_image or observe_main_image
+          observe_main_image=False, static=False, retain_main_image=False,
+          commit_main_image=False):
+    retain_main_image = retain_main_image or observe_main_image or commit_main_image
     if retain_main_image and not ui_spawn_server_build:
         raise ValueError('Main-image observation requires the qualified UI-spawn loader base')
     source, destination = source.resolve(), destination.resolve()
@@ -64,6 +65,12 @@ def build(source, destination, image, ui_spawn_server_build=None,
     if retain_main_image:
         subprocess.run(['patch', '--batch', '--fuzz=0', '-p4', '-d', str(generated), '-i', str(ROOT / 'native/mldr-main-image-descriptor.patch')], check=True)
         shutil.copyfile(ROOT / 'native/main_image_descriptor.h', generated / 'main_image_descriptor.h')
+    if commit_main_image:
+        if observe_main_image or not static:
+            raise ValueError('Startup commits require the silent static loader')
+        subprocess.run(['patch', '--batch', '--fuzz=0', '-p4', '-d', str(generated), '-i',
+                        str(ROOT / 'native/mldr-main-image-commit.patch')], check=True)
+        shutil.copyfile(ROOT / 'native/startup_commit.h', generated / 'startup_commit.h')
     base = ['docker', 'run', '--rm', '--user', '1000:1000',
             '--mount', f'type=bind,source={ROOT},target=/workspace,readonly',
             '--mount', f'type=bind,source={destination},target=/build',
@@ -119,6 +126,9 @@ def build(source, destination, image, ui_spawn_server_build=None,
     manifest['static_link_requested'] = static
     manifest['main_image_observation'] = observe_main_image
     manifest['main_image_descriptor_retained'] = retain_main_image
+    manifest['main_image_commit'] = commit_main_image
+    if commit_main_image:
+        manifest['main_image_commit_patch_sha256'] = digest(ROOT / 'native/mldr-main-image-commit.patch')
     if retain_main_image:
         manifest['main_image_patch_sha256'] = digest(ROOT / 'native/mldr-main-image-descriptor.patch')
     (destination / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
@@ -133,7 +143,8 @@ if __name__ == '__main__':
     parser.add_argument('--ui-spawn-server-build', type=Path)
     parser.add_argument('--observe-main-image', action='store_true', help='Observe and close the actual main descriptor before guest entry; grants no status')
     parser.add_argument('--retain-main-image', action='store_true', help='Retain the actual main descriptor until pre-entry close, without diagnostic I/O')
+    parser.add_argument('--commit-main-image', action='store_true', help='Transfer the actual preguest main FD to the server; grants no status')
     parser.add_argument('--static', action='store_true', help='Link the ELF loader statically')
     args = parser.parse_args()
     build(args.source, args.destination, args.builder_image, args.ui_spawn_server_build,
-          args.observe_main_image, args.static, args.retain_main_image)
+          args.observe_main_image, args.static, args.retain_main_image, args.commit_main_image)
