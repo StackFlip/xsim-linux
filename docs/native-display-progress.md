@@ -1,7 +1,88 @@
 ## Status
-Blocker: Original SpringBoard waits for BackBoardServices system-shell check-in while datamigrator waits for an original migration plugin's reply, and no frame reaches Qt despite valid display geometry.
-Evidence: `.cache/large/bootstrap-v53-migration-plugin-progression-capture-v1/snapshot.json`
-Next: After explicit resume, finish the interrupted local Core Animation display-state and render-pass diagnostic recorded in the round 6 shutdown checkpoint; both stopped investigations remain stopped.
+Blocker: Original SpringBoard receives PID -1 from its nonnull current-process handle during FrontBoard registration and aborts before a frame reaches Qt.
+Evidence: `.cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json`
+Next: Qualify an original remote Core Animation context against the actual render server before treating the local synchronization control as a display-composition test.
+
+## Local Core Animation context fails the display-admission predicate at every sample
+
+The resumed display dispatch completes the interrupted round 6 diagnostic.
+Three measured runs establish the original window-server display is enabled,
+not disabled, and permits updates. Its original `renderForTime:` method has
+ABI `v24@0:8d16`. Both explicit original render calls return normally.
+An optional `XSIM_CA_ORDER_ABOVE=1` diagnostic checks the actual
+`orderAbove:` ABI `v20@0:8I16` before ordering the local context through
+original transaction command 8. That operation also returns. The runs exit
+10 in 59.255, 37.450 and 41.031 seconds. Each draws twice and reaches
+committed/updated/rendered 1/1/0 and 2/2/0. SFB receives only messages 1, 2
+and 9, with no presentation or Qt frame. These observations establish neither
+successful context admission nor a compositor failure.
+
+Independent review checks the original QuartzCore SHA and actual selector
+bytes. The shared-server `+[CAWindowServer contextWithOptions:]` path uses
+`+[CAContext localContextWithOptions:]`. Its local initializer passes three
+zero integer arguments to the original Render Context constructor. Original
+`Server::context_created` at VM `0x285387` requires
+`(render_flags & 0x4200) == 0x4000` before parsing display options.
+The client `CAContext.displayId` getter and Render Context's backend display
+ID are separate fields. The getter's observed zero does not establish that
+the requested original display ID 1 was ignored.
+
+A separate measured admission experiment adds read-only local Render Context
+flags and backend-display-ID diagnostics. Before these reads, the probe checks
+the original QuartzCore UUID and five exact instruction groups covering the
+context pointer, flags, admission predicate and backend display-ID offset.
+The independent review matches all five against the unchanged Apple file.
+Null pointers or a byte mismatch exit 14 before the new object-field reads.
+No internal field is written, and no debugger attaches to an original.
+
+All five live checks pass. Before the transaction and after each of two
+original rendering waits, the actual local Render Context flags are `0xa`,
+the admission mask is zero, and its backend display ID is zero. These samples
+fail the original context-created admission predicate. The client exits 10
+in 59.210 seconds after normal original cleanup; ordering and render calls
+return, but counters again reach 1/1/0 and 2/2/0 with no presentation. This
+qualifies the fixture's limitation. It remains a local synchronization
+control. It does not qualify display composition or establish a production
+backend defect. No actual context-created callback or context-insert execution
+trace was captured, and the result does not explain SpringBoard's failure.
+
+Frozen exclusions capture
+`.cache/large/display-ca-display-state-order-capture-v1/snapshot.json`, SHA-256
+`a4a19e7bdb410db2a5e8b633a19fe029e202009d0fc86b94b2d518611cda5578`,
+preserves 60 read-only payloads. The final 27-payload admission capture is
+`.cache/large/display-ca-context-admission-capture-v1/snapshot.json`, SHA-256
+`136dda7e6f19a2eedad0a47e003477738fd714daa508ca863e4c78ab2725797e`.
+Exact commands, exits, timing, original image hashes, inherited read-only DMG
+hash, provider snapshot SHA and final inventory are in
+`.cache/evidence/display-ca-context-admission-v1/verification.json` and its
+referenced files. Independent source and byte reviews are included in both
+captures. Final independent interpretation review is
+`.cache/evidence/display-ca-context-admission-v1/independent-frozen-interpretation-review.md`;
+it verifies both frozen manifests and preserves the callback and causality limits.
+
+The laptop shutdown required starting only owned `xsim-display` and mounting
+its original runtime read-only before Darling. The existing
+`display-handoff-prefix-v3`, sibling overlay and installed provider are reused.
+All ten installed hashes remain display provider `7540acf7`; the host jobs
+reuse the accepted addon `300c98f1` and IOSurface metadata server `a40cb231`
+without installation. This does not qualify bootstrap's different provider.
+The initial default-container unit-test run fails three readiness tests because
+`xsim-native` is stopped. The explicit owned-container rerun passes all 202
+with no skips. A final run on the exact final diagnostic source passes all
+202 with `XSIM_OBSERVER_TEST_CONTAINER=xsim-display` in 100.311 seconds.
+The initial failure and both successful reruns remain preserved.
+
+Managed host removals return ENOENT after their jobs exit. The final independent
+inventory contains no task client, managed context, host job, viewer, debugger,
+wrapper or synthetic fixture. Baseline server 55 and host launchd 70 survive;
+the server start time matches startup and TracerPid is zero. No other owner
+container or prefix, server provider or Apple file changes. No gate, metric or
+Simulator acceptance check advances. Worker and independent reviewer OpenAI
+`gpt-6.1-sol`.
+
+The Status block now names the accepted original SpringBoard handle result
+from commit `64a914d`, frozen bootstrap capture `0d41c203`. This reconciles
+stale migration/system-shell wording and does not change the runtime gate.
 
 ## Round 6 user-requested shutdown checkpoint
 

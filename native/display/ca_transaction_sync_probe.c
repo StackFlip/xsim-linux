@@ -40,6 +40,28 @@ static double seconds_since(uint64_t start)
     return (double)(mach_absolute_time() - start) * scale.numerator / scale.denominator / 1e9;
 }
 
+static int context_layout_matches(const void *server_class)
+{
+    struct xsim_dl_info info = {0};
+    if (!xsim_apple_image_uuid(server_class, "cfc8fddc7c8a337e85119c201e360279") ||
+        !dladdr(server_class, &info)) return 0;
+    /* Original contextImpl getter, local Render::Context pointer store,
+     * initial flags, creation-admission predicate and display-ID access.
+     * Fail before object-layout reads if any instruction has changed. */
+    static const struct { uint32_t offset, count; unsigned char bytes[13]; } checks[] = {
+        {0x2f1be9, 4, {0x48,0x8b,0x47,0x08}},
+        {0x2ef87e, 4, {0x4d,0x89,0x77,0x68}},
+        {0x0c50a9, 7, {0xc7,0x47,0x0c,0x0a,0,0,0}},
+        {0x285387, 13, {0xb8,0,0x42,0,0,0x23,0x47,0x0c,0x3d,0,0x40,0,0}},
+        {0x0c6240, 6, {0x39,0xb7,0x7c,0x02,0,0}}
+    };
+    const unsigned char *base = info.base;
+    for (unsigned i = 0; i < sizeof(checks) / sizeof(checks[0]); ++i)
+        for (unsigned j = 0; j < checks[i].count; ++j)
+            if (base[checks[i].offset + j] != checks[i].bytes[j]) return 0;
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 2;
@@ -95,6 +117,7 @@ int main(int argc, char **argv)
     if (!object_class || !instance_method || !method_type) { stop(); return 8; }
     const char *render_type = method_type(instance_method(object_class(display), sel_registerName("renderForTime:")));
     const char *explicit_render = getenv("XSIM_CA_EXPLICIT_RENDER");
+    const char *order_above = getenv("XSIM_CA_ORDER_ABOVE");
     printf("ca_sync_probe display_enabled=%u disabled=%u disables_updates=%u render_method_type=%s explicit_render=%u\n",
            send_bool(display, sel_registerName("enabled")), send_bool(display, sel_registerName("disabled")),
            send_bool(display, sel_registerName("disablesUpdates")), render_type ? render_type : "missing",
@@ -113,6 +136,15 @@ int main(int argc, char **argv)
     printf("ca_sync_probe local_context=%p id=%u valid=%u\n", context,
            send_unsigned(context, sel_registerName("contextId")), send_bool(context, sel_registerName("valid"))); fflush(0);
     if (!context) { stop(); return 8; }
+    if (!context_layout_matches(server_class)) { stop(); return 14; }
+    const unsigned char *impl = objc_msgSend(context, sel_registerName("contextImpl"));
+    if (!impl) { stop(); return 14; }
+    const unsigned char *render_impl = *(const unsigned char *const *)(impl + 0x68);
+    if (!render_impl) { stop(); return 14; }
+    printf("ca_sync_probe context_layout_checks=5 local_render_context=%p flags=0x%x creation_mask=0x%x backend_display_id=%u\n",
+           render_impl, *(const volatile uint32_t *)(render_impl + 0x0c),
+           *(const volatile uint32_t *)(render_impl + 0x0c) & 0x4200,
+           *(const volatile uint32_t *)(render_impl + 0x27c)); fflush(0);
     void *delegate_class = allocate_class(get_class("NSObject"), "XsimTransactionDrawDelegate", 0);
     if (!delegate_class || !add_method(delegate_class, sel_registerName("drawLayer:inContext:"), (void *)draw_layer, "v@:@@")) return 9;
     register_class(delegate_class);
@@ -122,6 +154,19 @@ int main(int argc, char **argv)
     void (*set_double)(void *, void *, double) = (void *)objc_msgSend;
     objc_msgSend(transaction, sel_registerName("begin"));
     objc_msgSend(transaction, sel_registerName("setDisableActions:"), 1);
+    if (order_above && order_above[0] == '1') {
+        void *method = instance_method(object_class(context), sel_registerName("orderAbove:"));
+        const char *type = method ? method_type(method) : 0;
+        const char expected[] = "v20@0:8I16";
+        unsigned i = 0;
+        while (type && type[i] == expected[i] && expected[i]) ++i;
+        printf("ca_sync_probe order_above_method_type=%s context_display_id=%u\n",
+               type ? type : "missing", send_unsigned(context, sel_registerName("displayId"))); fflush(0);
+        if (!type || type[i] != expected[i]) { stop(); return 13; }
+        void (*send_order)(void *, void *, unsigned) = (void *)objc_msgSend;
+        send_order(context, sel_registerName("orderAbove:"), 0);
+        printf("ca_sync_probe original_context_order_above=0\n"); fflush(0);
+    }
     set_rect(layer, sel_registerName("setFrame:"), (struct Rect){0, 0, 16, 16});
     set_double(layer, sel_registerName("setContentsScale:"), 1);
     objc_msgSend(layer, sel_registerName("setDelegate:"), delegate);
@@ -153,7 +198,6 @@ int main(int argc, char **argv)
         start = mach_absolute_time();
         /* UUID-checked read-only diagnostic counters from original
          * CA::Context::synchronize VM0x118068 and VM0x11849d. */
-        const unsigned char *impl = objc_msgSend(context, sel_registerName("contextImpl"));
         printf("ca_sync_probe round=%u synchronize_begin=1 timeout=2 display_id=%u committed=%u updated=%u rendered=%u\n",
                round, display_id, *(const volatile uint32_t *)(impl + 0x80),
                *(const volatile uint32_t *)(impl + 0x84), *(const volatile uint32_t *)(impl + 0x88)); fflush(0);
@@ -161,6 +205,10 @@ int main(int argc, char **argv)
         printf("ca_sync_probe round=%u synchronize_return=%u seconds=%.9g draws=%u committed=%u updated=%u rendered=%u\n",
                round, ready, seconds_since(start), draws, *(const volatile uint32_t *)(impl + 0x80),
                *(const volatile uint32_t *)(impl + 0x84), *(const volatile uint32_t *)(impl + 0x88)); fflush(0);
+        printf("ca_sync_probe round=%u local_render_flags=0x%x creation_mask=0x%x backend_display_id=%u\n",
+               round, *(const volatile uint32_t *)(render_impl + 0x0c),
+               *(const volatile uint32_t *)(render_impl + 0x0c) & 0x4200,
+               *(const volatile uint32_t *)(render_impl + 0x27c)); fflush(0);
         all_ready &= ready;
     }
     objc_msgSend(context, sel_registerName("setLayer:"), 0);
