@@ -1,7 +1,63 @@
 ## Status
-Blocker: Original SpringBoard's Sandbox check for com.apple.runningboard returns error 78 and RunningBoard closes its connection in the latest original-process replay.
-Evidence: .cache/evidence/native-sandbox-v54-r1/final-closure.json
-Next: Bootstrap must verify and install the frozen backend in its own new prefix, then measure the original SpringBoard query and connection before claiming runtime advancement.
+Blocker: Original SpringBoard's RunningBoard XPC handshake repeatedly receives connection-interrupted errors and returns no response.
+Evidence: .cache/evidence/native-rbs-named-xpc-v54-r1/summary.json
+Next: Bootstrap must capture original RunningBoard service check-in and endpoint lookup before choosing a kernel fix.
+
+## Unchanged-provider audit and namespace comparison
+
+Original SpringBoard's Sandbox query is now independently proved successful
+on the receiving v54 provider. The current original result instead creates
+`com.apple.runningboard`, receives genuine XPC_ERROR_CONNECTION_INTERRUPTED
+on another worker and returns NULL from the RunningBoard handshake in 57
+cycles. Actual modern service registration, lookup and request receipt remain
+unproved. A configured MachServices plist and live runningboardd do not
+establish them. Original evidence is
+`.cache/evidence/bootstrap-v54-rbs-connection-r1/independent-result-review.md`.
+
+This kernel dispatch reuses the accepted `native-sandbox-v54-r1-prefix`,
+`ios26-sandbox-v54-r1-overlay` and frozen provider `2ef48088`. No provider,
+production source, probe source or other owner's live domain changes. The
+existing platform-7 identity control exits zero in 46.800 seconds: actual PID
+381 matches its audit token, version518 is stable, actual fork creates PID384
+with version519, exec retains PID384 with version520 and waitpid reaps it.
+
+The existing legacy-bootstrap probe passes actual registration and public/raw
+lookup of its real port, 64 repeated lookups with unchanged reference counts,
+missing-name1102, malformed-name4 and 64 actual per-user context acquisitions.
+Those are Darling's legacy MIG404/418 operations, not the original modern
+named-XPC protocol. The original libxpc lookup/check-in paths construct XPC
+dictionaries and extract actual returned send/receive rights; the existing
+IOSurface host bridge explicitly substitutes a legacy endpoint/host-wire route.
+That historical success cannot stand in for the RunningBoard operation.
+
+The unchanged cross-task Mach audit probe receives a real platform-7 request
+and returns a validated real reply. Actual Darwin listener394 maps to Linux
+1974/start2059701 and sender398 to Linux1997/start2059739, matching live NSpid.
+Supplied, independently queried and received audit tokens agree on sender
+PID398/version549; the client exits zero in 24.111 seconds. Public and audit
+UIDs are zero in this native root-owned context, unlike the original job's
+user1000 context. Numeric names in different IPC spaces are not compared as
+global port identities.
+
+The listener fixture is not a full pass. Its final mach_ports_register restore
+returns0x1000000f/MACH_SEND_INVALID_TYPE, inbox destruction returns zero and the
+listener exits14. The same historical cleanup failure remains preserved and
+is not attributed to RunningBoard. No speculative kernel fix follows.
+
+Read-only XNU `osfmk/kern/task.c:5788-5801` returns the actual task audit token;
+`osfmk/ipc/ipc_kmsg.c:539-548` copies sender security/audit tokens into the
+trailer. `osfmk/kern/ipc_tt.c:285-286` inherits the actual parent bootstrap right,
+with task special-port get/set at1850-1851 and2125-2127. Full source pointers,
+original-image hash and measured identity comparison are in `source-boundary.md`
+under the evidence directory above.
+
+Final verification matches all716 frozen payloads/read-only modes and all ten
+installed production hashes. The same server359/start1376860/SHA3d1582ff
+survives with TracerPid zero; no live diagnostic or debugger survives. Normal
+server/launchd services remain, and historical zombies are listed separately.
+No broad regressions or repository suite repeat is needed for these unchanged
+sources and documentation-only result. No original handshake, frame, GUI or
+Simulator acceptance is established, and no gate or metric advances.
 
 ## Measured Sandbox queries for actual unconfined tasks
 
