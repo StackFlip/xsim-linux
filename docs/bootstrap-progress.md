@@ -3,7 +3,65 @@ Blocker: Original launchd_sim rejects SpringBoard properties when csops_audittok
 Evidence: .cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json
 Next: Receive a frozen provider with qualified executable and audit-generation status authority before adopting it and replaying the original manager status/helper chain.
 
-## Resumed status handoff preserves the bootstrap baseline
+## Startup descriptor receipt passes auxiliary controls
+
+The server now opens a loader startup phase for an actual process and witnessed
+exec generation. Before guest entry, the pinned loader transfers the descriptor
+that loaded the main image, selected fat slice and mapped header. The actual
+original truncate receipt binds server process identity 9, exec epoch 3 and
+audit PID 14/version 28 to device 149/inode 758707, file size 101392 bytes,
+slice offset 16384/length 27472 and header 0x100000000.
+It is a historical receipt whose mapped-byte proof covers the header and load
+commands. It grants no signing classification, status answer or platform flag.
+It supplies no current full-file or all-segment content proof, and its constrained
+pre-guest loader witness is not arbitrary-process address-space equality.
+
+The frozen auxiliary provider is
+`.cache/large/native-startup-binding-v57-provider-r1/snapshot.json`, SHA
+`7cb4d83b8ec9b913227d8c09a9e6016c2b26ff52ba85c7e5463484bef5b25146`.
+Its server `36d5d830` pins loader `60088e1d`; client/server ABI hashes match.
+Original truncate, static callbacks, original LibXPC, real fork/exec and the
+late/malformed/failed-exec control all exit 0 in 26.728, 23.225, 23.226, 43.252
+and 26.797 seconds. Twelve real refusal RPCs return closed acknowledgments;
+paired server descriptor inventories remain exactly equal at 28 descriptors.
+Public failed exec preserves the actual task audit generation. Unknown host
+mappings return ESTALE and a closed acknowledgment; missing transport
+acknowledgment exits 125 before guest entry.
+
+Exact runtime evidence is
+`.cache/evidence/native-startup-binding-v57-aux-run-r1/measured-summary.json`,
+`server-component-records.json` and `startup-fd-count-comparison.json`. All nine
+auxiliary host provider files and archived metadata are restored; the auxiliary
+owner is stopped and its new provider-specific prefix is preserved. Bootstrap
+and display providers remain unchanged. The final source-stable suite passes
+304 tests without skips in 70.811 seconds, with synthetic observers explicitly
+confined to `xsim-native-aux`. Evidence is
+`.cache/evidence/native-startup-binding-v57-owner-suite-r2/repository-tests.json`
+and `source-stability.json`. The failed Python-helper preflight remains recorded;
+the temporary helper is removed after qualification. The complete 657-payload
+read-only capture is
+`.cache/large/native-startup-binding-v57-result-capture-r1/snapshot.json`, SHA
+`239d37c4cf935ed3bff760c170b2bd0e5ac708e2e8e39cb715797504ac85be8c`.
+Independent verification checks all payload hashes and read-only metadata.
+
+The original launchd_sim status-mask rejection remains the current bootstrap
+blocker. No provider is adopted and no original manager is replayed. Truthful
+signing classification and status lifetime qualification remain prerequisites.
+Original-operation gates and metrics remain unchanged; all four Simulator
+acceptance checks remain false. See
+[kernel auxiliary progress](native-kernel-aux-progress.md) for the startup
+protocol's measured bounds and remaining work.
+
+A final read-only bootstrap baseline check exits 0 in 0.585 seconds. The same
+nine processes, 16 provider hashes, 72 bridge hashes, regular output sinks,
+read-only original mount and three Apple image hashes match. No original
+process executes and no bootstrap prefix, provider or configuration changes.
+This check does not rehash the fourteen configuration files. Commands and
+independent consistency checks are in
+`.cache/evidence/bootstrap-startup-binding-v57-integration-r1/`, frozen at
+`.cache/large/bootstrap-startup-binding-v57-integration-r1-capture-v1/snapshot.json`.
+
+## Earlier status handoff preserves the bootstrap baseline
 
 The user resumed work after the first-filter checkpoint below. The original
 Status blocker and its evidence remain unchanged. Kernel auxiliary work is
