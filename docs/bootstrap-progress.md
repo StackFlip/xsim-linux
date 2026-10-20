@@ -1,7 +1,65 @@
 ## Status
-Blocker: Original SpringBoard waits in RunningBoard connection acquisition during system-shell initialization after its sandbox query succeeds, and no screen frame arrives.
-Evidence: .cache/evidence/bootstrap-sandbox-v54-replay-r1/measured-summary.json
-Next: Reuse the owned prefix to capture the actual RunningBoard connection, XPC handshake and queue owner before identifying a backend cause.
+Blocker: Original SpringBoard repeatedly receives XPC connection-interrupted events and no RunningBoard handshake response while the original runningboardd peer remains alive.
+Evidence: .cache/evidence/bootstrap-v54-rbs-connection-r1/measured-summary.json
+Next: Capture the actual service check-in, bootstrap lookup and Mach transport results for com.apple.runningboard before assigning a backend cause.
+
+## Original RunningBoard XPC handshake is interrupted with a live peer
+
+One fresh original replay reuses the owned v54 prefix, accepted kernel
+`2ef48088`, server 95/start1771861, baseline host 110/start1771906, exact v42
+device data/UUID, numeric jobs and all 72 bridge bytes. No prefix or provider
+changes occur. The existing 38-site connection observer uses current helper
+`424e6a83`; all ten source hashes match the accepted qualification. A fresh
+focused synthetic control passes 1/1 in 1.079s with ordinary signals, trap and
+fault delivery. The previously accepted 214-test suite and separate skipped
+control remain applicable; no source changes require another full run.
+
+Read-only image readiness at 131.433s finds original SpringBoard 62059/
+start1941599. The observer arms all 38 mapped sites and verifies the actual
+libxpc error singleton anchor. Its 978s bound derives from the initial 1200s
+observation budget, reserving 90s before cleanup. No late extension is used.
+
+The first six records capture worker 66243 helperAL1 (EAX14593 has unspecified
+upper bits), creation of `com.apple.runningboard` returning nonnull XPC object
+140330933439712, and original handshake invocation. Event worker 66320 then
+receives actual mapped `XPC_ERROR_CONNECTION_INTERRUPTED`, followed by a NULL
+handshake response and opaque nonnull error 105553117294928 on worker 66243.
+All connection-bearing captures identify RBS connection 105553183211840/state1.
+The observer records 57 complete six-site cycles, 342 records without capture
+errors. No disconnect, fallback, current-process getter or initializer site
+is hit in this bounded attachment. No error domain/code, service-port result,
+Mach error or failing backend is inferred from the opaque error pointer.
+
+A read-only snapshot before detach confirms original runningboardd 62062/
+start1941603 remains live sleeping with 9 threads, all thread syscalls/waits,
+full maps and descriptor inventory saved. Original launchd places Darwin
+PID10585 in user/1000 and logs successful spawn/INIT/running and later running
+job state. The staged job declares `com.apple.runningboard`, watchdog and
+resource_notify MachServices. All three standard descriptors are `/dev/null`;
+no configured stderr file exists. Configuration, lifecycle and a live peer do
+not prove actual service check-in, request receipt or correct client context.
+Raw Unix-socket peer context is retained without assigning a Mach peer from it.
+
+The qualified SIGINT observer detaches with exit 0/369.460s. Its selected main
+again normalizes through FBSystemShellInitialize/RBS assertion acquisition,
+RBSConnection `_connection` VM0x43548, dispatch ownership and actual
+kevent_id/semaphore wait. The recorded retry worker is not independently
+proved to own the dispatch queue. Normalization uses saved nearby maps and
+exact disk image hashes, without a fresh inode guard for every stack frame.
+After the new failure and peer proof, observation ends early at the next
+already scheduled sample. Driver exits 0/708.555s and master 0/709.258s. No frame arrives in 600s.
+Unregister/unload return 0, unload 20.402s; runningboardd, logd, notifyd and
+cfprefsd need exact SIGKILL, Qt is reaped -15. SpringBoard/backboardd post-unload
+raw wait statuses 133/134 retain SIGTRAP/SIGABRT core encodings; both were
+sleeping with raw0 at 600s before unload. No startup fault PC or clean shutdown
+is established. Final independent inventory excludes zombies and has no live
+original, managed bridge or debugger. Baselines 95/110 retain their exact start
+identities and TracerPid0; all 16 installed and 72 bridge hashes match.
+Independent review accepts the measured connection failure and peer limits.
+All four Simulator acceptance checks remain false.
+
+Frozen `bootstrap-v54-rbs-connection-interrupted-capture-v1`, manifest SHA
+`6c7a76e64c42013a936d9a5ec29e9a28b3d021312525d7fee488019cb47e75e3`, preserves 199 read-only payloads and passes the shared verifier.
 
 ## Original RunningBoard sandbox query succeeds after receiving adoption
 
