@@ -20,7 +20,11 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build(source, destination, image, ui_spawn_server_build=None):
+def build(source, destination, image, ui_spawn_server_build=None,
+          observe_main_image=False, static=False, retain_main_image=False):
+    retain_main_image = retain_main_image or observe_main_image
+    if retain_main_image and not ui_spawn_server_build:
+        raise ValueError('Main-image observation requires the qualified UI-spawn loader base')
     source, destination = source.resolve(), destination.resolve()
     if ui_spawn_server_build:
         ui_spawn_server_build = ui_spawn_server_build.absolute()
@@ -57,6 +61,9 @@ def build(source, destination, image, ui_spawn_server_build=None):
     subprocess.run(['patch', '--batch', '--fuzz=0', '-p4', '-d', str(generated), '-i', str(patch)], check=True)
     if ui_spawn_server_build:
         subprocess.run(['patch', '--batch', '--fuzz=0', '-p4', '-d', str(generated), '-i', str(ROOT / 'native/mldr-ui-spawn-state-v31.patch')], check=True)
+    if retain_main_image:
+        subprocess.run(['patch', '--batch', '--fuzz=0', '-p4', '-d', str(generated), '-i', str(ROOT / 'native/mldr-main-image-descriptor.patch')], check=True)
+        shutil.copyfile(ROOT / 'native/main_image_descriptor.h', generated / 'main_image_descriptor.h')
     base = ['docker', 'run', '--rm', '--user', '1000:1000',
             '--mount', f'type=bind,source={ROOT},target=/workspace,readonly',
             '--mount', f'type=bind,source={destination},target=/build',
@@ -73,6 +80,8 @@ def build(source, destination, image, ui_spawn_server_build=None):
     if ui_spawn_server_build:
         includes = ['-I' + workspace(ui_spawn_server_build / 'server/include'), '-I' + workspace(ui_spawn_server_build / 'include')] + includes
     flags = ['clang-18', '-g', '-O0', '-D_GNU_SOURCE', '-MMD', '-DINSTALL_PREFIX="/usr"', *includes, '-pthread']
+    if observe_main_image:
+        flags.append('-DXSIM_MAIN_DESCRIPTOR_DIAGNOSTIC=1')
     rpc = ROOT / '.cache/large/native-server-build/server/src/rpc.c'
     if ui_spawn_server_build:
         rpc = ui_spawn_server_build / 'server/src/rpc.c'
@@ -82,7 +91,7 @@ def build(source, destination, image, ui_spawn_server_build=None):
     names = ['mldr', 'commpage', 'elfcalls/elfcalls', 'elfcalls/threads']
     for name in names:
         commands.append(base + flags + ['-c', '/build/source/' + name + '.c', '-o', '/build/' + name.replace('/', '_') + '.o'])
-    commands.append(base + ['clang-18', '-g', '-pthread', *['/build/' + n.replace('/', '_') + '.o' for n in names],
+    commands.append(base + ['clang-18', *(['-static'] if static else []), '-g', '-pthread', *['/build/' + n.replace('/', '_') + '.o' for n in names],
                             '/build/rpc.o', '-lrt', '-ldl', '-lm', '-o', '/build/mldr'])
     records = []
     for command in commands:
@@ -107,6 +116,11 @@ def build(source, destination, image, ui_spawn_server_build=None):
                     builder_image=image, builder_image_id=subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', image], text=True).strip(),
                     source_sha256={str(p.relative_to(generated)): digest(p) for p in generated.rglob('*') if p.is_file()},
                     mldr_sha256=digest(destination / 'mldr'), build_record_sha256=digest(destination / 'build.json'))
+    manifest['static_link_requested'] = static
+    manifest['main_image_observation'] = observe_main_image
+    manifest['main_image_descriptor_retained'] = retain_main_image
+    if retain_main_image:
+        manifest['main_image_patch_sha256'] = digest(ROOT / 'native/mldr-main-image-descriptor.patch')
     (destination / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(json.dumps(manifest, indent=2))
 
@@ -117,5 +131,9 @@ if __name__ == '__main__':
     parser.add_argument('--destination', type=Path, required=True)
     parser.add_argument('--builder-image', default='xsim-native-builder:24.04')
     parser.add_argument('--ui-spawn-server-build', type=Path)
+    parser.add_argument('--observe-main-image', action='store_true', help='Observe and close the actual main descriptor before guest entry; grants no status')
+    parser.add_argument('--retain-main-image', action='store_true', help='Retain the actual main descriptor until pre-entry close, without diagnostic I/O')
+    parser.add_argument('--static', action='store_true', help='Link the ELF loader statically')
     args = parser.parse_args()
-    build(args.source, args.destination, args.builder_image, args.ui_spawn_server_build)
+    build(args.source, args.destination, args.builder_image, args.ui_spawn_server_build,
+          args.observe_main_image, args.static, args.retain_main_image)

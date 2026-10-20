@@ -1,7 +1,108 @@
 ## Status
 Blocker: Original launchd_sim rejects runningboardd's properties request after csops_audittoken returns flags 1 without the platform-binary bit.
-Evidence: .cache/evidence/native-exec-witness-v55-aux-runtime-r2/measured-summary.json
-Next: Work stopped under the user's first-filter instruction; preserve this result without further implementation or runs.
+Evidence: .cache/evidence/native-main-image-v56-aux-run-r8/measured-summary.json
+Next: Bind the real main descriptor to a server-owned loader startup phase and witnessed exec generation before implementing signing-status answers.
+
+## Main descriptor retention passes with pre-entry diagnostics disabled
+
+The user's new continuation resumes work after the historical first-filter
+stop below. The static loader now retains the descriptor that actually loaded
+its main `MH_EXECUTE` image, selected fat slice and mapped header through dyld
+loading and loader setup. Dyld recursion cannot overwrite that main metadata.
+The descriptor closes before the first guest instruction. This is a loader
+component result. It supplies no server commit, process signing record, `csops`
+answer, platform flag or original manager advancement.
+
+`--retain-main-image --static` builds the qualified mode. Its loader SHA is
+`0493c4af9c5130228daed07cd4812553afac47980b994c71026cecbdc10c867d`.
+Frozen provider `.cache/large/native-main-image-v56-retain-provider-r2/snapshot.json`
+has SHA `de1f3fd7d87788c01c201527b988d06bbbef9a65da3f401a62cb33a1ed224d3b`.
+The only installed change is our static loader. All four controls use unchanged
+witness server `2ef8410d`, actual auxiliary PID113/start5363650, with TracerPid0
+at each post-control inventory:
+
+- Original Apple truncate exits0 in24.727 seconds and grows an owned real file
+  from19 to4097 bytes. The original executable remains SHA `207563e7` before
+  and after the run.
+- The post-guest ELF callback, real dlopen/dlsym/close and pthread control
+  exits0 in23.530 seconds.
+- The original LibXPC functional control exits0 in25.478 seconds.
+- The actual fork/exec identity control exits0 in45.545 seconds. Child unique
+  identity54 stays stable, actual parent identity45 matches, and actual task
+  audit generation changes104 to105.
+
+The prefix is
+`/mnt/DATA/xsim-linux-cache/native-main-image-v56-retain-only-aux-r1-prefix`.
+The existing `ios26-static-mldr-v55-aux-r1-overlay` and original read-only
+runtime mount are reused. Both frozen install and exact rollback archives pass
+staging checks before installation. Normal shutdown returns0 in0.037 seconds;
+this does not establish complete reaping. Final container state is stopped,
+PID0/exit137/OOMKilledfalse. All nine expected host file hashes and archived
+metadata are restored. The new prefix remains preserved for this provider;
+reinstall the same frozen provider before running it again. Accepted native,
+bootstrap and display providers remain unchanged.
+
+The opt-in `--observe-main-image` diagnostic has a measured host bootstrap
+lookup regression and is excluded from the qualified mode. Its earlier loader
+`69032d1a` performs descriptor/mapped-header/load-command checks and logs before
+entry. Three measured attempts pass original truncate and the dynamic callback
+control, then stall Darling's host bash before the LibXPC target starts.
+Their final wrappers return137 after247.059,127.107 and127.070 seconds. The
+unchanged `0afb657c` loader with the same witness server build passes the same
+sequence, including LibXPC0/32.000 seconds. The retained-descriptor mode keeps
+FD retention, slice handling, late close, O_CLOEXEC and Clang static linking,
+and removes the helper and fprintf calls. This isolates the observed regression
+to those pre-entry diagnostics as a group; it does not identify which diagnostic
+call or timing effect causes the host failure.
+
+A signal/breakpoint/fault fixture qualifies each stack observer before attachment.
+Two bounded stack captures then detach successfully. The second records eight
+raw frame links and resolves the actual wait to
+`bootstrap_look_up2 -> bootstrap_look_up3 -> _vproc_mig_look_up2`, MIG404 lookup
+of `com.apple.system.notification_center`, through our kernel
+`dserver_rpc_mach_msg_overwrite`. Earlier native GDB unwinding stops at the
+Mach-O boundary; its later garbage frame guesses are not evidence of stack
+corruption. No debugger writes an Apple file.
+
+The diagnostic original-main result independently binds the retained descriptor
+to actual truncate device149/inode758707, full file101392 bytes, fat slice
+16384:27472 and mapped header0x100000000, with read-only mount observed and
+close0. It verifies header/command bytes, not all segments or signing policy.
+Eleven real Linux mapping fixture cases cover matching and nonzero slices,
+byte-identical wrong objects, wrong offsets, non-executable/private-modified
+maps, bad descriptors and malformed bounds. O_RDONLY and mode0444 grant no
+trust, and a read-only mount flag alone grants no signing authority.
+
+The final source-stable repository suite passes294 tests with no skips in
+69.189 seconds, explicitly using `xsim-native-aux` for synthetic debugger work.
+The first owner-local suite's27 observer errors came from absent standalone
+python3, despite installed GDB/libpython/stdlib. A frozen DATA copy of the exact
+matching3.12.3-1ubuntu0.17 executable supplies only a temporary
+`/usr/local/bin/python3` symlink for the helper tests. Its dependencies and real
+imports pass, and cleanup restores that symlink's original absence. The earlier
+full294-test owner-local rerun also passes; the final rerun covers the completed
+bounded observer and explicit-owner/host-GDB test guard. Exact tests are in
+`.cache/evidence/native-main-image-v56-owner-suite-r3/repository-tests.json`.
+
+The complete1330-payload frozen source/evidence capture is
+`.cache/large/native-main-image-v56-result-capture-r1/snapshot.json`,
+SHA `730b87ac38189b79ec49ef95bfde4e40ddd0e287129a788c40f5e186c31ee184`.
+It preserves all measured attempts, failed preflights, original commands, raw
+outputs, provider manifests, reviewed contract and exact final source hashes.
+
+Failed setup attempts remain recorded: the runtime has no `/bin/ls`, a stopped
+marker has no trailing newline, and one tool-version shell format was quoted
+incorrectly. These fail before their intended provider/process change and are
+preserved alongside every actual replay. None is counted as an original-process
+or Simulator gate.
+
+XNU `xnu-12377.1.9` still requires real target PID/audit generation matching in
+`bsd/kern/kern_proc.c:3582-3598` and actual process signing/platform state in
+`:3623-3646`. The next step needs server-owned initial-loader identity and one
+pre-guest descriptor commit for the witnessed exec/task generation. A retained
+client descriptor, static signing report or mapped signed data cannot supply
+that authority. The original launchd_sim blocker and all four acceptance checks
+remain unchanged.
 
 ## Exec replacement witness passes auxiliary controls; work stopped
 
