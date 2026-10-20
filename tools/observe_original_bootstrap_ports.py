@@ -27,7 +27,10 @@ RUNNINGBOARD = '/RuntimeRoot/System/Library/PrivateFrameworks/RunningBoard.frame
 RUNNINGBOARD_SHA256 = '7c4cf339b4402081ceba326ec881105babfba768b1ee920c9a53b473d7b71173'
 APP_SERVER_SUPPORT = '/RuntimeRoot/System/Library/PrivateFrameworks/AppServerSupport.framework/AppServerSupport'
 APP_SERVER_SUPPORT_SHA256 = 'db2b42c05d7cf683180b3fc97f1bea45c68d8a04248ede3f5d7cd08ab80968ae'
+PARENT = '/RuntimeRoot/sbin/launchd_sim'
+PARENT_SHA256 = '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3'
 PROGRAMS = {
+    'launchd_sim': ('sbin/launchd_sim', PARENT_SHA256),
     'springboard': ('System/Library/CoreServices/SpringBoard.app/SpringBoard',
         'e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
     'runningboardd': ('usr/libexec/runningboardd',
@@ -122,12 +125,35 @@ PEER_DEFINITIONS = {
 }
 
 
+MANAGER_DEFINITIONS = {'handler_entry': ('/RuntimeRoot/sbin/launchd_sim', 4295095316, 'handler-entry'), 'handler_pid_call': ('/RuntimeRoot/sbin/launchd_sim', 4295095454, 'handler-pid-call'), 'handler_pid_result': ('/RuntimeRoot/sbin/launchd_sim', 4295095459, 'handler-pid-result'), 'helper_call': ('/RuntimeRoot/sbin/launchd_sim', 4295095607, 'helper-call'), 'helper_entry': ('/RuntimeRoot/sbin/launchd_sim', 4295196281, 'helper-entry'), 'csops_call': ('/RuntimeRoot/sbin/launchd_sim', 4295196312, 'csops-call'), 'csops_result': ('/RuntimeRoot/sbin/launchd_sim', 4295196317, 'csops-result'), 'csops_errno_pointer': ('/RuntimeRoot/sbin/launchd_sim', 4295196326, 'csops-errno-pointer'), 'csops_success_mask': ('/RuntimeRoot/sbin/launchd_sim', 4295196348, 'csops-success-mask'), 'helper_result': ('/RuntimeRoot/sbin/launchd_sim', 4295095612, 'helper-result'), 'denial_branch': ('/RuntimeRoot/sbin/launchd_sim', 4295095692, 'denial-branch'), 'error_serialize_call': ('/RuntimeRoot/sbin/launchd_sim', 4295095745, 'error-serialize-call'), 'handler_close': ('/RuntimeRoot/sbin/launchd_sim', 4295095677, 'handler-close'), 'backend_entry': ('/usr/lib/system/libsystem_kernel.dylib', 367104, 'backend-entry'), 'backend_result': ('/usr/lib/system/libsystem_kernel.dylib', 367149, 'backend-result'), 'public_raw_result': ('/usr/lib/system/libsystem_kernel.dylib', 271910, 'public-raw-result')}
+MANAGER_CALLERS = {'handler_caller': {'image_suffix': '/RuntimeRoot/sbin/launchd_sim', 'file_offset': 118707, 'bytes_before_return': '89da4c89f1e8a25e0000e9edfeffff4c89e74889c64889da4c89f1e861640000e9d7feffff4c89e74889c64889da4c89'}, 'helper_caller': {'image_suffix': '/RuntimeRoot/sbin/launchd_sim', 'file_offset': 144700, 'bytes_before_return': '00008945d4488b7dc8e8699900003945d474114c89e7be00000004e83d89010084c0744c4c89ff4489eee855b2ffff48'}}
+
+
+PARENT_TEXT_VM = 0x100000000
+
+
+def manager_site_specs(definitions, parent_image=PARENT, parent_fat_offset=16384):
+    return {name:[['image',image,vm,PARENT_TEXT_VM if image==parent_image else 0,
+                    parent_fat_offset if image==parent_image else 0],[]]
+            for name,(image,vm,_)in definitions.items()}
+
+
 def metadata(snapshot, role):
     manifest = verify_snapshot(snapshot)
     image = (snapshot / 'libsystem_kernel.dylib').read_bytes()
     macho = MachO(image)
     assert macho.symbols['_mach_msg_overwrite_trap_impl'] == 0x68bb0
     assert macho.data[macho.file_offset(0x68c93):macho.file_offset(0x68c93)+6] == bytes.fromhex('4883c4405dc3')
+    if role == 'launchd_sim':
+        definitions = MANAGER_DEFINITIONS
+        checked = {PARENT:dict(sha256=PARENT_SHA256), HOST_KERNEL:dict(
+            sha256=manifest['files']['libsystem_kernel.dylib'],
+            aliases=['/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib'])}
+        sites = manager_site_specs(definitions)
+        capture = dict(site_actions={name:action for name,(_,_,action)in definitions.items()},
+                       maximum_scopes=16,maximum_nested_scopes=4,maximum_records=512,
+                       maximum_record_bytes=2*1024*1024,**MANAGER_CALLERS)
+        return sites,checked,capture
     checked = {LIBXPC: dict(sha256=LIBXPC_SHA256), HOST_KERNEL: dict(
         sha256=manifest['files']['libsystem_kernel.dylib'],
         aliases=['/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib'])}
@@ -174,7 +200,8 @@ def main():
             (args.provider_snapshot/'snapshot.json').read_bytes()).hexdigest(),
         source_sha256={name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in (
             'tools/observe_original_bootstrap_ports.py', 'tools/bootstrap_port_capture.py',
-            'tools/bootstrap_logger_observer.gdb.in', 'tools/observer_mapped_image.py')})
+            'tools/bootstrap_logger_observer.gdb.in', 'tools/observer_mapped_image.py',
+            'tools/manager_properties_capture.py')})
     try:
         target = None
         while time.monotonic()-started < 600:
@@ -184,6 +211,13 @@ def main():
             time.sleep(.5)
         assert target, 'No untraced original with required mappings within600s'
         report['target'] = target
+        if args.target == 'launchd_sim':
+            for role,key in [('runningboardd','requestor'),('springboard','target')]:
+                contexts = container_python(rec,key+'-identity-context',CLIENT_IDENTITY_SCAN,
+                    '/RuntimeRoot/'+PROGRAMS[role][0],PROGRAMS[role][1])
+                report[key+'_identity_context'] = contexts
+                assert len(contexts)==1,'Absent or ambiguous '+key+' identity'
+                capture[key+'_namespace_pid'] = contexts[0]['namespace_pid']
         if args.target == 'runningboardd':
             clients = container_python(rec, 'client-audit-pid-context', CLIENT_IDENTITY_SCAN,
                                        '/RuntimeRoot/'+PROGRAMS['springboard'][0],
@@ -197,7 +231,8 @@ def main():
         identity = dict(original_path=target['original_path'], original_sha256=digest,
             text_vm=0x100000000, text_file_offset=0, fat_offset=16384,
             map_suffix='/RuntimeRoot/'+program, preserve_sigtrap=True,
-            selected_thread_only=True, checked_mapped_images=checked, bootstrap_ports=capture)
+            selected_thread_only=True, checked_mapped_images=checked,
+            **{('manager_properties'if args.target=='launchd_sim'else'bootstrap_ports'):capture})
         script = evidence/'observe.gdb'; render_script(script, sites, {}, identity)
         guard = ("python import pathlib,hashlib; p=pathlib.Path('/proc/%d'); s=(p/'stat').read_text(); "
                  "assert s[s.rindex(')')+2:].split()[19]==%r; assert %r in (p/'maps').read_text(); "

@@ -103,6 +103,10 @@ bootstrap_ports = None
 if TARGET.get('bootstrap_ports'):
     from tools.bootstrap_port_capture import BootstrapPortCapture
     bootstrap_ports = BootstrapPortCapture(TARGET['bootstrap_ports'], memory, maps)
+manager_properties = None
+if TARGET.get('manager_properties'):
+    from tools.manager_properties_capture import ManagerPropertiesCapture
+    manager_properties = ManagerPropertiesCapture(TARGET['manager_properties'], memory, maps)
 def fd_inventory():
     root = pathlib.Path('/proc/%d/fd' % gdb.selected_inferior().pid)
     rows = {}
@@ -209,6 +213,13 @@ class Site(gdb.Breakpoint):
                 if value is None:
                     return False
                 item['bootstrap_port_capture'] = value
+            if manager_properties and self.name in TARGET['manager_properties']['site_actions']:
+                regs['eflags'] = int(gdb.parse_and_eval('$eflags')) & ((1<<64)-1)
+                value = manager_properties.capture(
+                    TARGET['manager_properties']['site_actions'][self.name], regs, thread)
+                if value is None:
+                    return False
+                item['manager_properties_capture'] = value
             if sandbox_scope and sandbox_active[thread]:
                 item['sandbox_scope_id'] = sandbox_active[thread][-1]
             for capture in self.captures:
@@ -506,5 +517,7 @@ finally:
     state['elapsed_seconds'] = time.time() - state['started_unix_time']
     if bootstrap_ports:
         state['bootstrap_ports_summary'] = bootstrap_ports.summary()
+    if manager_properties:
+        state['manager_properties_summary'] = manager_properties.summary()
     print('XSIM_LOGGER_RESULT ' + json.dumps(state), flush=True)
 end

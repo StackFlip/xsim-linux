@@ -1,7 +1,92 @@
 ## Status
-Blocker: Original launchd_sim returns error 144 to runningboardd's properties query for SpringBoard, leaving a nil resolver result and canceling the peer.
-Evidence: .cache/evidence/bootstrap-v54-resolver-r1/measured-summary.json
-Next: Measure the original manager's handler and entitlement-check result for routine 712 before changing a backend.
+Blocker: Original launchd_sim rejects SpringBoard properties when csops_audittoken returns status flags 1 for RunningBoard, missing the required platform-binary bit.
+Evidence: .cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json
+Next: Qualify truthful status for the authenticated requestor and its executable provenance, then repeat the original manager query.
+
+## Original manager's platform-status check rejects SpringBoard properties
+
+One original replay keeps accepted provider `2ef48088`, server 1303754/start
+3193483, host 1303769/start3193486, the v54 prefix/overlay, seven numeric jobs,
+72 bridge files and exact v42 device data/UUID unchanged. No reset, installation,
+configuration change or replacement status answer occurs.
+
+The new parent observer first arms only three provider sites. Its thirteen
+original-image guards refuse incorrect addresses: the new role used text base
+0 for main-image VMs starting at 0x100000000. This is a measured metadata failure,
+not a handler result. Exact qualified detach succeeds in 147.749s. The actual
+parent Mach-O __TEXT base/file offset and whole SHA ground the correction. The
+shared site builder is then tested with full parent-style VMs through real mapped
+hash/live-byte guards, plus separate provider-base checks. Seven focused controls
+and all 242 tests/no skips pass on eight stable source hashes; the earlier
+241-test proof and incorrect generated observer remain historical. The synthetic
+16-site fixture also qualifies ordinary signals, trap, fault, actual detach,
+nested/success/error/errno/bypass paths, independent caller/target identities,
+exact four-byte output reads and stale-frame suppression.
+
+Only the host role-discovery coordinator is paused during qualification; original
+processes and their upfront 1200s driver continue. After first-detach and fresh
+identity/provider checks, corrected attachment 2 reuses the same original parent
+2241974/start3796901. It starts at 553.758s with a 556s bound and validates all
+16 guards. A separate host copy error included Python identity-survey text in
+peer image requirements, preventing that discovery. The qualified peer observer
+is launched manually at 768.092s with a 341s bound. Its 53 guards validate, but
+it sees only 25 connection creations and 25 channel connections after initial
+listener activation. It proves no new authenticated check-in or full peer chain.
+These failures, manual routes and fixed-deadline/reserve checks are all retained.
+
+Corrected parent scope 2 identifies two distinct processes. The requestor is
+original runningboardd 2242215/start3798961, NSpid 30207, with fresh full audit
+token version 504; the requested target is original SpringBoard 2242205/start
+3798958, whose namespace PID 30203 matches the actual dictionary getter result.
+No independent original self/task-audit version query is claimed. The actual
+routine-712 caller window, worker, handler frame, request, audit pointer and
+helper return association match. This is not a substitution of the target's
+audit identity for the requestor's.
+
+The original helper passes that requestor's full audit token and PID 30207 to
+`csops_audittoken` operation 0, exact output length 4 and the proven helper-frame
+output slot. Fresh input bytes are zero. The actual accepted provider backend
+returns raw 0 with output bytes `01000000`; the raw public wrapper and parent
+public status both return 0 with the same four bytes. The successful original
+status branch tests actual mask 0x04000000 and the helper returns low AL 0.
+Its full EAX upper bits are not a boolean. The actual denial branch follows;
+the original setter receives key `error` and value 144, the reply out-slot
+matches that object, and the common handler returns 0. This is a successful
+status query with a missing requested bit, not an errno or syscall failure.
+Observed EFLAGS remain raw evidence without a generic carry interpretation.
+
+Read-only XNU names operation 0 `CS_OPS_STATUS` in `bsd/sys/codesign.h:41`
+and mask 0x04000000 `CS_PLATFORM_BINARY` in `osfmk/kern/cs_blobs.h:68`.
+Its status implementation includes that bit from actual process state at
+`bsd/kern/kern_proc.c:3623-3633`. The captured original denial is this status-mask
+check; no named entitlement dictionary check or absent entitlement is inferred
+from libxpc's generic error-144 text. No new status policy/backend is installed.
+
+All eight current-target scopes retain the same complete 15-site chain. Eight
+other-target scopes retain only entry/PID/close records; their helper results
+are unselected, not bypass proof. Sixteen scopes close with no pending state,
+59 scope-limit suppressions and no event/byte drops. Corrected parent records
+152 sites and detaches in 348.203s; the late peer records 50 and detaches in
+133.826s, both exit 0. The parent selected final thread is an event-manager
+semaphore wait, not an assumed main thread; the peer remains in CFRunLoop
+receive. The normalization artifact retains an older generic "selected main"
+caption; that caption does not identify the actual selected parent thread. Prior full peer evidence `40a3e04`/`d9d3cc97` is a separate original run
+and is not merged into a same-run peer claim here.
+
+Qualified detaches and root-accepted parent proof trigger early stop. The pending
+900s sample finishes at 900.302s; the deadline stays 1200s. Primary driver
+1008.345s, outer wrapper 1008.548s, master 1008.850s and unload 20.385s exit 0.
+Four exact daemon SIGKILLs, Qt -15, three remove1/ENOENT results and post-unload
+SpringBoard133/backboard134 remain explicit, without a clean-shutdown claim.
+Final live inventory equals the exact recovered nine-process baseline, with no
+owned originals/debuggers/bridges/extra manager. All 16 installed/72 bridge/14
+configuration hashes and preserved inodes match. Eight empty frame samples
+through900s leave all four Simulator acceptance checks false.
+
+Evidence: `.cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json`,
+`first-parent-properties-chain.json`, `manager-results.json` and
+`independent-result-review.md`. Frozen 1016-payload capture `3a020b2f`:
+`.cache/large/bootstrap-v54-manager-properties-capture-v1/snapshot.json`.
 
 ## Original manager returns error 144 to SpringBoard's properties query
 
