@@ -1,7 +1,66 @@
 ## Status
 Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBoard's received audit token and cancels the connection, as measured by bootstrap ownership.
-Evidence: .cache/evidence/native-host-pid-ceiling-v55-aux-runtime-r2/summary.json
-Next: Keep the auxiliary candidate stopped and design a separate high-PID caller translation proof before receiving-owner adoption.
+Evidence: .cache/evidence/native-static-mldr-v55-aux-runtime-r1/qualify-summary.json
+Next: Review a narrow overlay alias to the same original simulator kernel library and the retained prefix marker before the corrected auxiliary attempt.
+
+## Static loader attempt stops before simulator probe main
+
+One independently reviewed static-loader attempt fails at an existing bridge
+reexport path before the callback probe enters main. The callback ABI remains
+unqualified; the original-LibXPC fileport and public fork/exec identity controls
+were not run. The inherited original RunningBoard blocker above does not change.
+
+Composition `b730ff8a` derives all ten provider SHA values from accepted
+`2ef48088`, with explicit existing host-launchd `7cddfb06` and static loader
+`0afb657c` deltas. Only mldr is installed. Fresh normal Linux UID/GID 1000 and
+supplementary groups read exact original libxpc/dyld_sim/libsystem_c hashes;
+root's separate FUSE refusal is preserved. Both exact root GNU-tar install-stage
+and stopped no-a restore-stage controls pass before production. All eight host
+files and the unchanged 04755/root launcher match expected SHA and metadata.
+
+Frozen three-control plan `7e52bc96` uses reviewed callback package `4f1a38e8`,
+then the existing accepted fileport and process-identity probes. The first
+command exits 1 in 4.575 seconds: dyld cannot load the bridge's embedded
+`/Volumes/SystemRoot/ios-mount/.../libsystem_sim_kernel.dylib`. Aux has DATA and
+workspace binds. Direct DATA original-file visibility did not qualify that
+second embedded path. No public identity, applep-table or callback marker is
+printed. No second control or retry occurs. Exact warnings and abort output
+remain in `direct-callback.json`; a static callback failure is not inferred.
+
+The failed attempt creates the separately owned prefix
+`/mnt/DATA/xsim-linux-cache/native-static-mldr-v55-aux-r1-prefix` and overlay
+`/mnt/DATA/xsim-linux-cache/ios26-static-mldr-v55-aux-r1-overlay`.
+Server 54/start 4403222 and host launchd 69/start 4403251/NSpid 69,1 are recorded;
+the host launchd Linux executable is the actual static loader. This is host
+startup evidence, not entry into the simulator callback main. Normal shutdown
+returns zero but leaves marker 54 and server/root-launchd zombies. Only sleep
+and snapshot helpers remain live before Docker stop; graceful reaping is not
+claimed. Docker stop and the planned stopped loader rollback return zero.
+All nine final raw archives match baseline bytes/mode/UID/GID/mtime/PAX;
+mldr `567cdff9` is restored, host launchd `7cddfb06` remains, aux is stopped with
+PID 0/exit 137/OOMKilledfalse, and the old prefix/marker 40 stays unchanged.
+
+The immutable failure capture is
+`.cache/large/native-static-mldr-v55-aux-runtime-r1/snapshot.json`.
+The new static prefix, regular marker 54, overlay, data and stages are retained
+forensic evidence. The next reviewed preparation will resolve the frozen bridge's
+exact first-search path through an owned overlay symlink to the same original
+runtime object, without changing provider or Apple bytes or mounts. Reuse the
+static prefix for the same provider set; any stale-marker backup/rename needs
+exact identity and no-live-server checks. No new prefix or retry is authorized
+by this failure result alone. High-PID end-to-end, status authority, original
+process advancement and all four Simulator/GUI checks remain false.
+
+The new `native/elf_callbacks_probe.c` diagnostic source is frozen and compiled
+with warnings as errors; its simulator main remains unentered in this attempt.
+The earlier offline signature validator is separately committed as `30f4921`:
+original host/aux image-policy validation accepts, 38 generated controls pass on
+each, and the final suite has 280 tests OK with one existing gdb-environment skip.
+Its third source file is a generated fixture helper, not this progress note.
+It grants no runtime status. Its full frozen result is
+`.cache/large/native-apple-software-signing-v55-validator-r1/snapshot.json`,
+SHA `360b2719a521275597abd6cf44ae30a553c8c121313cadf40829ce77634dcf36`.
+No repository suite repeat is needed for this unchanged-source receiving attempt.
 
 ## Fresh low-PID host component qualification
 
