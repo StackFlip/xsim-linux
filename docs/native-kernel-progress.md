@@ -1,7 +1,73 @@
 ## Status
-Blocker: Original SpringBoard sends to the RunningBoard endpoint, but its XPC handshake has no successful response and original peer receipt remains unproved.
-Evidence: .cache/evidence/native-apple-xpc-endpoint-v54-r5/summary.json
-Next: Bootstrap must measure original runningboardd registration, request receipt and connection teardown before choosing a kernel fix.
+Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBoard's received audit token and cancels the connection.
+Evidence: .cache/evidence/native-bootstrap-context-boundary-v54-r1/summary.json
+Next: Bootstrap must trace the original nil result and separately measure high-PID caller job translation before managed helper removal.
+
+## Public cleanup context and caller identity comparison
+
+The current original RunningBoard result is separately accepted in
+`.cache/evidence/bootstrap-v54-process-result-r1/independent-result-review.md`.
+Its nonnull receiver and opaque argument reach the actual processForAuditToken:
+selector, which returns nil before cancellation. This comparison does not
+identify that method's underlying cause or advance a Simulator acceptance check.
+
+Bootstrap's normal helper-removal commands separately report actual caller
+PIDs102424,102428,102432 with per-user context MIG418 result1105. Their caller
+audit tokens and the serving manager's job translation remain uncaptured.
+1105 is named BOOTSTRAP_NO_MEMORY, but the host launchd per-user-context and
+parent handlers also return it immediately for a NULL job. Host launchd's
+anonymous-job constructor rejects new caller PIDs at100000 before querying
+libproc. The accepted host-launchd binary independently contains that exact
+comparison at VM10001ec93. These are a specific source-consistent cleanup
+hypothesis, without a captured server branch or allocation-failure claim.
+The observed original SpringBoard audit PID91012 is below this threshold;
+the cleanup and original RunningBoard results remain distinct.
+
+The bsexec cleanup attempt's bootstrap_parent1105 and disconnected launch
+socket are retained separately. Its final ENOTTY does not prove an ioctl or
+terminal dependency. launchctl's fwexec returns-1 for a nonzero child exit
+without setting errno, and bsexec then prints the current errno; isatty ran
+earlier. Root bootstrap setup can log the parent error before command dispatch,
+so the combined stderr also does not prove bsexec never entered its body.
+Exact source lines and accepted-binary disassembly are in source-boundary.md
+under the evidence directory above. Read-only XNU
+`bsd/sys/proc_internal.h:745-753` supplies Darwin's PID_MAX99999;
+`bsd/sys/proc_info.h:85-99,760-761` defines short proc info and flavor13.
+
+The unchanged native prefix/provider `2ef48088` passes the existing64-query
+MIG418 reference-count control and read-only launchctl list. A new public
+caller probe exits zero in1.245 seconds. Actual getpid486 matches self audit PID486/version682 and live NSpid6812/486 at
+Linux start3052364. proc_pidinfo(self,13) returns64 bytes with PID486; actual
+task bootstrap4, MIG418 and bootstrap_parent succeed. The per-user manager
+query reports PID489/UID0 without an independent task audit query. All three
+acquired bootstrap/context/parent references release successfully. The probe
+sets no task bootstrap, mutates no job and manipulates no PID. Low-PID success
+in this native namespace does not reproduce the affected high-PID failure.
+
+The receiving bootstrap owner runs this frozen public diagnostic exactly once
+in its unchanged affected prefix. Its actual self/audit PID102541/version1409
+and64-byte short proc info agree; acquired task bootstrap4 succeeds. Genuine
+MIG418 and bootstrap_parent each return1105 with errno0 and zero output rights.
+The diagnostic exits1 as intended for failed required queries, and all acquired
+references release successfully. Manager queries are skipped because context
+is zero. This strengthens the measured high-PID context-error correlation,
+without capturing the serving launchd branch or the original nil cause.
+Receiving evidence is
+`.cache/evidence/bootstrap-v54-context-identity-r1/caller-public-context.json`.
+
+The probe compiles with -Wall -Wextra -Werror. Its exact source, helper/header,
+build commands, executable and measured evidence are frozen read-only at
+`.cache/large/native-bootstrap-context-identity-v54-diagnostic-r1/snapshot.json`,
+manifest `86d52efd`. This is a diagnostic handoff, not a provider change.
+The receiving owner can capture actual self PID/audit/context without a
+new debugger observer. The normal public lookup can activate an existing
+per-user manager on demand; it submits or removes no job.
+
+Final read-only checks match all ten installed production hashes and all716
+accepted frozen payloads. The same server359/start1376860 is untraced. No live
+diagnostic or extra manager remains;26 zombies are recorded explicitly. No
+production change, other-owner operation, metric, GUI or original acceptance
+is claimed. Bootstrap's incomplete helper cleanup remains a real failure.
 
 ## Original Apple anonymous XPC transport comparison
 
