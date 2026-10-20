@@ -1,7 +1,71 @@
 ## Status
 Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBoard's received audit token and cancels the connection, as measured by bootstrap ownership.
-Evidence: .cache/evidence/native-host-pid-ceiling-v55-aux-runtime-r1/summary.json
-Next: Revise the stopped-container archive ownership and host inventory plan before a separately authorized low-PID qualification.
+Evidence: .cache/evidence/native-host-pid-ceiling-v55-aux-runtime-r2/summary.json
+Next: Keep the auxiliary candidate stopped and design a separate high-PID caller translation proof before receiving-owner adoption.
+
+## Fresh low-PID host component qualification
+
+The separately authorized second attempt passes all four bounded host controls
+once on frozen provider `e04650bb`. Independent review accepts this component
+result. It does not reproduce the affected high-PID boundary or change the
+original RunningBoard blocker above.
+
+The revised frozen plan `6fa18561` addresses both measured infrastructure
+failures. Explicit root GNU tar first extracts the exact candidate archive into
+an absent DATA staging directory. A separate stopped-container `docker cp`
+stdin extraction without `-a` tests the exact original rollback archive. Both
+controls preserve all eight SHA/mode/UID/GID/mtime/PAX values, including the
+mixed root and dyld ownership. Production originals and the launcher remain
+unchanged until both controls pass. The actual installation then uses the
+immutable candidate tar directly, with explicit root and ownership-preserving
+GNU tar flags. No provider is installed from staging or a mutable build.
+
+Linux inventory uses existing shell/coreutils and a frozen host Python parser.
+It checks PID/starttime before and after each row, status/NSpid consistency,
+actual executable SHA and nonempty maps for selected live identities. Six
+offline parser controls pass before the run. No Python package, debugger,
+observer attachment, namespace manipulation or PID churn is added.
+
+The explicit new prefix is
+`/mnt/DATA/xsim-linux-cache/native-host-pid-ceiling-v55-aux-r2-prefix`.
+The caller exits zero in 4.877 seconds. Actual getpid 18, audit PID 18/version 23,
+64-byte short proc info PID 18 and live Linux PID 600/start 3391638/NSpid 600,18
+agree. Task bootstrap 1799, MIG418 context 2563 and bootstrap_parent 1799 all
+succeed. The context reports manager PID 22/UID 0; its task audit token is not
+independently queried. All three acquired references release with zero.
+
+The existing 64-query context control exits zero in 0.305 seconds with context
+and borrowed-bootstrap references both 1/1. The unique missing-name control
+exits 3 in 0.226 seconds with public/raw/owned lookups all 1102/0. Read-only
+launchctl list exits zero in 0.233 seconds. No job is submitted or removed.
+The same server 40/start 3391498, ELF SHA `3d1582ff`, survives every control.
+Root host launchd 169/start 3391533/NSpid 169,1 and the per-user manager 1108/
+start 3391752/NSpid 1108,22 have recorded maps, loader SHA `567cdff9` and
+TracerPid 0. Their mapped Mach launchd backing bytes are not independently
+hashed; the separate installed host-launchd SHA is `7cddfb06`.
+
+Normal prefix shutdown returns zero, but `.init.pid` retains 40 and the next
+snapshot records server 40, root launchd 169 and iokitd 348 as zombies. No live
+guest remains; baseline sleep and the snapshot's own timeout/shell are explicit.
+This does not establish graceful reaping. Docker stop returns zero; final aux
+state is stopped, PID 0, exit 137 and OOMKilledfalse. All eight stopped candidate
+hashes, modes, owners, mtimes and PAX values match the frozen package, and the
+Linux launcher remains 04755/root with SHA `3b1522ee`. Candidate files remain
+only in stopped aux; the original backup remains available. The failed prefix
+and both staging directories are preserved under DATA.
+
+The immutable accepted component capture is
+`.cache/large/native-host-pid-ceiling-v55-aux-low-pid-qualified-r2/snapshot.json`,
+SHA `816daa536b03e8e99f9f5e8c56ce5b62125bd7c44efc7a50a1d84abc0a599e7f`,
+with 285 read-only payloads. It includes exact commands, stdin identities,
+exits, stdout/stderr, elapsed times, actual process evidence, byte archives and
+the independent result review. No broad test repeat occurs; the earlier
+229-test pass with one unavailable-gdb skip remains explicitly scoped.
+
+The accepted native container, bootstrap and display receive no operation.
+Genuine high-PID end-to-end behavior, receiving-owner adoption, original Apple
+process advancement and all four Simulator acceptance checks remain unproved.
+No original blocker, metric, GUI, SpringBoard frame or input result advances.
 
 ## Auxiliary installation failure and exact rollback
 
