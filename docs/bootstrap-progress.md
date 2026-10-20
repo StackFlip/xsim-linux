@@ -1,7 +1,79 @@
 ## Status
-Blocker: Original runningboardd cancels SpringBoard's peer inside its RBConnectionListener callback and rejects the check-in; the actual result that leads to cancellation remains unmeasured.
-Evidence: .cache/evidence/bootstrap-v54-cancel-caller-r1/measured-summary.json
-Next: Capture the original listener block's actual lookup result and zero-result branch before diagnosing a backend failure.
+Blocker: Original runningboardd's listener calls processForAuditToken: with a non-null receiver and audit-token object, gets nil, and cancels SpringBoard's peer; the internal lookup failure is unmeasured.
+Evidence: .cache/evidence/bootstrap-v54-process-result-r1/measured-summary.json
+Next: Resolve the exact owned helper-job cleanup failure, then capture the actual lookup implementation and internal result before changing a backend.
+
+## Original listener process lookup returns nil before cancellation
+
+One replay preserves provider `2ef48088`, v54 prefix, server95/start1771861,
+host110/start1771906, exact v42 data/UUID, seven jobs and72 bridge bytes. Five new
+sites in original RunningBoard capture the activity block, actual dispatch,
+raw/retained return and zero-result branch. Thirteen focused controls qualify
+zero/nonzero results, nil receiver, opaque object arguments, raw getter token,
+nested scopes, unrelated peer/worker and same-frame block reuse. The28-site real
+fixture preserves ordinary signals/trap/fault and actual detach. All227 tests pass
+without skips in64.696s on six stable hashes before attachment.
+
+Original runningboardd996907/start2909555 arms28 mapped guards at95.549s;
+SpringBoard996903/start2909552 arms13 at145.949s. Bounds1000s/964s derive from
+an upfront1200s plan. All28 peer/13 client guards independently match original/
+provider whole-image SHA and exact16-byte live windows, including RunningBoard.
+
+Current-client scope10 on worker1001587 follows authenticated receipt/AL1 into
+the actual application block. Its captured peer140519232524176 is associated with
+block frame130369588494112. The actual dispatch receiver130369743529120 and opaque
+RBSAuditToken object140518695677120 are both non-null. The actual terminated
+selector bytes spell `processForAuditToken:`. RDX remains an opaque object pointer,
+never a raw token buffer. The raw32 bytes at proven original getter slotRBP-0xa0
+match the fresh received check-in token, PID91012/version1055. PID91012 matches
+captured original SpringBoard Linux NSpid; no direct current SpringBoard getpid,
+task-audit or version query is claimed. Actual raw RAX0 precedes retain, retained
+R12=0 and actual zero branch3f81c, followed by original cancel/reject/commonclose.
+The dispatch receiver's dynamic class and method IMP remain unmeasured.
+
+All64 retained scopes complete14 sites with the same non-null receiver/object,
+actual selector, matching getter token, raw/retained nil and zero branch:
+30 match current SpringBoard91012/version1055;34 separately carry91018/version1057.
+Peer1207/client396 records include33 successful modern lookup/send cycles.
+All70 begun scopes close;6 cap suppressions and matching unselected-site counters,
+one pending-event overwrite and70 pending non-check-in contexts remain explicit.
+There are no remaining check-in scopes or event/payload budget drops.
+
+Qualified detaches exit0 in350.252s/299.792s. Actual selected mains still show
+peer CoreFoundation Mach receive and client RBSConnection `_connection`/dispatch
+ownership wait. Host immutable-image verification readers briefly wait on I/O,
+then complete naturally with no signal, restart or mount change. This is separate
+from the Apple-process observation. Exact guard and caller-byte checks pass.
+
+Early stop finishes the450s sample, full snapshot451.880s. Primary driver0/568.460s,
+outer wrapper0/568.904s and master0/569.206s remain distinct. Unload reports0 in
+0.344s but stderr has bootstrap_parent1105 and Error unloading. Seven exact
+SIGKILLs include original launchd_sim, SpringBoard, runningboardd, backboardd,
+logd, notifyd and cfprefsd. Final SpringBoard/backboardd raw status9 and Qt-15
+are teardown results, without a newly located startup fault.
+
+Helper closure is incomplete. All three normal job removes return3/context1105.
+Initial inventory retains per-user host manager996653/start2906534 and owned
+IOSurface/SFB/Indigo helpers996656/996671/996684. Exact identity-checked SIGTERM
+for those three helpers causes actual respawns. A single real launchctl bsexec
+against verified manager namespace PID90959 fails with bootstrap_parent1105,
+unconnected launch socket and ENOTTY. No manager/baseline signal or namespace
+fallback follows. Settled inventory retains manager996653, Indigo1009419/start2985148
+and IOSurface1009420/start2985150; all three job labels remain unremoved. No live
+original/debugger remains and exact95/110 survive untraced. All16 installed/72
+bridge hashes match. This is a checkpoint with surviving helpers, without a full
+cleanup claim. No new original replay starts until the owned-job cleanup resolves.
+Five frame samples through450s are empty; all four acceptance checks remain false.
+
+Static original symbols locate `-[RBProcessManager processForAuditToken:]` at53a89.
+A proposed entry/input/result/branch capture must prove that actual implementation
+before assigning receiver class or diagnosing a lower operation. No provider or
+configuration fix follows from this nil result alone.
+
+Evidence: `.cache/evidence/bootstrap-v54-process-result-r1/`, separate original/
+client/peer directories and `.cache/evidence/bootstrap-v54-process-result-preparation-r1/`.
+Frozen536-payload checkpoint `877fd1cb`:
+`.cache/large/bootstrap-v54-process-result-capture-v1/snapshot.json`.
 
 ## Original RunningBoard listener callback is the cancellation caller
 

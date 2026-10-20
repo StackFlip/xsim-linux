@@ -23,6 +23,8 @@ LIBXPC_SHA256 = 'e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a31
 HOST_KERNEL = '/usr/lib/system/libsystem_kernel.dylib'
 LIBDISPATCH = '/RuntimeRoot/usr/lib/system/libdispatch.dylib'
 LIBDISPATCH_SHA256 = 'c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459'
+RUNNINGBOARD = '/RuntimeRoot/System/Library/PrivateFrameworks/RunningBoard.framework/RunningBoard'
+RUNNINGBOARD_SHA256 = '7c4cf339b4402081ceba326ec881105babfba768b1ee920c9a53b473d7b71173'
 PROGRAMS = {
     'springboard': ('System/Library/CoreServices/SpringBoard.app/SpringBoard',
         'e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
@@ -85,6 +87,11 @@ PEER_DEFINITIONS = {
     'listener_resumed': (LIBXPC, 0x10242, 'listener-resumed'),
     'listener_rejected': (LIBXPC, 0x102ae, 'listener-rejected'),
     'listener_cancel_entry': (LIBXPC, 0xdf88, 'listener-cancel-entry'),
+    'listener_block_entry': (RUNNINGBOARD, 0x3f554, 'listener-block-entry'),
+    'process_lookup_call': (RUNNINGBOARD, 0x3f704, 'process-lookup-call'),
+    'process_lookup_raw_result': (RUNNINGBOARD, 0x3f707, 'process-lookup-raw-result'),
+    'process_lookup_retained_result': (RUNNINGBOARD, 0x3f718, 'process-lookup-retained-result'),
+    'process_lookup_zero_branch': (RUNNINGBOARD, 0x3f81c, 'process-lookup-zero-branch'),
 }
 
 
@@ -101,6 +108,7 @@ def metadata(snapshot, role):
     if role == 'runningboardd':
         definitions = PEER_DEFINITIONS
         checked[LIBDISPATCH] = dict(sha256=LIBDISPATCH_SHA256)
+        checked[RUNNINGBOARD] = dict(sha256=RUNNINGBOARD_SHA256)
     sites = {name: [['image', image, vm, 0, 0 if image == HOST_KERNEL else 16384], []]
              for name, (image, vm, _) in definitions.items()}
     capture = dict(service_names=SERVICE_NAMES,

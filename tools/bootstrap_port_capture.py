@@ -101,6 +101,80 @@ class BootstrapPortCapture:
         scopes = self.checkins.setdefault(thread, {})
         def count(name):
             self.handler_counts[name] = self.handler_counts.get(name, 0) + 1
+        if action == 'listener-block-entry' or action.startswith('process-lookup-'):
+            active = [s for s in scopes.values() if s['selected'] and s.get('callback_active')]
+            if action == 'listener-block-entry':
+                if not active:
+                    count('unselected-listener-block')
+                    return None
+                frame = regs['rsp'] - 8
+                for previous in active:
+                    if previous.get('listener_block_frame') == frame:
+                        previous.pop('listener_block_frame')
+                        previous.pop('listener_block', None)
+                        count('listener-block-frame-reused')
+                try:
+                    peer = self.word(regs['rdi'] + 0x20)
+                except Exception:
+                    count('listener-block-peer-unavailable')
+                    return None
+                matching = [s for s in active if s.get('callback_peer') == peer]
+                if not matching:
+                    count('unselected-listener-block-peer')
+                    return None
+                scope = matching[-1]
+                scope['listener_block_frame'] = frame
+                scope['listener_block'] = regs['rdi']
+            else:
+                matching = [s for s in active if s.get('listener_block_frame') == regs['rbp']]
+                if not matching:
+                    count('unselected-'+action)
+                    return None
+                scope = matching[-1]
+            result = dict(checkin_id=scope['id'], listener=scope['listener'],
+                          frame=scope['frame'], peer=scope['callback_peer'],
+                          block=scope['listener_block'], block_frame=scope['listener_block_frame'])
+            if action == 'listener-block-entry':
+                result['boundary'] = 'original listener activity block entry'
+            elif action == 'process-lookup-call':
+                result.update(receiver=regs['rdi'], receiver_is_null=regs['rdi'] == 0,
+                              selector_pointer=regs['rsi'], audit_argument_object=regs['rdx'],
+                              audit_argument_object_is_null=regs['rdx'] == 0,
+                              dispatch_target=regs['r12'])
+                selector, raw = dict(pointer=regs['rsi'], terminated=False), bytearray()
+                if regs['rsi']:
+                    try:
+                        for offset in range(256):
+                            value = self.memory(regs['rsi'] + offset, 1)
+                            if value == b'\0':
+                                selector['terminated'] = True
+                                break
+                            raw.extend(value)
+                        else:
+                            selector['truncated'] = True
+                    except Exception as error:
+                        selector['unavailable'] = str(error)
+                else:
+                    selector['unavailable'] = 'null selector pointer'
+                selector.update(bytes=raw.hex(), text=raw.decode(errors='replace'))
+                result['selector'] = selector
+                # Original xpc_connection_get_audit_token fills this exact
+                # frame slot. RDX is an Objective-C object, never raw32 bytes.
+                try:
+                    token = list(struct.unpack('<8I', self.memory(regs['rbp'] - 0xa0, 32)))
+                    result.update(original_getter_audit_token=token,
+                        matches_fresh_checkin_audit_token=token == scope.get('fresh_audit_token'),
+                        matches_observed_client_audit_pid=token[5] == self.metadata.get('client_audit_pid'))
+                except Exception as error:
+                    result['original_getter_audit_unavailable'] = str(error)
+            elif action == 'process-lookup-raw-result':
+                result.update(raw_result=regs['rax'], raw_result_is_null=regs['rax'] == 0)
+            elif action == 'process-lookup-retained-result':
+                result.update(retained_result=regs['r12'], retained_result_is_null=regs['r12'] == 0)
+            elif action == 'process-lookup-zero-branch':
+                result['boundary'] = 'original zero retained-result branch'
+            count(action)
+            return result
         if action == 'listener-cancel-entry':
             matching = [s for s in scopes.values() if s['selected'] and
                         s.get('callback_active') and s.get('callback_peer') == regs['rdi']]
@@ -297,6 +371,7 @@ class BootstrapPortCapture:
         if ('audit_token' in trailer and pointer == expected and
                 pointer + 32 <= scope['message'] + scope['capacity']):
             result['audit_token'] = list(struct.unpack('<8I', self.memory(pointer, 32)))
+            scope['fresh_audit_token'] = result['audit_token']
             result['matches_earlier_packet_audit_token'] = result['audit_token'] == trailer['audit_token']
             result['matches_observed_client_audit_pid'] = (
                 self.metadata.get('client_audit_pid') == result['audit_token'][5])
@@ -309,7 +384,7 @@ class BootstrapPortCapture:
         thread = tuple(thread)
         calls = self.calls.setdefault(thread, [])
         if action in ('mach-event-entry', 'checkin-message', 'peer-requirement-result',
-                      'checkin-audit-pointer', 'checkin-close') or action.startswith('listener-'):
+                      'checkin-audit-pointer', 'checkin-close') or action.startswith(('listener-', 'process-lookup-')):
             return self.handler_capture(action, regs, thread)
         if action == 'connection-created':
             channel = regs['rax']
