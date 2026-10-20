@@ -4,20 +4,20 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-Work resumed on 2026-10-20 with fresh observer qualification and unchanged
-providers. The current runtime blocker is original SpringBoard's
-`sandbox_check` for `com.apple.runningboard`. It reaches the installed
-syscall 381 backend and returns -1 with actual Darwin errno 78, function not
-implemented. Its RunningBoard helper reports no access and the same connection
-disconnects. The kernel workstream must provide a real policy-query backend.
-All 210 tests pass; all four Simulator acceptance checks remain false.
-Historical filter checkpoints and accepted measurements remain in
+The latest original SpringBoard replay clears its measured Sandbox blocker:
+its exact `com.apple.runningboard` query now returns 0/errno 0 through the real
+backend, and the original access helper returns true. Its next sampled main
+stack waits in RunningBoard connection acquisition during system-shell
+initialization. The actual connection/handshake cause remains to be measured.
+All 214 tests pass with one default skip, whose exact control separately passes
+in the owned container. All four Simulator acceptance checks remain false.
+Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. Accepted kernel `9e851811`
+Linux process and starts unchanged UI executables. Accepted kernel `2ef48088`
 and display addon `300c98f1` let original SpringBoard receive native display
 bounds 1170x2532, pointScale 3.0 and logical bounds 390x844. Original framebuffer
 check-in and swapchain creation succeed; shutdown still requires forced cleanup

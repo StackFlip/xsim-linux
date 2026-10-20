@@ -5,6 +5,25 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Current original RunningBoard query and connection boundary on 2026-10-20
+
+Receiving bootstrap adopts independently accepted kernel `2ef48088` in a new
+owned v54 prefix, preserving the v53 prefix and exact v42 device data. Original
+SpringBoard8760/start1814849 now queries actual self PID110 for `mach-lookup`,
+filter0x40000002 and `com.apple.runningboard`: exact provider syscall381 returns
+raw 0, original public/RBS return 0 with errno 0, and helper AL1. All eleven mapped
+original/provider identities and both actual caller windows validate. The
+previous unsupported-query blocker is cleared for this call.
+
+The same observer's actual selected-main chain subsequently waits through
+FBSystemShellInitialize, RBSAssertion acquisition, RBSConnection `_connection`
+VM0x43548 and dispatch queue ownership into kevent_id/semaphore waiting. No
+failing backend or deadlock is established. Independent review accepts this
+sample and the exact query. No frame arrives during 600s; all four Simulator
+acceptance checks remain false. See [bootstrap progress](bootstrap-progress.md)
+for frozen202-payload capture `a7607121`, two launch attempts, bounded discovery/extension race,
+qualification, normalization limits and exact cleanup evidence.
+
 ## Kernel Sandbox component on 2026-10-20
 
 Kernel now implements a limited Sandbox backend for tasks it actually creates
@@ -36,14 +55,13 @@ not prove cumulative verifier cost. Exec/death token negatives demonstrate
 rejection and no accidental promotion; source review establishes retirement
 rules, while expiry and an unbound orphan cookie limit runtime isolation.
 
-The earlier original SpringBoard query still describes the accepted bootstrap
-provider. Receiving-owner installation and a fresh original-process query are
-required to show advancement on these new bytes. No frame, GUI or any of the
-four Simulator acceptance checks is established. See
+Receiving-owner adoption and the fresh original query above establish this
+narrow runtime advancement. No frame, GUI or any of the four Simulator
+acceptance checks is established. See
 [the kernel progress note](native-kernel-progress.md) and
 [the backend contract](sandbox-none-backend.md).
 
-## Current original SpringBoard Sandbox syscall boundary on 2026-10-20
+## Earlier original SpringBoard Sandbox syscall boundary on 2026-10-20
 
 A fresh unchanged-provider replay captures original SpringBoard's exact
 RunningBoard `sandbox_check` for PID88309, `mach-lookup`, filter0x40000002
@@ -504,6 +522,7 @@ runtime mounted read-only through APFS FUSE.
 | Original SpringBoard fallback handle initialization changes PID field to -1 | `.cache/large/bootstrap-v53-handle-producer-20261020-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-handle-producer-v53-20261020-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Independently reviewed frozen603-payload capture `a059bed7` preserves two fresh unchanged-provider original replays. Final original SpringBoard36227/start269467 records56 main-thread sites with26 checked mapped validations and no errors. FrontBoard chain32-55 uses connection105553136222368 with empty current handle/state3 and original fallback. Original getpid and identity pid argument are93; `identityForExecutablePath:pid:auid:` returns nonnull identity105553174006976. `initWithIdentity:` returns the same newly allocated handle105553122700640 whose field0x40 changes0 to-1 across the call; field0x48 matches the identity. Forwarded byref, currentProcess, registration and getter preserve that pointer; both original getter and FrontBoard return-1. Identity internals/initializer branch/backend remain unknown. Observer0/2186.440s, clean detach before assertion; fresh launchd separately logs SpringBoard SIGTRAP. No third capture. Datamigrator0 after17wrapper exits,14exit0/1SIGSEGV/2SIGKILL, without proving all plugins. No frame2250.390s. Driver0/2365.447s, master0/2366.386s, unregister0/unload0/20.747s; four daemon survivors need SIGKILL, managed removal ENOENT, Qt reaped-15. Independent final inventories have only server54/start252939 and baseline host69/start252941, both TracerPid0;16installed/72bridge hashes match. Initial before-main SIGABRT follows server21 SIGPIPE with inherited output pipes; owned recovery preserves prefix/providers and qualifies the new persistent-output startup helper. All208 tests pass/no skips50.634s. No Simulator gate, metric or acceptance advance. |
 | Original SpringBoard RunningBoard sandbox helper and disconnect | `.cache/large/bootstrap-v53-rbs-sandbox-helper-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-rbs-connection-v53-20261020-resume-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Independently reviewed frozen201-payload capture `aaaa8804` preserves one fresh unchanged-provider replay on existing v53 prefix/server54. Original SpringBoard492679/start1053772 validates38 mapped sites and records5 sites without errors. Worker500025 and main492679 receive helper AL0 on connection105553152491840, state1; worker raw EAX23552 is unspecified upper bits, not a sandbox_check result. Same worker enters original disconnect on the same object and captures actual state1-to3 across VM0x44b1b/0x44b26. Direct disconnect caller, sandbox_check args/result/errno/backend and final fallback remain unmeasured. No create/event/handshake hits in bounded window. QualifiedSIGINT detaches; observer0/455.497s, driver0/561.126s, master0/561.794s, unregister0/unload0/20.607s. Four daemons needSIGKILL; Qt-15/removalsENOENT; final inventory clean and server54/host69 preserved.16installed/72bridge hashes match;209tests pass/no skips54.860s. No frame450s; no gate, metric or Simulator acceptance advance. |
 | Sandbox self queries for actual unconfined tasks | `.cache/large/native-sandbox-provider-v54-accepted-r1/snapshot.json`, `.cache/evidence/native-sandbox-v54-r1/final-closure.json`, [kernel progress](native-kernel-progress.md) | Bounded component backend records actual no-profile root state and authenticated real-fork delegation; exact self NULL/mach-lookup queries succeed, UNKNOWN/profile/crosspid/unsupported stay errors. Genuine public fork/exec and both ordinary and role/apptype public spawn children query zero. 214 tests/no skips and 18 functional regressions pass; three original default timeouts remain, with separately documented wider-bound normal exits. BANK111/111/0 and VM140 pass on the same server. Original SpringBoard replay and all four Simulator acceptance checks remain pending. |
+| Original SpringBoard Sandbox query succeeds; connection acquisition remains | `.cache/large/bootstrap-v54-original-sandbox-success-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-sandbox-v54-replay-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | New owned v54 prefix adopts accepted kernel2ef48088, preserving v53 prefix/v42data/UUID/numeric jobs/72bridge bytes. Original SpringBoard8760 worker44551 selfPID110/mach-lookup/filter0x40000002/com.apple.runningboard returns mapped syscall381 raw0, public/RBS0+errno0, helperAL1 on same state1 connection; one scope,23sites,11mapped guards. Qualified observer0/332.616s detaches; actual selected main waits FBSystemShellInitialize→RBSAssertion→RBSConnection _connection0x43548→dispatch ownership/kevent_id/semaphore. No failing backend inferred. Attempt1 prelaunch Qt mode failure, unattached discovery expiry and later canceled unattached discovery/600s extension race retained. Driver0/722.608s, master1(discovery expiry), unload0/21.164s+4SIGKILL, Qt-15, final inventory clean, server95/host110 preserved;16/72hashes match.214tests green with1skip, exact skipped timer separately passes; fresh scoped2/2. No frame600s; all four acceptance checks false. |
 | Original SpringBoard RunningBoard Sandbox syscall boundary | `.cache/large/bootstrap-v53-rbs-sandbox-check-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-rbs-sandbox-check-v53-20261020-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Independently reviewed frozen212-payload capture `0d208403` preserves one fresh unchanged-provider replay. Original SpringBoard600539/start1173120 validates11 mapped sites with no arm/capture errors. Worker608520 target records607-618 capture sandbox_check PID88309/mach-lookup/filter0x40000002/com.apple.runningboard, identical Sandbox/call2/header/type6/flags1 at exact installed provider, syscall381 raw-78 and public/RBS-1 with same GSerrno78. Raw-return errno0 precedes the genuine error conversion. HelperAL0 and sameconnection105553136173216 directdisconnect callerRBS0x21be7 precede actualstate1→3. Kernel owns a real policy-query backend; no placeholder is accepted. QualifiedSIGINT detach; observer0/328.601s/attached203.570s, driver0/416.205s/master0/418.284s, unregister0/unload0/20.892s. Four exactSIGKILL; Qt-15/removalsENOENT; final inventory clean except same server54/host69,16/72hashes match.210tests pass/no skips52.880s. Full759 records include unrelated queries and timing overhead; full raw capture preserved. No frame300s; no Simulator gate, metric or acceptance advance. |
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
@@ -516,41 +535,22 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v53-prefix` and its matching overlay,
-with active configuration
-`device26-bootstrap-ui-replay-v53/ui/configuration-numeric`. The root baseline
-configuration is preserved beside it. Frozen bootstrap helper `c8330269`
-selects actual Darwin UID/GID1000 for the original parent; the server and
-Linux host credentials remain root.
-Its accepted kernel is `9e851811`, unchanged display addon is `300c98f1` and
-server is 54/starttime 252939 after owned recovery with persistent output sinks. Current
-measured evidence and next actions are
-in the three-line status at the top of [bootstrap progress](bootstrap-progress.md).
-The v51-r3 and earlier prefixes remain preserved.
+Bootstrap owns `bootstrap-ui-replay-v54-prefix` and its matching overlay,
+with active configuration `device26-bootstrap-ui-replay-v54/ui/configuration-numeric`.
+It uses accepted kernel `2ef48088`, the unchanged72 bridge payloads, exact v42
+device data and original device UUID. Frozen numeric helper selects real Darwin
+UID/GID1000; Linux host credentials remain root. Server95/start1771861 and
+baseline host110/start1771906 use persistent output sinks. The v53 and earlier
+prefixes remain preserved; their former installed provider composition must
+not be assumed after this owned adoption.
 
-Original SpringBoard's RunningBoardServices check now reaches the exact
-observed unsupported backend. Worker608520 calls sandbox_check for actual
-PID88309, mach-lookup, filter0x40000002 and com.apple.runningboard. The
-unchanged original Sandbox/call2 header reaches mapped provider syscall381,
-which returns raw-78, then public/RBS-1 with same-thread Darwin errno78.
-HelperAL0 precedes the same connection's direct disconnect and state1-to3
-store. Its actual return PC identifies original handshake-block caller0x21be7.
-The kernel owner must supply a real policy-query backend; no fabricated
-success, entitlement decision or provider install is justified.
-
-All11 original/provider mapped sites validate and all759 records have no
-capture errors. Twelve consecutive target records establish the exact call
-and downstream sequence. Unrelated startup backend queries increase output
-and perturb timing; preserve the full raw capture. The prior accepted getpid93
-and handle-minus-one fallback remain separate earlier evidence.
-
-The qualified SIGINT observer detaches; driver/master exit0 after about418s.
-No frame arrives by300s. Unregister/unload return0, but four original daemons
-require forced cleanup. Managed removal reports ENOENT; Qt is reaped-15.
-Independent final inventory contains no live run processes. Server54 and
-baseline host69 retain their identities and TracerPid0;16installed/72bridge
-hashes match. Frozen `0d208403` preserves the accepted tuple and closure.
-All210 tests pass without skips. No Simulator gate, metric or acceptance advances.
+The original Sandbox query now succeeds; SpringBoard's sampled next operation
+is RunningBoard connection assertion acquisition through `_connection` and
+dispatch queue ownership. Capture the actual connection/XPC handshake and queue
+owner before assigning a backend cause. Current evidence and exact next action
+are in [bootstrap progress](bootstrap-progress.md). Historical `0d208403`
+preserves the previous raw-78/public-1/errno78 sequence; it is not the current
+installed provider result. All four Simulator acceptance checks remain false.
 
 The bootstrap starter now appends server output to a persistent regular file
 and verifies its type and inode through both inherited descriptors. The first

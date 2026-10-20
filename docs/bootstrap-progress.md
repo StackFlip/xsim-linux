@@ -1,7 +1,64 @@
 ## Status
-Blocker: Original SpringBoard's sandbox_check for com.apple.runningboard reaches syscall 381 and returns -1 with errno 78, so its RunningBoard connection helper reports no access and disconnects.
-Evidence: .cache/evidence/bootstrap-rbs-sandbox-check-v53-20261020-r1/measured-summary.json
-Next: Kernel ownership must provide a real Sandbox policy-query backend for the measured syscall before bootstrap adopts another frozen provider.
+Blocker: Original SpringBoard waits in RunningBoard connection acquisition during system-shell initialization after its sandbox query succeeds, and no screen frame arrives.
+Evidence: .cache/evidence/bootstrap-sandbox-v54-replay-r1/measured-summary.json
+Next: Reuse the owned prefix to capture the actual RunningBoard connection, XPC handshake and queue owner before identifying a backend cause.
+
+## Original RunningBoard sandbox query succeeds after receiving adoption
+
+Bootstrap verifies and adopts frozen kernel `2ef48088` in a new owned v54
+prefix and overlay. The v53 prefix remains preserved; the exact v42 device
+data root, UUID, numeric UID/GID1000 jobs and all 72 bridge payload bytes remain
+unchanged. The original truncate control exits 0 in 38.723s and resizes 19 to 4097;
+the frozen self-only public Sandbox control exits 0 in 42.583s with self lookup
+and NULL confinement result 0/errno 0. Its legacy `actual_exec_child` output label
+does not establish fork or exec in that invocation.
+
+Original SpringBoard 8760/start1814849, worker44551, calls sandbox_check for
+actual self PID110, `mach-lookup`, filter0x40000002 and `com.apple.runningboard`.
+One scoped call captures the identical 48-byte original Sandbox/call2 header,
+provider syscall381 raw 0, public/RBS 0 and actual GS errno 0. The original helper
+returns AL1 on connection 105553178378240/state1; its first EAX17665 has unspecified
+upper bits. Sixteen helper-site records include the first result and fifteen
+cached checks, not sixteen fresh queries. All eleven mapped original/provider
+inode/hash/instruction guards and both actual caller windows validate. The
+old unsupported-syscall blocker is cleared for this exact original query.
+
+The qualified SIGINT observer detaches with exit 0/332.616s, attached 331.598s.
+Its actual selected-main frame chain now passes from FBSystemShellInitialize
+through RBSAssertion acquisition into RBSConnection `_connection` VM0x43548,
+dispatch queue ownership and real kevent_id/semaphore waiting. Symbol/file-offset
+normalization uses saved nearby maps and seven exact disk image hashes; it is
+not a fresh mapped-inode guard for every stack image. This is a sampled wait,
+not proof of a failing backend, missing service or deadlock.
+
+All attempts remain explicit. Attempt1 fails before original launch or debugger
+attachment because the cloned Qt executable is 0444. Eight owned cloned adapter
+executables regain authoritative execute bits as 0555 without byte changes;
+all parent/seven job Programs resolve executable in the actual container.
+Attempt2's first 180s image discovery expires unattached during read-only APFS
+loading. Same-process path/wait snapshots show actual loader progress before
+the successful attachment. No frame arrives during 600s. A later 750s extension
+misses the already scheduled 600s sample; the next connection discovery is
+canceled with exact-identity SIGTERM before script generation or attachment.
+No connection result or third original replay is claimed.
+
+Driver exits 0/722.608s; master exits 1 because the earlier unattached discovery
+expired. Unregister/unload return 0, unload 21.164s; four original daemons require
+exact SIGKILL, Qt is reaped -15 and managed removals retain their actual results.
+SpringBoard and backboardd are zombies with raw wait statuses 133 and 134 after
+unload (SIGTRAP/core and SIGABRT/core encodings); both were sleeping at 600s.
+These cleanup-era statuses establish no startup fault PC or clean shutdown.
+Final independent inventory excludes zombies and contains no live original,
+managed bridge or debugger. New server 95/start1771861 and baseline host 110/
+start1771906 remain untraced. All 16 installed and 72 bridge hashes match.
+Fresh scoped qualification passes 2/2 in 2.912s; the 214-test suite passes in 89.118s
+with one default missing-host-GDB skip, whose exact timer control separately
+passes in 0.402s on the owned container. The next connection fixture also passes
+1/1 in 1.262s. Independent review accepts the original query and sampled wait.
+All four Simulator acceptance checks remain false; no frame or GUI is claimed.
+
+Frozen `bootstrap-v54-original-sandbox-success-capture-v1`, manifest SHA
+`a760712182eb555ba8d3d9a659b4a094843bd14078240c134911b34d77d19466`, preserves 202 read-only payloads and passes the shared verifier.
 
 ## Scoped sandbox observer preparation for a future replay
 
