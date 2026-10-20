@@ -21,6 +21,7 @@ extern uint64_t mach_absolute_time(void);
 extern int mach_timebase_info(void *);
 struct Rect { double x, y, width, height; };
 static unsigned draws;
+static _Atomic unsigned diagnostic_blue;
 static void (*fill_color)(void *, double, double, double, double);
 static void (*fill_rect)(void *, struct Rect);
 static void *(*render_context_by_id)(uint32_t);
@@ -80,10 +81,12 @@ static int borrowed_endpoint_snapshot(uint32_t port, const char *phase)
 static void draw_layer(void *self, void *selector, void *layer, void *context)
 {
     (void)self; (void)selector; (void)layer;
-    fill_color(context, 1, 0, 0, 1);
+    unsigned blue = __c11_atomic_load(&diagnostic_blue, __ATOMIC_ACQUIRE);
+    fill_color(context, blue ? 0 : 1, 0, blue ? 1 : 0, 1);
     fill_rect(context, (struct Rect){0, 0, 16, 16});
     ++draws;
     printf("ca_sync_probe original_draw_callback=%u context=%p\n", draws, context); fflush(0);
+    printf("ca_sync_probe diagnostic_draw_color=%s application_screen=0\n", blue ? "blue" : "red"); fflush(0);
 }
 
 static double seconds_since(uint64_t start)
@@ -263,7 +266,12 @@ int main(int argc, char **argv)
     objc_msgSend(layer, sel_registerName("setDelegate:"), delegate);
     objc_msgSend(context, sel_registerName("setLayer:"), layer);
     unsigned all_ready = 1, all_observed = 1;
+    const char *distinct_colors = getenv("XSIM_CA_DISTINCT_COLORS");
+    unsigned change_color = distinct_colors && distinct_colors[0] == '1' && !distinct_colors[1];
     for (unsigned round = 1; round <= 2; ++round) {
+        /* Diagnostic drawing commands execute through the original CALayer
+         * delegate and CoreGraphics. They never replace an application screen. */
+        __c11_atomic_store(&diagnostic_blue, change_color && round == 2, __ATOMIC_RELEASE);
         if (round > 1) objc_msgSend(transaction, sel_registerName("begin"));
         objc_msgSend(layer, sel_registerName("setNeedsDisplay"));
         uint64_t start = mach_absolute_time();

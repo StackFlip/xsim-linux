@@ -1,7 +1,84 @@
 ## Status
-Blocker: Original SpringBoard receives PID -1 from its nonnull current-process handle during FrontBoard registration and aborts before a frame reaches Qt.
-Evidence: `.cache/evidence/display-remote-ca-qt-hid-resume-v1/verification.json`
-Next: Use the frozen renderer and Qt input path when bootstrap reaches an original screen, then measure actual child-domain or BackBoard input consumption.
+Blocker: Original SpringBoard has not supplied an iOS screen to the Core Animation to Qt presentation path.
+Evidence: `.cache/evidence/display-ca-distinct-colors-v1/verification.json`
+Next: Use the unchanged frozen renderer and input bridge when bootstrap admits original SpringBoard, then measure child-domain input and an actual screen change.
+
+## Distinct original Core Animation diagnostic updates reach Qt
+
+One fresh run on `xsim-display` reuses `display-handoff-prefix-v3`, its live
+server 55/starttime 162903, provider `7540acf7` and frozen host handoff
+`f006273a`. No provider, prefix or Apple file changes. The owned probe adds
+exact opt-in `XSIM_CA_DISTINCT_COLORS=1`. Its existing CALayer delegate sends
+red drawing commands for the first round and blue for the second through
+original CoreGraphics. A release/acquire atomic controls only that diagnostic
+color choice. Original Core Animation performs both commits, remote updates
+and rendering waits. This content is a diagnostic layer, not an iOS screen.
+
+The one-attempt driver exits 0 in 76.042 seconds. The original-library renderer
+exits 0 in 70.729 seconds with `original_cleanup_return=1 draws=2`; both real
+rendering waits return true and commit/update/render counters reach 1/1/1 and
+2/2/2. Original remote context 939641861 resolves to the same render-context
+pointer in both rounds. Source audit PID/generation 786/792 and passive Linux
+identity 5434/starttime 4531909 tie the actual renderer to the observed stream.
+
+Six original SFB exports, six matching Qt receipts and six successful fresh
+sequence/hash-specific paints preserve one actual swapchain, genuine surfaces
+50397185 through 50397187 and their seed transitions. The first two RGBA hashes
+are `b2275b998fb1231d53cf0a230acd206c28a90e4d135458c35bb207e253901b7a`,
+matching an independently constructed image with 256 opaque red pixels and
+2,962,184 transparent pixels. The final two hashes are
+`d4ec48e2c13c8838dc79a56fb8e7beec8fbe8ce6783cdfde6b983acd550df684`,
+matching the corresponding blue image. The final saved PNG independently
+decodes to those exact blue pixels, with file SHA-256
+`15ff34df028cb87cfc2f9f181f2371572d2117ee4a08ffe2b0c4b6a6d13ac6b8`.
+This establishes distinct original diagnostic pixels through the Qt paint path.
+
+Presentations 3 and 4 carry intermediate RGBA hash
+`03dfea2aab9635262acd33cd0beacfa52f9b4d07c8fb009fb08c0693bdd36047`.
+Their actual provenance timestamps, matching payload hashes and successful
+paints are retained. Their exact pixels and cause remain unverified. The first
+saved-output checker incorrectly required every presentation to equal an
+endpoint image and rejected this intermediate hash. The retained corrected
+checker verifies exact first and last endpoints and records intermediate
+frames as unclassified. A bounded search of 256 uniform opaque red/blue
+mixtures finds no match. No original replay follows this analysis correction.
+
+The distinct original-library HID consumer exits 0 in 51.320 seconds with
+callback mask 15 and callback removal. Real Qt keyboard usage 4 down/up and
+pointer down/up at widget pixel 234,1899 reach original callbacks at normalized
+0.2,0.75 while the original CA source remains alive and Qt has freshly painted
+sequence 5. The actual context hold lasts 20.1618078 seconds with sleep result 0.
+The probe rounds drive the color changes. No input-driven pixel change,
+child-domain or BackBoard callback is claimed. Original HID Close stays skipped
+under the accepted measured-fault process-lifetime policy.
+
+Fresh disk hashes and mapped Mach-O UUID guards retain original-image scope.
+The DMG digest is explicitly inherited; CoreGraphics receives a supplemental
+post-run immutable disk hash. There is no fresh mapped-inode/text-byte hash
+claim. Candidate `e5b00ebc` freezes exact probe, runner and passive-reader and
+viewport controls. All 280 tests pass with no skips in 85.649 seconds, with
+85.904 seconds measured for the command. The initial default suite passes
+with one skip because host gdb is absent. The rerun selects the display
+container where supported. Several existing observer tests ignore that
+selection and run only synthetic fixtures in bootstrap; both suites finish
+before this original replay and bootstrap receives explicit notifications.
+That test-isolation limitation is retained and handed to bootstrap for repair.
+
+Final inventory has no live run task or temporary managed launchd. Server 55
+and host launchd 70 survive, server TracerPid is 0 and all ten provider hashes
+match before, after and finally. The same five pre-existing dead tasks remain;
+this successful run adds none. Managed removals return 1/ENOENT. Qt is
+runner-terminated with status -15. No full clean lifecycle is claimed.
+
+Frozen 60-payload capture:
+`.cache/large/display-ca-distinct-colors-capture-v1/snapshot.json`, manifest
+SHA-256 `96cb12fb88c8f747f920b369c07536350ab41aa7f4a29a81f3bd82ced0f5fcff`.
+It passes `tools/verify_snapshot.py`; `bootstrap-handoff.md` states the exact
+component scope and unchanged provider paths. Physical compositor visibility,
+a SpringBoard or iOS app screen and an input-driven iOS screen change remain
+unverified. All four Simulator acceptance checks remain false. Worker and independent
+reviewer OpenAI `gpt-6.1-sol`.
+
 
 ## Original remote Core Animation paint and parent-host HID callbacks overlap
 
