@@ -3,6 +3,40 @@ Blocker: Original SpringBoard has not supplied an iOS screen to the Core Animati
 Evidence: `.cache/evidence/display-ca-distinct-colors-v1/verification.json`
 Next: Use the unchanged frozen renderer and input bridge when bootstrap admits original SpringBoard, then measure child-domain input and an actual screen change.
 
+## Receiver bindings and unchanged owned readiness
+
+A fresh narrow run reuses `display-handoff-prefix-v3`, provider `7540acf7`
+and server 55/starttime 162903. The existing real Mach callback receives
+message 4242 with payload `0xfeed1234` and exits 0 in 0.245650224 seconds.
+All ten installed provider hashes match before and after, the server retains
+TracerPid 0, and inventory preserves the same five pre-existing dead tasks.
+Nine original image disk hashes and the read-only runtime mount are checked
+freshly. The DMG digest is inherited. No original UI process, renderer, HID
+consumer, Qt viewer or debugger starts, and no provider or prefix changes.
+
+Five frozen snapshots pass independent payload and mode verification. Offline
+comparison finds that bootstrap's preserved composite `24c52c9f` still uses
+earlier listener `159493d1`, viewer `6b05a569` and IOSurface dependency
+`bade36df`. Its current bindings therefore do not inherit the later restricted
+identity-update result from host handoff `f006273a`. Bootstrap keeps that
+composition for its first status-provider replay. The receiver note records
+the later frozen selection and exact dependency/rpath contract for a future
+measured original SFB rejection, along with actual parent endpoints, service
+names, child-bootstrap authority and single-Indigo-registrant constraints.
+Display changes no bootstrap state or job.
+
+Evidence is `.cache/evidence/display-receiving-readiness-v60-r1/verification.json`.
+The exact receiving contract is `bootstrap-handoff.md` beside it. The four-file
+read-only capture is
+`.cache/large/display-receiving-readiness-v60-r1-capture/snapshot.json`, SHA
+`b852330d2cc6a9f3c3b02bd3e0320aa5a495dbd63249c699757f2bd8842706cb`,
+and passes `tools/verify_snapshot.py`. The historical observer-container issue
+is already repaired in commit `4e841fd`; this dispatch only inspects that
+source and repeats no suite or observer qualification. This is readiness and
+receiver preparation, with no original-operation gate or metric change.
+The Blocker and its original screen evidence remain unchanged. All four
+Simulator acceptance checks remain false. Worker OpenAI `gpt-6.1-sol`.
+
 ## Distinct original Core Animation diagnostic updates reach Qt
 
 One fresh run on `xsim-display` reuses `display-handoff-prefix-v3`, its live
