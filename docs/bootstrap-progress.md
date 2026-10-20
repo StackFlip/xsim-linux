@@ -1,7 +1,73 @@
 ## Status
-Blocker: Original runningboardd's listener calls processForAuditToken: with a non-null receiver and audit-token object, gets nil, and cancels SpringBoard's peer; the internal lookup failure is unmeasured.
-Evidence: .cache/evidence/bootstrap-v54-process-result-r1/measured-summary.json
-Next: Resolve owned helper-job cleanup using a reviewed high-PID qualification and transition plan, then capture the original lookup implementation before changing a backend.
+Blocker: Original runningboardd creates SpringBoard's process identifier, but _processForIdentifier:withAuditToken:forceStartTracking: returns nil and its listener cancels the peer.
+Evidence: .cache/evidence/bootstrap-v54-method-implementation-r1/measured-summary.json
+Next: Capture the original lower lookup's cache, resolver and identity results before changing a backend.
+
+## Original method creates an identifier before the lower lookup returns nil
+
+One replay uses the unchanged accepted provider `2ef48088`, v54 prefix/overlay,
+72 bridge bytes, seven numeric jobs and exact v42 data/UUID. The previously
+qualified six method sites run on the same six source hashes. All229 tests and
+15 focused controls remain green; no repeated broad suite is needed.
+
+After reviewed recovery below, exact server1303754/start3193483 and
+host1303769/start3193486 are the new baseline. Original runningboardd1304271/
+start3214060 arms34 guards at97.829s; SpringBoard1304261/start3214057 arms13 at
+144.613s, under an upfront1200s plan with observer bounds1000s/965s. All34/13
+mapped image identities and live16-byte windows independently validate.
+
+Current-client scope10 enters the original `-[RBProcessManager processForAuditToken:]`
+implementation with the same actual receiver and opaque audit-token object as
+the enclosing dispatch. Actual `identifierWithPid:` receives EDX93 and returns
+nonnull retained identifier138138978671904. The next actual selector is
+`_processForIdentifier:withAuditToken:forceStartTracking:`, receiving the same
+identifier/object and flag1. Common retained R14 is0, followed by outer raw and
+retained nil, zero branch, original cancel, callback byte1/copied
+`xpc_connection_cancel()` and rejection/common close. The fresh token matches
+SpringBoard's captured NSpid93/version115; no direct original self/task-audit
+version query is claimed. Actual guarded entry establishes the implementation
+executed; it does not determine the receiver's exact dynamic class.
+
+All48 completed scopes follow19 sites:22 current-client PID93/version115 and
+26 separately observed PID99/version116. Every completed identifier is nonnull,
+every lower flag is1, and every common result is nil. The nil-identifier branch
+has zero hits. Scope49 ends at the lower call when observation detaches; one
+pending outer dispatch, method frame and check-in scope remain explicit.
+There are1147 peer/276 client records,49 begun/48 closed scopes, one pending-event
+overwrite and retained unselected/non-check-in contexts, with no record/byte
+budget drops. Qualified detaches exit0 in310.277s/263.557s. Actual selected mains
+still show peer CFRunLoop Mach receive and SpringBoard RBS dispatch ownership wait.
+
+Early stop keeps the pending450s sample, completed at451.471s. Primary driver
+0/572.034s, outer wrapper0/572.432s, master0/572.734s and unload0/20.418s remain
+distinct. Four exact SIGKILLs affect runningboardd/logd/notifyd/cfprefsd; SpringBoard
+raw133/backboardd134 are cleanup-era statuses, without a located startup fault.
+Qt exits-15. Three helper removes return1/ENOENT; no global job-unregistration
+or clean-shutdown claim follows. Final complete live inventory equals the nine
+recovered baseline processes, with no original/debugger/bridge/extra manager.
+All16 installed/72 bridge hashes,14 configuration hashes and preserved root/data
+inodes match. Five frame samples through450s are empty; all four checks stay false.
+
+Recovery is an intentional reset of the owned inner Darwin PID namespace, with
+no provider installation, new prefix, container restart or mount change.
+Reviewed normal `DPREFIX=v54 darling shutdown` returns0 in0.012s and removes all
+ten old live identities without fallback signals. Initial startup fails before
+server creation because stale `.init.pid` still names zombie95. A separately
+reviewed same-filesystem rename preserves only that exact regular marker's
+inode/bytes as evidence, then one startup retry succeeds0/1.792s with persistent
+regular output sinks. Old namespace3912 changes to4323. The single owned public
+control then matches self/audit/proc/NSpid22, version28, proc64bytes, and returns0
+for task bootstrap, genuine MIG418, bootstrap_parent, manager queries and right
+releases. Probe and transient bootstrap tool settle absent. This is low-PID
+recovery, not a fix or high-PID qualification of the earlier PID ceiling.
+The old1105/respawn/incomplete-closure history remains preserved.
+
+Evidence: `.cache/evidence/bootstrap-v54-method-implementation-r1/` and
+`.cache/evidence/bootstrap-v54-unchanged-prefix-recovery-r1/`.
+Combined immutable capture `2c680d90` (`563` payloads):
+`.cache/large/bootstrap-v54-method-implementation-capture-v1/snapshot.json`.
+Static next proposal measures the actual lower implementation's cache/resolver/
+identity results. No lower branch, backend cause or provider fix is inferred yet.
 
 ## Public high-PID caller reproduces bootstrap context failure
 

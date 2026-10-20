@@ -5,42 +5,54 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Current original RunningBoard process lookup result on 2026-10-20
+## Current original RunningBoard lower lookup result on 2026-10-20
 
-The original listener's actual `processForAuditToken:` dispatch has a non-null
-receiver and opaque audit-token object, but raw and retained results are nil.
-Its actual zero-result branch leads to cancellation/rejection of SpringBoard's peer.
-Raw audit bytes from the proven getter stack buffer match the fresh received token
-and current SpringBoard Linux NSpid91012, without a direct self-PID/task-audit/version
-query. Thirty of64 complete scopes match this client. Dynamic receiver class/IMP
-and the lower lookup failure remain unmeasured. No backend cause is inferred.
+Original runningboardd enters its actual `processForAuditToken:` implementation,
+creates a non-null identifier with `identifierWithPid:` for SpringBoard PID93,
+then dispatches `_processForIdentifier:withAuditToken:forceStartTracking:` with
+that identifier, opaque audit object and flag1. Its common retained result is
+nil, followed by the previously measured cancellation/rejection. Twenty-two of
+48 complete19-site chains match current SpringBoard;26 carry separately observed
+PID99. One final scope is unfinished at the lower call on detach, with its pending
+outer dispatch/method/check-in counts explicit. All34 peer/13 client guards
+validate; the existing229-test/15-focused qualification matches current sources.
+The lower implementation's actual cache/resolver/identity path remains unmeasured.
+No backend cause or provider change is inferred.
 
-All28 peer/13 client guards and227 tests pass. The measured result is accepted,
-but helper cleanup is incomplete: normal removals/context1105, exact helper
-SIGTERM/respawn and a failed verified-manager bsexec leave the manager and two
-helpers live, with all three labels unremoved. Seven originals need exact SIGKILL
-when unload reports0 plus error1105. No new original replay starts until cleanup
-resolves. See [bootstrap progress](bootstrap-progress.md) for exact identities,
-limits and timing. Five frames through450s are empty; all four acceptance checks
-remain false. Frozen536-payload checkpoint `877fd1cb`:
-`.cache/large/bootstrap-v54-process-result-capture-v1/snapshot.json`.
+An intentional unchanged-prefix restart recovers the prior owned helper survivors,
+with an explicit inner PID namespace reset, no provider adoption and no container
+or read-only mount change. Normal shutdown0 removes the old live namespace.
+Initial startup fails on stale zombie95 metadata; a reviewed rename preserves
+only the exact `.init.pid` marker, then one accepted startup retry succeeds.
+New server1303754/start3193483 and host1303769/start3193486 use unchanged bytes
+and persistent regular sinks. A single public control matches self/audit/proc/
+NSpid22 and all required context calls return0. This is low-PID recovery, not
+proof of a fixed high-PID ceiling. Historical1105/respawn/incomplete cleanup stays
+in frozen checkpoints `877fd1cb` and `c175ffc8` below.
 
-## Separate public caller context control and offline preparation
+Driver0/572.034s, wrapper0/572.432s, master0/572.734s and unload0/20.418s preserve
+four exact forced daemon cleanups, Qt-15 and post-unload SpringBoard133/backboard134.
+Three helper removes return1/ENOENT; final live inventory equals the nine-process
+recovered baseline, without owned originals/debuggers/bridges/extra managers.
+All16/72/14 hashes and preserved root/data inodes match. Five empty frame samples
+through450s establish no frame; all four acceptance checks remain false.
+Combined `563`-payload capture `2c680d90` includes recovery and original proof:
+`.cache/large/bootstrap-v54-method-implementation-capture-v1/snapshot.json`.
 
-One frozen owned diagnostic in the same unchanged v54 prefix matches actual
-self PID102541, task audit token and proc_pidinfo to live Linux NSpid102541.
-Task bootstrap4 succeeds, then genuine MIG418 and bootstrap_parent each return
-1105/errno0/null outputs. All acquired rights release. This proves the high-PID
-caller/error correlation; the serving rejection branch and original RunningBoard
-nil cause remain unmeasured. No Apple attachment or job/provider change occurs.
-Existing manager and two helper survivors remain; cleanup is still incomplete.
+## Earlier public caller context control and offline method preparation
 
-Six additional original method sites qualify offline, with229 tests/no skips and
-15 focused controls. No new original run is cleared. Accepted server startup
-uses CLONE_NEWPID, so a fresh server resets its inner Darwin PID namespace even
-in the same container. A genuine high-PID transition plan remains unresolved;
-no shutdown, restart or adoption is approved. Frozen257-payload checkpoint `c175ffc8`:
+The unchanged old v54 prefix's single public diagnostic matched actual self,
+audit and proc PID102541 while genuine MIG418/bootstrap_parent returned1105.
+The serving anonymous-job rejection branch and original RunningBoard nil cause
+were unmeasured. Manager/helper survivors and transition hold remained at that
+checkpoint. Six method sites qualified offline with229 tests/15 focused controls;
+no original attach occurred in that preparation. Startup CLONE_NEWPID was correctly
+identified as an inner PID reset even in the same container. Subsequent recovery
+above deliberately chooses that reset, with unchanged installed providers.
+Frozen257-payload checkpoint `c175ffc8`:
 `.cache/large/bootstrap-v54-context-identity-capture-v1/snapshot.json`.
+Original nil-dispatch/incomplete-closure536-payload checkpoint `877fd1cb` remains:
+`.cache/large/bootstrap-v54-process-result-capture-v1/snapshot.json`.
 
 ## Earlier original RunningBoard cancellation caller on 2026-10-20
 
@@ -676,8 +688,9 @@ runtime mounted read-only through APFS FUSE.
 | Original SpringBoard fallback handle initialization changes PID field to -1 | `.cache/large/bootstrap-v53-handle-producer-20261020-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-handle-producer-v53-20261020-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Independently reviewed frozen603-payload capture `a059bed7` preserves two fresh unchanged-provider original replays. Final original SpringBoard36227/start269467 records56 main-thread sites with26 checked mapped validations and no errors. FrontBoard chain32-55 uses connection105553136222368 with empty current handle/state3 and original fallback. Original getpid and identity pid argument are93; `identityForExecutablePath:pid:auid:` returns nonnull identity105553174006976. `initWithIdentity:` returns the same newly allocated handle105553122700640 whose field0x40 changes0 to-1 across the call; field0x48 matches the identity. Forwarded byref, currentProcess, registration and getter preserve that pointer; both original getter and FrontBoard return-1. Identity internals/initializer branch/backend remain unknown. Observer0/2186.440s, clean detach before assertion; fresh launchd separately logs SpringBoard SIGTRAP. No third capture. Datamigrator0 after17wrapper exits,14exit0/1SIGSEGV/2SIGKILL, without proving all plugins. No frame2250.390s. Driver0/2365.447s, master0/2366.386s, unregister0/unload0/20.747s; four daemon survivors need SIGKILL, managed removal ENOENT, Qt reaped-15. Independent final inventories have only server54/start252939 and baseline host69/start252941, both TracerPid0;16installed/72bridge hashes match. Initial before-main SIGABRT follows server21 SIGPIPE with inherited output pipes; owned recovery preserves prefix/providers and qualifies the new persistent-output startup helper. All208 tests pass/no skips50.634s. No Simulator gate, metric or acceptance advance. |
 | Original SpringBoard RunningBoard sandbox helper and disconnect | `.cache/large/bootstrap-v53-rbs-sandbox-helper-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-rbs-connection-v53-20261020-resume-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Independently reviewed frozen201-payload capture `aaaa8804` preserves one fresh unchanged-provider replay on existing v53 prefix/server54. Original SpringBoard492679/start1053772 validates38 mapped sites and records5 sites without errors. Worker500025 and main492679 receive helper AL0 on connection105553152491840, state1; worker raw EAX23552 is unspecified upper bits, not a sandbox_check result. Same worker enters original disconnect on the same object and captures actual state1-to3 across VM0x44b1b/0x44b26. Direct disconnect caller, sandbox_check args/result/errno/backend and final fallback remain unmeasured. No create/event/handshake hits in bounded window. QualifiedSIGINT detaches; observer0/455.497s, driver0/561.126s, master0/561.794s, unregister0/unload0/20.607s. Four daemons needSIGKILL; Qt-15/removalsENOENT; final inventory clean and server54/host69 preserved.16installed/72bridge hashes match;209tests pass/no skips54.860s. No frame450s; no gate, metric or Simulator acceptance advance. |
 | Sandbox self queries for actual unconfined tasks | `.cache/large/native-sandbox-provider-v54-accepted-r1/snapshot.json`, `.cache/evidence/native-sandbox-v54-r1/final-closure.json`, [kernel progress](native-kernel-progress.md) | Bounded component backend records actual no-profile root state and authenticated real-fork delegation; exact self NULL/mach-lookup queries succeed, UNKNOWN/profile/crosspid/unsupported stay errors. Genuine public fork/exec and both ordinary and role/apptype public spawn children query zero. 214 tests/no skips and 18 functional regressions pass; three original default timeouts remain, with separately documented wider-bound normal exits. BANK111/111/0 and VM140 pass on the same server. Original SpringBoard query success is measured below; all four Simulator acceptance checks remain pending. |
-| Public high-PID caller context failure and method observer preparation | `.cache/large/bootstrap-v54-context-identity-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-context-identity-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen31payload diagnostic86d52efd/binc3b5261e, one ownerv54commandexit1/0.961s: actualself102541/TASK_AUDIT_TOKEN0/count8/PID102541/version1409/proc13=64errno0/PID102541 matchLinux1053265/start3081508/NSpid102541. taskbootstrap4=0/right1799; genuineMIG418+bootstrap_parent1105errno0/nulloutputs, managerqueries skipped, rightreleases0. No servingbranch/OOM/originalRBSnilcause inferred. Same16/72hashes/baseline95/110; existing996653/1009419/1009420survivors unchanged,helpercleanupfalse/noApple/debugger/liveprobe. Sixmethodsites preparedoffline only,229tests/no skips62.726s/15focused controls incl34sitesignal/trap/fault fixture. StartupCLONE_NEWPID means samecontainernewserver resetsinnerPID; transitionunresolved/no shutdown/restart/adoption ororiginalreplay. All4runtimeacceptancefalse. |
-| Original RunningBoard process lookup returns nil | `.cache/large/bootstrap-v54-process-result-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-process-result-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Same accepted2ef48088/prefix/data/jobs/72bridge. Originalpeer996907/start2909555 scope10 actualblockpeer140519232524176 dispatches processForAuditToken: to nonnullreceiver130369743529120 with opaqueobject140518695677120. Actualgetterframe32token equalsfreshreceivedSB91012/version1055; namespacePIDcorrelationonly, no self/taskaudit query. RawRAX0/retainedR12=0/actualzero3f81c→cancel/reject.64complete14sitechains:30currentSB996903/start2909552,34other91018/version1057. Dynamicreceiverclass/IMP/internalcauseunknown.28peer+13clientmappedguards validate.1207peer/396clientrecords,33clientcycles0;70begun/closed,6capsuppressions/unselectedcounters,onependingoverwrite/70pendingcontexts/noopen/budgetdrops explicit. Detach0/350.252s/299.792s; hostreadonlyverificationIO resolvesnaturally. Primary568.460s/outer568.904s/master569.206s exit0; unload0/0.344s pluserror1105,7exactSIGKILL,SB/BBraw9/Qt-15.16/72hashesmatch; baseline95/110 untraced/nooriginal/debugger. Helperclosurefalse:3remove3/context1105,3exactSIGTERM→respawn,verifiedmanagerbsexec1; finalmanager996653+indigo1009419+iosurface1009420/all3labelsunremoved. No neworiginaluntilcleanup.227tests/no skips64.696s+13focusedcontrols. Fiveemptyframes450s; all4acceptancefalse. |
+| Original RunningBoard identifier succeeds before lower lookup nil | `.cache/large/bootstrap-v54-method-implementation-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-method-implementation-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Combined recovery/original capture 2c680d90/563 payloads. Same2ef48088/v54prefix/overlay/data/UUID/7jobs/72bridge. Intentional namespace reset3912→4323 clears old helpers; exact stale PID marker preserved after initial pre-server failure, one unchanged startup retry0/1.792s. New server1303754/start3193483/host1303769/start3193486; public self/audit/proc22 and context calls0, no high-PID fix. Actual SB1304261/start3214057/NSpid93 tokenversion115 observed-only matches scope10. Guarded processForAuditToken entry→identifierWithPid: EDX93/non-null identifier→same-receiver lower selector/id/object/flag1→commonR14nil→outerzero/cancel/reject.48 complete19-sitechains22current/26other99/version116; scope49 unfinished with1outer/1method/1check-in pending.34/13 mapped guards,1147/276 records,no event/byte drops,detaches0/310.277s/263.557s. Driver572.034/outer572.432/master572.734/unload20.418 exits0;4SIGKILL/Qt-15/SB133+BB134 cleanup-only;3remove1/ENOENT explicit. Final nine-process newbaseline/no owned live runtime/debugger/bridge/extra manager;16/72/14 hashes/inodes match. Same229/no-skip suite+15focused controls. Five emptyframes450s; lower cache/resolver/identity cause unmeasured,all4checksfalse. |
+| Earlier public high-PID caller context failure and method observer preparation | `.cache/large/bootstrap-v54-context-identity-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-context-identity-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Frozen31payload diagnostic86d52efd/binc3b5261e, one ownerv54commandexit1/0.961s: actualself102541/TASK_AUDIT_TOKEN0/count8/PID102541/version1409/proc13=64errno0/PID102541 matchLinux1053265/start3081508/NSpid102541. taskbootstrap4=0/right1799; genuineMIG418+bootstrap_parent1105errno0/nulloutputs, managerqueries skipped, rightreleases0. No servingbranch/OOM/originalRBSnilcause inferred. Same16/72hashes/baseline95/110; existing996653/1009419/1009420survivors unchanged,helpercleanupfalse/noApple/debugger/liveprobe. Sixmethodsites preparedoffline only,229tests/no skips62.726s/15focused controls incl34sitesignal/trap/fault fixture. StartupCLONE_NEWPID means samecontainernewserver resetsinnerPID; transitionunresolved/no shutdown/restart/adoption ororiginalreplay. All4runtimeacceptancefalse. |
+| Earlier original RunningBoard process lookup returns nil | `.cache/large/bootstrap-v54-process-result-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-process-result-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Same accepted2ef48088/prefix/data/jobs/72bridge. Originalpeer996907/start2909555 scope10 actualblockpeer140519232524176 dispatches processForAuditToken: to nonnullreceiver130369743529120 with opaqueobject140518695677120. Actualgetterframe32token equalsfreshreceivedSB91012/version1055; namespacePIDcorrelationonly, no self/taskaudit query. RawRAX0/retainedR12=0/actualzero3f81c→cancel/reject.64complete14sitechains:30currentSB996903/start2909552,34other91018/version1057. Dynamicreceiverclass/IMP/internalcauseunknown.28peer+13clientmappedguards validate.1207peer/396clientrecords,33clientcycles0;70begun/closed,6capsuppressions/unselectedcounters,onependingoverwrite/70pendingcontexts/noopen/budgetdrops explicit. Detach0/350.252s/299.792s; hostreadonlyverificationIO resolvesnaturally. Primary568.460s/outer568.904s/master569.206s exit0; unload0/0.344s pluserror1105,7exactSIGKILL,SB/BBraw9/Qt-15.16/72hashesmatch; baseline95/110 untraced/nooriginal/debugger. Helperclosurefalse:3remove3/context1105,3exactSIGTERM→respawn,verifiedmanagerbsexec1; finalmanager996653+indigo1009419+iosurface1009420/all3labelsunremoved. No neworiginaluntilcleanup.227tests/no skips64.696s+13focusedcontrols. Fiveemptyframes450s; all4acceptancefalse. |
 | Original RunningBoard callback cancellation caller | `.cache/large/bootstrap-v54-cancel-caller-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-cancel-caller-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Same accepted2ef48088/prefix/data/jobs/72bridge. Originalpeer805249/start2787387 worker809626 scope9 cancels actualcallbackpeer140533241543520 afterauthenticatedSBcheck-in/AL1. ActualdirectreturnPC maps originalRunningBoard listenerblock_invoke_2 VM3f86d+793; fiveactualRBP links reach enclosinghandler. Sixactual48bytecallerwindows matchimmutableSHA/fileoffsets, savedmapping scope/no freshperframefdguard.55complete9sitechains/55samecaller/enclosingframe:26currentSB805245/start2787383/audit80074/version926,29other80081/version927; versionsobservedonly. Allbyte1/reason xpc_connection_cancel()/reject102ae/common1008a. Actualprecedingresult/branch/backendunknown.23peer+13clientmappedguards validate.746peer/312clientrecords,26clientcycles0;55begun/closed/noopenscopes/nodrops,onependingoverwrite/55pendingnoncheckincontexts explicit. Qualifieddetach0/289.498s/245.304s. Primarydriver0/567.127s/outer567.527s/master0/567.828s,unload0/20.478s+4SIGKILL,Qt-15,SB133/BB134postunloadonly. Finalonly95/110,16/72hashesmatch.225tests/no skips63.517s+11focusedcontrols. Fiveemptyframes through450s; all4acceptancefalse. |
 | Original RunningBoard application listener peer rejection | `.cache/large/bootstrap-v54-listener-callback-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-listener-callback-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Same accepted2ef48088/prefix/data/jobs/72bridge. Original peer658377/start2673775 worker663381 scope12 actual authenticated check-in/requirementAL1, callback with listener140233776591712/newpeer140234313455504, actual postcallbackbyte[peer+0x60]=1, terminatedcopiedreason xpc_connection_cancel(), rejection102ae/common1008a.64complete eight-site chains:30currentSB658373/start2673771/audit67260/version800,34other67267/version798; versionsobservedonly. Cancellationcaller/condition/backendunknown.22peer+13clientmappedguards validate.831peer/408clientrecords,34clientcycles0;72begun/closed,8cap suppressions/unmatched counters,73pendingnoncheckincontexts/noopenscopes/nobudgetdrops explicit. Qualifieddetach0/424.777s/370.892s; prioractualmainwaits unchanged. Primarydriver0/724.858s/outerwrapper725.153s/master0/725.454s,unload0/21.555s+4SIGKILL,Qt-15,SB133/BB134post-unloadonly. Finalonly95/110,16/72hashesmatch.223tests/no skips61.223s+9focusedcontrols. Sixemptyframes through600s; all4acceptancefalse. |
 | Original RunningBoard authenticated check-in receipt and peer requirement | `.cache/large/bootstrap-v54-authenticated-checkin-capture-v1/snapshot.json`, `.cache/evidence/bootstrap-v54-checkin-handler-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Same accepted2ef48088/prefix/data/jobs/72bridge. Original peer529322/start2552947 worker534035 scope12 receives actual52-byte ID0x77303074/two-descriptor check-in; returned120-byte extent contains complete declared68-byte trailer, captured52-byte audit prefix and fresh bounded32-byte getter token. AuditPID53133 matches current original SpringBoard529319/start2552944; version669 observed/unqueried. Original requirementAL1 thencommon1008a.64retained complete scopes:30current-client53133/version669,34other53139/version667; no application callback acceptance/handshake inference.17peer+13clientmappedguards validate.613peer/468clientrecords,39clientlookup/sendcycles0;82begun/81closed,18scope-limit suppressions/onebeyond-capopen and pending non-check-in contexts explicit. Nobudgetdrops. Qualifieddetach0/375.917s/323.363s; selectedmain peerCFRunLoopreceive/clientRBS_connectionownershipwait. Driver0/719.417s/master0/720.105s,unload0/20.718s+4SIGKILL,Qt-15,SB133/BB134post-unloadonly. Finalonly95/110,16/72hashesmatch.221tests/no skips63.890s+7focusedcontrols. Sixemptyframes through600s; all4acceptancefalse. |
@@ -701,18 +714,20 @@ Bootstrap owns `bootstrap-ui-replay-v54-prefix` and its matching overlay,
 with active configuration `device26-bootstrap-ui-replay-v54/ui/configuration-numeric`.
 It uses accepted kernel `2ef48088`, the unchanged72 bridge payloads, exact v42
 device data and original device UUID. Frozen numeric helper selects real Darwin
-UID/GID1000; Linux host credentials remain root. Server95/start1771861 and
-baseline host110/start1771906 use persistent output sinks. The v53 and earlier
+UID/GID1000; Linux host credentials remain root. After intentional unchanged-prefix
+recovery, server1303754/start3193483 and baseline host1303769/start3193486 use persistent regular output sinks. The new
+inner PID namespace is a recovery reset, not a high-PID cap fix. The v53 and earlier
 prefixes remain preserved; their former installed provider composition must
 not be assumed after this owned adoption.
 
-The original Sandbox query succeeds. SpringBoard's RunningBoard XPC handshake
-now repeatedly receives connection-interrupted events and NULL responses, while
-original runningboardd remains live. Capture actual service check-in, bootstrap
-lookup and Mach transport results before assigning a backend cause. Current evidence and exact next action
-are in [bootstrap progress](bootstrap-progress.md). Historical `0d208403`
-preserves the previous raw-78/public-1/errno78 sequence; it is not the current
-installed provider result. All four Simulator acceptance checks remain false.
+The original Sandbox query, modern lookup/send, listener activation and authenticated
+check-in succeed. The actual listener creates SpringBoard's process identifier,
+but its lower process lookup returns nil and the callback cancels/rejects the peer.
+Capture the actual lower implementation's cache/resolver/identity results before
+assigning a backend cause. Current evidence and exact next action are in
+[bootstrap progress](bootstrap-progress.md). Historical `0d208403` preserves the
+previous raw-78/public-1/errno78 sequence. It is not the current installed result.
+All four Simulator acceptance checks remain false.
 
 The bootstrap starter now appends server output to a persistent regular file
 and verifies its type and inode through both inherited descriptors. The first

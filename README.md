@@ -13,12 +13,13 @@ the returned receive port. Its original handler receives SpringBoard's check-in
 with a matching sender audit PID and a true peer-requirement result. The
 application listener then rejects the peer with copied reason
 `xpc_connection_cancel()`. The actual caller is its original RunningBoard
-listener callback. Its actual `processForAuditToken:` dispatch has a non-null
-receiver and object argument but returns nil, triggering the cancellation path.
-The internal lookup failure remains unmeasured. Owned helper jobs survive failed
-cleanup, so another original replay is on hold.
-A separate owned diagnostic matches self PID, audit and process identity at
-PID 102541 while both public bootstrap context operations return 1105.
+listener callback. Its actual `processForAuditToken:` implementation creates a
+non-null identifier for SpringBoard's PID, then calls
+`_processForIdentifier:withAuditToken:forceStartTracking:` and gets nil.
+The lower lookup's internal failure remains unmeasured. A reviewed restart of
+the unchanged owned prefix clears the helper survivors and resets the inner PID
+namespace. The public bootstrap-context control then succeeds at PID22; this
+is recovery, not a fix for the separate high-PID context failure at PID102541.
 All 229 tests pass without skips in the owned container. All four Simulator
 acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
