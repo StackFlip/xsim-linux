@@ -16,13 +16,14 @@ application listener then rejects the peer with copied reason
 listener callback. Its actual `processForAuditToken:` implementation creates a
 non-null identifier for SpringBoard's PID, then calls
 `_processForIdentifier:withAuditToken:forceStartTracking:` and gets nil.
-Its actual lower path finds no cached process, retains a nil resolver handle,
-and sends `identity` to nil. The resolver's raw return and internal failure remain
-unmeasured. A reviewed restart of
-the unchanged owned prefix clears the helper survivors and resets the inner PID
+The resolver reads a positive SpringBoard PID and reaches the original
+properties service. Its routine 712 receives an authenticated reply from original
+launchd_sim carrying error 144. The resolver then returns nil, and its listener
+callback cancels the peer. Original libxpc names error 144 "Requestor lacks required entitlement"; the actual manager check
+and required key remain unmeasured. A reviewed restart of the unchanged owned prefix clears the helper survivors and resets the inner PID
 namespace. The public bootstrap-context control then succeeds at PID22; this
 is recovery, not a fix for the separate high-PID context failure at PID102541.
-All 232 tests pass without skips in the owned container. All four Simulator
+All 235 tests pass without skips in the owned container. All four Simulator
 acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).

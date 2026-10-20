@@ -1,7 +1,84 @@
 ## Status
-Blocker: Original runningboardd finds no cached SpringBoard process and retains a nil handle after _resolveProcessWithIdentifier:auditToken:properties:, then cancels the peer.
-Evidence: .cache/evidence/bootstrap-v54-lower-method-r1/measured-summary.json
-Next: Measure the resolver's actual rbs_pid result, signed branch, properties lookup and raw return before changing a backend.
+Blocker: Original launchd_sim returns error 144 to runningboardd's properties query for SpringBoard, leaving a nil resolver result and canceling the peer.
+Evidence: .cache/evidence/bootstrap-v54-resolver-r1/measured-summary.json
+Next: Measure the original manager's handler and entitlement-check result for routine 712 before changing a backend.
+
+## Original manager returns error 144 to SpringBoard's properties query
+
+One replay keeps accepted provider `2ef48088`, server1303754/start3193483,
+host1303769/start3193486, the v54 prefix/overlay, seven numeric jobs,72 bridge
+files and exact v42 device data/UUID unchanged. No reset or installation occurs.
+The observer adds the resolver's actual signed PID/branch/raw return and five
+AppServerSupport API sites. Twenty-one focused controls and all235 tests pass
+without skips on six stable source hashes. The real53-site fixture preserves
+ordinary signals, trap, fault and actual detach; positive/zero/negative PID,
+service success/error, exact reply-slot reads, invalid routine/request/outslot,
+frame reuse and child-scope retirement qualify before Apple attachment.
+
+Original runningboardd2055710/start3622761 arms53 checked sites at96.990s;
+SpringBoard2055707/start3622759 arms13 at112.296s. All mapped guards and exact
+instruction windows validate, including original AppServerSupport SHA`db2b42c0`
+and the actual48-byte RunningBoard caller window at returnVM4ebe9. Upfront
+observation is1200s; observer bounds1000s/997s retain cleanup time.
+
+Current-client scope9 reads fresh auditPID18246/version374, matching original
+SpringBoard's namespace PID. No independent original self/task-audit version
+query is claimed. The same callback/worker/resolver/identifier dispatches
+`rbs_pid` and receives signed32 result18246. Its positive path calls
+`propertiesForPid:` on a non-null class receiver. The original AppServerSupport
+`propertiesForPid:error:` entry has the same PID and proven direct caller.
+It passes the actual `pid` key/value18246 in its request, then calls
+`__xpc_service_routine` with routine712 and an exact recorded frame-relative
+reply slot. The separate NSError out-pointer remains opaque.
+
+That selected service interval reuses existing qualified interface/Mach captures.
+Its60-byte request contains PID18246 and messageID0x400002c8. The first combined
+Mach call returns0x10004004, `MACH_RCV_TOO_LARGE` in read-only XNU
+`osfmk/mach/message.h:1379`. A subsequent116-byte receive succeeds: the64-byte
+reply contains serialized `error`144 plus a complete52-byte audit trailer.
+Actual pipe result is0; interface error/final result and public service result
+are144, with null reply object. The reply's auditPID18215/version363 matches a
+fresh live inventory of original parent launchd_sim2055574/start3620728/NSpid18215.
+Version363 is observed, not independently queried. These are authenticated reply
+sender and task-local request names, not cross-task numeric-port equality.
+The original properties raw return and resolver raw return are both0 before
+retains; later retained handle/out-properties/identity/common results are0,
+then the known original cancellation/rejection/common close follows. The attrs
+success site is absent; absence alone does not establish a returned attrs value.
+
+The exact original libxpc error table maps144 to "Requestor lacks required
+entitlement". This is static error text, not proof of a particular key's absence,
+the serving handler's denial branch, or a required provider change. No NSError
+domain/code is inferred. The actual manager check remains the next boundary.
+
+Forty-one complete36-site check-in chains are retained:19 current-client18246/
+version374 and22 separately observed18252/version373. Scope42 retains six sites
+before the2048-record cap. The observer internally counts62 begun/closed scopes,
+with all child frames/service intervals empty at detach,58 pending non-check-in
+contexts and five overwritten contexts. It drops1021 records at the event cap;
+no byte-limit drops occur. These counters do not reconstruct omitted chains.
+The host completion controller first missed sibling evidence paths and then
+refused its directory-based debugger identity guard without signaling. Exact
+owned evidence aliases and the actual observer script-path guard correct those
+host paths; the existing qualified SIGINT detach then completes. All failed
+routes are retained. No observer code/site or original replay changes mid-run.
+
+Peer/client records2048/360; detaches0/267.405s/251.972s. Selected main stacks
+remain CFRunLoop Mach receive and SpringBoard RBS dispatch ownership, without a
+cause inference. Qualified detach requests early stop after sufficient proof.
+The pending450s sample finishes at450.271s. Primary driver0/559.035s, outer
+wrapper0/559.386s, master0/559.687s and unload0/20.417s remain distinct. Four
+exact daemon SIGKILLs, Qt-15, three remove1/ENOENT results and post-unload
+SpringBoard133/backboard134 remain explicit; no clean-shutdown claim follows.
+Final live inventory is the exact recovered nine-process baseline, with no
+owned original/debugger/bridge/extra manager. All16 installed/72 bridge hashes
+and14 configuration hashes/preserved inodes match. Five empty frame samples
+through450s leave all four Simulator acceptance checks false.
+
+Evidence: `.cache/evidence/bootstrap-v54-resolver-r1/measured-summary.json`,
+`first-client-resolver-result-chain.json`, `first-client-service-transport.json`
+and `independent-result-review.md`. Frozen capture:
+`.cache/large/bootstrap-v54-resolver-capture-v1/snapshot.json`.
 
 ## Original lower lookup has no cached process or retained resolver handle
 

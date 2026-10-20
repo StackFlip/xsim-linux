@@ -286,7 +286,167 @@ LOWER_SOURCE = PEER_SOURCE.replace('int main(',LOWER_EXTRA+'\nint main(').replac
     'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
 
 
+# Keep the earlier lower-only qualification unchanged. This variant adds the
+# actual resolver ABI and a separate, caller-guarded properties service frame.
+RESOLVER_EXTRA = LOWER_EXTRA.replace('static uint64_t fixture_resolve(', 'static uint64_t fixture_resolve_finish(')
+RESOLVER_EXTRA = RESOLVER_EXTRA.replace('extern uint64_t fixture_actual_lower(',
+    'extern uint64_t fixture_resolve(void *,void *,uint64_t,void *,uint64_t *,unsigned);\nextern uint64_t fixture_actual_lower(')
+RESOLVER_EXTRA = RESOLVER_EXTRA.replace(r'call fixture_resolve\nmov %rax,%r14\n',
+    r'call fixture_resolve\n.global fixture_resolver_raw\nfixture_resolver_raw:\nnop\nmov %rax,%r14\n')
+RESOLVER_EXTRA += r'''
+static const char fixture_pid_selector[]="rbs_pid";
+static const char fixture_properties_selector[]="propertiesForPid:";
+static const char fixture_backend_selector[]="propertiesForPid:error:";
+static const char fixture_pid_key[]="pid";
+static unsigned fixture_service_counter;
+static int fixture_pid(unsigned mode) { return mode==1?0:mode==2?-1:93; }
+static int fixture_service(uint32_t routine,void *request,uint64_t *reply) {
+    unsigned char packet[128]={0}; Header h={0,32,101,404,0,1234}; memcpy(packet,&h,24);
+    fixture_mach(packet,3,32,sizeof(packet),101,0,0,packet,0);
+    fixture_interface(routine,request,reply,0,0);
+    *reply=0x7777; return fixture_service_counter++?45:0;
+}
+extern uint64_t fixture_properties(void *,void *,uint32_t);
+extern uint64_t fixture_backend(void *,void *,uint32_t,uint64_t *);
+__asm__(
+".text\n.global fixture_resolve\nfixture_resolve:\npush %rbp\nmov %rsp,%rbp\n"
+"push %rbx\npush %r12\npush %r13\npush %r14\nsub $0x40,%rsp\n"
+"mov %rdi,%r12\nmov %rdx,%r13\nmov %rcx,%r14\nmov %r8,-0x28(%rbp)\nmov %r9d,-0x30(%rbp)\n"
+"mov %r13,%rdi\nlea fixture_pid_selector(%rip),%rsi\n"
+".global fixture_pid_call\nfixture_pid_call:\nnop\nmov -0x30(%rbp),%edi\ncall fixture_pid\n"
+".global fixture_pid_result\nfixture_pid_result:\nnop\ntest %eax,%eax\njle 5f\n"
+"mov %eax,%edx\nmov $0x555,%edi\nlea fixture_properties_selector(%rip),%rsi\n"
+".global fixture_properties_call\nfixture_properties_call:\nnop\ncall fixture_properties\n"
+".global fixture_properties_result\nfixture_properties_result:\nnop\njmp 6f\n"
+"5:\n.global fixture_pid_nonpositive\nfixture_pid_nonpositive:\nnop\n"
+"6:\nmov %r12,%rdi\nlea fixture_resolve_selector(%rip),%rsi\nmov %r13,%rdx\nmov %r14,%rcx\n"
+"mov -0x28(%rbp),%r8\nmov -0x30(%rbp),%r9d\ncall fixture_resolve_finish\n"
+"add $0x40,%rsp\npop %r14\npop %r13\npop %r12\npop %rbx\nleave\nret\n"
+".global fixture_properties\nfixture_properties:\npush %rbp\nmov %rsp,%rbp\nsub $0x50,%rsp\n"
+"lea -0x48(%rbp),%rcx\nmovq $0,(%rcx)\nlea fixture_backend_selector(%rip),%rsi\ncall fixture_backend\n"
+".global fixture_backend_return\nfixture_backend_return:\nnop\nleave\nret\n"
+".global fixture_backend\nfixture_backend:\npush %rbp\nmov %rsp,%rbp\nsub $0x40,%rsp\n"
+"mov %edx,-0x10(%rbp)\nmovq $0,-0x30(%rbp)\nmov $0xabc,%edi\nlea fixture_pid_key(%rip),%rsi\nmovslq -0x10(%rbp),%rdx\n"
+".global fixture_pid_set\nfixture_pid_set:\nnop\n"
+"mov $712,%edi\nmov $0xabc,%esi\nlea -0x30(%rbp),%rdx\n"
+".global fixture_service_call\nfixture_service_call:\nnop\ncall fixture_service\n"
+".global fixture_service_result\nfixture_service_result:\nnop\ntest %eax,%eax\njnz 7f\nmov $0x8888,%eax\n"
+".global fixture_attrs_result\nfixture_attrs_result:\nnop\nleave\nret\n7:\nxor %eax,%eax\nleave\nret\n");
+'''
+RESOLVER_SOURCE = PEER_SOURCE.replace('int main(',RESOLVER_EXTRA+'\nint main(').replace(
+    'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
+
 class BootstrapPortObserverTests(unittest.TestCase):
+    def resolver_capture_fixture(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        reads=[]
+        strings={0x440:b'propertiesForPid:error:\0',0x480:b'pid\0',0x490:b'rbs_pid\0'}
+        def memory(address,size):
+            reads.append((address,size))
+            if (address,size)==(0x1108,8):return struct.pack('<Q',0x9000)
+            if (address,size)==(0x8fe0,48):return b'A'*48
+            if (address,size)==(0x10d0,8):return struct.pack('<Q',0x7777)
+            if (address,size)==(0x1420,8):return struct.pack('<Q',0x8888)
+            for base,data in strings.items():
+                if base<=address and address+size<=base+len(data):return data[address-base:address-base+size]
+            raise ValueError('unexpected read '+hex(address)+'/'+str(size))
+        metadata=dict(properties_backend_caller=dict(image_suffix='/fixture',file_offset=0x1000,
+                                                       bytes_before_return=(b'A'*48).hex()))
+        capture=BootstrapPortCapture(metadata,memory,lambda:'8000-a000 r-xp 00000000 00:00 1 /fixture')
+        arguments=dict(receiver=0x333,selector_pointer=0x444,identifier=0x7777,
+                       opaque_audit_object=0x555,flag=1)
+        method=dict(lower_pending=dict(arguments))
+        resolver_args=dict(receiver=0x333,selector_pointer=0x444,identifier=0x7777,
+                           opaque_audit_object=0x555,properties_pointer=0x1420)
+        lower=dict(parent_method_frame=0x1700,arguments=dict(arguments),
+                   resolver_pending=dict(resolver_args),properties_slot=0x1420)
+        scope=dict(id=1,listener=0x111,frame=0x1900,selected=True,callback_peer=0x222,
+                   callback_active=True,lookup_pending={'receiver':0x333},
+                   method_frames={0x1700:method},lower_frames={0x1500:lower})
+        capture.checkins[(1,2,0)]={0x1900:scope}
+        regs=dict(rdi=0x333,rsi=0x444,rdx=0x7777,rcx=0x555,r8=0x1420,
+                  rsp=0x1308,rbp=0x1500,rax=0,r14=0,r15=0)
+        self.assertIsNotNone(capture.capture('resolver-lookup-entry',regs,(1,2,0)))
+        return capture,scope,regs,reads
+
+    def test_resolver_reuse_guards_and_raw_return_retire_children(self):
+        capture,scope,regs,reads=self.resolver_capture_fixture()
+        reads.clear()
+        self.assertIsNone(capture.capture('resolver-lookup-pid-call',dict(regs,rbp=0x1300),(1,3,0)))
+        self.assertEqual(reads,[])
+        regs.update(rbp=0x1300,rdi=0x7777,rsi=0x490)
+        call=capture.capture('resolver-lookup-pid-call',regs,(1,2,0))
+        self.assertTrue(call['receiver_matches_identifier'])
+        result=capture.capture('resolver-lookup-pid-result',dict(regs,rax=0xffffffff),(1,2,0))
+        self.assertEqual(result['pid_signed32'],-1)
+        self.assertIn('before original R12',capture.capture('resolver-lookup-nonpositive',regs,(1,2,0))['boundary'])
+        reads.clear()
+        self.assertIsNone(capture.capture('resolver-lookup-entry',dict(regs,rdx=1),(1,2,0)))
+        self.assertEqual(reads,[])
+        self.assertEqual(scope['resolver_frames'],{})
+        self.assertIsNone(capture.capture('resolver-lookup-pid-result',regs,(1,2,0)))
+        regs.update(rdi=0x333,rsi=0x444,rdx=0x7777,rcx=0x555)
+        capture.capture('resolver-lookup-entry',regs,(1,2,0))
+        regs.update(rbp=0x1300,rdi=0x999,rsi=0x440,rdx=93)
+        capture.capture('resolver-lookup-properties-call',regs,(1,2,0))
+        regs.update(rsp=0x1108,rcx=1)
+        self.assertIsNotNone(capture.capture('properties-service-entry',regs,(1,2,0)))
+        regs.update(rbp=0x1100,rdi=0xabc,rsi=0x480,rdx=93)
+        capture.capture('properties-service-pid-set',regs,(1,2,0))
+        regs.update(rdi=712,rsi=0xabc,rdx=0x10d0)
+        capture.capture('properties-service-call',regs,(1,2,0))
+        self.assertTrue(capture.summary()['remaining_service_intervals'])
+        raw=capture.capture('lower-lookup-resolver-raw-result',dict(regs,rbp=0x1500,rax=0),(1,2,0))
+        self.assertTrue(raw['raw_resolver_result_is_null'])
+        self.assertEqual(scope['resolver_frames'],{})
+        self.assertEqual(scope['properties_frames'],{})
+        self.assertEqual(capture.summary()['remaining_service_intervals'],{})
+        self.assertEqual(scope['lower_frames'][0x1500]['properties_slot'],0x1420)
+        value=capture.capture('lower-lookup-identity-call',dict(regs,rbp=0x1500,rdi=0,r14=0),(1,2,0))
+        self.assertEqual(value['properties_object'],0x8888)
+
+    def test_properties_service_selection_outputs_and_interval_bounds(self):
+        capture,scope,regs,reads=self.resolver_capture_fixture()
+        regs.update(rbp=0x1300,rdi=0x999,rsi=0x440,rdx=93)
+        capture.capture('resolver-lookup-properties-call',regs,(1,2,0))
+        regs.update(rsp=0x1108,rcx=1)
+        reads.clear()
+        self.assertIsNone(capture.capture('properties-service-entry',dict(regs,rdx=94),(1,2,0)))
+        self.assertEqual(reads,[])
+        entry=capture.capture('properties-service-entry',regs,(1,2,0))
+        self.assertEqual(entry['properties_entry']['error_output_address'],1)
+        self.assertNotIn((1,8),reads)
+        regs.update(rbp=0x1100,rdi=0xabc,rsi=0x480,rdx=93)
+        capture.capture('properties-service-pid-set',regs,(1,2,0))
+        for routine,request,slot in ((713,0xabc,0x10d0),(712,0xdef,0x10d0),(712,0xabc,1)):
+            reads.clear();regs.update(rdi=routine,rsi=request,rdx=slot,rax=0)
+            call=capture.capture('properties-service-call',regs,(1,2,0))
+            self.assertFalse(call['selected_service_interval'])
+            result=capture.capture('properties-service-result',regs,(1,2,0))
+            self.assertFalse(result['matched_validated_712_call'])
+            self.assertIn('reply_unavailable',result)
+            self.assertIsNone(capture.capture('properties-service-attrs-result',regs,(1,2,0)))
+            self.assertEqual(reads,[])
+        regs.update(rdi=712,rsi=0xabc,rdx=0x10d0)
+        call=capture.capture('properties-service-call',regs,(1,2,0))
+        self.assertTrue(call['selected_service_interval'])
+        self.assertIsNone(capture.capture('interface-entry',regs,(1,3,0)))
+        self.assertEqual(capture.capture('interface-entry',regs,(1,2,0))['call_id'],call['service_call_id'])
+        for status in (45,0):
+            capture.capture('properties-service-call',regs,(1,2,0))
+            result=capture.capture('properties-service-result',dict(regs,rax=status),(1,2,0))
+            self.assertTrue(result['matched_validated_712_call'])
+            self.assertEqual(result['reply_object'],0x7777)
+            attrs=capture.capture('properties-service-attrs-result',dict(regs,rax=0x8888),(1,2,0))
+            self.assertEqual(attrs is None,status!=0)
+        self.assertIsNone(capture.capture('interface-entry',regs,(1,2,0)))
+        self.assertEqual(capture.summary()['remaining_service_intervals'],{})
+        # A reused API frame with a wrong PID invalidates its old association.
+        reads.clear()
+        self.assertIsNone(capture.capture('properties-service-entry',dict(regs,rdx=94),(1,2,0)))
+        self.assertEqual(scope['properties_frames'],{})
+        self.assertEqual(reads,[])
+
     def test_lower_scope_arguments_stack_out_pointer_and_retirement(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         reads=[]
@@ -784,7 +944,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def test_lower_cache_resolver_identity_and_nested_frames_with_signals(self):
         self.run_signal_fixture(True, True, True, True, True, True, True)
 
-    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False, lower=False):
+    def test_resolver_pid_properties_service_and_scoped_mach_with_signals(self):
+        self.run_signal_fixture(True, True, True, True, True, True, True, True)
+
+    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False, lower=False, resolver=False):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
@@ -857,7 +1020,22 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 'lower_identity_null': ('fixture_identity_null','lower-lookup-identity-null'),
                 'lower_lookup_result': ('fixture_lower_result','lower-lookup-result'),
             }
-        source_text=LOWER_SOURCE if lower else METHOD_SOURCE if method else LOOKUP_SOURCE if lookup else CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
+        if resolver:
+            definitions |= {
+                'resolver_lookup_entry': ('fixture_resolve','resolver-lookup-entry'),
+                'resolver_pid_call': ('fixture_pid_call','resolver-lookup-pid-call'),
+                'resolver_pid_result': ('fixture_pid_result','resolver-lookup-pid-result'),
+                'resolver_nonpositive': ('fixture_pid_nonpositive','resolver-lookup-nonpositive'),
+                'resolver_properties_call': ('fixture_properties_call','resolver-lookup-properties-call'),
+                'resolver_properties_result': ('fixture_properties_result','resolver-lookup-properties-result'),
+                'resolver_raw_result': ('fixture_resolver_raw','lower-lookup-resolver-raw-result'),
+                'properties_service_entry': ('fixture_backend','properties-service-entry'),
+                'properties_pid_set': ('fixture_pid_set','properties-service-pid-set'),
+                'properties_service_call': ('fixture_service_call','properties-service-call'),
+                'properties_service_result': ('fixture_service_result','properties-service-result'),
+                'properties_attrs_result': ('fixture_attrs_result','properties-service-attrs-result'),
+            }
+        source_text=RESOLVER_SOURCE if resolver else LOWER_SOURCE if lower else METHOD_SOURCE if method else LOOKUP_SOURCE if lookup else CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
@@ -875,6 +1053,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
                     site_actions={name:action for name,(_,action) in definitions.items()},
                     observe_listener_receives=peer,receive_seeded_only=peer,client_audit_pid=77,
                     checkin_listener_name='com.example.actual-listener'if handler else None))
+            if resolver:
+                pc=symbols['fixture_backend_return']; offset=pc-0x400000
+                target['bootstrap_ports']['properties_backend_caller']=dict(image_suffix=str(binary),
+                    file_offset=offset,bytes_before_return=binary.read_bytes()[offset-32:offset+16].hex())
             render_script(observer,sites,{},target)
             identity_script=directory/'client-identity.py';identity_script.write_text(CLIENT_IDENTITY_SCAN)
             identity_output=directory/'client-identity.json'
@@ -889,7 +1071,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-lower'if lower else'bootstrap-method'if method else'bootstrap-lookup'if lookup else'bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-resolver'if resolver else'bootstrap-lower'if lower else'bootstrap-method'if method else'bootstrap-lookup'if lookup else'bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
                     for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',source_text),('client-identity.json',identity_output.read_text()),('client-identity.py',CLIENT_IDENTITY_SCAN)]:
                         (saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
@@ -982,6 +1164,22 @@ class BootstrapPortObserverTests(unittest.TestCase):
                                     self.assertEqual(sum(x['result_is_null']for x in results),2)
                                     self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['pending_lower_dispatches'],{})
                                     self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['remaining_lower_frames'],{})
+                                    if resolver:
+                                        pid_results=[x['pid_signed32'] for x in values if 'raw_pid_result'in x]
+                                        self.assertEqual(pid_results,[0,-1,93,93])
+                                        service=[x for x in values if 'raw_service_result'in x]
+                                        self.assertEqual([x['service_result_signed32']for x in service],[0,45])
+                                        self.assertTrue(all(x['matched_validated_712_call']for x in service))
+                                        self.assertTrue(all(x['reply_object']==0x7777 for x in service))
+                                        self.assertEqual(len([x for x in values if 'raw_attrs_result'in x]),1)
+                                        self.assertEqual(len([x for x in values if 'raw_resolver_result'in x]),4)
+                                        scoped=[x for x in values if str(x.get('call_id','')).startswith('properties-')]
+                                        self.assertTrue(any('packet'in x for x in scoped))
+                                        summary=record['bootstrap_ports_summary']
+                                        self.assertEqual(summary['remaining_service_intervals'],{})
+                                        for name in ('pending_resolver_dispatches','remaining_resolver_frames',
+                                                     'pending_properties_dispatches','remaining_properties_frames'):
+                                            self.assertEqual(summary['checkin_handler'][name],{})
                     return
                 if peer:
                     self.assertEqual([(x['kind'],x['name'],x['type'],x['flags'])for x in calls],

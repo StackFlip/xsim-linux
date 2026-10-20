@@ -25,6 +25,8 @@ LIBDISPATCH = '/RuntimeRoot/usr/lib/system/libdispatch.dylib'
 LIBDISPATCH_SHA256 = 'c8916ca8cc53d106df692b89a087324a6ce0b7b74e0772d95b6f1fbf3351c459'
 RUNNINGBOARD = '/RuntimeRoot/System/Library/PrivateFrameworks/RunningBoard.framework/RunningBoard'
 RUNNINGBOARD_SHA256 = '7c4cf339b4402081ceba326ec881105babfba768b1ee920c9a53b473d7b71173'
+APP_SERVER_SUPPORT = '/RuntimeRoot/System/Library/PrivateFrameworks/AppServerSupport.framework/AppServerSupport'
+APP_SERVER_SUPPORT_SHA256 = 'db2b42c05d7cf683180b3fc97f1bea45c68d8a04248ede3f5d7cd08ab80968ae'
 PROGRAMS = {
     'springboard': ('System/Library/CoreServices/SpringBoard.app/SpringBoard',
         'e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb'),
@@ -105,6 +107,18 @@ PEER_DEFINITIONS = {
     'lower_identity_result': (RUNNINGBOARD, 0x53de4, 'lower-lookup-identity-result'),
     'lower_identity_null': (RUNNINGBOARD, 0x53ecd, 'lower-lookup-identity-null'),
     'lower_lookup_result': (RUNNINGBOARD, 0x543bf, 'lower-lookup-result'),
+    'resolver_lookup_entry': (RUNNINGBOARD, 0x57e95, 'resolver-lookup-entry'),
+    'resolver_pid_call': (RUNNINGBOARD, 0x57ed7, 'resolver-lookup-pid-call'),
+    'resolver_pid_result': (RUNNINGBOARD, 0x57edd, 'resolver-lookup-pid-result'),
+    'resolver_nonpositive': (RUNNINGBOARD, 0x57f4a, 'resolver-lookup-nonpositive'),
+    'resolver_properties_call': (RUNNINGBOARD, 0x57ef4, 'resolver-lookup-properties-call'),
+    'resolver_properties_result': (RUNNINGBOARD, 0x57efa, 'resolver-lookup-properties-result'),
+    'resolver_raw_result': (RUNNINGBOARD, 0x53dad, 'lower-lookup-resolver-raw-result'),
+    'properties_service_entry': (APP_SERVER_SUPPORT, 0x11d9, 'properties-service-entry'),
+    'properties_pid_set': (APP_SERVER_SUPPORT, 0x120b, 'properties-service-pid-set'),
+    'properties_service_call': (APP_SERVER_SUPPORT, 0x1223, 'properties-service-call'),
+    'properties_service_result': (APP_SERVER_SUPPORT, 0x1228, 'properties-service-result'),
+    'properties_attrs_result': (APP_SERVER_SUPPORT, 0x12ba, 'properties-service-attrs-result'),
 }
 
 
@@ -122,6 +136,7 @@ def metadata(snapshot, role):
         definitions = PEER_DEFINITIONS
         checked[LIBDISPATCH] = dict(sha256=LIBDISPATCH_SHA256)
         checked[RUNNINGBOARD] = dict(sha256=RUNNINGBOARD_SHA256)
+        checked[APP_SERVER_SUPPORT] = dict(sha256=APP_SERVER_SUPPORT_SHA256)
     sites = {name: [['image', image, vm, 0, 0 if image == HOST_KERNEL else 16384], []]
              for name, (image, vm, _) in definitions.items()}
     capture = dict(service_names=SERVICE_NAMES,
@@ -132,6 +147,10 @@ def metadata(snapshot, role):
         maximum_record_bytes=4*1024*1024, maximum_nonclient_receives_per_port=8,
         maximum_checkins=64, maximum_received_extent=1024*1024, maximum_reason_bytes=256,
         checkin_listener_name='com.apple.runningboard' if role == 'runningboardd' else None)
+    if role == 'runningboardd':
+        capture['properties_backend_caller'] = dict(image_suffix=RUNNINGBOARD,
+            file_offset=338921,
+            bytes_before_return='3d62660700488d5db848c70300000000488b3520f908004889d9ff15976c07004889c7e8ff8a04004989c6488b1b4889')
     return sites, checked, capture
 
 

@@ -21,6 +21,7 @@ class BootstrapPortCapture:
         self.activation_receives, self.listeners = {}, {}
         self.pending_events, self.checkins, self.handler_counts = {}, {}, {}
         self.checkin_sequence = 0
+        self.service_sequence, self.service_intervals = 0, {}
         self.nonclient_receives = {}
         self.budget = dict(candidates=0, emitted=0, emitted_bytes=0,
                            event_limit_drops=0, byte_limit_drops=0)
@@ -115,11 +116,217 @@ class BootstrapPortCapture:
         self.budget['emitted_bytes'] += size
         return value
 
+    def retire_service_intervals(self, thread, predicate, reason):
+        intervals = self.service_intervals.setdefault(thread, [])
+        removed = [item for item in intervals if predicate(item)]
+        self.service_intervals[thread] = [item for item in intervals if not predicate(item)]
+        ids = {item['id'] for item in removed}
+        for index, message in enumerate(self.messages.get(thread, [])):
+            if message and message['call_id'] in ids:
+                self.messages[thread][index] = None
+                key = 'service-mach-retired-'+reason
+                self.handler_counts[key] = self.handler_counts.get(key, 0) + 1
+        return len(removed)
+
     def handler_capture(self, action, regs, thread):
         pending = self.pending_events.setdefault(thread, {})
         scopes = self.checkins.setdefault(thread, {})
         def count(name):
             self.handler_counts[name] = self.handler_counts.get(name, 0) + 1
+        def retire_properties(scope, reason, predicate=lambda entry: True):
+            frames = scope.get('properties_frames', {})
+            removed = [frame for frame, entry in frames.items() if predicate(entry)]
+            for frame in removed:
+                del frames[frame]
+                count('properties-frame-retired-'+reason)
+            self.retire_service_intervals(thread, lambda item: item['properties_frame'] in removed, reason)
+            return len(removed)
+        def retire_resolvers(scope, reason, predicate=lambda entry: True):
+            frames = scope.get('resolver_frames', {})
+            removed = [frame for frame, entry in frames.items() if predicate(entry)]
+            retire_properties(scope, reason, lambda entry: entry['parent_resolver_frame'] in removed)
+            for frame in removed:
+                del frames[frame]
+                count('resolver-frame-retired-'+reason)
+            return len(removed)
+        def valid_lower(scope, frame):
+            entry = scope.get('lower_frames', {}).get(frame)
+            return bool(entry and scope.get('method_frames', {}).get(
+                entry['parent_method_frame'], {}).get('lower_pending') == entry['arguments'])
+        def valid_resolver(scope, frame):
+            entry = scope.get('resolver_frames', {}).get(frame)
+            if not entry or not valid_lower(scope, entry['parent_lower_frame']):
+                return False
+            return scope['lower_frames'][entry['parent_lower_frame']].get('resolver_pending') == entry['arguments']
+        active = [s for s in scopes.values() if s['selected'] and
+                  s.get('callback_active') and s.get('lookup_pending')]
+        if action.startswith('resolver-lookup-'):
+            if action == 'resolver-lookup-entry':
+                frame = regs['rsp'] - 8
+                for old in scopes.values():
+                    retire_resolvers(old, 'frame-reuse', lambda entry: entry['frame'] == frame)
+                matching = [(s, lower_frame, lower['resolver_pending']) for s in active
+                    for lower_frame, lower in s.get('lower_frames', {}).items()
+                    if valid_lower(s, lower_frame) and lower.get('resolver_pending') and
+                    all(lower['resolver_pending'][key] == value for key, value in (
+                        ('receiver', regs['rdi']), ('selector_pointer', regs['rsi']),
+                        ('identifier', regs['rdx']), ('opaque_audit_object', regs['rcx']),
+                        ('properties_pointer', regs['r8'])))]
+                if not matching:
+                    count('unselected-resolver-entry')
+                    return None
+                scope, lower_frame, arguments = matching[-1]
+                frames = scope.setdefault('resolver_frames', {})
+                if len(frames) >= 16:
+                    count('resolver-frame-limit')
+                    return None
+                frames[frame] = dict(frame=frame, parent_lower_frame=lower_frame,
+                    parent_method_frame=scope['lower_frames'][lower_frame]['parent_method_frame'],
+                    arguments=dict(arguments))
+                count('resolver-begun')
+            else:
+                matching = [s for s in active if valid_resolver(s, regs['rbp'])]
+                if not matching:
+                    count('unselected-'+action)
+                    return None
+                scope, frame = matching[-1], regs['rbp']
+            entry = scope['resolver_frames'][frame]
+            result = dict(checkin_id=scope['id'], peer=scope['callback_peer'],
+                          resolver_frame=frame, resolver_entry=entry)
+            if action == 'resolver-lookup-entry':
+                result['boundary'] = 'actual guarded resolver implementation entry'
+            elif action == 'resolver-lookup-pid-call':
+                result.update(receiver=regs['rdi'], receiver_is_null=regs['rdi'] == 0,
+                              receiver_matches_identifier=regs['rdi'] == entry['arguments']['identifier'],
+                              selector=self.bounded_text(regs['rsi']))
+                entry['pid_receiver'] = regs['rdi']
+            elif action == 'resolver-lookup-pid-result':
+                result.update(raw_pid_result=regs['rax'], pid_signed32=signed32(regs['rax']),
+                              pid_receiver=entry.get('pid_receiver'))
+            elif action == 'resolver-lookup-nonpositive':
+                result['boundary'] = 'taken nonpositive PID branch before original R12 zeroing'
+            elif action == 'resolver-lookup-properties-call':
+                result.update(receiver=regs['rdi'], receiver_is_null=regs['rdi'] == 0,
+                              selector_pointer=regs['rsi'], selector=self.bounded_text(regs['rsi']),
+                              pid_signed32=signed32(regs['rdx']))
+                retire_properties(scope, 'properties-call-overwrite',
+                                  lambda item: item['parent_resolver_frame'] == frame)
+                entry['properties_pending'] = {key:result[key] for key in
+                    ('receiver', 'selector_pointer', 'pid_signed32')}
+            elif action == 'resolver-lookup-properties-result':
+                result.update(raw_properties_result=regs['rax'], properties_result_is_null=regs['rax'] == 0)
+                entry.pop('properties_pending', None)
+                result['properties_frames_retired'] = retire_properties(scope, 'properties-return',
+                    lambda item: item['parent_resolver_frame'] == frame)
+            count(action)
+            return result
+        if action.startswith('properties-service-'):
+            if action == 'properties-service-entry':
+                frame = regs['rsp'] - 8
+                for old in scopes.values():
+                    if frame in old.get('properties_frames', {}):
+                        del old['properties_frames'][frame]
+                        self.retire_service_intervals(thread, lambda item: item['properties_frame'] == frame,
+                                                      'properties-frame-reuse')
+                        count('properties-frame-reused')
+                matching = [(s, key, entry['properties_pending']) for s in active
+                    for key, entry in s.get('resolver_frames', {}).items()
+                    if valid_resolver(s, key) and entry.get('properties_pending') and
+                    entry['properties_pending']['receiver'] and
+                    entry['properties_pending']['pid_signed32'] > 0 and
+                    entry['properties_pending']['pid_signed32'] == signed32(regs['rdx'])]
+                if not matching:
+                    count('unselected-properties-entry')
+                    return None
+                scope, parent, arguments = matching[-1]
+                frames = scope.setdefault('properties_frames', {})
+                if len(frames) >= 16:
+                    count('properties-frame-limit')
+                    return None
+                try:
+                    caller = self.caller(regs)
+                    parts = caller['mapping'].split(maxsplit=5)
+                    expected = self.metadata['properties_backend_caller']
+                    offset = int(parts[2], 16) + caller['return_pc'] - int(parts[0].split('-')[0], 16)
+                    valid = (parts[5].endswith(expected['image_suffix']) and
+                             offset == expected['file_offset'] and
+                             caller['bytes_before_return'] == expected['bytes_before_return'])
+                except Exception:
+                    valid = False
+                if not valid:
+                    count('properties-caller-unmatched')
+                    return None
+                selector = self.bounded_text(regs['rsi'])
+                if not selector['terminated'] or selector['text'] != 'propertiesForPid:error:':
+                    count('properties-selector-unmatched')
+                    return None
+                frames[frame] = dict(parent_resolver_frame=parent, arguments=dict(arguments),
+                    class_receiver=regs['rdi'], selector=selector,
+                    pid_signed32=signed32(regs['rdx']), error_output_address=regs['rcx'], caller=caller)
+                count('properties-begun')
+            else:
+                matching = [s for s in active if regs['rbp'] in s.get('properties_frames', {}) and
+                    valid_resolver(s, s['properties_frames'][regs['rbp']]['parent_resolver_frame']) and
+                    s['resolver_frames'][s['properties_frames'][regs['rbp']]['parent_resolver_frame']].get(
+                        'properties_pending') == s['properties_frames'][regs['rbp']]['arguments']]
+                if not matching:
+                    count('unselected-'+action)
+                    return None
+                scope, frame = matching[-1], regs['rbp']
+            entry = scope['properties_frames'][frame]
+            result = dict(checkin_id=scope['id'], peer=scope['callback_peer'],
+                          properties_frame=frame, properties_entry=entry)
+            if action == 'properties-service-entry':
+                result['boundary'] = 'actual guarded AppServerSupport properties entry'
+            elif action == 'properties-service-pid-set':
+                key = self.bounded_text(regs['rsi'])
+                value = struct.unpack('<q', struct.pack('<Q', regs['rdx']))[0]
+                result.update(request=regs['rdi'], key=key, pid_int64=value)
+                entry['request'] = regs['rdi'] if (key['terminated'] and key['text'] == 'pid' and
+                    value == entry['pid_signed32']) else None
+            elif action == 'properties-service-call':
+                self.retire_service_intervals(thread, lambda item: item['properties_frame'] == frame,
+                                              'service-overwrite')
+                selected = (regs['rdi'] & 0xffffffff == 712 and entry.get('request') is not None and
+                            regs['rsi'] == entry['request'] and regs['rdx'] == frame - 0x30)
+                result.update(routine=regs['rdi'] & 0xffffffff, request=regs['rsi'],
+                              response_slot=regs['rdx'], response_slot_matches_frame=regs['rdx'] == frame - 0x30,
+                              selected_service_interval=selected)
+                entry['response_slot'] = regs['rdx'] if selected else None
+                entry['selected_service_call'] = selected
+                entry.pop('service_status', None)
+                if selected:
+                    self.service_sequence += 1
+                    interval = dict(id='properties-'+str(self.service_sequence), kind='properties-service',
+                                    name='routine712', properties_frame=frame, checkin_id=scope['id'])
+                    self.service_intervals.setdefault(thread, []).append(interval)
+                    result['service_call_id'] = interval['id']
+            elif action == 'properties-service-result':
+                selected = entry.get('selected_service_call', False)
+                result.update(raw_service_result=regs['rax'], service_result_signed32=signed32(regs['rax']),
+                              matched_validated_712_call=selected)
+                if selected:
+                    entry['service_status'] = result['service_result_signed32']
+                else:
+                    entry.pop('service_status', None)
+                    count('service-result-unassociated')
+                slot = entry.get('response_slot')
+                if slot == frame - 0x30:
+                    try:
+                        result.update(response_slot=slot, reply_object=self.word(slot))
+                    except Exception as error:
+                        result['reply_unavailable'] = str(error)
+                else:
+                    result['reply_unavailable'] = 'no matching recorded service response slot'
+                result['service_intervals_retired'] = self.retire_service_intervals(
+                    thread, lambda item: item['properties_frame'] == frame, 'service-return')
+            elif action == 'properties-service-attrs-result':
+                if not entry.get('selected_service_call') or entry.get('service_status') != 0:
+                    count('attrs-without-successful-service')
+                    return None
+                result.update(raw_attrs_result=regs['rax'], attrs_is_null=regs['rax'] == 0)
+            count(action)
+            return result
         if action.startswith('lower-lookup-'):
             active = [s for s in scopes.values() if s['selected'] and
                       s.get('callback_active') and s.get('lookup_pending')]
@@ -127,6 +334,8 @@ class BootstrapPortCapture:
                 frame = regs['rsp'] - 8
                 for previous in scopes.values():
                     if frame in previous.get('lower_frames', {}):
+                        retire_resolvers(previous, 'lower-frame-reuse',
+                                         lambda entry: entry['parent_lower_frame'] == frame)
                         del previous['lower_frames'][frame]
                         count('lower-frame-reused')
                 matching = [(s, frame, method['lower_pending']) for s in active
@@ -178,6 +387,16 @@ class BootstrapPortCapture:
                               properties_pointer_matches_frame=regs['r8'] == frame - 0xe0)
                 entry['properties_slot'] = regs['r8'] if (
                     arguments_match and result['properties_pointer_matches_frame']) else None
+                retire_resolvers(scope, 'resolver-call-overwrite',
+                                 lambda resolver: resolver['parent_lower_frame'] == frame)
+                entry['resolver_pending'] = dict(receiver=regs['rdi'], selector_pointer=regs['rsi'],
+                    identifier=regs['rdx'], opaque_audit_object=regs['rcx'], properties_pointer=regs['r8']) if (
+                    arguments_match and result['properties_pointer_matches_frame']) else None
+            elif action == 'lower-lookup-resolver-raw-result':
+                result.update(raw_resolver_result=regs['rax'], raw_resolver_result_is_null=regs['rax'] == 0)
+                entry.pop('resolver_pending', None)
+                result['resolver_frames_retired'] = retire_resolvers(scope, 'raw-return',
+                    lambda resolver: resolver['parent_lower_frame'] == frame)
             elif action == 'lower-lookup-identity-call':
                 result.update(receiver=regs['rdi'], receiver_is_null=regs['rdi'] == 0,
                               selector=self.bounded_text(regs['rsi']),
@@ -199,6 +418,8 @@ class BootstrapPortCapture:
                 result['boundary'] = 'taken nil-identity branch before original R15 zeroing'
             elif action == 'lower-lookup-result':
                 result.update(lower_return_candidate=regs['r15'], result_is_null=regs['r15'] == 0)
+                result['resolver_frames_retired_at_lower_return'] = retire_resolvers(scope, 'lower-return',
+                    lambda resolver: resolver['parent_lower_frame'] == frame)
                 del scope['lower_frames'][frame]
                 count('lower-closed')
             count(action)
@@ -260,6 +481,8 @@ class BootstrapPortCapture:
                 for key in abandoned:
                     del scope['lower_frames'][key]
                     count('lower-frame-abandoned-at-method-return')
+                result['resolver_frames_retired_at_method_return'] = retire_resolvers(scope, 'method-return',
+                    lambda entry: entry['parent_method_frame'] == frame)
                 del scope['method_frames'][frame]
                 count('method-closed')
             count(action)
@@ -281,6 +504,7 @@ class BootstrapPortCapture:
                             count('method-frame-abandoned-at-block-reuse')
                         for unused in previous.pop('lower_frames', {}).values():
                             count('lower-frame-abandoned-at-block-reuse')
+                        retire_resolvers(previous, 'block-reuse')
                         count('listener-block-frame-reused')
                 try:
                     peer = self.word(regs['rdi'] + 0x20)
@@ -317,6 +541,7 @@ class BootstrapPortCapture:
                     count('method-frames-abandoned-at-dispatch-overwrite')
                 if scope.get('lower_frames'):
                     count('lower-frames-abandoned-at-dispatch-overwrite')
+                retire_resolvers(scope, 'outer-dispatch-overwrite')
                 scope['lookup_pending'] = {key:result[key] for key in
                     ('receiver', 'audit_argument_object', 'selector_pointer')}
                 scope['method_frames'] = {}
@@ -339,6 +564,7 @@ class BootstrapPortCapture:
                 result['lower_frames_open_at_outer_return'] = len(scope.pop('lower_frames', {}))
                 if result['lower_frames_open_at_outer_return']:
                     count('lower-frames-abandoned-at-outer-return')
+                result['resolver_frames_retired_at_outer_return'] = retire_resolvers(scope, 'outer-return')
             elif action == 'process-lookup-retained-result':
                 result.update(retained_result=regs['r12'], retained_result_is_null=regs['r12'] == 0)
             elif action == 'process-lookup-zero-branch':
@@ -477,13 +703,15 @@ class BootstrapPortCapture:
                 count('method-frame-abandoned-at-checkin-close')
             for unused in range(open_lower):
                 count('lower-frame-abandoned-at-checkin-close')
+            open_resolvers = retire_resolvers(scope, 'checkin-close')
             del scopes[frame]
             count('closed')
             return dict(checkin_id=scope['id'], listener=listener, frame=frame,
                         original_message=scope['message'], boundary='common continuation',
                         pending_outer_dispatch_at_close=pending_dispatch,
                         open_method_frames_at_close=open_methods,
-                        open_lower_frames_at_close=open_lower) if scope['selected'] else None
+                        open_lower_frames_at_close=open_lower,
+                        open_resolver_frames_at_close=open_resolvers) if scope['selected'] else None
         if action.startswith('listener-'):
             if not scope or scope['listener'] != listener or not scope['selected']:
                 count('unmatched-'+action)
@@ -566,7 +794,9 @@ class BootstrapPortCapture:
         thread = tuple(thread)
         calls = self.calls.setdefault(thread, [])
         if action in ('mach-event-entry', 'checkin-message', 'peer-requirement-result',
-                      'checkin-audit-pointer', 'checkin-close') or action.startswith(('listener-', 'process-lookup-', 'method-lookup-', 'lower-lookup-')):
+                      'checkin-audit-pointer', 'checkin-close') or action.startswith((
+                          'listener-', 'process-lookup-', 'method-lookup-', 'lower-lookup-',
+                          'resolver-lookup-', 'properties-service-')):
             return self.handler_capture(action, regs, thread)
         if action == 'connection-created':
             channel = regs['rax']
@@ -626,7 +856,8 @@ class BootstrapPortCapture:
                     non_launching_address=self.word(regs['rsp'] + 24))
             calls.append(call)
             return dict(call=call)
-        active = calls[-1] if calls else None
+        intervals = self.service_intervals.get(thread, [])
+        active = calls[-1] if calls else intervals[-1] if intervals else None
         if action in ('checkin-result', 'lookup-result', 'activate-result'):
             call = calls.pop() if calls else None
             if call is None:
@@ -721,6 +952,8 @@ class BootstrapPortCapture:
         return dict(calls_begun=self.sequence, observed_returned_local_ports=sorted(self.known_ports),
                     observed_receive_names=sorted(self.receive_ports), channels=list(self.channels.values()),
                     budget=self.budget,
+                    service_calls_begun=self.service_sequence,
+                    remaining_service_intervals={str(k):v for k,v in self.service_intervals.items() if v},
                     checkin_handler=dict(counts=self.handler_counts,
                         pending_outer_dispatches={str(k):sum(bool(s.get('lookup_pending')) for s in v.values())
                             for k,v in self.checkins.items() if any(s.get('lookup_pending') for s in v.values())},
@@ -732,6 +965,18 @@ class BootstrapPortCapture:
                                 for s in v.values() for m in s.get('method_frames', {}).values())},
                         remaining_lower_frames={str(k):sum(len(s.get('lower_frames', {})) for s in v.values())
                             for k,v in self.checkins.items() if any(s.get('lower_frames') for s in v.values())},
+                        pending_resolver_dispatches={str(k):sum(bool(lower.get('resolver_pending'))
+                            for s in v.values() for lower in s.get('lower_frames', {}).values())
+                            for k,v in self.checkins.items() if any(lower.get('resolver_pending')
+                                for s in v.values() for lower in s.get('lower_frames', {}).values())},
+                        remaining_resolver_frames={str(k):sum(len(s.get('resolver_frames', {})) for s in v.values())
+                            for k,v in self.checkins.items() if any(s.get('resolver_frames') for s in v.values())},
+                        pending_properties_dispatches={str(k):sum(bool(entry.get('properties_pending'))
+                            for s in v.values() for entry in s.get('resolver_frames', {}).values())
+                            for k,v in self.checkins.items() if any(entry.get('properties_pending')
+                                for s in v.values() for entry in s.get('resolver_frames', {}).values())},
+                        remaining_properties_frames={str(k):sum(len(s.get('properties_frames', {})) for s in v.values())
+                            for k,v in self.checkins.items() if any(s.get('properties_frames') for s in v.values())},
                         remaining_scopes={str(k):len(v) for k,v in self.checkins.items() if v},
                         pending_event_contexts_without_checkin={str(k):list(v.values())
                             for k,v in self.pending_events.items() if v},
