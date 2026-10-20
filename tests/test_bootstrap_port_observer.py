@@ -99,9 +99,117 @@ PEER_SOURCE = SOURCE.replace('static void fixture_fill(', 'static uint32_t peer_
     'Header h={0,32,404,101,0,1234};', 'Header h={0,32,404,peer_local,0,1234};').replace(
     'int main(', PEER_EXTRA+'\nint main(').replace('exercise(); fixture_exit_entry(78);',
     'peer_exercise(); fixture_exit_entry(78);')
+HANDLER_EXTRA = r'''
+typedef struct { unsigned char packet[128]; uint64_t capacity,answer; int mode; } Checkin;
+extern void fixture_handler(void *,uint64_t,Checkin *,uint32_t);
+static void *fixture_getmsg(Checkin *p,uint64_t *size) { *size=p->capacity; return p->packet; }
+static uint64_t fixture_requirement(Checkin *p) { return p->answer; }
+static void *fixture_audit(Header *p,Checkin *m) {
+    return (unsigned char *)p+((p->size+3)&~3u)+20+(m->mode==2);
+}
+static void fixture_nested(Checkin *p) {
+    if (p->mode==1) { Checkin child=*p; child.mode=0; fixture_handler((void *)0x111,6,&child,9); }
+}
+__asm__(
+".text\n.global fixture_handler\nfixture_handler:\npush %rbp\nmov %rsp,%rbp\n"
+"push %rbx\npush %r12\npush %r14\npush %r15\nsub $0xb0,%rsp\n"
+"mov %rdi,%rbx\nmov %rdx,%r14\nmov %rdx,%r12\nmov %r14,%rdi\n"
+"lea -0xd0(%rbp),%rsi\ncall fixture_getmsg\n"
+".global fixture_handler_message\nfixture_handler_message:\nnop\nmov %rax,%r14\n"
+"mov %r12,%rdi\ncall fixture_requirement\n"
+".global fixture_handler_requirement\nfixture_handler_requirement:\nnop\ntest %al,%al\njz 1f\n"
+"mov %r14,%rdi\nmov %r12,%rsi\ncall fixture_audit\n"
+".global fixture_handler_audit\nfixture_handler_audit:\nnop\nmov %r12,%rdi\ncall fixture_nested\n"
+"1:\nmov $1,%r14\n.global fixture_handler_close\nfixture_handler_close:\nnop\n"
+"add $0xb0,%rsp\npop %r15\npop %r14\npop %r12\npop %rbx\nleave\nret\n");
+static void handler_exercise(void) {
+    uint32_t receive=0;
+    fixture_peer_created("com.example.actual-listener",(void *)0x111,0x222);
+    fixture_activate("com.example.actual-listener",6,0,0x200,&receive,0,0);
+    fixture_channel_connect(0x222,101,0,0);
+    Checkin p={0}; Header h={0x80000000,52,404,101,0,0x77303074};
+    memcpy(p.packet,&h,24); *(uint32_t *)(p.packet+24)=2;
+    uint32_t trailer[13]={0,52,17,1000,1000,1000,1000,1000,1000,1000,77,88,99};
+    memcpy(p.packet+52,trailer,sizeof(trailer));
+    p.capacity=104; p.answer=0x4501; p.mode=1;
+    fixture_handler((void *)0x111,6,&p,9);
+    p.mode=0; p.answer=0; fixture_handler((void *)0x111,6,&p,9);
+    p.answer=0x4501; p.capacity=103; fixture_handler((void *)0x111,6,&p,9);
+    p.capacity=104; p.mode=2; fixture_handler((void *)0x111,6,&p,9);
+    p.mode=0; p.capacity=0; fixture_handler((void *)0x111,6,&p,9);
+    p.capacity=2*1024*1024; fixture_handler((void *)0x111,6,&p,9);
+    printf("handler receive=%u\n",receive); fflush(stdout);
+}
+'''
+HANDLER_SOURCE = PEER_SOURCE.replace('int main(',HANDLER_EXTRA+'\nint main(').replace(
+    'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
 
 
 class BootstrapPortObserverTests(unittest.TestCase):
+    def test_checkin_scope_thread_frame_role_and_overflow_guards(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        data=bytearray(8192);reads=[]
+        data[:len(b'listener\0')]=b'listener\0'
+        struct.pack_into('<I',data,0x80,101)
+        struct.pack_into('<Q',data,0x100,0x2000)
+        struct.pack_into('<Q',data,0x730,104)
+        struct.pack_into('<5Ii',data,0x400,0x80000000,52,404,101,0,0x77303074)
+        struct.pack_into('<13I',data,0x434,0,52,9,1,2,3,4,5,6,7,8,9,10)
+        def memory(address,size):
+            reads.append((address,size));offset=address-0x1000
+            self.assertGreaterEqual(offset,0);self.assertLessEqual(offset+size,len(data))
+            return bytes(data[offset:offset+size])
+        capture=BootstrapPortCapture(dict(service_names=[],checkin_listener_name='listener',client_audit_pid=8),
+            memory,lambda:'1000-3000 rwxp 00000000 00:01 1 fixture')
+        regs=dict.fromkeys(('rdi','rsi','rdx','rcx','r8','r9','rax','rbx','rbp','rsp','r12','r13','r14','r15'),0)
+        regs.update(r15=0x1000,r12=0x111,rax=0x222,rsp=0x1100)
+        capture.capture('connection-created',regs,(1,2,0))
+        regs.update(rdi=0x111,rdx=0x333,rsp=0x1808)
+        self.assertIsNone(capture.capture('mach-event-entry',regs,(1,2,0)))
+        regs.update(rdi=0x1000,rsi=6,r8=0x1080,rsp=0x1100)
+        capture.capture('activate-entry',regs,(1,2,0));regs['r12']=0
+        capture.capture('activate-result',regs,(1,2,0))
+        regs.update(rdi=0x222,rsi=101,rdx=0)
+        capture.capture('channel-connect',regs,(1,2,0))
+        regs.update(rdi=0x111,rsi=6,rdx=0x333,rcx=9,rsp=0x1808)
+        capture.capture('mach-event-entry',regs,(1,2,0))
+        regs.update(rbp=0x1800,rbx=0x111,r14=0x333,rax=0x1400)
+        opened=capture.capture('checkin-message',regs,(1,2,0))
+        self.assertEqual(opened['packet']['trailer']['audit_token'],[3,4,5,6,7,8,9,10])
+        regs.update(r14=0x1400,rax=0x4501)
+        self.assertIsNone(capture.capture('peer-requirement-result',regs,(1,3,0)))
+        self.assertEqual(capture.capture('peer-requirement-result',regs,(1,2,0))['al'],1)
+        struct.pack_into('<I',data,0x45c,77);regs['rax']=0x1448;reads.clear()
+        actual=capture.capture('checkin-audit-pointer',regs,(1,2,0))
+        self.assertEqual(actual['audit_token'][5],77)
+        self.assertFalse(actual['matches_earlier_packet_audit_token'])
+        self.assertFalse(actual['matches_observed_client_audit_pid'])
+        self.assertEqual(reads,[(0x1448,32)])
+        regs['rax']=1;reads.clear()
+        self.assertIn('audit_unavailable',capture.capture('checkin-audit-pointer',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        regs.update(rbp=0x1810,r14=1)
+        self.assertIsNone(capture.capture('checkin-close',regs,(1,2,0)))
+        regs.update(rbp=0x1800,rbx=0x222)
+        self.assertIsNone(capture.capture('checkin-close',regs,(1,2,0)))
+        regs['rbx']=0x111
+        self.assertEqual(capture.capture('checkin-close',regs,(1,2,0))['original_message'],0x1400)
+        capture.metadata['maximum_checkins']=0
+        regs.update(rdi=0x111,rdx=0x333,rsp=0x1808)
+        capture.capture('mach-event-entry',regs,(1,2,0))
+        regs.update(r14=0x333,rax=1);reads.clear()
+        self.assertIsNone(capture.capture('checkin-message',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        self.assertIsNone(capture.capture('checkin-close',regs,(1,2,0)))
+        summary=capture.summary()['checkin_handler']
+        self.assertEqual(summary['remaining_scopes'],{})
+        self.assertEqual(summary['counts']['closed'],2)
+        self.assertEqual(summary['counts']['checkin-limit'],1)
+        regs.update(rdi=0x111,rdx=0x333,rsp=0x1908)
+        capture.capture('mach-event-entry',regs,(1,2,0))
+        pending=capture.summary()['checkin_handler']['pending_event_contexts_without_checkin']
+        self.assertEqual(pending['(1, 2, 0)'][0]['frame'],0x1900)
+
     def test_peer_activation_nested_scopes_and_capture_budgets(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         data=bytearray(4096);struct.pack_into('<Q',data,0x100,0x1800)
@@ -220,7 +328,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def test_peer_activation_channel_and_receipt_with_signals_trap_and_fault(self):
         self.run_signal_fixture(True)
 
-    def run_signal_fixture(self, peer):
+    def test_checkin_handler_bounds_requirement_and_common_close_with_signals(self):
+        self.run_signal_fixture(True, True)
+
+    def run_signal_fixture(self, peer, handler=False):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
@@ -248,7 +359,15 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 'activate_result': ('fixture_activate_result','activate-result'),
                 'channel_connect': ('fixture_channel_connect','channel-connect'),
             }
-        source_text=PEER_SOURCE if peer else SOURCE
+        if handler:
+            definitions |= {
+                'mach_event_entry': ('fixture_handler','mach-event-entry'),
+                'checkin_message': ('fixture_handler_message','checkin-message'),
+                'peer_requirement_result': ('fixture_handler_requirement','peer-requirement-result'),
+                'checkin_audit_pointer': ('fixture_handler_audit','checkin-audit-pointer'),
+                'checkin_close': ('fixture_handler_close','checkin-close'),
+            }
+        source_text=HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
@@ -264,7 +383,8 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 checked_mapped_images={str(binary):dict(sha256=digest)},
                 bootstrap_ports=dict(service_names=['com.apple.runningboard'],
                     site_actions={name:action for name,(_,action) in definitions.items()},
-                    observe_listener_receives=peer,receive_seeded_only=peer,client_audit_pid=77))
+                    observe_listener_receives=peer,receive_seeded_only=peer,client_audit_pid=77,
+                    checkin_listener_name='com.example.actual-listener'if handler else None))
             render_script(observer,sites,{},target)
             identity_script=directory/'client-identity.py';identity_script.write_text(CLIENT_IDENTITY_SCAN)
             identity_output=directory/'client-identity.json'
@@ -279,7 +399,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
                     for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',source_text),('client-identity.json',identity_output.read_text()),('client-identity.py',CLIENT_IDENTITY_SCAN)]:
                         (saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
@@ -294,12 +414,27 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 self.assertEqual(record['outcome'],'fault-observed');self.assertEqual(record['signal'],'SIGSEGV')
                 self.assertEqual(record['armed_breakpoint_count'],len(definitions));self.assertNotIn('arm_errors',record)
                 self.assertEqual(len(record['trap_observations']),1);self.assertIn('after-trap handled=3',output)
-                self.assertIn('peer receive=101'if peer else'bootstrap receive=101 send=202',output)
+                self.assertIn('handler receive=101'if handler else'peer receive=101'if peer else'bootstrap receive=101 send=202',output)
                 self.assertIn('detached',record['detach'].lower())
                 self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
                 captures=record['sites'];self.assertFalse([r for r in captures if any(k.startswith('capture_error')for k in r)])
                 values=[r['bootstrap_port_capture']for r in captures]
                 calls=[x['call']for x in values if 'call'in x]
+                if handler:
+                    messages=[x for x in values if 'checkin_id'in x and 'packet'in x]
+                    self.assertEqual(len(messages),7)
+                    requirements=[x['al']for x in values if 'al'in x]
+                    self.assertEqual(requirements,[1,1,0,1,1,1,1])
+                    audits=[x for x in values if 'audit_pointer'in x]
+                    self.assertEqual(len(audits),6)
+                    self.assertEqual(sum('audit_token'in x for x in audits),2)
+                    self.assertTrue(all(x['matches_observed_client_audit_pid']for x in audits if 'audit_token'in x))
+                    closes=[x for x in values if x.get('boundary')=='common continuation']
+                    self.assertEqual(len(closes),7)
+                    self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['remaining_scopes'],{})
+                    self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['counts']['closed'],7)
+                    self.assertNotEqual(messages[0]['frame'],messages[1]['frame'])
+                    return
                 if peer:
                     self.assertEqual([(x['kind'],x['name'],x['type'],x['flags'])for x in calls],
                         [('activate','com.example.actual-listener',6,512),('activate',None,6,512)])

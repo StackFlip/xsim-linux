@@ -18,6 +18,9 @@ class BootstrapPortCapture:
         self.sequence = 0
         self.suppressed = {}
         self.channels, self.receive_ports = {}, set()
+        self.activation_receives, self.listeners = {}, {}
+        self.pending_events, self.checkins, self.handler_counts = {}, {}, {}
+        self.checkin_sequence = 0
         self.nonclient_receives = {}
         self.budget = dict(candidates=0, emitted=0, emitted_bytes=0,
                            event_limit_drops=0, byte_limit_drops=0)
@@ -93,15 +96,114 @@ class BootstrapPortCapture:
         self.budget['emitted_bytes'] += size
         return value
 
+    def handler_capture(self, action, regs, thread):
+        pending = self.pending_events.setdefault(thread, {})
+        scopes = self.checkins.setdefault(thread, {})
+        def count(name):
+            self.handler_counts[name] = self.handler_counts.get(name, 0) + 1
+        if action == 'mach-event-entry':
+            listener = self.listeners.get(regs['rdi'])
+            if listener is None:
+                count('unselected-event')
+                return None
+            frame = regs['rsp'] - 8  # Original push RBP; mov RSP,RBP.
+            if frame not in pending and len(pending) >= 64:
+                count('pending-event-limit')
+                return None
+            if frame in pending:
+                count('pending-event-overwrite')
+            event = dict(listener=regs['rdi'], connection=listener,
+                         reason_raw=regs['rsi'], dispatch_message=regs['rdx'],
+                         fourth_argument_raw=regs['rcx'] & 0xffffffff, frame=frame)
+            pending[frame] = event
+            count('selected-event')
+            return dict(event=event)
+        frame, listener = regs['rbp'], regs['rbx']
+        if action == 'checkin-message':
+            event = pending.pop(frame, None)
+            if not event or event['listener'] != listener or event['dispatch_message'] != regs['r14']:
+                count('unmatched-message')
+                return None
+            if frame in scopes:
+                count('scope-collision')
+                return None
+            self.checkin_sequence += 1
+            scope = dict(id=self.checkin_sequence, listener=listener, frame=frame,
+                         message=regs['rax'], event=event, selected=True)
+            scopes[frame] = scope
+            count('begun')
+            if self.checkin_sequence > self.metadata.get('maximum_checkins', 64):
+                scope['selected'] = False
+                count('checkin-limit')
+                return None
+            capacity = self.word(frame - 0xd0)
+            scope['capacity'] = capacity
+            if capacity > self.metadata.get('maximum_received_extent', 1024*1024):
+                packet = dict(address=regs['rax'], capacity=capacity,
+                              unavailable='actual returned extent exceeds capture limit')
+                count('extent-limit')
+            else:
+                packet = self.packet(regs['rax'], capacity, True)
+            scope['packet'] = packet
+            header = packet.get('header')
+            if header and header['id'] != 0x77303074:
+                scope['selected'] = False
+                count('unexpected-message-id')
+                return None
+            return dict(checkin_id=scope['id'], listener=listener, frame=frame,
+                        message=scope['message'], event=event, packet=packet)
+        scope = scopes.get(frame)
+        if action == 'checkin-close':
+            if scope is None:
+                pending.pop(frame, None)
+                count('noncheckin-close')
+                return None
+            if scope['listener'] != listener:
+                count('unmatched-close')
+                return None
+            del scopes[frame]
+            count('closed')
+            return dict(checkin_id=scope['id'], listener=listener, frame=frame,
+                        original_message=scope['message'], boundary='common continuation') if scope['selected'] else None
+        if not scope or scope['listener'] != listener or scope['message'] != regs['r14']:
+            count('unmatched-'+action)
+            return None
+        if not scope['selected']:
+            return None
+        result = dict(checkin_id=scope['id'], listener=listener, frame=frame,
+                      message=scope['message'])
+        if action == 'peer-requirement-result':
+            result['al'] = regs['rax'] & 0xff
+            return result
+        packet = scope['packet']
+        trailer = packet.get('trailer', {})
+        pointer = regs['rax']
+        result['audit_pointer'] = pointer
+        expected = scope['message'] + trailer.get('offset', 0) + 20
+        if ('audit_token' in trailer and pointer == expected and
+                pointer + 32 <= scope['message'] + scope['capacity']):
+            result['audit_token'] = list(struct.unpack('<8I', self.memory(pointer, 32)))
+            result['matches_earlier_packet_audit_token'] = result['audit_token'] == trailer['audit_token']
+            result['matches_observed_client_audit_pid'] = (
+                self.metadata.get('client_audit_pid') == result['audit_token'][5])
+        else:
+            result['audit_unavailable'] = 'actual pointer or complete trailer outside validated returned extent'
+            count('audit-unavailable')
+        return result
+
     def _capture(self, action, regs, thread):
         thread = tuple(thread)
         calls = self.calls.setdefault(thread, [])
+        if action in ('mach-event-entry', 'checkin-message', 'peer-requirement-result',
+                      'checkin-audit-pointer', 'checkin-close'):
+            return self.handler_capture(action, regs, thread)
         if action == 'connection-created':
             channel = regs['rax']
             if channel not in self.channels and len(self.channels) >= self.metadata.get('maximum_channels', 64):
                 self.suppressed[action] = self.suppressed.get(action, 0) + 1
                 return None
             item = dict(channel=channel, object=regs['r12'], name=self.string(regs['r15']))
+            self.listeners.pop(regs['r12'], None)
             self.channels[channel] = item
             return item
         if action == 'channel-connect':
@@ -111,6 +213,12 @@ class BootstrapPortCapture:
                 return None
             if receive not in (0, 0xffffffff):
                 self.receive_ports.add(receive)
+            connection = self.channels[channel]
+            if (self.metadata.get('checkin_listener_name') is not None and
+                    connection['name'] == self.metadata['checkin_listener_name'] and
+                    receive not in (0, 0xffffffff) and
+                    self.activation_receives.get(connection['name']) == receive):
+                self.listeners[connection['object']] = dict(**connection, receive_port=receive)
             return dict(channel=channel, connection=self.channels[channel], receive_port=receive,
                         send_port=regs['rdx'] & 0xffffffff, checkin_message=regs['rcx'],
                         caller=self.caller(regs))
@@ -167,6 +275,8 @@ class BootstrapPortCapture:
                     self.known_ports.add(port)
                     if expected in ('checkin', 'activate'):
                         self.receive_ports.add(port)
+                    if expected == 'activate':
+                        self.activation_receives[call['name']] = port
             return result
         if action == 'mach-entry':
             options = regs['rsi'] & 0xffffffff
@@ -240,6 +350,11 @@ class BootstrapPortCapture:
         return dict(calls_begun=self.sequence, observed_returned_local_ports=sorted(self.known_ports),
                     observed_receive_names=sorted(self.receive_ports), channels=list(self.channels.values()),
                     budget=self.budget,
+                    checkin_handler=dict(counts=self.handler_counts,
+                        remaining_scopes={str(k):len(v) for k,v in self.checkins.items() if v},
+                        pending_event_contexts_without_checkin={str(k):list(v.values())
+                            for k,v in self.pending_events.items() if v},
+                        observed_listeners=list(self.listeners.values())),
                     port_scope='task-local returned names; current right lifetime and remote object identity unproved',
                     suppressed=self.suppressed,
                     remaining_calls={str(k): len(v) for k, v in self.calls.items() if v})

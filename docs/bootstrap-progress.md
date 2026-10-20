@@ -1,7 +1,69 @@
 ## Status
-Blocker: Original SpringBoard waits for its RunningBoard handshake after runningboardd successfully activates its listener and connects the returned receive port, without captured message receipt or a failing backend.
-Evidence: .cache/evidence/bootstrap-v54-peer-channel-r1/measured-summary.json
-Next: Capture the original RunningBoard check-in handler's actual message, sender audit and peer-requirement result before changing a backend.
+Blocker: Original SpringBoard waits for its RunningBoard handshake after runningboardd receives its authenticated check-in and the original peer-requirement check returns true; the application listener outcome is unmeasured.
+Evidence: .cache/evidence/bootstrap-v54-checkin-handler-r1/measured-summary.json
+Next: Capture the original application listener callback, post-callback peer flag and actual acceptance or rejection branch before changing a backend.
+
+## Original RunningBoard receives authenticated SpringBoard check-ins
+
+One replay reuses the same accepted provider `2ef48088`, v54 prefix,
+server95/start1771861, host110/start1771906, exact v42 data/UUID, seven numeric
+jobs and72 bridge bytes. No provider, configuration or Apple file changes occur.
+Seven focused controls qualify the five new original handler sites, including
+ordinary signals, trap/fault delivery, actual detach, nested/thread/frame scopes,
+success and reject closure, capacity bounds and a fresh audit-pointer read.
+All221 repository tests pass without skips in63.890s on the same six source hashes.
+
+Original runningboardd529322/start2552947 arms17 guarded sites at96.330s;
+SpringBoard529319/start2552944 arms13 at148.958s. Bounds1000s/961s derive from
+an upfront1200s observation plan. All17 peer and13 client mapped SHA/inode/live
+byte guards validate. The current client namespace PID is53133.
+
+On peer worker534035, retained scope12 follows the actual dispatch message to
+its returned raw header. The52-byte check-in has ID0x77303074 and two descriptors.
+The declared68-byte trailer exactly fills the returned120-byte extent. Capture
+retains its52-byte audit prefix; the actual getter returns header+72, and a fresh
+32-byte token read ends at+104 within that validated trailer. Audit PID53133
+matches the original SpringBoard identity, with observed version669. The version
+has no independent task-audit query. The earlier client52-byte send and this
+receipt have matching message ID/count and compatible translated descriptor
+structure. Sender dispositions16/20 become receiver types16/17. Per-task numeric
+port names are not global identities, and retries are not uniquely paired.
+Read-only XNU references are saved with the evidence.
+
+Original `_xpc_connection_check_peer_requirement` returns low AL1, followed by
+the actual common1008a continuation for the same thread/listener/frame. All64
+retained four-site scopes complete with AL1 and fresh audit tokens:30 match
+current SpringBoard53133/version669;34 separately carry53139/version667.
+Application listener callback acceptance and handshake completion remain unknown.
+The common continuation serves both accepted and rejected paths.
+
+The peer records613 events, including164 selected handler entries and64 each
+message/requirement/audit/close. Its82 begun/81 closed scopes include18
+scope-limit suppressions and one beyond-cap scope still open at detach.
+Pending non-check-in contexts and raw reasons remain in the summary. Suppressed
+2795 Mach results,1342 interface entries/calls,1341 results/errors/finals and one
+unassociated channel connect are explicit. Event/payload drops are0. The client
+records468 events,39 complete successful lookup/send cycles. No receipt absence
+is inferred from suppressed paths or limits.
+
+Qualified interrupts detach peer/client with0 in375.917s/323.363s. Selected
+actual main stacks still show peer CoreFoundation Mach receive and client
+RBSConnection `_connection`/dispatch ownership wait, without identifying a
+backend failure. Early stop completes the pending600s sample. Driver0/719.417s
+and master0/720.105s retain the initial1200s plan separately from actual runtime.
+Unload0/20.718s needs four exact SIGKILLs for runningboardd/logd/notifyd/cfprefsd;
+Qt exits-15. SpringBoard133/backboardd134 are post-unload zombie statuses, without
+a captured startup fault site or clean shutdown claim. Final inventory excludes
+zombies and finds no live originals/debuggers/managed bridge or extra host manager;
+exact95/110 remain untraced. All16 installed/72 bridge hashes match. Six frame
+samples through600s are empty; all four Simulator acceptance checks remain false.
+
+Evidence: `.cache/evidence/bootstrap-v54-checkin-handler-r1/`, its separate
+original/client/peer directories, and preparation under
+`.cache/evidence/bootstrap-v54-checkin-handler-preparation-r1/`.
+Frozen447-payload capture
+`.cache/large/bootstrap-v54-authenticated-checkin-capture-v1/snapshot.json` has SHA
+`f470e99efcd305180a3df3ffe9145075ec4244bcdf4d19ff494b1c09865579d1`.
 
 ## Original RunningBoard listener activation and channel setup succeed
 

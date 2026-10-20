@@ -9,9 +9,10 @@ its exact `com.apple.runningboard` query now returns 0/errno 0 through the real
 backend, and the original access helper returns true. A fresh replay also
 completes modern service lookup and the next Mach send for that service.
 Original runningboardd also successfully activates its listener and connects
-the returned receive port. The connection still waits; actual message receipt
-and the cause of the interrupted handshake remain unmeasured.
-All 219 tests pass without skips in the owned container. All four Simulator
+the returned receive port. Its original handler receives SpringBoard's check-in
+with a matching sender audit PID and a true peer-requirement result. The
+application listener outcome and handshake cause remain unmeasured.
+All 221 tests pass without skips in the owned container. All four Simulator
 acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).
