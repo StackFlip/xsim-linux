@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original runningboardd calls memorystatus_control to convert its default physical-memory limit and prints an unsupported-syscall diagnostic; its service initialization remains unverified.
-Evidence: .cache/evidence/native-memorystatus-v60-aux-run-r3/memorystatus-calls.json
-Next: Bootstrap's original manager replay determines whether this unsupported query prevents startup before any task footprint policy backend is designed.
+Blocker: Original runningboardd's _processForIdentifier:withAuditToken:forceStartTracking: returns no SpringBoard process after receiving non-null properties, a resolver handle and an identity.
+Evidence: .cache/evidence/bootstrap-status-adoption-v59-r1/measured-summary.json
+Next: Coordinate bootstrap's selected lifecycle block and task-name permission capture, then implement only the backed kernel behavior required by its measured failing decision.
+
+## Bootstrap confirms the original status and properties passage
+
+This is an administrative synchronization with the bootstrap owner's measured
+result, committed as `3901d38d3d2dbf3e1eaf57656382b6647704b0c0`.
+The auxiliary owner performs no new original run, provider installation, prefix
+change or test suite for this note. Its last measured result remains `4d163a8`.
+
+Bootstrap adopts the qualified auxiliary delta `3319cf63` in full receiving
+composition `ee66a3dd`. Its actual original launchd_sim status query for the
+runningboardd requestor, audit PID 94/version 133, returns 0 with flags
+`0x24000000`. The original helper returns low AL 1 and takes its positive
+continuation for SpringBoard target PID 90. Same-run RunningBoard checkin 7
+carries SpringBoard audit PID 90/version 136. Routine 712 returns 0 with
+non-null attributes and properties; the resolver handle and identity are also
+non-null. The subsequent lower lookup still returns nil, propagating through
+`processForAuditToken:` to the listener's zero branch. The failing decision
+inside that lower lookup remains unmeasured.
+
+Exact evidence belongs to bootstrap under
+`.cache/evidence/bootstrap-status-adoption-v59-r1/`, including
+`first-parent-properties-success.json` and `first-current-target-peer-chain.json`.
+Its frozen 647-payload result is
+`.cache/large/bootstrap-status-adoption-v59-result-capture-r1/snapshot.json`, SHA
+`3641a40572c7c2abbc758ce3fda7ddb7650039ecee0eb2f2f9a6e8aef3686213`.
+The bootstrap progress note records the observer cap, cleanup and remaining
+acceptance limits. All four Simulator acceptance checks remain false.
+
+Bootstrap is preparing the selected lifecycle add-process block, the cached
+`mach-task-name` sandbox precheck and the actual task-name and audit results.
+The static permission restriction is a hypothesis until that original decision
+is captured. The separate auxiliary command-28 observation below supplies no
+causal link to this lower lookup failure. Its unsupported footprint-policy
+contract and the historical frozen status handoff remain unchanged.
 
 ## Original runningboardd default footprint query observed
 
