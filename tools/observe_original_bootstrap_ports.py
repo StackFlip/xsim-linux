@@ -92,6 +92,12 @@ PEER_DEFINITIONS = {
     'process_lookup_raw_result': (RUNNINGBOARD, 0x3f707, 'process-lookup-raw-result'),
     'process_lookup_retained_result': (RUNNINGBOARD, 0x3f718, 'process-lookup-retained-result'),
     'process_lookup_zero_branch': (RUNNINGBOARD, 0x3f81c, 'process-lookup-zero-branch'),
+    'method_lookup_entry': (RUNNINGBOARD, 0x53a89, 'method-lookup-entry'),
+    'method_identifier_call': (RUNNINGBOARD, 0x53aca, 'method-lookup-identifier-call'),
+    'method_identifier_result': (RUNNINGBOARD, 0x53ad8, 'method-lookup-identifier-result'),
+    'method_identifier_null': (RUNNINGBOARD, 0x53b06, 'method-lookup-identifier-null'),
+    'method_lower_call': (RUNNINGBOARD, 0x53af3, 'method-lookup-lower-call'),
+    'method_lookup_result': (RUNNINGBOARD, 0x53b09, 'method-lookup-result'),
 }
 
 

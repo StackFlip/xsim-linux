@@ -39,6 +39,25 @@ class BootstrapPortCapture:
             raw.extend(value)
         return raw.decode(errors='replace')
 
+    def bounded_text(self, address):
+        result, raw = dict(pointer=address, terminated=False), bytearray()
+        if address:
+            try:
+                for offset in range(256):
+                    value = self.memory(address + offset, 1)
+                    if value == b'\0':
+                        result['terminated'] = True
+                        break
+                    raw.extend(value)
+                else:
+                    result['truncated'] = True
+            except Exception as error:
+                result['unavailable'] = str(error)
+        else:
+            result['unavailable'] = 'null selector pointer'
+        result.update(bytes=raw.hex(), text=raw.decode(errors='replace'))
+        return result
+
     def caller(self, regs):
         pc = self.word(regs['rsp'])
         row = next((line for line in self.maps().splitlines()
@@ -101,6 +120,58 @@ class BootstrapPortCapture:
         scopes = self.checkins.setdefault(thread, {})
         def count(name):
             self.handler_counts[name] = self.handler_counts.get(name, 0) + 1
+        if action.startswith('method-lookup-'):
+            active = [s for s in scopes.values() if s['selected'] and
+                      s.get('callback_active') and s.get('lookup_pending')]
+            if action == 'method-lookup-entry':
+                matching = [s for s in active if
+                    s['lookup_pending']['receiver'] == regs['rdi'] and
+                    s['lookup_pending']['audit_argument_object'] == regs['rdx'] and
+                    s['lookup_pending']['selector_pointer'] == regs['rsi']]
+                if not matching:
+                    count('unselected-method-entry')
+                    return None
+                scope = matching[-1]
+                frames = scope.setdefault('method_frames', {})
+                frame = regs['rsp'] - 8
+                if frame in frames:
+                    del frames[frame]
+                    count('method-frame-overwrite')
+                if len(frames) >= 16:
+                    count('method-frame-limit')
+                    return None
+                frames[frame] = dict(receiver=regs['rdi'], audit_argument_object=regs['rdx'],
+                                     selector_pointer=regs['rsi'])
+                count('method-begun')
+            else:
+                matching = [s for s in active if regs['rbp'] in s.get('method_frames', {})]
+                if not matching:
+                    count('unselected-'+action)
+                    return None
+                scope, frame = matching[-1], regs['rbp']
+            result = dict(checkin_id=scope['id'], listener=scope['listener'], frame=scope['frame'],
+                          peer=scope['callback_peer'], method_frame=frame,
+                          method_entry=scope['method_frames'][frame])
+            if action == 'method-lookup-entry':
+                result['boundary'] = 'actual guarded processForAuditToken implementation entry'
+            elif action == 'method-lookup-identifier-call':
+                result.update(receiver=regs['rdi'], selector=self.bounded_text(regs['rsi']),
+                              pid_argument=regs['rdx'] & 0xffffffff)
+            elif action == 'method-lookup-identifier-result':
+                result.update(retained_identifier=regs['rax'], identifier_is_null=regs['rax'] == 0,
+                              saved_identifier_r15=regs['r15'])
+            elif action == 'method-lookup-identifier-null':
+                result['boundary'] = 'taken nil-identifier branch before original R14 zeroing'
+            elif action == 'method-lookup-lower-call':
+                result.update(receiver=regs['rdi'], selector=self.bounded_text(regs['rsi']),
+                              identifier=regs['rdx'], opaque_audit_object=regs['rcx'],
+                              flag=regs['r8'] & 0xffffffff)
+            elif action == 'method-lookup-result':
+                result.update(retained_method_result=regs['r14'], result_is_null=regs['r14'] == 0)
+                del scope['method_frames'][frame]
+                count('method-closed')
+            count(action)
+            return result
         if action == 'listener-block-entry' or action.startswith('process-lookup-'):
             active = [s for s in scopes.values() if s['selected'] and s.get('callback_active')]
             if action == 'listener-block-entry':
@@ -112,6 +183,10 @@ class BootstrapPortCapture:
                     if previous.get('listener_block_frame') == frame:
                         previous.pop('listener_block_frame')
                         previous.pop('listener_block', None)
+                        if previous.pop('lookup_pending', None):
+                            count('outer-dispatch-abandoned-at-block-reuse')
+                        for unused in previous.pop('method_frames', {}).values():
+                            count('method-frame-abandoned-at-block-reuse')
                         count('listener-block-frame-reused')
                 try:
                     peer = self.word(regs['rdi'] + 0x20)
@@ -141,23 +216,14 @@ class BootstrapPortCapture:
                               selector_pointer=regs['rsi'], audit_argument_object=regs['rdx'],
                               audit_argument_object_is_null=regs['rdx'] == 0,
                               dispatch_target=regs['r12'])
-                selector, raw = dict(pointer=regs['rsi'], terminated=False), bytearray()
-                if regs['rsi']:
-                    try:
-                        for offset in range(256):
-                            value = self.memory(regs['rsi'] + offset, 1)
-                            if value == b'\0':
-                                selector['terminated'] = True
-                                break
-                            raw.extend(value)
-                        else:
-                            selector['truncated'] = True
-                    except Exception as error:
-                        selector['unavailable'] = str(error)
-                else:
-                    selector['unavailable'] = 'null selector pointer'
-                selector.update(bytes=raw.hex(), text=raw.decode(errors='replace'))
-                result['selector'] = selector
+                result['selector'] = self.bounded_text(regs['rsi'])
+                if scope.get('lookup_pending'):
+                    count('pending-outer-dispatch-overwrite')
+                if scope.get('method_frames'):
+                    count('method-frames-abandoned-at-dispatch-overwrite')
+                scope['lookup_pending'] = {key:result[key] for key in
+                    ('receiver', 'audit_argument_object', 'selector_pointer')}
+                scope['method_frames'] = {}
                 # Original xpc_connection_get_audit_token fills this exact
                 # frame slot. RDX is an Objective-C object, never raw32 bytes.
                 try:
@@ -169,6 +235,10 @@ class BootstrapPortCapture:
                     result['original_getter_audit_unavailable'] = str(error)
             elif action == 'process-lookup-raw-result':
                 result.update(raw_result=regs['rax'], raw_result_is_null=regs['rax'] == 0)
+                scope.pop('lookup_pending', None)
+                result['method_frames_open_at_outer_return'] = len(scope.pop('method_frames', {}))
+                if result['method_frames_open_at_outer_return']:
+                    count('method-frames-abandoned-at-outer-return')
             elif action == 'process-lookup-retained-result':
                 result.update(retained_result=regs['r12'], retained_result_is_null=regs['r12'] == 0)
             elif action == 'process-lookup-zero-branch':
@@ -298,10 +368,18 @@ class BootstrapPortCapture:
             if scope['listener'] != listener:
                 count('unmatched-close')
                 return None
+            open_methods = len(scope.get('method_frames', {}))
+            pending_dispatch = bool(scope.get('lookup_pending'))
+            if pending_dispatch:
+                count('outer-dispatch-abandoned-at-checkin-close')
+            for unused in range(open_methods):
+                count('method-frame-abandoned-at-checkin-close')
             del scopes[frame]
             count('closed')
             return dict(checkin_id=scope['id'], listener=listener, frame=frame,
-                        original_message=scope['message'], boundary='common continuation') if scope['selected'] else None
+                        original_message=scope['message'], boundary='common continuation',
+                        pending_outer_dispatch_at_close=pending_dispatch,
+                        open_method_frames_at_close=open_methods) if scope['selected'] else None
         if action.startswith('listener-'):
             if not scope or scope['listener'] != listener or not scope['selected']:
                 count('unmatched-'+action)
@@ -384,7 +462,7 @@ class BootstrapPortCapture:
         thread = tuple(thread)
         calls = self.calls.setdefault(thread, [])
         if action in ('mach-event-entry', 'checkin-message', 'peer-requirement-result',
-                      'checkin-audit-pointer', 'checkin-close') or action.startswith(('listener-', 'process-lookup-')):
+                      'checkin-audit-pointer', 'checkin-close') or action.startswith(('listener-', 'process-lookup-', 'method-lookup-')):
             return self.handler_capture(action, regs, thread)
         if action == 'connection-created':
             channel = regs['rax']
@@ -540,6 +618,10 @@ class BootstrapPortCapture:
                     observed_receive_names=sorted(self.receive_ports), channels=list(self.channels.values()),
                     budget=self.budget,
                     checkin_handler=dict(counts=self.handler_counts,
+                        pending_outer_dispatches={str(k):sum(bool(s.get('lookup_pending')) for s in v.values())
+                            for k,v in self.checkins.items() if any(s.get('lookup_pending') for s in v.values())},
+                        remaining_method_frames={str(k):sum(len(s.get('method_frames', {})) for s in v.values())
+                            for k,v in self.checkins.items() if any(s.get('method_frames') for s in v.values())},
                         remaining_scopes={str(k):len(v) for k,v in self.checkins.items() if v},
                         pending_event_contexts_without_checkin={str(k):list(v.values())
                             for k,v in self.pending_events.items() if v},

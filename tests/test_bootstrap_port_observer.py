@@ -208,8 +208,85 @@ static void fixture_listener_callback(void *listener,void *peer) {
 LOOKUP_SOURCE = PEER_SOURCE.replace('int main(',LOOKUP_EXTRA+'\nint main(').replace(
     'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
 
+METHOD_EXTRA = LOOKUP_EXTRA.replace(r'''static uint64_t fixture_lookup_method(void *receiver,void *selector,void *object,Checkin *p) {
+    return receiver && p->mode==1 ? 0x7777 : 0;
+}''',r'''
+extern uint64_t fixture_actual_method(void *,void *,void *,Checkin *);
+static const char fixture_method_selector[]="processForAuditToken:";
+static const char fixture_identifier_selector[]="identifierWithPid:";
+static const char fixture_lower_selector[]="_processForIdentifier:auditToken:startTracking:";
+static uint64_t fixture_identifier(void *receiver,void *selector,uint32_t pid,Checkin *p) {
+    if(p->mode==1) { Checkin child=*p; child.mode=0;
+        fixture_actual_method((void *)0x2222,(void *)fixture_method_selector,(void *)1,&child); }
+    return p->mode==1 ? 0x7777 : 0;
+}
+static uint64_t fixture_lower(void *receiver,void *selector,uint64_t ident,void *object,uint32_t flag) {
+    return ident;
+}
+static uint64_t fixture_lookup_method(void *receiver,void *selector,void *object,Checkin *p) {
+    return receiver ? fixture_actual_method(receiver,selector,object,p) : 0;
+}
+__asm__(
+".text\n.global fixture_actual_method\nfixture_actual_method:\npush %rbp\nmov %rsp,%rbp\n"
+"push %r15\npush %r14\npush %r12\npush %rbx\n"
+"mov %rdi,%r14\nmov %rdx,%rbx\nmov %rcx,%r12\n"
+"mov $0x3333,%rdi\nlea fixture_identifier_selector(%rip),%rsi\nmov 92(%r12),%edx\nmov %r12,%rcx\n"
+".global fixture_identifier_call\nfixture_identifier_call:\nnop\ncall fixture_identifier\nmov %rax,%r15\n"
+".global fixture_identifier_result\nfixture_identifier_result:\nnop\ntest %rax,%rax\njz 1f\n"
+"mov %r14,%rdi\nlea fixture_lower_selector(%rip),%rsi\nmov %r15,%rdx\nmov %rbx,%rcx\nmov $1,%r8d\n"
+".global fixture_lower_call\nfixture_lower_call:\nnop\ncall fixture_lower\nmov %rax,%r14\njmp 2f\n"
+"1:\n.global fixture_identifier_null\nfixture_identifier_null:\nnop\nxor %r14d,%r14d\n"
+"2:\n.global fixture_method_result\nfixture_method_result:\nnop\nmov %r14,%rax\n"
+"pop %rbx\npop %r12\npop %r14\npop %r15\nleave\nret\n");
+''').replace(
+    'static const char fixture_lookup_selector[]="processForAuditToken:";',
+    '__asm__(".set fixture_lookup_selector,fixture_method_selector");')
+METHOD_SOURCE = PEER_SOURCE.replace('int main(',METHOD_EXTRA+'\nint main(').replace(
+    'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
+
 
 class BootstrapPortObserverTests(unittest.TestCase):
+    def test_method_pending_interval_identity_frames_and_nil_branch(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        reads=[]
+        def memory(address,size):
+            reads.append((address,size));raise ValueError('no synthetic pointed read permitted')
+        capture=BootstrapPortCapture({},memory,lambda:'')
+        scope=dict(id=1,listener=0x111,frame=0x1900,message=0x1400,selected=True,
+                   callback_peer=0x222,callback_active=True,listener_block_frame=0x1800,
+                   listener_block=0x1500)
+        capture.checkins[(1,2,0)]={0x1900:scope}
+        regs=dict(rdi=0x333,rsi=0x444,rdx=0x555,rsp=0x1708,rbp=0x1700,rax=0,r12=0,r14=0,r15=0,r8=1,rcx=0x555)
+        self.assertIsNone(capture.capture('method-lookup-entry',regs,(1,2,0)))
+        scope['lookup_pending']=dict(receiver=0x333,selector_pointer=0x444,audit_argument_object=0x555)
+        self.assertIsNone(capture.capture('method-lookup-entry',regs,(1,3,0)))
+        regs['rdx']=1
+        self.assertIsNone(capture.capture('method-lookup-entry',regs,(1,2,0)))
+        regs['rdx']=0x555
+        self.assertEqual(capture.capture('method-lookup-entry',regs,(1,2,0))['method_frame'],0x1700)
+        self.assertEqual(reads,[])
+        regs.update(rsp=0x1608,rbp=0x1600)
+        capture.capture('method-lookup-entry',regs,(1,2,0))
+        self.assertIn('before original R14',capture.capture('method-lookup-identifier-null',regs,(1,2,0))['boundary'])
+        self.assertTrue(capture.capture('method-lookup-result',regs,(1,2,0))['result_is_null'])
+        regs.update(rbp=0x1710)
+        self.assertIsNone(capture.capture('method-lookup-identifier-result',regs,(1,2,0)))
+        regs.update(rbp=0x1700,rdx=0xffffffff0000004d)
+        actual=capture.capture('method-lookup-identifier-call',regs,(1,2,0))
+        self.assertEqual(actual['pid_argument'],77)
+        self.assertIn('unavailable',actual['selector'])
+        regs.update(rax=0x7777,r15=0x7777)
+        self.assertFalse(capture.capture('method-lookup-identifier-result',regs,(1,2,0))['identifier_is_null'])
+        regs.update(r14=0)
+        self.assertTrue(capture.capture('method-lookup-result',regs,(1,2,0))['result_is_null'])
+        regs.update(rbp=0x1800)
+        self.assertEqual(capture.capture('process-lookup-raw-result',regs,(1,2,0))['method_frames_open_at_outer_return'],0)
+        reads.clear();regs.update(rsp=0x1708)
+        self.assertIsNone(capture.capture('method-lookup-entry',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        self.assertEqual(capture.summary()['checkin_handler']['pending_outer_dispatches'],{})
+        self.assertEqual(capture.summary()['checkin_handler']['remaining_method_frames'],{})
+
     def test_process_lookup_object_frame_selector_and_raw_token_bounds(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         reads=[];data=bytearray(4096)
@@ -555,7 +632,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def test_original_process_lookup_zero_nonzero_and_nil_receiver_with_signals(self):
         self.run_signal_fixture(True, True, True, True, True)
 
-    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False):
+    def test_internal_method_identifier_branches_and_nested_frames_with_signals(self):
+        self.run_signal_fixture(True, True, True, True, True, True)
+
+    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
@@ -609,7 +689,16 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 'process_lookup_retained_result': ('fixture_process_retained','process-lookup-retained-result'),
                 'process_lookup_zero_branch': ('fixture_process_zero','process-lookup-zero-branch'),
             }
-        source_text=LOOKUP_SOURCE if lookup else CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
+        if method:
+            definitions |= {
+                'method_lookup_entry': ('fixture_actual_method','method-lookup-entry'),
+                'method_identifier_call': ('fixture_identifier_call','method-lookup-identifier-call'),
+                'method_identifier_result': ('fixture_identifier_result','method-lookup-identifier-result'),
+                'method_identifier_null': ('fixture_identifier_null','method-lookup-identifier-null'),
+                'method_lower_call': ('fixture_lower_call','method-lookup-lower-call'),
+                'method_lookup_result': ('fixture_method_result','method-lookup-result'),
+            }
+        source_text=METHOD_SOURCE if method else LOOKUP_SOURCE if lookup else CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
@@ -641,7 +730,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-lookup'if lookup else'bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-method'if method else'bootstrap-lookup'if lookup else'bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
                     for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',source_text),('client-identity.json',identity_output.read_text()),('client-identity.py',CLIENT_IDENTITY_SCAN)]:
                         (saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
@@ -712,6 +801,15 @@ class BootstrapPortObserverTests(unittest.TestCase):
                             self.assertTrue(all(x['selector']['text']=='processForAuditToken:'and x['selector']['terminated']for x in lookups))
                             self.assertEqual(sum(not x['raw_result_is_null']for x in raw),1)
                             self.assertEqual(sum(not x['retained_result_is_null']for x in retained),1)
+                            if method:
+                                entries=[x for x in values if x.get('boundary')=='actual guarded processForAuditToken implementation entry']
+                                ids=[x for x in values if 'retained_identifier'in x]
+                                nils=[x for x in values if x.get('boundary')=='taken nil-identifier branch before original R14 zeroing']
+                                results=[x for x in values if 'retained_method_result'in x]
+                                self.assertEqual((len(entries),len(ids),len(nils),len(results)),(6,6,5,6))
+                                self.assertEqual(sum(not x['result_is_null']for x in results),1)
+                                self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['pending_outer_dispatches'],{})
+                                self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['remaining_method_frames'],{})
                     return
                 if peer:
                     self.assertEqual([(x['kind'],x['name'],x['type'],x['flags'])for x in calls],

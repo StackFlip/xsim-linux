@@ -17,7 +17,9 @@ listener callback. Its actual `processForAuditToken:` dispatch has a non-null
 receiver and object argument but returns nil, triggering the cancellation path.
 The internal lookup failure remains unmeasured. Owned helper jobs survive failed
 cleanup, so another original replay is on hold.
-All 227 tests pass without skips in the owned container. All four Simulator
+A separate owned diagnostic matches self PID, audit and process identity at
+PID 102541 while both public bootstrap context operations return 1105.
+All 229 tests pass without skips in the owned container. All four Simulator
 acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).

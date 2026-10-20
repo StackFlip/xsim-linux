@@ -1,7 +1,54 @@
 ## Status
 Blocker: Original runningboardd's listener calls processForAuditToken: with a non-null receiver and audit-token object, gets nil, and cancels SpringBoard's peer; the internal lookup failure is unmeasured.
 Evidence: .cache/evidence/bootstrap-v54-process-result-r1/measured-summary.json
-Next: Resolve the exact owned helper-job cleanup failure, then capture the actual lookup implementation and internal result before changing a backend.
+Next: Resolve owned helper-job cleanup using a reviewed high-PID qualification and transition plan, then capture the original lookup implementation before changing a backend.
+
+## Public high-PID caller reproduces bootstrap context failure
+
+One accepted frozen diagnostic runs in the preserved v54 prefix, without Apple
+attachment, provider installation, job mutation, bootstrap override or PID manipulation.
+Package `86d52efd` has31 verified read-only payloads; owned executable SHA is
+`c3b5261e3a1bb85f70f89b680e77cc4c55cbe933d97eb8caf250d6f14f9518e0`.
+The single command exits1 in0.961s. Actual getpid102541, TASK_AUDIT_TOKEN result0/
+count8/PID102541/version1409 and public proc_pidinfo flavor13 result64/errno0/
+PID102541 match independent live Linux1053265/start3081508/NSpid102541. This
+independent version query belongs only to the diagnostic, not original SpringBoard.
+
+Actual task bootstrap4 succeeds with right1799. Genuine MIG418 and public
+bootstrap_parent each return1105/errno0 with null outputs. Manager queries are
+skipped because context is null; -1 does not represent attempted manager RPCs.
+All acquired-right cleanup results are0. The low-PID native control had passed;
+this run establishes actual high-PID identity/error correlation. No serving
+anonymous-job rejection branch, OOM or original RunningBoard lookup cause follows
+from the status alone. No second caller control is run.
+
+All16 installed/72 bridge hashes match before and after. Exact untraced server95/
+start1771861 and host110/start1771906 remain; no Apple runtime, debugger or live
+probe remains. Manager996653 and Indigo1009419/IOSurface1009420 survivors are
+unchanged. Helper cleanup remains incomplete and original replays remain held.
+
+Separately, six method-internal sites are prepared offline for actual entry,
+identifier factory input/result, nil branch, lower dispatch and common result.
+A pending outer dispatch interval matches receiver/object/SEL/current worker and
+closes at raw return, preventing later calls from inheriting stale association.
+Nested method frames, collisions, abandoned intervals and bounds are explicit.
+Fifteen focused controls include a real34-site synthetic program with ordinary
+signals/trap/fault/actual detach, six implementation entries, five nil-identifier
+branches and one nonzero common result. All229 tests pass without skips in62.726s
+on six stable hashes. This preparation advances no original-process gate; actual
+receiver class/IMP and internal original lookup failure are still unmeasured.
+
+The rollback inventory preserves exact old-prefix identities, frozen provider/
+bridge hashes, v42 data inode/UUID and14 configuration-file hashes. A source check
+at accepted darlingserver.cpp:703-705 shows startup uses CLONE_NEWPID. A new server
+therefore resets the inner Darwin PID namespace even in the same container.
+The high-PID qualification/transition plan remains unresolved. No shutdown,
+restart, adoption, namespace reset or PID churn occurs.
+
+Evidence: `.cache/evidence/bootstrap-v54-context-identity-r1/`; method preparation
+`.cache/evidence/bootstrap-v54-method-implementation-preparation-r1/`.
+Frozen257-payload receiving checkpoint `c175ffc8`:
+`.cache/large/bootstrap-v54-context-identity-capture-v1/snapshot.json`.
 
 ## Original listener process lookup returns nil before cancellation
 
