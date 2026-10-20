@@ -1,10 +1,86 @@
 ## Status
 Blocker: Original SpringBoard receives PID -1 from its nonnull current-process handle during FrontBoard registration and aborts before a frame reaches Qt.
-Evidence: `.cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json`
-Next: Stopped under the user's filter rule; preserve input-integration preparation and await explicit continuation.
+Evidence: `.cache/evidence/display-remote-ca-qt-hid-resume-v1/verification.json`
+Next: Use the frozen renderer and Qt input path when bootstrap reaches an original screen, then measure actual child-domain or BackBoard input consumption.
 
+## Original remote Core Animation paint and parent-host HID callbacks overlap
 
+The user explicitly resumes the previous filter-stop checkpoint. Fresh
+qualification verifies candidate `812aade2` and passes all 209 tests without
+skips in 53.820 seconds, plus the exact passive process-reader fixture and
+viewport rejection controls. The earlier stopped dispatch's second replay
+stays unread and unaccepted. Only `xsim-display` and its existing
+`display-handoff-prefix-v3` are used. No provider, prefix or Apple file changes.
 
+Fresh attempt 1 records actual Qt input and original HID callbacks, then its
+observer incorrectly rejects a legitimate fifth original frame because its
+predicate requires exactly sequence 4. The failure terminates the renderer's
+Docker wrapper before its normal cleanup marker. Wrapper zero is not an
+original normal-exit result. Frozen failure capture `dfb20714` preserves all
+commands and observations, including new dead client 3576. No integration
+gate is accepted from that attempt. The predicate now requires a current
+sequence of at least 4, matching receipt count, dimensions, stride, format,
+RGBA hash and successful fresh actual paint. Sequence 4 and 5 positive
+controls and 18 rejection cases pass. Independent review qualifies that exact
+revision before the second replay. No rendering or input provider changes.
+
+Fresh attempt 2 passes in 68.261 seconds. The original-library CA probe exits
+0 in 64.040 seconds with `original_cleanup_return=1 draws=2`; the distinct
+original-library HID consumer exits 0 in 44.877 seconds with callback mask 15
+and callback removal. Actual Qt XTEST keyboard usage 4 down/up and pointer
+down/up at widget pixel 234,1899 reach original SimulatorClient, SimulatorHID
+and IOKit callbacks at normalized 0.2,0.75. HID Close remains skipped under the
+accepted process-lifetime policy for the measured original Close fault.
+
+Original frame client audit PID/generation 677/692 exports six presentations
+in one actual swapchain. Its three full-surface seeds and three restricted
+partial updates preserve actual surface IDs and seeds. Qt matches each
+transport payload and each successful `drawImage`/`QPainter::end` observation
+with stale=0 and diagnostic=0. All RGBA hashes are
+`b2275b998fb1231d53cf0a230acd206c28a90e4d135458c35bb207e253901b7a`.
+The independently decoded PNG has 256 opaque red pixels and 2,962,184
+transparent pixels; file hash is
+`b5bd5999a0e045cd90cc5839d92fd8212bf85b70eaa3439e1a2c1cec240628f8`.
+Equal frame hashes do not establish distinct pixel changes or an input-driven
+iOS screen response.
+
+Input client audit 676/691 registers once and receives four genuine Indigo
+Mach sends with result 0 and matching actual callbacks. After those callbacks
+finish, original CA source Linux PID 3829/starttime 1061038 is still alive,
+its hold-end is absent, and Qt has painted the matched fresh sequence 5.
+The original context ID 3165023767 and original render-context pointer agree
+across both real draw/update rounds. Both original waits and counters pass.
+The opt-in hold measures 20.1173895 seconds with sleep result 0, then the
+original context invalidates and cleanup returns. No direct context ID is
+present in the SFB wire; source identity, one swapchain, actual surfaces and
+frame audits establish the observed connection. Rendering and HID remain
+distinct processes in the parent host domain.
+
+Fresh original disk hashes, read-only mount evidence and checked mapped
+Mach-O UUID guards establish the recorded original-image scope. This run has
+no fresh saved mapping inode or text-byte hash, and inherits the original DMG
+digest explicitly. CoreGraphics receives a supplemental post-run immutable
+disk hash, separately labelled. No stronger mapped-identity claim is made.
+
+Final inventory has no live run task or temporary managed launchd. Baseline
+server 55/starttime 162903 and host launchd 70 survive; TracerPid is 0 and all
+ten production hashes match before, after and finally. Five dead entries
+remain, including the failed first attempt's 3576. Successful attempt 2 adds
+no dead process. Each managed removal returns 1 with ENOENT, and the temporary
+managed launchd later disappears through its ordinary idle path. Qt is
+runner-terminated with status -15. No normal Qt exit or full clean lifecycle
+is claimed.
+
+Frozen measured capture: `.cache/large/display-remote-ca-qt-hid-resume-capture-v1/snapshot.json`,
+manifest SHA-256 `c7c8a444de7adf96a81d9c7db387efa80fa29bafd8d03dc2bdbc8b9b4d642b89`. Reusable receiver contract is
+`bootstrap-handoff.md` in that capture; it references unchanged frozen host
+handoff `f006273a`, installable bridge `db26af07` and HID probe `986e3133`.
+No bootstrap installation or child job is performed. This is an original
+library component overlap result. Physical compositor visibility, a
+SpringBoard or iOS application screen, child-domain or BackBoard input and an
+input-driven iOS screen change remain unverified. All four Simulator
+acceptance checks remain false. Worker and independent reviewer OpenAI
+`gpt-6.1-sol`.
 
 
 ## Display input integration checkpoint at the global filter stop
