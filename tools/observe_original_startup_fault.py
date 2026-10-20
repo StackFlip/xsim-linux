@@ -138,6 +138,29 @@ CONNECTION_SITES.update({
         ('rbs_initializer_pid_stored', 0x494dd, ['raw-object-r12', 'raw-object-rbx']),
     )
 })
+SANDBOX = '/RuntimeRoot/usr/lib/system/libsystem_sandbox.dylib'
+HOST_KERNEL = '/usr/lib/system/libsystem_kernel.dylib'
+SANDBOX_IMAGES = {
+    RBS: PROCESS_IMAGES[RBS],
+    SANDBOX: 'b9728e96f1bc11c806b589deb924568187514b94045b3813aa6ff7a6e1328dee',
+    HOST_KERNEL: 'cbd06593691bb456a2cd76296fdd8e78c266d98ba1af42f879a60d8878287a8c',
+}
+SANDBOX_SITES = {
+    name: [['image', image, vm, 0, fat], captures]
+    for name, image, vm, fat, captures in (
+        ('rbs_sandbox_check_call', RBS, 0x971e, 16384, ['sandbox-check-entry']),
+        ('rbs_sandbox_check_return', RBS, 0x9723, 16384, ['signed-eax', 'darwin-errno']),
+        ('rbs_sandbox_access_return', RBS, 0x435d9, 16384, ['signed-eax', 'rbs-connection-rbx']),
+        ('rbs_disconnect_entry', RBS, 0x44ac0, 16384, ['rbs-connection', 'return-caller']),
+        ('rbs_disconnect_state_store', RBS, 0x44b1b, 16384, ['rbs-connection-rbx']),
+        ('rbs_disconnect_state_stored', RBS, 0x44b26, 16384, ['rbs-connection-rbx']),
+        ('sandbox_check_entry', SANDBOX, 0xcfb, 16384, ['sandbox-check-entry', 'return-caller']),
+        ('sandbox_backend_call', SANDBOX, 0x1057, 16384, ['sandbox-backend-entry', 'darwin-errno']),
+        ('sandbox_backend_return', SANDBOX, 0x105c, 16384, ['signed-eax', 'darwin-errno']),
+        ('provider_sandbox_entry', HOST_KERNEL, 0x438ec, 0, ['sandbox-backend-entry', 'return-caller']),
+        ('provider_sandbox_raw_return', HOST_KERNEL, 0x438f6, 0, ['darwin-errno']),
+    )
+}
 
 TARGETS = {
     'backboardd': ('usr/libexec/backboardd',
@@ -190,11 +213,13 @@ def main():
                         help='Correlate original connection, dispatch block, identity and handle construction')
     traces.add_argument('--trace-process-connection', action='store_true',
                         help='Correlate original XPC connection errors, disconnect and fallback handle initialization')
+    traces.add_argument('--trace-sandbox-check', action='store_true',
+                        help='Observe original RunningBoard sandbox arguments, mapped backend result and errno')
     parser.add_argument('--preserve-traps', action='store_true',
                         help='Capture SIGTRAP and preserve its actual delivery and disposition')
     args = parser.parse_args()
     assert 1 <= args.bound_seconds <= (2400 if args.trace_handle_producer or args.trace_process_connection else 600)
-    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit or args.trace_current_process or args.trace_handle_producer or args.trace_process_connection
+    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit or args.trace_current_process or args.trace_handle_producer or args.trace_process_connection or args.trace_sandbox_check
     assert not traced or args.target == 'springboard'
     images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else EXIT_IMAGES if args.trace_exit else {}
     sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else EXIT_SITES if args.trace_exit else {}
@@ -204,6 +229,8 @@ def main():
         images, sites = PROCESS_IMAGES, PRODUCER_SITES
     if args.trace_process_connection:
         images, sites = CONNECTION_IMAGES, CONNECTION_SITES
+    if args.trace_sandbox_check:
+        images, sites = SANDBOX_IMAGES, SANDBOX_SITES
     if args.trace_loader_exit:
         from xsim.macho import MachO
         loader = (args.provider_snapshot / 'dyld').read_bytes()
@@ -256,6 +283,12 @@ def main():
                     sha256=CONNECTION_IMAGES[LIBXPC], text_vm=0, fat_offset=16384,
                     anchor_vm=0x5689, symbols=dict(type_error=0x4b500,
                         connection_invalid=0x46680, connection_interrupted=0x46628))
+            if args.trace_sandbox_check:
+                identity['selected_thread_only'] = True
+                identity['image_sha256'] = {}
+                identity['checked_mapped_images'] = {name: dict(sha256=digest) for name, digest in images.items()}
+                identity['checked_mapped_images'][HOST_KERNEL]['aliases'] = [
+                    '/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib']
             if args.trace_loader_exit:
                 # The Darwin mount namespace path is not necessarily reachable
                 # through /proc/PID/root. Validate the mapped inode directly.

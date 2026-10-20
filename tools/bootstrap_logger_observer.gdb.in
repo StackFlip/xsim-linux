@@ -188,6 +188,46 @@ class Site(gdb.Breakpoint):
                 try:
                     if capture == 'str-rdi':
                         item['rdi_string'] = string(regs['rdi'])
+                    elif capture == 'sandbox-check-entry':
+                        filter_type = regs['rdx'] & 0x81ffffff
+                        item['sandbox_check'] = dict(
+                            pid=struct.unpack('<i', struct.pack('<I', regs['rdi'] & 0xffffffff))[0],
+                            operation_address=regs['rsi'], operation=string(regs['rsi']) if regs['rsi'] else None,
+                            filter=regs['rdx'] & 0xffffffff,
+                            service_address=regs['rcx'],
+                            service=string(regs['rcx']) if filter_type == 2 and regs['rcx'] else None)
+                    elif capture == 'sandbox-backend-entry':
+                        policy = string(regs['rdi'])
+                        backend = dict(policy=policy, call=regs['rsi'] & 0xffffffff,
+                                       argument_address=regs['rdx'])
+                        # Only original Sandbox call 2 has this checked header.
+                        # Other __sandbox_ms operations have different layouts.
+                        if policy == 'Sandbox' and backend['call'] == 2:
+                            address = regs['rdx']
+                            raw = memory(address, 48)
+                            backend['header_bytes'] = raw.hex()
+                            backend['result_address'] = word(address)
+                            backend['pid'] = word(address + 8)
+                            operation = word(address + 16)
+                            backend['operation'] = string(operation) if operation else None
+                            backend['filter_type'] = word(address + 24)
+                            backend['filter_argument'] = word(address + 32)
+                            backend['flags'] = raw[40]
+                        item['sandbox_backend'] = backend
+                    elif capture == 'darwin-errno':
+                        # This provider's ___error reads Darwin TSD slot 1 at
+                        # GS+8. A null slot selects its global fallback, which
+                        # this capture deliberately reports as unresolved.
+                        base = int(gdb.parse_and_eval('$gs_base'))
+                        address = word(base + 8) if base else 0
+                        item['darwin_errno'] = dict(gs_base=base,
+                            slot_address=base + 8 if base else None, address=address,
+                            value=struct.unpack('<i', memory(address, 4))[0] if address else None)
+                    elif capture == 'return-caller':
+                        caller = word(regs['rsp'])
+                        item['return_caller'] = dict(return_pc=caller,
+                            return_address_location=regs['rsp'], frame_chain=frames(),
+                            caller_bytes=memory(max(0, caller - 32), 48).hex(), maps=maps())
                     elif capture == 'exit-caller':
                         caller = word(regs['rsp'])
                         status = struct.unpack('<i', struct.pack('<I', regs['rdi'] & 0xffffffff))[0]

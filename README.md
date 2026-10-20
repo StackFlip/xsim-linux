@@ -4,14 +4,15 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-Work stopped on 2026-10-20 under the user's filter rule after a bootstrap
-cybersecurity filter rejection. Pending connection-observer qualification
-remains unknown; the earlier accepted result still holds. The runtime blocker
-is original
-SpringBoard passing a positive process ID into identity creation, then receiving
-a new RBSProcessHandle from `initWithIdentity:` whose pid field changes from 0
-to -1 across the call. The initializer branch and backend remain unknown. Historical filter checkpoints
-and later accepted measurements are preserved in [the porting record](docs/PORTING.md).
+Work resumed on 2026-10-20 with fresh observer qualification and unchanged
+providers. The current runtime blocker is original SpringBoard's
+`sandbox_check` for `com.apple.runningboard`. It reaches the installed
+syscall 381 backend and returns -1 with actual Darwin errno 78, function not
+implemented. Its RunningBoard helper reports no access and the same connection
+disconnects. The kernel workstream must provide a real policy-query backend.
+All 210 tests pass; all four Simulator acceptance checks remain false.
+Historical filter checkpoints and accepted measurements remain in
+[the porting record](docs/PORTING.md).
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file

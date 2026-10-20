@@ -1,7 +1,81 @@
 ## Status
-Blocker: Original SpringBoard's RunningBoardServices sandbox-access helper returns false before the same connection changes from state 1 to disconnected state 3; the underlying sandbox_check result remains unmeasured.
-Evidence: .cache/evidence/bootstrap-rbs-connection-v53-20261020-resume-r1/measured-summary.json
-Next: Capture original SpringBoard's sandbox_check PID, operation, filter, service, return and actual errno at its RunningBoardServices mach-lookup check.
+Blocker: Original SpringBoard's sandbox_check for com.apple.runningboard reaches syscall 381 and returns -1 with errno 78, so its RunningBoard connection helper reports no access and disconnects.
+Evidence: .cache/evidence/bootstrap-rbs-sandbox-check-v53-20261020-r1/measured-summary.json
+Next: Kernel ownership must provide a real Sandbox policy-query backend for the measured syscall before bootstrap adopts another frozen provider.
+
+## Original RunningBoard mach lookup reaches unimplemented syscall 381
+
+One fresh unchanged-provider replay qualifies the narrower observer before
+attachment. All 210 repository tests pass without skips in 52.880 seconds.
+The new synthetic fixture checks the actual argument registers, a 48-byte
+Sandbox call-2 header, null operation and non-string filters, direct return
+addresses, Darwin GS errno slot 1, ordinary signals, breakpoint trap and
+delivered final fault. Independent review accepts all eight current source
+hashes and the offline qualification.
+
+Original SpringBoard Linux 600539/starttime 1173120 produces 759 records;
+twelve consecutive target records are 607 through 618. All eleven original
+and provider sites validate mapped inodes, hashes and sixteen live instruction
+bytes before arming. No arm or capture error occurs. Worker 608520 calls
+original `sandbox_check` with PID 88309, operation `mach-lookup`, filter
+`0x40000002` and service `com.apple.runningboard`. Original libsystem_sandbox
+passes the same PID/operation/service pointer in its real header, with policy
+`Sandbox`, call 2, internal filter type 6 and flags 1.
+
+The exact installed libsystem_kernel provider receives that unchanged header
+through `__sandbox_ms` at VM 0x438ec, whose checked bytes select syscall 381.
+Its actual raw return at VM 0x438f6 is signed -78. At that point this worker's
+Darwin GS slot-1 errno pointer still contains 0. After the provider's genuine
+error conversion, original libsystem_sandbox returns -1 with that exact
+thread's errno 78. Original RunningBoardServices receives -1 and errno 78.
+The following worker and main helper results have AL zero. The raw-return
+errno sample precedes the error write; it is not the completed call's errno.
+
+The same worker enters original `_disconnect` on connection
+105553136173216. Its actual entry RSP return PC normalizes to original
+RunningBoardServices VM 0x21be7, immediately after the handshake block's call
+at 0x21be2. Independent review checks those original bytes, as well as the
+sandbox entry's actual return to RBS VM 0x9723. The same connection contains
+state 1 before VM 0x44b1b and state 3 after VM 0x44b26. This captures the
+underlying unsupported operation before the observed helper failure and
+connection disconnect; it does not implement a policy decision.
+
+The user's read-only XNU reference remains at
+`f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`, tag `xnu-12377.1.9`.
+`bsd/sys/errno.h:211` defines ENOSYS 78 as function not implemented.
+`bsd/kern/syscalls.master:563` declares syscall 381 as `__mac_syscall`.
+`security/mac_base.c:1564`, `:1584` and `:1594` show the named-policy dispatch,
+its ENOPOLICY default and invocation of a registered `mpo_policy_syscall`.
+This reference does not supply the proprietary Sandbox policy implementation.
+The kernel owner receives the actual arguments, provider identities and
+independent review to design a real backend. No successful placeholder,
+entitlement answer or provider install follows this diagnosis.
+
+The owner ends the attachment through qualified SIGINT immediately after
+reading the target tuple. The observer detaches and exits 0 in 328.601 seconds,
+including discovery and serialization; attached observation lasts 203.570
+seconds. Driver exits 0 in 416.205 seconds and master 0 in 418.284 seconds.
+No frame arrives by the 300-second sample. Broad backend entry sites also
+capture unrelated startup calls, producing a 679,180,378-byte live log under
+the large cache and perturbing timing. The full raw round remains preserved.
+Future reuse should limit backend captures to the active original RBS call,
+then qualify that revised observer before attachment.
+
+Unregister returns 0; unload returns 0 in 20.892 seconds. RunningBoard,
+backboardd, logd and notifyd require exact-identity SIGKILL after grace.
+Managed removals report ENOENT and Qt is reaped with -15. Independent final
+inventories exclude zombies and contain no live original, managed host,
+debugger or run wrapper. Server 54/starttime 252939 and baseline host launchd
+69/starttime 252941 survive with TracerPid 0. All sixteen installed provider
+and seventy-two composite bridge hashes match. The existing v53 prefix,
+providers and persistent device data remain unchanged.
+
+Independent result and closure reviews accept the measured syscall boundary.
+Frozen `bootstrap-v53-rbs-sandbox-check-capture-v1`, manifest SHA
+`0d208403a4d235d2c3e2b561260241dd5252b5a34b4b260a3f2d4095da583a47`,
+preserves 212 read-only payloads and passes the shared verifier. No Simulator
+gate or metric advances. All four acceptance checks remain false. Worker and
+independent reviewer: OpenAI gpt-6.1-sol.
 
 ## Original RunningBoard sandbox helper returns false before connection disconnect
 
