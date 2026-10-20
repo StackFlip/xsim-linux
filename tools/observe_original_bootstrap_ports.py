@@ -79,6 +79,11 @@ PEER_DEFINITIONS = {
     'peer_requirement_result': (LIBXPC, 0xfc75, 'peer-requirement-result'),
     'checkin_audit_pointer': (LIBXPC, 0xfc85, 'checkin-audit-pointer'),
     'checkin_close': (LIBXPC, 0x1008a, 'checkin-close'),
+    'listener_callback_call': (LIBXPC, 0x101cd, 'listener-callback-call'),
+    'listener_callback_return': (LIBXPC, 0x101d2, 'listener-callback-return'),
+    'listener_invalidation_reason': (LIBXPC, 0x101e1, 'listener-invalidation-reason'),
+    'listener_resumed': (LIBXPC, 0x10242, 'listener-resumed'),
+    'listener_rejected': (LIBXPC, 0x102ae, 'listener-rejected'),
 }
 
 
@@ -103,7 +108,7 @@ def metadata(snapshot, role):
         receive_seeded_only=role == 'runningboardd', maximum_channels=64,
         maximum_activations=64, maximum_records=2048,
         maximum_record_bytes=4*1024*1024, maximum_nonclient_receives_per_port=8,
-        maximum_checkins=64, maximum_received_extent=1024*1024,
+        maximum_checkins=64, maximum_received_extent=1024*1024, maximum_reason_bytes=256,
         checkin_listener_name='com.apple.runningboard' if role == 'runningboardd' else None)
     return sites, checked, capture
 

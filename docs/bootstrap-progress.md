@@ -1,7 +1,63 @@
 ## Status
-Blocker: Original SpringBoard waits for its RunningBoard handshake after runningboardd receives its authenticated check-in and the original peer-requirement check returns true; the application listener outcome is unmeasured.
-Evidence: .cache/evidence/bootstrap-v54-checkin-handler-r1/measured-summary.json
-Next: Capture the original application listener callback, post-callback peer flag and actual acceptance or rejection branch before changing a backend.
+Blocker: Original runningboardd rejects SpringBoard's authenticated peer after its application listener callback, with peer flag1 and copied reason xpc_connection_cancel(), while SpringBoard waits for its RunningBoard handshake.
+Evidence: .cache/evidence/bootstrap-v54-listener-callback-r1/measured-summary.json
+Next: Capture the actual original xpc_connection_cancel caller for the callback's new peer before changing a backend.
+
+## Original application listener rejects SpringBoard's peer after its callback
+
+One replay keeps accepted provider `2ef48088`, v54 prefix, server95/start1771861,
+host110/start1771906, exact v42 data/UUID, seven jobs and72 bridge bytes unchanged.
+Nine focused controls qualify the actual callback call/return ABI, raw peer byte,
+mutually exclusive resume/reject sites, bounded copied reason, recursive scopes,
+wrong peer/thread and null/truncated/unavailable reads. The real22-site synthetic
+role handles ordinary signals/trap/thread churn, observes the final fault and
+actually detaches. All223 tests pass without skips in61.223s on six stable hashes.
+
+Original runningboardd658377/start2673775 arms22 guarded sites at102.106s;
+SpringBoard658373/start2673771 arms13 at155.809s. Bounds1000s/954s derive from
+an upfront1200s observation plan. All22 peer/13 client mapped hash/inode/live-byte
+guards validate. Fresh original SpringBoard namespace PID is67260.
+
+On peer worker663381, scope12 receives the actual52-byte check-in with a complete
+68-byte trailer inside returned extent120. The fresh bounded audit token matches
+current SpringBoard67260/version800; the version is observed, without an independent
+task-audit query. Actual peer-requirement low AL1 precedes the original callback
+call with listener140233776591712 and new peer140234313455504. At101d2 the actual
+post-callback byte at peer+0x60 is1. This is not a boolean return in EAX. The
+original copied invalidation reason is a terminated `xpc_connection_cancel()`;
+actual rejection branch102ae then reaches common1008a in the same thread/frame.
+This proves rejection after the callback, without locating the cancellation call
+or the condition that caused it.
+
+All64 retained scopes contain the same complete eight-site sequence and byte1,
+copied reason and rejection branch:30 match current SpringBoard67260/version800,
+34 separately carry67267/version798. No zero-byte/resume branch is captured.
+Peer831 events include72 begun/72 closed scopes,8 scope-limit suppressions and
+corresponding unmatched site counters,73 pending non-check-in contexts and no
+remaining check-in scope. Limits preserve2606 unselected Mach results,1238 calls
+per interface site and one unassociated channel connect. Event/payload drops are0.
+Client408 events contain34 complete successful modern lookup/send cycles.
+
+Qualified interrupts detach peer/client with0 in424.777s/370.892s. Actual selected
+main chains remain peer CoreFoundation Mach receive and client RBSConnection
+`_connection`/dispatch ownership wait. Their post-detach process mappings normalize
+the raw PCs; this is separate from each site's live mapped guard. Early stop
+finishes the pending600s sample, full snapshot602.999s. Primary driver0/724.858s,
+outer original wrapper0/725.153s and master0/725.454s preserve distinct timing
+records and the initial1200s plan. Unload0/21.555s needs four exact SIGKILLs for
+runningboardd/logd/notifyd/cfprefsd; Qt exits-15. Post-unload SpringBoard133 and
+backboardd134 remain cleanup-era statuses without a captured startup fault site.
+Final inventory excludes zombies and finds only baseline95/110 host/server,
+with no live original/debugger/managed bridge or extra host manager. All16 installed
+and72 bridge hashes match. Six frame samples through600s are empty; all four
+Simulator acceptance checks remain false. No provider/configuration change follows
+from the generic cancellation reason alone.
+
+Evidence: `.cache/evidence/bootstrap-v54-listener-callback-r1/`, its separate
+original/client/peer directories and preparation under
+`.cache/evidence/bootstrap-v54-listener-callback-preparation-r1/`.
+Frozen444-payload capture `53ab1955`:
+`.cache/large/bootstrap-v54-listener-callback-capture-v1/snapshot.json`.
 
 ## Original RunningBoard receives authenticated SpringBoard check-ins
 

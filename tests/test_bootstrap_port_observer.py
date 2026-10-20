@@ -144,8 +144,76 @@ static void handler_exercise(void) {
 HANDLER_SOURCE = PEER_SOURCE.replace('int main(',HANDLER_EXTRA+'\nint main(').replace(
     'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
 
+CALLBACK_EXTRA = HANDLER_EXTRA.replace(
+    'int mode; } Checkin;', 'int mode; unsigned char peer[104]; char reason[300]; } Checkin;').replace(
+    '__asm__(', r'''
+static void *fixture_callback_peer(Checkin *p) { p->peer[0x60]=(p->mode==2); return p->peer; }
+static void fixture_listener_callback(void *listener,void *peer) {
+    Checkin *p=(Checkin *)((unsigned char *)peer-__builtin_offsetof(Checkin,peer));
+    fixture_nested(p);
+}
+static void *fixture_copied_reason(Checkin *p) { return p->reason; }
+__asm__(
+''').replace(
+    r'fixture_handler_audit:\nnop\nmov %r12,%rdi\ncall fixture_nested\n',
+    r'''fixture_handler_audit:\nnop\nmov %r12,%rdi\ncall fixture_callback_peer\nmov %rax,%r15\n"
+"mov %rbx,%rdi\nmov %r15,%rsi\n.global fixture_listener_call\nfixture_listener_call:\nnop\n"
+"call fixture_listener_callback\n.global fixture_listener_return\nfixture_listener_return:\nnop\n"
+"cmpb $0,0x60(%r15)\njne 2f\n.global fixture_listener_resumed\nfixture_listener_resumed:\nnop\njmp 1f\n"
+"2:\nmov %r12,%rdi\ncall fixture_copied_reason\n.global fixture_listener_reason\nfixture_listener_reason:\nnop\n"
+"mov $1,%r14\n.global fixture_listener_rejected\nfixture_listener_rejected:\nnop\n''').replace(
+    'p.capacity=104; p.answer=0x4501; p.mode=1;',
+    "memset(p.reason,'R',sizeof(p.reason)); p.capacity=104; p.answer=0x4501; p.mode=1;")
+CALLBACK_SOURCE = PEER_SOURCE.replace('int main(',CALLBACK_EXTRA+'\nint main(').replace(
+    'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
+
 
 class BootstrapPortObserverTests(unittest.TestCase):
+    def test_listener_callback_peer_scope_and_reason_read_bounds(self):
+        from tools.bootstrap_port_capture import BootstrapPortCapture
+        reads=[]
+        def memory(address,size):
+            reads.append((address,size))
+            if address in (0x2060,0x3060) and size==1:
+                return bytes([address==0x3060])
+            if 0x4000<=address<0x4004 and size==1:
+                return b'why\0'[address-0x4000:address-0x4000+1]
+            raise ValueError('outside synthetic allocation')
+        capture=BootstrapPortCapture(dict(maximum_reason_bytes=3),memory,lambda:'')
+        capture.checkins[(1,2,0)]={
+            0x1800:dict(id=1,listener=0x111,message=0x5000,selected=True),
+            0x1700:dict(id=2,listener=0x111,message=0x5100,selected=True)}
+        regs=dict(rbp=0x1800,rbx=0x111,r15=0x2000,rdi=0x111,rsi=0x2000,rax=0,r14=1)
+        self.assertIsNone(capture.capture('listener-callback-call',regs,(1,3,0)))
+        self.assertIsNone(capture.capture('listener-callback-return',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        self.assertEqual(capture.capture('listener-callback-call',regs,(1,2,0))['peer'],0x2000)
+        regs['r15']=1
+        self.assertIsNone(capture.capture('listener-callback-return',regs,(1,2,0)))
+        self.assertEqual(reads,[])
+        regs.update(rbp=0x1700,r15=0x3000,rsi=0x3000)
+        capture.capture('listener-callback-call',regs,(1,2,0))
+        self.assertEqual(capture.capture('listener-callback-return',regs,(1,2,0))['post_callback_peer_byte'],1)
+        regs['rax']=0x4000;reads.clear()
+        reason=capture.capture('listener-invalidation-reason',regs,(1,2,0))['copied_invalidation_reason']
+        self.assertEqual((reason['text'],reason['terminated'],reason['truncated']),('why',False,True))
+        self.assertEqual(reads,[(0x4000,1),(0x4001,1),(0x4002,1)])
+        capture.metadata['maximum_reason_bytes']=4
+        self.assertTrue(capture.capture('listener-invalidation-reason',regs,(1,2,0))['copied_invalidation_reason']['terminated'])
+        regs['rax']=0;reads.clear()
+        self.assertIn('unavailable',capture.capture('listener-invalidation-reason',regs,(1,2,0))['copied_invalidation_reason'])
+        self.assertEqual(reads,[])
+        regs['rax']=1
+        self.assertIn('unavailable',capture.capture('listener-invalidation-reason',regs,(1,2,0))['copied_invalidation_reason'])
+        self.assertEqual(reads,[(1,1)])
+        self.assertIn('rejection',capture.capture('listener-rejected',regs,(1,2,0))['boundary'])
+        capture.capture('checkin-close',regs,(1,2,0))
+        regs.update(rbp=0x1800,r15=0x2000)
+        self.assertEqual(capture.capture('listener-callback-return',regs,(1,2,0))['post_callback_peer_byte'],0)
+        self.assertIn('zero-byte',capture.capture('listener-resumed',regs,(1,2,0))['boundary'])
+        capture.capture('checkin-close',regs,(1,2,0))
+        self.assertEqual(capture.summary()['checkin_handler']['remaining_scopes'],{})
+
     def test_checkin_scope_thread_frame_role_and_overflow_guards(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         data=bytearray(8192);reads=[]
@@ -331,7 +399,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def test_checkin_handler_bounds_requirement_and_common_close_with_signals(self):
         self.run_signal_fixture(True, True)
 
-    def run_signal_fixture(self, peer, handler=False):
+    def test_listener_callback_branches_with_signals_and_recursive_scope(self):
+        self.run_signal_fixture(True, True, True)
+
+    def run_signal_fixture(self, peer, handler=False, callback=False):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
@@ -367,7 +438,15 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 'checkin_audit_pointer': ('fixture_handler_audit','checkin-audit-pointer'),
                 'checkin_close': ('fixture_handler_close','checkin-close'),
             }
-        source_text=HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
+        if callback:
+            definitions |= {
+                'listener_callback_call': ('fixture_listener_call','listener-callback-call'),
+                'listener_callback_return': ('fixture_listener_return','listener-callback-return'),
+                'listener_invalidation_reason': ('fixture_listener_reason','listener-invalidation-reason'),
+                'listener_resumed': ('fixture_listener_resumed','listener-resumed'),
+                'listener_rejected': ('fixture_listener_rejected','listener-rejected'),
+            }
+        source_text=CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
@@ -399,7 +478,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
+                    saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
                     for name,value in [('gdb.stdout',result.stdout),('gdb.stderr',result.stderr),('fixture.stdout',output),('fixture.stderr',error),('observer-live.log',live.read_text()),('fixture.c',source_text),('client-identity.json',identity_output.read_text()),('client-identity.py',CLIENT_IDENTITY_SCAN)]:
                         (saved/name).write_text(value)
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
@@ -434,6 +513,21 @@ class BootstrapPortObserverTests(unittest.TestCase):
                     self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['remaining_scopes'],{})
                     self.assertEqual(record['bootstrap_ports_summary']['checkin_handler']['counts']['closed'],7)
                     self.assertNotEqual(messages[0]['frame'],messages[1]['frame'])
+                    if callback:
+                        called=[x for x in values if x.get('boundary')=='application listener callback call']
+                        returned=[x for x in values if 'post_callback_peer_byte'in x]
+                        resumed=[x for x in values if x.get('boundary')=='post-callback zero-byte branch after original resume']
+                        rejected=[x for x in values if x.get('boundary')=='post-callback nonzero-byte listener rejection branch']
+                        reasons=[x['copied_invalidation_reason']for x in values if 'copied_invalidation_reason'in x]
+                        self.assertEqual((len(called),len(returned),len(resumed),len(rejected)),(6,6,5,1))
+                        self.assertEqual(sorted(x['post_callback_peer_byte']for x in returned),[0,0,0,0,0,1])
+                        self.assertEqual(len(reasons),1)
+                        self.assertTrue(reasons[0]['truncated'])
+                        self.assertFalse(reasons[0]['terminated'])
+                        self.assertEqual(reasons[0]['text'],'R'*256)
+                        for call in called:
+                            close=next(x for x in closes if x['checkin_id']==call['checkin_id'])
+                            self.assertEqual(close['listener'],call['listener'])
                     return
                 if peer:
                     self.assertEqual([(x['kind'],x['name'],x['type'],x['flags'])for x in calls],

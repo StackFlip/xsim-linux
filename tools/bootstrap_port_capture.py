@@ -165,6 +165,55 @@ class BootstrapPortCapture:
             count('closed')
             return dict(checkin_id=scope['id'], listener=listener, frame=frame,
                         original_message=scope['message'], boundary='common continuation') if scope['selected'] else None
+        if action.startswith('listener-'):
+            if not scope or scope['listener'] != listener or not scope['selected']:
+                count('unmatched-'+action)
+                return None
+            result = dict(checkin_id=scope['id'], listener=listener, frame=frame,
+                          original_message=scope['message'], peer=regs['r15'])
+            if action == 'listener-callback-call':
+                if (regs['rdi'] != listener or regs['rsi'] != regs['r15'] or
+                        not regs['r15'] or 'callback_peer' in scope):
+                    count('unmatched-callback-arguments')
+                    return None
+                scope['callback_peer'] = regs['r15']
+                result['boundary'] = 'application listener callback call'
+                return result
+            if scope.get('callback_peer') != regs['r15']:
+                count('unmatched-callback-peer')
+                return None
+            if action == 'listener-callback-return':
+                # The original callback has no boolean return. Its caller
+                # compares this actual byte after the callback completes.
+                result['post_callback_peer_byte'] = self.memory(regs['r15'] + 0x60, 1)[0]
+            elif action == 'listener-invalidation-reason':
+                pointer, raw = regs['rax'], bytearray()
+                reason = dict(pointer=pointer, terminated=False)
+                if pointer:
+                    try:
+                        for offset in range(self.metadata.get('maximum_reason_bytes', 256)):
+                            value = self.memory(pointer + offset, 1)
+                            if value == b'\0':
+                                reason['terminated'] = True
+                                break
+                            raw.extend(value)
+                        else:
+                            reason['truncated'] = True
+                    except Exception as error:
+                        reason['unavailable'] = str(error)
+                        count('reason-read-unavailable')
+                else:
+                    reason['unavailable'] = 'null copied reason pointer'
+                reason.update(bytes=raw.hex(), text=raw.decode(errors='replace'))
+                result['copied_invalidation_reason'] = reason
+            elif action == 'listener-resumed':
+                result['boundary'] = 'post-callback zero-byte branch after original resume'
+            elif action == 'listener-rejected':
+                result['boundary'] = 'post-callback nonzero-byte listener rejection branch'
+            else:
+                raise ValueError('unknown listener action: ' + action)
+            count(action)
+            return result
         if not scope or scope['listener'] != listener or scope['message'] != regs['r14']:
             count('unmatched-'+action)
             return None
@@ -195,7 +244,7 @@ class BootstrapPortCapture:
         thread = tuple(thread)
         calls = self.calls.setdefault(thread, [])
         if action in ('mach-event-entry', 'checkin-message', 'peer-requirement-result',
-                      'checkin-audit-pointer', 'checkin-close'):
+                      'checkin-audit-pointer', 'checkin-close') or action.startswith('listener-'):
             return self.handler_capture(action, regs, thread)
         if action == 'connection-created':
             channel = regs['rax']
