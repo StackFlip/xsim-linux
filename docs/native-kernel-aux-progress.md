@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBoard's received audit token and cancels the connection, as measured by bootstrap ownership.
 Evidence: .cache/evidence/native-static-mldr-v55-aux-runtime-r1/qualify-summary.json
-Next: Review a narrow overlay alias to the same original simulator kernel library and the retained prefix marker before the corrected auxiliary attempt.
+Next: Stopped under the user's instruction to commit and stop on the first cybersecurity-filter rejection; do not resume goal work.
 
 ## Static loader attempt stops before simulator probe main
 
@@ -192,3 +192,16 @@ the exact repair helper and independent failure/rollback reviews. The original
 Apple DMG identity remains recorded but no Apple image executes. Candidate
 provider `e04650bb` and backup `3e609585` remain frozen; the installed auxiliary
 files are the restored originals. The unused new prefix is preserved under DATA.
+
+## First-filter stop checkpoint
+
+The first cybersecurity-filter rejection triggered the user's instruction to
+commit and stop. Goal work is paused; no retry or fallback was performed. The
+flagged alias/runtime task remains stopped.
+
+The administrative recheck at 2026-10-20 16:50:56 UTC found `xsim-native-aux`
+exited, with PID 0, exit code 137 and OOMKilled false. No container start, Apple
+run, attachment, alias preparation or provider change followed the stop. The
+measured blocker and evidence above remain unchanged. Exact rejection text,
+commands, results and timing are recorded in
+`.cache/evidence/chief-filter-stop-20261020/administrative-stop-record.json`.
