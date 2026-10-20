@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Darling host launchd with an explicit importance-watch capability."""
+"""Build Darling host launchd with truthful host capabilities and PID validation."""
 import argparse
 import hashlib
 import io
@@ -17,6 +17,16 @@ CORE_SHA = '5d1b7c00a7906be82b5b6236f0ef3938470934077bde818e579654a3e7baeb92'
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def patch_darling_pid_ceiling(text):
+    """Keep Darwin's ceiling outside Darling; retain the real libproc checks."""
+    start = text.index('\tif (anonpid >= 100000) {')
+    end = text.index('\n\t/* libproc returns', start)
+    guard = text[start:end]
+    if guard.count('\n\t}') != 1 or text.count('\tif (anonpid >= 100000) {') != 1:
+        raise ValueError('pinned anonymous PID ceiling mismatch')
+    return text[:start] + '#ifndef DARLING\n' + guard + '\n#endif\n' + text[end:]
 
 
 def build(repo, sdk, migcom, destination, system_root):
@@ -38,7 +48,7 @@ def build(repo, sdk, migcom, destination, system_root):
         ' * Listener/context RPCs elsewhere retain their real behavior. */\n'
         'kern_return_t kr;\n#if XSIM_HOST_HAS_IMPORTANCE_WATCH\n') + text[start:end] + '\n#endif\n' + text[end:]
     text = text.replace('kern_return_t kr = vproc_mig_get_listener_port_rights', 'kr = vproc_mig_get_listener_port_rights')
-    core.write_text(text)
+    core.write_text(patch_darling_pid_ceiling(text))
     generated = destination / 'generated'
     generated.mkdir(exist_ok=True)
     dependencies = destination/'dependencies'
@@ -116,9 +126,10 @@ def build(repo, sdk, migcom, destination, system_root):
     headers[str(migcom)]=sha(migcom)
     toolchain={name:{'path':shutil.which(name),'sha256':sha(shutil.which(name)), 'version':subprocess.check_output([name,'--version'],text=True)} for name in ['clang-19','ld64.lld']}
     manifest={'dependency_archives':{p.name:sha(p) for p in dependencies.glob('*.tar.gz') if p.name!='libmalloc.tar.gz'},'dependency_pins':dependency_pins,'build_inputs':headers,'toolchain':toolchain,'source_commit':PIN,'original_core_sha256':CORE_SHA,'patched_core_sha256':sha(core),
-              'capabilities':{'importance_watch':False},'scope':'Darling-owned host launchd only',
+              'capabilities':{'importance_watch':False,'darwin_pid_ceiling_in_darling':False,'anonymous_pid_validation':'real proc_pidinfo and existing process/credential checks'},'scope':'Darling-owned host launchd only',
               'runtime_apple_files_modified':False,'host_launchd_sha256':sha(destination/'host-launchd'),
-              'migcom_sha256':sha(migcom),'commands':commands}
+              'migcom_sha256':sha(migcom),'commands':commands,
+              'qualification':{'high_pid_end_to_end_verified':False,'candidate_installed':False}}
     (destination/'host-launchd-provenance.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 

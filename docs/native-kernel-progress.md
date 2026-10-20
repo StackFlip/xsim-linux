@@ -3,6 +3,38 @@ Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBo
 Evidence: .cache/evidence/native-bootstrap-context-boundary-v54-r1/summary.json
 Next: Bootstrap must trace the original nil result and separately measure high-PID caller job translation before managed helper removal.
 
+## Offline host PID-ceiling candidate
+
+A Darling host-launchd candidate is built offline with the original fixed
+PID100000 ceiling guarded by `#ifndef DARLING`. The Darling build continues
+through real proc_pidinfo, blank-command, credential and process validation;
+the zero-PID rejection remains. Darwin builds retain their original ceiling.
+No Apple runtime file, XNU source, accepted provider or live manager changes.
+
+The existing builder still archives exact pinned commit `e947f0d5`, checks its
+original core SHA, and keeps importance-watch support disabled. All503 accepted
+build inputs and dependency archives match before building. The offline build
+uses cached pinned dependencies with network access disabled and exits zero.
+Candidate SHA is `7cddfb06`; its exact core delta adds only the conditional.
+Full-source preprocessing in both modes and accepted/candidate symbol
+disassembly confirm the intended guard boundary and retained validation.
+All229 repository tests pass without skips. Existing linker minimum-version
+and Python ResourceWarning output remains in the raw records.
+
+This is preparation only. The candidate is not installed and genuine high-PID
+end-to-end correction remains unproved. Server startup creates CLONE_NEWPID;
+a fresh server or prefix resets that namespace even in the same container.
+A low-PID restart recovery or future fresh-prefix functional check must not be
+reported as high-PID qualification. No supported in-place root reexec or ready
+isolated candidate context was established, and no namespace feature is added.
+
+Evidence is
+`.cache/evidence/native-host-launchd-pid-ceiling-v55-offline-r1/summary.json`.
+The accepted native server359/start1376860, all ten installed hashes and all716
+frozen provider payloads remain unchanged; no live diagnostic remains and26
+zombies stay explicit. No Blocker, gate, metric or Simulator acceptance advances
+from this offline candidate.
+
 ## Public cleanup context and caller identity comparison
 
 The current original RunningBoard result is separately accepted in
