@@ -1,7 +1,92 @@
 ## Status
-Blocker: Original SpringBoard receives a nonnull RBSProcessHandle from currentProcess whose pid getter returns -1 during FrontBoard process-source registration; the handle producer is unknown.
-Evidence: .cache/evidence/bootstrap-current-process-v53-resume-r2/filter-stop/summary.json
-Next: Stopped under the user's filter rule; no retry or fallback follows this checkpoint.
+Blocker: Original SpringBoard passes process ID 93 into identity creation, but RBSProcessHandle initWithIdentity returns the same new handle with its pid field changed from 0 to -1; the initializer branch is unknown.
+Evidence: .cache/evidence/bootstrap-handle-producer-v53-20261020-r1/measured-summary.json
+Next: Trace original identity pid resolution and the initWithIdentity branch on unchanged accepted providers before choosing a backend fix.
+
+## Original fallback handle initialization changes the pid field to -1
+
+The user's 2026-10-20 continuation starts a fresh capture. Historical stopped
+producer outputs remain unread and unaccepted. Kernel `9e851811`, display
+`300c98f1`, numeric helper `c8330269`, the existing v53 prefix and persistent
+device data stay unchanged. No provider install or Apple file change occurs.
+
+Original SpringBoard Linux 36227/starttime 269467, Darwin 93, produces 56
+ordered records on main-thread ptid `[36227,36227,0]`. The final FrontBoard
+`currentProcess` chain occupies records 32 through 55. Its connection has no
+current handle at offset `0x18` and state 3 at offset `0x90`, so the original
+block takes its fallback. Original getpid returns positive 93, then
+`identityForExecutablePath:pid:auid:` receives 93 and returns a nonnull identity.
+`initWithIdentity:` receives that identity and returns the same newly allocated
+handle. The handle's field at offset `0x40` is 0 before the call and -1 at its
+return; offset `0x48` points to the captured identity.
+
+That exact handle passes through the block's forwarded byref, connection
+return, raw and retained currentProcess returns, registration argument and
+original pid getter. Its ISA matches the original class, and both the getter
+and FrontBoard receive signed -1. The actual final block and forwarding pointer
+stay on the same thread and are not copied; the separate synthetic control
+qualifies copied blocks across threads. All 26 mapped sites validate their
+original hashes, mapped inodes and sixteen live instruction bytes. No arm or
+capture error occurs. Independent review accepts `producer-proof.json` and
+`independent-producer-result-review.md`.
+
+This locates the field change across the original initializer call. The call
+returns a pointer, not a PID. Identity internals, the initializer's branch and
+responsible backend remain unobserved. There is no basis for changing a kernel
+answer or claiming a missing service. The observer detaches at `pid_return`,
+before the assertion. Fresh original launchd logs separately record this
+SpringBoard's SIGTRAP exit at 05:44:29.075248 UTC. No trap PC is captured here.
+
+The observer wrapper exits 0 in 2186.440 seconds, including discovery; its
+attached observation lasts 2061.352 seconds. No third attachment or replay
+runs. A prepared continuation script remains unexecuted. Original datamigrator
+exits 0 after seventeen wrapper exits, fourteen exit(0), one SIGSEGV and two
+SIGKILL. Those exits and plugin mappings do not prove every plugin succeeds.
+SFB check-in, 1170x2532/scale3 mode and swapchain creation still succeed. No
+frame arrives by the final 2250.390-second sample. Driver exits 0 in 2365.447
+seconds and master exits 0 in 2366.386 seconds.
+
+Unregister returns 0; unload returns 0 in 20.747 seconds. RunningBoard,
+backboardd, logd and notifyd require identity-checked SIGKILL after grace.
+Managed-label removal returns ENOENT and Qt is reaped with status -15. A
+subordinate host manager in the driver's initial final inventory subsequently
+exits. Independent final inventories contain no live original, bridge,
+debugger, synthetic fixture or host run wrapper. Server 54/starttime 252939 and
+baseline host launchd 69/starttime 252941 survive with TracerPid 0. These scans
+exclude zombies; raw final original states retain dead daemon entries. Forced
+cleanup does not establish a clean natural runtime shutdown. All sixteen
+installed provider and seventy-two composite bridge paths retain their hashes.
+
+The first replay is preserved as a startup failure. Its 26 qualified sites
+arm but capture no producer hit before original SpringBoard SIGABRT. The
+normalized chain reaches our Mach-port-type transport failure during original
+libSystem initialization. Server 21/starttime 164261 dies with Linux raw exit
+status 13, SIGPIPE; its stdout and stderr descriptors had inherited ephemeral
+pipes. The faulting server write is unobserved, so this does not prove which
+write caused SIGPIPE. Unregister and unload fail after the server's death.
+Driver completes in 571.233 seconds, then owned-container recovery clears
+survivors while preserving the prefix, device data and provider bytes.
+
+`tools/start_bootstrap_native.py` now starts the recorded existing prefix with
+persistent regular-file output sinks after checking the frozen providers and
+read-only original mount. It appends to existing logs, rejects nonregular
+paths and checks descriptor types, log device/inode and repeated server
+identity. Independent review and actual fstat evidence qualify the recovered
+server. The second original replay above passes the earlier startup boundary;
+the same recovered server survives its full measured run.
+
+The initial full suite preserves three failures caused by server fixtures
+selecting the stopped kernel-owner container. Explicit
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap` uses the owned live container;
+pre-attachment qualification passes 202 tests, and the final repository suite
+passes all 208 tests without skips in 50.634 seconds. All seven qualified
+observer/startup source hashes still match. Frozen
+`bootstrap-v53-handle-producer-20261020-capture-v1`, manifest SHA
+`a059bed709dac206087a603fc00bec45d8768cdcb74bc5a8a00cb72f5457be48`,
+preserves 603 read-only payloads and passes the shared verifier. This narrows
+the existing blocker; no Simulator gate or metric advances and all four
+acceptance checks remain false. Worker and independent reviewer:
+OpenAI gpt-6.1-sol.
 
 ## Handle-producer capture stopped under the user's filter rule
 

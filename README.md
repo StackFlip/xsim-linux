@@ -4,29 +4,28 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-Work is stopped after a bootstrap subagent safety-filter rejection, following
-the user's commit-and-stop rule. The mode-addon runtime capture is incomplete;
-its owned prefix and Qt process are shut down. The IOSurface padded-allocation
-candidate remains unaccepted. See [the current checkpoint](docs/PORTING.md).
+Work resumed on 2026-10-20. The accepted runtime blocker is original
+SpringBoard passing a positive process ID into identity creation, then receiving
+a new RBSProcessHandle from `initWithIdentity:` whose pid field changes from 0
+to -1 across the call. The initializer branch and backend remain unknown. Historical filter checkpoints
+and later accepted measurements are preserved in [the porting record](docs/PORTING.md).
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. The accepted synchronous
-IPC component provider now lets its actual previously failing handoff return
-zero with a real retained workloop note. Original launchd_sim survives a full
-300-second managed observation and stops on unload.
+Linux process and starts unchanged UI executables. Accepted kernel `9e851811`
+and display addon `300c98f1` let original SpringBoard receive native display
+bounds 1170x2532, pointScale 3.0 and logical bounds 390x844. Original framebuffer
+check-in and swapchain creation succeed; shutdown still requires forced cleanup
+of surviving daemons.
 
-Original backboardd now registers its actual CA render service, and original
-SpringBoard receives one display through that service. Its actual display and
-configuration bounds are zero by zero, with selected empty mode and pointScale
-1.0. SpringBoard then throws the valid-bounds assertion in
-`SBMainDisplayConfigurationTransformer` and faults in Apple's libunwind. Original
-backboardd contacts the framebuffer and input hosts, and Qt receives its Indigo
-sender connection, but no iOS frame arrives. Shutdown still requires forced
-cleanup of surviving daemons. Separate original CALayer and HID diagnostics
-verify graphics and input components. They do not establish an iOS screen or
-application interaction.
+Separate original CALayer and HID diagnostics verify graphics and input
+components. Original remote CA contexts now complete rendering and export
+original full-size surfaces through SFB. Those component results do not
+establish a SpringBoard frame or an iOS application interaction. The current
+commands, process identities and evidence are in
+[bootstrap progress](docs/bootstrap-progress.md) and
+[display progress](docs/native-display-progress.md).
 
 ## Verified progress
 
@@ -92,24 +91,23 @@ To check the current staged bootstrap without launching it:
 
 ```bash
 python3 tools/run_simulator_bootstrap.py \
-  --configuration .cache/large/device26-bootstrap-ui-replay-v51/ui/configuration \
-  --provider-snapshot .cache/large/native-sync-ipc-provider-v51-accepted-r1 \
+  --configuration .cache/large/device26-bootstrap-ui-replay-v53/ui/configuration-numeric \
+  --provider-snapshot .cache/large/native-sync-ipc-provider-v53-accepted-r2 \
   --host-snapshot .cache/large/bootstrap-managed-context-v31-v1 \
   --display-provenance-snapshot .cache/large/display-provenance-host-v4 \
   --evidence .cache/evidence/bootstrap-launch-plan
 ```
 
 The evidence directory must be new. Preflight requires the matching live owned
-server. The current provider passes its kernel component gates and the original
-launchd synchronous IPC attachment gate. `plan.json` contains exact Qt, managed
-host, original bootstrap and cleanup commands. Functional managed hosts require
-a durable startup stderr sink on these provider bytes; an inherited pipe can
-kill the per-user host manager when optional diagnostic output has no reader.
-The accepted providers no longer write that unsafe trace. Original
-system-logger socket backpressure is a separate startup blocker: the
-corrected-provider replay measures launchd_sim with no reader thread while its
-own workers and SpringBoard block sending to it. Current
-measurements and exact owned paths are in [bootstrap progress](docs/bootstrap-progress.md).
+server. `plan.json` contains exact Qt, managed host, original bootstrap and
+cleanup commands. When starting an already installed bootstrap prefix, use
+`tools/start_bootstrap_native.py` with an owned large-cache evidence directory
+and persistent log. It validates the recorded frozen providers and read-only
+runtime mount, appends to the log, and checks that both server output descriptors
+refer to that regular file. An earlier restart inherited ephemeral output pipes
+and the server died from SIGPIPE during original startup. The helper never
+stops a container or installs providers. Current measurements and exact owned
+paths are in [bootstrap progress](docs/bootstrap-progress.md).
 
 `tools/replay_ui_snapshot.py <frozen-provider-directory> --execute` verifies
 the frozen provider, reuses the owned prefix when its production bytes match,
