@@ -8,6 +8,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = r'''
 #include <signal.h>
@@ -39,7 +41,7 @@ class OriginalExitObserverTests(unittest.TestCase):
     def test_signed_status_caller_fault_and_normal_exit(self):
         from tools.observe_logger_reader import render_script
         self.assertIsNotNone(shutil.which('gcc'))
-        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
+        prefix = observer_prefix()
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='exit-observer-test-') as tmp:
             directory = Path(tmp).resolve()
             source, binary, observer = [directory / name for name in ('signals.c', 'signals', 'observe.gdb')]

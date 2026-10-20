@@ -3,6 +3,50 @@ Blocker: Original launchd_sim rejects SpringBoard properties when csops_audittok
 Evidence: .cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json
 Next: Qualify truthful status for the authenticated requestor and its executable provenance, then repeat the original manager query.
 
+## Observer fixtures honor the selected owner and preserve the live baseline
+
+A read-only check in the owned `xsim-bootstrap` container confirms the exact nine
+live baseline identities, including server 1303754/start3193483 and host
+1303769/start3193486. All 16 installed provider and 72 bridge hashes match the
+last original manager capture. The accepted frozen provider remains `2ef48088`.
+The server's stdout and stderr still refer to the same regular-file inode.
+Read-only mount proof and original launchd_sim, runningboardd and SpringBoard
+SHA-256 values also match. No original process executes in this check, and no
+provider, prefix, configuration or original-process gate changes.
+
+The first inventory refuses an unexpected synthetic observer fixture started by
+a concurrent repository test run. It sends no signal and changes no process.
+That test owner reports completion, and a second independent inventory confirms
+fixture closure and the exact baseline. Both attempts remain in the evidence.
+The nine hardcoded bootstrap fixture routes ignored the display owner's explicit
+environment selection. A shared fixture selector now makes
+`XSIM_OBSERVER_TEST_CONTAINER` authoritative, including when host GDB exists.
+Three other observer fixtures use that selector too; the display CA fixture
+honors the general selection after its existing specific override. Backboardd
+trace flags and IPC observer GO paths still reach the chosen container.
+Three new selection controls pass. The final full suite passes all 283 tests
+without skips in 91.567 seconds on unchanged observer-test source hashes.
+The first suite's four workloop helper-name errors remain recorded; the corrected
+suite passes all four actual workloop fixture modes. The post-suite read-only
+inventory again confirms the exact nine-process baseline. Future owner test
+runs must pass `XSIM_OBSERVER_TEST_CONTAINER` explicitly.
+
+The receiving plan preserves the actual seven numeric jobs and v42 data/UUID.
+It also records two historical driver errors that must be removed before a new
+original run: a stale scalar Apple-image digest and Python scan source supplied
+as a required image suffix. It calls for the original requestor status/helper
+chain after a genuinely qualified frozen provider arrives. Offline SoftwareSigning
+validation alone grants no runtime status. Actual main-image descriptor, exec
+lifetime and audit-generation qualification remain kernel prerequisites.
+
+Evidence: `.cache/evidence/bootstrap-status-readiness-v54-r1/final-baseline/summary.json`,
+`repository-tests.json` and `adoption-run-plan.json`. This is receiving preparation
+and observer-test isolation with a measured live baseline, not original Apple
+process advancement. Frozen 423-payload capture
+`.cache/large/bootstrap-status-readiness-v54-capture-r2/snapshot.json` has manifest
+SHA-256 `d4f40e049ca5de06171cc04ec3ed4c70147d5136a1777e298312444359d7bd56`.
+The Status block above and all four Simulator acceptance checks remain unchanged.
+
 ## Original manager's platform-status check rejects SpringBoard properties
 
 One original replay keeps accepted provider `2ef48088`, server 1303754/start

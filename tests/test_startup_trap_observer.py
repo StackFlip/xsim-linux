@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = r'''
 #include <signal.h>
@@ -88,7 +90,7 @@ class StartupTrapObserverTests(unittest.TestCase):
 
     def qualify(self, trace_modes, fixture_modes):
         self.assertIsNotNone(shutil.which('gcc'))
-        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
+        prefix = observer_prefix()
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='startup-trap-fixture-') as temporary:
             directory = Path(temporary).resolve()
             source, binary = directory / 'signals.c', directory / 'signals'

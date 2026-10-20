@@ -19,7 +19,7 @@ class DisplayCAStartupObserverTests(unittest.TestCase):
         self.assertIsNotNone(shutil.which('gcc'))
         # Explicit selection permits the owner to run the exact fixture in its
         # live container, independently of whether the host has gdb installed.
-        container = os.environ.get('XSIM_DISPLAY_CA_TEST_CONTAINER')
+        container = os.environ.get('XSIM_DISPLAY_CA_TEST_CONTAINER') or os.environ.get('XSIM_OBSERVER_TEST_CONTAINER')
         prefix = ['docker', 'exec', '--user', 'root', container] if container else []
         if not prefix and not shutil.which('gdb'):
             prefix = ['docker', 'exec', '--user', 'root', 'xsim-display']

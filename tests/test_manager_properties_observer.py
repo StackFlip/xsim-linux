@@ -11,6 +11,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 from test_startup_trap_observer import SOURCE as SIGNAL_SOURCE, stop_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -220,7 +222,7 @@ class ManagerPropertiesObserverTests(unittest.TestCase):
 
     def test_real_manager_status_branches_nested_signals_trap_fault_and_detach(self):
         from tools.observe_logger_reader import render_script
-        prefix=[] if shutil.which('gdb')else['docker','exec','--user','root','xsim-bootstrap']
+        prefix = observer_prefix()
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='manager-observer-')as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]

@@ -15,6 +15,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 ROOT = Path(__file__).resolve().parents[1]
 
 FIXTURE_SITES = {
@@ -159,7 +161,7 @@ class LoggerObserverTests(unittest.TestCase):
     def test_logger_sites_signals_and_fault_are_captured_and_detach(self):
         self.assertIsNotNone(shutil.which('gcc'), 'gcc is required for observer regression')
         from tools.observe_logger_reader import render_script
-        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
+        prefix = observer_prefix()
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='logger-observer-test-') as tmp:
             directory = Path(tmp).resolve()
             binary = directory / 'signals'

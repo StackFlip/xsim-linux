@@ -8,6 +8,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -16,7 +18,9 @@ class BackboarddObserverTests(unittest.TestCase):
         self.assertIsNotNone(shutil.which('gcc'), 'gcc is required for observer regression')
         # The owned container supplies GDB when the Linux host has none. The
         # statically linked fixture remains an ordinary Linux program in both.
-        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', '--env', 'XSIM_OBSERVER_SYSCALL_TRACE=' + os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE', '0'), '--env', 'XSIM_OBSERVER_KEVENT_TRACE=' + os.environ.get('XSIM_OBSERVER_KEVENT_TRACE', '0'), 'xsim-bootstrap']
+        prefix = observer_prefix(environment={
+            'XSIM_OBSERVER_SYSCALL_TRACE': os.environ.get('XSIM_OBSERVER_SYSCALL_TRACE', '0'),
+            'XSIM_OBSERVER_KEVENT_TRACE': os.environ.get('XSIM_OBSERVER_KEVENT_TRACE', '0')})
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='observer-test-') as tmp:
             directory = Path(tmp).resolve()
             source = directory / 'signals.c'

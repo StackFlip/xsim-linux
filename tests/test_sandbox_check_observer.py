@@ -10,6 +10,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 from test_process_connection_observer import SOURCE as CONNECTION_SOURCE
 from test_startup_trap_observer import stop_fixture
 
@@ -76,7 +78,7 @@ class SandboxCheckObserverTests(unittest.TestCase):
 
     def run_control(self, scoped):
         from tools.observe_logger_reader import render_script
-        prefix=[] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
+        prefix = observer_prefix()
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='sandbox-observer-') as tmp:
             directory=Path(tmp).resolve()
             source,binary,observer=[directory/n for n in ('fixture.c','fixture','observe.gdb')]

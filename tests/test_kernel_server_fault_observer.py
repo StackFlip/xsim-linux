@@ -7,13 +7,14 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class KernelServerFaultObserverTests(unittest.TestCase):
     def test_signals_trap_and_fault(self):
-        container = os.environ.get('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-native')
-        prefix = [] if shutil.which('gdb') else ['docker', 'exec', '--user', 'root', container]
+        prefix = observer_prefix('xsim-native')
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large') as directory:
             work = Path(directory).resolve()
             observer = work/'observer.gdb'

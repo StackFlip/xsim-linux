@@ -9,6 +9,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -26,9 +28,8 @@ class WorkloopSyncIpcObserverTests(unittest.TestCase):
         self.run_fixture(False, follow_refusal=True)
 
     def run_fixture(self, bounded, normal_exit=False, follow_refusal=False):
-        local = bool(shutil.which('gdb'))
-        container = os.environ.get('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-bootstrap')
-        prefix = [] if local else ['docker', 'exec', '--user', 'root', container]
+        prefix = observer_prefix()
+        local = not prefix
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='sync-loop-observer-') as tmp:
             directory = Path(tmp).resolve()
             source, binary, ready, go = [directory / name for name in ('fixture.c', 'fixture', 'ready', 'go')]
@@ -85,9 +86,9 @@ int main(int argc,char **argv) {
                 while not ready.exists() and time.monotonic() < deadline:
                     time.sleep(.01)
                 self.assertTrue(ready.exists())
-                observer_prefix = [] if local else ['docker', 'exec', '--user', 'root', '--env', 'XSIM_SYNC_LOOP_GO=' + str(go), container]
+                debugger_prefix = observer_prefix(environment={'XSIM_SYNC_LOOP_GO': str(go)})
                 bound = ['timeout', '--signal=INT', '--kill-after=3', '1'] if bounded else []
-                observed = subprocess.run([*observer_prefix, *bound, 'gdb', '-q', '-nx', '-batch', '-p', ready.read_text(), '-x', str(script)],
+                observed = subprocess.run([*debugger_prefix, *bound, 'gdb', '-q', '-nx', '-batch', '-p', ready.read_text(), '-x', str(script)],
                                           capture_output=True, text=True, env=dict(os.environ, XSIM_SYNC_LOOP_GO=str(go)), timeout=15)
                 self.assertEqual(observed.returncode, 124 if bounded else 0, observed.stdout + observed.stderr)
                 stdout, stderr = target.communicate(timeout=5)

@@ -11,6 +11,8 @@ import tempfile
 import time
 import unittest
 
+from observer_fixture import observer_prefix
+
 from test_startup_trap_observer import SOURCE as SIGNAL_SOURCE, stop_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -950,7 +952,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False, lower=False, resolver=False):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
-        prefix = [] if shutil.which('gdb') else ['docker','exec','--user','root','xsim-bootstrap']
+        prefix = observer_prefix()
         definitions = {
             'checkin_entry': ('fixture_checkin','checkin-entry'),
             'checkin_port': ('fixture_checkin_port','port-extracted'),
