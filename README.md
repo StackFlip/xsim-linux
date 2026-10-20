@@ -4,7 +4,10 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-Work resumed on 2026-10-20. The accepted runtime blocker is original
+Work stopped on 2026-10-20 under the user's filter rule after a bootstrap
+cybersecurity filter rejection. Pending connection-observer qualification
+remains unknown; the earlier accepted result still holds. The runtime blocker
+is original
 SpringBoard passing a positive process ID into identity creation, then receiving
 a new RBSProcessHandle from `initWithIdentity:` whose pid field changes from 0
 to -1 across the call. The initializer branch and backend remain unknown. Historical filter checkpoints

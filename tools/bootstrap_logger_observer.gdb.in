@@ -46,6 +46,38 @@ def block_snapshot(address):
         result['connection'] = raw_object(word(address + 0x20), 160)
         result['byref'] = byref_snapshot(word(address + 0x28))
     return result
+verified_xpc_constants = None
+def xpc_event_snapshot(regs, include_type):
+    global verified_xpc_constants
+    metadata = TARGET['xpc_error_constants']
+    if verified_xpc_constants is None:
+        from tools.observer_mapped_image import checked_image_site
+        base = image_slide(metadata['image'], metadata['text_vm'], metadata['fat_offset'])
+        validation = checked_image_site(gdb.selected_inferior().pid, maps(),
+            metadata['image'], base + metadata['anchor_vm'], metadata['sha256'], memory,
+            metadata.get('aliases', []))
+        addresses = {name: base + vm for name, vm in metadata['symbols'].items()}
+        for name, value in addresses.items():
+            row = next((line.split(maxsplit=5) for line in maps().splitlines()
+                        if len(line.split(maxsplit=5)) == 6 and
+                        line.split(maxsplit=5)[5].endswith(metadata['image']) and
+                        int(line.split()[0].split('-')[0], 16) <= value <
+                        int(line.split()[0].split('-')[1], 16)), None)
+            if row is None or row[3] != validation['device'] or int(row[4]) != validation['inode']:
+                raise ValueError('XPC constant does not map the verified image: ' + name)
+        verified_xpc_constants = dict(validation=validation, addresses=addresses)
+        emit('LOGGER_XPC_CONSTANTS', verified_xpc_constants)
+    address = regs['r14']
+    block = raw_object(address, 40)
+    connection = raw_object(word(address + 0x20), 160) if address else raw_object(0, 160)
+    constants = verified_xpc_constants['addresses']
+    event = regs['rbx']
+    return dict(block=block, connection=connection, event_address=event,
+                type_address=regs['rax'] if include_type else None,
+                is_error_type=regs['rax'] == constants['type_error'] if include_type else None,
+                is_connection_invalid=event == constants['connection_invalid'],
+                is_connection_interrupted=event == constants['connection_interrupted'],
+                constants=constants)
 def double_value(raw):
     value = struct.unpack('<d', raw)[0]
     return dict(bytes=raw.hex(), value=value if math.isfinite(value) else str(value))
@@ -166,9 +198,21 @@ class Site(gdb.Breakpoint):
                         register = capture.removeprefix('raw-object-')
                         address = regs[register]
                         item[capture] = dict(address=address, bytes=memory(address, 80).hex() if address else None)
-                    elif capture == 'rbs-connection':
-                        address = regs['rdi']
+                    elif capture == 'rbs-connection' or capture.startswith('rbs-connection-'):
+                        register = 'rdi' if capture == 'rbs-connection' else capture.removeprefix('rbs-connection-')
+                        address = regs[register]
                         item['rbs_connection'] = dict(address=address, bytes=memory(address, 160).hex() if address else None)
+                    elif capture in ('rbs-xpc-event', 'rbs-xpc-event-type'):
+                        item['rbs_xpc_event'] = xpc_event_snapshot(regs, capture.endswith('-type'))
+                    elif capture == 'rbs-handshake-result':
+                        slot = regs['rbp'] - 0x100
+                        connection = word(word(slot))
+                        error_slot = regs['rbp'] - 0x158
+                        item['rbs_handshake'] = dict(connection=raw_object(connection, 160),
+                            connection_slot_address=slot, response_address=regs['rax'],
+                            error_slot_address=error_slot, error_address=word(error_slot))
+                    elif capture == 'frame-chain':
+                        item['frame_chain'] = frames()
                     elif capture.startswith('rbs-block-'):
                         register = capture.removeprefix('rbs-block-')
                         item['rbs_block'] = block_snapshot(regs[register])

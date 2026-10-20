@@ -5,6 +5,34 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Current connection-observer safety-filter checkpoint on 2026-10-20
+
+The parent coordinator reports a bootstrap cybersecurity filter rejection.
+The user's commit-and-stop instruction applies. Only exact-identity cleanup,
+source-hash bookkeeping and a local checkpoint commit follow. No retry,
+fallback, test, build, probe, observer, original replay, provider freeze or
+installation follows the stop.
+
+The accepted original handle-initialization measurement at `254bf931` below
+remains valid. The pending 38-site connection observer is preparation only.
+Its first synthetic control fails executable-image validation because fixture
+assembly lands in a data section. The source adds an explicit text section,
+and a pre-stop rerun starts; later contents remain unread and unaccepted.
+Qualification of the pending source is unknown. The earlier accepted 208-test
+pass does not qualify this checkpoint HEAD, and no post-stop test runs.
+
+Cleanup finds no pending synthetic fixture, debugger or qualification wrapper.
+Final live inventories preserve server54/start252939 and baseline host69/start252941
+with TracerPid0. Prefix, device data and accepted providers remain unchanged.
+Exact evidence is `.cache/evidence/bootstrap-rbs-connection-v53-20261020-r1/filter-stop/summary.json`.
+No gate or metric advances. All four Simulator acceptance checks remain false.
+
+Display also checkpoints its pending input integration without accepting it.
+Accepted component result `74b8397` and corrected frozen handoff `f006273a`
+remain preserved; no receiving-owner adoption occurs. Its final live inventory
+has no task, Qt or Xvfb, while baseline server55 and host launchd70 survive.
+Exact checkpoint is `.cache/evidence/display-remote-ca-qt-hid-v1/filter-stop/summary.json`.
+
 ## Current original SpringBoard handle initialization result on 2026-10-20
 
 A fresh unchanged-provider capture identifies the original fallback that builds

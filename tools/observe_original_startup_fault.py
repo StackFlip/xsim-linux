@@ -117,6 +117,27 @@ PRODUCER_SITES.update({
         ('rbs_handle_existing_return', 0x1b1cd, ['rbs-block-rbx']),
     )
 })
+LIBXPC = '/RuntimeRoot/usr/lib/system/libxpc.dylib'
+CONNECTION_IMAGES = dict(PROCESS_IMAGES)
+CONNECTION_IMAGES[LIBXPC] = 'e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313'
+CONNECTION_SITES = dict(PRODUCER_SITES)
+CONNECTION_SITES.update({
+    name: [['image', RBS, vm, 0, 16384], captures]
+    for name, vm, captures in (
+        ('rbs_sandbox_access_return', 0x435d9, ['signed-eax', 'rbs-connection-rbx']),
+        ('rbs_create_xpc_call', 0x436a2, ['str-rdi', 'rbs-connection-rbx']),
+        ('rbs_create_xpc_return', 0x436a7, ['rbs-connection-rbx']),
+        ('rbs_xpc_event_type_return', 0x20eda, ['rbs-xpc-event-type']),
+        ('rbs_xpc_event_other_error', 0x20fc3, ['rbs-xpc-event']),
+        ('rbs_disconnect_entry', 0x44ac0, ['rbs-connection', 'frame-chain']),
+        ('rbs_disconnect_state_store', 0x44b1b, ['rbs-connection-rbx']),
+        ('rbs_disconnect_state_stored', 0x44b26, ['rbs-connection-rbx']),
+        ('rbs_handshake_invoke', 0x21599, []),
+        ('rbs_handshake_response', 0x2159e, ['rbs-handshake-result']),
+        ('rbs_initializer_pid_store', 0x494d7, ['raw-object-r12', 'raw-object-rbx']),
+        ('rbs_initializer_pid_stored', 0x494dd, ['raw-object-r12', 'raw-object-rbx']),
+    )
+})
 
 TARGETS = {
     'backboardd': ('usr/libexec/backboardd',
@@ -167,11 +188,13 @@ def main():
                         help='Capture original FrontBoard currentProcess and pid registers without inferior calls')
     traces.add_argument('--trace-handle-producer', action='store_true',
                         help='Correlate original connection, dispatch block, identity and handle construction')
+    traces.add_argument('--trace-process-connection', action='store_true',
+                        help='Correlate original XPC connection errors, disconnect and fallback handle initialization')
     parser.add_argument('--preserve-traps', action='store_true',
                         help='Capture SIGTRAP and preserve its actual delivery and disposition')
     args = parser.parse_args()
-    assert 1 <= args.bound_seconds <= (2400 if args.trace_handle_producer else 600)
-    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit or args.trace_current_process or args.trace_handle_producer
+    assert 1 <= args.bound_seconds <= (2400 if args.trace_handle_producer or args.trace_process_connection else 600)
+    traced = args.trace_entitlements or args.trace_display_configuration or args.trace_exit or args.trace_loader_exit or args.trace_current_process or args.trace_handle_producer or args.trace_process_connection
     assert not traced or args.target == 'springboard'
     images = ENTITLEMENT_IMAGES if args.trace_entitlements else DISPLAY_IMAGES if args.trace_display_configuration else EXIT_IMAGES if args.trace_exit else {}
     sites = ENTITLEMENT_SITES if args.trace_entitlements else DISPLAY_SITES if args.trace_display_configuration else EXIT_SITES if args.trace_exit else {}
@@ -179,6 +202,8 @@ def main():
         images, sites = PROCESS_IMAGES, PROCESS_SITES
     if args.trace_handle_producer:
         images, sites = PROCESS_IMAGES, PRODUCER_SITES
+    if args.trace_process_connection:
+        images, sites = CONNECTION_IMAGES, CONNECTION_SITES
     if args.trace_loader_exit:
         from xsim.macho import MachO
         loader = (args.provider_snapshot / 'dyld').read_bytes()
@@ -221,11 +246,16 @@ def main():
                             text_vm=0x100000000, text_file_offset=0, fat_offset=16384,
                             map_suffix='/RuntimeRoot/' + program, image_sha256=images)
             identity['preserve_sigtrap'] = args.preserve_traps
-            if args.trace_current_process or args.trace_handle_producer:
+            if args.trace_current_process or args.trace_handle_producer or args.trace_process_connection:
                 identity['selected_thread_only'] = True
                 identity['detach_after_site'] = 'pid_return'
                 identity['image_sha256'] = {}
                 identity['checked_mapped_images'] = {name: dict(sha256=digest) for name, digest in images.items()}
+            if args.trace_process_connection:
+                identity['xpc_error_constants'] = dict(image=LIBXPC,
+                    sha256=CONNECTION_IMAGES[LIBXPC], text_vm=0, fat_offset=16384,
+                    anchor_vm=0x5689, symbols=dict(type_error=0x4b500,
+                        connection_invalid=0x46680, connection_interrupted=0x46628))
             if args.trace_loader_exit:
                 # The Darwin mount namespace path is not necessarily reachable
                 # through /proc/PID/root. Validate the mapped inode directly.

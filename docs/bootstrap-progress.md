@@ -1,7 +1,39 @@
 ## Status
 Blocker: Original SpringBoard passes process ID 93 into identity creation, but RBSProcessHandle initWithIdentity returns the same new handle with its pid field changed from 0 to -1; the initializer branch is unknown.
-Evidence: .cache/evidence/bootstrap-handle-producer-v53-20261020-r1/measured-summary.json
-Next: Trace original identity pid resolution and the initWithIdentity branch on unchanged accepted providers before choosing a backend fix.
+Evidence: .cache/evidence/bootstrap-rbs-connection-v53-20261020-r1/filter-stop/summary.json
+Next: Stopped under the user's filter rule; no retry or fallback follows this checkpoint.
+
+## Connection observer preparation stopped under the user's filter rule
+
+The parent coordinator reports a cybersecurity filter rejection during the
+bootstrap connection investigation. The user's commit-and-stop rule applies.
+No retry, fallback, new test, build, probe, observer, original replay, provider
+freeze or installation follows the stop. The accepted original result at
+`254bf931` remains valid. Its positive process ID, invalid handle and unresolved
+initializer branch remain the runtime blocker; this checkpoint advances no gate
+or metric. All four Simulator acceptance checks remain false.
+
+The pending 38-site observer and synthetic fixture are preparation only. A
+known first synthetic control fails because assembly labels land in a data
+section, so executable-image validation arms only two of ten fixture sites.
+That failure is preserved. The fixture then adds an explicit text section and
+a rerun starts before the stop. Later rerun contents remain unread and
+unaccepted; its qualification is unknown. Current source hashes are recorded,
+but the failed initial source hash was not captured. No original replay or
+attachment starts in this new round.
+
+The previous accepted result's 208-test pass in 50.634 seconds qualifies only
+that earlier source state. It does not establish that this checkpoint's pending
+observer/template/test changes pass. No post-stop test runs, and this checkpoint
+HEAD is not claimed tested green.
+
+Exact-identity cleanup inventories find no pending synthetic fixture, debugger
+or qualification wrapper. Final live inventories preserve only owned server
+54/starttime 252939 and baseline host launchd 69/starttime 252941 among run
+processes, both with TracerPid 0. These inventories exclude zombies. The
+existing v53 prefix, persistent data, original Apple files and accepted provider
+bytes stay preserved. Cleanup commands, exits, timings, source hashes and
+limits are in the checkpoint Evidence path. Worker: OpenAI gpt-6.1-sol.
 
 ## Original fallback handle initialization changes the pid field to -1
 
