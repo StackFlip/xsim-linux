@@ -1,9 +1,141 @@
 ## Status
-Blocker: Original launchd_sim rejects runningboardd's properties request after csops_audittoken returns flags 1 without the platform-binary bit.
-Evidence: .cache/evidence/native-csops-status-v59-filter-stop/checkpoint.json
-Next: Stop after the filter-triggered checkpoint; do not retry, adopt the experimental provider or continue technical work.
+Blocker: Original launchd_sim still rejects runningboardd's properties request on the accepted bootstrap provider, whose csops_audittoken returns flags 1 without the platform-binary bit; the auxiliary delta that returns 0x24000000 is qualified but not yet composed into the bootstrap provider.
+Evidence: .cache/evidence/native-csops-status-v59-aux-run-r9/measured-summary.json
+Next: Bootstrap composes the frozen provider-r4 delta over its accepted server and replays original launchd_sim's real status query; the original gate advances only on the explicit helper success branch or the same requestor's routine712 result0 with non-null attributes.
 
 
+
+## r3 failed-exec preservation and lifecycle STATUS qualification passes
+
+The user's continuation authorized Claude for this resumed dispatch. The
+unfinished r3 source from the filter-stop checkpoint is now live-qualified on
+the owned `xsim-native-aux` container. No Apple file was modified, no other
+owner's container, server or prefix was touched, and no provider was installed
+into bootstrap.
+
+Frozen qualified delta provider:
+`.cache/large/native-csops-status-v59-provider-r4/snapshot.json`, SHA-256
+`3319cf632e1f2daf96677d9a4e840b00f9d992beaebe9ed43ed4ddcce8f81695`
+(35 read-only payloads). Its install mapping over the accepted auxiliary
+baseline changes four host files and adds one probe:
+
+- `/usr/bin/darlingserver`: server build r3
+  `75fb9c638c565a8c9d4a06e41f7f68f80fb39cc233ebdf3614f7a63c3c16bebe`,
+  built from patch `darlingserver-csops-status-v59.patch`
+  `b6418cfdca9832765de2b11f9ff09d6af5fb525988bb7a92347cf184ef77f671`,
+  pinning the unchanged static loader and the approved runningboardd verdict.
+- `/usr/libexec/darling/usr/libexec/darling/mldr`: unchanged loader
+  `c14abf16b844692ddb1f63d5ce4fd9367fbbddaafff40b22b54d02a03aff4106`.
+- `/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib`:
+  `87ed8754ce7402548c90cac6d1589232933b7642f1e8d4abbfe9ff138d37f2c2`.
+- `/usr/libexec/darling/usr/lib/system/libxsim_kernel.dylib`:
+  `dd0ef8380f7c9928b4af1e354f0b7e578a35349ef8ac888be921ec2229cc0426`.
+- `/usr/libexec/darling/usr/local/bin/csops_status_probe_sim`: probe build r7
+  `acb536fc95fdb35e5f4f891a7c65d31514208f4f2251d8ba254c6e80363d4394`,
+  a test fixture, not a runtime component.
+
+The simulator-side dylibs in the reused `ios26-csops-status-v59-aux-r1-overlay`
+are unchanged (`libsystem_sim_kernel.dylib` `ce28a1a2`, `libxsim_kernel.dylib`
+`d8aec107`). The generated RPC ABI (rpc.h `19c5a82b`, rpc.internal.h
+`57c4d207`, rpc.c `8e2c08d3`) is identical to the pinned loader's frozen
+inputs; `composition.json` records the mapping, loader pin, protocol hashes
+and the accepted server `2ef8410d` this delta replaces. The delta over
+provider r2 is only the server (r3 failed-exec preservation) and the probe.
+
+Probe build r6 recompiled the checkpoint probe source `e2f37ec4` and is
+bit-identical to the never-installed r5 binary `d14be527`. Probe build r7
+removes one fixture error found by measurement: the raw same-loader re-exec
+had injected `__mldr_DYLD_ROOT_PATH`, which the loader treats as its vchroot
+root (`mldr.c:530-536`, otherwise obtained from the server at `:892-907`), so
+the re-exec'd loader could not open dyld. The probe now passes only the socket
+path. Source `native/csops_status_probe.c` is `4fa405e6`.
+
+Measured run `.cache/evidence/native-csops-status-v59-aux-run-r9/` on fresh
+prefix `/mnt/DATA/xsim-linux-cache/native-csops-status-v59-aux-r4-prefix`
+(created because the installed set changed), with `DSERVER_LOG_LEVEL=info`:
+
+- Original Apple truncate exits0 in25.127 seconds and grows19 to4097 bytes.
+- Actual callbacks/dlopen/pthread exits0 in22.624 seconds.
+- Original LibXPC functional control exits0 in20.921 seconds.
+- Actual fork/exec identity exits0 in41.243 seconds.
+- Startup-late RPC control exits0 in26.901 seconds with identical paired
+  server FD inventories.
+- Original unchanged runningboardd (`808ddfa7`) completes its full-image join
+  as Process59/epoch3, audit PID70/version125 (Linux PID725, nspid70) and is
+  held by pidfd SIGSTOP after the server's join log line. After resume it
+  exits0 in148.467 seconds with guest output `Unimplemented syscall (440)`.
+  Whether the held task had entered guest code remains UNKNOWN.
+
+Against that held classified original, three probe controls ran:
+
+- Public probe (`public-csops-cross-task`) exits0 in29.201 seconds with
+  `csops_status_probe_pass=1 failures=0 task_cleanup=0`. The corrected
+  fixture `public_null_audit_uses_plain_status` returns0/`0x24000000`; the raw
+  audited-NULL RPC still returns22. Wrong PID/generation return3, inaccessible
+  token/output14, unknown operation45, missing target3, unclassified self45.
+  Twelve foreign-header/unknown-thread/short-body/extra-FD packets are refused
+  with sentinels intact; paired server FD inventories are identical (41
+  entries). A real duplicate owner-main Checkin returns0 and the same caller's
+  next query refuses45.
+- Lifecycle probe (`lifecycle-csops`, one Linux PID83 through three images)
+  exits0 in62.083 seconds. Before the failed exec the audited cross query
+  returns0/`0x24000000`. An actual Checkout with a listener pipe returns0, and
+  the query during the unresolved transaction refuses45. A raw Linux execve of
+  a missing image returns-1/ENOENT; after the listener failure byte the same
+  caller's audited query again returns0/`0x24000000` with its audit PID and
+  generation preserved (`audit_preserved=1`). A tracked execve of the probe
+  through the original simulator wrapper replaces the image, changes the
+  audit generation151 to160, and the freshly bound image queries
+  0/`0x24000000`. The probe then clones a CLONE_VM old-mm retainer (PID95)
+  and raw-execs the exact pinned loader with itself as the next main: after
+  that loader's early Checkin the query refuses45 while the retainer still
+  survives and the audit generation is unchanged (`lifecycle_pass=1`); the
+  retainer is killed and reaped. Server FD inventory before the caller
+  started was35 and31 two seconds after it exited; the only difference is the
+  previous probe's late-closing socket, so no descriptor leaked.
+- The public probe repeated after the lifecycle chain exits0 in29.732
+  seconds, so the classified target still answers.
+
+The server log holds26 `XSIM_CSOPS_STATUS` successes, all for Process59/
+epoch3/audit70/125 with flags603979776 (`0x24000000`): callers75,83 and101
+are the probes, and caller70 is the original runningboardd's own natural
+audited and plain self queries after resume. All nine baseline host files and
+metadata are restored, the probe is removed, the old auxiliary prefix marker
+is unchanged, and the container ends stopped, PID0, OOMKilled=false.
+
+Attempt r8 (`.cache/evidence/native-csops-status-v59-aux-run-r8/`, provider
+r3 `ef752d10`, prefix `native-csops-status-v59-aux-r3-prefix`) passed the same
+sequence, the public probe and the failed-exec and tracked-exec stages, then
+failed only at the raw re-exec with `Cannot open .../overlay/usr/lib/dyld`.
+It was cleaned up identically. The r8 lifecycle probe exited1 after the
+loader refused, so no raw-stage claim comes from r8. Two of three allowed
+capture attempts were used. The hold watcher is a pidfd SIGSTOP/SIGCONT
+helper that attaches no debugger, as in r7.
+
+The final full suite on these sources passes320 tests, zero skips, in68.12
+seconds with `XSIM_OBSERVER_TEST_CONTAINER=xsim-native-aux` and a temporary
+root symlink to the frozen host Python inside the owned container, removed
+afterwards: `.cache/evidence/native-csops-status-v59-owner-suite-r3/`. Without
+the owner variable the same sources pass320 tests with the two gdb observer
+tests skipped; with the owner variable but no temporary Python link,27
+observer fixtures error on the missing container `python3` (owner-suite-r2),
+which is a fixture dependency, not a source failure.
+
+The aggregate capture is
+`.cache/large/native-csops-status-v59-lifecycle-r3-capture-r1/snapshot.json`,
+SHA-256 `d54370b1657dccb6baa2e576c386578d01d42117db20e7fa31f2deddfc806145`
+(1115 read-only payloads); index at
+`.cache/evidence/native-csops-status-v59-lifecycle-r3/capture.json`.
+
+Limits that remain true: the lifecycle chain proves an unclassified caller's
+own receipt survives a failed exec and is retired by tracked and raw
+same-loader exec while it queries a separate classified original; no
+classified original's own failed exec was measured. The supported result is
+only SIGNED|PLATFORM under the explicit `darling-apple-production-platform-v1`
+policy; CS_VALID, enforcement, entitlement validation and revocation are not
+claimed, and postguest writable segments are not compared with disk. The
+original launchd_sim/runningboardd manager exchange has not been replayed, so
+the Blocker, all four acceptance checks and the metrics are unchanged.
 
 ## Filter stop during experimental current-executable STATUS work
 

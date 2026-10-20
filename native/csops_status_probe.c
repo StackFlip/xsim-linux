@@ -87,15 +87,11 @@ static int lifecycle(int argc,char **argv,char **env,int target,uint32_t *token,
   int (*clone_fn)(int(*)(void*),void*,int,void*,...)=(void*)callbacks->dlsym(libc,"clone");if(!clone_fn)return 9;
   int child=clone_fn(old_mm_retainer,(char*)stack+65536,0x100|17,ready);
   if(child<0)return 9;linux_call(3,ready[1]);char byte=0;if(linux_call(0,ready[0],&byte,1)!=1)return 9;linux_call(3,ready[0]);
-  char pid[32],version[32],socketenv[160],rootenv[4352];snprintf(pid,sizeof(pid),"%d",child);snprintf(version,sizeof(version),"%u",own[7]);
+  char pid[32],version[32],socketenv[160];snprintf(pid,sizeof(pid),"%d",child);snprintf(version,sizeof(version),"%u",own[7]);
+  /* The loader asks the server for its vchroot root when __mldr_DYLD_ROOT_PATH
+   * is absent; measured r8 showed that injecting it breaks the raw re-exec. */
   const char *address=callbacks->dserver_socket_address();snprintf(socketenv,sizeof(socketenv),"__mldr_sockpath=%s",address+2);
-  char *newenv[512];unsigned n=0;for(;env[n]&&n<508;n++)newenv[n]=env[n];if(env[n])return 9;newenv[n++]=socketenv;
-  for(unsigned i=0;env[i];i++) {
-   const char *key="DYLD_ROOT_PATH=";unsigned k=0;while(key[k]&&env[i][k]==key[k])k++;
-   if(key[k])continue;const char *root=env[i]+k;const char *prefix="/Volumes/SystemRoot";k=0;while(prefix[k]&&root[k]==prefix[k])k++;
-   if(!prefix[k])root+=k;snprintf(rootenv,sizeof(rootenv),"__mldr_DYLD_ROOT_PATH=%s",root);newenv[n++]=rootenv;break;
-  }
-  newenv[n]=0;
+  char *newenv[512];unsigned n=0;for(;env[n]&&n<508;n++)newenv[n]=env[n];if(env[n])return 9;newenv[n++]=socketenv;newenv[n]=0;
   char *args[]={"mldr","/usr/libexec/darling/usr/local/bin/csops_status_probe_sim",argv[1],"raw",version,pid,0};
   printf("raw_same_loader_exec_begin retainer_pid=%d old_audit=%u\n",child,own[7]);fflush(0);
   linux_call(59,"/usr/libexec/darling/usr/libexec/darling/mldr",args,newenv);
