@@ -1,7 +1,74 @@
 ## Status
-Blocker: Original SpringBoard's RunningBoard XPC handshake repeatedly receives connection-interrupted errors and returns no response.
-Evidence: .cache/evidence/native-rbs-named-xpc-v54-r1/summary.json
-Next: Bootstrap must capture original RunningBoard service check-in and endpoint lookup before choosing a kernel fix.
+Blocker: Original SpringBoard sends to the RunningBoard endpoint, but its XPC handshake has no successful response and original peer receipt remains unproved.
+Evidence: .cache/evidence/native-apple-xpc-endpoint-v54-r5/summary.json
+Next: Bootstrap must measure original runningboardd registration, request receipt and connection teardown before choosing a kernel fix.
+
+## Original Apple anonymous XPC transport comparison
+
+Two new diagnostic peers use the original iOS 26.5 Apple libxpc anonymous
+listener, endpoint, connection and dictionary APIs. The accepted native prefix,
+overlay, server359/start1376860 and frozen provider `2ef48088` stay unchanged.
+Discovery alone uses actual Mach rights and unique legacy bootstrap names in
+the listener's actual task bootstrap context. No Apple file, private object or
+serializer mode is changed.
+
+The final listener exits zero in 80.805 seconds and the client exits zero in
+48.580 seconds. The listener actually receives two nonce-bearing dictionaries
+from the client, and the client validates two replies including their done
+values. All eight message audit words match independently queried live task
+tokens in both directions. Printed connection audit comparisons also match.
+Actual Darwin listener447/version628 maps to Linux5386/start2368951; client458/
+version643 maps to Linux6035/start2372179, matching live NSpid records. Each
+peer's mapped original libxpc backing inode, complete SHA-256 and live header
+bytes are verified, with library paths also reported by the original APIs.
+
+The discovery registrar imports the exact listener task bootstrap right using
+public task APIs. A real 56-byte complex Mach message transfers the copied
+endpoint send right, using COPY_SEND19 on send and PORT_SEND17 on receipt.
+Its received audit token and nonce match the actual listener task. Only the
+registrar's own IPC-space names are compared for equality. Source semantics
+are read-only XNU `osfmk/ipc/ipc_object.c:483-503`,
+`osfmk/ipc/ipc_kmsg.c:2233-2255,3793-3796` and
+`osfmk/mach/message.h:971`.
+
+The whole fixture remains a failure. Registrar exit93 preserves handoff-name
+unregister1103 and a still-present lookup before inbox destruction. Endpoint
+name unregister returns zero and its next lookup returns1102; endpoint right
+release, inbox destruction and bootstrap reference release return zero.
+Separate read-only checks after inbox death find both exact names absent via
+public, raw legacy and acquired task-bootstrap lookups, all1102/0. Those
+existing service-existence probes exit3 as expected for missing names. This
+does not replace the registrar's earlier failed cleanup result.
+
+Four earlier attempts remain in separate evidence directories. The initial
+registered-array route fails before any client starts; its diagnostic split
+records copied send4867 followed by actual public mach_ports_register error
+0x1000000f/MACH_SEND_INVALID_TYPE. The public argument ABI and send-right
+ownership match XNU `osfmk/mach/task.defs:136-139`,
+`osfmk/mach/std_types.defs:101-102` and `osfmk/kern/ipc_tt.c:2168-2178`.
+No backend fix is inferred. A later discovery attempt returns4 before
+transfer; its registrar needs exact PID/start cleanup, with both exact stale
+names subsequently unregistered and missing1102. The following attempt
+measures a zero original bootstrap global and acquires a valid actual task
+bootstrap right, but cannot see
+the registrar's per-user name, returning1102. Its names and rights cleanly
+close. The final attempt uses the actual listener context throughout.
+
+This is a native UID0 anonymous endpoint transport result. It does not test
+modern named discovery or the original nested launchd_sim user1000 namespace.
+Original SpringBoard's successful modern lookup and subsequent send are
+separately accepted in
+`.cache/evidence/bootstrap-v54-modern-bootstrap-r1/independent-result-review.md`;
+original runningboardd receipt remains unproved. No original handshake, frame,
+GUI, acceptance check, metric or existing gate advances from this comparison.
+
+All builds use -Werror. The fresh shared repository suite passes219 tests
+without skips; its six recorded Python/test source hashes still match. Final
+read-only checks match all716 frozen provider files and all ten installed
+production hashes. The same untraced server remains, no live diagnostic or
+debugger remains, and26 zombies are recorded explicitly, including the stopped
+third-attempt registrar. Full commands, source/binary hashes, attempts, audit
+records and cleanup limits are under the evidence directory above.
 
 ## Unchanged-provider audit and namespace comparison
 
