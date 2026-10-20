@@ -1,9 +1,73 @@
 ## Status
-Blocker: Original launchd_sim still rejects runningboardd's properties request on the accepted bootstrap provider, whose csops_audittoken returns flags 1 without the platform-binary bit; the auxiliary delta that returns 0x24000000 is qualified but not yet composed into the bootstrap provider.
-Evidence: .cache/evidence/native-csops-status-v59-aux-run-r9/measured-summary.json
-Next: Bootstrap composes the frozen provider-r4 delta over its accepted server and replays original launchd_sim's real status query; the original gate advances only on the explicit helper success branch or the same requestor's routine712 result0 with non-null attributes.
+Blocker: Original runningboardd calls memorystatus_control to convert its default physical-memory limit and prints an unsupported-syscall diagnostic; its service initialization remains unverified.
+Evidence: .cache/evidence/native-memorystatus-v60-aux-run-r3/memorystatus-calls.json
+Next: Bootstrap's original manager replay determines whether this unsupported query prevents startup before any task footprint policy backend is designed.
 
+## Original runningboardd default footprint query observed
 
+The unchanged original runningboardd calls syscall 440 with command 28
+`MEMORYSTATUS_CMD_CONVERT_MEMLIMIT_MB`, its own PID 23, flags `0xffffffff`
+interpreted as signed -1, NULL buffer and size 0. A verified breakpoint at the
+Darling syscall dispatcher's unsupported branch captures the arguments before
+that branch overwrites the command register. It records and continues without
+changing any result or guest buffer. The original wrapper exits 0 in 51.110
+seconds with `Unimplemented syscall (440)`. This does not prove daemon
+initialization, readiness or that this query caused an initialization failure.
+
+The existing qualified provider-r4 remains unchanged, snapshot SHA
+`3319cf632e1f2daf96677d9a4e840b00f9d992beaebe9ed43ed4ddcce8f81695`.
+The original executable retains SHA
+`808ddfa7f8e255655ed1d6a0ff8e24ba8c6d602715b3117c3ce2238cb4579592`
+before and after the successful run. Linux PID 148, namespacePID 23 and the
+held full-image receipt identify the same original. The observer waits for
+its kernel mmap, then verifies the actual mapped object, full file hash
+`87ed8754`, inode 30935240 and exact live instructions before arming. Its raw
+unwind has no independently verified Apple frame attribution.
+
+Read-only XNU at `f6217f89`, `bsd/sys/kern_memorystatus.h:374`, names command 28.
+`bsd/kern/kern_memorystatus.c:9303-9305` converts flags to signed int32.
+The handler at `:8775-8802` requires an existing process and, for a nonpositive
+request, uses its actual default active footprint limit, then the configured
+system `max_task_footprint_mb`, or `INT32_MAX` if that policy is unset.
+The compatibility provider has no task footprint policy backend. Linux
+virtual-address-space limits and cgroup budgets do not implement that contract.
+No limit is invented and no new provider or backend is released. The pinned
+unsupported handler returns Darwin ENOSYS; the observer captures arguments,
+not the result register. Full contract and limits are in
+`.cache/evidence/native-memorystatus-v60-diagnosis-r1/contract.md`.
+
+All three permitted capture attempts are preserved. Attempt 1 stops before
+attachment because the join hold precedes the kernel mapping. Its original
+wrapper's final exit and elapsed time were not separately captured and remain
+UNKNOWN. Attempt 2 attaches but exits at the holder's pending SIGSTOP before
+any call capture. Its independent original run exits 0 in 26.052 seconds with
+the same unsupported diagnostic. Attempt 3 captures the call after the
+synthetic fixture also qualifies holder SIGSTOP/SIGCONT. Each observer first
+passes the host synthetic control for SIGRTMIN+1, a program trap, argument
+capture, an unchanged buffer and a final fault. No fourth attempt occurs.
+Observer elapsed fields measure the observation window through original
+completion, not a separately sampled debugger exit time.
+
+Each attempt reuses the same provider-r4 prefix
+`/mnt/DATA/xsim-linux-cache/native-csops-status-v59-aux-r4-prefix`.
+Before each stale marker is preserved, the live owner inventory has no server
+and its numeric PID is absent. Original truncate controls exit0 in 25.377,
+26.215 and 25.679 seconds and produce real 4097-byte files. All nine owned
+baseline files and metadata are restored after every attempt, the temporary
+probe is removed, and the owner ends stopped with PID 0 and OOMKilled false.
+No other owner's container or prefix is operated. No original manager gate,
+metric or acceptance check advances from this diagnostic.
+
+The final source-stable suite passes 322 tests without skips in 73.701 seconds,
+with every synthetic observer explicitly confined to `xsim-native-aux`.
+Evidence is `.cache/evidence/native-memorystatus-v60-owner-suite-r1/`.
+The temporary owner-local Python link is removed and that owner is stopped.
+
+The frozen result preserves 772 read-only payloads at
+`.cache/large/native-memorystatus-v60-diagnosis-capture-r1/snapshot.json`, SHA
+`7af09b525deb9180812d238ae4772249cd6fd36b1c4b8c6d9ef760df72593bc4`.
+It includes all three attempts, their exact helpers and raw logs, the qualified
+provider dependency, offline fixtures and the final source-stable suite.
 
 ## r3 failed-exec preservation and lifecycle STATUS qualification passes
 
