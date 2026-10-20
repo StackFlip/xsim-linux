@@ -24,6 +24,9 @@ class DisplayWindow : public QWidget {
 public:
     QImage frame;
     bool diagnostic = false;
+    bool reportPaint = false;
+    uint64_t frameSequence = 0, paintCount = 0;
+    QByteArray frameRgbaHash;
     // Non-empty while the shown frame is from a producer that disconnected.
     QString staleReason;
     std::function<void(uint32_t, double, double, uint32_t, uint32_t)> input;
@@ -113,10 +116,18 @@ protected:
             return;
         }
         painter.drawImage(frameRectangle(), frame);
-        if (staleReason.isEmpty()) return;
-        painter.fillRect(rect(), QColor(0, 0, 0, 160));
-        painter.setPen(Qt::white);
-        painter.drawText(rect(), Qt::AlignCenter | Qt::TextWordWrap, staleReason);
+        if (!staleReason.isEmpty()) {
+            painter.fillRect(rect(), QColor(0, 0, 0, 160));
+            painter.setPen(Qt::white);
+            painter.drawText(rect(), Qt::AlignCenter | Qt::TextWordWrap, staleReason);
+        }
+        const bool ended = painter.end();
+        if (reportPaint) {
+            std::fprintf(stderr, "Qt paint observation: sequence=%llu rgba_sha256=%s count=%llu painter_end=%d stale=%d diagnostic=%d\n",
+                static_cast<unsigned long long>(frameSequence), frameRgbaHash.constData(),
+                static_cast<unsigned long long>(++paintCount), ended, !staleReason.isEmpty(), diagnostic);
+            std::fflush(stderr);
+        }
     }
 };
 
@@ -155,6 +166,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     DisplayWindow window;
+    window.reportPaint = options.isSet("report");
     QLocalServer inputServer;
     QLocalSocket *inputSocket = nullptr;
     uint64_t inputSequence = 0;
@@ -260,6 +272,8 @@ int main(int argc, char **argv) {
                     const QImage rgba = window.frame.convertToFormat(QImage::Format_RGBA8888);
                     const QByteArray rgbaHash = QCryptographicHash::hash(
                         QByteArray(reinterpret_cast<const char *>(rgba.constBits()), rgba.bytesPerLine() * rgba.height()), QCryptographicHash::Sha256).toHex();
+                    window.frameSequence = sequence;
+                    window.frameRgbaHash = rgbaHash;
                     QJsonObject report{{"width", static_cast<int>(width)},
                         {"height", static_cast<int>(height)}, {"bytes_per_row", static_cast<int>(stride)},
                         {"pixel_format", QString::number(format, 16)},

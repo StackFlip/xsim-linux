@@ -1,5 +1,5 @@
 #include "bootstrap_legacy.h"
-/* Receives real Apple SFB messages. Packed full-frame CPU presentations and
+/* Receives real Apple SFB messages. Packed CPU identity presentations and
  * one client's basic connection/display/swapchain control RPCs are supported.
  * Unsupported composition fails explicitly instead of acknowledging. SFB's
  * receive-right fence is released only after the synchronous pixel copy. */
@@ -84,11 +84,11 @@ static void report_frame(const struct xsim_frame_trace *trace, void *opaque)
         hash[i * 2] = hex[trace->payload_sha256[i] >> 4]; hash[i * 2 + 1] = hex[trace->payload_sha256[i] & 15];
     }
     hash[64] = 0;
-    printf("SFB frame provenance: host_pid=%d transport_sequence=%llu sfb_sequence=%llu timestamp=%llu presentation_flags=%llu surface_id=%u seed=%u width=%lu height=%lu stride=%lu format=0x%x flags=%u payload_bytes=%llu payload_sha256=%s transfer_result=%d audit_available=%d",
+    printf("SFB frame provenance: host_pid=%d transport_sequence=%llu sfb_sequence=%llu timestamp=%llu presentation_flags=%llu surface_id=%u seed=%u width=%lu height=%lu stride=%lu format=0x%x flags=%u identity_canvas=%d payload_bytes=%llu payload_sha256=%s transfer_result=%d audit_available=%d",
            getpid(), (unsigned long long)trace->sequence, (unsigned long long)origin->original_sequence,
            (unsigned long long)origin->timestamp, (unsigned long long)origin->presentation_flags,
            origin->surface_id, trace->seed, trace->width, trace->height,
-           trace->stride, trace->format, trace->flags, (unsigned long long)trace->payload_bytes, hash,
+           trace->stride, trace->format, trace->flags, trace->identity_canvas, (unsigned long long)trace->payload_bytes, hash,
            trace->transfer_result, origin->audit_available);
     if (origin->audit_available) {
         printf(" audit_pid=%u audit_generation=%u audit=%u,%u,%u,%u,%u,%u,%u,%u",
@@ -210,6 +210,7 @@ int main(int argc, char **argv)
     uuid_generate_random(session);
     uint32_t callbackPort = 0, swapchainID = 0;
     uint64_t frames = 0;
+    struct xsim_frame_canvas canvas = {0};
     for (;;) {
     unsigned char bytes[65536] __attribute__((aligned(8))) = {0};
     int status = mach_msg(bytes, 2 | (flags ? 0x100 : 0) | (traceOrigin ? 0x03000000 : 0), 0, sizeof(bytes), port,
@@ -280,6 +281,7 @@ int main(int argc, char **argv)
                 if (length < 48 || !swapchainID || xsim_read_u32(data + 8) != 1 ||
                     xsim_read_u32(data + 12) != swapchainID) return 6;
                 swapchainID = 0;
+                xsim_display_clear_canvas(&canvas);
                 printf("Apple SFB swapchain destroyed\n"); fflush(0);
                 offset += length;
                 continue;
@@ -289,13 +291,14 @@ int main(int argc, char **argv)
             unsigned char swapchain[32];
             for (unsigned j = 0; j < sizeof(swapchain); ++j) swapchain[j] = data[j];
             swapchainID = 1;
+            xsim_display_clear_canvas(&canvas);
             xsim_write_u32(swapchain + 12, swapchainID);
             xsim_write_u32(swapchain + 16, XSIM_FRAME_BGRA);
             api.swapchain(reply, swapchain);
             printf("Apple SFB swapchain created\n"); fflush(0);
         }
         if (type == 10) {
-            if (messageID != 11 || length < 96 || presentations++) return 6;
+            if (messageID != 11 || length < 96 || !swapchainID || presentations++) return 6;
             if (traceOrigin) report_presentation(bytes, data, size, descriptors, length);
             uint32_t fence = xsim_read_u32(data + 72);
             if (fence != 0xffffffffu && (fence >= descriptors ||
@@ -327,23 +330,19 @@ int main(int argc, char **argv)
                        getpid(), (unsigned long long)xsim_read_u64(data), surfacePort,
                        IOSurfaceGetID(surface), width, height); fflush(0);
             }
-            if (xsim_read_u32(data + 24) || xsim_read_u32(data + 28) ||
-                xsim_read_u32(data + 40) || xsim_read_u32(data + 44) ||
-                xsim_read_u32(data + 32) != width || xsim_read_u32(data + 36) != height ||
-                xsim_read_u32(data + 48) != width || xsim_read_u32(data + 52) != height) {
-                printf("Presentation needs rectangle composition, not a full-frame copy\n");
-                CFRelease(surface); return 8;
+            uint32_t rect0[4], rect1[4];
+            for (unsigned j = 0; j < 4; ++j) {
+                rect0[j] = xsim_read_u32(data + 24 + 4 * j);
+                rect1[j] = xsim_read_u32(data + 40 + 4 * j);
             }
             ++frames;
-            if (traceOrigin) {
-                origin.surface_id = IOSurfaceGetID(surface);
-                /* Verified original SFBSwapchainSwapSubmit writes sequence,
-                 * nanosecond timestamp, then presentation flags. */
-                origin.original_sequence = xsim_read_u64(data);
-                origin.timestamp = xsim_read_u64(data + 8);
-                origin.presentation_flags = xsim_read_u64(data + 16);
-                status = xsim_display_send_surface_observed(fd, surface, frames, flags, report_frame, &origin);
-            } else status = xsim_display_send_surface(fd, surface, frames, flags);
+            origin.surface_id = IOSurfaceGetID(surface);
+            origin.original_sequence = xsim_read_u64(data);
+            origin.timestamp = xsim_read_u64(data + 8);
+            origin.presentation_flags = xsim_read_u64(data + 16);
+            status = xsim_display_send_surface_identity_observed(fd, surface, frames, flags,
+                &canvas, rect0, rect1, origin.presentation_flags,
+                traceOrigin ? report_frame : 0, &origin);
             CFRelease(surface);
             printf("Apple SimFramebuffer presentation exported: %d\n", status);
             fflush(0);

@@ -21,6 +21,7 @@ struct xsim_frame_trace {
     uint32_t format, flags, seed;
     unsigned char payload_sha256[32];
     int transfer_result;
+    int identity_canvas;
 };
 typedef void (*xsim_frame_observer)(const struct xsim_frame_trace *, void *);
 
@@ -51,5 +52,18 @@ int xsim_display_send_surface_with_api(int socket_fd, xsim_iosurface_ref surface
 int xsim_display_send_surface_observed(int socket_fd, xsim_iosurface_ref surface,
                                       uint64_t sequence, uint32_t flags,
                                       xsim_frame_observer observer, void *context);
+
+/* Canvas bytes originate only in locked real surfaces. The first accepted
+ * update must cover the entire surface; later patches preserve other bytes. */
+struct xsim_frame_canvas {
+    unsigned char *pixels;
+    unsigned long width, height, stride;
+    uint32_t format;
+};
+void xsim_display_clear_canvas(struct xsim_frame_canvas *canvas);
+int xsim_display_send_surface_identity_observed(int socket_fd, xsim_iosurface_ref surface,
+    uint64_t sequence, uint32_t flags, struct xsim_frame_canvas *canvas,
+    const uint32_t rect0[4], const uint32_t rect1[4], uint64_t presentation_flags,
+    xsim_frame_observer observer, void *context);
 
 #endif

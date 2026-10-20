@@ -83,6 +83,38 @@ class DisplayProtocolTests(unittest.TestCase):
         self.assertEqual(image[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(struct.unpack(">II", image[16:24]), (3, 2))
 
+    def test_report_observes_completed_paint_for_received_pixels(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1] / '.cache/large',
+                                         prefix='qt-paint-test-') as folder:
+            base = Path(folder)
+            with (base / 'viewer.log').open('w+') as log:
+                process = subprocess.Popen([str(self.viewer), '--socket', str(base / 'socket'),
+                    '--report', str(base / 'frame.json'), '--timeout', '5'], stdout=log, stderr=log,
+                    env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'})
+                try:
+                    deadline = time.monotonic() + 5
+                    while not (base / 'socket').exists():
+                        self.assertIsNone(process.poll())
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(.01)
+                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sender:
+                        sender.connect(str(base / 'socket'))
+                        sender.sendall(self.header() + bytes((17,31,53,255)) * 8)
+                        expected = hashlib.sha256(bytes((53,31,17,255)) * 6).hexdigest()
+                        marker = 'sequence=1 rgba_sha256=' + expected
+                        while True:
+                            text = (base / 'viewer.log').read_text()
+                            if 'Qt paint observation: ' + marker in text and 'painter_end=1 stale=0 diagnostic=1' in text:
+                                break
+                            self.assertIsNone(process.poll(), text)
+                            self.assertLess(time.monotonic(), deadline, text)
+                            time.sleep(.01)
+                        report = json.loads((base / 'frame.json').read_text())
+                        self.assertEqual(report['rgba_sha256'], expected)
+                finally:
+                    if process.poll() is None: process.terminate()
+                    process.wait(timeout=5)
+
     def test_rejects_stride_and_payload_mismatch_before_pixels(self):
         for header in (self.header(stride=4), self.header(bytes_count=31), self.header(width=0)):
             with self.subTest(header=header):

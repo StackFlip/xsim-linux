@@ -1,8 +1,91 @@
 ## Status
 Blocker: Original SpringBoard receives PID -1 from its nonnull current-process handle during FrontBoard registration and aborts before a frame reaches Qt.
 Evidence: `.cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json`
-Next: Verify the original rectangle mapping, then test a narrow composition path for the measured equal-origin 16x16 update and repeat the Qt receipt capture.
+Next: Hand the frozen measured identity-rectangle listener and Qt paint observer to the bootstrap owner for its next original-runtime replay, keeping unsupported cases explicit.
 
+
+
+
+## Original Core Animation identity update completes and Qt paints all four frames
+
+The next owned run passes the formerly rejected fourth presentation and exits
+0 in 45.060 seconds with the original `original_cleanup_return=1` marker.
+The exact original-library probe remains source `97f2cb96` and binary
+`89cbc125`. Both original waits return true in 1.063700 and 0.525171 seconds;
+commit/update/render counters reach 1/1/1 and 2/2/2. The original remote context
+is 177100630, backend display ID 1 and sampled flags `0x40420a`. Borrowed
+endpoint 12547 retains its real type and one send/receive reference before
+creation and after invalidation. No internal field or Apple file changes.
+
+The listener now implements only an explicit restricted identity contract.
+Both raw tuples must be identical, zero-origin, positive and bounded by the
+fixed actual surface, with presentation flags 24. A complete real-surface
+seed must precede any partial update. The canvas belongs to one active
+swapchain, clears on destroy/create and rejects a layout change. Read-only
+IOSurface locking covers actual source reads and synchronous transfer. Full
+updates copy actual source padding too; partial updates copy only the
+specified pixel rows and preserve all other canvas bytes. Different tuples,
+nonzero origins and other flags remain unsupported. This subset avoids
+assuming source/destination ordering or corner/extent conventions. It adds
+no scaling, blending or general compositor behavior. Surface, descriptor and
+reuse-fence ownership remain unchanged.
+
+The measured listener is binary `d8ffd59c`, source `13b1a0b9`; exporter source
+is `7d67745f` and the bounded copy helper is `9f5af606`. Independent review
+qualifies the exact sources, binaries, runner and frozen candidate before the
+single original replay. The new trace field `identity_canvas=1` identifies
+the composed transport payload, rather than asserting a raw source-surface
+hash. A failed transfer is terminal and cannot reuse a partial socket stream.
+
+Original client audit PID/generation 324/373 sends four presentations. The
+first three are complete 1170x2532 tuples on genuine surfaces 20578305 through
+20578307. The fourth has both tuples `(0,0,16,16)` and reuses surface 20578305,
+now seed 2. It exports successfully. All four carry flags 24, one received
+surface descriptor with raw disposition 17, and no receive-right reuse fence.
+The original serializer and pinned XNU disposition citations in the preceding
+geometry result remain applicable.
+
+Qt receives all four transport sequences. Each composed payload SHA-256 is
+`47c34cee0561b9be0295685c2ff6aefe107994096bd1444ca0ebec8072f188b3`.
+The report-only paint observer records each sequence and RGBA hash after
+`drawImage` and successful `QPainter::end`, with stale=0 and diagnostic=0.
+The hash is `b2275b998fb1231d53cf0a230acd206c28a90e4d135458c35bb207e253901b7a`.
+This establishes the widget paint path for the owned original-library
+component. Physical compositor visibility, an iOS application or SpringBoard
+screen and input remain unverified. The final PNG independently decodes to
+the same 256 opaque red pixels and 2,962,184 transparent pixels; file SHA-256
+is `786be5a850c13a9accfea04883a5c9e1ea7464c7dc0c90888b6e86e9498b125d`.
+The equal hashes do not establish distinct original red-layer changes.
+Synthetic successive updates with different contents establish preservation
+outside the restricted update rectangle. The viewer is runner-terminated,
+exit -15 after 47.769 seconds, and later paints an explicit stale overlay.
+
+Five native synthetic exporter tests pass, including distinct successive
+updates, padding/outside preservation, seed/reset, bounds, nonzero-origin and
+unknown-flag rejection, layout changes, lock and transport failure. Four Qt
+protocol/paint tests pass. All 208 repository tests pass without skips using
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display` in 68.622 seconds. The synthetic
+fixture does not establish actual Mach right/fence lifetimes; the measured
+request has no transferred reuse fence.
+
+Managed removal commands both return 1 with ENOENT and are preserved. The
+intermediate managed launchd 2320 subsequently disappears without signals.
+Final inventory has no live task process or new zombie. The inherited dead
+client 1728/start383573 remains from the preceding failed run. Baseline
+server 55/start162903 and host launchd 70 survive, TracerPid is zero and all
+ten before/after/final provider hashes match. No normal Qt exit, baseline-only
+inventory or full runtime lifecycle is claimed.
+
+Frozen 58-payload result
+`.cache/large/display-ca-identity-rect-capture-v1/snapshot.json`, SHA-256
+`24274a0c6db0eccee66784983a51da3a459d605e9e311b288df971abfe2504c5`,
+contains the measured binaries/sources, original image/provider identities,
+commands, results, actual PNG, paint observations, tests and final inventory.
+Working summary is `.cache/evidence/display-ca-identity-rect-v1/verification.json`;
+independent closure is `independent-measured-result-review.md` beside it. The existing
+owned prefix, overlay and installed production providers remain unchanged.
+All four Simulator acceptance checks remain false. Worker and independent
+reviewer OpenAI `gpt-6.1-sol`.
 
 
 ## Qt receives original Core Animation pixels and the rejected raw tuples are captured
