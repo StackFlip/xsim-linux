@@ -1,0 +1,53 @@
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -297,6 +297,12 @@
+ };
+ 
+ 
++#include <main_image_join.hpp>
++#ifdef XSIM_MAIN_VERDICT_HEADER
++#include XSIM_MAIN_VERDICT_HEADER
++#else
++namespace Xsim { inline const ApprovedMainVerdict approvedStartupMain{}; }
++#endif
+ #ifndef XSIM_STARTUP_LOADER_SHA256
+ #define XSIM_STARTUP_LOADER_SHA256 ""
+ #endif
+@@ -354,13 +360,18 @@
+     epoch = 0; auditPid = 0; auditVersion = 0;
+     std::unique_lock lock(_rwlock);
+     int error = 0;
++    Xsim::MainImageJoin joined;
+     if (_dead) error = ESRCH;
+     else if (!callerMain || _replacementInProgress || _execTransaction || !_mainCheckinSeen) error = EPERM;
+     if (error) _startupBinding.cancelPending();
+     else {
+         // consume adopts immediately and owns this FD on every return path.
+         owned.value = -1;
+-        error = _startupBinding.consume(fd, _startupIdentityLocked(), startupLoader, offset, size, header);
++        error = _startupBinding.consume(fd, _startupIdentityLocked(), startupLoader, offset, size, header,
++            [&](int actualFD, pid_t actualPID, uint64_t actualOffset, uint64_t actualSize, uintptr_t actualHeader) {
++                joined = Xsim::inspectMainImage(actualFD, actualPID, actualOffset, actualSize, actualHeader,
++                    Xsim::approvedStartupMain);
++            });
+     }
+     if (!error) {
+         auto identity = _startupIdentityLocked();
+@@ -372,6 +383,17 @@
+         << " audit_version=" << auditVersion << " error=" << error
+         << " device=" << receipt.device << " inode=" << receipt.inode << " file_size=" << receipt.fileSize
+         << " offset=" << receipt.offset << " size=" << receipt.size << " header=" << receipt.header
++        << " status_authority=0" << processLog.endLog;
++    processLog.info() << "XSIM_MAIN_JOIN pid=" << _pid << " nspid=" << _nspid
++        << " process=" << _eid << " epoch=" << epoch << " audit_pid=" << auditPid
++        << " audit_version=" << auditVersion << " receipt_error=" << error
++        << " join_error=" << joined.error << " segments=" << joined.segments
++        << " file_bytes=" << joined.fileBytes << " readonly_mount=" << joined.mountReadonly
++        << " backing_guard_proven=" << joined.backingProven
++        << " full_image_verdict_match=" << (!error && joined.verdictMatched)
++        << " verdict_sha=" << Xsim::approvedStartupMain.verdictHash
++        << " policy_sha=" << Xsim::approvedStartupMain.policyHash
++        << " validator_sha=" << Xsim::approvedStartupMain.validatorHash
+         << " status_authority=0" << processLog.endLog;
+     return -error;
+ }

@@ -294,7 +294,7 @@ def verify_build_mode(build_dir, dormant_server_components):
                     raise ValueError("OFF mode cannot reuse an ON-configured build cache")
 
 
-def build(source_root, build_dir, image, jobs, manifest, startup_loader_sha256=None):
+def build(source_root, build_dir, image, jobs, manifest, startup_loader_sha256=None, main_verdict_header=False):
     enabled = manifest.get("dormant_server_components", False)
     verify_build_mode(build_dir, enabled)
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -317,6 +317,8 @@ def build(source_root, build_dir, image, jobs, manifest, startup_loader_sha256=N
         if len(startup_loader_sha256) != 64 or any(c not in "0123456789abcdef" for c in startup_loader_sha256):
             raise ValueError("startup loader SHA-256 must be lowercase hexadecimal")
         configure.append("-DXSIM_STARTUP_LOADER_SHA256=" + startup_loader_sha256)
+    if main_verdict_header:
+        configure.append("-DXSIM_MAIN_VERDICT_HEADER=/sources/main-verdict.hpp")
     run([*container, *configure])
     # The pinned upstream MIG commands omit their .defs inputs from DEPENDS.
     # Regenerate all generated sources after any recorded protocol patch.

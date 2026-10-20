@@ -67,3 +67,7 @@ endif()
 if(DEFINED XSIM_STARTUP_LOADER_SHA256)
   target_compile_definitions(darlingserver PRIVATE XSIM_STARTUP_LOADER_SHA256="${XSIM_STARTUP_LOADER_SHA256}")
 endif()
+
+if(DEFINED XSIM_MAIN_VERDICT_HEADER)
+  target_compile_definitions(darlingserver PRIVATE XSIM_MAIN_VERDICT_HEADER="${XSIM_MAIN_VERDICT_HEADER}")
+endif()

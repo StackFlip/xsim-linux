@@ -14,6 +14,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 WRAPPER = r'''
 #include "startup_binding.hpp"
+#include <sys/socket.h>
+#include <sys/wait.h>
 struct TestBinding { Xsim::LoaderPin pin; Xsim::StartupBinding slot; };
 extern "C" {
 void *make_binding(const char *path, const char *hash, int *error) {
@@ -30,6 +32,25 @@ int open_binding(void *p, int pid, uint64_t epoch) {
 int consume_binding(void *p, int fd, uint64_t epoch, uint64_t offset, uint64_t size, uintptr_t address) {
     auto &b = *static_cast<TestBinding*>(p);
     return b.slot.consume(fd, {42, epoch, 123, 17, 19}, b.pin, offset, size, address);
+}
+int consume_during_transition(void *p, int fd, uintptr_t address, int socket, int pid, int action) {
+    auto &b = *static_cast<TestBinding*>(p);
+    int callbackError = 0;
+    int result = b.slot.consume(fd, {42, 1, 123, 17, 19}, b.pin, 0, 4096, address,
+        [&](int, pid_t, uint64_t, uint64_t, uintptr_t) {
+            char command = action ? 'q' : 'x';
+            if (::send(socket, &command, 1, 0) != 1) { callbackError = EIO; return; }
+            uintptr_t next = 0;
+            if (!action) {
+                struct pollfd ready{socket, POLLIN, 0};
+                if (::poll(&ready, 1, 5000) != 1 || ::recv(socket, &next, sizeof(next), 0) != sizeof(next))
+                    callbackError = EIO;
+            } else {
+                int status;
+                if (::waitpid(pid, &status, 0) != pid) callbackError = EIO;
+            }
+        });
+    return callbackError ? callbackError : result;
 }
 int is_bound(void *p) { return static_cast<TestBinding*>(p)->slot.bound(); }
 }
@@ -57,6 +78,8 @@ class StartupBindingTests(unittest.TestCase):
         cls.library.open_binding.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_uint64]
         cls.library.consume_binding.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_uint64,
                                                ctypes.c_uint64, ctypes.c_uint64, ctypes.c_size_t]
+        cls.library.consume_during_transition.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t,
+                                                         ctypes.c_int, ctypes.c_int, ctypes.c_int]
         cls.library.is_bound.argtypes = [ctypes.c_void_p]
         cls.hash = hashlib.sha256(cls.fixture.read_bytes()).hexdigest().encode()
 
@@ -93,10 +116,15 @@ class StartupBindingTests(unittest.TestCase):
             fd = -1 if mode == 'missing' else os.open(other if mode == 'wrong' else image, os.O_RDONLY)
             offset = 1 if mode == 'offset' else 0
             epoch = 2 if mode == 'epoch' else 1
-            result = self.library.consume_binding(binding, fd, epoch, offset, 4096, address)
+            if mode in ['during_reexec', 'during_dead']:
+                result = self.library.consume_during_transition(binding, fd, address, parent.fileno(),
+                    process.pid, int(mode=='during_dead'))
+            else:
+                result = self.library.consume_binding(binding, fd, epoch, offset, 4096, address)
             expected = {'valid': 0, 'wrong': errno.ESTALE, 'nonexec': errno.ESTALE,
                         'missing': errno.EINVAL, 'epoch': errno.ESTALE,
-                        'reexec': errno.ESTALE, 'offset': errno.ENOEXEC, 'dead': errno.ESRCH}[mode]
+                        'reexec': errno.ESTALE, 'offset': errno.ENOEXEC, 'dead': errno.ESRCH,
+                        'during_reexec': errno.ESTALE, 'during_dead': errno.ESRCH}[mode]
             self.assertEqual(result, expected)
             self.assertEqual(self.library.is_bound(binding), int(mode == 'valid'))
             self.assertEqual(self.library.open_binding(binding, process.pid, 1), errno.EALREADY)
@@ -123,6 +151,8 @@ class StartupBindingTests(unittest.TestCase):
     def test_missing_descriptor_consumes(self): self.exercise('missing')
     def test_wrong_exec_epoch_consumes(self): self.exercise('epoch')
     def test_same_loader_raw_reexec_is_stale(self): self.exercise('reexec')
+    def test_exec_during_inspection_invalidates(self): self.exercise('during_reexec')
+    def test_death_during_inspection_invalidates(self): self.exercise('during_dead')
     def test_wrong_slice(self): self.exercise('offset')
     def test_dead_lifetime(self): self.exercise('dead')
 

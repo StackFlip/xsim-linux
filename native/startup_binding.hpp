@@ -119,6 +119,9 @@ struct MainReceipt {
     uint64_t device = 0, inode = 0, fileSize = 0, offset = 0, size = 0;
     uintptr_t header = 0;
 };
+struct NoStartupInspection {
+    void operator()(int, pid_t, uint64_t, uint64_t, uintptr_t) const {}
+};
 class StartupBinding {
     std::unique_ptr<ExecWitness> current_;
     std::unique_ptr<OwnedDescriptor> main_;
@@ -154,8 +157,9 @@ public:
     const MainReceipt& receipt() const { return receipt_; }
     // All owner attempts consume the slot, including malformed/unsupported images.
     // The FD is adopted before any checks, and retained only after full matching.
+    template<class Inspection = NoStartupInspection>
     int consume(int fd, const StartupIdentity& identity, const LoaderPin& loader,
-            uint64_t offset, uint64_t size, uintptr_t address) {
+            uint64_t offset, uint64_t size, uintptr_t address, Inspection inspect = {}) {
         auto file = std::make_unique<OwnedDescriptor>(fd);
         if (!open_) return EALREADY;
         open_ = false;
@@ -207,11 +211,14 @@ public:
             if (std::memcmp(bytes, mapped, amount)) return ESTALE;
             at += amount;
         }
+        inspect(fd, pid_, offset, size, address);
         observed = current->observe(current->active());
-        if ((observed.state != ExecWitness::State::OldMmActive || observed.error)) return ESTALE;
+        if (observed.state != ExecWitness::State::OldMmActive || observed.error)
+            return observed.error ? observed.error : ESTALE;
         if ((error = loader.matches(pid_))) return error;
         observed = current->observe(current->active());
-        if (observed.state != ExecWitness::State::OldMmActive || observed.error) return ESTALE;
+        if (observed.state != ExecWitness::State::OldMmActive || observed.error)
+            return observed.error ? observed.error : ESTALE;
         receipt_ = {disk.st_dev, disk.st_ino, static_cast<uint64_t>(disk.st_size), offset, size, address};
         main_ = std::move(file); current_.reset(); return 0;
     }

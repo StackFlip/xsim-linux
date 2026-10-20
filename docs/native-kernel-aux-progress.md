@@ -1,8 +1,105 @@
 ## Status
 Blocker: Original launchd_sim rejects runningboardd's properties request after csops_audittoken returns flags 1 without the platform-binary bit.
-Evidence: .cache/evidence/native-startup-binding-v57-result/measured-summary.json
-Next: Validate the current executable record, immutable full backing and verified signing policy before answering original runningboardd status.
+Evidence: .cache/evidence/native-main-image-join-v58-result/measured-summary.json
+Next: Implement the named production-Apple compatibility policy and authenticated self/cross-task status with current executable and audit validation.
 
+
+
+## Original runningboardd full-image and verifier join passes
+
+The server now inspects all file-backed `LC_SEGMENT_64` extents through the
+actual retained startup FD and target memory before consuming the real receipt.
+It parses the actual load slide, matches backing device/inode and slice-relative
+map offsets, compares the mapped file bytes, and hashes both the complete FD
+and selected fat slice. Required protection bits are checked; extra permissions
+are permitted, so this is not exact protection or dynamic page-validity proof.
+The inspection runs under the Process lifecycle lock, before the existing
+final current-mm/loader-hash/current-mm checks. Exec or death during inspection
+invalidates the receipt. The latter now preserves the actual ESRCH error.
+
+The build compiler accepts only the approved frozen verifier capture
+`360b2719`, actual runningboardd verdict `c9877c23`, production SoftwareSigning
+policy `71dbe4d4` and validator `75f2eb56`. It checks the frozen toolchain proof
+and emits a server-only immutable record. Runtime callers supply no verdict,
+class or flags. Actual full-image and slice digests join that record to the real
+main mapping. Other images remain unclassified. No cryptographic acceptance
+string or executable name independently grants authority.
+
+Frozen provider
+`.cache/large/native-main-image-join-v58-provider-r1/snapshot.json` has SHA
+`2067feaa774fd3aa0b79acb278f7851b3ee5585a6548666cac397f1bb4cd7564`.
+Its server is
+`0794c7f799b03ac9156594e255a3a4970b114b306a2fd53e7e17991b2fe0c7d7`.
+The pinned silent loader remains `60088e1d`, and all three generated RPC hashes
+remain identical to that loader's frozen inputs.
+
+Actual original runningboardd runs without modifying its bytes or metadata.
+Its freshly measured full-image SHA is
+`808ddfa7f8e255655ed1d6a0ff8e24ba8c6d602715b3117c3ce2238cb4579592`.
+The preguest receipt binds actual Linux PID720/ns81, Process70/epoch3 and real
+audit PID81/version145 to device149/inode759597, file134336 bytes, selected
+slice16384:35776 and header0x100000000. All four file-backed segments, totaling
+35776 bytes, match that actual FD and approved verdict. This qualifies the
+nonzero fat-slice arithmetic beyond the positive offset0 unit fixture.
+
+The run is `.cache/evidence/native-main-image-join-v58-aux-run-r1/`.
+`actual-runningboardd-join.json`, `actual-runningboardd-receipt.json` and
+`same-server-identities.json` contain the exact records. All six wrappers use
+server PID112/start5728264 and TracerPid0:
+
+- Original truncate exits0 in25.327 seconds and grows19 to4097 bytes.
+- Actual callbacks/dlopen/pthread exit0 in22.024 seconds.
+- Original LibXPC functional control exits0 in20.722 seconds.
+- Actual fork/exec identity exits0 in40.641 seconds.
+- Repeated/foreign-header/short-body RPC and failed-exec controls exit0
+  in26.657 seconds. The paired server FD inventory remains identical at28.
+- Original runningboardd's wrapper exits0 in22.023 seconds after guest output
+  `Unimplemented syscall (440)`. Read-only XNU `bsd/kern/syscalls.master:667`
+  names `memorystatus_control`. This is not daemon initialization or manager
+  advancement.
+
+The source mount is observed read-only FUSE. Its DMG backing inode82:159187684
+is on writable Btrfs, mode0444, owned1000, with no immutable attribute. Backing
+persistence remains UNKNOWN; a fresh10.6GB DMG hash was not computed. The server
+records `readonly_mount=1`, `backing_guard_proven=0` and `status_authority=0`.
+Public XNU platform provenance is separate from CS_VALID and does not require
+permanent immutable backing. This result adds neither a permanent-immutability
+predicate nor a platform-policy decision.
+
+Final source-stable tests pass316 cases, zero skips, in68.586 seconds outer
+and68.401 seconds unittest time. Evidence is
+`.cache/evidence/native-main-image-join-v58-owner-suite-r1/`. Actual mapping
+negatives cover wrong object/slice/full content, missing mapping, private
+mutation, missing execute permission and unapproved verdict. Startup fixtures
+add actual exec/death during inspection. The initial nonblocking fixture error
+and subsequent ESRCH regression are preserved under
+`.cache/evidence/native-main-image-join-v58-preparation/`; they are corrected
+before the final suite. The temporary owner-local Python link is removed.
+
+The prefix is
+`/mnt/DATA/xsim-linux-cache/native-main-image-join-v58-aux-r1-prefix`.
+Both server and loader install/rollback archives pass staging checks. All nine
+baseline host files have exact bytes and metadata restored, and auxiliary is
+stopped/PID0/OOMKilledfalse. Reinstall the matching frozen provider before
+reusing this prefix. No other owner's provider is adopted.
+
+The aggregate contains576 read-only payloads at
+`.cache/large/native-main-image-join-v58-result-capture-r1/snapshot.json`, SHA
+`53ee191063cd6b8b1bb0f1c08529662c02a150b7f371539e0e981bd2b4013451`.
+It includes final source/tests, actual commands/outputs, revised preparations,
+generated approved header, complete approved verifier capture, policy sources
+and independent reviews. The signing policy's revocation remains UNKNOWN,
+and temporal certificate validity is not evaluated by its pinned BasicCert
+policy. Neither is silently upgraded.
+
+The join is a preguest snapshot. Its receipt remains historical after guest
+entry and cannot answer current status. The next implementation is the explicit
+`darling-apple-production-platform-v1` compatibility policy plus real current
+executable/audit association and authenticated self/cross-task STATUS. Its
+supported result can contain only SIGNED|PLATFORM after those backends pass;
+no VALID, enforcement or entitlement bits follow from this work. The original
+launchd_sim/runningboardd Blocker, all four acceptance checks and metrics remain
+unchanged.
 
 ## Server-owned main descriptor receipt passes
 
