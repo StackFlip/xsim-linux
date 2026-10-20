@@ -23,6 +23,59 @@ struct Rect { double x, y, width, height; };
 static unsigned draws;
 static void (*fill_color)(void *, double, double, double, double);
 static void (*fill_rect)(void *, struct Rect);
+static void *(*render_context_by_id)(uint32_t);
+static uint32_t (*render_context_id)(void *);
+static void (*render_context_lock)(void *), (*render_context_unlock)(void *), (*render_release)(void *);
+
+static int original_symbol_matches(const void *symbol, const void *image_symbol, uintptr_t vm)
+{
+    struct xsim_dl_info symbol_info = {0}, image_info = {0};
+    return symbol && dladdr(symbol, &symbol_info) && dladdr(image_symbol, &image_info) &&
+           symbol_info.base == image_info.base && (uintptr_t)symbol - (uintptr_t)image_info.base == vm;
+}
+
+static int remote_render_snapshot(void *context, unsigned round)
+{
+    unsigned (*get_unsigned)(void *, void *) = (void *)objc_msgSend;
+    unsigned context_id = get_unsigned(context, sel_registerName("contextId"));
+    void *render = context_id ? render_context_by_id(context_id) : 0;
+    printf("ca_sync_probe round=%u original_remote_lookup_id=%u render_context=%p\n",
+           round, context_id, render); fflush(0);
+    if (!render) return 0;
+    unsigned actual_id = render_context_id(render);
+    if (actual_id != context_id) { render_release(render); return 0; }
+    render_context_lock(render);
+    const unsigned char *bytes = render;
+    unsigned flags = *(const volatile uint32_t *)(bytes + 0x0c);
+    unsigned display_id = *(const volatile uint32_t *)(bytes + 0x27c);
+    render_context_unlock(render);
+    printf("ca_sync_probe round=%u original_remote_render_id=%u flags=0x%x creation_mask=0x%x backend_display_id=%u\n",
+           round, actual_id, flags, flags & 0x4200, display_id); fflush(0);
+    /* ContextById retains its lookup result. Release the observation reference,
+     * never schedule destruction of the original server's context. */
+    render_release(render);
+    return 1;
+}
+
+static int borrowed_endpoint_snapshot(uint32_t port, const char *phase)
+{
+    /* No right is inserted or consumed by either libSystem query. */
+    int (*get_type)(uint32_t, uint32_t, uint32_t *) = dlsym((void *)(intptr_t)-2, "mach_port_type");
+    int (*get_refs)(uint32_t, uint32_t, uint32_t, uint32_t *) = dlsym((void *)(intptr_t)-2, "mach_port_get_refs");
+    if (!get_type || !get_refs || !port) {
+        printf("ca_sync_probe borrowed_endpoint_%s query_symbols_present=%u port=%u\n",
+               phase, get_type && get_refs, port); fflush(0);
+        return 0;
+    }
+    uint32_t type = 0, send_refs = 0, receive_refs = 0;
+    int type_result = get_type(mach_task_self_, port, &type);
+    int send_result = get_refs(mach_task_self_, port, 0, &send_refs);
+    int receive_result = get_refs(mach_task_self_, port, 1, &receive_refs);
+    printf("ca_sync_probe borrowed_endpoint_%s port=%u type_result=%d type=0x%x send_result=%d send_refs=%u receive_result=%d receive_refs=%u\n",
+           phase, port, type_result, type, send_result, send_refs, receive_result, receive_refs); fflush(0);
+    return !type_result && !send_result && !receive_result &&
+           (type & 0x30000) == 0x30000 && send_refs && receive_refs == 1;
+}
 
 static void draw_layer(void *self, void *selector, void *layer, void *context)
 {
@@ -118,6 +171,8 @@ int main(int argc, char **argv)
     const char *render_type = method_type(instance_method(object_class(display), sel_registerName("renderForTime:")));
     const char *explicit_render = getenv("XSIM_CA_EXPLICIT_RENDER");
     const char *order_above = getenv("XSIM_CA_ORDER_ABOVE");
+    const char *remote_option = getenv("XSIM_CA_REMOTE_CONTEXT");
+    unsigned remote_context = remote_option && remote_option[0] == '1';
     printf("ca_sync_probe display_enabled=%u disabled=%u disables_updates=%u render_method_type=%s explicit_render=%u\n",
            send_bool(display, sel_registerName("enabled")), send_bool(display, sel_registerName("disabled")),
            send_bool(display, sel_registerName("disablesUpdates")), render_type ? render_type : "missing",
@@ -127,24 +182,60 @@ int main(int argc, char **argv)
     const void **display_id_key = dlsym(ca, "kCAContextDisplayId");
     if (!displayable_key || !display_id_key) { stop(); return 8; }
     const void *number = CFNumberCreate(0, 3, &display_id);
-    const void *keys[] = {*displayable_key, *display_id_key};
-    const void *values[] = {kCFBooleanTrue, number};
-    const void *context_options = CFDictionaryCreate(0, keys, values, 2,
+    const void *keys[3] = {*displayable_key, *display_id_key, 0};
+    const void *values[3] = {kCFBooleanTrue, number, 0};
+    const void *port_number = 0;
+    uint32_t borrowed_server_port = 0;
+    if (remote_context) {
+        uint32_t (*get_port)(void) = dlsym(ca, "CARenderServerGetPort");
+        const void **port_key = dlsym(ca, "kCAContextPortNumber");
+        void *(*class_method)(void *, void *) = dlsym((void *)(intptr_t)-2, "class_getClassMethod");
+        void *method = class_method ? class_method(context_class, sel_registerName("remoteContextWithOptions:")) : 0;
+        const char *type = method ? method_type(method) : 0;
+        const char expected[] = "@24@0:8@16";
+        unsigned i = 0;
+        while (type && type[i] == expected[i] && expected[i]) ++i;
+        render_context_by_id = dlsym(ca, "CARenderContextById");
+        render_context_id = dlsym(ca, "CARenderContextGetId");
+        render_context_lock = dlsym(ca, "CARenderContextLock");
+        render_context_unlock = dlsym(ca, "CARenderContextUnlock");
+        render_release = dlsym(ca, "CARenderRelease");
+        if (!type || type[i] != expected[i] ||
+            !original_symbol_matches(port_key, server_class, 0x39fb48) ||
+            !original_symbol_matches(get_port, server_class, 0x17183c) ||
+            !original_symbol_matches(render_context_by_id, server_class, 0x0bd871) ||
+            !original_symbol_matches(render_context_id, server_class, 0x0bd885) ||
+            !original_symbol_matches(render_context_lock, server_class, 0x0bd90f) ||
+            !original_symbol_matches(render_context_unlock, server_class, 0x0bd91d) ||
+            !original_symbol_matches(render_release, server_class, 0x0bd7c4)) { stop(); return 15; }
+        borrowed_server_port = get_port();
+        if (!borrowed_endpoint_snapshot(borrowed_server_port, "before")) { stop(); return 15; }
+        printf("ca_sync_probe original_remote_factory_type=%s borrowed_endpoint_owned_by_original_server=1\n", type); fflush(0);
+        port_number = CFNumberCreate(0, 3, &borrowed_server_port);
+        keys[2] = *port_key; values[2] = port_number;
+    }
+    const void *context_options = CFDictionaryCreate(0, keys, values, remote_context ? 3 : 2,
         &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-    void *context = objc_msgSend(server_class, sel_registerName("contextWithOptions:"), context_options);
+    void *context = remote_context ? objc_msgSend(context_class, sel_registerName("remoteContextWithOptions:"), context_options) :
+        objc_msgSend(server_class, sel_registerName("contextWithOptions:"), context_options);
     CFRelease(context_options); CFRelease(number);
-    printf("ca_sync_probe local_context=%p id=%u valid=%u\n", context,
+    if (port_number) CFRelease(port_number);
+    printf("ca_sync_probe %s_context=%p id=%u valid=%u\n", remote_context ? "remote" : "local", context,
            send_unsigned(context, sel_registerName("contextId")), send_bool(context, sel_registerName("valid"))); fflush(0);
     if (!context) { stop(); return 8; }
     if (!context_layout_matches(server_class)) { stop(); return 14; }
     const unsigned char *impl = objc_msgSend(context, sel_registerName("contextImpl"));
     if (!impl) { stop(); return 14; }
     const unsigned char *render_impl = *(const unsigned char *const *)(impl + 0x68);
-    if (!render_impl) { stop(); return 14; }
-    printf("ca_sync_probe context_layout_checks=5 local_render_context=%p flags=0x%x creation_mask=0x%x backend_display_id=%u\n",
-           render_impl, *(const volatile uint32_t *)(render_impl + 0x0c),
-           *(const volatile uint32_t *)(render_impl + 0x0c) & 0x4200,
-           *(const volatile uint32_t *)(render_impl + 0x27c)); fflush(0);
+    if ((!remote_context && !render_impl) || (remote_context && render_impl)) { stop(); return 14; }
+    if (remote_context) {
+        printf("ca_sync_probe context_layout_checks=5 remote_client_local_backend=%p\n", render_impl); fflush(0);
+    } else {
+        printf("ca_sync_probe context_layout_checks=5 local_render_context=%p flags=0x%x creation_mask=0x%x backend_display_id=%u\n",
+               render_impl, *(const volatile uint32_t *)(render_impl + 0x0c),
+               *(const volatile uint32_t *)(render_impl + 0x0c) & 0x4200,
+               *(const volatile uint32_t *)(render_impl + 0x27c)); fflush(0);
+    }
     void *delegate_class = allocate_class(get_class("NSObject"), "XsimTransactionDrawDelegate", 0);
     if (!delegate_class || !add_method(delegate_class, sel_registerName("drawLayer:inContext:"), (void *)draw_layer, "v@:@@")) return 9;
     register_class(delegate_class);
@@ -171,7 +262,7 @@ int main(int argc, char **argv)
     set_double(layer, sel_registerName("setContentsScale:"), 1);
     objc_msgSend(layer, sel_registerName("setDelegate:"), delegate);
     objc_msgSend(context, sel_registerName("setLayer:"), layer);
-    unsigned all_ready = 1;
+    unsigned all_ready = 1, all_observed = 1;
     for (unsigned round = 1; round <= 2; ++round) {
         if (round > 1) objc_msgSend(transaction, sel_registerName("begin"));
         objc_msgSend(layer, sel_registerName("setNeedsDisplay"));
@@ -205,18 +296,24 @@ int main(int argc, char **argv)
         printf("ca_sync_probe round=%u synchronize_return=%u seconds=%.9g draws=%u committed=%u updated=%u rendered=%u\n",
                round, ready, seconds_since(start), draws, *(const volatile uint32_t *)(impl + 0x80),
                *(const volatile uint32_t *)(impl + 0x84), *(const volatile uint32_t *)(impl + 0x88)); fflush(0);
-        printf("ca_sync_probe round=%u local_render_flags=0x%x creation_mask=0x%x backend_display_id=%u\n",
-               round, *(const volatile uint32_t *)(render_impl + 0x0c),
-               *(const volatile uint32_t *)(render_impl + 0x0c) & 0x4200,
-               *(const volatile uint32_t *)(render_impl + 0x27c)); fflush(0);
+        if (remote_context) all_observed &= remote_render_snapshot(context, round);
+        else {
+            printf("ca_sync_probe round=%u local_render_flags=0x%x creation_mask=0x%x backend_display_id=%u\n",
+                   round, *(const volatile uint32_t *)(render_impl + 0x0c),
+                   *(const volatile uint32_t *)(render_impl + 0x0c) & 0x4200,
+                   *(const volatile uint32_t *)(render_impl + 0x27c)); fflush(0);
+        }
         all_ready &= ready;
     }
     objc_msgSend(context, sel_registerName("setLayer:"), 0);
     objc_msgSend(context, sel_registerName("invalidate"));
     objc_msgSend(layer, sel_registerName("setDelegate:"), 0);
     objc_msgSend(delegate, sel_registerName("release"));
+    if (remote_context) all_observed &= borrowed_endpoint_snapshot(borrowed_server_port, "after_context_invalidate");
+    /* CARenderServerGetPort returns a borrowed cached right. Original server
+     * shutdown owns its lifetime; this probe never deallocates that endpoint. */
     stop(); set_server(0);
     printf("ca_sync_probe original_cleanup_return=1 draws=%u\n", draws); fflush(0);
     objc_autoreleasePoolPop(pool);
-    return draws < 2 ? 11 : all_ready ? 0 : 10;
+    return draws < 2 ? 11 : !all_observed ? 15 : all_ready ? 0 : 10;
 }

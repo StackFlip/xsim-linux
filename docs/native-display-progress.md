@@ -1,7 +1,86 @@
 ## Status
 Blocker: Original SpringBoard receives PID -1 from its nonnull current-process handle during FrontBoard registration and aborts before a frame reaches Qt.
 Evidence: `.cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json`
-Next: Qualify an original remote Core Animation context against the actual render server before treating the local synchronization control as a display-composition test.
+Next: Capture Qt receipt and saved surface pixels with the existing report options, plus the next rejected presentation's raw rectangles, before choosing composition behavior.
+
+
+## Original remote Core Animation rendering completes and SFB exports three surfaces
+
+The qualified remote-context experiment exits 0 in 41.792 seconds. It uses
+original `CARenderServerGetPort` and the original `kCAContextPortNumber`
+option, whose value is `port_number`, to connect to the actual original render
+thread in this process. The separate `client_port_number` option is untouched.
+Independent source review qualifies the factory ABI, seven original symbol
+addresses and the five existing layout checks before execution. A first
+indentation compile failure and both corrected preparations remain preserved.
+The measured source SHA-256 is
+`97f2cb96ea874382f886230b1f7cc82b3f2583c5d3f99ef2d21a2a12f4d30901`.
+
+The original server's borrowed endpoint is port 19715, actual type `0x30000`.
+Both send and receive reference queries return 0 with one reference each,
+before context creation and after invalidation. The probe inserts no right and
+never deallocates the borrowed endpoint. Original server shutdown owns its
+lifetime. Right types are defined by read-only XNU
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/mach/port.h:254` and `:317`;
+reference query behavior is at `osfmk/ipc/mach_port.c:783-866`.
+
+The original remote context has ID 264617955 and a null local-backend pointer.
+After each original rendering wait, `CARenderContextById` returns the same
+retained original server object with that exact ID. The probe samples it under
+original Lock/Unlock and releases only the observation reference with
+`CARenderRelease`. Actual flags are `0x40420a` and backend display ID is 1.
+The post-creation mask is `0x4200`; original context selection sets the attached
+bit `0x200`, so this sampled state is not an entry-time admission comparison.
+No internal field is written and no context is destroyed by the diagnostic.
+
+Both original draw callbacks and flushes complete. Rendering waits return true
+in 0.500847 and 0.046661 seconds, and committed/updated/rendered reach 1/1/1
+and 2/2/2. This advances the remote original-library component beyond the local
+fixture's synchronization-only result. It does not establish a SpringBoard
+frame, iOS app screen or GUI acceptance.
+
+SFB receives three original message-11 full-surface presentations and writes
+their headers and payloads to the Qt socket with `transfer_result=0`.
+Transport/SFB sequences are 1 through 3, with surface IDs 12648449 through
+12648451, seed 1, dimensions 1170x2532, stride 4864, packed BGRA and
+12,315,648 payload bytes each. All three reported payload SHA-256 values are
+`47c34cee0561b9be0295685c2ff6aefe107994096bd1444ca0ebec8072f188b3`.
+The producer audit PID/generation is 203/263. These are original renderer
+presentations and successful socket writes; they are not GUI acknowledgments.
+Payload bytes were not saved, so colored pixels remain unverified.
+
+A fourth message-11 request reaches the listener's strict full-surface rectangle
+predicate and reports `Presentation needs rectangle composition, not a full-frame copy`.
+The managed listener then restarts. Its rejected rectangle values are not
+logged, so the required composition semantics remain unmeasured. The viewer
+was launched without its existing `--report` and `--save-frame` options and
+terminated by the runner. Its empty log establishes neither receipt nor
+absence of frames. Qt receipt and paint remain unverified. The next measured
+step is those report/capture options plus actual original rectangle values;
+no composition fix is selected from this result alone.
+
+Frozen 40-payload capture
+`.cache/large/display-ca-remote-context-capture-v1/snapshot.json`, SHA-256
+`2c27739f1220e99191496d48de1903625ad40b93db892d613b621987513c27f7`,
+passes the manifest and read-only payload verifier. Exact commands, outputs,
+exit, timings, original Apple image hashes, inherited original runtime DMG
+hash, provider snapshot SHA and host/SFB provenance are in
+`.cache/evidence/display-ca-remote-context-v1/verification.json` and referenced
+files. The original APIs and measured interpretation are independently reviewed
+in `independent-remote-premise-review.md` and `independent-measured-review.md`.
+
+All 202 repository tests pass without skips with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display` in 71.848 seconds. After normal
+original cleanup, managed host removals report ENOENT. The final independent
+after-suite inventory has no task client, managed context, graphics host,
+viewer, wrapper, debugger or synthetic fixture. Baseline server 55/start162903
+and host launchd 70 survive with TracerPid zero, and all ten installed provider
+hashes match. This reuses owned `display-handoff-prefix-v3`, provider `7540acf7`,
+addon `300c98f1` and IOSurface metadata host `a40cb231` without installation.
+No prefix, provider, Apple file or other owner's container changes. No debugger
+attaches to an original process. Bootstrap's newer provider and original
+SpringBoard lifecycle remain separate, and all four Simulator acceptance
+checks remain false. Worker and independent reviewer OpenAI `gpt-6.1-sol`.
 
 ## Local Core Animation context fails the display-admission predicate at every sample
 
