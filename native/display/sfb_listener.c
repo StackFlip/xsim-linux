@@ -53,6 +53,28 @@ static int read_audit(const unsigned char *bytes, unsigned capacity, struct Fram
     return 1;
 }
 
+/* The segment and descriptor bounds are checked before this diagnostic runs.
+ * Keep the rectangles unnamed until the original producer's mapping is proved. */
+static void report_presentation(const unsigned char *bytes, const unsigned char *data,
+                                uint32_t size, uint32_t descriptors, uint32_t length)
+{
+    printf("SFB presentation raw: host_pid=%d message_size=%u descriptors=%u segment_length=%u sequence=%llu timestamp=%llu presentation_flags=%llu rect0_u32=%u,%u,%u,%u rect1_u32=%u,%u,%u,%u words_56_60_64_76=%u,%u,%u,%u surface_descriptor_index=%u fence_descriptor_index=%u\n",
+           getpid(), size, descriptors, length,
+           (unsigned long long)xsim_read_u64(data), (unsigned long long)xsim_read_u64(data + 8),
+           (unsigned long long)xsim_read_u64(data + 16),
+           xsim_read_u32(data + 24), xsim_read_u32(data + 28), xsim_read_u32(data + 32), xsim_read_u32(data + 36),
+           xsim_read_u32(data + 40), xsim_read_u32(data + 44), xsim_read_u32(data + 48), xsim_read_u32(data + 52),
+           xsim_read_u32(data + 56), xsim_read_u32(data + 60), xsim_read_u32(data + 64), xsim_read_u32(data + 76),
+           xsim_read_u32(data + 68), xsim_read_u32(data + 72));
+    for (uint32_t i = 0; i < descriptors; ++i) {
+        printf("SFB descriptor raw: host_pid=%d sequence=%llu index=%u bytes=", getpid(),
+               (unsigned long long)xsim_read_u64(data), i);
+        for (unsigned j = 0; j < 12; ++j) printf("%02x", bytes[28 + i * 12 + j]);
+        printf("\n");
+    }
+    fflush(0);
+}
+
 static void report_frame(const struct xsim_frame_trace *trace, void *opaque)
 {
     const struct FrameOrigin *origin = opaque;
@@ -274,6 +296,7 @@ int main(int argc, char **argv)
         }
         if (type == 10) {
             if (messageID != 11 || length < 96 || presentations++) return 6;
+            if (traceOrigin) report_presentation(bytes, data, size, descriptors, length);
             uint32_t fence = xsim_read_u32(data + 72);
             if (fence != 0xffffffffu && (fence >= descriptors ||
                 bytes[28 + fence * 12 + 11] != 0 || bytes[28 + fence * 12 + 10] != 16)) {
@@ -299,6 +322,11 @@ int main(int argc, char **argv)
             if (!surface) { printf("Presented IOSurface lookup failed\n"); return 7; }
             uint32_t width = (uint32_t)IOSurfaceGetWidth(surface);
             uint32_t height = (uint32_t)IOSurfaceGetHeight(surface);
+            if (traceOrigin) {
+                printf("SFB presentation surface: host_pid=%d sequence=%llu surface_port=%u surface_id=%u width=%u height=%u\n",
+                       getpid(), (unsigned long long)xsim_read_u64(data), surfacePort,
+                       IOSurfaceGetID(surface), width, height); fflush(0);
+            }
             if (xsim_read_u32(data + 24) || xsim_read_u32(data + 28) ||
                 xsim_read_u32(data + 40) || xsim_read_u32(data + 44) ||
                 xsim_read_u32(data + 32) != width || xsim_read_u32(data + 36) != height ||

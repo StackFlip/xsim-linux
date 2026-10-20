@@ -1,8 +1,89 @@
 ## Status
 Blocker: Original SpringBoard receives PID -1 from its nonnull current-process handle during FrontBoard registration and aborts before a frame reaches Qt.
 Evidence: `.cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json`
-Next: Capture Qt receipt and saved surface pixels with the existing report options, plus the next rejected presentation's raw rectangles, before choosing composition behavior.
+Next: Verify the original rectangle mapping, then test a narrow composition path for the measured equal-origin 16x16 update and repeat the Qt receipt capture.
 
+
+
+## Qt receives original Core Animation pixels and the rejected raw tuples are captured
+
+The next measured run enables the existing frozen Qt viewer's `--report` and
+`--save-frame` options, keeping original remote probe source `97f2cb96`
+unchanged. The accepted listener is first rebuilt byte for byte as `159493d1`.
+A telemetry-only 28-line source change logs bounded raw presentation words,
+unnamed `rect0_u32` and `rect1_u32`, descriptors and actual IOSurface metadata
+before its existing full-surface predicate. Its source SHA-256 is
+`4bf65e4d129df1747a0628ed69d57576c9cbff5aa9e5facdadf6fd11dc51e1c6`,
+and the measured listener binary is `796f2945`. Independent review qualifies
+its bounds and confirms unchanged validation, protocol, fence and rejection
+behavior before the run. No composition algorithm is added.
+
+Qt now reports receiving sequences 1 through 3. Its actual payload SHA-256
+matches all three original SFB export records:
+`47c34cee0561b9be0295685c2ff6aefe107994096bd1444ca0ebec8072f188b3`.
+The saved PNG is 1170x2532, file SHA-256
+`786be5a850c13a9accfea04883a5c9e1ea7464c7dc0c90888b6e86e9498b125d`.
+Independent decoding matches Qt's RGBA SHA-256
+`b2275b998fb1231d53cf0a230acd206c28a90e4d135458c35bb207e253901b7a`.
+It contains 256 opaque red pixels within bounds `(0,0,16,16)` and
+2,962,184 transparent pixels. This proves receiver receipt and saved content
+for the owned original-library rendering component. No widget paint was
+observed, and it is not a SpringBoard or iOS application screen. The viewer
+is terminated by the runner with exit -15 after 53.085 seconds; a normal Qt
+exit or input lifecycle is not claimed.
+
+The original producer audit PID/generation is 262/317. Sequences 1 through 3
+carry both raw tuples `(0,0,1170,2532)`. The rejected sequence 4 carries both
+raw tuples `(0,0,16,16)`, on the same full-size 1170x2532 surface used by
+sequence 1. Its presentation flags are 24, segment length 200 and message
+size 292. There is one actual port descriptor, raw received disposition 17
+and descriptor type zero. The fence index is `UINT32_MAX`, so this request
+transfers no receive-right reuse fence. The raw tuple labels do not yet
+assign source/destination or extent/corner semantics.
+
+The original selected runtime SFB serializer at VM `0x7fe0` independently
+writes disposition 17 for this surface descriptor. Pinned read-only XNU
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/mach/message.h:341` defines
+MOVE_SEND as 17; COPY_SEND is 19 at `:343`. Received PORT_SEND aliases
+MOVE_SEND at `:970-972`; send-to-receive normalization is in
+`osfmk/ipc/ipc_object.c:483-503`. The sender statement comes from the original
+serializer bytes, not a captured live pre-send descriptor.
+
+Both original rendering waits again return true, in 1.271005 and 0.116346
+seconds, and counters reach 1/1/1 and 2/2/2. This run then exits 1 in 49.967
+seconds after the original `Framebuffer Server Died` assertion; it never
+prints the normal-cleanup marker. The unchanged listener rejects sequence 4
+at its strict full-surface predicate and its log shows a restarted listener.
+That source branch releases the surface and returns 8, while the old
+registered endpoint belongs to the exiting process. This is consistent with
+the later frame-server-death assertion. Its exact fault PC and the old
+listener's wait status were not captured. Receipt and rendering completion
+therefore do not establish a clean lifecycle.
+
+The three existing Qt protocol tests pass in 7.256 seconds, and all 202
+repository tests pass without skips with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display` in 68.689 seconds. After managed
+removal, the final independent inventory has no live task client, managed
+context, graphics job, viewer, wrapper, debugger or synthetic fixture.
+One new dead `mldr` zombie, PID 1728/start383573 with parent 70, remains and is
+recorded explicitly. Baseline server 55/start162903 and host launchd 70
+survive; TracerPid is zero and all ten installed provider hashes match.
+No lifecycle-clean or baseline-only inventory result is claimed.
+
+Frozen 49-payload capture
+`.cache/large/display-ca-qt-receipt-geometry-capture-v1/snapshot.json`, SHA-256
+`89edff45db42979eb48addc9b9a235dc4743409572968a3e9ac331dfd754af25`,
+preserves the exact measured source, baseline and telemetry builds, original
+image/provider identities, commands, results, Qt report/PNG, pixel analysis,
+raw geometry, assertion, final inventory and zombie identity. Working evidence
+is `.cache/evidence/display-ca-presentation-geometry-v1/verification.json`.
+Final independent review is `independent-measured-geometry-review.md` beside it.
+All image files remain under the large cache. No production provider is
+installed and the existing owned prefix/overlay is reused. No Apple file or
+other owner's container changes, and no debugger attaches to an original.
+The prior local-control and remote-registration captures remain distinct.
+All four Simulator acceptance checks remain false. Worker and independent
+reviewer OpenAI `gpt-6.1-sol`.
 
 ## Original remote Core Animation rendering completes and SFB exports three surfaces
 
