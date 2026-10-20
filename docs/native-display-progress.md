@@ -1,9 +1,76 @@
 ## Status
 Blocker: Original SpringBoard receives PID -1 from its nonnull current-process handle during FrontBoard registration and aborts before a frame reaches Qt.
 Evidence: `.cache/evidence/bootstrap-current-process-v53-resume-r1/measured-summary.json`
-Next: Hand the frozen measured identity-rectangle listener and Qt paint observer to the bootstrap owner for its next original-runtime replay, keeping unsupported cases explicit.
+Next: Stopped under the user's filter rule; preserve input-integration preparation and await explicit continuation.
 
 
+
+
+
+## Display input integration checkpoint at the global filter stop
+
+The bootstrap agent reports a cybersecurity filter rejection. The user's
+commit-and-stop instruction applies globally. Display stops its investigation
+immediately. Only exact identity shutdown inventory, cleanup bookkeeping and
+this checkpoint commit follow. No retry, fallback, test, build, probe,
+observer, replay, new snapshot freeze or installation follows the stop.
+Accepted display result `74b8397` remains unchanged. All four Simulator
+acceptance checks remain false.
+
+Before the stop, review of the accepted pointer-release capture confirms that
+actual Qt keyboard and pointer down/up already reach the original
+SimulatorClient/SimulatorHID/IOKit callback in the parent host domain. The next
+integration preparation reuses that frozen consumer and continuous Indigo
+bridge against the newly qualified remote Core Animation viewport. Renderer
+and HID consumer are distinct processes. No child-domain, BackBoard,
+application callback or input-driven iOS screen result is claimed.
+
+The pending owned CA probe change is a default-off, opt-in fixed 20-second
+pause before its existing context invalidation. It keeps the actual original
+context available for overlap measurement and logs the observed pause. It
+changes no Apple code, internal field, frame, event or callback argument.
+Source SHA-256 is
+`e04d6e5556d57abeee5f73e48cf20d4ee2ff3e618d58fc6465a716121ce0ad0f`;
+prepared binary is `5a86a02f`. All 208 tests pass without skips before the
+stop, in 50.368 seconds. The exact bounded runner, native process-reader
+fixture and 13 viewport rejection controls receive independent review before
+execution. Current preparation snapshot is `812aade2`, with working records
+under `.cache/evidence/display-remote-ca-qt-hid-v1/`. This qualification is
+preparation, not an input integration gate.
+
+Attempt 1 reaches original HID registration and four fresh Qt paints, then
+fails before sending any XTEST event because the process-reader command
+contains an embedded NUL. Its failure and first missing-container-Python
+cleanup error are retained in the pre-stop frozen 26-payload capture
+`display-remote-ca-qt-hid-attempt1-failure-capture-v1`, SHA-256
+`f531eb0a61d4af56cc225c96e4c98450f1b6894ee0c3918186670b9cf866e191`.
+Outer Docker wrapper exit zero after requested termination is explicitly not
+an original process exit result. The corrected reader uses existing native
+`ps` and `cat` through host orchestration and passes its exact native fixture.
+No original callback is accepted from this failed attempt.
+
+Attempt 2 starts before the global stop. Its later diagnostic contents and
+queued tool output remain unread and unaccepted. When exact cleanup begins,
+its driver, Qt viewer, owned Xvfb and live container task processes are already
+absent, so no shutdown signal is needed. Both attempts remain preserved.
+Final identity inventory retains four dead processes: mldr 1728/start383573,
+darling 2810/start566087, mldr 2813/start566089 and mldr 3034/start602283.
+There is no baseline-only or clean-lifecycle claim. Baseline server
+55/start162903 and host launchd 70 survive; server TracerPid is zero and all
+ten installed production hashes still match. No prefix, overlay or provider
+is installed or changed. Exact stop and cleanup evidence is
+`.cache/evidence/display-remote-ca-qt-hid-v1/filter-stop/summary.json`.
+
+Before the stop, the renderer/Qt handoff metadata correction is independently
+accepted as `display-ca-identity-host-handoff-v2`, manifest SHA-256
+`f006273aa84126a2d64a5c05815c072ff2abd6cb872faea45b4108df2affa4f6`.
+Its exact embedded Darwin LC_RPATH is recorded separately from the host path
+alias, and binaries remain identical to the accepted result. Historical v1
+metadata remains preserved. No bootstrap installation or runtime adoption is
+performed by display. The prepared `child-hid-consumer-handoff.md` in the
+input evidence directory describes a future original-child authority check;
+it stages no child job and establishes no callback. No gate or metric advances.
+Worker and independent reviewer OpenAI `gpt-6.1-sol`.
 
 
 ## Original Core Animation identity update completes and Qt paints all four frames

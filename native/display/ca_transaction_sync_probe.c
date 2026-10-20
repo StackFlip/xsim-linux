@@ -4,7 +4,7 @@
 #include "bootstrap_legacy.h"
 extern void *dlopen(const char *, int), *dlsym(void *, const char *);
 extern char *getenv(const char *);
-extern int printf(const char *, ...), fflush(void *);
+extern int printf(const char *, ...), fflush(void *), usleep(unsigned);
 extern uint32_t mach_task_self_;
 extern int task_get_special_port(uint32_t, int, uint32_t *), mach_port_deallocate(uint32_t, uint32_t);
 extern void *objc_autoreleasePoolPush(void), *sel_registerName(const char *), *objc_msgSend(void *, void *, ...);
@@ -304,6 +304,17 @@ int main(int argc, char **argv)
                    *(const volatile uint32_t *)(render_impl + 0x27c)); fflush(0);
         }
         all_ready &= ready;
+    }
+    /* Bounded opt-in overlap for real Qt input integration. The original
+     * context/server stay alive; no event, render result or callback is made. */
+    const char *input_hold = getenv("XSIM_CA_INPUT_HOLD");
+    if (input_hold && input_hold[0] == '1' && !input_hold[1]) {
+        uint64_t hold_start = mach_absolute_time();
+        printf("ca_sync_probe original_input_hold_begin=1 requested_seconds=20\n"); fflush(0);
+        int hold_result = 0;
+        for (unsigned i = 0; i < 200 && !hold_result; ++i) hold_result = usleep(100000);
+        printf("ca_sync_probe original_input_hold_end=1 seconds=%.9g sleep_result=%d\n",
+               seconds_since(hold_start), hold_result); fflush(0);
     }
     objc_msgSend(context, sel_registerName("setLayer:"), 0);
     objc_msgSend(context, sel_registerName("invalidate"));
