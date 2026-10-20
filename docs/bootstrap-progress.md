@@ -1,7 +1,37 @@
 ## Status
 Blocker: Original launchd_sim rejects SpringBoard properties when csops_audittoken returns status flags 1 for RunningBoard, missing the required platform-binary bit.
 Evidence: .cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json
-Next: Qualify truthful status for the authenticated requestor and its executable provenance, then repeat the original manager query.
+Next: Work stopped under the user's first-filter instruction; preserve the measured result without further adoption or replay.
+
+## Auxiliary exec witness preserved at the first-filter stop
+
+The kernel owner completed an auxiliary exec-witness control and positive
+fork/exec identity control, exiting 0 in 31.819 and 48.828 seconds. Genuine
+old-address-space EOF plus live pidfd/start-time identity distinguishes actual
+exec from a failed exec or a closed listener. Public failed exec preserves its
+audit version and permits immediate pthread progress; actual stale callback
+rejection and EOF-without-exec refusal are recorded. Only EOF-before-checkin
+ordering was measured. Main-image descriptor binding and signing-status
+answers remain absent, so no provider is adopted into `xsim-bootstrap` and no
+original process is replayed. Its current prefix and accepted provider stay
+unchanged. The original Status evidence above remains the latest original
+manager failure; all four acceptance checks remain false.
+
+The preceding static loader's three measured controls are retained in verified
+capture `36666de0`. Witness candidate `19a0361c` remains only in stopped owned
+auxiliary storage. The first witness attempt's pre-main local-symbol failure,
+missing-import cleanup failure and verified stopped rollback remain recorded.
+The existing repository suite passes 292 tests without skips in 88.096 seconds;
+the subsequently corrected diagnostic was compiled and measured separately.
+
+A kernel-agent cybersecurity filter rejection then triggered the user's
+commit-and-stop instruction. No fallback, retry or additional acceptance work
+follows. Completed evidence and source are preserved as 248 read-only payloads
+in `.cache/large/native-exec-witness-v55-first-filter-stop-capture-r2/snapshot.json`,
+SHA `fc1b2ade6537e3f3583b3efe5597908c2dcbf13b26d6e634a725c68b6aa39119`.
+Details and limits are in
+`.cache/evidence/native-exec-witness-v55-aux-runtime-r2/measured-summary.json`
+and [kernel auxiliary progress](native-kernel-aux-progress.md).
 
 ## Observer fixtures honor the selected owner and preserve the live baseline
 

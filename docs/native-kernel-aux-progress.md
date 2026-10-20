@@ -1,7 +1,82 @@
 ## Status
 Blocker: Original launchd_sim rejects runningboardd's properties request after csops_audittoken returns flags 1 without the platform-binary bit.
-Evidence: .cache/evidence/native-static-mldr-v55-aux-runtime-r3/measured-summary.json
-Next: Implement and measure genuine exec replacement and actual main-image binding before enabling any process signing-status answer.
+Evidence: .cache/evidence/native-exec-witness-v55-aux-runtime-r2/measured-summary.json
+Next: Work stopped under the user's first-filter instruction; preserve this result without further implementation or runs.
+
+## Exec replacement witness passes auxiliary controls; work stopped
+
+A kernel-agent cybersecurity filter rejection ended technical work under the
+user's instruction to commit and stop on the first rejection. No fallback,
+retry, new test or diagnostic follows that stop. This entry preserves completed
+work; the original launchd_sim blocker above remains unchanged.
+
+The new process-owned witness captures a true Linux pidfd, process start time
+and a retained old-address-space memory descriptor before Checkout acknowledges.
+A successful byte read from an executable-backed mapping establishes its
+baseline. Only an EOF read with the same live lifetime proves replacement;
+bytes and EIO provide no such proof. Checkin and listener callbacks share a
+transaction resolver, reject stale callbacks, and consume replacement once.
+Ordinary pthread checkins remain available during an unproved exec transaction;
+claimed main-loader checkin returns EAGAIN. The replacement guard spans lock
+drops, and thread-map entries are erased before releasing their iterator's lock.
+This adds no signing flag, status RPC, trusted main-image record or Apple edit.
+
+Nine real Linux fixture cases cover actual exec, failed exec, copied and shared
+address spaces, memory-map failures, dead lifetimes, stale transactions and
+resource cleanup. The recorded full suite passes 292 tests without skips in
+88.096 seconds, using explicit observer owner `xsim-native`:
+`.cache/evidence/native-exec-witness-v55-aux-runtime-r1/repository-tests.json`.
+Server, helper and test source hashes match before and after that suite. The
+diagnostic binding was corrected afterward, compiled with warnings as errors
+and measured in the second attempt; that final diagnostic is not covered by a
+subsequent full-suite claim.
+
+Attempt one fails before diagnostic main because local `dserver_rpc_checkin`
+is treated as an exported symbol. Its exit is 1 in 39.021 seconds. A missing
+`shutil` import also prevents the driver's normal-shutdown path. Stopped rollback
+verifies all nine archived host files; neither failure is discarded. Attempt
+two reuses the same prefix, fixes the driver import and resolves the local RPCs
+against exact owned kernel image `9bab4826`. Before either raw call, the probe
+checks the image base, UUID and entry bytes. Both held checkpoints bind the
+actual mapped object by full SHA, device 170 and inode 30935240 to Linux PID
+59/start4756221, Darwin PID 14. These are diagnostic calls into our provider.
+
+The second attempt's witness control exits 0 in 31.819 seconds. Public failed
+exec returns errno 8, preserves audit version 26 and immediately permits a real
+pthread; exercised guest descriptor counts stay 10/10. A failure byte with its
+writer held open permits pthread progress, ignores actual stale transaction 1
+while transaction 2 is current, and preserves audit version 35. EOF without
+exec refuses main checkin with raw -11, preserves version 36 and still permits
+ordinary pthread. The positive fork/exec control exits 0 in 48.828 seconds:
+child PID 43 retains unique identity 32, reports actual parent unique identity
+23 and changes audit generation 61 to 62. Actual event order is listener EOF
+before checkin. Reverse order has not been measured.
+
+Both controls use auxiliary server 30/start4756114, SHA `2ef8410d`, and frozen
+candidate `.cache/large/native-exec-witness-provider-v55-candidate-r2/snapshot.json`,
+SHA `19a0361c15a6b74bf195c488efdd39e7028f014feed313fee523d7ad6a4cd5a7`.
+Normal shutdown returns 0 in 0.034 seconds but retains marker 30; no complete
+reaping claim follows. Final recorded state is stopped, PID 0, exit 137,
+OOMKilled false. Existing final archive evidence records the nine expected
+host byte/metadata matches. The candidate remains in stopped auxiliary storage
+only; accepted native, bootstrap and display state remain unchanged.
+
+The monitor retains its read descriptor until all writers close. The existing
+client pipe leak on rejected Checkout is outside this component; the measured
+10/10 count applies to the exercised successful-Checkout paths. There is no
+actual main-image descriptor binding, signature-status authority, original Apple
+main advancement or Simulator acceptance. All four acceptance checks stay false.
+Exact commands, output, timing, failed-attempt history, source and build
+provenance are preserved in
+`.cache/large/native-exec-witness-v55-first-filter-stop-capture-r2/snapshot.json`,
+SHA `fc1b2ade6537e3f3583b3efe5597908c2dcbf13b26d6e634a725c68b6aa39119`,
+with 248 read-only payloads. The measured summary is the Status evidence above.
+
+The preceding static-loader result has a metadata-only verified successor:
+`.cache/large/native-static-mldr-v55-aux-runtime-r3-verified/snapshot.json`,
+SHA `36666de09bcb938efa117269116fbde2bae3cc6010ae695803bb1729fad6611c`.
+Its same 200 payloads retain all three controls and add the required Apple-file
+preservation attestation; it does not change the measured result below.
 
 ## Static loader passes three auxiliary controls
 
