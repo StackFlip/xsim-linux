@@ -39,6 +39,23 @@ def record(snapshot):
         raise ValueError('Verdict has no approved evidence-only classification')
     if value['policy']['runtime_status_authority'] is not False or value['toolchain']['verified'] is not True:
         raise ValueError('Missing frozen toolchain proof or unexpected authority')
+    checks = value['checks']
+    chain = checks['certificates']
+    cms = checks['cms']
+    if len(chain) != 3 or checks['official_root_pin'] != 'PASS' or checks['chain_predicates'] != 'PASS':
+        raise ValueError('Missing approved production chain proof')
+    if not all(c['constraints_verified'] and c['signature_verified'] and c['key_bits'] >= 2048 for c in chain):
+        raise ValueError('Incomplete certificate proof')
+    if '1.2.840.113635.100.6.22' not in chain[0]['extension_oids']:
+        raise ValueError('Missing production marker')
+    if not all(cms[k] is True for k in ['signature_math', 'authenticated_content_digest', 'signed_agility1', 'signed_agility2']):
+        raise ValueError('Incomplete CMS binding')
+    if cms['exact_primary_cd_sha256'] != checks['codedirectory']['sha256'] or not all(p['matched'] for p in checks['code_pages']):
+        raise ValueError('Incomplete page/CodeDirectory binding')
+    if not all(p['result'] in ['MATCH', 'ABSENT'] for p in checks['special_slots']):
+        raise ValueError('Incomplete special-slot proof')
+    # CodeSigning EKU is validated by the exact pinned validator/chain policy;
+    # the immutable approved record and verifier source bind that predicate.
     image = value['inputs']
     selected = value['checks']['slice']
     return dict(imageHash=image['image_sha256'], sliceHash=selected['sha256'], verdictHash=APPROVED_VERDICT,
@@ -56,10 +73,15 @@ def compile_record(snapshot, output):
     numbers = [value[name] for name in ['fileSize', 'offset', 'size']]
     if any(type(n) is not int or n <= 0 or n > 32*1024*1024 for n in numbers):
         raise ValueError('Unsupported approved image bounds')
-    text = '/* Generated from an approved offline record. No runtime status authority. */\n'
+    text = '/* Approved cryptographic proof input. Runtime policy is separate. */\n#include <production_apple_policy.hpp>\n'
     text += 'namespace Xsim { inline const ApprovedMainVerdict approvedStartupMain{\n'
     text += ',\n'.join('    '+json.dumps(value[name]) for name in fields)+',\n'
-    text += '    '+', '.join(str(n) for n in numbers)+'\n}; }\n'
+    text += '    '+', '.join(str(n) for n in numbers)+'\n};\n'
+    text += 'inline const ApplePlatformProof approvedStartupPlatformProof{\n'
+    text += '    AppleSignerClass::ProductionSoftwareSigning,\n'
+    text += '    '+json.dumps('b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024')+',\n'
+    text += '    '+json.dumps(value['policyHash'])+',\n    '+json.dumps(value['validatorHash'])+',\n'
+    text += '    true, true, true, true, true\n}; }\n'
     if output.exists():
         if output.read_text() != text:
             raise ValueError('Refuse to overwrite different generated verdict')

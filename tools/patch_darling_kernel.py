@@ -49,7 +49,7 @@ def set_platform(path, platform):
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False,
-          with_anonymous_vm=False, with_fileport=False,with_sync_ipc_backend=False,with_sandbox=False):
+          with_anonymous_vm=False, with_fileport=False,with_sync_ipc_backend=False,with_sandbox=False,with_csops_status=False):
     if with_fileport and not with_filesystem:
         raise ValueError("the fileport backend replaces the filesystem makefd binding")
     if original.resolve()==destination.resolve():
@@ -62,6 +62,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
                                      "_kqueue_close","_kqueue_closed_fd","_kqueue_dup","___ulock_wait","___ulock_wake")
     if with_workloop: redirects+=("_host_create_mach_voucher_trap",)
     if with_sync_ipc_backend: redirects+=("_sys_setpriority",)
+    if with_csops_status: redirects+=("_sys_csops","_sys_csops_audittoken")
     if with_activity: redirects+=("_mach_generate_activity_id",)
     if with_anonymous_vm:
         redirects+=("_mach_vm_map","_mach_vm_deallocate","_mach_vm_purgable_control",
@@ -111,6 +112,8 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         target="_xsim_libkernel_init" if symbol=="___libkernel_init" else symbol
         if symbol=="_sys_kevent_qos": target="_xsim_sys_kevent_qos"
         if symbol=="_sys_setpriority": target="_xsim_sys_setpriority"
+        if symbol in ("_sys_csops", "_sys_csops_audittoken"):
+            target="_xsim"+symbol
         if symbol=="_getiopolicy_np": target="_xsim_getiopolicy_np"
         if symbol in ("_kqueue_impl","_kevent_impl","_kevent64_impl","_kqueue_close","_kqueue_closed_fd","_kqueue_dup"):
             target="_xsim"+symbol
@@ -150,6 +153,9 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
                                       (530,"_xsim_sys_kqueue_workloop_ctl",0)))
     if with_sync_ipc_backend: requests.append((96,"_xsim_sys_setpriority",image.symbols["_sys_setpriority"]))
     if with_sandbox: requests.append((381,"_xsim_sys_sandbox_ms",0))
+    if with_csops_status:
+        requests.extend(((169,"_xsim_sys_csops",image.symbols['_sys_csops']),
+                         (170,"_xsim_sys_csops_audittoken",image.symbols['_sys_csops_audittoken'])))
     if with_bootargs: requests.append((274,"_xsim_sysctlbyname_bootargs",image.symbols["_sys_sysctlbyname"]))
     if with_bootargs: requests.append((202,"_xsim_sysctl_bootargs",image.symbols["_sys_sysctl"]))
     if with_proc_info:

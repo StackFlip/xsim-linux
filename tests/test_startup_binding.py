@@ -16,7 +16,7 @@ WRAPPER = r'''
 #include "startup_binding.hpp"
 #include <sys/socket.h>
 #include <sys/wait.h>
-struct TestBinding { Xsim::LoaderPin pin; Xsim::StartupBinding slot; };
+struct TestBinding { Xsim::LoaderPin pin; Xsim::StartupBinding slot; Xsim::ExecWitness independent; uint64_t transaction=0; };
 extern "C" {
 void *make_binding(const char *path, const char *hash, int *error) {
     auto p = new TestBinding;
@@ -27,7 +27,13 @@ void *make_binding(const char *path, const char *hash, int *error) {
 void destroy_binding(void *p) { delete static_cast<TestBinding*>(p); }
 int open_binding(void *p, int pid, uint64_t epoch) {
     auto &b = *static_cast<TestBinding*>(p);
-    return b.slot.open(pid, {42, epoch, 123, 17, 19}, b.pin);
+    int error = b.slot.open(pid, {42, epoch, 123, 17, 19}, b.pin);
+    if (!error && !b.transaction) {
+        uintptr_t address=0;
+        if ((error=b.independent.initialize(pid)) || (error=b.independent.executableAddress(address)) ||
+            (error=b.independent.prepare(address,b.transaction))) return error;
+    }
+    return error;
 }
 int consume_binding(void *p, int fd, uint64_t epoch, uint64_t offset, uint64_t size, uintptr_t address) {
     auto &b = *static_cast<TestBinding*>(p);
@@ -52,6 +58,15 @@ int consume_during_transition(void *p, int fd, uintptr_t address, int socket, in
         });
     return callbackError ? callbackError : result;
 }
+int validate_binding(void *p) {
+    auto &b=*static_cast<TestBinding*>(p);
+    return b.slot.validateCurrent({42,1,123,17,19},b.pin);
+}
+int independent_mm_state(void *p) {
+    auto &b=*static_cast<TestBinding*>(p);
+    return static_cast<int>(b.independent.observe(b.transaction).state);
+}
+void retire_binding(void *p) { static_cast<TestBinding*>(p)->slot.reset(); }
 int is_bound(void *p) { return static_cast<TestBinding*>(p)->slot.bound(); }
 }
 '''
@@ -80,6 +95,9 @@ class StartupBindingTests(unittest.TestCase):
                                                ctypes.c_uint64, ctypes.c_uint64, ctypes.c_size_t]
         cls.library.consume_during_transition.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t,
                                                          ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        cls.library.validate_binding.argtypes=[ctypes.c_void_p]
+        cls.library.independent_mm_state.argtypes=[ctypes.c_void_p]
+        cls.library.retire_binding.argtypes=[ctypes.c_void_p]
         cls.library.is_bound.argtypes = [ctypes.c_void_p]
         cls.hash = hashlib.sha256(cls.fixture.read_bytes()).hexdigest().encode()
 
@@ -127,6 +145,7 @@ class StartupBindingTests(unittest.TestCase):
                         'during_reexec': errno.ESTALE, 'during_dead': errno.ESRCH}[mode]
             self.assertEqual(result, expected)
             self.assertEqual(self.library.is_bound(binding), int(mode == 'valid'))
+            if mode=='valid': self.assertEqual(self.library.validate_binding(binding),0)
             self.assertEqual(self.library.open_binding(binding, process.pid, 1), errno.EALREADY)
             self.assertEqual(self.library.is_bound(binding), int(mode == 'valid'))
             duplicate = os.open(image, os.O_RDONLY)
@@ -161,3 +180,36 @@ class StartupBindingTests(unittest.TestCase):
         result = self.library.make_binding(os.fsencode(self.fixture), b'0' * 64, ctypes.byref(error))
         self.assertFalse(result)
         self.assertEqual(error.value, errno.ESTALE)
+
+    def test_raw_same_loader_with_old_mm_retainer_never_reuses_bound_record(self):
+        initial=len(os.listdir('/proc/self/fd'))
+        image=self.directory/'retainer-image'
+        image.write_bytes((struct.pack('<8I',0xfeedfacf,0x1000007,3,2,1,8,0,0)+struct.pack('<2I',0x1b,8)).ljust(4096,b'\0'))
+        parent,child=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
+        parent.settimeout(5)
+        process=subprocess.Popen([str(self.fixture),str(child.fileno()),str(image),'1'],pass_fds=(child.fileno(),))
+        child.close();binding=None
+        try:
+            address,=struct.unpack('P',parent.recv(8))
+            error=ctypes.c_int()
+            binding=self.library.make_binding(os.fsencode(self.fixture),self.hash,ctypes.byref(error))
+            self.assertEqual(error.value,0)
+            self.assertEqual(self.library.open_binding(binding,process.pid,1),0)
+            self.assertEqual(self.library.consume_binding(binding,os.open(image,os.O_RDONLY),1,0,4096,address),0)
+            self.assertEqual(self.library.validate_binding(binding),0)
+            parent.send(b'r')
+            unmapped,=struct.unpack('P',parent.recv(8))
+            self.assertEqual(unmapped,0)
+            self.assertEqual(self.library.independent_mm_state(binding),1) # old mm really survives
+            self.assertEqual(self.library.validate_binding(binding),errno.ESTALE) # ACTUAL target has no main yet
+            self.library.retire_binding(binding) # production authenticated main Checkin retirement seam
+            parent.send(b'c')
+            next_header,=struct.unpack('P',parent.recv(8))
+            self.assertGreater(next_header,0)
+            self.assertEqual(self.library.validate_binding(binding),errno.ESTALE)
+            self.assertEqual(self.library.consume_binding(binding,os.open(image,os.O_RDONLY),1,0,4096,next_header),errno.EALREADY)
+        finally:
+            if binding:self.library.destroy_binding(binding)
+            if process.poll() is None:parent.send(b'q')
+            process.wait(timeout=5);parent.close()
+        self.assertEqual(len(os.listdir('/proc/self/fd')),initial)

@@ -1,9 +1,73 @@
 ## Status
 Blocker: Original launchd_sim rejects runningboardd's properties request after csops_audittoken returns flags 1 without the platform-binary bit.
-Evidence: .cache/evidence/native-main-image-join-v58-result/measured-summary.json
-Next: Implement the named production-Apple compatibility policy and authenticated self/cross-task status with current executable and audit validation.
+Evidence: .cache/evidence/native-csops-status-v59-filter-stop/checkpoint.json
+Next: Stop after the filter-triggered checkpoint; do not retry, adopt the experimental provider or continue technical work.
 
 
+
+## Filter stop during experimental current-executable STATUS work
+
+The parent reported a cybersecurity filter rejection during continuation.
+The user requires a commit and stop at the first rejection, with no fallback
+or retry. Work stopped immediately. This is an administrative checkpoint,
+not a passed provider gate. No final full-suite run or further live run was
+performed after the stop. The original launchd_sim blocker above is unchanged.
+
+Existing measured evidence is in
+`.cache/evidence/native-csops-status-v59-aux-run-r7/` and the preservation record
+`.cache/evidence/native-csops-status-v59-filter-stop/checkpoint.json`.
+The frozen experimental provider is
+`.cache/large/native-csops-status-v59-provider-r2/snapshot.json`, SHA-256
+`d8dc2c2f04891117b1bf317de2e0f2125d5d2cdca4ec3c4e84e0d5b1a1ce3d1b`.
+It has not been qualified for adoption by another owner.
+Administrative preservation capture:
+`.cache/large/native-csops-status-v59-filter-stop-capture-r1/snapshot.json`,
+SHA-256 `e2bdb8e6180c9c8ba63e29401e33c99a6836b5ffe00ea3f986b48542272cd3ee`
+(1393 read-only payloads); index at
+`.cache/evidence/native-csops-status-v59-filter-stop/capture.json`.
+
+Before the stop, actual unchanged runningboardd (`808ddfa7`) completed its
+approved full-image join. A separate probe using original Apple simulator
+libc wrappers queried that real held task and received exactly `0x24000000`
+(SIGNED and PLATFORM_BINARY) under the explicit
+`darling-apple-production-platform-v1` compatibility policy. Audit PID and
+generation mismatches, inaccessible token/output, unsupported operations,
+missing targets and unclassified self queries returned their measured errors.
+Twelve actual foreign-header, unknown-thread, short-body and extra-FD requests
+were refused; the target remained queryable and paired server FD inventories
+were identical (46 entries). A real duplicate owner-main Checkin returned0,
+and the same caller's later query refused45 with its output sentinel intact.
+After pidfd-bound SIGCONT, original runningboardd naturally made successful
+audited self queries from its real main and worker threads. It still reached
+unsupported `memorystatus_control` syscall440. This is neither daemon
+initialization nor evidence of the original manager accepting its request.
+
+The public probe exited4 with one fixture assertion: it expected22 for a NULL
+audit token, but the original Apple simulator wrapper deliberately routes that
+case to plain csops. Raw audited-NULL RPC returned22. The source expectation
+was corrected later but that final probe was not run. Earlier attempt records
+retain the fresh-overlay bridge-alias omission, FUSE-opened FD versus lower
+mapped-object refusal, and the short external timeout that interrupted the
+last phase. The final measured attempt used a physical owned probe path and
+longer bound; no object-identity guard was weakened. SIGSTOP followed the
+server's join log; whether the held task had entered guest code was UNKNOWN.
+
+Current source also prepares failed-exec receipt/policy preservation until an
+independently witnessed replacement, and a lifecycle probe for real failed,
+tracked and raw same-loader exec with a surviving old-mm retainer. Server
+build-r3 and probe-build-r5 compiled, but neither was installed or live-tested.
+The final lifecycle semantics and final-source full suite remain unqualified.
+Prior targeted tests passed (12 startup,2 policy,1 transport); the most recent
+full suite remains the earlier v58 316-test result and does not cover this
+checkpoint. Source review is separate from execution evidence. In particular,
+no classified original's own failed exec was measured.
+
+The r7 final-state record reports `xsim-native-aux` stopped with PID0 and
+OOMKilled=false, all nine owned host baseline files restored with their
+recorded metadata, and the temporary owned probe removed. No run was live
+when the stop arrived, so no new cleanup diagnostic was needed. Accepted
+native, bootstrap and display domains were untouched. All four GUI acceptance
+checks remain unverified; no central gate or metric advances.
 
 ## Original runningboardd full-image and verifier join passes
 

@@ -75,6 +75,9 @@ def build_objects(destination, image, server_source, compiler='clang-19'):
     if 'int dserver_rpc_explicit_sandbox(' in full:
         renames += ('#define dserver_rpc_sandbox xsim_sandbox_rpc\n'
                     '#define dserver_rpc_explicit_sandbox xsim_sandbox_explicit_rpc\n')
+    if 'int dserver_rpc_explicit_csops_status(' in full:
+        renames += ('#define dserver_rpc_csops_status xsim_csops_status_rpc\n'
+                    '#define dserver_rpc_explicit_csops_status xsim_csops_status_explicit_rpc\n')
     rpc.write_text(renames+prefix+body)
     tree = ROOT/'.cache/evidence/workqueue-source/header-tree'
     xnu = tree/'src/external/xnu'

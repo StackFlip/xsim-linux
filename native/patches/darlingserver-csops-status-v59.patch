@@ -1,0 +1,296 @@
+--- a/scripts/generate-rpc-wrappers.py
++++ b/scripts/generate-rpc-wrappers.py
+@@ -663,6 +663,7 @@
+  ('sandbox', [('operation', 'uint32_t'), ('policy', 'uint64_t'), ('request', 'int32_t'), ('address', 'uint64_t'), ('token', 'uint64_t'), ('child_pid', 'int32_t')], [('value', 'uint64_t')]),
+ 
+  ('main_image_commit', [('image', '@fd'), ('offset', 'uint64_t'), ('size', 'uint64_t'), ('header', 'uint64_t')], [('epoch', 'uint64_t'), ('audit_pid', 'uint32_t'), ('audit_version', 'uint32_t'), ('closed', 'uint32_t')]),
++ ('csops_status', [('pid', 'int32_t'), ('operation', 'uint32_t'), ('output', 'uint64_t'), ('usersize', 'uint64_t'), ('audit', 'uint64_t'), ('with_audit', 'bool')], []),
+ ]
+ 
+ ALLOWED_PRIVATE_TYPES = [
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -102,6 +102,7 @@
+ 		bool _pendingReplacement = false;
+         Xsim::StartupBinding _startupBinding;
+         uint64_t _startupEpoch = 0;
++        bool _productionAppleMain = false;
+         Xsim::StartupIdentity _startupIdentityLocked() const;
+         void _openStartupLocked(bool witnessedExec);
+         Xsim::ExecWitness _execWitness;
+@@ -247,7 +248,9 @@
+ 
+ 		static std::shared_ptr<Process> currentProcess();
+ 		static std::shared_ptr<Process> kernelProcess();
+-		static void seedStartupRoot(pid_t pid, const char* loaderPath);
++		static int codeSigningStatus(std::shared_ptr<Process> caller, int32_t pid, uint32_t operation,
++            uint64_t output, uint64_t usersize, uint64_t audit, bool withAudit);
++        static void seedStartupRoot(pid_t pid, const char* loaderPath);
+         int commitMainImage(int fd, bool callerMain, uint64_t offset, uint64_t size,
+             uintptr_t header, uint64_t& epoch, uint32_t& auditPid, uint32_t& auditVersion);
+         static void seedSandboxRoot(pid_t pid);
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -298,10 +298,11 @@
+ 
+ 
+ #include <main_image_join.hpp>
++#include <production_apple_policy.hpp>
+ #ifdef XSIM_MAIN_VERDICT_HEADER
+ #include XSIM_MAIN_VERDICT_HEADER
+ #else
+-namespace Xsim { inline const ApprovedMainVerdict approvedStartupMain{}; }
++namespace Xsim { inline const ApprovedMainVerdict approvedStartupMain{}; inline const ApplePlatformProof approvedStartupPlatformProof{}; }
+ #endif
+ #ifndef XSIM_STARTUP_LOADER_SHA256
+ #define XSIM_STARTUP_LOADER_SHA256 ""
+@@ -359,7 +360,16 @@
+     Xsim::OwnedDescriptor owned(fd);
+     epoch = 0; auditPid = 0; auditVersion = 0;
+     std::unique_lock lock(_rwlock);
++    // A late mandatory commit after untracked same-loader exec cannot retain
++    // historical classification. Dropping one's own policy is always safe.
++    if (!_startupBinding.pending()) { _productionAppleMain = false; _startupBinding.reset(); }
+     int error = 0;
++    struct stat inputStat{};
++    int inputStatError = fd < 0 ? EBADF : fstat(fd, &inputStat) ? errno : 0;
++    processLog.info() << "XSIM_MAIN_INPUT pid=" << _pid << " nspid=" << _nspid
++        << " offset=" << offset << " size=" << size << " header=" << header
++        << " fd_error=" << inputStatError << " fd_device=" << inputStat.st_dev
++        << " fd_inode=" << inputStat.st_ino << " fd_size=" << inputStat.st_size << processLog.endLog;
+     Xsim::MainImageJoin joined;
+     if (_dead) error = ESRCH;
+     else if (!callerMain || _replacementInProgress || _execTransaction || !_mainCheckinSeen) error = EPERM;
+@@ -373,6 +383,9 @@
+                     Xsim::approvedStartupMain);
+             });
+     }
++    uint32_t proposed = 0;
++    _productionAppleMain = !error && joined.verdictMatched &&
++        Xsim::productionApplePlatformStatus(Xsim::approvedStartupPlatformProof, true, proposed);
+     if (!error) {
+         auto identity = _startupIdentityLocked();
+         epoch = identity.epoch; auditPid = identity.auditPid; auditVersion = identity.auditVersion;
+@@ -383,7 +396,7 @@
+         << " audit_version=" << auditVersion << " error=" << error
+         << " device=" << receipt.device << " inode=" << receipt.inode << " file_size=" << receipt.fileSize
+         << " offset=" << receipt.offset << " size=" << receipt.size << " header=" << receipt.header
+-        << " status_authority=0" << processLog.endLog;
++        << " bind_stage=" << _startupBinding.stage() << " status_authority=0" << processLog.endLog;
+     processLog.info() << "XSIM_MAIN_JOIN pid=" << _pid << " nspid=" << _nspid
+         << " process=" << _eid << " epoch=" << epoch << " audit_pid=" << auditPid
+         << " audit_version=" << auditVersion << " receipt_error=" << error
+@@ -398,12 +411,81 @@
+     return -error;
+ }
+ 
++
++int DarlingServer::Process::codeSigningStatus(std::shared_ptr<Process> caller, int32_t pid,
++        uint32_t operation, uint64_t output, uint64_t usersize, uint64_t audit, bool withAudit) {
++    processLog.info() << "XSIM_CSOPS_REQUEST caller=" << (caller ? caller->id() : -1)
++        << " target=" << pid << " op=" << operation << " output=" << output << " usersize=" << usersize
++        << " audit=" << audit << " with_audit=" << withAudit << processLog.endLog;
++    (void)usersize; // XNU STATUS copies exactly four bytes, independent of this size.
++    if (withAudit && !audit) return -22;
++    if (operation != 0) return -45;
++    if (!caller) return -3;
++    if (!pid) pid = caller->nsid();
++    if (pid <= 0) return -3;
++    auto found = processRegistry().lookupEntryByNSID(pid);
++    if (!found) return -3;
++    auto target = *found;
++    Xsim::StartupIdentity callerIdentity{};
++    uint32_t token[8]{};
++    {
++        std::unique_lock lock(caller->_rwlock);
++        if (caller->_dead) return -3;
++        if (caller->_execTransaction) caller->_resolveExecLocked();
++        callerIdentity = caller->_startupIdentityLocked();
++        int currentError = caller->_startupBinding.validateCurrent(callerIdentity, startupLoader);
++        processLog.info() << "XSIM_CSOPS_CALLER pid=" << caller->id() << " bound=" << caller->_startupBinding.bound()
++            << " current_error=" << currentError << " bind_stage=" << caller->_startupBinding.stage()
++            << " loader_error=" << startupLoader.matches(caller->id()) << processLog.endLog;
++        if (caller->_replacementInProgress || caller->_execTransaction || caller->_pendingReplacement || currentError) return -45;
++        if (withAudit && !caller->_readOrWriteMemory(false, audit, token, sizeof(token), nullptr, true)) return -14;
++    }
++    uint32_t flags = 0;
++    Xsim::StartupIdentity targetIdentity{};
++    {
++        std::unique_lock lock(target->_rwlock);
++        if (target->_dead) return -3;
++        if (target->_execTransaction) target->_resolveExecLocked();
++        targetIdentity = target->_startupIdentityLocked();
++        if (!targetIdentity.task) return -3;
++        if (withAudit && (token[5] != targetIdentity.auditPid || token[7] != targetIdentity.auditVersion)) return -3;
++        if (target->_replacementInProgress || target->_execTransaction || target->_pendingReplacement ||
++                !target->_productionAppleMain || target->_startupBinding.validateCurrent(targetIdentity, startupLoader)) return -45;
++        if (!(targetIdentity == target->_startupIdentityLocked()) ||
++                !Xsim::productionApplePlatformStatus(Xsim::approvedStartupPlatformProof, true, flags)) return -45;
++    }
++    {
++        // Never hold caller and target locks together. This avoids symmetric
++        // cross-task query deadlocks. The target state above is the snapshot.
++        std::unique_lock lock(caller->_rwlock);
++        if (caller->_dead) return -3;
++        if (!(callerIdentity == caller->_startupIdentityLocked()) || caller->_replacementInProgress ||
++                caller->_execTransaction || caller->_pendingReplacement ||
++                caller->_startupBinding.validateCurrent(callerIdentity, startupLoader)) return -45;
++        if (output && !caller->_readOrWriteMemory(true, output, &flags, sizeof(flags), nullptr, true)) return -14;
++    }
++    processLog.info() << "XSIM_CSOPS_STATUS caller=" << caller->id() << " caller_nspid=" << caller->nsid()
++        << " target=" << target->id() << " target_nspid=" << target->nsid()
++        << " process=" << targetIdentity.process << " epoch=" << targetIdentity.epoch
++        << " audit_pid=" << targetIdentity.auditPid << " audit_version=" << targetIdentity.auditVersion
++        << " flags=" << flags << " with_audit=" << withAudit << " output=" << output
++        << " policy=darling-apple-production-platform-v1 revocation=UNKNOWN valid=0 enforcement=0 entitlements=0"
++        << processLog.endLog;
++    return 0;
++}
++
+ int DarlingServer::Process::notifyCheckin(Architecture architecture, bool mainThread) {
+ 	std::unique_lock lock(_rwlock);
+ 	if (_dead) {
+ 		return -ESRCH;
+ 	}
+ 
++    // Exact static loader Checkin precedes every next main mapping. Retire
++    // historical policy before duplicate dedup, including raw same-loader exec.
++    if (mainThread && _mainCheckinSeen) {
++        _productionAppleMain = false;
++        _startupBinding.reset();
++    }
+     // This resolver runs before either replacement or fork notification. An EOF
+     // is only a listener event, and an active old mm never proves target equality.
+     if (_replacementInProgress) return -EAGAIN;
+@@ -577,8 +659,10 @@
+             processLog.warning() << *this << ": cannot read exec listener: " << errno << processLog.endLog;
+     }
+     if (observed.state == Xsim::ExecWitness::State::Replaced) {
++        _productionAppleMain = false;
++        _startupBinding.reset();
+         if (_execDarling) _markExecReplacement();
+-    } else if (_execFailureSeen) {
++    } else if (_execFailureSeen && observed.state == Xsim::ExecWitness::State::OldMmActive && !observed.error) {
+         // OldMmActive includes a genuine exec with a separate CLONE_VM retainer.
+         // Keep the actual task/version; never infer target-mm equality or trust.
+         _execWitness.finish(_execTransaction);
+@@ -601,7 +685,8 @@
+     int error = _execWitness.executableAddress(address);
+     if (!error) error = _execWitness.prepare(address, transaction);
+     if (error) return -error;
+-    _startupBinding.reset();
++    // A prepared replacement has not executed. STATUS refuses while the
++    // transaction is unresolved; a proven failure preserves this old record.
+     _execTransaction = transaction;
+     _execDarling = darling;
+     _execListener = std::move(listener);
+@@ -969,6 +1054,7 @@
+ 
+ 		processLog.info() << *this << ": process dying" << processLog.endLog;
+ 		_dead = true;
++        _productionAppleMain = false;
+         _startupBinding.reset();
+         _execWitness.reset();
+         _execTransaction = 0;
+--- a/internal-include/darlingserver/call.hpp
++++ b/internal-include/darlingserver/call.hpp
+@@ -49,6 +49,7 @@
+ 		std::weak_ptr<Thread> _thread;
+         std::weak_ptr<Process> _authenticatedProcess;
+         bool _descriptorShapeValid = false;
++        bool _requestShapeValid = false;
+ 		Address _replyAddress;
+ 		dserver_rpc_callhdr_t _header;
+ 
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -54,7 +54,7 @@
+ 			throw std::invalid_argument("Invalid call number");
+ 	}
+ 
+-	if ((header->number & DSERVER_CALL_UNMANAGED_FLAG) == 0 && header->number != dserver_callnum_main_image_commit) {
++	if ((header->number & DSERVER_CALL_UNMANAGED_FLAG) == 0 && header->number != dserver_callnum_main_image_commit && header->number != dserver_callnum_csops_status) {
+ 		// now let's lookup (and possibly create) the process and thread making this call
+ 		process = processRegistry().registerIfAbsent(header->pid, [&]() {
+ 			std::shared_ptr<Process> tmp = nullptr;
+@@ -126,12 +126,17 @@
+     // Startup commit never creates a Process/Thread from caller-controlled IDs.
+     // SCM_CREDENTIALS selects the actual existing process. Header TID remains
+     // only a hint; the exact pinned preguest loader has one authorized main.
+-    if (header->number == dserver_callnum_main_image_commit) {
++    if (header->number == dserver_callnum_main_image_commit || header->number == dserver_callnum_csops_status) {
+         auto actual = processRegistry().lookupEntryByID(requestMessage.pid());
+         if (actual) process = *actual;
+         if (process) {
+-            auto main = threadRegistry().lookupEntryByID(process->id());
+-            if (main) thread = *main;
++            if (header->number == dserver_callnum_main_image_commit) {
++                auto main = threadRegistry().lookupEntryByID(process->id());
++                if (main) thread = *main;
++            } else {
++                auto member = threadRegistry().lookupEntryByNSID(header->tid);
++                if (member && (*member)->process() == process && header->pid == process->nsid()) thread = *member;
++            }
+         }
+     }
+ 
+@@ -209,6 +214,15 @@
+ 
+ 	// finally, let's construct the call class
+ 
++    const bool isCsopsStatus = header->number == dserver_callnum_csops_status;
++    const bool statusShape = isCsopsStatus && requestMessage.data().size() == sizeof(dserver_rpc_call_csops_status_t) &&
++        requestMessage.descriptors().empty();
++    if (isCsopsStatus && requestMessage.data().size() < sizeof(dserver_rpc_call_csops_status_t)) {
++        auto savedHeader = *header;
++        requestMessage.data().resize(sizeof(dserver_rpc_call_csops_status_t), 0);
++        header = reinterpret_cast<dserver_rpc_callhdr_t*>(requestMessage.data().data());
++        *header = savedHeader;
++    }
+     const bool isMainImageCommit = header->number == dserver_callnum_main_image_commit;
+     if (isMainImageCommit && requestMessage.data().size() < sizeof(dserver_rpc_call_main_image_commit_t)) {
+         auto savedHeader = *header;
+@@ -241,6 +255,7 @@
+ 	#undef CALL_CASE
+ 
+     result->_authenticatedProcess = process;
++    result->_requestShapeValid = statusShape;
+     if (isMainImageCommit) {
+         result->_descriptorShapeValid = mainDescriptorShape;
+     }
+@@ -319,6 +334,17 @@
+  *
+  */
+ 
++void DarlingServer::Call::CsopsStatus::processCall() {
++    int code = -3;
++    auto caller = _authenticatedProcess.lock();
++    auto thread = _thread.lock();
++    if (!_requestShapeValid) code = -22;
++    else if (caller && thread && thread->process() == caller && _header.pid == caller->nsid())
++        code = Process::codeSigningStatus(caller, _body.pid, _body.operation, _body.output,
++            _body.usersize, _body.audit, _body.with_audit);
++    _sendReply(code);
++}
++
+ void DarlingServer::Call::MainImageCommit::processCall() {
+     FD descriptor(_body.image);
+     _body.image = -1;
+@@ -342,12 +368,12 @@
+ 
+ 	int code = 0;
+ 
+-	if (auto thread = _thread.lock()) {
+-		if (auto process = thread->process()) {
+-			// the process needs to know when the checkin occurs, in case it has a pending replacement
+-			// and also to notify its parent about when the fork is complete
++    if (auto thread = _thread.lock()) {
++        auto process = _authenticatedProcess.lock();
++        if (process && thread->process() == process && _header.pid == process->nsid()) {
++            // Only the SCM-authenticated owner can retire its old policy.
+             code = process->notifyCheckin(static_cast<Process::Architecture>(_header.architecture),
+-                _header.tid == _header.pid);
++                _header.tid == _header.pid && thread->id() == process->id());
+ 		} else {
+ 			code = -ESRCH;
+ 		}

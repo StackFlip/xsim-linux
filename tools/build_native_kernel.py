@@ -25,7 +25,10 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, spawnattr_trace=False, watchports_server_source=None, with_afunix=False, pthread_provider=None, with_signal_redelivery=False,
-          with_anonymous_vm=False, with_fileport=False, with_sync_ipc_validation=False,with_sync_ipc_backend=False,with_sandbox=False):
+          with_anonymous_vm=False, with_fileport=False, with_sync_ipc_validation=False,with_sync_ipc_backend=False,with_sandbox=False,with_csops_status=False):
+    if with_csops_status and not (watchports_server_source and
+            "('csops_status', [" in (watchports_server_source/'scripts/generate-rpc-wrappers.py').read_text()):
+        raise ValueError('STATUS requires its matching authenticated server RPC')
     if with_sandbox and not (with_anonymous_vm and watchports_server_source and
             "('sandbox', [" in (watchports_server_source/'scripts/generate-rpc-wrappers.py').read_text()):
         raise ValueError('Sandbox state requires the actual fork wrapper and matching server protocol')
@@ -71,6 +74,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_afunix: sources.append("afunix")
     if with_fileport: sources.append("fileport")
     if with_sandbox: sources.append("sandbox")
+    if with_csops_status: sources.append("csops_status")
     if with_channel: sources.append("channel")
     if with_kernel_init:
         verify_spawnattr_provider(original)
@@ -190,7 +194,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm,with_fileport,with_sync_ipc_backend,with_sandbox)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm,with_fileport,with_sync_ipc_backend,with_sandbox,with_csops_status)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",
@@ -283,6 +287,7 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
             "sync_ipc_validation":with_sync_ipc_validation,
             "sync_ipc_backend":with_sync_ipc_backend,
             "sandbox_none_backend":with_sandbox,
+            "csops_status_backend":with_csops_status,
             "bootargs_compatibility":with_bootargs,
             "activity_id_transport":with_activity,
             "proc_identity_transport":with_proc_info,
@@ -323,9 +328,10 @@ if __name__=="__main__":
     parser.add_argument("--with-fileport",action="store_true")
     parser.add_argument("--with-sync-ipc-validation",action="store_true",help="Validate actual IPC rights/chains; active-chain attachment remains unsupported")
     parser.add_argument("--with-sync-ipc-backend",action="store_true",help="Bounded current-servicer IPC attachment with serialized priority-change admission")
+    parser.add_argument("--with-csops-status",action="store_true",help="Authenticated current-main production-Apple STATUS only")
     parser.add_argument("--with-sandbox",action="store_true",help="Actual no-profile self queries and delegated fork state")
     parser.add_argument("--compiler",default="clang-19")
     parser.add_argument("--linker",default="ld64.lld")
     args=parser.parse_args()
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
-          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm,args.with_fileport,args.with_sync_ipc_validation,args.with_sync_ipc_backend,args.with_sandbox)
+          args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm,args.with_fileport,args.with_sync_ipc_validation,args.with_sync_ipc_backend,args.with_sandbox,args.with_csops_status)

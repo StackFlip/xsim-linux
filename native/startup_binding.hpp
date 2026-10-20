@@ -130,7 +130,9 @@ class StartupBinding {
     pid_t pid_ = -1;
     bool open_ = false;
     uint64_t owner_ = 0, lastEpoch_ = 0;
+    const char* stage_ = "empty";
 public:
+    const char* stage() const { return stage_; }
     void reset() { current_.reset(); main_.reset(); open_ = false; identity_ = {}; receipt_ = {}; pid_ = -1; }
     int open(pid_t pid, const StartupIdentity& identity, const LoaderPin& loader) {
         if (!identity.process || !identity.epoch || !identity.task || !identity.auditPid || !identity.auditVersion)
@@ -155,22 +157,63 @@ public:
     bool pending() const { return open_; }
     bool bound() const { return main_ != nullptr; }
     const MainReceipt& receipt() const { return receipt_; }
+    // The caller also serializes the actual Process/task/audit/phase around
+    // this snapshot. Exact trusted loader Checkin must retire old policy before
+    // a raw same-loader exec can map its next guest main. Old-mm bytes alone
+    // are not a general proof of target-mm equality with CLONE_VM retainers.
+    int validateCurrent(const StartupIdentity& identity, const LoaderPin& loader) const {
+        if (open_ || !main_ || !current_ || !(identity == identity_)) return ESTALE;
+        auto state = current_->observe(current_->active());
+        if (state.state != ExecWitness::State::OldMmActive || state.error)
+            return state.error ? state.error : ESTALE;
+        int error = loader.matches(pid_);
+        if (error) return error;
+        struct stat file{};
+        if (::fstat(main_->value, &file)) return errno;
+        if (static_cast<uint64_t>(file.st_dev) != receipt_.device || file.st_ino != receipt_.inode)
+            return ESTALE;
+        std::ifstream maps("/proc/" + std::to_string(pid_) + "/maps");
+        std::string line;
+        bool matched = false;
+        while (std::getline(maps, line)) {
+            unsigned long begin, end, offset;
+            unsigned deviceMajor, deviceMinor;
+            unsigned long long inode;
+            char permissions[5]{};
+            if (std::sscanf(line.c_str(), "%lx-%lx %4s %lx %x:%x %llu", &begin, &end,
+                    permissions, &offset, &deviceMajor, &deviceMinor, &inode) != 7) continue;
+            if (receipt_.header < begin || receipt_.header >= end) continue;
+            matched = end - receipt_.header >= 32 && permissions[0] == 'r' && permissions[2] == 'x' &&
+                permissions[3] == 'p' && inode == receipt_.inode && deviceMajor == major(file.st_dev) &&
+                deviceMinor == minor(file.st_dev) && receipt_.offset >= receipt_.header - begin &&
+                offset == receipt_.offset - (receipt_.header - begin);
+            break;
+        }
+        if (!matched) return ESTALE;
+        if ((error = loader.matches(pid_))) return error;
+        state = current_->observe(current_->active());
+        return state.state == ExecWitness::State::OldMmActive && !state.error ? 0 :
+            state.error ? state.error : ESTALE;
+    }
     // All owner attempts consume the slot, including malformed/unsupported images.
     // The FD is adopted before any checks, and retained only after full matching.
     template<class Inspection = NoStartupInspection>
     int consume(int fd, const StartupIdentity& identity, const LoaderPin& loader,
             uint64_t offset, uint64_t size, uintptr_t address, Inspection inspect = {}) {
         auto file = std::make_unique<OwnedDescriptor>(fd);
+        stage_ = "phase";
         if (!open_) return EALREADY;
         open_ = false;
         auto current = std::move(current_);
         int error = identity == identity_ ? 0 : ESTALE;
+        stage_ = "current-mm-or-loader";
         auto observed = current->observe(current->active());
         if (!error && (observed.state != ExecWitness::State::OldMmActive || observed.error))
             error = observed.error ? observed.error : ESTALE;
         if (!error) error = loader.matches(pid_);
         if (error) { current_.reset(); return error; }
         struct stat disk{};
+        stage_ = "descriptor-or-header";
         if (fd < 0) return EINVAL;
         if (::fstat(fd, &disk)) return errno;
         uint32_t header[8]{};
@@ -184,6 +227,7 @@ public:
         size_t covered = sizeof(header) + header[5];
         if (address > static_cast<uintptr_t>(INT64_MAX) - covered) return EINVAL;
         std::ifstream maps("/proc/" + std::to_string(pid_) + "/maps");
+        stage_ = "header-mapping";
         std::string line;
         bool matched = false;
         while (std::getline(maps, line)) {
@@ -201,6 +245,7 @@ public:
             break;
         }
         if (!matched) return ESTALE;
+        stage_ = "header-bytes";
         OwnedDescriptor memory(::open(("/proc/" + std::to_string(pid_) + "/mem").c_str(), O_RDONLY | O_CLOEXEC));
         if (memory.value < 0) return errno;
         unsigned char bytes[4096], mapped[4096];
@@ -212,6 +257,7 @@ public:
             at += amount;
         }
         inspect(fd, pid_, offset, size, address);
+        stage_ = "final-mm-or-loader";
         observed = current->observe(current->active());
         if (observed.state != ExecWitness::State::OldMmActive || observed.error)
             return observed.error ? observed.error : ESTALE;
@@ -220,7 +266,7 @@ public:
         if (observed.state != ExecWitness::State::OldMmActive || observed.error)
             return observed.error ? observed.error : ESTALE;
         receipt_ = {disk.st_dev, disk.st_ino, static_cast<uint64_t>(disk.st_size), offset, size, address};
-        main_ = std::move(file); current_.reset(); return 0;
+        main_ = std::move(file); current_ = std::move(current); stage_ = "bound"; return 0;
     }
 };
 }
