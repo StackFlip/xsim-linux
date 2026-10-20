@@ -1,7 +1,96 @@
 ## Status
 Blocker: Original launchd_sim rejects SpringBoard properties when csops_audittoken returns status flags 1 for RunningBoard, missing the required platform-binary bit.
 Evidence: .cache/evidence/bootstrap-v54-manager-properties-r1/measured-summary.json
-Next: Work stopped under the user's first-filter instruction; preserve the measured result without further adoption or replay.
+Next: Receive a frozen provider with qualified executable and audit-generation status authority before adopting it and replaying the original manager status/helper chain.
+
+## Resumed status handoff preserves the bootstrap baseline
+
+The user resumed work after the first-filter checkpoint below. The original
+Status blocker and its evidence remain unchanged. Kernel auxiliary work is
+preparing actual-main descriptor handling; it has not supplied a qualified
+signing-status answer or a provider for bootstrap adoption. See
+[kernel auxiliary progress](native-kernel-aux-progress.md) for measured scope.
+
+The auxiliary loader now retains the actual main-image descriptor and selected
+executable slice until a late close. The retained-descriptor candidate passes
+original truncate, static callbacks, original LibXPC and real fork/exec controls
+on one auxiliary witness server, exiting 0 in 24.727, 23.530, 25.478 and
+45.545 seconds. Truncate grows a real file from 19 to 4097 bytes. The forked
+child keeps unique identity 54 through exec and its audit generation changes
+from 104 to 105. This qualifies the loader component; there is no descriptor
+commit to the server, signing-status authority or original manager advancement.
+The measured summary is
+`.cache/evidence/native-main-image-v56-aux-run-r8/measured-summary.json`, and the
+frozen component provider is
+`.cache/large/native-main-image-v56-retain-provider-r2/snapshot.json`, SHA
+`de1f3fd7d87788c01c201527b988d06bbbef9a65da3f401a62cb33a1ed224d3b`.
+All nine auxiliary host provider files are restored with their recorded metadata,
+the auxiliary container is stopped, and the separate candidate prefix is preserved.
+Bootstrap and display providers remain unchanged.
+
+The preceding diagnostic loader fails the LibXPC route in three measured
+attempts. A qualified observer places host bash in MIG routine 404 lookup of
+`com.apple.system.notification_center`. The prior static loader with the same
+exec-witness server build passes that control. Removing the diagnostic helper
+and fprintf together passes while descriptor retention and late close remain. The individual
+cause within those removed diagnostics remains unproved. Their wrappers return
+137 after 247.059, 127.107 and 127.070 seconds. These stalls occur before the
+LibXPC target starts; they are not LibXPC failures after entry.
+
+The final source-stable repository suite passes 294 tests without skips in
+69.189 seconds, with synthetic observers explicitly confined to `xsim-native-aux`.
+The temporary matching Python helper is removed and that owner is stopped.
+Exact suite and source hashes are in
+`.cache/evidence/native-main-image-v56-owner-suite-r3/repository-tests.json` and
+`source-stability.json`. The aggregate preserves 1330 read-only payloads at
+`.cache/large/native-main-image-v56-result-capture-r1/snapshot.json`, SHA
+`730b87ac38189b79ec49ef95bfde4e40ddd0e287129a788c40f5e186c31ee184`.
+
+A fresh read-only check in `xsim-bootstrap` exits 0 in 37.962 seconds and confirms
+container `8ada5874`, server 1303754/start3193483, host 1303769/start3193486 and
+the same nine-process baseline. All 16 installed provider and 72 bridge hashes,
+the regular server output sinks and three original Apple image hashes match the
+accepted manager capture. The runtime mount remains read-only. All 716 payloads
+of accepted provider `2ef48088` pass frozen-snapshot verification in 33.555 seconds.
+A final inventory exits 0 in 0.110 seconds and again confirms that exact baseline
+with no live original or debugger. This check does not separately rehash the
+fourteen configuration files. No original process executes and no provider,
+prefix, overlay, configuration or server changes.
+
+The receiving note preserves the actual seven numeric jobs and v42 data/UUID.
+It specifies genuine main-image, task/audit epoch and lifetime authority before
+status qualification, followed by a frozen provider handoff. The existing
+16-site parent observer can measure the actual requestor output, low AL and next
+branch. A changed provider layout requires fresh instruction addresses and
+synthetic observer qualification before any original attachment. No loader-only
+result grants signing status or qualifies adoption.
+
+Two corrected copies of historical drivers replace the stale scalar Apple-image
+digest and remove Python identity-scan source from required peer image suffixes.
+Exact diffs, source hashes and AST/compile checks pass without executing either
+driver. The separate identity scanner remains intact. Their dependencies,
+candidate paths and provider sites still need a qualified receiving package.
+Historical evidence stays unchanged. Bootstrap driver preparation changes no
+permanent tooling or test source.
+
+Readiness is in
+`.cache/evidence/bootstrap-status-readiness-r1/handoff-readiness.md` and its
+14-payload frozen capture
+`.cache/large/bootstrap-status-readiness-r1-capture-v2/snapshot.json`, SHA
+`ccc04e3482b6c8bb756f52ca2bacefebd70dc933310cf851da9b68f73d3460d4`.
+Offline driver preparation is frozen as six payloads in
+`.cache/large/bootstrap-manager-replay-preparation-r1-capture-v1/snapshot.json`,
+SHA `832d39d04ef666ca419338d73725f0fae8f64f611e05aec68aed6b53349df3de`.
+This is measured unchanged-owner readiness. No original gate or metric changes,
+and all four Simulator acceptance checks remain false.
+
+The final integration check repeats the full read-only bootstrap baseline and
+exits 0 in 3.171 seconds. It again confirms the same nine processes, 16 provider
+and 72 bridge hashes, regular output sinks, read-only mount and three original
+image hashes. No original replay or provider adoption occurs. Independent
+verification of the 1330-payload kernel capture passes. Commands and consistency
+checks are in `.cache/evidence/bootstrap-main-image-v56-integration-r1/`, frozen
+at `.cache/large/bootstrap-main-image-v56-integration-r1-capture-v1/snapshot.json`.
 
 ## Auxiliary exec witness preserved at the first-filter stop
 

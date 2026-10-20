@@ -5,10 +5,85 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## First-filter stop checkpoint
+## Resumed signing-status preparation
 
-Technical work stopped after a kernel-agent cybersecurity filter rejection,
-under the user's instruction to commit completed work and stop. No fallback or
+The user resumed work after the first-filter checkpoint below. The current
+original blocker remains launchd_sim's code-signing status check of its requestor,
+runningboardd. No new status answer or bootstrap provider is adopted. The next
+handoff requires truthful authority bound to the actual executable descriptor,
+immutable mapped backing, current task and audit generation. Kernel auxiliary
+work and its measured limits are recorded in
+[kernel auxiliary progress](native-kernel-aux-progress.md).
+
+The auxiliary loader now retains the actual main-image descriptor and selected
+executable slice until a late close. The retained-descriptor candidate passes
+original truncate, static callbacks, original LibXPC and real fork/exec controls
+on one auxiliary witness server, exiting 0 in 24.727, 23.530, 25.478 and
+45.545 seconds. Truncate grows a real file from 19 to 4097 bytes. The forked
+child keeps unique identity 54 through exec and its audit generation changes
+from 104 to 105. This qualifies the loader component; there is no descriptor
+commit to the server, signing-status authority or original manager advancement.
+The measured summary is
+`.cache/evidence/native-main-image-v56-aux-run-r8/measured-summary.json`, and the
+frozen component provider is
+`.cache/large/native-main-image-v56-retain-provider-r2/snapshot.json`, SHA
+`de1f3fd7d87788c01c201527b988d06bbbef9a65da3f401a62cb33a1ed224d3b`.
+All nine auxiliary host provider files are restored with their recorded metadata,
+the auxiliary container is stopped, and the separate candidate prefix is preserved.
+Bootstrap and display providers remain unchanged.
+
+The preceding diagnostic loader fails the LibXPC route in three measured
+attempts. A qualified observer places host bash in MIG routine 404 lookup of
+`com.apple.system.notification_center`. The prior static loader with the same
+exec-witness server build passes that control. Removing the diagnostic helper
+and fprintf together passes while descriptor retention and late close remain. The individual
+cause within those removed diagnostics remains unproved. Their wrappers return
+137 after 247.059, 127.107 and 127.070 seconds. These stalls occur before the
+LibXPC target starts; they are not LibXPC failures after entry.
+
+The final source-stable repository suite passes 294 tests without skips in
+69.189 seconds, with synthetic observers explicitly confined to `xsim-native-aux`.
+The temporary matching Python helper is removed and that owner is stopped.
+Exact suite and source hashes are in
+`.cache/evidence/native-main-image-v56-owner-suite-r3/repository-tests.json` and
+`source-stability.json`. The aggregate preserves 1330 read-only payloads at
+`.cache/large/native-main-image-v56-result-capture-r1/snapshot.json`, SHA
+`730b87ac38189b79ec49ef95bfde4e40ddd0e287129a788c40f5e186c31ee184`.
+
+A fresh read-only bootstrap check exits 0 in 37.962 seconds. It preserves the
+same nine processes, server 1303754/start3193483, host 1303769/start3193486,
+all 16 installed provider and 72 bridge hashes, and persistent regular output
+sinks. The original mount is read-only; launchd_sim, runningboardd and SpringBoard
+hashes match the accepted manager capture. The accepted `2ef48088` snapshot's
+716 payloads verify. A final read-only inventory exits 0 in 0.110 seconds and
+again finds the exact baseline with no original process or debugger. This check
+does not rehash the fourteen configuration files. No original process executes,
+and no prefix, provider or configuration changes.
+
+Readiness evidence is
+`.cache/evidence/bootstrap-status-readiness-r1/handoff-readiness.md`.
+Its 14-payload frozen capture
+`.cache/large/bootstrap-status-readiness-r1-capture-v2/snapshot.json` has SHA
+`ccc04e3482b6c8bb756f52ca2bacefebd70dc933310cf851da9b68f73d3460d4`.
+The two historical driver defects have corrected offline copies with exact
+diffs and AST/compile checks, frozen as six payloads in
+`.cache/large/bootstrap-manager-replay-preparation-r1-capture-v1/snapshot.json`,
+SHA `832d39d04ef666ca419338d73725f0fae8f64f611e05aec68aed6b53349df3de`.
+Those copies are not a runnable receiving package. A qualified candidate still
+needs fresh provider-site addresses, synthetic observer qualification and a
+measured original parent status/helper replay. No original-operation gate or
+metric advances, and all four Simulator acceptance checks remain false.
+
+A final integration check repeats the full read-only bootstrap baseline, exiting
+0 in 3.171 seconds with the same identities and hashes. Independent kernel
+capture verification passes. Commands and consistency checks are preserved in
+`.cache/evidence/bootstrap-main-image-v56-integration-r1/`, frozen at
+`.cache/large/bootstrap-main-image-v56-integration-r1-capture-v1/snapshot.json`.
+
+## Earlier first-filter stop checkpoint
+
+At that checkpoint, technical work stopped after a kernel-agent cybersecurity
+filter rejection, under the user's instruction to commit completed work and stop. No fallback or
 retry was attempted. The completed auxiliary exec-witness and fork/exec controls
 pass, but no main-image signing authority or new status answer is implemented.
 The original launchd_sim platform-status rejection below remains current, and
@@ -837,8 +912,10 @@ evidence is in [bootstrap progress](bootstrap-progress.md). Historical `0d208403
 preserves the earlier raw-78/public-1/errno78 Sandbox failure; it is not the
 installed result. A fresh read-only baseline check preserves the same nine live
 processes and all 16 installed and 72 bridge hashes at
-`.cache/evidence/bootstrap-status-readiness-v54-r1/summary.json`.
-All four Simulator acceptance checks remain false.
+`.cache/evidence/bootstrap-status-readiness-r1/summary.json`. Its frozen capture
+`ccc04e34` also retains the final exact-baseline inventory. This is unchanged
+owner readiness, with no original replay or provider adoption. All four Simulator
+acceptance checks remain false.
 
 The bootstrap starter now appends server output to a persistent regular file
 and verifies its type and inode through both inherited descriptors. The first
