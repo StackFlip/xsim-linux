@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original SpringBoard passes process ID 93 into identity creation, but RBSProcessHandle initWithIdentity returns the same new handle with its pid field changed from 0 to -1; the initializer branch is unknown.
-Evidence: .cache/evidence/bootstrap-rbs-connection-v53-20261020-r1/filter-stop/summary.json
-Next: Stopped under the user's filter rule; no retry or fallback follows this checkpoint.
+Blocker: Original SpringBoard's RunningBoardServices sandbox-access helper returns false before the same connection changes from state 1 to disconnected state 3; the underlying sandbox_check result remains unmeasured.
+Evidence: .cache/evidence/bootstrap-rbs-connection-v53-20261020-resume-r1/measured-summary.json
+Next: Capture original SpringBoard's sandbox_check PID, operation, filter, service, return and actual errno at its RunningBoardServices mach-lookup check.
+
+## Original RunningBoard sandbox helper returns false before connection disconnect
+
+The user's continuation starts one fresh unchanged-provider replay in the
+existing v53 prefix. The earlier stopped round remains historical, and its
+later synthetic contents are not adopted. Fresh qualification passes all 209
+repository tests without skips in 54.860 seconds, including the connection
+observer's exact 40-byte event-block boundary, cross-thread correlation,
+ordinary signals, breakpoint trap and delivered final fault. Independent
+review accepts all seven current source hashes and the qualification.
+
+Original SpringBoard Linux 492679/starttime 1053772 produces five records.
+All 38 original mapped sites validate their inode, hash and sixteen live
+instruction bytes before arming. No arm or capture errors occur. Worker
+500025 returns from `_RBSSandboxCanAccessMachService` on connection
+105553152491840 with EAX 23552, hexadecimal 0x5c00, and AL zero. Main 492679
+then returns from that helper on the same connection with EAX and AL zero.
+Original helper VM 0x96c7 loads only AL; caller VM 0x435d9 saves EAX and
+VM 0x435ec tests only R15B. Both actual boolean results are false. The
+worker's unspecified upper EAX bits are not a sandbox_check result.
+
+The same worker next enters original `_disconnect` with that connection in
+RDI and state 1 at offset 0x90. VM 0x44b1b observes the same object in RBX
+and state 1 before the original store; VM 0x44b26 observes state 3 after it.
+This captures a real transition from 1 to 3. It establishes ordered calls and
+object identity. The entry frame-chain decoder skips the immediate return
+address at RSP, so this capture does not identify the direct disconnect caller.
+No XPC-create, error-event, handshake, initializer or final fallback site hits
+in this bounded attachment. Their absence is limited to this window.
+
+Static original code performs one `sandbox_check` for its own getpid,
+`mach-lookup`, NO_REPORT combined with filter 2, and the service name, then
+caches whether that call returned zero. The actual arguments, call result,
+errno and backend remain unmeasured. No fabricated sandbox answer or provider
+patch is justified. The prior accepted PID-93/handle-minus-one chain remains
+separate evidence; this replay does not repeat it.
+
+After the new boundary, the owner deliberately ends observation through the
+qualified SIGINT path. An initial selection safely rejects two same-argv GDB
+processes before signaling; the corrected selection follows the original's
+actual TracerPid and checks that debugger's exact identity. The observer
+reports bounded `stall-observed`, detaches, and exits 0 in 455.497 seconds,
+including discovery; its attached observation lasts 344.668 seconds. The
+driver shortens its observation and exits 0 in 561.126 seconds, and master
+exits 0 in 561.794 seconds. No frame arrives by the 450-second sample.
+
+Unregister returns 0 and unload returns 0 in 20.607 seconds. RunningBoard,
+backboardd, logd and notifyd require identity-checked SIGKILL after grace.
+Managed removals report ENOENT; Qt is reaped with status -15. Independent final
+inventories exclude zombies and contain no live original, managed host,
+debugger or run wrapper. Server 54/starttime 252939 and baseline host launchd
+69/starttime 252941 survive with TracerPid 0. All sixteen installed provider
+and seventy-two composite bridge hashes match. Providers, prefix and persistent
+device data remain unchanged.
+
+Independent result and closure review accept this narrow boundary. Frozen
+`bootstrap-v53-rbs-sandbox-helper-capture-v1`, manifest SHA
+`aaaa880429494d10658a60d872cbab908727dbeebdea32fef915f0ff180a57f2`,
+preserves 201 read-only payloads and passes the shared verifier. No Simulator
+gate or metric advances; all four acceptance checks remain false. Worker and
+independent reviewer: OpenAI gpt-6.1-sol.
 
 ## Connection observer preparation stopped under the user's filter rule
 
