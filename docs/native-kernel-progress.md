@@ -3,6 +3,39 @@ Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBo
 Evidence: .cache/evidence/native-bootstrap-context-boundary-v54-r1/summary.json
 Next: Bootstrap must trace the original nil result and separately measure high-PID caller job translation before managed helper removal.
 
+## Original libxpc properties query comparison
+
+One self-targeted native control mirrors AppServerSupport's dictionary with
+signed integer `pid` and private `_xpc_service_routine(712, request, &reply)`.
+The C spelling and three-argument ABI match the original caller and exported
+Apple libxpc symbol. This uses normal APIs in our probe, without a bootstrap
+override, serializer change, inferior call or Apple file edit.
+
+Actual self, task audit and proc_pidinfo agree on PID494/version696; the live
+Linux task7182/start3630897 has NSpid494, revalidated after the mapped-image
+snapshot. Its original libxpc backing matches SHA `e039e79b` and inode759038.
+The resolved routine address matches original VM3414. Task bootstrap4 returns
+4867 while the original global bootstrap is zero. The single routine call
+returns signed status141 with errno0 and a null reply. No reply dictionary or
+attributes are available to inspect. The acquired bootstrap right releases
+with zero; the probe exits naturally with1 after35.302s.
+
+Pinned accepted host-launchd sources expose legacy event/process dictionary
+dispatch, rather than a numeric712 properties handler. Their required operation
+keys are absent from this exact request, and the original modern Mach message
+ID lies outside the native MIG dispatch ranges. No mutative alias is found.
+These source observations establish the bounded query's scope, not actual
+packet delivery. Original libxpc also has an early status141 return path;
+the taken branch and whether any request reaches host launchd remain unmeasured.
+
+This UID0 native comparison does not establish the original nested launchd_sim
+context or a failure in RunningBoard's actual properties query. No provider,
+backend, Blocker, gate, metric or Simulator acceptance changes. Compilation and
+linking pass with warnings treated as errors. All ten installed hashes and the
+same server359/start1376860 remain intact; no live diagnostic/debugger survives,
+and26 existing zombies remain explicit. Evidence is
+`.cache/evidence/native-apple-xpc-properties-v54-r1/probe-result.json`.
+
 ## Offline host PID-ceiling candidate
 
 A Darling host-launchd candidate is built offline with the original fixed
