@@ -5,7 +5,63 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original runningboardd startup image matches the frozen verdict
+## First-filter stop after auxiliary status observations
+
+Technical work stopped after a kernel-agent cybersecurity filter rejection,
+under the user's instruction to commit completed work and stop at the first
+rejection. No retry, rephrasing or model fallback follows. Only administrative
+preservation and checkpoint notes continue. No provider is adopted into
+`xsim-bootstrap` and no original manager is replayed.
+
+Before that stop, the auxiliary owner measured public plain and audited
+cross-task status queries for unchanged original runningboardd returning 0
+with flags `0x24000000`. Natural audited self queries on the original main and
+ordinary worker also succeed. The diagnostic provider is `d8dc2c2f`; actual
+raw foreign/short/extra-descriptor refusals, continued positive target status,
+duplicate-own-main Checkin eligibility retirement and equal 46-descriptor
+server inventories are recorded. These are completed auxiliary observations,
+not a final released status provider. The original daemon still ends at the
+unsupported `memorystatus_control` syscall 440; wrapper success does not prove
+daemon initialization.
+
+The source-r3 failed-exec correction and tracked/raw exec lifecycle work remain
+preparation without final live qualification. No final source-stable suite or
+accepted bootstrap handoff follows. The earlier qualified 316-test suite belongs
+to the previous image/verdict component, not these changed status sources.
+The existing last auxiliary run records restored host baseline files and a
+stopped owner; no fresh shutdown, baseline or test is claimed after the filter.
+Existing cross-task evidence is
+`.cache/evidence/native-csops-status-v59-aux-run-r7/public-csops-cross-task.json`;
+natural main/worker self results are in
+`.cache/large/native-csops-status-v59-aux-run-r7/server-component-log.stdout`.
+The kernel checkpoint preserves 1393 read-only payloads in
+`.cache/large/native-csops-status-v59-filter-stop-capture-r1/snapshot.json`, SHA
+`e2bdb8e6180c9c8ba63e29401e33c99a6836b5ffe00ea3f986b48542272cd3ee`.
+The administrative summary is
+`.cache/evidence/native-csops-status-v59-filter-stop/checkpoint.json`.
+See [kernel auxiliary progress](native-kernel-aux-progress.md) for the exact
+completed observations and unqualified source limits. Kernel source is committed
+as `a31dbefb`; that checkpoint does not qualify the final provider.
+
+Bootstrap's receiving plan remains preparation only. It identifies a full frozen
+composition from accepted `2ef48088` plus final qualified deltas, exact rollback,
+preserved seven numeric jobs and v42 data/UUID, and fresh observer address/frame
+qualification before any attachment. Final provider fields remain unset. The
+copied baseline script was never executed, and this receiving dispatch performs
+no new bootstrap baseline, tests, observer qualification, live-prefix change or
+original replay. The latest measured baseline remains the previous image/verdict
+integration evidence.
+
+The seven-payload receiving checkpoint is
+`.cache/large/bootstrap-status-provider-receiving-v59-first-filter-stop-capture-r1/snapshot.json`,
+SHA `cf7d4ac730cf63a8a008364962b16f8474770384961257ad10271d1fdf9a5e9e`.
+Its note is
+`.cache/evidence/bootstrap-status-provider-receiving-v59-r1/receiving-plan.md`.
+The original launchd_sim Blocker and Evidence remain unchanged. All original
+operation gates and metrics stay unchanged, and all four Simulator acceptance
+checks remain false.
+
+## Earlier original runningboardd startup image matches the frozen verdict
 
 One auxiliary startup receipt binds original runningboardd to server process
 identity 70, exec epoch 3 and audit PID 81/version 145. The actual object is
