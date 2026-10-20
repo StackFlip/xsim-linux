@@ -1,7 +1,77 @@
 ## Status
-Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBoard's received audit token and cancels the connection, as measured by bootstrap ownership.
-Evidence: .cache/evidence/native-static-mldr-v55-aux-runtime-r1/qualify-summary.json
-Next: Stopped under the user's instruction to commit and stop on the first cybersecurity-filter rejection; do not resume goal work.
+Blocker: Original launchd_sim rejects runningboardd's properties request after csops_audittoken returns flags 1 without the platform-binary bit.
+Evidence: .cache/evidence/native-static-mldr-v55-aux-runtime-r3/measured-summary.json
+Next: Implement and measure genuine exec replacement and actual main-image binding before enabling any process signing-status answer.
+
+## Static loader passes three auxiliary controls
+
+The same owned static-loader prefix now passes actual callback, original
+LibXPC and real fork/exec identity controls on one server. This qualifies the
+loader component prerequisite. The current original blocker above is inherited
+from bootstrap's accepted manager-properties measurement; it does not advance.
+No signing-status backend, original RunningBoard improvement or Simulator
+acceptance follows from this result.
+
+Only an owned overlay symlink resolves the frozen bridge's embedded original
+`/Volumes/SystemRoot/ios-mount/.../libsystem_sim_kernel.dylib` dependency to the
+same read-only DATA runtime object. No Apple byte or provider binary changes.
+The existing prefix `native-static-mldr-v55-aux-r1-prefix`, overlay
+`ios26-static-mldr-v55-aux-r1-overlay` and runtime mount are reused. Stopped
+baseline, intended Linux UID/GID/groups and exact runtime-library reads pass;
+root's separate FUSE refusal remains explicit. Both prior install and rollback
+stages are reverified before the same frozen one-file static-loader install.
+
+The second attempt reaches callback main and passes in 56.299 seconds. Its
+original LibXPC functional control also exits zero in 34.611 seconds, but the
+required live snapshot arrives after that target exits. The third control is
+not run, and the full qualification fails. Exact stopped rollback restores all
+nine byte and metadata archives. This failed attempt is preserved in
+`.cache/large/native-static-mldr-v55-aux-runtime-r2/snapshot.json`, SHA
+`286173d56ca474ffb211a255c446fba503487f090c61eb7eeeb1161891eaae63`.
+
+The third attempt changes only capture timing. The frozen fileport probe's
+existing `checkpoints` argument holds its actual baseline while an ordinary
+`/proc` snapshot captures the live process. The recorded 32 newline tokens then
+release its existing checkpoints. No debugger or new observer is introduced.
+The three commands return zero in 46.989, 38.078 and 63.875 seconds. Static
+loader ELF `0afb657c`, actual applep callback ABI, host dlopen/dlsym/error/close,
+allocation and public pthread/TLS behavior pass with live identity and shared
+library backing proof. Shared-library errno 9 and static callback errno 22
+remain separate observations, as the frozen probe requires.
+
+The held LibXPC target is Linux PID 330/start 4546462 and Darwin PID 30.
+Original libxpc SHA `e039e79b`, device 149 and inode 759038 match its live maps
+and unchanged before/after full backing hashes. Real child PID 61 retains
+unique identity 52 through exec, changes generation 100 to 101, and reports
+actual parent identity 40. Loaded UUID, short-buffer/invalid-pointer controls
+and child wait/cleanup pass. The same darlingserver PID 108/start 4541721,
+SHA `3d1582ff`, serves all three controls.
+
+Normal shutdown returns zero in 0.050 seconds but leaves marker 108 and zombie
+server/root-launchd records. Docker stop returns zero in 10.231 seconds; no
+graceful-reaping claim is made. All nine final raw archives match expected
+SHA, mode, UID/GID, mtime and PAX metadata. The candidate stays only in stopped
+owned auxiliary storage; accepted native, bootstrap and display remain
+unchanged. Existing static-prefix markers 54 and 109 are retained under exact
+preserved names. The older host PID-ceiling prefix identity is unchanged.
+
+The shared final repository suite passes 283 tests with no skips in 91.567
+seconds, and its 16 observer-source hashes still match. No kernel source
+changes in this result. Exact commands, exits, stdout/stderr, elapsed times,
+original library hashes, composition `b730ff8a` and input manifests are frozen
+in `.cache/large/native-static-mldr-v55-aux-runtime-r3/snapshot.json`, SHA
+`b79e2816844ac7269ac118bd04a63857c9908349290e7380bfd53264674d0012`,
+with 200 read-only payloads.
+
+The remaining signing contract is in the capture's `signing-contract.md`.
+Read-only XNU `bsd/kern/kern_proc.c:3584-3606,3623-3647` requires actual target
+identity/audit generation and actual status. `bsd/kern/kern_cs.c:923-931` and
+`bsd/kern/ubc_subr.c:4801-4830` derive platform state from validated executable
+signature policy. The qualified SoftwareSigning verdict grants no runtime
+status itself. The reviewed integration plan still requires a genuine Linux
+exec witness, a mandatory pre-guest actual-main-descriptor commit, immutable
+mapped backing and a closed task/audit epoch before any signing record can
+answer. All four Simulator and GUI checks remain false.
 
 ## Static loader attempt stops before simulator probe main
 
