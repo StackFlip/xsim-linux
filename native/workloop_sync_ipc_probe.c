@@ -78,6 +78,15 @@ static int idle_background,idle_inherited;
  * runs a background request, so the adapter itself sets it to base+4; it then
  * names the idle target first and posts that target's default-QoS request. */
 static int first_touch;
+/* Relink controls: runningboardd's measured attach of a special reply that a
+ * servicer already registered on its own loop. While the target loop's
+ * servicer runs its callback, the first servicer registers the same reply on
+ * the target (branch 6, link state WORKLOOP_KNOTE). relink_refusal raises the
+ * target servicer above the donor's nice, so the relink must be refused and
+ * must leave the first linkage in place. */
+static int relink,relink_refusal;
+static uint32_t relink_entered;
+static int (*donation)(uint64_t,struct xsim_sync_ipc_bind_detail *);
 static struct sender_state first_touch_state={.special=1};
 static pthread_t first_touch_thread;
 static int (*lineage)(uint64_t,struct xsim_workloop_lineage *);
@@ -96,6 +105,10 @@ static void idle_target_callback(void)
 {
     uint64_t actual[4]={0};
     uint64_t tid=(unsigned int)__linux_syscall(186,0,0,0,0,0,0);
+    if(relink) {
+        if(relink_refusal && __linux_syscall(141,0,0,19,0,0,0))idle_result=6;
+        if(semaphore_signal(relink_entered))idle_result=7;
+    }
     if(semaphore_timedwait(idle_ready,30)){idle_result=1;goto out;}
     if(idle_attached) {
         int checked=backend_inspect(destination_key,actual);
@@ -806,9 +819,116 @@ static int background_handoff(void)
         (unsigned long long)actual[1],(unsigned long long)actual[2],(unsigned long long)actual[3],destroyed);fflush(0);
     return 70;
 }
+static int linked_donors(uint64_t id)
+{
+    struct xsim_sync_ipc_bind_detail d={-1,0,-1,-1,-1,-1,-1,-1};
+    return donation(id,&d)?-1:d.check;
+}
+static int relinked_handoff(int iteration)
+{
+    struct sender_state state={.special=1};pthread_t thread;uint32_t reply=0;
+    if(receive_request(&state,&thread,&reply))return 90;
+    uint32_t self=pthread_mach_thread_np(pthread_self());
+    int tid=__linux_syscall(186,0,0,0,0,0,0);
+    uint64_t initial=0,first=0,relinked=0,kept=0,own[4]={0},target[4]={0};
+    int validation=validate(reply,&initial);
+    /* libdispatch _dispatch_sync_ipc_handoff_begin on this servicer's own loop. */
+    word=key;
+    struct xsim_kevent_qos begin={.ident=reply,.filter=-17,.flags=9,.udata=key,
+        .fflags=0x80000100U,.ext={0,(uintptr_t)&word,UINT64_MAX,key}};
+    int own_receipt=-1;long own_count=change(key,&begin,&own_receipt);
+    int first_validation=validate(reply,&first),own_checked=backend_inspect(key,own);
+    int own_donors=linked_donors(key);
+    printf("relink_first iteration=%d caller_mach=%u caller_tid=%d reply=%u validation=%d initial_state=0x%llx result=%ld "
+        "receipt=%d linked_state=0x%llx backend=%d loops=%llu notes=%llu inheritor=%llu bound=%llu linked_donors=%d\n",
+        iteration,self,tid,reply,validation,(unsigned long long)initial,own_count,own_receipt,(unsigned long long)first,
+        own_checked,(unsigned long long)own[0],(unsigned long long)own[1],(unsigned long long)own[2],
+        (unsigned long long)own[3],own_donors);fflush(0);
+    if(validation!=45 || initial!=0x10400040000ULL || own_count || own_receipt || first_validation!=45 ||
+       first!=0x10200040000ULL || own_checked || own[1]!=1 || own[2]!=(uint64_t)tid || own_donors!=1)return 91;
+    /* The target's servicer is bound and active in its callback. */
+    struct xsim_kevent_qos request={.ident=destination_key,.filter=-17,.flags=1,.fflags=1,
+        .qos=(int)_pthread_qos_class_encode(0x15,0,0)};
+    int error=0;
+    if(change(destination_key,&request,&error) || error || semaphore_timedwait(relink_entered,30))return 92;
+    idle_word=destination_key;
+    struct xsim_kevent_qos e={.ident=reply,.filter=-17,.flags=9,.udata=destination_key,
+        .fflags=0x80000100U,.ext={0,(uintptr_t)&idle_word,UINT64_MAX,destination_key}};
+    uint64_t recorded=refusal?refusal->count:0;
+    int receipt=-1;long count=change(destination_key,&e,&receipt);
+    int relinked_validation=validate(reply,&relinked);
+    int target_checked=backend_inspect(destination_key,target),own_after=backend_inspect(key,own);
+    int old_donors=linked_donors(key),new_donors=linked_donors(destination_key);
+    printf("relink_target iteration=%d result=%ld receipt=%d validation=%d state=0x%llx target_backend=%d target_loops=%llu "
+        "target_notes=%llu target_inheritor=%llu bound=%llu own_backend=%d own_notes=%llu own_inheritor=%llu "
+        "old_linked_donors=%d new_linked_donors=%d records=%llu\n",iteration,count,receipt,relinked_validation,
+        (unsigned long long)relinked,target_checked,(unsigned long long)target[0],(unsigned long long)target[1],
+        (unsigned long long)target[2],(unsigned long long)target[3],own_after,(unsigned long long)own[1],
+        (unsigned long long)own[2],old_donors,new_donors,(unsigned long long)(refusal?refusal->count-recorded:0));
+    if(refusal && refusal->count!=recorded) {
+        struct xsim_sync_ipc_refusal r=*refusal;
+        printf("relink_refusal_record count=%llu branch=%d error=%d validation=%d backend=%d gate=0x%x loop=0x%llx ident=%llu "
+            "flags=0x%x fflags=0x%x xflags=0x%x owner=%u servicer=%u current=%u active=%d sched=%d state=0x%llx "
+            "inspect=%d/%llu/%llu/%llu/%llu tid=%d nice=%d servicer_tid=%d servicer_nice=%d base_nice=%d\n",
+            (unsigned long long)r.count,r.branch,r.error,r.validation,r.backend,r.gate,(unsigned long long)r.loop_id,
+            (unsigned long long)r.ident,r.flags,r.fflags,r.xflags,r.owner,r.servicer,r.current,r.active,r.sched_priority,
+            (unsigned long long)r.port_state,r.inspect_error,(unsigned long long)r.inspect[0],(unsigned long long)r.inspect[1],
+            (unsigned long long)r.inspect[2],(unsigned long long)r.inspect[3],r.current_tid,20-r.current_priority,
+            r.servicer_tid,20-r.servicer_priority,r.base_nice);
+    }
+    fflush(0);
+    int invalid=relinked_validation!=45 || relinked!=0x10200040000ULL || target_checked || own_after || own[1]!=1;
+    int refused=receipt==45;
+    if(receipt==0)invalid|=relink_refusal || count || target[1]!=1 || !target[2] || target[2]==(uint64_t)tid ||
+        old_donors!=0 || new_donors!=1 || (refusal && refusal->count!=recorded);
+    else if(refused) {
+        invalid|=count!=1 || target[1] || target[2] || old_donors!=1 || new_donors!=0;
+        if(refusal) {
+            struct xsim_sync_ipc_refusal r=*refusal;
+            invalid|=r.count!=recorded+1 || r.branch!=XSIM_SYNC_IPC_BRANCH_BACKEND || r.error!=45 || r.validation!=45 ||
+                r.backend!=45 || r.gate || r.loop_id!=destination_key || r.ident!=reply || r.flags!=9 ||
+                r.fflags!=0x80000100U || r.xflags || r.owner || !r.servicer || r.servicer==self || r.current!=self ||
+                r.active!=1 || r.sched_priority || r.port_state!=0x10200040000ULL || r.inspect_error ||
+                r.inspect[1] || r.inspect[2] || r.current_tid!=tid || r.servicer_tid==tid;
+        }
+    } else invalid=1;
+    /* libdispatch _dispatch_sync_ipc_handoff_end on the first loop, before the
+     * reply: the stale knote's detach must not break the target's linkage. */
+    struct xsim_kevent_qos end={.ident=reply,.filter=-17,.flags=7,.fflags=0x80000000U,.udata=key};
+    int end_receipt=-1;long end_count=change(key,&end,&end_receipt);
+    int kept_validation=validate(reply,&kept),own_end=backend_inspect(key,own);
+    int kept_donors=linked_donors(destination_key);
+    printf("relink_stale_teardown iteration=%d result=%ld receipt=%d validation=%d state=0x%llx own_backend=%d own_notes=%llu "
+        "target_linked_donors=%d\n",iteration,end_count,end_receipt,kept_validation,(unsigned long long)kept,own_end,
+        (unsigned long long)own[1],kept_donors);fflush(0);
+    if(end_count || end_receipt || kept_validation!=45 || own_end || own[1])invalid=1;
+    if(receipt==0)invalid|=kept!=0x10200040000ULL || kept_donors!=1;
+    else invalid|=kept!=0x10400040000ULL || kept_donors!=0;
+    idle_attached=receipt==0;idle_reply=reply;idle_result=0;
+    if(semaphore_signal(idle_ready) || semaphore_timedwait(idle_done,30) || idle_result)return 93;
+    if(pthread_join(thread,0) || state.result)return 94;
+    for(int i=0;i<1000;i++) {
+        if(backend_inspect(destination_key,target))return 95;
+        if(!target[1] && !target[2])break;
+        usleep(1000);
+    }
+    printf("relink_handoff_done iteration=%d receipt=%d actual_reply=1 sender_result=%d target_notes=%llu target_inheritor=%llu\n",
+        iteration,receipt,state.result,(unsigned long long)target[1],(unsigned long long)target[2]);fflush(0);
+    if(target[1] || target[2])return 96;
+    if(invalid)return 97;
+    return refused && !relink_refusal?71:0;
+}
 static int idle_controls(void)
 {
     int bound=0,receipt=-1;
+    if(relink) {
+        /* Two iterations: a second relink of a fresh reply after full teardown. */
+        for(int i=1;i<=(relink_refusal?1:2);i++) {
+            int error=relinked_handoff(i);
+            if(error)return error;
+        }
+        return 0;
+    }
     if(idle_background)return background_handoff();
     if(!idle_race) {
         int error=idle_handoff(0,&bound,&receipt);
@@ -880,6 +1000,8 @@ int main(int argc,char **argv)
     else if(argc==3 && !strcmp(argv[2],"--background-target-handoff")){require_attachment=1;idle_target=1;idle_background=1;}
     else if(argc==3 && !strcmp(argv[2],"--background-servicer-first-touch")){require_attachment=1;idle_target=1;idle_background=1;first_touch=1;}
     else if(argc==3 && !strcmp(argv[2],"--background-inherited-refusal")){require_attachment=1;idle_target=1;idle_background=1;idle_inherited=1;}
+    else if(argc==3 && !strcmp(argv[2],"--relinked-reply-handoff")){require_attachment=1;idle_target=1;relink=1;}
+    else if(argc==3 && !strcmp(argv[2],"--relinked-reply-priority-refusal")){require_attachment=1;idle_target=1;relink=1;relink_refusal=1;}
     else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
         require_attachment=1;
@@ -905,10 +1027,15 @@ int main(int argc,char **argv)
        semaphore_create(mach_task_self_,&callback_owned,0,0)))return 16;
     if(idle_target && (semaphore_create(mach_task_self_,&idle_ready,0,0) ||
        semaphore_create(mach_task_self_,&idle_done,0,0)))return 16;
+    if(relink && semaphore_create(mach_task_self_,&relink_entered,0,0))return 16;
     if(lifetime_mode || foreign_attachment || idle_target) {
         backend=(int (*)(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t))dlsym(p,"xsim_workloop_sync_ipc_backend_rpc");
         backend_inspect=(int (*)(uint64_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_backend_inspect");
         if(!backend || !backend_inspect || !validate)return 19;
+    }
+    if(relink) {
+        donation=(int (*)(uint64_t,struct xsim_sync_ipc_bind_detail *))dlsym(p,"xsim_workloop_sync_ipc_donation");
+        if(!donation)return 19;
     }
     if(lifetime_mode) {
         int error=lifetime_mode>=3?foreign_backend_controls(lifetime_mode==4,lifetime_mode==5):backend_lifetimes(lifetime_mode==2);
@@ -962,6 +1089,7 @@ int main(int argc,char **argv)
             request.ident=destination_key;
             if(change(destination_key,&request,&error) || error || destroy_loop(destination_key) ||
                semaphore_destroy(mach_task_self_,idle_ready) || semaphore_destroy(mach_task_self_,idle_done))return 18;
+            if(relink && semaphore_destroy(mach_task_self_,relink_entered))return 18;
         }
         if(foreign_servicer) {
             if(semaphore_signal(destination_release) || semaphore_timedwait(destination_done,30))return 18;
@@ -990,6 +1118,11 @@ int main(int argc,char **argv)
         uint64_t actual[4]={0};
         if(backend_inspect(destination_key,actual) || actual[0] || actual[1] || actual[2] || actual[3])return 36;
         printf("foreign_public_queues_absent=1 backend_loops0_notes0_bound0=1\n");
+    }
+    if(relink && second==71) {
+        /* Measured relink refusal: every resource was still torn down. */
+        if(mach_port_destroy(mach_task_self_,service)||first||atomic_load(&failed))return 5;
+        printf("relinked_attach_refused=1 cleanup=1\n");return 71;
     }
     if(mach_port_destroy(mach_task_self_,service)||first||second||atomic_load(&failed))return 5;
     printf("actual_sync_request_reply_threads=1 ordinary_send_once_ENOENT=1 attachment_required=%d cleanup=1\n",require_attachment);

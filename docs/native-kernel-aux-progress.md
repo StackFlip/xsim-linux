@@ -1,7 +1,119 @@
 ## Status
-Blocker: In original runningboardd, a workloop's callback worker is already at Linux nice 16 when its request asks for 12, and Linux refuses to lower it to the waiting donor's 12 (EACCES), so BIND is refused with ENOTSUP (45) and the callback is skipped; our probe reproduces this when the loop's first caller runs at nice 16, and the fix that creates every loop manager at the process nice has run only in our probe.
-Evidence: .cache/evidence/native-workloop-worker-creation-v66-aux-r1/summary.json
-Next: Bootstrap installs frozen release 2ec5b3d7 (host and overlay adapter only; server d84d97b2 unchanged) over composition 0e6667ab on a new prefix and replays runningboardd; a remaining branch-8 record now carries the refused loop's thread lineage.
+Blocker: In original runningboardd, when migrationpluginwrapper starts, a reply port that one workloop already holds for a waiting client is registered on a second workloop, our server's attach refuses it with ENOTSUP (45) because the port is already linked, and runningboardd exits with SIGILL; our probe reproduces this and the fix that moves the link to the new workloop, as XNU does, has run only in our probe.
+Evidence: .cache/evidence/native-sync-ipc-relink-v67-aux-r1/summary.json
+Next: Bootstrap installs frozen release 770faadd (darlingserver only; adapters 754ac4f0/0b8e5007 unchanged) over composition d3894022 on a new prefix and replays runningboardd through migrationpluginwrapper's job start.
+
+## Runningboardd's second registration of a linked reply port: XNU relink (component)
+
+Measured on `xsim-native-aux` with our sync-IPC probe against the original
+iOS 26.5 libsystem_c (`a9c74bab`) and libdispatch (`c8916ca8`). No original
+runningboardd ran here. This is a component result and changes no acceptance
+check. Summary: `.cache/evidence/native-sync-ipc-relink-v67-aux-r1/summary.json`.
+
+Bootstrap's v66 replay (`.cache/evidence/bootstrap-workloop-worker-creation-v66-r1/attempt1-kernel-handoff.json`):
+two runningboardd generations each record branch 6 (server attach, backend
+op 1) with 45 from validation and backend, gate 0, active 1, flags 9, fflags
+`0x80000100`, owner 0, a servicer that is not the calling thread, and port
+state `0x10200040000`: a send-once right to a special reply port in link
+state 2, `PORT_SYNC_LINK_WORKLOOP_KNOTE`. Inspection shows one loop in the
+task, none of it the target. Then each generation exits with SIGILL. There is
+no branch-8 (BIND) record, so v66 cleared the earlier refusal.
+
+Which knote held the link:
+- Darling's kqchan Mach-port receives cannot link a reply. Their knote has no
+  kqueue and no `EV_DISPATCH`, so the receive runs with `ith_knote` NULL
+  (duct-tape `osfmk/ipc/ipc_pset.c:1168`) and copyout leaves `NO_LINKAGE`.
+- The only other place that links a special reply to a knote is our
+  sync-IPC attach. So the reply was already attached on another workloop,
+  which matches the one loop the inspection reports.
+
+XNU (`xnu-12377.1.9`):
+- `filt_wlattach_sync_ipc` refuses only `PORT_SYNC_LINK_ANY` (ENOENT,
+  `osfmk/ipc/ipc_pset.c:643-651`). Every other state goes to
+  `ipc_port_adjust_special_reply_port_locked` (`:653-658`).
+- That call clears the old knote link and links the new knote
+  (`osfmk/ipc/ipc_port.c:2085-2089,2106-2107,2129-2133`), then moves the
+  donor's turnstile push to the new loop (`:2150-2155`).
+- The old knote keeps its own port reference (`ipc_pset.c:419-422`). Its
+  detach clears the link only while the port still names that knote
+  (`:507-513,543-548`).
+- Our server answered 45 for every state but `NO_LINKAGE`
+  (`native/patches/darlingserver-workloop-sync-ipc-backend-v51.patch:336,383`, kept
+  through v65).
+
+Reproduction. New mode `--relinked-reply-handoff`:
+- A loop's servicer receives a request whose sender waits on its special
+  reply port. It registers the reply on its own loop (answer 0, link state 2).
+- It posts a second loop's request. While that loop's servicer is in its
+  callback, it registers the same reply there with runningboardd's tuple.
+- On v66 (prefix `native-workloop-worker-creation-v66-aux-r1-prefix`) this
+  gives the original record field for field: branch 6, 45/45/45, gate 0,
+  active 1, state `0x10200040000`, inspect 0/1/0/0, nice 12 for caller,
+  servicer and base. The probe exits 71.
+
+Change (v67, server only, `darlingserver-workloop-sync-ipc-relink-v67.patch`,
+reference copy `native/workloop_sync_ipc_backend_v67.c`):
+- ATTACH accepts a special reply in `NO_LINKAGE` or `WORKLOOP_KNOTE`, at the
+  first check and at the revalidation after allocation.
+- It then calls the same duct-tape XNU relink. The server never reads or
+  frees the old knote.
+- Servicer liveness, owner, donor turnstile and Linux nice policy, duplicate
+  name and capacity checks are unchanged and all run before the link changes.
+  A refused attach leaves the old link in place.
+- Link states `PORT`, `WORKLOOP_STASH` and `RCV_THREAD` still answer 45.
+- The adapter, RPC ABI and refusal record are unchanged.
+
+After, on candidate `ed31351a` (new prefix `native-sync-ipc-relink-v67-aux-r1-prefix`):
+- The second registration answers 0 with no record. The old loop reports
+  0 linked donors and the new loop 1.
+- The probe then removes the old loop's note first, as libdispatch's handoff
+  end would. The port stays linked to the new loop (state `0x10200040000`,
+  1 linked donor).
+- The target servicer is bound as inheritor and sends the real reply. The
+  sender gets it and server state returns to zero.
+- Each run does this twice with a fresh reply. It passed in two runs
+  (exit 0).
+- Control `--relinked-reply-priority-refusal`: the target servicer moves to
+  nice 19, above the nice-12 donor. The relink is still refused (branch 6,
+  45). The old loop keeps the donor, and removing its note returns the port
+  to `NO_LINKAGE`. The control exits 0 on both v66 and v67.
+- All 19 v66 probe modes keep their exit codes. 17 exit 0;
+  `--foreign-servicer-control` and `--idle-target-refusal` still exit 5
+  (obsolete v51/v63 expectations).
+- The regression gates match v66: four pass, and `workloop_probe_sim` still
+  exits 18 on its duplicate SYNC_WAKE step.
+- Suite: 343 tests OK, 4 skipped (host gdb and container-only observer tests,
+  as on v66). The new test applies the patch to the v65 reference copy and
+  checks that every check precedes the one relink call.
+
+Builds: darlingserver `d84d97b2` becomes `85af6719` (sources
+`native-sync-ipc-relink-v67-sources-r1`, build
+`native-sync-ipc-relink-v67-server-build-r1`). Host and overlay adapters stay
+`754ac4f0`/`0b8e5007`.
+
+Limits:
+- Only the two measured link states attach. A reply in another linked state
+  is still refused truthfully.
+- Not measured: a reply linked by another task's note (a send-once right
+  forwarded between processes). The XNU code path is the same.
+- Linux still refuses a nice below the process nice. A donor more urgent than
+  the target servicer is still refused.
+
+Handoff: frozen release `/mnt/DATA/xsim-linux-cache/native-sync-ipc-relink-v67-provider-r1`,
+snapshot.json SHA-256 `770faadd3ff4ac3a2410b3328477203cce475bf84b082e87969ac8906844c5b7`
+(11 payloads, `verify_snapshot` passes). Its server bytes are identical to
+candidate `ed31351a`.
+- The receiver checks the v66 hashes (host `754ac4f0`, overlay `0b8e5007`,
+  server `d84d97b2`) over composition `d3894022` and creates a new prefix.
+- It keeps its v66 overlay; there is no overlay change.
+- It installs `install-host-provider.tar` (darlingserver only) with no server
+  running, then starts the server.
+- `composition.json` `receiving_observation.decision` maps each outcome to the
+  next step.
+
+Final state: `xsim-native-aux` has server `85af6719` and host adapter
+`754ac4f0` installed, with no server running. The stale `.init.pid` files of
+the v66 and v67 prefixes were proven zombie and set aside under unique names.
 
 ## Runningboardd's callback worker inherits nice 16 from the loop's first caller (component)
 

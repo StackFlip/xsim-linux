@@ -1,0 +1,47 @@
+diff --git a/duct-tape/src/sync-ipc-backend.c b/duct-tape/src/sync-ipc-backend.c
+--- a/duct-tape/src/sync-ipc-backend.c
++++ b/duct-tape/src/sync-ipc-backend.c
+@@ -9,6 +9,12 @@
+  * donors' actual Linux priority so the next servicer can take XNU's pushed
+  * priority before binding (pthread_workqueue.c:3312-3318,4331-4336). Neither
+  * changes an answer or any scheduler state.
++ * v67: XNU attaches a special reply already linked to another workloop
++ * knote and relinks it to the new one (ipc_pset.c:643-658; ipc_port.c:
++ * 2085-2089,2106-2107,2129-2133,2150-2155). The old knote keeps its own port
++ * reference (ipc_pset.c:419-422); its detach neuters the linkage only while
++ * the port still names that knote (ipc_pset.c:507-513,543-548). All other
++ * linked states remain unsupported.
+  */
+ #include <darlingserver/duct-tape.h>
+ #include <darlingserver/duct-tape/task.h>
+@@ -55,6 +61,12 @@
+     return live?0:45;
+ }
+ 
++static bool attachable_link(ipc_port_t port)
++{
++    return port->ip_sync_link_state==PORT_SYNC_LINK_NO_LINKAGE ||
++        port->ip_sync_link_state==PORT_SYNC_LINK_WORKLOOP_KNOTE;
++}
++
+ static void bind_thread(struct dtape_sync_loop *loop,thread_t thread)
+ {
+     struct kqworkloop *queue=&loop->queue;
+@@ -248,7 +260,7 @@
+         error=2;ip_unlock(port);goto out;
+     }
+     if(port->ip_sync_link_state==PORT_SYNC_LINK_ANY){error=2;ip_unlock(port);goto out;}
+-    if(port->ip_sync_link_state!=PORT_SYNC_LINK_NO_LINKAGE){error=45;ip_unlock(port);goto out;}
++    if(!attachable_link(port)){error=45;ip_unlock(port);goto out;}
+     thread_t donor=port->ip_messages.imq_srp_owner_thread;
+     struct turnstile *donation=*port_rcv_turnstile_address(port);
+     if(!unbound && ((donation && donation->ts_priority>supplied->base_pri) ||
+@@ -296,7 +308,7 @@
+             donor=port->ip_messages.imq_srp_owner_thread;
+             donation=*port_rcv_turnstile_address(port);
+             if(!ip_active(port) || !port->ip_specialreply || port->ip_sync_link_state==PORT_SYNC_LINK_ANY)error=2;
+-            else if(port->ip_sync_link_state!=PORT_SYNC_LINK_NO_LINKAGE || (!unbound &&
++            else if(!attachable_link(port) || (!unbound &&
+                 ((donation && donation->ts_priority>supplied->base_pri) ||
+                 dtape_sync_ipc_linux_policy(dtape_thread_for_xnu_thread(supplied)->context,
+                     donor?dtape_thread_for_xnu_thread(donor)->context:NULL))))error=45;

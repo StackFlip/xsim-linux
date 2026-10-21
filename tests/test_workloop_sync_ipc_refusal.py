@@ -149,5 +149,39 @@ int main(void) {
         self.assertIn('return dtape_sync_ipc_linux_check(owner_context,donor_context,values)?45:0;', cpp)
         self.assertNotIn('setpriority', cpp)
 
+    def test_server_attach_relinks_a_workloop_linked_reply(self):
+        base = ROOT / 'native/workloop_sync_ipc_backend_v65.c'
+        candidate = ROOT / 'native/workloop_sync_ipc_backend_v67.c'
+        patch = ROOT / 'native/patches/darlingserver-workloop-sync-ipc-relink-v67.patch'
+        self.assertEqual(re.findall(r'^\+\+\+ b/(\S+)', patch.read_text(), re.M), ['duct-tape/src/sync-ipc-backend.c'])
+        with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large') as tmp:
+            target = Path(tmp) / 'duct-tape/src/sync-ipc-backend.c'
+            target.parent.mkdir(parents=True)
+            target.write_bytes(base.read_bytes())
+            subprocess.run(['git', 'apply', '--unsafe-paths', '--directory', '', str(patch)], cwd=tmp, check=True)
+            self.assertEqual(target.read_bytes(), candidate.read_bytes())
+        text = candidate.read_text()
+        helper = text[text.index('static bool attachable_link('):]
+        helper = helper[:helper.index('\n}\n')]
+        # Exactly the two measured states; PORT, STASH and RCV_THREAD stay 45.
+        self.assertEqual(re.findall(r'PORT_SYNC_LINK_\w+', helper),
+                         ['PORT_SYNC_LINK_NO_LINKAGE', 'PORT_SYNC_LINK_WORKLOOP_KNOTE'])
+        attach = text[text.index('/* Validate and retain'):]
+        self.assertNotIn('!=PORT_SYNC_LINK_NO_LINKAGE', attach)
+        self.assertEqual(attach.count('!attachable_link(port)'), 2)  # first check and revalidation
+        self.assertIn('if(port->ip_sync_link_state==PORT_SYNC_LINK_ANY){error=2;', attach)
+        # Liveness, donor policy and the revalidated link state all precede the one XNU relink call.
+        adjust = attach.index('ipc_port_adjust_special_reply_port_locked(')
+        self.assertEqual(attach.count('ipc_port_adjust_special_reply_port_locked('), 1)
+        self.assertLess(attach.rindex('target_live(supplied,task)'), adjust)
+        self.assertLess(attach.rindex('dtape_sync_ipc_linux_policy('), adjust)
+        self.assertLess(attach.rindex('!attachable_link(port)'), adjust)
+        self.assertIn('IPC_PORT_ADJUST_SR_LINK_WORKLOOP', attach[adjust:adjust + 120])
+        # The old knote is never touched here; only its own detach can neuter it.
+        self.assertNotIn('ip_sync_inheritor_knote', attach)
+        probe = (ROOT / 'native/workloop_sync_ipc_probe.c').read_text()
+        for mode in ('--relinked-reply-handoff', '--relinked-reply-priority-refusal'):
+            self.assertIn(mode, probe)
+
 if __name__ == '__main__':
     unittest.main()
