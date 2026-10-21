@@ -2,7 +2,8 @@
 
 The compatibility server owns a limited Sandbox policy backend. It answers
 whether its own unconfined task has a Sandbox restriction on the measured
-`mach-lookup` operation. It does not install or evaluate profiles. A successful
+`mach-lookup` and filter-free `mach-task-name` operations. It does not install
+or evaluate profiles. A successful
 query does not perform a Mach service lookup or establish that a service exists.
 
 The original SpringBoard observation motivating this backend is recorded in
@@ -53,7 +54,8 @@ remain unsupported; it cannot create a profile or promote `UNKNOWN`.
 
 Only original `Sandbox` call 2 is supported, with the exact signed self Darwin
 PID and either a null operation, filter 0 and flags 0, or `mach-lookup`, internal
-filter 6 and flags 1. Policy, operation and service strings are bounded. The
+filter 6 and flags 1, or `mach-task-name`, internal filter 0, no argument and
+flags 1. Policy, operation and service strings are bounded. The
 server copies the request into owned memory and holds the Process generation
 lock through validation and scalar copyout. The first implementation requires
 an aligned eight-byte result address. Supported `NONE` queries write zero and
@@ -90,3 +92,51 @@ required markers under explicit wider bounds. Functional regression coverage
 passes; default timing does not. The final repository suite passes 214 tests
 without skips. No original SpringBoard advancement or Simulator acceptance
 follows from these component results.
+
+## Task-name preflight and real target authorization
+
+Original RunningBoard's process-wide cached Sandbox preflight uses its own PID,
+`mach-task-name` and public flags `0x40000000`, with no target argument. The
+original manager receives error78 and later skips SpringBoard's task-name
+lookup. This observation is preserved in
+`.cache/evidence/bootstrap-lifecycle-v60-r1/actual-sandbox-once-chain.json`;
+the once call precedes the selected lifecycle scopes. It does not itself
+request a target task right.
+
+The auxiliary public API control records the unmodified Apple Sandbox library
+marshalling that call as Sandbox request2, signed self PID, internal filter0,
+argument0 and flags1. A fixture-only transparent interposer records the header
+and forwards the original provider's result unchanged. The existing provider
+returns public -1/errno78; the new provider returns0/errno0 for an actual NONE
+task. UNKNOWN, foreign subject and unsupported request shapes remain refused.
+The interposer runs only with our probe; no original manager is attached or
+changed.
+
+Actual task-name acquisition remains separate. The existing backend already
+creates a real name send right, but previously omitted the UID condition. The
+new task-name path additionally requires live caller and target credential
+snapshots and self, caller effective UID0, or equality of both effective and
+real UIDs. The real task lookup, name-right conversion, copyout and release
+remain necessary. The task-for-pid path is unchanged. No entitlement exception
+is granted. The current bounded public controls pass `mach_task_self_` as the
+receiving task; nonself receiving-task behavior is outside this qualification.
+
+Read-only XNU `bsd/kern/kern_proc.c:5889-5895` defines the nonzombie and
+self/root/effective-plus-real-UID conditions and its optional name-safe
+entitlement. There is no group-membership condition on this path.
+`:5896-5910` holds the actual target task and calls the MAC policy with
+TASK_FLAVOR_NAME. `:5911-5920` creates the real name right and copies it into
+the caller's IPC space. The generic MAC hook supplies no permission by itself.
+This compatibility policy's supported no-profile state and lack of entitlement
+exception remain the explicit bounds. The checkout revision and full contract
+are in `.cache/evidence/native-task-name-policy-v61-r1/contract.md`.
+
+The measured component evidence is
+`.cache/evidence/native-task-name-policy-v61-candidate-run-r7/public-header.json`.
+Its actual uid0 parent, uid1001 target and callers reached through public
+credential transitions exercise root and matching-UID grants, different-UID
+and independently mismatched-real/effective-UID refusals. Successful rights
+return the actual target audit PID/version through public task_info and are
+deallocated. Missing/dead targets and an invalid receiving port fail.
+These are component results. Receiving-owner replay is still required before
+claiming original RunningBoard or SpringBoard progress.

@@ -1,7 +1,126 @@
 ## Status
-Blocker: Original runningboardd's _processForIdentifier:withAuditToken:forceStartTracking: returns no SpringBoard process after receiving non-null properties, a resolver handle and an identity.
-Evidence: .cache/evidence/bootstrap-status-adoption-v59-r1/measured-summary.json
-Next: Coordinate bootstrap's selected lifecycle block and task-name permission capture, then implement only the backed kernel behavior required by its measured failing decision.
+Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cached mach-task-name sandbox precheck, leaving the process lookup nil.
+Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
+Next: Bootstrap must adopt the qualified frozen task-name policy delta and replay the original selected lifecycle, then measure its actual task-name right and audit result.
+
+## Task-name policy and actual target UID component passes
+
+Bootstrap's unchanged original runningboardd has now supplied the concrete
+failure. Its process-wide once initializer calls
+`sandbox_check(self, "mach-task-name", 0x40000000)` and receives public -1,
+Darwin errno 78. The selected SpringBoard lifecycle later reads that cached
+permission denial and skips the actual task acquisition. The cold once call
+precedes the selected scopes; it is not a target-specific request. Original
+measurement and limits are in bootstrap commit `1f9aa35` and the Status evidence.
+The separate memorystatus command28 observation below is not its cause.
+
+This auxiliary result qualifies the narrow no-profile policy query for actual
+NONE tasks and adds the missing real UID condition to task-name acquisition.
+It does not replay the original manager or advance an original operation gate,
+metric or Simulator acceptance check. No Apple file is changed. The existing
+task-for-pid path is unchanged.
+
+The baseline original Apple Sandbox API records its actual marshalled header
+through a fixture-only transparent interposer: Sandbox request 2, signed self
+PID 23, operation `mach-task-name`, internal filter 0, argument 0 and flags 1.
+The existing status-r4 provider returns -1/errno 78. The interposer immediately
+forwards the original provider and changes no result. It runs only in our probe.
+The evidence is
+`.cache/evidence/native-task-name-policy-v61-baseline-run-r1/public-header.json`.
+Original truncate exits 0 in 24.855 seconds and grows 19 to 4097 bytes in that run.
+
+The qualified candidate's same original API header returns 0/errno 0 for its
+actual NONE caller. UNKNOWN raw-fork children and foreign query subjects
+return -1/errno 45. Unsupported operation, flags, filter, argument and reserved
+bytes return 78 without changing the scalar result sentinel. An inaccessible
+aligned result returns 14. Actual policy state and the existing fork delegation
+remain required; no generic missing-policy error becomes a permission grant.
+
+The actual name-right path already creates a real right but omitted the UID
+condition. It now takes live caller and target credential snapshots and
+requires self, actual effective UID 0, or equal effective and real UIDs. No
+entitlement exception is invented. Read-only XNU at `f6217f89`,
+`bsd/kern/kern_proc.c:5889-5895`, supplies these conditions and the optional
+name-safe entitlement. There is no group-membership condition on this path.
+`:5896-5910` holds the real task and calls MAC policy with TASK_FLAVOR_NAME;
+`:5911-5920` creates and copies out the actual name right. The bounded public
+controls use `mach_task_self_` as receiving task; existing nonself receiving-task
+behavior is outside this qualification. Full semantics and limits are in
+`docs/sandbox-none-backend.md` and the frozen `contract-and-build/contract.md`.
+
+Actual uid 0, uid 1001 and uid 1002 callers are reached through public credential
+transitions. Root and equal-real-plus-effective-UID callers acquire real target
+name rights, obtain the correct actual target audit PID/version through
+`task_info`, and deallocate those rights successfully. Different target UID,
+same-effective/different-real UID and same-real/different-effective UID all
+refuse with kernel error 5. Missing/dead targets and invalid input ports also
+refuse 5. The final component exits 0 in 19.697 seconds.
+
+The measured owner run is
+`.cache/evidence/native-task-name-policy-v61-candidate-run-r7/`. Its same-provider
+original truncate exits 0 in 24.668 seconds and produces 4097 bytes. Actual
+callbacks exit0 in 23.353 seconds, original LibXPC/fileports0 in 20.610 seconds,
+actual fork/exec identity0 in 39.748 seconds, and startup-late/failed-exec0 in
+25.359 seconds. All twelve late/malformed startup refusals retain closed
+acknowledgments; the probe's descriptor window stays 1 before and after, and
+failed exec preserves the actual audit generation. These are component controls.
+
+The exact current original disk hashes, rechecked through the owner's private
+read-only runtime mount, are truncate `207563e7`, Sandbox `b9728e96` and libc
+`a9c74bab`. Original API provenance uses dladdr paths and those disk hashes,
+not a fresh mapped-text comparison. The full values and exact commands are in
+`actual-owned-original-images.json`. No fresh whole-DMG hash is claimed.
+
+The candidate replaces only the server over qualified status-r4 `3319cf63`.
+Server `4f434f95872ba79dec194b35f83dde69001201a38954c32785cb1c10bffd2280`
+replaces `75fb9c63`. Loader `c14abf16`, host kernel `87ed8754`, host adapter
+`dd0ef838`, simulator kernel `ce28a1a2` and simulator adapter `d8aec107` are
+unchanged. RPC hashes remain `19c5a82b`, `57c4d207` and `8e2c08d3`; no client
+or loader ABI changes. The final release is
+`.cache/large/native-task-name-policy-v61-provider-r1/snapshot.json`, SHA
+`957ec8dd6e043b182ec3e8966c9c7ccd2d6bec5b2281a4915d4867821ca0bb98`,
+with 116 read-only payloads. Its install tar contains only `/usr/bin/darlingserver`.
+Its composition pins the required base, exact unchanged dependencies and
+bootstrap's preserved host launchd. Only the receiving owner may compose or
+install it into that owner's domain.
+
+The installed set change created prefix
+`/mnt/DATA/xsim-linux-cache/native-task-name-policy-v61-aux-r1-prefix` once.
+All repeated candidate runs reuse it. The unchanged simulator overlay is
+`/mnt/DATA/xsim-linux-cache/ios26-csops-status-v59-aux-r1-overlay`. Earlier
+attempts preserve their actual limits: the first candidate fails packaging
+preflight before mutation; two partial controls truthfully remain uid 1000
+and exit3 before root tests; one premature attempt refuses a still-running
+owner during prior restoration without mutation. A root-first startup then
+finds the known host FUSE mount denies Linux uid 0 and truncate exits 126.
+A subsequent read-only-mount preflight stops at an absent old PID marker.
+The final corrected run uses an owned APFS `ro,allow_other` mount and a bind
+inside this container's private mount namespace, preserving the host mount,
+overlay and Apple bytes. Every attempt and cleanup is retained; none involves
+a debugger attachment or an original-manager capture round.
+
+The normal shutdown command used uid 1000 against the root-seeded server and
+returns 1. Owned container stop returns 0. All nine baseline host files and
+archived metadata are restored, all three fixture paths are removed, and the
+owner ends stopped with PID 0 and OOMKilled false. No clean lifecycle is claimed.
+The candidate prefix remains preserved for its exact provider set; the current
+installed host baseline is restored, not a running candidate installation.
+
+The source-stable repository suite passes 329 tests without skips in 71.811
+seconds, with synthetic observers explicitly confined to `xsim-native-aux`.
+Its temporary owner-local Python link is removed before runtime cleanup.
+Evidence is `.cache/evidence/native-task-name-policy-v61-owner-suite-r2/`.
+The suite's first waiting runner was interrupted before any link or tests;
+its empty/preparation artifacts remain preserved separately.
+
+The complete 1009-payload read-only result is
+`.cache/large/native-task-name-policy-v61-result-capture-r1/snapshot.json`, SHA
+`0a01a07c344259456baeb538a474439b3cb8cefe706903af8d5d071cf636f262`.
+Both provider and aggregate pass the snapshot verifier. The administrative
+release summary and verification commands are in
+`.cache/evidence/native-task-name-policy-v61-release-r1/`. This dispatch uses
+OpenAI gpt-6.1-sol only. No cybersecurity filter rejection occurs.
+
 
 ## Bootstrap confirms the original status and properties passage
 
