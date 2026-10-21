@@ -1,6 +1,7 @@
 #include "bootstrap_legacy.h"
 /* Receives real Apple SFB messages. Packed CPU identity presentations and
- * one client's basic connection/display/swapchain control RPCs are supported.
+ * basic connection/display/swapchain control RPCs are supported for one client
+ * at a time; a client's state ends when its callback port dies.
  * Unsupported composition fails explicitly instead of acknowledging. SFB's
  * receive-right fence is released only after the synchronous pixel copy. */
 #include "iosurface_export.h"
@@ -32,6 +33,7 @@ extern void *dlsym(void *, const char *);
 extern const char *dlerror(void);
 extern void uuid_generate_random(unsigned char *);
 extern int mach_port_mod_refs(uint32_t, uint32_t, int, int);
+extern int mach_port_get_refs(uint32_t, uint32_t, int, uint32_t *);
 extern int mach_port_request_notification(uint32_t, uint32_t, int, uint32_t,
                                           uint32_t, int, uint32_t *);
 extern int getpid(void);
@@ -105,6 +107,7 @@ struct AppleSFB {
     void (*display)(void *, const void *);
     void (*mode)(void *, const void *);
     void (*swapchain)(void *, const void *);
+    void (*error)(void *, uint64_t, const char *, const int *, const long *);
     void (*deallocate)(void *, int, int);
     int (*reply)(uint32_t, void *);
 };
@@ -118,10 +121,53 @@ static int load_apple(struct AppleSFB *api, const char *path)
     api->display = dlsym(library, "simFramebufferMessageAddDisplayProperties");
     api->mode = dlsym(library, "simFramebufferMessageAddDisplayMode");
     api->swapchain = dlsym(library, "simFramebufferMessageAddSwapchain");
+    api->error = dlsym(library, "simFramebufferMessageAddErrorReply");
     api->reply = dlsym(library, "simFramebufferMessageSendReply");
     api->deallocate = dlsym(library, "simFramebufferMessageDealloc");
     return !(api->create && api->checkinReply && api->display && api->mode &&
-             api->swapchain && api->reply && api->deallocate) ? -1 : 0;
+             api->swapchain && api->error && api->reply && api->deallocate) ? -1 : 0;
+}
+
+/* XNU ipc_right_check adds the notification's reference when it converts a
+ * send right to a dead name (osfmk/ipc/ipc_right.c:704-735). Query the actual
+ * right before releasing it, including when a check-in beats the notification
+ * to this receive queue. Only this listener owns references to callbackPort. */
+static int reap_client(uint32_t *callbackPort, uint32_t *swapchainID,
+                       struct xsim_frame_canvas *canvas)
+{
+    if (!*callbackPort) return 0;
+    uint32_t type = 0, refs = 0;
+    int result = mach_port_type(mach_task_self_, *callbackPort, &type);
+    if (result) return -1;
+    if (!(type & 0x00100000u)) return 0; /* MACH_PORT_TYPE_DEAD_NAME */
+    uint32_t old = *callbackPort, oldSwapchain = *swapchainID;
+    int hadCanvas = canvas->pixels != 0;
+    result = mach_port_get_refs(mach_task_self_, old, 4, &refs);
+    if (result || !refs || refs > INT32_MAX) return -1;
+    result = mach_port_mod_refs(mach_task_self_, old, 4, -(int)refs);
+    if (result) return -1;
+    *callbackPort = 0; *swapchainID = 0;
+    xsim_display_clear_canvas(canvas);
+    type = 0;
+    result = mach_port_type(mach_task_self_, old, &type);
+    printf("SFB client retired: host_pid=%d callback_port=%u dead_refs_released=%u old_swapchain=%u canvas_released=%d type_after_result=%d type_after=0x%x\n",
+           getpid(), old, refs, oldSwapchain, hadCanvas, result, type);
+    fflush(0);
+    return result == 15 ? 1 : -1; /* KERN_INVALID_NAME after final release. */
+}
+
+static int refuse(struct AppleSFB *api, unsigned char *bytes, void *reply,
+                   int error, const char *reason)
+{
+    long posixError = error;
+    api->error(reply, 1001, reason, 0, &posixError);
+    int result = api->reply(xsim_read_u32(bytes + 8), reply);
+    api->deallocate(reply, 0, 1);
+    xsim_write_u32(bytes + 8, 0);
+    mach_msg_destroy(bytes);
+    printf("SFB request refused: host_pid=%d error=%d reason=%s reply_result=%d\n",
+           getpid(), error, reason, result); fflush(0);
+    return result;
 }
 
 /* Original QuartzCore names each SimDisplay's render server with
@@ -217,7 +263,7 @@ int main(int argc, char **argv)
     printf("SimFramebuffer presentation listener ready as %s\n", argv[1]); fflush(0);
     unsigned char session[16];
     uuid_generate_random(session);
-    uint32_t callbackPort = 0, swapchainID = 0;
+    uint32_t callbackPort = 0, swapchainID = 0, nextSwapchainID = 1;
     uint64_t frames = 0;
     struct xsim_frame_canvas canvas = {0};
     for (;;) {
@@ -237,12 +283,19 @@ int main(int argc, char **argv)
         printf("Received Mach message id=%u size=%u\n", xsim_read_u32(bytes + 20),
                xsim_read_u32(bytes + 4)); fflush(0);
     }
-    /* A limited diagnostic waits for the real client's port to die, so it
-     * cannot kill the client by dropping its server port before Submit returns. */
-    if (limit && frames >= (uint64_t)limit && xsim_read_u32(bytes + 20) == 72) {
-        if (callbackPort) mach_port_mod_refs(mach_task_self_, callbackPort, 0, -1);
-        mach_msg_destroy(bytes); close(fd);
-        printf("Apple SFB client teardown observed\n"); return 0;
+    if (xsim_read_u32(bytes + 20) == 72) {
+        /* A public service port can receive arbitrary messages. A notification
+         * is a hint; only a real dead callback right ends the current client. */
+        int retired = 0;
+        if (xsim_read_u32(bytes + 4) == 36 && !(xsim_read_u32(bytes) & 0x80000000u) &&
+            xsim_read_u32(bytes + 32) == callbackPort)
+            retired = reap_client(&callbackPort, &swapchainID, &canvas);
+        mach_msg_destroy(bytes);
+        if (retired < 0) return 6;
+        if (retired && limit && frames >= (uint64_t)limit) {
+            close(fd); printf("Apple SFB client teardown observed\n"); return 0;
+        }
+        continue;
     }
     uint32_t size = xsim_read_u32(bytes + 4), descriptors = xsim_read_u32(bytes + 24);
     uint64_t metadata = 28 + (uint64_t)descriptors * 12 + ((descriptors * 12) & 4);
@@ -252,11 +305,29 @@ int main(int argc, char **argv)
     uint32_t segments = xsim_read_u32(bytes + metadata + 24);
     if (segments > 256) { mach_msg_destroy(bytes); return 6; }
     uint32_t messageID = xsim_read_u32(bytes + 20), replyPort = xsim_read_u32(bytes + 8);
+    if (reap_client(&callbackPort, &swapchainID, &canvas) < 0) {
+        mach_msg_destroy(bytes); return 6;
+    }
     if (messageID != 1 && messageID != 2 && messageID != 9 && messageID != 11 && messageID != 13) {
         printf("Unsupported SFB control message %u\n", messageID);
         mach_msg_destroy(bytes); return 10;
     }
+    if (messageID == 1 && !callbackPort) uuid_generate_random(session);
     void *reply = api.create && replyPort ? api.create((int)messageID, session) : 0;
+    if (messageID == 1 && callbackPort && reply) {
+        refuse(&api, bytes, reply, 16, "A live SFB client already owns this listener");
+        continue;
+    }
+    if (!flags && messageID != 1) {
+        int matches = callbackPort != 0;
+        for (unsigned i = 0; i < sizeof(session); ++i)
+            if (bytes[metadata + 8 + i] != session[i]) matches = 0;
+        if (!matches) {
+            if (reply) refuse(&api, bytes, reply, 22, "No live SFB connection for this session");
+            else mach_msg_destroy(bytes);
+            continue;
+        }
+    }
     if (messageID == 2 && reply) {
         add_display(&api, reply, displayName, (uint32_t)width, (uint32_t)height, (uint32_t)scale,
                     (uint32_t)refresh);
@@ -265,6 +336,7 @@ int main(int argc, char **argv)
         printf("SFB display name: %s\n", displayName); fflush(0);
     }
     unsigned presentations = 0;
+    int refused = 0;
     uint32_t diagnosticFencePort = 0;
     uint64_t offset = metadata + 28;
     for (uint32_t i = 0; i < segments; ++i) {
@@ -275,22 +347,50 @@ int main(int argc, char **argv)
         if (length < 16 || length > size - offset) return 6;
         const unsigned char *data = bytes + offset + 16;
         if (type == 14 && reply) {
-            if (messageID != 1 || length < 88 || callbackPort) return 6;
+            if (messageID != 1 || length < 88 || callbackPort || segments != 1) return 6;
             uint32_t index = xsim_read_u32(data);
             if (index >= descriptors || bytes[28 + index * 12 + 11] != 0) return 6;
             callbackPort = xsim_read_u32(bytes + 28 + index * 12);
+            uint32_t callbackType = 0;
+            if (mach_port_type(mach_task_self_, callbackPort, &callbackType) ||
+                !(callbackType & 0x00010000u)) {
+                callbackPort = 0;
+                refuse(&api, bytes, reply, 22, "The SFB callback is not a live send right");
+                refused = 1;
+                break;
+            }
             if (mach_port_mod_refs(mach_task_self_, callbackPort, 0, 1)) return 6;
-            if (limit) {
-                uint32_t previous = 0;
-                if (mach_port_request_notification(mach_task_self_, callbackPort, 72, 0,
-                                                   port, 21, &previous)) return 6;
+            uint32_t previous = 0;
+            int watch = mach_port_request_notification(mach_task_self_, callbackPort, 72, 0,
+                                                        port, 21, &previous);
+            if (previous) mach_port_deallocate(mach_task_self_, previous);
+            if (watch) {
+                /* An already dead name cannot acquire a dead-name request
+                 * (XNU ipc_right.c:587-622). Do not acknowledge that client. */
+                int retired = reap_client(&callbackPort, &swapchainID, &canvas);
+                if (!retired) { mach_port_deallocate(mach_task_self_, callbackPort); callbackPort = 0; }
+                if (retired < 0) return 6;
+                refuse(&api, bytes, reply, 45, "Could not watch the SFB callback port");
+                refused = 1;
+                break;
             }
             api.checkinReply(reply, session);
+            if (traceOrigin) {
+                uint32_t refs = 0;
+                int result = mach_port_get_refs(mach_task_self_, callbackPort, 0, &refs);
+                printf("SFB client lifetime: host_pid=%d callback_port=%u send_refs_result=%d send_refs=%u death_watch=1\n",
+                       getpid(), callbackPort, result, refs); fflush(0);
+            }
             printf("Apple SFB client checked in\n"); fflush(0);
         } else if (type == 7 && reply) {
             if (messageID == 13) {
-                if (length < 48 || !swapchainID || xsim_read_u32(data + 8) != 1 ||
-                    xsim_read_u32(data + 12) != swapchainID) return 6;
+                if (length < 48) return 6;
+                if (!swapchainID || xsim_read_u32(data + 8) != 1 ||
+                    xsim_read_u32(data + 12) != swapchainID) {
+                    refuse(&api, bytes, reply, 22, "No current SFB swapchain for this handle");
+                    refused = 1;
+                    break;
+                }
                 swapchainID = 0;
                 xsim_display_clear_canvas(&canvas);
                 printf("Apple SFB swapchain destroyed\n"); fflush(0);
@@ -301,7 +401,8 @@ int main(int argc, char **argv)
                 xsim_read_u32(data + 8) != 1 || swapchainID) return 6;
             unsigned char swapchain[32];
             for (unsigned j = 0; j < sizeof(swapchain); ++j) swapchain[j] = data[j];
-            swapchainID = 1;
+            if (!nextSwapchainID) return 6;
+            swapchainID = nextSwapchainID++;
             xsim_display_clear_canvas(&canvas);
             xsim_write_u32(swapchain + 12, swapchainID);
             xsim_write_u32(swapchain + 16, XSIM_FRAME_BGRA);
@@ -361,6 +462,7 @@ int main(int argc, char **argv)
         }
         offset += length;
     }
+    if (refused) continue;
     if (reply) {
         status = api.reply(replyPort, reply);
         api.deallocate(reply, 0, 1);

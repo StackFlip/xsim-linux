@@ -1,4 +1,93 @@
 ## Status
+Blocker: Original backboardd traps in SystemWake after IORegisterForSystemPower returns no connection, and its check-in against the repaired framebuffer listener still needs an original-process replay.
+Evidence: `.cache/evidence/display-sfb-recheckin-v1/summary.json`
+Next: Bootstrap verifies frozen display handoff `239d5448`, composes it over `20b83771`, keeps `--display-name LCD` and replays original backboardd and SpringBoard while kernel owns the real IOKit power endpoint.
+
+## Listener survives sequential original SimFramebuffer clients (2026-10-22)
+
+This continues Anthropic claude-opus-5-5's quota-terminated display round as
+OpenAI gpt-6.1-sol. The predecessor was terminal, with no live fixture left.
+Its draft and every attempt are retained. Only xsim-display ran; nothing was
+installed and no prefix or darlingserver was created or restarted.
+
+The frozen listener `5f34f6ab` reproduces the secondary bootstrap failure.
+Original platform-7 SimFramebuffer client A checks in, gets display LCD and
+creates a swapchain, then exits while holding both objects. Client B reaches
+message 1 on the same listener, which exits on the already held callback.
+B reports `(ipc/rcv) invalid data` and "Framebuffer Server Died". A new
+listener serves client C. The first raw record has listener 697, A 699,
+B 705 and replacement listener 710. Two additional before-runs agree.
+Darling's CLI returns 1 for B. Both the nested Darwin shell and the native
+fork/waitpid launcher report normal exits but lose the fault status, so no
+Darwin wait status 132 is claimed.
+
+Qualified signal-only capture 2 proves B's SIGILL at original SimFramebuffer
+`___SFBConnectionConnect_block_invoke_2 + 0x58`, VM `0x1124f`, the `ud2` in
+its server-death handler. Its 32 captured bytes match the unchanged Apple
+image `3e04c243`. No breakpoint was armed; detach redelivers SIGILL. The
+observer first passed the ordinary real-time signal, breakpoint trap and
+fault fixture in xsim-display. Capture 1 stopped before attachment because
+its non-root process-map read got PermissionError. Both attempts and the
+PID-namespace warning are retained.
+
+Listener `0e2d2771`, source `cbcd8e12`, watches the callback for every client.
+A dead callback releases its actual dead-name references and clears the old
+swapchain and canvas. A new check-in gets a new session UUID, and swapchain
+IDs increase across client lifetimes. A second live check-in gets POSIX
+EBUSY 16. An expired session or old swapchain gets EINVAL 22; neither takes
+away the current client's connection. The error replies use original
+SimFramebuffer's serializer. A notification alone never retires a live port.
+
+Measured final candidate run `after-candidate-r2`, exit 0 in 150.072 s:
+- One listener, guest PID 946, accepts seven client lifetimes and retires all
+  seven without restarting. Six client processes exit 0. The protocol probe
+  covers a busy check-in, two expired-session requests and an old swapchain,
+  then uses and destroys the current swapchain successfully.
+- Every retired callback releases two dead-name references. The subsequent
+  real `mach_port_type` returns KERN_INVALID_NAME 15. Abrupt exit clears the
+  held swapchain; CA exit also frees its seeded canvas.
+- Original CA produces three presentations. Qt completes red `b2275b99` and
+  blue `d4ec48e2` paints with diagnostic=0 and stale=0. Original
+  `+[CADisplay mainDisplay]` still returns the display named LCD.
+An earlier candidate run likewise passed five lifetimes and four presentations.
+The final frozen-byte check, `final-frozen-r1`, exits 0 in 50.226 s: two more
+original-framework clients use listener 1116 without a restart, including
+an abrupt first-client exit. The final owned probe includes a default-off,
+30-second-bounded hold for a qualified observer; normal calls have no hold.
+
+XNU reference is the read-only local clone at tag `xnu-12377.1.9`.
+`osfmk/ipc/ipc_right.c:704-735` accounts for the notification's extra dead-name
+reference. `osfmk/ipc/ipc_right.c:587-622` rejects a dead-name request on an
+already dead name, and `osfmk/ipc/mach_port.c:1605-1616` applies sync only to
+send-possible requests. Actual reference counts, not an assumed count,
+drive cleanup. Notification layout is `osfmk/mach/notify.h:134-139`.
+
+Frozen provider `/mnt/DATA/xsim-linux-cache/display-sfb-recheckin-host-handoff-v1`,
+manifest SHA `239d5448f56cc260e2a66ed753ffeda01b02e01e4e9c1d783898b22ba8e13cf9`,
+contains four read-only payloads. `XsimIOSurface.dylib` stays `076fb4fb`.
+Receiving instructions are in its `handoff.json` and this round's
+`bootstrap-handoff.md`. The proposed PORTING row is `proposed-porting-row.md`;
+bootstrap owns that table and the metrics, so neither was edited here.
+
+347 tests pass with no skips in 112.261 s, with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display`. Final inventory has the same ten
+live processes, server 164/starttime 128354, TracerPid 0 and all ten installed
+hashes matching provider `7540acf7`, on `display-handoff-prefix-v3`. No live
+fixture or socket remains. Linux host launchd 179 retains ten defunct mldr
+children, three present at recovery and seven left by the before-runs and
+observer cleanup. Their identities and raw statuses are recorded separately;
+the complete Linux inventory therefore differs even though the live baseline
+matches. No server restart or parent wait/reap injection was used to hide them.
+
+This is an original-framework component result. No original backboardd or
+SpringBoard ran in this container, and no input was tested. Bootstrap still
+must verify the repaired lifecycle on original backboardd and determine
+whether SpringBoard passes startupInterfaceOrientation. Kernel's completed
+power diagnosis is independent, and the HID restart wait remains unassigned.
+All four Simulator acceptance checks remain false.
+
+## Earlier status (before the listener lifecycle round)
+
 Blocker: Original SpringBoard asks original QuartzCore for its main display (`+[CADisplay mainDisplay]`) and gets nil, because the display listener names the screen "Linux CPU display" while QuartzCore only accepts a display named "LCD"; listener `5f34f6ab` with `--display-name LCD` fixes the query on xsim-display, but no SpringBoard has run with it yet.
 Evidence: `.cache/evidence/display-cadisplay-main-name-v1/summary.json`
 Next: Bootstrap installs frozen handoff `d6b7d963` (`display-main-display-name-host-handoff-v1`) with `--display-name LCD` and replays one original SpringBoard generation to see whether it gets past `startupInterfaceOrientation`.
