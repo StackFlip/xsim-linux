@@ -96,6 +96,53 @@ static double seconds_since(uint64_t start)
     return (double)(mach_absolute_time() - start) * scale.numerator / scale.denominator / 1e9;
 }
 
+static void print_string(const char *label, const void *string)
+{
+    unsigned char (*get)(const void *, char *, long, unsigned) =
+        dlsym((void *)(intptr_t)-2, "CFStringGetCString");
+    char text[128] = "(nil)";
+    if (string && (!get || !get(string, text, sizeof(text), 0x08000100))) text[0] = '?', text[1] = 0;
+    printf(" %s=%s", label, text);
+}
+
+/* Opt-in XSIM_CA_CLIENT_DISPLAY_QUERY=1: the original client display query
+ * SpringBoard's -[SpringBoard startupInterfaceOrientation] makes. With
+ * CA_FORCE_LOCAL_SERVER set, QuartzCore's CARenderServerGetServerPort(0)
+ * returns this process's render server port, so +[CADisplay displays] sends
+ * the original _CASGetDisplays message to the original server thread. */
+static int client_display_query(void *ca, const void *server_displays)
+{
+    void *display_class = dlsym(ca, "OBJC_CLASS_$_CADisplay");
+    if (!display_class) return 9;
+    const char *force = getenv("CA_FORCE_LOCAL_SERVER");
+    printf("ca_sync_probe client_query_begin=1 force_local_server=%s\n", force ? force : "(unset)");
+    for (long i = 0; i < CFArrayGetCount(server_displays); ++i) {
+        void *display = (void *)CFArrayGetValueAtIndex(server_displays, i);
+        printf("ca_sync_probe server_display index=%ld", i);
+        print_string("name", objc_msgSend(display, sel_registerName("name")));
+        print_string("device_name", objc_msgSend(display, sel_registerName("deviceName")));
+        printf("\n");
+    }
+    fflush(0);
+    const void *displays = objc_msgSend(display_class, sel_registerName("displays"));
+    long count = displays ? CFArrayGetCount(displays) : -1;
+    printf("ca_sync_probe client_displays object=%p count=%ld\n", displays, count);
+    unsigned (*send_unsigned)(void *, void *) = (void *)objc_msgSend;
+    for (long i = 0; i < count; ++i) {
+        void *display = (void *)CFArrayGetValueAtIndex(displays, i);
+        printf("ca_sync_probe client_display index=%ld object=%p display_id=%u", i, display,
+               send_unsigned(display, sel_registerName("displayId")));
+        print_string("name", objc_msgSend(display, sel_registerName("name")));
+        print_string("device_name", objc_msgSend(display, sel_registerName("deviceName")));
+        printf("\n");
+    }
+    void *main_display = objc_msgSend(display_class, sel_registerName("mainDisplay"));
+    printf("ca_sync_probe client_main_display object=%p", main_display);
+    if (main_display) print_string("name", objc_msgSend(main_display, sel_registerName("name")));
+    printf("\n"); fflush(0);
+    return main_display ? 0 : 10;
+}
+
 static int context_layout_matches(const void *server_class)
 {
     struct xsim_dl_info info = {0};
@@ -159,6 +206,14 @@ int main(int argc, char **argv)
     unsigned char detected = send_bool(server, sel_registerName("_detectSimDisplays"));
     printf("ca_sync_probe original_window_server=%p detected=%u\n", server, detected); fflush(0);
     if (!server || !detected) { stop(); return 6; }
+    const char *client_query = getenv("XSIM_CA_CLIENT_DISPLAY_QUERY");
+    if (client_query && client_query[0] == '1' && !client_query[1]) {
+        const void *server_displays = objc_msgSend(server, sel_registerName("displays"));
+        int result = server_displays ? client_display_query(ca, server_displays) : 9;
+        stop();
+        printf("ca_sync_probe client_query_end=1 result=%d\n", result); fflush(0);
+        return result;
+    }
     void *context_class = dlsym(ca, "OBJC_CLASS_$_CAContext");
     void *transaction = dlsym(ca, "OBJC_CLASS_$_CATransaction");
     void *layer_class = dlsym(ca, "OBJC_CLASS_$_CALayer");

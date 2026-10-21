@@ -1,7 +1,76 @@
 ## Status
+Blocker: Original SpringBoard asks original QuartzCore for its main display (`+[CADisplay mainDisplay]`) and gets nil, because the display listener names the screen "Linux CPU display" while QuartzCore only accepts a display named "LCD"; listener `5f34f6ab` with `--display-name LCD` fixes the query on xsim-display, but no SpringBoard has run with it yet.
+Evidence: `.cache/evidence/display-cadisplay-main-name-v1/summary.json`
+Next: Bootstrap installs frozen handoff `d6b7d963` (`display-main-display-name-host-handoff-v1`) with `--display-name LCD` and replays one original SpringBoard generation to see whether it gets past `startupInterfaceOrientation`.
+
+## Original mainDisplay returns nil because of the display name (2026-10-22)
+
+Bootstrap's v67 handoff places original SpringBoard's SIGTRAP in
+BackBoardServices `BKSDisplayServicesGetRenderOverlayForDisplay` on a nil
+display. Read-only disassembly of the originals decodes the call.
+`-[SpringBoard startupInterfaceOrientation]` (SpringBoard.framework
+`388cafac`, VM `0xcd646` to `0xcd676`) sends `+[CADisplay mainDisplay]` and
+passes the result to `+[BKSDisplayRenderOverlay existingOverlayForDisplay:]`.
+In QuartzCore `548b9d4a`, `query_displays` (VM `0x19393`) sends
+`_CASGetDisplays` to the render server and builds one CADisplay per entry. It
+sets `_mainDisplay` only when the entry's `kCADisplayName` equals `LCD` (VM
+`0x19740` to `0x19777`). The render server names each SimDisplay with
+`SFBDisplayGetName` (`_detectSimDisplays` VM `0x25c371`,
+`SimDisplay::new_server` VM `0x2b2421`), and `Server::get_displays` returns
+that name. Our listener sends `Linux CPU display`. No QuartzCore server or
+render code reads the `LCD` string.
+
+The owned CA probe gains a default-off option, `XSIM_CA_CLIENT_DISPLAY_QUERY=1`
+(source `ed45accf`, binary `faea4ab0`). After the original `CAWindowServer`
+runs `_detectSimDisplays` against the real SFB listener, the probe calls
+original `+[CADisplay displays]` and `+[CADisplay mainDisplay]`. QuartzCore's
+own `CA_FORCE_LOCAL_SERVER` makes `CARenderServerGetServerPort(0)` return this
+process's server port, so the query is the original `_CASGetDisplays` message
+answered by the original server thread. The listener gains
+`--display-name NAME`. Without it the name stays `Linux CPU display`. The
+unchanged source rebuilds byte-identically to `d8ffd59c`, and the new
+listener is `5f34f6ab` (source `7d1fd5e4`).
+
+Measured on xsim-display, `display-handoff-prefix-v3`, server 164/starttime
+128354, installed provider `7540acf7`, with nothing installed:
+- Bootstrap's listener `d8ffd59c`: one display, id 1, named
+  `Linux CPU display`, device name `xsim-linux-display`. `mainDisplay` is nil.
+  The probe exits 10. The driver exits 0 in 43.6 s.
+- `5f34f6ab --display-name LCD`: one display named `LCD`. `mainDisplay` is
+  that display, and the probe exits 0. The driver exits 0 in 23.4 s.
+- `5f34f6ab` without the option: the same nil result as `d8ffd59c`.
+
+The accepted remote-context presentation path still works with the `LCD`
+name. In run r3 the original context commits two rounds, and Qt paints red
+`b2275b99` and then blue `d4ec48e2`, matching the frozen `d8ffd59c` control
+run. In run r2 the blue round's 16 by 16 partial update exported stale red
+bytes. Earlier notes record the same frame-timing variation with unchanged
+inputs. The first presentation attempt never started: the runner file was
+missing, so python3 exited 2 before any container command ran. Its record is
+kept.
+
+Frozen handoff `/mnt/DATA/xsim-linux-cache/display-main-display-name-host-handoff-v1`,
+snapshot SHA `d6b7d963f581739e3a7f3eba4dde4a600e17c1d849df03fe8f9cc188029a2464`,
+holds the listener, its source, the byte-identical `XsimIOSurface.dylib`
+`076fb4fb` and receiving steps. The bootstrap steps and proposed PORTING row
+are `bootstrap-handoff.md` and `proposed-porting-row.md` in the evidence
+directory.
+
+Inventory, server identity, TracerPid 0 and all ten installed provider hashes
+match before and after every attempt. Managed removals return ENOENT after
+the jobs exit, and no fixture or socket remains. No debugger attaches. Not
+established: whether original SpringBoard gets past
+`startupInterfaceOrientation` with this listener (it did not run here), which
+host component names the display `LCD` in Apple's CoreSimulator, and what
+backboardd's launchd_sim line "pid N not allowed to get properties for
+service" means. That line came 16 minutes before the trap for SpringBoard
+133, so it is not the display query. This is a component result. All four
+Simulator acceptance checks remain false. Model Anthropic `claude-opus-5-5`.
+
+## Earlier status (before 2026-10-22 main display name round)
+
 Blocker: In bootstrap's v65 replay, original backboardd creates its SimFramebuffer swapchain and three surfaces but never presents, which is exactly what an original Core Animation render server sends when no client context has committed, so no SpringBoard content reaches it.
 Evidence: `.cache/evidence/display-ca-no-context-signature-v1/summary.json`
-Next: Once bootstrap's replay passes runningboardd, check that SpringBoard's first commit reaches backboardd; before that replay bootstrap should take listener `d8ffd59c` from frozen handoff `f006273a`, because its v65 listener `159493d1` still rejects the first partial update and restarts.
 
 ## Synthetic stall fixtures now end by themselves (2026-10-21)
 

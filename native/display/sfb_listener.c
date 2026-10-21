@@ -25,6 +25,7 @@ extern int fflush(void *);
 extern int close(int);
 extern int usleep(unsigned);
 extern int strcmp(const char *, const char *);
+extern unsigned long strlen(const char *);
 extern long strtol(const char *, char **, int);
 extern void *dlopen(const char *, int);
 extern void *dlsym(void *, const char *);
@@ -123,13 +124,16 @@ static int load_apple(struct AppleSFB *api, const char *path)
              api->swapchain && api->reply && api->deallocate) ? -1 : 0;
 }
 
-static void add_display(struct AppleSFB *api, void *reply, uint32_t width, uint32_t height,
-                        uint32_t scale, uint32_t refresh)
+/* Original QuartzCore names each SimDisplay's render server with
+ * SFBDisplayGetName, and client +[CADisplay mainDisplay] picks only the
+ * display whose kCADisplayName is "LCD" (query_displays, VM 0x19754). */
+static void add_display(struct AppleSFB *api, void *reply, const char *name, uint32_t width,
+                        uint32_t height, uint32_t scale, uint32_t refresh)
 {
     unsigned char properties[180] = {0};
-    const char uid[] = "xsim-linux-display", name[] = "Linux CPU display";
+    const char uid[] = "xsim-linux-display";
     for (unsigned i = 0; i < sizeof(uid); ++i) properties[i] = uid[i];
-    for (unsigned i = 0; i < sizeof(name); ++i) properties[64 + i] = name[i];
+    for (unsigned i = 0; name[i]; ++i) properties[64 + i] = name[i];
     xsim_write_u64(properties + 136, 1); /* Display is powered on. */
     xsim_write_u32(properties + 148, width); xsim_write_u32(properties + 152, height);
     xsim_write_u32(properties + 156, width); xsim_write_u32(properties + 160, height);
@@ -155,7 +159,7 @@ int main(int argc, char **argv)
         printf("Usage: sfb-listener <Mach-service> <Darling-viewer-socket> "
                "--diagnostic|--runtime [--frames N] [--apple-library PATH] "
                "[--width N --height N --scale N --refresh-centihz N] "
-               "[--diagnostic-timeout-ms N] [--trace-origin 0|1]\n"); return 2;
+               "[--diagnostic-timeout-ms N] [--trace-origin 0|1] [--display-name NAME]\n"); return 2;
     }
     uint32_t flags;
     if (!strcmp(argv[3], "--diagnostic")) flags = XSIM_FRAME_DIAGNOSTIC;
@@ -165,6 +169,7 @@ int main(int argc, char **argv)
     long diagnosticTimeout = 10000;
     long scale = 1, refresh = 0;
     int traceOrigin = 0;
+    const char *displayName = "Linux CPU display";
     struct AppleSFB api = {0};
     for (int i = 4; i < argc; i += 2) {
         if (i + 1 == argc) return 2;
@@ -180,6 +185,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--trace-origin")) {
             if (strcmp(argv[i + 1], "0") && strcmp(argv[i + 1], "1")) return 2;
             traceOrigin = !strcmp(argv[i + 1], "1");
+        }
+        else if (!strcmp(argv[i], "--display-name")) {
+            displayName = argv[i + 1];
+            if (!displayName[0] || strlen(displayName) > 63) return 2;
         }
         else if (!strcmp(argv[i], "--apple-library")) {
             if (load_apple(&api, argv[i + 1])) return 3;
@@ -249,9 +258,11 @@ int main(int argc, char **argv)
     }
     void *reply = api.create && replyPort ? api.create((int)messageID, session) : 0;
     if (messageID == 2 && reply) {
-        add_display(&api, reply, (uint32_t)width, (uint32_t)height, (uint32_t)scale, (uint32_t)refresh);
+        add_display(&api, reply, displayName, (uint32_t)width, (uint32_t)height, (uint32_t)scale,
+                    (uint32_t)refresh);
         printf("SFB configured mode: width=%ld height=%ld preferred_ui_scale=%ld pixel_format=0x%x colorspace=1 hdr=0 refresh_centihz=%ld\n",
-               width, height, scale, XSIM_FRAME_BGRA, refresh); fflush(0);
+               width, height, scale, XSIM_FRAME_BGRA, refresh);
+        printf("SFB display name: %s\n", displayName); fflush(0);
     }
     unsigned presentations = 0;
     uint32_t diagnosticFencePort = 0;
