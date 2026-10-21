@@ -1,7 +1,104 @@
 ## Status
-Blocker: In original runningboardd, the synchronous-IPC registration still attaches, but the loop's next worker thread is already at Linux nice 16 and Linux refuses to lower it to the waiting migrationpluginwrapper thread's nice 12 (EACCES), so the server's donor-nice check refuses BIND with ENOTSUP (45), that loop's callback is skipped and the client thread does not wake for the rest of the window; no frame follows.
-Evidence: .cache/evidence/bootstrap-runningboard-bind-v65-r1/measured-summary.json
-Next: The kernel owner measures why runningboardd's callback worker already runs at nice 16 when its request asks for 12 (which thread created it, at what nice) and hands off a frozen, qualified correction; bootstrap composes it over 0e6667ab in a new owned prefix and replays.
+Blocker: In original runningboardd, a callback worker created at Linux nice 16 cannot be lowered to its waiting migrationpluginwrapper client's nice 12 (Linux answers EACCES because RLIMIT_NICE is 0 and there is no CAP_SYS_NICE), so the server's donor-nice check refuses its BIND with ENOTSUP (45) and that loop's callback is skipped; this was seen with a debugger attached, and the replay without one ended its 531-second window 29 s after migrationpluginwrapper's respawn reached running, with no refusal recorded.
+Evidence: .cache/evidence/bootstrap-runningboard-worker-nice-v65-r2/measured-summary.json
+Next: Compose kernel release 2ec5b3d7 (v66 adapters 754ac4f0/0b8e5007, same server d84d97b2) and display's frozen partial-update listener d8ffd59c (snapshot f006273a) over 0e6667ab in a new owned prefix, install the host files with no server running, and replay original runningboardd with the nice sampler and a window that covers migrationpluginwrapper's check-in.
+
+## Unperturbed nice measurement on v65: no refusal recorded, nice-16 workers measured, base nice 12 comes from the host
+
+Round `bootstrap-runningboard-worker-nice-v65-r2` (Anthropic claude-opus-5-5).
+Summary: `.cache/evidence/bootstrap-runningboard-worker-nice-v65-r2/measured-summary.json`.
+Per-thread analysis: `worker-nice-analysis-attempt1.json` in the same directory.
+
+Scope. This round changed no provider, prefix or Apple file. It used
+composition `0e6667ab`, prefix `bootstrap-ui-replay-v65-prefix` and server
+2447264/start 1884234. The kernel's v66 release was not frozen when the round
+started, so this is a reproduction on the current frozen provider.
+
+New tool. `tools/sample_thread_nice.py` reads `/proc` without attaching. It
+records the nice of every thread when the sampler first sees it, every nice
+change, kernel start ticks, the process RLIMIT_NICE and CapEff. It also reads
+the adapter's 184-byte refusal record at VM `0x26410` through `/proc/PID/mem`.
+It never stops or signals the target. `tests/test_sample_thread_nice.py`
+checks it against a synthetic program, on the host and inside
+`xsim-bootstrap`. In that program a thread raises its nice and creates a
+thread, which starts at the raised nice. The program then takes SIGRTMIN+1 and
+SIGTRAP, writes a record naming a donor thread and faults with SIGSEGV. One
+early in-container run read the donor at nice 12 instead of 15. That failure
+did not reproduce in five later runs, and the fixture now writes the record
+with a single copy.
+
+Qualification. The full suite passes 341 tests with no skips in 120.3 s, with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap`. The sources did not change
+during the run.
+
+Attempt 1 (`setsid nohup master.py 1`) exits 0 in 748.3 s. The replay driver
+exits 0, as do load, parent registration and unload (0, 21.74 s). No debugger
+attached. The sampler ran for 531 s at a 5 ms interval and took 91,905
+samples on original runningboardd 2897677/start 3067320 (namespace PID 20161,
+image `808ddfa7`), starting 117.9 s into the run. It exited 0.
+
+Measured:
+- runningboardd and its parent launchd_sim run at nice 12, with RLIMIT_NICE
+  0/0 and CapEff `a82c25fb`, which has no CAP_SYS_NICE (bit 23).
+- Every process in `xsim-bootstrap`, including container PID 1, runs at
+  nice 12. So do the host's containerd and dockerd. The host's
+  system76-scheduler (`/usr/share/system76-scheduler/config.kdl:62-64`) sets
+  `system-services nice=12` for `/system.slice/*`. docker.service and
+  containerd.service themselves say Nice=0 and LimitNICE=0. runningboardd's
+  "base nice 12" is therefore the host's nice, inherited by the container.
+- runningboardd created 187 threads. 117 were first seen at nice 12 and 70
+  at nice 16. Two threads raised themselves from 12 to 16 in place. No thread
+  ever lowered its nice.
+- All 70 nice-16 threads appeared between 256.1 s and 270.4 s into the
+  window (20:08:04 to 20:08:19 UTC). That is when launchd_sim logs backboardd
+  (20:08:04) and SpringBoard (20:08:14) reaching `job state = running`. Each
+  lived at most 1.37 s.
+- For 65 of the 70, another runningboardd thread was already at nice 16 when
+  the new thread was first seen. That fits creation by a nice-16 thread, but
+  Linux does not record a thread's creator. The other 5 had no thread at 16
+  in the previous 5 ms sample. Their creator either raised itself and exited
+  within one sample, or they raised themselves before the first sample. The
+  sampler cannot tell these apart.
+- After 270.4 s, runningboardd's thread table did not change. No thread was
+  created, changed nice or exited. The final table has 12 threads, all at
+  nice 12.
+- The refusal record stayed all zeros (count 0) for the whole window, with
+  no read errors. The adapter recorded no fatal synchronous-IPC answer.
+
+This run's lifecycle differed from v65's:
+- datamigrator reached service running at 20:09:18.
+- The first migrationpluginwrapper (30351) reached service running at
+  20:10:44. At 20:11:33, launchd_sim logged assertions at offsets `+235998`
+  and `+235841`, and that migrationpluginwrapper exited with exit(0).
+- The respawn (33130) reached service running at 20:12:10.6, 29 s before
+  the window ended.
+- No migrationpluginwrapper reached `job state = running` in the window. In
+  v65 that happened at 16:55:01.5, and the refusal followed 0.57 s later.
+
+So this round neither reproduces nor clears the BIND refusal. The nice-16
+workers in this run were all short-lived and appeared before the migration
+handoff. The window ended before the point where v65 refused.
+
+Runtime hosts read mask 7 (`constructor-ready-mask-7`). No frame arrives in 17
+samples, and all four acceptance checks remain false.
+
+Cleanup: SIGKILL by exact identity for the eight originals still alive after
+45 s. The first after-run baseline had a tenth process, a transient child
+`/sbin/launchd` 2897316 of host launchd 2447279. Recheck 1 had a transient
+iokitd 2996868 instead. Both exited on their own. Recheck 2 equals the
+pre-run baseline: nine processes on server 2447264, with the 10 installed,
+72 bridge and 14 configuration hashes. One of three allowed original attempts
+was used. No metric changes. Every step is in `command-log.jsonl`.
+
+Handoff. The kernel froze release `2ec5b3d7`
+(`native-workloop-worker-creation-v66-provider-r1`, kernel commit c4334e9).
+Its host and overlay adapters are `754ac4f0`/`0b8e5007`, with the same server
+`d84d97b2`, and it composes over `0e6667ab`. Display froze listener
+`d8ffd59c` in `.cache/large/display-ca-identity-host-handoff-v2` (snapshot
+`f006273a`), because the v65 listener `159493d1` rejects the first partial
+update. The next bootstrap integration round composes both in a new owned
+prefix. Its window must run past migrationpluginwrapper's `job state =
+running`.
 
 ## Donor-nice correction adopted: the refused BIND is named (donor-nice check, Linux EACCES on an inherited nice 16)
 
