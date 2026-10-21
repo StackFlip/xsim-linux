@@ -1,7 +1,44 @@
 ## Status
 Blocker: Original runningboardd traps with SIGILL in libdispatch while committing SpringBoard's assertion request, because the kevent that waits for queue ownership returns EACCES from our kernel backend.
 Evidence: .cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json
-Next: The kernel owner supplies a truthful ownership-wait kevent answer instead of EACCES, then bootstrap restores the host read-only runtime mount and replays the selected lifecycle a third time under the complete driver.
+Next: The kernel owner hands off a frozen, qualified ownership-wait kevent answer instead of EACCES; bootstrap composes it over 34089d60 in a new owned prefix and replays the selected lifecycle under the complete driver.
+
+## Receiving readiness for the ownership-wait correction (preparation only)
+
+This round starts no original Apple process, bridge host or viewer. It changes
+no blocker, gate, metric or acceptance check. The host read-only runtime mount
+missing in attempt 2 was already restored at 15:33 local by the
+`tools/recover_environment.sh` procedure, under user systemd unit
+`xsim-runtime26-mount.service` (`environment-recovery-2026-10-21/result.json`).
+This round verifies it and re-runs nothing. The host and the `xsim-bootstrap`
+view (in-container FUSE PID 371451) both hash original `launchd_sim` as
+`8ec3fd55`.
+
+The readiness probe exits 0 in 5.775 seconds on the second attempt. The first
+attempt exits 1 in 0.481 seconds: a bug in the probe passed a repository
+symlink path that the container cannot see. The probe runs three things. First,
+the existing `run_simulator_bootstrap.py` preflight without `--execute`, which
+exits 0 in 2.448 seconds. It verifies provider `34089d60` against the installed
+files and checks 19 original image hashes. Second, the 16 installed, 72 bridge
+and 14 configuration hash sets, which all match. Third, one bounded
+`darling shell /bin/ls` that resolves seven guest paths through the live server
+in 0.507 seconds.
+
+Server 44133/start 118084 is unchanged, with the same prefix, `.init.pid` and
+regular output sinks. The original eight-process baseline holds before and
+after, plus the FUSE daemon. The nine zombies left by attempt 1 hold no
+mappings.
+
+The Qt paths also check out. Launch plan `23beed22` has 48 v61 references and
+no stale ones. The viewer `6b05a569` is mode 0555 and its Qt5 libraries
+resolve. Display `:1` answers. The two leftover `bml-*.sock` nodes have no
+listener, and the driver unlinks them before starting.
+
+Receiver constraints are listed in
+`.cache/evidence/bootstrap-ownership-v62-receiving-r1/note.json`. Most
+importantly, adopting the kernel delta changes the installed provider set, so
+it needs a new composition, a new prefix and a new server, plus a re-pathed
+driver and launch plan.
 
 ## Original task-name right acquired; the next original fault is a kevent EACCES trap
 
