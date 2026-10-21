@@ -1,7 +1,77 @@
 ## Status
-Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cached mach-task-name sandbox precheck, leaving the process lookup nil.
-Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
-Next: Bootstrap must adopt the qualified frozen task-name policy delta and replay the original selected lifecycle, then measure its actual task-name right and audit result.
+Blocker: Original runningboardd traps with SIGILL in libdispatch when its kevent that waits for queue ownership during SpringBoard's first assertion commit returns EACCES; our probe shows that EACCES comes from a refused Linux nice change on the workloop callback thread, fixed in a frozen adapter release that original runningboardd has not yet run.
+Evidence: .cache/evidence/native-workloop-ownership-v62-aux-run-r3/summary.json
+Next: Bootstrap must install release fa78e37b on a new prefix and replay the original selected lifecycle, then measure whether runningboardd's assertion-commit ownership wait returns without error.
+
+## Workloop ownership-wait EACCES: source measured and corrected (component)
+
+Measured on `xsim-native-aux` with our ownership probe against the original
+iOS 26.5 libdispatch (`c8916ca8`). No original runningboardd ran; this is a
+component result and changes no Simulator acceptance check. Summary:
+`.cache/evidence/native-workloop-ownership-v62-aux-run-r3/summary.json`.
+
+The probe's forked child raises its main thread to Linux nice 19 (maintenance
+QoS), creates an original dispatch workloop, and makes two threads contend
+for a serial queue that targets it. The waiter has default QoS, which the
+adapter maps to the process base nice 12. Root in this container lacks
+`CAP_SYS_NICE` and has `RLIMIT_NICE` 0 (`container-nice-limits.json`).
+
+- Before, on v61 `957ec8dd` (prefix `native-task-name-policy-v61-aux-r1-prefix`):
+  an attached strace records the callback thread's
+  `setpriority(PRIO_PROCESS, 0, 12) = -1 EACCES`. `deliver()` stored that as
+  the callback error, `manager()` latched `loop->error=13` and woke the parked
+  SYNC_WAIT, and its receipt came back `EV_ERROR` data 13. Original libdispatch
+  then executed `ud2` (SIGILL ILL_ILLOPN) and the child died with signal 4.
+  Exit 3 in 48.6 s (`before-probe-attempt2.json`, `before-attempt2.strace`).
+  Attempt 1 stopped at preflight on a stale `.init.pid` in the reused prefix;
+  no Apple code ran.
+- After, on candidate r2 (new prefix `native-workloop-ownership-v62-aux-r2-prefix`):
+  the same two EACCES refusals occur, the thread keeps its inherited nice,
+  no error receipt is returned, both contenders complete
+  (`ownership_completed=2`) and the child exits 0. Observed run 48.7 s,
+  unobserved repeat also 0 (`after-probe-attempt1.json`,
+  `after-probe-unobserved-attempt2.json`).
+
+Linux refuses only a nice lowering, so the callback thread was above 12. The
+only explicit nice change is the main thread's raise to 19 before it creates
+the loop and its threads. Linux nice is per thread and copied at creation, so
+the manager and each callback thread start at 19. The recorded hypothesis
+holds for this probe. Whether original runningboardd's 13 has the same cause
+is measured only by bootstrap's replay.
+
+Contract (read-only XNU `xnu-12377.1.9`, `f6217f891`): the kernel applies a
+servicer's priority with no failure path. `thread_set_workq_pri` is void and
+asserts success (`osfmk/kern/thread_policy.c:864-898`), and
+`workq_thread_reset_pri` is void (`bsd/pthread/pthread_workqueue.c:697-730`).
+A parked wait ends with 0 or EINTR (`bsd/kern/kern_event.c:2520-2550`). The
+change (`native/workloop_priority.h`) no longer stores a Linux EACCES
+refusal of the nice approximation as a workloop error. EPERM, ESRCH, EINVAL and
+every other errno still fail, and so does the explicit real-time path. The
+earlier unqualified candidate r1 (`6a9331f2`) also discarded EPERM. It was
+never handed off, and r2 narrows the change to the measured errno.
+Limitation: the callback runs at a lower Linux priority than its QoS maps to.
+Nothing reports that scheduling succeeded.
+
+Regression: workqueue, workloop-poll, workloop-auxiliary and dispatch-async
+pass on both v61 and the candidate. The Oct 12 `workloop_probe_sim` fails at
+its duplicate SYNC_WAKE step (exit 18) on v61 too, so that failure was already
+there and this change did not cause it (`regression-v61/`, `regression-candidate/`).
+The strace observer's launch and attach modes pass the synthetic
+SIGRTMIN+1/SIGTRAP/fault fixture in `tests/test_workloop_priority_trace.py`.
+The capture used 2 of 3 replays.
+
+Handoff: frozen release `/mnt/DATA/xsim-linux-cache/native-workloop-ownership-v62-provider-r1`,
+snapshot.json SHA-256 `fa78e37b887fe067f9d48652178c9ebcfd3efa76279d2f6cb9403ec794f7c0a0`.
+Its payload bytes are identical to candidate r2 `39f4f666`. It changes only
+the host `libxsim_kernel.dylib` (`dd0ef838` to `78eff323`) and the overlay
+`usr/lib/system/libxsim_kernel.dylib` (`d8aec107` to `f6bd98ff`). darlingserver
+and every other provider stay as in the receiver's composition. The receiver
+must check both base hashes and create a new prefix. It copies its own overlay
+with symlinks and replaces only that one file, then installs
+`install-host-adapter.tar` with no server running on the target prefix. Only
+`workloop.o` differs from the r1 build. Suite: 332 tests OK, 3 skipped.
+`xsim-native-aux` is left with the candidate host adapter installed and no
+server running.
 
 
 ## Workloop ownership-wait EACCES: checkpoint at filter stop

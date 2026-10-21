@@ -3,6 +3,7 @@
  * real Darwin pthreads and Mach semaphores. Unsupported turnstile/sync IPC
  * operations fail explicitly. See docs/workloop-progress.md for its scope. */
 #include "workloop.h"
+#include "workloop_priority.h"
 #include <stdatomic.h>
 extern int *__error(void);
 extern void *dlsym(void *,const char *);
@@ -538,7 +539,8 @@ static void *deliver(void *context)
         }
     } else {
         int result=__linux_syscall(141,0,0,job->nice,0,0,0);
-        job->error=result<0?-result:0;
+        /* A refused nice lowering keeps the inherited nice; see header. */
+        job->error=xsim_workloop_nice_error(result);
     }
     if(semaphore_signal(job->started))__builtin_trap();
     if(job->error)goto done;
