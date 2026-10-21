@@ -328,7 +328,21 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-21 (cleared 0, new 0)
+## 2026-10-21 (cleared 1, new 1)
+
+Cleared: original runningboardd task-name sandbox precheck denial. On the frozen
+composition `34089d60` (kernel task-name policy delta `957ec8dd` over
+`ee66a3dd`) the cold `sandbox_check` returns 0/0, the taskNameForPID precheck
+returns AL 1, the real task-name right and matching audit token are acquired and
+addProcess and the forwarded lifecycle result are non-nil. Measured by the
+attempt-1 observer of round `bootstrap-task-name-v61-r1`; its driver was
+interrupted by a harness restart and the cleanup was recovered with records.
+New: original runningboardd SIGILL trap in libdispatch while committing
+SpringBoard's assertion request, because the ownership-wait kevent returns
+EACCES (errno 13) from the kernel backend. Evidence:
+`.cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json`.
+The balance becomes 56 new, 45 cleared and 11 remaining. The earlier notes for
+this day follow.
 
 The subsequent original lifecycle replay narrows the same process-handle
 obstacle to the cached mach-task-name sandbox denial in RunningBoardServices:

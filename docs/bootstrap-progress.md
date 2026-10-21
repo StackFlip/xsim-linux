@@ -1,9 +1,93 @@
 ## Status
-Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cached mach-task-name sandbox precheck, leaving the process lookup nil.
-Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
-Next: Qualify a truthful mach-task-name query on the existing unconfined policy backend, then replay the original selected lifecycle on a frozen provider handoff.
+Blocker: Original runningboardd traps with SIGILL in libdispatch while committing SpringBoard's assertion request, because the kevent that waits for queue ownership returns EACCES from our kernel backend.
+Evidence: .cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json
+Next: The kernel owner supplies a truthful ownership-wait kevent answer instead of EACCES, then bootstrap restores the host read-only runtime mount and replays the selected lifecycle a third time under the complete driver.
 
-## Original task-name sandbox denial measured
+## Original task-name right acquired; the next original fault is a kevent EACCES trap
+
+The frozen task-name policy delta `957ec8dd` is adopted over `ee66a3dd` as the
+receiving composition `34089d6097115466b292abca11026dda3465ae18f17845566b49b6d6daaa306d`
+(`.cache/large/bootstrap-task-name-policy-v61-provider-r1`, 14 payloads,
+verifier passes). Only `/usr/bin/darlingserver` changes, `75fb9c63` to
+`4f434f95`. The pre-reboot bootstrap session composed and installed it at
+03:14-03:17 local with rollback archive, root candidate extraction and stopped
+restoration preflights (`.cache/evidence/bootstrap-task-name-adoption-v61-r1/`),
+and created the owned prefix
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v61-prefix` with matching
+overlay, device directory, seven numeric jobs, Darwin UID 1000, the original
+UUID and the v42 data root. This round reuses that frozen composition and
+prefix unchanged; the generated launch plan already carries 48 v61 paths and no
+v53/v59 reference, and the ten staged executables are mode 0555.
+
+The host rebooted at 14:31 local. The new persistent server is 44133/start
+118084 with regular output sinks; the pre-UI baseline is eight processes
+(`before-replay-baseline.json`). The round-1 owner (Anthropic claude-opus-5-5)
+passed 329 tests in 99.670 seconds with observer qualification in
+`xsim-bootstrap`, loaded the original bootstrap (exit 0), registered the parent
+endpoint (exit 0 in 40.151 seconds) and attached the qualified lifecycle
+observer to original runningboardd 179476/start 142862 (namespace PID 96) at
+14:57:47 local. A harness restart at about 14:59 killed every host-side
+process; the in-container gdb kept running, captured the selected lifecycle
+and the next fault, and detached by its own policy after 333.56 seconds.
+`attempt-1-interrupted.json` records the state found and the recovery.
+
+Measured on original runningboardd 96 with original SpringBoard 179471/start
+142834 (namespace PID 91, audit version 138): the cold once initializer's
+`sandbox_check(self 96, "mach-task-name", 0x40000000)` returns 0 with Darwin
+errno 0 (v60: -1/78). Selected lifecycle 1 on checkin 2 misses the process
+cache, calls `_lifecycleQueue_addProcessWithInstance:properties:` and then
+`taskNameForPID:91`. The RunningBoardServices precheck reads cached allowed
+byte 01 and returns low AL 1 (v60: 0). The real Mach task-name call from task
+self port 259 for PID 91 returns 0 with name port 31499. `task_info` flavor 15
+on that right returns 0 and the audit token
+`ffffffff e8030000 e8030000 e8030000 e8030000 5b000000 00000000 8a000000`,
+PID 91/version 138, equal to the checkin's token. The task-name object,
+`auditToken`, addProcess and the forwarded lifecycle result are all non-nil;
+no nil branch or process-lookup zero branch is recorded. The previous blocker
+is cleared by this measured run.
+
+About two seconds after the lifecycle result, a different runningboardd thread
+(LWP 185224) receives SIGILL at a `ud2` in libdispatch
+`__dispatch_event_loop_wait_for_ownership.cold.7`. The crash-cause slot holds
+errno 13 and the message literal is `BUG IN LIBDISPATCH: Unexpected error from
+kevent`. The frame chain is `___DISPATCH_WAIT_FOR_QUEUE__` from
+`__dispatch_sync_f_slow`, called by `dispatch_sync` in
+`-[RBAssertionManager commitBatchWithContext:completion:]`, from
+`acquireAssertionWithContext:completion:`,
+`-[RBConnectionClient acquireAssertionForDescriptor:withReply:]`, the
+`handleMessage:` block under the `acquireAssertionWithDescriptor` activity,
+the listener block and libxpc's connection event handler. So SpringBoard's
+first assertion request, now that its process exists, makes runningboardd
+wait for a queue's ownership through a workloop kevent, and our backend answers
+EACCES; libdispatch treats that as an internal bug and traps. launchd_sim logs
+`exited due to SIGILL` at 12:03:22 UTC and respawns runningboardd; each
+generation dies the same way about 41 seconds after it is marked running,
+seven times by 12:10:32 UTC. SpringBoard, backboardd, logd, notifyd, cfprefsd
+and two DataMigration services stay alive waiting. Which kevent request
+received EACCES is not captured; the chain rests on the observer's live
+records and the read-only disassembly of libdispatch `c8916ca8`, libxpc
+`e039e79b`, libsystem_trace `7af6b340` and RunningBoard `7c4cf339`
+(`attempt1-recovery/`).
+
+Recovery followed the v60 driver's cleanup order: unregister-parent exit 0,
+unload exit 0 in 21.332 seconds, exact-identity SIGKILL of backboardd, logd,
+notifyd and cfprefsd at the 45-second bound, bridge label removal (already
+gone after the unload), and the per-user host launchd exiting by itself. The
+same eight-process baseline and server 44133/start 118084 survive; 16
+installed, 72 bridge and 14 configuration hashes match. Nine exited originals
+and one gdb grandchild remain as zombies under the container's launchd and
+PID 1; they hold no mappings.
+
+Attempt 2 under the complete driver stops in 0.821 seconds at preflight: the
+host read-only runtime mount `runtime26-mount`, present for attempt 1, is
+absent after the reboot, so the runner cannot hash the original images. No
+original process, bridge host or viewer started (`attempt-2-preflight-stop.json`).
+A third attempt was not run because the provider's safety filter stopped the
+session at that point. Both acceptance-relevant results remain component
+results: no frame arrives and all four acceptance checks remain false. Metrics
+record one cleared and one new obstacle for 2026-10-21.
+
+## Earlier original task-name sandbox denial measured
 
 The unchanged full provider `ee66a3dd` and v59 prefix now expose the inner
 process-lookup failure. Original runningboardd is Linux PID 554401/start

@@ -5,7 +5,50 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original process lookup is blocked by its task-name sandbox precheck
+## Original runningboardd acquires SpringBoard's task-name right and traps on a kevent EACCES
+
+On the frozen composition `34089d60` (accepted `ee66a3dd` plus the kernel
+owner's task-name policy delta `957ec8dd`, only `/usr/bin/darlingserver`
+changing) and the v61 prefix, original runningboardd 179476/start 142862
+(namespace PID 96) now passes the point that blocked it. Its cold initializer's
+`sandbox_check(self, "mach-task-name", 0x40000000)` returns 0/errno 0. For
+selected SpringBoard checkin 2 (namespace PID 91, audit version 138) the
+lifecycle cache misses, addProcess calls `taskNameForPID:91`, the
+RunningBoardServices precheck reads cached allowed byte 01 and returns low AL 1,
+the real Mach task-name call returns 0 with name port 31499, and `task_info`
+flavor 15 on that right returns audit PID 91/version 138, equal to the checkin
+token. Task-name object, audit token, addProcess and the forwarded lifecycle
+result are non-nil. The task-name sandbox denial is cleared.
+
+About two seconds later another runningboardd thread traps on a `ud2` in
+libdispatch `__dispatch_event_loop_wait_for_ownership` with the literal `BUG IN
+LIBDISPATCH: Unexpected error from kevent` and cause errno 13 (EACCES). The
+frame chain runs from libxpc's connection event handler through
+`-[RBConnectionClient handleMessage:]` (activity `acquireAssertionWithDescriptor`),
+`acquireAssertionForDescriptor:withReply:`,
+`-[RBAssertionManager acquireAssertionWithContext:completion:]` and
+`commitBatchWithContext:completion:` into `dispatch_sync`,
+`__dispatch_sync_f_slow` and `___DISPATCH_WAIT_FOR_QUEUE__`. SpringBoard's first
+assertion request therefore makes runningboardd wait for queue ownership through
+a workloop kevent, and the kernel backend answers EACCES. launchd_sim records
+`exited due to SIGILL` and respawns runningboardd; each generation dies the same
+way about 41 seconds after it is marked running. SpringBoard and backboardd stay
+alive waiting. This is a new obstacle owned by the kernel workstream.
+
+The measurement comes from attempt 1, whose host-side driver was killed by a
+harness restart while the in-container observer completed and self-detached;
+recovery restored the same eight-process baseline and server 44133/start 118084
+with 16 installed, 72 bridge and 14 configuration hashes matching. Attempt 2
+stopped at preflight because the host read-only runtime mount is absent after
+the reboot; a third attempt was not run. No frame arrives and all four
+acceptance checks remain false.
+
+Evidence: `.cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json`,
+`attempt-1-interrupted.json`, `selected-lifecycle-chain.json` and
+`attempt1-recovery/`. See [bootstrap progress](bootstrap-progress.md) for exact
+identities, limits and the next bounded work.
+
+## Earlier original process lookup blocked by its task-name sandbox precheck
 
 On the unchanged frozen composition `ee66a3dd` and v59 prefix, original
 runningboardd 554401/start 7012284 obtains SpringBoard's properties, resolver
@@ -1133,7 +1176,21 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v54-prefix` and its matching overlay,
+Bootstrap owns `bootstrap-ui-replay-v61-prefix` and its matching overlay,
+with active configuration `device26-bootstrap-ui-replay-v61/ui/configuration-numeric`.
+It uses frozen composition `34089d60` (accepted `ee66a3dd` plus kernel task-name
+policy delta `957ec8dd`; only `/usr/bin/darlingserver` differs), the unchanged
+72 bridge payloads, exact v42 device data and the original device UUID. The
+post-reboot server is 44133/start 118084 with persistent regular output sinks
+and an eight-process pre-UI baseline. The v60 and earlier prefixes remain
+preserved. Current blocker: original runningboardd, after acquiring
+SpringBoard's task-name right and audit token, traps with SIGILL in libdispatch
+because the kevent that waits for queue ownership during its assertion commit
+returns EACCES from the kernel backend (kernel workstream). Evidence is
+`.cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json`. The
+paragraphs below are earlier history.
+
+Earlier: bootstrap owned `bootstrap-ui-replay-v54-prefix` and its matching overlay,
 with active configuration `device26-bootstrap-ui-replay-v54/ui/configuration-numeric`.
 It uses accepted kernel `2ef48088`, the unchanged72 bridge payloads, exact v42
 device data and original device UUID. Frozen numeric helper selects real Darwin
