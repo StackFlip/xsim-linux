@@ -3,6 +3,38 @@ Blocker: Original SpringBoard has not supplied an iOS screen to the Core Animati
 Evidence: `.cache/evidence/display-ca-distinct-colors-v1/verification.json`
 Next: Use the unchanged frozen renderer and input bridge when bootstrap admits original SpringBoard, then measure child-domain input and an actual screen change.
 
+## Post-reboot readiness rehearsal (2026-10-21)
+
+After the 14:31 host reboot and `tools/recover_environment.sh`,
+`tools/start_display_native.py` starts the owned server on the unchanged
+`display-handoff-prefix-v3`, installed report `8983064a`, source provider
+`7540acf7`. It exits 0 in 19.06 seconds; server 164/starttime 128354. No
+provider, prefix, code or Apple file changes. All ten installed provider
+hashes and every rehashed original image match the pre-reboot evidence.
+
+The receiver-binding check repeats unchanged. The real Mach callback receives
+message 4242 with payload `0xfeed1234` and exits 0 in 0.377 seconds (it took
+0.246 seconds before the reboot). The probe hash, the five snapshot
+verifications (apart from elapsed time) and the bootstrap binding comparison
+are identical to the pre-reboot run.
+
+The distinct-colors Core Animation to Qt and parent-host HID run repeats twice
+under Xvfb only. Attempt 1's inner run completes every phase, but its wrapper
+exits 1 because its record directory was missing, so the inner exit code was
+not recorded. Attempt 2 exits 0 in 98.5 seconds. Both pass the unchanged
+strict verifier. Original render and HID exit 0, with callback mask 15, key
+usage 4 down/up, and pointer down/up at normalized 0.2,0.75. Four Indigo sends
+return 0. The final RGBA hash `d4ec48e2`, PNG `15ff34df` and 256 blue pixels
+are byte-identical to the pre-reboot run. The three distinct payload hashes
+are also identical. Presentation count varies: 4 in attempt 1, 6 in attempt 2
+and 6 before the reboot. The difference comes from how often the original
+client repeats a payload. It is not a regression. The server keeps
+TracerPid 0 and has no dead tasks.
+
+Evidence is `.cache/evidence/display-post-recovery-readiness-2026-10-21/summary.json`.
+This is a component readiness result only. All four Simulator acceptance
+checks remain false. Model Anthropic `claude-opus-5-5`.
+
 ## Receiver bindings and unchanged owned readiness
 
 A fresh narrow run reuses `display-handoff-prefix-v3`, provider `7540acf7`
