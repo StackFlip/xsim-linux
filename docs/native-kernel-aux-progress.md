@@ -3,6 +3,29 @@ Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cache
 Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
 Next: Bootstrap must adopt the qualified frozen task-name policy delta and replay the original selected lifecycle, then measure its actual task-name right and audit result.
 
+
+## Workloop ownership-wait EACCES: checkpoint at filter stop
+
+No measured run, no source change, no prefix and no install. The Status block
+is unchanged. The record is
+`.cache/evidence/native-workloop-ownership-v62-aux-run-r1/checkpoint.json`.
+
+`native/workloop.c` has no literal EACCES. Unmeasured hypothesis: `deliver()`
+calls Linux setpriority for the callback's nice, but the callback thread
+inherits the nice of whichever thread first created the named loop. Linux uid
+1000 cannot lower nice, so the call fails with 13. `manager()` latches that as
+`loop->error`, wakes parked SYNC_WAIT notes, and the waiter's receipt carries
+13. That matches libdispatch's receipt crash path. Read-only XNU never gives a
+SYNC_WAIT this error. Attach fails only with EINVAL or ENOTSUP
+(`bsd/kern/kern_event.c:2428-2483`), update with ESTALE, EOWNERDEAD or EFAULT
+(`:2096-2152`), and a parked wait ends with 0 or EINTR (`:2520-2550`). The
+file's only EACCES is the EVFILT_PROC exit-status check (`:1133`).
+
+An unchanged adapter rebuild reproduces v61's simulator adapter `d8aec107`
+except for the embedded build path and the 8 LC_UUID bytes. Any fix changes the
+adapters and the overlay copy, not `/usr/bin/darlingserver`. The probe and the
+before/after measurement are still owed.
+
 ## Command 28 footprint conversion backend not built
 
 No backend was built, no prefix was created, and no original process ran for
