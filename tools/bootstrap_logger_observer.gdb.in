@@ -6,7 +6,7 @@ handle SIGTRAP nostop noprint nopass
 handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
 handle SIGINT stop print nopass
 python
-import gdb, json, pathlib, time, struct, sys, hashlib, math
+import gdb, json, pathlib, time, struct, sys, hashlib, math, copy
 sys.path.insert(0, '/workspace')
 SITES = json.loads(r'''SITES_JSON''')
 GLOBALS_TABLE = json.loads(r'''GLOBALS_JSON''')
@@ -107,6 +107,10 @@ manager_properties = None
 if TARGET.get('manager_properties'):
     from tools.manager_properties_capture import ManagerPropertiesCapture
     manager_properties = ManagerPropertiesCapture(TARGET['manager_properties'], memory, maps)
+lifecycle_process = None
+if TARGET.get('lifecycle_process'):
+    from tools.lifecycle_process_capture import LifecycleProcessCapture
+    lifecycle_process = LifecycleProcessCapture(TARGET['lifecycle_process'], memory, maps, bootstrap_ports)
 def fd_inventory():
     root = pathlib.Path('/proc/%d/fd' % gdb.selected_inferior().pid)
     rows = {}
@@ -220,6 +224,11 @@ class Site(gdb.Breakpoint):
                 if value is None:
                     return False
                 item['manager_properties_capture'] = value
+            if lifecycle_process and self.name in TARGET['lifecycle_process']['site_actions']:
+                value = lifecycle_process.capture(TARGET['lifecycle_process']['site_actions'][self.name], regs, thread)
+                if value is None:
+                    return False
+                item['lifecycle_process_capture'] = value
             if sandbox_scope and sandbox_active[thread]:
                 item['sandbox_scope_id'] = sandbox_active[thread][-1]
             for capture in self.captures:
@@ -377,6 +386,10 @@ class Site(gdb.Breakpoint):
                         item['capture_' + capture] = capture('x/4gx $' + capture)
                 except Exception as error:
                     item['capture_error_' + capture] = str(error)
+            # Capture helpers retain nested scope dictionaries across events.
+            # Store the state as it existed at this stop, before later calls
+            # add results or retire pending fields in those dictionaries.
+            item = copy.deepcopy(item)
             state['sites'].append(item)
             emit('LOGGER_SITE', item)
             if sandbox_scope and self.name == sandbox_scope['end_site']:
@@ -519,5 +532,7 @@ finally:
         state['bootstrap_ports_summary'] = bootstrap_ports.summary()
     if manager_properties:
         state['manager_properties_summary'] = manager_properties.summary()
+    if lifecycle_process:
+        state['lifecycle_process_summary'] = lifecycle_process.summary()
     print('XSIM_LOGGER_RESULT ' + json.dumps(state), flush=True)
 end

@@ -27,6 +27,8 @@ RUNNINGBOARD = '/RuntimeRoot/System/Library/PrivateFrameworks/RunningBoard.frame
 RUNNINGBOARD_SHA256 = '7c4cf339b4402081ceba326ec881105babfba768b1ee920c9a53b473d7b71173'
 APP_SERVER_SUPPORT = '/RuntimeRoot/System/Library/PrivateFrameworks/AppServerSupport.framework/AppServerSupport'
 APP_SERVER_SUPPORT_SHA256 = 'db2b42c05d7cf683180b3fc97f1bea45c68d8a04248ede3f5d7cd08ab80968ae'
+RBS = '/RuntimeRoot/System/Library/PrivateFrameworks/RunningBoardServices.framework/RunningBoardServices'
+RBS_SHA256 = 'dc488f5c6f09de666210a5fe3d34e9ccc843f79ddbf0ea1fecfa3b6dfe25db5c'
 PARENT = '/RuntimeRoot/sbin/launchd_sim'
 PARENT_SHA256 = '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3'
 PROGRAMS = {
@@ -124,6 +126,45 @@ PEER_DEFINITIONS = {
     'properties_attrs_result': (APP_SERVER_SUPPORT, 0x12ba, 'properties-service-attrs-result'),
 }
 
+LIFECYCLE_DEFINITIONS = {
+    'lifecycle_call': (RUNNINGBOARD, 0x53e8d, 'lifecycle-call'),
+    'lifecycle_result': (RUNNINGBOARD, 0x53e93, 'lifecycle-result'),
+    'lifecycle_block_entry': (RUNNINGBOARD, 0x5443b, 'block-entry'),
+    'lifecycle_cache_call': (RUNNINGBOARD, 0x54453, 'block-cache-call'),
+    'lifecycle_cache_result': (RUNNINGBOARD, 0x54459, 'block-cache-result'),
+    'lifecycle_add_call': (RUNNINGBOARD, 0x544a0, 'add-call'),
+    'lifecycle_add_result': (RUNNINGBOARD, 0x544a6, 'add-result'),
+    'lifecycle_add_entry': (RUNNINGBOARD, 0x58b69, 'add-entry'),
+    'lifecycle_task_call': (RUNNINGBOARD, 0x58f79, 'task-call'),
+    'lifecycle_task_result': (RUNNINGBOARD, 0x58f7f, 'task-result'),
+    'lifecycle_audit_call': (RUNNINGBOARD, 0x58f94, 'audit-call'),
+    'lifecycle_audit_result': (RUNNINGBOARD, 0x58f9a, 'audit-result'),
+    'lifecycle_nil_branch': (RUNNINGBOARD, 0x58fc3, 'nil-branch'),
+    'lifecycle_task_entry': (RBS, 0x26f66, 'task-entry'),
+    'lifecycle_precheck_call': (RBS, 0x26f78, 'precheck-call'),
+    'lifecycle_precheck_result': (RBS, 0x26f7d, 'precheck-result'),
+    'lifecycle_precheck_denied': (RBS, 0x26f9f, 'precheck-denied'),
+    'lifecycle_sandbox_call': (RBS, 0x274ed, 'sandbox-call'),
+    'lifecycle_sandbox_result': (RBS, 0x274f2, 'sandbox-result'),
+    'lifecycle_task_init': (RBS, 0x27007, 'task-init-entry'),
+    'lifecycle_mach_call': (RBS, 0x27055, 'task-mach-call'),
+    'lifecycle_mach_result': (RBS, 0x2705a, 'task-mach-result'),
+    'lifecycle_mach_retry_call': (RBS, 0x27078, 'task-mach-call'),
+    'lifecycle_mach_retry_result': (RBS, 0x2707d, 'task-mach-result'),
+    'lifecycle_task_audit_call': (RBS, 0x270d7, 'task-audit-call'),
+    'lifecycle_task_audit_result': (RBS, 0x270dc, 'task-audit-result'),
+}
+
+
+def lifecycle_metadata(target_pid, requestor_pid):
+    return dict(target_namespace_pid=target_pid, requestor_namespace_pid=requestor_pid,
+        maximum_scopes=4, maximum_records=256,
+        site_actions={name: action for name, (_, _, action) in LIFECYCLE_DEFINITIONS.items()},
+        block_invoke=dict(image_suffix=RUNNINGBOARD, file_offset=0x5443b+16384),
+        add_return=dict(image_suffix=RUNNINGBOARD, file_offset=0x544a6+16384),
+        task_return=dict(image_suffix=RUNNINGBOARD, file_offset=0x58f7f+16384),
+        cache_globals=dict(image_suffix=RBS, fat_offset=16384, allowed_vm=0x7f008, once_vm=0x7f010))
+
 
 MANAGER_DEFINITIONS = {'handler_entry': ('/RuntimeRoot/sbin/launchd_sim', 4295095316, 'handler-entry'), 'handler_pid_call': ('/RuntimeRoot/sbin/launchd_sim', 4295095454, 'handler-pid-call'), 'handler_pid_result': ('/RuntimeRoot/sbin/launchd_sim', 4295095459, 'handler-pid-result'), 'helper_call': ('/RuntimeRoot/sbin/launchd_sim', 4295095607, 'helper-call'), 'helper_entry': ('/RuntimeRoot/sbin/launchd_sim', 4295196281, 'helper-entry'), 'csops_call': ('/RuntimeRoot/sbin/launchd_sim', 4295196312, 'csops-call'), 'csops_result': ('/RuntimeRoot/sbin/launchd_sim', 4295196317, 'csops-result'), 'csops_errno_pointer': ('/RuntimeRoot/sbin/launchd_sim', 4295196326, 'csops-errno-pointer'), 'csops_success_mask': ('/RuntimeRoot/sbin/launchd_sim', 4295196348, 'csops-success-mask'), 'helper_result': ('/RuntimeRoot/sbin/launchd_sim', 4295095612, 'helper-result'), 'denial_branch': ('/RuntimeRoot/sbin/launchd_sim', 4295095692, 'denial-branch'), 'error_serialize_call': ('/RuntimeRoot/sbin/launchd_sim', 4295095745, 'error-serialize-call'), 'handler_close': ('/RuntimeRoot/sbin/launchd_sim', 4295095677, 'handler-close'), 'backend_entry': ('/usr/lib/system/libsystem_kernel.dylib', 367104, 'backend-entry'), 'backend_result': ('/usr/lib/system/libsystem_kernel.dylib', 367149, 'backend-result'), 'public_raw_result': ('/usr/lib/system/libsystem_kernel.dylib', 271910, 'public-raw-result')}
 MANAGER_CALLERS = {'handler_caller': {'image_suffix': '/RuntimeRoot/sbin/launchd_sim', 'file_offset': 118707, 'bytes_before_return': '89da4c89f1e8a25e0000e9edfeffff4c89e74889c64889da4c89f1e861640000e9d7feffff4c89e74889c64889da4c89'}, 'helper_caller': {'image_suffix': '/RuntimeRoot/sbin/launchd_sim', 'file_offset': 144700, 'bytes_before_return': '00008945d4488b7dc8e8699900003945d474114c89e7be00000004e83d89010084c0744c4c89ff4489eee855b2ffff48'}}
@@ -202,9 +243,16 @@ def main():
     p.add_argument('--provider-snapshot', type=Path, required=True)
     p.add_argument('--target', choices=PROGRAMS, required=True)
     p.add_argument('--bound-seconds', type=int, default=1050)
+    p.add_argument('--lifecycle', action='store_true', help='Observe the selected lower lifecycle and task-name decision')
     args = p.parse_args()
     assert 1 <= args.bound_seconds <= 1500
     sites, checked, capture = metadata(args.provider_snapshot, args.target)
+    if args.lifecycle:
+        assert args.target == 'runningboardd'
+        checked[RBS] = dict(sha256=RBS_SHA256)
+        sites.update({name: [['image', image, vm, 0, 16384], []]
+                      for name, (image, vm, _) in LIFECYCLE_DEFINITIONS.items()})
+        sites['lifecycle_sandbox_result'][1] = ['darwin-errno']
     evidence = args.evidence.absolute()
     assert evidence.parent == ROOT/'.cache/evidence' and not evidence.exists()
     storage = BASE / ('evidence-' + evidence.name)
@@ -217,7 +265,7 @@ def main():
         source_sha256={name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in (
             'tools/observe_original_bootstrap_ports.py', 'tools/bootstrap_port_capture.py',
             'tools/bootstrap_logger_observer.gdb.in', 'tools/observer_mapped_image.py',
-            'tools/manager_properties_capture.py')})
+            'tools/manager_properties_capture.py', 'tools/lifecycle_process_capture.py')})
     try:
         target = None
         while time.monotonic()-started < 600:
@@ -249,6 +297,11 @@ def main():
             map_suffix='/RuntimeRoot/'+program, preserve_sigtrap=True,
             selected_thread_only=True, checked_mapped_images=checked,
             **{('manager_properties'if args.target=='launchd_sim'else'bootstrap_ports'):capture})
+        if args.lifecycle:
+            assert len(clients) == 1, 'Selected lifecycle capture needs the actual current SpringBoard identity'
+            requestor_pid = int(next(line.split()[-1] for line in target['status'].splitlines()
+                                     if line.startswith('NSpid:')))
+            identity['lifecycle_process'] = lifecycle_metadata(clients[0]['namespace_pid'], requestor_pid)
         script = evidence/'observe.gdb'; render_script(script, sites, {}, identity)
         guard = ("python import pathlib,hashlib; p=pathlib.Path('/proc/%d'); s=(p/'stat').read_text(); "
                  "assert s[s.rindex(')')+2:].split()[19]==%r; assert %r in (p/'maps').read_text(); "

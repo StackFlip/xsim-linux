@@ -412,6 +412,7 @@ class BootstrapPortCapture:
                 else:
                     result['properties_unavailable'] = 'no matching recorded resolver out-pointer'
             elif action == 'lower-lookup-identity-result':
+                entry['identity_result'] = regs['rax']
                 result.update(retained_identity=regs['rax'], identity_is_null=regs['rax'] == 0,
                               identity_receiver=entry.get('identity_receiver'))
             elif action == 'lower-lookup-identity-null':

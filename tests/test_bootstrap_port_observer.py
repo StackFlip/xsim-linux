@@ -949,7 +949,8 @@ class BootstrapPortObserverTests(unittest.TestCase):
     def test_resolver_pid_properties_service_and_scoped_mach_with_signals(self):
         self.run_signal_fixture(True, True, True, True, True, True, True, True)
 
-    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False, lower=False, resolver=False):
+    def run_signal_fixture(self, peer, handler=False, callback=False, cancel=False, lookup=False, method=False, lower=False, resolver=False,
+                           source_override=None, extra_definitions=None, extra_target=None, assert_capture=None):
         from tools.observe_logger_reader import render_script
         from tools.observe_original_bootstrap_ports import CLIENT_IDENTITY_SCAN
         prefix = observer_prefix()
@@ -1038,6 +1039,9 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 'properties_attrs_result': ('fixture_attrs_result','properties-service-attrs-result'),
             }
         source_text=RESOLVER_SOURCE if resolver else LOWER_SOURCE if lower else METHOD_SOURCE if method else LOOKUP_SOURCE if lookup else CANCEL_SOURCE if cancel else CALLBACK_SOURCE if callback else HANDLER_SOURCE if handler else PEER_SOURCE if peer else SOURCE
+        if source_override is not None:
+            source_text = source_override
+        definitions.update(extra_definitions or {})
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='bootstrap-port-observer-') as temporary:
             directory=Path(temporary).resolve()
             source,binary,observer,ready,go,live=[directory/n for n in ('fixture.c','fixture','observe.gdb','ready','go','observer-live.log')]
@@ -1052,9 +1056,12 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 preserve_sigtrap=True,selected_thread_only=True,
                 checked_mapped_images={str(binary):dict(sha256=digest)},
                 bootstrap_ports=dict(service_names=['com.apple.runningboard'],
-                    site_actions={name:action for name,(_,action) in definitions.items()},
+                    site_actions={name:action for name,(_,action) in definitions.items()
+                                  if name not in (extra_definitions or {})},
                     observe_listener_receives=peer,receive_seeded_only=peer,client_audit_pid=77,
                     checkin_listener_name='com.example.actual-listener'if handler else None))
+            if extra_target is not None:
+                target.update(extra_target(binary, symbols, definitions))
             if resolver:
                 pc=symbols['fixture_backend_return']; offset=pc-0x400000
                 target['bootstrap_ports']['properties_backend_caller']=dict(image_suffix=str(binary),
@@ -1085,6 +1092,9 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 self.assertEqual(identities[0]['original_sha256'],digest)
                 records=[json.loads(line.removeprefix('XSIM_LOGGER_RESULT '))for line in result.stdout.splitlines()if line.startswith('XSIM_LOGGER_RESULT ')]
                 self.assertEqual(len(records),1,result.stdout);record=records[0]
+                emitted=[json.loads(line.removeprefix('XSIM_LOGGER_SITE '))for line in result.stdout.splitlines()if line.startswith('XSIM_LOGGER_SITE ')]
+                self.assertEqual(record['sites'],emitted,
+                                 'Final event history must preserve the state emitted before later scope changes')
                 self.assertEqual(record['outcome'],'fault-observed');self.assertEqual(record['signal'],'SIGSEGV')
                 self.assertEqual(record['armed_breakpoint_count'],len(definitions));self.assertNotIn('arm_errors',record)
                 self.assertEqual(len(record['trap_observations']),1);self.assertIn('after-trap handled=3',output)
@@ -1092,6 +1102,9 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 self.assertIn('detached',record['detach'].lower())
                 self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
                 captures=record['sites'];self.assertFalse([r for r in captures if any(k.startswith('capture_error')for k in r)])
+                if assert_capture is not None:
+                    assert_capture(record, output)
+                    return
                 values=[r['bootstrap_port_capture']for r in captures]
                 calls=[x['call']for x in values if 'call'in x]
                 if handler:

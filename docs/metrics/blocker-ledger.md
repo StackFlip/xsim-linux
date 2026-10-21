@@ -293,6 +293,14 @@ cleared and 11 remaining.
 
 ## 2026-10-21 (cleared 0, new 0)
 
+The subsequent original lifecycle replay narrows the same process-handle
+obstacle to the cached mach-task-name sandbox denial in RunningBoardServices:
+current SpringBoard's taskNameForPID precheck returns AL 0, then task-name,
+audit and lower results remain nil. The cold initializer returns -1/errno 78.
+No runtime obstacle is newly cleared or separately introduced by this diagnosis.
+Evidence: `.cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json`.
+
+
 The original launchd_sim status/properties subgate passes on bootstrap receiving
 composition `ee66a3dd`. Its real query returns 0/0x24000000, the original platform
 mask and helper take the positive continuation, and the same-run RunningBoard

@@ -1,9 +1,64 @@
 ## Status
-Blocker: Original runningboardd's processForAuditToken returns no SpringBoard process after its lower lookup receives non-null properties, a resolver handle and an identity.
-Evidence: .cache/evidence/bootstrap-status-adoption-v59-r1/measured-summary.json
-Next: Observe the selected original lifecycle block, task-name permission precheck and actual task-name and audit results on the retained provider and prefix.
+Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cached mach-task-name sandbox precheck, leaving the process lookup nil.
+Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
+Next: Qualify a truthful mach-task-name query on the existing unconfined policy backend, then replay the original selected lifecycle on a frozen provider handoff.
 
-## Original manager platform status and properties gates pass
+## Original task-name sandbox denial measured
+
+The unchanged full provider `ee66a3dd` and v59 prefix now expose the inner
+process-lookup failure. Original runningboardd is Linux PID 554401/start
+7012284, namespace PID 12358. Original SpringBoard is Linux PID 554397/start
+7012267, namespace PID 12354. Selected checkin 7 carries its actual audit
+version 640. Routine 712 still succeeds with non-null attributes, properties,
+resolver handle and identity.
+
+The guarded synchronous lifecycle block misses its process cache and calls
+`_lifecycleQueue_addProcessWithInstance:properties:`. Its `taskNameForPID:`
+argument is the actual SpringBoard PID 12354. The original RunningBoardServices
+precheck returns low AL 0 and takes denial at VM `0x26f9f`. The mapped cached
+allowed byte is 0 and its completed once token is all ones. The task-name
+object is nil; `auditToken` is then sent to that nil object and also yields nil.
+The actual shared nil branch follows, with addProcess, forwarded lifecycle
+result and lower process lookup all nil. Four selected scopes agree.
+
+Before those selected scopes, the same original process's cold once initializer
+calls `sandbox_check` with its own PID 12358, operation `mach-task-name` and
+flags `0x40000000`. The public result is -1 and actual Darwin TLS errno is 78.
+This initializer is outside the selected lifecycle; no sandbox RPC is captured.
+The selected denied scopes never call the actual Mach task-name or task-audit
+backend. Existing backend capability is not inferred from an unexecuted site.
+The narrow next work belongs to the kernel owner and must retain real policy
+and task authorization semantics.
+
+The observer records immutable event snapshots. All 2118 final event objects
+exactly equal their emitted live SITE records. Its lifecycle budget has four
+scopes, 70 records and no remaining interval; the older bootstrap capture emits
+2048 records with 1275 event-limit drops and no byte drops. The selected full
+chain precedes that cap. Checked original RunningBoardServices SHA is
+`dc488f5c6f09de666210a5fe3d34e9ccc843f79ddbf0ea1fecfa3b6dfe25db5c`.
+Twenty-six new decision sites and copied-block/canonical-byref guards pass
+synthetic ordinary-signal, trap, fault and detach qualification. Seven lifecycle
+tests include record-limit refusals; the complete source-stable suite passes
+329 tests without skips in 71.435 seconds.
+
+Attempt 1 ends before original load in 4.367 seconds because the staged viewer
+is mode 0444. The generated plan is corrected from historical v53 paths to v59;
+eight exact-hash executable payloads receive only the corresponding accepted
+reference's mode 0555. No frozen snapshot or payload bytes change. Attempt 2
+returns 0 in 499.923 seconds after 390.207 seconds of observation; its observer
+detaches with status 0. Unload returns 0 in 20.552 seconds, followed by four
+exact-identity SIGKILLs at the cleanup bound. SpringBoard raw 133 and backboardd
+134 are cleanup observations, not located startup faults. The same eight-process
+baseline and server 87/start 6778591 survive, with 16 installed, 72 bridge and
+14 configuration hashes matching and host metadata unchanged. Both runtime-host
+constructors reach 1/1/0. No frame arrives; all four acceptance checks remain
+false. Exact commands, joined raw records, modes and limits are in the evidence
+path above; the aggregate is preserved at
+`.cache/large/bootstrap-lifecycle-v60-result-capture-r1/snapshot.json`.
+This narrows the existing process-handle obstacle, so metrics stay
+0 new / 0 cleared.
+
+## Earlier original manager platform status and properties passage
 
 The user's continuation resumes technical work. The frozen qualified status
 provider is now integrated into `xsim-bootstrap`; the previous stop below is
