@@ -1,7 +1,17 @@
 ## Status
-Blocker: Original runningboardd's processForAuditToken: returns nil for SpringBoard's received audit token and cancels the connection.
-Evidence: .cache/evidence/native-bootstrap-context-boundary-v54-r1/summary.json
-Next: Bootstrap must trace the original nil result and separately measure high-PID caller job translation before managed helper removal.
+Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cached mach-task-name sandbox precheck, leaving the process lookup nil.
+Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
+Next: Bootstrap is adopting the frozen auxiliary task-name policy snapshot native-task-name-policy-v61-provider-r1 and will replay the original selected lifecycle to measure the actual task-name right and audit result.
+
+## Earlier Status superseded
+
+The previous Status named `processForAuditToken:` returning nil for
+SpringBoard's received audit token, with evidence
+`.cache/evidence/native-bootstrap-context-boundary-v54-r1/summary.json`.
+Bootstrap commit `1f9aa35` narrowed that nil result to the original
+runningboardd's cached `mach-task-name` sandbox precheck denial, as recorded
+in `docs/metrics/blocker-ledger.md`. This is a documentation synchronization;
+no new run backs it.
 
 ## Original libxpc properties query comparison
 
