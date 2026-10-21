@@ -48,3 +48,20 @@ Root filesystem free space was 5.5 GB at session start; `/mnt/DATA` had 97 GB.
   T3 task `xsim-20261021-display-readiness-r1`.
 
 Each owner commits only its own paths on the shared `main` checkout.
+
+## Round 1 kernel auxiliary result (Anthropic `claude-opus-5-5`)
+
+No measured run. The owner read the XNU clone and found that memorystatus
+command 28 is compiled only under `CONFIG_JETSAM`
+(`bsd/kern/kern_memorystatus.c:9278-9310`), which `config/MASTER.x86_64`
+does not enable, so the macOS x86_64 kernel hosting the Intel Simulator never
+answers that command with a limit; it returns EPERM without the
+`com.apple.private.memorystatus` entitlement or EINVAL. Synthesizing
+INT32_MAX would be an invented value under rule 5, so syscall 440 keeps its
+truthful unsupported error. Decision recorded at
+`.cache/evidence/native-memorystatus-v62-decision-r1/decision.md`, commit
+`3f52ede`. The stale `docs/native-kernel-progress.md` Status is corrected in
+`edada10`. The chief of staff is having three independent reviewers try to
+refute the CONFIG_JETSAM claim before accepting the park; the macOS-truthful
+errno variant stays parked until a measured original run shows runningboardd
+stopping at or after syscall 440 (rule 9).
