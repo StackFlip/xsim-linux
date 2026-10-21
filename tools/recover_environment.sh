@@ -36,6 +36,7 @@ AUX_CRED_MOUNT=$CACHE/native-credentials-runtime-mount
 AUX_RUNTIME_MOUNT=$CACHE/native-aux-runtime-mount
 CONTAINERS=(xsim-native xsim-native-aux xsim-bootstrap xsim-display)
 DISPLAY_FUSE_LIB=$CACHE/display-root-runtime-environment-v5/fuse-lib
+HOST_MOUNT_UNIT=xsim-runtime26-mount
 MOUNT_WAIT_SECONDS=20
 
 failures=0
@@ -77,8 +78,21 @@ else
     if [ -n "$(ls -A "$HOST_MOUNT" 2>/dev/null)" ]; then
         fail "$HOST_MOUNT is not a mount but is not empty; refusing to mount over it"
     else
-        log "run   $APFS $DMG $HOST_MOUNT"
-        if "$APFS" "$DMG" "$HOST_MOUNT"; then
+        # Launch under the user's systemd manager so the FUSE daemon outlives
+        # whatever shell or agent harness ran this script. On 2026-10-21 a
+        # harness restart killed a host mount started directly from a tool
+        # shell and every running container kept a disconnected view of it
+        # (docs/coordination-2026-10-21.md). Fall back to a direct launch
+        # when the user manager is unreachable.
+        if command -v systemd-run >/dev/null 2>&1 && systemctl --user show -p Version >/dev/null 2>&1; then
+            systemctl --user reset-failed "$HOST_MOUNT_UNIT.service" 2>/dev/null || true
+            log "run   systemd-run --user --unit=$HOST_MOUNT_UNIT -p Type=forking -p KillMode=process $APFS $DMG $HOST_MOUNT"
+            host_mount_cmd=(systemd-run --user --unit="$HOST_MOUNT_UNIT" -p Type=forking -p KillMode=process --quiet "$APFS" "$DMG" "$HOST_MOUNT")
+        else
+            log "run   $APFS $DMG $HOST_MOUNT (user systemd manager unreachable; direct launch)"
+            host_mount_cmd=("$APFS" "$DMG" "$HOST_MOUNT")
+        fi
+        if "${host_mount_cmd[@]}"; then
             for _ in $(seq "$MOUNT_WAIT_SECONDS"); do host_ready && break; sleep 1; done
             if host_mounted && host_ready; then
                 done_ "host mount: $(findmnt -n -o SOURCE,OPTIONS "$HOST_MOUNT")"
@@ -96,16 +110,54 @@ fi
 log "== 2. docker start"
 container_running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
 
+# repair_container_host_view <container>
+# The cache bind is rprivate, so once the host FUSE daemon behind HOST_MOUNT
+# dies a running container keeps a stale "Transport endpoint is not
+# connected" view of that path, and a fresh host mount never propagates in.
+# Replace the stale view with an in-container mount of the same image at the
+# same path. This never restarts the container and never touches a prefix,
+# server or Apple file.
+repair_container_host_view() {
+    local c=$1 src user=ubuntu opts=() env=()
+    if docker exec "$c" sh -c "ls \"$HOST_MOUNT\" >/dev/null 2>&1 && test -r \"$RT/sbin/launchd_sim\""; then
+        skip "$c sees $RT/sbin/launchd_sim through $HOST_MOUNT"
+        return
+    fi
+    case $c in
+        xsim-native-aux) src=$AUX_DMG ;;
+        *) src=/runtime-image.dmg ;;
+    esac
+    case $c in
+        # the display image has no fusermount3 for non-root users; use the
+        # same root allow_other form as its /ios-mount-root
+        xsim-display) user=root; opts=(-o ro,allow_other); env=(--env "LD_LIBRARY_PATH=$DISPLAY_FUSE_LIB") ;;
+    esac
+    log "run   $c: umount -l $HOST_MOUNT; apfs-fuse ${opts[*]-} $src $HOST_MOUNT (as $user)"
+    docker exec --user root "$c" sh -c "umount -l \"$HOST_MOUNT\" 2>/dev/null; true"
+    if [ -n "$(docker exec "$c" sh -c "ls -A \"$HOST_MOUNT\" 2>/dev/null")" ]; then
+        fail "$c: $HOST_MOUNT still non-empty after lazy unmount; not mounting over it"
+        return
+    fi
+    docker exec -d --user "$user" "${env[@]}" "$c" "$APFS" "${opts[@]}" "$src" "$HOST_MOUNT"
+    for _ in $(seq "$MOUNT_WAIT_SECONDS"); do
+        docker exec "$c" sh -c "test -r \"$RT/sbin/launchd_sim\"" 2>/dev/null && break
+        sleep 1
+    done
+    if docker exec "$c" sh -c "test -r \"$RT/sbin/launchd_sim\"" 2>/dev/null; then
+        done_ "$c: in-container $HOST_MOUNT restored ($(docker exec "$c" sh -c "grep \" $HOST_MOUNT \" /proc/mounts | cut -d' ' -f4"))"
+    else
+        fail "$c: $HOST_MOUNT not readable within ${MOUNT_WAIT_SECONDS}s"
+    fi
+}
+
 for c in "${CONTAINERS[@]}"; do
     if ! docker inspect "$c" >/dev/null 2>&1; then
         fail "container $c does not exist"
         continue
     fi
     if container_running "$c"; then
-        if [ "$host_mount_created_this_run" = 1 ]; then
-            log "warn  $c was already running before the host mount was restored; its cache bind may hide the submount (owner must restart it)"
-        fi
         skip "$c already running"
+        repair_container_host_view "$c"
     else
         if docker start "$c" >/dev/null; then
             done_ "started $c"

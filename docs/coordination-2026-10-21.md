@@ -162,3 +162,15 @@ endpoint is not connected"). Repair: remount on the host under the user's
 systemd manager (`systemd-run --user --unit=xsim-runtime26-mount`), then
 replace the stale mount inside each container without restarting it. The
 recovery script is being changed to launch the host mount the same way.
+
+Repair completed at about 15:50 local: host unit `xsim-runtime26-mount.service`
+active (Type=forking, KillMode=process); in-container mounts replaced in all
+four containers without a restart (display needed the root `allow_other`
+form because its image lacks `fusermount3` for non-root). Host and every
+container read `sbin/launchd_sim` with SHA-256 `8ec3fd55…` through the
+restored path. `tools/recover_environment.sh` now launches the host mount
+through `systemd-run --user` and repairs a disconnected in-container view of
+the host mount instead of asking owners to restart; its idempotent re-run
+skips every step. Evidence
+`.cache/evidence/environment-recovery-2026-10-21/result.json`. Suite: 329
+tests OK, 3 skipped.
