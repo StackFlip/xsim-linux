@@ -1,6 +1,7 @@
 /* Real request/reply threads around libdispatch's exact SYNC_IPC kevent. */
 #include "workloop.h"
 #include "mach_msg2.h"
+#include "workloop_sync_ipc_refusal.h"
 #include <stdatomic.h>
 extern int printf(const char *,...),fflush(void *);
 extern int strcmp(const char *,const char *);
@@ -51,6 +52,14 @@ static uint32_t destination_mach;
 static uint64_t destination_tid;
 static const uint64_t destination_key=0xabcdef004849;
 static uint32_t destination_ready,destination_release,destination_done;
+/* Diagnostic-record controls: the actual refusal and the adapter's record of it. */
+static int current_priority,owner_gate;
+static uint32_t callback_active,callback_owned,owner_name;
+static uint64_t owner_word;
+static int waiter_result=-1;
+static const uint64_t waiter_ident=0x5157;
+static struct xsim_sync_ipc_refusal *refusal;
+static int require_record;
 struct message {struct xsim_mach_header header;uint64_t payload;unsigned char trailer[128];};
 struct sender_state {int special;uint32_t reply;int result;};
 static void worker(unsigned long p){(void)p;atomic_store(&failed,1);}
@@ -66,6 +75,7 @@ static void callback(uint64_t *k,void **list,int *n)
         return;
     }
     if(!require_attachment || *k!=key || atomic_exchange(&callback_requested,2)!=1){atomic_store(&failed,1);return;}
+    if(owner_gate && (semaphore_signal(callback_active) || semaphore_timedwait(callback_owned,30)))atomic_store(&failed,1);
     callback_result=roundtrip(1);
     if(semaphore_signal(callback_done))atomic_store(&failed,1);
 }
@@ -108,6 +118,39 @@ static long change(uint64_t id,struct xsim_kevent_qos *e,int *error)
     long r=kevent_id(id,e,1,&receipt,1,0,0,0x403);
     *error=r==1 && (receipt.flags&0x4000)?(int)receipt.data:r?-1:0;
     return r;
+}
+/* A real waiter discovers the main thread as the loop owner while the
+ * servicer's callback is active, then the owner ends ownership and wakes it. */
+static void *ownership_waiter(void *unused)
+{
+    (void)unused;
+    struct xsim_kevent_qos e={.ident=waiter_ident,.filter=-17,.flags=9,.fflags=4|0x80,
+        .ext={0,(uintptr_t)&owner_word,UINT64_MAX,owner_word}};
+    change(key,&e,&waiter_result);
+    return 0;
+}
+static pthread_t owner_waiter;
+static int own_loop(void)
+{
+    owner_name=pthread_mach_thread_np(pthread_self());owner_word=owner_name;
+    if(semaphore_timedwait(callback_active,30) || pthread_create(&owner_waiter,0,ownership_waiter,0))return 1;
+    for(int i=0;i<3000;i++) {
+        struct xsim_workloop_snapshot state={0};
+        if(!inspect(key,&state) && state.owner==owner_name) {
+            printf("loop_owner_discovered owner=%u\n",owner_name);fflush(0);
+            return semaphore_signal(callback_owned)!=0;
+        }
+        usleep(1000);
+    }
+    return 2;
+}
+static int release_owner(void)
+{
+    struct xsim_kevent_qos e={.ident=waiter_ident,.filter=-17,.flags=0xa,.fflags=8|0x20};
+    int error=0;struct xsim_workloop_snapshot state={0};
+    if(change(key,&e,&error) || error || pthread_join(owner_waiter,0) || waiter_result)return 1;
+    if(inspect(key,&state) || state.owner)return 2;
+    printf("loop_owner_released=1 waiter_result=%d\n",waiter_result);return 0;
 }
 static void *lifetime_owner(void *unused)
 {
@@ -195,6 +238,9 @@ static int roundtrip(int special)
     if(recv||msg.header.id!=0x4848||msg.payload!=0x1122334455667788)return 2;
     uint32_t reply=msg.header.remote,type=0,refs=0;
     if(mach_port_type(mach_task_self_,reply,&type)||mach_port_get_refs(mach_task_self_,reply,2,&refs))return 3;
+    /* After the donor thread starts, the actual servicer raises its own
+     * Linux nice above the donor's, as an inherited callback nice would. */
+    if(special && current_priority && __linux_syscall(141,0,0,19,0,0,0))return 15;
     uint64_t target=foreign_servicer && special?destination_key:key;
     word=target;
     struct xsim_kevent_qos e={.ident=reply,.filter=-17,.flags=9,.udata=target,
@@ -203,6 +249,7 @@ static int roundtrip(int special)
     int validation=validate?validate(reply,&port_state):-1;
     struct xsim_workloop_snapshot initial={0};
     if(special && require_attachment && inspect(target,&initial))return 10;
+    uint64_t recorded=refusal?refusal->count:0;
     int error=-1;long count=change(target,&e,&error);
     printf("server_validation=%d actual_port_state=0x%llx\n",validation,(unsigned long long)port_state);
     printf("sync_ipc special=%d request_id=%d reply_name=%u actual_type=0x%x refs=%u result=%ld receipt=%d\n",
@@ -221,7 +268,8 @@ static int roundtrip(int special)
         /* A client-side note alone cannot prove a real server attachment.
          * Match the actual original state-4 special reply and require XNU's
          * WORKLOOP_KNOTE state, retaining the real send-once right. */
-        int refused=foreign_servicer && !foreign_attachment;
+        int diagnosed=current_priority || owner_gate;
+        int refused=(foreign_servicer && !foreign_attachment) || diagnosed;
         if(port_state!=0x10400040000ULL || error!=(refused?45:0) ||
            count!=(refused?1:0) || present || attached.notes!=initial.notes+!refused ||
            linked_state!=(refused?0x10400040000ULL:0x10200040000ULL) ||
@@ -237,8 +285,31 @@ static int roundtrip(int special)
         }
         if(foreign_servicer)printf("foreign_servicer_control actual_special_reply=1 truthful_refusal=%d no_linkage_mutation=%d destination_callbacks=%u\n",
             error==45,linked_state==port_state,attached.callbacks);
-        if(!attachment_error && !foreign_servicer && priority_control("attached"))attachment_error=11;
+        if(!attachment_error && !refused && priority_control("attached"))attachment_error=11;
+        if(diagnosed && !refusal)printf("refusal_record_absent=1\n");
+        else if(diagnosed) {
+            struct xsim_sync_ipc_refusal r=*refusal;
+            uint32_t self=pthread_mach_thread_np(pthread_self());
+            int tid=__linux_syscall(186,0,0,0,0,0,0);
+            printf("sync_ipc_refusal_record count=%llu branch=%d error=%d gate=0x%x ident=%llu flags=0x%x fflags=0x%x owner=%u servicer=%u current=%u validation=%d state=0x%llx backend=%d inspect=%d/%llu/%llu/%llu/%llu tid=%d servicer_tid=%d nice=%d servicer_nice=%d\n",
+                (unsigned long long)r.count,r.branch,r.error,r.gate,(unsigned long long)r.ident,r.flags,r.fflags,
+                r.owner,r.servicer,r.current,r.validation,(unsigned long long)r.port_state,r.backend,r.inspect_error,
+                (unsigned long long)r.inspect[0],(unsigned long long)r.inspect[1],(unsigned long long)r.inspect[2],
+                (unsigned long long)r.inspect[3],r.current_tid,r.servicer_tid,20-r.current_priority,20-r.servicer_priority);
+            int common=r.magic!=XSIM_SYNC_IPC_REFUSAL_MAGIC || r.version!=XSIM_SYNC_IPC_REFUSAL_VERSION ||
+                r.count!=recorded+1 || r.error!=45 || r.ident!=reply || r.flags!=9 || r.fflags!=0x80000100U ||
+                r.current!=self || r.servicer!=self || r.active!=1 || r.validation!=45 ||
+                r.port_state!=0x10400040000ULL || r.current_tid!=tid || r.servicer_tid!=tid;
+            int shape=owner_gate?
+                r.branch!=XSIM_SYNC_IPC_BRANCH_GATE || r.gate!=XSIM_SYNC_IPC_GATE_OWNER || r.owner!=owner_name ||
+                    r.backend!=-1 || r.inspect_error!=-1:
+                r.branch!=XSIM_SYNC_IPC_BRANCH_BACKEND || r.gate || r.owner || r.backend!=45 || r.inspect_error ||
+                    r.inspect[0] || r.inspect[1] || r.current_priority!=1 || r.servicer_priority!=1;
+            if(common || shape)attachment_error=13;
+        }
     }
+    /* Accepted answers (0, ENOENT) are never recorded. */
+    if(refusal && !foreign_servicer && !(special && (current_priority || owner_gate)) && refusal->count!=recorded)attachment_error=14;
     /* No request is consumed by kevent; the actual send-once right must still reply. */
     msg=(struct message){.payload=0x8877665544332211};
     int send=mach_msg2_internal(&msg,1|(8ULL<<32),pair(18,32),pair(reply,0),pair(0,0x4849),0,0,0);
@@ -454,6 +525,8 @@ int main(int argc,char **argv)
     else if(argc==3 && !strcmp(argv[2],"--foreign-servicer-control")){require_attachment=1;foreign_servicer=1;}
     else if(argc==3 && !strcmp(argv[2],"--require-foreign-attachment")){require_attachment=1;foreign_servicer=1;foreign_attachment=1;}
     else if(argc==3 && !strcmp(argv[2],"--foreign-priority-refusal")){require_attachment=1;foreign_servicer=1;foreign_priority=1;}
+    else if(argc==3 && !strcmp(argv[2],"--current-priority-refusal")){require_attachment=1;current_priority=1;}
+    else if(argc==3 && !strcmp(argv[2],"--owner-gate-refusal")){require_attachment=1;owner_gate=1;}
     else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
         require_attachment=1;
@@ -469,6 +542,11 @@ int main(int argc,char **argv)
     if(pthread_workqueue_setup(&config,sizeof(config))||mach_port_allocate(mach_task_self_,1,&service)||
        mach_port_insert_right(mach_task_self_,service,service,20))return 4;
     validate=(int (*)(uint32_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_validate");
+    refusal=(struct xsim_sync_ipc_refusal *)dlsym(p,"xsim_workloop_sync_ipc_refusal");
+    require_record=getenv("XSIM_SYNC_IPC_REQUIRE_RECORD")!=0;
+    if(require_record && !refusal)return 19;
+    if(owner_gate && (semaphore_create(mach_task_self_,&callback_active,0,0) ||
+       semaphore_create(mach_task_self_,&callback_owned,0,0)))return 16;
     if(lifetime_mode || foreign_attachment) {
         backend=(int (*)(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t))dlsym(p,"xsim_workloop_sync_ipc_backend_rpc");
         backend_inspect=(int (*)(uint64_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_backend_inspect");
@@ -495,7 +573,10 @@ int main(int argc,char **argv)
         struct xsim_kevent_qos request={.ident=key,.filter=-17,.flags=1,.fflags=1,
             .qos=(int)_pthread_qos_class_encode(0x15,0,0)};
         int error=0;
-        if(change(key,&request,&error)||error || semaphore_timedwait(callback_done,30))return 13;
+        if(change(key,&request,&error)||error)return 13;
+        if(owner_gate && own_loop())return 20;
+        if(semaphore_timedwait(callback_done,30))return 13;
+        if(owner_gate && release_owner())return 21;
         second=callback_result;
         request.flags=2;
         if(change(key,&request,&error)||error || destroy_loop(key) || semaphore_destroy(mach_task_self_,callback_done))return 14;
@@ -524,5 +605,7 @@ int main(int argc,char **argv)
     }
     if(mach_port_destroy(mach_task_self_,service)||first||second||atomic_load(&failed))return 5;
     printf("actual_sync_request_reply_threads=1 ordinary_send_once_ENOENT=1 attachment_required=%d cleanup=1\n",require_attachment);
+    /* Lets a record-only observer read the adapter record from a live process. */
+    if(getenv("XSIM_SYNC_IPC_HOLD")){printf("sync_ipc_probe_holding pid=%d\n",__linux_syscall(39,0,0,0,0,0,0));fflush(0);usleep(20000000);}
     return 0;
 }

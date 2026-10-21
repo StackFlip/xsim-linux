@@ -18,7 +18,8 @@ class WorkloopObserverAddressTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='tuple-map-test-') as tmp:
             directory = Path(tmp)
             source, obj, library = [directory / name for name in ('fixture.c', 'fixture.o', 'fixture.dylib')]
-            source.write_text('int workloop_change(void *loop, void *event) { return loop == event ? 0 : 45; }\n')
+            source.write_text('int workloop_change(void *loop, void *event) { return loop == event ? 0 : 45; }\n'
+                              'char xsim_workloop_sync_ipc_refusal[184];\n')
             subprocess.run(['clang-19', '--target=x86_64-apple-macos11', '-ffreestanding',
                             '-c', str(source), '-o', str(obj)], check=True, capture_output=True)
             subprocess.run(['ld64.lld', '-arch', 'x86_64', '-dylib', '-platform_version',
@@ -30,6 +31,8 @@ class WorkloopObserverAddressTests(unittest.TestCase):
             entry = resolve_entry(image, mapped)
             self.assertEqual(entry['address'], 0x70000000 + vm)
             self.assertEqual(entry['code'], image.data[image.file_offset(vm):image.file_offset(vm) + 16].hex())
+            record_vm = image.symbols['_xsim_workloop_sync_ipc_refusal']
+            self.assertEqual(entry['record_address'], 0x70000000 + record_vm)
             for invalid in ('', mapped + '\n' + mapped,
                             mapped.replace('r-xp', 'rw-p'),
                             mapped.replace('00000000 00:01', '10000000 00:01'),

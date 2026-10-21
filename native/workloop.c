@@ -4,6 +4,7 @@
  * operations fail explicitly. See docs/workloop-progress.md for its scope. */
 #include "workloop.h"
 #include "workloop_priority.h"
+#include "workloop_sync_ipc_refusal.h"
 #include <stdatomic.h>
 extern int *__error(void);
 extern void *dlsym(void *,const char *);
@@ -54,6 +55,7 @@ struct loop {
     struct xsim_kevent_qos pending[EVENTS];int count;
 #ifdef XSIM_SYNC_IPC_BACKEND
     int sync_ipc_registered;
+    int servicer_tid; /* diagnostic only: Linux TID of the bound servicer */
 #endif
 };
 struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice;uint32_t started;unsigned char data[32768];};
@@ -198,6 +200,7 @@ static int owner_from_value(uint64_t value,uint32_t *owner)
 }
 #ifdef XSIM_SYNC_IPC_VALIDATION
 extern int xsim_workloop_sync_ipc_rpc(uint32_t,int *,uint64_t *);
+struct sync_ipc_trace {int branch,validation,backend;uint64_t port_state;};
 #ifdef XSIM_SYNC_IPC_BACKEND
 extern int xsim_workloop_sync_ipc_backend_rpc(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t);
 static int sync_backend(unsigned int op,uint64_t id,uint32_t name,uint32_t servicer,uint64_t output)
@@ -209,6 +212,45 @@ long xsim_sys_setpriority(int which,int who,int priority)
 {return -sync_backend(7,(uint32_t)priority,(uint32_t)which,(uint32_t)who,0);}
 int xsim_workloop_sync_ipc_backend_inspect(uint64_t id,uint64_t *state)
 {return sync_backend(6,id,0,0,(uintptr_t)state);}
+/* Diagnostic only; see workloop_sync_ipc_refusal.h. Written under state_lock
+ * after the answer is decided. Nothing reads it back into an answer. */
+struct xsim_sync_ipc_refusal xsim_workloop_sync_ipc_refusal;
+static void record_refusal(struct loop *loop,const struct xsim_kevent_qos *event,
+                           const struct sync_ipc_trace *trace,int error)
+{
+    struct xsim_sync_ipc_refusal *r=&xsim_workloop_sync_ipc_refusal;
+    uint64_t count=r->count+1;int saved=*__error();
+    *r=(struct xsim_sync_ipc_refusal){.magic=XSIM_SYNC_IPC_REFUSAL_MAGIC,.version=XSIM_SYNC_IPC_REFUSAL_VERSION,
+        .count=count,.branch=trace->branch,.error=error,
+        .gate=xsim_sync_ipc_gate(loop->owner,loop->active,loop->servicer,loop->sched_priority),
+        .current=pthread_mach_thread_np(pthread_self()),.loop_id=loop->id,.ident=event->ident,
+        .flags=event->flags,.fflags=event->fflags,.xflags=event->xflags,.owner=loop->owner,
+        .servicer=loop->servicer,.active=loop->active,.sched_priority=loop->sched_priority,
+        .validation=trace->validation,.backend=trace->backend,.port_state=trace->port_state,
+        .inspect_error=-1,.servicer_tid=loop->servicer_tid,.base_nice=base_nice};
+    if(trace->backend>=0)r->inspect_error=sync_backend(6,loop->id,0,0,(uintptr_t)r->inspect);
+    r->pid=__linux_syscall(39,0,0,0,0,0,0);
+    r->current_tid=__linux_syscall(186,0,0,0,0,0,0);
+    r->current_priority=__linux_syscall(140,0,0,0,0,0,0);
+    r->current_policy=__linux_syscall(145,0,0,0,0,0,0);
+    if(r->servicer_tid) {
+        r->servicer_priority=__linux_syscall(140,0,r->servicer_tid,0,0,0,0);
+        r->servicer_policy=__linux_syscall(145,r->servicer_tid,0,0,0,0,0);
+    }
+    struct {int64_t sec,nsec;} now={0};
+    if(!__linux_syscall(228,0,(long)&now,0,0,0,0)){r->realtime_sec=now.sec;r->realtime_nsec=now.nsec;}
+    _simple_dprintf(2,"xsim_sync_ipc_refusal count=%llu branch=%d error=%d gate=0x%x loop=0x%llx ident=%llu "
+        "flags=0x%x fflags=0x%x xflags=0x%x owner=%u servicer=%u current=%u active=%d sched=%d validation=%d "
+        "state=0x%llx backend=%d inspect=%d/%llu/%llu/%llu/%llu tid=%d prio=%d policy=%d servicer_tid=%d "
+        "servicer_prio=%d servicer_policy=%d base_nice=%d\n",
+        (unsigned long long)count,r->branch,error,r->gate,(unsigned long long)r->loop_id,
+        (unsigned long long)r->ident,r->flags,r->fflags,r->xflags,r->owner,r->servicer,r->current,
+        r->active,r->sched_priority,r->validation,(unsigned long long)r->port_state,r->backend,
+        r->inspect_error,(unsigned long long)r->inspect[0],(unsigned long long)r->inspect[1],
+        (unsigned long long)r->inspect[2],(unsigned long long)r->inspect[3],r->current_tid,
+        r->current_priority,r->current_policy,r->servicer_tid,r->servicer_priority,r->servicer_policy,base_nice);
+    *__error()=saved;
+}
 #endif
 /* The server verifies actual right type and port inheritance state. It
  * returns ENOENT for a missing/ineligible chain, never a false attachment.
@@ -222,15 +264,17 @@ int xsim_workloop_sync_ipc_validate(uint32_t name,uint64_t *state)
     if(error==2 || error==3 || error==45)return error;
     return 5; /* includes an unexpected attachment success */
 }
-static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event)
+static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event,struct sync_ipc_trace *trace)
 {
+    trace->branch=XSIM_SYNC_IPC_BRANCH_SHAPE;
     struct note *note=find_note(loop,event->ident,WORKLOOP_FILTER);
     if(!note && (event->flags&DELETE))return event->flags&ADD?0:2;
     if(!note && !(event->flags&ADD))return 2;
     if(note && (note->event.fflags&0x8000000fU)!=0x80000000U)return 22;
 #ifdef XSIM_SYNC_IPC_BACKEND
     if(note && (event->flags&DELETE)) {
-        int error=sync_backend(2,loop->id,(uint32_t)event->ident,0,0);
+        trace->branch=XSIM_SYNC_IPC_BRANCH_REMOVE;
+        int error=trace->backend=sync_backend(2,loop->id,(uint32_t)event->ident,0,0);
         if(error)return error;
         *note=(struct note){0};return 0;
     }
@@ -248,11 +292,16 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event)
 #ifdef XSIM_SYNC_IPC_BACKEND
     if(note){note->event=*event;return 0;}
     uint64_t port_state=0;
-    int eligibility=xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&port_state);
+    trace->branch=XSIM_SYNC_IPC_BRANCH_VALIDATION;
+    int eligibility=trace->validation=xsim_workloop_sync_ipc_validate((uint32_t)event->ident,&port_state);
+    trace->port_state=port_state;
     if(eligibility!=45)return eligibility;
+    trace->branch=XSIM_SYNC_IPC_BRANCH_GATE;
     if(loop->owner || !loop->active || !loop->servicer || loop->sched_priority)return 45;
+    trace->branch=XSIM_SYNC_IPC_BRANCH_CAPACITY;
     note=empty_note(loop);if(!note)return 12;
-    int error=sync_backend(1,loop->id,(uint32_t)event->ident,loop->servicer,0);
+    trace->branch=XSIM_SYNC_IPC_BRANCH_BACKEND;
+    int error=trace->backend=sync_backend(1,loop->id,(uint32_t)event->ident,loop->servicer,0);
     if(error)return error;
     loop->sync_ipc_registered=1;note->used=1;note->event=*event;return 0;
 #else
@@ -263,10 +312,20 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event)
 static int workloop_change(struct loop *loop,struct xsim_kevent_qos *event,struct note **blocked)
 {
     unsigned int command=event->fflags&0x8000000fU;
+#ifdef XSIM_SYNC_IPC_BACKEND
+    struct sync_ipc_trace trace={.branch=XSIM_SYNC_IPC_BRANCH_CONTRACT,.validation=-1,.backend=-1};
+    if(command==0x80000000U && (event->xflags || event->fflags&~0x800001ffU)) {
+        record_refusal(loop,event,&trace,45);return 45;
+    }
+#endif
     if(event->xflags || event->fflags&~0x800001ffU)return 45;
     if(command==0x80000000U) {
-#ifdef XSIM_SYNC_IPC_VALIDATION
-        return sync_ipc_change(loop,event);
+#ifdef XSIM_SYNC_IPC_BACKEND
+        int error=sync_ipc_change(loop,event,&trace);
+        if(xsim_sync_ipc_fatal(error))record_refusal(loop,event,&trace,error);
+        return error;
+#elif defined(XSIM_SYNC_IPC_VALIDATION)
+        struct sync_ipc_trace unused={0};return sync_ipc_change(loop,event,&unused);
 #else
         return 45; /* no real turnstile sync IPC backend */
 #endif
@@ -549,6 +608,7 @@ static void *deliver(void *context)
     _pthread_setspecific_static(4,(const void *)(uintptr_t)priority);
     lock();job->loop->servicer=pthread_mach_thread_np(pthread_self());
 #ifdef XSIM_SYNC_IPC_BACKEND
+    job->loop->servicer_tid=__linux_syscall(186,0,0,0,0,0,0);
     if(job->loop->sync_ipc_registered)
         job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,0);
 #endif
@@ -667,6 +727,9 @@ static void *manager(void *context)
         if(!result){if(semaphore_wait(job.started))job.error=5;result=pthread_join(worker,0);}
         semaphore_destroy(mach_task_self_,job.started);
         lock();loop->active=0;loop->servicer=0;++loop->callbacks;
+#ifdef XSIM_SYNC_IPC_BACKEND
+        loop->servicer_tid=0;
+#endif
         if(result||job.error)loop->error=result?result:job.error;
         int error=loop->error;unlock();if(error)break;
     }

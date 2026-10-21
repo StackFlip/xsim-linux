@@ -12,7 +12,10 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.observe_original_startup_fault import SCAN, TARGETS
+from tools.observe_original_startup_fault import SCAN, TARGETS as STARTUP_TARGETS
+# The measured original runningboardd image (bootstrap-ownership-v62-r1).
+TARGETS = dict(STARTUP_TARGETS, runningboardd=(
+    'usr/libexec/runningboardd', '808ddfa7f8e255655ed1d6a0ff8e24ba8c6d602715b3117c3ce2238cb4579592'))
 from tools.run_simulator_bootstrap import Recorder, sha256, verify_snapshot
 from xsim.macho import MachO
 
@@ -33,8 +36,13 @@ def resolve_entry(image, maps):
     address = start - (segment.address + offset - segment.file_offset) + vm
     if not start <= address < end or address + 16 > end:
         raise ValueError('workloop_change is outside the executable adapter mapping')
-    return dict(address=address, vm=vm, adapter_path=mapped[5],
-                code=image.data[image.file_offset(vm):image.file_offset(vm) + 16].hex())
+    result = dict(address=address, vm=vm, adapter_path=mapped[5],
+                  code=image.data[image.file_offset(vm):image.file_offset(vm) + 16].hex())
+    # Same slide for every segment: the adapter's sync-IPC refusal record.
+    record_vm = image.symbols.get('_xsim_workloop_sync_ipc_refusal')
+    if record_vm is not None:
+        result.update(record_vm=record_vm, record_address=address - vm + record_vm)
+    return result
 
 
 def main():
@@ -45,6 +53,8 @@ def main():
                         choices=('xsim-native', 'xsim-native-aux', 'xsim-bootstrap', 'xsim-display'))
     parser.add_argument('--target', required=True, choices=TARGETS)
     parser.add_argument('--bound-seconds', type=int, default=390)
+    parser.add_argument('--record-only', action='store_true',
+                        help='Set no breakpoint; read only the adapter refusal record at the fault or bound')
     parser.add_argument('--max-observations', type=int, default=128,
                         help='Retain this many recent requests while following returns until error45')
     args = parser.parse_args()
@@ -88,7 +98,11 @@ def main():
         source = Path(__file__).with_name('workloop_sync_ipc_observer.gdb.in')
         script = evidence / 'observe.gdb'
         config = dict(entry='*' + hex(entry['address']), stop_after_result=45,
-                      max_observations=args.max_observations, max_total_requests=4096)
+                      max_observations=args.max_observations, max_total_requests=4096,
+                      record_address=entry.get('record_address'))
+        if args.record_only:
+            assert entry.get('record_address'), 'Adapter has no refusal record'
+            config['entry'] = None
         script.write_text(source.read_text().replace('OBSERVER_CONFIG', repr(config)))
         report.update(observer_source_sha256=sha256(source), rendered_observer_sha256=sha256(script))
         guard = ("python import pathlib,hashlib; p=pathlib.Path('/proc/%d'); "
@@ -111,6 +125,10 @@ def main():
         report['observation'] = rows[-1] if rows else None
         report['refusal_observed'] = bool(rows and any(item.get('result') == 45
                                             for item in rows[-1]['observations']))
+        record = rows[-1].get('refusal_record') if rows else None
+        report['refusal_record'] = record
+        if args.record_only:
+            report['refusal_observed'] = bool(record and record.get('fields', {}).get('count'))
     except Exception as error:
         report['error'] = repr(error)
     report['elapsed_seconds'] = time.monotonic() - started

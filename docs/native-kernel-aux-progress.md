@@ -1,7 +1,116 @@
 ## Status
-Blocker: Original runningboardd traps with SIGILL in libdispatch when its kevent that waits for queue ownership during SpringBoard's first assertion commit returns EACCES; our probe shows that EACCES comes from a refused Linux nice change on the workloop callback thread, fixed in a frozen adapter release that original runningboardd has not yet run.
-Evidence: .cache/evidence/native-workloop-ownership-v62-aux-run-r3/summary.json
-Next: Bootstrap must install release fa78e37b on a new prefix and replay the original selected lifecycle, then measure whether runningboardd's assertion-commit ownership wait returns without error.
+Blocker: Original runningboardd traps with SIGILL in libdispatch when its kevent that registers a synchronous IPC handoff on its workloop returns ENOTSUP; which of our refusal checks answers it is unmeasured, and the leading candidates are the loop's discovered owner and the server refusing a Linux priority raise for a servicer left at a higher nice.
+Evidence: .cache/evidence/native-runningboard-sync-ipc-v63-aux-r1/summary.json
+Next: Bootstrap installs the frozen diagnostic adapter release 042ad5a4 on a new prefix, replays runningboardd and reads the adapter's refusal record at the trap; kernel then corrects the branch it names.
+
+## Runningboardd synchronous-IPC ENOTSUP: refusal branch diagnostic (component)
+
+Measured on `xsim-native-aux` with our sync-IPC probe against the original
+iOS 26.5 libsystem_c (`a9c74bab`, platform 7). No original runningboardd ran
+here. This is a component result and changes no acceptance check. Summary:
+`.cache/evidence/native-runningboard-sync-ipc-v63-aux-r1/summary.json`.
+
+The original failure is bootstrap's v62 replay
+(`.cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json`).
+libdispatch `__dispatch_sync_ipc_handoff_begin` registers the received special
+reply port on the current workloop: `EVFILT_WORKLOOP`, flags `EV_ADD|EV_DISABLE`
+(9), fflags `NOTE_WL_SYNC_IPC|NOTE_WL_IGNORE_ESTALE` (`0x80000100`). It traps on
+any answer other than 0 or ENOENT. The trap literal is "BUG IN LIBDISPATCH" in
+the handoff's own cold path, so the 45 is an error receipt for that change. A
+`kevent_id` -1 would have crashed in `_dispatch_kq_poll` instead, so the
+call-level -45 returns in `xsim_sys_kevent_id` are ruled out. Three checks
+remain that can answer 45:
+
+- the adapter's contract check (xflags, or fflags outside `0x800001ff`);
+- the adapter's loop gate in `sync_ipc_change`: a discovered owner, no active
+  callback, no servicer, or a loop scheduling priority;
+- the server attach (`native/workloop_sync_ipc_backend_v53.c`): a port that
+  already has a sync link, an owner other than the servicer, a dead servicer, a
+  donation above the servicer's base priority, or a needed Linux priority
+  raise (`native/workloop_sync_ipc_linux_v53.cpp`).
+
+The v62 change made two of these newly reachable. Ownership waits now succeed,
+so a loop can carry a discovered owner. A callback that cannot lower its nice
+now keeps running at the higher nice. The replay recorded no adapter or server
+state at the trap, so which branch answered runningboardd is still unmeasured.
+
+Before, on v62 `fa78e37b` (prefix `native-workloop-ownership-v62-aux-r2-prefix`):
+two new probe modes reproduce both shapes with runningboardd's exact tuple.
+`--owner-gate-refusal` has a real waiter discover the main thread as owner while
+the servicer's callback is active. `--current-priority-refusal` has the servicer
+raise itself to nice 19 after its donor thread starts at the base nice 12. Both
+return receipt 45, leave the port unlinked (`0x10400040000`) and still deliver
+the real reply. From outside they look identical. The success control
+`--require-attachment` attaches (receipt 0). Each run exits 0 in 20-24 s.
+
+After, on candidate `351706c6` (new prefix `native-runningboard-sync-ipc-v63-aux-r1-prefix`):
+the receipts are unchanged (0/45/45). The adapter now records each answer
+libdispatch traps on, and its branch, in the exported 184-byte
+`_xsim_workloop_sync_ipc_refusal` (`native/workloop_sync_ipc_refusal.h`). It
+also writes one stderr line starting `xsim_sync_ipc_refusal`. The probe checks
+every field:
+
+- priority shape: branch 6 (server attach), backend 45, gate 0, servicer equals
+  caller, Linux nice 19 for both, server loop state empty;
+- owner shape: branch 4 (gate), gate mask 1, owner 1287 (the main thread's Mach
+  name), no backend call;
+- success: the record count does not change.
+
+The record is written only after the answer is decided. No answer reads it,
+and a unit test checks that the record function cannot return a value.
+
+The kernel-owned observer `tools/observe_workloop_sync_ipc.py` gains
+`--record-only` and a `runningboardd` target pinned to `808ddfa7`. In that mode
+it sets no breakpoint, reads the record at the fault or at its time bound, and
+detaches. A new rule-10 fixture (SIGRTMIN+1 twice, int3, then ud2) passes on the
+host and in this container (`observer-qualification-aux.json`). It then read the
+record from a live probe through the real v63 adapter mapping (VM `0x26410`,
+same slide as the text), and every compared field matched the probe's own
+output (`live-record-attempt2.json`). Attempt 1 never attached: the script read
+`/proc` maps without root. That is 2 of 3 replays.
+
+Contract (read-only XNU `xnu-12377.1.9`, `f6217f891`): a sync-IPC attach fails
+only with ENOENT, for a missing or ineligible right or `PORT_SYNC_LINK_ANY`.
+Any other link state is relinked (`osfmk/ipc/ipc_pset.c:611-668`). The
+turnstile inheritor is the workloop owner, otherwise the bound servicer
+(`bsd/kern/kern_event.c:2048-2054`). XNU has no ENOTSUP path and no priority
+failure here. Our 45 truthfully means "no backend for this shape". Which shape
+needs a backend is what the replay must show. No branch is dropped or faked.
+
+Regression: workqueue, workloop-poll, workloop-auxiliary and dispatch-async
+pass. As on v61 and v62, the old `workloop_probe_sim` fails at its duplicate
+SYNC_WAKE step (exit 18); that failure is inherited. Suite: 335 tests OK,
+3 skipped.
+
+Handoff: frozen release `/mnt/DATA/xsim-linux-cache/native-runningboard-sync-ipc-v63-provider-r1`,
+snapshot.json SHA-256 `042ad5a402e93426fef8e885b9df5a2174b236b354e74645911124ce3df2f7f0`.
+Its production bytes are identical to candidate `351706c6`. It adds the observer sources and replaces the candidate's probe source with the final one, which adds the hold mode.
+It changes only host `libxsim_kernel.dylib` (`78eff323` to `9af1a306`) and the
+overlay copy (`f6bd98ff` to `ad9abf46`). darlingserver `4f434f95` and all
+other files stay as in bootstrap's `25942cb8`. The receiver checks both base
+hashes and creates a new prefix. It copies its own v62 overlay with symlinks,
+replaces only the adapter, and installs `install-host-adapter.tar` with no
+server running. It then reads the record for the refusal just before the
+SIGILL, in one of two ways:
+
+- run `observe_workloop_sync_ipc.py --record-only --target runningboardd`
+  after the fixtures pass in `xsim-bootstrap` (it cannot share runningboardd
+  with another debugger);
+- or give runningboardd a `StandardErrorPath` in its own generated job plist,
+  which needs no debugger.
+
+`composition.json` `receiving_observation.decision` maps each branch to the
+next kernel step. Branch 4 with gate 1 means an owner-inheritor attachment.
+Branch 6 means the port's link state (bits 32-39 of `port_state`) and the
+servicer's nice decide between relinking and the priority refusal. The
+record's TIDs are in the Darling prefix's PID namespace.
+
+Final state: `xsim-native-aux` has the v63 host adapter `9af1a306` installed
+and no server running. darlingserver, mldr and libsystem_kernel are unchanged.
+The v62 aux prefix and overlay are preserved. Its stale `.init.pid` (zombie
+darlingserver 185980, State Z, no live server) is kept as
+`.init.pid.v63-r1-stale-zombie-185980`. The v63 prefix keeps its stopped
+server's `.init.pid`; check that the process is gone before reuse.
 
 ## Workloop ownership-wait EACCES: source measured and corrected (component)
 

@@ -11,6 +11,23 @@ observations = []
 request_count = 0
 def read(address, size):
     return bytes(gdb.selected_inferior().read_memory(address, size))
+RECORD_FIELDS = ('magic','version','count','branch','error','gate','current','loop_id','ident','flags',
+                 'reserved0','fflags','xflags','reserved1','owner','servicer','active','sched_priority',
+                 'validation','backend','port_state','inspect_error','pid','inspect_loops','inspect_notes',
+                 'inspect_inheritor','inspect_bound','current_tid','current_priority','current_policy',
+                 'servicer_tid','servicer_priority','servicer_policy','base_nice','reserved2',
+                 'realtime_sec','realtime_nsec')
+def refusal_record():
+    # Fixed 184-byte layout of native/workloop_sync_ipc_refusal.h.
+    address = config.get('record_address')
+    if not address:
+        return None
+    try:
+        raw = read(address, 184)
+    except gdb.error as error:
+        return dict(address=address, error=str(error))
+    return dict(address=address, bytes=raw.hex(),
+                fields=dict(zip(RECORD_FIELDS, struct.unpack('<IIQiiIIQQHHIIIIIiiiiQii4Qiiiiiiiiqq', raw))))
 def emit(kind, value):
     print('XSIM_SYNC_LOOP_' + kind + ' ' + json.dumps(value), flush=True)
 def frames():
@@ -49,7 +66,7 @@ class Returned(gdb.Breakpoint):
                     retained.append(dict(ident=event[0], flags=event[2], fflags=event[5]))
             self.item['retained_sync_notes'] = retained
             emit('RETURN', self.item)
-            if self.item['result'] == config.get('stop_after_result'):
+            if self.item['result'] == config.get('stop_after_result') and entry:
                 entry.enabled = False
         except Exception as error:
             self.item['return_error'] = str(error)
@@ -101,7 +118,8 @@ class Entry(gdb.Breakpoint):
         except Exception as error:
             emit('ERROR', dict(error=str(error)))
         return False
-entry = Entry(config['entry'], internal=True)
+# Record-only mode sets no breakpoint and reads the adapter record at the end.
+entry = Entry(config['entry'], internal=True) if config.get('entry') else None
 go = os.environ.get('XSIM_SYNC_LOOP_GO')
 if go:
     pathlib.Path(go).touch()
@@ -131,6 +149,7 @@ try:
     final_maps = pathlib.Path('/proc/%d/maps' % gdb.selected_inferior().pid).read_text()
 except OSError:
     final_maps = ''
+record = refusal_record() if gdb.selected_inferior().pid else None
 try:
     gdb.execute('detach')
     detached = True
@@ -138,5 +157,5 @@ except gdb.error:
     detached = False
 emit('RESULT', dict(outcome=outcome, observations=observations, signal=signal,
                     final_thread=final_thread, final_registers=final_registers, detached=detached,
-                    request_count=request_count, final_maps=final_maps))
+                    request_count=request_count, final_maps=final_maps, refusal_record=record))
 end
