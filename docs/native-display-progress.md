@@ -3,6 +3,53 @@ Blocker: In bootstrap's v65 replay, original backboardd creates its SimFramebuff
 Evidence: `.cache/evidence/display-ca-no-context-signature-v1/summary.json`
 Next: Once bootstrap's replay passes runningboardd, check that SpringBoard's first commit reaches backboardd; before that replay bootstrap should take listener `d8ffd59c` from frozen handoff `f006273a`, because its v65 listener `159493d1` still rejects the first partial update and restarts.
 
+## Leaked synthetic stall fixture removed from xsim-display (2026-10-21)
+
+While timing its v66 controls, kernel saw a `signals` process in
+`xsim-display` at about 393% CPU. It was not a baseline service. It was host
+PID 109884 (container PID 118801, starttime 3037846), the
+`handled-stall-churn` fixture from `tests/test_startup_trap_observer.py`, with
+four threads looping on `pthread_create`/`pthread_join`. Three idle
+`handled-stall` fixtures (host 90987, 91450 and 91996) and four host
+`docker exec` clients with PPID 1 had leaked alongside it. All of them start
+inside the previous display round's first suite attempt (22:56:44 to
+22:58:08, recorded as `unittest-attempt1-no-container-python.*`). Their
+environment carries that session's `CLAUDE_PID` 4163425 and
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display`. `xsim-display` had no python3 at
+the time, so `stop_fixture` raised `RuntimeError` and never signalled the
+stall fixtures, which never exit by themselves. The 23:01 rerun, made after
+python3 was installed, leaked nothing.
+
+`cleanup.py` signals a process only if every check passes: the
+`xsim-display` cgroup and shim parent, the fixture argv shape, a removed
+temporary directory, a start time inside that failed attempt, TracerPid 0,
+and a starttime re-read inside the container just before SIGKILL. All four
+passed and each kill exited 0. The fixtures and their `docker exec` clients
+are gone. Measured over 10 seconds, the `xsim-display` cgroup used 463.8% CPU
+before the kill (426.4% from PID 109884) and 0.1% after. The container
+inventory again matches the previous round's final inventory, and server
+164/starttime 128354 keeps TracerPid 0.
+
+Owner health afterwards comes from the accepted distinct-colors Core Animation
+to Qt and HID run, reused unchanged on `display-handoff-prefix-v3` with
+installed provider `7540acf7`, with no install. Attempt 1 stopped at the
+runner's own source-hash check before starting any process, because the
+probe source had changed in `fcaa2b5`. Attempt 2 checks the `e5e12b9` source
+through git instead and exits 0 in 45.5 seconds. Original render and HID
+exit 0, and the strict verifier passes. Final RGBA `d4ec48e2` and PNG
+`15ff34df` are byte-identical to the accepted readiness run. All ten
+installed provider hashes match before and after, and the final inventory is
+the baseline.
+
+The test file still leaves a stall fixture running whenever its
+container-side stop fails. That file is shared observer qualification code,
+so this round does not edit it. The narrow fix is to bound the stall in the
+fixture source with `alarm(60);` before `while (1) pause();`. Environment
+cleanup only. No Blocker, gate, metric, test or code changes, and all four
+Simulator acceptance checks remain false. Evidence is
+`.cache/evidence/display-signal-fixture-leak-cleanup-v1/summary.json`.
+Model Anthropic `claude-opus-5-5`.
+
 ## Bootstrap's v65 backboardd shows the no-client-context signature (2026-10-21)
 
 Bootstrap's v65 replay logs show original backboardd (namespace PID 95)
