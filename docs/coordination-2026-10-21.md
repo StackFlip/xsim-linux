@@ -174,3 +174,20 @@ the host mount instead of asking owners to restart; its idempotent re-run
 skips every step. Evidence
 `.cache/evidence/environment-recovery-2026-10-21/result.json`. Suite: 329
 tests OK, 3 skipped.
+
+## Kernel auxiliary round 1 on the workloop blocker stopped at the filter
+
+Anthropic `claude-opus-5-5` stopped at its provider filter while designing
+the native ownership probe (its crash-register SIGILL handler). No code,
+provider, prefix or measurement changed; checkpoint
+`.cache/evidence/native-workloop-ownership-v62-aux-run-r1/checkpoint.json`,
+commit `788a5ee`. Carried findings: XNU's workloop filter never returns
+EACCES for a sync wait (`kern_event.c:2428-2483`, `:2096-2152`,
+`:2520-2550`; only EACCES is `:1133`); the 13 arrived inside an event
+result; hypothesis that the adapter's delivery path stores a Linux
+`setpriority` EACCES (uid 1000 cannot lower nice) as the loop error and
+wakes the parked waiter with it; the workloop code lives in the adapters,
+so a v62 delta carries adapters and a new overlay rather than
+`/usr/bin/darlingserver`. Per the rotation rule the unchanged brief plus
+these findings is re-dispatched on OpenAI `gpt-6.1-sol`, T3 task
+`xsim-20261021-kernel-aux-workloop-ownership-r2`.
