@@ -1,7 +1,126 @@
 ## Status
-Blocker: Original runningboardd traps with SIGILL in libdispatch when its kevent that registers a synchronous IPC handoff on its workloop returns ENOTSUP; which of our refusal checks answers it is unmeasured, and the leading candidates are the loop's discovered owner and the server refusing a Linux priority raise for a servicer left at a higher nice.
-Evidence: .cache/evidence/native-runningboard-sync-ipc-v63-aux-r1/summary.json
-Next: Bootstrap installs the frozen diagnostic adapter release 042ad5a4 on a new prefix, replays runningboardd and reads the adapter's refusal record at the trap; kernel then corrects the branch it names.
+Blocker: Original runningboardd traps with SIGILL in libdispatch because registering a reply port on another workloop (synchronous IPC handoff) returned ENOTSUP while that loop had no running callback; our probe now attaches this case, but no original process has run the fix yet.
+Evidence: .cache/evidence/native-runningboard-sync-ipc-v64-aux-r1/summary.json
+Next: Bootstrap installs frozen release 67bc8a9c (host and overlay adapter plus darlingserver) on a new prefix and replays runningboardd, reading the refusal record if it still faults.
+
+## Runningboardd synchronous-IPC handoff to an idle workloop: unbound attachment (component)
+
+Measured on `xsim-native-aux` with our sync-IPC probe against the original
+iOS 26.5 libsystem_c (`a9c74bab`, platform 7). No original runningboardd ran
+here. This is a component result and changes no acceptance check. Summary:
+`.cache/evidence/native-runningboard-sync-ipc-v64-aux-r1/summary.json`.
+
+Bootstrap's v63 replay read the record at runningboardd's SIGILL and proved
+it belongs to the trap: the same thread, port and error, with count 1. It
+shows branch 4 (our loop gate) with gate 6: no active callback and no
+servicer.
+
+Cause. libdispatch `_dispatch_mach_ipc_handoff_async` (libdispatch
+`mach.c:2328-2346`) first pushes the handoff onto its target queue. When that
+queue's base workloop is not the current thread's, the push sends an
+immediate thread request kevent to it (`event_kevent.c:1702-1716,1849-1871`).
+It then registers the reply port on that same workloop
+(`_dispatch_sync_ipc_handoff_begin`, `event_kevent.c:946-981`). Our manager
+starts the callback asynchronously, so the registration sees the loop inactive
+or not yet bound, and the v63 gate answered 45.
+
+A thread is a loop's servicer only while that loop is active, under the same
+lock. So the trapping thread (alive about 26 ms) was handing off to a
+different workloop than any it served. Whether it was another adapter loop's
+servicer or a plain workqueue thread is not in the record and stays unknown.
+XNU's answer does not depend on it.
+
+Contract (read-only XNU `xnu-12377.1.9`, `f6217f891`):
+- `filt_wlattach` checks only EV_DISABLE and the UPDATE_QOS/DISCOVER_OWNER
+  bits (`bsd/kern/kern_event.c:2470-2482`).
+- The attach itself never consults an owner or servicer and fails only with
+  ENOENT (`osfmk/ipc/ipc_pset.c:611-668`).
+- The workloop turnstile's inheritor is the owner, otherwise the bound
+  servicer, otherwise none (`kern_event.c:2036-2054`), until
+  `kqueue_threadreq_bind` sets it (`:5611,5662-5668`).
+
+Before, on v63 `042ad5a4` (prefix `native-runningboard-sync-ipc-v63-aux-r1-prefix`):
+new probe modes have a servicer of one loop register its received special
+reply on another, idle loop with runningboardd's exact tuple.
+- `--idle-target-refusal` reproduces the original record field for field:
+  branch 4, gate 6, owner, servicer, active and scheduling priority 0,
+  validation 45, backend not asked, port state `0x10400040000`. It exits 0.
+- `--idle-target-race` uses libdispatch's order: thread request first, then
+  the registration. 16 of 16 registrations are refused (12 with gate 6, 4 with
+  gate 4) and none was bound at registration. It exits 5, as does
+  `--require-idle-target-attachment`.
+- Plain mode (main thread, idle loop) also gets the gate-6 refusal and exits 5.
+
+Change:
+- The adapter gate (`native/workloop.c` `sync_ipc_change`) now refuses only a
+  discovered owner or a fixed scheduling priority, and passes servicer 0 when
+  none is bound.
+- Server patch `darlingserver-workloop-sync-ipc-unbound-v64.patch` (reference
+  copy `native/workloop_sync_ipc_backend_v64.c`): ATTACH with servicer 0 links
+  the actual reply port to the workloop knote with no inheritor. It applies no
+  donation or Linux priority check. BIND keeps every v53 check.
+- A servicer clears itself under the lock after UNBIND, so a late attach
+  cannot name it.
+- A refused BIND is recorded as a new branch 8 in the unchanged 184-byte
+  record.
+
+After, on candidate `041e3d5b` (new prefix `native-runningboard-sync-ipc-v64-aux-r1-prefix`):
+- The same registration answers 0, and the port reaches workloop-knote link
+  state 2 (`0x10200040000`) with no inheritor.
+- The target loop's own worker binds as inheritor (inheritor = its TID),
+  sends the real reply and deletes the note. Server and client state return to
+  zero.
+- The race attaches 16 of 16, in both runs.
+- Unchanged: the owner gate (branch 4, gate 1) and the server
+  priority/Linux-nice refusal (branch 6) still answer 45.
+  `--require-attachment`, the foreign-attachment and backend-lifetime modes
+  pass, and plain mode exits 0.
+- `--foreign-servicer-control` (the v51 refusal expectation) exits 5
+  identically on v63 and v64. Its target has an active, bound servicer, which
+  v53 already attaches.
+
+Builds: the adapters differ only in `workloop.o`; three libkqueue objects
+differ by one byte of embedded build path. Server `2fb865a6` differs from
+`4f434f95` only in `sync-ipc-backend.c.o` beyond the MIG objects. A control
+rebuild of the unchanged v61 chain shows those MIG objects vary between any
+two builds (the generated-date comment).
+
+Regression: workqueue, workloop-poll, workloop-auxiliary and dispatch-async
+pass. The inherited `workloop_probe_sim` duplicate SYNC_WAKE step still exits
+18. Suite: 337 tests OK, 3 skipped.
+
+Limits: until a servicer binds, nothing receives the reply port's push (XNU
+pushes the pending workqueue thread request instead). BIND keeps the v53
+priority and Linux-nice refusals. If a new servicer cannot bind, that loop
+latches 45, now recorded as branch 8.
+
+Evidence integrity: a repeat overwrote three recorder files: the first
+baseline shutdown, the first candidate install and a stray empty-stdin
+restore. `recovery-index.json` preserves each from verbatim session-transcript
+lines. The install is fully recovered: exit 0 in 0.068 s, empty stdout. The
+first shutdown's exit code and output and the stray restore's result are
+irrecoverable and are not claimed. The recorder now refuses existing names
+and appends to `recorder-log.jsonl`.
+
+Handoff: frozen release `/mnt/DATA/xsim-linux-cache/native-runningboard-sync-ipc-v64-provider-r1`,
+snapshot.json SHA-256 `67bc8a9c9a6573d6757518bafe22729cd6f15a2c686f6df90c37f197d4d91b1b`.
+Its production bytes are identical to candidate `041e3d5b`.
+- It changes host `libxsim_kernel.dylib` (`9af1a306` to `4a4f8b43`), the
+  overlay copy (`ad9abf46` to `f430671e`) and `/usr/bin/darlingserver`
+  (`4f434f95` to `2fb865a6`). There is no RPC ABI change.
+- The receiver checks those base hashes over its composition `3a6e492f` and
+  creates a new prefix. It copies its own v63 overlay with symlinks, replaces
+  only the adapter, and installs `install-host-provider.tar` with no server
+  running. It then restarts the server from the new binary.
+- The record VM stays `0x26410`, so the record-only observer is unchanged.
+- `composition.json` `receiving_observation.decision` maps branches 8, 4/1,
+  4/8 and 6 to the next kernel step.
+
+Final state: `xsim-native-aux` has the v64 release bytes installed (server
+`2fb865a6`, host adapter `4a4f8b43`) and no server running. The v64 prefix
+keeps its stopped server's `.init.pid` 190283, a zombie
+(`final-init-pid-proof.json`); check it again before reuse. Stale PID files
+in both prefixes were set aside only after zombie proofs.
 
 ## Runningboardd synchronous-IPC ENOTSUP: refusal branch diagnostic (component)
 

@@ -63,9 +63,49 @@ static int require_record;
 struct message {struct xsim_mach_header header;uint64_t payload;unsigned char trailer[128];};
 struct sender_state {int special;uint32_t reply;int result;};
 static void worker(unsigned long p){(void)p;atomic_store(&failed,1);}
+/* Idle-target controls: a servicer of loop key registers its received special
+ * reply on another loop with no owner, no active callback and no servicer, as
+ * libdispatch _dispatch_mach_ipc_handoff_async does after pushing to the
+ * handoff queue's workloop. That loop's own worker then replies. */
+static int idle_target,idle_refusal,idle_race;
+static uint32_t idle_ready,idle_done,idle_reply;
+static int idle_attached,idle_result;
+static uint64_t idle_word;
+static long change(uint64_t,struct xsim_kevent_qos *,int *);
+static uint64_t pair(uint32_t,uint32_t);
+static int idle_controls(void);
+static void idle_target_callback(void)
+{
+    uint64_t actual[4]={0};
+    uint64_t tid=(unsigned int)__linux_syscall(186,0,0,0,0,0,0);
+    if(semaphore_timedwait(idle_ready,30)){idle_result=1;goto out;}
+    if(idle_attached) {
+        int checked=backend_inspect(destination_key,actual);
+        printf("idle_target_servicer_bound tid=%llu inheritor=%llu notes=%llu bound=%llu\n",(unsigned long long)tid,
+            (unsigned long long)actual[2],(unsigned long long)actual[1],(unsigned long long)actual[3]);
+        if(checked || actual[1]!=1 || actual[2]!=tid)idle_result=2;
+    }
+    struct message msg={.payload=0x8877665544332211};
+    if(mach_msg2_internal(&msg,1|(8ULL<<32),pair(18,32),pair(idle_reply,0),pair(0,0x4849),0,0,0))idle_result=3;
+    if(idle_attached) {
+        /* libdispatch _dispatch_sync_ipc_handoff_end on the target workloop. */
+        struct xsim_kevent_qos e={.ident=idle_reply,.filter=-17,.flags=7,.fflags=0x80000000U,.udata=destination_key};
+        int error=0;
+        if(change(destination_key,&e,&error) || error)idle_result=4;
+    }
+out:
+    if(semaphore_signal(idle_done))idle_result=5;
+}
 static void callback(uint64_t *k,void **list,int *n)
 {
     (void)list;*n=0;
+    if(idle_target) {
+        if(*k==destination_key){idle_target_callback();return;}
+        if(*k!=key || atomic_exchange(&callback_requested,2)!=1){atomic_store(&failed,1);return;}
+        callback_result=idle_controls();
+        if(semaphore_signal(callback_done))atomic_store(&failed,1);
+        return;
+    }
     if(foreign_servicer && *k==destination_key) {
         destination_mach=pthread_mach_thread_np(pthread_self());
         destination_tid=(unsigned int)__linux_syscall(186,0,0,0,0,0,0);
@@ -482,6 +522,94 @@ static int foreign_backend_controls(int race,int task_exit)
     return 0;
 }
 
+/* One handoff on the servicer of key. poke_first follows libdispatch: the
+ * push's thread request on the target precedes the SYNC_IPC registration,
+ * so whether the target's worker is already bound is a race. Otherwise the
+ * registration deterministically sees the target idle. */
+static int idle_handoff(int poke_first,int *bound_at_registration,int *receipt)
+{
+    struct sender_state state={.special=1};pthread_t thread;uint32_t reply=0;
+    if(receive_request(&state,&thread,&reply))return 60;
+    uint64_t initial=0,linked=0,actual[4]={0};
+    int validation=validate(reply,&initial);
+    struct xsim_kevent_qos request={.ident=destination_key,.filter=-17,.flags=1,.fflags=1,
+        .qos=(int)_pthread_qos_class_encode(0x15,0,0)};
+    int error=0;
+    if(poke_first && (change(destination_key,&request,&error) || error))return 61;
+    struct xsim_workloop_snapshot before={0};
+    int existed=inspect(destination_key,&before);
+    idle_word=destination_key;
+    struct xsim_kevent_qos e={.ident=reply,.filter=-17,.flags=9,.udata=destination_key,
+        .fflags=0x80000100U,.ext={0,(uintptr_t)&idle_word,UINT64_MAX,destination_key}};
+    uint64_t recorded=refusal?refusal->count:0;
+    long count=change(destination_key,&e,receipt);
+    int linked_validation=validate(reply,&linked),checked=backend_inspect(destination_key,actual);
+    uint32_t self=pthread_mach_thread_np(pthread_self());int tid=__linux_syscall(186,0,0,0,0,0,0);
+    *bound_at_registration=!checked && actual[2]!=0;
+    printf("idle_target_sync_ipc poke_first=%d caller_mach=%u caller_tid=%d reply=%u target_named=%d target_callbacks=%u "
+        "validation=%d initial_state=0x%llx result=%ld receipt=%d linked_validation=%d linked_state=0x%llx "
+        "backend=%d loops=%llu notes=%llu inheritor=%llu bound=%llu\n",
+        poke_first,self,tid,reply,existed,before.callbacks,validation,(unsigned long long)initial,count,*receipt,
+        linked_validation,(unsigned long long)linked,checked,(unsigned long long)actual[0],(unsigned long long)actual[1],
+        (unsigned long long)actual[2],(unsigned long long)actual[3]);fflush(0);
+    int invalid=validation!=45 || initial!=0x10400040000ULL || checked;
+    if(*receipt==0)invalid|=count!=0 || linked!=0x10200040000ULL || actual[1]!=1 ||
+        (refusal && refusal->count!=recorded);
+    else if(*receipt==45) {
+        invalid|=count!=1 || linked!=initial || actual[1];
+        if(refusal) {
+            struct xsim_sync_ipc_refusal r=*refusal;
+            printf("idle_target_refusal_record count=%llu branch=%d error=%d gate=0x%x loop=0x%llx ident=%llu flags=0x%x "
+                "fflags=0x%x owner=%u servicer=%u active=%d sched=%d current=%u validation=%d backend=%d state=0x%llx "
+                "tid=%d servicer_tid=%d\n",(unsigned long long)r.count,r.branch,r.error,r.gate,(unsigned long long)r.loop_id,
+                (unsigned long long)r.ident,r.flags,r.fflags,r.owner,r.servicer,r.active,r.sched_priority,r.current,
+                r.validation,r.backend,(unsigned long long)r.port_state,r.current_tid,r.servicer_tid);
+            if(!poke_first)invalid|=r.count!=recorded+1 || r.branch!=XSIM_SYNC_IPC_BRANCH_GATE || r.error!=45 ||
+                r.gate!=(XSIM_SYNC_IPC_GATE_INACTIVE|XSIM_SYNC_IPC_GATE_NO_SERVICER) || r.loop_id!=destination_key ||
+                r.ident!=reply || r.flags!=9 || r.fflags!=0x80000100U || r.xflags || r.owner || r.servicer || r.active ||
+                r.sched_priority || r.current!=self || r.validation!=45 || r.backend!=-1 ||
+                r.port_state!=0x10400040000ULL || r.current_tid!=tid || r.servicer_tid;
+        }
+    } else invalid=1;
+    idle_attached=*receipt==0;idle_reply=reply;idle_result=0;
+    if(!poke_first && (change(destination_key,&request,&error) || error))return 62;
+    if(semaphore_signal(idle_ready) || semaphore_timedwait(idle_done,30) || idle_result)return 63;
+    if(pthread_join(thread,0) || state.result)return 64;
+    /* The target's worker unbinds after its callback; then the server loop
+     * with no notes is released. */
+    for(int i=0;i<1000;i++) {
+        if(backend_inspect(destination_key,actual))return 65;
+        if(!actual[0] && !actual[2])break;
+        usleep(1000);
+    }
+    printf("idle_target_handoff_done receipt=%d actual_reply=1 sender_result=%d loops=%llu notes=%llu inheritor=%llu bound=%llu\n",
+        *receipt,state.result,(unsigned long long)actual[0],(unsigned long long)actual[1],
+        (unsigned long long)actual[2],(unsigned long long)actual[3]);fflush(0);
+    if(actual[0] || actual[1] || actual[2] || actual[3])return 66;
+    return invalid?67:0;
+}
+static int idle_controls(void)
+{
+    int bound=0,receipt=-1;
+    if(!idle_race) {
+        int error=idle_handoff(0,&bound,&receipt);
+        if(error)return error;
+        if(receipt!=(idle_refusal?45:0) || bound)return 68;
+        printf("idle_target_%s=1 caller_is_other_loop_servicer=1 target_owner0_active0_servicer0=1\n",
+            idle_refusal?"truthful_refusal_branch4_gate6":"unbound_attachment_then_target_worker_bind");
+        return 0;
+    }
+    unsigned int attached=0,refused=0,bound_count=0;
+    for(int i=0;i<16;i++) {
+        int error=idle_handoff(1,&bound,&receipt);
+        if(error)return error;
+        if(receipt==0)++attached;else ++refused;
+        bound_count+=bound;
+    }
+    printf("idle_target_race iterations=16 attached=%u refused=%u bound_at_registration=%u\n",attached,refused,bound_count);
+    return refused?69:0;
+}
+
 #ifdef XSIM_WORKLOOP_SIMULATOR
 struct image_info {const char *path;void *base;const char *symbol;void *address;};
 extern int dladdr(const void *,struct image_info *);
@@ -527,6 +655,9 @@ int main(int argc,char **argv)
     else if(argc==3 && !strcmp(argv[2],"--foreign-priority-refusal")){require_attachment=1;foreign_servicer=1;foreign_priority=1;}
     else if(argc==3 && !strcmp(argv[2],"--current-priority-refusal")){require_attachment=1;current_priority=1;}
     else if(argc==3 && !strcmp(argv[2],"--owner-gate-refusal")){require_attachment=1;owner_gate=1;}
+    else if(argc==3 && !strcmp(argv[2],"--idle-target-refusal")){require_attachment=1;idle_target=1;idle_refusal=1;}
+    else if(argc==3 && !strcmp(argv[2],"--require-idle-target-attachment")){require_attachment=1;idle_target=1;}
+    else if(argc==3 && !strcmp(argv[2],"--idle-target-race")){require_attachment=1;idle_target=1;idle_race=1;}
     else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
         require_attachment=1;
@@ -547,7 +678,9 @@ int main(int argc,char **argv)
     if(require_record && !refusal)return 19;
     if(owner_gate && (semaphore_create(mach_task_self_,&callback_active,0,0) ||
        semaphore_create(mach_task_self_,&callback_owned,0,0)))return 16;
-    if(lifetime_mode || foreign_attachment) {
+    if(idle_target && (semaphore_create(mach_task_self_,&idle_ready,0,0) ||
+       semaphore_create(mach_task_self_,&idle_done,0,0)))return 16;
+    if(lifetime_mode || foreign_attachment || idle_target) {
         backend=(int (*)(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t))dlsym(p,"xsim_workloop_sync_ipc_backend_rpc");
         backend_inspect=(int (*)(uint64_t,uint64_t *))dlsym(p,"xsim_workloop_sync_ipc_backend_inspect");
         if(!backend || !backend_inspect || !validate)return 19;
@@ -580,6 +713,12 @@ int main(int argc,char **argv)
         second=callback_result;
         request.flags=2;
         if(change(key,&request,&error)||error || destroy_loop(key) || semaphore_destroy(mach_task_self_,callback_done))return 14;
+        if(idle_target) {
+            /* The target loop exists while its thread request note is registered. */
+            request.ident=destination_key;
+            if(change(destination_key,&request,&error) || error || destroy_loop(destination_key) ||
+               semaphore_destroy(mach_task_self_,idle_ready) || semaphore_destroy(mach_task_self_,idle_done))return 18;
+        }
         if(foreign_servicer) {
             if(semaphore_signal(destination_release) || semaphore_timedwait(destination_done,30))return 18;
             request.ident=destination_key;
@@ -597,7 +736,12 @@ int main(int argc,char **argv)
     printf("pid=%d ordinary=%d special=%d named_state=%d notes=%u failure=%d\n",
         getpid(),first,second,present,state.notes,atomic_load(&failed));
     if(present!=2)return 34;
-    if(foreign_servicer && inspect(destination_key,&state)!=2)return 35;
+    if((foreign_servicer || idle_target) && inspect(destination_key,&state)!=2)return 35;
+    if(idle_target) {
+        uint64_t actual[4]={0};
+        if(backend_inspect(destination_key,actual) || actual[0] || actual[1] || actual[2] || actual[3])return 36;
+        printf("idle_target_public_queues_absent=1 backend_loops0_notes0_bound0=1\n");
+    }
     if(foreign_attachment) {
         uint64_t actual[4]={0};
         if(backend_inspect(destination_key,actual) || actual[0] || actual[1] || actual[2] || actual[3])return 36;

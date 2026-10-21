@@ -12,10 +12,12 @@ enum {
     XSIM_SYNC_IPC_BRANCH_CONTRACT=1,   /* xflags or fflags outside the workloop contract */
     XSIM_SYNC_IPC_BRANCH_SHAPE=2,      /* note/flag shape or debounce read */
     XSIM_SYNC_IPC_BRANCH_VALIDATION=3, /* server port validation other than eligible */
-    XSIM_SYNC_IPC_BRANCH_GATE=4,       /* client loop gate, see gate mask */
+    XSIM_SYNC_IPC_BRANCH_GATE=4,       /* client loop gate: owner or sched priority */
     XSIM_SYNC_IPC_BRANCH_CAPACITY=5,   /* client note table full */
     XSIM_SYNC_IPC_BRANCH_BACKEND=6,    /* server attach, backend op 1 */
     XSIM_SYNC_IPC_BRANCH_REMOVE=7,     /* server remove, backend op 2 */
+    XSIM_SYNC_IPC_BRANCH_BIND=8,       /* servicer bind, backend op 3; ident 0, the
+                                        * loop latches this error for later kevents */
     XSIM_SYNC_IPC_GATE_OWNER=1,        /* loop has a discovered owner */
     XSIM_SYNC_IPC_GATE_INACTIVE=2,     /* no callback is active */
     XSIM_SYNC_IPC_GATE_NO_SERVICER=4,  /* no bound servicer thread */

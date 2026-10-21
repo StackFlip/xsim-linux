@@ -49,5 +49,51 @@ int main(void) {
         self.assertIn('if(xsim_sync_ipc_fatal(error))record_refusal(loop,event,&trace,error);\n        return error;', change)
         self.assertEqual(len(re.findall(r'record_refusal\(loop,event,&trace,45\);return 45;', change)), 1)
 
+    def test_unbound_loop_attaches_and_next_servicer_binds(self):
+        text = (ROOT / 'native/workloop.c').read_text()
+        change = text[text.index('static int sync_ipc_change('):]
+        change = change[:change.index('\n}\n')]
+        # XNU ipc_pset.c:611-668 attaches without a thread; only an owner
+        # inheritor or a fixed scheduling priority still has no backend.
+        self.assertIn('if(loop->owner || loop->sched_priority)return 45;', change)
+        self.assertNotIn('!loop->active', change)
+        self.assertNotIn('!loop->servicer', change)
+        self.assertIn('sync_backend(1,loop->id,(uint32_t)event->ident,loop->servicer,0)', change)
+        deliver = text[text.index('static void *deliver('):]
+        deliver = deliver[:deliver.index('\n}\n')]
+        self.assertIn('job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,0);', deliver)
+        self.assertIn('.branch=XSIM_SYNC_IPC_BRANCH_BIND', deliver)
+        # A servicer that has unbound clears itself under the state lock.
+        done = deliver[deliver.index('done:'):]
+        self.assertLess(done.index('sync_backend(4,'), done.index('job->loop->servicer=0;'))
+        self.assertLess(done.index('job->loop->servicer=0;'), done.index('unlock();'))
+        header = (ROOT / 'native/workloop_sync_ipc_refusal.h').read_text()
+        self.assertIn('XSIM_SYNC_IPC_BRANCH_BIND=8,', header)
+
+    def test_server_unbound_attach_patch(self):
+        base = ROOT / 'native/workloop_sync_ipc_backend_v53.c'
+        candidate = ROOT / 'native/workloop_sync_ipc_backend_v64.c'
+        patch = ROOT / 'native/patches/darlingserver-workloop-sync-ipc-unbound-v64.patch'
+        self.assertEqual(re.findall(r'^\+\+\+ b/(\S+)', patch.read_text(), re.M), ['duct-tape/src/sync-ipc-backend.c'])
+        with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large') as tmp:
+            target = Path(tmp) / 'duct-tape/src/sync-ipc-backend.c'
+            target.parent.mkdir(parents=True)
+            target.write_bytes(base.read_bytes())
+            subprocess.run(['git', 'apply', '--unsafe-paths', '--directory', '', str(patch)], cwd=tmp, check=True)
+            self.assertEqual(target.read_bytes(), candidate.read_bytes())
+        text = candidate.read_text()
+        self.assertIn('bool unbound=op==ATTACH && !servicer;', text)
+        # Every check that needs the supplied servicer is skipped only when unbound.
+        self.assertEqual(text.count('supplied->base_pri'), 2)
+        self.assertEqual(text.count('if(!unbound && ((donation && donation->ts_priority>supplied->base_pri)'), 1)
+        self.assertEqual(text.count('(!unbound &&\n                ((donation && donation->ts_priority>supplied->base_pri)'), 1)
+        self.assertIn('if(!unbound && target_live(supplied,task))error=45;', text)
+        # An existing bound owner other than the (null) supplied thread still refuses.
+        self.assertIn('if(loop && loop->queue.kqwl_owner && loop->queue.kqwl_owner!=supplied){', text)
+        # BIND keeps every v53 check.
+        bind = text[text.index('    if(op==BIND) {'):text.index('/* Validate and retain')]
+        self.assertIn('current->base_pri', bind)
+        self.assertIn('dtape_sync_ipc_linux_policy', bind)
+
 if __name__ == '__main__':
     unittest.main()

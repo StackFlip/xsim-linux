@@ -297,7 +297,11 @@ static int sync_ipc_change(struct loop *loop,struct xsim_kevent_qos *event,struc
     trace->port_state=port_state;
     if(eligibility!=45)return eligibility;
     trace->branch=XSIM_SYNC_IPC_BRANCH_GATE;
-    if(loop->owner || !loop->active || !loop->servicer || loop->sched_priority)return 45;
+    /* XNU attaches without consulting a thread (ipc_pset.c:611-668). An
+     * unowned loop with no bound servicer links with no inheritor; deliver()
+     * BINDs its next servicer (kern_event.c:2036-2054,5662-5668). An owner
+     * inheritor or a fixed scheduling priority still has no backend. */
+    if(loop->owner || loop->sched_priority)return 45;
     trace->branch=XSIM_SYNC_IPC_BRANCH_CAPACITY;
     note=empty_note(loop);if(!note)return 12;
     trace->branch=XSIM_SYNC_IPC_BRANCH_BACKEND;
@@ -609,8 +613,14 @@ static void *deliver(void *context)
     lock();job->loop->servicer=pthread_mach_thread_np(pthread_self());
 #ifdef XSIM_SYNC_IPC_BACKEND
     job->loop->servicer_tid=__linux_syscall(186,0,0,0,0,0,0);
-    if(job->loop->sync_ipc_registered)
+    if(job->loop->sync_ipc_registered) {
         job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,0);
+        if(job->error) {
+            struct sync_ipc_trace trace={.branch=XSIM_SYNC_IPC_BRANCH_BIND,.validation=-1,.backend=job->error};
+            struct xsim_kevent_qos none={.filter=WORKLOOP_FILTER};
+            record_refusal(job->loop,&none,&trace,job->error);
+        }
+    }
 #endif
     unlock();if(job->error)goto done;
     void *events=job->events;int count=job->count;uint64_t id=job->loop->id;
@@ -652,6 +662,10 @@ done:
     if(job->loop->sync_ipc_registered && job->loop->servicer==pthread_mach_thread_np(pthread_self())) {
         int unbind=sync_backend(4,job->loop->id,0,0,0);
         if(!job->error)job->error=unbind;
+    }
+    /* An unbound servicer must not be named by a later attach. */
+    if(job->loop->servicer==pthread_mach_thread_np(pthread_self())) {
+        job->loop->servicer=0;job->loop->servicer_tid=0;
     }
     unlock();
 #endif
