@@ -1,0 +1,50 @@
+# Coordination 2026-10-21
+
+## Instruction and model policy for this session
+
+The user asked chief-of-staff (Anthropic `claude-fable-5-1`) to continue the
+real Linux iOS Simulator GUI goal. Owner subagents run on Anthropic
+`claude-opus-5-5` (provider `claudeAgent`) until its usage is exhausted, then
+on OpenAI `gpt-6.1-sol` (provider `codex`). A task judged hard may run on
+Anthropic `claude-fable-5-1`. GLM has no credit and must not be selected.
+When a provider's safety filter rejects routine work, the subagent commits
+completed work with an honest note and stops; the chief of staff re-dispatches
+the unchanged brief on the other provider (Claude and Codex alternate for that
+task). This supersedes the policy in `coordination-2026-10-19.md` and the GLM
+fallback in `CLAUDE.md` for this session.
+
+## Environment recovery
+
+The host rebooted at 14:31 local. All four owner containers had exited with
+status 137 at 00:13-00:42 UTC. The chief of staff ran
+`tools/recover_environment.sh` at about 14:40 local: host `runtime26-mount`
+created, `xsim-native`, `xsim-native-aux`, `xsim-bootstrap` and `xsim-display`
+started, all in-container APFS mounts re-created, exit 0. No darlingserver was
+started; each owner starts its own. Owners therefore lost their previous
+server identities (bootstrap 87/start 6778591, display 55/starttime 162903).
+
+Root filesystem free space was 5.5 GB at session start; `/mnt/DATA` had 97 GB.
+
+## Round 1 dispatches (all Anthropic `claude-opus-5-5`)
+
+- Bootstrap (`xsim-bootstrap`): adopt the kernel owner's frozen v61 task-name
+  policy provider (`.cache/large/native-task-name-policy-v61-provider-r1`,
+  SHA `957ec8dd`) over composition `ee66a3dd`, create prefix
+  `bootstrap-ui-replay-v61-prefix`, replay the original selected SpringBoard
+  lifecycle, and measure whether original runningboardd acquires SpringBoard's
+  task-name right and audit token. Evidence target
+  `.cache/evidence/bootstrap-task-name-v61-r1/`. This is the critical path.
+  T3 task `xsim-20261021-bootstrap-v61-adopt-r1`.
+- Kernel auxiliary (`xsim-native-aux`): narrowest truthful backend for
+  syscall 440 command 28 (`MEMORYSTATUS_CMD_CONVERT_MEMLIMIT_MB`) per
+  `kern_memorystatus.c:8775-8802`, measured against the original runningboardd
+  wrapper; freeze as a v62 delta over v61 if qualified. Also correct the stale
+  `docs/native-kernel-progress.md` Status block flagged by the blocker ledger.
+  T3 task `xsim-20261021-kernel-aux-memorystatus-r1`.
+- Display (`xsim-display`): post-reboot readiness rehearsal of the frozen
+  renderer, receiver bindings and HID input bridge on
+  `display-handoff-prefix-v3`, evidence
+  `.cache/evidence/display-post-recovery-readiness-2026-10-21/`. No new design.
+  T3 task `xsim-20261021-display-readiness-r1`.
+
+Each owner commits only its own paths on the shared `main` checkout.
