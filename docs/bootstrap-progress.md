@@ -1,7 +1,130 @@
 ## Status
-Blocker: Original runningboardd crashes with SIGILL 0.8 s after migrationpluginwrapper checks in, because darlingserver answers ENOTSUP (45) when libdispatch registers a synchronous-IPC wait on a special reply port that is already linked to a workloop knote; every respawn repeats it (13 SIGILL exits in 1200 s).
-Evidence: .cache/evidence/bootstrap-workloop-worker-creation-v66-r1/measured-summary.json
-Next: Kernel makes the server's sync-IPC attach of a special reply port in link state WORKLOOP_KNOTE relink it to the new knote as XNU does (osfmk/ipc/ipc_pset.c:641-655, handoff attempt1-kernel-handoff.md); bootstrap then composes that release over d3894022 in a new owned prefix and replays the same milestone-driven run.
+Blocker: Original SpringBoard, now past data migration, traps with SIGTRAP about 95 s after every launch because BackBoardServices' `BKSDisplayServicesGetRenderOverlayForDisplay` is called with a nil CADisplay from `-[SpringBoard startupInterfaceOrientation]`.
+Evidence: .cache/evidence/bootstrap-sync-ipc-relink-v67-r1/measured-summary.json
+Next: Display finds why QuartzCore gives SpringBoard no CADisplay (display-handoff.md in that directory) and kernel reads the server panic (kernel-handoff.md); bootstrap then replays once on a fresh owned server with the display-configuration capture on the first SpringBoard after migration.
+
+## v67 integrated: runningboardd's relinked attach succeeds, migration finishes, SpringBoard traps on a nil CADisplay
+
+Round `bootstrap-sync-ipc-relink-v67-r1` (Anthropic claude-opus-5-5).
+Summary: `.cache/evidence/bootstrap-sync-ipc-relink-v67-r1/measured-summary.json`.
+Handoffs in the same directory: `display-handoff.md`/`.json` (SpringBoard trap) and
+`kernel-handoff.md`/`.json` (server panic).
+
+Inputs. `verify_inputs.py` exits 0. It checks kernel release `770faadd` (11
+read-only payloads, required base `2ec5b3d7`, only `/usr/bin/darlingserver`
+changes from `d84d97b2` to `85af6719`, and `install-host-provider.tar` holds that
+file alone). It also checks our composition `d3894022` (22 payloads) and the
+live v66 baseline: nine processes on server 3157100, plus the 10 installed, 72
+bridge and 14 configuration hashes.
+
+Composition. `compose.py` writes
+`/mnt/DATA/xsim-linux-cache/bootstrap-sync-ipc-relink-v67-provider-r1`, snapshot
+`b8875e467b9a27db5cc2ce05f87f28f97e1252f51601573811124d7c8a4eb928`, with 22
+read-only payloads. Only darlingserver changes, and the server build provenance
+is replaced. Both adapters (`754ac4f0`, `0b8e5007`) and the display selection
+under `display/` (listener `d8ffd59c`, viewer `eef95c3f`, `XsimIOSurface.dylib`
+`076fb4fb`) are byte-equal.
+
+Adoption. `adopt.py` exits 0 in 27.4 s. The release changes no overlay file, so it
+keeps the v66 overlay. It copies the v66 bridge (72 files, modes kept) and
+re-paths the plan (48 prefix references). The listener's `DYLD_LIBRARY_PATH`
+names `display/` of `b8875e46`. The seven-job configuration is re-pathed. The
+script stops server 3157100 with `darling shutdown` (explicit v66 `DPREFIX`, exit
+0), and the server becomes a zombie. No server runs at install. It installs the
+`85af6719` bytes with the accepted installed metadata (0555 1000:1000; the
+kernel tar member says 0755 root:root). It starts server 915169/start 3516933 on
+`bootstrap-ui-replay-v67-prefix`, with startup output under
+`/mnt/DATA/xsim-linux-cache/bootstrap-sync-ipc-relink-v67-r1`, which fixes the
+v66 adoption failure. The 10 installed hashes match, and original `truncate`
+writes 4097 bytes.
+
+New reader. A missing refusal record cannot show that the attach was attempted.
+`tools/sample_workloop_notes.py` reads the adapter's 64-slot loop table from
+`/proc/PID/mem` without attaching. A sync-IPC note exists only after the server
+answered ATTACH with 0, so the same reply ident on a second loop is the attach
+that v66 refused. The layout is checked against the adapter
+(`movl $1, 0x2378(%rdi)` sets `sync_ipc_registered`, and loops are allocated
+with 0x2380 bytes). `tests/test_sample_workloop_notes.py` runs a synthetic program
+that takes SIGRTMIN+1 and a breakpoint trap, then faults. Suite attempt 2 failed
+once, because the reader counted a read error while the fixture exited. The
+reader now checks `PF_EXITING` after a failed read. Attempt 3 passes 345 tests
+with no skips in 111 s (`XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap`), and no
+fixture is left.
+
+Master fix. `master.py` now parses launchd_sim's UTC log times with
+`calendar.timegm`. `check_log_time.py` reproduces v66's corrected trigger offset,
+341.6 s; the old parser gave -10458.4 s. No supervisor was needed for the
+trigger rules.
+
+Gate result (no debugger). Original attempt 1 (`master.py 1`, exit 0) ran with
+parent registration at 21:29:03 UTC. migrationpluginwrapper reached
+`job state = running` at 330.6 s. At 331.294 s original runningboardd
+(namespace PID 136, `808ddfa7`) attached reply 54291 on one loop. It attached
+the same reply on a second loop at 331.434 s and on a third at 331.452 s. Each
+attach answered 0. The nice sampler read only the initial all-zero refusal
+record, so there was no branch 6, no branch 8 and no SIGILL. One runningboardd
+generation lived until cleanup. The v66 blocker is cleared.
+
+Migration. The 35 migration plugins then ran one wrapper at a time. Wrappers
+exited with exit(0) ten times, SIGSEGV once ([16309]) and SIGKILL twice
+([22474], [33764]). The last wrapper exited at 21:48:51, and datamigrator
+exited 0 at 21:49:01. v66 never reached a wrapper exit(0). The migration windows
+were also the waits seen in the read-only stack scans (`stack_scan.py` plus
+`symbolize.py` against the read-only originals, no attach):
+- SpringBoard's main thread was in
+  `-[BKSSystemShellService _checkInWithServerForReason:waitForDataMigration:]`;
+- backboardd thread 5909 was in `_DMPerformMigration` and
+  `-[DMConnection migrateCheckingNecessity:...]`;
+- datamigrator thread 8776 was in
+  `-[DMMigrationPluginWrapperConnection runPluginAtPath:...]`;
+- datamigrator's main thread was in `CA::Context::synchronize`.
+
+Next failure. Once migration finished, SpringBoard [133] exited with SIGTRAP at
+21:48:57. Its respawns [42630] (21:51:08) and [46582] (21:53:16) trapped about
+95 s after launchd_sim reported them running. Each time, backboardd had logged
+"pid N not allowed to get properties for service" 7-12 s earlier. Capture 1 of
+3 used the qualified signals-only trap observer
+(`observe_original_startup_fault.py --target springboard --preserve-traps`; its
+fixture passed in suite attempt 3). It shows SpringBoard's main thread at
+BackBoardServices (`67ac23f6`) `BKSDisplayServicesGetRenderOverlayForDisplay`
+vm `0x2fbb4`. That `int3` follows only the nil-argument branch, with the message
+"Value for 'display' was unexpectedly nil. Expected CADisplay." The caller is
+`-[SpringBoard startupInterfaceOrientation]+0x5d`, under
+`-[UISystemShellApplication init]`, `-[SpringBoard init]` and `UIApplicationMain`.
+SpringBoard never commits a UI, so no SpringBoard CA context exists.
+
+Server panic (observer effect, recorded). darlingserver 915169 panicked
+(`duct-tape/src/semaphore.c:50`, "Failed to raise up-count of duct-taped XNU
+semaphore") at 21:53:16.509. That was 0.48 s after the traced SpringBoard
+trapped. The two untraced trap exits did not crash it. Capture 2 of 3
+(`--trace-display-configuration`) found no SpringBoard and ended with "No
+untraced original springboard within 180 seconds". Capture 3 was not used.
+
+Window. master.py raised the window from 1200 s to 1459 s and then 1589 s on
+SpringBoard respawns. I raised it to 2700 s for diagnosis, with a raise-only
+keeper. The keeper's first launch exited 2 on a relative path. The second was
+stopped by a `pkill` that also killed my shell, so it has no `.exit` record.
+After the panic I lowered the window to 1751 s, and the driver ran cleanup
+(unload exit 1, because the server was dead; it SIGKILLed the originals).
+
+Display. Runtime hosts reached mask 7. backboardd checked in to the SFB listener
+and created a swapchain, and nothing was presented. IOSurface.Remote answered
+`0xe00002c7` to methods 9, 11, 20 and 21. No Qt frame arrived.
+
+Cleanup. I SIGKILLed seven leftover owned processes by exact identity: the bridge
+listener, the IOSurface server, the bridge launchd and the dead server's host
+daemons. I renamed the stale `.init.pid` to `.init.pid.v67-r1-stale-panic-915169`
+and restarted our server as 574089/start 3775356 on the same prefix, with the
+same installed providers. Post-run, the 10 installed, 72 bridge and 14
+configuration hashes match. Right after the restart, the host launchd's
+`launchctl bootstrap -S System` was still running, as it was after the first
+start. The final baseline (`post-run-verification-final.json`) has nine processes on
+the new server identity. All four acceptance checks remain false.
+
+Metrics: cleared 1 (the sync-IPC attach ENOTSUP and runningboardd SIGILL at
+migrationpluginwrapper's check-in) and new 1 (SpringBoard's nil-CADisplay
+SIGTRAP). The server panic is handed to kernel but not counted, because it was
+seen once and with a tracer attached.
 
 ## v66 integrated: the BIND refusal is gone at migrationpluginwrapper's check-in; the server now refuses the sync-IPC attach and runningboardd crashes
 

@@ -328,6 +328,23 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
+## 2026-10-22 (cleared 1, new 1)
+
+Cleared: darlingserver's sync-IPC attach answering ENOTSUP 45 for a special reply
+port already linked to a workloop knote, and original runningboardd's SIGILL
+after it. On composition `b8875e46` (`d3894022` plus kernel release `770faadd`,
+server `85af6719`, new v67 prefix), runningboardd attaches reply 54291 on three
+loops in turn 0.67-0.83 s after migrationpluginwrapper's `job state = running`,
+and each attach answers 0. No refusal record appears and runningboardd never
+exits. Data migration completes. New: original SpringBoard traps with SIGTRAP
+about 95 s after each launch, because BackBoardServices'
+`BKSDisplayServicesGetRenderOverlayForDisplay` receives a nil CADisplay from
+`-[SpringBoard startupInterfaceOrientation]` (three generations). Not counted: a
+darlingserver panic (semaphore.c:50), seen once, 0.48 s after a traced
+SpringBoard exited. It is handed to kernel. Evidence:
+`.cache/evidence/bootstrap-sync-ipc-relink-v67-r1/measured-summary.json`.
+The balance becomes 60 new, 49 cleared and 11 remaining.
+
 ## 2026-10-21 (cleared 4, new 4)
 
 Cleared: original runningboardd's refused servicer BIND (adapter record branch
