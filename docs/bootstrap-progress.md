@@ -1,7 +1,139 @@
 ## Status
-Blocker: Original runningboardd now passes the queue-ownership wait, then traps with SIGILL in libdispatch's synchronous-IPC handoff, because registering a workloop knote with NOTE_WL_SYNC_IPC returns ENOTSUP from our kernel backend.
-Evidence: .cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json
-Next: The kernel owner measures which ENOTSUP branch answers runningboardd's EV_ADD|EV_DISABLE NOTE_WL_SYNC_IPC registration and hands off a frozen, qualified truthful backend; bootstrap composes it over 25942cb8 in a new owned prefix and replays under the complete driver.
+Blocker: Original runningboardd traps with SIGILL in libdispatch's synchronous-IPC handoff because our workloop adapter refuses its NOTE_WL_SYNC_IPC knote registration with ENOTSUP at its own loop check: the workloop has no active callback and no bound servicer thread.
+Evidence: .cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/measured-summary.json
+Next: The kernel owner measures why the workloop that a new libdispatch worker thread is draining has no active callback or servicer in the adapter, and hands off a frozen, qualified attach for that state (XNU attaches with no such precondition); bootstrap composes it over 3a6e492f in a new owned prefix and replays.
+
+## Synchronous-IPC refusal record read at the original trap: the adapter's loop gate refuses (no active callback, no servicer)
+
+Round `bootstrap-runningboard-sync-ipc-v63-r1` (Anthropic claude-opus-5-5).
+This is a diagnostic round: the kernel release changes no answer, and the
+blocker stays the same ENOTSUP trap. What is new is which check gives the
+ENOTSUP.
+
+Provider. The kernel diagnostic release `042ad5a4`
+(`native-runningboard-sync-ipc-v63-provider-r1`, 16 read-only files) is verified
+and composed over `25942cb8` into the full composition
+`3a6e492faebd51db508be8f247e97f8f258f508b339801f859d08cc89e4e2556`
+(`.cache/large/bootstrap-runningboard-sync-ipc-v63-provider-r1`, 15 payloads,
+`compose.py` exit 0). Only two payloads differ from the base:
+- host `libxsim_kernel.dylib` goes from `78eff323` to `9af1a306`;
+- overlay `usr/lib/system/libxsim_kernel.dylib` goes from `f6bd98ff` to
+  `ad9abf46`.
+
+darlingserver `4f434f95` and host launchd `cedfb834` are unchanged.
+
+Adoption. `adopt.py` exits 0 in 28.0 seconds, with the same order and checks
+as v62:
+- It archives the nine installed targets for rollback.
+- It runs the candidate and rollback extraction preflights in separate stages,
+  with the container running.
+- It copies our v62 overlay with its 211 symlinks preserved and replaces only
+  the adapter.
+- It rebuilds the 72-file bridge from `24c52c9f` with the v62 modes.
+- It re-paths the plan (48 v63 references, none stale) and the seven-job
+  configuration, keeping the v42 data, the UUID and Darwin UID 1000.
+
+The kernel tar member has the same bytes as the composition. The installed
+file keeps the accepted metadata (0444, 1000:1000), so that a rollback
+restores it exactly. The v62 server 682500 is stopped with `darling shutdown`
+(explicit v62 `DPREFIX`, exit 0), with no live leftovers, before the one host
+file is installed. The new server is 1234601/start 1297128 on
+`bootstrap-ui-replay-v63-prefix`. Original `truncate` grows the smoke file to
+4097 bytes. The FUSE daemons 19 and 371451 and the host mount unit stay up.
+
+Qualification:
+- The full suite with in-container observer fixtures passes: 335 tests OK,
+  no skips, 72.9 seconds. The stale 217-file guard is refreshed honestly:
+  `master.py` asserts all 218 current tools and tests hashes.
+- Rule 10: the frozen observer's fixtures run inside `xsim-bootstrap` (8
+  tests OK). The record-only fixture raises SIGRTMIN+1 twice, executes an int3
+  breakpoint trap, writes the record, then faults with ud2. The 11 frozen
+  source files equal the repository byte for byte.
+- The first qualification attempt exits 2 without running a fixture, because
+  of an argument-order bug in my wrapper. It is recorded.
+
+Attempt 1 (`setsid nohup master.py 1`) exits 0 in 563.2 seconds, with the
+final observation bounded at 450 seconds. Load exits 0 and parent registration
+exits 0. Exactly one debugger attaches to original runningboardd: the frozen
+`observe_workloop_sync_ipc.py --record-only`, with no breakpoint and a
+399-second bound. The target is runningboardd 1234889/start 1311845
+(namespace PID 86, image `808ddfa7`, tracer 0 before the attach). Beside it, a
+/proc reader samples the thread table every 0.05 s. It does not ptrace-attach
+or read memory.
+
+After 286.7 seconds, gdb stops on SIGILL. The trap is on thread LWP 1254850
+(Darling TID 19440), which the reader first sees 26 ms before the trap. The
+trap is at libdispatch `c8916ca8` VM `0x38bdf`, `ud2` in
+`__dispatch_sync_ipc_handoff_begin.cold.1`, with rax and rdi holding 45. r12
+holds 75279 (`0x1260f`). The read-only disassembly shows this is the trapping
+port: `__dispatch_mach_ipc_handoff_async` loads the port into r12 at
+`0x1dc69` and passes it as the kevent ident. Neither callee writes r12.
+
+The observer reads the 184-byte record at `0x7e6561580410`. The adapter's VM
+is `0x26410`, its slide `0x7e656155a000` matches the text mapping, and the
+adapter hash is `ad9abf46`. The observer then detaches. launchd_sim logs
+`com.apple.runningboardd [86] exited due to SIGILL` at 15:15:39.139 UTC.
+
+The record belongs to this trap. It has count 1, so it is the only fatal
+answer in the process and no other thread overwrote it. These fields match
+the trap:
+- pid 86 is the same process;
+- `current_tid` 19440 is the trapping thread;
+- `ident` 75279 equals r12;
+- error 45 equals rax;
+- the flags and fflags are 9 and `0x80000100`.
+
+It was written at 15:15:38.893 UTC, 35 ms before gdb exited at the stop.
+
+Decoded:
+- branch 4: the adapter's loop gate in `native/workloop.c sync_ipc_change`;
+- gate 6: inactive (2) plus no servicer (4);
+- owner 0, active 0, servicer 0, scheduling priority 0;
+- validation 45: the server's eligibility answer that lets the change reach
+  the gate;
+- backend -1: not asked.
+
+`port_state` is `0x10400040000`: a send-once right to a special reply port,
+not a kobject. Its link state (bits 32-39) is 4, PORT_SYNC_LINK_NO_LINKAGE.
+The other fields: `current_priority` 4 (Linux nice 16) against base nice 12,
+servicer TID 0, servicer priority 0, inspect error -1 and loop id
+`0x7fe79f70eb60`.
+
+By the frozen decision table this is `branch_4_other_bits`. It rules out the
+owner gate (owner 0), the scheduling-priority gate, the contract check and
+every server-attach (branch 6) alternative, including the priority-promotion
+refusal. Read-only XNU `xnu-12377.1.9` attaches exactly this shape with no
+active or servicer precondition. A send-once right to a special reply port
+whose link state is not PORT_SYNC_LINK_ANY returns 0
+(`osfmk/ipc/ipc_pset.c:611-667`, called at `bsd/kern/kern_event.c:2407-2412`).
+The turnstile inheritor is the owner, otherwise the bound servicer, otherwise
+none (`kern_event.c:2048-2054`).
+
+Not measured:
+- which adapter loop, if any, the trapping worker was bound to, and why the
+  loop it drains shows no active callback or servicer;
+- the donor client thread and its priority;
+- the trap sites of the later generations;
+- whether SpringBoard's assertion commit completed.
+
+launchd_sim records runningboardd `exited due to SIGILL` three times in the
+window, at 15:15:39, 15:16:38 and 15:17:38 UTC. Both runtime-host
+constructors read ready mask 7, and no frame arrives in 12 samples.
+`dserver.log` is empty.
+
+Cleanup:
+- Unregister exits 0 and unload exits 0 in 20.69 seconds.
+- backboardd 1234891, logd 1234895, notifyd 1235215 and cfprefsd 1236338 are
+  SIGKILLed by exact identity at the 45-second bound.
+- Qt is stopped. The observer and the /proc reader both exit 0 on their own.
+- The final baseline equals the pre-run baseline: nine processes on server
+  1234601. The 10 installed, 72 bridge and 14 configuration hashes match.
+- Zombies hold no mappings. The v62 prefix, its overlay and the rollback
+  archive (`rollback-host-provider.tar`) are preserved.
+
+One original attempt of the three allowed was used. All four acceptance
+checks remain false. No metric changes: the attribution narrows the existing
+sync-IPC obstacle without clearing it.
 
 ## Ownership-wait correction adopted; the next original fault is a synchronous-IPC ENOTSUP trap
 

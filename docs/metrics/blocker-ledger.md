@@ -330,6 +330,14 @@ remaining.
 
 ## 2026-10-21 (cleared 2, new 2)
 
+No count change: bootstrap round `bootstrap-runningboard-sync-ipc-v63-r1` reads
+the kernel diagnostic record at original runningboardd's sync-IPC SIGILL. The
+ENOTSUP comes from the adapter loop gate (branch 4, gate 6: no active callback,
+no servicer). This narrows the sync-IPC obstacle counted above without clearing
+it or adding a new one. Evidence:
+`.cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/measured-summary.json`.
+The balance stays 57 new, 46 cleared and 11 remaining.
+
 Cleared: original runningboardd SIGILL at the ownership-wait kevent EACCES. On
 full composition `25942cb8` (`34089d60` plus kernel release `fa78e37b`, new
 v62 prefix) the same selected SpringBoard lifecycle completes, and the trap
