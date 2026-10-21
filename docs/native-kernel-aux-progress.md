@@ -1717,3 +1717,58 @@ run, attachment, alias preparation or provider change followed the stop. The
 measured blocker and evidence above remain unchanged. Exact rejection text,
 commands, results and timing are recorded in
 `.cache/evidence/chief-filter-stop-20261020/administrative-stop-record.json`.
+
+## Kernel panic gate unproven, checkpoint after filter interruption on 2026-10-22
+
+Anthropic claude-opus-5-5's task ended after a safety-classifier rejection.
+This authorized checkpoint preserves its preparation, not a panic fix:
+`native/s2c_target_death_probe.c` and
+`tools/build_s2c_target_death_probe.py` remain byte-for-byte unchanged and
+unqualified. OpenAI gpt-6.1-sol performed only checkpoint recording, owned
+cleanup and the health check below. The parent will retry the same stored
+`kernel_server_panic_round_3_brief` unchanged on Codex after this commit.
+
+The existing measured `before-sim-attempt1` on `xsim-native-aux` exited 137
+after 52.032 seconds. It printed `task_for_pid=0` and successful live-child
+allocation/deallocation, then no dying-child result or server-liveness result.
+It does not prove panic reproduction. Its original evidence directory
+`.cache/evidence/native-s2c-target-death-v67-aux-r1/`, including
+`recorder-correction-1.json`, is preserved unchanged. The bootstrap handoff
+`.cache/evidence/bootstrap-sync-ipc-relink-v67-r1/kernel-handoff.json` and `.md`
+remain the source for the original panic's timing and causality limits. No
+server core or backtrace establishes the failing thread or semaphore.
+
+Checkpoint evidence is
+`.cache/evidence/native-s2c-target-death-v67-checkpoint-r1/summary.json`.
+It records exact commands, exits, stdout/stderr, elapsed times, installed
+hashes, Apple image hashes and frozen provider snapshot `770faadd`. The prior
+server stdout and the dserver log slice are preserved under
+`.cache/large/native-s2c-target-death-v67-checkpoint-r1/` for the parent's retry.
+No causal conclusion follows from those copies in this checkpoint.
+
+Before cleanup, command lines, PID/starttime, cgroups, namespace PIDs and
+ancestry identified stopped synthetic parent 194977/start 3837251, child
+194980/start 3839278 and their shellspawn executor 194976/start 3837250.
+Their host PIDs were 3215081, 3215693 and 3215080 in the aux container's cgroup.
+Only those three processes received SIGKILL, after identity revalidation.
+Final inventory finds executor 194976 absent and probes 194977/194980 zombies
+under host launchd 194924, with no stopped synthetic probe remaining. This
+does not establish reaping of those two zombies.
+
+The existing aux server remains running, PID 194909/start 3834641, executable
+`85af6719`, on the unchanged prefix
+`/mnt/DATA/xsim-linux-cache/native-sync-ipc-relink-v67-aux-r1-prefix` and overlay
+`ios26-workloop-worker-creation-v66-aux-r1-overlay`. Host/overlay adapters remain
+`754ac4f0`/`0b8e5007`. A guarded `darling shell /usr/bin/id`, with explicit
+owned `DPREFIX`, exits 0 in 0.492 seconds and reports root/wheel. The installed
+host helper's SHA-256 is
+`8fc4b6c92a8097eb9a68b0ebcc5fb7bfad34e8a2fafb0d78acdb76e7d2e06fa9`.
+This is a host-helper health check; no original Simulator executable is newly
+launched. The final measured container inventory and server identity are in
+the checkpoint evidence. The container remains running and OOMKilled false.
+
+No panic probe replay, debugger attachment, provider install, new prefix or
+Apple-file change occurred. Other owners' containers and files receive no
+operation. No tests were rerun for this unchanged preparation and note-only
+checkpoint. Status, PORTING, metrics, blockers and acceptance checks remain
+unchanged; the kernel panic gate is unproven.
