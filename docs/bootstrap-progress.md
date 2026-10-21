@@ -1,7 +1,140 @@
 ## Status
-Blocker: In original runningboardd, the synchronous-IPC registration now attaches, but the workloop's next worker thread cannot become that loop's servicer: our adapter's BIND is refused with ENOTSUP (45), so that loop's callback is skipped; no fault and no frame follow in the window.
-Evidence: .cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/measured-summary.json
-Next: The kernel owner measures which BIND check refuses a nice-16 worker against runningboardd's base nice 12 (XNU binds with no failure path) and hands off a frozen, qualified bind; bootstrap composes it over 6c57465e in a new owned prefix and replays.
+Blocker: In original runningboardd, the synchronous-IPC registration still attaches, but the loop's next worker thread is already at Linux nice 16 and Linux refuses to lower it to the waiting migrationpluginwrapper thread's nice 12 (EACCES), so the server's donor-nice check refuses BIND with ENOTSUP (45), that loop's callback is skipped and the client thread does not wake for the rest of the window; no frame follows.
+Evidence: .cache/evidence/bootstrap-runningboard-bind-v65-r1/measured-summary.json
+Next: The kernel owner measures why runningboardd's callback worker already runs at nice 16 when its request asks for 12 (which thread created it, at what nice) and hands off a frozen, qualified correction; bootstrap composes it over 0e6667ab in a new owned prefix and replays.
+
+## Donor-nice correction adopted: the refused BIND is named (donor-nice check, Linux EACCES on an inherited nice 16)
+
+Round `bootstrap-runningboard-bind-v65-r1` (Anthropic claude-opus-5-5).
+Summary: `.cache/evidence/bootstrap-runningboard-bind-v65-r1/measured-summary.json`.
+Record decode: `decoded-registration-and-bind-record.json` in the same
+directory (decoder `decode_record_v2.py`, by
+`native/workloop_sync_ipc_refusal.h` at kernel commit 3633eaf).
+
+Provider. The kernel release `7dc88648`
+(`native-runningboard-bind-v65-provider-r1`, 24 read-only payloads, source
+commit 3633eaf) is verified and composed over `6c57465e` into the full
+composition
+`0e6667ab97177818c577029df09d146ca2b46ced2bba7483f2690e6f53cb41d6`
+(`.cache/large/bootstrap-runningboard-bind-v65-provider-r1`, 17 payloads,
+`compose.py` exit 0). Exactly three production payloads differ from the base:
+- `/usr/bin/darlingserver` goes from `2fb865a6` to `d84d97b2`;
+- host `libxsim_kernel.dylib` goes from `4a4f8b43` to `630ea141`;
+- overlay `usr/lib/system/libxsim_kernel.dylib` goes from `f430671e` to
+  `84dff9ca`.
+
+The other eight payloads are byte-equal, including host launchd `cedfb834`
+(the release's base lists `7cddfb06`; that is not a delta). The two build
+provenance payloads are replaced by the v65 release's.
+
+Adoption. Before it, a read-only check of the live v64 base passes: 10
+installed, 72 bridge and 14 configuration hashes, the nine-process baseline
+on server 1598223 and its `.init.pid`. (Its first run exited 2 without
+checking anything: I passed a relative script path.) `adopt.py` exits 0 in
+25.9 seconds, in the v64 order:
+- It archives the nine installed targets for rollback.
+- It runs both extraction preflights in separate stages with the container
+  running, so the FUSE daemons 19 and 371451 stay up.
+- It copies our v64 overlay (211 symlinks) and replaces only the adapter
+  (`84dff9ca`, mode 0444).
+- It rebuilds the 72-file bridge with the v64 modes.
+- It re-paths the plan (48 v65 references, none stale) and the seven-job
+  configuration, keeping the v42 data, the UUID and Darwin UID 1000.
+
+The v64 server 1598223 is stopped with `darling shutdown` (explicit v64
+`DPREFIX`, exit 0), with no leftovers, before the host install. Both kernel tar
+members carry the composition bytes; the installed files keep the accepted
+metadata (darlingserver 0555, adapter 0444, 1000:1000). The v64 prefix,
+overlay and `rollback-host-provider.tar` are kept as rollback.
+
+The new server is 2447264/start 1884234 on `bootstrap-ui-replay-v65-prefix`.
+Its executable hashes to `d84d97b2`. Original `truncate` grows the smoke file
+to 4097 bytes.
+
+Qualification, taken after kernel commit 3633eaf landed:
+- Full suite with in-container observer fixtures: 339 tests OK, no skips,
+  72.9 seconds, sources unchanged; `master.py` asserts all 220 current tools
+  and tests hashes.
+- Rule 10: the frozen observer's fixtures run inside `xsim-bootstrap` (12
+  tests OK, no skips), and its 17 frozen source files equal the release byte
+  for byte. The fixtures survive SIGRTMIN+1 twice and an int3, then fault.
+
+Attempt 1 (`setsid nohup master.py 1`) exits 0 in 715.6 seconds with a
+600-second final observation. Load and parent registration exit 0. Exactly
+one debugger attaches: the frozen `observe_workloop_sync_ipc.py` in
+request/return mode, bound 547 seconds, on original runningboardd
+2614914/start 1908353 (namespace PID 93, image `808ddfa7`). It resolves
+`_workloop_change` by symbol at the new VM `0x9e40`.
+
+Selected registration: 282.7 seconds after the attach, on host LWP 2628330
+(Darling TID 12677), runningboardd registers port 75539 with flags 9 and
+fflags `0x80000100` on a loop with active 0, servicer 0, owner 0 and one
+pending thread request: the v64 shape. The adapter answers **0** at
+16:55:02.085 UTC and keeps the note.
+
+5.3 ms later the record (VM `0x26410`, version 2, count 1) shows **branch 8
+again, BIND refused, error and backend 45**, on the same loop. Version 2 now
+names it:
+- check 6, `DONOR_NICE`: the donor's nice is below the servicer's;
+- the refusing note is port 75539, the one just registered;
+- request nice 12 (flags 32) and asked nice 12 (xflags 32): the callback
+  request itself asked for runningboardd's base nice 12, and the adapter asked
+  Linux for the donor's 12;
+- Linux `setpriority` answered EACCES (port_state `0xfffffff3`);
+- the servicer (Mach name 72707, Darling TID 12690, SCHED_OTHER) is still at
+  Linux nice 16 (raw priority 4) afterwards;
+- the donor has Linux raw priority 8 (nice 12) by the server's reading;
+- turnstile priority 0 and base priority 0;
+- server inspection: 1 loop, 1 note, inheritor 0, bound count 1.
+
+By the release's decision table this is `branch_8_check_6_asked_eq_request`.
+The worker was already at nice 16 before `deliver()` asked for 12, and Linux
+lowers a nice only with CAP_SYS_NICE or a high enough RLIMIT_NICE. The
+originals' effective capabilities (`CapEff` `a82c25fb` in the donor's `/proc`
+status) lack CAP_SYS_NICE; RLIMIT_NICE was not read. Unlike the kernel's
+probe, the original's nice 16 does not come from a background-QoS request.
+
+The donor. The record's donor TID 2627294 (container/server namespace) is a
+thread of original migrationpluginwrapper 2624946 (`ba800cee`, namespace PID
+9407, Darling TID 11641), by its `/proc` Tgid and NSpid. migrationpluginwrapper
+reached `job state = running` 0.57 s before the registration. In every sample
+from 3.8 s to 275.2 s after the refusal, that thread sits in syscall 47
+(`recvmsg`) on `__skb_wait_for_more_packets` with voluntary context switches
+fixed at 1201. It never woke.
+
+Not measured:
+- why the callback worker already ran at nice 16: which thread created it,
+  and at what nice;
+- the donor's nice from our side (only the server's reading);
+- which port or message the donor's `recvmsg` waits on;
+- the callback's outcome directly (the skip follows from `native/workloop.c
+  deliver()` on a refused BIND);
+- the servicer's host LWP, which the 50 ms sampler missed again.
+
+The observer was attached for 547 of the 600 seconds, so timings are
+perturbed. No runningboardd fault in the window does not prove BIND or the
+callback completed elsewhere.
+
+Lifecycle: launchd_sim logs no runningboardd exit or signal in the window.
+runningboardd, backboardd, SpringBoard and migrationpluginwrapper reach `job
+state = running`; notifyd, cfprefsd and datamigrator spawn. Both runtime-host
+constructors read ready mask 7. No frame arrives in 17 samples. All four
+acceptance checks remain false.
+
+Cleanup:
+- Unload exits 0 in 20.62 s.
+- Eight originals still alive at the 45-second bound are SIGKILLed by exact
+  identity.
+- Qt is stopped and the observer detached.
+- The final baseline equals the pre-run baseline: nine processes on server
+  2447264, whose `.init.pid` matches.
+- The 10 installed, 72 bridge and 14 configuration hashes match.
+- The 22 zombies hold no mappings.
+
+One of three allowed original attempts was used; the record answered the open
+question, so no further replay was run. No metric changes: the round names the
+existing BIND obstacle without clearing it. Every step is in the append-only
+`command-log.jsonl`.
 
 ## Unbound synchronous-IPC attach adopted: the registration answers 0, the next servicer's BIND is refused
 
