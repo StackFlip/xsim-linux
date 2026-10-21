@@ -5,7 +5,53 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original runningboardd acquires SpringBoard's task-name right and traps on a kevent EACCES
+## Original runningboardd passes the ownership-wait point and traps on a synchronous-IPC kevent ENOTSUP
+
+Bootstrap adopted the kernel owner's frozen ownership-wait release `fa78e37b`
+over its accepted composition `34089d60`, as full composition `25942cb8`
+(`.cache/large/bootstrap-workloop-ownership-v62-provider-r1`, 15 payloads).
+Only two payloads change: the host `libxsim_kernel.dylib` (`dd0ef838` to
+`78eff323`) and the overlay adapter (`d8aec107` to `f6bd98ff`). darlingserver
+stays `4f434f95`. The owned v61 server was shut down first, and only then was
+the delta installed. The new prefix `bootstrap-ui-replay-v62-prefix` runs
+server 682500/start 911554. It keeps the seven original numeric jobs, the
+original UUID, the v42 data and the 72 bridge bytes.
+
+The repository suite (332 tests OK, no skips, 74.2 seconds, sources unchanged)
+re-qualified the observers on the new composition before attaching. Attempt 1
+of the complete driver exits 0 in 1038.6 seconds. Original runningboardd
+853379/start 947345 (namespace PID 105) repeats the v61 lifecycle for
+SpringBoard 853376 (namespace PID 102, audit version 157). The task-name call
+returns 0 with port `0x400b`, the audit token matches, and the forwarded result
+is non-nil.
+
+In v61 the ownership-wait trap came about 2 seconds after this point. Here it
+does not: runningboardd keeps serving for 124.9 seconds and completes another
+client's check-in, process lookup and properties query. Then a workloop worker
+thread receives SIGILL at a `ud2` in libdispatch
+`__dispatch_sync_ipc_handoff_begin.cold.1` (VM `0x38bdf`). The message is the
+same literal, `BUG IN LIBDISPATCH: Unexpected error from kevent`, but the
+error is 45 (ENOTSUP). The call came from `__dispatch_mach_ipc_handoff_async`
+under `__dispatch_mach_msg_invoke` on the workloop. It registers one
+`EVFILT_WORKLOOP` knote with `EV_ADD|EV_DISABLE` and fflags `0x80000100`
+(`NOTE_WL_SYNC_IPC|NOTE_WL_IGNORE_ESTALE`). Our sync-IPC backend answers that
+registration with ENOTSUP, which is its documented truthful answer when no real
+turnstile backend exists. Which of its ENOTSUP branches answered is not
+captured.
+
+launchd_sim records runningboardd `exited due to SIGILL` ten times, about once
+a minute. The other originals stay alive. Both runtime-host constructors reach
+ready mask 7, no frame arrives in 27 samples, and all four acceptance checks
+remain false. Completion of SpringBoard's assertion commit is not proven by a
+site; it rests on the v61 trap not recurring. This new obstacle belongs to the
+kernel workstream.
+
+Cleanup: unload exits 0 in 20.97 seconds, followed by four exact-identity
+SIGKILLs. The eight-process baseline on server 682500 is restored plus the
+runtime FUSE daemon, and the 10 installed, 72 bridge and 14 configuration
+hashes match. Evidence: `.cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json`.
+
+## Earlier original runningboardd acquires SpringBoard's task-name right and traps on a kevent EACCES
 
 On the frozen composition `34089d60` (accepted `ee66a3dd` plus the kernel
 owner's task-name policy delta `957ec8dd`, only `/usr/bin/darlingserver`
@@ -1112,7 +1158,8 @@ runtime mounted read-only through APFS FUSE.
 | Original fileport activation: launchd_sim survives, logd receives and reads its logger socket; workloop EALREADY kills logd | `.cache/large/bootstrap-fileport-v46-r1-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 268-payload capture `9557ddd7` installs v46 into a new owned prefix (ten hashes match, server 61/start 3292445 with the `/v` alias, truncate 0/21.415 s). It launches the original label three times on one server with the frozen bridge and a Qt xcb window on `:1`: two observed launches and a control with logd unobserved. Each launch rebinds syslogsock to a new inode. When logd activates, original libxpc `_fileport_makeport` returns 0 with a real port name (84483, 44551, 84739), and launchd_sim stays alive until unload, which clears the v45 SIGILL. Original logd's `fileport_makefd` receives the right, and `launch_activate_socket("BSDSystemLogger")` returns 0 with descriptor 40. SO_RCVBUF and O_NONBLOCK return 0, the read source resumes, and the handler runs 188 and 130 times; the logger head datagram changes. About 15 s later, logd takes SIGILL in libdispatch `_dispatch_event_loop_ensure_ownership` ("Unexpected error from kevent", 37). Its EVFILT_WORKLOOP `NOTE_WL_SYNC_WAKE\|DISCOVER_OWNER` change gets EALREADY from `native/workloop.c:233`, where XNU `kern_event.c:2654-2760` accepts the touch. The unobserved control logd also dies on SIGILL. SpringBoard, backboardd and runningboardd follow; backboardd's crash is the firehose reconnect "Unable to make memory port" 46. backboardd's constructor reads ready_mask 7, but no original contacts the display hosts and no frame arrives. Unload 0 in about 20.3 s, notifyd needs SIGKILL, the server survives, and server socket descriptors return to 22 after each launch (no fileport leak). All four acceptance checks remain false. |
 
 | Accepted repeated workloop sync-wake touch provider (component scope) | `.cache/large/native-workloop-sync-wake-provider-v47-r1/snapshot.json`, `.cache/evidence/native-workloop-sync-wake-v47/summary.md`, [workloop notes](workloop-progress.md) | Accepted 219-payload v47 `cb4e59d2` has the same production bytes as provisional `c5cca993` and changes only the host/simulator adapters from v46 (`0ae558bc`/`6fae4f97`); server and syscall table are unchanged. An existing signalled EVFILT_WORKLOOP SYNC_WAKE touch now succeeds while preserving sticky wake state, actual debounce and owner discovery, matching read-only XNU `kern_event.c:2166-2177,2654-2760`. Public host/platform-7 probes reproduce EALREADY 37 on v46 and pass repeated wakes before gated waiter deletion on v47, including owner update, sticky later wait and cleanup. All 18 gates pass on one live server; BANK 111/111/0, exact 24,576-byte OOL, unchanged Apple truncate and 183 tests with one skip pass. Original startup progress is measured separately below; all four acceptance checks remain false. |
-| Workloop ownership wait keeps a refused Linux nice change out of the kevent result (component scope; original runningboardd has not run it) | `/mnt/DATA/xsim-linux-cache/native-workloop-ownership-v62-provider-r1/snapshot.json` (`fa78e37b`), `.cache/evidence/native-workloop-ownership-v62-aux-run-r3/summary.json`, [kernel auxiliary progress](native-kernel-aux-progress.md) | On `xsim-native-aux` our probe contends for a serial queue on an original iOS 26.5 libdispatch workloop from a thread raised to nice 19. On v61 `957ec8dd` the callback thread's Linux `setpriority` to nice 12 fails with EACCES, the parked ownership wait returns EV_ERROR 13, and original libdispatch dies on SIGILL. On the delta (host `libxsim_kernel` `78eff323`, overlay adapter `f6bd98ff`) the same refusal leaves the inherited nice, both contenders complete and the child exits 0. Other setpriority errors and real-time requests still fail; XNU has no failure path for servicer priority (`osfmk/kern/thread_policy.c:864-898`). Five existing workloop/workqueue gates match v61. No original runningboardd replay, Simulator boot or acceptance check. |
+| Workloop ownership wait keeps a refused Linux nice change out of the kevent result (component scope; bootstrap replay below) | `/mnt/DATA/xsim-linux-cache/native-workloop-ownership-v62-provider-r1/snapshot.json` (`fa78e37b`), `.cache/evidence/native-workloop-ownership-v62-aux-run-r3/summary.json`, [kernel auxiliary progress](native-kernel-aux-progress.md) | On `xsim-native-aux` our probe contends for a serial queue on an original iOS 26.5 libdispatch workloop from a thread raised to nice 19. On v61 `957ec8dd` the callback thread's Linux `setpriority` to nice 12 fails with EACCES, the parked ownership wait returns EV_ERROR 13, and original libdispatch dies on SIGILL. On the delta (host `libxsim_kernel` `78eff323`, overlay adapter `f6bd98ff`) the same refusal leaves the inherited nice, both contenders complete and the child exits 0. Other setpriority errors and real-time requests still fail; XNU has no failure path for servicer priority (`osfmk/kern/thread_policy.c:864-898`). Five existing workloop/workqueue gates match v61. No original runningboardd replay, Simulator boot or acceptance check. |
+| Original runningboardd passes the ownership-wait point; synchronous-IPC kevent ENOTSUP traps it | `.cache/large/bootstrap-workloop-ownership-v62-provider-r1/snapshot.json` (`25942cb8`), `.cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Full composition `25942cb8` is `34089d60` plus kernel release `fa78e37b`; only the host and overlay `libxsim_kernel` change. It runs in the new v62 prefix on server 682500 after the v61 server was shut down. Observers re-qualified with 332 tests, no skips. Original runningboardd 853379 repeats the v61 SpringBoard lifecycle (task-name 0, audit PID 102/version 157, non-nil result) and no longer traps about 2 seconds later. After 124.9 seconds a workloop worker hits SIGILL in libdispatch `__dispatch_sync_ipc_handoff_begin.cold.1`: its `EVFILT_WORKLOOP` `NOTE_WL_SYNC_IPC` registration returns ENOTSUP 45 from our backend. launchd_sim records 10 SIGILL exits. Driver exits 0 in 1038.6 seconds, unload exits 0, the baseline is restored and all hashes match. No frame arrives; all four acceptance checks remain false. |
 | Original logd sustained draining and original backboardd display-host contact | `.cache/large/bootstrap-workloop-v47-r1-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 241-payload capture `a2d89235` proves candidate/accepted ten-production-hash and host-launchd-provenance equivalence on the new owned v47 prefix, server 41/start 682316, with the same seven jobs and original label. Original truncate exits 0 in 25.631 seconds. The first 180-second run activates logd only during unload and is inconclusive for startup. The second observation extends to 300 seconds: original logd activates before unload, receives fd 40, successfully sets SO_RCVBUF/O_NONBLOCK and runs 604 read-handler entries over 53.135 seconds without the prior EALREADY/SIGILL, remaining alive at 300 seconds. The ownership-kevent return itself is not captured. Original backboardd Linux 6855/start 724800 is guest/audit PID 1793, generation 233 in SFB messages 1/2; the host reports Apple client check-in. Indigo registers send right 5123 and Qt receives the input sender connection. No frame arrives. Original SpringBoard aborts before unload, and launchd_sim disappears before the 300-second sample; both faulting operations remain uncaptured. Repeated missing diagnosticd/distributed-notifications lookups are not proved causal. Drivers exit 0 in 293.615/396.697 seconds, unload returns 0, daemon cleanup needs SIGKILL and the same server survives. Logd activation near the 220-second parent-observer detach is a possible observer effect. All four acceptance checks remain false. |
 
 | Original startup failure diagnosis: close errno clobber and synchronous IPC handoff refusal | `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`, `.cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen handoffs `46e9d4f8` and `c4012315` preserve actual original failures on unchanged accepted v47. A zero-breakpoint signal observer captures launchd_sim SIGILL in libdispatch synchronous IPC handoff with error 45; the actual fault-time workloop event has flags 0x9 and fflags 0x80000100. Narrow subsequent observers capture original SpringBoard's genuine op7 sizing header, original Simulator helper errno 34 after its store and free, then successful close returning 0 while the same cell changes to 2; Security reads that cell, the entitlement result is false and SpringBoardUI aborts. The original Simulator __TEXT entitlement is true; no missing metadata, fabricated grant or Apple-file edit is involved. The inner close callback remains a source-based suspect pending an installed probe/fix. Three drivers exit 0, unload returns 0, four daemon survivors require SIGKILL, Qt is reaped and server 41/start 682316 survives; final cleanup finds no live original runtime process. All observer gates and 183 tests with one skip pass. Work stops on the user's request after provider credit rejection; all four acceptance checks remain false. |
@@ -1177,18 +1224,26 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v61-prefix` and its matching overlay,
-with active configuration `device26-bootstrap-ui-replay-v61/ui/configuration-numeric`.
-It uses frozen composition `34089d60` (accepted `ee66a3dd` plus kernel task-name
-policy delta `957ec8dd`; only `/usr/bin/darlingserver` differs), the unchanged
-72 bridge payloads, exact v42 device data and the original device UUID. The
-post-reboot server is 44133/start 118084 with persistent regular output sinks
-and an eight-process pre-UI baseline. The v60 and earlier prefixes remain
-preserved. Current blocker: original runningboardd, after acquiring
-SpringBoard's task-name right and audit token, traps with SIGILL in libdispatch
-because the kevent that waits for queue ownership during its assertion commit
-returns EACCES from the kernel backend (kernel workstream). Evidence is
-`.cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json`. The
+Bootstrap owns `bootstrap-ui-replay-v62-prefix` and its matching overlay, with
+active configuration `device26-bootstrap-ui-replay-v62/ui/configuration-numeric`.
+It uses frozen full composition `25942cb8`, which is `34089d60` plus the kernel
+ownership-wait release `fa78e37b`; only the host and overlay `libxsim_kernel`
+differ. It keeps the unchanged 72 bridge payloads, exact v42 device data and the
+original device UUID. Server 682500/start 911554 has persistent regular output
+sinks and an eight-process pre-UI baseline, plus the in-container runtime FUSE
+daemon 371451. The v61 prefix and its rollback archive
+(`.cache/evidence/bootstrap-ownership-v62-r1/rollback-host-provider.tar`) remain
+preserved, and the v61 server is shut down. Current blocker: original
+runningboardd passes the earlier ownership-wait point, then traps with SIGILL in
+libdispatch's synchronous-IPC handoff, because registering an `EVFILT_WORKLOOP`
+`NOTE_WL_SYNC_IPC` knote returns ENOTSUP from the kernel backend (kernel
+workstream). Evidence is
+`.cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json`.
+
+Earlier: bootstrap owned `bootstrap-ui-replay-v61-prefix` on composition
+`34089d60` and server 44133/start 118084. There, original runningboardd trapped
+with SIGILL because the ownership-wait kevent returned EACCES
+(`.cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json`). The
 paragraphs below are earlier history.
 
 Earlier: bootstrap owned `bootstrap-ui-replay-v54-prefix` and its matching overlay,

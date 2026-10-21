@@ -1,7 +1,113 @@
 ## Status
-Blocker: Original runningboardd traps with SIGILL in libdispatch while committing SpringBoard's assertion request, because the kevent that waits for queue ownership returns EACCES from our kernel backend.
-Evidence: .cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json
-Next: The kernel owner hands off a frozen, qualified ownership-wait kevent answer instead of EACCES; bootstrap composes it over 34089d60 in a new owned prefix and replays the selected lifecycle under the complete driver.
+Blocker: Original runningboardd now passes the queue-ownership wait, then traps with SIGILL in libdispatch's synchronous-IPC handoff, because registering a workloop knote with NOTE_WL_SYNC_IPC returns ENOTSUP from our kernel backend.
+Evidence: .cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json
+Next: The kernel owner measures which ENOTSUP branch answers runningboardd's EV_ADD|EV_DISABLE NOTE_WL_SYNC_IPC registration and hands off a frozen, qualified truthful backend; bootstrap composes it over 25942cb8 in a new owned prefix and replays under the complete driver.
+
+## Ownership-wait correction adopted; the next original fault is a synchronous-IPC ENOTSUP trap
+
+Round `bootstrap-ownership-v62-r1` (Anthropic claude-opus-5-5). The kernel
+release `fa78e37b` (`native-workloop-ownership-v62-provider-r1`, 13 read-only
+payloads) is verified and composed over `34089d60` into the full receiving
+snapshot `25942cb873e43a5db98b94d9989189c912c1af58cb5a7d6fc701a78b2f5e44f1`
+(`.cache/large/bootstrap-workloop-ownership-v62-provider-r1`, 15 payloads,
+`compose.py` exit 0). Exactly two payloads differ from the base. Host
+`libxsim_kernel.dylib` goes from `dd0ef838` to `78eff323`, and overlay
+`usr/lib/system/libxsim_kernel.dylib` goes from `d8aec107` to `f6bd98ff`.
+darlingserver `4f434f95` and host launchd `cedfb834` are unchanged.
+
+`adopt.py` exits 0 in 24.4 seconds and does these steps in order:
+- Archives all nine installed targets for rollback.
+- Extracts the candidate and the rollback archive into separate stages and
+  checks their metadata.
+- Copies our v61 overlay with its 211 symlinks preserved and replaces only the
+  adapter.
+- Rebuilds the 72-file bridge from frozen composite `24c52c9f` with the v61
+  file modes.
+- Re-paths the launch plan (48 v62 references, none stale) and the seven-job
+  configuration, keeping the v42 data, the UUID and Darwin UID 1000.
+
+Unlike v61 it does not stop the container, so the runtime FUSE daemons 19 and
+371451 and host unit `xsim-runtime26-mount.service` stay up. The owned v61
+server 44133 is stopped with `darling shutdown` (explicit v61 `DPREFIX`, exit
+0), with no live leftovers. Only then is the one host file installed. The new
+server is 682500/start 911554 on `bootstrap-ui-replay-v62-prefix`. Its last
+argument is `1`, which is `fix_permissions` for a new prefix. Original
+`truncate` grows the smoke file to 4097 bytes.
+
+The re-pathed v61 driver runs from the evidence directory
+(`driver-repath.json`). The repository suite with in-container observer
+fixtures passes 332 tests with no skips in 74.2 seconds, with sources unchanged.
+All 213 previously qualified files are unchanged, and `master.py` asserts 217
+hashes, including the kernel's four new files. Before the run the pre-UI
+baseline is eight processes plus FUSE 371451.
+
+Attempt 1 (`setsid nohup master.py`) exits 0 in 1038.6 seconds. Load exits 0
+and the observer attaches to original runningboardd 853379/start 947345
+(namespace PID 105, image `808ddfa7`). The observer exits 0 after 294.3 seconds
+with outcome fault-observed and detaches. The selected lifecycle (check-in 2)
+for SpringBoard 853376/start 947325 (namespace PID 102, audit version 157)
+behaves as in v61:
+- the cold `sandbox_check` returns 0/0 and the precheck returns low AL 1;
+- the task-name call returns 0 with port `0x400b`;
+- `task_info` flavor 15 returns the matching audit token;
+- the forwarded result is non-nil.
+
+It closes at 14:13:13.27 UTC. In v61 the ownership-wait trap came about 2
+seconds after this point. Here no fault occurs for 124.9 seconds, during which
+another client's check-in, process lookup, properties query and listener
+resume complete.
+
+At 14:15:18.18 UTC, workloop worker LWP 866176 receives SIGILL at a `ud2` in
+libdispatch `c8916ca8`, at VM `0x38bdf` in
+`__dispatch_sync_ipc_handoff_begin.cold.1`. VM offsets are file offsets minus
+the 16384-byte fat slice. The message literal is again `BUG IN LIBDISPATCH:
+Unexpected error from kevent`, and rax holds 45 (ENOTSUP). Frames, innermost
+first:
+- `__dispatch_mach_ipc_handoff_async`
+- `__dispatch_mach_msg_invoke`
+- `__dispatch_lane_serial_drain`
+- `__dispatch_mach_invoke`
+- `__dispatch_workloop_invoke`
+- `__dispatch_root_queue_drain_deferred_wlh`
+- `__dispatch_workloop_worker_thread`
+- our `libxsim_kernel` worker start, then pthread
+
+In the read-only disassembly, `__dispatch_sync_ipc_handoff_begin` (VM
+`0x22f54`) submits one kevent: the Mach port, filter `EVFILT_WORKLOOP`, flags
+`EV_ADD|EV_DISABLE`, and fflags `0x80000100`
+(`NOTE_WL_SYNC_IPC|NOTE_WL_IGNORE_ESTALE`; XNU `bsd/sys/event_private.h:265,271`).
+Any result other than 0 or ENOENT traps. Our `native/workloop.c`
+`sync_ipc_change` is built with both sync-IPC flags. It returns 45 in three
+cases: when the server reports a live eligible chain with no turnstile backend,
+when the loop has an owner, is inactive, has no servicer or has a scheduling
+priority, or when backend RPC 1 fails. Which branch answered is not captured,
+because `dserver.log` is empty.
+
+launchd_sim records runningboardd `exited due to SIGILL` ten times, from
+14:15:18 to 14:24:17 UTC, about once a minute. The trap site of the
+unobserved generations is not captured. SpringBoard, backboardd, logd,
+notifyd, cfprefsd, datamigrator and migrationpluginwrapper stay alive. Both
+runtime-host constructors read ready mask 7 and no frame arrives in 27
+samples. No site observes `commitBatchWithContext` or `dispatch_sync`, so
+completion of SpringBoard's assertion commit rests only on the v61 trap not
+recurring.
+
+Cleanup:
+- Unregister exits 0 and unload exits 0 in 20.97 seconds.
+- backboardd 853382, logd 853386, notifyd 853761 and cfprefsd 854800 are
+  SIGKILLed by exact identity at the 45-second bound. The other originals had
+  already exited.
+- The bridge labels are removed and Qt is stopped.
+- My log monitor had left a `tail -F` inside the container; it is removed by
+  exact identity (`remove-own-log-tail.json`).
+- The final baseline equals the pre-run baseline: nine processes on the same
+  server. The 10 installed, 72 bridge and 14 configuration hashes match.
+- Zombies, including the shut-down v61 server and its launchd, hold no
+  mappings.
+
+One original attempt of the three allowed was used, and no preflight failed.
+All four acceptance checks remain false. Metrics record one cleared obstacle
+(the ownership-wait EACCES trap) and one new one (the sync-IPC ENOTSUP trap).
 
 ## Receiving readiness for the ownership-wait correction (preparation only)
 

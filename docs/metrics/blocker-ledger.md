@@ -328,7 +328,18 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-21 (cleared 1, new 1)
+## 2026-10-21 (cleared 2, new 2)
+
+Cleared: original runningboardd SIGILL at the ownership-wait kevent EACCES. On
+full composition `25942cb8` (`34089d60` plus kernel release `fa78e37b`, new
+v62 prefix) the same selected SpringBoard lifecycle completes, and the trap
+that v61 hit about 2 seconds later does not occur. runningboardd serves for
+124.9 seconds more. New: original runningboardd SIGILL in libdispatch
+`__dispatch_sync_ipc_handoff_begin`, because its `EVFILT_WORKLOOP`
+`NOTE_WL_SYNC_IPC` registration returns ENOTSUP (45) from the kernel backend.
+Evidence: `.cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json`.
+The balance becomes 57 new, 46 cleared and 11 remaining. The earlier entry
+for this day follows.
 
 Cleared: original runningboardd task-name sandbox precheck denial. On the frozen
 composition `34089d60` (kernel task-name policy delta `957ec8dd` over
