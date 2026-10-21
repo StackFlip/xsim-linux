@@ -1,7 +1,149 @@
 ## Status
-Blocker: In original runningboardd, a callback worker created at Linux nice 16 cannot be lowered to its waiting migrationpluginwrapper client's nice 12 (Linux answers EACCES because RLIMIT_NICE is 0 and there is no CAP_SYS_NICE), so the server's donor-nice check refuses its BIND with ENOTSUP (45) and that loop's callback is skipped; this was seen with a debugger attached, and the replay without one ended its 531-second window 29 s after migrationpluginwrapper's respawn reached running, with no refusal recorded.
-Evidence: .cache/evidence/bootstrap-runningboard-worker-nice-v65-r2/measured-summary.json
-Next: Compose kernel release 2ec5b3d7 (v66 adapters 754ac4f0/0b8e5007, same server d84d97b2) and display's frozen partial-update listener d8ffd59c (snapshot f006273a) over 0e6667ab in a new owned prefix, install the host files with no server running, and replay original runningboardd with the nice sampler and a window that covers migrationpluginwrapper's check-in.
+Blocker: Original runningboardd crashes with SIGILL 0.8 s after migrationpluginwrapper checks in, because darlingserver answers ENOTSUP (45) when libdispatch registers a synchronous-IPC wait on a special reply port that is already linked to a workloop knote; every respawn repeats it (13 SIGILL exits in 1200 s).
+Evidence: .cache/evidence/bootstrap-workloop-worker-creation-v66-r1/measured-summary.json
+Next: Kernel makes the server's sync-IPC attach of a special reply port in link state WORKLOOP_KNOTE relink it to the new knote as XNU does (osfmk/ipc/ipc_pset.c:641-655, handoff attempt1-kernel-handoff.md); bootstrap then composes that release over d3894022 in a new owned prefix and replays the same milestone-driven run.
+
+## v66 integrated: the BIND refusal is gone at migrationpluginwrapper's check-in; the server now refuses the sync-IPC attach and runningboardd crashes
+
+Round `bootstrap-workloop-worker-creation-v66-r1` (Anthropic claude-opus-5-5).
+Summary: `.cache/evidence/bootstrap-workloop-worker-creation-v66-r1/measured-summary.json`.
+Kernel handoff: `attempt1-kernel-handoff.md` and `.json` in the same directory.
+
+Inputs. `verify_inputs.py` exits 0. It checks the three frozen snapshots
+against their handoff SHA-256s, every payload hash, and that every payload is
+read-only:
+- the base composition `0e6667ab` (17 payloads);
+- kernel release `2ec5b3d7` (16 payloads, directories read-only too);
+- display handoff `f006273a` (6 payloads; its directory is writable, its files
+  are not).
+
+Composition. `compose.py` (exit 0) writes
+`/mnt/DATA/xsim-linux-cache/bootstrap-workloop-worker-creation-v66-provider-r1`.
+Its snapshot is
+`d3894022525b9d5ea61ec7b996eb9fd84d9c8c76b00b073ea792daa989b3cd91`, with 22
+payloads and no writable entry. Only two production payloads change: host
+`libxsim_kernel.dylib` `630ea141` to `754ac4f0`, and overlay
+`libxsim_kernel_sim.dylib` `84dff9ca` to `0b8e5007`. darlingserver `d84d97b2`
+and the other eight payloads are byte-equal. The v66 `kernel-build.json`
+replaces the kernel build provenance. Under `display/` the snapshot carries
+listener `d8ffd59c`, viewer `eef95c3f`, the listener's own
+`XsimIOSurface.dylib` `076fb4fb`, and the display handoff and its snapshot.
+
+Adoption. `adopt.py`, derived from the v65 script, runs in this order:
+1. It archives the nine host targets.
+2. It preflights both extractions in stages, with the container running.
+3. It copies our v65 overlay (211 symlinks) and replaces only the adapter
+   (`0b8e5007`, mode 0444).
+4. It builds the bridge from frozen composite `24c52c9f`, taking
+   `sfb-listener` and `xsim-display` from `display/`, with v65 modes.
+5. It re-paths the plan (48 references) and adds
+   `DYLD_LIBRARY_PATH=/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-workloop-worker-creation-v66-provider-r1/display`
+   to the `sfb-listener` job. That makes `@rpath/XsimIOSurface.dylib`
+   resolve to `076fb4fb`, as the display handoff asks.
+6. It copies the seven-job configuration with the v42 data, UUID and Darwin
+   UID 1000 kept.
+
+It then stops the v65 server 2447264 with `darling shutdown` (explicit v65
+`DPREFIX`, exit 0); the server becomes a zombie with the same start time.
+Before installing, it checks that no darlingserver or host launchd is running
+(`live-at-install.json`). It installs only `libxsim_kernel.dylib`. The
+installed metadata stays the accepted 0444 1000:1000; the kernel tar member
+says 0755 root:root, with equal bytes.
+
+The script then exits 1 at server start. `tools/start_bootstrap_native.py`
+requires its startup output under `/mnt/DATA/xsim-linux-cache/bootstrap-*`,
+and v65 kept it there. `adopt_finish.py` exits 0 in 26.2 s and records this.
+It repeats the no-server and installed-metadata checks and starts server
+3157100/start 3217015 on `bootstrap-ui-replay-v66-prefix`. Its log is
+`/mnt/DATA/xsim-linux-cache/bootstrap-workloop-worker-creation-v66-r1/bootstrap-server.stdout-stderr.log`.
+It then checks the 10 installed hashes. Original `truncate` grows the smoke
+file to 4097 bytes. The v65 prefix, overlay and `rollback-host-provider.tar`
+are kept as rollback.
+
+Qualification. The full suite passes 342 tests with no skips in 105.8 s, with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap`, and the sources do not change.
+No fixture is left in the container. The sampler is unchanged. The master's
+source guard skips `tests/test_startup_trap_observer.py`, which is allocated
+to a display task.
+
+Observation. No debugger attaches. `master.py` starts the same nice sampler
+on each runningboardd generation, up to six. Each sampler reads 240 bytes at
+the refusal record: the 184-byte record plus v66's 56-byte lineage that
+follows it. The observation length lives in `duration-control.json`, which
+`replay.py` rereads at every step. It starts at 1200 s, can rise to a 3000 s
+cap, and is raised from launchd_sim milestones.
+
+The master had a bug: it parsed launchd_sim's UTC log times as local time
+(UTC+3), so its log-based rules never fired. `control_supervisor.py` (exit 0)
+started 31 s after registration and reapplied the same rules with UTC times.
+No rule had to raise the window. The trigger at 341.6 s plus 420 s, and the
+refusal at 342.3 s plus 300 s, both fall inside 1200 s. The window covers
+858 s after the trigger.
+
+Attempt 1 (`setsid nohup rec.py master-attempt1`) exits 0 in 1325.3 s.
+Load, registration and unload (0, 22.9 s) exit 0, and the replay completes.
+Milestones, in seconds after parent registration:
+- backboardd reaches job state running at 201.7 s and SpringBoard at 208.0 s;
+- datamigrator reaches service running at 248.3 s;
+- migrationpluginwrapper 9452 reaches service running at 302.9 s and
+  `job state = running` at 341.6 s (20:37:04.720 UTC). This is the v65
+  trigger.
+- 0.77 s later (342.3 s), original runningboardd (namespace PID 95, image
+  `808ddfa7`) writes the refusal record: count 2, **branch 6**. That is the
+  server attach (backend op 1) answering ENOTSUP 45, with validation and
+  backend both 45.
+- launchd_sim then logs runningboardd `exited due to SIGILL`.
+
+The record names port 54023, flags 9 and fflags `0x80000100` (the v65
+registration shape), gate 0, loop active 1 and servicer Mach name 69891.
+port_state `0x10200040000` decodes to rights `0x40000`, a special reply port,
+and sync link state 2. In XNU, state 2 is `PORT_SYNC_LINK_WORKLOOP_KNOTE`
+(`osfmk/ipc/ipc_port.h:276`): the port is already linked to a workloop knote.
+The server's inspection shows 1 loop, 0 notes, 2 bound. The servicer (Darling
+TID 12938) and the record's writer (12939) both run at nice 12. The lineage
+stays zero, because v66 fills it only at branch-8 records.
+
+Six sampled generations (namespace PIDs 95, 12976, 15537, 18524, 21145 and
+24187) each record branch 6, error 45, on a different special reply port,
+each in link state 2. Five have count 2 and one has count 1. **No generation
+records branch 8.** launchd_sim logs 13 runningboardd SIGILL exits in the
+window. One generation's servicer was at nice 16 at the refusal. The nice-16
+threads seen are short-lived, as in v65, and no thread lowers its nice.
+
+The server's attach answers 2 for `PORT_SYNC_LINK_ANY` and 45 for every state
+other than `PORT_SYNC_LINK_NO_LINKAGE`
+(`native/patches/darlingserver-workloop-sync-ipc-backend-v51.patch:335-336`).
+XNU's `filt_wlattach_sync_ipc` (`osfmk/ipc/ipc_pset.c:611-666`) returns
+ENOENT only for `PORT_SYNC_LINK_ANY` and otherwise calls
+`ipc_port_adjust_special_reply_port_locked(..., IPC_PORT_ADJUST_SR_LINK_WORKLOOP)`.
+That function clears an existing `WORKLOOP_KNOTE` linkage and links the new
+knote (`osfmk/ipc/ipc_port.c:2101-2107,2126-2128`).
+
+Not captured: which knote first linked each port, the first of the two fatal
+answers (the record keeps only the latest), and the libdispatch trap frame.
+
+Display. Runtime hosts read mask 7, and Qt receives no frame in 37 samples.
+No SpringBoard frame was reached, so the new listener was not exercised.
+
+Cleanup. Four originals still alive after unload (backboardd, logd, notifyd,
+cfprefsd) were killed with SIGKILL by exact identity. The after-run baseline
+equals the pre-run baseline: nine processes on server 3157100, with the 10
+installed, 72 bridge and 14 configuration hashes. `post-run-verify-attempt1`
+exited 1 on a NameError from my own edit; the fixed rerun
+(`post-run-verify-attempt1-r2`) exits 0. One of three allowed original
+attempts was used. All four acceptance checks remain false. Every step is in
+`command-log.jsonl`.
+
+Metrics: cleared 1 (the donor-nice BIND refusal, branch 8, does not occur at
+migrationpluginwrapper's check-in in six generations; the loop has an active
+callback and a bound nice-12 servicer when the next refusal comes), new 1 (the
+attach refusal with SIGILL).
+
+Owned state now: composition `d3894022`, prefix
+`/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v66-prefix`, overlay
+`bootstrap-ui-replay-v66-overlay`, bridge `bootstrap-ui-replay-v66-prefix-bridge`,
+configuration `device26-bootstrap-ui-replay-v66/ui/configuration-numeric`,
+server 3157100/start 3217015.
 
 ## Unperturbed nice measurement on v65: no refusal recorded, nice-16 workers measured, base nice 12 comes from the host
 

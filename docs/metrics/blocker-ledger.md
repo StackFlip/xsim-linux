@@ -328,7 +328,21 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-21 (cleared 3, new 3)
+## 2026-10-21 (cleared 4, new 4)
+
+Cleared: original runningboardd's refused servicer BIND (adapter record branch
+8, donor-nice check, ENOTSUP 45). On composition `d3894022` (`0e6667ab` plus
+kernel release `2ec5b3d7` and display listener `d8ffd59c`, new v66 prefix), no
+branch-8 record appears in six runningboardd generations past
+migrationpluginwrapper's `job state = running`. When the next refusal comes,
+the loop has an active callback and a bound servicer at nice 12. New:
+darlingserver's sync-IPC attach (record branch 6, backend op 1) answers
+ENOTSUP 45 for a special reply port already linked to a workloop knote (link
+state 2), and runningboardd exits with SIGILL 0.77 s after the check-in, 13
+times in 1200 s. Evidence:
+`.cache/evidence/bootstrap-workloop-worker-creation-v66-r1/measured-summary.json`.
+The balance becomes 59 new, 48 cleared and 11 remaining. The earlier entries
+for this day follow.
 
 Cleared: original runningboardd SIGILL in libdispatch
 `__dispatch_sync_ipc_handoff_begin` on the synchronous-IPC registration's
