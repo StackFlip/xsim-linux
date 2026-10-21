@@ -1,7 +1,150 @@
 ## Status
-Blocker: In original runningboardd, when migrationpluginwrapper starts, a reply port that one workloop already holds for a waiting client is registered on a second workloop, our server's attach refuses it with ENOTSUP (45) because the port is already linked, and runningboardd exits with SIGILL; our probe reproduces this and the fix that moves the link to the new workloop, as XNU does, has run only in our probe.
-Evidence: .cache/evidence/native-sync-ipc-relink-v67-aux-r1/summary.json
-Next: Bootstrap installs frozen release 770faadd (darlingserver only; adapters 754ac4f0/0b8e5007 unchanged) over composition d3894022 on a new prefix and replays runningboardd through migrationpluginwrapper's job start.
+Blocker: Original backboardd traps in SystemWake after IORegisterForSystemPower returns no connection; an original-IOKit probe finds that host_get_io_master returns a null port and the power-domain lookup fails with an invalid Mach destination before any service opens.
+Evidence: .cache/evidence/native-systemwake-power-registration-v67-aux-r1/summary.json
+Next: Kernel must supply a reachable Linux-backed IOKit power endpoint and verify original registration, notification lifetime and acknowledgements in xsim-native-aux before bootstrap replays backboardd.
+
+## Original system-power registration reaches a null IOKit main port
+
+This round locates a failure inside original IOKit. It implements no power
+backend and passes no Simulator acceptance check. The original backboardd
+trap remains the bootstrap result in `5ca618e`; backboardd and SpringBoard
+did not run in this auxiliary round. The preceding sync-IPC result below was
+integrated by bootstrap in `4815c67`.
+
+Anthropic claude-opus-5-5 wrote the probe and builder and ran the initial
+measurements. Its run ended at the session quota with no pending child run.
+OpenAI gpt-6.1-sol recovered that durable activity, preserved every attempt,
+added the explicit registration gate and completed this round. The stopped
+semaphore-panic work remains stopped.
+
+`native/systemwake_power_probe.c` calls original `IORegisterForSystemPower`
+and the preceding original IOKit APIs. It also calls original IOKit's hidden
+`io_registry_entry_from_path` stub to retain the Mach error that the public
+wrapper discards. Before that indirect call, it checks the loaded image's
+UUID, the registration function's offset and the stub's first 24 bytes. The
+builder checks the original file's SHA-256 and those code bytes. Build-only
+TAPI declarations provide imports, with no replacement IOKit implementation.
+
+The original IOKit is
+`4cac30afd2948d5841b41dee2fc4d9cda63b670efaaee20e98dfc5f2eba9081f`,
+UUID `1bf481cdb4ff359bbeeee9ec17c6ef3c`. Original SystemWake, inspected for
+the caller contract, is
+`10d3b401b22a09a4d301df0de3c94c9a28dfe5009d89a89e2300f20858f6de98`.
+No Apple file changed.
+
+Measured sequence, with `IOS_SIMULATOR_IOKITSIMD` unset as in the staged UI
+job. The corrected launch exits 0 in 20.102 s. Its exit means the diagnostic
+completed and reproduced null, not successful power registration.
+
+- `host_get_io_master` returns `KERN_SUCCESS`, with main port **0**.
+- Original `IOMasterPort(0, &port)` also returns success, with port **0**.
+- Original `IONotificationPortCreate(0)` allocates a notification structure
+  and receive port 4611. Allocation succeeds despite the null main port.
+- Original `io_registry_entry_from_path(0,
+  "IOPower:/IOPowerConnection/IOPMrootDomain", &entry)` returns
+  `MACH_SEND_INVALID_DEST`, `0x10000003`, with entry 0. The public
+  `IORegistryEntryFromPath` returns 0.
+- Original `IORegisterForSystemPower` returns connection 0 and notifier 0.
+  It leaves the caller's notification-port output pointer unchanged at
+  `0x5157`. Its failure branch precedes `IOServiceOpen` and
+  `IOServiceAddInterestNotification`.
+- The port-name count stays 10 and the receive-right count stays 5 across
+  registration. No callback runs. These counts do not measure send-right
+  reference counts.
+
+Evidence: `probe-original-path-attempt3.{json,stdout,stderr}`. The first two
+launches lacked `SIMULATOR_SHARED_RESOURCES_DIRECTORY` and produced no probe
+output. Both exit 1, after 20.180 s and 19.883 s, with SIGILL recorded before
+main. The second launch's dyld log maps the fault to original featureflags
+VM `0x21cd`, during Swift concurrency initialization. Supplying the staged
+simulator data-directory environment lets the same probe reach main.
+Both failed launches and their original build artifacts remain preserved.
+
+The separate `--iokitd` control repeats the same null result, then looks up
+`org.darlinghq.iokitd` through the actual task bootstrap port 4875. Lookup
+returns success and port 4355, a send right with type `0x10000`. The first
+registry-path RPC to that port never returns. `timeout --kill-after=5 50`
+ends the client with exit 137 at 55.055 s; probe 195634 and shell 195633 are
+subsequently gone. This control measures no registry reply, open result or
+interest result from the installed iokitd.
+
+The existing KeepAlive job repeatedly starts iokitd. Read-only `/proc` maps
+from three generations, 197760, 211501 and 225261, match each recorded
+SIGSEGV RIP to ELF address `0x48bf66a` in Linux `libLLVM.so.20.1`, SHA
+`4b93481bd1c9d42c0951275dd275d4a9d30db78c309ae2cc0405669bc6dbbf8a`.
+That address symbolizes to `llvm::initializeCodeGenerationPass`. EGL, GL and
+Mesa libraries are also mapped. No debugger attached, and no call stack or
+service-loop progress was captured. The 2021 iokitd reference at `5549ac4`
+has open and 64-bit interest stubs returning `KERN_NOT_SUPPORTED` and no
+power-domain registration. That source does not prove what the installed
+binary would answer after its startup crash is fixed.
+
+Source and backend limits:
+
+- Original IOKit uses `host_get_io_master` unless
+  `IOS_SIMULATOR_IOKITSIMD` starts with `1`; the alternate branch looks up
+  `com.apple.iokitsimd`. Merely changing that environment variable supplies
+  no backend. The current original path does not contact Darling iokitd.
+- The installed server's source copies `realhost.special[id]` and returns
+  success even when that slot is null. Its initialization omits
+  `device_service_create`, and its generated IOKit subsystem has an empty
+  range, 2800 to 2800. Publishing a dummy port would not implement the RPCs.
+- The container has no system D-Bus socket or logind. Host introspection
+  finds `PrepareForSleep` and `Inhibit`, with a 5,000,000 microsecond delay
+  limit, but no connection to that host service was established. No real
+  sleep subscription, inhibitor, power callback or acknowledgement ran.
+
+Local XNU reference, read-only tag `xnu-12377.1.9`, commit `f6217f8`:
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/kern/host.c:1411`
+copies the actual IOKit main port; `:1429` implements `host_get_io_main`.
+`osfmk/device/device_init.c:76` allocates the device port and `:82` publishes
+it. `osfmk/mach/message.h:1330` defines the measured invalid-destination
+error. `iokit/Kernel/IOUserClient.cpp:3408` implements path lookup against
+the main device port; `:4377` and `:4442` open a real user client;
+`:3173` and `:3218` create and attach the interest notification.
+`iokit/Kernel/RootDomainUserClient.cpp:267` closes that client, and `:479`
+and `:484` forward allow/cancel acknowledgement tokens to its owner.
+`continuation-source-review.stdout` preserves the excerpts and file hashes.
+
+The next implementation needs an actual host sleep-event connection and an
+IOKit endpoint reachable through the original main-port route. It must
+resolve this power-domain path, open its type-0 user client, retain and
+deliver `IOAppPowerStateInterest` notifications, handle acknowledgement
+tokens truthfully and release the registration on deregistration, close or
+task death. The original request IDs are 2809 for lookup, 2862 for open,
+2869 for 64-bit interest and 2865 for connect methods. An actual backend
+subscription and its lifetime must be measured before reporting registration
+as supported. No small existing backend was available to wire up in this
+round, so no server or provider change was made.
+
+The owned prefix remains
+`/mnt/DATA/xsim-linux-cache/native-sync-ipc-relink-v67-aux-r1-prefix`,
+overlay `ios26-workloop-worker-creation-v66-aux-r1-overlay`, with server
+194909/start 3834641, SHA `85af6719`. Host and overlay adapters remain
+`754ac4f0` and `0b8e5007`. The provider manifest is still
+`770faadd3ff4ac3a2410b3328477203cce475bf84b082e87969ac8906844c5b7`.
+The continuation rechecked the installed hashes and server identity with
+TracerPid 0. It reused the prefix and started no additional server.
+
+Owned diagnostics are frozen separately at
+`/mnt/DATA/xsim-linux-cache/native-systemwake-power-registration-v67-aux-r1/frozen-diagnostics`,
+18 read-only payloads, manifest
+`178838cd6d75a32821df6e883fdec5d899c67e80eba09a5b394af17bc27494b9`.
+This is a diagnostic bundle, not an installable power provider. The probe
+adds `--require-registration`, which exits 1 for a null connection and 0 for
+a connection, and releases its acquired host and bootstrap rights.
+The suite passes 347 tests with no skips in 115.636 s, with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-native-aux`. Its first run had 33 errors
+because the container lacks the standalone `python3` executable used by
+observer fixtures. The repeat exposes an actual Python 3.12 interpreter
+from the shared cache through each qualification command's PATH. The
+interpreter runs in the auxiliary container; nothing was installed into
+its userland or prefix. The wrapper, interpreter identity, failing run and
+successful run are preserved. No constant-mirroring test was added.
+The final live command, process accounting, suite result and bootstrap
+handoff are in `summary.json` and `next-owner-handoff.md` in this round's
+evidence directory. Bootstrap owns the PORTING table and metrics; the
+handoff proposes a clarification to its existing row, with no gate pass.
 
 ## Runningboardd's second registration of a linked reply port: XNU relink (component)
 
