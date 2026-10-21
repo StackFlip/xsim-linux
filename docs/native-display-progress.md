@@ -1,7 +1,72 @@
 ## Status
+Blocker: In bootstrap's v65 replay, original backboardd creates its SimFramebuffer swapchain and three surfaces but never presents, which is exactly what an original Core Animation render server sends when no client context has committed, so no SpringBoard content reaches it.
+Evidence: `.cache/evidence/display-ca-no-context-signature-v1/summary.json`
+Next: Once bootstrap's replay passes runningboardd, check that SpringBoard's first commit reaches backboardd; before that replay bootstrap should take listener `d8ffd59c` from frozen handoff `f006273a`, because its v65 listener `159493d1` still rejects the first partial update and restarts.
+
+## Bootstrap's v65 backboardd shows the no-client-context signature (2026-10-21)
+
+Bootstrap's v65 replay logs show original backboardd (namespace PID 95)
+checking in to the SFB listener, receiving the 1170 by 2532 mode and creating
+a swapchain. It then allocates three IOSurfaces and never sends a
+presentation. This round measures what an original Core Animation render
+server sends while no client context exists.
+
+The owned probe gains one default-off option, `XSIM_CA_PRE_CONTEXT_HOLD=1`.
+After original `_detectSimDisplays` and the display checks, it waits 20
+seconds before creating any context. It draws, commits and sends nothing in
+that time. Then the existing remote-context path runs unchanged as a
+positive control in the same process. Probe source is `80f461a9` and binary
+`204df811`, built with the accepted distinct-colors recipe.
+
+The run uses the exact host bytes from bootstrap's v65 composite, listener
+`159493d1` and IOSurface server `2647ea6e`, taken from display's frozen addon
+v2 `300c98f1`. It reuses `display-handoff-prefix-v3`, provider `7540acf7` and
+server 164/starttime 128354. Nothing is installed. The driver exits 0 in 50.0
+seconds; the probe exits 0 in 42.2 seconds.
+
+The runner reads the host logs 18.0 seconds into the window, and the probe's
+hold-end line is still absent after the read. In that window:
+- SFB sees messages 1, 2 and 9 (check-in, mode, swapchain) and no presentation;
+- IOSurface.Remote sees method 0, then three rounds of method 2 followed by
+  9, 20, 21, 21, 11 and 20, with 9, 11, 20 and 21 unsupported;
+- Qt paints nothing.
+
+Both sequences are line-for-line equal to bootstrap v65's
+`sfb-listener.log` and `iosurface-remote-server.log`, including the
+allocation counters.
+
+After the window, original remote context 3441748212 commits twice. Both
+rendering waits return true, with counters at 1/1/1 and 2/2/2. SFB exports three
+full 1170 by 2532 presentations, and Qt receives and paints all three with
+RGBA hash `b2275b99`. So the unsupported IOSurface metadata answers do not
+prevent presentation. The fourth presentation is a partial update. Listener
+`159493d1` rejects it ("Presentation needs rectangle composition"), the job
+restarts the listener, and the probe logs the original "Framebuffer Server
+Died" assertion. This repeats the earlier geometry result with bootstrap's
+exact bytes. Listener `d8ffd59c` in handoff `f006273a` accepts that update.
+
+Bootstrap v65's backboardd host signature therefore matches a server that
+has received no client commit. This run does not show whether SpringBoard
+created a context in v65, and no backboardd or SpringBoard runs in
+`xsim-display`. The kernel blocker in runningboardd stays upstream.
+
+All ten installed provider hashes match before and after. Managed removals
+return ENOENT after the jobs exit, the intermediate managed launchd exits by
+itself, and the final inventory is the baseline. Server 164 keeps TracerPid
+0. No debugger attaches.
+
+The first suite run ran 341 tests with 30 errors. The newer synthetic
+observer fixtures run python3 inside `XSIM_OBSERVER_TEST_CONTAINER`, and
+`xsim-display` had no python3. Installing `python3-minimal` 3.12.3 in
+`xsim-display` (exit 0, no prefix change) fixes it: the rerun passes all 341
+tests with no skips in 120.5 seconds. This is a component diagnostic. No gate
+or metric changes, and all four Simulator acceptance checks remain false.
+Model Anthropic `claude-opus-5-5`.
+
+## Earlier status (before 2026-10-21 display no-context round)
+
 Blocker: Original SpringBoard has not supplied an iOS screen to the Core Animation to Qt presentation path.
 Evidence: `.cache/evidence/display-ca-distinct-colors-v1/verification.json`
-Next: Use the unchanged frozen renderer and input bridge when bootstrap admits original SpringBoard, then measure child-domain input and an actual screen change.
 
 ## Post-reboot readiness rehearsal (2026-10-21)
 

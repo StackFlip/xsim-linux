@@ -181,6 +181,17 @@ int main(int argc, char **argv)
            send_bool(display, sel_registerName("disablesUpdates")), render_type ? render_type : "missing",
            explicit_render && explicit_render[0] == '1'); fflush(0);
     uint32_t display_id = send_unsigned(display, sel_registerName("displayId"));
+    /* Bounded opt-in window before any client context exists. The original
+     * server and display stay alive; nothing is drawn, committed or sent. */
+    const char *pre_context_hold = getenv("XSIM_CA_PRE_CONTEXT_HOLD");
+    if (pre_context_hold && pre_context_hold[0] == '1' && !pre_context_hold[1]) {
+        uint64_t hold_start = mach_absolute_time();
+        printf("ca_sync_probe original_pre_context_hold_begin=1 requested_seconds=20 client_contexts=0\n"); fflush(0);
+        int hold_result = 0;
+        for (unsigned i = 0; i < 200 && !hold_result; ++i) hold_result = usleep(100000);
+        printf("ca_sync_probe original_pre_context_hold_end=1 seconds=%.9g sleep_result=%d display_enabled=%u\n",
+               seconds_since(hold_start), hold_result, send_bool(display, sel_registerName("enabled"))); fflush(0);
+    }
     const void **displayable_key = dlsym(ca, "kCAContextDisplayable");
     const void **display_id_key = dlsym(ca, "kCAContextDisplayId");
     if (!displayable_key || !display_id_key) { stop(); return 8; }
