@@ -89,3 +89,28 @@ committed. The chief of staff re-dispatched the unchanged brief with a
 recovery step on Anthropic `claude-fable-5-1` (judged hard: live partial
 replay state must be inspected and cleaned before attempt 2). T3 task
 `xsim-20261021-bootstrap-v61-adopt-r2`.
+
+## Verification of the memorystatus park decision
+
+Three independent Anthropic `claude-opus-5-5` reviewers (Claude Code workflow
+`wf_2bd3a07e-a76`, lenses: source structure, error-path order for the real
+UID 1000 caller, and whether parking is wrong) each tried to refute the
+kernel owner's claim and all three failed to, with high confidence. Verified
+from the read-only XNU clone: command 28 is handled only at
+`bsd/kern/kern_memorystatus.c:9303-9305` inside `#if CONFIG_JETSAM`
+(9278-9310); its helper at 8775 also sits inside that guard (8700-8844);
+`CONFIG_JETSAM` comes only from the `jetsam` token, present in the arm,
+arm64, iPhoneOS, WatchOS and BridgeOS MASTER files and absent from
+`config/MASTER.x86_64:64` and `MASTER.arm64.MacOSX:89`; Apple's own test for
+the command is disabled on macOS (`tests/vm/memorystatus_convert_limit_bytes.c:15`).
+For a UID 1000 caller without `com.apple.private.memorystatus` the x86_64
+kernel returns EPERM at 9192-9196; a root or entitled caller falls to
+EINVAL at 9404-9406. The original RunningBoard caller
+(`-[RBJetsamPropertyManager _taskLimitForProcess:]`, disassembly in
+`.cache/evidence/bootstrap-lifecycle-v60-r1/RunningBoard.disassembly.txt:134671-134733`)
+tests only result > 0, logs the errno and falls back to `+_taskLimit`, which
+reads sysctl `kern.max_task_pmem` once. No capture shows the unsupported
+answer stopping or redirecting runningboardd. Decision: parking stands;
+syscall 440 keeps its truthful unsupported error. The `kern.max_task_pmem`
+sysctl fallback is noted as a possible later boundary, to be built only if a
+measured original run stops there.
