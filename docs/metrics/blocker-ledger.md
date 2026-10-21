@@ -280,16 +280,53 @@ remaining.
 
 ## 2026-10-20 (cleared 0, new 0)
 
-No Blocker: line changes. The xsim-display IOSurface.Remote host now serves
+The xsim-display IOSurface.Remote host now serves
 surface values (methods 9-12) and bulk attachments (20, 21). Original CA's 18
 swapchain-surface metadata requests now succeed where they returned unsupported,
 but CA's rendered counter stays at zero and no SFB presentation or Qt frame
 arrives (420b05f, capture f9222831). That rules out IOSurface metadata as the
 cause of the render gap. It is not counted because it never appeared on a
-Blocker: line and the gap remains open. 1ae6a4f checkpoints unfinished
-display probe diagnostics at the user's shutdown, with no gate change. The open
-SpringBoard pid -1 blocker is unchanged. The balance stays at 55 new, 44
-cleared and 11 remaining.
+Blocker: line. 1ae6a4f checkpoints unfinished display probe diagnostics at the
+user's shutdown, with no gate change.
+
+Reconciled after the day ended (this section was first written at 00:20, before
+the day's work). Twenty-two Blocker: line changes all narrow the one open
+SpringBoard process-handle obstacle recorded on 2026-10-19 (RBSProcessHandle
+pid -1). In order, the bootstrap line moves from the handle initializer
+(254bf93) to SpringBoard's RunningBoardServices sandbox helper (ecaaa19) and
+its sandbox_check syscall 381 returning -1/errno 78 (d96a468). The sandbox
+query then passes on a measured original run (68a4293, d16360d), and the line
+follows the RunningBoard handshake: connection acquisition wait (d16360d),
+connection-interrupted events (9a957c6), lookup and send succeed (0e8efbc),
+listener activation (d0ab2a4), authenticated check-in accepted (4c3aaa5), the
+listener cancels the peer (dbdeec7, adc0ec1), processForAuditToken: returns nil
+(5b31f01), the lower lookup returns nil (cb3a5ae), a cache miss leaves a nil
+resolver handle (0771ee7), original launchd_sim answers the properties query
+with error 144 (40a3e04), and that rejection comes from csops_audittoken status
+flags 1 without the platform-binary bit (397f522). The kernel and auxiliary
+lines follow the same chain (68a4293, f696db6, 24ffddd, 2bc2db3, 3b87927,
+cd0bf16).
+
+Passing the sandbox query is a subgate inside this obstacle, not a separate
+clear: SpringBoard still gets no valid process handle from RunningBoard. This
+follows the 2026-10-19 rule for the migration wait, where narrowings added no
+counts and the clear came only when the original symptom was passed.
+
+Display: original remote CA rendering and SFB transport (b2da46c), Qt receipt
+of the original SFB rectangle (b8fa38b), a restricted original CA update painted
+in Qt (74b8397), CA-to-Qt with parent-host HID overlap (48fea59), and six
+distinct original CA color updates presented in Qt (e5e12b9) are component
+gates. The local CA display-context admission measurement (0433349) is a
+diagnosis. e5e12b9 replaces the display note's stale copy of the pid -1 line
+with "SpringBoard has not supplied an iOS screen"; it duplicates the bootstrap
+obstacle and is not counted. Static loader and LibXPC qualification (cd0bf16,
+13f0a9f), the exec witness (56f0522), the auxiliary PID-ceiling attempt and
+host gate (c04b92a, 3b87927, d87ae45), the offline SoftwareSigning verdict
+(30f4921), the full-image verifier join (90d9bd4), the main-descriptor loader
+and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
+1b9b496, 8e80beb) add no counts. No frame of an iOS screen or Simulator
+acceptance check passes. The balance stays at 55 new, 44 cleared and 11
+remaining.
 
 ## 2026-10-21 (cleared 0, new 0)
 
@@ -315,3 +352,8 @@ Provider adoption, observer qualification, the auxiliary memorystatus diagnosis
 and the display receiving audit add no distinct blocker counts. No frame or
 Simulator acceptance check passes. The recorded balance remains 55 new,
 44 cleared and 11 remaining.
+
+Checked at 14:36 local: there are no commits after 8fe0e83 (03:16), so the row
+stays at 0 and 0 for now. The native-kernel note's Blocker line
+(processForAuditToken: returns nil) is stale. The bootstrap and auxiliary notes
+supersede it with the task-name sandbox denial, so it is not an open obstacle.
