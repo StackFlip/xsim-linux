@@ -61,13 +61,19 @@ static const uint64_t waiter_ident=0x5157;
 static struct xsim_sync_ipc_refusal *refusal;
 static int require_record;
 struct message {struct xsim_mach_header header;uint64_t payload;unsigned char trailer[128];};
-struct sender_state {int special;uint32_t reply;int result;};
+struct sender_state {int special;uint32_t reply;int result,tid;};
 static void worker(unsigned long p){(void)p;atomic_store(&failed,1);}
 /* Idle-target controls: a servicer of loop key registers its received special
  * reply on another loop with no owner, no active callback and no servicer, as
  * libdispatch _dispatch_mach_ipc_handoff_async does after pushing to the
  * handoff queue's workloop. That loop's own worker then replies. */
 static int idle_target,idle_refusal,idle_race;
+/* Background controls: runningboardd's measured BIND state. The handoff
+ * target's thread request has background QoS (request nice base+4) while the
+ * waiting donor stays at base. idle_inherited makes the target's manager,
+ * and so its workers, inherit nice 16, which Linux will not lower. */
+static int idle_background,idle_inherited;
+static int idle_servicer_nice=-100;
 static uint32_t idle_ready,idle_done,idle_reply;
 static int idle_attached,idle_result;
 static uint64_t idle_word;
@@ -81,8 +87,9 @@ static void idle_target_callback(void)
     if(semaphore_timedwait(idle_ready,30)){idle_result=1;goto out;}
     if(idle_attached) {
         int checked=backend_inspect(destination_key,actual);
-        printf("idle_target_servicer_bound tid=%llu inheritor=%llu notes=%llu bound=%llu\n",(unsigned long long)tid,
-            (unsigned long long)actual[2],(unsigned long long)actual[1],(unsigned long long)actual[3]);
+        idle_servicer_nice=20-__linux_syscall(140,0,0,0,0,0,0);
+        printf("idle_target_servicer_bound tid=%llu inheritor=%llu notes=%llu bound=%llu nice=%d\n",(unsigned long long)tid,
+            (unsigned long long)actual[2],(unsigned long long)actual[1],(unsigned long long)actual[3],idle_servicer_nice);
         if(checked || actual[1]!=1 || actual[2]!=tid)idle_result=2;
     }
     struct message msg={.payload=0x8877665544332211};
@@ -141,6 +148,7 @@ static uint64_t pair(uint32_t lo,uint32_t hi){return lo|((uint64_t)hi<<32);}
 static void *sender(void *argument)
 {
     struct sender_state *state=argument;
+    state->tid=__linux_syscall(186,0,0,0,0,0,0);
     state->reply=state->special?thread_get_special_reply_port():mach_reply_port();
     if(!state->reply){state->result=1;return 0;}
     struct message msg={.payload=0x1122334455667788};
@@ -588,9 +596,91 @@ static int idle_handoff(int poke_first,int *bound_at_registration,int *receipt)
     if(actual[0] || actual[1] || actual[2] || actual[3])return 66;
     return invalid?67:0;
 }
+struct inherited_registration {uint32_t reply;long count;int receipt,nice,raise;};
+/* The registration creates the target loop, so its manager inherits this
+ * thread's nice. Raising nice needs no privilege. */
+static void *register_target(void *argument)
+{
+    struct inherited_registration *r=argument;
+    if(r->raise && __linux_syscall(141,0,0,16,0,0,0))r->nice=-100;
+    else r->nice=20-__linux_syscall(140,0,0,0,0,0,0);
+    struct xsim_kevent_qos e={.ident=r->reply,.filter=-17,.flags=9,.udata=destination_key,
+        .fflags=0x80000100U,.ext={0,(uintptr_t)&idle_word,UINT64_MAX,destination_key}};
+    r->count=change(destination_key,&e,&r->receipt);
+    return 0;
+}
+static int background_handoff(void)
+{
+    struct sender_state state={.special=1};pthread_t thread;uint32_t reply=0;
+    if(receive_request(&state,&thread,&reply))return 80;
+    uint64_t initial=0,actual[4]={0};
+    int validation=validate(reply,&initial);
+    idle_word=destination_key;
+    struct inherited_registration r={.reply=reply,.receipt=-1,.raise=idle_inherited};
+    uint64_t recorded=refusal?refusal->count:0;
+    if(idle_inherited) {
+        pthread_t helper;
+        if(pthread_create(&helper,0,register_target,&r) || pthread_join(helper,0))return 81;
+    } else register_target(&r);
+    int checked=backend_inspect(destination_key,actual);
+    int donor_nice=20-__linux_syscall(140,0,state.tid,0,0,0,0);
+    printf("background_target_sync_ipc inherited=%d registering_nice=%d reply=%u validation=%d initial_state=0x%llx result=%ld "
+        "receipt=%d backend=%d loops=%llu notes=%llu inheritor=%llu donor_tid=%d donor_nice=%d\n",idle_inherited,r.nice,reply,
+        validation,(unsigned long long)initial,r.count,r.receipt,checked,(unsigned long long)actual[0],
+        (unsigned long long)actual[1],(unsigned long long)actual[2],state.tid,donor_nice);fflush(0);
+    if(validation!=45 || initial!=0x10400040000ULL || r.count || r.receipt || checked || actual[1]!=1 || actual[2] ||
+       r.nice!=(idle_inherited?16:donor_nice))return 82;
+    idle_attached=1;idle_reply=reply;idle_result=0;
+    struct xsim_kevent_qos request={.ident=destination_key,.filter=-17,.flags=1,.fflags=1,
+        .qos=(int)_pthread_qos_class_encode(0x09,0,0)};
+    int error=0;
+    if(change(destination_key,&request,&error) || error || semaphore_signal(idle_ready))return 83;
+    if(!semaphore_timedwait(idle_done,8)) {
+        if(pthread_join(thread,0))return 84;
+        for(int i=0;i<1000;i++) {
+            if(backend_inspect(destination_key,actual))return 85;
+            if(!actual[0] && !actual[2])break;
+            usleep(1000);
+        }
+        printf("background_target_handoff_done callback=1 servicer_nice=%d donor_nice=%d actual_reply=%d sender_result=%d "
+            "records=%llu loops=%llu notes=%llu inheritor=%llu bound=%llu\n",idle_servicer_nice,donor_nice,!state.result,state.result,
+            (unsigned long long)(refusal?refusal->count-recorded:0),(unsigned long long)actual[0],(unsigned long long)actual[1],
+            (unsigned long long)actual[2],(unsigned long long)actual[3]);fflush(0);
+        if(idle_result || state.result || idle_servicer_nice>donor_nice || (refusal && refusal->count!=recorded) ||
+           actual[0] || actual[1] || actual[2] || actual[3])return 86;
+        return 0;
+    }
+    /* No callback within 8 s: the sender's own 5 s receive bound has passed. */
+    struct xsim_workloop_snapshot snapshot={0};
+    int present=inspect(destination_key,&snapshot);
+    if(pthread_join(thread,0))return 87;
+    printf("background_target_stall callback=0 sender_result=0x%x present=%d loop_error=%d callbacks=%u pending=%u\n",
+        state.result,present,snapshot.error,snapshot.callbacks,snapshot.pending);
+    if(refusal && refusal->count!=recorded) {
+        struct xsim_sync_ipc_refusal x=*refusal;
+        printf("background_bind_refusal_record version=%u count=%llu branch=%d error=%d backend=%d bind_check=%d ident=%llu "
+            "request_nice=%d asked_nice=%d setpriority=%d servicer=%u current=%u owner=%u active=%d servicer_tid=%d servicer_nice=%d "
+            "donor_tid=%u donor_nice=%d turnstile=%d base_pri=%d inspect=%d/%llu/%llu/%llu/%llu base_nice=%d\n",
+            x.version,(unsigned long long)x.count,x.branch,x.error,x.backend,x.bind_check,(unsigned long long)x.ident,
+            (int)x.flags-20,(int)x.xflags-20,(int)(uint32_t)x.port_state,x.servicer,x.current,x.owner,x.active,x.servicer_tid,
+            20-x.servicer_priority,x.bind_donor_tid,x.validation>0?20-x.validation:-100,x.bind_turnstile&0xff,x.bind_turnstile>>8,
+            x.inspect_error,(unsigned long long)x.inspect[0],(unsigned long long)x.inspect[1],(unsigned long long)x.inspect[2],
+            (unsigned long long)x.inspect[3],x.base_nice);
+    } else printf("background_bind_refusal_record absent=1\n");
+    /* libdispatch _dispatch_sync_ipc_handoff_end; the sender's port is gone. */
+    struct xsim_kevent_qos end={.ident=reply,.filter=-17,.flags=7,.fflags=0x80000000U,.udata=destination_key};
+    int end_receipt=0;long end_count=change(destination_key,&end,&end_receipt);
+    int checked_after=backend_inspect(destination_key,actual);
+    int destroyed=mach_port_destroy(mach_task_self_,reply);
+    printf("background_target_stall_cleanup end_result=%ld end_receipt=%d backend=%d loops=%llu notes=%llu inheritor=%llu "
+        "bound=%llu reply_destroy=%d\n",end_count,end_receipt,checked_after,(unsigned long long)actual[0],
+        (unsigned long long)actual[1],(unsigned long long)actual[2],(unsigned long long)actual[3],destroyed);fflush(0);
+    return 70;
+}
 static int idle_controls(void)
 {
     int bound=0,receipt=-1;
+    if(idle_background)return background_handoff();
     if(!idle_race) {
         int error=idle_handoff(0,&bound,&receipt);
         if(error)return error;
@@ -658,6 +748,8 @@ int main(int argc,char **argv)
     else if(argc==3 && !strcmp(argv[2],"--idle-target-refusal")){require_attachment=1;idle_target=1;idle_refusal=1;}
     else if(argc==3 && !strcmp(argv[2],"--require-idle-target-attachment")){require_attachment=1;idle_target=1;}
     else if(argc==3 && !strcmp(argv[2],"--idle-target-race")){require_attachment=1;idle_target=1;idle_race=1;}
+    else if(argc==3 && !strcmp(argv[2],"--background-target-handoff")){require_attachment=1;idle_target=1;idle_background=1;}
+    else if(argc==3 && !strcmp(argv[2],"--background-inherited-refusal")){require_attachment=1;idle_target=1;idle_background=1;idle_inherited=1;}
     else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
         require_attachment=1;
@@ -713,6 +805,20 @@ int main(int argc,char **argv)
         second=callback_result;
         request.flags=2;
         if(change(key,&request,&error)||error || destroy_loop(key) || semaphore_destroy(mach_task_self_,callback_done))return 14;
+        if(idle_background && second==70) {
+            /* Measured stall: report the latched target's teardown as is. */
+            request.ident=destination_key;
+            long deleted=change(destination_key,&request,&error);
+            struct xsim_workloop_snapshot latched={0};
+            int named=inspect(destination_key,&latched),destroyed=destroy_loop(destination_key);
+            uint64_t actual[4]={0};int checked=backend_inspect(destination_key,actual);
+            printf("background_stall_teardown request_delete=%ld receipt=%d named=%d loop_error=%d destroy=%d backend=%d "
+                "loops=%llu notes=%llu inheritor=%llu bound=%llu\n",deleted,error,named,latched.error,destroyed,checked,
+                (unsigned long long)actual[0],(unsigned long long)actual[1],(unsigned long long)actual[2],
+                (unsigned long long)actual[3]);
+            printf("pid=%d special=70 measured_bind_stall=1\n",getpid());fflush(0);
+            return 70;
+        }
         if(idle_target) {
             /* The target loop exists while its thread request note is registered. */
             request.ident=destination_key;

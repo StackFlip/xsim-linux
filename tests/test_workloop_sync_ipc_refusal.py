@@ -22,6 +22,10 @@ int main(void) {
     AT(port_state,88) AT(inspect_error,96) AT(pid,100) AT(inspect,104) AT(current_tid,136)
     AT(current_priority,140) AT(current_policy,144) AT(servicer_tid,148)
     AT(servicer_priority,152) AT(servicer_policy,156) AT(base_nice,160) AT(realtime_sec,168)
+    /* Version 2 names the former reserved fields; offsets are unchanged. */
+    AT(bind_turnstile,50) AT(bind_donor_tid,60) AT(bind_check,164)
+    if(XSIM_SYNC_IPC_REFUSAL_VERSION!=2 || XSIM_SYNC_IPC_BIND_DONOR_NICE!=6 || XSIM_SYNC_IPC_BIND_TARGET!=7)return 99;
+    if(offsetof(struct xsim_sync_ipc_bind_detail,donor_priority)!=12 || offsetof(struct xsim_sync_ipc_bind_detail,base_pri)!=28)return 98;
     if(xsim_sync_ipc_gate(0,1,7,0))return 100;
     if(xsim_sync_ipc_gate(5,1,7,0)!=XSIM_SYNC_IPC_GATE_OWNER)return 101;
     if(xsim_sync_ipc_gate(0,0,7,0)!=XSIM_SYNC_IPC_GATE_INACTIVE)return 102;
@@ -61,7 +65,7 @@ int main(void) {
         self.assertIn('sync_backend(1,loop->id,(uint32_t)event->ident,loop->servicer,0)', change)
         deliver = text[text.index('static void *deliver('):]
         deliver = deliver[:deliver.index('\n}\n')]
-        self.assertIn('job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,0);', deliver)
+        self.assertIn('job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,(uintptr_t)&detail);', deliver)
         self.assertIn('.branch=XSIM_SYNC_IPC_BRANCH_BIND', deliver)
         # A servicer that has unbound clears itself under the state lock.
         done = deliver[deliver.index('done:'):]
@@ -94,6 +98,56 @@ int main(void) {
         bind = text[text.index('    if(op==BIND) {'):text.index('/* Validate and retain')]
         self.assertIn('current->base_pri', bind)
         self.assertIn('dtape_sync_ipc_linux_policy', bind)
+
+    def test_servicer_takes_donor_nice_before_bind(self):
+        text = (ROOT / 'native/workloop.c').read_text()
+        deliver = text[text.index('static void *deliver('):]
+        deliver = deliver[:deliver.index('\n}\n')]
+        # The donor query and the nice change precede BIND under the same lock order.
+        self.assertLess(deliver.index('donated_nice(job->loop->id,nice)'), deliver.index('__linux_syscall(141,0,0,nice,0,0,0)'))
+        self.assertLess(deliver.index('__linux_syscall(141,0,0,nice,0,0,0)'), deliver.index('sync_backend(3,'))
+        # A refused lowering is still only the v62 EACCES rule; BIND decides.
+        self.assertIn('job->error=xsim_workloop_nice_error(result);', deliver)
+        donated = text[text.index('static int donated_nice('):]
+        donated = donated[:donated.index('\n}\n')]
+        # Never raises nice above the request and never invents a donor.
+        self.assertIn('return donor<nice?donor:nice;', donated)
+        self.assertIn('detail.check<=0', donated)
+        self.assertNotIn('__linux_syscall', donated)
+
+    def test_server_bind_names_check_without_changing_answers(self):
+        base = ROOT / 'native/workloop_sync_ipc_backend_v64.c'
+        candidate = ROOT / 'native/workloop_sync_ipc_backend_v65.c'
+        linux_base = ROOT / 'native/workloop_sync_ipc_linux_v53.cpp'
+        linux = ROOT / 'native/workloop_sync_ipc_linux_v65.cpp'
+        patch = ROOT / 'native/patches/darlingserver-workloop-sync-ipc-bind-v65.patch'
+        self.assertEqual(re.findall(r'^\+\+\+ b/(\S+)', patch.read_text(), re.M),
+                         ['duct-tape/src/sync-ipc-backend.c', 'src/sync-ipc-linux.cpp'])
+        with tempfile.TemporaryDirectory(dir=ROOT / '.cache/large') as tmp:
+            target = Path(tmp) / 'duct-tape/src/sync-ipc-backend.c'
+            target.parent.mkdir(parents=True)
+            target.write_bytes(base.read_bytes())
+            (Path(tmp) / 'src').mkdir()
+            (Path(tmp) / 'src/sync-ipc-linux.cpp').write_bytes(linux_base.read_bytes())
+            subprocess.run(['git', 'apply', '--unsafe-paths', '--directory', '', str(patch)], cwd=tmp, check=True)
+            self.assertEqual(target.read_bytes(), candidate.read_bytes())
+            self.assertEqual((Path(tmp) / 'src/sync-ipc-linux.cpp').read_bytes(), linux.read_bytes())
+        text = candidate.read_text()
+        bind = text[text.index('    if(op==BIND) {'):text.index('/* Validate and retain')]
+        # Every v64 refusal still answers 45 and still binds only after all checks.
+        self.assertEqual(bind.count('error=45;'), 3)  # owner, loop-level, per-note
+        self.assertIn('loop->queue.kqwl_turnstile->ts_priority>current->base_pri', bind)
+        self.assertIn('donation && donation->ts_priority>current->base_pri', bind)
+        self.assertLess(bind.rindex('goto bind_out;'), bind.index('bind_thread(loop,current);'))
+        self.assertIn('(void)copyout(&detail,output,sizeof(detail));', bind)
+        donation = text[text.index('    if(op==DONATION) {'):text.index('    if(op==DESTROY) {')]
+        # The donor query is read-only.
+        for mutation in ('bind_thread', 'release_loop', 'free(', 'filt_wl', 'setpriority', 'ipc_port_adjust'):
+            self.assertNotIn(mutation, donation)
+        cpp = linux.read_text()
+        self.assertIn('return values[3]>values[1] ? 6 : 0;', cpp)
+        self.assertIn('return dtape_sync_ipc_linux_check(owner_context,donor_context,values)?45:0;', cpp)
+        self.assertNotIn('setpriority', cpp)
 
 if __name__ == '__main__':
     unittest.main()

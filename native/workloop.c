@@ -58,7 +58,7 @@ struct loop {
     int servicer_tid; /* diagnostic only: Linux TID of the bound servicer */
 #endif
 };
-struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice;uint32_t started;unsigned char data[32768];};
+struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result;uint32_t started;unsigned char data[32768];};
 /* Only the measured RR contract is supported by the candidate. */
 struct ctl_params {int version,flags;uint64_t id;int priority,policy,percent,refill;uint32_t work_interval;} __attribute__((packed));
 _Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
@@ -200,7 +200,7 @@ static int owner_from_value(uint64_t value,uint32_t *owner)
 }
 #ifdef XSIM_SYNC_IPC_VALIDATION
 extern int xsim_workloop_sync_ipc_rpc(uint32_t,int *,uint64_t *);
-struct sync_ipc_trace {int branch,validation,backend;uint64_t port_state;};
+struct sync_ipc_trace {int branch,validation,backend;uint64_t port_state;const struct xsim_sync_ipc_bind_detail *bind;};
 #ifdef XSIM_SYNC_IPC_BACKEND
 extern int xsim_workloop_sync_ipc_backend_rpc(uint32_t,uint64_t,uint32_t,uint32_t,uint64_t);
 static int sync_backend(unsigned int op,uint64_t id,uint32_t name,uint32_t servicer,uint64_t output)
@@ -212,6 +212,19 @@ long xsim_sys_setpriority(int which,int who,int priority)
 {return -sync_backend(7,(uint32_t)priority,(uint32_t)which,(uint32_t)who,0);}
 int xsim_workloop_sync_ipc_backend_inspect(uint64_t id,uint64_t *state)
 {return sync_backend(6,id,0,0,(uintptr_t)state);}
+/* Read-only server answer: this loop's linked donors' actual Linux priority. */
+int xsim_workloop_sync_ipc_donation(uint64_t id,struct xsim_sync_ipc_bind_detail *detail)
+{return sync_backend(8,id,0,0,(uintptr_t)detail);}
+/* The nice a new servicer takes: the request's, lowered to the most urgent
+ * linked donor's. A failed query leaves the request's nice; BIND decides. */
+static int donated_nice(uint64_t id,int nice)
+{
+    struct xsim_sync_ipc_bind_detail detail={-1,0,-1,-1,-1,-1,-1,-1};
+    if(xsim_workloop_sync_ipc_donation(id,&detail) || detail.check<=0 ||
+       detail.donor_priority<1 || detail.donor_priority>40)return nice;
+    int donor=20-detail.donor_priority;
+    return donor<nice?donor:nice;
+}
 /* Diagnostic only; see workloop_sync_ipc_refusal.h. Written under state_lock
  * after the answer is decided. Nothing reads it back into an answer. */
 struct xsim_sync_ipc_refusal xsim_workloop_sync_ipc_refusal;
@@ -227,7 +240,13 @@ static void record_refusal(struct loop *loop,const struct xsim_kevent_qos *event
         .flags=event->flags,.fflags=event->fflags,.xflags=event->xflags,.owner=loop->owner,
         .servicer=loop->servicer,.active=loop->active,.sched_priority=loop->sched_priority,
         .validation=trace->validation,.backend=trace->backend,.port_state=trace->port_state,
-        .inspect_error=-1,.servicer_tid=loop->servicer_tid,.base_nice=base_nice};
+        .inspect_error=-1,.servicer_tid=loop->servicer_tid,.base_nice=base_nice,.bind_check=-1};
+    if(trace->bind) {
+        /* Branch 8: the server's named BIND check; see the header. */
+        r->bind_check=trace->bind->check;r->ident=trace->bind->name;
+        r->validation=trace->bind->donor_priority;r->bind_donor_tid=(uint32_t)trace->bind->donor_tid;
+        r->bind_turnstile=(uint16_t)((trace->bind->ts_priority&0xff)|((trace->bind->base_pri&0xff)<<8));
+    }
     if(trace->backend>=0)r->inspect_error=sync_backend(6,loop->id,0,0,(uintptr_t)r->inspect);
     r->pid=__linux_syscall(39,0,0,0,0,0,0);
     r->current_tid=__linux_syscall(186,0,0,0,0,0,0);
@@ -242,13 +261,14 @@ static void record_refusal(struct loop *loop,const struct xsim_kevent_qos *event
     _simple_dprintf(2,"xsim_sync_ipc_refusal count=%llu branch=%d error=%d gate=0x%x loop=0x%llx ident=%llu "
         "flags=0x%x fflags=0x%x xflags=0x%x owner=%u servicer=%u current=%u active=%d sched=%d validation=%d "
         "state=0x%llx backend=%d inspect=%d/%llu/%llu/%llu/%llu tid=%d prio=%d policy=%d servicer_tid=%d "
-        "servicer_prio=%d servicer_policy=%d base_nice=%d\n",
+        "servicer_prio=%d servicer_policy=%d base_nice=%d bind_check=%d donor_tid=%u turnstile=0x%x\n",
         (unsigned long long)count,r->branch,error,r->gate,(unsigned long long)r->loop_id,
         (unsigned long long)r->ident,r->flags,r->fflags,r->xflags,r->owner,r->servicer,r->current,
         r->active,r->sched_priority,r->validation,(unsigned long long)r->port_state,r->backend,
         r->inspect_error,(unsigned long long)r->inspect[0],(unsigned long long)r->inspect[1],
         (unsigned long long)r->inspect[2],(unsigned long long)r->inspect[3],r->current_tid,
-        r->current_priority,r->current_policy,r->servicer_tid,r->servicer_priority,r->servicer_policy,base_nice);
+        r->current_priority,r->current_policy,r->servicer_tid,r->servicer_priority,r->servicer_policy,base_nice,
+        r->bind_check,r->bind_donor_tid,r->bind_turnstile);
     *__error()=saved;
 }
 #endif
@@ -601,9 +621,23 @@ static void *deliver(void *context)
             job->error=previous_outside<0?45:rr_schedule(job->loop->sched_priority,&scope);
         }
     } else {
-        int result=__linux_syscall(141,0,0,job->nice,0,0,0);
+        int nice=job->nice;
+#ifdef XSIM_SYNC_IPC_BACKEND
+        /* XNU services a pushed workloop request at the waiting donor's
+         * priority and the bound servicer inherits that push
+         * (pthread_workqueue.c:3312-3318,4331-4336; kern_event.c:2036-2054,
+         * 5662-5668). Do not raise this servicer's nice above a linked
+         * donor's; BIND below still checks the actual result. */
+        lock();
+        if(job->loop->sync_ipc_registered)nice=donated_nice(job->loop->id,nice);
+#endif
+        int result=__linux_syscall(141,0,0,nice,0,0,0);
+        job->target_nice=nice;job->nice_result=result;
         /* A refused nice lowering keeps the inherited nice; see header. */
         job->error=xsim_workloop_nice_error(result);
+#ifdef XSIM_SYNC_IPC_BACKEND
+        unlock();
+#endif
     }
     if(semaphore_signal(job->started))__builtin_trap();
     if(job->error)goto done;
@@ -614,10 +648,14 @@ static void *deliver(void *context)
 #ifdef XSIM_SYNC_IPC_BACKEND
     job->loop->servicer_tid=__linux_syscall(186,0,0,0,0,0,0);
     if(job->loop->sync_ipc_registered) {
-        job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,0);
+        struct xsim_sync_ipc_bind_detail detail={-1,0,-1,-1,-1,-1,-1,-1};
+        job->error=sync_backend(3,job->loop->id,0,job->loop->servicer,(uintptr_t)&detail);
         if(job->error) {
-            struct sync_ipc_trace trace={.branch=XSIM_SYNC_IPC_BRANCH_BIND,.validation=-1,.backend=job->error};
-            struct xsim_kevent_qos none={.filter=WORKLOOP_FILTER};
+            struct sync_ipc_trace trace={.branch=XSIM_SYNC_IPC_BRANCH_BIND,.validation=-1,.backend=job->error,.bind=&detail,
+                .port_state=(uint32_t)job->nice_result};
+            /* Branch 8 carries the request's nice and the nice asked of Linux. */
+            struct xsim_kevent_qos none={.filter=WORKLOOP_FILTER,.flags=(uint16_t)(job->nice+20),
+                .xflags=(uint32_t)(job->target_nice+20)};
             record_refusal(job->loop,&none,&trace,job->error);
         }
     }

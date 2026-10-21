@@ -1,7 +1,121 @@
 ## Status
-Blocker: Original runningboardd traps with SIGILL in libdispatch because registering a reply port on another workloop (synchronous IPC handoff) returned ENOTSUP while that loop had no running callback; our probe now attaches this case, but no original process has run the fix yet.
-Evidence: .cache/evidence/native-runningboard-sync-ipc-v64-aux-r1/summary.json
-Next: Bootstrap installs frozen release 67bc8a9c (host and overlay adapter plus darlingserver) on a new prefix and replays runningboardd, reading the refusal record if it still faults.
+Blocker: In original runningboardd, the next worker on a handed-off workloop cannot bind as its servicer (ENOTSUP 45), and by the adapter source its callback is then skipped; in our exact reproduction the worker's Linux nice (16) is above the waiting sender's (12), and the fix that lets the worker take the sender's nice has run only in our probe.
+Evidence: .cache/evidence/native-runningboard-bind-v65-aux-r1/summary.json
+Next: Bootstrap installs frozen release 7dc88648 (host and overlay adapter plus darlingserver) on a new prefix and replays runningboardd; if BIND is still refused, the record now names the check.
+
+## Runningboardd's refused servicer BIND: named check and donor nice (component)
+
+Measured on `xsim-native-aux` with our sync-IPC probe against the original
+iOS 26.5 libsystem_c (`a9c74bab`, platform 7). No original runningboardd ran
+here. This is a component result and changes no acceptance check. Summary:
+`.cache/evidence/native-runningboard-bind-v65-aux-r1/summary.json`.
+
+Bootstrap's v64 replay (`.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/decoded-registration-and-bind-record.json`):
+runningboardd's handoff registration on loop `0x715e91a0c010` answered 0.
+8.2 ms later the loop's next worker (Darling TID 12966) was refused BIND:
+branch 8, 45, nice 16, base nice 12, owner 0, active 1, one note and no
+inheritor. The v64 server could not say which check refused.
+
+Reproduction. New mode `--background-target-handoff`:
+- A servicer of one loop receives a real request. The sender (the donor)
+  waits on its special reply port.
+- The servicer registers that reply on an idle loop with runningboardd's tuple.
+  It then posts that loop's thread request with background QoS.
+- The adapter maps background QoS to base nice + 4 = 16. The sender stays at
+  the process nice, 12.
+
+On v64 `67bc8a9c` (prefix `native-runningboard-sync-ipc-v64-aux-r1-prefix`)
+this gives the original record field for field. The consequence is measured:
+- The target callback never runs.
+- The sender's 5 s receive returns `MACH_RCV_TIMED_OUT` (`0x10004003`) with no
+  reply.
+- The manager latches 45 and the loop is retired.
+- The probe exits 70.
+
+Cause:
+- Check 6, the donor's nice is below the servicer's. The v65 server names it
+  (control below), with turnstile priority 0 and base priority 0. Every Darling
+  thread has `base_pri` 0, so the turnstile checks cannot refuse here.
+- The adapter set the worker's nice from the request QoS alone.
+- XNU makes a pending thread request's workqueue turnstile the workloop
+  turnstile's inheritor (`bsd/pthread/pthread_workqueue.c:3312-3318`;
+  `bsd/kern/kern_event.c:2014-2033`).
+- It picks the creator at the pushed priority (`pthread_workqueue.c:4232-4238,4331-4336`).
+- It binds the servicer as inheritor with no failure path
+  (`kern_event.c:2036-2054,5611-5668`). The servicer therefore runs at least
+  at the donor's priority.
+
+Change (v65):
+- Adapter (`native/workloop.c` `deliver`): for a loop with sync-IPC
+  registrations, the worker asks the server for the linked donors under the
+  state lock. It sets nice = min(request nice, most urgent donor's nice), then
+  calls BIND. It never raises nice above the request.
+- If Linux refuses a lowering (EACCES), the worker keeps its inherited nice
+  and BIND decides truthfully.
+- Server patch `darlingserver-workloop-sync-ipc-bind-v65.patch` (reference
+  copies `native/workloop_sync_ipc_backend_v65.c`,
+  `native/workloop_sync_ipc_linux_v65.cpp`): every BIND answer is unchanged.
+  BIND now copies out which check refused and the Linux values it read. New
+  read-only operation 8 reports linked donors.
+- The record stays 184 bytes at VM `0x26410`, now version 2. For branch 8,
+  the former reserved fields carry:
+  - the check, and the donor's TID in the container PID namespace;
+  - the donor's priority, and the request nice and the nice asked of Linux;
+  - the `setpriority` result.
+  See `native/workloop_sync_ipc_refusal.h`.
+
+After, on candidate `d93ac209` (new prefix `native-runningboard-bind-v65-aux-r1-prefix`):
+- The same handoff binds at nice 12. The inheritor is the worker, the callback
+  sends the real reply, there is no record, and server state returns to zero.
+  This holds in two runs.
+- Control `--background-inherited-refusal` creates the target loop from a
+  thread at nice 16, so its workers inherit 16. The worker asks Linux for 12,
+  gets EACCES (-13) and is still refused. The record says check 6, request 16,
+  asked 12, donor 12, servicer 16, and the stall is unchanged.
+  On v64 this control and the main mode give the same unnamed record.
+- All 16 v64 probe modes give the same exit codes:
+  `--idle-target-refusal` and `--foreign-servicer-control` still exit 5
+  (obsolete v63/v51 expectations).
+- The regression gates match v64: four pass, and `workloop_probe_sim` still
+  exits 18 on its duplicate SYNC_WAKE step.
+- Suite: 339 tests OK, 3 skipped.
+
+Builds: host/overlay `libxsim_kernel` `4a4f8b43`/`f430671e` become
+`630ea141`/`84dff9ca`. darlingserver `2fb865a6` becomes `d84d97b2`. There is no
+RPC ABI change: the same RPC gains operation 8 and an optional BIND output. A
+v64 server answers operation 8 with 45, and the v65 adapter then behaves as
+v64. `_workloop_change` moved from VM `0x9e10` to `0x9e40`.
+
+Unknown for the original:
+- whether its nice 16 is the request's or was inherited from the loop's
+  creating thread (the v65 record distinguishes them);
+- the donor's identity and nice;
+- whether a client stalled on the skipped callback.
+
+Limits:
+- Linux will not lower nice without `CAP_SYS_NICE`, so an inherited higher nice
+  is still refused truthfully.
+- A donor that attaches after binding is still checked at ATTACH (branch 6).
+
+Handoff: frozen release `/mnt/DATA/xsim-linux-cache/native-runningboard-bind-v65-provider-r1`,
+snapshot.json SHA-256 `7dc88648c2316446527a25f7815d8d3805b85c852487d59b71ce6c8f5dbab529`
+(24 payloads, `verify_snapshot` passes). Its production bytes are identical to
+candidate `d93ac209`.
+- The receiver checks the v64 base hashes over composition `6c57465e` and
+  creates a new prefix.
+- It copies its own v64 overlay with symlinks and replaces only the adapter.
+- It installs `install-host-provider.tar` with no server running, then
+  restarts the server from the new binary.
+- `composition.json` `receiving_observation.decision` maps each branch-8 check
+  to the next kernel step.
+- A breakpoint observer must resolve `_workloop_change` from the new adapter.
+
+Final state: `xsim-native-aux` has the v65 release bytes installed (server
+`d84d97b2`, host adapter `630ea141`) and no server running. Both prefixes'
+stale `.init.pid` files (190283 and 190681) were proven zombies and set aside
+under unique names. Evidence integrity: the recorder refuses existing names and
+appends to `recorder-log.jsonl`. The first summary run collided with its own
+output name, so it has no record. `summary-build-attempt2` regenerated the file.
 
 ## Runningboardd synchronous-IPC handoff to an idle workloop: unbound attachment (component)
 

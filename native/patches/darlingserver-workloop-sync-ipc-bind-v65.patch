@@ -1,0 +1,180 @@
+diff --git a/duct-tape/src/sync-ipc-backend.c b/duct-tape/src/sync-ipc-backend.c
+--- a/duct-tape/src/sync-ipc-backend.c
++++ b/duct-tape/src/sync-ipc-backend.c
+@@ -5,6 +5,10 @@
+  * turnstile has no inheritor (kern_event.c:2036-2054) until a servicer binds
+  * (kqueue_threadreq_bind, kern_event.c:5611,5662-5668). ATTACH with
+  * servicer 0 records that state; BIND later makes the servicer inheritor.
++ * v65: BIND reports which check refused, and DONATION reads the linked
++ * donors' actual Linux priority so the next servicer can take XNU's pushed
++ * priority before binding (pthread_workqueue.c:3312-3318,4331-4336). Neither
++ * changes an answer or any scheduler state.
+  */
+ #include <darlingserver/duct-tape.h>
+ #include <darlingserver/duct-tape/task.h>
+@@ -20,7 +24,11 @@
+ #include <sys/systm.h>
+ #include <stdlib.h>
+ 
+-enum { ATTACH=1, REMOVE=2, BIND=3, UNBIND=4, DESTROY=5, INSPECT=6, SETPRIORITY=7 };
++enum { ATTACH=1, REMOVE=2, BIND=3, UNBIND=4, DESTROY=5, INSPECT=6, SETPRIORITY=7, DONATION=8 };
++/* Layout and check codes of native/workloop_sync_ipc_refusal.h. */
++enum { BIND_OWNER=1, BIND_LOOP_TURNSTILE=2, BIND_NOTE_TURNSTILE=4, BIND_TARGET=7 };
++struct bind_detail {int check;unsigned int name;int donor_tid,donor_priority,servicer_tid,servicer_priority,ts_priority,base_pri;};
++_Static_assert(sizeof(struct bind_detail)==32,"client layout");
+ struct sync_note {struct knote kn;struct sync_note *next;};
+ struct dtape_sync_loop {
+     struct kqworkloop queue;
+@@ -28,6 +36,8 @@ struct dtape_sync_loop {
+     struct dtape_sync_loop *next;
+ };
+ extern int dtape_sync_ipc_linux_policy(void *,void *);
++extern int dtape_sync_ipc_linux_check(void *,void *,int [4]);
++extern int dtape_sync_ipc_linux_priority(void *,int *,int *);
+ static dtape_mutex_t admission_lock;
+ static unsigned int bound_loops;
+ 
+@@ -131,6 +141,30 @@ int dtape_workloop_sync_ipc_backend(uint32_t op,uint64_t id,uint32_t name,
+         }
+         error=copyout(result,output,sizeof(result));goto out;
+     }
++    if(op==DONATION) {
++        /* Read-only: linked donors of this task's loop and their actual
++         * Linux priority. No loop, or no linked donor, reports count 0. */
++        struct bind_detail detail={0,0,-1,-1,-1,-1,-1,(int)current->base_pri};
++        if(loop) {
++            detail.ts_priority=loop->queue.kqwl_turnstile->ts_priority;
++            for(struct sync_note *note=loop->notes;note;note=note->next) {
++                ipc_port_t port=ip_from_mq(note->kn.kn_mqueue);ip_lock(port);
++                thread_t donor=port->ip_sync_link_state==PORT_SYNC_LINK_WORKLOOP_KNOTE &&
++                    port->ip_sync_inheritor_knote==&note->kn?port->ip_messages.imq_srp_owner_thread:THREAD_NULL;
++                int tid=-1,priority=-1;
++                if(donor && !dtape_sync_ipc_linux_priority(dtape_thread_for_xnu_thread(donor)->context,&tid,&priority)) {
++                    ++detail.check;
++                    if(priority>detail.donor_priority) {
++                        detail.name=(unsigned int)note->kn.kn_id;detail.donor_tid=tid;detail.donor_priority=priority;
++                    }
++                }
++                ip_unlock(port);
++            }
++        }
++        dtape_sync_ipc_linux_priority(dtape_thread_for_xnu_thread(current)->context,
++            &detail.servicer_tid,&detail.servicer_priority);
++        error=copyout(&detail,output,sizeof(detail));goto out;
++    }
+     if(op==DESTROY) {
+         if(loop){*slot=loop->next;release_loop(loop);}goto out;
+     }
+@@ -155,33 +189,49 @@ int dtape_workloop_sync_ipc_backend(uint32_t op,uint64_t id,uint32_t name,
+     /* Unbound attach: no inheritor, so no donation is applied to any thread
+      * and no Linux priority check applies until BIND revalidates it. */
+     bool unbound=op==ATTACH && !servicer;
++    /* BIND's answer is unchanged from v64; detail only names the check. */
++    struct bind_detail detail={0,0,-1,-1,-1,-1,-1,(int)current->base_pri};
+     if(!unbound) {
+         supplied=port_name_to_thread(servicer,PORT_TO_THREAD_NONE);
+         if(target_live(supplied,task) || (op==BIND && supplied!=current)){
+-            error=45;goto out;
++            error=45;detail.check=BIND_TARGET;goto bind_out;
+         }
+     }
+     if(op==BIND) {
+         if(loop) {
+-            if(loop->queue.kqwl_owner && loop->queue.kqwl_owner!=current){error=45;goto out;}
+-            if(loop->queue.kqwl_turnstile->ts_priority>current->base_pri ||
+-               dtape_sync_ipc_linux_policy(dtape_thread_for_xnu_thread(current)->context,NULL)){
+-                error=45;goto out;
++            detail.ts_priority=loop->queue.kqwl_turnstile->ts_priority;
++            if(loop->queue.kqwl_owner && loop->queue.kqwl_owner!=current){
++                error=45;detail.check=BIND_OWNER;goto bind_out;
+             }
++            int values[4]={-1,-1,-1,-1};
++            if(loop->queue.kqwl_turnstile->ts_priority>current->base_pri)detail.check=BIND_LOOP_TURNSTILE;
++            else detail.check=dtape_sync_ipc_linux_check(dtape_thread_for_xnu_thread(current)->context,NULL,values);
++            detail.servicer_tid=values[0];detail.servicer_priority=values[1];
++            if(detail.check){error=45;goto bind_out;}
+             for(struct sync_note *note=loop->notes;note;note=note->next) {
+                 ipc_port_t port=ip_from_mq(note->kn.kn_mqueue);ip_lock(port);
+                 if(port->ip_sync_link_state==PORT_SYNC_LINK_WORKLOOP_KNOTE &&
+                    port->ip_sync_inheritor_knote==&note->kn) {
+                     thread_t donor=port->ip_messages.imq_srp_owner_thread;
+                     struct turnstile *donation=*port_rcv_turnstile_address(port);
+-                    if((donation && donation->ts_priority>current->base_pri) ||
+-                       dtape_sync_ipc_linux_policy(dtape_thread_for_xnu_thread(current)->context,
+-                           donor?dtape_thread_for_xnu_thread(donor)->context:NULL))error=45;
++                    int check=0;
++                    if(donation && donation->ts_priority>current->base_pri) {
++                        check=BIND_NOTE_TURNSTILE;detail.ts_priority=donation->ts_priority;
++                    } else {
++                        check=dtape_sync_ipc_linux_check(dtape_thread_for_xnu_thread(current)->context,
++                            donor?dtape_thread_for_xnu_thread(donor)->context:NULL,values);
++                        detail.servicer_tid=values[0];detail.servicer_priority=values[1];
++                        detail.donor_tid=values[2];detail.donor_priority=values[3];
++                    }
++                    if(check){error=45;detail.check=check;detail.name=(unsigned int)note->kn.kn_id;}
+                 }
+-                ip_unlock(port);if(error)goto out;
++                ip_unlock(port);if(error)goto bind_out;
+             }
+             bind_thread(loop,current);
+         }
++bind_out:
++        /* A failed diagnostic copyout never replaces the BIND answer. */
++        if(op==BIND && output)(void)copyout(&detail,output,sizeof(detail));
+         goto out;
+     }
+     /* Validate and retain the precise measured special-reply right before
+diff --git a/src/sync-ipc-linux.cpp b/src/sync-ipc-linux.cpp
+--- a/src/sync-ipc-linux.cpp
++++ b/src/sync-ipc-linux.cpp
+@@ -3,24 +3,40 @@
+  * the backend admission mutex through this check and attachment publication.
+  * Guest BSD priority mutations remain unsupported, while internal callback
+  * scheduler changes precede BIND or follow UNBIND.
++ * v65: the same checks also report which one refused and the actual Linux
++ * values read, so a refused BIND names its cause. Answers are unchanged.
+  */
+ #include <darlingserver/thread.hpp>
+ #include <sched.h>
+ #include <sys/resource.h>
+ #include <cerrno>
+ 
+-extern "C" int dtape_sync_ipc_linux_policy(void *owner_context,void *donor_context)
++/* Linux raw priority 20-nice of a live SCHED_OTHER thread, or nonzero. */
++extern "C" int dtape_sync_ipc_linux_priority(void *context,int *tid,int *priority)
+ {
+-    auto owner=static_cast<DarlingServer::Thread *>(owner_context);
+-    if(!owner || owner->isDead() || owner->id()<=0 || sched_getscheduler(owner->id())!=SCHED_OTHER)return 45;
++    auto thread=static_cast<DarlingServer::Thread *>(context);
++    if(!thread || thread->isDead() || thread->id()<=0)return 45;
++    *tid=thread->id();
++    if(sched_getscheduler(thread->id())!=SCHED_OTHER)return 45;
+     errno=0;
+-    int priority=getpriority(PRIO_PROCESS,owner->id());
++    int nice=getpriority(PRIO_PROCESS,thread->id());
+     if(errno)return 45;
+-    int owner_priority=priority;
++    *priority=20-nice;
++    return 0;
++}
++
++/* 0, 3 servicer policy, 5 donor policy or 6 donor nice below the servicer's
++ * (the check codes of native/workloop_sync_ipc_refusal.h). */
++extern "C" int dtape_sync_ipc_linux_check(void *owner_context,void *donor_context,int values[4])
++{
++    if(dtape_sync_ipc_linux_priority(owner_context,&values[0],&values[1]))return 3;
+     if(!donor_context)return 0;
+-    auto donor=static_cast<DarlingServer::Thread *>(donor_context);
+-    if(donor->isDead() || donor->id()<=0 || sched_getscheduler(donor->id())!=SCHED_OTHER)return 45;
+-    errno=0;
+-    priority=getpriority(PRIO_PROCESS,donor->id());
+-    return errno || priority<owner_priority ? 45 : 0;
++    if(dtape_sync_ipc_linux_priority(donor_context,&values[2],&values[3]))return 5;
++    return values[3]>values[1] ? 6 : 0;
++}
++
++extern "C" int dtape_sync_ipc_linux_policy(void *owner_context,void *donor_context)
++{
++    int values[4]={-1,-1,-1,-1};
++    return dtape_sync_ipc_linux_check(owner_context,donor_context,values)?45:0;
+ }
