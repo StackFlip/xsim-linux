@@ -1,7 +1,148 @@
 ## Status
-Blocker: Original runningboardd traps with SIGILL in libdispatch's synchronous-IPC handoff because our workloop adapter refuses its NOTE_WL_SYNC_IPC knote registration with ENOTSUP at its own loop check: the workloop has no active callback and no bound servicer thread.
-Evidence: .cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/measured-summary.json
-Next: The kernel owner measures why the workloop that a new libdispatch worker thread is draining has no active callback or servicer in the adapter, and hands off a frozen, qualified attach for that state (XNU attaches with no such precondition); bootstrap composes it over 3a6e492f in a new owned prefix and replays.
+Blocker: In original runningboardd, the synchronous-IPC registration now attaches, but the workloop's next worker thread cannot become that loop's servicer: our adapter's BIND is refused with ENOTSUP (45), so that loop's callback is skipped; no fault and no frame follow in the window.
+Evidence: .cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/measured-summary.json
+Next: The kernel owner measures which BIND check refuses a nice-16 worker against runningboardd's base nice 12 (XNU binds with no failure path) and hands off a frozen, qualified bind; bootstrap composes it over 6c57465e in a new owned prefix and replays.
+
+## Unbound synchronous-IPC attach adopted: the registration answers 0, the next servicer's BIND is refused
+
+Round `bootstrap-runningboard-sync-ipc-v64-r1` (Anthropic claude-opus-5-5).
+Summary: `.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/measured-summary.json`.
+Registration and record decode: `decoded-registration-and-bind-record.json` in
+the same directory.
+
+Correction to the v63 entry below: the gate-6 record describes the handoff
+target workloop, which had no active callback and no servicer. That is not
+necessarily the loop the trapping worker was draining. The record names the
+target loop only, and which loop, if any, the trapping worker served was not
+measured.
+
+Provider. The kernel release `67bc8a9c`
+(`native-runningboard-sync-ipc-v64-provider-r1`, 22 read-only files) is
+verified and composed over `3a6e492f` into the full composition
+`6c57465e2bdfd10b5a17d175f0c4c7164c3a7c52a5738177fd33eaf9e723e27b`
+(`.cache/large/bootstrap-runningboard-sync-ipc-v64-provider-r1`, 17 payloads,
+`compose.py` exit 0). Exactly three payloads differ from the base:
+- `/usr/bin/darlingserver` goes from `4f434f95` to `2fb865a6`;
+- host `libxsim_kernel.dylib` goes from `9af1a306` to `4a4f8b43`;
+- overlay `usr/lib/system/libxsim_kernel.dylib` goes from `ad9abf46` to
+  `f430671e`.
+
+The other eight payloads are byte-equal, including host launchd `cedfb834`.
+The release's server and kernel build provenance files ride along as
+read-only payloads.
+
+Adoption. `adopt.py` exits 0 in 26.1 seconds, in the v63 order:
+- It archives the nine installed targets for rollback.
+- It runs both extraction preflights in separate stages with the container
+  running.
+- It copies our v63 overlay (211 symlinks) and replaces only the adapter.
+- It rebuilds the 72-file bridge with the v63 modes.
+- It re-paths the plan (48 v64 references, none stale) and the seven-job
+  configuration, keeping the v42 data, the UUID and Darwin UID 1000.
+
+Both kernel tar members carry the composition bytes. The installed files keep
+the accepted metadata (darlingserver 0555, adapter 0444, 1000:1000).
+
+The v63 server 1234601 is stopped with `darling shutdown` (explicit v63
+`DPREFIX`, exit 0), with no leftovers. Its `.init.pid` still names 1234601,
+now a zombie with the same start time. The v63 prefix is kept as rollback and
+not reused.
+
+The new server is 1598223/start 1611717 on `bootstrap-ui-replay-v64-prefix`.
+Its executable hashes to `2fb865a6`. Original `truncate` grows the smoke file
+to 4097 bytes. The FUSE daemons 19 and 371451 stay up.
+
+Qualification:
+- Full suite with in-container observer fixtures: 337 tests OK, no skips,
+  72.8 seconds. The sources were unchanged during the run, and `master.py`
+  asserts all 219 current tools and tests hashes.
+- Rule 10: the frozen observer's fixtures run inside `xsim-bootstrap` (10
+  tests OK, no skips), and its 15 source files equal the release byte for
+  byte. The request/return fixtures put a breakpoint on `workloop_change`,
+  survive SIGRTMIN+1 twice and an int3, report each request and its answer,
+  then fault with SIGSEGV. The record fixture ends with ud2 (SIGILL).
+
+Attempt 1 ran no original process. `master.py` still passed the v63
+configuration directory, and the driver's hash preflight refused it in
+0.9 s (the v63 adapter is not `f430671e`). No darling command ran. The path
+was fixed, and no tools or tests changed.
+
+Attempt 2 (`setsid nohup master.py 2`) exits 0 in 565.3 seconds. Load,
+parent registration, unregister and unload all exit 0. Exactly one debugger
+attaches: the frozen `observe_workloop_sync_ipc.py` in request/return mode
+(not `--record-only`), with a 400-second bound. Its target is original
+runningboardd 1768355/start 1637872 (namespace PID 96, image `808ddfa7`,
+tracer 0 before the attach). Beside it, a /proc reader samples the thread
+table every 0.05 s without attaching.
+
+Selected registration: 283 seconds after the attach (v63 trapped at 286.7 s),
+Darling TID 12952 (Mach name 73231) changes port 54279 with flags 9 and
+fflags `0x80000100`. The target loop (id `0x715e91a0c010`, adapter struct at `0x7fb6e3815200`) has active 0, servicer
+0, owner 0 and one pending thread request: the v63 gate-6 shape. The adapter
+answers **0** at 16:09:55.213 UTC, and the note is retained.
+
+The caller chain (libdispatch `c8916ca8`, v63 offset convention) is the v63
+trap chain:
+
+```
+__dispatch_workloop_worker_thread
+  __dispatch_root_queue_drain_deferred_wlh
+    __dispatch_workloop_invoke
+      __dispatch_mach_invoke
+        __dispatch_lane_serial_drain
+          __dispatch_mach_msg_invoke
+            __dispatch_mach_ipc_handoff_async
+              __dispatch_sync_ipc_handoff_begin
+                __dispatch_kq_drain
+                  kevent_id -> _xsim_sys_kevent_id
+```
+
+The observed value is the adapter's receipt for that change. The value
+`kevent_id` returned up to libdispatch was not captured separately; no trap
+followed.
+
+New refusal: 8.2 ms later the adapter record (VM `0x26410`, count 1, so
+nothing overwrote it) shows **branch 8, a refused BIND**:
+- the error and the backend answer are both 45;
+- the loop id equals the selected registration's loop;
+- the would-be servicer is Mach name 72455 / Darling TID 12966, not the
+  registering thread, at Linux nice 16 (raw priority 4, SCHED_OTHER);
+- runningboardd's callback base nice is 12;
+- owner is 0;
+- the server inspection shows 1 loop, 1 note, inheritor 0 and bound count 1.
+
+In `native/workloop.c deliver()`, a refused BIND skips that loop's callback,
+and the kernel note says the loop then latches 45.
+
+Not measured:
+- which BIND check refused: the server-side owner, the turnstile priority
+  against the servicer's base priority, the servicer's Linux policy, a
+  per-note donation turnstile, or a donor nice below the servicer's;
+- the donor thread and its nice;
+- why the worker is at nice 16;
+- the servicer's host LWP, which the sampler missed;
+- any runtime effect of the skipped callback.
+
+The observer was attached for nearly the whole window.
+
+Lifecycle: launchd_sim logs no runningboardd exit or SIGILL in the window
+(v63 logged three). runningboardd, backboardd and SpringBoard reach
+`job state = running`; notifyd, cfprefsd, datamigrator and
+migrationpluginwrapper spawn. Both runtime-host constructors read ready mask 7.
+No frame arrives in 12 samples. All four acceptance checks remain false.
+
+Cleanup:
+- Unload exits 0 in 20.68 s.
+- Eight originals still alive at the 45-second bound are SIGKILLed by exact
+  identity.
+- Qt is stopped and the observer detached.
+- The final baseline equals the pre-run baseline: nine processes on server
+  1598223, whose `.init.pid` matches before and after.
+- The 10 installed, 72 bridge and 14 configuration hashes match.
+- The zombies hold no mappings.
+- The v63 prefix, its overlay and `rollback-host-provider.tar` are preserved.
+
+Every step is in the append-only `command-log.jsonl`.
 
 ## Synchronous-IPC refusal record read at the original trap: the adapter's loop gate refuses (no active callback, no servicer)
 
@@ -110,8 +251,9 @@ The turnstile inheritor is the owner, otherwise the bound servicer, otherwise
 none (`kern_event.c:2048-2054`).
 
 Not measured:
-- which adapter loop, if any, the trapping worker was bound to, and why the
-  loop it drains shows no active callback or servicer;
+- which adapter loop, if any, the trapping worker was bound to (the record
+  describes the handoff target loop, which had no active callback or servicer;
+  it is not necessarily the loop the worker was draining);
 - the donor client thread and its priority;
 - the trap sites of the later generations;
 - whether SpringBoard's assertion commit completed.

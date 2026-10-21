@@ -5,7 +5,48 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original runningboardd's synchronous-IPC ENOTSUP comes from our adapter's loop gate: no active callback, no servicer
+## Original runningboardd's synchronous-IPC registration now attaches; the loop's next servicer cannot bind
+
+Bootstrap adopted the kernel's frozen release `67bc8a9c` over `3a6e492f`, as
+full composition `6c57465e`
+(`.cache/large/bootstrap-runningboard-sync-ipc-v64-provider-r1`, 17 payloads).
+Exactly three payloads change: darlingserver (`4f434f95` to `2fb865a6`), the
+host adapter (`9af1a306` to `4a4f8b43`) and the overlay adapter (`ad9abf46` to
+`f430671e`). The v63 server was shut down first. The new prefix
+`bootstrap-ui-replay-v64-prefix` runs server 1598223/start 1611717 (executable
+`2fb865a6`). It keeps the seven numeric jobs, the UUID, the v42 data and the
+72 bridge bytes.
+
+337 tests pass with no skips, and the observer's rule-10 fixtures pass inside
+`xsim-bootstrap`. Attempt 1 ran no original: its driver preflight refused a
+stale configuration path. Attempt 2 exits 0 in 565.3 seconds. The kernel's
+frozen request/return observer is the only debugger on original runningboardd
+1768355 (namespace PID 96).
+
+283 seconds after the attach, the registration that trapped in v63 arrives on
+a workloop with no active callback, no servicer and a pending thread request.
+It uses the same call chain, from `__dispatch_mach_ipc_handoff_async` through
+`__dispatch_sync_ipc_handoff_begin`. The adapter answers it with **0** and
+keeps the note. runningboardd does not exit or fault for the rest of the
+window (v63: three SIGILL exits).
+
+8.2 ms later, the adapter record (count 1) shows a new refusal on the same
+loop: **branch 8, BIND refused, ENOTSUP 45**. The loop's next worker (Darling
+TID 12966, Linux nice 16, runningboardd base nice 12) cannot become the
+servicer. By the adapter source, that callback is then skipped.
+
+Which BIND check refuses, the donor thread and any runtime effect of the
+skipped callback are not measured. The observer was attached for nearly the
+whole window.
+
+Both runtime-host constructors reach mask 7. No frame arrives, and all four
+acceptance checks remain false. Cleanup unloads (0, 20.68 s) and SIGKILLs
+eight originals by exact identity. It restores the nine-process baseline on
+server 1598223 and the 10, 72 and 14 hashes. The next step belongs to the
+kernel. Evidence:
+`.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/measured-summary.json`.
+
+## Earlier: original runningboardd's synchronous-IPC ENOTSUP comes from our adapter's loop gate: no active callback, no servicer
 
 Bootstrap adopted the kernel's frozen diagnostic release `042ad5a4` over
 `25942cb8`, as full composition `3a6e492f`
@@ -35,9 +76,11 @@ port with link state 4 (no linkage).
 
 Read-only XNU attaches this shape with no active-callback or servicer
 precondition (`osfmk/ipc/ipc_pset.c:611-667`). This rules out the owner gate,
-the priority gate and every server-attach refusal. What is still unmeasured is
-why the loop that a new libdispatch worker thread is draining has no active
-callback or servicer in the adapter. That question belongs to the kernel.
+the priority gate and every server-attach refusal. The record describes the
+handoff's target workloop, which had no active callback and no servicer. That
+is not necessarily the loop the trapping worker was draining; which loop, if
+any, the worker served was not measured. Why the target loop was in that state
+was the kernel's question (answered in v64, above).
 
 runningboardd exits with SIGILL three times in the window. No frame arrives,
 and all four acceptance checks remain false. Cleanup unloads (0, 20.69 s) and
@@ -1201,8 +1244,9 @@ runtime mounted read-only through APFS FUSE.
 | Workloop ownership wait keeps a refused Linux nice change out of the kevent result (component scope; bootstrap replay below) | `/mnt/DATA/xsim-linux-cache/native-workloop-ownership-v62-provider-r1/snapshot.json` (`fa78e37b`), `.cache/evidence/native-workloop-ownership-v62-aux-run-r3/summary.json`, [kernel auxiliary progress](native-kernel-aux-progress.md) | On `xsim-native-aux` our probe contends for a serial queue on an original iOS 26.5 libdispatch workloop from a thread raised to nice 19. On v61 `957ec8dd` the callback thread's Linux `setpriority` to nice 12 fails with EACCES, the parked ownership wait returns EV_ERROR 13, and original libdispatch dies on SIGILL. On the delta (host `libxsim_kernel` `78eff323`, overlay adapter `f6bd98ff`) the same refusal leaves the inherited nice, both contenders complete and the child exits 0. Other setpriority errors and real-time requests still fail; XNU has no failure path for servicer priority (`osfmk/kern/thread_policy.c:864-898`). Five existing workloop/workqueue gates match v61. No original runningboardd replay, Simulator boot or acceptance check. |
 | Original runningboardd passes the ownership-wait point; synchronous-IPC kevent ENOTSUP traps it | `.cache/large/bootstrap-workloop-ownership-v62-provider-r1/snapshot.json` (`25942cb8`), `.cache/evidence/bootstrap-ownership-v62-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Full composition `25942cb8` is `34089d60` plus kernel release `fa78e37b`; only the host and overlay `libxsim_kernel` change. It runs in the new v62 prefix on server 682500 after the v61 server was shut down. Observers re-qualified with 332 tests, no skips. Original runningboardd 853379 repeats the v61 SpringBoard lifecycle (task-name 0, audit PID 102/version 157, non-nil result) and no longer traps about 2 seconds later. After 124.9 seconds a workloop worker hits SIGILL in libdispatch `__dispatch_sync_ipc_handoff_begin.cold.1`: its `EVFILT_WORKLOOP` `NOTE_WL_SYNC_IPC` registration returns ENOTSUP 45 from our backend. launchd_sim records 10 SIGILL exits. Driver exits 0 in 1038.6 seconds, unload exits 0, the baseline is restored and all hashes match. No frame arrives; all four acceptance checks remain false. |
 | Synchronous-IPC refusal branch diagnostic for original runningboardd (component scope; bootstrap replay below) | `/mnt/DATA/xsim-linux-cache/native-runningboard-sync-ipc-v63-provider-r1/snapshot.json` (`042ad5a4`), `.cache/evidence/native-runningboard-sync-ipc-v63-aux-r1/summary.json`, [kernel aux progress](native-kernel-aux-progress.md) | The trap literal means the 45 is an error receipt for the registration. Three of our checks can give it: the adapter's contract check, its loop gate (owner, inactive, no servicer, scheduling priority), and the server attach. On v62 `fa78e37b` our probe reproduces two with runningboardd's exact tuple (flags 9, fflags `0x80000100`): a loop with a discovered owner, and a current servicer at Linux nice 19 above its donor. Both return receipt 45, and nothing outside tells them apart. The release changes only host/overlay `libxsim_kernel` (`9af1a306`/`ad9abf46`; only `workloop.o` differs) and records each fatal answer and its branch in an exported 184-byte record and one stderr line. No answer changes: receipts stay 0/45/45. The records read branch 6 (server attach, nice 19) and branch 4 (owner gate) correctly, and a breakpoint-free observer read the record from a live process. Regression is the same as on v62 (four pass, inherited exit 18). 335 tests pass with 3 skips. No original process ran; all four acceptance checks remain false. |
-| Original runningboardd sync-IPC refusal attributed to the adapter loop gate (inactive, no servicer) | `.cache/large/bootstrap-runningboard-sync-ipc-v63-provider-r1/snapshot.json` (`3a6e492f`), `.cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Full composition `3a6e492f` is `25942cb8` plus kernel diagnostic `042ad5a4`; only the host and overlay `libxsim_kernel` change, and no answer changes. It runs in the new v63 prefix on server 1234601 after the v62 server was shut down. 335 tests pass with no skips, and the frozen record observer passes rule 10 in `xsim-bootstrap`. The observer is the only debugger on original runningboardd 1234889 (namespace PID 86). At its SIGILL in `__dispatch_sync_ipc_handoff_begin.cold.1` (rax 45), the 184-byte record (count 1) matches the trap thread (Darling TID 19440), the trapping port (75279 = r12) and the error. It reads branch 4 with gate 6 (no active callback, no servicer), owner 0, sched priority 0, validation eligible (45), backend not asked, and port state `0x10400040000` (special reply send-once, link state 4). XNU attaches this shape (`osfmk/ipc/ipc_pset.c:611-667`). Why the drained loop has no active callback or servicer is unmeasured (kernel). Unload 0/20.69 s, four exact-identity SIGKILLs, baseline and hashes restored. The ENOTSUP trap is not cleared, and all four acceptance checks remain false. |
+| Original runningboardd sync-IPC refusal attributed to the adapter loop gate (inactive, no servicer) | `.cache/large/bootstrap-runningboard-sync-ipc-v63-provider-r1/snapshot.json` (`3a6e492f`), `.cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Full composition `3a6e492f` is `25942cb8` plus kernel diagnostic `042ad5a4`; only the host and overlay `libxsim_kernel` change, and no answer changes. It runs in the new v63 prefix on server 1234601 after the v62 server was shut down. 335 tests pass with no skips, and the frozen record observer passes rule 10 in `xsim-bootstrap`. The observer is the only debugger on original runningboardd 1234889 (namespace PID 86). At its SIGILL in `__dispatch_sync_ipc_handoff_begin.cold.1` (rax 45), the 184-byte record (count 1) matches the trap thread (Darling TID 19440), the trapping port (75279 = r12) and the error. It reads branch 4 with gate 6 (no active callback, no servicer), owner 0, sched priority 0, validation eligible (45), backend not asked, and port state `0x10400040000` (special reply send-once, link state 4). XNU attaches this shape (`osfmk/ipc/ipc_pset.c:611-667`). The record describes the handoff's target loop, not necessarily the loop the trapping worker drained; why that target had no active callback or servicer was the kernel's question. Unload 0/20.69 s, four exact-identity SIGKILLs, baseline and hashes restored. The ENOTSUP trap is not cleared, and all four acceptance checks remain false. |
 | Synchronous-IPC registration on a workloop with no callback or servicer attaches unbound (component scope; bootstrap replay owed) | `/mnt/DATA/xsim-linux-cache/native-runningboard-sync-ipc-v64-provider-r1/snapshot.json` (`67bc8a9c`), `.cache/evidence/native-runningboard-sync-ipc-v64-aux-r1/summary.json`, [kernel aux progress](native-kernel-aux-progress.md) | The gated loop is the handoff's target. libdispatch `_dispatch_mach_ipc_handoff_async` first pushes the handoff onto the target queue, which sends an immediate thread request to that queue's workloop. It then registers the reply port on the same workloop. Our adapter starts that loop's callback asynchronously, so the registration sees no active callback and no servicer. A thread that is a loop's servicer always has that loop active, so the trapping thread was not serving the target; which loop, if any, it served is not recorded. XNU attaches without consulting any thread (`osfmk/ipc/ipc_pset.c:611-668`). With no owner and no bound servicer, the workloop turnstile has no inheritor (`bsd/kern/kern_event.c:2036-2054`) until a servicer binds (`:5611,5662-5668`). On v63 `042ad5a4` our probe reproduces runningboardd's record exactly (branch 4, gate 6, port state `0x10400040000`). In libdispatch's push-then-register order, v63 refuses 16 of 16 registrations. v64 changes the adapter gate and one server file. Host/overlay `libxsim_kernel` become `4a4f8b43`/`f430671e` (only `workloop.o` differs). darlingserver becomes `2fb865a6` (only `sync-ipc-backend.c.o` differs; a v61 control rebuild shows MIG objects vary per build). Such a registration now attaches with no inheritor (receipt 0, link state 2). The target's own worker binds as inheritor, sends the real reply and deletes the note, and state returns to zero. The race attaches 16 of 16. The owner gate and the server priority refusal still answer 45. A refused BIND is now recorded as branch 8. Four regression gates pass, with the inherited exit 18. 337 tests pass with 3 skips. Limit: until a servicer binds, nothing receives the reply port's push. No original process ran; all four acceptance checks remain false. |
+| Original runningboardd synchronous-IPC registration attaches; the next servicer's BIND is refused | `.cache/large/bootstrap-runningboard-sync-ipc-v64-provider-r1/snapshot.json` (`6c57465e`), `.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Full composition `6c57465e` is `3a6e492f` plus kernel release `67bc8a9c`; exactly darlingserver `2fb865a6` and host/overlay `libxsim_kernel` `4a4f8b43`/`f430671e` change. It runs in the new v64 prefix on server 1598223 after the v63 server was shut down. 337 tests pass with no skips, and the request/return observer passes rule 10 in `xsim-bootstrap`. Attempt 1 stops at the driver preflight (stale configuration path) with no original run. In attempt 2 (exit 0, 565.3 s) the observer is the only debugger on original runningboardd 1768355 (namespace PID 96). 283 s after attach, the registration from `__dispatch_mach_ipc_handoff_async`/`__dispatch_sync_ipc_handoff_begin` (port 54279, flags 9, fflags `0x80000100`) on a loop with no active callback, no servicer and a pending request answers 0, and the note is retained. 8.2 ms later the record (count 1) reads branch 8: BIND refused (45) for the loop's next worker (TID 12966, nice 16; base nice 12; owner 0; server inheritor 0). Which BIND check refused and the donor are unmeasured (kernel). No runningboardd exit or fault in the window (v63: three SIGILL); runtime hosts reach mask 7; no frame. Unload 0/20.68 s, eight exact-identity SIGKILLs, baseline and hashes restored. All four acceptance checks remain false. |
 | Original logd sustained draining and original backboardd display-host contact | `.cache/large/bootstrap-workloop-v47-r1-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 241-payload capture `a2d89235` proves candidate/accepted ten-production-hash and host-launchd-provenance equivalence on the new owned v47 prefix, server 41/start 682316, with the same seven jobs and original label. Original truncate exits 0 in 25.631 seconds. The first 180-second run activates logd only during unload and is inconclusive for startup. The second observation extends to 300 seconds: original logd activates before unload, receives fd 40, successfully sets SO_RCVBUF/O_NONBLOCK and runs 604 read-handler entries over 53.135 seconds without the prior EALREADY/SIGILL, remaining alive at 300 seconds. The ownership-kevent return itself is not captured. Original backboardd Linux 6855/start 724800 is guest/audit PID 1793, generation 233 in SFB messages 1/2; the host reports Apple client check-in. Indigo registers send right 5123 and Qt receives the input sender connection. No frame arrives. Original SpringBoard aborts before unload, and launchd_sim disappears before the 300-second sample; both faulting operations remain uncaptured. Repeated missing diagnosticd/distributed-notifications lookups are not proved causal. Drivers exit 0 in 293.615/396.697 seconds, unload returns 0, daemon cleanup needs SIGKILL and the same server survives. Logd activation near the 220-second parent-observer detach is a possible observer effect. All four acceptance checks remain false. |
 
 | Original startup failure diagnosis: close errno clobber and synchronous IPC handoff refusal | `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`, `.cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen handoffs `46e9d4f8` and `c4012315` preserve actual original failures on unchanged accepted v47. A zero-breakpoint signal observer captures launchd_sim SIGILL in libdispatch synchronous IPC handoff with error 45; the actual fault-time workloop event has flags 0x9 and fflags 0x80000100. Narrow subsequent observers capture original SpringBoard's genuine op7 sizing header, original Simulator helper errno 34 after its store and free, then successful close returning 0 while the same cell changes to 2; Security reads that cell, the entitlement result is false and SpringBoardUI aborts. The original Simulator __TEXT entitlement is true; no missing metadata, fabricated grant or Apple-file edit is involved. The inner close callback remains a source-based suspect pending an installed probe/fix. Three drivers exit 0, unload returns 0, four daemon survivors require SIGKILL, Qt is reaped and server 41/start 682316 survives; final cleanup finds no live original runtime process. All observer gates and 183 tests with one skip pass. Work stops on the user's request after provider credit rejection; all four acceptance checks remain false. |
@@ -1267,23 +1311,30 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v63-prefix` and its matching overlay, with
-active configuration `device26-bootstrap-ui-replay-v63/ui/configuration-numeric`.
-It uses frozen full composition `3a6e492f`, which is `25942cb8` plus the kernel
-sync-IPC refusal diagnostic `042ad5a4`. Only the host and overlay
-`libxsim_kernel` differ, and no answer changes. It keeps the unchanged 72
-bridge payloads, the exact v42 device data and the original device UUID.
-Server 1234601/start 1297128 has persistent regular output sinks and an
-eight-process pre-UI baseline, plus the in-container runtime FUSE daemon
-371451. The v62 prefix and overlay and the rollback archive
-(`.cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/rollback-host-provider.tar`)
-are preserved, and the v62 server is shut down.
+Bootstrap owns `bootstrap-ui-replay-v64-prefix` and its matching overlay, with
+active configuration `device26-bootstrap-ui-replay-v64/ui/configuration-numeric`.
+It uses frozen full composition `6c57465e`, which is `3a6e492f` plus the kernel
+unbound synchronous-IPC attach release `67bc8a9c`. darlingserver
+(`2fb865a6`) and the host and overlay `libxsim_kernel` (`4a4f8b43`,
+`f430671e`) differ. It keeps the unchanged 72 bridge payloads, the exact v42
+device data and the original device UUID. Server 1598223/start 1611717 has
+persistent regular output sinks and an eight-process pre-UI baseline, plus the
+in-container runtime FUSE daemon 371451. The v63 prefix and overlay and the
+rollback archive
+(`.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/rollback-host-provider.tar`)
+are preserved, and the v63 server is shut down.
 
-Current blocker: original runningboardd traps with SIGILL in libdispatch's
-synchronous-IPC handoff. Our workloop adapter refuses its `EVFILT_WORKLOOP`
-`NOTE_WL_SYNC_IPC` registration with ENOTSUP at its own loop gate, because the
-loop has no active callback and no bound servicer (kernel workstream). Evidence
-is `.cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/measured-summary.json`.
+Current blocker: in original runningboardd, the synchronous-IPC registration
+attaches, but that workloop's next worker thread cannot become its servicer.
+Our adapter's BIND is refused with ENOTSUP 45 (record branch 8), so that
+loop's callback is skipped (kernel workstream). Evidence is
+`.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/measured-summary.json`.
+
+Earlier: bootstrap owned `bootstrap-ui-replay-v63-prefix` on composition
+`3a6e492f` and server 1234601/start 1297128. There, original runningboardd
+trapped with SIGILL because the registration's target loop had no active
+callback and no servicer
+(`.cache/evidence/bootstrap-runningboard-sync-ipc-v63-r1/measured-summary.json`).
 
 Earlier: bootstrap owned `bootstrap-ui-replay-v62-prefix` on composition
 `25942cb8` and server 682500/start 911554, where the same trap's refusing branch

@@ -328,7 +328,20 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-21 (cleared 2, new 2)
+## 2026-10-21 (cleared 3, new 3)
+
+Cleared: original runningboardd SIGILL in libdispatch
+`__dispatch_sync_ipc_handoff_begin` on the synchronous-IPC registration's
+ENOTSUP. On full composition `6c57465e` (`3a6e492f` plus kernel release
+`67bc8a9c`, new v64 prefix) the same registration, from the same call chain, on
+a loop with no active callback and no servicer, answers 0. runningboardd does
+not exit or fault for the rest of the window (v63: three SIGILL exits). New:
+the next worker of that loop cannot become its servicer. The adapter's BIND is
+refused with ENOTSUP 45 (record branch 8), and that callback is skipped. No
+frame arrives. Evidence:
+`.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/measured-summary.json`.
+The balance becomes 58 new, 47 cleared and 11 remaining. The earlier entries
+for this day follow.
 
 No count change: bootstrap round `bootstrap-runningboard-sync-ipc-v63-r1` reads
 the kernel diagnostic record at original runningboardd's sync-IPC SIGILL. The
