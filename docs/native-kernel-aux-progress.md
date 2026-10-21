@@ -3,6 +3,31 @@ Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cache
 Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
 Next: Bootstrap must adopt the qualified frozen task-name policy delta and replay the original selected lifecycle, then measure its actual task-name right and audit result.
 
+## Command 28 footprint conversion backend not built
+
+No backend was built, no prefix was created, and no original process ran for
+this result. The Status block is unchanged. The decision record is
+`.cache/evidence/native-memorystatus-v62-decision-r1/decision.md`.
+
+Read-only XNU at `f6217f89` only compiles the command 28 case,
+`bsd/kern/kern_memorystatus.c:9303-9305`, under `#if CONFIG_JETSAM`
+(`:9278-9310`). The `jetsam` option is in the iPhoneOS VM_BASE
+(`config/MASTER.arm64.iPhoneOS:91`). It is absent from `config/MASTER.x86_64`
+and from `config/MASTER.arm64.MacOSX`. The Intel Simulator's processes run on
+the macOS x86_64 kernel, so the real handler never gives them a limit. Their
+host returns EPERM to a non-root caller without `com.apple.private.memorystatus`
+(`:9192-9196`), any MAC policy denial (`:9214-9219`), and otherwise the switch
+`default:` EINVAL (`:9404-9406`). Returning a default limit,
+`max_task_footprint_mb` or INT32_MAX would reproduce an embedded kernel, not
+this host. With no footprint ledger and no `kern.max_task_pmem` tunable, the
+only value we could produce is the unset-policy INT32_MAX, picked because
+nothing is configured. Under rule 5 the existing Darwin ENOSYS stays.
+
+A truthful macOS-shaped command 28 contract (EPERM, the MAC result, or EINVAL)
+is possible, but it is a different change from the one dispatched. It needs a
+dispatcher decision. It is also unmeasured whether original runningboardd
+treats EINVAL differently from ENOSYS.
+
 ## Task-name policy and actual target UID component passes
 
 Bootstrap's unchanged original runningboardd has now supplied the concrete
