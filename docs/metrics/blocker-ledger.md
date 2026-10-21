@@ -328,7 +328,24 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-22 (cleared 1, new 1)
+## 2026-10-22 (cleared 1, new 2)
+
+New: original backboardd exits with SIGTRAP right after creating its framebuffer
+swapchain on the display now named `LCD`. SystemWake's `IORegisterForSystemPower`
+returns no connection when backboardd's boot UI overlay takes a
+`BKBootUIPresenter` system activity assertion. On composition `20b83771`
+(`b8875e46` plus display listener `5f34f6ab` with `--display-name LCD`, new v68
+prefix) this happens in two untraced generations and one traced capture.
+Cleared: none. SpringBoard waits for backboardd's main-screen information and
+never reaches `-[SpringBoard startupInterfaceOrientation]`, so its nil-CADisplay
+trap stays counted. Not counted: display's main-display name result
+(e91f6fe), a narrower diagnosis of that SpringBoard trap measured with a probe.
+Also not counted: two restart effects of the host services, the listener
+stopping on a second check-in (backboardd SIGILL) and a seventh backboardd
+generation waiting in HID start. Evidence:
+`.cache/evidence/bootstrap-main-display-name-v68-r1/measured-summary.json`.
+The balance becomes 61 new, 49 cleared and 12 remaining. The earlier entry for
+this day follows.
 
 Cleared: darlingserver's sync-IPC attach answering ENOTSUP 45 for a special reply
 port already linked to a workloop knote, and original runningboardd's SIGILL

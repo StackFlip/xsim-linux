@@ -4,28 +4,17 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-The latest original SpringBoard replay clears its measured Sandbox blocker:
-its exact `com.apple.runningboard` query now returns 0/errno 0 through the real
-backend, and the original access helper returns true. A fresh replay also
-completes modern service lookup and the next Mach send for that service.
-Original runningboardd also successfully activates its listener and connects
-the returned receive port. Its original handler receives SpringBoard's check-in
-with a matching sender audit PID and a true peer-requirement result. The
-application listener then rejects the peer with copied reason
-`xpc_connection_cancel()`. The actual caller is its original RunningBoard
-listener callback. Its actual `processForAuditToken:` implementation creates a
-non-null identifier for SpringBoard's PID, then calls
-`_processForIdentifier:withAuditToken:forceStartTracking:` and gets nil.
-The resolver reads a positive SpringBoard PID and reaches the original
-properties service. The original manager checks the requesting RunningBoard
-process with `csops_audittoken`. That call succeeds with status flags `1`, which
-lack the manager's required platform-binary bit. The actual handler takes its
-denial branch and replies with error `144`; the resolver returns nil and its
-listener cancels the peer. A truthful status backend remains to be qualified. A reviewed restart of the unchanged owned prefix clears the helper survivors and resets the inner PID
-namespace. The public bootstrap-context control then succeeds at PID22; this
-is recovery, not a fix for the separate high-PID context failure at PID102541.
-All 242 tests pass without skips in the owned container. All four Simulator
-acceptance checks remain false.
+The latest original replay (v68) runs launchd_sim, runningboardd, backboardd and
+SpringBoard from the unchanged iOS 26.5 runtime on composition `20b83771`. The
+framebuffer listener now names its display `LCD`, the only name original
+QuartzCore accepts as the main display. Original backboardd then exits with
+SIGTRAP right after it creates its framebuffer swapchain. Its boot UI overlay
+takes a system activity assertion, and SystemWake's `IORegisterForSystemPower`
+returns no connection. SpringBoard waits for backboardd's main-screen
+information and exits after backboardd does, so it does not reach its earlier
+nil-CADisplay trap. The kernel workstream owns the power registration, and
+display owns the listener's re-check-in after a backboardd restart. 345 tests
+pass with no skips. All four Simulator acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).
 

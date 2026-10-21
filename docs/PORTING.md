@@ -5,7 +5,50 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original SpringBoard on v67: runningboardd's relinked attach succeeds, migration finishes, SpringBoard traps on a nil CADisplay
+## Original backboardd on v68: the display is named LCD, and backboardd traps in SystemWake's power registration
+
+Display found that original QuartzCore picks a main display only if its name is
+`LCD`, and froze listener `5f34f6ab` with a `--display-name` option (handoff
+`d6b7d963`). Bootstrap re-checked that handoff and display's raw before, after
+and control records, then composed it over `b8875e46`. The result is frozen
+composition `20b83771` (`.cache/large/bootstrap-main-display-name-v68-provider-r1`,
+22 read-only payloads). Only three display payloads differ; server `85af6719` and
+both adapters stay. It is installed in the new prefix
+`bootstrap-ui-replay-v68-prefix` with no host file written, and the listener job
+gains `--display-name LCD`. The v67 server was shut down first. The new server is
+574538. 345 tests pass with no skips.
+
+The gate replay ran with no debugger. No data migration ran this time. The
+listener prints `SFB display name: LCD` on each completed check-in. Original
+backboardd then exits with SIGTRAP 0.5 to 1.8 s after it creates its swapchain,
+in both untraced generations that checked in ([115], [6728]). In v67, under the
+old name, backboardd did not exit in the 21 minutes its log covers.
+
+A qualified signals-only trap capture (1 of 3) on a third such generation puts
+the trap in SystemWake's
+`-[SWSystemSleepMonitorProvider registerForSystemPowerOnQueue:withDelegate:]`.
+`IORegisterForSystemPower` returned 0, and SystemWake asserts
+`_lock_systemPowerConnection != IO_OBJECT_NULL`. The call comes from
+`-[SWSystemActivityAssertion initWithIdentifier:]`, which backboardd's boot UI
+overlay code calls with `BKBootUIPresenter`. Which IOKit request fails inside
+`IORegisterForSystemPower` is not measured.
+
+SpringBoard never reaches `startupInterfaceOrientation` in this run. Its main
+thread waits in `BKSDisplayServicesStart` for backboardd's main-screen
+information. It exits with `exit(255)` after backboardd dies, never with
+SIGTRAP, so the nil-CADisplay trap is neither reproduced nor cleared. Respawned
+backboardd generations also show two host-service limits. The listener keeps one
+client, so a second check-in stops it, and that backboardd exits with SIGILL. A
+seventh generation stays in HID start. The handoff is
+`.cache/evidence/bootstrap-main-display-name-v68-r1/next-owner-handoff.md`.
+Kernel now owns the power registration (in `xsim-native-aux`) and display owns
+the listener's re-check-in after a backboardd restart (`owner-assignment.md` in
+the same directory); the HID wait is not assigned. The server survived, and
+cleanup restores the nine-process baseline and the 10/72/14 hashes. No frame
+reaches Qt, and all four acceptance checks remain false.
+Evidence: `.cache/evidence/bootstrap-main-display-name-v68-r1/measured-summary.json`.
+
+## Earlier: original SpringBoard on v67: runningboardd's relinked attach succeeds, migration finishes, SpringBoard traps on a nil CADisplay
 
 Bootstrap composed kernel v67 (`770faadd`, darlingserver `d84d97b2` to
 `85af6719`) over `d3894022`. The result is frozen composition `b8875e46`
@@ -1400,6 +1443,8 @@ runtime mounted read-only through APFS FUSE.
 | Original runningboardd replayed on v65 with no debugger: no refusal recorded; nice-16 workers measured; base nice 12 comes from the host (reproduction; v66 replay still owed) | `.cache/large/bootstrap-runningboard-bind-v65-provider-r1/snapshot.json` (`0e6667ab`), `.cache/evidence/bootstrap-runningboard-worker-nice-v65-r2/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Same composition, prefix and server 2447264 as v65; nothing installed. 341 tests pass with no skips. The new `/proc` reader `tools/sample_thread_nice.py` attaches nothing; its fixture passes on the host and in `xsim-bootstrap`. Attempt 1 exits 0 in 748.3 s, and the sampler covers original runningboardd 2897677 (namespace PID 20161) for 531 s at 5 ms. runningboardd and launchd_sim run at nice 12 with RLIMIT_NICE 0/0 and no CAP_SYS_NICE. The whole container runs at 12 because the host's system76-scheduler sets `/system.slice/*` (containerd, dockerd) to nice 12 (`/usr/share/system76-scheduler/config.kdl:62-64`). Of 187 runningboardd threads, 117 were first seen at 12 and 70 at 16. Two raised themselves from 12 to 16, and none ever lowered its nice. All 70 nice-16 threads appeared 256 to 270 s into the window, as backboardd and SpringBoard reached job state running, and lived at most 1.37 s. 65 of them appeared while another thread was already at 16. The thread table did not change after 270.4 s. The 184-byte refusal record stayed all zeros. The first migrationpluginwrapper exited with exit(0) after launchd_sim assertions at `+235998`/`+235841`. Its respawn reached service running 29 s before the window ended, and no migrationpluginwrapper reached job state running (the v65 refusal came 0.57 s after that). So the BIND refusal is neither reproduced nor cleared. Runtime hosts reach mask 7; no frame. Unload 0/21.74 s, eight exact-identity SIGKILLs, and the second baseline recheck restores the nine processes and the 10/72/14 hashes. All four acceptance checks remain false. |
 | Original runningboardd on v66: BIND refusal gone at migrationpluginwrapper check-in; server sync-IPC attach of a knote-linked special reply port answers ENOTSUP and runningboardd exits SIGILL | `.cache/large/bootstrap-workloop-worker-creation-v66-provider-r1/snapshot.json` (`d3894022`), `.cache/evidence/bootstrap-workloop-worker-creation-v66-r1/measured-summary.json`, `.cache/evidence/bootstrap-workloop-worker-creation-v66-r1/attempt1-kernel-handoff.md`, [bootstrap progress](bootstrap-progress.md) | Composition `d3894022` is `0e6667ab` plus kernel release `2ec5b3d7` (host/overlay `libxsim_kernel` `754ac4f0`/`0b8e5007`; server `d84d97b2` unchanged) plus display listener `d8ffd59c`, viewer `eef95c3f` and the listener's `XsimIOSurface.dylib` `076fb4fb` from handoff `f006273a`. New prefix `bootstrap-ui-replay-v66-prefix`; v65 server shut down before install, none running at install; server 3157100/start 3217015; original truncate 4097. 342 tests pass, no skips. No debugger. The window was 1200 s (858 s after the trigger). A UTC parsing bug in the master's log rules was corrected live by `control_supervisor.py`; no raise was needed. migrationpluginwrapper 9452 reaches job state running at 341.6 s. 0.77 s later, runningboardd (namespace PID 95) records branch 6 (server attach, backend op 1), error 45: port 54023, flags 9, fflags `0x80000100`, port_state `0x10200040000` (special reply, link state 2 `WORKLOOP_KNOTE`), loop active 1, servicer TID 12938 at nice 12, inspection 1 loop/0 notes/2 bound. It then exits SIGILL. Six sampled generations repeat branch 6/45, with 13 SIGILL exits and no branch-8 record. XNU relinks such a port (`osfmk/ipc/ipc_pset.c:611-666`, `osfmk/ipc/ipc_port.c:2101-2107,2126-2128`); our server refuses any state but `NO_LINKAGE` (`backend-v51.patch:335-336`). Runtime hosts mask 7; no frame in 37 samples. Unload 0/22.9 s, four exact-identity SIGKILLs, baseline and hashes restored. All four acceptance checks remain false. |
 | Original runningboardd on v67: the relinked sync-IPC attach answers 0 at migrationpluginwrapper check-in, migration completes, original SpringBoard traps on a nil CADisplay | `.cache/large/bootstrap-sync-ipc-relink-v67-provider-r1/snapshot.json` (`b8875e46`), `.cache/evidence/bootstrap-sync-ipc-relink-v67-r1/measured-summary.json`, [bootstrap progress](bootstrap-progress.md) | Server `85af6719` over `d3894022` in new prefix `bootstrap-ui-replay-v67-prefix`; 345 tests, no skips. No-debugger replay: 0.67-0.83 s after migrationpluginwrapper `job state = running` (330.6 s), runningboardd attaches reply 54291 on three loops in turn, each answering 0 (adapter loop-table reader, `tools/sample_workloop_notes.py`). There is no refusal record, no SIGILL and one runningboardd generation. 35 plugins run, and datamigrator exits 0 at about 1198 s. SpringBoard then traps with SIGTRAP in `BKSDisplayServicesGetRenderOverlayForDisplay` (nil display, from `-[SpringBoard startupInterfaceOrientation]`) in three generations; qualified signals-only capture 1 of 3. The server panicked (semaphore.c:50) after the traced exit and was restarted. No frame; all four acceptance checks remain false. |
+| Original client main display name (component scope; bootstrap replay below) | `.cache/evidence/display-cadisplay-main-name-v1/summary.json`, `.cache/large/display-main-display-name-host-handoff-v1/snapshot.json`, [display notes](native-display-progress.md) | Original SpringBoard's `-[SpringBoard startupInterfaceOrientation]` passes `+[CADisplay mainDisplay]` to `+[BKSDisplayRenderOverlay existingOverlayForDisplay:]`, which traps on nil. Original QuartzCore sets `mainDisplay` only for a display whose `kCADisplayName` is `LCD`, and its SimDisplay render server takes that name from `SFBDisplayGetName`. On xsim-display, the original client query against bootstrap's listener `d8ffd59c` returns one display named `Linux CPU display` and a nil `mainDisplay`. Listener `5f34f6ab` with `--display-name LCD` returns one display named `LCD` as `mainDisplay`. Without the option it still returns nil. The same listener still delivers the original remote-context red and blue frames to Qt. Frozen handoff SHA `d6b7d963`. SpringBoard was not run here; its replay with this listener is owed by bootstrap, and all four acceptance checks remain false. |
+| Original backboardd on v68: the display is named LCD, backboardd traps in SystemWake's power registration; SpringBoard's nil-CADisplay trap not reached | `.cache/large/bootstrap-main-display-name-v68-provider-r1/snapshot.json` (`20b83771`), `.cache/evidence/bootstrap-main-display-name-v68-r1/measured-summary.json`, `.cache/evidence/bootstrap-main-display-name-v68-r1/next-owner-handoff.md`, [bootstrap progress](bootstrap-progress.md) | Bootstrap re-checked display's handoff `d6b7d963` (4 read-only payloads; source equals e91f6fe) and display's before/after/control records (probe exits 10, 0, 10; `mainDisplay` `0x0`, `LCD`, `0x0`). Composition `20b83771` is `b8875e46` with only `display/sfb-listener` (`d8ffd59c` to `5f34f6ab`) and the two handoff records changed. It is installed in the new prefix `bootstrap-ui-replay-v68-prefix` with no host file written; the listener job gains `--display-name LCD`. The v67 server was shut down first; new server 574538. 345 tests, no skips. No-debugger replay, no data migration: the listener prints `SFB display name: LCD` on each completed check-in. backboardd [115] and [6728] exit with SIGTRAP 0.5 and 1.8 s after creating their swapchains (v67 under the old name: no exit in 21 minutes). Qualified signals-only capture 1 of 3 on [11667]: `int3` at SystemWake (`10d3b401`) VM `0x53d8` in `-[SWSystemSleepMonitorProvider registerForSystemPowerOnQueue:withDelegate:]` after `IORegisterForSystemPower` returned 0 (`_lock_systemPowerConnection != IO_OBJECT_NULL`, `SWSystemSleepMonitor.m:567`), from `-[SWSystemActivityAssertion initWithIdentifier:]` with `BKBootUIPresenter` in backboardd's boot UI overlay code. The failing IOKit request is not measured. SpringBoard waits in `BKSDisplayServicesStart` for backboardd's main-screen information and exits `exit(255)`, never SIGTRAP. Restarted backboardd generations whose check-in reaches a listener that already has a client stop it (`sfb_listener.c:278`) and exit with SIGILL; a seventh stays in HID start. Server survives; unload 0/20.8 s, five exact-identity SIGKILLs, baseline and 10/72/14 hashes restored. No frame; all four acceptance checks remain false. |
 | Original logd sustained draining and original backboardd display-host contact | `.cache/large/bootstrap-workloop-v47-r1-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 241-payload capture `a2d89235` proves candidate/accepted ten-production-hash and host-launchd-provenance equivalence on the new owned v47 prefix, server 41/start 682316, with the same seven jobs and original label. Original truncate exits 0 in 25.631 seconds. The first 180-second run activates logd only during unload and is inconclusive for startup. The second observation extends to 300 seconds: original logd activates before unload, receives fd 40, successfully sets SO_RCVBUF/O_NONBLOCK and runs 604 read-handler entries over 53.135 seconds without the prior EALREADY/SIGILL, remaining alive at 300 seconds. The ownership-kevent return itself is not captured. Original backboardd Linux 6855/start 724800 is guest/audit PID 1793, generation 233 in SFB messages 1/2; the host reports Apple client check-in. Indigo registers send right 5123 and Qt receives the input sender connection. No frame arrives. Original SpringBoard aborts before unload, and launchd_sim disappears before the 300-second sample; both faulting operations remain uncaptured. Repeated missing diagnosticd/distributed-notifications lookups are not proved causal. Drivers exit 0 in 293.615/396.697 seconds, unload returns 0, daemon cleanup needs SIGKILL and the same server survives. Logd activation near the 220-second parent-observer detach is a possible observer effect. All four acceptance checks remain false. |
 
 | Original startup failure diagnosis: close errno clobber and synchronous IPC handoff refusal | `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`, `.cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen handoffs `46e9d4f8` and `c4012315` preserve actual original failures on unchanged accepted v47. A zero-breakpoint signal observer captures launchd_sim SIGILL in libdispatch synchronous IPC handoff with error 45; the actual fault-time workloop event has flags 0x9 and fflags 0x80000100. Narrow subsequent observers capture original SpringBoard's genuine op7 sizing header, original Simulator helper errno 34 after its store and free, then successful close returning 0 while the same cell changes to 2; Security reads that cell, the entitlement result is false and SpringBoardUI aborts. The original Simulator __TEXT entitlement is true; no missing metadata, fabricated grant or Apple-file edit is involved. The inner close callback remains a source-based suspect pending an installed probe/fix. Three drivers exit 0, unload returns 0, four daemon survivors require SIGKILL, Qt is reaped and server 41/start 682316 survives; final cleanup finds no live original runtime process. All observer gates and 183 tests with one skip pass. Work stops on the user's request after provider credit rejection; all four acceptance checks remain false. |
@@ -1464,7 +1509,27 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v64-prefix` and its matching overlay, with
+Bootstrap owns `bootstrap-ui-replay-v68-prefix`, with active configuration
+`device26-bootstrap-ui-replay-v68/ui/configuration-numeric` and the kept v66
+overlay. It uses frozen full composition `20b83771`, which is `b8875e46` plus
+display's listener `5f34f6ab` (handoff `d6b7d963`), started with
+`--display-name LCD`. darlingserver `85af6719` and the host and overlay
+`libxsim_kernel` (`754ac4f0`, `0b8e5007`) are unchanged. The bridge is a byte
+copy of the v67 bridge except `sfb-listener`; the device data is the shared v42
+data with the original UUID. Server 574538/start 3984685 has persistent regular
+output sinks and a nine-process baseline. The v67 prefix is preserved, and its
+server 574089 is shut down.
+
+Current blocker: original backboardd exits with SIGTRAP right after it creates
+its framebuffer swapchain on the display named `LCD`. Its boot UI overlay takes
+a system activity assertion, and SystemWake's `IORegisterForSystemPower` returns
+no connection. The kernel workstream owns that in `xsim-native-aux`. Display
+owns the listener's lifecycle when a restarted backboardd checks in again, since
+that check-in now stops the listener and the backboardd exits with SIGILL.
+SpringBoard's nil-CADisplay trap is not reached in this run. Evidence is
+`.cache/evidence/bootstrap-main-display-name-v68-r1/measured-summary.json`.
+
+Earlier: bootstrap owned `bootstrap-ui-replay-v64-prefix` and its matching overlay, with
 active configuration `device26-bootstrap-ui-replay-v64/ui/configuration-numeric`.
 It uses frozen full composition `6c57465e`, which is `3a6e492f` plus the kernel
 unbound synchronous-IPC attach release `67bc8a9c`. darlingserver
@@ -1477,7 +1542,7 @@ rollback archive
 (`.cache/evidence/bootstrap-runningboard-sync-ipc-v64-r1/rollback-host-provider.tar`)
 are preserved, and the v63 server is shut down.
 
-Current blocker: in original runningboardd, the synchronous-IPC registration
+Earlier blocker (v64): in original runningboardd, the synchronous-IPC registration
 attaches, but that workloop's next worker thread cannot become its servicer.
 Our adapter's BIND is refused with ENOTSUP 45 (record branch 8), so that
 loop's callback is skipped (kernel workstream). Evidence is

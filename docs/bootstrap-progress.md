@@ -1,7 +1,115 @@
 ## Status
-Blocker: Original SpringBoard, now past data migration, traps with SIGTRAP about 95 s after every launch because BackBoardServices' `BKSDisplayServicesGetRenderOverlayForDisplay` is called with a nil CADisplay from `-[SpringBoard startupInterfaceOrientation]`.
-Evidence: .cache/evidence/bootstrap-sync-ipc-relink-v67-r1/measured-summary.json
-Next: Display finds why QuartzCore gives SpringBoard no CADisplay (display-handoff.md in that directory) and kernel reads the server panic (kernel-handoff.md); bootstrap then replays once on a fresh owned server with the display-configuration capture on the first SpringBoard after migration.
+Blocker: Original backboardd exits with SIGTRAP right after it creates its framebuffer swapchain on the display now named LCD, because SystemWake's `IORegisterForSystemPower` returns no connection when backboardd's boot UI takes a system activity assertion.
+Evidence: .cache/evidence/bootstrap-main-display-name-v68-r1/measured-summary.json
+Next: Kernel answers original backboardd's `IORegisterForSystemPower` from a real backend and display lets the listener accept a restarted backboardd's check-in (next-owner-handoff.md and owner-assignment.md in that directory); bootstrap then replays to see whether SpringBoard passes `startupInterfaceOrientation`.
+
+## v68 integrated: the listener names the display LCD, and original backboardd now traps in SystemWake's power registration
+
+Round `bootstrap-main-display-name-v68-r1` (Anthropic claude-opus-5-5).
+Summary: `.cache/evidence/bootstrap-main-display-name-v68-r1/measured-summary.json`.
+Handoff in the same directory: `next-owner-handoff.md`/`.json`. The coordinator then
+assigned the power registration to kernel and the listener re-check-in to display
+(`owner-assignment.md`); the HID wait is not assigned.
+
+Inputs. Before adopting anything, `verify_inputs.py` (exit 0) checks display's
+frozen handoff `d6b7d963` (`display-main-display-name-host-handoff-v1`, 4
+read-only payloads, nothing unlisted). It also checks that the listener source
+`7d1fd5e4` equals `native/display/sfb_listener.c` in e91f6fe and differs from
+the `d8ffd59c` source `13b1a0b9` by 25 changed lines, all for the
+`--display-name` option. It re-reads display's raw records:
+- before, with `d8ffd59c`: the probe exits 10 and `mainDisplay` is `0x0`;
+- after, with `5f34f6ab --display-name LCD`: the probe exits 0 and the main
+  display is named `LCD`, logged as `SFB display name: LCD`;
+- control, `5f34f6ab` without the option: exit 10 and `0x0` again.
+The r3 presentation's Qt paints end in blue `d4ec48e2`, and the failed first
+presentation attempt (exit 2, missing runner) is kept. The display suite record
+shows 345 tests with no skips. The same script checks our composition `b8875e46`
+and the live v67 baseline: server 574089/start 3775356, TracerPid 0 on all nine
+processes, and the 10 installed, 72 bridge and 14 configuration hashes.
+`tools/verify_snapshot.py` on the handoff passes. My first interactive run of it
+used `python3 -I`, which drops the script directory from `sys.path`, and failed
+on its import (`pre-round-interactive-checks.json`).
+
+Composition. `compose.py` writes
+`/mnt/DATA/xsim-linux-cache/bootstrap-main-display-name-v68-provider-r1`,
+snapshot `20b83771427bd2d9c986d4dd98ea0ed41c8fedf23358036dfd2bc6a110e1e3c2`, 22
+read-only payloads. Only three display payloads change: `display/sfb-listener`
+(`d8ffd59c` to `5f34f6ab`), `display/handoff.json` and
+`display/handoff-snapshot.json` (`f006273a` to `d6b7d963`). No production payload
+changes, so server `85af6719`, the adapters `754ac4f0`/`0b8e5007` and
+`XsimIOSurface.dylib` `076fb4fb` stay.
+
+Adoption. `adopt.py` exits 0 in 27.3 s. It writes no host file and records the
+installed host metadata three times (before the shutdown, after it and after
+the new start), each equal to the v67 post-install metadata. It keeps the v66
+overlay, copies the v67 bridge with `sfb-listener` replaced (mode 0555 kept), and
+re-paths the plan (48 prefix references). The listener job keeps every argument
+and binding and gains `--display-name LCD`; its `DYLD_LIBRARY_PATH` names
+`display/` of `20b83771`. It stopped our v67 server 574089 with
+`darling shutdown` (explicit v67 `DPREFIX`, exit 0); the server became a zombie
+with termination signal 9. No server ran when the new one started:
+574538/start 3984685 on the new prefix `bootstrap-ui-replay-v68-prefix`, the
+only prefix created this round. Original `truncate` writes 4097 bytes.
+
+Suite. 345 tests pass with no skips in 110.4 s
+(`XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap`), and no fixture is left in the
+container.
+
+Gate result (no debugger). `master.py 1` exits 0 in 955.7 s. No data migration
+job ran, since the shared v42 device data finished migration in v67. Offsets
+are from parent registration. The listener prints `SFB display name: LCD` after
+`SFB configured mode` on each of the three completed check-ins. Original
+backboardd ([115], `f4e3c56c`) creates its swapchain at 207.2 s and exits with
+SIGTRAP at 207.7 s. [6728] does the same at 339.8 s and 341.6 s. In v67, with the
+name `Linux CPU display`, backboardd [139] created its swapchain and did not
+exit in the 21 minutes until that log ended at the server panic, 4 min 15 s of
+them after data migration finished.
+
+Capture. Capture 1 of 3 used the qualified signals-only trap observer
+(`observe_original_startup_fault.py --target backboardd --preserve-traps`, no
+breakpoints) on [11667], which trapped at 480.1 s. The trap is the `int3` at
+SystemWake (`10d3b401`) VM `0x53d8` in
+`-[SWSystemSleepMonitorProvider registerForSystemPowerOnQueue:withDelegate:]`.
+That branch runs only when `IORegisterForSystemPower` (VM `0x505f`) returns 0.
+It reports "Invalid condition not satisfying: _lock_systemPowerConnection !=
+IO_OBJECT_NULL" (`SWSystemSleepMonitor.m`, line 567) through
+`_bs_set_crash_log_message`. The callers are `+[SWSystemSleepMonitor
+monitorUsingMainQueue]` and `-[SWSystemActivityAssertion initWithIdentifier:]`,
+called by backboardd at VM `0x1000ab249`. That function allocates the assertion
+with identifier `BKBootUIPresenter` and logs "addOverlay(%d-%{public}@): waiting
+for activity assertion". Server 574538 survived the traced exit. Which IOKit
+request inside `IORegisterForSystemPower` fails is not measured. Darling's iokitd
+reference checkout registers no IOPMrootDomain in its sources (source review
+only).
+
+SpringBoard. Original SpringBoard never reaches
+`-[SpringBoard startupInterfaceOrientation]` in this run. Read-only stack scans
+show its main thread in `BKSDisplayServicesStart`,
+`BKSDisplayServicesGetMainScreenInfo` and `mach_msg` to backboardd ([109] at
+244.3 s, [15828] at 780.2 s). [109] and [6783] exit with `exit(255)` 0.6 s after a
+backboardd SIGILL exit, and no SpringBoard exits with SIGTRAP. The nil-CADisplay
+trap is therefore neither reproduced nor cleared.
+
+Restart effects. The listener keeps one client. A second check-in returns 6
+(`native/display/sfb_listener.c:278`), and the host job restarts the listener.
+Each backboardd whose check-in met the old listener exits with SIGILL 32 to 43 s
+after start ([5195], [9132], [14282]); that site was not captured. The seventh
+generation, [15777], stays in `-[SimHIDSystem initUsingHIDService:error:]` under
+`-[BKHIDSystem startHIDSystem]` in scans at 734.9 s and 804.3 s, and the Indigo
+bridge logged one registration. I lowered the window from 1500 s to 840 s at
+825.6 s, once the capture was in and these two waits had repeated
+(`attempt1-owner-window-changes.jsonl`). runningboardd's two readers ran for its
+one generation with an all-zero refusal record.
+
+Cleanup. Unload exits 0 in 20.8 s. The driver SIGKILLed five originals by exact
+identity (runningboardd, backboardd [15777], logd, notifyd, cfprefsd). The final
+baseline equals the pre-run one: nine processes on server 574538, TracerPid 0,
+and the 10 installed, 72 bridge and 14 configuration hashes. The Qt viewer exited
+on the bridge stop, and no frame arrived. All four acceptance checks remain
+false.
+
+Metrics: new 1 (backboardd's SIGTRAP in SystemWake's power registration), cleared
+0. SpringBoard's nil-CADisplay trap stays counted, because no run got past it.
 
 ## v67 integrated: runningboardd's relinked attach succeeds, migration finishes, SpringBoard traps on a nil CADisplay
 
