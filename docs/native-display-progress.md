@@ -3,6 +3,38 @@ Blocker: In bootstrap's v65 replay, original backboardd creates its SimFramebuff
 Evidence: `.cache/evidence/display-ca-no-context-signature-v1/summary.json`
 Next: Once bootstrap's replay passes runningboardd, check that SpringBoard's first commit reaches backboardd; before that replay bootstrap should take listener `d8ffd59c` from frozen handoff `f006273a`, because its v65 listener `159493d1` still rejects the first partial update and restarts.
 
+## Synthetic stall fixtures now end by themselves (2026-10-21)
+
+The fixture in `tests/test_startup_trap_observer.py` now calls `alarm()` at
+the start of `main`, with a 60-second default and an optional fifth argument
+that overrides it. A stall fixture whose container-side stop fails therefore
+dies by SIGALRM instead of running forever. The 60 seconds exceed the test's
+own waits (ready 10 s, gdb 20 s, stop 10 s, exit 10 s), and the default
+covers `test_manager_properties_observer.py`, which reuses this source with
+four arguments. The `finally` block now reaps the `docker exec` client even
+when the stop raises. A new test leaves two stall fixtures unstopped after
+the observer detaches, one idle and one with four churn threads, each with a
+12-second bound.
+
+Measured in `xsim-display` on `display-handoff-prefix-v3` with server 164,
+nothing installed and no darling command. The targeted run (exit 0, 63.1 s)
+and the full suite (exit 0, 127.0 s, 342 tests OK, no skips) each pass with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display`. In both runs the two unstopped
+fixtures exit with status 142 (128 + SIGALRM) after 12.03 s, about 9 s after
+gdb detaches. Before expiry the churn fixture showed 317% in `ps`. Ordinary
+stall fixtures still stop by SIGKILL (137) after 3.1 to 3.2 s. The fault and
+unhandled-trap results do not change. After the suite the container has the
+same ten baseline processes with the same start times, server 164 keeps
+starttime 128354 and TracerPid 0, no fixture process remains on the host or
+in the container, the `xsim-display` cgroup uses 0.06% CPU over 10 s, and all
+ten installed provider hashes still equal the accepted set. No Apple image
+ran this round. The provider and Apple image hashes in the summary are copied
+from the accepted health run in the previous entry. Environment fix only. No
+Blocker, gate or metric changes, and all four Simulator acceptance checks
+remain false. Evidence is
+`.cache/evidence/display-stall-fixture-lifetime-v1/summary.json`.
+Model Anthropic `claude-opus-5-5`.
+
 ## Leaked synthetic stall fixture removed from xsim-display (2026-10-21)
 
 While timing its v66 controls, kernel saw a `signals` process in
