@@ -114,3 +114,51 @@ answer stopping or redirecting runningboardd. Decision: parking stands;
 syscall 440 keeps its truthful unsupported error. The `kern.max_task_pmem`
 sysctl fallback is noted as a possible later boundary, to be built only if a
 measured original run stops there.
+
+## Round 2 bootstrap result: task-name gate cleared, new libdispatch blocker
+
+Anthropic `claude-fable-5-1` (T3 task `xsim-20261021-bootstrap-v61-adopt-r2`)
+found that the v61 adoption had already been completed at 03:15 by a
+pre-reboot session: composed snapshot
+`.cache/large/bootstrap-task-name-policy-v61-provider-r1` (SHA `34089d60`,
+14 payloads), installed server `4f434f95`, prefix
+`bootstrap-ui-replay-v61-prefix`, v61-only plan. Round 1's in-container
+observer had survived the harness restart, captured the selected lifecycle
+and self-detached at 15:03:21. Measured on the v61 composition: the cold
+`sandbox_check` for `mach-task-name` returns 0 (was -1/78); `taskNameForPID:`
+precheck allows (AL 1); the real task-name call returns 0 with a name port;
+`task_info` returns audit PID 91/version 138 equal to SpringBoard's checkin
+token; task-name object, audit token, addProcess and the forwarded lifecycle
+result are non-nil. About two seconds later original runningboardd traps
+SIGILL at libdispatch's `ud2` in `__dispatch_event_loop_wait_for_ownership`
+("Unexpected error from kevent", errno 13 EACCES), reached from
+`-[RBAssertionManager commitBatchWithContext:completion:]` via `dispatch_sync`
+while serving SpringBoard's first `acquireAssertionWithDescriptor`. launchd_sim
+respawns it and each generation dies the same way about 41 seconds in;
+SpringBoard and backboardd stay alive waiting. Evidence
+`.cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json`; commit
+`bac45f28`; metrics row `1,1,2026-10-21` (one cleared, one new). All four
+acceptance checks remain false.
+
+Attempt 2 of the capture round stopped in its preflight because the host
+read-only runtime mount was empty (see below). The Fable owner's provider
+filter then withheld its continuation. Attempt 3 is still owed; per the user's
+rotation rule the next bootstrap round runs on OpenAI `gpt-6.1-sol`.
+
+Kernel auxiliary round 2 dispatched on Anthropic `claude-opus-5-5` (T3 task
+`xsim-20261021-kernel-aux-workloop-ownership-r1`): truthful workloop
+ownership-wait kevent answer per XNU `kern_event.c`, qualified with a native
+probe against the original Apple libdispatch on `xsim-native-aux`, frozen as a
+v62 delta over v61 for bootstrap to adopt before attempt 3.
+
+## Host runtime mount lost to the harness restart
+
+`tools/recover_environment.sh` launched the host apfs-fuse inside the chief
+of staff's tool process tree; the 14:59 harness restart killed it. The
+in-container mounts (started with `docker exec -d`) survived. Because the
+container binds of `/mnt/DATA/xsim-linux-cache` are `rprivate`, each running
+container kept a disconnected stale mount at `runtime26-mount` ("Transport
+endpoint is not connected"). Repair: remount on the host under the user's
+systemd manager (`systemd-run --user --unit=xsim-runtime26-mount`), then
+replace the stale mount inside each container without restarting it. The
+recovery script is being changed to launch the host mount the same way.
