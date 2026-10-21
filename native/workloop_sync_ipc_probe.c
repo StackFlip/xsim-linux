@@ -73,6 +73,18 @@ static int idle_target,idle_refusal,idle_race;
  * waiting donor stays at base. idle_inherited makes the target's manager,
  * and so its workers, inherit nice 16, which Linux will not lower. */
 static int idle_background,idle_inherited;
+/* First-touch control: runningboardd's measured request 12/donor 12/servicer
+ * 16. The donor is created by main at the process nice. The servicer of key
+ * runs a background request, so the adapter itself sets it to base+4; it then
+ * names the idle target first and posts that target's default-QoS request. */
+static int first_touch;
+static struct sender_state first_touch_state={.special=1};
+static pthread_t first_touch_thread;
+static int (*lineage)(uint64_t,struct xsim_workloop_lineage *);
+static struct xsim_workloop_lineage *refused_lineage;
+static struct xsim_workloop_lineage target_lineage;
+static int target_lineage_error=-1;
+static int print_lineage(const char *,uint64_t,struct xsim_workloop_lineage *);
 static int idle_servicer_nice=-100;
 static uint32_t idle_ready,idle_done,idle_reply;
 static int idle_attached,idle_result;
@@ -91,6 +103,7 @@ static void idle_target_callback(void)
         printf("idle_target_servicer_bound tid=%llu inheritor=%llu notes=%llu bound=%llu nice=%d\n",(unsigned long long)tid,
             (unsigned long long)actual[2],(unsigned long long)actual[1],(unsigned long long)actual[3],idle_servicer_nice);
         if(checked || actual[1]!=1 || actual[2]!=tid)idle_result=2;
+        if(first_touch)target_lineage_error=print_lineage("target_worker",destination_key,&target_lineage);
     }
     struct message msg={.payload=0x8877665544332211};
     if(mach_msg2_internal(&msg,1|(8ULL<<32),pair(18,32),pair(idle_reply,0),pair(0,0x4849),0,0,0))idle_result=3;
@@ -596,6 +609,81 @@ static int idle_handoff(int poke_first,int *bound_at_registration,int *receipt)
     if(actual[0] || actual[1] || actual[2] || actual[3])return 66;
     return invalid?67:0;
 }
+/* This process's Linux threads, read with raw syscalls (no adapter help). */
+static int linux_threads(int *tids,int capacity)
+{
+    int fd=__linux_syscall(2,(long)"/proc/self/task",0x10000,0,0,0,0),count=0;
+    if(fd<0)return fd;
+    unsigned char buffer[4096];
+    for(;;) {
+        int n=__linux_syscall(217,fd,(long)buffer,sizeof(buffer),0,0,0);
+        if(n<=0){if(n<0)count=n;break;}
+        for(int at=0;at<n;) {
+            unsigned short length=*(unsigned short *)(buffer+at+16);
+            const char *name=(const char *)buffer+at+19;int tid=0;
+            for(;*name>='0' && *name<='9';name++)tid=tid*10+(*name-'0');
+            if(tid && count<capacity)tids[count++]=tid;
+            at+=length;
+        }
+    }
+    __linux_syscall(3,fd,0,0,0,0,0);
+    return count;
+}
+/* /proc here is the container's: its TIDs are not this namespace's, so read
+ * each thread's nice (stat field 19) and namespace TIDs (NSpid) from it. */
+static int read_task_file(int tid,const char *leaf,char *buffer,int size)
+{
+    char path[64];int at=0;const char *prefix="/proc/self/task/";
+    for(const char *c=prefix;*c;)path[at++]=*c++;
+    char digits[12];int n=0;for(int v=tid;v;v/=10)digits[n++]=(char)('0'+v%10);
+    while(n)path[at++]=digits[--n];
+    path[at++]='/';for(const char *c=leaf;*c;)path[at++]=*c++;path[at]=0;
+    int fd=__linux_syscall(2,(long)path,0,0,0,0,0);if(fd<0)return fd;
+    int length=__linux_syscall(0,fd,(long)buffer,size-1,0,0,0);
+    __linux_syscall(3,fd,0,0,0,0,0);
+    if(length<0)return length;
+    buffer[length]=0;return length;
+}
+static void print_thread(const char *label,int tid)
+{
+    char stat[512],status[2048];int nice=-100;const char *nspid="?";
+    if(read_task_file(tid,"stat",stat,sizeof(stat))>0) {
+        char *close=0;for(char *c=stat;*c;c++)if(*c==')')close=c;
+        if(close) {
+            /* After ") ": state is field 3, nice is field 19. */
+            char *c=close+2;for(int field=3;field<19 && *c;c++)if(*c==' ')field++;
+            int sign=1;if(*c=='-'){sign=-1;c++;}
+            nice=0;for(;*c>='0' && *c<='9';c++)nice=nice*10+(*c-'0');nice*=sign;
+        }
+    }
+    if(read_task_file(tid,"status",status,sizeof(status))>0) {
+        for(char *c=status;*c;c++)if(c[0]=='N' && c[1]=='S' && c[2]=='p' && c[3]=='i' && c[4]=='d' && c[5]==':') {
+            nspid=c+6;while(*nspid=='\t')nspid++;
+            char *end=(char *)nspid;while(*end && *end!='\n'){if(*end=='\t')*end=',';end++;}*end=0;break;
+        }
+    }
+    printf("%s_new_thread tid=%d nice=%d nspid=%s\n",label,tid,nice,nspid);
+}
+static void print_new_threads(const char *label,const int *before,int nbefore,const int *after,int nafter)
+{
+    int fresh=0;
+    for(int i=0;i<nafter;i++) {
+        int seen=0;for(int j=0;j<nbefore;j++)seen|=before[j]==after[i];
+        if(seen)continue;
+        ++fresh;print_thread(label,after[i]);
+    }
+    printf("%s_threads before=%d after=%d new=%d\n",label,nbefore,nafter,fresh);fflush(0);
+}
+static int print_lineage(const char *label,uint64_t id,struct xsim_workloop_lineage *l)
+{
+    if(!lineage){printf("%s_lineage absent=1\n",label);fflush(0);return -1;}
+    int error=lineage(id,l);
+    printf("%s_lineage error=%d requester_tid=%d requester_nice=%d creator_tid=%d creator_nice=%d manager_tid=%d manager_nice=%d "
+        "worker_tid=%d worker_start_nice=%d worker_asked_nice=%d worker_setpriority=%d worker_nice=%d workers=%u\n",label,error,
+        l->requester_tid,l->requester_nice,l->creator_tid,l->creator_nice,l->manager_tid,l->manager_nice,l->worker_tid,
+        l->worker_start_nice,l->worker_asked_nice,l->worker_setpriority,l->worker_nice,l->workers);fflush(0);
+    return error;
+}
 struct inherited_registration {uint32_t reply;long count;int receipt,nice,raise;};
 /* The registration creates the target loop, so its manager inherits this
  * thread's nice. Raising nice needs no privilege. */
@@ -611,17 +699,40 @@ static void *register_target(void *argument)
 }
 static int background_handoff(void)
 {
-    struct sender_state state={.special=1};pthread_t thread;uint32_t reply=0;
-    if(receive_request(&state,&thread,&reply))return 80;
+    struct sender_state local={.special=1},*donor=first_touch?&first_touch_state:&local;
+    struct sender_state state;pthread_t thread;uint32_t reply=0;
+    if(first_touch) {
+        /* The donor was created by main before key's request was posted. */
+        struct message request={0};
+        int received=mach_msg2_internal(&request,2|0x100|(8ULL<<32),0,0,0,pair(0,service),pair(sizeof(request),0),5000);
+        reply=request.header.remote;thread=first_touch_thread;
+        if(received || request.header.id!=0x4848 || request.payload!=0x1122334455667788)return 80;
+    } else if(receive_request(&local,&thread,&reply))return 80;
     uint64_t initial=0,actual[4]={0};
     int validation=validate(reply,&initial);
     idle_word=destination_key;
     struct inherited_registration r={.reply=reply,.receipt=-1,.raise=idle_inherited};
     uint64_t recorded=refusal?refusal->count:0;
+    int threads_before[256],threads_after[256],nbefore=0,nafter=0;
+    if(first_touch) {
+        struct xsim_workloop_lineage key_lineage={0};
+        print_lineage("key_servicer",key,&key_lineage);
+        printf("first_touch_caller tid=%d nice=%d donor_tid=%d donor_nice=%d\n",(int)__linux_syscall(186,0,0,0,0,0,0),
+            20-__linux_syscall(140,0,0,0,0,0,0),donor->tid,20-__linux_syscall(140,0,donor->tid,0,0,0,0));fflush(0);
+        nbefore=linux_threads(threads_before,256);
+    }
     if(idle_inherited) {
         pthread_t helper;
         if(pthread_create(&helper,0,register_target,&r) || pthread_join(helper,0))return 81;
     } else register_target(&r);
+    if(first_touch) {
+        nafter=linux_threads(threads_after,256);
+        if(nbefore<0 || nafter<0)printf("target_manager_threads error=%d/%d\n",nbefore,nafter);
+        else print_new_threads("target_manager",threads_before,nbefore,threads_after,nafter);
+        struct xsim_workloop_lineage created={0};
+        print_lineage("target_created",destination_key,&created);
+    }
+    state=*donor;
     int checked=backend_inspect(destination_key,actual);
     int donor_nice=20-__linux_syscall(140,0,state.tid,0,0,0,0);
     printf("background_target_sync_ipc inherited=%d registering_nice=%d reply=%u validation=%d initial_state=0x%llx result=%ld "
@@ -629,14 +740,15 @@ static int background_handoff(void)
         validation,(unsigned long long)initial,r.count,r.receipt,checked,(unsigned long long)actual[0],
         (unsigned long long)actual[1],(unsigned long long)actual[2],state.tid,donor_nice);fflush(0);
     if(validation!=45 || initial!=0x10400040000ULL || r.count || r.receipt || checked || actual[1]!=1 || actual[2] ||
-       r.nice!=(idle_inherited?16:donor_nice))return 82;
+       r.nice!=(idle_inherited?16:first_touch?donor_nice+4:donor_nice))return 82;
     idle_attached=1;idle_reply=reply;idle_result=0;
     struct xsim_kevent_qos request={.ident=destination_key,.filter=-17,.flags=1,.fflags=1,
-        .qos=(int)_pthread_qos_class_encode(0x09,0,0)};
+        .qos=(int)_pthread_qos_class_encode(first_touch?0x15:0x09,0,0)};
     int error=0;
     if(change(destination_key,&request,&error) || error || semaphore_signal(idle_ready))return 83;
     if(!semaphore_timedwait(idle_done,8)) {
         if(pthread_join(thread,0))return 84;
+        state=*donor;
         for(int i=0;i<1000;i++) {
             if(backend_inspect(destination_key,actual))return 85;
             if(!actual[0] && !actual[2])break;
@@ -648,12 +760,19 @@ static int background_handoff(void)
             (unsigned long long)actual[2],(unsigned long long)actual[3]);fflush(0);
         if(idle_result || state.result || idle_servicer_nice>donor_nice || (refusal && refusal->count!=recorded) ||
            actual[0] || actual[1] || actual[2] || actual[3])return 86;
+        /* Lineage, when the adapter has it: the manager and worker started at
+         * the donor's (process) nice although a nice-16 thread named the loop. */
+        if(first_touch && lineage && (target_lineage_error || target_lineage.requester_nice!=r.nice ||
+           target_lineage.creator_tid==target_lineage.requester_tid || target_lineage.creator_nice!=donor_nice ||
+           target_lineage.manager_nice!=donor_nice || target_lineage.worker_start_nice!=donor_nice ||
+           target_lineage.worker_asked_nice!=donor_nice || target_lineage.worker_setpriority))return 88;
         return 0;
     }
     /* No callback within 8 s: the sender's own 5 s receive bound has passed. */
     struct xsim_workloop_snapshot snapshot={0};
     int present=inspect(destination_key,&snapshot);
     if(pthread_join(thread,0))return 87;
+    state=*donor;
     printf("background_target_stall callback=0 sender_result=0x%x present=%d loop_error=%d callbacks=%u pending=%u\n",
         state.result,present,snapshot.error,snapshot.callbacks,snapshot.pending);
     if(refusal && refusal->count!=recorded) {
@@ -667,6 +786,16 @@ static int background_handoff(void)
             x.inspect_error,(unsigned long long)x.inspect[0],(unsigned long long)x.inspect[1],(unsigned long long)x.inspect[2],
             (unsigned long long)x.inspect[3],x.base_nice);
     } else printf("background_bind_refusal_record absent=1\n");
+    if(first_touch) {
+        if(refused_lineage) {
+            struct xsim_workloop_lineage *l=refused_lineage;
+            printf("refused_lineage requester_tid=%d requester_nice=%d creator_tid=%d creator_nice=%d manager_tid=%d manager_nice=%d "
+                "worker_tid=%d worker_start_nice=%d worker_asked_nice=%d worker_setpriority=%d worker_nice=%d workers=%u\n",
+                l->requester_tid,l->requester_nice,l->creator_tid,l->creator_nice,l->manager_tid,l->manager_nice,l->worker_tid,
+                l->worker_start_nice,l->worker_asked_nice,l->worker_setpriority,l->worker_nice,l->workers);
+        } else printf("refused_lineage absent=1\n");
+        fflush(0);
+    }
     /* libdispatch _dispatch_sync_ipc_handoff_end; the sender's port is gone. */
     struct xsim_kevent_qos end={.ident=reply,.filter=-17,.flags=7,.fflags=0x80000000U,.udata=destination_key};
     int end_receipt=0;long end_count=change(destination_key,&end,&end_receipt);
@@ -749,6 +878,7 @@ int main(int argc,char **argv)
     else if(argc==3 && !strcmp(argv[2],"--require-idle-target-attachment")){require_attachment=1;idle_target=1;}
     else if(argc==3 && !strcmp(argv[2],"--idle-target-race")){require_attachment=1;idle_target=1;idle_race=1;}
     else if(argc==3 && !strcmp(argv[2],"--background-target-handoff")){require_attachment=1;idle_target=1;idle_background=1;}
+    else if(argc==3 && !strcmp(argv[2],"--background-servicer-first-touch")){require_attachment=1;idle_target=1;idle_background=1;first_touch=1;}
     else if(argc==3 && !strcmp(argv[2],"--background-inherited-refusal")){require_attachment=1;idle_target=1;idle_background=1;idle_inherited=1;}
     else if(argc==3) {
         if(strcmp(argv[2],"--require-attachment"))return 1;
@@ -761,6 +891,9 @@ int main(int argc,char **argv)
     void *p=dlopen(argv[1],2);if(!p)return 2;
     inspect=(int (*)(uint64_t,struct xsim_workloop_snapshot *))dlsym(p,"xsim_workloop_inspect");if(!inspect)return 3;
     destroy_loop=(int (*)(uint64_t))dlsym(p,"xsim_workloop_destroy");if(!destroy_loop)return 3;
+    /* Optional: releases before v66 have no lineage. */
+    lineage=(int (*)(uint64_t,struct xsim_workloop_lineage *))dlsym(p,"xsim_workloop_lineage");
+    refused_lineage=(struct xsim_workloop_lineage *)dlsym(p,"xsim_workloop_refused_lineage");
     struct xsim_workqueue_config config={.version=2,.worker_callback=worker,.workloop_callback=callback};
     if(pthread_workqueue_setup(&config,sizeof(config))||mach_port_allocate(mach_task_self_,1,&service)||
        mach_port_insert_right(mach_task_self_,service,service,20))return 4;
@@ -795,8 +928,13 @@ int main(int argc,char **argv)
             if(change(destination_key,&destination,&error) || error || semaphore_timedwait(destination_ready,30))return 17;
         }
         atomic_store(&callback_requested,1);
+        if(first_touch) {
+            printf("first_touch_main tid=%d nice=%d\n",(int)__linux_syscall(186,0,0,0,0,0,0),20-__linux_syscall(140,0,0,0,0,0,0));
+            fflush(0);
+            if(pthread_create(&first_touch_thread,0,sender,&first_touch_state))return 13;
+        }
         struct xsim_kevent_qos request={.ident=key,.filter=-17,.flags=1,.fflags=1,
-            .qos=(int)_pthread_qos_class_encode(0x15,0,0)};
+            .qos=(int)_pthread_qos_class_encode(first_touch?0x09:0x15,0,0)};
         int error=0;
         if(change(key,&request,&error)||error)return 13;
         if(owner_gate && own_loop())return 20;

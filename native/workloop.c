@@ -53,12 +53,13 @@ struct loop {
     int ctl_retained,sched_priority;
     struct note notes[CAPACITY];
     struct xsim_kevent_qos pending[EVENTS];int count;
+    struct xsim_workloop_lineage lineage;
 #ifdef XSIM_SYNC_IPC_BACKEND
     int sync_ipc_registered;
     int servicer_tid; /* diagnostic only: Linux TID of the bound servicer */
 #endif
 };
-struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result;uint32_t started;unsigned char data[32768];};
+struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result,start_nice;uint32_t started;unsigned char data[32768];};
 /* Only the measured RR contract is supported by the candidate. */
 struct ctl_params {int version,flags;uint64_t id;int priority,policy,percent,refill;uint32_t work_interval;} __attribute__((packed));
 _Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
@@ -66,6 +67,10 @@ static struct loop *loops[CAPACITY];
 static atomic_flag state_lock=ATOMIC_FLAG_INIT;
 static xsim_workloop_callback callback;
 static int base_nice;
+/* Manager creator; see create_manager_locked(). */
+static uint32_t creator_request,creator_done;
+static struct loop *creator_loop;
+static int creator_result,creator_running;
 /* All named-queue engine calls hold state_lock. The hook must not acquire it:
  * it runs synchronously inside that same real engine call. Other engine users
  * retain their normal buffer; atomic ownership excludes their thread. */
@@ -97,6 +102,8 @@ void xsim_workloop_fork_child(void)
 {
     for(int i=0;i<CAPACITY;i++){free(loops[i]);loops[i]=0;}
     atomic_store_explicit(&data_thread,0,memory_order_relaxed);
+    /* Only the forking thread survives; the manager creator did not. */
+    creator_running=0;
     data_address=data_length=data_message_qos=data_auxiliary_length=0;
     atomic_store_explicit(&registration_pid,__linux_syscall(39,0,0,0,0,0,0),memory_order_relaxed);
     /* This callback may run immediately after registration, before the
@@ -228,6 +235,8 @@ static int donated_nice(uint64_t id,int nice)
 /* Diagnostic only; see workloop_sync_ipc_refusal.h. Written under state_lock
  * after the answer is decided. Nothing reads it back into an answer. */
 struct xsim_sync_ipc_refusal xsim_workloop_sync_ipc_refusal;
+/* The refused loop's lineage at the latest branch-8 record, same rules. */
+struct xsim_workloop_lineage xsim_workloop_refused_lineage;
 static void record_refusal(struct loop *loop,const struct xsim_kevent_qos *event,
                            const struct sync_ipc_trace *trace,int error)
 {
@@ -612,6 +621,7 @@ static int preflight_schedule(int priority)
 static void *deliver(void *context)
 {
     struct callback_job *job=context;
+    job->start_nice=20-__linux_syscall(140,0,0,0,0,0,0);
     outside_qos_fn outside=0;int previous_outside=0;struct scheduler_scope scope={0};
     if(job->loop->sched_priority) {
         outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
@@ -639,6 +649,14 @@ static void *deliver(void *context)
         unlock();
 #endif
     }
+    lock();
+    {
+        struct xsim_workloop_lineage *l=&job->loop->lineage;
+        l->worker_tid=__linux_syscall(186,0,0,0,0,0,0);l->worker_start_nice=job->start_nice;
+        l->worker_asked_nice=job->target_nice;l->worker_setpriority=job->nice_result;
+        l->worker_nice=20-__linux_syscall(140,0,0,0,0,0,0);++l->workers;
+    }
+    unlock();
     if(semaphore_signal(job->started))__builtin_trap();
     if(job->error)goto done;
     /* Match pinned pthread.c:2397-2405 for real outside-QoS workers. */
@@ -657,6 +675,7 @@ static void *deliver(void *context)
             struct xsim_kevent_qos none={.filter=WORKLOOP_FILTER,.flags=(uint16_t)(job->nice+20),
                 .xflags=(uint32_t)(job->target_nice+20)};
             record_refusal(job->loop,&none,&trace,job->error);
+            xsim_workloop_refused_lineage=job->loop->lineage;
         }
     }
 #endif
@@ -737,6 +756,10 @@ static void release_user_locked(struct loop *loop)
 static void *manager(void *context)
 {
     struct loop *loop=context;
+    lock();
+    loop->lineage.manager_tid=__linux_syscall(186,0,0,0,0,0,0);
+    loop->lineage.manager_nice=20-__linux_syscall(140,0,0,0,0,0,0);
+    unlock();
     for(;;) {
         /* Poll interval bounds syscall-to-worker wake latency even if a
          * registration's readiness arises after the semaphore wake. */
@@ -789,6 +812,75 @@ static void *manager(void *context)
     if(loop->error)for(int i=0;i<CAPACITY;i++)if(loop->notes[i].waiting)semaphore_signal(loop->notes[i].wake);
     release_user_locked(loop);unlock();return 0;
 }
+/* XNU creates workqueue threads at the task's priority, never the caller's
+ * (osfmk/kern/thread.c:1712 passes -1 to :1505-1513 via
+ * bsd/pthread/pthread_workqueue.c:1067-1105), and resets each from the thread
+ * request it binds to (pthread_workqueue.c:4629,697-822). A Linux thread starts
+ * at its creator's nice and cannot lower it without CAP_SYS_NICE. So every
+ * manager, and through it every worker, is created by one thread held at
+ * base_nice since setup, not by the thread that first names the loop. */
+struct creator_start {uint32_t ready;int nice,error;};
+static void *creator(void *context)
+{
+    struct creator_start *start=context;
+    int result=__linux_syscall(141,0,0,start->nice,0,0,0);
+    start->error=result<0?-result:0;
+    int error=start->error;
+    if(semaphore_signal(start->ready))__builtin_trap();
+    if(error)return 0;
+    for(;;) {
+        int waited=semaphore_wait(creator_request);
+        if(waited==14)continue; /* KERN_ABORTED */
+        if(waited)__builtin_trap();
+        /* The requester holds state_lock and waits on creator_done. */
+        struct loop *loop=creator_loop;
+        loop->lineage.creator_tid=__linux_syscall(186,0,0,0,0,0,0);
+        loop->lineage.creator_nice=20-__linux_syscall(140,0,0,0,0,0,0);
+        pthread_t thread;creator_result=pthread_create(&thread,0,manager,loop);
+        if(!creator_result)pthread_detach(thread);
+        if(semaphore_signal(creator_done))__builtin_trap();
+    }
+}
+static int start_creator_locked(int nice)
+{
+    struct creator_start start={.nice=nice};pthread_t thread;
+    if(semaphore_create(mach_task_self_,&creator_request,0,0))return 12;
+    int result=semaphore_create(mach_task_self_,&creator_done,0,0)?12:0;
+    if(!result && semaphore_create(mach_task_self_,&start.ready,0,0))result=12;
+    if(!result)result=pthread_create(&thread,0,creator,&start);
+    if(!result) {
+        pthread_detach(thread);
+        if(semaphore_wait(start.ready))__builtin_trap();
+        result=start.error;
+    }
+    if(start.ready)semaphore_destroy(mach_task_self_,start.ready);
+    if(result) {
+        semaphore_destroy(mach_task_self_,creator_request);
+        if(creator_done)semaphore_destroy(mach_task_self_,creator_done);
+        creator_request=creator_done=0;return result;
+    }
+    creator_running=1;return 0;
+}
+static int create_manager_locked(struct loop *loop)
+{
+    if(!creator_running) {
+        /* A fork child has no creator: its manager starts at the requester's
+         * nice, and a worker that cannot reach a donor's nice is refused. */
+        loop->lineage.creator_tid=loop->lineage.requester_tid;
+        loop->lineage.creator_nice=loop->lineage.requester_nice;
+        pthread_t thread;int result=pthread_create(&thread,0,manager,loop);
+        if(!result)pthread_detach(thread);
+        return result;
+    }
+    creator_loop=loop;
+    if(semaphore_signal(creator_request))return 5;
+    for(;;) {
+        int waited=semaphore_wait(creator_done);
+        if(!waited)break;
+        if(waited!=14)__builtin_trap(); /* the creator may still use loop */
+    }
+    return creator_result;
+}
 static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,int *error)
 {
     int slot=-1;for(int i=0;i<CAPACITY;i++)if(!loops[i]){slot=i;break;}
@@ -798,16 +890,20 @@ static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,i
     if(loop->descriptor<0){int allocation_error=*__error();free(loop);*error=allocation_error;return 0;}
     if(semaphore_create(mach_task_self_,&loop->wake,0,0)){close(loop->descriptor);free(loop);*error=12;return 0;}
     loops[slot]=loop;loop->references=1+(retained?1:0);loop->ctl_retained=retained;loop->sched_priority=priority;
-    pthread_t thread;int result=pthread_create(&thread,0,manager,loop);
+    loop->lineage.id=id;loop->lineage.requester_tid=__linux_syscall(186,0,0,0,0,0,0);
+    loop->lineage.requester_nice=20-__linux_syscall(140,0,0,0,0,0,0);
+    int result=create_manager_locked(loop);
     if(result){loops[slot]=0;close(loop->descriptor);semaphore_destroy(mach_task_self_,loop->wake);free(loop);*error=result;return 0;}
-    pthread_detach(thread);
     *error=0;return loop;
 }
 int xsim_workloop_setup(xsim_workloop_callback function,int inherited_nice)
 {
     if(!function || inherited_nice<-20 || inherited_nice>19)return 22;
     int error=register_fork_handlers();if(error)return error;
-    lock();if(callback){unlock();return 16;}callback=function;base_nice=inherited_nice;unlock();return 0;
+    lock();if(callback){unlock();return 16;}
+    error=start_creator_locked(inherited_nice);
+    if(!error){callback=function;base_nice=inherited_nice;}
+    unlock();return error;
 }
 /* ctl create owns a separate lifetime reference. Destroy releases it;
  * registrations and an active callback continue to own the actual queue. */
@@ -926,6 +1022,12 @@ int xsim_workloop_inspect(uint64_t id,struct xsim_workloop_snapshot *out)
     *out=(struct xsim_workloop_snapshot){.id=id,.owner=loop->owner,.notes=note_count(loop),
         .callbacks=loop->callbacks,.pending=loop->request_pending+(unsigned int)loop->count,
         .descriptor=loop->descriptor,.error=loop->error};unlock();return 0;
+}
+int xsim_workloop_lineage(uint64_t id,struct xsim_workloop_lineage *out)
+{
+    if(!out)return 22;
+    lock();struct loop *loop=find(id);if(!loop){unlock();return 2;}
+    *out=loop->lineage;unlock();return 0;
 }
 int xsim_workloop_destroy(uint64_t id)
 {

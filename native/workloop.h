@@ -21,6 +21,16 @@ struct xsim_workloop_snapshot {
     int descriptor,error;
 };
 int xsim_workloop_inspect(uint64_t,struct xsim_workloop_snapshot *);
+/* Diagnostic only: the real thread whose call created a loop, the thread
+ * that created its manager, the manager, and the loop's latest worker, each
+ * with the Linux nice it measured for itself. Nothing reads it into an answer. */
+struct xsim_workloop_lineage {
+    uint64_t id;
+    int requester_tid,requester_nice,creator_tid,creator_nice,manager_tid,manager_nice;
+    int worker_tid,worker_start_nice,worker_asked_nice,worker_setpriority,worker_nice;
+    unsigned int workers;
+};
+int xsim_workloop_lineage(uint64_t,struct xsim_workloop_lineage *);
 /* Internal fork barrier; caller orders these around the real kqueue barrier. */
 void xsim_workloop_fork_prepare(void);
 void xsim_workloop_fork_parent(void);

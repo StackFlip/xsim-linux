@@ -1,7 +1,94 @@
 ## Status
-Blocker: In original runningboardd, the next worker on a handed-off workloop cannot bind as its servicer (ENOTSUP 45), and by the adapter source its callback is then skipped; in our exact reproduction the worker's Linux nice (16) is above the waiting sender's (12), and the fix that lets the worker take the sender's nice has run only in our probe.
-Evidence: .cache/evidence/native-runningboard-bind-v65-aux-r1/summary.json
-Next: Bootstrap installs frozen release 7dc88648 (host and overlay adapter plus darlingserver) on a new prefix and replays runningboardd; if BIND is still refused, the record now names the check.
+Blocker: In original runningboardd, a workloop's callback worker is already at Linux nice 16 when its request asks for 12, and Linux refuses to lower it to the waiting donor's 12 (EACCES), so BIND is refused with ENOTSUP (45) and the callback is skipped; our probe reproduces this when the loop's first caller runs at nice 16, and the fix that creates every loop manager at the process nice has run only in our probe.
+Evidence: .cache/evidence/native-workloop-worker-creation-v66-aux-r1/summary.json
+Next: Bootstrap installs frozen release 2ec5b3d7 (host and overlay adapter only; server d84d97b2 unchanged) over composition 0e6667ab on a new prefix and replays runningboardd; a remaining branch-8 record now carries the refused loop's thread lineage.
+
+## Runningboardd's callback worker inherits nice 16 from the loop's first caller (component)
+
+Measured on `xsim-native-aux` with our sync-IPC probe against the original
+iOS 26.5 libsystem_c (`a9c74bab`, platform 7). No original runningboardd ran
+here. This is a component result and changes no acceptance check. Summary:
+`.cache/evidence/native-workloop-worker-creation-v66-aux-r1/summary.json`.
+
+Bootstrap's v65 replay (`.cache/evidence/bootstrap-runningboard-bind-v65-r1/measured-summary.json`)
+named the refusal: BIND check 6, request nice 12, asked nice 12, `setpriority`
+EACCES, servicer at nice 16, donor (a migrationpluginwrapper thread) at 12.
+Asked equal to request means the worker was already at 16 before the adapter
+set its nice, so it inherited 16 from the thread that created it.
+
+Cause:
+- A Linux thread starts at its creator's nice. Lowering it needs
+  `CAP_SYS_NICE`.
+- The adapter created a loop's manager from the thread that first named the
+  loop, and the manager creates that loop's workers.
+- New probe mode `--background-servicer-first-touch` makes the servicer of a
+  background request (the adapter sets it to base + 4 = 16) the first thread to
+  name an idle loop. It registers a nice-12 donor's reply there and posts that
+  loop's default-QoS request. On v65 this gives runningboardd's record field
+  for field. The new manager thread is at nice 16, the callback never runs, the
+  donor's receive times out (`0x10004003`) and the probe exits 70. The same
+  result appears with both the earlier and the final probe build.
+- XNU creates workqueue threads at the task priority, never the caller's:
+  `thread_create_workq_waiting` (`osfmk/kern/thread.c:1871-1897`) reaches
+  `thread_create_internal(task, -1, ...)` (`:1712`), which uses
+  `parent_task->priority` (`:1512`). Binding a request resets the thread's
+  priority from that request (`bsd/pthread/pthread_workqueue.c:4629`, `:697`).
+
+Change (v66, adapter only, `native/workloop.c`):
+- `xsim_workloop_setup` starts one creator thread at the process base nice.
+  That is the setup caller's own nice, so this `setpriority` never lowers.
+- Every workloop manager, and through it every callback worker, is created by
+  that thread. The requesting thread waits for it under the state lock.
+- A fork child has no creator thread and keeps the v65 path.
+- Diagnostic only: per-loop lineage (requester, creator, manager and latest
+  worker TIDs and the nice each measured) via `xsim_workloop_lineage`. Each
+  branch-8 record copies it to `_xsim_workloop_refused_lineage` (56 bytes).
+  Nothing reads it back into an answer. BIND answers and server state are
+  unchanged. The server stays `d84d97b2`.
+
+After, on candidate `7a9fb610` (new prefix `native-workloop-worker-creation-v66-aux-r1-prefix`):
+- First-touch mode: the nice-16 thread names the loop and the creator (nice
+  12) creates its manager at 12. The worker starts at 12, asks for 12, binds
+  as inheritor and sends the real reply. There is no record and server state
+  returns to zero. The probe exits 0 in two runs.
+- Of the 18 v65 modes, 17 exit as on v65. `--background-inherited-refusal`
+  now exits 0 (v65: 70), because its nice-16 helper names the loop but no
+  longer creates the manager. `--idle-target-refusal` and
+  `--foreign-servicer-control` still exit 5 (obsolete v63/v51 expectations).
+- Regression gates match v65: four pass, and `workloop_probe_sim` still exits
+  18 on its duplicate SYNC_WAKE step.
+- From `--owner-gate-refusal` on, runs took 34-38 s instead of about 21 s. In
+  that window other owners loaded the host (`host-load-attribution.json`:
+  an xsim-display `signals` process at 393% CPU and xsim-bootstrap `mldr`
+  processes). Outputs match v65.
+- Suite: 341 tests OK, 4 skipped.
+
+Builds: host and overlay `libxsim_kernel` go from `630ea141`/`84dff9ca` to
+`754ac4f0`/`0b8e5007` (build r2 from the final source; r1 differs only by 11
+bytes of build path). There is no server or RPC change.
+
+Limits:
+- Linux still refuses any nice below the process nice. A donor more urgent
+  than the process base is still refused truthfully.
+- Unknown for the original: which runningboardd thread first named the loop.
+  The v66 lineage record names it if BIND is still refused.
+
+Handoff: frozen release `/mnt/DATA/xsim-linux-cache/native-workloop-worker-creation-v66-provider-r1`,
+snapshot.json SHA-256 `2ec5b3d7f1c98481633f38e354a2a46d4d3d49ceec8bfd4997586fcbe1624c47`
+(16 payloads, `verify_snapshot` passes). Its production bytes are identical to
+candidate `7a9fb610`.
+- The receiver checks the v65 hashes (host `630ea141`, overlay `84dff9ca`,
+  server `d84d97b2`) over composition `0e6667ab` and creates a new prefix.
+- It copies its own v65 overlay with symlinks and replaces only the adapter.
+- It installs `install-host-provider.tar` (host adapter only) with no server
+  running, then restarts the server.
+- `composition.json` `receiving_observation.decision` maps each outcome to the
+  next step.
+
+Final state: `xsim-native-aux` has the v66 host adapter `754ac4f0` and server
+`d84d97b2` installed, with no server running. Stale `.init.pid` files of the
+v65 and v66 prefixes were proven zombie or absent and set aside under unique
+names.
 
 ## Runningboardd's refused servicer BIND: named check and donor nice (component)
 
