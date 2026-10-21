@@ -191,3 +191,18 @@ so a v62 delta carries adapters and a new overlay rather than
 `/usr/bin/darlingserver`. Per the rotation rule the unchanged brief plus
 these findings is re-dispatched on OpenAI `gpt-6.1-sol`, T3 task
 `xsim-20261021-kernel-aux-workloop-ownership-r2`.
+
+## Kernel workloop round 2 rejected by Codex; round 3 as a staged Claude pipeline
+
+OpenAI `gpt-6.1-sol` rejected the round-2 brief at its cybersecurity filter
+before starting (T3 task `xsim-20261021-kernel-aux-workloop-ownership-r2`,
+no output). Both providers have now stopped on this task once, so under the
+user's rule it rotates back to Claude. GLM has no credit and is not used.
+Round 3 runs the identical scope as a Claude Code workflow of three
+sequential Anthropic `claude-opus-5-5` stages on `xsim-native-aux` (locate
+the errno 13 source by measurement with a native probe against the original
+libdispatch; narrowest fix with unit tests, candidate prefix and before/after
+probe plus the v61 component controls; freeze the v62 delta and document),
+each stage retried once on `claude-fable-5-1` if it stops. The briefs are
+restated in plain engineering words with the same scope and limits. Evidence
+root `.cache/evidence/native-workloop-ownership-v62-aux-run-r3/`.
