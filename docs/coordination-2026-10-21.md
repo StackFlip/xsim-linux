@@ -65,3 +65,27 @@ truthful unsupported error. Decision recorded at
 refute the CONFIG_JETSAM claim before accepting the park; the macOS-truthful
 errno variant stays parked until a measured original run shows runningboardd
 stopping at or after syscall 440 (rule 9).
+
+## Round 1 display result (Anthropic `claude-opus-5-5`)
+
+The frozen display path repeats unchanged after the reboot on
+`display-handoff-prefix-v3`, provider `7540acf7`, new server 164/starttime
+128354. Receiver binding (message 4242, payload `0xfeed1234`), the original
+Core Animation to Qt distinct-colors verification under Xvfb (final RGBA
+`d4ec48e2`, PNG `15ff34df`) and the HID round trip (callback mask 15,
+keyboard usage 4, pointer at 0.2/0.75) all match the pre-reboot evidence
+value for value; only process, surface and context identities and cold-cache
+timings differ. Attempt 1's wrapper lost its inner exit code to a missing
+record directory; attempt 2 exited 0 in 98.5 seconds. No code, provider or
+prefix changed. Evidence
+`.cache/evidence/display-post-recovery-readiness-2026-10-21/summary.json`,
+commit `79c60b1`. Component readiness only; all four checks remain false.
+
+## Round 1 bootstrap attempt interrupted; round 2 on Fable
+
+The Opus bootstrap task was interrupted by a harness session restart at about
+14:59 local with its observer attached to original runningboardd and nothing
+committed. The chief of staff re-dispatched the unchanged brief with a
+recovery step on Anthropic `claude-fable-5-1` (judged hard: live partial
+replay state must be inspected and cleaned before attempt 2). T3 task
+`xsim-20261021-bootstrap-v61-adopt-r2`.
