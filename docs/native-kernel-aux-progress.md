@@ -1,7 +1,109 @@
 ## Status
-Blocker: Original QuartzCore's CADisplay stateControl query has not run on the aux candidate because its managed launch helper reports "Socket is not connected"; qualification is incomplete and the corrected full test suite failed.
-Evidence: .cache/evidence/native-memory-entry-data-v71-preservation-checkpoint-r1/checkpoint.json
-Next: Coordinator redispatches the same original kernel brief unchanged to Claude after this preservation commit.
+Blocker: Original backboardd's QuartzCore export of its six-byte display state (mach_make_memory_entry_64, permission 0x500003) returns KERN_NOT_SUPPORTED 46, because the accepted kernel rejects the data-address flag and QuartzCore's vm_allocate buffer is private Linux memory that no backend can share yet.
+Evidence: .cache/large/native-memory-entry-data-v72-diagnostic-r1/snapshot.json
+Next: Implement write-protected export conversion and fork snapshots in the self-task adapter plus data-address mapping in the server, then run the original QuartzCore stateControl probe on a new short-named owned prefix.
+
+## QuartzCore's display-state buffer is private memory (diagnostic)
+
+This round measured why the export fails and stopped before implementing a
+backend. No provider changed. The aux container ends with the accepted v68
+server `21c09915` installed and no server running. No original Apple process
+ran. All four Simulator acceptance checks remain false.
+
+Original QuartzCore `548b9d4a` uses three calls for the state buffer. The
+server side allocates it with `vm_allocate(self, &a, 4096, 0x33000003)`
+(ANYWHERE, PURGABLE, tag 51) at VM `0x4453d`, then exports it with
+`mach_make_memory_entry_64(self, &6, a, 0x500003, &port, 0)` at `0x4425e`.
+The client side maps the received right with `mach_vm_map(self, &b, 6, 0xfff,
+0x33100001, port, 0, FALSE, READ, READ, VM_INHERIT_NONE)` at `0x44af4`; flag
+`0x100000` is VM_FLAGS_RETURN_DATA_ADDR. If the reply carries no port,
+`-[CADisplayStateControl _initWithDisplayId:]` returns nil.
+
+A new public-API probe (`native/state_shmem_probe.c`) repeats these tuples. It
+sends the right to a forked peer in a reply shaped like CA's 0x9db6 reply and
+reads each buffer's Linux backing from `/proc/self/maps`:
+- Accepted v68 (server 2361863, start 6925476): QuartzCore's buffer is
+  `rw-p 00:00 0`, private anonymous memory. Its export returns 46, and so
+  does the same export of a shared buffer, because v68 rejects
+  MAP_MEM_USE_DATA_ADDR. The peer receives a null port, as backboardd's
+  production reply does.
+- Stopped v71 candidate (server 1659616, start 5599463): the shared control
+  buffer (`rw-s /dev/shm`) now exports, size 4096, or 4099 at data offset
+  4093. QuartzCore's own buffer still returns 46, at the private-mapping
+  refusal. The peer's exact client map also returns 46. Dropping only the
+  data-address flag or only the mask still returns 46; a map with neither,
+  keeping only the tag, succeeds. v71 is therefore not sufficient for
+  QuartzCore and should not be adopted.
+
+Darling's `vm_allocate` reaches `_kernelrpc_mach_vm_map_trap_impl` in the
+facade, which maps private memory without passing through the adapter's
+shared allocation path. XNU extracts the source with copy FALSE
+(`osfmk/vm/vm_memory_entry.c:740-751`), so the pages must be shared, not
+copied. Linux cannot share pages that are already private, so a truthful
+backend must replace the range with shared backing without losing concurrent
+writes, and must keep VM_INHERIT_COPY for fork children.
+
+The original QuartzCore stateControl probe could not be staged on the v71
+prefix. Per-user launchd binds `/tmp/launchd-<pid>.XXXXXX/sock`. Under the
+69-byte prefix that expands to 104 bytes, and the AF_UNIX adapter refuses it
+with errno 45. The manager exits, and `launchctl-context submit` reports
+`launch_msg(): Socket is not connected`. A same-prefix symlink did not help.
+The server accepted the alias (samefile proven), but client path expansion
+still used the canonical prefix, and the submit failed the same way. The alias
+and stale pid files were removed or set aside afterwards. A changed provider
+should use a short new prefix.
+
+Two building blocks were measured. A static Linux program
+(`native/shared_conversion_linux_proof.c`) converts a private range that three
+threads keep incrementing into a shared memory file. Writes are blocked by
+userfaultfd write protection (WP_UNPOPULATED) during the copy, then `mremap`
+installs the file mapping. It passed 200 of 200 rounds with no lost increment.
+The same conversion without protection lost increments in all 200 rounds.
+For fork, a child forked after conversion gets a write-protected private copy
+in 200 of 200 rounds. A child forked before conversion stays private through
+copy-on-write, also 200 of 200. A child forked after conversion without the
+copy shares with the parent, and the test detected it in all 200 rounds. In
+Darwin processes under Darling, host and Simulator, userfaultfd opens without
+user-mode-only, the kernel grants WP_UNPOPULATED and WP_HUGETLBFS_SHMEM, and
+write protection works on private and shared pages. CapEff `a82c25fb` includes
+CAP_SYS_PTRACE, which this kernel requires because
+`vm.unprivileged_userfaultfd` is 0. No sysctl was changed.
+
+Proposed next backend, not implemented:
+- Adapter make-entry hook: convert a supported VM_SHARE source range that lies
+  in one private anonymous mapping, as in the proof. Without userfaultfd,
+  return 46 and leave the source untouched.
+- Adapter fork hook: give the child a write-protected private copy of every
+  converted range, and release the parent after the child reports or exits.
+- Server: admit MAP_MEM_USE_DATA_ADDR for VM_SHARE (`vm_memory_entry.c:88,
+  101-107, 848-855, 903-904`). In named mapping, admit masks up to the page
+  mask and VM_FLAGS_RETURN_DATA_ADDR, returning base plus
+  `(offset + data_offset) & page mask` (`osfmk/vm/vm_map.c:4165-4173,
+  4196-4199, 4342-4347, 5014`).
+- Adapter named-map path: apply DONTFORK and tracking to the page base and
+  extent of a data-address mapping, and round deallocation to pages.
+- Keep the 4K data-address flavors, parent entries, COPY, REUSE and CREATE
+  flavors, and masks above the page mask truthfully unsupported.
+
+The fork guarantee was measured only for fork before and after conversion.
+The proof is synthetic. Original QuartzCore and production SpringBoard
+results on any fixed backend remain unmeasured.
+
+The display capsule (`483086bf`, 56 payloads), bootstrap receiving capsule
+(`5b484906`, 127), preservation checkpoint (`1c4824b9`, 394), v71 candidate
+(`e962d8a9`, 58) and v68 provider (`8f2a2150`, 18) were verified read-only
+with no extra files. The staged display dependencies match their original
+frozen manifests. The memory-entry observer passed its qualification test
+before use. The full suite passed 389 tests with no skips in 133.0 s, run
+with the aux owner selector. The final inventory shows no server, all tracer
+IDs 0, and the v68 hashes installed. The v71 bridge 3828625 was stopped by
+its exact identity and released its inhibitor; bootstrap's bridge was not
+touched. The six new defunct entries are this round's three servers and their
+launchd processes. The frozen capsule
+`/mnt/DATA/xsim-linux-cache/native-memory-entry-data-v72-diagnostic-r1`
+(`ad4d5e28`, 112 payloads) holds the raw records, probe bytes and receiving
+steps. Raw records are also under
+`.cache/evidence/native-memory-entry-data-v72-aux-r1/`.
 
 ## Preservation checkpoint for the incomplete memory-entry data-address gate
 
