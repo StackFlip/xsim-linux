@@ -6,28 +6,76 @@ registrations filled its five-message queue, and the seventh sender waited. The 
 (tests/fixtures/indigo_bridge_mach_model.c) applies the cited XNU queue, copyout,
 dead-name and port-deleted rules. The pre-fix source fails these checks there too."""
 from pathlib import Path
+import hashlib
+import json
+import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class IndigoBridgeLifecycleTests(unittest.TestCase):
+    arguments = []
+
     @classmethod
     def setUpClass(cls):
-        cls.temp = tempfile.TemporaryDirectory(dir=ROOT / '.cache/large', prefix='indigo-model-')
-        cls.addClassCleanup(cls.temp.cleanup)
-        directory = Path(cls.temp.name)
+        # Keep compiled bytes, inputs and raw records, including failed attempts.
+        evidence = Path(os.environ.get('XSIM_INDIGO_MODEL_EVIDENCE', ROOT / '.cache/large'))
+        evidence.mkdir(parents=True, exist_ok=True)
+        directory = Path(tempfile.mkdtemp(dir=evidence, prefix='indigo-model-'))
+        records = []
+        source_hashes = {}
+        for source in [ROOT / 'tests/test_indigo_bridge_lifecycle.py', ROOT / 'tests/fixtures/indigo_bridge_mach_model.c',
+                       *sorted((ROOT / 'native/display').glob('*.h')), ROOT / 'native/display/indigo_input_bridge.c']:
+            relative = source.relative_to(ROOT)
+            copy = directory / 'source' / relative
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, copy)
+            source_hashes[str(relative)] = hashlib.sha256(copy.read_bytes()).hexdigest()
+        (directory / 'source-sha256.json').write_text(json.dumps(source_hashes, indent=2) + '\n')
+        print('Indigo model evidence: ' + str(directory), file=sys.stderr)
+
+        def run(label, command):
+            started = time.monotonic()
+            record = dict(command=command, cwd=str(ROOT), started_unix_time=time.time())
+            process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            record['pid'] = process.pid
+            stat = Path('/proc') / str(process.pid) / 'stat'
+            record['starttime'] = int(stat.read_text().rsplit(')', 1)[1].split()[19])
+            (directory / (label + '-running.json')).write_text(json.dumps(record, indent=2) + '\n')
+            try:
+                stdout, stderr = process.communicate(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                stdout, stderr = process.communicate(timeout=5)
+                record['timed_out'] = True
+            record.update(exit_code=process.returncode, elapsed_seconds=time.monotonic() - started)
+            (directory / (label + '.stdout')).write_text(stdout)
+            (directory / (label + '.stderr')).write_text(stderr)
+            record.update(stdout_sha256=hashlib.sha256(stdout.encode()).hexdigest(),
+                          stderr_sha256=hashlib.sha256(stderr.encode()).hexdigest())
+            records.append(record)
+            (directory / 'commands.json').write_text(json.dumps(records, indent=2) + '\n')
+            return process.returncode, stdout + stderr
+
         flags = ['cc', '-std=gnu11', '-O1', '-Wall', '-Wextra', '-Werror', '-pthread']
-        subprocess.run([*flags, '-Dmain=xsim_indigo_bridge_main', '-I', str(ROOT / 'native/display'), '-c',
-                        str(ROOT / 'native/display/indigo_input_bridge.c'), '-o', str(directory / 'bridge.o')],
-                       check=True, capture_output=True, timeout=60)
-        subprocess.run([*flags, str(ROOT / 'tests/fixtures/indigo_bridge_mach_model.c'), str(directory / 'bridge.o'),
-                        '-o', str(directory / 'harness')], check=True, capture_output=True, timeout=60)
-        result = subprocess.run([str(directory / 'harness')], capture_output=True, text=True, timeout=60)
-        cls.returncode, cls.output = result.returncode, result.stdout + result.stderr
+        for label, command in [('compile-bridge', [*flags, '-Dmain=xsim_indigo_bridge_main', '-I', str(directory / 'source/native/display'), '-c',
+                                str(directory / 'source/native/display/indigo_input_bridge.c'), '-o', str(directory / 'bridge.o')]),
+                               ('compile-model', [*flags, str(directory / 'source/tests/fixtures/indigo_bridge_mach_model.c'),
+                                str(directory / 'bridge.o'), '-o', str(directory / 'harness')])]:
+            code, output = run(label, command)
+            if code:
+                raise AssertionError(output + '\nEvidence: ' + str(directory))
+        cls.returncode, cls.output = run('harness', [str(directory / 'harness'), *cls.arguments])
+        (directory / 'artifact-sha256.json').write_text(json.dumps({name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
+                                                                  for name in ('bridge.o', 'harness')}, indent=2) + '\n')
+        cls.output += '\nEvidence: ' + str(directory)
         cls.lines = cls.output.splitlines()
 
     def model(self, prefix):
@@ -81,6 +129,19 @@ class IndigoBridgeLifecycleTests(unittest.TestCase):
         space = self.model('space=after-exit')[0]
         self.assertEqual((space['client_send_rights'], space['dead_names'], space['receive_rights'], space['port_sets']),
                          ('0', '0', '0', '0'), self.output)
+        self.assertIn('registrations_accepted=13 refused=2 replaced=2 retired=10', self.output)
+        self.assertEqual(self.model('observation_timeouts=')[0]['observation_timeouts'], '0', self.output)
+
+
+class IndigoBridgeCopyoutLifecycleTests(IndigoBridgeLifecycleTests):
+    arguments = ['--pause-after-copyout']
+
+    def test_copyout_does_not_report_completed_registration(self):
+        barriers = self.model('copyout_barrier=')
+        self.assertEqual(len(barriers), 8, self.output)
+        for barrier in barriers:
+            self.assertEqual((barrier['paused'], barrier['copied_out'], barrier['registration_completed']),
+                             ('1', '1', '0'), self.output)
 
 
 if __name__ == '__main__':

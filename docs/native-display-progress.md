@@ -1,7 +1,99 @@
 ## Status
 Blocker: Original SpringBoard traps in BacklightServicesHost with a nil stored CADisplayStateControl, and the producing mainDisplay and stateControl returns on its production path remain uncaptured.
 Evidence: `.cache/evidence/display-cadisplay-state-control-v1/summary.json`
-Next: Bootstrap captures those original SpringBoard returns on its unchanged provider while kernel reproduces the isolated QuartzCore memory-entry refusal on its own current server.
+Next: Bootstrap reruns the full suite with the corrected Indigo model while its original SpringBoard getter capture remains separate and kernel memory-entry work stays stopped.
+
+## Indigo model waits for completed registration (2026-10-22)
+
+The unchanged 376-test bootstrap suite failed one Indigo host-model assertion,
+ten retired clients expected and eight observed. Its frozen failure manifest
+`f6bdc2847eb53156ccb5fac65e3f25d163bc853628baa8ef55866df343f81d7b`
+and all 11 read-only payloads verify with no extras. The model fixture,
+Python test and production bridge source hashes matched the pre-change tree.
+The six isolated tests passed in the supplied record. Its first two sequential
+clients were printed as accepted by the model, then refused by the bridge as
+no longer live send rights. The original run did not retain its compiled model
+or PID/start identity. Its concurrent migration does not establish a scheduler
+cause or a production bridge fault.
+
+A model-only barrier after Mach receive copyout and before bridge validation
+reproduces the exact eight-versus-ten assertion with unchanged production
+source. The driver saw a send name, declared registration accepted and killed
+the client before the bridge requested death notification. The production
+bridge correctly refused that dead right. There was no accepted client to
+retire. XNU makes reply-right names during copyout at
+`osfmk/ipc/ipc_kmsg.c:3383-3392`, separately from a dead-name request. Its
+`osfmk/ipc/ipc_right.c:587-622` rejects the already-dead name for this request,
+and `:710-730` accounts for the notification reference when a watched right
+later dies. The user's read-only clone remains clean at
+`f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`, tag `xnu-12377.1.9`.
+
+The model now waits for the client's actual death watch and the bridge's next
+idle receive. That point follows target replacement and the previous client's
+release. The two-second limits stay unchanged and use a monotonic clock.
+A forced-copyout subclass pauses all eight sequential registrations before
+validation and proves a copied-out name is not completed registration. It then
+runs all six lifecycle checks. Both schedules retain ten retirements, 13
+accepted registrations, two refusals and two replacements, and require all
+send, dead-name, receive and port-set rights to be released on exit.
+The separate replaced-client-death discriminator still finds one named
+reference in superseded v1 and zero in v2. No production source changed.
+
+The original deterministic reproduction fails with eight retirements. The
+new regression before the synchronization fix fails three assertions. After
+the fix all 13 focused tests pass. The full command
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display python3 -m unittest discover -s tests`
+passes all 383 tests without skips in 139.368 s, wrapper 139.866 s. Its 617-file
+source inventory is unchanged before and after. The established `/usr/bin/python3`
+3.12.3 interpreter and display-owned synthetic observer fixtures were used.
+Bootstrap's observer/getter files remain unmodified by display.
+
+Every model run now retains its source copies, build artifacts, source and
+artifact hashes, command, PID/start, exit code, stdout/stderr and elapsed time
+under `.cache/large`. `XSIM_INDIGO_MODEL_EVIDENCE` can select its evidence
+subdirectory. The early 152-payload test diagnostic is
+`/mnt/DATA/xsim-linux-cache/display-indigo-model-sync-diagnostic-v1`, manifest
+`44ec83de61cde07dbdadd1cf7564bd13bdf42a82107b9633cfdbb3aac7a5f1c8`.
+All files are read-only with verified hashes and no extras. It requires no
+provider adoption or receiving installation.
+
+The final measured live control uses the exact frozen production bridge
+`58441f0a`, listener `0e2d2771 --display-name LCD`, IOSurface `076fb4fb`, and
+unchanged CA/Qt controls in existing `display-handoff-prefix-v3`. Driver exit
+0 in 156.675 s. Original SimulatorClient/SimulatorHID registrations reach one
+bridge, Linux 3490331/start 5928164, Darwin 3027. Four registrations are accepted,
+one replaces a live client and three clients retire, releasing their two real
+dead-name references. Two original HID clients receive real Qt key down/up and
+touch down/up with callback mask 15. Eight events are delivered and four with
+no registered client are truthfully undelivered. All four receive-status
+reads find empty queues and the same port table, 13 names, eight sends, six
+receives, one port set and zero dead names. Original CA red `b2275b99` and blue
+`d4ec48e2` reach Qt with completed paints, diagnostic 0 and stale 0.
+
+Before both the suite and live controls, inventories match the prior terminal
+owner. Final cleanup again has the same ten live processes, the same ten
+existing defunct children, server 164/start 128354 and TracerPid 0 throughout.
+All ten installed hashes match provider `7540acf7`. The two intentional client
+SIGKILLs verify PID/start, exact command, mapped image and its hash before the
+signal. All three managed removals return 1 with "No such file or directory";
+these raw results are retained. Final inventories show no managed fixture
+process, and host/container checks show both owned sockets absent. No server
+was restarted, provider installed or prefix created. Only xsim-display was
+operated, and no original SpringBoard or backboardd ran.
+
+Evidence is `.cache/evidence/display-indigo-model-sync-v1/summary.json`.
+No boot gate or PORTING row changes, and no metrics clearance follows from
+this test fix. All four acceptance checks remain false. Bootstrap can rerun
+its complete suite with the corrected model, while its original getter work
+continues independently. No new provider is offered and the unqualified
+kernel candidate stays unadopted. Implementation is OpenAI `gpt-6.1-sol`,
+with Anthropic `claude-opus-5-5` production bridge code preserved.
+
+The complete 609-payload capture is frozen at
+`/mnt/DATA/xsim-linux-cache/display-indigo-model-sync-capture-v1`,
+manifest SHA
+`0a3975597e8a97437169a9d1920fe705783fa1a7f9ed5ef2f095053e6372925f`.
+Every payload SHA and read-only mode verifies, with no unlisted files.
 
 ## Original display-state query reaches an unsupported memory-entry call (2026-10-22)
 

@@ -36,11 +36,12 @@ struct entry { int used, port; uint32_t type, urefs; int notify; };
 static struct port ports[PORTS];
 static struct entry names[NAMES];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t changed;
 static uint64_t orders, ticks;
 static unsigned long client_posts; /* Bridge sends that reached a client's port. */
 static int kill_on_type_check = -1, race_fired; /* Kills a port right after a live type check. */
 static int listener_port = -1, qt_bridge_fd = -1, bridge_waiting;
+static int pause_next_copyout, paused_copyout = -1, copyout_pause_timeouts;
 uint32_t mach_task_self_ = 0x103, bootstrap_port = 0x203;
 
 static uint32_t name_of(int index) { return ((uint32_t)index << 8) | 3; }
@@ -265,12 +266,17 @@ static int receivable(int port, int target)
     struct port *p = &ports[port];
     return p->used && p->alive && p->count && (port == target || p->set == target);
 }
-static int wait_space(int port, uint64_t milliseconds)
+static struct timespec deadline_after(int milliseconds)
 {
     struct timespec until;
-    clock_gettime(CLOCK_REALTIME, &until);
-    until.tv_sec += (time_t)(milliseconds / 1000); until.tv_nsec += (long)(milliseconds % 1000) * 1000000;
+    clock_gettime(CLOCK_MONOTONIC, &until);
+    until.tv_sec += milliseconds / 1000; until.tv_nsec += (long)(milliseconds % 1000) * 1000000;
     if (until.tv_nsec >= 1000000000) { ++until.tv_sec; until.tv_nsec -= 1000000000; }
+    return until;
+}
+static int wait_space(int port, uint64_t milliseconds)
+{
+    struct timespec until = deadline_after((int)milliseconds);
     while (ports[port].alive && ports[port].count >= ports[port].qlimit)
         if (pthread_cond_timedwait(&changed, &lock, &until) == ETIMEDOUT) return 0;
     return ports[port].alive;
@@ -331,6 +337,18 @@ int mach_msg(void *buffer, uint32_t option, uint32_t send_size, uint32_t receive
                 memcpy(bytes + 12, &local, 4);
                 uint32_t trailer[13] = {0, 52, p->seqno, 0, 0, 0xffffffffu, 0, 0, 0, 0, m.audit_pid, 0, m.audit_pid + 7};
                 memcpy(bytes + offset, trailer, sizeof trailer);
+                /* Yield after copyout, before production validates the right or
+                 * requests death notification. The driver releases this barrier. */
+                if (m.carried >= 0 && pause_next_copyout) {
+                    pause_next_copyout = 0; paused_copyout = m.carried;
+                    pthread_cond_broadcast(&changed);
+                    struct timespec until = deadline_after(2000);
+                    while (paused_copyout == m.carried) {
+                        if (pthread_cond_timedwait(&changed, &lock, &until) == ETIMEDOUT) {
+                            ++copyout_pause_timeouts; paused_copyout = -1; break;
+                        }
+                    }
+                }
                 pthread_mutex_unlock(&lock);
                 return 0;
             }
@@ -364,10 +382,7 @@ static int named(int client)
 }
 static int wait_until(int (*predicate)(int), int argument, int milliseconds)
 {
-    struct timespec until;
-    clock_gettime(CLOCK_REALTIME, &until);
-    until.tv_sec += milliseconds / 1000; until.tv_nsec += (long)(milliseconds % 1000) * 1000000;
-    if (until.tv_nsec >= 1000000000) { ++until.tv_sec; until.tv_nsec -= 1000000000; }
+    struct timespec until = deadline_after(milliseconds);
     pthread_mutex_lock(&lock);
     int value;
     while (!(value = predicate(argument)) && pthread_cond_timedwait(&changed, &lock, &until) != ETIMEDOUT) {}
@@ -375,7 +390,18 @@ static int wait_until(int (*predicate)(int), int argument, int milliseconds)
     pthread_mutex_unlock(&lock);
     return value;
 }
-static int is_registered(int client) { return registered_client(client); }
+static int is_registered(int client)
+{
+    /* Copyout creates the send name before the bridge can accept it. Require
+     * its real death watch and the next idle receive, after target replacement
+     * and release of the previous client have completed on the Mach thread. */
+    if (!bridge_waiting || listener_port < 0 || ports[listener_port].count) return 0;
+    for (int i = 1; i < NAMES; ++i)
+        if (names[i].used && names[i].port == client && (names[i].type & T_SEND) &&
+            names[i].notify == listener_port) return 1;
+    return 0;
+}
+static int copyout_paused(int client) { return paused_copyout == client; }
 static int is_unnamed(int client) { return !named(client); }
 static int has_messages(int want) { return (int)ports[want >> 8].count >= (want & 0xff); }
 static int waiting_idle(int unused) { (void)unused; return bridge_waiting && listener_port >= 0 && !ports[listener_port].count; }
@@ -442,9 +468,15 @@ static void space_summary(const char *label)
     fflush(stdout);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     int qt[2], status = -1;
+    int pause_copyout = argc == 2 && !strcmp(argv[1], "--pause-after-copyout");
+    if (argc != 1 && !pause_copyout) return 2;
+    pthread_condattr_t attributes;
+    if (pthread_condattr_init(&attributes) || pthread_condattr_setclock(&attributes, CLOCK_MONOTONIC) ||
+        pthread_cond_init(&changed, &attributes)) return 2;
+    pthread_condattr_destroy(&attributes);
     pthread_t thread;
     signal(SIGPIPE, SIG_IGN); /* A bridge that exits early closes its end. */
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, qt)) return 2;
@@ -455,7 +487,17 @@ int main(void)
     /* Sequential lifetimes with Qt idle: each client registers, then dies. */
     for (int i = 1; i <= 8; ++i) {
         int client = new_client();
+        if (pause_copyout) { pthread_mutex_lock(&lock); pause_next_copyout = 1; pthread_mutex_unlock(&lock); }
         int result = register_client(client, 0, 24, 0);
+        if (pause_copyout) {
+            int paused = wait_until(copyout_paused, client, 2000);
+            pthread_mutex_lock(&lock);
+            int copied_out = registered_client(client), completed = is_registered(client);
+            paused_copyout = -1;
+            pthread_cond_broadcast(&changed);
+            pthread_mutex_unlock(&lock);
+            printf("model copyout_barrier=%d paused=%d copied_out=%d registration_completed=%d\n", i, paused, copied_out, completed);
+        }
         int accepted = !result && wait_until(is_registered, client, 2000);
         kill_client(client);
         int released = accepted && wait_until(is_unnamed, client, 2000);
@@ -524,5 +566,6 @@ int main(void)
     int repeat_named = wait_until(is_unnamed, repeat, 100);
     printf("model bridge_exit=%d current_released=%d\n", status, repeat_named);
     space_summary("after-exit");
+    printf("model observation_timeouts=%d\n", copyout_pause_timeouts);
     return 0;
 }
