@@ -3,6 +3,18 @@ Blocker: Original SpringBoard receives nil from CADisplay's stateControl while p
 Evidence: .cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json
 Next: Correlate the original state-control service request and reply with the separate component diagnosis before attributing a cause or choosing a provider change.
 
+## Coordination on 2026-10-22
+
+Do not use Opus, including availability checks, before 2026-10-22 06:00 UTC,
+even though the user reports quota returns at 04:30 UTC. Sol6.1 continues meanwhile.
+
+The documentation-only read-only bootstrap baseline exits 0 in 0.766 seconds.
+It confirms the same server 2153313/start 5771360, host power bridge
+215275/start 5065655, nine live processes, 40 defunct processes, TracerPid 0
+and matching 10 installed/72 bridge/14 configuration hashes. Evidence:
+`.cache/evidence/bootstrap-applewiki-reference-20261022-r1/verification.json`.
+No gate or metrics claim changes; all four acceptance checks remain false.
+
 ## Original SpringBoard getter measurement on the unchanged v70 provider
 
 In original `-[SpringBoard _prepareBacklightServices]`, `+[CADisplay mainDisplay]`

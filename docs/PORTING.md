@@ -1929,6 +1929,10 @@ or proof that its version matches the running Simulator. Do not pull or
 modify it as part of provider builds; record the exact revision when using
 its semantics as evidence. The build inputs above retain their existing pins.
 
+[The Apple Wiki](https://theapplewiki.com/wiki/Main_Page) is a community
+Apple-platform reference for devices and software. The read-only XNU checkout
+above remains our source for kernel semantics.
+
 ## Runtime container requirements
 
 Build `runtime/Dockerfile` with the official 20260608 release's Debian package
