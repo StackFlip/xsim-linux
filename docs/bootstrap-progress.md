@@ -1,7 +1,80 @@
 ## Status
 Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and this round's clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
-Evidence: .cache/evidence/bootstrap-v70-acceptance-revalidation-20261022-r1/final-summary.json
-Next: The SpringBoard failure needs the stopped kernel memory-entry export for its six-byte display-state memory, so bootstrap's next unblocked step is a read-only check of why original datamigrator repeats the full migration on each boot of the shared v42 data.
+Evidence: .cache/evidence/bootstrap-repeated-migration-20261022-r1/final-summary.json
+Next: Measure why original cfprefsd cannot resolve com.apple.migration.plist in cacheFileInfo, including the failed filesystem operation and errno, before changing bootstrap staging or userdata; the SpringBoard kernel memory-entry work stays stopped.
+
+## Read-only migration diagnosis finds a preferences path failure
+
+Round `bootstrap-repeated-migration-20261022-r1` makes no staging or provider
+change and starts no original replay. It proves no bootstrap cause that would
+justify a fix. The recorded exit 0 from datamigrator at 05:32:12.435066 UTC is
+still a process result, without proof that completion state reached disk.
+
+Both that run and the later 09:30 repeat use the same v42 data path. Current
+Self, Child and all seven staged jobs agree on HOME, CFFIXED_USER_HOME and
+SIMULATOR_SHARED_RESOURCES_DIRECTORY. The data mount is writable. The reviewed
+bootstrap tools contain no migration-state deletion or forced-migration request.
+All 144 recorded userdata entries retain their metadata and recorded content
+hashes across this diagnosis. No marker, permission or ownership changes.
+
+Saved original unified logs supply evidence beyond the launchd exit records.
+Host liblz4 expands all 344 saved blocks in 19 trace files, with exact output
+lengths and block hashes. In trace `12`, which contains the completed run's
+datamigrator [6510] and wrapper [9590], adjacent log content names domain
+`com.apple.migration`, user `mobile`, the v42
+`data/Library/Preferences/com.apple.migration.plist`, and `Path not accessible`.
+The end of that trace also contains `LastSystemVersion`,
+`DMLastMigrationResults` and `DMMigrationPluginResults` with that same path.
+Trace `13`, containing the later datamigrator [12210] and wrapper [18781],
+records the same path and access failure. `migration-path-context.json` keeps
+70 byte-verified strings, their file/block hashes and offsets. This is content
+extraction, without reconstructed event timestamps or per-event process IDs.
+
+Read-only decoding of the original x86_64 images narrows the next measurement.
+DataMigration `2fe30005` reads `LastSystemVersion` through CFPreferences in
+`com.apple.migration`, using the current user and host, at VM `0x4d6b`.
+Its setter calls CFPreferencesSynchronize at `0x4e15`. Original datamigrator
+`c3778c56` calls that setter at VM `0x100007aee` when its completion routine
+has a non-null build version. Those are static paths, not captured results.
+Its supplied simulator sentinel check at `0x100003183` returns false.
+
+Original CoreFoundation `ec19d9e0`, `-[CFPDSource acceptMessage:]`, supplies
+`Path not accessible` at VM `0x193213` when `_actualPath` remains null after
+`cacheFileInfo`. That is narrower than assuming a POSIX permission denial.
+The preferences directory is Linux root-owned, mode 0755, and Linux UID 1000
+cannot write it. Originals use Linux UID 0 with Darwin UID 1000, so this host
+permission check does not prove their rejection's cause. No migration plist
+exists in the inspected data or prefix preference directories.
+
+The next action is to measure the original cfprefsd `cacheFileInfo` failure
+for that exact path, including its filesystem call, return and errno. The
+actual LastSystemVersion read/synchronize results and the migration client's
+checkNecessity value remain unobserved. Nothing here authorizes a chown,
+completion marker, migration bypass or provider change.
+
+Entry passes 21 comparisons in 53.110 seconds, including a fresh runtime DMG
+hash `e27aaecf`. Final inventory passes 20 comparisons in 1.935 seconds.
+Server container 1396072/host 1589701, start 6541891, stays on the same v70
+prefix and provider `a365f493`. Nine live baseline processes and 49 defunct
+processes remain, all tracers zero. Both accepted manager lookups return 0,
+last helper Darwin PID 95650. The 10 installed, 72 bridge and 14 configuration
+hashes match. Host power bridge 215275/start 5065655, bus `:1.4848` and its
+logind inhibitor remain. Other owners' recorded identities are unchanged.
+
+Evidence is under `.cache/evidence/bootstrap-repeated-migration-20261022-r1/`.
+The frozen capture is
+`/mnt/DATA/xsim-linux-cache/bootstrap-repeated-migration-20261022-r1-capture-v1`.
+Its manifest is `dd4f5aab9547bfa854c8ef449204b1333a818ccde399c974d7099c3268f4973c`,
+with 563 verified read-only payloads, read-only directories and no extra files.
+No tests or builds run. Broad discovery remains unsuitable because it executes
+the recovered unqualified `tests/test_private_vm_share.py`; none of that code
+executes. The existing accepted manager lookup helper runs only for the two
+owner inventories. No signal, debugger attachment, restart or install occurs.
+The Blocker line, PORTING gate rows, metrics and all four acceptance checks
+remain unchanged.
+
+Contributors: OpenAI gpt-6.1-sol. The unchanged inventory/recorder code and prior
+run evidence are from Anthropic claude-opus-5-5.
 
 ## Clean original replay on unchanged v70 stops at the process-ID capture limit during data migration
 

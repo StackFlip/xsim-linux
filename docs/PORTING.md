@@ -5,6 +5,24 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+## Read-only migration diagnosis records an unresolved preferences path
+
+The completed datamigrator run and its later repeat both record the same v42
+`data/Library/Preferences/com.apple.migration.plist` with `Path not accessible`
+in saved unified log content. Current staging reuses that data root, and this
+diagnosis finds no bootstrap deletion or forced-migration request. Original
+CoreFoundation emits that reason when cfprefsd's `_actualPath` stays null after
+`cacheFileInfo`. Its failing filesystem call and errno remain unmeasured.
+Datamigrator's earlier exit 0 does not prove persisted completion state.
+
+No fix or original replay follows this read-only result. Final owner inventory
+passes with server 1396072/start 6541891, the same v70 provider, nine live and
+49 defunct processes, matching installed hashes and both manager results 0.
+The next bootstrap action is to measure that original cfprefsd path-resolution
+failure. The SpringBoard blocker below, gate rows, metrics and all four
+acceptance checks stay unchanged. Evidence:
+`.cache/evidence/bootstrap-repeated-migration-20261022-r1/final-summary.json`.
+
 ## Clean original SpringBoard replay stops at the process-ID capture limit
 
 On unchanged v70 provider `a365f493` and server 1396072/start 6541891, one clean
