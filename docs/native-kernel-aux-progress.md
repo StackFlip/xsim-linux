@@ -1,7 +1,103 @@
 ## Status
-Blocker: Original notifyd, logd and launchd_sim start a new thread for nearly every workloop callback on the accepted adapter, which uses up bootstrap's process-ID capture window about 151 seconds after registration; the thread-reuse provider measured here has not yet run with those originals.
-Evidence: .cache/evidence/native-workloop-lifecycle-20261022-r1/summary.json
-Next: Bootstrap installs the frozen workloop lifecycle provider on a new prefix and replays the original runtime past migration completion, counting thread creations per original daemon.
+Blocker: Original cfprefsd creates a preferences plist, but the accepted server rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
+Evidence: .cache/evidence/native-sandbox-passthrough-20261022-sol-r1b/summary.json
+Next: Establish Sandbox call 12's descriptor, flag and access-policy contract before implementing a real backend and replaying original cfprefsd.
+
+## Sandbox call 12 rejects before descriptor or confinement checks
+
+Bootstrap's completed preference-write round supplies the original-process
+failure. Its final capsule `bootstrap-preference-write-20261022-r1-receiving-v1`,
+manifest `9f23f9b5`, independently verifies all 627 payloads and 30 read-only
+directories, with no extras or symlinks. Commit `295ba6c` closes that round.
+The earlier kernel preparation failed from API capacity, with no implementation,
+build or service change. This round runs as OpenAI `gpt-6.1-sol`, max reasoning,
+Standard tier, and uses the existing frozen v68/v75 providers.
+
+### Measured branch and caller state
+
+Aux starts with no server, bridge or tracer and the qualified installed set:
+server `21c09915`, host adapter `a4a4361d`, simulator adapter `2ccc49f6`.
+It reuses prefix `wl75b` and overlay
+`ios26-workloop-lifecycle-v75-aux-r1-overlay`. No provider is installed and no
+new prefix is created. A stale `.init.pid` is verified as absent or defunct
+and archived before startup. The first check tried unavailable container
+Python and exited 127; it made no service change and remains recorded.
+
+The immutable accepted server's instruction at ELF `0xbace3` compares the
+request with 2. At `0xbacf0` it assigns -78 for another request. DWARF names
+`src/sandbox.cpp:67`. This guard precedes the request payload copy and the
+`_sandboxNone` check. The recorded v68 patch hashes still match. No adapter or
+server source is compiled, including the stopped v74 source.
+
+The new platform-7 measurement probe loads original iOS 26.5
+`libsystem_sandbox.dylib`, SHA `b9728e96`, and calls its unchanged
+`sandbox_passthrough_access` wrapper. The probe is linked alone. Its raw-fork
+offset comes from the authenticated v75 simulator adapter.
+
+- An exact self Sandbox query returns 0 for the initial caller and its public
+  fork child. Under the existing backend these tasks are NONE.
+- A raw-fork child returns -1/errno 45 on that self query and stays UNKNOWN.
+  The probe uses its actual Linux syscall PID because public `getpid` still
+  caches the parent's PID in this deliberate wrapper-bypass control.
+- Call 12 returns -1/errno 78 in both states. Real writable and read-only
+  descriptors, closed and negative descriptors, flag controls and null or
+  inaccessible payloads all receive the same unsupported result. An
+  inaccessible policy string receives error 14. The debug log records actual
+  process/namespace IDs and the server replies. No descriptor or policy
+  permission is evaluated by call 12.
+- The first run prints all assertions but reaches its 45-second outer bound,
+  exit 124. It remains a failed run. The second exits 0 in 36.582 seconds with
+  every assertion completed and the test file still empty.
+
+These measurements authenticate the current guard and the component callers'
+states. They do not establish the historical original cfprefsd's state or its
+requesting XPC client's identity. No original daemon or preferences request is
+replayed. Bootstrap's two captured PrototypeTools writes remain the direct
+original-process evidence. The cause of its other passive cycles is inference.
+
+### A truthful correction still needs the private policy contract
+
+The original wrapper establishes only a sign-extended descriptor and a second
+64-bit argument in a 16-byte call 12 payload. It supplies no implementation of
+the access decision. Read-only XNU `xnu-12377.1.9` delegates syscall 381 to the
+registered policy at `security/mac_base.c:1564-1617`.
+`security/mac_policy.h:1864-1895` requires that policy to copy its arguments
+and perform necessary access checks. It defines no Sandbox call 12.
+
+The `0x102` argument cannot be assigned a POSIX-access or open-flag meaning
+from numeric resemblance. XNU's definitions at `bsd/sys/unistd.h:89-114` and
+`bsd/sys/fcntl.h:97-128` do not define this private operation. Its ordinary
+access path separately performs MAC and vnode authorization at
+`bsd/vfs/vfs_syscalls.c:6867-6920`. A real descriptor or a NONE task alone does
+not establish the missing operation's allowed flags, subject credentials,
+descriptor labels or policy and entitlement checks.
+
+No production correction or provider release is made. Call 12 retains ENOSYS,
+and UNKNOWN retains its state. `contract-limitation.md` under the evidence
+topic records the available semantics and the missing contract needed for a
+backend. The frozen diagnostic receiving capsule is
+`kernel-sandbox-passthrough-20261022-sol-r1b-receiving-v1`; it authorizes no
+installation or bootstrap adoption. No before/after behavior improvement,
+cfprefsd persistence, SpringBoard frame or Simulator acceptance is claimed.
+
+### Validation and final state
+
+The probe compiles with warnings treated as errors. The existing narrow
+Sandbox fork-gate test passes its seven real-fork/socket modes. Broad unittest
+discovery is deliberately omitted because it would run stopped unqualified
+`tests/test_private_vm_share.py`. The inherited workloop exit 18 is unchanged
+and is not relabelled a pass. No debugger or ptrace observer runs.
+
+The measured aux server is host 4150375/container 2987546/start 10920340.
+Guarded shutdown with explicit `DPREFIX` exits 0. Aux returns to four live
+baseline processes with no server, bridge or tracer and 77 defunct processes,
+up from 75 at entry. Installed provider bytes are unchanged. The retired v74
+artifacts and tracked source are preserved. Bootstrap keeps server
+3781358/1678442/start 10005962 and bridge 215275/start 5065655 with its inhibitor;
+display keeps server 188323/164/start 128354. No other owner's container is
+entered. Exact commands, output, errors, timing and Apple/provider hashes are
+under the evidence topic. PORTING, README, metrics and all four acceptance
+checks remain unchanged.
 
 ## Original daemons' one thread per workloop callback: parked workers and managers (component)
 
