@@ -1,7 +1,141 @@
 ## Status
+Blocker: Original SpringBoard traps in BacklightServicesHost with a nil stored CADisplayStateControl, and the producing mainDisplay and stateControl returns on its production path remain uncaptured.
+Evidence: `.cache/evidence/display-cadisplay-state-control-v1/summary.json`
+Next: Bootstrap captures those original SpringBoard returns on its unchanged provider while kernel reproduces the isolated QuartzCore memory-entry refusal on its own current server.
+
+## Original display-state query reaches an unsupported memory-entry call (2026-10-22)
+
+The frozen bootstrap diagnostic capsule was verified first, including its 39
+read-only payloads, full hashes and absence of extra files. Its manifest SHA is
+`7878beb2820dc67f392201dad5f8f2d92a16d62e4d21b4ea20d7550063e90c41`.
+Raw capture 2 and the original selector references confirm the chain
+`+[CADisplay mainDisplay]`, `-stateControl`, `-displayState` before the stored
+nil control assertion in BacklightServicesHost. The assertion's entitlement
+text does not prove an authorization denial. The capsule does not contain a
+complete original SpringBoard environment, so this round does not claim to
+reproduce its production client path. Its capture 1 debugger failure remains
+part of the input evidence.
+
+Only xsim-display ran. Its existing `display-handoff-prefix-v3` keeps provider
+`7540acf74a2b6bfc09b67df22f376de60c142974a3cf3eb2bce9546baf5825d1`
+and server 164/start counter 128354, executable
+`1669875979c34d7ba80ba22dbe1284d277467282a83af6f6b62dcb5e2a1624b4`.
+No runtime provider was installed, no prefix was created and no server was
+restarted. Bootstrap's provider `a365f493` and server `21c09915` differ, as do
+its kernel facade, both adapters and mldr. Full before/after hashes and the
+comparison are in the evidence. This old-provider component does not establish
+the cause of the assertion on bootstrap's newer provider.
+
+New owned `ca_display_state_probe.c` calls original QuartzCore `548b9d4a` and
+records the main display separately from its state control. It never calls
+`displayState` on nil. The ordinary client returns nil displays and nil
+mainDisplay, exit 10 in 24.414 s. Creating a real original local render server
+without forcing the client route also returns nil mainDisplay, exit 10 in
+24.813 s. These results do not identify SpringBoard's server route. With the
+original `CA_FORCE_LOCAL_SERVER=1` option, the client sees LCD, id 1, device
+name `xsim-linux-display`, but stateControl returns nil, exit 11 in 19.610 s.
+This is an unentitled owned framework client. No caller policy or entitlement
+was changed and the force option is not a proposed SpringBoard fix.
+
+A diagnostic observer forwards `mach_make_memory_entry_64` exactly once and
+preserves its arguments, in/out values, result and errno. Before use it passed
+a synthetic refusal/errno control, SIGRTMIN+1, an actual breakpoint trap, then
+SIGSEGV. It does not attach a debugger or interpose an Apple getter. Two
+measured original-framework observations are preserved. In the second, client
+Linux 1668060/start 5510615, Darwin 2721, TracerPid 0, the original stateControl
+call causes QuartzCore's `Shmem::port()` to call the kernel API with task self
+259, size 6, original state address `0x7de02a896000`, permission `0x500003`,
+parent 0 and output port initially 0. It returns KERN_NOT_SUPPORTED 46,
+size still 6 and port 0. The original stateControl returns nil. The probe
+exits 11 in 25.497 s. No unsupported error is converted to success.
+
+A separate read of the original GetDisplayStateShmem wire contract repeats
+the same failure. Request `0x9d52`, display id 1, is 36 bytes. `mach_msg`
+returns 0, with a 56-byte complex reply `0x9db6`, descriptor count 1, a null
+port descriptor with disposition 17 and shared-memory length 6. Transport
+success does not supply a usable state object. The raw words, ABI decoding,
+original bytes, commands, environment and process maps are retained.
+
+Permission `0x500003` requests shared read/write memory with its data address.
+In the user's read-only XNU tag `xnu-12377.1.9`,
+`osfmk/mach/memory_object_types.h:443,445` defines MAP_MEM_USE_DATA_ADDR and
+MAP_MEM_VM_SHARE. `osfmk/vm/vm_memory_entry.c:88,101-107` preserves the offset
+within a page, `:742-748` extracts with copy FALSE, `:848-855` records the real
+protection, size and data offset, and `:903-904` returns size minus that offset.
+This is a kernel-owned request. Display did not edit kernel source, mask the
+flags, supply a control object or change an Apple file.
+
+The isolated 56-payload diagnostic is
+`/mnt/DATA/xsim-linux-cache/display-cadisplay-state-memory-entry-diagnostic-v1`,
+manifest SHA
+`483086bf9ef039025afabcd6f07170af701954e0cbcca35d2e1deba4bee65c5c`.
+Every payload is read-only and no unlisted file exists. `receiving.md` includes
+the request, limits and XNU contract. The parent assigned it to a separate
+kernel owner, which must reproduce on current server `21c09915` before any
+patch. A separate bootstrap owner is capturing the actual original caller's
+returns on unchanged production bytes. Neither domain was operated here.
+
+The accepted frozen listener `0e2d2771 --display-name LCD`, IOSurface
+`076fb4fb`, Indigo bridge `58441f0a` and CA software renderer stay intact.
+A focused final control sends original CA red and blue presentations to a
+real Qt xcb window. Qt completes both paints, RGBA hashes `b2275b99` and
+`d4ec48e2`, diagnostic 0 and stale 0. Two original-framework HID clients get
+real Qt key down/up and touch down/up, callback mask 15. One bridge accepts
+four registrations, replaces a live client once, retires three dead clients,
+delivers eight events and truthfully leaves four undelivered after death.
+Its before/after port table is identical: 13 names, eight send rights,
+six receive rights, one port set and no dead names. This is original-framework
+presentation and input, not an iOS screen or application interaction.
+
+369 tests pass in 124.060 s with `XSIM_OBSERVER_TEST_CONTAINER=xsim-display`.
+The 611-file source inventory is unchanged across the run. The covered tree is
+commit `edf6a008` plus this round's three source/test files and bootstrap's
+uncommitted getter work. The exact hashes and status are recorded, including
+source inventory SHA `74d7ad49508ba0a59edc9b78f5db7734b76ec8d7f8d90404fc0d5384d04d72d2`.
+The earlier `c6fabea` committed suite had 360 tests; the shared tree had 365
+before the new display observer test and three bootstrap getter tests.
+Bootstrap's files remain unstaged by display.
+
+Final measured runs use diagnostic probe `b972d57b` and forwarding observer
+`cb9a2013` from the verified frozen kit. In `frozen-default-r1`, client Linux
+2707605/start 5561482 sees mainDisplay nil and default CA server port 0; no
+stateControl call is made, exit 10 in 33.308 s, driver exit 0 in 37.219 s.
+In `frozen-forced-r1`, client Linux 2707716/start 5570776 sees original
+mainDisplay `0x72141d804a10`, LCD/id1, and nil stateControl. The exact six-byte
+request at original state address `0x721454417000` again returns 46 and port 0,
+and the wire reply again has a null descriptor and length 6. This third
+forwarding-observer run exits 11 in 28.306 s, driver exit 0 in 31.815 s.
+Both client samples have TracerPid 0. Cleanup restores the same ten live
+processes, the same ten documented defunct children, server 164/start 128354,
+all ten installed hashes matching and every TracerPid zero. No live fixture,
+debugger or owned frame/input socket remains.
+
+The earlier link failure caused by the diagnostic build interface omitting
+getpid and the following missing-binary preflight are preserved. Neither
+started a client. The first recording-directory error also preceded container
+work. There is no display runtime fix to hand to bootstrap in this round.
+All four Simulator acceptance checks remain false, and the historical
+startupInterfaceOrientation nil-CADisplay assertion is not declared cleared.
+No original backboardd or SpringBoard ran in xsim-display.
+
+The complete 231-payload result is frozen at
+`/mnt/DATA/xsim-linux-cache/display-cadisplay-state-control-capture-v1`,
+manifest SHA
+`5fa9f6887c02272ae6330706bd07f1c20f85de640cc1ad5308331066126b60eb`.
+All payloads are read-only and the file set has no extras. It preserves every
+attempt, final frozen-byte run, controls, source coverage and cleanup.
+
+Proposed PORTING row and metrics implications are in `proposed-porting-row.md`
+under the evidence directory. Bootstrap owns that table, README and metrics;
+display did not edit them. This round incorporates the Opus and Sol frozen
+original-caller evidence and is implemented by OpenAI `gpt-6.1-sol`.
+
+## Earlier status (before the display-state round)
+
 Blocker: Original backboardd still traps in SystemWake after IORegisterForSystemPower returns no connection on bootstrap's replay, and its HID registration send to the repaired Indigo bridge still needs an original-process replay.
 Evidence: `.cache/evidence/display-hid-registration-lifecycle-v1/summary.json`
 Next: Bootstrap verifies frozen display handoff `dd585f14`, replaces only the Indigo bridge in a new composition over `4028fec0` and replays original backboardd to see whether its seventh and later generations pass HID start.
+
 
 ## Indigo bridge receives every original HID registration (2026-10-22)
 
