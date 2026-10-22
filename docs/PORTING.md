@@ -5,7 +5,37 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original SpringBoard receives a null CA display-state memory port
+## Clean original SpringBoard replay stops at the process-ID capture limit
+
+On unchanged v70 provider `a365f493` and server 1396072/start 6541891, one clean
+replay without a debugger repeats the existing bootstrap flow. Original backboardd
+[1377] checks in to the SFB listener as LCD and creates its swapchain at 09:29:45
+UTC, and original SpringBoard [1371] runs. Data migration starts at 09:30:24, and
+twelve wrappers start by 09:45:56, one ending with SIGSEGV and two with SIGKILL.
+At 09:46:09 the upper bound on the newest Darwin process ID reaches 94,221, and
+the controller's capture limit of 94,000 ends observation. Migration has not
+finished, and SpringBoard has not reached its earlier nil stateControl point.
+No frame reaches Qt. The SFB listener receives no presentation, and the viewer
+shows only its waiting text.
+
+The capture limit keeps cleanup helpers below host launchd's anonymous-job
+comparison at 100,000. It is not a gate or a kernel fix, and the link between
+1105 results and high process IDs remains a hypothesis. Unregistration, unload
+and the exit manager lookups return 0, and seven surviving originals receive
+exact-identity SIGKILL after unload. The read-only exit check passes with the
+same nine baseline identities and 49 defunct processes. This server's Darwin
+process IDs now sit near 95,500, so another replay on it would reach the capture
+limit almost at once.
+
+Evidence: `.cache/evidence/bootstrap-v70-acceptance-revalidation-20261022-r1/final-summary.json`.
+Frozen capture `/mnt/DATA/xsim-linux-cache/bootstrap-v70-acceptance-revalidation-capture-v1`,
+manifest `05b99a5b03ebbbd23ed1b6318d943ea6a1e10105ac56b6339a314cb6f5dfaeed`, holds
+4607 read-only payloads. The runtime DMG hashes to `e27aaecf`. The last measured
+SpringBoard failure below stays the current blocker, and fixing it needs the
+stopped kernel memory-entry export. No provider, Apple file, overlay or prefix
+changes, and all four acceptance checks remain false.
+
+## Earlier: original SpringBoard receives a null CA display-state memory port
 
 On unchanged v70 provider `a365f493`, original SpringBoard
 1381849/start 6499153, Darwin 91088, receives default CA server port 26627,
@@ -1726,9 +1756,10 @@ Bootstrap owns `bootstrap-ui-replay-v70-prefix`, configuration
 and shared v42 data. Frozen provider `a365f493` includes server`21c09915`,
 listener`0e2d2771 --display-name LCD`, Indigo`58441f0a`, IOSurface`076fb4fb`
 and adapters`754ac4f0`/`0b8e5007`. Measured server/manager failures require two
-authorized same-prefix/provider recoveries in the current observation round.
-Final server 1396072/start 6541891 has nine baseline processes, 41 defunct
-processes, TracerPid 0, both manager results 0 and matching 10/72/14 hashes.
+authorized same-prefix/provider recoveries in the earlier observation round.
+After the 2026-10-22 clean replay, server 1396072/start 6541891 still has nine
+baseline processes, TracerPid 0, both manager results 0 and matching 10/72/14
+hashes, now with 49 defunct processes. Its Darwin process IDs sit near 95,500.
 Host power bridge 215275/start 5065655, bus `:1.4848` and bootstrap inhibitor
 remain.
 
@@ -1739,6 +1770,25 @@ the six-byte memory-entry export returning 46 and a null-port reply. These
 transactions are not joined; no entitlement denial is measured and no
 unqualified kernel candidate is adopted. Evidence:
 `.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`.
+The later clean replay stopped at the process-ID capture limit during data
+migration, before SpringBoard reached this point, and no frame reached Qt.
+Evidence: `.cache/evidence/bootstrap-v70-acceptance-revalidation-20261022-r1/final-summary.json`.
+
+Other owner domains come from the read-only ownership audit
+`.cache/evidence/ownership-provenance-reconciliation-20261022-r1/handoff.md`
+and the bootstrap host scans of 2026-10-22. `xsim-native-aux` holds services that
+the stopped kernel state-sharing task r5b (OpenAI gpt-6.1-sol) left with no live
+owner. They are the p74b server, container 2983240/start 7491931, and the host
+power bridge 2545976/start 7488600 with owner `kernel-memory-v74-aux-r2`, which
+holds a logind delay inhibitor. Unqualified candidate r2, manifest `9ae40172`
+with 39 payloads and eight writable directories, is installed there as
+darlingserver `61ce632a` and host libxsim_kernel `54ae4070`. Only the user or the
+coordinator can authorize keeping or retiring these. Commit `0d18753` preserves
+r5b's 12 recovered files unchanged as an unqualified checkpoint
+(`.cache/evidence/native-kernel-v74-authenticated-checkpoint-20261022-r1/summary.json`).
+Test discovery and adapter builds from this checkout now include that unqualified
+code. The accepted kernel container `xsim-native` runs no darlingserver. Display
+runs its own server, container 164/start 128354, on `display-handoff-prefix-v3`.
 
 Earlier: bootstrap owned `bootstrap-ui-replay-v69-prefix` on provider`4028fec0`,
 server 1876096/start 4467226. Its listener served six backboardd generations, which

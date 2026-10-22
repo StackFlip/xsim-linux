@@ -1,7 +1,93 @@
 ## Status
-Blocker: Original SpringBoard receives a null memory port in the CA display-state reply and returns nil from stateControl while preparing backlight services.
-Evidence: .cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json
-Next: On legitimate other-provider resumption after the user's 06:00 UTC hold, kernel should consume the frozen six-byte export demand while preserving the different-transaction limit.
+Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and this round's clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
+Evidence: .cache/evidence/bootstrap-v70-acceptance-revalidation-20261022-r1/final-summary.json
+Next: The SpringBoard failure needs the stopped kernel memory-entry export for its six-byte display-state memory, so bootstrap's next unblocked step is a read-only check of why original datamigrator repeats the full migration on each boot of the shared v42 data.
+
+## Clean original replay on unchanged v70 stops at the process-ID capture limit during data migration
+
+Round `bootstrap-v70-acceptance-revalidation-20261022-r1` runs one clean original
+replay on frozen provider `a365f493` with no debugger attachment. It repeats the
+existing flow: the bootstrap-owned Qt viewer and the three host jobs from the v70
+display launch plan, the staged parent load and host rendezvous registration.
+Prefix `bootstrap-ui-replay-v70-prefix`, server 1396072/start 6541891 and host
+power bridge 215275/start 5065655 stay the same from entry to exit.
+
+The read-only entry check passes all 21 comparisons in 45.2 seconds. It finds the
+nine baseline identities, 41 defunct processes, TracerPid 0 and both manager
+results 0. The 10 installed, 72 bridge and 14 configuration hashes, the provider
+manifest and payloads, 21 original runtime images and 255 covered sources match.
+The runtime DMG bound into the container hashes to
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29` in 39.3 seconds.
+
+Host rendezvous registers the original parent at 09:26:03 UTC. Original backboardd
+[1377] and SpringBoard [1371] reach `job state = running` at 09:29:32 and 09:29:38.
+Passive hashes of the mapped files match SpringBoard app `e16fd052`, SpringBoard
+framework `388cafac`, BacklightServicesHost `0241496d`, backboardd `f4e3c56c` and
+backboardd's QuartzCore `548b9d4a`. Indigo accepts backboardd's registration, and
+backboardd checks in to the SFB listener as LCD and creates its swapchain at
+09:29:45. Datamigrator [12210] starts at 09:30:24. Twelve migration wrappers start
+by 09:45:56. Eight exit 0, one exits with SIGSEGV and two with SIGKILL. No
+SpringBoard, backboardd or other daemon exit is recorded.
+
+At 09:46:09, 1,206 seconds after registration, the upper bound on the newest
+Darwin process ID reaches 94,221. The controller's capture limit of 94,000 ends
+observation there. The newest original is migrationpluginwrapper [91157].
+Datamigrator has not finished, and SpringBoard has not reached the point where it
+earlier returned nil from stateControl. The previous clean replay had reached
+Darwin process ID 51,751 at 1,170 seconds and trapped SpringBoard at 77,332.
+The limit keeps cleanup helpers below host launchd's anonymous-job comparison at
+100,000. It is a capture limit, not a gate or a kernel fix, and the link between
+1105 results and high process IDs remains a hypothesis.
+
+No frame reaches Qt. The SFB listener receives check-in, mode and swapchain
+messages 1, 2 and 9 and no presentation. The viewer writes no frame report, and
+its after-swapchain and final window captures (`c06024b5`) show its own waiting
+text. IOSurface.Remote creates three surfaces and answers methods 9, 11, 20 and
+21 with `0xe00002c7`, as in the previous round. No input reaches the viewer.
+
+Cleanup takes 43.1 seconds. Unregistration exits 0 from helper Darwin process
+93,957, and unload exits 0 in 21.009 seconds. Seven originals are still alive
+3 seconds after unload and receive SIGKILL by exact identity: SpringBoard [1371],
+runningboardd [1375], backboardd [1377], logd [1381], notifyd [1421], cfprefsd
+[2336] and datamigrator [12210]. Each label removal prints `remove error: No such
+file or directory` and exits 1, as the launch plan documents. The managed jobs
+and their manager then exit within about 12 seconds without a signal. Both round
+sockets are removed.
+
+The read-only exit check passes all 21 comparisons in 1.99 seconds. The nine
+baseline identities and matching hashes remain, and both manager results are 0
+from Darwin process 95,504. Defunct processes rise from 41 to 49: the seven killed
+originals and wrapper [91157], all children of host launchd. This server's Darwin
+process IDs now sit near 95,500 and grew about 0.097 per second at idle between
+the manager probes at 05:59:29 and 09:19:35 UTC. Another replay on this server
+would reach the capture limit almost at once.
+
+Data migration ran again although the previous round's datamigrator exited 0 on
+the same shared v42 data. Darwin process IDs climbed from 12,210 at datamigrator's
+start to 91,157 at the twelfth wrapper, 15.5 minutes later, and migration had not
+finished. That climb, not a SpringBoard failure, triggered the capture limit.
+
+The host scans at entry and exit show the other owners unchanged. `xsim-native-aux`
+keeps the orphaned p74b server, container 2983240/start 7491931, and the host
+bridge 2545976/start 7488600. `xsim-native` runs no darlingserver. Display keeps
+its server, container 164/start 128354. No other owner's container, prefix,
+server or bridge is touched.
+
+Evidence: `.cache/evidence/bootstrap-v70-acceptance-revalidation-20261022-r1/`, with
+`final-summary.json`, the entry and exit checks, every command record and the
+controller sources. Frozen capture
+`/mnt/DATA/xsim-linux-cache/bootstrap-v70-acceptance-revalidation-capture-v1`,
+manifest `05b99a5b03ebbbd23ed1b6318d943ea6a1e10105ac56b6339a314cb6f5dfaeed`, has
+4607 read-only payloads. `tools/verify_snapshot.py` passes it in 0.584 seconds.
+The first verification attempt ran it with `python3 -I`, which cannot import the
+tool's sibling module, and exited 1; that record is kept in `freeze-receipt/`.
+
+No provider, Apple file, overlay, prefix or job definition changes. No unit tests
+run, because the checkout carries the recovered unqualified kernel candidate code
+(commit `0d18753`) and this round executes none of it. All four acceptance checks
+remain false.
+
+Contributor: Anthropic claude-opus-5-5.
 
 ## Original CA state-control service boundary on unchanged v70
 
