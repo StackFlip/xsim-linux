@@ -1,0 +1,1161 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 587270e..60bca24 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -112,6 +112,7 @@ add_executable(darlingserver
+ 	src/call.cpp
+ 	src/sandbox.cpp
+ 	src/sync-ipc-linux.cpp
++	src/xsim-iokit-power.cpp
+ 	src/registry.cpp
+ 	src/logging.cpp
+ 	src/process.cpp
+diff --git a/duct-tape/CMakeLists.txt b/duct-tape/CMakeLists.txt
+index 9cb16d5..0f686c2 100644
+--- a/duct-tape/CMakeLists.txt
++++ b/duct-tape/CMakeLists.txt
+@@ -166,7 +166,7 @@ set(MIG_USER_SOURCE_SUFFIX "_user.c")
+ set(MIG_SERVER_SOURCE_SUFFIX "_server.c")
+ set(MIG_SERVER_HEADER_SUFFIX "_server.h")
+ 
+-mig(xnu/osfmk/device/device.defs)
++mig(xnu/osfmk/device/xsim_iokit_power.defs)
+ mig(xnu/osfmk/default_pager/default_pager_alerts.defs)
+ mig(xnu/osfmk/default_pager/default_pager_object.defs)
+ mig(xnu/osfmk/kextd/kextd_mach.defs)
+@@ -249,7 +249,7 @@ add_custom_target(kernel_mig_generate
+ 		${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/mach/clock_reply_user.c
+ 		${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/mach/mach_eventlink_server.c
+ 		${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/mach/mach_eventlink_server.h
+-		${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/device/device_server.c
++		${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/device/xsim_iokit_power_server.c
+ 		${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/UserNotification/UNDReplyServer.c
+ )
+ 
+@@ -273,6 +273,7 @@ add_library(darlingserver_duct_tape STATIC
+ 	src/fileport.c
+ 	src/sync-ipc-validation.c
+ 	src/sync-ipc-backend.c
++	src/iokit-power.c
+ 
+ 	xnu/libkern/os/refcnt.c
+ 	xnu/libkern/gen/OSAtomicOperations.c
+@@ -354,7 +355,7 @@ add_library(darlingserver_duct_tape STATIC
+ 	${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/mach/thread_act_server.c
+ 	${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/mach/mach_eventlink_server.c
+ 	${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/mach/vm32_map_server.c
+-	${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/device/device_server.c
++	${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/device/xsim_iokit_power_server.c
+ 	${CMAKE_CURRENT_BINARY_DIR}/xnu/osfmk/UserNotification/UNDReplyServer.c
+ 
+ 	pthread/kern_synch.c
+diff --git a/duct-tape/include/darlingserver/duct-tape.h b/duct-tape/include/darlingserver/duct-tape.h
+index cb1d29b..bc0fff9 100644
+--- a/duct-tape/include/darlingserver/duct-tape.h
++++ b/duct-tape/include/darlingserver/duct-tape.h
+@@ -67,6 +67,9 @@ void dtape_sync_ipc_init(void);
+ void dtape_sync_ipc_task_dying(dtape_task_t*);
+ void dtape_sync_ipc_thread_dying(dtape_thread_t*);
+ bool dtape_watchports_has(dtape_task_t*);
++void dtape_iokit_power_init(void);
++void dtape_iokit_power_publish(uint64_t inhibit_delay_max_usec, uint32_t flags);
++void dtape_iokit_power_event(uint16_t type, uint32_t flags, int32_t status, uint64_t sequence, uint64_t value);
+ 
+ dtape_thread_t* dtape_thread_create(dtape_task_t* task, uint64_t nsid, void* context);
+ dtape_kqchan_mach_port_t* dtape_kqchan_mach_port_create(dtape_task_t* owning_task, uint32_t port, uint64_t receive_buffer, uint64_t receive_buffer_size, uint64_t saved_filter_flags, dtape_kqchan_mach_port_notification_callback_f notification_callback, void* context);
+diff --git a/duct-tape/src/init.c b/duct-tape/src/init.c
+index 0aeca75..6dd3bac 100644
+--- a/duct-tape/src/init.c
++++ b/duct-tape/src/init.c
+@@ -37,6 +37,7 @@ void user_data_attr_manager_init(void);
+ void ipc_voucher_init(void);
+ void mach_init_activity_id(void);
+ void xsim_bank_voucher_init(void);
++void dtape_iokit_power_init(void);
+ 
+ void dtape_timer_init(void);
+ void dtape_mk_timer_init(void);
+@@ -89,6 +90,9 @@ void dtape_init(const dtape_hooks_t* hooks) {
+ 	dtape_log_debug("xsim_bank_voucher_init");
+ 	xsim_bank_voucher_init();
+ 
++	dtape_log_debug("dtape_iokit_power_init");
++	dtape_iokit_power_init();
++
+ 	dtape_log_debug("dtape_task_init");
+ 	dtape_task_init();
+ 
+diff --git a/duct-tape/src/iokit-power.c b/duct-tape/src/iokit-power.c
+new file mode 100644
+index 0000000..609fb56
+--- /dev/null
++++ b/duct-tape/src/iokit-power.c
+@@ -0,0 +1,675 @@
++/* IOKit system-power root domain backed by the Linux host's logind.
++ *
++ * Original IOKit's IORegisterForSystemPower (IOKit 4cac30af, VM 0xb025) takes
++ * the main port from host_get_io_master, looks up
++ * IOPower:/IOPowerConnection/IOPMrootDomain (request 2809), opens a type-0
++ * user client (2862) and registers IOAppPowerStateInterest (2869).
++ * IOAllowPowerChange and IOCancelPowerChange call connect method selectors 3
++ * and 4 (2865); IOServiceClose sends 2816. Those five requests are served
++ * here with XNU's answers (xnu-12377.1.9 iokit/Kernel/IOUserClient.cpp,
++ * RootDomainUserClient.cpp, IOServicePM.cpp). No other IOKit request has a
++ * routine, so the kernel answers MIG_BAD_ID for it.
++ *
++ * Nothing is published unless darlingserver holds a live connection to the
++ * host bridge (native/iokit_power_bridge.c), which has installed a logind
++ * PrepareForSleep match and holds a logind "sleep" delay inhibitor. Then the
++ * main port becomes HOST_IO_MASTER_PORT as in XNU's device_service_create
++ * (osfmk/device/device_init.c:78-83). The registry entry exists only while
++ * that connection lives. Afterwards lookups find nothing, and opens and new
++ * interests answer kIOReturnNoDevice.
++ *
++ * Event mapping, logind to IOKit app power interest:
++ *   PrepareForSleep(true)  kIOMessageSystemWillSleep, argument = response token
++ *   PrepareForSleep(false) kIOMessageSystemWillPowerOn, kIOMessageSystemHasPoweredOn
++ * logind offers no vetoable sleep query, so kIOMessageCanSystemSleep and
++ * kIOMessageSystemWillNotSleep are never sent. A cancel in reply to WillSleep
++ * counts as a response and vetoes nothing, as XNU treats a cancel when
++ * kIOPMSkipAskPowerDown is set (IOServicePM.cpp:8560-8570). When every
++ * notified client has responded, the bridge closes its inhibitor. logind waits
++ * at most InhibitDelayMaxUSec for that, not XNU's 30 seconds.
++ */
++#include <darlingserver/duct-tape.h>
++#include <darlingserver/duct-tape/locks.h>
++#include <darlingserver/duct-tape/log.h>
++#include <kern/host.h>
++#include <kern/ipc_kobject.h>
++#include <kern/ipc_mig.h>
++#include <kern/task.h>
++#include <ipc/ipc_port.h>
++#include <mach/host_special_ports.h>
++#include <mach/notify.h>
++#include <device/xsim_iokit_power_server.h>
++#include <IOKit/IOReturn.h>
++#include <iokit_power_bridge.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* iokit/IOKit/IOMessage.h:162,172,181; IOKit/pwr_mgt/IOPMLibDefs.h:33-34,50;
++ * IOKit/OSMessageNotification.h:52,62; IOKit/IOUserClient.h:99. */
++static const uint32_t kIOMessageSystemWillSleep = iokit_common_err(0x280);
++static const uint32_t kIOMessageSystemWillPowerOn = iokit_common_err(0x320);
++static const uint32_t kIOMessageSystemHasPoweredOn = iokit_common_err(0x300);
++enum {
++	kPMAllowPowerChange = 3, kPMCancelPowerChange = 4, kNumPMMethods = 19,
++	kIOServiceMessageNotificationType = 160, kOSNotificationMessageID = 53,
++	kIOUserNotifyMaxMessageSize = 64,
++};
++static const char ROOT_DOMAIN_PATH[] = "IOPower:/IOPowerConnection/IOPMrootDomain";
++static const char APP_POWER_INTEREST[] = "IOAppPowerStateInterest";
++
++enum object_kind { ROOT_DOMAIN = 1, USER_CLIENT, NOTIFIER };
++
++struct IOObject {
++	enum object_kind kind;
++	os_refcnt_t refs;
++	ipc_port_t port;
++	struct IOObject *next;
++	int pid;
++	bool closed;                    /* USER_CLIENT */
++	bool registered, awaiting;      /* NOTIFIER */
++	uint16_t ordinal;
++	ipc_port_t wake_port;
++	io_user_reference_t reference[8];
++};
++
++extern void dtape_iokit_power_bridge_send(uint16_t type, uint64_t sequence, uint64_t value);
++
++static dtape_mutex_t power_lock;
++static ipc_port_t main_port;
++static int main_device_kobject;
++static struct IOObject root_domain = { .kind = ROOT_DOMAIN };
++static struct IOObject *clients, *notifiers;
++static unsigned int client_count, notifier_count;
++static bool backend_up;
++static struct {
++	bool active, delivering, released, synthetic;
++	uint16_t serial;
++	unsigned int pending;
++	uint64_t sequence;
++} sleep_state;
++
++void dtape_iokit_power_init(void)
++{
++	dtape_mutex_init(&power_lock);
++	os_ref_init(&root_domain.refs, NULL);
++}
++
++/* libsa's stdlib.h declares malloc and free only. */
++static void *zeroed(size_t size)
++{
++	void *memory = malloc(size);
++	if (memory) {
++		memset(memory, 0, size);
++	}
++	return memory;
++}
++
++static void object_retain(struct IOObject *object)
++{
++	os_ref_retain(&object->refs);
++}
++
++/* The last reference goes only after every send right is gone: the first send
++ * right carries a donated reference until its no-senders notification, as for
++ * semaphores (osfmk/kern/ipc_sync.c:121-147). */
++static void object_release(struct IOObject *object)
++{
++	if (os_ref_release(&object->refs) > 0) {
++		return;
++	}
++	if (IP_VALID(object->port)) {
++		ipc_port_dealloc_kernel(object->port);
++	}
++	if (IP_VALID(object->wake_port)) {
++		ipc_port_release_send(object->wake_port);
++	}
++	free(object);
++}
++
++/* Makes a send right and consumes one object reference, like XNU's outtran. */
++static ipc_port_t object_make_send(struct IOObject *object)
++{
++	if (!object) {
++		return IP_NULL;
++	}
++	ipc_kobject_type_t type = object->kind == USER_CLIENT ? IKOT_IOKIT_CONNECT : IKOT_IOKIT_OBJECT;
++	if (!ipc_kobject_make_send_lazy_alloc_port(&object->port, (ipc_kobject_t)object, type,
++	    IPC_KOBJECT_ALLOC_NONE, false, 0)) {
++		object_release(object);
++	}
++	return object->port;
++}
++
++static struct IOObject *object_from_port(ipc_port_t port, ipc_kobject_type_t type)
++{
++	struct IOObject *object = NULL;
++	if (!IP_VALID(port)) {
++		return NULL;
++	}
++	ip_lock(port);
++	if (ip_active(port) && ip_kotype(port) == type) {
++		object = (struct IOObject *)ip_get_kobject(port);
++		if (object) {
++			object_retain(object);
++		}
++	}
++	ip_unlock(port);
++	return object;
++}
++
++io_object_t iokit_lookup_object_port(ipc_port_t port) { return object_from_port(port, IKOT_IOKIT_OBJECT); }
++io_connect_t iokit_lookup_connect_port(ipc_port_t port) { return object_from_port(port, IKOT_IOKIT_CONNECT); }
++ipc_port_t iokit_make_object_port(io_object_t object) { return object_make_send(object); }
++ipc_port_t iokit_make_connect_port(io_connect_t object) { return object_make_send(object); }
++void iokit_remove_reference(io_object_t object) { if (object) object_release(object); }
++void iokit_remove_connect_reference(io_object_t object) { if (object) object_release(object); }
++
++static void report_state_locked(uint64_t *serial, uint64_t *counts)
++{
++	*serial = sleep_state.serial;
++	*counts = (uint64_t)client_count << 32 | notifier_count;
++}
++
++static void report_state(uint64_t serial, uint64_t counts)
++{
++	dtape_iokit_power_bridge_send(XSIM_IOKIT_POWER_STATE, serial, counts);
++}
++
++/* Called with power_lock held. True once the last notified client of an
++ * active sleep has responded; the caller then sends ACK_SLEEP unlocked. */
++static bool sleep_complete_locked(uint64_t *sequence)
++{
++	if (!sleep_state.active || sleep_state.delivering || sleep_state.released || sleep_state.pending) {
++		return false;
++	}
++	sleep_state.released = true;
++	*sequence = sleep_state.sequence;
++	return true;
++}
++
++static void clear_responses_locked(void)
++{
++	for (struct IOObject *notifier = notifiers; notifier; notifier = notifier->next) {
++		notifier->awaiting = false;
++	}
++	sleep_state.pending = 0;
++}
++
++/* XNU's IOServiceMessageUserNotification::handler message
++ * (iokit/Kernel/IOUserClient.cpp:1189-1287) in this kernel's message format:
++ * remote = the client's wake port, local = a moved send right to the
++ * notifier, one moved send right to the root domain, then
++ * OSNotificationHeader64 and IOServiceInterestContent64 with an 8-byte
++ * argument. Original IOKit's dispatcher (VM 0x7752) calls back only while the
++ * client still holds its own notifier reference. Called unlocked. */
++static kern_return_t deliver(struct IOObject *notifier, uint32_t message_type, uint64_t argument)
++{
++	enum {
++		HEADER = sizeof(mach_msg_header_t), BODY = sizeof(mach_msg_body_t),
++		DESCRIPTOR = sizeof(mach_msg_port_descriptor_t), NOTIFY = 8 + sizeof(notifier->reference),
++		CONTENT = 4 + 8, SIZE = HEADER + BODY + DESCRIPTOR + NOTIFY + CONTENT,
++	};
++	_Alignas(8) uint8_t message[SIZE] = {0};
++	mach_msg_header_t *header = (mach_msg_header_t *)message;
++	mach_msg_body_t *body = (mach_msg_body_t *)(message + HEADER);
++	mach_msg_port_descriptor_t *descriptor = (mach_msg_port_descriptor_t *)(message + HEADER + BODY);
++	uint8_t *payload = message + HEADER + BODY + DESCRIPTOR;
++	uint32_t content_size = kIOUserNotifyMaxMessageSize + CONTENT, type = kIOServiceMessageNotificationType;
++
++	object_retain(&root_domain);
++	ipc_port_t provider = object_make_send(&root_domain);
++	object_retain(notifier);
++	ipc_port_t local = object_make_send(notifier);
++
++	header->msgh_bits = MACH_MSGH_BITS_SET(MACH_MSG_TYPE_COPY_SEND, MACH_MSG_TYPE_MOVE_SEND, 0, MACH_MSGH_BITS_COMPLEX);
++	header->msgh_size = SIZE;
++	header->msgh_remote_port = notifier->wake_port;
++	header->msgh_local_port = local;
++	header->msgh_id = kOSNotificationMessageID;
++	body->msgh_descriptor_count = 1;
++	descriptor->name = provider;
++	descriptor->disposition = MACH_MSG_TYPE_MOVE_SEND;
++	descriptor->type = MACH_MSG_PORT_DESCRIPTOR;
++	memcpy(payload, &content_size, 4);
++	memcpy(payload + 4, &type, 4);
++	memcpy(payload + 8, notifier->reference, sizeof(notifier->reference));
++	memcpy(payload + NOTIFY, &message_type, 4);
++	memcpy(payload + NOTIFY + 4, &argument, 8);
++
++	boolean_t moved = FALSE;
++	kern_return_t result = kernel_mach_msg_send(header, SIZE, MACH_SEND_MSG | MACH_SEND_ALWAYS, 0, &moved);
++	if (!moved) {
++		ipc_port_release_send(provider);
++		ipc_port_release_send(local);
++	}
++	return result;
++}
++
++static struct IOObject **retain_notifiers_locked(unsigned int *count, bool await)
++{
++	struct IOObject **targets = zeroed((notifier_count ? notifier_count : 1) * sizeof(struct IOObject *));
++	unsigned int index = 0;
++	for (struct IOObject *notifier = notifiers; notifier && targets; notifier = notifier->next) {
++		if (await) {
++			notifier->ordinal = (uint16_t)index;
++			notifier->awaiting = true;
++		}
++		object_retain(notifier);
++		targets[index++] = notifier;
++	}
++	*count = targets ? index : 0;
++	if (!targets) {
++		dtape_log_error("iokit-power: no memory to notify %u interest notifiers", notifier_count);
++	}
++	return targets;
++}
++
++static void release_targets(struct IOObject **targets, unsigned int count)
++{
++	for (unsigned int index = 0; index < count; ++index) {
++		object_release(targets[index]);
++	}
++	free(targets);
++}
++
++static void power_sleep(uint32_t flags, uint64_t sequence)
++{
++	unsigned int count = 0;
++	uint64_t ack = 0, serial, counts;
++	bool synthetic = flags & XSIM_IOKIT_POWER_FLAG_SYNTHETIC;
++
++	dtape_mutex_lock(&power_lock);
++	if (!backend_up || sleep_state.active) {
++		bool duplicate = sleep_state.active;
++		dtape_mutex_unlock(&power_lock);
++		dtape_log_warning("iokit-power: ignored %s sleep %llu (%s)", synthetic ? "synthetic" : "logind",
++		    (unsigned long long)sequence, duplicate ? "a sleep is already active" : "backend down");
++		return;
++	}
++	uint16_t next = (uint16_t)(sleep_state.serial + 1);
++	sleep_state.active = true;
++	sleep_state.delivering = true;
++	sleep_state.released = false;
++	sleep_state.synthetic = synthetic;
++	sleep_state.serial = next ? next : 1;
++	sleep_state.sequence = sequence;
++	struct IOObject **targets = retain_notifiers_locked(&count, true);
++	sleep_state.pending = count;
++	uint16_t current = sleep_state.serial;
++	dtape_mutex_unlock(&power_lock);
++
++	for (unsigned int index = 0; index < count; ++index) {
++		uint32_t token = (uint32_t)current << 16 | targets[index]->ordinal;
++		kern_return_t result = deliver(targets[index], kIOMessageSystemWillSleep, token);
++		dtape_log_info("iokit-power: %s sleep %llu WillSleep to pid %d token %#x send %#x", synthetic ? "synthetic" : "logind",
++		    (unsigned long long)sequence, targets[index]->pid, token, result);
++		if (result != KERN_SUCCESS) {
++			dtape_mutex_lock(&power_lock);
++			if (targets[index]->awaiting) {
++				targets[index]->awaiting = false;
++				sleep_state.pending--;
++			}
++			dtape_mutex_unlock(&power_lock);
++		}
++	}
++
++	dtape_mutex_lock(&power_lock);
++	sleep_state.delivering = false;
++	bool completes = sleep_complete_locked(&ack);
++	report_state_locked(&serial, &counts);
++	dtape_mutex_unlock(&power_lock);
++	release_targets(targets, count);
++	dtape_log_info("iokit-power: sleep %llu serial %u notified %u", (unsigned long long)sequence, current, count);
++	report_state(serial, counts);
++	if (completes) {
++		dtape_iokit_power_bridge_send(XSIM_IOKIT_POWER_ACK_SLEEP, ack, 0);
++	}
++}
++
++static void power_wake(uint32_t flags, int32_t status, uint64_t sequence, uint64_t held)
++{
++	unsigned int count = 0;
++	bool synthetic = flags & XSIM_IOKIT_POWER_FLAG_SYNTHETIC;
++
++	dtape_mutex_lock(&power_lock);
++	if (!backend_up) {
++		dtape_mutex_unlock(&power_lock);
++		dtape_log_warning("iokit-power: ignored wake %llu (backend down)", (unsigned long long)sequence);
++		return;
++	}
++	bool was_sleeping = sleep_state.active;
++	sleep_state.active = false;
++	clear_responses_locked();
++	struct IOObject **targets = was_sleeping ? retain_notifiers_locked(&count, false) : NULL;
++	/* Without an inhibitor, a response can no longer delay a host sleep. */
++	if (!held) {
++		backend_up = false;
++	}
++	dtape_mutex_unlock(&power_lock);
++
++	for (unsigned int index = 0; index < count; ++index) {
++		kern_return_t will = deliver(targets[index], kIOMessageSystemWillPowerOn, 0);
++		kern_return_t has = deliver(targets[index], kIOMessageSystemHasPoweredOn, 0);
++		dtape_log_info("iokit-power: %s wake %llu to pid %d WillPowerOn %#x HasPoweredOn %#x",
++		    synthetic ? "synthetic" : "logind", (unsigned long long)sequence, targets[index]->pid, will, has);
++	}
++	release_targets(targets, count);
++	if (!was_sleeping) {
++		dtape_log_warning("iokit-power: wake %llu without a sleep seen by this server; nothing sent", (unsigned long long)sequence);
++	}
++	if (!held) {
++		dtape_log_warning("iokit-power: logind refused the delay inhibitor after wake (%d); root domain withdrawn", status);
++	}
++}
++
++static void power_disconnected(int32_t status, const char *why)
++{
++	dtape_mutex_lock(&power_lock);
++	bool was_up = backend_up;
++	backend_up = false;
++	sleep_state.active = false;
++	clear_responses_locked();
++	unsigned int clients_left = client_count, notifiers_left = notifier_count;
++	dtape_mutex_unlock(&power_lock);
++	dtape_log_warning("iokit-power: bridge %s (%d); root domain withdrawn (was up %d, clients %u, notifiers %u)",
++	    why, status, was_up, clients_left, notifiers_left);
++}
++
++void dtape_iokit_power_event(uint16_t type, uint32_t flags, int32_t status, uint64_t sequence, uint64_t value)
++{
++	switch (type) {
++	case XSIM_IOKIT_POWER_SLEEP: power_sleep(flags, sequence); break;
++	case XSIM_IOKIT_POWER_WAKE: power_wake(flags, status, sequence, value); break;
++	case XSIM_IOKIT_POWER_BUS_LOST: power_disconnected(status, "lost the system bus"); break;
++	case XSIM_IOKIT_POWER_DISCONNECTED: power_disconnected(status, "socket closed"); break;
++	default: dtape_log_warning("iokit-power: unexpected bridge record type %u", type); break;
++	}
++}
++
++void dtape_iokit_power_publish(uint64_t inhibit_delay_max_usec, uint32_t flags)
++{
++	main_port = ipc_kobject_alloc_port((ipc_kobject_t)&main_device_kobject, IKOT_MASTER_DEVICE, IPC_KOBJECT_ALLOC_NONE);
++	dtape_mutex_lock(&power_lock);
++	backend_up = true;
++	dtape_mutex_unlock(&power_lock);
++	kernel_set_special_port(host_priv_self(), HOST_IO_MASTER_PORT, ipc_port_make_send(main_port));
++	dtape_log_info("iokit-power: published HOST_IO_MASTER_PORT; logind InhibitDelayMaxUSec %llu, bridge flags %#x",
++	    (unsigned long long)inhibit_delay_max_usec, flags);
++}
++
++/* No-senders on a user client or notifier: the task released its last handle
++ * or died. XNU then closes the client (clientDied -> clientClose) or removes
++ * the interest notifier. */
++void dtape_iokit_power_no_senders(mach_msg_header_t *message)
++{
++	ipc_port_t port = ((mach_no_senders_notification_t *)message)->not_header.msgh_remote_port;
++	struct IOObject *object = (struct IOObject *)ip_get_kobject(port);
++	uint64_t ack = 0, serial, counts;
++	bool completes = false, changed = false;
++
++	if (!object) {
++		return;
++	}
++	dtape_mutex_lock(&power_lock);
++	if (object->kind == USER_CLIENT && !object->closed) {
++		object->closed = true;
++		for (struct IOObject **link = &clients; *link; link = &(*link)->next) {
++			if (*link == object) {
++				*link = object->next;
++				client_count--;
++				break;
++			}
++		}
++		changed = true;
++	} else if (object->kind == NOTIFIER && object->registered) {
++		object->registered = false;
++		for (struct IOObject **link = &notifiers; *link; link = &(*link)->next) {
++			if (*link == object) {
++				*link = object->next;
++				notifier_count--;
++				break;
++			}
++		}
++		if (object->awaiting) {
++			object->awaiting = false;
++			sleep_state.pending--;
++			completes = sleep_complete_locked(&ack);
++		}
++		changed = true;
++	}
++	report_state_locked(&serial, &counts);
++	dtape_mutex_unlock(&power_lock);
++	if (changed) {
++		dtape_log_info("iokit-power: no senders for %s of pid %d; clients %u notifiers %u",
++		    object->kind == USER_CLIENT ? "user client" : "interest notifier", object->pid,
++		    (unsigned int)(counts >> 32), (unsigned int)counts);
++		report_state(serial, counts);
++	}
++	if (completes) {
++		dtape_iokit_power_bridge_send(XSIM_IOKIT_POWER_ACK_SLEEP, ack, 0);
++	}
++	object_release(object);
++}
++
++/* io_registry_entry_from_path: IOUserClient.cpp:3408-3437. Not found is
++ * success with a null entry. */
++kern_return_t is_io_registry_entry_from_path(mach_port_t main_device, io_string_t path, io_object_t *registry_entry)
++{
++	if (!IP_VALID(main_port) || main_device != main_port) {
++		dtape_log_info("iokit-power: pid %d registry path refused: request port is not the IOKit main port", task_pid(current_task()));
++		return kIOReturnNotPrivileged;
++	}
++	dtape_mutex_lock(&power_lock);
++	bool found = backend_up && strcmp(path, ROOT_DOMAIN_PATH) == 0;
++	dtape_mutex_unlock(&power_lock);
++	*registry_entry = NULL;
++	if (found) {
++		object_retain(&root_domain);
++		*registry_entry = &root_domain;
++	}
++	dtape_log_info("iokit-power: pid %d registry path %s found %d", task_pid(current_task()), path, found);
++	return kIOReturnSuccess;
++}
++
++/* io_service_open_extended: IOUserClient.cpp:4377-4404, then
++ * RootDomainUserClient::initWithTask (RootDomainUserClient.cpp:47-61), which
++ * accepts any connect type. Failures after the checks return through result. */
++kern_return_t is_io_service_open_extended(io_object_t service, task_t owning_task, uint32_t connect_type,
++    NDR_record_t ndr, io_buf_ptr_t properties, mach_msg_type_number_t properties_count,
++    kern_return_t *result, io_connect_t *connection)
++{
++	(void)ndr;
++	(void)properties_count;
++	if (!service || service->kind != ROOT_DOMAIN || !owning_task || owning_task != current_task()) {
++		dtape_log_info("iokit-power: pid %d open refused: service %d kind %d, owning task %s",
++		    task_pid(current_task()), service != NULL, service ? (int)service->kind : 0,
++		    !owning_task ? "null" : owning_task == current_task() ? "self" : "not the caller");
++		return kIOReturnBadArgument;
++	}
++	if (properties) {
++		dtape_log_info("iokit-power: pid %d open refused: properties are unsupported", task_pid(current_task()));
++		return kIOReturnUnsupported;
++	}
++	*connection = NULL;
++	struct IOObject *client = zeroed(sizeof(*client));
++	if (!client) {
++		*result = kIOReturnNoMemory;
++		dtape_log_error("iokit-power: pid %d open: no memory for a user client", task_pid(current_task()));
++		return KERN_SUCCESS;
++	}
++	client->kind = USER_CLIENT;
++	client->pid = task_pid(owning_task);
++	os_ref_init(&client->refs, NULL);
++
++	uint64_t serial, counts;
++	dtape_mutex_lock(&power_lock);
++	bool up = backend_up;
++	if (up) {
++		client->next = clients;
++		clients = client;
++		client_count++;
++	}
++	report_state_locked(&serial, &counts);
++	dtape_mutex_unlock(&power_lock);
++	if (!up) {
++		free(client);
++		*result = kIOReturnNoDevice;
++		dtape_log_info("iokit-power: pid %d open type %u refused: backend down", task_pid(owning_task), connect_type);
++		return KERN_SUCCESS;
++	}
++	*connection = client;
++	*result = kIOReturnSuccess;
++	dtape_log_info("iokit-power: pid %d opened root domain user client type %u; clients %u",
++	    client->pid, connect_type, (unsigned int)(counts >> 32));
++	report_state(serial, counts);
++	return KERN_SUCCESS;
++}
++
++/* io_service_close: IOUserClient.cpp:4613-4636. A second close is ignored. */
++kern_return_t is_io_service_close(io_connect_t connection)
++{
++	uint64_t serial, counts;
++	if (!connection || connection->kind != USER_CLIENT) {
++		dtape_log_info("iokit-power: pid %d close refused: not a root domain user client", task_pid(current_task()));
++		return kIOReturnBadArgument;
++	}
++	dtape_mutex_lock(&power_lock);
++	bool first = !connection->closed;
++	if (first) {
++		connection->closed = true;
++		for (struct IOObject **link = &clients; *link; link = &(*link)->next) {
++			if (*link == connection) {
++				*link = connection->next;
++				client_count--;
++				break;
++			}
++		}
++	}
++	report_state_locked(&serial, &counts);
++	dtape_mutex_unlock(&power_lock);
++	dtape_log_info("iokit-power: pid %d %s user client; clients %u", connection->pid,
++	    first ? "closed" : "ignored second close of", (unsigned int)(counts >> 32));
++	if (first) {
++		report_state(serial, counts);
++	}
++	return kIOReturnSuccess;
++}
++
++/* io_connect_method: the IPC checks of IOUserClient.cpp:5173-5183, then
++ * RootDomainUserClient's argument counts for selectors 3 and 4
++ * (RootDomainUserClient.cpp:316-333) and allowPowerChange/cancelPowerChange,
++ * which accept any token and judge it later (IOServicePM.cpp:7265-7330,
++ * 8555-8588). Other root-domain selectors have no backend here. */
++kern_return_t is_io_connect_method(io_connect_t connection, uint32_t selector,
++    io_scalar_inband64_t scalar_input, mach_msg_type_number_t scalar_input_count,
++    io_struct_inband_t inband_input, mach_msg_type_number_t inband_input_count,
++    mach_vm_address_t ool_input, mach_vm_size_t ool_input_size,
++    io_struct_inband_t inband_output, mach_msg_type_number_t *inband_output_count,
++    io_scalar_inband64_t scalar_output, mach_msg_type_number_t *scalar_output_count,
++    mach_vm_address_t ool_output, mach_vm_size_t *ool_output_size)
++{
++	(void)inband_input;
++	(void)inband_output;
++	if (!connection || connection->kind != USER_CLIENT) {
++		dtape_log_info("iokit-power: pid %d method %u refused: not a root domain user client", task_pid(current_task()), selector);
++		return kIOReturnBadArgument;
++	}
++	if (ool_input && ool_input_size <= sizeof(io_struct_inband_t)) {
++		return kIOReturnIPCError;
++	}
++	if (ool_output && (*ool_output_size <= sizeof(io_struct_inband_t) || *ool_output_size > UINT32_MAX)) {
++		return kIOReturnIPCError;
++	}
++	bzero(scalar_output, *scalar_output_count * sizeof(scalar_output[0]));
++
++	kern_return_t answer;
++	if (selector == kPMAllowPowerChange || selector == kPMCancelPowerChange) {
++		if (scalar_input_count != 1 || inband_input_count || ool_input || *scalar_output_count
++		    || *inband_output_count || ool_output) {
++			answer = kIOReturnBadArgument;
++		} else {
++			uint32_t token = (uint32_t)scalar_input[0];
++			bool accepted = false, completes = false;
++			uint64_t ack = 0;
++			dtape_mutex_lock(&power_lock);
++			if (backend_up && sleep_state.active && token >> 16 == sleep_state.serial) {
++				for (struct IOObject *notifier = notifiers; notifier; notifier = notifier->next) {
++					if (notifier->awaiting && notifier->ordinal == (token & 0xffff)) {
++						notifier->awaiting = false;
++						sleep_state.pending--;
++						accepted = true;
++						break;
++					}
++				}
++				completes = accepted && sleep_complete_locked(&ack);
++			}
++			dtape_mutex_unlock(&power_lock);
++			dtape_log_info("iokit-power: pid %d %s token %#x accepted %d completes %d", connection->pid,
++			    selector == kPMAllowPowerChange ? "allow" : "cancel", token, accepted, completes);
++			if (completes) {
++				dtape_iokit_power_bridge_send(XSIM_IOKIT_POWER_ACK_SLEEP, ack, 0);
++			}
++			answer = kIOReturnSuccess;
++		}
++	} else if (selector < kNumPMMethods) {
++		answer = kIOReturnUnsupported;
++	} else {
++		answer = kIOReturnBadArgument;
++	}
++	if (answer != kIOReturnSuccess) {
++		dtape_log_info("iokit-power: pid %d method %u answered %#x (scalar inputs %u, struct input %u)", connection->pid,
++		    selector, answer, scalar_input_count, inband_input_count);
++	}
++	*scalar_output_count = 0;
++	*inband_output_count = 0;
++	*ool_output_size = 0;
++	return answer;
++}
++
++/* io_service_add_interest_notification_64: IOUserClient.cpp:3173-3285. */
++kern_return_t is_io_service_add_interest_notification_64(io_object_t service, io_name_t type_of_interest,
++    mach_port_t wake_port, io_async_ref64_t reference, mach_msg_type_number_t reference_count,
++    io_object_t *notification)
++{
++	uint64_t serial, counts;
++	if (!service || service->kind != ROOT_DOMAIN || reference_count > 8) {
++		dtape_log_info("iokit-power: pid %d interest refused: service %d, reference count %u", task_pid(current_task()),
++		    service != NULL, reference_count);
++		return kIOReturnBadArgument;
++	}
++	if (strcmp(type_of_interest, APP_POWER_INTEREST) != 0) {
++		dtape_log_info("iokit-power: pid %d interest %s is unsupported", task_pid(current_task()), type_of_interest);
++		return kIOReturnUnsupported;
++	}
++	struct IOObject *notifier = zeroed(sizeof(*notifier));
++	if (!notifier) {
++		dtape_log_error("iokit-power: pid %d interest: no memory for a notifier", task_pid(current_task()));
++		return kIOReturnNoResources;
++	}
++	notifier->kind = NOTIFIER;
++	notifier->pid = task_pid(current_task());
++	os_ref_init(&notifier->refs, NULL);
++	memcpy(notifier->reference, reference, reference_count * sizeof(reference[0]));
++
++	dtape_mutex_lock(&power_lock);
++	bool up = backend_up;
++	if (up) {
++		notifier->registered = true;
++		notifier->next = notifiers;
++		notifiers = notifier;
++		notifier_count++;
++		/* The send right now belongs to the notifier. */
++		notifier->wake_port = wake_port;
++	}
++	report_state_locked(&serial, &counts);
++	dtape_mutex_unlock(&power_lock);
++	if (!up) {
++		free(notifier);
++		dtape_log_info("iokit-power: pid %d interest refused: backend down", task_pid(current_task()));
++		return kIOReturnNoDevice;
++	}
++	*notification = notifier;
++	dtape_log_info("iokit-power: pid %d registered %s; notifiers %u", notifier->pid, type_of_interest, (unsigned int)counts);
++	report_state(serial, counts);
++	return kIOReturnSuccess;
++}
+diff --git a/duct-tape/xnu/osfmk/device/xsim_iokit_power.defs b/duct-tape/xnu/osfmk/device/xsim_iokit_power.defs
+new file mode 100644
+index 0000000..7f2867c
+--- /dev/null
++++ b/duct-tape/xnu/osfmk/device/xsim_iokit_power.defs
+@@ -0,0 +1,101 @@
++/*
++ * The IOKit requests that original IOKit's IORegisterForSystemPower,
++ * IOAllowPowerChange, IOCancelPowerChange and IOServiceClose send, served by
++ * darlingserver's root domain (duct-tape/src/iokit-power.c).
++ *
++ * Message numbers and declarations are XNU's kernel-server ones from
++ * osfmk/device/device.defs (xnu-12377.1.9): io_registry_entry_from_path
++ * 2809 (:198-202), io_service_close 2816 (:244-246), io_service_open_extended
++ * 2862 (:585-593), io_connect_method 2865 (:614-627) and
++ * io_service_add_interest_notification_64 2869 (:671-677). Every other number
++ * is a skip, so the kernel answers MIG_BAD_ID for it.
++ */
++subsystem KernelServer iokit 2800;
++
++#include <mach/std_types.defs>
++#include <mach/mach_types.defs>
++
++import <device/xsim_iokit_power_types.h>;
++
++serverprefix is_;
++
++type io_name_t            = c_string[*:128];
++type io_string_t          = c_string[*:512];
++type io_struct_inband_t   = array[*:4096] of char;
++type io_buf_ptr_t         = ^array[] of MACH_MSG_TYPE_INTEGER_8;
++type NDR_record_t         = struct[8] of char;
++type io_user_scalar_t     = uint64_t;
++type io_user_reference_t  = uint64_t;
++type io_scalar_inband64_t = array[*:16] of io_user_scalar_t;
++type io_async_ref64_t     = array[*:8] of io_user_reference_t;
++
++type io_object_t = mach_port_t
++		ctype: mach_port_t
++		intran: io_object_t iokit_lookup_object_port(mach_port_t)
++		outtran: mach_port_t iokit_make_object_port(io_object_t)
++		destructor: iokit_remove_reference(io_object_t)
++		;
++
++type io_connect_t = mach_port_t
++		ctype: mach_port_t
++		intran: io_connect_t iokit_lookup_connect_port(mach_port_t)
++		outtran: mach_port_t iokit_make_connect_port(io_connect_t)
++		destructor: iokit_remove_connect_reference(io_connect_t)
++		;
++
++skip; skip; skip; skip; skip; skip; skip; skip; skip;		/* 2800-2808 */
++
++routine io_registry_entry_from_path(				/* 2809 */
++	    main_port		: mach_port_t;
++	in  path		: io_string_t;
++	out registry_entry	: io_object_t
++	);
++
++skip; skip; skip; skip; skip; skip;				/* 2810-2815 */
++
++routine io_service_close(					/* 2816 */
++	    connection		: io_connect_t
++	);
++
++skip; skip; skip; skip; skip; skip; skip; skip; skip; skip;	/* 2817-2826 */
++skip; skip; skip; skip; skip; skip; skip; skip; skip; skip;	/* 2827-2836 */
++skip; skip; skip; skip; skip; skip; skip; skip; skip; skip;	/* 2837-2846 */
++skip; skip; skip; skip; skip; skip; skip; skip; skip; skip;	/* 2847-2856 */
++skip; skip; skip; skip; skip;					/* 2857-2861 */
++
++routine io_service_open_extended(				/* 2862 */
++	    service		: io_object_t;
++	in  owningTask		: task_t;
++	in  connect_type	: uint32_t;
++	in  ndr			: NDR_record_t;
++	in  properties		: io_buf_ptr_t, physicalcopy;
++	out result		: kern_return_t;
++	out connection		: io_connect_t
++	);
++
++skip; skip;							/* 2863-2864 */
++
++routine io_connect_method(					/* 2865 */
++	    connection		: io_connect_t;
++	in  selector		: uint32_t;
++
++	in  scalar_input	: io_scalar_inband64_t;
++	in  inband_input	: io_struct_inband_t;
++	in  ool_input		: mach_vm_address_t;
++	in  ool_input_size	: mach_vm_size_t;
++
++	out inband_output	: io_struct_inband_t, CountInOut;
++	out scalar_output	: io_scalar_inband64_t, CountInOut;
++	in  ool_output		: mach_vm_address_t;
++	inout ool_output_size	: mach_vm_size_t
++	);
++
++skip; skip; skip;						/* 2866-2868 */
++
++routine io_service_add_interest_notification_64(		/* 2869 */
++	    service		: io_object_t;
++	in  type_of_interest	: io_name_t;
++	in  wake_port		: mach_port_make_send_t;
++	in  reference		: io_async_ref64_t;
++	out notification	: io_object_t
++	);
+diff --git a/duct-tape/xnu/osfmk/device/xsim_iokit_power_types.h b/duct-tape/xnu/osfmk/device/xsim_iokit_power_types.h
+new file mode 100644
+index 0000000..fc7d4d1
+--- /dev/null
++++ b/duct-tape/xnu/osfmk/device/xsim_iokit_power_types.h
+@@ -0,0 +1,28 @@
++/* Kernel-side IOKit types for xsim_iokit_power.defs, laid out as XNU's
++ * osfmk/device/device_types.h under KERNEL (xnu-12377.1.9). This server does
++ * not define IOKIT, so device_types.h provides only io_buf_ptr_t. */
++#ifndef XSIM_IOKIT_POWER_TYPES_H
++#define XSIM_IOKIT_POWER_TYPES_H
++
++#include <device/device_types.h>
++#include <mach/ndr.h>
++
++typedef char                    io_name_t[128];
++typedef char                    io_string_t[512];
++typedef char                    io_struct_inband_t[4096];
++typedef uint64_t                io_user_scalar_t;
++typedef uint64_t                io_user_reference_t;
++typedef io_user_scalar_t        io_scalar_inband64_t[16];
++typedef io_user_reference_t     io_async_ref64_t[8];
++
++typedef struct IOObject *       io_object_t;
++typedef io_object_t             io_connect_t;
++
++extern io_object_t iokit_lookup_object_port(ipc_port_t port);
++extern io_connect_t iokit_lookup_connect_port(ipc_port_t port);
++extern ipc_port_t iokit_make_object_port(io_object_t object);
++extern ipc_port_t iokit_make_connect_port(io_connect_t object);
++extern void iokit_remove_reference(io_object_t object);
++extern void iokit_remove_connect_reference(io_object_t object);
++
++#endif
+diff --git a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
+index 7062035..4f42d1d 100644
+--- a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
+@@ -124,7 +124,11 @@
+ 
+ #include <security/mac_mach_internal.h>
+ 
++#ifdef __DARLING__
++#include <device/xsim_iokit_power_server.h>
++#else
+ #include <device/device_server.h>
++#endif
+ 
+ #include <string.h>
+ 
+diff --git a/duct-tape/xnu/osfmk/kern/ipc_kobject.c b/duct-tape/xnu/osfmk/kern/ipc_kobject.c
+index 408cb36..43ada15 100644
+--- a/duct-tape/xnu/osfmk/kern/ipc_kobject.c
++++ b/duct-tape/xnu/osfmk/kern/ipc_kobject.c
+@@ -108,7 +108,12 @@
+ #include <mach/mach_eventlink_server.h>
+ 
+ #include <device/device_types.h>
++#ifdef __DARLING__
++#include <device/xsim_iokit_power_server.h>
++extern void dtape_iokit_power_no_senders(mach_msg_header_t *);
++#else
+ #include <device/device_server.h>
++#endif
+ 
+ #if     CONFIG_USER_NOTIFICATION
+ #include <UserNotification/UNDReplyServer.h>
+@@ -1257,6 +1262,13 @@ ipc_kobject_notify(
+ 			ipc_eventlink_notify(request_header);
+ 			return TRUE;
+ 
++#ifdef __DARLING__
++		case IKOT_IOKIT_OBJECT:
++		case IKOT_IOKIT_CONNECT:
++			dtape_iokit_power_no_senders(request_header);
++			return TRUE;
++#endif
++
+ 		case IKOT_TASK_CONTROL:
+ 			task_port_notify(request_header);
+ 			return TRUE;
+diff --git a/internal-include/darlingserver/server.hpp b/internal-include/darlingserver/server.hpp
+index b960f17..923a2c1 100644
+--- a/internal-include/darlingserver/server.hpp
++++ b/internal-include/darlingserver/server.hpp
+@@ -32,6 +32,9 @@
+ #include <darlingserver/monitor.hpp>
+ 
+ namespace DarlingServer {
++	// xsim: connect the IOKit power root domain to its host bridge, if configured.
++	void xsimIOKitPowerStart();
++
+ 	// NOTE: server instances MUST be created with `new` rather than as a normal local/stack variable
+ 	class Server {
+ 		friend class Monitor;
+diff --git a/src/server.cpp b/src/server.cpp
+index 130a2be..89ae568 100644
+--- a/src/server.cpp
++++ b/src/server.cpp
+@@ -537,6 +537,8 @@ void DarlingServer::Server::start() {
+ 	// perform dtape initialization that requires a microthread context
+ 	Thread::kernelSync(dtape_init_in_thread);
+ 
++	xsimIOKitPowerStart();
++
+ 	while (true) {
+ 		if (_canRead) {
+ 			_canRead = _inbox.receiveMany(_listenerSocket);
+diff --git a/src/xsim-iokit-power.cpp b/src/xsim-iokit-power.cpp
+new file mode 100644
+index 0000000..dd94300
+--- /dev/null
++++ b/src/xsim-iokit-power.cpp
+@@ -0,0 +1,172 @@
++/* darlingserver's end of the Linux host power bridge (native/iokit_power_bridge.c).
++ *
++ * XSIM_IOKIT_POWER_BRIDGE names the bridge's SOCK_SEQPACKET socket. A static
++ * initializer reads it and removes it from the environment before main()
++ * clones launchd, so no Darling process inherits it. When it is unset, the
++ * bridge is unreachable, or its HELLO reports no inhibitor, nothing is
++ * published and host_get_io_master keeps answering a null port.
++ *
++ * Bridge records are processed in arrival order by one kernel microthread at
++ * a time; kernel code answers through dtape_iokit_power_bridge_send.
++ */
++#include <darlingserver/server.hpp>
++#include <darlingserver/thread.hpp>
++#include <darlingserver/logging.hpp>
++#include <darlingserver/utility.hpp>
++#include <darlingserver/duct-tape.h>
++#include <iokit_power_bridge.h>
++
++#include <cerrno>
++#include <cstdlib>
++#include <cstring>
++#include <deque>
++#include <mutex>
++#include <string>
++
++#include <fcntl.h>
++#include <poll.h>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++
++namespace {
++
++DarlingServer::Log powerLog("iokit-power");
++
++std::string bridgePath = [] {
++	const char* value = getenv(XSIM_IOKIT_POWER_ENV);
++	std::string path = value ? value : "";
++	unsetenv(XSIM_IOKIT_POWER_ENV);
++	return path;
++}();
++
++std::mutex sendLock;
++int bridgeFD = -1;
++
++std::mutex queueLock;
++std::deque<xsim_iokit_power_record> queue;
++bool draining = false;
++
++void drain() {
++	while (true) {
++		xsim_iokit_power_record record;
++		{
++			std::unique_lock lock(queueLock);
++			if (queue.empty()) {
++				draining = false;
++				return;
++			}
++			record = queue.front();
++			queue.pop_front();
++		}
++		dtape_iokit_power_event(record.type, record.flags, record.status, record.sequence, record.value);
++	}
++}
++
++void enqueue(const xsim_iokit_power_record& record) {
++	bool start = false;
++	{
++		std::unique_lock lock(queueLock);
++		queue.push_back(record);
++		if (!draining) {
++			draining = true;
++			start = true;
++		}
++	}
++	if (start) {
++		DarlingServer::Thread::kernelAsync(drain);
++	}
++}
++
++void onBridgeEvent(std::shared_ptr<DarlingServer::Monitor> monitor, DarlingServer::Monitor::Event events) {
++	bool closed = false;
++	while (true) {
++		xsim_iokit_power_record record;
++		ssize_t length = recv(monitor->fd()->fd(), &record, sizeof(record), MSG_DONTWAIT);
++		if (length == sizeof(record) && record.magic == XSIM_IOKIT_POWER_MAGIC && record.version == XSIM_IOKIT_POWER_VERSION) {
++			enqueue(record);
++			continue;
++		}
++		if (length < 0 && errno == EINTR) {
++			continue;
++		}
++		if (length < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
++			break;
++		}
++		powerLog.warning() << "IOKit power bridge: closing after recv " << length << " (errno " << (length < 0 ? errno : 0) << ")" << powerLog.endLog;
++		closed = true;
++		break;
++	}
++	if (closed || static_cast<uint64_t>(events & DarlingServer::Monitor::Event::HangUp) != 0) {
++		{
++			std::unique_lock lock(sendLock);
++			bridgeFD = -1;
++		}
++		DarlingServer::Server::sharedInstance().removeMonitor(monitor);
++		enqueue(xsim_iokit_power_record{XSIM_IOKIT_POWER_MAGIC, XSIM_IOKIT_POWER_VERSION, XSIM_IOKIT_POWER_DISCONNECTED, 0, -ECONNRESET, 0, 0});
++	}
++}
++
++}
++
++extern "C" void dtape_iokit_power_bridge_send(uint16_t type, uint64_t sequence, uint64_t value) {
++	xsim_iokit_power_record record{XSIM_IOKIT_POWER_MAGIC, XSIM_IOKIT_POWER_VERSION, type, 0, 0, sequence, value};
++	std::unique_lock lock(sendLock);
++	if (bridgeFD < 0) {
++		powerLog.warning() << "IOKit power bridge: record " << type << " not sent; bridge closed" << powerLog.endLog;
++		return;
++	}
++	if (send(bridgeFD, &record, sizeof(record), MSG_NOSIGNAL | MSG_DONTWAIT) != sizeof(record)) {
++		powerLog.warning() << "IOKit power bridge: send of record " << type << " failed: " << strerror(errno) << powerLog.endLog;
++	}
++}
++
++void DarlingServer::xsimIOKitPowerStart() {
++	if (bridgePath.empty()) {
++		powerLog.info() << XSIM_IOKIT_POWER_ENV " is unset; no IOKit main port is published" << powerLog.endLog;
++		return;
++	}
++	sockaddr_un address{};
++	address.sun_family = AF_UNIX;
++	if (bridgePath.size() >= sizeof(address.sun_path)) {
++		powerLog.warning() << "IOKit power bridge path is too long; nothing published" << powerLog.endLog;
++		return;
++	}
++	memcpy(address.sun_path, bridgePath.c_str(), bridgePath.size() + 1);
++
++	int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
++	if (fd < 0 || connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
++		powerLog.warning() << "IOKit power bridge " << bridgePath << " unreachable: " << strerror(errno) << "; nothing published" << powerLog.endLog;
++		if (fd >= 0) {
++			close(fd);
++		}
++		return;
++	}
++	pollfd waiter{fd, POLLIN, 0};
++	xsim_iokit_power_record hello{};
++	ssize_t length = poll(&waiter, 1, 5000) == 1 ? recv(fd, &hello, sizeof(hello), 0) : -1;
++	if (length != sizeof(hello) || hello.magic != XSIM_IOKIT_POWER_MAGIC || hello.version != XSIM_IOKIT_POWER_VERSION
++	    || hello.type != XSIM_IOKIT_POWER_HELLO) {
++		powerLog.warning() << "IOKit power bridge sent no valid HELLO (" << length << " bytes); nothing published" << powerLog.endLog;
++		close(fd);
++		return;
++	}
++	if (hello.status != 0) {
++		powerLog.warning() << "IOKit power bridge holds no logind inhibitor (" << hello.status << "); nothing published" << powerLog.endLog;
++		close(fd);
++		return;
++	}
++
++	Thread::kernelSync([&]() {
++		dtape_iokit_power_publish(hello.value, hello.flags);
++	});
++	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
++	{
++		std::unique_lock lock(sendLock);
++		bridgeFD = fd;
++	}
++	Server::sharedInstance().addMonitor(std::make_shared<Monitor>(std::make_shared<FD>(fd),
++		Monitor::Event::Readable | Monitor::Event::HangUp, false, false, onBridgeEvent));
++	powerLog.info() << "IOKit power bridge " << bridgePath << " connected; InhibitDelayMaxUSec " << hello.value
++		<< ", flags " << hello.flags << powerLog.endLog;
++}

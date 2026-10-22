@@ -1,7 +1,103 @@
 ## Status
-Blocker: Original backboardd traps in SystemWake after IORegisterForSystemPower returns no connection; an original-IOKit probe finds that host_get_io_master returns a null port and the power-domain lookup fails with an invalid Mach destination before any service opens.
-Evidence: .cache/evidence/native-systemwake-power-registration-v67-aux-r1/summary.json
-Next: Kernel must supply a reachable Linux-backed IOKit power endpoint and verify original registration, notification lifetime and acknowledgements in xsim-native-aux before bootstrap replays backboardd.
+Blocker: Original backboardd still traps in SystemWake on bootstrap's v69 replay, which runs without a power backend; in xsim-native-aux, original IOKit's IORegisterForSystemPower now returns a connection backed by a host logind delay inhibitor, but no real host sleep event has been observed.
+Evidence: .cache/evidence/native-iokit-power-registration-v68-aux-r1/summary.json
+Next: Bootstrap installs the frozen provider native-iokit-power-v68-provider-r1, starts its own host bridge with --owner bootstrap, and replays original backboardd to measure whether SystemWake registers and the SIGTRAP clears.
+
+## Original system-power registration returns a connection backed by host logind (component)
+
+This round gives darlingserver a real IOKit power root domain and connects it
+to the host's logind. It is a component result: no backboardd or SpringBoard
+ran here, and no Simulator acceptance check changed.
+
+Two pieces implement it:
+- Server (darlingserver `21c09915`, patches `darlingserver-iokit-power-v68.patch`
+  and `darlingserver-ool-zero-length-v68.patch` over v67). A reduced IOKit MIG
+  subsystem has routines only for the five requests original
+  `IORegisterForSystemPower`, `IOAllowPowerChange`, `IOCancelPowerChange` and
+  `IOServiceClose` send: 2809, 2816, 2862, 2865 (selectors 3 and 4) and 2869.
+  Every other IOKit message ID answers `MIG_BAD_ID`. Each answer follows XNU
+  (`iokit/Kernel/IOUserClient.cpp:3408-3437, 4377-4636, 5133-5226,
+  3173-3285`; `RootDomainUserClient.cpp:316-333`; `IOServicePM.cpp:7265-7330,
+  8555-8596`). User clients and notifiers are kobject ports whose no-senders
+  notification closes or removes them, so release and task death clean up.
+  Notifications use XNU's message layout (`IOUserClient.cpp:1189-1287`) and
+  pass through original IOKit's own dispatcher.
+- Host bridge (`native/iokit_power_bridge.c`, `ad2695df`). It runs on the host
+  as uid 1000 and uses only logind's PrepareForSleep match, two property reads
+  and `Inhibit(sleep, ..., delay)`. While a server is connected it holds one
+  delay inhibitor named after its owner (`--owner aux` here). It never calls a
+  method that changes power state.
+
+The server publishes `HOST_IO_MASTER_PORT`, as `device_service_create` does
+(`osfmk/device/device_init.c:78-83`), only after the bridge's HELLO reports a
+held inhibitor. Without `XSIM_IOKIT_POWER_BRIDGE`, or with an unreachable
+bridge, it publishes nothing. darlingserver reads and removes the variable
+before it clones launchd, and no Darling process inherits it.
+
+Event mapping: logind `PrepareForSleep(true)` becomes `kIOMessageSystemWillSleep`
+with a response token, and `PrepareForSleep(false)` becomes
+`kIOMessageSystemWillPowerOn` then `kIOMessageSystemHasPoweredOn`. When every
+notified client has called `IOAllowPowerChange` or `IOCancelPowerChange`, the
+bridge closes its inhibitor. A cancel never vetoes. `CanSystemSleep` and
+`WillNotSleep` are never sent, because logind has no vetoable sleep query, and
+shutdown and restart are not mapped. logind waits at most InhibitDelayMaxUSec
+(5 s on this host), not 30 s.
+
+A measured second dependency: the first build (`ba4dbbe7`) resolved the path
+but original `IOServiceOpen` failed with `0x400`. A raw-message probe showed
+the classic `mach_msg` send itself failing with the request untouched. Original
+`IOServiceOpen` always sends an empty physical-copy out-of-line descriptor.
+duct-tape sets `kalloc_max_prerounded` to 0 (`duct-tape/src/memory.c:29`), so
+`msg_ool_size_small` is 0. An empty descriptor then reached the space overflow
+test, which is true for `round_page(0)`, and copyin failed with
+`MACH_MSG_VM_KERNEL`. XNU accounts space only above a nonzero threshold and
+copies an empty descriptor in as NULL (`xnu-12377.1.9 osfmk/ipc/ipc_kmsg.c:2293-2302,
+2324`; `ipc_init.c:123`). The second patch skips the accounting for size 0
+only, so every process now gets XNU's answer for such messages.
+
+Measured on xsim-native-aux, prefix `native-iokit-power-v68-aux-r2-prefix`:
+- Before (v67 server `85af6719`): the frozen original gate exits 1. The main
+  port is 0, the lookup fails with `0x10000003` and the connection is 0.
+- No bridge (v68 r2): the same null answer, exit 1. The lifecycle probe's
+  `require-null` mode exits 0.
+- With the bridge: the frozen original gate exits 0 in 20.685 s and again in the
+  final production run (20.331 s). `host_get_io_master` returns a send right,
+  the lookup returns the root domain, and original `IORegisterForSystemPower`
+  returns connection 4611 with a notifier. Deregister and close answer 0, and
+  port names go from 11 to 14 and back to 11.
+- Labeled synthetic events (`--test-control` only) through original
+  `IONotificationPortSetDispatchQueue`: WillSleep arrives with the token and
+  the original refcon. `IOAllowPowerChange` and `IOCancelPowerChange` each
+  answer 0, and the bridge closes the real host inhibitor 5 to 18 ms later.
+  With no answer, the inhibitor stays listed until the wake. The wake re-takes
+  it and delivers WillPowerOn, then HasPoweredOn.
+- A client that deregistered before a sleep gets no callback, and the sleep is
+  acknowledged at once. A task that exits with its registration held is
+  cleaned up by no-senders within 21 ms.
+- Leaks: the server's counts return to 0 user clients and 0 notifiers after
+  every run. After a libdispatch warm-up baseline, a full cycle leaves no send
+  or receive right; 4 dead names remain that are not IOKit objects. A
+  dispatch-only control with no IOKit call leaves the same kind of residue.
+- Disconnection: stopping the bridge with a client registered withdraws the
+  root domain. The client gets nothing, its teardown still answers 0, and the
+  frozen gate exits 1 because the lookup finds no entry. A server shutdown
+  makes the bridge release its inhibitor.
+- In production mode, an 8 s wait with no host sleep brings no callback.
+
+Not measured: a real host suspend and resume (this round did not suspend the
+host); the match rule itself, because the bus denies `Debug.Stats` to uid 1000.
+The subscription evidence is the synchronous AddMatch success, the bridge's live
+bus connection and logind's `ListInhibitors` entry.
+
+Frozen provider: `/mnt/DATA/xsim-linux-cache/native-iokit-power-v68-provider-r1`
+(`composition.json` has the receiving instructions and limits). Earlier
+candidates r1 to r5 stay preserved. The server binary was installed twice
+(`ba4dbbe7`, then `21c09915`). The v67 server and six v68 sessions were shut
+down; their defunct server and launchd entries remain. Shutting down the v67
+server also removed its namespace's four defunct children, including the
+stopped target-death probes 194977 and 194980; no panic work ran. At the end
+no aux server or bridge runs, logind lists no xsim inhibitor, and
+`/usr/bin/darlingserver` is `21c09915`.
 
 ## Original system-power registration reaches a null IOKit main port
 
