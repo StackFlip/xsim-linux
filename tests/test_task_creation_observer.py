@@ -42,6 +42,7 @@ class TaskCreationObserverTests(unittest.TestCase):
             command = [sys.executable, '-I', '-B', str(OBSERVER), '--pid', str(fixture.pid),
                        '--start', start, '--duration', '0.8' if detached else '4',
                        '--image-suffix', str(case / 'fixture'),
+                       '--frame-bytes', str(case / 'fixture') + ':*:-256:256',
                        '--output', str(case / 'capture')]
             observer = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             end = time.monotonic() + 5
@@ -75,6 +76,9 @@ class TaskCreationObserverTests(unittest.TestCase):
             self.assertEqual(sum(e['same_process'] for e in creates), 3)
             self.assertEqual(sum(e['event'] == 'process-child-detached' for e in events), 1)
             self.assertTrue(all(e['child']['start_ticks'] for e in creates))
+            self.assertTrue(all(e['handling_seconds_before_emit'] >= 0 for e in creates))
+            self.assertEqual(result['creation_stop_seconds']['count'], len(creates))
+            self.assertGreater(result['creation_stop_seconds']['total'], 0)
             self.assertTrue(all(e['clone_flags'] & 0x10000 for e in creates if e['same_process']))
             self.assertTrue(all(not e['clone_flags'] & 0x10000 for e in creates if not e['same_process']))
             self.assertTrue(all(any(f.get('bytes_match') for f in e['stack']['frames']) for e in creates))
@@ -82,6 +86,21 @@ class TaskCreationObserverTests(unittest.TestCase):
             binary = next(v for v in images.values() if v['mapping']['path'] == str(case / 'fixture'))
             self.assertEqual(binary['sha256'], hashlib.sha256((case / 'fixture').read_bytes()).hexdigest())
             self.assertTrue(binary['text_bytes_match'])
+            self.assertEqual(binary['authenticated_while'], 'before-seize')
+            frames = [f for e in creates for f in e['stack']['frames']]
+            marker = b'xsim-frame-context-marker'.hex()
+            self.assertTrue(any(marker in f.get('context', {}).get('bytes', '') for f in frames))
+            self.assertTrue(any(f.get('file_bytes_source') == 'cached' for f in frames))
+            self.assertTrue(all(f['bytes_match'] for f in frames if 'bytes_match' in f))
+            after = json.loads((case / 'capture/images-after.json').read_text())
+            if detached:
+                self.assertEqual(set(after), set(images))
+                self.assertTrue(all(v['sha256_unchanged'] and v['live_text_unchanged']
+                                    and v['live_head_unchanged'] for v in after.values()))
+            else:
+                # The faulted fixture is gone, or an unreaped zombie without mappings.
+                self.assertTrue('error' in after or all(v.get('error') == 'mapping no longer present'
+                                                        for v in after.values()), after)
             self.assertTrue(all(any(f['kind'] == 'frame-pointer-return' and
                                      f.get('mapping', {}).get('path') == str(case / 'fixture')
                                      for f in e['stack']['frames']) for e in creates))
@@ -111,6 +130,19 @@ class TaskCreationObserverTests(unittest.TestCase):
 
     def test_signals_creation_and_bounded_detach_before_fault(self):
         self.exercise(True)
+
+    def test_malformed_frame_bytes_refused_before_attach(self):
+        base = Path(os.environ.get('XSIM_TASK_OBSERVER_TEST_ROOT', '/mnt/DATA/xsim-linux-cache'))
+        output = Path(tempfile.mkdtemp(prefix='bootstrap-task-observer-refusal-', dir=base)) / 'capture'
+        self.addCleanup(lambda: shutil.rmtree(output.parent))
+        for spec in ('libx.dylib:0xc3d4:-0x8980', 'libx.dylib:0xc3d4:-0x8980:8192', ':*:0:16'):
+            done = subprocess.run([sys.executable, '-I', '-B', str(OBSERVER), '--pid', str(os.getpid()),
+                                   '--start', '0', '--duration', '1', '--image-suffix', 'x',
+                                   '--frame-bytes', spec, '--output', str(output)],
+                                  capture_output=True, text=True, timeout=10)
+            self.assertEqual(done.returncode, 2, (spec, done.stderr))
+            self.assertIn('bad --frame-bytes', done.stderr)
+            self.assertFalse(output.exists())
 
 
 if __name__ == '__main__':

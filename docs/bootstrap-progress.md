@@ -1,7 +1,115 @@
 ## Status
 Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and the earlier clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
-Evidence: .cache/evidence/bootstrap-thread-creation-20261022-r1/final-summary.json
-Next: Bootstrap should wait for sustained direct namespace allocation growth and original daemon readiness before another short creation-stack capture; the historical high-rate burst and its requesting callback remain unobserved.
+Evidence: .cache/evidence/bootstrap-burst-creation-20261022-r1/final-summary.json
+Next: Kernel should review the measured creation of one new Linux thread per delivered event in the accepted simulator workloop adapter, and if kernel needs the senders, bootstrap's next capture reads each received Mach message header at the same call site.
+
+## Rate-triggered captures trace the burst to one adapter thread per delivery
+
+Round `bootstrap-burst-creation-20261022-r1` first reads the preserved server
+log, then runs one bounded original replay with three captures on unchanged
+provider `a365f493`. All three observers detach cleanly. No server restart,
+provider change, guard change or Apple file change occurs. All four acceptance
+checks stay false.
+
+darlingserver writes an info line for every thread check-in, with container
+and inner thread and process IDs. In the earlier 94,000-ID completion run, all
+94,036 inner IDs from 29 to 94,064 belong to server-registered threads or
+processes; none is unaccounted. Notifyd creates 32,714 threads, logd 29,658 and
+launchd_sim 28,543. The untraced clean run repeats this split with 92,635 IDs,
+none unaccounted. Both bursts reach 200 IDs within ten seconds about 151
+seconds after registration. The prior short replays stopped at 130 seconds.
+
+The replay starts original launchd_sim as container 1661387/start 9297463,
+Darwin process 628. A host-side reader follows the server log, and an inner
+reader samples the namespace counter every 50 ms. A 39.97-second idle control
+first measures 0.10 IDs/s, all server-registered. In the replay the burst
+begins 153.0 seconds after registration. Sustained growth of at least 20 IDs/s
+in three consecutive five-second windows begins at 162.6 seconds. All 8,051
+replay IDs from 610 to 8,660 are server-registered; the reader's own ID 609 is
+the only other allocation. Launchd_sim creates 3,596 threads, notifyd 2,140 and
+logd 1,916.
+
+Each capture also waits for the target's own server-logged rate of at least
+10 threads/s and a read-only readiness probe: recorded start time, state S,
+untraced, at least two threads and its original executable mapped.
+
+| Capture | Target | Creations | Creating operation | Delivered event |
+| --- | --- | --- | --- | --- |
+| 1, 163.1 s | notifyd 1663385/start 9308220, Darwin 713 | 207 | callback workers from one manager thread | 104-byte Mach messages on port 0x1103 |
+| 2, 184.8 s | logd 1661467/start 9299677, Darwin 671 | 170 | 85 new managers, one worker each | workloop 0x773ad1106ba0 thread requests |
+| 3, 205.9 s | launchd_sim 1661387/start 9297463, Darwin 628 | 323 | 309 workers, 14 managers | port 0x1d03 messages (157), workloop 0x767167405b80 requests (152) |
+
+All 700 creations are Linux clone3 with flags 0x3d0f00, including
+CLONE_THREAD, in the target's own process. Each observer's count equals the
+server's count for that target in the same window. The observers join 696
+exits, all exit 0. Frame chains run from mldr's clone3 site through host
+libsystem_kernel and libsystem_pthread to the accepted simulator adapter.
+Return VM 0xc3d4 follows manager's `pthread_create(deliver)`, accepted source
+`native/workloop.c:801`; the manager joins that worker at :802. Return 0xbb70
+follows creator's `pthread_create(manager)` at :839. A manager frees its loop
+and exits when the loop goes idle (:770-772). Every captured job carries one
+event, so each delivered event costs one new Linux thread. In logd it also
+costs a new manager.
+
+Live call-site bytes equal the mapped file at all 700 adapter frames. The host
+and simulator adapter files have identical bytes there, so the variant comes
+from the live header instead. The two files differ in 406 bytes below offset
+0x940, in the header and load commands. In each capture the first 4096 live
+bytes of the mapped adapter equal the simulator file `0b8e5007` and differ from
+host `754ac4f0` at all 406 positions. That live header carries
+LC_BUILD_VERSION platform 7, iOS simulator. Maps device 00:51 and fstat device
+00:56 differ on Btrfs and both are recorded; inode 160120427 and the complete
+executable mapping match. Original notifyd `156e4931`, logd `42b47338`,
+launchd_sim `8ec3fd55` and libdispatch `c8916ca8` match a second hash from the
+read-only runtime mount. Every image is unchanged after detach.
+
+Each creation stops its creating thread for a median of 11.9 to 15.8 ms,
+2.6 to 4.8 seconds per 8-second window. Traced notifyd falls from 34.1 to 25.8
+threads/s and recovers to 32.5. Traced logd falls from 31.2 to 20.1 and
+recovers to 39.2. The untraced partner falls by the same proportion: notifyd
+and logd counts match within each window and each 20-second bucket, as they did
+historically. That equality is measured, not explained. Launchd_sim's own
+burst starts right after its capture, so its observer effect cannot be
+separated.
+
+The Apple senders behind ports 0x1103 and 0x1d03 and the requester of the
+workloop thread requests are not named; the captured context stops before the
+message bytes. Read-only XNU tag `xnu-12377.1.9` serves a workqueue request
+from an idle thread first (`bsd/pthread/pthread_workqueue.c:3001-3029`) and
+keeps idle threads for five seconds (`bsd/pthread/workqueue_internal.h:292`).
+That is contract context for kernel's review, not a proposed change. A change
+needs kernel's own qualification and a measured benefit in a bootstrap replay.
+The completion setter, reply and synchronization remain unmeasured; this
+300.6-second replay stops near inner ID 8,700, and the guard stays 94000.
+
+Final checks pass 20/20 on unchanged server container 1658756, host
+3406975/start 8940172, with nine live and 66 defunct processes, zero tracers,
+matching 10/72/14 hashes and both manager results 0. The final manager helper
+has Darwin PID 11706. The seven new defunct entries are five originals killed
+by exact identity after unload, SpringBoard, which exited at unload, and the
+unload helper. Power bridge 215275/start 5065655, bus `:1.4848`, its inhibitor
+and the other owner domains remain. Qt shows only its waiting text. No original,
+managed helper, observer, viewer or round socket remains.
+
+Observer `dabb67a9` passes three isolated cases in 3.565 seconds, covering
+SIGRTMIN+1, int3, a real SIGSEGV, bounded detach, frame-context bytes, cached
+backing bytes, after-detach rehash, stop timing and malformed-spec refusal.
+Failed qualifications 1 and 2 and superseded qualification 3 are preserved.
+Broad discovery and default native builds stay withheld because they execute
+stopped, unqualified code; only the standalone host fixture is compiled.
+
+Evidence is `.cache/evidence/bootstrap-burst-creation-20261022-r1/`.
+The receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-burst-creation-20261022-r1-receiving-v1`.
+Manifest `1a86da0c234a18da68ac647445b1b28d80a37452d465859d34f9b1ae94790d72`
+has 9801 independently verified read-only payloads in 85 read-only directories,
+with no extras. It includes the complete input capsule `5bc8f177`, whose 6824
+payloads verify again. The Blocker line, PORTING gate rows, metrics and all
+four acceptance checks remain unchanged. Memory-entry, state-sharing and
+panic/target-death work stays stopped.
+
+Contributors: Anthropic claude-opus-5-5, with the inherited observer, fixture,
+controller and helpers from OpenAI gpt-6.1-sol.
 
 ## Short original task captures leave the high-rate burst unobserved
 

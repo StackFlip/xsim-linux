@@ -5,7 +5,48 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Short task-creation captures leave the high-rate burst unobserved
+## Rate-triggered captures trace the thread burst to one adapter thread per delivery
+
+The server's own thread check-in lines account for every inner namespace ID in
+both earlier 94,000-ID runs, with none unaccounted. Notifyd, logd and
+launchd_sim create about 32,500, 29,400 and 28,300 short-lived threads in each.
+Both bursts start about 151 seconds after registration, after the earlier
+130-second replays had stopped.
+
+One bounded original replay on unchanged provider `a365f493` reproduces the
+burst 153.0 seconds after registration. Captures start only after the direct
+namespace counter grows at least 20 IDs/s in three consecutive five-second
+windows. The target must also create at least 10 threads/s in the server's
+lines and pass a read-only readiness probe. Three captures record 207 notifyd,
+170 logd and 323 launchd_sim creations, matching the server's own counts in
+each window. All are CLONE_THREAD clone3 calls made by the accepted simulator
+adapter `0b8e5007`. Callback workers come from manager's `pthread_create`, VM
+0xc3d4, `native/workloop.c:801`. New managers come from creator, VM 0xbb70,
+line 839. Every job carries one delivered event. Notifyd receives 104-byte
+messages on port 0x1103. Logd and launchd_sim receive workloop thread requests,
+and launchd_sim also receives messages on port 0x1d03. Each delivery costs one
+new Linux thread.
+
+Live call-site bytes match the mapped file but are identical in both adapter
+variants. In each capture the first 4096 live adapter bytes equal the simulator
+file and carry iOS-simulator platform 7, differing from host `754ac4f0` at all
+406 positions. Tracing slows notifyd and logd by 24 to 36 percent, and they
+recover after detach. Their thread counts track each other in every
+window, and that link is unexplained. The Apple senders remain unnamed.
+
+Kernel receives this measured path for review against XNU's idle
+workqueue-thread reuse (`bsd/pthread/pthread_workqueue.c:3001-3029`). No
+provider change, kernel implementation, restart, Blocker change, gate advance
+or metric change occurs, and all four acceptance checks remain false. Final
+checks pass 20/20 on unchanged server container 1658756, host 3406975/start
+8940172, with nine live and 66 defunct processes, zero tracers and both
+manager results 0. Evidence is
+`.cache/evidence/bootstrap-burst-creation-20261022-r1/final-summary.json`.
+Frozen receiving `bootstrap-burst-creation-20261022-r1-receiving-v1`, manifest
+`1a86da0c234a18da68ac647445b1b28d80a37452d465859d34f9b1ae94790d72`, has 9801
+verified read-only payloads in 85 read-only directories, with no extras.
+
+## Earlier: short task-creation captures leave the high-rate burst unobserved
 
 Three bounded attachments across two short original replays record eleven
 launchd_sim thread births in one eight-second window, then zero births in
@@ -1920,11 +1961,12 @@ listener`0e2d2771 --display-name LCD`, Indigo`58441f0a`, IOSurface`076fb4fb`
 and adapters`754ac4f0`/`0b8e5007`. Measured server/manager failures require two
 authorized same-prefix/provider recoveries in the earlier observation round.
 The later migration-path, completion and short task-creation diagnostics use
-authorized same-prefix restarts. The current server is container 1658756,
+authorized same-prefix restarts; the rate-triggered burst captures need none.
+The current server is container 1658756,
 host 3406975/start 8940172, with nine baseline processes, TracerPid 0, both
-manager results 0, matching 10/72/14 hashes and 59 defunct processes. The final
-manager helper has Darwin PID 342. Evidence is
-`.cache/evidence/bootstrap-thread-creation-20261022-r1/final-summary.json`.
+manager results 0, matching 10/72/14 hashes and 66 defunct processes. The final
+manager helper has Darwin PID 11706. Evidence is
+`.cache/evidence/bootstrap-burst-creation-20261022-r1/final-summary.json`.
 Host power bridge 215275/start 5065655, bus `:1.4848` and bootstrap inhibitor
 remain.
 

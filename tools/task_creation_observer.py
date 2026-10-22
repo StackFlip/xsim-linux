@@ -6,8 +6,16 @@ children at their first stop. Record kernel event IDs, clone arguments, parent
 registers and frame-pointer links. Forward signal-delivery stops unchanged.
 No tracee memory, register, instruction or signal disposition is modified.
 Run the isolated signal/fault/detach fixture before attaching to an original.
+
+Images named by --image-suffix are hashed before seizing, while the target
+runs. A stop then reads only live bytes; the backing bytes it compares them
+with come from that authenticated file, and every image is hashed and compared
+again after detach. --frame-bytes SUFFIX:OFFSET:DELTA:SIZE saves SIZE raw bytes
+at the caller's frame pointer plus DELTA for a return address at file OFFSET
+(or any offset, written *) in an image whose path ends with SUFFIX.
 """
 import argparse
+import bisect
 import ctypes as C
 import errno
 import hashlib
@@ -58,6 +66,14 @@ def identity(tid):
                 command=(p / 'cmdline').read_bytes().replace(b'\0', b' ').decode(errors='replace'))
 
 
+def find(maps, address):
+    """The mapping containing address; /proc maps rows are sorted and disjoint."""
+    index = bisect.bisect_right(maps['starts'], address) - 1
+    if index >= 0 and address < maps['rows'][index]['end']:
+        return maps['rows'][index]
+    return None
+
+
 def mappings(tid):
     rows = []
     for line in Path('/proc', str(tid), 'maps').read_text().splitlines():
@@ -78,6 +94,9 @@ class Observer:
         self.traced, self.stopped, self.children = set(), set(), set()
         self.existing, self.created = set(), set()
         self.images, self.counts, self.pending = {}, {}, {}
+        self.file_bytes = {}
+        self.creation_stops = []
+        self.armed = False
         self.stop_requested = False
         self.started = time.monotonic()
         self.ready = None
@@ -102,40 +121,69 @@ class Observer:
         finally:
             os.close(fd)
 
+    def authenticate(self, tid, row):
+        record = dict(key='%s:%d:%s' % (row['device'], row['inode'], row['path']), mapping=row,
+                      authenticated_monotonic=time.monotonic())
+        try:
+            fd, method = self.open_backing(tid, row)
+            with os.fdopen(fd, 'rb') as source:
+                st = os.fstat(source.fileno())
+                record.update(sha256=hashlib.file_digest(source, 'sha256').hexdigest(),
+                              size=st.st_size, file_inode=st.st_ino,
+                              file_device='%02x:%02x' % (os.major(st.st_dev), os.minor(st.st_dev)),
+                              access_method=method)
+            assert record['file_inode'] == row['inode']
+            record['device_matches_maps'] = record['file_device'] == row['device']
+            # Keep both device values. Filesystems such as Btrfs can expose
+            # a subvolume st_dev that differs from the VMA's device. Compare
+            # the complete executable mapping as well as individual PCs.
+            size = row['end'] - row['start']
+            if size <= 16 << 20:
+                fd, _ = self.open_backing(tid, row)
+                try:
+                    backing = os.pread(fd, size, row['offset'])
+                finally:
+                    os.close(fd)
+                live = self.read(tid, row['start'], size)
+                record.update(text_start=row['start'], text_size=size,
+                              live_text_sha256=hashlib.sha256(live).hexdigest(),
+                              file_text_sha256=hashlib.sha256(backing).hexdigest(),
+                              text_bytes_match=live == backing)
+                if row['offset'] == 0:
+                    # Live image header and load commands, for variant checks.
+                    record['live_head'] = live[:4096].hex()
+        except (OSError, ValueError, AssertionError) as error:
+            record['error'] = repr(error)
+        return record
+
     def image(self, tid, row):
         key = '%s:%d:%s' % (row['device'], row['inode'], row['path'])
         if key not in self.images:
-            record = dict(key=key, mapping=row)
-            try:
-                fd, method = self.open_backing(tid, row)
-                with os.fdopen(fd, 'rb') as source:
-                    st = os.fstat(source.fileno())
-                    record.update(sha256=hashlib.file_digest(source, 'sha256').hexdigest(),
-                                  size=st.st_size, file_inode=st.st_ino,
-                                  file_device='%02x:%02x' % (os.major(st.st_dev), os.minor(st.st_dev)),
-                                  access_method=method)
-                assert record['file_inode'] == row['inode']
-                record['device_matches_maps'] = record['file_device'] == row['device']
-                # Keep both device values. Filesystems such as Btrfs can expose
-                # a subvolume st_dev that differs from the VMA's device. Compare
-                # the complete executable mapping as well as individual PCs.
-                size = row['end'] - row['start']
-                if size <= 16 << 20:
-                    fd, _ = self.open_backing(tid, row)
-                    try:
-                        backing = os.pread(fd, size, row['offset'])
-                    finally:
-                        os.close(fd)
-                    live = self.read(tid, row['start'], size)
-                    record.update(text_start=row['start'], text_size=size,
-                                  live_text_sha256=hashlib.sha256(live).hexdigest(),
-                                  file_text_sha256=hashlib.sha256(backing).hexdigest(),
-                                  text_bytes_match=live == backing)
-            except (OSError, ValueError, AssertionError) as error:
-                record['error'] = repr(error)
+            record = self.authenticate(tid, row)
+            record['authenticated_while'] = 'at-event-stop' if self.armed else 'before-seize'
             self.images[key] = record
             self.emit('image', **record)
         return key
+
+    def reauthenticate(self):
+        """After detach, hash every recorded image again while the target runs."""
+        out = {}
+        try:
+            current = {(m['start'], m['end'], m['inode'], m['path']): m for m in mappings(self.args.pid)}
+        except OSError as error:
+            return dict(error=repr(error))
+        for key, before in self.images.items():
+            row = before['mapping']
+            if (row['start'], row['end'], row['inode'], row['path']) not in current:
+                out[key] = dict(error='mapping no longer present')
+                continue
+            after = self.authenticate(self.args.pid, row)
+            head = after.pop('live_head', None)
+            after.update(sha256_unchanged=after.get('sha256') == before.get('sha256'),
+                         live_text_unchanged=after.get('live_text_sha256') == before.get('live_text_sha256'),
+                         live_head_unchanged=head == before.get('live_head'))
+            out[key] = after
+        return out
 
     def open_backing(self, tid, row):
         path = '/proc/%d/map_files/%x-%x' % (tid, row['start'], row['end'])
@@ -155,29 +203,49 @@ class Observer:
 
     def pc(self, tid, pc, maps):
         result = dict(pc=pc)
-        row = next((m for m in maps if m['start'] <= pc < m['end']), None)
+        row = find(maps, pc)
         if row is None:
             return dict(result, error='address has no mapping')
         result.update(mapping=row, file_offset=pc - row['start'] + row['offset'])
         if row['inode'] and 'x' in row['permissions']:
-            result['image_key'] = self.image(tid, row)
+            key = result['image_key'] = self.image(tid, row)
             try:
                 begin = max(row['start'], pc - 8)
                 size = min(16, row['end'] - begin)
                 live = self.read(tid, begin, size)
-                fd, _ = self.open_backing(tid, row)
-                try:
-                    backing = os.pread(fd, size, begin - row['start'] + row['offset'])
-                finally:
-                    os.close(fd)
-                result.update(bytes_address=begin, live_bytes=live.hex(),
-                              file_bytes=backing.hex(), bytes_match=live == backing)
+                # Live bytes are read at every stop. Backing bytes at one
+                # offset of one authenticated image are read once.
+                cache = (key, begin - row['start'] + row['offset'], size)
+                backing, source = self.file_bytes.get(cache), 'cached'
+                if backing is None:
+                    fd, _ = self.open_backing(tid, row)
+                    try:
+                        backing = os.pread(fd, size, cache[1])
+                    finally:
+                        os.close(fd)
+                    self.file_bytes[cache], source = backing, 'read'
+                result.update(bytes_address=begin, live_bytes=live.hex(), file_bytes=backing.hex(),
+                              file_bytes_source=source, bytes_match=live == backing)
             except (OSError, ValueError) as error:
                 result['bytes_error'] = repr(error)
         return result
 
+    def context(self, tid, info, caller_frame):
+        path, offset = info.get('mapping', {}).get('path', ''), info.get('file_offset')
+        for spec in self.args.frame_bytes:
+            if not path.endswith(spec['suffix']) or spec['offset'] not in ('*', offset):
+                continue
+            address = caller_frame + spec['delta']
+            try:
+                return dict(spec=spec['text'], address=address,
+                            bytes=self.read(tid, address, spec['size']).hex())
+            except (OSError, ValueError) as error:
+                return dict(spec=spec['text'], address=address, error=repr(error))
+        return None
+
     def stack(self, tid, regs):
-        maps = mappings(tid)
+        rows = mappings(tid)
+        maps = dict(rows=rows, starts=[m['start'] for m in rows])
         frames = [dict(kind='instruction', **self.pc(tid, regs['rip'], maps))]
         cursor = regs['rbp']
         reason = 'frame limit'
@@ -191,9 +259,13 @@ class Observer:
                 reason = repr(error)
                 break
             following, pc = struct.unpack('<QQ', raw)
-            frames.append(dict(kind='frame-pointer-return', frame_pointer=cursor,
-                               raw_link=raw.hex(), next_frame=following,
-                               **self.pc(tid, pc, maps)))
+            info = self.pc(tid, pc, maps)
+            frame = dict(kind='frame-pointer-return', frame_pointer=cursor,
+                         raw_link=raw.hex(), next_frame=following, **info)
+            context = self.context(tid, info, following)
+            if context:
+                frame['context'] = context
+            frames.append(frame)
             if following <= cursor:
                 reason = 'non-increasing frame pointer'
                 break
@@ -204,7 +276,8 @@ class Observer:
             raw = self.read(tid, regs['rsp'], 1024)
             for offset in range(0, len(raw), 8):
                 pc, = struct.unpack_from('<Q', raw, offset)
-                if any(m['start'] <= pc < m['end'] and 'x' in m['permissions'] for m in maps):
+                row = find(maps, pc)
+                if row and 'x' in row['permissions']:
                     candidates.append(dict(stack_slot=regs['rsp'] + offset,
                                            **self.pc(tid, pc, maps)))
         except (OSError, ValueError) as error:
@@ -230,6 +303,7 @@ class Observer:
         self.pending.pop(tid, None)
 
     def handle(self, tid, status, detaching=False):
+        entered, creation = time.monotonic(), False
         if os.WIFEXITED(status) or os.WIFSIGNALED(status):
             self.emit('wait-exit', tid=tid, raw_wait_status=status,
                       exit_code=os.WEXITSTATUS(status) if os.WIFEXITED(status) else None,
@@ -267,9 +341,12 @@ class Observer:
                     extra['clone3_bytes'] = raw.hex()
                 except (OSError, ValueError, struct.error) as error:
                     extra['clone3_error'] = repr(error)
+            stack = self.stack(tid, regs)
+            creation = True
             self.emit('creation', kernel_event=event, parent=parent, child=child_id,
                       same_process=child_id['tgid'] == self.args.pid, clone_flags=flags,
-                      registers=regs, stack=self.stack(tid, regs), **extra)
+                      registers=regs, stack=stack, handling_seconds_before_emit=time.monotonic() - entered,
+                      **extra)
             if child in self.stopped:
                 if child in self.children:
                     self.detach_process_child(child)
@@ -306,6 +383,9 @@ class Observer:
             self.detach_process_child(tid)
         elif not detaching:
             self.resume(tid, self.pending.get(tid, 0))
+        if creation:
+            # Time the creating thread stayed stopped while this observer worked.
+            self.creation_stops.append(time.monotonic() - entered)
 
     def drain(self, detaching=False):
         activity = False
@@ -366,9 +446,10 @@ class Observer:
                 maps=(p / 'maps').read_text()))
             self.save('observer.json', dict(identity=identity(os.getpid()), argv=os.sys.argv,
                 source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                ptrace_options=OPTIONS, duration=self.args.duration, max_events=self.args.max_events))
-            # Authenticate only the selected executable before seizing. Other
-            # images are hashed when an actual creating stack reaches them.
+                ptrace_options=OPTIONS, duration=self.args.duration, max_events=self.args.max_events,
+                frame_bytes=self.args.frame_bytes))
+            # Authenticate the selected images before seizing. An image first
+            # reached by an actual creating stack is hashed at that stop.
             selected = 0
             for row in mappings(self.args.pid):
                 if (row['inode'] and 'x' in row['permissions'] and
@@ -376,6 +457,7 @@ class Observer:
                     self.image(self.args.pid, row)
                     selected += 1
             assert selected, 'selected original executable is not mapped'
+            self.armed = True
             for _ in range(3):
                 for task in (p / 'task').iterdir():
                     tid = int(task.name)
@@ -424,10 +506,14 @@ class Observer:
             except FileNotFoundError:
                 self.save('target-after.json', dict(absent=True))
             self.save('images.json', self.images)
+            self.save('images-after.json', self.reauthenticate())
+            stops = sorted(self.creation_stops)
             self.save('result.json', dict(error=self.error, counts=self.counts,
                 remaining_traced=sorted(self.traced), elapsed_seconds=time.monotonic()-self.started,
                 ready_monotonic=self.ready, finished_monotonic=time.monotonic(),
-                maximum_creation_events=self.args.max_events))
+                maximum_creation_events=self.args.max_events,
+                creation_stop_seconds=dict(count=len(stops), total=sum(stops),
+                    median=stops[len(stops) // 2] if stops else None, maximum=stops[-1] if stops else None)))
             self.stream.close()
         return 1 if self.error else 0
 
@@ -441,9 +527,23 @@ def main():
     parser.add_argument('--max-events', type=int, default=5000)
     parser.add_argument('--image-suffix', action='append', required=True)
     parser.add_argument('--stop-file', type=Path)
+    parser.add_argument('--frame-bytes', action='append', default=[],
+                        help='SUFFIX:OFFSET:DELTA:SIZE, OFFSET may be *; SIZE at most 4096')
     args = parser.parse_args()
     if not 0 < args.duration <= 30 or not 0 < args.max_events <= 10000:
         parser.error('duration must be at most 30 seconds and events at most 10000')
+    specs = []
+    for text in args.frame_bytes:
+        try:
+            suffix, offset, delta, size = text.rsplit(':', 3)
+            spec = dict(text=text, suffix=suffix, offset=offset if offset == '*' else int(offset, 0),
+                        delta=int(delta, 0), size=int(size, 0))
+        except ValueError:
+            parser.error('bad --frame-bytes ' + text)
+        if not suffix or not 0 < spec['size'] <= 4096:
+            parser.error('bad --frame-bytes ' + text)
+        specs.append(spec)
+    args.frame_bytes = specs
     observer = Observer(args)
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: setattr(observer, 'stop_requested', True))

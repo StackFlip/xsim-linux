@@ -25,6 +25,8 @@ __attribute__((noinline)) static void *worker(void *context) {
     return context;
 }
 __attribute__((noinline)) static void make_tasks(void) {
+    /* A known local in this frame, for the observer's --frame-bytes case. */
+    volatile char marker[32] = "xsim-frame-context-marker";
     pid_t child = fork();
     if (!child) _exit(7);
     if (child < 0) _exit(82);
@@ -36,6 +38,7 @@ __attribute__((noinline)) static void make_tasks(void) {
         if (pthread_create(&thread, NULL, worker, (void *)i) ||
             pthread_join(thread, &answer) || answer != (void *)i) _exit(84);
     }
+    if (marker[0] != 'x') _exit(88);
 }
 int main(int argc, char **argv) {
     if (argc != 2) return 80;
