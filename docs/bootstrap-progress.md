@@ -3,6 +3,33 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
 
+## User reference assessment preserves the Intel-first objective
+
+Round `bootstrap-reference-assessment-20261022-sol-r1` reads the supplied
+Sigreturn sandbox article and blog index, ARM64e references, Theos docs and
+the local Theos/xtool checkouts. [The assessment](bootstrap-reference-assessment-20261022.md)
+records attribution, exact revisions, source hashes and line citations.
+Evidence is `.cache/evidence/bootstrap-reference-assessment-20261022-sol-r1/`.
+The current original Intel iOS 26.5/23F77 objective comes first; Xcode 27 and
+ARM translation remain a future stage after all four checks pass.
+
+The sandbox article supplies background, not the measured call 12 contract.
+The terminal kernel capsule `1c98af15` verifies all 73 payloads and read-only
+file/directory sets. Its ARM64e parent-vnode/current-context result remains
+comparative, with Intel applicability and its same-image gateway crosscheck
+unproved. Keep ENOSYS and the existing implementation stops. The local xtool
+HEAD changes during the reads; both hashed captures remain recorded. Its
+build/deployment support does not qualify runtime translation or CADisplay.
+
+No original Apple process, debugger, probe, replay, provider change, service
+action, native build or broad test discovery runs. The inherited 21-check
+owner inventory omits its process-launching manager probe under this round's
+no-probe instruction. The other 20 read-only comparisons pass at entry with
+nine live baseline processes, 72 defunct and no tracers. The prior manager
+results remain inherited. Completion records the final post-commit inventory
+and independently verified frozen receiving capsule. The Status block, gate
+rows and metrics remain unchanged; all four acceptance checks remain false.
+
 ## Original SpringBoard advances into the backlight assertion after migration
 
 Round `bootstrap-springboard-state-20261022-sol-r1` reuses provider `227055fc`,

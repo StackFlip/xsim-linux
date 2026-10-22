@@ -2427,6 +2427,40 @@ its semantics as evidence. The build inputs above retain their existing pins.
 Apple-platform reference for devices and software. The read-only XNU checkout
 above remains our source for kernel semantics.
 
+### Research references and architecture stages
+
+The current target is the original Intel iOS 26.5/23F77 Simulator on this
+x86-64 Linux machine, with SpringBoard in Qt and real input. After it meets
+the four acceptance checks, the user intends to investigate Xcode 27 and an
+ARM Simulator on the same machine, possibly with ARM-to-x86 translation.
+That future stage has no qualified translator or runtime here. ARM64e
+comparisons inform research questions; they do not prove Intel behavior.
+
+- [Sigreturn's sandbox article](https://sigreturn.com/blog/ios-sandbox/)
+  and [Apple-internals index](https://sigreturn.com/blog/) are third-party
+  background. The sandbox article supplies no passthrough-access call 12,
+  fd/mode `0x102`, parent-vnode or current-context contract for cfprefsd.
+- [Lelegard's ARM64e note](https://github.com/lelegard/arm-cpusysregs/blob/main/docs/arm64e-on-macos.md)
+  records M1/Ventura experiments and explicit speculation.
+  [Apple's PAC guidance](https://developer.apple.com/documentation/security/preparing-your-app-to-work-with-pointer-authentication)
+  distinguishes supported-hardware ARM64e testing from Simulator testing.
+- [Theos docs](https://theos.dev/docs/) and its
+  [ARM64e deployment history](https://theos.dev/docs/arm64e-deployment), plus
+  local `/home/sal/repo/theos/theos` and `/home/sal/repo/xtool-org/xtool`, are
+  build, ABI, signing and deployment references. Their inspected target
+  settings name Intel Simulator architectures. They establish no ARM-to-x86
+  runtime translation or CADisplay solution. xtool's SDK recipe edits
+  extracted Apple platform metadata and is not adopted under our preservation
+  rule. Reference repositories remain read-only to project work.
+
+[The bootstrap assessment](bootstrap-reference-assessment-20261022.md) pins
+source revisions, hashes and line citations, records concurrent xtool source
+drift, and links the verified terminal ARM64e kernel research. That comparative
+handler selects parent-vnode write authorization using the current thread's
+context for `0x102`; Intel applicability and the same-image gateway crosscheck
+remain unproved. Keep ENOSYS and the stop on backend implementation. No gate,
+metric or acceptance check changes.
+
 ## Runtime container requirements
 
 Build `runtime/Dockerfile` with the official 20260608 release's Debian package
