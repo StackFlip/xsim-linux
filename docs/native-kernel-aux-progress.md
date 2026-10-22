@@ -1,7 +1,133 @@
 ## Status
 Blocker: Original cfprefsd creates a preferences plist, but the accepted server rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
-Evidence: .cache/evidence/native-sandbox-passthrough-20261022-sol-r1b/summary.json
-Next: Establish Sandbox call 12's descriptor, flag and access-policy contract before implementing a real backend and replaying original cfprefsd.
+Evidence: .cache/evidence/native-sandbox-parent-authorization-20261023-sol-r1/summary.json
+Next: Resolve the measured Darwin thread credential and group authority gap before qualifying Sandbox call 12's retained parent and authorization backend.
+
+## Sandbox call 12 lacks an authoritative thread credential backend
+
+The authorized implementation round independently verifies the frozen Intel
+review `0972e976`, acquisition `e38ecca4`, raw collection `282289b8` and completed
+bootstrap subject capture `16514824`. Their exact payload sets, declared
+directory sets, hashes and read-only modes match. The accepted v68/v75
+providers also verify. No nested agent runs. The actual executor is OpenAI
+`gpt-6.1-sol`, max reasoning, default service tier. The historical Opus label
+in the original brief is not this executor's identity.
+
+This round takes the brief's measured missing-backend branch. It implements
+a diagnostic probe and isolated builder, not a call-12 authorization grant.
+The Intel contract is now known, but the accepted compatibility mechanisms
+cannot supply its saved current-thread VFS subject. That is a concrete backend
+gap, rather than another missing disassembly or an original-only field that a
+second bootstrap capture could recover.
+
+On unchanged server `21c09915` and adapters `a4a4361d`/`2ccc49f6`, platform-7
+controls measure these failures in synthetic tasks through the original Apple
+Sandbox library:
+
+- After typed `seteuid(1001)`, the typed effective UID getter returns 1001.
+  `pthread_getugid_np` still succeeds with UID 0 from its process-wide cache.
+  The Linux thread retains all four UID/GID fields at 0 and group 0.
+- A worker's `pthread_setugid_np(1001,1002)` returns zero and changes the
+  leader's virtual real/effective UID and GID too. Reverting with both IDs
+  equal to `UINT32_MAX` returns zero but leaves those process IDs changed,
+  even after the worker exits.
+- After permanent virtual `setuid(1001)`, `setgroups` can install
+  `[1002,4242]`. A direct accepted Groups RPC confirms the server stores it.
+  Clearing groups returns zero, but the next public getter refetches those
+  same groups. The initial virtual group list is empty while Linux reports
+  group 0. These values are not interchangeable authorities.
+
+The accepted Mach-O disassembly confirms `sys_gettid` calls the shared cache
+at VM `0x64ed0`; `sys_settid` calls the process setter at `0x64fd0`.
+Accepted ELF disassembly and the live direct Groups RPC confirm the group
+mutation route. Wrapper and patch hashes match frozen server provenance.
+The server's `_impersonating` mechanism selects a compatibility Thread for
+microthread execution. It supplies no Darwin thread credential override.
+Process lifetime and exec generation remain usable, as the identity regression
+confirms. They cannot recover the missing credential contents.
+
+Read-only XNU `bsd/kern/kern_prot.c:322-347` returns ESRCH when no thread
+override exists; `:1167-1227` keeps an override on the calling thread and
+restores its process credential on reversion. `:1335-1395` checks process
+privilege before changing groups and selects the thread credential when
+an override exists. `bsd/vfs/kpi_vfs.c:1677-1684` selects that current-thread
+credential for the VFS context. These are supporting semantics from tag
+`xnu-12377.1.9`, not proof of matching Intel build or Linux equivalence.
+
+### Retaining a file still does not identify its parent
+
+A separate control creates an empty fixture with `O_RDONLY|O_CREAT`, then
+uses accepted fileport SCM_RIGHTS transport to retain its actual open file
+description. Closing and reusing the original fd for `/dev/null` does not
+replace the retained file. Two received copies share their file offset.
+Rename moves its selected name from directory A to B, and a replacement in A
+is a different object. After adding a hard link in A and unlinking the
+selected B name, the retained descriptor still reports `B/moved (deleted)`.
+The A link matches its device, inode and mount, and the link count is one.
+Thus even those matching values and link count do not establish A as the
+parent of the selected descriptor. Linux `openat(filefd,"..")` returns
+ENOTDIR. No accepted fileport operation returns a retained parent reference.
+
+The control closes its descriptors and Mach right, leaves both files at size
+zero and removes its fixture entries. A server descriptor inventory confirms
+no remaining fixture reference. It qualifies the measured serial descriptor
+control only. It supplies no race-free parent backend, concurrent close/send
+proof, cancellation guarantee or authorization result.
+
+### Result and validation
+
+All call-12 controls retain public -1/errno 78. Invalid payload plus invalid
+scalars, invalid mode plus a closed fd, a negative fd, a valid-range closed
+fd, the retained read-only file and its unlinked selected name all reach the
+existing unsupported branch. Error precedence is unchanged, not corrected.
+No DAC, ACL, flags, mount or policy decision is granted or qualified. NONE,
+Linux root and the open mode supply no authorization.
+
+The first group run exits 1 because the diagnostic incorrectly expected an
+empty public cache after clearing groups. The cache actually refetches the
+unchanged server list. That failed run and its exact source remain preserved.
+The corrected run also uses a permanent virtual UID drop and exits zero.
+Getter and worker controls use probe revision 2, the corrected groups control
+uses revision 3, and the descriptor control uses revision 4. Revision 1 was
+built but not executed. No failed attempt is relabelled a pass.
+
+Only the new diagnostic source is compiled, with warnings treated as errors.
+Every provider dependency is an authenticated accepted binary. No adapter or
+server is rebuilt, and main's recovered `native/anonymous_vm.c` is never
+compiled. Two selected repository tests pass, covering the Sandbox fork gate
+and process credential model. Broad discovery remains prohibited because it
+would execute the recovered private-VM test. Six live accepted regressions
+pass with their required output: process identity across fork/exec, fileport
+errors, original libdispatch asynchronous callbacks and three sync-IPC modes
+for plain delivery, required attachment and truthful priority refusal. The
+historical workloop exit 18 remains a failure and is not rerun or counted.
+
+The smallest next backend is a request-bound credential record on the actual
+registered Darwin Thread, with authoritative override state, coherent and
+privilege-checked groups, and lifetime/exec retirement. A retained parent
+operation tied to the selected file object is separately required. The
+bootstrap capture still leaves original cfprefsd's virtual credentials and
+Sandbox profile unmeasured. Its Linux root fields and CF requestor metadata
+1000/1000 do not join that original call to a successful subset.
+
+Aux reuses prefix `wl75b` and overlay
+`ios26-workloop-lifecycle-v75-aux-r1-overlay`. Server host 469387, container
+2987803, start 12298161 survives every measurement and shuts down with exit
+zero. Final owner checks pass 14/14. Aux returns to four live processes,
+79 defunct, no live server, bridge, probe, observer or tracer. The server is
+defunct and all six recorded synthetic process/thread handles are absent.
+All eight installed hashes and all 12 protected recovered files are unchanged.
+Bootstrap retains its server and bridge with nine live and 80 defunct;
+display and the accepted native domain retain their original live baselines.
+
+Evidence and the receiving handoff are
+`.cache/evidence/native-sandbox-parent-authorization-20261023-sol-r1/` and
+`/mnt/DATA/xsim-linux-cache/kernel-sandbox-parent-authorization-20261023-sol-r1-receiving-v1`.
+This is diagnostic evidence, not an installable provider. No new prefix,
+provider release, original daemon replay, debugger attachment, Apple-file
+change, PORTING/README/metric change or Simulator acceptance advance occurs.
+The memory-entry, private-state-sharing, panic and target-death briefs remain
+stopped. Kernel-aux ownership is released with no pending live handle.
 
 ## Sandbox call 12 rejects before descriptor or confinement checks
 
