@@ -1,0 +1,92 @@
+--- a/duct-tape/src/memory.c
++++ b/duct-tape/src/memory.c
+@@ -760,7 +760,7 @@
+ 
+ 	/* vm_memory_entry.c:903-904: report the extent after the data offset.
+ 	 * Mapping without VM_FLAGS_RETURN_DATA_ADDR still starts at the page
+-	 * base (vm_map.c:4165-4173). Data-address mapping stays unsupported. */
++	 * base (vm_map.c:4165-4173). RETURN_DATA_ADDR maps the byte offset. */
+ 	*size = map_size - entry->data_offset;
+ 	*object_handle = handle;
+ 	return KERN_SUCCESS;
+@@ -838,7 +838,7 @@
+ 	 * through the server and other memory objects stay unsupported. */
+ 	vm_named_entry_t entry;
+ 	uint64_t page_size = (uint64_t)sysconf(_SC_PAGESIZE);
+-	uint64_t map_size, map_end;
++	uint64_t map_size, map_end, byte_offset, page_offset, within_page;
+ 	uintptr_t hint = 0, result;
+ 	dtape_memory_flags_t map_flags = dtape_memory_flag_none;
+ 	int fd, temporary = -1;
+@@ -854,11 +854,12 @@
+ 		return KERN_NOT_SUPPORTED;
+ 	}
+ 
+-	/* No copy semantics, no alignment mask, no overwrite/data-address flags.
+-	 * A Linux shared mapping is inherited by fork children, which is
+-	 * VM_INHERIT_SHARE; COPY has no backend and NONE is applied by the
+-	 * self-task adapter with MADV_DONTFORK after this reply. */
+-	if (copy || mask || (flags & ~(VM_FLAGS_ANYWHERE | VM_FLAGS_FIXED | VM_FLAGS_ALIAS_MASK)) || inheritance != VM_INHERIT_SHARE) {
++	/* Page-aligned bases satisfy each supported contiguous sub-page mask.
++	 * XNU xnu-12377.1.9 vm_map.c:4165-4173,4196-4199,4342-4347,5014:
++	 * RETURN_DATA_ADDR adds the entry data offset, maps all covered pages,
++	 * then returns the byte address. Other alignment/4K/overwrite/copy modes
++	 * remain unsupported. The adapter supplies NONE with MADV_DONTFORK. */
++	if (copy || mask > page_size - 1 || (mask & (mask + 1)) || (flags & ~(VM_FLAGS_ANYWHERE | VM_FLAGS_FIXED | VM_FLAGS_ALIAS_MASK | VM_FLAGS_RETURN_DATA_ADDR)) || inheritance != VM_INHERIT_SHARE) {
+ 		return KERN_NOT_SUPPORTED;
+ 	}
+ 	if (initial_size == 0 || (cur_protection & ~VM_PROT_ALL) || (max_protection & ~VM_PROT_ALL) || (cur_protection & ~max_protection)) {
+@@ -868,17 +869,17 @@
+ 	if ((entry->protection & max_protection) != max_protection || (entry->protection & cur_protection) != cur_protection) {
+ 		return KERN_INVALID_RIGHT;
+ 	}
+-	if (offset & (page_size - 1)) {
++	if (!(flags & VM_FLAGS_RETURN_DATA_ADDR) && (offset & (page_size - 1))) {
+ 		return KERN_NOT_SUPPORTED;
+ 	}
+-	if (__builtin_add_overflow(initial_size, page_size - 1, &map_size)) {
++	if (__builtin_add_overflow(offset, (flags & VM_FLAGS_RETURN_DATA_ADDR) ? entry->data_offset : 0, &byte_offset) ||
++	    __builtin_add_overflow(byte_offset, initial_size, &map_end) || map_end > entry->size ||
++	    __builtin_add_overflow(map_end, page_size - 1, &map_end)) {
+ 		return KERN_INVALID_ARGUMENT;
+ 	}
+-	map_size &= ~(page_size - 1);
+-	/* vm_map.c:4196-4199 */
+-	if (__builtin_add_overflow(offset, map_size, &map_end) || map_end > entry->size) {
+-		return KERN_INVALID_ARGUMENT;
+-	}
++	page_offset = byte_offset & ~(page_size - 1);
++	within_page = byte_offset & (page_size - 1);
++	map_size = (map_end & ~(page_size - 1)) - page_offset;
+ 
+ 	if (!(flags & VM_FLAGS_ANYWHERE)) {
+ 		if (*address & (page_size - 1)) {
+@@ -900,7 +901,7 @@
+ 		fd = temporary;
+ 	}
+ 
+-	result = dtape_hooks->task_map_file(target_map->dtape_task->context, fd, map_size / page_size, dtape_linux_protection(cur_protection), hint, (entry->dtape_backing_offset + offset) / page_size, map_flags);
++	result = dtape_hooks->task_map_file(target_map->dtape_task->context, fd, map_size / page_size, dtape_linux_protection(cur_protection), hint, (entry->dtape_backing_offset + page_offset) / page_size, map_flags);
+ 	if (temporary >= 0) {
+ 		close(temporary);
+ 	}
+@@ -908,7 +909,7 @@
+ 		return KERN_NO_SPACE;
+ 	}
+ 
+-	*address = result;
++	*address = result + within_page;
+ 	/* The generated kernel stub (_Xmach_vm_map_external) releases the
+ 	 * request's copied send right itself after KERN_SUCCESS. */
+ 	return KERN_SUCCESS;
+@@ -923,8 +924,8 @@
+  if (!tracking) {dtape_named_vm_unlock(target_map); return KERN_RESOURCE_SHORTAGE;}
+  kern_return_t result = mach_vm_map_external_xsim_unlocked(target_map, address, initial_size, mask, flags, port, offset, copy, cur_protection, max_protection, inheritance);
+  if (result == KERN_SUCCESS) {
+-  tracking->address = *address;
+-  tracking->size = (initial_size + 4095) & ~4095ULL;
++  tracking->address = *address & ~4095ULL;
++  tracking->size = (initial_size + (*address & 4095ULL) + 4095) & ~4095ULL;
+   tracking->maximum = max_protection;
+   tracking->next = target_map->named_mappings;
+   target_map->named_mappings = tracking;

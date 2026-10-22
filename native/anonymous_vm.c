@@ -30,8 +30,8 @@ enum { SYS_CLOSE=3,SYS_MMAP=9,SYS_MPROTECT=10,SYS_MUNMAP=11,SYS_MADVISE=28,SYS_G
        SYS_FTRUNCATE=77,SYS_FSTATFS=138,SYS_OPENAT=257,SYS_MEMFD_CREATE=319,MFD_CLOEXEC=1,MAP_SHARED=1,MADV_DONTFORK=10,
        VM_INHERIT_SHARE=0,VM_INHERIT_COPY=1,VM_INHERIT_NONE=2 };
 enum { PAGE=4096,COUNT=128 };
-struct object { uint64_t address,size;int pid,purgeable,maximum,named; };
-struct iovec { void *base;size_t size; };
+struct object { uint64_t address,size;int pid,purgeable,maximum,named,converted; };
+struct xsim_vm_iovec { void *base;size_t size; };
 static struct object objects[COUNT];
 /* A fork child inherits this word but has a different real Linux PID. It
  * can clear a copied parent lock without waiting for a nonexistent thread.
@@ -68,7 +68,7 @@ static void unlock(struct lock_token token)
 }
 static int copy_memory(void *local,uint64_t remote,size_t size,int write)
 {
-    struct iovec here={local,size},there={(void *)(uintptr_t)remote,size};
+    struct xsim_vm_iovec here={local,size},there={(void *)(uintptr_t)remote,size};
     long pid=__linux_syscall(39,0,0,0,0,0,0);
     return __linux_syscall(write?311:310,pid,(long)&here,1,(long)&there,1,0)==(long)size;
 }
@@ -81,6 +81,7 @@ static void forget(uint64_t address,uint64_t size)
     if(size>UINT64_MAX-address)size=UINT64_MAX-address;
     for(int i=0;i<COUNT;i++)if(overlaps(address,size,&objects[i]))objects[i]=(struct object){0};
 }
+#include "private_vm_share.h"
 int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask,
     int flags,uint32_t object,uint64_t offset,int copy,int current,int maximum,int inheritance)
 {
@@ -97,29 +98,31 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
          */
         if(copy||inheritance!=VM_INHERIT_NONE)return K_NOT_SUPPORTED;
         if(!size||size>INT64_MAX-PAGE)return K_NOT_SUPPORTED;
-        uint64_t rounded=(size+PAGE-1)&~(uint64_t)(PAGE-1),mapped=0,hint=0;
+        uint64_t rounded=0,mapped=0,hint=0;
         if(!copy_memory(&hint,(uintptr_t)address,sizeof(hint),0))return K_INVALID_ADDRESS;
         mapped=hint;
         struct lock_token token=lock();unsigned int pid=token.pid;int slot=-1;
         for(int i=0;i<COUNT;i++)if(!objects[i].size&&!objects[i].named){slot=i;break;}
         if(slot<0){unlock(token);return K_RESOURCE_SHORTAGE;}
-        objects[slot]=(struct object){0,0,(int)pid,0,maximum,2};
+        objects[slot]=(struct object){0,0,(int)pid,0,maximum,2,0};
         /* The generated stub receives our private slot. Caller copyout happens
          * only after inheritance is established and can be rolled back. */
         int result=xsim_original_mach_vm_map(task,&mapped,size,mask,flags,object,offset,copy,current,maximum,VM_INHERIT_SHARE);
         if(result){objects[slot]=(struct object){0};unlock(token);return result;}
-        int advice=__linux_syscall(SYS_MADVISE,(long)mapped,(long)rounded,MADV_DONTFORK,0,0,0);
+        uint64_t base=mapped&~(uint64_t)(PAGE-1);
+        rounded=(size+(mapped-base)+PAGE-1)&~(uint64_t)(PAGE-1);
+        int advice=__linux_syscall(SYS_MADVISE,(long)base,(long)rounded,MADV_DONTFORK,0,0,0);
         int copied=!advice&&copy_memory(&mapped,(uintptr_t)address,sizeof(mapped),1);
         if(!copied){
             uintptr_t entry=(uintptr_t)__linux_syscall+XSIM_VM_DEALLOCATE_MIG_DELTA;
             int (*deallocate)(uint32_t,uint64_t,uint64_t)=(void *)entry;
-            int cleanup=deallocate(task,mapped,rounded);
+            int cleanup=deallocate(task,base,rounded);
             copy_memory(&hint,(uintptr_t)address,sizeof(hint),1);
             objects[slot]=(struct object){0};
             unlock(token);return cleanup?cleanup:(advice?K_NOT_SUPPORTED:K_INVALID_ADDRESS);
         }
-        forget(mapped,rounded);
-        objects[slot]=(struct object){mapped,rounded,(int)pid,0,maximum,1};
+        forget(base,rounded);
+        objects[slot]=(struct object){base,rounded,(int)pid,0,maximum,1,0};
         unlock(token);return 0;
     }
     if(offset||copy)return K_NOT_SUPPORTED;
@@ -165,7 +168,7 @@ int xsim_mach_vm_map(uint32_t task,uint64_t *address,uint64_t size,uint64_t mask
     }
     /* A new actual mapping can reuse a range that a raw unmap removed. */
     forget(result,rounded);
-    objects[slot]=(struct object){result,rounded,(int)pid,(flags&2)!=0,maximum,0};
+    objects[slot]=(struct object){result,rounded,(int)pid,(flags&2)!=0,maximum,0,0};
     unlock(token);return 0;
 }
 /* The same self-task barrier covers extraction and every local mapping and
@@ -177,6 +180,19 @@ int xsim_mach_make_memory_entry_64(uint32_t task,uint64_t *size,uint64_t offset,
     if(task!=mach_task_self_)return K_NOT_SUPPORTED;
     struct lock_token token=lock();
     int result=xsim_original_mach_make_memory_entry_64(task,size,offset,permission,handle,parent);
+    if(result==K_NOT_SUPPORTED&&!parent&&(permission==0x500003||permission==0x500001)){
+        uint64_t requested=0;uint32_t initial=0;
+        if(!copy_memory(&requested,(uintptr_t)size,sizeof(requested),0)||
+           !copy_memory(&initial,(uintptr_t)handle,sizeof(initial),0)||
+           !copy_memory(&requested,(uintptr_t)size,sizeof(requested),1)||
+           !copy_memory(&initial,(uintptr_t)handle,sizeof(initial),1))result=K_INVALID_ADDRESS;
+        else if(requested&&requested<=SHARE_LIMIT&&offset<=UINT64_MAX-requested-(PAGE-1)){
+            uint64_t base=offset&~(uint64_t)(PAGE-1);
+            uint64_t extent=((offset+requested+PAGE-1)&~(uint64_t)(PAGE-1))-base;
+            result=share_convert(base,extent);
+            if(!result)result=xsim_original_mach_make_memory_entry_64(task,size,offset,permission,handle,parent);
+        }
+    }
     unlock(token);return result;
 }
 static int exceeds_maximum(uint64_t address,uint64_t size,int protection)
@@ -208,8 +224,19 @@ int xsim_mach_vm_deallocate(uint32_t task,uint64_t address,uint64_t size)
 {
     int (*call)(uint32_t,uint64_t,uint64_t)=xsim_original_mach_vm_deallocate;
     if(task!=mach_task_self_)return call(task,address,size);
+    if(size&&size<=UINT64_MAX-(PAGE-1)&&address<=UINT64_MAX-size-(PAGE-1)){
+        uint64_t end=(address+size+PAGE-1)&~(uint64_t)(PAGE-1);
+        address&=~(uint64_t)(PAGE-1);size=end-address;
+    }
     struct lock_token token=lock();
     for(int i=0;i<COUNT;i++)if(overlaps(address,size,&objects[i])){
+        if(objects[i].converted){
+            if(address>objects[i].address||address+size<objects[i].address+objects[i].size){unlock(token);return K_NOT_SUPPORTED;}
+            for(int j=0;j<COUNT;j++)if(objects[j].named&&overlaps(address,size,&objects[j])){unlock(token);return K_NOT_SUPPORTED;}
+            int result=__linux_syscall(SYS_MUNMAP,(long)address,(long)size,0,0,0,0)?K_INVALID_ADDRESS:0;
+            if(!result)forget(address,size);
+            unlock(token);return result;
+        }
         if(address!=objects[i].address||size>UINT64_MAX-(PAGE-1)||
            ((size+PAGE-1)&~(uint64_t)(PAGE-1))!=objects[i].size){unlock(token);return K_NOT_SUPPORTED;}
         int result;
@@ -221,12 +248,13 @@ int xsim_mach_vm_deallocate(uint32_t task,uint64_t address,uint64_t size)
         if(!result)objects[i]=(struct object){0};
         unlock(token);return result;
     }
-    unlock(token);return call(task,address,size);
+    int result=call(task,address,size);
+    unlock(token);return result;
 }
 static int partial_named_overlap(uint64_t address,uint64_t size)
 {
     if(size>UINT64_MAX-address)return 1;
-    for(int i=0;i<COUNT;i++)if(objects[i].named&&overlaps(address,size,&objects[i])&&
+    for(int i=0;i<COUNT;i++)if((objects[i].named||objects[i].converted)&&overlaps(address,size,&objects[i])&&
         (address>objects[i].address||address+size<objects[i].address+objects[i].size))return 1;
     return 0;
 }
@@ -248,7 +276,7 @@ long xsim_sys_munmap(void *address,size_t size)
 long xsim_sys_mmap(void *address,size_t size,int protection,int flags,int fd,int64_t offset)
 {
     struct lock_token token=lock();
-    if(flags&0x10)for(int i=0;i<COUNT;i++)if(objects[i].named&&overlaps((uintptr_t)address,size,&objects[i])){unlock(token);return -45;}
+    if(flags&0x10)for(int i=0;i<COUNT;i++)if((objects[i].named||objects[i].converted)&&overlaps((uintptr_t)address,size,&objects[i])){unlock(token);return -45;}
     long result=xsim_original_sys_mmap(address,size,protection,flags,fd,offset);
     /* In particular, a successful MAP_FIXED replacement is a new object.
      * Failed replacements retain the existing mapping and its state record.
@@ -267,10 +295,14 @@ long xsim_sys_fork(void)
     xsim_sandbox_fork_prepare(&origin);
 #endif
     struct lock_token token=lock();
+    struct share_snapshot snapshots[COUNT];int snapshot_count=0;
+    long prepared=share_snapshots_prepare(snapshots,&snapshot_count);
+    if(prepared){unlock(token);return prepared;}
 #ifdef XSIM_SANDBOX_BACKEND
     xsim_sandbox_fork_arm(&origin);
 #endif
     long result=xsim_original_sys_fork();
+    share_snapshots_finish(snapshots,snapshot_count,result==0);
 #ifdef XSIM_SANDBOX_BACKEND
     xsim_sandbox_fork_after(&origin,result);
 #endif

@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original backboardd's QuartzCore call mach_make_memory_entry_64 returns KERN_NOT_SUPPORTED 46 for its six-byte display state, and implementation remains stopped after both providers rejected the brief.
-Evidence: .cache/evidence/native-kernel-aux-preservation-20261022-r1/summary.json
-Next: Hand the immutable ownership and evidence checkpoint to the replacement coordinator without retrying either stopped brief or adopting the unqualified candidate.
+Evidence: .cache/evidence/native-kernel-v74-authenticated-checkpoint-20261022-r1/summary.json
+Next: Preserve the authenticated source checkpoint and all existing live bytes while both technical briefs remain stopped and the candidate remains unqualified.
 
 ## Preservation after paired provider rejection
 
@@ -2257,3 +2257,48 @@ Apple-file change occurred. Other owners' containers and files receive no
 operation. No tests were rerun for this unchanged preparation and note-only
 checkpoint. Status, PORTING, metrics, blockers and acceptance checks remain
 unchanged; the kernel panic gate is unproven.
+
+## Authenticated unqualified source checkpoint, 2026-10-22
+
+The completed Anthropic claude-opus-5-5 audit at
+`.cache/evidence/ownership-provenance-reconciliation-20261022-r1/handoff.md`
+and `summary.json` corrects the earlier preservation's account that Sol r5b
+did no work or stopped at initial screening. Its 41 read-only evidence files
+verify against `SHA256SUMS`, SHA-256
+`c96610f40941137396248d7e4228fa2ad9f6669b862c8e35a84eb1a69758342e`.
+The old preservation capsule remains unchanged as historical evidence.
+
+Stopped task `xsim-kernel-state-sharing-implementation-sol-unchanged-20261022-r5b`,
+OpenAI gpt-6.1-sol, authored the 12 recovered files and installed candidate r2
+before its terminal rejection. All 12 current files match both the audit's
+protected hashes and candidate r2's `source/` copies. This user-authorized
+checkpoint saves those exact bytes and this correction in git. The current
+preservation executor is OpenAI gpt-6.1-sol; the provenance audit is Opus's work.
+
+Kernel-aux retains server container PID 2983240, host PID 2546970, start ticks
+7491931, executable `61ce632a`, prefix `/mnt/DATA/xsim-linux-cache/p74b`, and
+installed host adapter `54ae4070`. Host bridge 2545976/start 7488600, executable
+`ad2695df`, owner `kernel-memory-v74-aux-r2`, retains inhibitor `35.ref`.
+The measured read-only inventory confirms ten persistent live processes,
+67 defunct processes and zero tracers. Prepared overlay
+`native-memory-entry-v74-overlay-r2` has no live mapped path. Services,
+installed bytes, prefixes, overlays and cache artifacts stay as found under
+the coordinator's KEEP disposition. No other kernel actor is observed.
+
+Candidate `/mnt/DATA/xsim-linux-cache/native-memory-entry-v74-candidate-r2`
+has manifest SHA-256
+`9ae401720c19b484363a3db0fca22447d6172f5a7cb28493683c6f6f0b0dff87`.
+Its 39 payload hashes match, with no extras, but `qualified` remains false
+and eight directories remain writable. The freeze is incomplete. The audit
+records a workloop failure, exit 18, in r5b's 18-gate r1 regression and no r2
+regression. Its r1 original-QuartzCore claims remain unaudited and unadopted.
+Nothing is repaired, qualified or adopted here.
+
+Evidence under the Status path records the source hashes, provenance,
+measured read-only aux inventory and checkpoint commit. Observed Apple image
+hashes are separate from images executed, which are none. No recovered code,
+test, build, adapter, probe, Darling command, debugger or original Apple process
+runs in this round. No service is signalled, stopped, restarted or installed.
+Broad tests are deliberately omitted because discovery would execute the
+unqualified recovered test. Both technical briefs stay stopped. The Blocker,
+PORTING gates and metrics do not advance; all four acceptance checks remain false.
