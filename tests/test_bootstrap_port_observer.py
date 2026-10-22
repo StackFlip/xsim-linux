@@ -10,12 +10,73 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from observer_fixture import observer_prefix
 
 from test_startup_trap_observer import SOURCE as SIGNAL_SOURCE, stop_fixture
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# This runs in GDB's proc namespace before the fixture's go file is touched.
+# It records every census candidate without changing the strict selection rule.
+IDENTITY_DETAILS = r'''
+import hashlib,json,os,pathlib,sys,time
+expected,rows=json.loads(sys.argv[1]),json.loads(sys.argv[2])
+def process(pid):
+ p=pathlib.Path('/proc')/str(pid);r={'pid':pid}
+ try:
+  first=(p/'stat').read_text();f=first[first.rindex(')')+2:].split()
+  r.update(starttime_before=f[19],ppid=int(f[1]),argv=[x.decode(errors='replace') for x in (p/'cmdline').read_bytes().split(b'\0') if x],status=(p/'status').read_text(),exe=os.readlink(p/'exe'))
+  last=(p/'stat').read_text();r['starttime_after']=last[last.rindex(')')+2:].split()[19]
+ except OSError as e:r['error']=str(e)
+ return r
+def lineage(pid):
+ out=[]
+ for unused in range(8):
+  if pid<=0:break
+  r=process(pid);out.append(r)
+  if 'ppid' not in r:break
+  pid=r['ppid']
+ return out
+candidates=[]
+for row in rows:
+ p=pathlib.Path('/proc')/str(row['pid']);r=dict(census=row,process=process(row['pid']),lineage=lineage(row['pid']),matching_maps=[])
+ try:
+  for line in (p/'maps').read_text().splitlines():
+   a=line.split(maxsplit=5)
+   if len(a)!=6 or not line.endswith(row['original_path']):continue
+   m=dict(raw=line,range=a[0],permissions=a[1],offset=a[2],mapped_device=a[3],mapped_inode=a[4],path=a[5])
+   try:
+    q=pathlib.Path(a[5]);st=q.stat();m['pathname_backing']=dict(device=st.st_dev,inode=st.st_ino,size=st.st_size,sha256=hashlib.sha256(q.read_bytes()).hexdigest())
+   except OSError as e:m['pathname_error']=str(e)
+   try:
+    q=p/'map_files'/a[0];st=q.stat();m['map_file_backing']=dict(device=st.st_dev,inode=st.st_ino,size=st.st_size,sha256=hashlib.sha256(q.read_bytes()).hexdigest())
+   except OSError as e:m['map_file_error']=str(e)
+   r['matching_maps'].append(m)
+ except OSError as e:r['maps_error']=str(e)
+ candidates.append(r)
+print(json.dumps(dict(unix_time=time.time(),expected_before_attach=expected,gdb_pid=int(sys.argv[3]),gdb_identity=process(int(sys.argv[3])),gdb_lineage=lineage(int(sys.argv[3])),selected_inferior_pid=int(sys.argv[4]),selected_inferior=process(int(sys.argv[4])),candidates=candidates),indent=2))
+'''
+
+
+def preserve_identity_census(directory, expected, command, result, elapsed):
+    """Keep evidence outside the fixture's TemporaryDirectory, on every run."""
+    parent = Path(os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE', ROOT/'.cache/large'))
+    parent.mkdir(parents=True, exist_ok=True)
+    saved = Path(tempfile.mkdtemp(dir=parent, prefix='bootstrap-port-identity-')).resolve()
+    for name in ('client-identity.json', 'identity-details.json', 'ready', 'client-identity.py'):
+        source = directory/name
+        if source.exists():
+            shutil.copyfile(source, saved/name)
+    (saved/'expected-before-attach.json').write_text(json.dumps(expected, indent=2)+'\n')
+    (saved/'command.json').write_text(json.dumps(dict(command=command, exit_code=result.returncode,
+        elapsed_seconds=elapsed), indent=2)+'\n')
+    (saved/'gdb.stdout').write_text(result.stdout)
+    (saved/'gdb.stderr').write_text(result.stderr)
+    return saved
+
+
 EXTRA = r'''
 #include <stdint.h>
 typedef struct { uint32_t bits,size,remote,local,voucher; int32_t id; } Header;
@@ -339,6 +400,25 @@ RESOLVER_SOURCE = PEER_SOURCE.replace('int main(',RESOLVER_EXTRA+'\nint main(').
     'peer_exercise(); fixture_exit_entry(78);','handler_exercise(); fixture_exit_entry(78);')
 
 class BootstrapPortObserverTests(unittest.TestCase):
+    def test_identity_evidence_survives_failed_uniqueness_without_evidence_environment(self):
+        identities=[dict(pid=os.getpid(),control='synthetic preservation case'),
+                    dict(pid=os.getppid(),control='synthetic preservation case')]
+        expected=dict(pid=os.getpid(),control='synthetic preservation case')
+        with patch.dict(os.environ):
+            os.environ.pop('XSIM_OBSERVER_FIXTURE_EVIDENCE',None)
+            with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large',prefix='identity-retention-fixture-') as tmp:
+                directory=Path(tmp)
+                (directory/'client-identity.json').write_text(json.dumps(identities))
+                (directory/'identity-details.json').write_text(json.dumps(dict(candidates=identities)))
+                result=subprocess.CompletedProcess(['synthetic-gdb-control'],0,'control stdout','control stderr')
+                saved=preserve_identity_census(directory,expected,result.args,result,0)
+                with self.assertRaises(AssertionError):
+                    self.assertEqual(len(identities),1)
+            self.assertFalse(directory.exists())
+            self.assertEqual(json.loads((saved/'client-identity.json').read_text()),identities)
+            self.assertEqual(json.loads((saved/'expected-before-attach.json').read_text()),expected)
+            self.assertEqual(json.loads((saved/'identity-details.json').read_text())['candidates'],identities)
+
     def resolver_capture_fixture(self):
         from tools.bootstrap_port_capture import BootstrapPortCapture
         reads=[]
@@ -1074,10 +1154,26 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 deadline=time.monotonic()+10
                 while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(ready.exists())
+                expected_script = "import json,pathlib,sys; p=pathlib.Path('/proc')/sys.argv[1];s=(p/'stat').read_text();f=s[s.rindex(')')+2:].split();print(json.dumps(dict(pid=int(sys.argv[1]),starttime=f[19],ppid=int(f[1]),argv=[x.decode(errors='replace') for x in (p/'cmdline').read_bytes().split(b'\\0') if x],status=(p/'status').read_text())))"
+                expected_command = prefix+['python3','-B','-c',expected_script,ready.read_text()]
+                expected_result = subprocess.run(expected_command,capture_output=True,text=True,timeout=10)
+                self.assertEqual(expected_result.returncode,0,expected_result.stderr)
+                expected = json.loads(expected_result.stdout)
+                expected['command'] = expected_command
+                expected['command_exit_code'] = expected_result.returncode
                 identity_command=['python3','-B',str(identity_script),str(binary),digest]
-                identity_ex='python import subprocess,pathlib; pathlib.Path('+repr(str(identity_output))+').write_text(subprocess.check_output('+repr(identity_command)+',text=True))'
+                details_output=directory/'identity-details.json'
+                identity_python = '\n'.join([
+                    'import subprocess,pathlib,os,gdb,json',
+                    'rows=subprocess.check_output('+repr(identity_command)+',text=True)',
+                    'pathlib.Path('+repr(str(identity_output))+').write_text(rows)',
+                    'details_command='+repr(['python3','-B','-c',IDENTITY_DETAILS,json.dumps(expected)])+"+[rows,str(os.getpid()),str(gdb.selected_inferior().pid)]",
+                    'pathlib.Path('+repr(str(details_output))+').write_text(subprocess.check_output(details_command,text=True))',
+                ])
+                identity_ex='python exec('+repr(identity_python)+')'
                 command=prefix+['gdb','-q','-nx','-batch','-p',ready.read_text(),'-ex','set logging file '+str(live),'-ex','set logging overwrite on','-ex','set logging enabled on','-ex',identity_ex,'-ex','shell touch '+str(go),'-x',str(observer)]
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
+                identity_saved=preserve_identity_census(directory,expected,command,result,time.monotonic()-start)
                 output,error=process.communicate(timeout=10)
                 if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
                     saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('bootstrap-resolver'if resolver else'bootstrap-lower'if lower else'bootstrap-method'if method else'bootstrap-lookup'if lookup else'bootstrap-cancel'if cancel else'bootstrap-callback'if callback else'bootstrap-handler'if handler else'bootstrap-peer'if peer else'bootstrap-ports');saved.mkdir(parents=True,exist_ok=True)
@@ -1086,7 +1182,10 @@ class BootstrapPortObserverTests(unittest.TestCase):
                     (saved/'command.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,fixture_sha256=digest,fixture_exit_code=process.returncode),indent=2)+'\n')
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 identities=json.loads(identity_output.read_text())
-                self.assertEqual(len(identities),1)
+                self.assertEqual(len(identities),1,'Identity census retained at '+str(identity_saved)+': '+json.dumps(identities,sort_keys=True))
+                details=json.loads(details_output.read_text())
+                self.assertEqual(details['selected_inferior_pid'],expected['pid'])
+                self.assertEqual(details['selected_inferior']['starttime_before'],expected['starttime'])
                 self.assertEqual(identities[0]['namespace_pid'],int(ready.read_text()))
                 self.assertGreater(identities[0]['tracer_pid'],0)
                 self.assertEqual(identities[0]['original_sha256'],digest)

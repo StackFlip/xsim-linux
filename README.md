@@ -4,19 +4,16 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-The latest original replay (v70) runs the unchanged iOS 26.5 runtime on frozen
-composition `a365f493`. Original backboardd registers HID, creates
-its LCD swapchain and registers system power through a real host logind bridge.
-It stays alive beyond the previous SystemWake trap. After data migration exits
-0, SpringBoard traps while preparing backlight services because its CADisplay
-state controller is nil. Whether mainDisplay or stateControl returns nil is
-unmeasured; the assertion's entitlement text does not prove an entitlement denial.
-Display has a frozen diagnostic capsule for that API boundary. The replay's
-outer tool interrupted it before normal cleanup; separately recorded recovery
-restores the same nine-process baseline and live power bridge. 365 tests pass
-with no skips. All four Simulator acceptance checks remain false.
-Exact attempts, provider adoption and cleanup are in
-[the porting record](docs/PORTING.md).
+The latest original SpringBoard diagnosis uses unchanged iOS 26.5 on frozen v70
+provider `a365f493`. Original backboardd registers HID, creates its LCD swapchain
+and registers power through the real host logind bridge. After migration exits 0,
+clean SpringBoard exits with SIGTRAP. An observer in a natural replacement
+measures nonnil `CADisplay mainDisplay` and nil `stateControl` during backlight
+preparation. The underlying service or entitlement cause remains unmeasured.
+Failed attempts remain. Authorized server recovery retains the prefix, provider
+and power bridge; final cleanup restores its nine-process baseline and hashes.
+The repaired source passes 385 tests with no skips. All four acceptance checks
+remain false. Exact measurements and cleanup are in [the porting record](docs/PORTING.md).
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file

@@ -1,7 +1,117 @@
 ## Status
-Blocker: Original SpringBoard exits with SIGTRAP while preparing backlight services because its CADisplay state controller is nil; whether mainDisplay or stateControl produces the nil is unmeasured.
-Evidence: .cache/evidence/bootstrap-power-hid-v70-r1-recovery-r1/final-summary.json
-Next: Display measures original mainDisplay and stateControl returns and real service replies in its own container using frozen diagnostic capsule 7878beb2; bootstrap keeps the verified live prefix and power bridge unchanged.
+Blocker: Original SpringBoard receives nil from CADisplay's stateControl while preparing backlight services and exits with SIGTRAP.
+Evidence: .cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json
+Next: Correlate the original state-control service request and reply with the separate component diagnosis before attributing a cause or choosing a provider change.
+
+## Original SpringBoard getter measurement on the unchanged v70 provider
+
+In original `-[SpringBoard _prepareBacklightServices]`, `+[CADisplay mainDisplay]`
+returns `0x6000035f0250`; `-stateControl` on that same receiver returns `0x0`.
+All four caller sites run on thread 3096012. The original caller is SpringBoard
+framework VM `0xd7f89`, `-[SpringBoard _prepareBacklightServices]+0x95`.
+BacklightServicesHost call/return VMs are `0x6823`/`0x6826` and
+`0x683b`/`0x683e`. Returns are captured before the original retain helper.
+Four hardware breakpoints are used. No getter, argument, result, general
+application register or Apple instruction changes.
+
+Measured original: Linux 3096012/start 5978537, Darwin 61548, parent original
+launchd_sim 2153475/start 5803124. Mapped original SHA-256 values:
+
+- SpringBoard app: `e16fd0529d4bc80fe5a8180e8274a6704167cfe241583f6495f0aef5b612aadb`.
+- SpringBoard framework: `388caface0971705884317126bcfe088da9be8bad013482c18a507afc9dfd32a`.
+- BacklightServicesHost: `0241496d45acd56c12bcca66c983d0df4507c3a3f6bf9590ebd010d92611744f`.
+- QuartzCore: `548b9d4ae89c727c43d76d24d3c902fa502545d449984ba66d6534f7eab9561b`.
+
+Evidence: `.cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/`.
+The early diagnostic is `/mnt/DATA/xsim-linux-cache/bootstrap-v70-springboard-getters-diagnostic-v1`,
+manifest `defcfc024c726e09a9ae1240aa02f1fdafb7d2df2ac380639294fdc8b95d0d0c`,
+112 read-only payloads, full manifest/modes/no-extras verified. It includes raw
+sites, hashes, actual environment and lineage, caller symbolication, both
+observer attempts and repaired qualification. Its cleanup field records the
+pending state at early freeze; final-summary.json and final-verification.json
+record subsequent completion.
+
+Clean and observed runs are separate. Every sampled original in the clean replay
+has TracerPid 0. Fifteen migration wrappers run on unchanged shared v42 data,
+including one SIGSEGV and one SIGKILL. Datamigrator exits 0 at 04:03:18.595183 UTC;
+SpringBoard [100], Linux 2153545/start 5805403, SIGTRAPs at 04:03:22.864517.
+Migration completion receives its own 180-second interval rather than an expired
+startup deadline. The finite progress-based migration extension is not needed.
+The viewer's 3600-second lifetime stays unchanged.
+
+Capture 1 on natural replacement [50117], Linux 3083914/start 5951235, fails
+before arming sites or measuring getters. The host FUSE verification path denies
+the container reader; uninitialized observer signal state masks the error with
+`KeyError: 'signal'`. All raw output remains. Only the owned controller is paused,
+04:04:57.985–04:08:22.304 UTC; originals and viewer continue. The repair verifies
+the actual mapped backing through the inferior's root and initializes signal
+state explicitly. Five complete synthetic cases pass before another attach:
+SIGRTMIN+1/int3 with getter values, fault delivery, bounded detach, unavailable
+host path with valid mapped backing, and setup hash failure before first continue.
+Setup failure retains its reason and detaches without inventing signal evidence.
+
+Capture 2 uses the repaired source on natural replacement [61548]. GDB
+3096469/start 5981506 records both selectors and returns at
+04:10:11.312–04:10:11.341 UTC, detaches after stateControl returns nil, and exits
+0 in 107.140 seconds. The controller allows the active bounded capture to finish
+after the clean-trigger deadline, then reserves its separate 25-second interval.
+launchd records SIGTRAP at 04:10:11.637381. Two of three captures are used.
+The GDB PID-namespace warning is retained. Exact PID/start/command guards,
+selected-thread records, mapped backing/instruction checks and caller chains
+identify the measured original.
+
+No original service reply, memory-entry refusal or entitlement denial is
+established. Bounded passive server-log tails have no matching service record
+and do not establish complete request coverage. Old-provider display component
+and independent kernel results remain separate; the unqualified kernel candidate
+is not installed. The precise historical startupInterfaceOrientation call is
+still unmeasured. All four acceptance checks remain false; no frame, presentation
+or iOS input acceptance is established.
+
+The earlier replay under `.cache/evidence/bootstrap-springboard-getters-v70-r1/`
+incorrectly cleans up immediately after migration exit. It supplies no clean
+post-migration observation or getter result. Every failure remains, including
+staging that returns 1105 and cleanup attempts. After restoring nine live baseline processes,
+bootstrap_parent and actual per-user lookups both return 1105; the read-only root
+probe finds no alternate usable root right. The user explicitly authorizes one
+server recovery on the same prefix and provider. Its record is
+`.cache/evidence/bootstrap-springboard-getters-v70-r1-server-recovery/`.
+
+Old server 3173908/start 5065702 is verified gone before replacement
+2153313/start 5771360. The first replacement start fails on stale lifecycle
+cookies; their metadata and the failed command remain before narrow recovery.
+Prefix `bootstrap-ui-replay-v70-prefix`, v66 overlay, shared v42 data and frozen
+provider `a365f493085d5c9b6c94918121448fe8d960702e72ab24d1c611ae120548a1cf`
+(server `21c09915`) remain. No provider bytes or Apple files change.
+Host bridge 215275/start 5065655, socket, bus `:1.4848` and bootstrap delay inhibitor
+stay live. Only server startup receives `XSIM_IOKIT_POWER_BRIDGE`; that variable,
+`IOS_SIMULATOR_IOKITSIMD` and `CA_FORCE_LOCAL_SERVER` are absent from original
+Darwin jobs. Viewer starts before Indigo in the unchanged production environment.
+
+Final unload exits 0; only exact-identity original survivors receive SIGKILL.
+The remaining managed manager exits before its separately guarded cleanup
+attempt, which sends no signal. The replacement server's nine baseline processes
+are restored with TracerPid 0, matching 10 installed/72 bridge/14 configuration
+hashes, and the same bridge/bus/inhibitor. Final bootstrap_parent and managed
+per-user lookups return 0. Qt is reaped, sockets are absent, and all recorded
+masters, viewer and mover 3807701/start 5579985 are gone. Forty defunct processes
+remain (entry brief: 36); exact PID/start/parent/status rows are retained without
+a zombie-cleanup or causal claim. Another owner's bridge/inhibitor is untouched.
+
+The bootstrap identity fixture preserves all census rows, ready PID/start,
+argv/parent lineage, mapping backing/hashes and GDB/selected-inferior identities
+before strict cardinality-one assertions. The historical two-candidate cause
+remains unproved. Verified source-only capsule `e76fc527` supplies the proposal;
+focused signal and retention cases pass. Earlier full 376-test Indigo failure
+`f6bdc284` remains frozen. Display separately commits its synchronization repair
+`3e610ff8`. The observer repair postdates display's 383-test coverage, so bootstrap
+reruns the full suite: **385 tests pass, no skips, in 124.110 s**. The surveyed 253
+tool/test source hashes stay unchanged and all repaired observer sources are
+covered. Subsequent edits are docs/evidence only.
+
+Contributors: Anthropic claude-opus-5-5 (prior original captures/static findings)
+and OpenAI gpt-6.1-sol (this implementation, recovery, measurement and source-only
+identity proposal); both commit trailers are required once.
 
 ## v70 integrated: original backboardd registers power and stays alive; SpringBoard traps on a nil display-state controller
 

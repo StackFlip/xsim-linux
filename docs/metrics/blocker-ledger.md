@@ -330,6 +330,20 @@ remaining.
 
 ## 2026-10-22 (cleared 2, new 3)
 
+No count change: later original SpringBoard measurement on unchanged provider
+`a365f493` returns mainDisplay `0x6000035f0250`, then stateControl `0x0` on the
+same receiver during `_prepareBacklightServices`. Clean SIGTRAP and observed
+getter results are separate; failed capture 1 and premature-cleanup replay remain.
+Five repaired synthetic cases pass before successful capture 2, then the full
+post-repair suite passes 385 tests without skips. Frozen diagnostic`defcfc02`
+narrows the counted display-state-controller blocker. No original service reply
+or entitlement denial is established, the precise startupInterfaceOrientation
+gate remains unmeasured, and all four acceptance checks stay false. Balance:
+62 new, 50 cleared, 12 remaining. Evidence:
+`.cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json`.
+
+The earlier integrated result for this day follows.
+
 Cleared: original backboardd's SystemWake power-registration SIGTRAP. On frozen
 composition `a365f493`, server `21c09915` and its real bootstrap logind bridge,
 original backboardd [112] opens the root-domain user client and registers

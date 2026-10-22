@@ -11,7 +11,7 @@ sys.path.insert(0, '/workspace')
 SITES = json.loads(r'''SITES_JSON''')
 GLOBALS_TABLE = json.loads(r'''GLOBALS_JSON''')
 TARGET = json.loads(r'''TARGET_JSON''')
-state = {'outcome': 'incomplete', 'started_unix_time': time.time(), 'reason': None,
+state = {'outcome': 'incomplete', 'started_unix_time': time.time(), 'reason': None, 'signal': None,
          'target': TARGET, 'sites': [], 'globals_samples': [], 'fd_inventory': []}
 state['preserves_sigtrap'] = bool(TARGET.get('preserve_sigtrap'))
 state['trap_observations'] = []
@@ -194,7 +194,8 @@ class Site(gdb.Breakpoint):
                 spec[1], address, checked['sha256'], memory, checked.get('aliases', []))
             state.setdefault('mapped_site_validations', {})[name] = validation
             emit('LOGGER_MAPPED_SITE', dict(name=name, **validation))
-        super().__init__('*%#x' % address, internal=True)
+        breakpoint_type = gdb.BP_HARDWARE_BREAKPOINT if TARGET.get('hardware_breakpoints') else gdb.BP_BREAKPOINT
+        super().__init__('*%#x' % address, type=breakpoint_type, internal=True)
         self.name, self.captures = name, list(captures or [])
     def stop(self):
         try:
@@ -446,7 +447,20 @@ def exited(event):
 gdb.events.stop.connect(stopped)
 gdb.events.exited.connect(exited)
 try:
-    assert hashlib.sha256(pathlib.Path(TARGET['original_path']).read_bytes()).hexdigest() == TARGET['original_sha256'], 'original image hash mismatch'
+    original = pathlib.Path(TARGET['original_path'])
+    suffix = TARGET.get('map_suffix')
+    checked = TARGET.get('checked_mapped_images', {}).get(suffix)
+    if checked:
+        assert checked['sha256'] == TARGET['original_sha256'], 'conflicting original image hashes'
+        # The host's FUSE path may deny container readers. Verify the actual
+        # mapped backing file through this inferior's root instead. Site
+        # validation below also checks its mapped inode/device and live bytes.
+        row = next(line.split(maxsplit=5) for line in maps().splitlines()
+                   if len(line.split(maxsplit=5)) == 6 and
+                   'r-x' in line.split()[1] and line.split(maxsplit=5)[5].endswith(suffix))
+        original = pathlib.Path('/proc/%d/root' % gdb.selected_inferior().pid) / row[5].lstrip('/')
+    state['original_verification_path'] = str(original)
+    assert hashlib.sha256(original.read_bytes()).hexdigest() == TARGET['original_sha256'], 'original image hash mismatch'
     compute_slide()
     count = armed()
     state['armed_breakpoint_count'] = count
