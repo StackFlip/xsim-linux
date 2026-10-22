@@ -2574,3 +2574,37 @@ runs in this round. No service is signalled, stopped, restarted or installed.
 Broad tests are deliberately omitted because discovery would execute the
 unqualified recovered test. Both technical briefs stay stopped. The Blocker,
 PORTING gates and metrics do not advance; all four acceptance checks remain false.
+
+
+## Intel reference review provider stop preserved on 2026-10-22
+
+The independent review `xsim-kernel-sandbox-intel-review-opus-20261022-r1`,
+on Anthropic `claude-opus-5-5`, failed at 20:42:35 UTC with the provider's
+`[cyber]` session-safety rejection. Its 25 durable activity items contain
+12 completed read commands, including the required documents, frozen acquisition
+report and seal. It produced no independent review result. The complete timeline,
+all recovered text, exact original brief and raw rejection are preserved under
+`.cache/evidence/native-sandbox-intel-review-preservation-20261022-sol-r1/`.
+No child-authored files, active handles or service changes were found in the
+recorded activity and audited owner paths. Provider-internal PIDs and individual
+command exit codes are not exposed by that durable API.
+
+The original Intel acquisition remains terminal. Its complete evidence manifest
+`aa0a0d88`, receiving manifest `e38ecca4`, raw manifest `282289b8` and seal
+`15115212` all verify unchanged. This preservation does not continue the review
+or authorize a backend, measurement or provider fallback.
+
+The unchanged verified read-only inventory exits 0 in 0.455 seconds. All 12 aux
+checks and seven owner checks pass. Aux retains four live and 77 defunct
+processes, no server, owned bridge, observer or tracer, and the same eight
+installed hashes, v75 simulator adapter and protected stopped sources. Bootstrap
+retains server host 3781358/container 1678442/start 10005962, nine live and
+72 defunct processes, and bridge 215275/start 5065655 with its inhibitor.
+Display retains server host 188323/container 164/start 128354. Host executable
+hash reads for those other-owner servers remain permission-limited.
+
+OpenAI `gpt-6.1-sol`, max reasoning, Standard tier, performs this preservation.
+The concurrent bootstrap note is left to its owner. Status, PORTING, README,
+gates, metrics and providers do not change. All four acceptance checks remain
+false. The memory-entry, private-state-sharing, panic and target-death work
+stays stopped. No build, test, probe, debugger or Apple process runs here.
