@@ -1,4 +1,127 @@
 ## Status
+Blocker: Original backboardd still traps in SystemWake after IORegisterForSystemPower returns no connection on bootstrap's replay, and its HID registration send to the repaired Indigo bridge still needs an original-process replay.
+Evidence: `.cache/evidence/display-hid-registration-lifecycle-v1/summary.json`
+Next: Bootstrap verifies frozen display handoff `dd585f14`, replaces only the Indigo bridge in a new composition over `4028fec0` and replays original backboardd to see whether its seventh and later generations pass HID start.
+
+## Indigo bridge receives every original HID registration (2026-10-22)
+
+Bootstrap's v69 replay (commit 16f784c, `display-hid-handoff.md` `6308d0a5`) left
+original backboardd's seventh generation waiting in `mach_msg_send` from
+`-[SimHIDSystem initUsingHIDService:error:]`, SimulatorHID VM `0x55dc`. Its
+Indigo bridge sat in `read()` on the Qt input socket. Bootstrap did not read the
+registration queue, so saturation was an inference. This round measured it on
+xsim-display with nothing installed. No prefix or server was created or restarted.
+
+Apple's host side defines the contract. CoreSimulator's IndigoLegacyHIDServices
+(`820d9735`) receives every registration from a dispatch source
+(`-[IndigoLegacyHIDDescriptor handleReceive]`, VM `0x5153`). It wraps the
+registrant's port with option 1, `+[SimMachPort portWithMachPort:options:error:]`
+at VM `0x52de`, and replaces the event port with `setEventSendPort:` at VM `0x5361`.
+CoreSimDeviceIO (`56539115`) refuses a null, dead or sendless port
+(`-[SimMachPort initWithMachPort:options:error:]`, VM `0x589c`-`0x591f`) and
+releases the replaced send right in `-[SimMachPort dealloc]` (VM `0x5c17`). So the
+newest live registration takes effect, and an older live client is replaced, not refused.
+The annotated disassembly is under `derive/` in the evidence directory.
+
+New owned tool `mach-receive-status` (source `40f14a20`, binary `c7e5c969`) takes
+a task with `task_for_pid` and prints each receive right's
+`MACH_PORT_RECEIVE_STATUS`. It only queries. The before-run `before-frozen-r2`
+exits 0 in 273.8 s with the frozen bridge `c14b8593`, the restart-safe listener
+`0e2d2771 --display-name LCD` and real XTEST input. Seven owned clients run one
+after another. Each calls original SimulatorClient `IndigoHIDSystemSpawnLoopback`,
+which makes original SimulatorHID send its real 24-byte registration.
+- The bridge receives G1's registration (audit PID 1246, listener sequence 0 to 1)
+  and delivers G1's four real Qt events (key 4 down/up, touch at 0.2/0.75).
+- G2 to G6 register and are killed. The listener then holds 1, 2, 3, 4 and 5
+  unreceived messages at queue limit 5 (XNU `osfmk/mach/port.h:362-367`).
+- G7 does not return from its send in 45 s. Two read-only scans 30 s apart find
+  SimulatorHID VM `0x55dc` and SimulatorClient VM `0x2f09` on its main thread's
+  stack, the frames bootstrap saw in backboardd [18566]. A plain send to a full
+  queue waits (`osfmk/ipc/ipc_mqueue.c:441-475`).
+- Qt input after G1's death makes the frozen bridge send to G1's dead port
+  (`0x10000003`) and exit. launchd starts a new bridge.
+Attempt 1 stopped before any client because the CA probe path under `/home` is not
+mounted in the container; its record is kept.
+
+G7 then printed `spawned=1`. This round first treated that as a possible kernel
+behavior. `correction-g7-post-teardown.md` corrects it. Original SimHIDSystem tests
+the send result (VM `0x55eb`), so the send returned success. XNU returns success to
+a sender woken by queue destruction and destroys the message
+(`osfmk/ipc/ipc_mqueue.c:509-537,659-663,689-695`), and darlingserver `89751e64`
+has the same code. No kernel blocker follows from it.
+
+The bridge now has one Mach thread that owns every client right. It receives from
+a port set that holds the registration port and a private input port. A reader
+thread only reads whole Qt packets and forwards them to the private port. Each
+registration is checked against SimHIDSystem's shape. A live port gets a
+dead-name request and replaces the previous client, whose send right is released.
+A null, dead or sendless port is refused and released (XNU
+`osfmk/ipc/ipc_kmsg.c:3353-3367`, `osfmk/ipc/ipc_right.c:587-622`). A dead-name
+notification retires the client only if its right is really dead and releases the
+actual references (`osfmk/ipc/ipc_right.c:715-726`). Input with no live client is
+logged as not delivered. Port-deleted notifications from replacements are
+destroyed (`osfmk/ipc/ipc_right.c:1092-1124`). The queue is not enlarged, and no
+registration times out.
+
+Candidate `986fb4e5` (attempt `after-candidate-r1`, exit 0 in 284.9 s), on one
+bridge process (Darwin 1482):
+- 11 sequential registrations: 10 accepted in order, 1 refused, 9 retired, each
+  releasing 2 dead-name references with type-after result 15.
+- G10 registered while the bridge was stopped and was killed before it resumed.
+  The bridge then refused it as no longer a live send right and released the name.
+- G4 was live when G5 registered. G5 replaced it, and G4 got no callback.
+- The listener held 0 messages at all 13 reads.
+- 20 real Qt events went to the client registered at that moment (G1, G3, G5, G9
+  and G11, four each, callback mask 15). 8 events with no live client were logged
+  as not delivered.
+- The port table was the same at the first and last reads (13 names, no dead
+  names). On Qt end of input the bridge logged its cleanup.
+
+The first final bytes, `04457b8d` (v1, source `3418c7c2`), renamed one log field to
+`listener_queued` because that count includes notifications. Attempt
+`final-frozen-r1` ran them and exited 0 in 224.2 s with 9 registrations on one
+process. That result is kept as superseded. Final review then found a race. If a
+replaced client dies after the bridge's type check and before the release, XNU
+converts the name with the notification's extra reference
+(`osfmk/ipc/ipc_right.c:715-726`), and v1 leaves that reference behind. The
+authoritative bytes `58441f0a` (v2, source `aa74e307`) release dead names through one
+helper and check the replaced client again after releasing its send right.
+Attempt `final2-frozen-r1` runs v2 from the frozen snapshot and exits 0 in 215.2 s.
+It has 9 sequential registrations on one process (Darwin 2204): all accepted, 8
+retired with 2 references each, G8 replaced by G9 with no callback, Qt events only
+to G1 and G9, the listener empty at all 7 reads and an unchanged port table.
+Original CA red `b2275b99` and blue `d4ec48e2` Qt paints pass in every run.
+
+`tests/test_indigo_bridge_lifecycle.py` compiles the real bridge source on Linux
+against `tests/fixtures/indigo_bridge_mach_model.c`. That fixture is a small model of
+the XNU rules cited above. The pre-fix source fails it the measured way:
+registrations 2 to 6 stay queued, and 7 and 8 would wait at 5 queued
+(`model-old-source-r2`). One scenario kills the replaced client inside the bridge's
+type check. v1 then leaves the client's name, and v2 leaves no send or dead-name
+reference (`model-v1-source-r1`). 360 tests pass with no skips in 113.2 s with
+`XSIM_OBSERVER_TEST_CONTAINER=xsim-display`.
+
+Frozen handoff `/mnt/DATA/xsim-linux-cache/display-hid-registration-host-handoff-v2`,
+snapshot SHA `dd585f14fc8b11d811b7d65ac43ca18d658b2f59baca20b5901586a53f7a5e7b`, holds
+six read-only payloads: the bridge, `mach-receive-status`, both sources, build hashes
+and `handoff.json` with receiving steps. It supersedes v1 (`2c4d0b08`), which stays
+frozen and unused. `tools/build_indigo_probe.py` rebuilds `58441f0a` byte for byte.
+`bootstrap-handoff.md` and `proposed-porting-row.md` are in the evidence directory.
+Bootstrap owns PORTING and the metrics, so neither was edited.
+
+Final inventory has the same ten live processes, server 164/starttime 128354,
+TracerPid 0 and all ten installed hashes matching provider `7540acf7`. The same ten
+defunct Linux children remain, nine under host launchd 179 and one under container
+init. This round added none, and no fixture or socket remains. Several limits
+apply. The clients are owned processes running original registration code, not
+backboardd. A client death here is SIGKILL, not backboardd's SIGTRAP. Delivery is
+measured to the owned client's original HID callback only. If the bridge process itself restarts,
+a live client stays unregistered, because SimHIDSystem registers once per
+initialization. No original backboardd or SpringBoard ran. All four Simulator
+acceptance checks remain false. Model Anthropic `claude-opus-5-5`.
+
+## Earlier status (before the HID registration round)
+
 Blocker: Original backboardd traps in SystemWake after IORegisterForSystemPower returns no connection, and its check-in against the repaired framebuffer listener still needs an original-process replay.
 Evidence: `.cache/evidence/display-sfb-recheckin-v1/summary.json`
 Next: Bootstrap verifies frozen display handoff `239d5448`, composes it over `20b83771`, keeps `--display-name LCD` and replays original backboardd and SpringBoard while kernel owns the real IOKit power endpoint.
