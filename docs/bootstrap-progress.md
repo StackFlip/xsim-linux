@@ -1,7 +1,129 @@
 ## Status
-Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and the earlier clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
-Evidence: .cache/evidence/bootstrap-burst-creation-20261022-r1/final-summary.json
-Next: Kernel should review the measured creation of one new Linux thread per delivered event in the accepted simulator workloop adapter, and if kernel needs the senders, bootstrap's next capture reads each received Mach message header at the same call site.
+Blocker: Original SpringBoard exits by SIGTRAP 8 seconds after original data migration finishes and again about 105 seconds into every relaunch, and every preference write into the simulator data root creates its plist and deletes it about 56 ms later with nothing written, so migration completion never persists and no frame reaches Qt.
+Evidence: .cache/evidence/bootstrap-workloop-lifecycle-v75-r1/final-summary.json
+Next: Bootstrap should capture one original preference write with a qualified observer to name the call that fails between the plist's create and its delete, while SpringBoard's trap, last captured as nil stateControl after a null memory port in the CA display-state reply, stays with the stopped kernel memory-entry work.
+
+## Reused workloop threads let original data migration finish; preference writes never persist
+
+Round `bootstrap-workloop-lifecycle-v75-r1` receives kernel release `d845c816`
+(capsule `f6159482`, 13 and 5 payloads verified read-only with no extras). It
+composes frozen provider `227055fc` (40 payloads) from our v70 `a365f493` with
+only the two adapters replaced: host `a4a4361d` and simulator `2ccc49f6`. The
+owned v70 server (container 1658756/start 8940172) is shut down with its
+explicit prefix. With no server running, the release tar installs the host
+adapter (mode 0755, root). A new 47-byte prefix `bootstrap-v75-prefix` uses a
+copy of the v66 overlay with only the simulator adapter replaced, a byte copy of
+the 72-file bridge, the v70 numeric configuration re-pathed for the new prefix,
+device and overlay, and the shared v42 data. The per-user launchd socket of a
+five-digit PID therefore needs 85 bytes. The aux v72 failure was a 69-byte prefix
+reaching 104. The v70 prefix, overlay, configuration and evidence are preserved.
+
+The new server is container 1678442, host 3781358/start 10005962. The kept host
+power bridge 215275/start 5065655 records server-disconnected and
+inhibitor-release at the shutdown, then inhibitor-take and server-connected
+(hello 0) for the new server. Bus `:1.4848` and the bootstrap inhibitor remain.
+`XSIM_IOKIT_POWER_BRIDGE` reaches no process other than the server. The
+adoption's first attempt stopped on its own launchd environment assertion,
+inherited unchanged from v70, which also forbade `DSERVER_LOG_LEVEL`. The resume
+script applies v70's documented correction and restarts nothing. Original
+`truncate` grows a file to 4097 bytes through the new adapter.
+
+One untraced original replay runs with the real listener, Qt viewer and Indigo
+bridge. No debugger, ptrace helper or observer attaches; all three capture
+slots stay unused. Registration is 15:28:17Z. SpringBoard spawns at 38 s,
+notifyd at 120 s and cfprefsd at 182 s. runningboardd, backboardd and
+SpringBoard reach `job state = running` at 210, 214 and 218 s. backboardd's
+Indigo registration is accepted at 218 s, and SFB checks in and creates its
+swapchain at 222 s. datamigrator spawns at 234 s. Twelve migration plugin
+wrappers follow: nine exit 0, one ends by SIGSEGV and two by SIGKILL with no
+sender named in the launchd log. datamigrator exits 0 at 1226 s. The unchanged
+94000 guard's estimate peaks at 2463.
+
+Server-logged thread creations, bucket-aligned against the untraced historical
+clean and migration runs of the accepted adapter (capsule `1a86da0c`):
+
+| Through | launchd_sim | notifyd | logd |
+| --- | --- | --- | --- |
+| 160 s | 23 vs 668/650 | 8 vs 376/305 | 26 vs 315/250 |
+| 300 s | 41 vs 7311/7319 | 8 vs 5432/5269 | 58 vs 4682/4538 |
+| 600 s | 51 vs 15236/15250 | 10 vs 14791/14401 | 123 vs 13229/12903 |
+| 1200 s | 77 vs 28022/28140 | 15 vs 32186/31594 | 258 vs 29102/28602 |
+
+No ten-second window ever reaches 200 creations; the accepted runs started that
+burst 151 seconds after registration. In 1771 s the replay creates 2157 threads
+and 213 processes. Every inner ID the server log covers, 76 to 2445, belongs to a
+server-registered thread or process. Median thread lifetimes are 88 s in
+notifyd, 15.5 s in launchd_sim and 9.6 s in logd, against 2.5, 6.2 and 26.7 ms
+before. notifyd keeps a median 8 live threads, launchd_sim 9 and logd
+21. Per-thread `/proc` samples show the same threads serving repeatedly. Of
+notifyd's 22 sampled threads, 15 live longer than 60 s and 17 gain at least 100
+voluntary context switches, one of them 2.76 million. In launchd_sim, SpringBoard,
+logd, notifyd, cfprefsd and datamigrator, the mapped adapter is the overlay
+file `2ccc49f6`. Its first 4096 live bytes, read through `/proc/PID/mem`
+without attaching, equal that file and differ from the host variant at 406
+positions. runningboardd and backboardd were not included in that read.
+
+Migration completion does not persist. The v42 `Library/Preferences` directory
+changes 17 times between 240 and 1744 s, once 3.3 s before datamigrator exits, but
+its listing never holds anything except `Logging`. A passive host inotify watch
+in the same run then names the failing pattern for SpringBoard's later writes.
+`com.apple.PrototypeTools.plist` and `com.apple.springboard.plist` are each
+created with their final names, opened at size 0, mode 0600, and deleted 51 to
+215 ms later (median 56 ms). The watch records no modify, close-after-write or
+rename event. Each write retries: 32 create/delete cycles in two bursts at
+1737 and 1867 s. The migration plist's own write was not seen by name. The
+completion setter, its reply and synchronization were not captured, and no
+writer process or failing call is identified.
+
+SpringBoard exits by SIGTRAP 8 s after migration ends (1234 s). Each respawn
+traps 104 to 108 s after its launch. Generations 1731, 1907, 2078 and 2256
+exit at 1368, 1496, 1626 and 1760 s. The trap site was not captured this round;
+tracing SpringBoard through its death risks the stopped server-panic topic. Its
+last captured site is nil stateControl after a null memory port in the CA
+display-state reply. No SFB presentation arrives and Qt shows only "Waiting for
+a runtime framebuffer". Two Qt key events (HID usage 227 down and up) reached
+backboardd's Indigo port at about 1627 s. This round sent no input, and nothing
+on screen could change.
+
+The agent harness stopped the background command at its 30-minute limit
+(1771 s after registration). The controller logged SIGTERM and cleanup-started,
+then died before cleanup ran. A recorded recovery finishes the same cleanup.
+Unload exits 0 in 20.7 s. Five exact original survivors (runningboardd,
+backboardd, logd, notifyd, cfprefsd) receive SIGKILL after identity and mapping
+checks. The three host jobs are removed, both round sockets refuse connections
+and are removed, and the sampler exits. The rendezvous unregister fails after
+`IndigoHIDRegistrationPort` lookups return 1102; its parent-only endpoint lived
+in original launchd_sim, which the unload ended. The run was healthy and
+migration had finished, so it was not extended or replayed.
+
+Final checks pass 21/21 on server container 1678442, host 3781358/start
+10005962: nine live and 58 defunct processes, zero tracers, both manager results
+0 and matching 10/72/14 hashes. Power bridge 215275, its inhibitor, the display
+server (container 164/start 128354) and the other owner domains remain.
+`xsim-native` and `xsim-native-aux` run no darlingserver. The 2.1 GB server log
+is preserved read-only as `bootstrap-workloop-lifecycle-v75-r1/dserver-after-replay-1.log`
+(`7025ba12`). Failed attempts are preserved: the isolated verify launcher, the
+adoption assertion, a whitespace-only baseline mismatch and the first analysis
+naming pass.
+
+The independent review of `6bebc39`
+(`.cache/evidence/review-workloop-lifecycle-6bebc39-20261022-r1/summary.json`,
+`858ed1c3`) finds no blocking or medium regression. Its one low finding is that
+a fork child's parked manager can carry its first requester's nice into a later
+loop (`native/workloop.c:1024-1031`, `:873-898`). No original startup is
+expected to hit it. Idle worker lifetime can approach 10 s because manager
+parking adds its own window; the measured p10 lifetimes of 5.0 to 6.1 s agree.
+
+Evidence is `.cache/evidence/bootstrap-workloop-lifecycle-v75-r1/`. The receiving
+capsule is `/mnt/DATA/xsim-linux-cache/bootstrap-workloop-lifecycle-v75-r1-receiving-v1`,
+manifest `fa1c2161c713ffebe5bd73e6345da7dbe06bb489d55c6167fb1ffd0735180016`,
+with 478 independently verified read-only payloads in 6 read-only directories and
+no extras. No Apple file, gate row or metric changes. Broad discovery stays
+withheld because it executes stopped, unqualified code. All four acceptance
+checks remain false.
+
+Contributors: Anthropic claude-opus-5-5, with inherited recorder, adoption,
+controller, launcher and check helpers from OpenAI gpt-6.1-sol.
 
 ## Rate-triggered captures trace the burst to one adapter thread per delivery
 

@@ -5,7 +5,56 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Rate-triggered captures trace the thread burst to one adapter thread per delivery
+## Reused workloop threads let original data migration finish; preference writes never persist
+
+Bootstrap adopts kernel release `d845c816` (receiving capsule `f6159482`) as
+frozen provider `227055fc`, which is v70 `a365f493` with only the host and
+simulator `libxsim_kernel` adapters replaced (`a4a4361d`, `2ccc49f6`). It runs on a new
+47-byte prefix, `bootstrap-v75-prefix`, so a five-digit per-user launchd socket
+path needs 85 bytes. One untraced original replay then runs with the real
+listener, Qt viewer and Indigo bridge. No debugger or observer attaches.
+
+The thread burst is gone. Through 1200 s after registration, original
+launchd_sim creates 77 threads, notifyd 15 and logd 258. The untraced accepted
+runs created about 28,000, 32,000 and 29,000. No ten-second window reaches 200
+creations, and all 2370 inner IDs the server log covers belong to registered
+threads or processes. Median thread lifetimes in notifyd, launchd_sim and logd
+were 2.5, 6.2 and 26.7 ms; they are now 88, 15.5 and 9.6 s. `/proc` samples show
+long-lived notifyd threads gaining up to 2.76 million voluntary context switches.
+Six originals map the `2ccc49f6` adapter, whose live header matches its file.
+
+Original datamigrator spawns at 234 s, runs twelve plugin wrappers (nine exit 0,
+one SIGSEGV, two SIGKILL) and exits 0 at 1226 s. The unchanged 94000 guard
+estimate peaks at 2463. The completion does not reach disk. The v42 preferences
+directory changes 17 times, once 3.3 s before that exit, but never holds a
+plist. A passive inotify watch names the pattern for SpringBoard's later writes.
+Each plist is created under its final name, opened at size 0 and deleted about
+56 ms later with no write or rename, then retried (32 cycles). The failing call
+and the writer process are unmeasured.
+
+Original SpringBoard exits by SIGTRAP 8 s after migration ends, then 104 to 108 s
+into each of four relaunches. The site was not re-captured; its last capture is
+nil stateControl after a null memory port in the CA display-state reply. No SFB
+presentation arrives and Qt shows only its waiting text. Two uncontrolled Qt key
+events reached backboardd's Indigo port; nothing on screen could change.
+
+The agent harness stopped the replay command at its 30-minute background limit,
+1771 s after registration, before the controller's cleanup ran. A recorded
+recovery unloads (exit 0), kills five exact original survivors and removes the
+host jobs and round sockets. Final checks pass 21/21 on server container 1678442,
+host 3781358/start 10005962, with nine live and 58 defunct processes, zero
+tracers and both manager results 0. Power bridge 215275, bus `:1.4848` and its
+inhibitor remain. The independent review of `6bebc39`
+(`.cache/evidence/review-workloop-lifecycle-6bebc39-20261022-r1/summary.json`)
+reports one low fork-child nice finding and no blocking regression.
+
+Evidence is `.cache/evidence/bootstrap-workloop-lifecycle-v75-r1/final-summary.json`.
+Frozen receiving `bootstrap-workloop-lifecycle-v75-r1-receiving-v1`, manifest
+`fa1c2161c713ffebe5bd73e6345da7dbe06bb489d55c6167fb1ffd0735180016`, has 478
+verified read-only payloads with no extras. No gate row or metric changes, and
+all four acceptance checks remain false. Stopped kernel briefs stay stopped.
+
+## Earlier: rate-triggered captures trace the thread burst to one adapter thread per delivery
 
 The server's own thread check-in lines account for every inner namespace ID in
 both earlier 94,000-ID runs, with none unaccounted. Notifyd, logd and
@@ -1954,48 +2003,50 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap owns `bootstrap-ui-replay-v70-prefix`, configuration
-`device26-bootstrap-ui-replay-v70/ui/configuration-numeric`, kept v66 overlay
-and shared v42 data. Frozen provider `a365f493` includes server`21c09915`,
-listener`0e2d2771 --display-name LCD`, Indigo`58441f0a`, IOSurface`076fb4fb`
-and adapters`754ac4f0`/`0b8e5007`. Measured server/manager failures require two
-authorized same-prefix/provider recoveries in the earlier observation round.
-The later migration-path, completion and short task-creation diagnostics use
-authorized same-prefix restarts; the rate-triggered burst captures need none.
-The current server is container 1658756,
-host 3406975/start 8940172, with nine baseline processes, TracerPid 0, both
-manager results 0, matching 10/72/14 hashes and 66 defunct processes. The final
-manager helper has Darwin PID 11706. Evidence is
-`.cache/evidence/bootstrap-burst-creation-20261022-r1/final-summary.json`.
-Host power bridge 215275/start 5065655, bus `:1.4848` and bootstrap inhibitor
-remain.
+Bootstrap owns `bootstrap-v75-prefix`, configuration
+`device26-bootstrap-v75/ui/configuration-numeric`, overlay `bootstrap-v75-overlay`
+and shared v42 data. Frozen provider `227055fc` is v70 `a365f493` with only the
+kernel release `d845c816` adapters `a4a4361d`/`2ccc49f6`. Server `21c09915`,
+listener `0e2d2771 --display-name LCD`, Indigo `58441f0a` and IOSurface
+`076fb4fb` are unchanged. The current server is container 1678442, host
+3781358/start 10005962, with nine baseline processes, TracerPid 0, both manager
+results 0, matching 10/72/14 hashes and 58 defunct processes. Host power bridge
+215275/start 5065655, bus `:1.4848` and the bootstrap inhibitor remain; the bridge
+released and re-took its inhibitor across the server change. Evidence is
+`.cache/evidence/bootstrap-workloop-lifecycle-v75-r1/final-summary.json`. The v70
+prefix, v66 overlay and v70 configuration are preserved; the v70 server is shut
+down.
 
-Current blocker: original SpringBoard receives a null memory port and length 6
-in the CA display-state reply, then returns nil from stateControl during
-`_prepareBacklightServices`. A separate original backboardd transaction measures
-the six-byte memory-entry export returning 46 and a null-port reply. These
-transactions are not joined; no entitlement denial is measured and no
-unqualified kernel candidate is adopted. Evidence:
-`.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`.
-The later clean replay stopped at the process-ID capture limit during data
-migration, before SpringBoard reached this point, and no frame reached Qt.
-Evidence: `.cache/evidence/bootstrap-v70-acceptance-revalidation-20261022-r1/final-summary.json`.
+Current blocker: original SpringBoard exits by SIGTRAP 8 s after original data
+migration finishes and again 104 to 108 s into every relaunch. Every preference
+write into the v42 data root creates its plist under the final name and deletes
+it about 56 ms later with nothing written, so migration completion never persists.
+The failing call between create and delete is unmeasured. SpringBoard's trap site
+was last captured as a null memory port and length 6 in the CA display-state
+reply, then nil stateControl during `_prepareBacklightServices`
+(`.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`).
+That memory-entry work stays stopped. No frame reaches Qt.
 
-Other owner domains come from the read-only ownership audit
-`.cache/evidence/ownership-provenance-reconciliation-20261022-r1/handoff.md`
-and the bootstrap host scans of 2026-10-22. `xsim-native-aux` holds services that
-the stopped kernel state-sharing task r5b (OpenAI gpt-6.1-sol) left with no live
-owner. They are the p74b server, container 2983240/start 7491931, and the host
-power bridge 2545976/start 7488600 with owner `kernel-memory-v74-aux-r2`, which
-holds a logind delay inhibitor. Unqualified candidate r2, manifest `9ae40172`
-with 39 payloads and eight writable directories, is installed there as
-darlingserver `61ce632a` and host libxsim_kernel `54ae4070`. Only the user or the
-coordinator can authorize keeping or retiring these. Commit `0d18753` preserves
-r5b's 12 recovered files unchanged as an unqualified checkpoint
+Other owner domains come from this round's final host scan and the independent
+review inventory
+`.cache/evidence/review-workloop-lifecycle-6bebc39-20261022-r1/final-aux-inventory.json`.
+The kernel round `native-workloop-lifecycle-20261022-r1` retired the orphaned p74b
+server and v74 host bridge by exact identity. `xsim-native-aux` now runs no
+darlingserver, bridge or tracer and has the v75 release bytes installed (server
+`21c09915`, host adapter `a4a4361d`). The only host power bridge is bootstrap's.
+Commit `0d18753` still preserves the stopped r5b task's 12 recovered files as an
+unqualified checkpoint
 (`.cache/evidence/native-kernel-v74-authenticated-checkpoint-20261022-r1/summary.json`).
-Test discovery and adapter builds from this checkout now include that unqualified
-code. The accepted kernel container `xsim-native` runs no darlingserver. Display
-runs its own server, container 164/start 128354, on `display-handoff-prefix-v3`.
+Test discovery and default adapter builds from this checkout include that
+unqualified code. The accepted kernel container `xsim-native` runs no
+darlingserver. Display runs its own server, container 164/start 128354, on
+`display-handoff-prefix-v3`.
+
+Earlier: bootstrap owned `bootstrap-ui-replay-v70-prefix` on provider `a365f493`,
+server container 1658756, host 3406975/start 8940172. Its replays stopped at the
+process-ID capture limit during data migration, after a burst of one new Linux
+thread per delivered workloop event
+(`.cache/evidence/bootstrap-burst-creation-20261022-r1/final-summary.json`).
 
 Earlier: bootstrap owned `bootstrap-ui-replay-v69-prefix` on provider`4028fec0`,
 server 1876096/start 4467226. Its listener served six backboardd generations, which

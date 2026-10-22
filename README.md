@@ -4,16 +4,18 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-The latest original SpringBoard diagnosis uses unchanged iOS 26.5 on frozen v70
-provider `a365f493`. Original backboardd registers HID, creates its LCD swapchain
-and registers power through the real host logind bridge. After migration exits 0,
-clean SpringBoard exits with SIGTRAP. An observer in a natural replacement
-measures nonnil `CADisplay mainDisplay` and nil `stateControl` during backlight
-preparation. The underlying service or entitlement cause remains unmeasured.
-Failed attempts remain. Authorized server recovery retains the prefix, provider
-and power bridge; final cleanup restores its nine-process baseline and hashes.
-The repaired source passes 385 tests with no skips. All four acceptance checks
-remain false. Exact measurements and cleanup are in [the porting record](docs/PORTING.md).
+The latest original replay uses unchanged iOS 26.5 on frozen provider `227055fc`,
+v70 with the kernel's workloop thread-reuse adapters. The thread burst that
+previously exhausted the process-ID capture window is gone. Through 20 minutes,
+original launchd_sim, notifyd and logd create 77, 15 and 258 threads instead of
+about 28,000, 32,000 and 29,000. Original data migration then runs to completion
+and datamigrator exits 0 20.4 minutes after registration. Its completion never reaches disk,
+because every preference write in the simulator data root creates its plist and
+deletes it about 56 ms later with nothing written. Original SpringBoard exits
+with SIGTRAP 8 seconds after migration and about 105 seconds into each relaunch;
+its last captured site is a nil display-state controller. No frame reaches Qt,
+and all four acceptance checks remain false. Exact measurements and cleanup are
+in [the porting record](docs/PORTING.md).
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
