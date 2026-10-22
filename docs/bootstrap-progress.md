@@ -1,7 +1,142 @@
 ## Status
-Blocker: Original SpringBoard receives nil from CADisplay's stateControl while preparing backlight services and exits with SIGTRAP.
-Evidence: .cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json
-Next: Correlate the original state-control service request and reply with the separate component diagnosis before attributing a cause or choosing a provider change.
+Blocker: Original SpringBoard receives a null memory port in the CA display-state reply and returns nil from stateControl while preparing backlight services.
+Evidence: .cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json
+Next: On legitimate other-provider resumption after the user's 06:00 UTC hold, kernel should consume the frozen six-byte export demand while preserving the different-transaction limit.
+
+## Original CA state-control service boundary on unchanged v70
+
+Original SpringBoard 1381849/start 6499153, Darwin 91088, receives default CA
+server port 26627 and sends request `0x9d52` for display 1. The original call
+supplies send size 36 and receive capacity 64. Its header size is still zero
+before `mach_msg`, which receives send size separately. Transport returns 0.
+The received reply is `0x9db6`, size 56, with one null port descriptor,
+received disposition 17 and length 6. `stateControl` returns 0 at original
+BacklightServicesHost VM `0x683e`. The same-thread caller chain reaches
+SpringBoard framework VM `0xd7f89`, `_prepareBacklightServices`. Launchd records
+this original's SIGTRAP at 05:36:56.335479 UTC.
+
+Separately, original backboardd 1283275/start 6341504, Darwin 90, executes
+original QuartzCore's GetDisplayStateShmem handler at VM `0x311882`. It receives
+request `0x9d52` for display 1. Within that handler scope, `Shmem::port` calls
+`mach_make_memory_entry_64` at VM `0x4425e` with task 259, size 6, address
+`0x7c37ac84c000`, permission `0x500003`, parent 0 and initial object 0. The
+return at VM `0x44263` is 46, size 6 and object 0. The handler constructs a
+56-byte `0x9db6` reply with one null port descriptor, pre-send disposition 19
+and length 6. Its request, export and reply share one captured handler scope.
+The staged backboardd job assigns `com.apple.CARenderServer` to this process.
+
+These are different transactions, about 134 seconds apart. The server request's
+sending task and the cross-task right identity are not joined. Matching payloads
+and timing do not establish that this particular export produced this particular
+client reply. The six-byte refusal is now measured in the production v70
+backboardd handler. The client separately proves transport success, a null port
+with length 6 and nil stateControl. No entitlement denial is measured.
+
+Both captures use provider `a365f493` and compatibility server
+1283049/start 6323154, binary `21c09915`. Mapped original hashes remain
+QuartzCore `548b9d4a`, BacklightServicesHost `0241496d`, SpringBoard app
+`e16fd052`, SpringBoard framework `388cafac` and backboardd `f4e3c56c`.
+The raw records retain complete hashes, environments, PID/start identities,
+mapped inodes, instructions, slides, registers, buffers and frame chains.
+Original jobs have `CA_FORCE_LOCAL_SERVER`, `IOS_SIMULATOR_IOKITSIMD` and
+`XSIM_IOKIT_POWER_BRIDGE` absent. Only unchanged server startup receives the
+existing power bridge socket. No provider, Apple file, overlay or prefix changes.
+
+The round uses all three permitted original attachments. Capture 1 is the
+backboardd observer, with four hardware sites and a complete bounded detach
+after 179.815 seconds. Its launcher OS wait status is unavailable because the
+paused controller exhausts its cleanup loop before retaining it; none is
+invented. Capture 2 attaches to SpringBoard before QuartzCore maps, records
+`StopIteration` at setup, arms no sites and detaches, launcher exit 0. This is
+a used capture. A subsequent passive readiness check finds that lifetime gone
+without attaching. Capture 3 verifies the next exact PID/start, both required
+original images, Mach headers, inodes, executable ranges and slides, then uses
+the unchanged qualified observer. It measures all four client sites and exits
+0 in 31.216 seconds. The observer code never changes between captures.
+
+The controller's setup assertion remains a failed orchestration result. Its
+pause is 181.768 seconds against a selected 180-second maximum; original
+processes continue and the server observer's timeout stays unchanged. Cleanup
+unregister returns 1 with managed context 1105, while original unload returns
+0 in 0.665 seconds. Guarded survivor cleanup returns 1 on `command changed`,
+so a complete signal count is unavailable. The subsequent original inventory
+is empty. Three exact managed survivors need cleanup; Qt is reaped with -15
+and both round sockets are removed. The full failure inventory remains in
+`final-summary.json` and `original-capture-ledger.json`.
+
+The first clean attempt reaches its recorded 600-second startup bound before
+SFB check-in or migration and attaches no original debugger. Its naturally
+observed server failure is separately preserved: server 2153313/start 5771360
+is measured as a zombie with raw Linux wait status 134, and the manager cannot
+open its mount namespace. The panic log has byte offsets 336 and 451, mtime
+1792644761.355394489 and a final runtime-log timestamp 1792644761.204974 at
+offset 6377058443. The complete 6,377,058,443-byte log is frozen, SHA
+`a67a724997c1211562def0d27fd5115bae84c742af05c485f6506f4d0d19ad41`.
+Live panic-thread state is unavailable; postmortem server and surviving host
+launchd thread/status/tracer records remain. The earlier original wait stack
+is missed because cleanup completes before the guarded controller pause runs.
+
+The full synthetic suite overlaps loaded originals in that first attempt for
+43.919 seconds and finishes before the panic log's recorded mtime. These facts
+do not establish causality. The failed attempt is frozen separately as
+`bootstrap-v70-cadisplay-service-failed-clean-v1`, manifest
+`c99054dff624d10c4e142e0b9eb3d0c38a4522d6f27392d8f665191541411540`,
+2253 read-only payloads with no extras. Measured server death and manager failure,
+rather than timeout alone, authorize same-prefix/provider recovery. Namespace
+handles are preserved first and released afterward. Replay 2 runs with all
+synthetic work finished. Original backboardd checks in to LCD and creates a
+swapchain. Fifteen migration wrappers run, with one SIGSEGV and one SIGKILL;
+datamigrator exits 0 at 05:32:12.435066 UTC and clean, untraced SpringBoard [84]
+SIGTRAPs at 05:32:22.368361. Migration completion retains its own 180-second
+observation window.
+
+After replay 2, the nine-process/hash check passes but the semantic manager
+probe reports bootstrap_parent 1105 and per-user context 1105 despite helper
+OS exit 0. This independently measured manager failure requires one final
+baseline-only recovery. Namespace handles are preserved before graceful
+shutdown, which exits 0. Same-prefix/provider startup exits 0 in 2.615 seconds.
+Final server **1396072/start 6541891** has nine baseline processes, 41 defunct
+processes, TracerPid 0, matching 10 installed/72 bridge/14 configuration hashes
+and both manager results 0. Host power bridge 215275/start 5065655, bus
+`:1.4848` and its bootstrap inhibitor remain. All recorded masters, observers,
+viewer and namespace keepers are gone. No original replay follows this recovery.
+
+The final completion audit initially sees one extra host iokitd,
+1396232/start 6638686, and fails its exact nine-process check while both manager
+results stay 0. A passive identity read then returns ENOENT; a new inventory
+has the same nine baseline identities and 41 defunct processes. No signal or
+restart is used, and no cause for this transient is inferred. The separately
+numbered completion check exits 0 in 1.265 seconds, with exact command,
+stdout/stderr, elapsed time and Apple/provider hashes under
+`.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/completion-check-2/`.
+Both completion-check failures and the final measurement are retained in the
+read-only `bootstrap-v70-cadisplay-service-completion-v1` receipt.
+
+Nine focused synthetic cases pass before attachment. The full suite passes
+**389 tests, no skips, in 130.322 seconds**, with the established interpreter
+wrapper, bootstrap owner selection and fixture temp directories on DATA.
+Covered code stays unchanged, so no broad suite is repeated. The compact
+read-only kernel receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-v70-cadisplay-service-kernel-receiving-v1`,
+manifest `5b4849066487d5167e727f8ed419d97c04f668002bcc867ee76d45323e02d050`,
+127 payloads, verified hashes/modes/no extras. It retains raw client/server
+captures, failed setup, address/decoder provenance, qualifications and the
+different-transaction limit. The complete round is separately frozen under
+`/mnt/DATA/xsim-linux-cache/bootstrap-v70-cadisplay-service-round-v1`, manifest
+`4c848aa88ab8c02d0f4f446fcd4f44ffdf35e8b7056d020b470e9af12c4fed45`,
+6497 read-only payloads with no extras.
+All three diagnostic snapshots pass complete hash/mode/no-extras verification
+in 201.174 seconds. The completion receipt preserves these verification records
+and the attributed commit identity separately from the already frozen round.
+
+Stopped kernel work remains stopped pending legitimate other-provider
+resumption after the user's 2026-10-22 06:00 UTC hold. The candidate is
+unqualified and unadopted. This narrows the existing blocker and changes no
+metrics count. All four acceptance checks remain false. The precise historical
+startupInterfaceOrientation call remains unmeasured, and no rendered iOS screen
+or input acceptance is established.
+
+Contributor: OpenAI gpt-6.1-sol.
 
 ## Coordination on 2026-10-22
 

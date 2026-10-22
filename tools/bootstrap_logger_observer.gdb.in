@@ -6,7 +6,7 @@ handle SIGTRAP nostop noprint nopass
 handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
 handle SIGINT stop print nopass
 python
-import gdb, json, pathlib, time, struct, sys, hashlib, math, copy
+import gdb, json, pathlib, time, struct, sys, hashlib, math, copy, os
 sys.path.insert(0, '/workspace')
 SITES = json.loads(r'''SITES_JSON''')
 GLOBALS_TABLE = json.loads(r'''GLOBALS_JSON''')
@@ -111,6 +111,10 @@ lifecycle_process = None
 if TARGET.get('lifecycle_process'):
     from tools.lifecycle_process_capture import LifecycleProcessCapture
     lifecycle_process = LifecycleProcessCapture(TARGET['lifecycle_process'], memory, maps, bootstrap_ports)
+cadisplay_service = None
+if TARGET.get('cadisplay_service'):
+    from tools.cadisplay_service_observer import CADisplayServiceCapture
+    cadisplay_service = CADisplayServiceCapture(TARGET['cadisplay_service'], memory)
 def fd_inventory():
     root = pathlib.Path('/proc/%d/fd' % gdb.selected_inferior().pid)
     rows = {}
@@ -212,6 +216,11 @@ class Site(gdb.Breakpoint):
                     return False
             regs = {r: int(gdb.parse_and_eval('$'+r)) & ((1<<64)-1) for r in ('rdi','rsi','rdx','rcx','r8','r9','rax','rbx','rbp','rsp','r12','r13','r14','r15')}
             item = dict(name=self.name, registers=regs, thread=list(gdb.selected_thread().ptid), unix_time=time.time())
+            if cadisplay_service:
+                value = cadisplay_service.capture(self.name, regs, thread)
+                if value is None:
+                    return False
+                item['cadisplay_service'] = value
             if bootstrap_ports and self.name in TARGET['bootstrap_ports']['site_actions']:
                 value = bootstrap_ports.capture(
                     TARGET['bootstrap_ports']['site_actions'][self.name], regs, thread)
@@ -447,6 +456,17 @@ def exited(event):
 gdb.events.stop.connect(stopped)
 gdb.events.exited.connect(exited)
 try:
+    # Preserve debugger and inferior identities even when image setup fails.
+    # External PID/start/command selection remains mandatory and unchanged.
+    state['diagnostic_identity'] = dict(selected_thread=list(gdb.selected_thread().ptid))
+    for label, pid in (('observer', os.getpid()), ('inferior', gdb.selected_inferior().pid)):
+        root = pathlib.Path('/proc/%d' % pid)
+        raw = (root / 'stat').read_text()
+        fields = raw[raw.rindex(')') + 2:].split()
+        state['diagnostic_identity'][label] = dict(pid=pid, starttime=fields[19],
+            ppid=int(fields[1]), argv=(root / 'cmdline').read_bytes().decode(errors='replace').split('\0'),
+            status=(root / 'status').read_text())
+    emit('LOGGER_IDENTITY', state['diagnostic_identity'])
     original = pathlib.Path(TARGET['original_path'])
     suffix = TARGET.get('map_suffix')
     checked = TARGET.get('checked_mapped_images', {}).get(suffix)
@@ -542,6 +562,8 @@ finally:
     gdb.events.stop.disconnect(stopped)
     gdb.events.exited.disconnect(exited)
     state['elapsed_seconds'] = time.time() - state['started_unix_time']
+    if cadisplay_service:
+        state['cadisplay_service_summary'] = cadisplay_service.summary()
     if bootstrap_ports:
         state['bootstrap_ports_summary'] = bootstrap_ports.summary()
     if manager_properties:

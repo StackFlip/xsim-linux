@@ -5,7 +5,84 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original SpringBoard: mainDisplay is non-nil and stateControl returns nil
+## Original SpringBoard receives a null CA display-state memory port
+
+On unchanged v70 provider `a365f493`, original SpringBoard
+1381849/start 6499153, Darwin 91088, receives default CA server port 26627,
+sends request `0x9d52` for display 1 and receives transport result 0. The
+56-byte `0x9db6` reply contains one null port descriptor and length 6.
+Original `stateControl` returns 0 at BacklightServicesHost VM `0x683e`, with
+the caller chain reaching `_prepareBacklightServices`, SpringBoard VM
+`0xd7f89`. Launchd records this original's SIGTRAP at 05:36:56.335479 UTC.
+
+Separately, original backboardd 1283275/start 6341504, Darwin 90, receives
+`0x9d52`/display 1 in original QuartzCore. Within that handler scope it calls
+`mach_make_memory_entry_64` with size 6, address `0x7c37ac84c000`, permission
+`0x500003`, task 259, parent 0 and initial object 0. It receives 46, size 6
+and object 0, then constructs a null-port, length-6 reply. The staged
+backboardd job assigns `com.apple.CARenderServer` to this process.
+
+The two measurements are different transactions, about 134 seconds apart.
+The server request's sending task and cross-task right identity are not
+joined. They prove the production six-byte export refusal and, separately,
+the original client's null-port reply and nil return. They do not prove that
+this particular export produced this particular client reply. No entitlement
+denial is measured. Both use compatibility server 1283049/start 6323154,
+binary `21c09915`, with the accepted provider and production job environment.
+
+All three original attachments are used. Backboardd's four-site observer
+completes a bounded detach. The first client attachment fails before arming
+because QuartzCore is not mapped yet. The final client attachment verifies
+the exact live PID/start, both original image hashes, inodes and slides before
+using the unchanged qualified observer; it exits 0 in 31.216 seconds.
+The server observer's launcher OS wait status is unavailable, while its raw
+179.815-second result and detach are complete. Controller and cleanup failures
+remain explicit in [bootstrap progress](bootstrap-progress.md).
+
+The first 600-second clean attempt ends before SFB check-in or migration,
+with no original debugger attachment. Its naturally observed dead server,
+panic log offsets, complete runtime log, failed manager namespace and the
+43.919-second synthetic-suite/runtime overlap are separately frozen as
+`bootstrap-v70-cadisplay-service-failed-clean-v1`, manifest `c99054df`,
+2253 read-only payloads. No cause is inferred from overlap or timeout alone.
+Authorized same-prefix/provider recovery precedes replay 2, which runs after
+all synthetic work finishes. Fifteen migration wrappers include one SIGSEGV
+and one SIGKILL; datamigrator exits 0 and untraced SpringBoard [84] SIGTRAPs.
+
+Final cleanup exposes semantic manager results 1105 despite helper OS exit 0.
+One final baseline-only recovery restores **server 1396072/start 6541891**,
+nine live processes, 41 defunct processes, TracerPid 0, matching 10/72/14 hashes
+and both manager results 0. The same host bridge 215275/start 5065655, bus
+`:1.4848` and bootstrap inhibitor remain. Namespace handles are preserved before
+each recovery and released afterward. No original replay follows the last one.
+The completion audit briefly sees host iokitd 1396232/start 6638686 and fails its
+exact nine-process check; the process disappears before a passive identity read.
+No signal or restart is used. A fresh completion check exits 0 in 1.265 seconds
+with the same nine identities, 41 defunct processes, zero tracers, manager results
+0 and matching hashes. Its raw records and both audit failures are separately
+frozen in `bootstrap-v70-cadisplay-service-completion-v1`.
+
+The unchanged code passes **389 tests, no skips, in 130.322 seconds**. The compact
+kernel receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-v70-cadisplay-service-kernel-receiving-v1`,
+manifest `5b4849066487d5167e727f8ed419d97c04f668002bcc867ee76d45323e02d050`,
+127 verified read-only payloads with no extras. It includes raw captures, exact
+hashes, address/decoder provenance, qualifications and the transaction limit.
+The complete round is separately frozen under
+`/mnt/DATA/xsim-linux-cache/bootstrap-v70-cadisplay-service-round-v1`, manifest
+`4c848aa88ab8c02d0f4f446fcd4f44ffdf35e8b7056d020b470e9af12c4fed45`,
+6497 read-only payloads with no extras.
+Complete hash/mode/no-extras verification passes for all three snapshots.
+Evidence: `.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`.
+
+No Apple file, provider, overlay or prefix changes. The kernel candidate stays
+unqualified and unadopted. Stopped kernel work remains stopped pending legitimate
+other-provider resumption after the user's 2026-10-22 06:00 UTC hold. This narrows
+the existing blocker without changing metrics counts. All four acceptance
+checks remain false; the historical startupInterfaceOrientation call remains
+unmeasured, and no rendered iOS screen or input acceptance is established.
+
+## Earlier: original SpringBoard mainDisplay is non-nil and stateControl returns nil
 
 On unchanged frozen v70 provider `a365f493`, original SpringBoard
 3096012/start 5978537 (Darwin 61548) returns mainDisplay `0x6000035f0250`, then
@@ -1578,7 +1655,8 @@ runtime mounted read-only through APFS FUSE.
 | Kernel power backend and original IOKit registration component | `.cache/large/native-iokit-power-v68-provider-r1/snapshot.json`, `.cache/evidence/native-iokit-power-registration-v68-aux-r1/summary.json`, [auxiliary progress](native-kernel-aux-progress.md) | Terminal kernel commit 121c488, frozen provider `8f2a2150`, server `21c09915`, host bridge `ad2695df`. Before and without a bridge, original IORegisterForSystemPower gets no main port or connection and exits 1; with a real system-logind delay inhibitor, the final original gate exits 0 in 20.331 s and port names settle 11 to 14 to 11. Labeled synthetic events exercise original callbacks, acknowledgement and cleanup. No real host sleep. No CanSystemSleep, WillNotSleep, shutdown or restart events, cancellation never vetoes, host delay is at most 5 s, and there is no backend reconnect. Other IOKit requests return MIG_BAD_ID. Empty physical-copy out-of-line descriptors are accepted per read-only XNU `osfmk/ipc/ipc_kmsg.c:2293-2302,2324`, a message-copyin change for every process. Bootstrap's original-process measurement is below. |
 | Indigo bridge receives original registrations throughout its lifetime, component and first integrated registration | `.cache/large/display-hid-registration-host-handoff-v2/snapshot.json`, `.cache/evidence/display-hid-registration-lifecycle-v1/summary.json`, [display progress](native-display-progress.md) | Terminal display commit c6fabea, authoritative v2 handoff `dd585f14`, bridge `58441f0a`; superseded v1 `2c4d0b08` is not adopted. Before, G2-G6 fill the old bridge's queue to 5 of 5 and G7 waits in original SimulatorHID VM 0x55dc. After, one candidate bridge receives 11 registrations, accepts 10, refuses one dead client, replaces a live client and retires nine; 20 real Qt events reach only the current client and eight without a live client are refused. Final frozen v2 run exits 0 in 215.2 s with nine registrations and preserved original CA red/blue Qt paints; a forced race fails v1 and passes v2. 360 tests, no skips, unchanged display baseline. Bootstrap v70 measures the first real backboardd registration, audit PID 112/generation 164, at 202.8 s. Backboardd stays alive, so repeated original-backboardd lifetimes are not measured. No Simulator frame or input acceptance. |
 | Original backboardd power registration advances; SpringBoard traps on a nil display-state controller | `.cache/large/bootstrap-power-hid-v70-provider-r1/snapshot.json`, `.cache/evidence/bootstrap-power-hid-v70-r1-recovery-r1/final-summary.json`, `.cache/large/bootstrap-v70-display-state-control-diagnostic-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Composite `a365f493`, 32 read-only payloads, includes kernel `8f2a2150` and display `dd585f14` over `4028fec0`. Original backboardd [112] checks in to LCD, creates a swapchain, registers a real root-domain user client and notifier at 208.8 s, and stays alive/untraced past the former SystemWake trap through the last driver stack scan at 1736.8 s and recovery. The first original HID registration succeeds; repeated lifetimes remain unmeasured. Original datamigrator exits 0 after 14 wrappers on unchanged shared v42 data; SpringBoard [106] SIGTRAPs ten seconds later. Qualified capture 2 completes at BacklightServicesHost int3 VM 0x7170a, RIP 0x7170b, BLSHBacklightOSInterfaceProvider.m:234, from _prepareBacklightServices. Exact selectors are mainDisplay then stateControl; self->_displayStateControl is nil. Which producing call returns nil and any entitlement/service cause are unmeasured. The historical startupInterfaceOrientation nil-CADisplay gate stays unproved. Capture 1's gdb exit 134 and the outer 30-minute tool interruption remain explicit; no normal driver verification or exit is synthesized. Recovery unload 0/20.9 s and five exact-identity SIGKILLs restore the same nine-process server/bridge/inhibitor baseline and 10/72/14 hashes; unregister fails its missing-Indigo precheck and removals find no jobs. Frozen 39-payload display capsule `7878beb2`; 365 tests/no skips, covered source bytes unchanged. No frame or actual iOS input; all four acceptance checks false. |
-| Original SpringBoard backlight getter source (diagnosis, unchanged provider) | `.cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json`, `.cache/large/bootstrap-v70-springboard-getters-diagnostic-v1/snapshot.json` (`defcfc02`), [bootstrap progress](bootstrap-progress.md) | Clean SpringBoard [100] SIGTRAPs4.27 s after datamigrator exits 0, with all sampled originals untraced. Capture 1 fails at setup without measuring getters; five repaired synthetic cases pass before capture 2. Original SpringBoard [61548], Linux 3096012/start 5978537, same-thread sites return mainDisplay `0x6000035f0250` then stateControl `0x0` on that receiver, from _prepareBacklightServices (framework VM 0xd7f89). Four hardware breakpoints; no Apple/result/general-register edits. Capture 2 exits 0/107.140 s and detaches after nil; two of three attempts used. Underlying service/entitlement cause unmeasured. Authorized same-provider recovery retains prefix/bridge; final server 2153313/start 5771360, nine baseline processes, TracerPid 0, 10/72/14 hashes.385 tests/no skips/124.110 s; failures retained. Narrows the existing blocker; all four acceptance checks false and the precise historical startupInterfaceOrientation call remains unmeasured. |
+| Original CA state-control service boundary (diagnosis, unchanged provider) | `.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`, `.cache/large/bootstrap-v70-cadisplay-service-kernel-receiving-v1/snapshot.json` (`5b484906`, 127 payloads), `.cache/large/bootstrap-v70-cadisplay-service-round-v1/snapshot.json` (`4c848aa8`, 6497 payloads), [bootstrap progress](bootstrap-progress.md) | On provider `a365f493`, original SpringBoard 1381849/start 6499153 sends `0x9d52`/display 1, receives transport 0 and a null-port/length-6 reply, then returns stateControl 0 during _prepareBacklightServices. Separately, original backboardd 1283275/start 6341504 receives that request shape, attempts a six-byte memory-entry export with permission `0x500003`, receives 46/object 0 and constructs a null-port/length-6 reply in the same handler scope. These are different transactions; their sending task/right identity is not joined and no entitlement denial is measured. All three original attachments are used, including the QuartzCore-not-mapped setup failure. The first failed clean attempt and natural server failure are separately frozen (`c99054df`, 2253 payloads); synthetic overlap is a limit, not a cause. All synthetic work finishes before replay 2. 389 tests pass, no skips; code stays unchanged. Measured manager failures authorize baseline-only recoveries on the same prefix/provider. Final server 1396072/start 6541891, nine live/41 defunct, TracerPid 0, manager results 0 and 10/72/14 hashes match. No provider/candidate adoption, metrics count or acceptance advance; all four checks remain false. |
+| Earlier original SpringBoard backlight getter source (diagnosis, unchanged provider) | `.cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json`, `.cache/large/bootstrap-v70-springboard-getters-diagnostic-v1/snapshot.json` (`defcfc02`), [bootstrap progress](bootstrap-progress.md) | Clean SpringBoard [100] SIGTRAPs4.27 s after datamigrator exits 0, with all sampled originals untraced. Capture 1 fails at setup without measuring getters; five repaired synthetic cases pass before capture 2. Original SpringBoard [61548], Linux 3096012/start 5978537, same-thread sites return mainDisplay `0x6000035f0250` then stateControl `0x0` on that receiver, from _prepareBacklightServices (framework VM 0xd7f89). Four hardware breakpoints; no Apple/result/general-register edits. Capture 2 exits 0/107.140 s and detaches after nil; two of three attempts used. Underlying service/entitlement cause unmeasured in this earlier capture. Authorized same-provider recovery retains prefix/bridge; then-final server 2153313/start 5771360, nine baseline processes, TracerPid 0, 10/72/14 hashes.385 tests/no skips/124.110 s; failures retained. Narrows the existing blocker; all four acceptance checks false and the precise historical startupInterfaceOrientation call remains unmeasured. |
 | Original logd sustained draining and original backboardd display-host contact | `.cache/large/bootstrap-workloop-v47-r1-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen 241-payload capture `a2d89235` proves candidate/accepted ten-production-hash and host-launchd-provenance equivalence on the new owned v47 prefix, server 41/start 682316, with the same seven jobs and original label. Original truncate exits 0 in 25.631 seconds. The first 180-second run activates logd only during unload and is inconclusive for startup. The second observation extends to 300 seconds: original logd activates before unload, receives fd 40, successfully sets SO_RCVBUF/O_NONBLOCK and runs 604 read-handler entries over 53.135 seconds without the prior EALREADY/SIGILL, remaining alive at 300 seconds. The ownership-kevent return itself is not captured. Original backboardd Linux 6855/start 724800 is guest/audit PID 1793, generation 233 in SFB messages 1/2; the host reports Apple client check-in. Indigo registers send right 5123 and Qt receives the input sender connection. No frame arrives. Original SpringBoard aborts before unload, and launchd_sim disappears before the 300-second sample; both faulting operations remain uncaptured. Repeated missing diagnosticd/distributed-notifications lookups are not proved causal. Drivers exit 0 in 293.615/396.697 seconds, unload returns 0, daemon cleanup needs SIGKILL and the same server survives. Logd activation near the 220-second parent-observer detach is a possible observer effect. All four acceptance checks remain false. |
 
 | Original startup failure diagnosis: close errno clobber and synchronous IPC handoff refusal | `.cache/large/bootstrap-v47-close-errno-failure-capture-v1/snapshot.json`, `.cache/large/bootstrap-v47-sync-ipc-failure-capture-v1/snapshot.json`, [bootstrap progress](bootstrap-progress.md) | Frozen handoffs `46e9d4f8` and `c4012315` preserve actual original failures on unchanged accepted v47. A zero-breakpoint signal observer captures launchd_sim SIGILL in libdispatch synchronous IPC handoff with error 45; the actual fault-time workloop event has flags 0x9 and fflags 0x80000100. Narrow subsequent observers capture original SpringBoard's genuine op7 sizing header, original Simulator helper errno 34 after its store and free, then successful close returning 0 while the same cell changes to 2; Security reads that cell, the entitlement result is false and SpringBoardUI aborts. The original Simulator __TEXT entitlement is true; no missing metadata, fabricated grant or Apple-file edit is involved. The inner close callback remains a source-based suspect pending an installed probe/fix. Three drivers exit 0, unload returns 0, four daemon survivors require SIGKILL, Qt is reaped and server 41/start 682316 survives; final cleanup finds no live original runtime process. All observer gates and 183 tests with one skip pass. Work stops on the user's request after provider credit rejection; all four acceptance checks remain false. |
@@ -1647,17 +1725,20 @@ Bootstrap owns `bootstrap-ui-replay-v70-prefix`, configuration
 `device26-bootstrap-ui-replay-v70/ui/configuration-numeric`, kept v66 overlay
 and shared v42 data. Frozen provider `a365f493` includes server`21c09915`,
 listener`0e2d2771 --display-name LCD`, Indigo`58441f0a`, IOSurface`076fb4fb`
-and adapters`754ac4f0`/`0b8e5007`. Same-provider authorized recovery replaces
-server 3173908/start 5065702 with 2153313/start 5771360. Nine baseline processes,
-TracerPid 0 and 10/72/14 hashes are restored. Host power bridge 215275/start 5065655,
-bus `:1.4848` and bootstrap inhibitor remain.
+and adapters`754ac4f0`/`0b8e5007`. Measured server/manager failures require two
+authorized same-prefix/provider recoveries in the current observation round.
+Final server 1396072/start 6541891 has nine baseline processes, 41 defunct
+processes, TracerPid 0, both manager results 0 and matching 10/72/14 hashes.
+Host power bridge 215275/start 5065655, bus `:1.4848` and bootstrap inhibitor
+remain.
 
-Current blocker: original SpringBoard receives nil from CADisplay's stateControl
-during `_prepareBacklightServices` after mainDisplay returns a nonnil receiver.
-Original-caller diagnostic`defcfc02` proves those values. No underlying service
-reply or entitlement denial is established; no unqualified kernel candidate is
-adopted. Evidence:
-`.cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json`.
+Current blocker: original SpringBoard receives a null memory port and length 6
+in the CA display-state reply, then returns nil from stateControl during
+`_prepareBacklightServices`. A separate original backboardd transaction measures
+the six-byte memory-entry export returning 46 and a null-port reply. These
+transactions are not joined; no entitlement denial is measured and no
+unqualified kernel candidate is adopted. Evidence:
+`.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`.
 
 Earlier: bootstrap owned `bootstrap-ui-replay-v69-prefix` on provider`4028fec0`,
 server 1876096/start 4467226. Its listener served six backboardd generations, which
