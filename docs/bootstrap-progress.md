@@ -1,7 +1,102 @@
 ## Status
-Blocker: Original backboardd exits with SIGTRAP right after it creates its framebuffer swapchain on the display now named LCD, because SystemWake's `IORegisterForSystemPower` returns no connection when backboardd's boot UI takes a system activity assertion.
-Evidence: .cache/evidence/bootstrap-main-display-name-v68-r1/measured-summary.json
-Next: Kernel answers original backboardd's `IORegisterForSystemPower` from a real backend and display lets the listener accept a restarted backboardd's check-in (next-owner-handoff.md and owner-assignment.md in that directory); bootstrap then replays to see whether SpringBoard passes `startupInterfaceOrientation`.
+Blocker: Original backboardd exits with SIGTRAP right after it creates its framebuffer swapchain, in all six generations that check in; v68's capture placed that trap in SystemWake after `IORegisterForSystemPower` returned no connection.
+Evidence: .cache/evidence/bootstrap-listener-recheckin-v69-r1/measured-summary.json
+Next: Kernel answers `IORegisterForSystemPower` from a real backend in `xsim-native-aux` and display verifies the seventh generation's HID registration wait (`display-hid-handoff.md` in that directory); bootstrap then adopts their frozen results in a new prefix and replays backboardd and SpringBoard.
+
+## v69 integrated: one listener serves six backboardd generations; the SIGTRAP stays and a seventh waits in HID start
+
+Round `bootstrap-listener-recheckin-v69-r1` (Anthropic claude-opus-5-5).
+Summary: `.cache/evidence/bootstrap-listener-recheckin-v69-r1/measured-summary.json`.
+Handoffs in the same directory: `next-owner-handoff.md`/`.json`, and `display-hid-handoff.md`/`.json` for the HID
+wait, which the coordinator assigned to display.
+
+Inputs. `verify_inputs.py` (exit 0) checks display's frozen handoff `239d5448`
+(`display-sfb-recheckin-host-handoff-v1`, 4 read-only payloads, nothing unlisted). Listener `0e2d2771` is mode 0555
+and the rest are 0444. Its source `cbcd8e12` equals `native/display/sfb_listener.c` in 4ae4716 and differs from the
+`5f34f6ab` source `7d1fd5e4` (e91f6fe) by 119 added and 17 removed lines. The script reads display's raw records rather
+than its summary:
+- before, with `5f34f6ab` (three runs): the listener prints two ready lines (it restarts), and client B exits 1 with
+  "Framebuffer Server Died";
+- the qualified capture: SIGILL at SimFramebuffer's `ud2`, VM `0x1124f`, with no breakpoints;
+- after, with `0e2d2771`: one listener and one ready line, seven retired clients with two dead-name references
+  released each, and EBUSY 16 and EINVAL 22 refusals. The frozen-byte run serves two clients on listener 1116.
+The display suite record shows 347 tests. The script also checks our composition `20b83771` and the live v68
+baseline: server 574538/start 3984685, nine processes with TracerPid 0, and the 10 installed, 72 bridge and 14
+configuration hashes. `tools/verify_snapshot.py` on the handoff passes.
+
+Composition. `compose.py` writes `/mnt/DATA/xsim-linux-cache/bootstrap-listener-recheckin-v69-provider-r1`, snapshot
+`4028fec0eff01717f0144743df110d9e08771f4ae5ae369d10e742f6d6207c52`, 22 read-only payloads. Only three display
+payloads change: `display/sfb-listener` (`5f34f6ab` to `0e2d2771`), `display/handoff.json` and
+`display/handoff-snapshot.json` (`d6b7d963` to `239d5448`). Server `85af6719`, the adapters `754ac4f0`/`0b8e5007`
+and `XsimIOSurface.dylib` `076fb4fb` stay.
+
+Adoption. `adopt.py` exits 0 in 24.1 s. It writes no host file and records the installed host metadata three times,
+each equal to v68's. It keeps the v66 overlay, copies the v68 bridge with `sfb-listener` replaced (mode 0555 kept) and
+re-paths the plan (48 prefix references). The listener job keeps every argument, including `--display-name LCD` and
+`--trace-origin 1`; its `DYLD_LIBRARY_PATH` names `display/` of `4028fec0`. It stopped our v68 server 574538 with
+`darling shutdown` (explicit v68 `DPREFIX`, exit 0), leaving a zombie with the same start time. No server ran when
+1876096/start 4467226 started on the new prefix `bootstrap-ui-replay-v69-prefix`, the only prefix created this round.
+Original `truncate` writes 4097 bytes.
+
+Suite. 347 tests pass with no skips in 112.1 s (`XSIM_OBSERVER_TEST_CONTAINER=xsim-bootstrap`), and no fixture is
+left in the container.
+
+Gate result (no debugger). `master.py 1` exits 0 in 892.7 s. Offsets are from parent registration. The listener's
+audit trailer names each sender. Check-in and retirement times are those of the 3 s log poll; exit times come from
+launchd_sim's log.
+
+| backboardd | Linux pid/start | Check-in seen | Callback port | Swapchain | Exit | Retirement seen |
+| --- | --- | --- | --- | --- | --- | --- |
+| [102] | 3144977/4494748 | 210.8 s | 2819 | 1 | SIGTRAP 211.3 s | 213.9 s |
+| [5518] | 3151723/4515931 | 268.3 s | 2575 | 2 | SIGTRAP 271.0 s | 271.6 s |
+| [7681] | 3154210/4521904 | 344.8 s | 2835 | 3 | SIGTRAP 346.9 s | 347.6 s |
+| [10098] | 3157122/4529492 | 425.5 s | 2591 | 4 | SIGTRAP 431.3 s | 432.1 s |
+| [13717] | 3161319/4537932 | 487.7 s | 2851 | 5 | SIGTRAP 490.9 s | 494.4 s |
+| [15835] | 3163827/4543897 | 571.4 s | 2607 | 6 | SIGTRAP 571.2 s | 571.4 s |
+
+All six check in to the same listener, Darwin 56 (Linux 3144819/start 4492357). It printed one ready line and stayed
+in state S with TracerPid 0 from -22.1 s to 859.0 s. Each check-in logs a client lifetime with two send references and
+a death watch, then `SFB display name: LCD` and `Apple SFB swapchain created`. Each retirement follows the kernel's
+dead-name notification (message 72, audit pid 0), releases two dead-name references and leaves the name invalid
+(`type_after_result=15`). In the log, each retirement comes before the next check-in. No refusal, presentation or
+listener restart occurs, and no backboardd exits with SIGILL. In v68 the second check-in stopped the listener, and that
+backboardd exited with SIGILL ([5195], [9132], [14282]).
+
+SystemWake. Each of the six exits with SIGTRAP after its swapchain, as in v68. No debugger attached, so this round did
+not re-capture the site. v68's qualified capture put it at SystemWake's `int3` (VM `0x53d8`) after
+`IORegisterForSystemPower` returned 0, and kernel's 124485b found a null IOKit main port behind that call. The server,
+adapters and Apple images are unchanged.
+
+SpringBoard. [95] (Linux 3144970), [7741] (3154270) and [15886] (3163878) run in turn. Every scan that read the main
+thread's stack shows `BKSDisplayServicesStart`, `BKSDisplayServicesGetMainScreenInfo` and `mach_msg` to backboardd.
+[95] and [7741] exit with `exit(255)` 0.3 and 0.4 s after backboardd [5518] and [13717] exit; [15886] was still
+waiting at unload. No SpringBoard exits with SIGTRAP, so the nil-CADisplay trap is neither reproduced nor cleared.
+
+HID wait. The seventh generation, [18566] (Linux 3167110/start 4551930), starts at 605.9 s and never checks in. Four
+read-only scans from 653.8 s to 837.7 s show its main thread under `-[BKHIDSystem startHIDSystem]`,
+`IndigoHIDSystemSpawnLoopback` and `-[SimHIDSystem initUsingHIDService:error:]`, waiting in `mach_msg_send`
+(SimulatorHID `0647ca27`, return VM `0x55dc`). The original code looks up `IndigoHIDRegistrationPort` and sends a
+24-byte COPY_SEND registration with no send timeout. Our Indigo bridge (Linux 3144836) took one handshake. At 734.7 s
+and 840.7 s it is in `read()` on its Qt input socket, and its source never receives on that port again. v68's seventh
+generation waited at the same return addresses. A full registration queue (default limit 5) would explain why six
+generations pass, but the queue state was not read.
+
+Window. The master started at 720 s, and at 303.9 s, after two generations had passed, I kept that bound. Its 60 s
+rule raised the window to 968 s when [18566] stayed alive. At 754.0 s, after two matching scans of [18566], I lowered
+it to 774 s (`attempt1-owner-window-decisions.jsonl`, `attempt1-owner-window-changes.jsonl`). Read-only scans touched
+the gate generations only as follows: [102] at 82.8, 144.6 and 206.0 s, before its check-in; [10098] at 427.3 s and
+[15835] at 569.1 s, which raced their exits and ended with exit code 1. [5518], [7681] and [13717] were never scanned.
+
+Cleanup. Unload exits 0 in 20.6 s. The driver SIGKILLed five originals by exact identity (runningboardd, backboardd
+[18566], logd, notifyd, cfprefsd). The Qt viewer exited on the bridge stop (-15), and no frame arrived. The final
+baseline equals the pre-run one: nine processes on server 1876096, TracerPid 0, and the 10 installed, 72 bridge and
+14 configuration hashes. Six defunct mldr children from this run remain under the live host launchd 1876111
+(runningboardd, logd, notifyd, cfprefsd, SpringBoard [15886], backboardd [18566]). The v68 server 574538 and its
+launchd remain defunct under the container's init. All four acceptance checks remain false.
+
+Metrics: no count change. v68 recorded the listener stopping on a second check-in and the seventh generation's HID
+wait as host-service restart effects and counted neither. Clearing the first and routing the second therefore change
+no count.
 
 ## v68 integrated: the listener names the display LCD, and original backboardd now traps in SystemWake's power registration
 

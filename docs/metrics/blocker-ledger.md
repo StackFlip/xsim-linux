@@ -330,6 +330,20 @@ remaining.
 
 ## 2026-10-22 (cleared 1, new 2)
 
+No count change: bootstrap round `bootstrap-listener-recheckin-v69-r1` composes display's
+listener `0e2d2771` (handoff `239d5448`) over `20b83771` as `4028fec0` in a new v69
+prefix. Six original backboardd generations check in to one listener, and after each
+exits the listener retires its callback before the next check-in. No backboardd exits
+with SIGILL. The listener stopping on a second check-in was recorded earlier today as a
+host-service restart effect and not counted, so clearing it is not counted either. The
+seventh generation's wait in its HID registration send was likewise not counted in v68;
+this round hands it to display. backboardd's SIGTRAP after its swapchain stays counted.
+Also not counted: display's listener component result (4ae4716) and kernel's diagnosis
+of the null IOKit main port (124485b), a narrower diagnosis of that SIGTRAP. Evidence:
+`.cache/evidence/bootstrap-listener-recheckin-v69-r1/measured-summary.json`. The
+balance stays 61 new, 49 cleared and 12 remaining. The earlier entries for this day
+follow.
+
 New: original backboardd exits with SIGTRAP right after creating its framebuffer
 swapchain on the display now named `LCD`. SystemWake's `IORegisterForSystemPower`
 returns no connection when backboardd's boot UI overlay takes a

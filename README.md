@@ -4,17 +4,18 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-The latest original replay (v68) runs launchd_sim, runningboardd, backboardd and
-SpringBoard from the unchanged iOS 26.5 runtime on composition `20b83771`. The
-framebuffer listener now names its display `LCD`, the only name original
-QuartzCore accepts as the main display. Original backboardd then exits with
-SIGTRAP right after it creates its framebuffer swapchain. Its boot UI overlay
-takes a system activity assertion, and SystemWake's `IORegisterForSystemPower`
-returns no connection. SpringBoard waits for backboardd's main-screen
-information and exits after backboardd does, so it does not reach its earlier
-nil-CADisplay trap. The kernel workstream owns the power registration, and
-display owns the listener's re-check-in after a backboardd restart. 345 tests
-pass with no skips. All four Simulator acceptance checks remain false.
+The latest original replay (v69) runs launchd_sim, runningboardd, backboardd and
+SpringBoard from the unchanged iOS 26.5 runtime on composition `4028fec0`. The
+framebuffer listener now retires a client when its callback port dies, so one
+listener process serves six backboardd generations in turn. Each gets the
+display named `LCD` and creates its swapchain, then exits with SIGTRAP; an
+earlier capture placed that trap in SystemWake after `IORegisterForSystemPower`
+returned no connection. SpringBoard waits for backboardd's main-screen
+information, so it does not reach its earlier nil-CADisplay trap. A seventh
+backboardd waits in its HID registration send to our Indigo bridge. The kernel
+workstream owns the power registration, and display owns the HID registration
+wait. 347 tests pass with no skips. All four Simulator acceptance checks remain
+false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).
 
