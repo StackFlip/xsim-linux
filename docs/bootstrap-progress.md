@@ -1,7 +1,98 @@
 ## Status
 Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and the earlier clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
-Evidence: .cache/evidence/bootstrap-pid-window-20261022-r1/final-summary.json
-Next: Have the responsible compatibility owner measure thread creation in the original processes before another completion capture; the stopped kernel memory-entry and panic work stays stopped.
+Evidence: .cache/evidence/bootstrap-thread-creation-20261022-r1/final-summary.json
+Next: Bootstrap should wait for sustained direct namespace allocation growth and original daemon readiness before another short creation-stack capture; the historical high-rate burst and its requesting callback remain unobserved.
+
+## Short original task captures leave the high-rate burst unobserved
+
+Round `bootstrap-thread-creation-20261022-r1` uses three original attachments
+across two short replays on unchanged provider `a365f493`. All three observers
+detach cleanly. No high-rate allocation burst, bootstrap correction or safe
+migration-completion window is established. All four acceptance checks stay false.
+
+Original launchd_sim container **1658923/start 8955117**, Darwin process 50,
+has mapped original SHA `8ec3fd55`. Its first eight-second capture records
+**eleven Linux thread births and eleven joined exits**, all exit 0. Every
+clone3 event has flags `0x3d0f00`, including CLONE_THREAD, and the same Tgid
+1658923. Actual child inner IDs are 104 through 114. Direct counter samples
+inside that armed window advance from 103 to 114, accounting for all eleven
+IDs without the outer namespace estimate. No process birth occurs in the
+three armed windows. These counts do not describe the complete replay history.
+
+Eight saved frame-pointer chains return at simulator adapter VM `0xc3d4`,
+after manager's pthread_create call for a callback worker. Three return at
+`0xbb70`, after creator's pthread_create call for a workloop manager. Frozen
+simulator disassembly and accepted source `native/workloop.c:801-802,839`
+map these operations. Each new manager creates a worker, then both exit.
+The loaded overlay path is named `libxsim_kernel.dylib`; its actual installed
+bytes are accepted **simulator** variant `0b8e5007`. The host variant is not
+the mapped image at those frames. Source `e175c67f` matches build provenance.
+
+The adapter attribution uses exact frame links, mapped inode/path, unchanged
+installed hashes before and after, and frozen symbol offsets. **Direct live
+adapter bytes were not retained.** The first observer rejects maps device
+`00:51` versus fstat `00:56` despite matching inode 160120427. Its lower mldr,
+host kernel and pthread frames have matching full accepted hashes and live PC
+bytes. The revised observer preserves both devices and compares the complete
+executable mapping; its Btrfs fixtures reproduce differing device values with
+matching text. That qualification does not restore the missing original bytes.
+
+The later eight-second launchd_sim capture, container 1659771/start 9002146,
+Darwin 189, records zero births. The final logd capture, container
+1659851/start 9004399, Darwin 232, original SHA `42b47338`, also records zero.
+Logd has one thread in disk sleep at attachment. Its mapping does not prove
+main entry. The early eleven births therefore do not name the cause of the
+historical high-rate interval, its Apple requester or callback payload.
+No host iokitd respawn is joined to these original thread births.
+
+Persistent namespace readers record direct counters and separate outer task
+samples. Replay 1's passive-before counter adds one ID in 11.894 seconds.
+Observer preparation hashes 499 images before arming and takes 34.415 seconds.
+Its controller's observed label adds ten IDs over 9.201 seconds; phase labels
+lag actual observer times. Capture 1's controller then ends passive-after early
+on a duplicate-time-field logging error, with successful cleanup. Replay 2
+corrects that evidence-only error. Its passive-before adds 21 IDs in 61.999
+seconds; passive-after adds 17 in 13.796 seconds. The selected-image observers
+arm in about 0.1 seconds and each run about 8.1 seconds overall. These different
+workload windows do not quantify observer overhead or establish a material
+change in churn. Surviving TID samples are not complete birth counters.
+
+Bootstrap's next capture needs sustained growth in the direct counter and
+original daemon readiness before attachment. Kernel receives the measured
+callback-worker and manager creation paths for review, without a proven defect,
+implementation authorization or proposed server-wide design. The stopped
+memory-entry/state-sharing and panic/target-death briefs remain stopped.
+Completion setter, reply, synchronization and disk sequence remain unmeasured.
+
+One authorized same-prefix restart leaves provider and user data unchanged.
+Its immediate inventory catches startup launchctl; passive reads show natural
+exit. No second restart occurs. Final checks pass **20/20** on server container
+**1658756, host 3406975/start 8940172**, with nine live and 59 defunct processes,
+zero tracers, matching 10/72/14 hashes and both manager results 0. Final helper
+Darwin PID is 342. Power bridge 215275/start 5065655, bus `:1.4848`, its inhibitor
+and the other owner domains remain. No original, managed helper, observer,
+viewer or round socket remains. Normal runtime changes five user-data inventory
+entries; no file is added or removed and final checked migration plists are absent.
+
+Two exact-byte isolated host cases pass before each observer version attaches.
+The final pair passes in 3.466 seconds with SIGRTMIN+1, int3, a real fault,
+creation flags, signal forwarding and bounded detach. Preliminary qualification
+failure and exact source bytes, startup inventory failure and the first replay's
+controller error are preserved. Broad discovery and default native builds are
+forbidden because they execute stopped, unqualified code. Only the standalone
+host fixture is compiled; no native adapter, server or probe build runs.
+
+Evidence is `.cache/evidence/bootstrap-thread-creation-20261022-r1/`.
+The receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-thread-creation-20261022-r1-receiving-v1`.
+Manifest `5bc8f17771fa904f8e459fefe5c83372d6d65f7890e5f83943cd7f124106d0cc`
+has 6824 independently verified read-only payloads and directories, with no extras.
+It includes the complete input capsule `4e5d46bd`, whose 5504 read-only payloads
+and no extras verify. The Blocker line, PORTING gate rows, metrics and all four
+acceptance checks remain unchanged. No new model or availability check runs.
+
+Contributors: OpenAI gpt-6.1-sol, with reused recorder, inventory and replay
+helpers from Anthropic claude-opus-5-5. No new Anthropic work runs.
 
 ## Original runtime threads reach the PID guard; polling inflates its estimate
 

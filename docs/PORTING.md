@@ -5,7 +5,49 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original runtime thread IDs consume the bootstrap observation window
+## Short task-creation captures leave the high-rate burst unobserved
+
+Three bounded attachments across two short original replays record eleven
+launchd_sim thread births in one eight-second window, then zero births in
+later eight-second launchd_sim and logd windows. Each of the eleven clone3
+events has CLONE_THREAD, the same original process Tgid and a joined exit 0.
+Actual child inner IDs 104 through 114 match the direct counter's complete
+103-to-114 increase inside that first window. No process birth is captured
+in the armed windows. This does not reproduce the historical high-rate burst.
+
+Eight saved frame chains map to the accepted simulator adapter's callback
+worker creation at VM `0xc3d4`, source `native/workloop.c:801-802`. Three map
+to workloop-manager creation at VM `0xbb70`, source line 839. The installed
+simulator variant is `0b8e5007`, even though its loaded path is named
+`libxsim_kernel.dylib`. The source hash matches accepted build provenance.
+Direct live adapter bytes were not retained after a device comparison refused
+them. The mapping-based attribution uses inode/path, installed hashes before
+and after, exact frame links and frozen simulator disassembly. The lower
+Linux creation frames have matching accepted image hashes and live bytes.
+
+The selected-image observer corrects that diagnostic limitation and passes
+isolated signal, trap, fault and bounded-detach tests before the later captures.
+Logd is still a single thread in disk sleep, so its mapped original image does
+not prove main entry. Passive direct-counter controls and the three captured
+windows do not establish the cause of the earlier high rate, a material
+reduction or a safe completion window. The first controller's logging error
+and its curtailed passive-after interval remain explicit in the records.
+
+One authorized same-prefix restart preserves provider and exact user data.
+Final checks pass 20/20 on server container 1658756, host 3406975/start 8940172,
+with nine live and 59 defunct processes, zero tracers, matching 10/72/14 hashes
+and both manager results 0. The power bridge, inhibitor and other owners remain.
+Evidence is `.cache/evidence/bootstrap-thread-creation-20261022-r1/final-summary.json`.
+Frozen receiving `bootstrap-thread-creation-20261022-r1-receiving-v1`, manifest
+`5bc8f17771fa904f8e459fefe5c83372d6d65f7890e5f83943cd7f124106d0cc`, has 6824
+verified read-only payloads and directories, with no extras.
+Bootstrap must observe sustained direct allocation growth and original daemon
+readiness before another short creation-stack capture. Kernel receives the
+measured paths for review only. No provider change, kernel implementation,
+Blocker change, gate advance or metric change occurs. All four acceptance
+checks remain false, and stopped kernel briefs remain stopped.
+
+## Earlier: original runtime thread IDs consume the bootstrap observation window
 
 A read-only audit of frozen completion capture `3d19f883`, followed by a
 bounded live control, finds no proven bootstrap correction or safe completion
@@ -1877,12 +1919,12 @@ and shared v42 data. Frozen provider `a365f493` includes server`21c09915`,
 listener`0e2d2771 --display-name LCD`, Indigo`58441f0a`, IOSurface`076fb4fb`
 and adapters`754ac4f0`/`0b8e5007`. Measured server/manager failures require two
 authorized same-prefix/provider recoveries in the earlier observation round.
-The later migration-path and completion diagnostics use authorized same-prefix
-restarts. The PID-window diagnosis preserves current server container 1552040,
-host 3125917/start 8553290, with nine baseline processes, TracerPid 0, both
-manager results 0, matching 10/72/14 hashes and 56 defunct processes. Its final
-manager helper has Darwin PID 96498. Evidence is
-`.cache/evidence/bootstrap-pid-window-20261022-r1/final-summary.json`.
+The later migration-path, completion and short task-creation diagnostics use
+authorized same-prefix restarts. The current server is container 1658756,
+host 3406975/start 8940172, with nine baseline processes, TracerPid 0, both
+manager results 0, matching 10/72/14 hashes and 59 defunct processes. The final
+manager helper has Darwin PID 342. Evidence is
+`.cache/evidence/bootstrap-thread-creation-20261022-r1/final-summary.json`.
 Host power bridge 215275/start 5065655, bus `:1.4848` and bootstrap inhibitor
 remain.
 
