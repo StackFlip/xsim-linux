@@ -3,6 +3,7 @@
  * real Darwin pthreads and Mach semaphores. Unsupported turnstile/sync IPC
  * operations fail explicitly. See docs/workloop-progress.md for its scope. */
 #include "workloop.h"
+#include "xsim-credentials.h"
 #include "workloop_priority.h"
 #include "workloop_sync_ipc_refusal.h"
 #include <stdatomic.h>
@@ -637,7 +638,7 @@ static void *check_schedule(void *context)
 static int preflight_schedule(int priority)
 {
     struct schedule_check check={.priority=priority};pthread_t thread;
-    int result=pthread_create(&thread,0,check_schedule,&check);
+    int result=xsim_workqueue_pthread_create(&thread,check_schedule,&check);
     if(result)return result;
     result=pthread_join(thread,0);
     return result?result:check.error;
@@ -846,7 +847,7 @@ static int run_job(struct servicer *s,struct callback_job *job)
         if(!s->worker_live) {
             if(!s->work && semaphore_create(mach_task_self_,&s->work,0,0))return 12;
             if(!s->done && semaphore_create(mach_task_self_,&s->done,0,0))return 12;
-            int result=pthread_create(&s->worker,0,worker,s);
+            int result=xsim_workqueue_pthread_create(&s->worker,worker,s);
             if(result)return result;
             s->worker_live=1;
         }
@@ -994,7 +995,7 @@ static void *creator(void *context)
         struct servicer *s=creator_servicer;struct loop *loop=s->loop;
         loop->lineage.creator_tid=s->creator_tid=__linux_syscall(186,0,0,0,0,0,0);
         loop->lineage.creator_nice=s->creator_nice=20-__linux_syscall(140,0,0,0,0,0,0);
-        pthread_t thread;creator_result=pthread_create(&thread,0,manager,s);
+        pthread_t thread;creator_result=xsim_workqueue_pthread_create(&thread,manager,s);
         if(!creator_result)pthread_detach(thread);
         if(semaphore_signal(creator_done))__builtin_trap();
     }
@@ -1005,7 +1006,7 @@ static int start_creator_locked(int nice)
     if(semaphore_create(mach_task_self_,&creator_request,0,0))return 12;
     int result=semaphore_create(mach_task_self_,&creator_done,0,0)?12:0;
     if(!result && semaphore_create(mach_task_self_,&start.ready,0,0))result=12;
-    if(!result)result=pthread_create(&thread,0,creator,&start);
+    if(!result)result=xsim_workqueue_pthread_create(&thread,creator,&start);
     if(!result) {
         pthread_detach(thread);
         if(semaphore_wait(start.ready))__builtin_trap();
@@ -1036,7 +1037,7 @@ static int create_manager_locked(struct loop *loop)
          * nice, and a worker that cannot reach a donor's nice is refused. */
         loop->lineage.creator_tid=s->creator_tid=loop->lineage.requester_tid;
         loop->lineage.creator_nice=s->creator_nice=loop->lineage.requester_nice;
-        pthread_t thread;int result=pthread_create(&thread,0,manager,s);
+        pthread_t thread;int result=xsim_workqueue_pthread_create(&thread,manager,s);
         if(!result)pthread_detach(thread);
         else free(s);
         return result;

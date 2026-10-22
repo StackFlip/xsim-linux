@@ -29,6 +29,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     if with_csops_status and not (watchports_server_source and
             "('csops_status', [" in (watchports_server_source/'scripts/generate-rpc-wrappers.py').read_text()):
         raise ValueError('STATUS requires its matching authenticated server RPC')
+    if with_sandbox and not with_proc_info:
+        raise ValueError('Sandbox fork hooks carry the forking thread credential')
     if with_sandbox and not (with_anonymous_vm and watchports_server_source and
             "('sandbox', [" in (watchports_server_source/'scripts/generate-rpc-wrappers.py').read_text()):
         raise ValueError('Sandbox state requires the actual fork wrapper and matching server protocol')
@@ -115,6 +117,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
                    (("XSIM_ULOCK_WAIT_DELTA","_sys_ulock_wait"),("XSIM_ULOCK_WAKE_DELTA","_sys_ulock_wake"))]
         if source=="proc_info":
             extra=[f"-DXSIM_PROC_INFO_POINTER_DELTA={image.symbols['_sys_proc_info']-image.symbols['___linux_syscall']}LL"]
+        if source=="credentials":
+            extra=[f"-DXSIM_BSDTHREAD_CREATE_POINTER_DELTA={image.symbols['_sys_bsdthread_create']-image.symbols['___linux_syscall']}LL"]
         if source=="bootargs":
             extra=[f"-DXSIM_SYSCTL_POINTER_DELTA={image.symbols['_sys_sysctlbyname']-image.symbols['___linux_syscall']}LL"]
         if source=="bootargs_sysctl":
@@ -194,7 +198,8 @@ def build(system_root, destination, with_work_interval=False, compiler="clang-19
     shutil.copyfile(host,simulator)
     set_platform(simulator,7)
     patched=destination/"libsystem_kernel.dylib"
-    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm,with_fileport,with_sync_ipc_backend,with_sandbox,with_csops_status)
+    patch(original,patched,with_work_interval,with_kernel_init,with_platform,with_workqueue,with_workloop,with_bootargs,with_activity,with_proc_info,with_filesystem,with_afunix,with_signal_redelivery,with_anonymous_vm,with_fileport,with_sync_ipc_backend,with_sandbox,with_csops_status,
+          with_thread_credentials=with_proc_info)
     if with_pthread or with_workqueue:
         workqueue_redirects={"__pthread_workqueue_supported":"_xsim_pthread_workqueue_supported",
                             "_pthread_workqueue_setup":"_xsim_pthread_workqueue_setup",

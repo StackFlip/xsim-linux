@@ -49,9 +49,12 @@ def set_platform(path, platform):
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False,
-          with_anonymous_vm=False, with_fileport=False,with_sync_ipc_backend=False,with_sandbox=False,with_csops_status=False):
+          with_anonymous_vm=False, with_fileport=False,with_sync_ipc_backend=False,with_sandbox=False,with_csops_status=False,
+          with_thread_credentials=False):
     if with_fileport and not with_filesystem:
         raise ValueError("the fileport backend replaces the filesystem makefd binding")
+    if with_thread_credentials and not with_proc_info:
+        raise ValueError("thread credentials extend the typed credential adapter")
     if original.resolve()==destination.resolve():
         raise ValueError("destination must differ from the original")
     image=MachO.open(original)
@@ -163,6 +166,12 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         for number,name in ((23,"setuid"),(24,"getuid"),(25,"geteuid"),(43,"getegid"),(47,"getgid"),
                             (126,"setreuid"),(127,"setregid"),(181,"setgid"),(182,"setegid"),(183,"seteuid")):
             requests.append((number,"_xsim_sys_"+name,image.symbols.get("_sys_"+name,0)))
+    if with_thread_credentials:
+        # Thread overrides, the group authority and creation inheritance
+        # replace Darling's process-wide gettid/settid and groups caches.
+        for number,name in ((79,"getgroups"),(80,"setgroups"),(243,"initgroups"),(285,"settid"),
+                            (286,"gettid"),(360,"bsdthread_create")):
+            requests.append((number,"_xsim_sys_"+name,image.symbols["_sys_"+name]))
     for number,target,expected_pointer in requests:
         # Bind only checked writable slots to our actual backends, retaining
         # original implementation addresses for every forwarding path.

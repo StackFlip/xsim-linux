@@ -4,6 +4,7 @@
  * named-workloop module owns its callback engine; cooperative scheduling is
  * unsupported and is never advertised. */
 #include "workqueue.h"
+#include "xsim-credentials.h"
 #ifdef XSIM_WORKLOOP_ENABLE_FEATURES
 #include "workloop.h"
 #endif
@@ -226,7 +227,7 @@ int xsim_pthread_workqueue_setup(const struct xsim_workqueue_config *candidate,s
         int result=semaphore_create(mach_task_self_,&event_lock,0,1)?12:0;
         if(!result && semaphore_create(mach_task_self_,&start.ready,0,0))result=12;
         pthread_t thread;
-        if(!result)result=pthread_create(&thread,0,event_manager,&start);
+        if(!result)result=xsim_workqueue_pthread_create(&thread,event_manager,&start);
         if(!result) {
             pthread_detach(thread);
             if(semaphore_wait(start.ready))__builtin_trap();
@@ -269,7 +270,7 @@ int xsim_pthread_workqueue_addthreads(int count,unsigned long priority)
     while(bucket->workers<desired && active_workers<MAX_WORKERS) {
         struct worker_start start={.bucket=bucket};
         if(semaphore_create(mach_task_self_,&start.ready,0,0)) {unlock();return 12;}
-        pthread_t thread;int result=pthread_create(&thread,0,worker,&start);
+        pthread_t thread;int result=xsim_workqueue_pthread_create(&thread,worker,&start);
         if(result) {semaphore_destroy(mach_task_self_,start.ready);unlock();return result;}
         pthread_detach(thread);
         if(semaphore_wait(start.ready))__builtin_trap();

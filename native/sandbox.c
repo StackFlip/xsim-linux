@@ -2,6 +2,7 @@
  * Unsupported requests keep their negative Darwin errno. No profile installs
  * or policy grants are manufactured in the client. */
 #include "sandbox.h"
+#include "xsim-credentials.h"
 extern int xsim_sandbox_rpc(uint32_t,uint64_t,int32_t,uint64_t,uint64_t,int32_t,uint64_t *);
 extern long __linux_syscall(long,long,long,long,long,long,long);
 enum { L_CLOSE=3,L_POLL=7,L_SOCKETPAIR=53,L_SENDTO=44,L_RECVFROM=45,L_NANOSLEEP=35,
@@ -23,6 +24,8 @@ void xsim_sandbox_fork_prepare(struct xsim_sandbox_fork *state)
 {
     *state=(struct xsim_sandbox_fork){.gate={-1,-1},.slot=-1};
     if(rpc(1,0,0,0,0,0,&state->token))state->token=0;
+    /* The accepted fork entry calls only these hooks around every fork. */
+    xsim_credential_fork_prepare(state);
 }
 void xsim_sandbox_fork_arm(struct xsim_sandbox_fork *state)
 {
@@ -55,6 +58,7 @@ void xsim_sandbox_fork_retire(struct xsim_sandbox_fork *state)
 }
 void xsim_sandbox_fork_finish(struct xsim_sandbox_fork *state,long fork_result)
 {
+    xsim_credential_fork_finish(state,fork_result);
     if(!state->token)return;
     uint64_t ignored=0;
     if(fork_result<0 || state->slot<0) {

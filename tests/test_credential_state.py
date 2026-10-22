@@ -22,7 +22,7 @@ static void apply(struct xsim_credentials *s,unsigned op,unsigned a,unsigned b,i
 {unsigned value=123;struct xsim_credentials before=*s;assert(xsim_credentials_apply(s,op,a,b,&value)==result);if(result)assert(!memcmp(&before,s,sizeof(before)));}
 int main(void)
 {
- struct xsim_credentials root={{0,0,0},{0,0,0},0};
+ struct xsim_credentials root={.uid={0,0,0},.gid={0,0,0}};
  apply(&root,XSIM_SETEUID,1000,0,0);
  assert(root.uid[0]==0&&root.uid[1]==1000&&root.uid[2]==0);
  apply(&root,XSIM_SETEUID,1000,0,0);
@@ -45,7 +45,7 @@ int main(void)
  apply(&root,999,0,0,-45);
  unsigned value=0;assert(!xsim_credentials_apply(&root,XSIM_GETUID,0,0,&value)&&value==1000);
  assert(!xsim_credentials_apply(&root,XSIM_GETEGID,0,0,&value)&&value==10);
- struct xsim_credentials swaps={{1000,2000,3000},{10,20,30},0};
+ struct xsim_credentials swaps={.uid={1000,2000,3000},.gid={10,20,30}};
  apply(&swaps,XSIM_SETREUID,3000,1000,0);
  assert(swaps.uid[0]==3000&&swaps.uid[1]==1000&&swaps.uid[2]==3000);
  apply(&swaps,XSIM_SETREGID,30,10,0);

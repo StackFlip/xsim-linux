@@ -96,6 +96,10 @@ unsigned long _pthread_qos_class_encode(unsigned int qos, int relative, unsigned
 int thread_info(uint32_t t, int f, int *info, unsigned int *count) { (void)t; (void)f; (void)info; (void)count; return 0; }
 void _simple_dprintf(int fd, const char *format, ...)
 { va_list ap; va_start(ap, format); vdprintf(fd, format, ap); va_end(ap); }
+/* The adapter's own threads are created through the credential module. */
+static atomic_int internal_creations;
+int xsim_workqueue_pthread_create(void *thread, void *(*start)(void *), void *argument)
+{ atomic_fetch_add(&internal_creations, 1); return pthread_create(thread, 0, start, argument); }
 void xsim_kqueue_spawn_prepare(void) {}
 void xsim_kqueue_spawn_parent(void) {}
 void xsim_kqueue_spawn_child(void) {}
@@ -354,6 +358,8 @@ int main(void)
     int settled = threads();
     printf("park_limit quiet=%d after_six_loops=%d parked_threads=%d\n", quiet, settled, settled - quiet);
     CHECK(quiet == t0 && settled - quiet == 8, 37);
+    printf("internal_creations=%d\n", atomic_load(&internal_creations));
+    CHECK(atomic_load(&internal_creations) > 0, 38);
     printf("lifecycle_fixture_passed=1\n");
     return 0;
 }

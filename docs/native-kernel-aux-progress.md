@@ -1,7 +1,70 @@
 ## Status
-Blocker: Original cfprefsd creates a preferences plist, but the accepted server rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
-Evidence: .cache/evidence/native-sandbox-parent-authorization-20261023-sol-r1/summary.json
-Next: Resolve the measured Darwin thread credential and group authority gap before qualifying Sandbox call 12's retained parent and authorization backend.
+Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
+Evidence: .cache/evidence/native-thread-credential-20261023-opus-r1/summary.json
+Next: Build a retained-parent operation for Sandbox call 12 and bind each request to the v76 calling-thread subject, keeping ENOSYS until both are qualified.
+
+## Per-thread credentials replace the process-wide subject cache
+
+This round corrects the three credential failures measured in commit
+`1ace57c`. It releases frozen provider v76,
+`native-thread-credential-v76-provider-r1`, snapshot `a8d60ba3`, as a
+component result. Sandbox call 12 still returns ENOSYS. Its parent operation,
+policy and file authorization remain unqualified, and all four acceptance
+checks remain false. The executor is Anthropic `claude-opus-5-5` with maximum
+effort; there were no nested agents.
+
+The process credential stays in the duct-tape task. A `settid` override now
+lives in the registered thread's duct-tape thread under the same task lock, and
+its presence is the XNU distinction between `tro_cred` and `tro_realcred`
+(`bsd/kern/kern_prot.c:322-345`, `:1176-1228`). `pthread_getugid_np` reports
+ESRCH without an override. Typed getters and `getgroups` read the calling
+thread's credential; setters still change the process. Privilege always comes
+from the process credential, as `proc_suser` does (`bsd/kern/kern_proc.c:1834-1842`).
+The group list follows XNU: the effective GID is `groups[0]`, `setgroups(0)`
+installs `[0]`, and `setegid` rotates within a known list. Count, copyin and
+privilege are checked in that order. A task that enters from Linux has an
+unknown supplementary list, so `getgroups` fails ENOTSUP (45). Linux groups and
+CF requestor metadata are never imported.
+
+A new pthread inherits its creator's override when it publishes its handles,
+before user code runs (`bsd/kern/kern_fork.c:1338-1346`). The adapter's own
+workqueue and workloop threads are marked by their creation calls and inherit
+nothing. Fork and exec give the new process the calling thread's credential
+(`bsd/kern/kern_fork.c:1047-1053`), exec makes the saved IDs effective
+(`bsd/kern/kern_exec.c:7107-7121`), and the new main thread has no override.
+`xsim_credential_subject_capture` returns the selected subject, the process
+credential, a credential version and the task generation in one locked
+section, for the later call-12 work.
+
+Before the delta, the copied v68 source tree rebuilt the accepted server with
+identical loadable sections; only MIG-stamped debug line checksums differ. The
+47 accepted adapter objects relink to the accepted v66 and v75 bytes, and the
+patcher reproduces `87ed8754`. The delta changes four installed files:
+darlingserver `a1af5072`, host adapter `d0878e23`, libsystem_kernel `32b5b93a`
+with six new syscall-table bindings, and simulator adapter `3c8ab35b`.
+
+The same probe bytes passed 18 of 60 XNU checks on the accepted provider (prefix
+`wl75b`) and 60 of 60 on the candidate (new prefix `tc76`). The corrected
+error-boundary mode passed 13 of 25 on accepted and 25 of 25 on the candidate.
+It prints each result and errno captured by the statement after its call. An
+ordinary pthread whose start routine lies in adapter code, created by an
+overridden thread, still inherits the override. An earlier address-based
+classifier was replaced before it ran. The first accepted groups run ended
+early because Darling's legacy abort signaled its whole process group; that run
+is kept.
+
+On the candidate, the six accepted regressions, the v75 workloop lifecycle probe
+and bootstrap's frozen numeric identity helper all passed. Fourteen narrow tests
+pass, with one container-only test skipped. The aux installed set was rolled
+back to the accepted bytes, and the final owner check passed 12 of 12 with all
+120 recorded round handles inactive.
+
+Original processes will see two changes after adoption. CoreFoundation's
+`pthread_getugid_np` now returns ESRCH, and `getgroups` in a Linux-entered tree
+fails ENOTSUP. Their effect on original daemons is unmeasured. MAC policy hooks
+are still not modeled. Evidence and the frozen handoff are
+`.cache/evidence/native-thread-credential-20261023-opus-r1/` and the release
+directory above.
 
 ## Sandbox call 12 lacks an authoritative thread credential backend
 

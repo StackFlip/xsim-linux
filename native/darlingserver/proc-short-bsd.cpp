@@ -131,7 +131,8 @@ extern "C" int xsim_registered_short_bsd_info(void* context,int32_t pid,uint64_t
 }
 
 /* Only tasks without a registered Darwin parent enter through Linux identity.
- * Fork/exec continue to inherit their parent's separate Darwin state. */
+ * Fork/exec continue to inherit their parent's separate Darwin state. Linux
+ * supplementary groups are not a Darwin group list; it stays unknown. */
 int xsim_linux_initial_credentials(pid_t pid,struct xsim_credentials* out)
 {
     if(pid<=0||!out)return -22;
@@ -147,5 +148,6 @@ int xsim_linux_initial_credentials(pid_t pid,struct xsim_credentials* out)
         if(key=="Uid:")uid=true;else gid=true;
     }
     if(!uid||!gid)return -5;
+    actual.group_origin=XSIM_GROUPS_UNKNOWN_AT_ENTRY;actual.gmuid=XSIM_ID_NONE;
     *out=actual;return 0;
 }
