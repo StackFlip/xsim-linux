@@ -1,7 +1,85 @@
 ## Status
 Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and the earlier clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
-Evidence: .cache/evidence/bootstrap-cfprefsd-path-resolution-20261022-r1/final-summary.json
-Next: Capture the original migration completion preference write and CFPreferencesSynchronize request, reply and disk result; the SpringBoard kernel memory-entry work stays stopped.
+Evidence: .cache/evidence/bootstrap-migration-completion-write-20261022-r1/final-summary.json
+Next: Observe original datamigrator's completion method and LastSystemVersion setter in a window that reaches completion, then capture its synchronization reply and disk result; the SpringBoard kernel memory-entry work stays stopped.
+
+## Original datamigrator completion capture ends at the PID guard
+
+Round `bootstrap-migration-completion-write-20261022-r1` uses one of three
+allowed original captures on unchanged provider `a365f493`. It establishes
+no completion-write failure or owned fix. Original datamigrator
+1565102/start 8591892, Darwin PID 10631, has mapped executable `c3778c56`,
+DataMigration `2fe30005` and CoreFoundation `ec19d9e0`. Independent `/proc`
+identity and full mapped-image hashes authenticate this watched process.
+They do not join a client/key to the earlier cfprefsd missing-file read.
+
+The qualified observer verifies live instructions and arms hardware sites
+at datamigrator VM `0x100007a23`, the entry to
+`sendMigrationResultsToClientInvocationsWithSuccess:buildVersion:`, and
+DataMigration VM `0x4dfd`, the `LastSystemVersion` value call in
+`setLastBuildVersionPref:`. Neither fires during **973.446 seconds**.
+The later scoped XPC request/reply and synchronization sites are never
+armed. Their absence does not measure unrelated preference activity.
+
+At 11:40:11 UTC the unchanged 94,000 capture guard observes an upper bound
+of 94,363 and ends the replay before completion. Twelve wrapper identities
+appear; eleven pre-cleanup exits include eight exit 0, one SIGSEGV and two
+SIGKILL results. No cause of incomplete migration follows from those exits.
+GDB receives the controller's bounded interrupt, detaches and exits 0.
+Its different-PID-namespace warning remains in stderr. Datamigrator is
+still alive in state S, TracerPid 0, after detach and before unload.
+
+Read-only disk inventories before completion, immediately after detach
+and after cleanup find no `com.apple.migration.plist` in the expected v42
+preferences directory. The immediate inventory starts before parent
+unregistration. This is file absence during an incomplete run, without
+an observed completion write or synchronization result. It establishes
+no daemon rejection, lost write, permission cause or staging defect.
+No migration value, marker, ownership or permission is manufactured.
+`userdata-round-difference.json` records normal runtime changes, with two
+added entries, no removals and twenty changed entries.
+
+The next precise observable remains original datamigrator VM `0x100007a23`,
+followed by DataMigration's value call `0x4dfd`, scoped XPC reply, original
+`CFPreferencesSynchronize` tail at `0x4e15` and caller return `0x100007af1`.
+The observation window must reach that completion path. The earlier
+cfprefsd ENOENT read and datamigrator exit 0 do not establish its outcome.
+No second unchanged replay is used in this round.
+
+Three final isolated observer tests pass before attachment in 5.417 seconds.
+The standalone host fixture verifies SIGRTMIN+1 and breakpoint-trap delivery,
+a fault during a request, completion detach and timeout detach. The unused
+continue-after-completion mode failed preliminary qualification and was
+removed. All failed records remain. The final supported observer always
+detaches at completion. Exact observer, helper, fixture and test hashes
+are in `observer-proof.json`. Broad unittest discovery is withheld because
+it executes explicitly stopped, unqualified `tests/test_private_vm_share.py`.
+No recovered kernel code, native adapter/server/probe build or other model runs.
+
+The authorized same-prefix restart preserves provider, overlay, data and power
+bridge. Its immediate baseline check catches startup launchctl; passive
+reconciliation records that helper exiting without a signal. Final inventory
+passes with **server container 1552040, host 3125917, start 8553290**, nine live
+and 56 defunct processes, zero tracers, matching 10 installed, 72 bridge and
+14 configuration hashes, and both manager results 0. Final helper Darwin PID
+is 96354. Power bridge 215275/start 5065655, bus `:1.4848`, its inhibitor and
+the other owners remain. Unregister and unload return 0; seven exact original
+survivors receive SIGKILL after unload. No original, managed host, observer,
+viewer or round socket remains. The inherited 10.3 GB server history remains
+read-only outside the focused capsule; its bounded checksum timeout is kept
+and supplies no completion finding.
+
+Evidence is `.cache/evidence/bootstrap-migration-completion-write-20261022-r1/`.
+The frozen receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-migration-completion-write-20261022-r1-receiving-v1`,
+manifest `3d19f883d9b29227953c48627d8a7ae22c6b5eb213b0584a2d7c33d566c33f05`.
+All 5294 payload hashes, read-only files and directories, and no extras verify.
+The SpringBoard Blocker line, PORTING gate rows, metrics and all four acceptance
+checks remain unchanged. Stopped kernel briefs and the unqualified candidate
+stay stopped and unadopted.
+
+Contributors: OpenAI gpt-6.1-sol, with inherited recorder, inventory and launch-flow
+work from Anthropic claude-opus-5-5. No new Claude work runs.
 
 ## Original cfprefsd migration-domain read reaches Linux ENOENT
 

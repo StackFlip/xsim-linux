@@ -5,7 +5,40 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original cfprefsd migration preference read reaches the expected host path
+## Original migration completion capture ends before completion
+
+One qualified capture on unchanged provider `a365f493` watches original
+datamigrator 1565102/start 8591892, Darwin PID 10631. Its completion entry at
+VM `0x100007a23` and DataMigration's `LastSystemVersion` value call at VM
+`0x4dfd` have no hits during 973.446 seconds. The later scoped XPC and
+synchronization sites are never armed. The unchanged 94,000 PID capture guard
+ends the replay at an upper bound of 94,363, before migration finishes.
+
+The observer detaches cleanly. Datamigrator remains alive with TracerPid 0
+before unload. Disk inventories before completion, immediately after detach
+and after cleanup find no migration plist. This bounded run establishes no
+completion write attempt, write rejection, lost write or staging cause.
+The earlier cfprefsd ENOENT stays a missing-file read with its client/key
+unjoined. The next observable is the original completion method, value call,
+scoped reply and synchronization return in a window that reaches completion.
+
+An authorized same-prefix restart preserves provider, data and host power
+bridge. Final server is container 1552040/host 3125917/start 8553290, with nine
+live and 56 defunct processes, zero tracers, matching 10/72/14 hashes and both
+manager results 0. Other owners are unchanged. Three final isolated observer
+cases pass; preliminary qualification failures and startup-helper reconciliation
+remain in evidence. Broad discovery is withheld because it executes stopped,
+unqualified code. The SpringBoard Blocker line, gate rows, metrics and all four
+acceptance checks remain unchanged. No provider adoption or kernel fix occurs.
+
+Evidence:
+`.cache/evidence/bootstrap-migration-completion-write-20261022-r1/final-summary.json`.
+Frozen receiving capsule:
+`/mnt/DATA/xsim-linux-cache/bootstrap-migration-completion-write-20261022-r1-receiving-v1`,
+manifest `3d19f883d9b29227953c48627d8a7ae22c6b5eb213b0584a2d7c33d566c33f05`,
+with 5294 verified read-only payloads and directories, no extras.
+
+## Earlier: original cfprefsd migration preference read reaches the expected host path
 
 Two bounded captures on unchanged provider `a365f493` measure original
 cfprefsd opening the v42 preferences directory as fd 28, then failing to open
