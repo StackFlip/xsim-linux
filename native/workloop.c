@@ -59,7 +59,26 @@ struct loop {
     int servicer_tid; /* diagnostic only: Linux TID of the bound servicer */
 #endif
 };
-struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result,start_nice;uint32_t started;unsigned char data[32768];};
+struct callback_job {struct loop *loop;struct xsim_kevent_qos events[EVENTS];int count,error;unsigned long priority;int nice,target_nice,nice_result,start_nice;uint32_t started;int reused,fresh_nice,declined;unsigned char data[32768];};
+/* XNU parks a workqueue thread when its callback returns and binds the next
+ * thread request to an idle thread before creating one
+ * (bsd/pthread/pthread_workqueue.c:3001-3029,3600-3700,3871-3960). An idle
+ * thread dies after wq_reduce_pool_window, 5 s (workqueue_internal.h:292,
+ * pthread_workqueue.c:866-883). A manager therefore keeps its one callback
+ * worker parked between jobs for that window, and a manager whose loop was
+ * retired idle waits that long for the next new loop. Loop lifetime itself is
+ * unchanged. Lineage's worker fields and count now describe deliveries. */
+#define IDLE_WINDOW_NS 5000000000ULL
+enum {IDLE_MANAGERS=4};
+struct servicer {
+    struct servicer *next;      /* idle list; state_lock */
+    struct loop *loop;          /* set by the thread that assigns it; state_lock */
+    uint32_t assign,work,done;  /* created on first use */
+    int creator_tid,creator_nice,nice;
+    pthread_t worker;int worker_live;
+    struct callback_job *job;   /* NULL tells a parked worker to exit */
+    uint64_t idle_since;        /* CLOCK_MONOTONIC ns of the worker's last return */
+};
 /* Only the measured RR contract is supported by the candidate. */
 struct ctl_params {int version,flags;uint64_t id;int priority,policy,percent,refill;uint32_t work_interval;} __attribute__((packed));
 _Static_assert(sizeof(struct ctl_params)==36,"XNU ctl layout");
@@ -69,8 +88,10 @@ static xsim_workloop_callback callback;
 static int base_nice;
 /* Manager creator; see create_manager_locked(). */
 static uint32_t creator_request,creator_done;
-static struct loop *creator_loop;
+static struct servicer *creator_servicer;
 static int creator_result,creator_running;
+static struct servicer *idle_servicers;
+static unsigned int idle_servicer_count;
 /* All named-queue engine calls hold state_lock. The hook must not acquire it:
  * it runs synchronously inside that same real engine call. Other engine users
  * retain their normal buffer; atomic ownership excludes their thread. */
@@ -102,8 +123,11 @@ void xsim_workloop_fork_child(void)
 {
     for(int i=0;i<CAPACITY;i++){free(loops[i]);loops[i]=0;}
     atomic_store_explicit(&data_thread,0,memory_order_relaxed);
-    /* Only the forking thread survives; the manager creator did not. */
+    /* Only the forking thread survives; the manager creator did not, nor did
+     * any parked manager or worker. Their semaphores belong to the parent. */
     creator_running=0;
+    for(struct servicer *s=idle_servicers,*next;s;s=next){next=s->next;free(s);}
+    idle_servicers=0;idle_servicer_count=0;
     data_address=data_length=data_message_qos=data_auxiliary_length=0;
     atomic_store_explicit(&registration_pid,__linux_syscall(39,0,0,0,0,0,0),memory_order_relaxed);
     /* This callback may run immediately after registration, before the
@@ -618,10 +642,22 @@ static int preflight_schedule(int priority)
     result=pthread_join(thread,0);
     return result?result:check.error;
 }
+/* A parked worker refuses a job it cannot start the way a new worker would.
+ * Nothing has changed yet; its manager retires it and starts one. */
+static void *decline(struct callback_job *job)
+{
+    job->declined=1;
+    if(semaphore_signal(job->started))__builtin_trap();
+    return 0;
+}
 static void *deliver(void *context)
 {
     struct callback_job *job=context;
     job->start_nice=20-__linux_syscall(140,0,0,0,0,0,0);
+    /* A new worker starts at its manager's nice. A parked one that a
+     * background job left higher keeps a fixed-priority loop's nice and
+     * cannot lower its own without CAP_SYS_NICE. */
+    if(job->reused && job->start_nice!=job->fresh_nice && job->loop->sched_priority)return decline(job);
     outside_qos_fn outside=0;int previous_outside=0;struct scheduler_scope scope={0};
     if(job->loop->sched_priority) {
         outside=(outside_qos_fn)dlsym((void *)(intptr_t)-2,"xsim_pthread_workloop_outside_qos");
@@ -641,6 +677,15 @@ static void *deliver(void *context)
         lock();
         if(job->loop->sync_ipc_registered)nice=donated_nice(job->loop->id,nice);
 #endif
+        /* Raising nice always succeeds, so a parked worker away from its
+         * manager's nice reaches the same nice and answer as a new worker
+         * only when this nice is at or above both. */
+        if(job->reused && job->start_nice!=job->fresh_nice && (nice<job->start_nice || nice<job->fresh_nice)) {
+#ifdef XSIM_SYNC_IPC_BACKEND
+            unlock();
+#endif
+            return decline(job);
+        }
         int result=__linux_syscall(141,0,0,nice,0,0,0);
         job->target_nice=nice;job->nice_result=result;
         /* A refused nice lowering keeps the inherited nice; see header. */
@@ -753,23 +798,134 @@ static void retire_terminal_locked(struct loop *loop)
 }
 static void release_user_locked(struct loop *loop)
 {release_locked(loop);retire_terminal_locked(loop);}
+static uint64_t monotonic_ns(void)
+{
+    struct {int64_t sec,nsec;} now={0};
+    if(__linux_syscall(228,1,(long)&now,0,0,0,0))__builtin_trap();
+    return (uint64_t)now.sec*1000000000ULL+(uint64_t)now.nsec;
+}
+static int wait_semaphore(uint32_t semaphore)
+{
+    int result;
+    do result=semaphore_wait(semaphore);while(result==14); /* KERN_ABORTED */
+    return result;
+}
+/* Every job after the first starts with the signal mask this thread was
+ * created with, as a new worker inherits it from the manager. XNU resets a
+ * returning workqueue thread's mask too (pthread_workqueue.c:3620-3628). */
+static void *worker(void *context)
+{
+    struct servicer *s=context;
+    int pid=__linux_syscall(39,0,0,0,0,0,0);uint64_t mask=0;
+    if(__linux_syscall(14,0,0,(long)&mask,8,0,0))__builtin_trap();
+    for(;;) {
+        if(wait_semaphore(s->work))__builtin_trap();
+        struct callback_job *job=s->job;
+        if(!job)return 0;
+        deliver(job);
+        /* A fork inside the callback leaves only this thread in the child.
+         * It returns as before, touching neither its manager nor the job. */
+        if(__linux_syscall(39,0,0,0,0,0,0)!=pid)return 0;
+        if(__linux_syscall(14,2,(long)&mask,0,8,0,0))__builtin_trap();
+        if(semaphore_signal(s->done))__builtin_trap();
+    }
+}
+static void retire_worker(struct servicer *s)
+{
+    if(!s->worker_live)return;
+    s->job=0;
+    if(semaphore_signal(s->work) || pthread_join(s->worker,0))__builtin_trap();
+    s->worker_live=0;
+}
+/* Returns after the callback has returned, as the former per-job create and
+ * join did. The job stays on this manager's stack throughout. */
+static int run_job(struct servicer *s,struct callback_job *job)
+{
+    for(;;) {
+        job->reused=s->worker_live;
+        if(!s->worker_live) {
+            if(!s->work && semaphore_create(mach_task_self_,&s->work,0,0))return 12;
+            if(!s->done && semaphore_create(mach_task_self_,&s->done,0,0))return 12;
+            int result=pthread_create(&s->worker,0,worker,s);
+            if(result)return result;
+            s->worker_live=1;
+        }
+        job->fresh_nice=s->nice;job->declined=0;s->job=job;
+        if(semaphore_signal(s->work))__builtin_trap();
+        if(semaphore_wait(job->started))job->error=5;
+        if(wait_semaphore(s->done))__builtin_trap();
+        if(!job->declined)break;
+        retire_worker(s);
+    }
+    s->idle_since=monotonic_ns();
+    return 0;
+}
+static void free_servicer(struct servicer *s)
+{
+    retire_worker(s);
+    if(s->work)semaphore_destroy(mach_task_self_,s->work);
+    if(s->done)semaphore_destroy(mach_task_self_,s->done);
+    if(s->assign)semaphore_destroy(mach_task_self_,s->assign);
+    free(s);
+}
+/* After its loop was retired idle, a manager and its parked worker wait one
+ * idle window for create_manager_locked() to assign the next new loop. */
+static struct loop *park(struct servicer *s)
+{
+    if(!s->assign && semaphore_create(mach_task_self_,&s->assign,0,0))return 0;
+    lock();
+    if(idle_servicer_count>=IDLE_MANAGERS){unlock();return 0;}
+    s->loop=0;s->next=idle_servicers;idle_servicers=s;++idle_servicer_count;
+    unlock();
+    uint64_t start=monotonic_ns();
+    for(;;) {
+        uint64_t elapsed=monotonic_ns()-start;
+        int waited=49; /* KERN_OPERATION_TIMED_OUT */
+        if(elapsed<IDLE_WINDOW_NS) {
+            uint64_t left=IDLE_WINDOW_NS-elapsed;
+            waited=semaphore_timedwait(s->assign,(left/1000000000ULL)|((left%1000000000ULL)<<32));
+        }
+        lock();
+        if(s->loop) {
+            /* The assigner unlinked this manager and signalled under the
+             * lock now held, so an unconsumed signal is already posted. */
+            struct loop *loop=s->loop;
+            loop->lineage.manager_tid=__linux_syscall(186,0,0,0,0,0,0);
+            loop->lineage.manager_nice=s->nice;
+            unlock();
+            if(waited && wait_semaphore(s->assign))__builtin_trap();
+            return loop;
+        }
+        if(waited && waited!=14) {
+            for(struct servicer **p=&idle_servicers;*p;p=&(*p)->next)
+                if(*p==s){*p=s->next;--idle_servicer_count;break;}
+            unlock();return 0;
+        }
+        unlock();
+    }
+}
 static void *manager(void *context)
 {
-    struct loop *loop=context;
+    struct servicer *self=context;
+    struct loop *loop=self->loop;
     lock();
     loop->lineage.manager_tid=__linux_syscall(186,0,0,0,0,0,0);
-    loop->lineage.manager_nice=20-__linux_syscall(140,0,0,0,0,0,0);
+    loop->lineage.manager_nice=self->nice=20-__linux_syscall(140,0,0,0,0,0,0);
     unlock();
     for(;;) {
         /* Poll interval bounds syscall-to-worker wake latency even if a
          * registration's readiness arises after the semaphore wake. */
         int wait=semaphore_timedwait(loop->wake,((uint64_t)20000000)<<32);
         if(wait && wait!=49){lock();loop->error=5;unlock();break;}
+        if(self->worker_live && monotonic_ns()-self->idle_since>=IDLE_WINDOW_NS)retire_worker(self);
         lock();
         if(loop->stopping){unlock();break;}
         if(!note_count(loop) && !loop->count && !loop->owner && loop->references==1) {
             for(int i=0;i<CAPACITY;i++)if(loops[i]==loop)loops[i]=0;
-            release_locked(loop);free_loop(loop);unlock();return 0;
+            release_locked(loop);free_loop(loop);unlock();
+            loop=park(self);
+            if(!loop){free_servicer(self);return 0;}
+            continue;
         }
         struct callback_job job={.loop=loop};
         /* An actual external owner consumes its own queue. Leave readiness
@@ -798,8 +954,7 @@ static void *manager(void *context)
         if(job.nice<0){loop->error=34;unlock();break;}
         loop->active=1;unlock();
         if(semaphore_create(mach_task_self_,&job.started,0,0)){lock();loop->error=12;loop->active=0;unlock();break;}
-        pthread_t worker;int result=pthread_create(&worker,0,deliver,&job);
-        if(!result){if(semaphore_wait(job.started))job.error=5;result=pthread_join(worker,0);}
+        int result=run_job(self,&job);
         semaphore_destroy(mach_task_self_,job.started);
         lock();loop->active=0;loop->servicer=0;++loop->callbacks;
 #ifdef XSIM_SYNC_IPC_BACKEND
@@ -810,7 +965,10 @@ static void *manager(void *context)
     }
     lock();
     if(loop->error)for(int i=0;i<CAPACITY;i++)if(loop->notes[i].waiting)semaphore_signal(loop->notes[i].wake);
-    release_user_locked(loop);unlock();return 0;
+    release_user_locked(loop);unlock();
+    /* Stopped or failed loops end their manager as before. A worker that
+     * returned an error is never handed another job. */
+    free_servicer(self);return 0;
 }
 /* XNU creates workqueue threads at the task's priority, never the caller's
  * (osfmk/kern/thread.c:1712 passes -1 to :1505-1513 via
@@ -833,10 +991,10 @@ static void *creator(void *context)
         if(waited==14)continue; /* KERN_ABORTED */
         if(waited)__builtin_trap();
         /* The requester holds state_lock and waits on creator_done. */
-        struct loop *loop=creator_loop;
-        loop->lineage.creator_tid=__linux_syscall(186,0,0,0,0,0,0);
-        loop->lineage.creator_nice=20-__linux_syscall(140,0,0,0,0,0,0);
-        pthread_t thread;creator_result=pthread_create(&thread,0,manager,loop);
+        struct servicer *s=creator_servicer;struct loop *loop=s->loop;
+        loop->lineage.creator_tid=s->creator_tid=__linux_syscall(186,0,0,0,0,0,0);
+        loop->lineage.creator_nice=s->creator_nice=20-__linux_syscall(140,0,0,0,0,0,0);
+        pthread_t thread;creator_result=pthread_create(&thread,0,manager,s);
         if(!creator_result)pthread_detach(thread);
         if(semaphore_signal(creator_done))__builtin_trap();
     }
@@ -863,22 +1021,34 @@ static int start_creator_locked(int nice)
 }
 static int create_manager_locked(struct loop *loop)
 {
+    struct servicer *s=idle_servicers;
+    if(s) {
+        /* An idle manager has its creator's nice and lineage. */
+        idle_servicers=s->next;--idle_servicer_count;s->next=0;s->loop=loop;
+        loop->lineage.creator_tid=s->creator_tid;loop->lineage.creator_nice=s->creator_nice;
+        if(semaphore_signal(s->assign))__builtin_trap();
+        return 0;
+    }
+    s=calloc(1,sizeof(*s));if(!s)return 12;
+    s->loop=loop;
     if(!creator_running) {
         /* A fork child has no creator: its manager starts at the requester's
          * nice, and a worker that cannot reach a donor's nice is refused. */
-        loop->lineage.creator_tid=loop->lineage.requester_tid;
-        loop->lineage.creator_nice=loop->lineage.requester_nice;
-        pthread_t thread;int result=pthread_create(&thread,0,manager,loop);
+        loop->lineage.creator_tid=s->creator_tid=loop->lineage.requester_tid;
+        loop->lineage.creator_nice=s->creator_nice=loop->lineage.requester_nice;
+        pthread_t thread;int result=pthread_create(&thread,0,manager,s);
         if(!result)pthread_detach(thread);
+        else free(s);
         return result;
     }
-    creator_loop=loop;
-    if(semaphore_signal(creator_request))return 5;
+    creator_servicer=s;
+    if(semaphore_signal(creator_request)){free(s);return 5;}
     for(;;) {
         int waited=semaphore_wait(creator_done);
         if(!waited)break;
         if(waited!=14)__builtin_trap(); /* the creator may still use loop */
     }
+    if(creator_result)free(s);
     return creator_result;
 }
 static struct loop *allocate_loop_locked(uint64_t id,int retained,int priority,int *error)

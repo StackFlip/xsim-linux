@@ -1,7 +1,183 @@
 ## Status
-Blocker: Original backboardd's QuartzCore call mach_make_memory_entry_64 returns KERN_NOT_SUPPORTED 46 for its six-byte display state, and implementation remains stopped after both providers rejected the brief.
-Evidence: .cache/evidence/native-kernel-v74-authenticated-checkpoint-20261022-r1/summary.json
-Next: Preserve the authenticated source checkpoint and all existing live bytes while both technical briefs remain stopped and the candidate remains unqualified.
+Blocker: Original notifyd, logd and launchd_sim start a new thread for nearly every workloop callback on the accepted adapter, which uses up bootstrap's process-ID capture window about 151 seconds after registration; the thread-reuse provider measured here has not yet run with those originals.
+Evidence: .cache/evidence/native-workloop-lifecycle-20261022-r1/summary.json
+Next: Bootstrap installs the frozen workloop lifecycle provider on a new prefix and replays the original runtime past migration completion, counting thread creations per original daemon.
+
+## Original daemons' one thread per workloop callback: parked workers and managers (component)
+
+This round reclaimed the auxiliary domain, then measured and corrected the
+adapter's workloop thread lifecycle. It is a component result. A synthetic
+probe drives the adapter through original iOS 26.5 libdispatch (`c8916ca8`)
+and libsystem_c (`a9c74bab`), platform 7, both checked by UUID at run time.
+No original notifyd, logd or launchd_sim ran here. All four Simulator
+acceptance checks remain false. Summary:
+`.cache/evidence/native-workloop-lifecycle-20261022-r1/summary.json`.
+
+The QuartzCore memory-entry refusal (KERN_NOT_SUPPORTED 46) is unchanged. Its
+implementation brief and the earlier panic/target-death brief stay stopped and
+were not resumed. The unqualified v74 candidate, its 12 files in `0d18753`,
+prefix `p74b` and its cache artifacts are preserved. This round neither ran nor
+built them.
+
+### Domain reclaimed
+
+The coordinator authorized retiring only the orphan p74b services of the
+terminal Sol task. T3 showed no other active owner. Identities were re-read
+first: server 2983240 (host 2546970, start ticks 7491931, exe `61ce632a`) and
+bridge 2545976 (start 7488600, exe `ad2695df`, owner `kernel-memory-v74-aux-r2`).
+`darling shutdown` with `DPREFIX=/mnt/DATA/xsim-linux-cache/p74b` exited 0. The
+bridge logged the server disconnect and released its logind inhibitor. A
+SIGTERM sent through a pidfd, after re-checking start ticks, executable bytes
+and owner, stopped it with exit code 0. Bootstrap's server 3406975 and bridge
+215275, display's server 164 and xsim-native were not touched.
+
+### Cause
+
+Bootstrap's capture (`.cache/evidence/bootstrap-burst-creation-20261022-r1/final-summary.json`,
+capsule `1a86da0c`) attributes every captured thread to the adapter.
+notifyd made 207 callback workers, logd 85 managers and 85 workers, and
+launchd_sim 309 workers and 14 managers.
+- `native/workloop.c:801` created a thread for every callback and joined it.
+- A manager exited as soon as its loop had no notes (`:770-772`). The next
+  request on the same workloop then made a new loop, and the creator made a
+  new manager (`:839`).
+
+XNU (`xnu-12377.1.9`) keeps these threads:
+- A returning workqueue thread parks. The next thread request binds an idle
+  thread before the kernel creates one (`bsd/pthread/pthread_workqueue.c:3001-3029,
+  3600-3700, 3871-3960`).
+- An idle thread dies after `wq_reduce_pool_window`, 5 s
+  (`bsd/pthread/workqueue_internal.h:292`, `pthread_workqueue.c:866-883`).
+- A kqworkloop is a kernel object. Recreating one creates no thread.
+
+The adapter's callback is libdispatch's own workloop entry point, which
+libdispatch registers through `pthread_workqueue_setup` (redirected to the
+adapter in the pinned pthread). In Apple's published libdispatch source,
+`_dispatch_workloop_worker_thread` expects reused threads. It keeps a storage
+reference to the last workloop in thread-specific data and releases it at the
+next adopt or at thread exit. Its voucher reset before parking skips the
+kernel call, because XNU clears the thread voucher
+(`pthread_workqueue.c:3928, 4920`). This round did not read the `c8916ca8`
+binary for these details; the live runs below are the check. The pinned
+`_sys_bsdthread_ctl` (`7c4fb3bd`) is `xor eax,eax; ret`, so the server never
+holds a thread voucher here.
+
+### Change (adapter only, `native/workloop.c`)
+
+- Each manager keeps one callback worker parked between jobs and hands it the
+  next job through two semaphores. The worker exits after 5 s idle.
+- A manager whose loop was retired idle parks for 5 s. `create_manager_locked`
+  gives the next new loop to a parked manager before asking the creator thread.
+  At most four managers park per process; others exit as before.
+- A parked worker runs a job only from the nice a new worker would start at
+  (its manager's), or when the job's nice, including a sync-IPC donor's, is at
+  or above both its own and its manager's. Raising nice needs no privilege, so
+  the result and nice match a new worker's. Otherwise it declines before any
+  change, and its manager joins it and starts a new one. Loops with a fixed
+  scheduler priority need the manager's nice.
+- After each callback the worker restores the Linux signal mask it was
+  created with, which a new worker would inherit from the manager. Darling's
+  `sigprocmask` is a direct `rt_sigprocmask`. XNU also resets a returning
+  thread's mask (`pthread_workqueue.c:3620-3628`).
+- A fork inside a callback still ends that thread in the child. Stopped or
+  failed loops end their manager as before. A worker that returned an error is
+  never reused, and a fork child drops the parked list.
+- Unchanged: loop lifetime and IDs, collection, one servicer per loop, receipts,
+  QoS TSD, BIND and UNBIND, and sync-IPC answers. The lineage worker fields and
+  count now describe deliveries.
+
+### Measured on xsim-native-aux
+
+Workload: each phase makes 64 deliveries, 32 back to back, 16 after 50 ms
+gaps, 8 after 1 s gaps and 8 after a 6 s gap. The machport phase is a
+MACH_RECV source on a serial queue with one message per callback, like
+notifyd's service port. The request phase is `dispatch_async_f` onto a
+dispatch workloop that empties between drains, like logd's requests. Thread
+counts come from the server's own log.
+
+| Thread creations per phase | Accepted v68 (prefix `wl75a`) | Candidate (prefix `wl75b`) |
+| --- | --- | --- |
+| machport, 64 deliveries | 64, 64, 64 | 2, 2, 2, 2 |
+| request, 64 deliveries | 78, 74, 73 | 4, 4, 4, 4 |
+
+- Every run delivered 128 of 128 events exactly once, in order, off the main
+  thread. The whole probe process creates 141-146 threads on accepted and 10
+  on the candidate.
+- The candidate's second worker and second manager appear only after the 6 s
+  gap.
+- The median back-to-back round trip drops from 2.9-3.4 ms to 2.1-2.3 ms
+  (machport) and from 1.8-2.0 ms to 1.3-1.4 ms (request).
+- Server CPU per 15 s phase does not change measurably: 320/320 ticks on
+  accepted against 326/280 on the candidate. The existing 20 ms manager
+  polling dominates it. The probe's own CPU per phase falls from 65-78 to 58-62
+  ticks.
+- The five accepted regression gates give identical results: four pass, and
+  `workloop_probe_sim` exits 18 at its known duplicate SYNC_WAKE step, with the
+  same output as on v66 and v67.
+- All 21 sync-IPC modes of the v67 probe (`49f61ea9`) give identical exit codes
+  on both: 19 exit 0, and `foreign-servicer-control` and `idle-target-refusal`
+  exit 5 as accepted. That includes donor priority on first touch (worker
+  starts at 12, binds, reply delivered) and special-reply attach and relink.
+  On the candidate the relink target's inheritor is the same reused worker in
+  both iterations.
+- The first accepted run used a probe whose callback drained every queued
+  message, so one callback sometimes took two deliveries. It is kept as
+  superseded; the final probe receives one message per callback.
+
+### Builds and frozen outputs
+
+- Accepted inputs authenticate. All 26 sources, 26 headers and the assembly
+  file in the v66 build's `source/` match the accepted manifest, with no
+  extras. Relinking that build's 47 objects reproduces host `754ac4f0` and
+  overlay `0b8e5007` byte for byte, and the accepted `workloop.c` recompiles
+  to the accepted `workloop.o` (`ea90b95a`). The checkout's v74 `anonymous_vm.c`
+  was never compiled.
+- The candidate replaces only `workloop.o` (`workloop.c` `4c0b8032`): host
+  `a4a4361d`, overlay `2ccc49f6`, unchanged export set.
+- Unqualified candidate `/mnt/DATA/xsim-linux-cache/native-workloop-lifecycle-v75-candidate-r1`,
+  snapshot `c9fa26c7`, 17 payloads, was installed for the runs.
+- Release `/mnt/DATA/xsim-linux-cache/native-workloop-lifecycle-v75-provider-r1`,
+  snapshot `d845c816`, 13 payloads, has the same production bytes,
+  `qualified: true`, and `verify_snapshot` passes.
+- Bootstrap receiving capsule `/mnt/DATA/xsim-linux-cache/kernel-workloop-lifecycle-v75-receiving-v2`,
+  snapshot `f6159482`, 5 payloads. Its `handoff.md` gives the two-file delta,
+  adoption steps, limits and the next original replay. It supersedes v1
+  (`16f354d7`, preserved), which stated two ranges too narrowly. The release
+  and both capsules pass a hash, mode and no-extras audit.
+
+### Tests
+
+Only narrow tests ran. Broad discovery would run the unqualified v74
+`tests/test_private_vm_share.py`. The new `tests/test_workloop_lifecycle.py`
+builds `native/workloop.c` against a host fixture. The fixture checks worker
+reuse, idle retirement, manager parking and its cap, the nice rule, mask
+restoration, fork in a callback, and cross-loop concurrency with per-loop
+serialization. With `test_workloop_sync_ipc_refusal` and `test_workloop_priority`,
+9 tests pass. The fixture passed four more times, and the accepted
+`workloop.c` fails it at the first reuse check. One earlier recorded run
+failed because the fixture read a record before its callback finished; the
+fixture was fixed.
+
+### Limits
+
+- No original daemon ran on this provider. Bootstrap's replay is owed.
+- Workers are per manager, not a process-wide pool. A live loop can now keep
+  two idle threads for up to 5 s.
+- XNU shortens the idle window when many threads idle; this keeps 5 s and caps
+  parked managers at four.
+- Alternating background and default jobs on one manager start a new worker at
+  each switch to a lower nice.
+- A callback that calls `pthread_exit` would leave its manager waiting. XNU
+  forbids that on workqueue threads. Not tested.
+
+### Final state
+
+xsim-native-aux runs no darlingserver, bridge or tracer. Its installed set is
+the release: server `21c09915`, host adapter `a4a4361d`, the other six as v68.
+Prefixes `wl75a` (accepted, its stale `.init.pid` moved aside under a unique
+name) and `wl75b` (candidate) remain, and so does overlay
+`ios26-workloop-lifecycle-v75-aux-r1-overlay`. The accepted overlay is
+unchanged. No PORTING, README or metrics edit; bootstrap owns those.
 
 ## Preservation after paired provider rejection
 
