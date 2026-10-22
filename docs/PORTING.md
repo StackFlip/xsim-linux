@@ -5,7 +5,46 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original migration completion capture ends before completion
+## Original runtime thread IDs consume the bootstrap observation window
+
+A read-only audit of frozen completion capture `3d19f883`, followed by a
+bounded live control, finds no proven bootstrap correction or safe completion
+window. Of 494 original-run PID samples, 348 select non-leader Linux threads.
+Original launchd_sim remains Darwin process 48 while one of its Linux threads
+reaches inner ID 93972, only 2.495 seconds before the estimated 94000 guard
+ends the run at 94363. The earlier untraced replay independently records an
+actual inner ID of 93800 near its stop. The exact creating call paths and
+final allocation counter remain uncaptured.
+
+The guard estimates an inner namespace counter from the largest visible
+thread ID and the outer namespace's `ns_last_pid`. A 39.415-second live control
+shows that eighteen frozen polling commands consume no inner IDs while this
+estimate rises by 103. Three existing manager helpers consume six IDs and
+return both manager results 0. Passive intervals add four process IDs; a
+23.012-second follow-up identifies periodic host iokitd respawns. This proves
+an estimate error, without establishing a useful completion window. No new
+original replay, debugger attachment, guard change or server restart follows.
+
+Accepted host launchd `cedfb834` contains the new-anonymous-caller comparison
+against 100000 at VM `0x10001ec93`, matching build source `core.c:1719-1747`.
+It is a host userspace check. No captured branch joins historical result 1105
+to it, and it is not a proven Linux or Darling kernel ceiling. The next
+measurement needs the responsible compatibility owner to join original-process
+thread creation to its creating call path. Stopped kernel briefs stay stopped.
+
+Final live checks pass 20/20 on unchanged server container 1552040, host
+3125917/start 8553290, with nine live and 56 defunct processes, zero tracers,
+matching 10/72/14 hashes and both manager results 0. Power bridge
+215275/start 5065655, its inhibitor and other owners remain unchanged.
+Evidence is `.cache/evidence/bootstrap-pid-window-20261022-r1/final-summary.json`.
+Frozen receiving capsule
+`/mnt/DATA/xsim-linux-cache/bootstrap-pid-window-20261022-r1-receiving-v1`,
+manifest `4e5d46bd22b0f76e0c7ad85cc760c42a79541bff5dc9cbe871de968632ca6eb2`,
+has 5504 verified read-only payloads and no extras. The SpringBoard Blocker,
+gate rows, metrics and all four acceptance checks remain unchanged. Completion
+write, reply, synchronization and persistence remain unmeasured.
+
+## Earlier: original migration completion capture ends before completion
 
 One qualified capture on unchanged provider `a365f493` watches original
 datamigrator 1565102/start 8591892, Darwin PID 10631. Its completion entry at
@@ -1838,11 +1877,12 @@ and shared v42 data. Frozen provider `a365f493` includes server`21c09915`,
 listener`0e2d2771 --display-name LCD`, Indigo`58441f0a`, IOSurface`076fb4fb`
 and adapters`754ac4f0`/`0b8e5007`. Measured server/manager failures require two
 authorized same-prefix/provider recoveries in the earlier observation round.
-The later migration-path diagnostic uses an authorized same-prefix restart.
-Current server 1501280/start 8318400 has nine baseline processes, TracerPid 0,
-both manager results 0 and matching 10/72/14 hashes, with 61 defunct processes.
-The final manager helper has Darwin PID 42300. Evidence is
-`.cache/evidence/bootstrap-cfprefsd-path-resolution-20261022-r1/final-summary.json`.
+The later migration-path and completion diagnostics use authorized same-prefix
+restarts. The PID-window diagnosis preserves current server container 1552040,
+host 3125917/start 8553290, with nine baseline processes, TracerPid 0, both
+manager results 0, matching 10/72/14 hashes and 56 defunct processes. Its final
+manager helper has Darwin PID 96498. Evidence is
+`.cache/evidence/bootstrap-pid-window-20261022-r1/final-summary.json`.
 Host power bridge 215275/start 5065655, bus `:1.4848` and bootstrap inhibitor
 remain.
 

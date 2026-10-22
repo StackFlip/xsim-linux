@@ -1,7 +1,80 @@
 ## Status
 Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and the earlier clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
-Evidence: .cache/evidence/bootstrap-migration-completion-write-20261022-r1/final-summary.json
-Next: Observe original datamigrator's completion method and LastSystemVersion setter in a window that reaches completion, then capture its synchronization reply and disk result; the SpringBoard kernel memory-entry work stays stopped.
+Evidence: .cache/evidence/bootstrap-pid-window-20261022-r1/final-summary.json
+Next: Have the responsible compatibility owner measure thread creation in the original processes before another completion capture; the stopped kernel memory-entry and panic work stays stopped.
+
+## Original runtime threads reach the PID guard; polling inflates its estimate
+
+Round `bootstrap-pid-window-20261022-r1` audits frozen completion capture
+`3d19f883` from commit `ce6a002`, then measures the existing live bootstrap
+container without a new original replay or server restart. No bootstrap
+correction has a proven material benefit or safe completion window.
+
+The controller selects the largest innermost Linux `NSpid` across process
+threads, then subtracts that task's namespace offset from the outer namespace's
+`ns_last_pid`. This is an upper-bound estimate of namespace ID allocation.
+It includes thread IDs, and outside helpers can inflate it. It is not a count
+of Darwin processes or a measured kernel ceiling.
+
+The frozen run has 494 periodic samples. Their maximum belongs to a non-leader
+thread in 348 samples. At 11:40:09.400 UTC, Linux thread 1655639 has inner ID
+93972 inside original launchd_sim 1552211/start 8566247, Darwin process 48.
+At 11:40:11.895 that thread has disappeared, the visible maximum falls to the
+wrapper process 90766, and the estimated guard value reaches 94363. Actual
+IDs had already reached within 28 of the 94000 guard only 2.495 seconds before
+the stop. The final exact counter was not recorded, so its overestimate is
+unknown. The prior untraced replay also records actual inner ID 93800 shortly
+before its estimated guard stop. No Darling helper command runs during the
+494 polling iterations. These records locate high IDs in original runtime
+threads; they do not count every creation or capture its creating call path.
+
+A persistent Linux sampler costs one inner ID and directly reads the existing
+namespace's counter for **39.415 seconds**. Eighteen exact frozen polling
+commands allocate no inner IDs while the old estimate rises by 103. Three
+existing manager commands allocate six IDs; their Darwin PIDs 96437, 96439 and
+96441 match independently sampled Linux process leaders. Both manager results
+remain 0. Passive intervals add four process IDs. A separate **23.012-second**
+read identifies periodic host iokitd respawns under the preserved root launchd.
+The idle rate does not measure the active migration workload. The failed first
+control, whose nsenter rejects `--fork`, remains with its exact source and raw
+records; the corrected control uses a fresh directory. No debugger attaches.
+
+Accepted host launchd `cedfb834` contains the 100000 comparison at VM
+`0x10001ec93`. Its hash-matched build source `core.c:1719-1747` rejects a new
+anonymous caller with EINVAL before querying libproc. No captured branch joins
+historical helper result 1105 to that comparison. Read-only XNU tag
+`xnu-12377.1.9` defines PID_MAX at `bsd/sys/proc_internal.h:745-754` and wraps
+process allocation in `bsd/kern/kern_fork.c:955-974`; this does not establish
+the Linux compatibility layer's allocator. The guard stays 94000.
+
+The receiving action is a short task-creation measurement grouped by original
+process and creating call path, under the responsible compatibility owner.
+Accepted `native/workloop.c:797-805`, hash `e175c67f`, creates and joins a pthread
+for each delivered callback. That is a source-backed inspection point, without
+a measured creation-stack join or authorization to change kernel services.
+No staging cause follows from the original log's failed diagnosticd lookups.
+The stopped memory-entry/state-sharing and panic/target-death briefs stay stopped.
+Completion setter, reply, synchronization and disk capture still require a
+measured improvement and a safe observation window.
+
+Final live owner checks pass **20/20**, with server container 1552040, host
+3125917/start 8553290, nine live and 56 defunct processes, zero tracers, manager
+results 0 and matching 10 installed, 72 bridge and 14 configuration hashes.
+Final manager helper Darwin PID is 96498. Power bridge 215275/start 5065655,
+its inhibitor and other owners remain unchanged. Broad discovery stays withheld
+because it executes stopped, unqualified code. No recovered kernel code runs,
+and no adapter, server or probe is built. The checked-in change is documentation only.
+
+Evidence is `.cache/evidence/bootstrap-pid-window-20261022-r1/`.
+The frozen receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-pid-window-20261022-r1-receiving-v1`,
+manifest `4e5d46bd22b0f76e0c7ad85cc760c42a79541bff5dc9cbe871de968632ca6eb2`.
+All 5504 payload hashes, read-only files and directories, and no extras verify.
+It includes the complete preceding completion capsule. The Blocker line,
+PORTING gate rows, metrics and all four acceptance checks remain unchanged.
+
+Contributors: OpenAI gpt-6.1-sol, with inherited recorder, inventory and replay
+records from Anthropic claude-opus-5-5. No new Claude work runs.
 
 ## Original datamigrator completion capture ends at the PID guard
 
