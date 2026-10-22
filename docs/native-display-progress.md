@@ -5524,3 +5524,40 @@ client artifacts remain unchanged. The build and SFB plan-only check pass;
 the original image and executable hashes are checked before execution.
 All three Qt transport protocol tests pass at their existing component
 scope. No original rendered iOS frame or Simulator screen is verified.
+
+## GNUstep QuartzCore source reference (2026-10-22)
+
+The read-only checkout `/home/sal/repo/gnustep/libs-quartzcore` is clean at
+`25f73e6a8b152dc7dad1ed076a444e7a058775f1`. It is useful for later owned
+adapter diagnostics. Concrete references include layer coordinate conversion
+and hit testing in
+[/home/sal/repo/gnustep/libs-quartzcore/Source/CALayer.m:1444](/home/sal/repo/gnustep/libs-quartzcore/Source/CALayer.m:1444),
+bitmap-to-GL uploads in
+[/home/sal/repo/gnustep/libs-quartzcore/Source/CABackingStore.m:157](/home/sal/repo/gnustep/libs-quartzcore/Source/CABackingStore.m:157),
+and the surfaceless EGL texture-readback test design in
+[/home/sal/repo/gnustep/libs-quartzcore/Tests/headless/headless_texture.m:49](/home/sal/repo/gnustep/libs-quartzcore/Tests/headless/headless_texture.m:49).
+No GNUstep code was built, run or adopted.
+
+Its renderer takes an in-process layer tree and `NSOpenGLContext`, then
+updates presentation layers and draws GL textures. See
+[/home/sal/repo/gnustep/libs-quartzcore/Headers/QuartzCore/CARenderer.h:58](/home/sal/repo/gnustep/libs-quartzcore/Headers/QuartzCore/CARenderer.h:58)
+and
+[/home/sal/repo/gnustep/libs-quartzcore/Source/CARenderer.m:212](/home/sal/repo/gnustep/libs-quartzcore/Source/CARenderer.m:212).
+Header, source, build and complete file-layout inspection found no private
+CADisplay/stateControl implementation, display-state shared-memory contract,
+CARenderServer/MIG protocol, SimFramebuffer or IOSurface transport. The
+similarly named `CADisplayLink` files contain comments only. This source does
+not resolve the current null display-state memory-port reply. The coordinator's
+SpringBoard request and the different backboardd six-byte export failure are
+not a matched transaction pair. No kernel-candidate conclusion follows.
+
+Keep this as a secondary rendering and public-API reference when a measured
+owned-adapter defect needs it. Apple's original QuartzCore and SpringBoard
+remain required. The final read-only inventory on `xsim-display` matches the
+previous ten live and ten defunct processes, server 164/start 128354, all
+TracerPid values zero, prefix `display-handoff-prefix-v3`, and all ten installed
+hashes from accepted provider `7540acf7`. The provider manifest and original
+QuartzCore disk hash also match. No Apple process was newly executed, and no
+runtime correction, test-suite claim, Status change, gate or metric follows.
+Evidence is `.cache/evidence/display-gnustep-quartzcore-reference-20261022-r1/`.
+Assessment by OpenAI `gpt-6.1-sol`.
