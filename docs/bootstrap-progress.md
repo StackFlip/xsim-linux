@@ -3,6 +3,39 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
 
+## Failed cfprefsd measurement preserved before fallback
+
+Round `bootstrap-cfprefsd-preservation-20261022-sol-r1` preserves the failed
+Anthropic `claude-opus-5-5` task
+`xsim-bootstrap-cfprefsd-subject-binding-opus-20261022-r1`. Its complete durable
+activity has 43 items, including 20 completed read commands and two Read tools.
+The provider rejects the session with `[cyber]` at 20:38:09 UTC. The exact
+original brief and actual raw errors remain in the preservation record.
+OpenAI `gpt-6.1-sol` performs this preservation with maximum reasoning and the
+Standard service tier. No stopped measurement or technical fallback runs.
+
+The checkout and index are clean at entry, commit `19b460a6`. The audit finds
+no new owned preparation, implementation, temporary directory or measurement
+handle. It examines 12,269 existing artifact entries. Prior observer and test
+sources match HEAD and their authenticated frozen payloads. The stopped,
+unqualified private VM sources are hashed only. No build, broad test discovery,
+observer creation, attachment, probe, original replay or service action runs.
+
+The first read-only inventory passes 19/20 because a transient owned iokitd
+appears between its container and host scans. The next inventory passes 20/20
+with nine baseline processes, 72 defunct and no tracers. Both attempts remain
+recorded. Server host 3781358/container 1678442/start 10005962, provider
+`227055fc`, prefix `bootstrap-v75-prefix`, bridge 215275/start 5065655, bus
+`:1.4848` and the inhibitor remain. The inherited helper omits its manager
+probe and labels prior manager results as inherited. Completion records the
+post-commit inventory and separate verification of frozen receiving capsule
+`bootstrap-cfprefsd-preservation-20261022-sol-r1-receiving-v1`.
+
+Evidence is `.cache/evidence/bootstrap-cfprefsd-preservation-20261022-sol-r1/final-summary.json`.
+The Status block, gate rows and metrics remain unchanged. All four acceptance
+checks remain false. The parent receives this checkpoint before deciding any
+unchanged other-provider fallback. Existing implementation stops remain.
+
 ## User reference assessment preserves the Intel-first objective
 
 Round `bootstrap-reference-assessment-20261022-sol-r1` reads the supplied
