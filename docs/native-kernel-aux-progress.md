@@ -1,7 +1,57 @@
 ## Status
-Blocker: Original backboardd's QuartzCore export of its six-byte display state (mach_make_memory_entry_64, permission 0x500003) returns KERN_NOT_SUPPORTED 46, because the accepted kernel rejects the data-address flag and QuartzCore's vm_allocate buffer is private Linux memory that no backend can share yet.
-Evidence: .cache/large/native-memory-entry-data-v72-diagnostic-r1/snapshot.json
-Next: Implement write-protected export conversion and fork snapshots in the self-task adapter plus data-address mapping in the server, then run the original QuartzCore stateControl probe on a new short-named owned prefix.
+Blocker: Original backboardd's QuartzCore call mach_make_memory_entry_64 returns KERN_NOT_SUPPORTED 46 for its six-byte display state, and implementation remains stopped after both providers rejected the brief.
+Evidence: .cache/evidence/native-kernel-aux-preservation-20261022-r1/summary.json
+Next: Hand the immutable ownership and evidence checkpoint to the replacement coordinator without retrying either stopped brief or adopting the unqualified candidate.
+
+## Preservation after paired provider rejection
+
+This round preserves records only. The original memory-sharing implementation
+brief remains stopped after the Anthropic claude-opus-5-5 safety-classifier
+rejection and the OpenAI gpt-6.1-sol screening rejection. The intervening Sol
+capacity failure is separate. The earlier server-panic/target-death brief at
+`ef2da30f1c996ffdf77384ca0d0a379f92b1730d` is permanently stopped. Exact reported
+rejections and their provenance are in `reported-provider-stops.json` under the
+evidence topic above. No withheld content was reproduced and no brief was retried.
+
+Implementation checkpoint `eb5c3c8` remains authoritative. Diagnostic capsule
+`ad4d5e28e6a89e0fa6f3fe671a6f22f6fda4ca2db46e9f09c1e51bfcf66b6c53`
+has 112 payloads and supplies no implemented or qualified backend. Candidate
+`e962d8a91525f9d7a0913fddb4a1e312d16c5fae7bb388590e4beac646b541c8`
+remains unqualified and unadopted. The preserved entry inventory records the
+accepted provider `8f2a2150`, the existing auxiliary prefix and no live auxiliary
+server or bridge. Historical handles below are not instructions to use them.
+
+The first closing inventory contradicts that inherited baseline. It measures
+server 2983240/start 7491931 on prefix `/mnt/DATA/xsim-linux-cache/p74b`,
+installed server `61ce632a` and host adapter `54ae4070`, ten persistent live
+container processes and 67 defunct processes. Host bridge 2545976/start 7488600
+uses owner `kernel-memory-v74-aux-r2` and holds a real logind delay inhibitor.
+Observed process and thread tracer IDs are zero. These bytes differ from the
+accepted provider. Their provider snapshot, qualification and change provenance
+are unestablished here. This task performs no live cleanup or restoration.
+The final inventory records the observed prefix; the old v66 overlay hashes
+remain historical path checks and do not authenticate this server's overlay.
+
+This preservation task writes no implementation. At entry the shared checkout
+already has one modified source file and eleven untracked source/tool files.
+Their provenance is unestablished. They remain byte-for-byte unchanged and
+uncommitted, with opaque copies and hashes in the new preservation capsule.
+Only this auxiliary progress note belongs in the preservation commit. Existing
+audits, rejection records and prior history remain unchanged.
+
+The new capsule is
+`/mnt/DATA/xsim-linux-cache/native-kernel-aux-preservation-20261022-r1`.
+It holds the practical handoff, the original entry records, six input-manifest
+links, and the final read-only owner inventory with command, exit, output and
+timing. Its manifest SHA, payload count and hash/mode/no-extras audit are recorded
+under the evidence topic above. The final inventory is the current observation;
+other owners' handles in the handoff are inherited records, not fresh checks.
+No implementation, probe, test, Apple attachment or startup, service mutation,
+provider installation, prefix creation, signal, capability change, nested agent
+or replacement thread is authorized or performed here. No broad tests are run
+for this note-only result. No PORTING gate or metric changes; all four acceptance
+checks remain false. The root coordinator owns launching its authorized
+replacement after receiving this handoff.
 
 ## QuartzCore's display-state buffer is private memory (diagnostic)
 
