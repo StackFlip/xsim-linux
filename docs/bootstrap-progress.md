@@ -1,7 +1,154 @@
 ## Status
-Blocker: Original SpringBoard exits by SIGTRAP 8 seconds after original data migration finishes and again about 105 seconds into every relaunch, and every preference write into the simulator data root creates its plist and deletes it about 56 ms later with nothing written, so migration completion never persists and no frame reaches Qt.
-Evidence: .cache/evidence/bootstrap-workloop-lifecycle-v75-r1/final-summary.json
-Next: Bootstrap should capture one original preference write with a qualified observer to name the call that fails between the plist's create and its delete, while SpringBoard's trap, last captured as nil stateControl after a null memory port in the CA display-state reply, stays with the stopped kernel memory-entry work.
+Blocker: Original cfprefsd receives error 78, function not implemented, from Sandbox call 12 during two captured preference writes and deletes the empty plists, while original SpringBoard sends no framebuffer presentation to Qt.
+Evidence: .cache/evidence/bootstrap-preference-write-20261022-r1/final-summary.json
+Next: Kernel should authenticate the server branch, cfprefsd's Sandbox state and call 12's contract for mode 0x102 before implementing any backend change; bootstrap can then test a qualified frozen provider for preference and migration-completion persistence.
+
+## Original cfprefsd's captured preference writes fail at Sandbox call 12
+
+Round `bootstrap-preference-write-20261022-r1` reuses frozen provider `227055fc`,
+prefix `bootstrap-v75-prefix`, the shared v42 data and server container
+1678442/start 10005962. Nothing is restarted, rebuilt or installed, and no Apple
+file changes. Entry and prelaunch checks pass 21/21. Receiving capsule
+`fa1c2161` verifies with 478 read-only payloads and no extras. The round uses one
+replay and one of three allowed capture attempts.
+
+Read-only decoding of original CoreFoundation `ec19d9e0` places the observer
+sites. `-[CFPDSource cacheFileInfoForWriting:euid:egid:didCreate:]` creates a
+missing plist under its final name with `O_CREAT` and no write access. It then
+resolves the plist with `fcntl(F_GETPATH)` and calls
+`sandbox_passthrough_access(fd, 0x102)`. Original libsystem_sandbox `b9728e96`
+sends that call as `__sandbox_ms("Sandbox", 12, {fd, mode})`. A nonzero result
+fails the request, and `cleanUpIfNecessaryAfterCreatingPlist` unlinks the plist
+if it is still empty.
+
+The new GDB observer `tools/preference_write_observer.py` arms hardware sites
+only and records Linux syscalls only during one selected write request. The new
+passive recorder `tools/preference_fanotify_watch.py` records the acting process
+of every file event in the preferences directory. Before any original
+attachment, `tests/test_preference_write_observer.py` passes three isolated cases
+in 5.6 s on the synthetic `tests/preference_write_fixture.c`. Each case delivers
+SIGRTMIN+1 and an int3 trap, joins one create, path, Sandbox-style and delete
+request, and ends in the fixture's own SIGSEGV (exit 139). One case follows the
+fault, one detaches after the request and one detaches on its SIGINT time bound.
+Frozen observer snapshot `a759087e` holds observer `127fbe2d`, recorder
+`9e416d74` and helper `424e6a83`.
+
+One original replay starts at 16:52:04Z under a detached supervisor. The
+supervisor runs the controller under a 2400 s outer bound, then a separate
+cleanup under 600 s. Both recorders start before load. SpringBoard spawns at
+38 s, and cfprefsd's job reports running at 156 s. By 186 s its process maps the
+original cfprefsd, CoreFoundation and host libsystem_kernel images. Indigo
+registration is accepted at 219 s, and SFB checks in and creates its swapchain at
+224 s. datamigrator spawns at 236 s.
+
+The observer attaches to cfprefsd (container 1693088/start 10578916, Darwin 3102)
+at 186 s. At 214 s it selects a write of `com.apple.PrototypeTools.plist` on
+thread 1693592, called from `acceptMessage:` on the XPC handler thread. Linux
+`openat` without `O_CREAT` returns ENOENT, and `openat` with `O_CREAT` returns
+fd 25 on the final name. `fcntl(F_GETPATH)` returns 0 through
+`readlink("/proc/self/fd/25")` with the expected path. `__sandbox_ms("Sandbox",
+12, {25, 0x102})` makes one darlingserver request (64-byte `sendmsg`, 16-byte
+`recvmsg`) and returns raw -78 in host libsystem_kernel `87ed8754`.
+`sandbox_passthrough_access` returns -1, and `acceptMessage` replies
+`Path not accessible`. The cleanup's `newfstatat` and `unlinkat` both return 0.
+Nothing is written, renamed or synced. The next request repeats every step. The
+observer detaches at 216 s after 29.3 s attached, with all eight sites validated
+against their mapped inodes and no signal intercepted. cfprefsd stays in state S
+with TracerPid 0.
+
+The fanotify record attributes all 74 create/delete cycles in the directory,
+across 17 plist names, to that cfprefsd process. No process modifies a plist,
+closes one after writing, renames one or creates a temporary file there, and no
+plist remains. Other processes only open the directory. Unobserved cycles last
+17 to 184 ms (median 54 ms). The two traced cycles last 0.65 and 0.80 s. This
+measures the observed slowdown without isolating all scheduling effects.
+The host inotify record counts the same 74 creates.
+
+Original datamigrator exits 0 at 1188 s. cfprefsd creates and deletes
+`com.apple.migration.plist` at 289 s and again at 1177, 1181.3 and 1181.4 s, just
+before that exit. No debugger watched those four cycles. Their identical pattern
+suggests the same failing call, but that is an inference. Completion does not
+persist.
+
+The preserved launchd events record 12 migrationpluginwrapper exits: nine with
+exit 0, one SIGSEGV and two SIGKILL. Datamigrator's exit 0 does not establish
+completion persistence. An independent scan of the complete preserved server
+log verifies its `0915e526` hash and counts 230 process creations, 230 process
+deaths, 262 process replacements and 1952 thread creations. Its process-death
+events place SpringBoard and cfprefsd at cleanup, with no Sandbox decision
+lines in this log. These counts cover the whole recorded byte range, including
+helpers, and are not counts of original runtime processes alone.
+
+Unlike the v75 replay, original SpringBoard (Darwin 3022) runs from 38 s until
+cleanup at 1801 s without a SIGTRAP exit. This replay does not explain the
+difference. No SFB presentation arrives, all 19 Qt screenshots show only the
+waiting text, and this round sends no input. All four acceptance checks remain
+false.
+
+The replay ends at its 1800 s bound. Rendezvous unregister returns 0, unload
+returns 0 in 20.6 s, and six exact original survivors (SpringBoard,
+runningboardd, backboardd, logd, notifyd and cfprefsd) receive SIGKILL after
+identity and mapping checks. The host jobs and round sockets are removed. The
+controller exits 0 after 1873 s, and the supervisor's separate cleanup pass finds
+nothing left. After-replay and final checks pass 21/21 on unchanged server
+container 1678442, host 3781358/start 10005962. They find nine live and 65
+defunct processes, zero tracers, both manager results 0 and matching 10/72/14
+hashes. Power bridge 215275/start 5065655, its inhibitor and the other owners
+remain. The replay's 2.0 GB server-log range stays read-only outside the capsule
+as `bootstrap-preference-write-20261022-r1/dserver-replay-1-range.log`
+(`0915e526`).
+
+No bootstrap correction follows. The directory open, create, F_GETPATH, fstatat
+and unlink succeed on the intended host path in the two captured requests.
+They establish no bootstrap staging or path correction. The documented
+darlingserver Sandbox backend supports only original call 2
+(`docs/sandbox-none-backend.md`); the measured call 12 returns the unsupported
+error 78, ENOSYS in XNU's `bsd/sys/errno.h:211`. Syscall 381 is
+`__mac_syscall` at `bsd/kern/syscalls.master:563`. The correct semantics of call
+12, the server branch and the Sandbox state the server holds for cfprefsd are
+unmeasured. Kernel receives the interim capsule
+`/mnt/DATA/xsim-linux-cache/bootstrap-preference-write-20261022-r1-kernel-receiving-v2`,
+manifest `48832d7ab7e81e1d3a3c3cebfee2607aa82ea90aa3d58b3a74a1a96bc22f2e95`, with
+68 read-only payloads. Its v1 (`830dc2f8`) stays preserved, superseded only for a
+cycle-count error in its prose.
+
+Evidence is `.cache/evidence/bootstrap-preference-write-20261022-r1/`.
+The full-round receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-preference-write-20261022-r1-receiving-v1`.
+Its `snapshot.json` lists every payload hash; `receiving-verification.json` in
+the evidence directory records its manifest SHA and separate verification.
+The interim v1 and v2 capsules remain unchanged.
+
+Opus's backing thread failed at 17:27:10Z with `Claude API rate limit reached.
+Try again later.` after cleanup and the 21/21 final check. Sol preserves its
+partial notes and both summary drafts, audits the durable activity, and
+finishes this handoff without another replay, observer or provider change.
+The separate kernel preparation thread also failed from capacity, after only
+reads and an evidence-verification script. No kernel implementation, build or
+service change appears in that activity.
+
+The fresh recovery inventory matches the nine live processes, 65 defunct
+processes, server, installed hashes, bridge and other owner domains. Its entry
+check passes 20/21, with only the clean-checkout comparison failing on these
+recovered notes. That attempt stays preserved. `recovery-final-check.json`
+records the check against the resulting commit, and `postfreeze-check.json`
+records the final read-only inventory after packaging.
+
+The three qualified observer payloads still match `a759087e`. The working
+observer directory also contains a root-owned Python cache created at
+16:55:11Z during the attach window. It is outside that manifest and writable,
+so the working directory no longer passes a strict no-extras check. Recovery
+preserves it without changing the qualified files. Both interim receiving
+capsules still verify fully; the final capsule freezes its own complete file
+set and directories. `recovery-audit.json` records these checks and the failed
+first audit that exposed the cache.
+
+No provider, gate row or metric changes. Broad unittest discovery stays withheld
+because it executes stopped, unqualified code.
+
+Contributors: Anthropic claude-opus-5-5 for the measured round; OpenAI
+gpt-6.1-sol for preservation, finalization and the inherited recorder, check,
+sampler, controller, launcher and cleanup helpers.
 
 ## Reused workloop threads let original data migration finish; preference writes never persist
 

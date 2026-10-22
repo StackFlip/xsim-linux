@@ -1,0 +1,114 @@
+/* Isolated host fixture for the preference write observer. It links no project
+ * adapter or recovered native code. One request mirrors the frame and register
+ * layout the observer reads in original CoreFoundation and libsystem_kernel:
+ * it creates a plist under its final name, resolves its path, makes a failing
+ * Sandbox-style call, then deletes the empty plist. */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static volatile sig_atomic_t handled;
+static char *directory;
+static const char *reply_text;
+struct source { char reserved[0x38]; char *actual; char *basename; char pad[0x80 - 0x48]; int dirfd; int unused; } source = {.dirfd = -1};
+_Static_assert(offsetof(struct source, actual) == 0x38, "fixture actual path offset");
+_Static_assert(offsetof(struct source, basename) == 0x40, "fixture basename offset");
+_Static_assert(offsetof(struct source, dirfd) == 0x80, "fixture directory fd offset");
+static void handler(int sig) { (void)sig; ++handled; }
+
+void prepare(char *path, char *parent, char *base) {
+    snprintf(path, 1024, "%s/com.apple.example.plist", directory);
+    strcpy(parent, directory);
+    strcpy(base, "com.apple.example.plist");
+}
+int open_directory(const char *path) { return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC); }
+int open_existing(int dirfd, const char *name) { return openat(dirfd, name, O_RDONLY); }
+int create_file(int dirfd, const char *name) { return openat(dirfd, name, O_RDONLY | O_CREAT, 0600); }
+int get_path(int fd, char *buffer) {
+    char link[64];
+    snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
+    ssize_t length = readlink(link, buffer, 1023);
+    if (length < 0) return -1;
+    buffer[length] = 0;
+    return 0;
+}
+long fail_with_errno(long error) { errno = (int)error; return -1; }
+void populate_error_reply(const char *text) { reply_text = text; }
+int empty_regular_file(int dirfd, const char *name) {
+    struct stat info;
+    return fstatat(dirfd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(info.st_mode) && info.st_size == 0;
+}
+long kernel_sandbox_ms(const char *policy, int request, void *argument);
+int passthrough(int fd, uint64_t mode) {
+    struct { int64_t fd; uint64_t mode; } argument = {fd, mode};
+    return (int)kernel_sandbox_ms("Sandbox", 12, &argument);
+}
+void request(struct source *);
+void cleanup(struct source *);
+__asm__(
+".text\n"
+".global kernel_sandbox_ms\nkernel_sandbox_ms:\n"
+".global sandbox_entry\nsandbox_entry:\nnop\nmov $999,%eax\nsyscall\n"
+".global sandbox_return\nsandbox_return:\nnop\ncmp $-0xfff,%rax\njb 1f\nmov %rax,%rdi\nneg %rdi\njmp fail_with_errno\n1:\nret\n"
+".global request\nrequest:\npush %rbp\nmov %rsp,%rbp\npush %r15\npush %r14\npush %r13\npush %r12\npush %rbx\nsub $0x1118,%rsp\n"
+"mov %rdi,%rbx\nmovl $1,-0x1138(%rbp)\nmovb $0,-0x1134(%rbp)\n"
+"lea -0x440(%rbp),%rdi\nlea -0xc60(%rbp),%rsi\nlea -0x850(%rbp),%rdx\ncall prepare\n"
+"lea -0xc60(%rbp),%rdi\ncall open_directory\nmov %eax,-0x1104(%rbp)\nmov %eax,%edi\n"
+".global select_site\nselect_site:\nnop\n"
+"lea -0x850(%rbp),%rsi\ncall open_existing\n"
+"mov -0x1104(%rbp),%edi\nlea -0x850(%rbp),%rsi\ncall create_file\nmov %eax,%r15d\nmovb $1,-0x1134(%rbp)\n"
+".global create_join\ncreate_join:\nnop\n"
+"mov %r15d,%edi\nlea -0x1070(%rbp),%rsi\ncall get_path\n"
+".global getpath_return\ngetpath_return:\nnop\n"
+"mov -0x1104(%rbp),%eax\nmov %eax,0x80(%rbx)\nlea -0x850(%rbp),%rdi\ncall strdup\nmov %rax,0x40(%rbx)\n"
+"lea -0x1070(%rbp),%rdi\ncall strdup\nmov %rax,0x38(%rbx)\n"
+"mov %r15d,%edi\nmov $0x102,%esi\ncall passthrough\n"
+".global cf_sandbox_return\ncf_sandbox_return:\nnop\nmov %eax,%r12d\n"
+"lea reply_message(%rip),%rdi\n"
+".global reply_error\nreply_error:\ncall populate_error_reply\n"
+"mov %r15d,%edi\ncall close\nmov %rbx,%rdi\ncall cleanup\n"
+"add $0x1118,%rsp\npop %rbx\npop %r12\npop %r13\npop %r14\npop %r15\npop %rbp\nret\n"
+".global cleanup\ncleanup:\npush %rbp\nmov %rsp,%rbp\npush %rbx\nsub $8,%rsp\nmov %rdi,%rbx\n"
+"mov 0x80(%rbx),%edi\nmov 0x40(%rbx),%rsi\ncall empty_regular_file\ntest %eax,%eax\nje 2f\n"
+"mov 0x80(%rbx),%edi\nmov 0x40(%rbx),%rsi\nxor %edx,%edx\ncall unlinkat\n"
+".global cleanup_unlink_return\ncleanup_unlink_return:\nnop\n"
+"2:\nadd $8,%rsp\npop %rbx\npop %rbp\nret\n"
+".section .rodata\nreply_message:\n.asciz \"No write access to parent directory (fixture)\"\n.text\n");
+
+static void wait_for(const char *path) { while (access(path, F_OK)) usleep(10000); }
+
+int main(int argc, char **argv) {
+    if (argc != 5 && argc != 6) return 64;
+    struct rlimit limit = {0, 0};
+    setrlimit(RLIMIT_CORE, &limit);
+    alarm(40);
+    prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
+    signal(SIGRTMIN + 1, handler);
+    signal(SIGTRAP, handler);
+    directory = argv[3];
+    FILE *out = fopen(argv[1], "w");
+    fprintf(out, "%d", getpid());
+    fclose(out);
+    wait_for(argv[2]);
+    raise(SIGRTMIN + 1);
+    __asm__ volatile("int3");
+    if (!strcmp(argv[4], "wait")) {
+        if (argc != 6) return 64;
+        wait_for(argv[5]);
+    }
+    request(&source);
+    printf("handled=%d actual=%s reply=%s exists=%d\n", handled, source.actual ? source.actual : "(nil)",
+           reply_text ? reply_text : "(nil)", faccessat(source.dirfd, "com.apple.example.plist", F_OK, 0) == 0);
+    fflush(stdout);
+    *(volatile int *)0 = 1;
+}

@@ -5,7 +5,58 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Reused workloop threads let original data migration finish; preference writes never persist
+## Original cfprefsd's captured preference writes fail at Sandbox call 12
+
+On unchanged provider `227055fc`, prefix `bootstrap-v75-prefix` and server
+container 1678442/start 10005962, bootstrap runs one original replay with one
+qualified GDB observer on original cfprefsd and a passive fanotify recorder on
+the v42 preferences directory. The observer arms hardware sites only. Its exact
+bytes first pass three isolated synthetic cases with SIGRTMIN+1, an int3 trap, a
+fault, detach after the request and detach on a SIGINT time bound.
+
+Original cfprefsd (container 1693088/start 10578916, Darwin 3102) is the writer.
+For two writes of `com.apple.PrototypeTools.plist` at 214 s, CoreFoundation's
+`cacheFileInfoForWriting` creates the plist under its final name (Linux `openat`
+with `O_CREAT`, fd 25) and resolves it with `F_GETPATH` (result 0). It then calls
+`sandbox_passthrough_access(25, 0x102)`, which original libsystem_sandbox sends
+as `__sandbox_ms("Sandbox", 12, {25, 0x102})`. One darlingserver request returns
+raw -78, errno 78 (ENOSYS, XNU `bsd/sys/errno.h:211`). cfprefsd replies
+`Path not accessible`, and its cleanup's `unlinkat` deletes the empty plist
+(result 0). Nothing is written, renamed or synced. The observer stays attached
+29.3 s and detaches cleanly; cfprefsd keeps running with TracerPid 0.
+
+Across the whole replay, fanotify attributes all 74 create/delete cycles in the
+directory, over 17 plist names, to that cfprefsd process, with no write, rename
+or temporary file. Original datamigrator exits 0 at 1188 s. cfprefsd creates and
+deletes `com.apple.migration.plist` at 288.6, 1177.4, 1181.3 and 1181.4 s.
+Those four cycles were not debugger-captured; the same Sandbox cause is an
+inference. No completion plist persists.
+Original SpringBoard runs from 38 s to cleanup at 1801 s without the SIGTRAP seen
+in the v75 replay, for an unmeasured reason. SFB checks in and creates its
+swapchain at 224 s, no presentation arrives and Qt shows only its waiting text.
+
+The captured calls establish no bootstrap staging or path correction. The
+documented darlingserver Sandbox backend supports only call 2
+(`docs/sandbox-none-backend.md`); measured call 12 returns error 78. Kernel receives
+interim capsule `bootstrap-preference-write-20261022-r1-kernel-receiving-v2`,
+manifest `48832d7ab7e81e1d3a3c3cebfee2607aa82ea90aa3d58b3a74a1a96bc22f2e95`. The
+server branch, cfprefsd's Sandbox state and call 12's correct semantics remain
+unmeasured. Cleanup unloads and kills six exact original survivors. Final checks
+pass 21/21 with nine live and 65 defunct processes, zero tracers and both manager
+results 0. Power bridge 215275, its inhibitor and the other owners remain. No
+provider, gate row or metric changes, and all four acceptance checks remain false.
+Evidence is `.cache/evidence/bootstrap-preference-write-20261022-r1/final-summary.json`.
+The full-round capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-preference-write-20261022-r1-receiving-v1`;
+`receiving-verification.json` in that evidence directory records its manifest
+SHA and separate verification. Opus failed from capacity after the measured
+cleanup. Sol finishes preservation and documentation without a new replay.
+The qualified source hashes still match; the working observer directory's
+generated Python cache is preserved as an explicit packaging limit in
+[bootstrap progress](bootstrap-progress.md). The two frozen interim capsules
+remain unchanged. Recovery and final read-only checks are recorded separately.
+
+## Earlier: reused workloop threads let original data migration finish; preference writes never persist
 
 Bootstrap adopts kernel release `d845c816` (receiving capsule `f6159482`) as
 frozen provider `227055fc`, which is v70 `a365f493` with only the host and
@@ -2010,20 +2061,30 @@ kernel release `d845c816` adapters `a4a4361d`/`2ccc49f6`. Server `21c09915`,
 listener `0e2d2771 --display-name LCD`, Indigo `58441f0a` and IOSurface
 `076fb4fb` are unchanged. The current server is container 1678442, host
 3781358/start 10005962, with nine baseline processes, TracerPid 0, both manager
-results 0, matching 10/72/14 hashes and 58 defunct processes. Host power bridge
+results 0, matching 10/72/14 hashes and 65 defunct processes. Host power bridge
 215275/start 5065655, bus `:1.4848` and the bootstrap inhibitor remain; the bridge
-released and re-took its inhibitor across the server change. Evidence is
-`.cache/evidence/bootstrap-workloop-lifecycle-v75-r1/final-summary.json`. The v70
+released and re-took its inhibitor across the v75 server change
+(`.cache/evidence/bootstrap-workloop-lifecycle-v75-r1/final-summary.json`). The
+latest inventory is
+`.cache/evidence/bootstrap-preference-write-20261022-r1/final-summary.json`. The v70
 prefix, v66 overlay and v70 configuration are preserved; the v70 server is shut
 down.
 
-Current blocker: original SpringBoard exits by SIGTRAP 8 s after original data
-migration finishes and again 104 to 108 s into every relaunch. Every preference
-write into the v42 data root creates its plist under the final name and deletes
-it about 56 ms later with nothing written, so migration completion never persists.
-The failing call between create and delete is unmeasured. SpringBoard's trap site
-was last captured as a null memory port and length 6 in the CA display-state
-reply, then nil stateControl during `_prepareBacklightServices`
+Current blocker: original cfprefsd's two captured writes in the v42 data root
+create the plist, then its Sandbox passthrough-access call
+(`__sandbox_ms("Sandbox", 12, {fd, 0x102})`) returns raw -78 from darlingserver,
+so it deletes the empty plist and replies `Path not accessible`. All 74 passive
+create/delete cycles have that actor; the failing call in the other cycles is
+unmeasured. Migration completion does not persist
+(`.cache/evidence/bootstrap-preference-write-20261022-r1/final-summary.json`). Kernel
+owns the Sandbox backend and has the frozen evidence. The server branch,
+cfprefsd's Sandbox state and the correct call 12 contract remain unmeasured.
+In that replay original
+SpringBoard does not trap but sends no framebuffer presentation. In the v75
+replay it exited by SIGTRAP 8 s after migration and 104 to 108 s into every
+relaunch. Its trap site was last captured as a null memory port and length 6 in
+the CA display-state reply, then nil stateControl during
+`_prepareBacklightServices`
 (`.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`).
 That memory-entry work stays stopped. No frame reaches Qt.
 
