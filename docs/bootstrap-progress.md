@@ -1,7 +1,108 @@
 ## Status
-Blocker: Original cfprefsd receives error 78, function not implemented, from Sandbox call 12 during two captured preference writes and deletes the empty plists, while original SpringBoard sends no framebuffer presentation to Qt.
-Evidence: .cache/evidence/bootstrap-preference-write-20261022-r1/final-summary.json
-Next: Kernel should authenticate the server branch, cfprefsd's Sandbox state and call 12's contract for mode 0x102 before implementing any backend change; bootstrap can then test a qualified frozen provider for preference and migration-completion persistence.
+Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-controller assertion through _prepareBacklightServices and executes its breakpoint instruction without sending a framebuffer presentation to Qt.
+Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
+Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
+
+## Original SpringBoard advances into the backlight assertion after migration
+
+Round `bootstrap-springboard-state-20261022-sol-r1` reuses provider `227055fc`,
+`bootstrap-v75-prefix`, the v75 overlay/configuration and shared v42 data.
+Entry, prelaunch, recovery after the first controller attempt and after-replay
+checks pass 21/21. Nothing is installed, rebuilt or restarted. All three
+receiving inputs verify, including preference capsule `9f23f9b5`, untraced v75
+capsule `fa1c2161` and kernel diagnostic `bc56db04`.
+
+The first controller attempt stops before loading an original process because
+owned iokitd 1746801/start 11162958 appears between its two baseline reads.
+That identity is absent at recheck. Its error and both successful cleanup
+passes remain in `replay-1/`. The second attempt runs the only original replay.
+It fixes the inherited sampler's path assumption for this evidence symlink.
+It also removes the inherited deadline calculation that kept a completed
+migration replay alive until 1800 seconds. An isolated check executes the
+actual deadline expression: exit at 1188.4 permits cleanup at 1338.4, rather
+than 1800. A detached supervisor has separate 2400-second controller and
+600-second cleanup bounds. All polling waits are at most 50 seconds.
+
+The exact signals-only GDB observer first passes three isolated synthetic
+cases in `tests/`: SIGRTMIN+1, an int3 trap and the fixture's fault, an unhandled
+trap, and a bounded SIGINT detach during thread churn. Its first qualification
+attempt cannot find the host repository path inside the container; that failure
+is retained separately. Qualification 2 uses a shared path and passes in
+4.2 seconds. Six existing observation-window tests also pass. Broad discovery
+and default native builds remain withheld because they execute stopped code.
+
+In the original replay, SpringBoard spawns at 58.0 seconds, cfprefsd at 222.5,
+SFB checks in and creates its swapchain at 283.5, and datamigrator spawns at
+296.5. These starts are later than in both previous rounds. Datamigrator exits
+0 at 1248.6 seconds after twelve plugin-wrapper exits: nine exit 0, one SIGSEGV
+and two SIGKILL. No debugger attaches before that exit.
+
+The observer attaches at 1249.7 seconds to original SpringBoard, container
+1747050/start 11174966, Darwin 5391. Its initial main-thread snapshot records
+Linux futex wait on `0x7b39435bf578`, operation `0x80`, expected `0x26c02`.
+The caller chain goes through accepted adapter `_xsim_ulock_wait`, original
+libsystem_trace's diagnosticd-pipe logging path, SystemStatus attribution
+subscription and SpringBoard's `_startSystemStatusServerAndFriends` during
+`applicationDidFinishLaunching:`. This wait resolves. The next captured main
+path reaches `_prepareBacklightServices` through the next call in that launch
+method. A permanent blocked wait or missing external service is not proved.
+
+At 1260.8 seconds, the main thread directly traps at runtime PC
+`0x7b3963ecd70b`, BacklightServicesHost VM `0x7170b`, immediately after its
+original `int3` at `0x7170a`. Its mapped inode, device, complete image SHA
+`0241496d` and 64 live code bytes match the read-only original. The saved return
+VM `0x6e53` matches the call to `initWithPlatformProvider:`'s cold assertion.
+Original code reaches that call through the zero `_displayStateControl`
+comparison at `0x6877`. This identifies the nil-controller assertion branch;
+the field and `stateControl` return are not directly sampled. The assertion's
+entitlement text does not prove a missing entitlement. No CA reply, memory
+port or length is recaptured. `trap-attribution.json`, `callpaths.json` and
+`backlight-branch-lines.dis` preserve the distinction.
+
+GDB then records a second SIGTRAP with SI_USER from inner PID 5391, stops on
+SIGILL and aborts internally in `get_thread_regcache` because a thread has
+exited. Exit is 134. Three complete snapshots survive; the final GDB result,
+SIGILL snapshot and clean detach do not. Launchd separately records
+SpringBoard's SIGTRAP exit. The observer executor lasts 19.0 seconds, including
+12.9 seconds in completed stopped captures. Observer effects are not isolated,
+and no cause is assigned to its later signal sequence. Outer-namespace Darling
+library aliases also prevent live-byte authentication for some lower frames.
+The experimental observer and test remain in the frozen evidence source tree
+and are not promoted into tracked tools. These bytes are not accepted for
+another Apple attach. No replacement replay runs just to repair observation.
+
+Passive fanotify again attributes 74 create/delete cycles over 17 plist names
+to cfprefsd 1748267/start 11197266, with no writes or rename. Four migration
+plist creates occur at 347.7, 1238.0, 1242.4 and 1242.5 seconds. No completion
+plist persists. This round does not trace the failing Sandbox call. The prior
+call 12 result and the independent review's lack of a justified backend remain
+separate evidence. The prior preference round's SpringBoard survival is still
+unexplained. There is no SFB presentation, and Qt retains its waiting text.
+One incidental key event reaches Indigo; no screen change or input check is
+proved. All four acceptance checks remain false.
+
+The controller starts cleanup at 1299.6 seconds, unloads successfully and kills
+six exact original survivors, including one relaunched SpringBoard. Controller
+and separate cleanup exit 0. Seventeen recorded round handles are inactive.
+Final owner checks find nine live baseline processes, 72 defunct, no tracers,
+both manager results 0 and matching 10/72/14 hashes. Server container 1678442,
+host 3781358/start 10005962, bridge 215275/start 5065655, bus `:1.4848` and its
+inhibitor remain. Fresh host scans retain the other owners' server identities;
+their installed files and temporary helper histories are not independently
+revalidated here.
+
+There is no bootstrap staging fix. This directly observed assertion returns
+to the existing stopped kernel/display dependency; no implementation brief is
+resubmitted. No provider, gate row or metric changes. The full receiving capsule
+is `/mnt/DATA/xsim-linux-cache/bootstrap-springboard-state-20261022-sol-r1-receiving-v1`.
+Its manifest and separate verification are recorded in `receiving-verification.json`
+beside the evidence. The 1,377,485,717-byte server-log range remains read-only
+outside the capsule, SHA `213e0164`. `completion.json` records the commit and
+post-freeze live inventory.
+
+Contributors: OpenAI gpt-6.1-sol, max reasoning, Standard tier, with no nested
+agents. The inherited controller, recorders and cleanup include Anthropic
+claude-opus-5-5 and OpenAI gpt-6.1-sol work.
 
 ## Original cfprefsd's captured preference writes fail at Sandbox call 12
 

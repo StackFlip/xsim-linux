@@ -5,7 +5,46 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Original cfprefsd's captured preference writes fail at Sandbox call 12
+## Original SpringBoard reaches the backlight assertion after migration
+
+One original replay on unchanged provider `227055fc` directly captures
+SpringBoard progressing from a logging-related futex wait into
+`_prepareBacklightServices`, then executing BacklightServicesHost's original
+`int3` at VM `0x7170a`. The stopped PC is `0x7170b`; the original image SHA,
+mapped inode/device and 64 live bytes match. Its saved return PC and original
+branch identify the nil `_displayStateControl` assertion. The field and
+`stateControl` return are not directly sampled, and the assertion's entitlement
+text is not proof of a missing entitlement. No CA reply or memory port is
+recaptured. The existing memory-entry/state-sharing implementation stays stopped.
+
+Datamigrator exits 0 at 1248.6 seconds. The exact observer passes the required
+isolated signal, int3, fault and detach cases before attaching at 1249.7.
+The direct main-thread trap occurs at 1260.8. GDB later aborts internally while
+handling further signals after a thread exit. Three completed snapshots survive;
+there is no final GDB result, completed SIGILL snapshot or clean detach.
+Launchd separately records a SIGTRAP exit. The executor lasts 19.0 seconds,
+including 12.9 seconds in completed stopped captures, so observer effects remain
+unisolated. No repeated full migration runs just to repair the observer.
+
+The passive preference record again shows 74 create/delete cycles, 17 names and
+no writes or persisted migration plist. This round does not trace Sandbox call
+12. SFB creates its swapchain but sends no presentation, and Qt retains its
+waiting text. One incidental key event reaches Indigo without a screen change.
+All four acceptance checks remain false. No bootstrap staging fix is proved,
+and no kernel/display implementation brief is resubmitted.
+
+The first controller attempt stops before loading any original because a
+transient owned iokitd changes its immediate baseline. Both attempts and their
+cleanup remain recorded. The only original replay cleans up successfully on
+the same server. Owner checks pass 21/21 with nine live baseline processes,
+72 defunct and no tracers; all 17 recorded round handles are inactive.
+Evidence is `.cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json`.
+Receiving capsule `bootstrap-springboard-state-20261022-sol-r1-receiving-v1`
+retains the source, qualification, complete snapshots and debugger failure.
+Its separate verification and post-freeze inventory are beside the evidence.
+No provider, gate row or metric changes.
+
+## Earlier: original cfprefsd's captured preference writes fail at Sandbox call 12
 
 On unchanged provider `227055fc`, prefix `bootstrap-v75-prefix` and server
 container 1678442/start 10005962, bootstrap runs one original replay with one
@@ -2061,40 +2100,45 @@ kernel release `d845c816` adapters `a4a4361d`/`2ccc49f6`. Server `21c09915`,
 listener `0e2d2771 --display-name LCD`, Indigo `58441f0a` and IOSurface
 `076fb4fb` are unchanged. The current server is container 1678442, host
 3781358/start 10005962, with nine baseline processes, TracerPid 0, both manager
-results 0, matching 10/72/14 hashes and 65 defunct processes. Host power bridge
+results 0, matching 10/72/14 hashes and 72 defunct processes. Host power bridge
 215275/start 5065655, bus `:1.4848` and the bootstrap inhibitor remain; the bridge
 released and re-took its inhibitor across the v75 server change
 (`.cache/evidence/bootstrap-workloop-lifecycle-v75-r1/final-summary.json`). The
 latest inventory is
-`.cache/evidence/bootstrap-preference-write-20261022-r1/final-summary.json`. The v70
+`.cache/evidence/bootstrap-springboard-state-20261022-sol-r1/after-replay-check.json`. The v70
 prefix, v66 overlay and v70 configuration are preserved; the v70 server is shut
 down.
 
-Current blocker: original cfprefsd's two captured writes in the v42 data root
-create the plist, then its Sandbox passthrough-access call
-(`__sandbox_ms("Sandbox", 12, {fd, 0x102})`) returns raw -78 from darlingserver,
-so it deletes the empty plist and replies `Path not accessible`. All 74 passive
-create/delete cycles have that actor; the failing call in the other cycles is
-unmeasured. Migration completion does not persist
-(`.cache/evidence/bootstrap-preference-write-20261022-r1/final-summary.json`). Kernel
-owns the Sandbox backend and has the frozen evidence. The server branch,
-cfprefsd's Sandbox state and the correct call 12 contract remain unmeasured.
-In that replay original
-SpringBoard does not trap but sends no framebuffer presentation. In the v75
-replay it exited by SIGTRAP 8 s after migration and 104 to 108 s into every
-relaunch. Its trap site was last captured as a null memory port and length 6 in
-the CA display-state reply, then nil stateControl during
-`_prepareBacklightServices`
-(`.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`).
-That memory-entry work stays stopped. No frame reaches Qt.
+Current UI blocker: original SpringBoard directly executes BacklightServicesHost's
+nil display-state-controller assertion through `_prepareBacklightServices`
+after migration. The main thread first advances from a logging-related futex
+wait. The direct int3 stop and original branch are authenticated, but GDB later
+aborts internally, so the later signal sequence and observer effects remain
+limited. No new CA reply, null memory port or length is captured
+(`.cache/evidence/bootstrap-springboard-state-20261022-sol-r1/trap-attribution.json`).
+The historical reply capture remains
+`.cache/evidence/bootstrap-cadisplay-service-v70-20261022-r1-replay2/final-summary.json`.
+That memory-entry/state-sharing implementation stays stopped. No frame reaches Qt.
 
-Other owner domains come from this round's final host scan and the independent
-review inventory
-`.cache/evidence/review-workloop-lifecycle-6bebc39-20261022-r1/final-aux-inventory.json`.
-The kernel round `native-workloop-lifecycle-20261022-r1` retired the orphaned p74b
-server and v74 host bridge by exact identity. `xsim-native-aux` now runs no
-darlingserver, bridge or tracer and has the v75 release bytes installed (server
-`21c09915`, host adapter `a4a4361d`). The only host power bridge is bootstrap's.
+Preference persistence is also unresolved. In the earlier preference round,
+cfprefsd's two captured writes receive raw -78 from
+`__sandbox_ms("Sandbox", 12, {fd, 0x102})`, delete the empty plists and reply
+`Path not accessible`. The newest passive record again has 74 cfprefsd
+create/delete cycles and no persisted completion. It does not capture their
+failing call. The kernel diagnostic authenticates the accepted server's static
+call-2-only branch; the independent review finds no justified call 12 backend
+(`.cache/evidence/native-sandbox-contract-review-20261022-sol-r2/report.md`).
+Keep ENOSYS and existing authorization behavior. The preference round's
+SpringBoard survival remains unexplained.
+
+Fresh host scans find three live processes in `xsim-native`, four live and
+77 defunct in `xsim-native-aux`, no live server or tracer in either, and the
+same display server host 188323/container 164/start 128354. This round makes no
+changes in those domains and does not independently rehash their installed
+files or establish continuity of temporary helper lists. The kernel round
+`native-workloop-lifecycle-20261022-r1` previously retired the orphaned p74b
+server and v74 host bridge by exact identity. The only host power bridge in
+the new inventory is bootstrap's.
 Commit `0d18753` still preserves the stopped r5b task's 12 recovered files as an
 unqualified checkpoint
 (`.cache/evidence/native-kernel-v74-authenticated-checkpoint-20261022-r1/summary.json`).
