@@ -5,12 +5,21 @@ Requires a running xsim-bootstrap container with no live server. It reuses the
 recorded prefix and provider bytes, waits for the read-only original runtime,
 and verifies that the server inherited regular-file output sinks. It never
 stops a container, installs providers or launches the Simulator.
+
+--iokit-power-bridge names the socket of an already running host power bridge
+(kernel provider native-iokit-power-v68-provider-r1). The path must be a live
+socket in a bootstrap-owned cache directory. It is passed as
+XSIM_IOKIT_POWER_BRIDGE on the docker exec that starts the server and nowhere
+else; darlingserver removes the variable before it starts launchd.
+--server-log-level sets DSERVER_LOG_LEVEL the same way.
 """
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shlex
+import stat
 import subprocess
 import time
 
@@ -20,6 +29,35 @@ from run_simulator_bootstrap import verify_snapshot
 LARGE = Path('/mnt/DATA/xsim-linux-cache')
 DOCKER = ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
 ORIGINAL = '/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/sbin/launchd_sim'
+LOG_LEVELS = ('error', 'warning', 'info', 'debug')
+
+
+def owned(path, large=LARGE):
+    return path.is_relative_to(large) and path.relative_to(large).parts[0].startswith(('bootstrap-', 'evidence-bootstrap-'))
+
+
+def power_bridge_socket(path, large=LARGE):
+    """The bridge must already listen: a server that starts without it publishes no IOKit main port for its lifetime."""
+    path = Path(path)
+    if not path.is_absolute() or path.resolve() != path or not owned(path, large):
+        raise ValueError('IOKit power bridge socket must be an absolute path in a bootstrap-owned cache directory')
+    if len(os.fsencode(path)) >= 108:
+        raise ValueError('IOKit power bridge socket path does not fit sockaddr_un')
+    if not stat.S_ISSOCK(path.stat().st_mode):
+        raise ValueError('IOKit power bridge socket is not a listening socket: ' + str(path))
+    return path
+
+
+def server_start_command(prefix, log, power_bridge=None, log_level=None):
+    environment = ['--env', 'DPREFIX='+str(prefix)]
+    if power_bridge is not None:
+        environment += ['--env', 'XSIM_IOKIT_POWER_BRIDGE='+str(power_bridge)]
+    if log_level is not None:
+        if log_level not in LOG_LEVELS:
+            raise ValueError('unknown darlingserver log level: ' + log_level)
+        environment += ['--env', 'DSERVER_LOG_LEVEL='+log_level]
+    return ['docker', 'exec', '--user', 'root', *environment, 'xsim-bootstrap', 'sh', '-c',
+            'exec timeout --kill-after=5 90 darling shell /usr/bin/id >> '+shlex.quote(str(log))+' 2>&1']
 
 
 def main():
@@ -27,10 +65,12 @@ def main():
     parser.add_argument('--state', type=Path, default=LARGE / 'bootstrap-ui-replay-owned-state.json')
     parser.add_argument('--evidence', type=Path, required=True)
     parser.add_argument('--log', type=Path, required=True)
+    parser.add_argument('--iokit-power-bridge', type=Path)
+    parser.add_argument('--server-log-level', choices=LOG_LEVELS)
     args = parser.parse_args()
     evidence, log = args.evidence.resolve(), args.log.resolve()
     for path in (evidence, log):
-        if not path.is_relative_to(LARGE) or not path.relative_to(LARGE).parts[0].startswith(('bootstrap-', 'evidence-bootstrap-')):
+        if not owned(path):
             raise ValueError('Bootstrap startup output must remain in its owned large cache')
     evidence.mkdir(parents=True, exist_ok=False)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -77,7 +117,9 @@ def main():
         mountinfo = run('mountinfo-ready', DOCKER+['cat', '/proc/self/mountinfo'])
         if not any(len(f := line.split()) > 6 and f[4] == '/ios-mount-root' and 'ro' in f[5].split(',') and ' - fuse ' in line for line in mountinfo.splitlines()):
             raise ValueError('Original runtime mount is not read-only')
-        command = ['docker', 'exec', '--user', 'root', '--env', 'DPREFIX='+str(prefix), 'xsim-bootstrap', 'sh', '-c', 'exec timeout --kill-after=5 90 darling shell /usr/bin/id >> '+shlex.quote(str(log))+' 2>&1']
+        bridge = power_bridge_socket(args.iokit_power_bridge) if args.iokit_power_bridge else None
+        command = server_start_command(prefix, log, bridge, args.server_log_level)
+        report.update(iokit_power_bridge=str(bridge) if bridge else None, server_log_level=args.server_log_level)
         run('start-with-persistent-sinks', command, 100)
         scan = "import json,pathlib,stat,sys;out=[];log=pathlib.Path(sys.argv[1]);expected=log.stat()\nfor p in pathlib.Path('/proc').iterdir():\n try:\n  a=(p/'cmdline').read_bytes().split(b'\\0');s=(p/'stat').read_text();f=s[s.rindex(')')+2:].split()\n  if a[0]!=b'darlingserver' or f[0]=='Z':continue\n  fds={}\n  for n in ('1','2'):\n   fd=p/'fd'/n;st=fd.stat();fds[n]=dict(path=str(fd.resolve()),regular_file=stat.S_ISREG(st.st_mode),same_log_inode=(st.st_dev,st.st_ino)==(expected.st_dev,expected.st_ino))\n  final=(p/'stat').read_text();assert final[final.rindex(')')+2:].split()[19]==f[19]\n  out.append(dict(pid=int(p.name),starttime=f[19],argv=[x.decode() for x in a if x],fds=fds))\n except (OSError,ValueError):pass\nprint(json.dumps(out))"
         servers = json.loads(run('server-identity-and-sinks', DOCKER+['python3', '-c', scan, str(log)]))

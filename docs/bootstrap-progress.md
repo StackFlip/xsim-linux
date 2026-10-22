@@ -1,7 +1,131 @@
 ## Status
-Blocker: Original backboardd exits with SIGTRAP right after it creates its framebuffer swapchain, in all six generations that check in; v68's capture placed that trap in SystemWake after `IORegisterForSystemPower` returned no connection.
-Evidence: .cache/evidence/bootstrap-listener-recheckin-v69-r1/measured-summary.json
-Next: Kernel answers `IORegisterForSystemPower` from a real backend in `xsim-native-aux` and display verifies the seventh generation's HID registration wait (`display-hid-handoff.md` in that directory); bootstrap then adopts their frozen results in a new prefix and replays backboardd and SpringBoard.
+Blocker: Original SpringBoard exits with SIGTRAP while preparing backlight services because its CADisplay state controller is nil; whether mainDisplay or stateControl produces the nil is unmeasured.
+Evidence: .cache/evidence/bootstrap-power-hid-v70-r1-recovery-r1/final-summary.json
+Next: Display measures original mainDisplay and stateControl returns and real service replies in its own container using frozen diagnostic capsule 7878beb2; bootstrap keeps the verified live prefix and power bridge unchanged.
+
+## v70 integrated: original backboardd registers power and stays alive; SpringBoard traps on a nil display-state controller
+
+Round `bootstrap-power-hid-v70-r1`, implemented and measured by Anthropic claude-opus-5-5,
+then recovered and completed by OpenAI gpt-6.1-sol after the Claude session limit.
+Summary: `.cache/evidence/bootstrap-power-hid-v70-r1-recovery-r1/final-summary.json`.
+Original driver records: `.cache/evidence/bootstrap-power-hid-v70-r1-original-attempt1`.
+Recovery commands and failed attempts have exclusive labels in the recovery directory.
+Full frozen result: `/mnt/DATA/xsim-linux-cache/bootstrap-v70-power-hid-recovered-capture-v1`,
+manifest `9e8c181ba4f66ef3aa44746968a9ea6c64734dc8150e8e23119238b1c6f03021`,
+1112 read-only payloads. It preserves the interrupted run, both observers, failed recovery attempts,
+final live verification and the retained server-log prefix.
+
+Inputs and composition. `verify-inputs.stdout` in the round directory records all manifest entries,
+read-only modes, absence of unlisted payloads, source/commit identity, decisive raw component records
+and the live v69 baseline. Kernel commit 121c488 supplies power provider
+`8f2a21508dce0592c3a34fbde186ccb518959b63510b03079d802799f94c0185`, 18 payloads.
+Display commit c6fabea supplies authoritative HID v2
+`dd585f14fc8b11d811b7d65ac43ca18d658b2f59baca20b5901586a53f7a5e7b`, six payloads.
+The three snapshot verification records pass. Composition
+`/mnt/DATA/xsim-linux-cache/bootstrap-power-hid-v70-provider-r1`, manifest
+`a365f493085d5c9b6c94918121448fe8d960702e72ab24d1c611ae120548a1cf`, has 32
+read-only payloads. Against `4028fec0`, 19 entries stay, three change and ten are added,
+as `composition-runtime-changes.json` records. It installs server `21c09915`, Indigo
+`58441f0a` and the production power bridge `ad2695df`, retaining listener `0e2d2771`
+with `--display-name LCD`, IOSurface `076fb4fb` and adapters `754ac4f0`/`0b8e5007`.
+
+Adoption finished before recovery. The v69 server stopped, and the changed provider set received
+exactly one new prefix, `/mnt/DATA/xsim-linux-cache/bootstrap-ui-replay-v70-prefix`.
+The v66 overlay and shared v42 device data stay. Production host bridge 215275/start 5065655
+runs as sal with `--owner bootstrap`, system bus identity `:1.4848` and a bootstrap logind delay
+inhibitor. It started before server 3173908/start 5065702. The server-start tool now passes the
+bridge socket and selected log level on that exec. No staged Darwin job receives
+`XSIM_IOKIT_POWER_BRIDGE`. `adopt.py` initially exited 1 because it also required absence of
+`DSERVER_LOG_LEVEL`; that reporting assertion was too strict. `adopt_resume.py` checked the
+required bridge-variable isolation and actual backend, then completed on the same prefix and
+server without restarting. Both records remain. Original truncate exits 0 and grows to 4097 bytes.
+
+Original replay. Parent registration finished at Unix time 1792633327.5835533. Initial
+SpringBoard [106], Linux 246120/start 5103601, and backboardd [112], 246126/start 5103639,
+ran without a debugger. Indigo Darwin 70 accepted backboardd's real registration at 202.8 s,
+audit PID 112/generation 164, with zero queued messages. Listener Darwin 67,
+245970/start 5101182, then accepted its check-in, named the display LCD and created its swapchain.
+Server timestamps put backboardd's successful root-domain user-client and
+IOAppPowerStateInterest registration at 208.8 s; the log poll saw them at 210.1 s.
+Original logd [115] also registered. Backboardd did not trap or restart. Read-only stacks
+show its main run loop, with the last driver scan at 1736.8 s, and recovery revalidated it
+alive with TracerPid 0 before cleanup. This clears the observed SystemWake registration
+failure. No real host suspend or resume ran. Only one original backboardd lifetime ran,
+so repeated HID replacement/retirement is still a component result from display, not an
+integrated lifetime gate.
+
+SpringBoard passed its earlier main-screen-information wait and waited for real migration
+through backboardd. Saved direct stack chains connect its BKS system-shell check-in to
+backboardd's DMPerformMigration, datamigrator [6976] and the original wrapper service.
+HOME, CFFIXED_USER_HOME and cwd select the same shared v42 data; there was no reset or path
+switch. Fourteen wrappers ran, including MobileSafari's SIGSEGV and one SIGKILL.
+Datamigrator exited 0 at 02:04:51.370650 UTC, offset 1363.8 s. Absence of a completion
+preference file alone does not explain why migration ran again.
+
+SpringBoard [106] exited with SIGTRAP at 1373.8 s, about ten seconds after migration.
+Two qualified signals-only observer attempts on natural replacements identify the new site.
+Capture 1 on [47523], Linux 301735/start 5241085, wrote two raw trap snapshots, then gdb
+failed internally with exit 134; its final observation is incomplete. Capture 2 on [52863],
+307903/start 5255119, completed with observer exit 0 in 44.1 s and confirms BacklightServicesHost
+`0241496d`, `-[BLSHBacklightOSInterfaceProvider initWithPlatformProvider:].cold.1`, source
+`BLSHBacklightOSInterfaceProvider.m:234`, called by `-[SpringBoard _prepareBacklightServices]`.
+The original `int3` is VM `0x7170a`; SIGTRAP RIP is `0x7170b`, before `ud2`.
+Both attempts used zero breakpoints and preserved the original signal disposition.
+The matching synthetic SIGRTMIN+1, breakpoint-trap and fault tests passed before attach.
+No third capture ran.
+
+Original selector bytes resolve the producer to `+[CADisplay mainDisplay]` at VM `0x6823`,
+then `-stateControl` at `0x683b`. The result is stored in `self->_displayStateControl` at
+`0x6851`, receives `-displayState` at `0x6869`, and the nil test at `0x6877` takes the
+assertion branch. Whether mainDisplay is nil or stateControl returns nil remains unresolved.
+The assertion names `com.apple.QuartzCore.display-state`; no direct entitlement denial,
+state-control return or service reply was captured. Do not grant guessed entitlements or
+bypass the original check. The separate v67 `startupInterfaceOrientation` nil-CADisplay
+gate is neither reproduced nor cleared by reaching this different assertion.
+
+Interruption. The outer Claude background tool killed the master/driver/recorder/Qt process
+group at its actual 1800000 ms limit, about offset 1768 s, before the selected 1963 s end.
+The inner 2400 s recorder timeout and 3600 s driver limit did not extend that outer lifetime.
+There is no normal master exit record or driver verification.json. The last master poll is
+1767.8 s. Original UI jobs remained live and continued natural respawns after interruption;
+those later launchd log lines are not a clean driver observation. The expired watcher was
+gone. `attempt1-interruption.json` preserves these facts and the approximation labels.
+
+Recovery. No provider was installed, prefix created or replay restarted. The original images,
+same server and bridge were revalidated before action. Endpoint unregistration exited 1 in
+71.7 s because Indigo had already exited after Qt loss and the frozen helper requires all
+managed services before reaching unregister. Original parent unload exited 0 in 20.9 s.
+Five surviving originals, runningboardd, backboardd, logd, notifyd and cfprefsd, were
+SIGKILLed only after their recorded PID/start/command and original image mapping matched.
+They had reparented to host launchd, which the first cleanup guard refused; that failed
+attempt and a later argument-size failure remain recorded. Managed removals each reported
+no such job. Subsequent job lists and inventories found no original parent or managed host.
+The unbound round frame/input sockets were removed. Nine baseline processes, the same
+server, TracerPid 0, 10 installed hashes, 72 bridge hashes and 14 configuration files match
+the selected post-adoption baseline. The same bridge and bootstrap inhibitor remain live.
+The final inventory lists 36 defunct children, eight added since the pre-replay suite baseline;
+there is no claim of clean child reaping.
+
+The recovery preserves the server log's exact 2,778,189,921-byte prefix and its SHA-256,
+with source sizes before and after copying rather than an atomic-snapshot claim. The
+permission-denied first launchd-log copy and empty first lifecycle derivation remain;
+the container-root copy and second derivation succeed. No original attempt record is replaced.
+
+Display handoff. Frozen capsule `/mnt/DATA/xsim-linux-cache/bootstrap-v70-display-state-control-diagnostic-v1`,
+manifest `7878beb2820dc67f392201dad5f8f2d92a16d62e4d21b4ea20d7550063e90c41`, has 39
+read-only payloads and nothing unlisted. It contains both raw captures, selector bytes,
+qualification and exact provider/Apple hashes, without the large server log. Display should
+measure the original mainDisplay/stateControl boundary in xsim-display and identify the
+failing real operation before requesting kernel work. No other owner's domain was operated.
+
+Tests. The existing 365-test run passed without skips in 113.6 s on xsim-bootstrap. Recovery
+verified every recorded tool/test hash still matches that run, including Opus's uncommitted
+server-start change and five new contract tests. Recovery changes only evidence and docs,
+so the suite was not repeated. No frame was presented to the listener or Qt, no actual iOS
+screen accepted input, and all four acceptance checks remain false.
+
+Metrics: cleared 1, new 1. SystemWake registration clears; the nil display-state controller
+is new. The old nil-CADisplay gate stays counted. Cumulative new 62, cleared 50, remaining 12.
 
 ## v69 integrated: one listener serves six backboardd generations; the SIGTRAP stays and a seventh waits in HID start
 

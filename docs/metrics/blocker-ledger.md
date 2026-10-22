@@ -328,7 +328,27 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-22 (cleared 1, new 2)
+## 2026-10-22 (cleared 2, new 3)
+
+Cleared: original backboardd's SystemWake power-registration SIGTRAP. On frozen
+composition `a365f493`, server `21c09915` and its real bootstrap logind bridge,
+original backboardd [112] opens the root-domain user client and registers
+IOAppPowerStateInterest at 208.8 s. It creates its LCD swapchain and remains alive
+through the last driver stack scan at 1736.8 s and the separate recovery audit,
+with TracerPid 0. New: original SpringBoard traps while preparing backlight
+services because `[[CADisplay mainDisplay] stateControl]` leaves its
+`_displayStateControl` nil. Qualified capture 2 confirms BacklightServicesHost
+`int3` at VM `0x7170a`, SIGTRAP RIP `0x7170b`, source
+`BLSHBacklightOSInterfaceProvider.m:234`. Whether mainDisplay or stateControl
+returns nil, and the real failing service or entitlement operation, remain
+unmeasured. Capture 1's gdb failure and the interrupted outer replay remain
+explicit. The earlier startupInterfaceOrientation nil-CADisplay gate is not
+cleared merely because this is a different trap. No count change for the first
+original HID registration or terminal kernel/display component gates; restart
+effects were not counted earlier and only one backboardd lifetime ran here.
+Evidence: `.cache/evidence/bootstrap-power-hid-v70-r1-recovery-r1/final-summary.json`.
+The balance becomes 62 new, 50 cleared and 12 remaining. The earlier entries
+for this day follow.
 
 No count change: bootstrap round `bootstrap-listener-recheckin-v69-r1` composes display's
 listener `0e2d2771` (handoff `239d5448`) over `20b83771` as `4028fec0` in a new v69

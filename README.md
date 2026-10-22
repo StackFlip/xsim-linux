@@ -4,27 +4,26 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-The latest original replay (v69) runs launchd_sim, runningboardd, backboardd and
-SpringBoard from the unchanged iOS 26.5 runtime on composition `4028fec0`. The
-framebuffer listener now retires a client when its callback port dies, so one
-listener process serves six backboardd generations in turn. Each gets the
-display named `LCD` and creates its swapchain, then exits with SIGTRAP; an
-earlier capture placed that trap in SystemWake after `IORegisterForSystemPower`
-returned no connection. SpringBoard waits for backboardd's main-screen
-information, so it does not reach its earlier nil-CADisplay trap. A seventh
-backboardd waits in its HID registration send to our Indigo bridge. The kernel
-workstream owns the power registration, and display owns the HID registration
-wait. 347 tests pass with no skips. All four Simulator acceptance checks remain
-false.
+The latest original replay (v70) runs the unchanged iOS 26.5 runtime on frozen
+composition `a365f493`. Original backboardd registers HID, creates
+its LCD swapchain and registers system power through a real host logind bridge.
+It stays alive beyond the previous SystemWake trap. After data migration exits
+0, SpringBoard traps while preparing backlight services because its CADisplay
+state controller is nil. Whether mainDisplay or stateControl returns nil is
+unmeasured; the assertion's entitlement text does not prove an entitlement denial.
+Display has a frozen diagnostic capsule for that API boundary. The replay's
+outer tool interrupted it before normal cleanup; separately recorded recovery
+restores the same nine-process baseline and live power bridge. 365 tests pass
+with no skips. All four Simulator acceptance checks remain false.
 Exact attempts, provider adoption and cleanup are in
 [the porting record](docs/PORTING.md).
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
 from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. Accepted kernel `2ef48088`
-and display addon `300c98f1` let original SpringBoard receive native display
-bounds 1170x2532, pointScale 3.0 and logical bounds 390x844. Original framebuffer
+Linux process and starts unchanged UI executables. Earlier measured display
+integration gives original SpringBoard native bounds 1170x2532, pointScale 3.0
+and logical bounds 390x844. Original framebuffer
 check-in and swapchain creation succeed; shutdown still requires forced cleanup
 of surviving daemons.
 
