@@ -1,0 +1,38 @@
+--- a/duct-tape/src/memory.c
++++ b/duct-tape/src/memory.c
+@@ -692,9 +692,10 @@
+ 
+ 	/* Only the share flavour on an existing mapping has a backend: no parent
+ 	 * entry, no cache mode, no protection mask, no named create/copy/reuse
+-	 * and no data-address variants. Everything else stays truthfully
+-	 * unsupported instead of returning a fabricated object. */
+-	if (parent_entry != IPC_PORT_NULL || (permission & ~VM_PROT_ALL) != MAP_MEM_VM_SHARE || protections == VM_PROT_NONE) {
++	 * or 4K-data variant. USE_DATA_ADDR records the byte offset within the
++	 * same shared backing; it does not change the source mapping.
++	 * XNU xnu-12377.1.9 vm_memory_entry.c:88,101-107,848-855,903-904. */
++	if (parent_entry != IPC_PORT_NULL || (permission & ~(VM_PROT_ALL | MAP_MEM_USE_DATA_ADDR)) != MAP_MEM_VM_SHARE || protections == VM_PROT_NONE) {
+ 		return KERN_NOT_SUPPORTED;
+ 	}
+ 
+@@ -746,7 +747,7 @@
+ 	entry->is_copy = FALSE;
+ 	entry->internal = FALSE;
+ 	entry->offset = 0;
+-	entry->data_offset = 0;
++	entry->data_offset = (permission & MAP_MEM_USE_DATA_ADDR) ? offset - map_start : 0;
+ 	entry->protection = protections;
+ 	entry->size = map_size;
+ 	entry->ref_count = 1;
+@@ -757,8 +758,10 @@
+ 	 * no-senders notification destroys the entry (ipc_kobject.c IKOT_NAMED_ENTRY). */
+ 	handle = ipc_kobject_alloc_port((ipc_kobject_t)entry, IKOT_NAMED_ENTRY, IPC_KOBJECT_ALLOC_MAKE_SEND | IPC_KOBJECT_ALLOC_NSREQUEST);
+ 
+-	/* vm_memory_entry.c:903: the reported size is the whole extracted range. */
+-	*size = map_size;
++	/* vm_memory_entry.c:903-904: report the extent after the data offset.
++	 * Mapping without VM_FLAGS_RETURN_DATA_ADDR still starts at the page
++	 * base (vm_map.c:4165-4173). Data-address mapping stays unsupported. */
++	*size = map_size - entry->data_offset;
+ 	*object_handle = handle;
+ 	return KERN_SUCCESS;
+ };

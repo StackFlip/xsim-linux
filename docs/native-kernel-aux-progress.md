@@ -1,7 +1,101 @@
 ## Status
-Blocker: Original backboardd still traps in SystemWake on bootstrap's v69 replay, which runs without a power backend; in xsim-native-aux, original IOKit's IORegisterForSystemPower now returns a connection backed by a host logind delay inhibitor, but no real host sleep event has been observed.
-Evidence: .cache/evidence/native-iokit-power-registration-v68-aux-r1/summary.json
-Next: Bootstrap installs the frozen provider native-iokit-power-v68-provider-r1, starts its own host bridge with --owner bootstrap, and replays original backboardd to measure whether SystemWake registers and the SIGTRAP clears.
+Blocker: Original QuartzCore's CADisplay stateControl query has not run on the aux candidate because its managed launch helper reports "Socket is not connected"; qualification is incomplete and the corrected full test suite failed.
+Evidence: .cache/evidence/native-memory-entry-data-v71-preservation-checkpoint-r1/checkpoint.json
+Next: Coordinator redispatches the same original kernel brief unchanged to Claude after this preservation commit.
+
+## Preservation checkpoint for the incomplete memory-entry data-address gate
+
+This checkpoint preserves the stopped kernel work without continuing it.
+Task `xsim-kernel-cadisplay-state-memory-sol-20261022-r4` failed at
+2026-10-22 03:27:29 UTC after a cybersecurity filter rejection. The coordinator
+reports no pending children. The exact error and durable activity are retained
+under the checkpoint's `thread/` directory. Its last recorded command wrote
+`repeat_gates.py`; that script was not run. This checkpoint ran no functional
+probe, test, observer, original Apple process, Darwin job or new service.
+No gate cleared and no metric changed. All four Simulator acceptance checks
+remain false.
+
+The four preserved source files are the memory-entry patch, public Mach probe
+and their two builders. Each matches `source/` in the frozen candidate
+byte-for-byte. Source hashes, complete added-file diffs, build manifests and
+all 205 existing top-level evidence files are retained in the checkpoint.
+No implementation fix was made during preservation. The patch cites the
+read-only XNU reference at `osfmk/vm/vm_memory_entry.c:88`, `:101-107`,
+`:848-855`, `:903-904`, and `osfmk/vm/vm_map.c:4165-4173`, revision
+`f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`, tag `xnu-12377.1.9`.
+Anthropic claude-opus-5-5 findings and OpenAI gpt-6.1-sol implementation are
+both included.
+
+Frozen candidate `/mnt/DATA/xsim-linux-cache/native-memory-entry-data-v71-provider-r1`
+has manifest SHA-256
+`e962d8a91525f9d7a0913fddb4a1e312d16c5fae7bb388590e4beac646b541c8`.
+The read-only byte audit finds 58 payloads, all hashes matching, no extras,
+and `composition.json` explicitly says `qualified: false`. This is an
+incomplete candidate, with its original bytes and manifest preserved.
+Earlier candidate `native-memory-entry-data-v71-candidate-r1` is also retained,
+manifest `d331c0723c128242bf5b0c2ab69f72b56e81ac9ff7f89aee7f869bb2d6c14b8a`.
+
+The following are prior measurements from the stopped task, not new results
+from this checkpoint. Both host and Simulator calls reproduced
+`KERN_NOT_SUPPORTED` 46 for the six-byte `mach_make_memory_entry_64` call
+with permission `0x500003`, returning no entry. The candidate's later aligned
+and offset-4093 cross-page sharing records pass, including a real acquired
+send right, two-way peer writes, read-only enforcement and mapping teardown.
+An initial candidate probe exited 18 before the later passes. Final frozen
+host-aligned and Simulator-unaligned runs exited 0 in 0.917 s and 30.668 s.
+The original IOKit power-registration regression exited 0 in 21.996 s,
+with zero sleep callbacks. No real host suspend was measured.
+
+Original QuartzCore did not run on this candidate. The retained managed
+launch helper reports `launch_msg(): Socket is not connected`; the per-user
+manager shuts down before the original query. These records establish no
+current-provider mainDisplay or stateControl result, no production
+SpringBoard cause, and no production UI result.
+
+The candidate's full-suite qualification is not green. `full-unittest-r1`
+ran 369 tests with 24 environment-related failures and five skips in
+150.024 s, and omitted the owner selector. The corrected full run selected
+only `xsim-native-aux` and ran 369 tests with one failure and no skips in
+140.509 s. The failure is
+`test_original_process_lookup_zero_nonzero_and_nil_receiver_with_signals`,
+at `tests/test_bootstrap_port_observer.py:1089`, `AssertionError: 2 != 1`.
+Two isolated runs of that one test passed; they do not replace the failed
+full run. No suite or test was rerun, and no test was changed here.
+
+Frozen failure `native-memory-entry-data-v71-bootstrap-test-failure-r1` has
+16 payloads and manifest
+`975722e4048402497ab97445a855526e1ddb1276ddd3a2fa0368050ba339f531`.
+Frozen audit `native-memory-entry-data-v71-first-suite-isolation-audit-r1`
+has 26 payloads and manifest
+`560ab68e62a4c2428c21aa2c3f66a487e9d70ef60b42e038766b9f33667637c2`.
+Both match their manifests and are read-only with no extra payloads.
+The audit found no surviving synthetic fixture in bootstrap, display or
+accepted native at its inspection time. The deleted fixture PID/start
+history and complete earlier cross-owner hash history remain unavailable.
+No provider install or deliberate original-process attach in those domains
+was reported. That report does not prove their full histories were unaffected.
+This checkpoint accessed no other owner's container, prefix, server or bridge.
+
+The final read-only live inventory completed at 2026-10-22 03:37:26 UTC,
+exit 0 in 0.417 s. The first inventory attempt is also retained: its container
+step exited 127 because `python3` was absent from PATH. The completed inventory
+used the existing recorded interpreter without installation. No signal,
+provider install, prefix change or cleanup occurred. The owned baseline remains:
+
+- Container `xsim-native-aux`, ID `a3ee76a6bf52b1d811a9c0bfe064d3d9e1e6938dfb64434adf8c8ce49a83b879`, started 2026-10-21 11:46:38.991737841 UTC, restart count 0.
+- Prefix `/mnt/DATA/xsim-linux-cache/native-memory-entry-data-v71-aux-r1-prefix`; overlay `/mnt/DATA/xsim-linux-cache/ios26-workloop-worker-creation-v66-aux-r1-overlay`.
+- Server container PID 1659616, host PID 3828692, start ticks 5599463. Installed and running executable SHA-256 `bc57620e59f3b7e7439e4d17c1098e7a2c27f5ad69da46390ade4de7936c30df`. All nine recorded nonserver provider hashes match the prior composition.
+- Existing host power bridge PID 3828625, start ticks 5599438, SHA-256 `ad2695dfb6b9640fbb45cbadf453a3b1f1d4a01d85c48986ec25281f886466e0`, runs the earlier candidate's binary with `--owner kernel-memory-entry-aux` and socket `/mnt/DATA/xsim-linux-cache/native-memory-entry-data-v71-aux-r1/power.sock`. FD 8 holds `/run/systemd/inhibit/30.ref`; logind lists its actual delay sleep inhibitor.
+- launchd container/host PID 1659631/3828708, start 5599491; shellspawn 1659636/3828795, start 5599656; memberd 1659637/3828796, start 5599657; securityd 1659638/3828798, start 5599659; opendirectoryd 1659639/3828800, start 5599705. Their running Linux executable is mldr `c14abf16b844692ddb1f63d5ce4fd9367fbbddaafff40b22b54d02a03aff4106`.
+- All baseline process and task tracer IDs, and the host bridge tracer ID, are 0. No live probe, managed QuartzCore helper, SpringBoard, fixture, gdb or strace match appears. The init sleep and three existing APFS readers remain. All 58 defunct entries remain untouched; their complete origin history is not reconstructed. The owned frame/input sockets are absent. `live-handles.json` retains exact handles, commands, thread tracers and hashes.
+
+The original runtime DMG SHA-256 inherited from prior records is
+`e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+Original QuartzCore is `548b9d4ae89c727c43d76d24d3c902fa502545d449984ba66d6534f7eab9561b`
+and IOKit is `4cac30afd2948d5841b41dee2fc4d9cda63b670efaaee20e98dfc5f2eba9081f`.
+These retained hashes do not imply QuartzCore ran on this candidate. No Apple
+file or the read-only XNU checkout was changed. Earlier sections below describe
+their own earlier measurements, not the current checkpoint baseline.
 
 ## Original system-power registration returns a connection backed by host logind (component)
 
