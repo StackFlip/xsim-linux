@@ -27,6 +27,7 @@ import gdb
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.observer_mapped_image import checked_image_site  # noqa: E402
+from tools.preference_subject_snapshot import fd_snapshot, message_snapshot, subject_snapshot  # noqa: E402
 
 CONFIG = json.loads(os.environ['XSIM_PREFWRITE_CONFIG'])
 FRAME = CONFIG['frame']
@@ -164,6 +165,19 @@ def snapshot(name):
                    basename=string(rbp - FRAME['basename']), for_writing=int32(rbp - FRAME['for_writing']),
                    dirfd=signed(reg('rdi'), 32), source=reg('rbx'), frame_chain=frame_chain())
         row['dirfd_target'] = fd_target(row['dirfd'])
+        row['source_credentials_metadata'] = dict(euid=int32(row['source'] + 0x74), egid=int32(row['source'] + 0x78))
+        if CONFIG.get('accept_message_return'):
+            expected = slides['cf'] + CONFIG['accept_message_return']
+            frames = [r for r in row['frame_chain'] if r['caller'] == expected]
+            if frames:
+                caller_frame = word(frames[0]['frame'])
+                row['accept_message_context'] = dict(
+                    frame=caller_frame, saved_return=expected,
+                    saved_source=word(frames[0]['frame'] - 16), saved_message=word(frames[0]['frame'] - 8),
+                    audit_token_hex=memory(caller_frame - 0x50, 32).hex(),
+                    connection=word(caller_frame - 0x918),
+                    source_matches=word(frames[0]['frame'] - 16) == row['source'],
+                    limit='Token is CF requestor metadata, not the Sandbox calling subject.')
     elif name == 'create_join':
         row.update(fd=signed(reg('r15'), 32), created=memory(rbp - FRAME['did_create'], 1)[0],
                    for_writing=int32(rbp - FRAME['for_writing']), source=reg('rbx'))
@@ -176,11 +190,19 @@ def snapshot(name):
         argument = reg('rdx')
         row.update(policy=string(reg('rdi'), 64), request=signed(reg('rsi'), 32), argument=argument)
         if argument:
-            fd, mode = struct.unpack('<qQ', memory(argument, 16))
-            row.update(argument_fd=fd, argument_mode=mode, argument_fd_target=fd_target(fd))
+            payload = memory(argument, 16)
+            fd, mode = struct.unpack('<qQ', payload)
+            row.update(argument_fd=fd, argument_mode=mode, argument_hex=payload.hex(), argument_fd_target=fd_target(fd))
+            tid = thread_id()[1]
+            row['subject'] = subject_snapshot(inferior.pid, tid, CONFIG['starttime'])
+            row['objects'] = fd_snapshot(inferior.pid, tid, fd, cycle['dirfd'], cycle['basename'], CONFIG['starttime'])
+            row['gdb_threads'] = [dict(ptid=list(t.ptid), stopped=t.is_stopped()) for t in inferior.threads()]
+            cycle['sandbox_open'] = True
     elif name == 'sandbox_return':
         raw = signed(reg('rax'))
         row.update(raw_result=raw, darwin_errno=-raw if -4095 <= raw < 0 else None)
+        row['subject'] = subject_snapshot(inferior.pid, thread_id()[1], CONFIG['starttime'])
+        cycle['sandbox_open'] = False
     elif name == 'cf_sandbox_return':
         source = reg('rbx')
         row.update(result=signed(reg('rax'), 32), fd=signed(reg('r15'), 32), source=source,
@@ -218,6 +240,8 @@ def syscall_stop():
         value = signed(reg('rax'))
         row = dict(entry=entry, return_unix_time=time.time(), result=value,
                    linux_errno=-value if -4095 <= value < 0 else None)
+        if number == 47 and entry.get('sandbox_open') and value >= 0:
+            row['message_return'] = message_snapshot(memory, entry['registers']['rsi'], value)
         if number in (2, 257) and value >= 0:
             row['fd_target'] = fd_target(value)
         if number in (89, 267) and value > 0:
@@ -242,6 +266,10 @@ def syscall_stop():
             row['flags'] = reg('rsi' if number == 2 else 'rdx')
         if number in (3, 5, 72, 91, 93, 74, 75, 1, 18):
             row.update(fd=signed(reg('rdi'), 32), fd_target=fd_target(signed(reg('rdi'), 32)))
+        if number in (46, 47) and cycle.get('sandbox_open'):
+            row.update(sandbox_open=True, socket_fd=signed(reg('rdi'), 32), socket_target=fd_target(signed(reg('rdi'), 32)))
+            if number == 46:
+                row['message_entry'] = message_snapshot(memory, reg('rsi'))
         pending[key] = row
 
 
@@ -289,7 +317,8 @@ def handle_site(name):
             return True
         row = snapshot(name)
         cycle = dict(index=len(state['cycles']), thread=row['thread'], path=path, source=row['source'],
-                     selected_unix_time=row['unix_time'], syscalls=0, closed=None)
+                     selected_unix_time=row['unix_time'], syscalls=0, closed=None, dirfd=row['dirfd'],
+                     basename=row['basename'], cf_frame=rbp, sandbox_open=False)
         state['cycles'].append(cycle)
         remove('select')
         for label in ('create_join', 'getpath_return', 'sandbox_entry', 'cleanup_unlink_return'):

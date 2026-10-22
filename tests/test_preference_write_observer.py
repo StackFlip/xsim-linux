@@ -44,6 +44,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         observer = ROOT / 'tools/preference_write_observer.py'
         watcher = ROOT / 'tools/preference_fanotify_watch.py'
         helper = ROOT / 'tools/observer_mapped_image.py'
+        subject_helper = ROOT / 'tools/preference_subject_snapshot.py'
         binary, ready, go, go2 = saved / 'fixture', saved / 'ready', saved / 'go', saved / 'go2'
         parent = saved / 'Preferences'
         parent.mkdir()
@@ -58,6 +59,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         mode = 'wait' if case == 'timeout' else 'immediate'
         run_command = prefix + [str(binary), str(ready), str(go), str(parent), mode] + ([str(go2)] if mode == 'wait' else [])
         record = dict(case=case, observer_sha256=sha(observer), watcher_sha256=sha(watcher), helper_sha256=sha(helper),
+                      subject_helper_sha256=sha(subject_helper),
                       fixture_source_sha256=sha(source), test_sha256=sha(Path(__file__)),
                       observer_fixture_sha256=sha(Path(__file__).with_name('observer_fixture.py')))
         events_file, stop = saved / 'fanotify.jsonl', saved / 'fanotify.stop'
@@ -88,6 +90,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                                  for k, v in SITES.items()},
                           frame=FRAME, path_contains=str(parent) + '/', max_cycles=1, cycle_seconds=10,
                           max_seconds=30, detach_after_cycles=case != 'fault')
+            config['accept_message_return'] = symbols['accept_message_return']
             bound = '4' if case == 'timeout' else '25'
             command = observer_prefix(environment=dict(XSIM_PREFWRITE_CONFIG=json.dumps(config))) + [
                 'timeout', '--signal=INT', '--kill-after=8', bound, 'gdb', '-q', '-nx', '-batch', '-p', str(pid),
@@ -155,12 +158,39 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         self.assertTrue(all(r['thread'] == cycle['thread'] for r in result['events']))
         self.assertTrue(events['select']['path'].endswith('/' + NAME))
         self.assertEqual((events['select']['for_writing'], events['select']['dirfd_target']), (1, str(parent)))
+        context = events['select']['accept_message_context']
+        self.assertTrue(context['source_matches'])
+        self.assertEqual(context['saved_message'], 0x1234)
+        self.assertEqual(context['connection'], 0x5678)
+        self.assertEqual(context['audit_token_hex'], b''.join(i.to_bytes(8, 'little') for i in (1, 2, 3, 4)).hex())
+        self.assertEqual(events['select']['source_credentials_metadata'], dict(euid=501, egid=20))
         fd = events['create_join']['fd']
         self.assertEqual((events['create_join']['created'], events['create_join']['fd_target']), (1, plist))
         self.assertEqual((events['getpath_return']['result'], events['getpath_return']['resolved']), (0, plist))
         entry = events['sandbox_entry']
         self.assertEqual((entry['policy'], entry['request'], entry['argument_fd'], entry['argument_mode'],
                           entry['argument_fd_target']), ('Sandbox', 12, fd, 0x102, plist))
+        self.assertEqual(entry['argument_hex'], fd.to_bytes(8, 'little').hex() + (0x102).to_bytes(8, 'little').hex())
+        subject = entry['subject']
+        self.assertEqual((subject['pid'], subject['tid']), tuple(cycle['thread'][:2]))
+        self.assertTrue(subject['identity_stable'])
+        self.assertEqual(len(subject['credentials']['Uid']), 4)
+        self.assertEqual(len(subject['credentials']['Gid']), 4)
+        objects = entry['objects']
+        self.assertTrue(objects['pins_released'])
+        self.assertTrue(objects['identity_stable'])
+        self.assertTrue(objects['parent_entry_matches_pinned_file'])
+        self.assertTrue(objects['file']['binding_stable'])
+        self.assertTrue(objects['parent']['binding_stable'])
+        self.assertEqual(objects['file']['pinned_stat']['size'], 0)
+        self.assertTrue(all(t['stopped'] for t in entry['gdb_threads']))
+        messages = [r for r in result['syscalls'] if r['entry'].get('sandbox_open')]
+        sent = [r['entry']['message_entry'] for r in messages if r['entry']['name'] == 'sendmsg']
+        received = [r['message_return'] for r in messages if r['entry']['name'] == 'recvmsg' and r['result'] >= 0]
+        self.assertEqual([r['total_iov_bytes'] for r in sent], [64, 16])
+        self.assertEqual([len(bytes.fromhex(r['payload_hex'])) for r in received], [64, 16])
+        self.assertEqual([r['payload_hex'] for r in sent], [r['payload_hex'] for r in received])
+        self.assertTrue(all(r['complete'] for r in sent + received))
         self.assertEqual((events['sandbox_return']['raw_result'], events['sandbox_return']['darwin_errno']), (-38, 38))
         returned = events['cf_sandbox_return']
         self.assertEqual((returned['result'], returned['fd'], returned['actual_path'], returned['source_basename'],

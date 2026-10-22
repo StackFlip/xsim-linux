@@ -15,12 +15,14 @@
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t handled;
 static char *directory;
 static const char *reply_text;
-struct source { char reserved[0x38]; char *actual; char *basename; char pad[0x80 - 0x48]; int dirfd; int unused; } source = {.dirfd = -1};
+static int channel[2];
+struct source { char reserved[0x38]; char *actual; char *basename; char pad[0x74 - 0x48]; int euid; int egid; int unused0; int dirfd; int unused; } source = {.euid = 501, .egid = 20, .dirfd = -1};
 _Static_assert(offsetof(struct source, actual) == 0x38, "fixture actual path offset");
 _Static_assert(offsetof(struct source, basename) == 0x40, "fixture basename offset");
 _Static_assert(offsetof(struct source, dirfd) == 0x80, "fixture directory fd offset");
@@ -49,16 +51,38 @@ int empty_regular_file(int dirfd, const char *name) {
     return fstatat(dirfd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(info.st_mode) && info.st_size == 0;
 }
 long kernel_sandbox_ms(const char *policy, int request, void *argument);
+long rpc_failure(const char *policy, int request, void *argument) {
+    unsigned char frame[64] = {0}, received[64] = {0};
+    int64_t reply[2] = {-38, 0}, answer[2] = {0};
+    memcpy(frame, &policy, sizeof policy);
+    memcpy(frame + 8, &request, sizeof request);
+    memcpy(frame + 16, &argument, sizeof argument);
+    struct iovec vec = {.iov_base = frame, .iov_len = sizeof frame};
+    struct msghdr msg = {.msg_iov = &vec, .msg_iovlen = 1};
+    if (sendmsg(channel[0], &msg, 0) != sizeof frame) _exit(80);
+    vec.iov_base = received;
+    if (recvmsg(channel[1], &msg, 0) != sizeof received || memcmp(frame, received, sizeof frame)) _exit(81);
+    vec.iov_base = reply; vec.iov_len = sizeof reply;
+    if (sendmsg(channel[1], &msg, 0) != sizeof reply) _exit(82);
+    vec.iov_base = answer;
+    if (recvmsg(channel[0], &msg, 0) != sizeof answer) _exit(83);
+    return answer[0];
+}
 int passthrough(int fd, uint64_t mode) {
     struct { int64_t fd; uint64_t mode; } argument = {fd, mode};
     return (int)kernel_sandbox_ms("Sandbox", 12, &argument);
 }
 void request(struct source *);
+void accept_request(struct source *);
 void cleanup(struct source *);
 __asm__(
 ".text\n"
+".global accept_request\naccept_request:\npush %rbp\nmov %rsp,%rbp\npush %r15\npush %r14\npush %rbx\nsub $0x918,%rsp\n"
+"mov %rdi,%r14\nmov $0x1234,%r15\nmovq $0x5678,-0x918(%rbp)\n"
+"movq $1,-0x50(%rbp)\nmovq $2,-0x48(%rbp)\nmovq $3,-0x40(%rbp)\nmovq $4,-0x38(%rbp)\ncall request\n"
+".global accept_message_return\naccept_message_return:\nnop\nadd $0x918,%rsp\npop %rbx\npop %r14\npop %r15\npop %rbp\nret\n"
 ".global kernel_sandbox_ms\nkernel_sandbox_ms:\n"
-".global sandbox_entry\nsandbox_entry:\nnop\nmov $999,%eax\nsyscall\n"
+".global sandbox_entry\nsandbox_entry:\nnop\npush %rbp\nmov %rsp,%rbp\ncall rpc_failure\npop %rbp\n"
 ".global sandbox_return\nsandbox_return:\nnop\ncmp $-0xfff,%rax\njb 1f\nmov %rax,%rdi\nneg %rdi\njmp fail_with_errno\n1:\nret\n"
 ".global request\nrequest:\npush %rbp\nmov %rsp,%rbp\npush %r15\npush %r14\npush %r13\npush %r12\npush %rbx\nsub $0x1118,%rsp\n"
 "mov %rdi,%rbx\nmovl $1,-0x1138(%rbp)\nmovb $0,-0x1134(%rbp)\n"
@@ -96,6 +120,7 @@ int main(int argc, char **argv) {
     signal(SIGRTMIN + 1, handler);
     signal(SIGTRAP, handler);
     directory = argv[3];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, channel)) return 79;
     FILE *out = fopen(argv[1], "w");
     fprintf(out, "%d", getpid());
     fclose(out);
@@ -106,7 +131,7 @@ int main(int argc, char **argv) {
         if (argc != 6) return 64;
         wait_for(argv[5]);
     }
-    request(&source);
+    accept_request(&source);
     printf("handled=%d actual=%s reply=%s exists=%d\n", handled, source.actual ? source.actual : "(nil)",
            reply_text ? reply_text : "(nil)", faccessat(source.dirfd, "com.apple.example.plist", F_OK, 0) == 0);
     fflush(stdout);

@@ -3,6 +3,47 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
 
+## Original cfprefsd call 12 now has a measured Linux subject and fd binding
+
+One bounded original replay on unchanged provider `227055fc` captures
+cfprefsd container 1758670/start 12123134 calling Sandbox request 12 on thread
+1759155/start 12128164. The actual request frame's inner PID/TID 7832/7867
+match that thread's proc status. Its real, effective, saved and filesystem
+UIDs and GIDs are all 0, with supplementary group 0. Linux attr/current is
+unconfined and Seccomp is 0. These facts establish no Apple profile or server
+UNKNOWN/NONE state. CF requestor metadata instead reports UID/GID 1000 and
+an audit token naming the observed SpringBoard PID 7753. The same saved CF
+source joins the request, but the token's source branch and the current
+virtual Darwin credentials remain unmeasured.
+
+The original PrototypeTools write creates fd 25 with O_RDONLY|O_CREAT. At
+the call boundary, O_PATH pins through the selected thread's proc fd table
+authenticate the empty regular file, device 0:86/inode 160271220, and held
+parent fd 24, inode 159591039. A stat relative to that pinned parent matches
+the file's device, inode and type. Both pins close before resumption; future
+backend fd binding and directory lifetime remain unqualified. The complete
+16-byte argument contains fd 25/mode 0x102. One 64-byte client RPC and its
+16-byte reply match raw -78, then CF's -1, `Path not accessible` and successful
+unlink. No provider correction, persistence or authorization result follows.
+
+The exact extended observer passes the narrow synthetic signal, int3, fault,
+detach, CF context and message tests before attachment. It observes one cycle
+and leaves cfprefsd alive with TracerPid 0 after clean detach. The observer
+code runs for 30.170 s; its debugger command lasts 31.004 s.
+Different PID namespace warnings and eleven Linux recvmsg restart results
+remain in the record. Controller and separate recovery exit 0. All 20 recorded
+handles are inactive. The first post-run inventory sees a transient iokitd;
+the second passes 20/20 with nine live baseline processes, 80 defunct and no
+tracers. The same server, prefix, power bridge and inhibitor remain. No broad
+test discovery or native build runs. Stopped work, this note's Status block,
+gate rows, metrics and all four false acceptance checks remain unchanged.
+
+Evidence is `.cache/evidence/bootstrap-cfprefsd-subject-binding-20261022-sol-r1/final-summary.json`.
+The frozen receiving capsule and separate verification are recorded beside
+`final-kernel-handoff.md`. OpenAI `gpt-6.1-sol`, max reasoning, Standard tier,
+performs this fallback; reused preference observer and replay helpers include
+Anthropic `claude-opus-5-5` work. No nested agent is used.
+
 ## Failed cfprefsd measurement preserved before fallback
 
 Round `bootstrap-cfprefsd-preservation-20261022-sol-r1` preserves the failed
