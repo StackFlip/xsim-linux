@@ -5,14 +5,44 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
-## Read-only migration diagnosis records an unresolved preferences path
+## Original cfprefsd migration preference read reaches the expected host path
+
+Two bounded captures on unchanged provider `a365f493` measure original
+cfprefsd opening the v42 preferences directory as fd 28, then failing to open
+`com.apple.migration.plist`. Linux `lstat` and `openat` on the expected full
+host path return -2, ENOENT. Original `_openat` returns -1, and original
+CoreFoundation reads errno 2 after directory-close cleanup. The second capture
+returns to `acceptMessage` at VM `0x19309c` with `_actualPath` 0 on that same
+source object. It exits 0 in 108.289 seconds. The first capture's bounded
+exit 124 and uncaptured later return remain explicit limits.
+
+This closes the read-path operation and errno gap. It does not establish why
+completion state failed to persist. The requesting client/key and original
+completion write/synchronize result are not captured. No staging correction,
+provider adoption or kernel fix is justified. Bootstrap's next action is to
+measure that original write, reply and disk outcome. The SpringBoard blocker,
+gate rows, metrics and all four acceptance checks remain unchanged.
+
+An authorized same-prefix restart permits these early captures under the
+unchanged PID guard. Final server is 1501280/start 8318400, with nine live and
+61 defunct processes, zero tracers, matching 10/72/14 hashes and both manager
+results 0. Power bridge 215275/start 5065655, bus `:1.4848`, its inhibitor and
+other owners remain. Two isolated signal/path/fault cases pass before each
+attachment. Broad discovery is withheld because it would execute stopped,
+unqualified code. No Qt frame or migration completion is claimed. Evidence:
+`.cache/evidence/bootstrap-cfprefsd-path-resolution-20261022-r1/final-summary.json`.
+Frozen receiving capsule:
+`/mnt/DATA/xsim-linux-cache/bootstrap-cfprefsd-path-resolution-20261022-r1-receiving-v1`,
+manifest `74fb67ac`, with 4290 verified read-only payloads and directories.
+
+## Earlier read-only migration diagnosis records an unresolved preferences path
 
 The completed datamigrator run and its later repeat both record the same v42
 `data/Library/Preferences/com.apple.migration.plist` with `Path not accessible`
 in saved unified log content. Current staging reuses that data root, and this
 diagnosis finds no bootstrap deletion or forced-migration request. Original
 CoreFoundation emits that reason when cfprefsd's `_actualPath` stays null after
-`cacheFileInfo`. Its failing filesystem call and errno remain unmeasured.
+`cacheFileInfo`. At that point its failing filesystem call and errno were unmeasured.
 Datamigrator's earlier exit 0 does not prove persisted completion state.
 
 No fix or original replay follows this read-only result. Final owner inventory
@@ -1775,9 +1805,11 @@ and shared v42 data. Frozen provider `a365f493` includes server`21c09915`,
 listener`0e2d2771 --display-name LCD`, Indigo`58441f0a`, IOSurface`076fb4fb`
 and adapters`754ac4f0`/`0b8e5007`. Measured server/manager failures require two
 authorized same-prefix/provider recoveries in the earlier observation round.
-After the 2026-10-22 clean replay, server 1396072/start 6541891 still has nine
-baseline processes, TracerPid 0, both manager results 0 and matching 10/72/14
-hashes, now with 49 defunct processes. Its Darwin process IDs sit near 95,500.
+The later migration-path diagnostic uses an authorized same-prefix restart.
+Current server 1501280/start 8318400 has nine baseline processes, TracerPid 0,
+both manager results 0 and matching 10/72/14 hashes, with 61 defunct processes.
+The final manager helper has Darwin PID 42300. Evidence is
+`.cache/evidence/bootstrap-cfprefsd-path-resolution-20261022-r1/final-summary.json`.
 Host power bridge 215275/start 5065655, bus `:1.4848` and bootstrap inhibitor
 remain.
 

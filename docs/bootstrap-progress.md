@@ -1,7 +1,87 @@
 ## Status
-Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and this round's clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
-Evidence: .cache/evidence/bootstrap-repeated-migration-20261022-r1/final-summary.json
-Next: Measure why original cfprefsd cannot resolve com.apple.migration.plist in cacheFileInfo, including the failed filesystem operation and errno, before changing bootstrap staging or userdata; the SpringBoard kernel memory-entry work stays stopped.
+Blocker: Original SpringBoard last failed with nil stateControl after a null memory port in the CA display-state reply, and the earlier clean replay hit the Darwin process-ID capture limit during data migration, before that point, with no frame in Qt.
+Evidence: .cache/evidence/bootstrap-cfprefsd-path-resolution-20261022-r1/final-summary.json
+Next: Capture the original migration completion preference write and CFPreferencesSynchronize request, reply and disk result; the SpringBoard kernel memory-entry work stays stopped.
+
+## Original cfprefsd migration-domain read reaches Linux ENOENT
+
+Round `bootstrap-cfprefsd-path-resolution-20261022-r1` uses two of three allowed
+captures on unchanged provider `a365f493`, with no fix or provider adoption.
+Original cfprefsd supplies the expected v42
+`data/Library/Preferences/com.apple.migration.plist`. Its directory open
+returns fd 28, whose host target is that data root's `Library/Preferences`.
+Linux `lstat` for the plist returns -2. The ensuing Linux `openat`, with that
+same directory fd and flags 0, uses the expected full host path and returns
+-2, ENOENT. Original CoreFoundation's `_openat` caller returns -1 at VM
+`0x18f41b`. Its own `__error` read at `0x18f6ea`, after directory-close
+cleanup, reads 2. The Linux return is an immediate syscall observation; the
+Darwin errno read happens after cleanup.
+
+The second capture joins those calls to original `acceptMessage` returning
+from its cache call at VM `0x19309c`. The same source object has `_actualPath`
+0 and raw cache return 7. Original cfprefsd is container 1531769/start 8424421,
+Darwin 23897. One GDB-reported thread, source pointer `0x7fae1ef0bda0` and cache
+frame link the path and operation observations. Six mapped-site checks verify
+CoreFoundation `ec19d9e0`, its backing device/inode and instruction bytes;
+cfprefsd hashes to `ab021660`. The target record preserves actual mappings,
+namespace links, cwd, environment and mount table.
+
+This measures a missing-file read on the intended host path. It does not prove
+why completion state failed to persist, which client PID or preference key
+sent this request, or that this absence causes repeated migration. No original
+write or CFPreferencesSynchronize result is captured. The earlier saved
+`Path not accessible` strings remain byte-addressed evidence, without a live
+error-reply or per-event client join. XNU's read-only reference defines ENOENT
+as 2 at `bsd/sys/errno.h:91`; no unsupported backend is inferred from this read.
+
+Capture 1 records the same operation chain, then its 180-second bound expires
+before the later breakpoint at `0x193208`. GDB detaches, and timeout returns
+124. This is an observer limit, not a cfprefsd failure. Its measured caller
+`0x19309c` supplies the narrower return site for capture 2, using identical
+observer bytes. Capture 2 exits 0 in 108.289 seconds and detaches after the
+null path result. Both GDB stderr files preserve the different-PID-namespace
+warning. No cross-process client identity is inferred from GDB's thread list.
+
+Two isolated synthetic cases pass before each original attachment. The host
+fixture raises SIGRTMIN+1, executes int3, opens a missing file, then faults.
+The tests verify signal delivery, Linux errno, the source/path join and both
+fault observation and early detach. Exact observer, helper, fixture and test
+hashes are in `observer-proof.json`. The first test's container-path failure,
+restart preparation errors and the first capture's bound remain preserved.
+Broad unittest discovery is not run because it would execute explicitly
+stopped, unqualified `tests/test_private_vm_share.py`. No unqualified recovered code runs. Only the isolated host fixture is compiled.
+No new adapter, server or probe is built, and no work runs on another model.
+
+An authorized same-prefix restart replaces server 1396072/start 6541891 with
+1501280/start 8318400 so the unchanged 94,000 capture guard permits the request.
+Namespace handles are held through recovery and released. The startup
+launchctl helper exits without a signal. Both short original replays stop
+after the diagnostic capture, with no frame and no migration completion
+claim. Unregister and unload return 0. Seven exact original identities need
+SIGKILL after each unload; cleanup has no numerical PID cutoff. No original,
+managed host, observer, viewer or round socket remains.
+
+Final inventory passes with nine live and 61 defunct processes, all tracers 0,
+matching 10 installed, 72 bridge and 14 configuration hashes, and both manager
+results 0. The final helper has Darwin PID 42300. Host power bridge
+215275/start 5065655, bus `:1.4848` and the bootstrap inhibitor remain. Other
+owners' live identities are unchanged. Original runtime writes add temporary
+and cache/log changes; `userdata-round-difference.json` records them. No host
+preference marker, value, permission or ownership change occurs.
+
+Evidence is `.cache/evidence/bootstrap-cfprefsd-path-resolution-20261022-r1/`.
+The frozen receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-cfprefsd-path-resolution-20261022-r1-receiving-v1`.
+Its manifest is `74fb67ac67e0cca6fdf7687b68f196f088c5711fa359fcdf61a0e402611e123a`,
+with 4290 verified read-only payloads, read-only directories and no extras.
+Its verification receipt is in `final-summary.json`. The inherited 9.9 GB
+pre-restart server log stays read-only in the large cache, outside the focused
+receiving capsule. The technical SpringBoard blocker, gate rows, metrics and
+all four acceptance checks remain unchanged. Bootstrap owns the next
+measurement of the original completion write, synchronize reply and disk result.
+
+Contributors: OpenAI gpt-6.1-sol, with unchanged inventory/recorder and launch-flow
+code inherited from Anthropic claude-opus-5-5. No new Claude work runs.
 
 ## Read-only migration diagnosis finds a preferences path failure
 
