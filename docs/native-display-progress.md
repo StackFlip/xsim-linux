@@ -5577,3 +5577,21 @@ preservation and original Core Animation updates through Qt. Evidence and all
 commands are under .cache/evidence/display-partial-rect-20261023-r1/. No original
 backboardd or SpringBoard replay, acceptance clearance or provider adoption is
 claimed by this preparation checkpoint.
+
+
+## Identity rectangle fixture stops before presentation (2026-10-23)
+
+The bounded same-position copy and terminal transport-failure distinction pass
+12 focused exporter, Qt and display-mode tests. Candidate listener 020db828
+is built from source 826ceaec. The first live fixture attempt, synthetic-r1,
+exits 5 in 20.211 seconds before check-in or any presentation. Its original
+IOSurface call reaches the host adapter without a selected parent bootstrap
+port and falls back to the original connector. This is a fixture setup failure,
+not a measured listener or Qt result. The attempt, exact command, output and
+cleanup are preserved under .cache/evidence/display-partial-rect-20261023-r1/.
+The complete command exits 1 in 28.579 seconds. The final read-only inventory
+again has the same ten live processes and ten existing defunct children, with
+server 164/start 128354 and all provider hashes unchanged. No presentation
+acceptance, connection-survival result, Core Animation regression result or
+handoff follows from this attempt. The fixture must select the parent endpoint
+through the same adapter API already used by the accepted Core Animation client.

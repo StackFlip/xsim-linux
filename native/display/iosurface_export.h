@@ -61,6 +61,10 @@ struct xsim_frame_canvas {
     uint32_t format;
 };
 void xsim_display_clear_canvas(struct xsim_frame_canvas *canvas);
+/* A rejected identity presentation writes no transport bytes and leaves the
+ * seeded canvas unchanged. A backend/transfer failure is terminal, since the
+ * receiver may hold an incomplete frame. Zero means a complete transfer. */
+enum { XSIM_IDENTITY_REJECTED = -1, XSIM_IDENTITY_FAILED = -2 };
 int xsim_display_send_surface_identity_observed(int socket_fd, xsim_iosurface_ref surface,
     uint64_t sequence, uint32_t flags, struct xsim_frame_canvas *canvas,
     const uint32_t rect0[4], const uint32_t rect1[4], uint64_t presentation_flags,

@@ -134,22 +134,22 @@ int xsim_display_send_surface_identity_observed(int fd, xsim_iosurface_ref surfa
     const uint32_t rect0[4], const uint32_t rect1[4], uint64_t presentation_flags,
     xsim_frame_observer observer, void *context)
 {
-    if (!surface || !canvas) return -1;
+    if (!surface || !canvas) return XSIM_IDENTITY_REJECTED;
     uint32_t seed = 0;
-    if (IOSurfaceLock(surface, 1, &seed)) return -1;
+    if (IOSurfaceLock(surface, 1, &seed)) return XSIM_IDENTITY_FAILED;
     struct xsim_frame_trace trace = {.sequence = sequence, .width = IOSurfaceGetWidth(surface),
         .height = IOSurfaceGetHeight(surface), .stride = IOSurfaceGetBytesPerRow(surface),
         .format = IOSurfaceGetPixelFormat(surface), .flags = flags, .seed = seed,
         .identity_canvas = 1};
     const unsigned char *source = IOSurfaceGetBaseAddress(surface);
-    int result = -1, seeded = canvas->pixels != 0;
+    int result = XSIM_IDENTITY_REJECTED, seeded = canvas->pixels != 0;
     if (!valid_pixels(source, trace.width, trace.height, trace.stride, trace.format, flags)) goto done;
     if (seeded && (canvas->width != trace.width || canvas->height != trace.height ||
         canvas->stride != trace.stride || canvas->format != trace.format)) goto done;
     trace.payload_bytes = (uint64_t)trace.stride * trace.height;
     if (!seeded) {
         canvas->pixels = malloc((unsigned long)trace.payload_bytes);
-        if (!canvas->pixels) goto done;
+        if (!canvas->pixels) { result = XSIM_IDENTITY_FAILED; goto done; }
     }
     if (xsim_identity_rect_copy(canvas->pixels, source, trace.width, trace.height, trace.stride,
                                rect0, rect1, presentation_flags, seeded)) {
@@ -160,13 +160,14 @@ int xsim_display_send_surface_identity_observed(int fd, xsim_iosurface_ref surfa
     canvas->stride = trace.stride; canvas->format = trace.format;
     result = xsim_display_send_pixels(fd, canvas->pixels, trace.width, trace.height, trace.stride,
                                       trace.format, sequence, flags);
+    if (result) result = XSIM_IDENTITY_FAILED;
     if (observer) {
         xsim_frame_sha256(canvas->pixels, (unsigned long)trace.payload_bytes, trace.payload_sha256);
         trace.transfer_result = result;
         observer(&trace, context);
     }
 done:
-    if (IOSurfaceUnlock(surface, 1, &seed)) return -1;
+    if (IOSurfaceUnlock(surface, 1, &seed)) return XSIM_IDENTITY_FAILED;
     return result;
 }
 #endif

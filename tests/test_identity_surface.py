@@ -69,11 +69,45 @@ class IdentitySurfaceTests(unittest.TestCase):
             self.assertEqual(self.observations[-1], (hashlib.sha256(expected).digest(), 0, 1))
         self.assertEqual(C.c_int.in_dll(self.lib, 'lock_count').value, 3)
         self.assertEqual(C.c_int.in_dll(self.lib, 'unlock_count').value, 3)
+    def test_nonzero_patches_copy_the_same_source_position(self):
+        self.assertEqual(self.send(), 0)
+        expected = bytearray(range(80))
+        for rect, value in [((1,1,2,2),192), ((3,3,1,1),85),
+                            ((1,0,3,1),63), ((0,1,1,3),17)]:
+            self.storage[:] = bytes([value]) * 80
+            self.assertEqual(self.send(rect), 0)
+            x,y,width,height = rect
+            for row in range(y,y+height):
+                start = row*20+x*4
+                expected[start:start+width*4] = bytes([value])*width*4
+            self.assertEqual(self.pixels(), expected)
+            self.assertEqual(self.observations[-1], (hashlib.sha256(expected).digest(),0,1))
+    def test_captured_progress_rectangle_on_a_full_surface(self):
+        size = 4864*2532
+        self.storage = (C.c_ubyte * size).from_buffer_copy(bytes([37])*size)
+        self.surface = Surface(1170,2532,4864,0x42475241,C.addressof(self.storage))
+        full,rect = (0,0,1170,2532),(226,1230,718,12)
+        self.assertEqual(self.send(rect), -1)
+        self.assertFalse(self.canvas.pixels)
+        self.assertEqual(self.send(full), 0)
+        self.storage[:] = bytes([211])*size
+        self.assertEqual(self.send(rect), 0)
+        actual = C.string_at(self.canvas.pixels,size)
+        expected = bytearray(bytes([37])*size)
+        for row in range(1230,1242):
+            start = row*4864+226*4
+            expected[start:start+718*4] = bytes([211])*(718*4)
+        self.assertEqual(actual,expected)
+        self.assertEqual(actual.count(211),718*12*4)
+        self.assertEqual(self.observations[-1],(hashlib.sha256(expected).digest(),0,1))
     def test_invalid_rectangles_and_unknown_flags_never_mutate_seed(self):
         self.assertEqual(self.send(), 0)
         before = self.pixels()
         self.storage[:] = bytes([222]) * 80
-        for a,b,f in [((1,0,2,2),None,24), ((0,1,2,2),None,24),
+        for a,b,f in [((3,0,2,2),None,24), ((0,3,2,2),None,24),
+            ((4,0,1,1),None,24), ((0,4,1,1),None,24),
+            ((0xffffffff,0,2,2),None,24), ((0,0xffffffff,2,2),None,24),
+            ((1,1,2,2),(0,1,2,2),24), ((1,1,2,2),(1,0,2,2),24),
             ((0,0,0,2),None,24), ((0,0,2,0),None,24), ((0,0,5,2),None,24),
             ((0,0,2,5),None,24), ((0,0,0xffffffff,2),None,24),
             ((0,0,2,2),(0,0,3,2),24), ((0,0,2,2),None,8)]:
@@ -100,13 +134,13 @@ class IdentitySurfaceTests(unittest.TestCase):
             setattr(self.surface,key,old)
     def test_lock_and_transport_failures_do_not_report_success(self):
         C.c_int.in_dll(self.lib, 'lock_result').value = 1
-        self.assertEqual(self.send(), -1)
+        self.assertEqual(self.send(), -2)
         self.assertFalse(self.canvas.pixels)
         self.assertEqual(C.c_int.in_dll(self.lib, 'unlock_count').value, 0)
         C.c_int.in_dll(self.lib, 'lock_result').value = 0
         C.c_int.in_dll(self.lib, 'write_failure').value = 1
-        self.assertEqual(self.send(), -1)
-        self.assertEqual(self.observations[-1][1], -1)
+        self.assertEqual(self.send(), -2)
+        self.assertEqual(self.observations[-1][1], -2)
         self.assertEqual(C.c_int.in_dll(self.lib, 'unlock_count').value, 1)
 
 if __name__ == '__main__': unittest.main()

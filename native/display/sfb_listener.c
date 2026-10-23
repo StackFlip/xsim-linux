@@ -19,6 +19,8 @@ extern void mach_msg_destroy(void *);
 extern xsim_iosurface_ref IOSurfaceLookupFromMachPort(uint32_t);
 extern unsigned long IOSurfaceGetWidth(xsim_iosurface_ref);
 extern unsigned long IOSurfaceGetHeight(xsim_iosurface_ref);
+extern unsigned long IOSurfaceGetBytesPerRow(xsim_iosurface_ref);
+extern uint32_t IOSurfaceGetPixelFormat(xsim_iosurface_ref);
 extern uint32_t IOSurfaceGetID(xsim_iosurface_ref);
 extern void CFRelease(const void *);
 extern int printf(const char *, ...);
@@ -438,27 +440,36 @@ int main(int argc, char **argv)
             uint32_t width = (uint32_t)IOSurfaceGetWidth(surface);
             uint32_t height = (uint32_t)IOSurfaceGetHeight(surface);
             if (traceOrigin) {
-                printf("SFB presentation surface: host_pid=%d sequence=%llu surface_port=%u surface_id=%u width=%u height=%u\n",
+                printf("SFB presentation surface: host_pid=%d sequence=%llu surface_port=%u surface_id=%u width=%u height=%u stride=%lu format=0x%x\n",
                        getpid(), (unsigned long long)xsim_read_u64(data), surfacePort,
-                       IOSurfaceGetID(surface), width, height); fflush(0);
+                        IOSurfaceGetID(surface), width, height, IOSurfaceGetBytesPerRow(surface),
+                        IOSurfaceGetPixelFormat(surface)); fflush(0);
             }
             uint32_t rect0[4], rect1[4];
             for (unsigned j = 0; j < 4; ++j) {
                 rect0[j] = xsim_read_u32(data + 24 + 4 * j);
                 rect1[j] = xsim_read_u32(data + 40 + 4 * j);
             }
-            ++frames;
             origin.surface_id = IOSurfaceGetID(surface);
             origin.original_sequence = xsim_read_u64(data);
             origin.timestamp = xsim_read_u64(data + 8);
             origin.presentation_flags = xsim_read_u64(data + 16);
-            status = xsim_display_send_surface_identity_observed(fd, surface, frames, flags,
+            status = xsim_display_send_surface_identity_observed(fd, surface, frames + 1, flags,
                 &canvas, rect0, rect1, origin.presentation_flags,
                 traceOrigin ? report_frame : 0, &origin);
             CFRelease(surface);
             printf("Apple SimFramebuffer presentation exported: %d\n", status);
             fflush(0);
+            if (status == XSIM_IDENTITY_REJECTED) {
+                /* No transport bytes were written. Refuse only this request;
+                 * destroying its received descriptors also releases its fence. */
+                if (reply) refuse(&api, bytes, reply, 45, "Unsupported SFB identity presentation");
+                else mach_msg_destroy(bytes);
+                refused = 1;
+                break;
+            }
             if (status) { mach_msg_destroy(bytes); return 9; }
+            ++frames;
         }
         offset += length;
     }
