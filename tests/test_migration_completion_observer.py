@@ -24,7 +24,7 @@ class MigrationCompletionObserverTests(unittest.TestCase):
 
     def qualify(self, mode):
         saved = Path(tempfile.mkdtemp(prefix='migration-completion-', dir=os.environ.get(
-            'XSIM_OBSERVER_FIXTURE_EVIDENCE', ROOT / '.cache/large')))
+            'XSIM_OBSERVER_FIXTURE_EVIDENCE', ROOT / '.cache/large'))).resolve()
         source = ROOT / 'tests/migration_completion_fixture.c'
         observer = ROOT / 'tools/migration_completion_observer.py'
         binary, ready, go = [saved / name for name in ('fixture', 'ready', 'go')]

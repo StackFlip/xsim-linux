@@ -22,7 +22,7 @@ class CFPrefsPathObserverTests(unittest.TestCase):
 
     def qualify(self, detach_after_result):
         saved=Path(tempfile.mkdtemp(prefix='cfprefs-path-',dir=os.environ.get(
-            'XSIM_OBSERVER_FIXTURE_EVIDENCE',ROOT/'.cache/large')))
+            'XSIM_OBSERVER_FIXTURE_EVIDENCE',ROOT/'.cache/large'))).resolve()
         source=ROOT/'tests/cfprefsd_path_fixture.c'
         observer=ROOT/'tools/cfprefsd_path_observer.py'
         binary=saved/'fixture'; ready=saved/'ready'; go=saved/'go'

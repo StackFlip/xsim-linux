@@ -135,9 +135,16 @@ r2). Bootstrap server 1313117 and display server 164 are live and untouched.
 - Each GLM brief points at the stopped brief by path and hash, adds only the
   operational wrapper (commit-before-long-run, narrow question, trailer), and
   changes no technical content.
-- `python3 -m unittest discover -s tests` shows 423 tests, 5 failures,
-  5 skips on a clean checkout before any dispatch. The failing names are being
-  identified; they are recorded below once known. No dispatch depends on them.
+- `python3 -m unittest discover -s tests` showed 423 tests, 5 failures,
+  5 skips on a clean checkout before any dispatch. The five were the two
+  `test_cfprefsd_path_observer` cases and the three
+  `test_migration_completion_observer` cases. Both tests built their fixture
+  under the repo's `.cache/large` symlink and passed that unresolved host path
+  to `docker exec`; the container mounts only `/mnt/DATA/xsim-linux-cache`, so
+  the fixture never started and `ready` never appeared. Resolving the
+  directory through the symlink fixes all five (coordinator commit, bootstrap
+  test files, no observer or fixture change). The five skips are
+  environment-gated (clang-19, gdb on the host, frozen bridge dylib).
 
 ### Dispatches
 
