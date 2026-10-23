@@ -5,6 +5,23 @@ Next: Independently review the frozen Sandbox subject diagnostic provider, then 
 
 ## Memory-entry r2 qualification plan on the accepted v75 bytes, 2026-10-23
 
+Build result: the composed adapter is linked and every input is verified. The
+r2 `anonymous_vm.c` (`ad6f8de0`, staged with the checkout headers) recompiles
+to `d3ff2dc0`, byte-for-byte the r1 kernel-build-r3 object, and the v75
+`workloop.c` (`4c0b8032`, from the frozen v75 provider, cross-checked against
+the v75 build's candidate source) recompiles to `507fb37c`, byte-for-byte the
+v75 round's object. Relinking the accepted v75 object set with exactly those
+two objects substituted gives host `33b4bc9e` and simulator `04c534e9`; the
+composed adapters therefore differ from the accepted v75 bytes only in
+`anonymous_vm.o`. The server is candidate r2's frozen `61ce632a` (the v75
+round changed no server byte). Candidate r2's snapshot (39 payloads, manifest
+`9ae40172`), the v75 provider (13 payloads, `d845c816`), the display
+diagnostic capsule (56 payloads, `483086bf`) and the twelve `0d18753` files
+all audit clean. Aux's idle baseline inventory is recorded (accepted v75 bytes
+installed, four live baseline processes, no aux server or bridge; bootstrap's
+bridge 215275 observed only). Evidence:
+`.cache/evidence/native-memory-entry-qualification-20261023-glm-r1/`.
+
 This round, on xsim-native-aux only, composes the r2-corrected private
 memory-entry change (the twelve authenticated files of `0d18753`, byte-for-byte
 unchanged) on the accepted v75 workloop kernel bytes and answers two measured
