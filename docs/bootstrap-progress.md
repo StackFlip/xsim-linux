@@ -3,6 +3,31 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
 
+## Startup preflight refuses a retained zombie PID file
+
+The 2026-10-23 rollback's raw failed start reaches Darling with `.init.pid` still
+naming zombie server 1678442/start 10005962 and prints `Cannot open mnt namespace
+file`. Its separate recovery authenticates that exact zombie before setting the
+file aside. The reusable starter had no PID-file check. A synthetic test with a
+real zombie reproduces that omission at the startup call site.
+
+`start_bootstrap_native.py` now records a read-only PID-file preflight before
+mount or Darling commands. It refuses an existing file, including a zombie,
+absent PID or untrusted entry. PID, start ticks and process name are observations,
+not authority to clear the file. Recovery still requires separate owner
+authentication. The guard neither removes PID files nor signals processes.
+All 13 tests in the explicitly selected host module pass; no native build or
+protected test runs.
+
+The measured read-only owner preflight preserves server host 1313117/container
+1767278/start 15057223 on `bootstrap-v75-prefix`, nine live and 59 defunct
+processes, and bridge 215275/start 5065655. Ten installed hashes match accepted
+provider `227055fc`. All owner identities match reconciliation, no tracer is
+observed, and all 21 protected hashes, modes and mtimes match. This operational
+result includes no original execution or Simulator gate. The Status block,
+gate rows, metrics and four false acceptance checks stay unchanged. Evidence is
+`.cache/evidence/bootstrap-startup-preflight-20261023T073144Z-sol-r1-45803c17/final-summary.json`.
+
 ## Original cfprefsd's Sandbox call 12 subject is its process credential, UID and GID 1000
 
 Round `bootstrap-cfprefsd-sandbox-subject-v78-20261023-r1` adopts the reviewed v78

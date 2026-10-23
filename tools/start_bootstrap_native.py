@@ -5,6 +5,9 @@ Requires a running xsim-bootstrap container with no live server. It reuses the
 recorded prefix and provider bytes, waits for the read-only original runtime,
 and verifies that the server inherited regular-file output sinks. It never
 stops a container, installs providers or launches the Simulator.
+An existing .init.pid blocks startup, including a PID retained as a zombie.
+The guard records its Linux start ticks and preserves the file for separately
+authenticated owner recovery. It never clears a PID file or signals a process.
 
 --iokit-power-bridge names the socket of an already running host power bridge
 (kernel provider native-iokit-power-v68-provider-r1). The path must be a live
@@ -30,6 +33,79 @@ LARGE = Path('/mnt/DATA/xsim-linux-cache')
 DOCKER = ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
 ORIGINAL = '/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/sbin/launchd_sim'
 LOG_LEVELS = ('error', 'warning', 'info', 'debug')
+
+INIT_PID_PREFLIGHT = r'''
+import json, os, stat, sys
+from pathlib import Path
+
+def fingerprint(st):
+    return (st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid,
+            st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+def process(pid):
+    text = Path('/proc/%d/stat' % pid).read_text()
+    end = text.rindex(')')
+    fields = text[end + 2:].split()
+    return dict(pid=pid, comm=text[text.index('(') + 1:end], state=fields[0],
+                ppid=int(fields[1]), start_ticks=fields[19])
+
+def inspect(prefix):
+    path = Path(prefix) / '.init.pid'
+    result = dict(prefix=prefix, init_pid_file=str(path), startup_allowed=False,
+                  classification='untrusted', identity_authenticated=False)
+    try:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            result.update(startup_allowed=True, classification='absent',
+                          reason='No .init.pid exists; the separate live-server check still applies.')
+            return result
+        with os.fdopen(fd, 'rb') as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode):
+                raise ValueError('.init.pid must be a regular file, without symlinks')
+            raw = stream.read(65)
+            value = raw.strip()
+            if len(raw) > 64 or not value.isdigit() or not 0 < int(value) < 2**31:
+                raise ValueError('.init.pid must contain one positive Linux PID')
+            pid = int(value)
+            result.update(pid=pid, file=dict(device=before.st_dev, inode=before.st_ino,
+                          mode=oct(stat.S_IMODE(before.st_mode)), uid=before.st_uid,
+                          gid=before.st_gid, mtime_ns=before.st_mtime_ns))
+            try:
+                first = process(pid)
+            except FileNotFoundError:
+                result.update(classification='stale_absent', reason=
+                              '.init.pid names absent PID %d; preserve it pending owner-authenticated recovery.' % pid)
+            else:
+                second = process(pid)
+                if any(first[k] != second[k] for k in ('pid', 'comm', 'start_ticks')):
+                    raise ValueError('PID identity changed during .init.pid preflight')
+                result['process'] = second
+                if second['comm'] != 'darlingserver':
+                    result.update(classification='untrusted_process', reason=
+                                  '.init.pid names a process other than darlingserver; preserve both.')
+                elif second['state'] == 'Z':
+                    result.update(classification='stale_zombie', reason=
+                                  'Stale .init.pid names zombie darlingserver PID %d, start ticks %s; '
+                                  'preserve it pending owner-authenticated recovery.' % (pid, second['start_ticks']))
+                else:
+                    result.update(classification='live', reason=
+                                  '.init.pid names a non-zombie darlingserver; preserve the existing owner.')
+            if fingerprint(before) != fingerprint(os.fstat(stream.fileno())) or fingerprint(before) != fingerprint(path.lstat()):
+                raise ValueError('.init.pid changed during preflight')
+    except (OSError, ValueError, IndexError) as error:
+        result.update(startup_allowed=False, classification='untrusted',
+                      reason='Cannot authenticate .init.pid for startup; preserve it: ' + str(error))
+    return result
+
+print(json.dumps(inspect(sys.argv[1])))
+'''
+
+
+def init_pid_preflight_command(prefix):
+    """Read the PID file in its own PID namespace, without invoking Darling."""
+    return DOCKER + ['python3', '-I', '-S', '-B', '-c', INIT_PID_PREFLIGHT, str(prefix)]
 
 
 def owned(path, large=LARGE):
@@ -109,6 +185,10 @@ def main():
         ps = run('servers-before', DOCKER+['ps', '-eo', 'pid,stat,args'])
         if any(len(f := line.split(None, 2)) == 3 and not f[1].startswith('Z') and f[2].startswith('darlingserver ') for line in ps.splitlines()):
             raise ValueError('Preserve the already running bootstrap server')
+        preflight = json.loads(run('init-pid-preflight', init_pid_preflight_command(prefix)))
+        report['init_pid_preflight'] = preflight
+        if not preflight['startup_allowed']:
+            raise ValueError(preflight['reason'])
         mountinfo = run('mountinfo-before', DOCKER+['cat', '/proc/self/mountinfo'])
         mounted = any(len(f := line.split()) > 6 and f[4] == '/ios-mount-root' and 'ro' in f[5].split(',') and ' - fuse ' in line for line in mountinfo.splitlines())
         if not mounted:
