@@ -1,12 +1,12 @@
 ## Status
 Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
-Next: Bootstrap's in-flight memory-entry replay proceeds on the v76 release; the qualified call-12 release /mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-provider-r1 (snapshot 9924fead) is the next kernel handoff for bootstrap to adopt over 227055fc per its receiving instructions on a new short prefix and replay original cfprefsd's com.apple.PrototypeTools.plist write.
+Next: The integrated candidate remains unqualified after the required credential controls fail their unchanged ENOSYS assertions; the coordinator must resolve the gate contract before another round, and bootstrap must not adopt v80.
 
 ## Integrated v80 round on aux: gate (d) fails; no release, 2026-10-23 (GLM r3, Sol r4)
 
-This section records the measured round as it proceeds; the round is complete
-only when the final freeze or stop is committed. The integrated provider is
+This round ends at the failed credential gate below, without a release.
+The integrated candidate is
 built as the brief specifies: the server is the authenticated v78 source
 (2261 files, sandbox.cpp 8de18731 and memory.c beedb98d re-verified against the
 v78 archive) plus the committed v79 call-12 patch applied once (sandbox.cpp
@@ -110,6 +110,27 @@ hashes and unchanged server identities are in
 referenced run records. The brief forbids loosening the expectations, so no
 source or test changes, reruns or integrated release follow. `stop.json`
 records the failed gate and the decision needed before another round.
+
+Cleanup completes with exit 0. Before shutdown, the candidate server is
+verified as host 2687711, container 3019443, start 17454541, executable
+`9ddda22c`. Explicit `DPREFIX=/mnt/DATA/xsim-linux-cache/v80a` shutdown
+returns 0. The same server is proven zombie, and its `.init.pid` is set
+aside as `.init.pid.integrated-v80-sol-r4-stale-3019443`. The round's
+read-only bind fixture is unmounted. Accepted host bytes are restored from
+the authenticated rollback tar `e696c357`, with hashes, modes, ownership
+and timestamps verified: server `21c09915`, adapter `a4a4361d`, kernel
+library `87ed8754`. The preserved accepted overlay still matches rollback
+adapter `2ccc49f6` and simulator kernel `ce28a1a2`; idle prefix `wl75b`
+remains available, with no accepted server started. The final read-only
+inventory passes 12 checks, with four live baseline processes, 125 defunct,
+and no server, owned bridge, viewer or tracer. Bootstrap's concurrent replay,
+bridge 215275 and inhibitor, display server 164, and native are observed
+from the host only. No integrated release is created. The original-process
+Blocker and Evidence lines, PORTING, README, metrics and all four false
+Simulator acceptance checks remain unchanged. Closing evidence is
+`.cache/evidence/native-integrated-v80-20261023-sol-r4/final-inventory.json`;
+`cleanup-shutdown.json` and `cleanup-restored.json` retain each cleanup step.
+Executor is OpenAI `gpt-6.1-sol`, maximum reasoning, with no nested agents.
 
 ## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
 
