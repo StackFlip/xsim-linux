@@ -10631,3 +10631,7 @@ This prepares reviewable files; its generated start script loads the parent
 job only when explicitly executed. The UI stage is a separate `--stage ui`
 configuration, with the same data identity. Do not start both parent jobs at
 once or install changing providers into a running prefix.
+
+## Planned CoreFoundation preference validation static analysis, 2026-10-23 (Sol r1)
+
+OpenAI gpt-6.1-sol will read the existing CoreFoundation disassembly and the unchanged runtime image, resolve the three preference-write methods and their callees, and record the ordered kernel-result comparisons between successful Sandbox access and final-name cleanup. The report will distinguish code facts from inferences about the measured uid 0 files and Darwin uid 1000 credential, cite instruction addresses and file offsets, and cite XNU's new-file ownership defaults. This host-only round runs no container, Darling command, build or Apple process and does not claim the concurrent bootstrap capture. Evidence and the eventual report are under `.cache/evidence/cf-preference-validation-static-20261023-sol-r1/`. No Status, gate or metric changes.
