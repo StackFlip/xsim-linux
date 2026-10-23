@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original backboardd's SimulatorHID touch-service GraphicsOrientation update opens a second framebuffer connection, which the accepted listener refuses with EBUSY before the library raises an assertion.
 Evidence: `.cache/evidence/bootstrap-backboardd-exception-log-20261024-r12/display-handoff.md`
-Next: Bootstrap replays with the frozen display handoff after the original-client and display regressions pass.
+Next: Bootstrap adopts frozen display-hid-touch-property-host-handoff-20261024-sol-r1 and replays original backboardd and SpringBoard.
 
 ## Frozen partial-rectangle handoff is ready for bootstrap (2026-10-23)
 
@@ -5755,3 +5755,12 @@ Original SimulatorHID GraphicsOrientation integer 0 now returns 1 with an existi
 The after-r1 run lasts 96.363 seconds and also completes original Core Animation rendering, four matched Qt paints with stale=0 and diagnostic=0. The regressions-r1 run lasts 100.576 seconds. One listener serves four clients, including the exact (226,1230,718,12) partial rectangle with zero changed bytes outside it, truthful refusals, simultaneous query sessions, exclusive swapchains, independent callback death, stale handles and sequential abandon/release. Every client exits 0. All 27 focused Python tests pass, covering Indigo lifetime, identity pixels, display mode and Qt protocol. The full suite is not run while bootstrap is live.
 
 Evidence is .cache/evidence/display-hid-touch-property-20261024-sol-r1/after-verification.json and regressions-r1/verification.json. The unchanged provider and existing display prefix remain installed. No original backboardd or SpringBoard ran in this owner. A frozen receiving handoff and bootstrap's original-process replay remain required. All four Simulator acceptance checks remain false. Executor OpenAI gpt-6.1-sol.
+
+
+## Frozen touch-property handoff is ready for bootstrap (2026-10-24)
+
+The receiving directory is /mnt/DATA/xsim-linux-cache/display-hid-touch-property-host-handoff-20261024-sol-r1. Its snapshot manifest SHA is b50f3f30aa6bc0b306aea75c4c34bf17fa70ffc406a078c3129977acf31099c0. Its changed listener SHA is cd5ed9f7693b1a158f1901ea0e0aeb7e9adf35bb0e60a453780ddc7d9fefeffc. All 374 payload hashes, the exact file inventory, payload modes 0444 and directory modes 0555 verify, without symlinks or extras. The six numbered steps in receiving.md replace only bootstrap's display/sfb-listener executable and handoff metadata relative to accepted listener 020db828. Indigo 58441f0a and every adapter remain unchanged.
+
+The final frozen-r1 run executes that exact frozen listener on xsim-display. The original touch property with a concurrent framebuffer connection returns 1 and exits 0 without the exception, freshly authenticated against mapped SimulatorHID bytes. The driver exits 0 in 28.728 seconds. Its exact commands, stdout/stderr, image and provider hashes, wire exchange, prior failures and regressions remain under .cache/evidence/display-hid-touch-property-20261024-sol-r1/. final-summary.json joins those records; proposed-porting-row.md is for bootstrap and no PORTING, README or metrics file was edited.
+
+The server was absent at dispatch entry. After measurement, explicit-DPREFIX darling shutdown returns 0 and restores the absence of any live server. Final read-only inventory matches the two original live processes, sleep PID 1 and read-only FUSE PID 25. Stopped server 162 and launchd 177 remain as two zombies under the container's non-reaping sleep PID 1; they are preserved and no clean-reaping result is claimed. All ten installed provider hashes remain unchanged and every TracerPid is zero. No other owner's domain was operated. Bootstrap still owes the original-process replay, and all four acceptance checks remain false. Model OpenAI gpt-6.1-sol.
