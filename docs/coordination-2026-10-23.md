@@ -428,3 +428,35 @@ logs the actual wait result, semaphore and owning Darwin thread in that
 default case before aborting, frozen over v80 for bootstrap. Server panics
 are in the class Claude's filter stops; Codex is tried first under the rule,
 GLM-5.3 takes the unchanged brief at its 14:55 UTC reset if Codex rejects it.
+
+### Dispatch 10 stop: Codex filter on the semaphore-panic brief, late in the round
+
+Codex (xhigh) worked the panic brief for 34 minutes, committed the v81
+diagnostic build (`6310b2c`, `bb37f36`), installed it on aux, reached the
+diagnostic through a controlled gdb injection on its own server, and was
+running the 18-gate regression when its provider ended the session with
+"This content was flagged for possible cybersecurity risk" at 13:29 UTC. Not
+an initial-screening stop. Record:
+`.cache/evidence/native-semaphore-panic-20261023-sol-r1/filter-stop.json`.
+The regression kept running as an orphan on prefix `sem81b`;
+`tests/test_semaphore_panic_observer.py` was left modified and uncommitted.
+
+Per the rule: (1) a Codex preservation round (dispatch 11, reasoning high,
+brief by path) waits for the orphan run, checkpoints the authorized work as
+UNQUALIFIED, restores aux and writes the resume handoff; (2) the unchanged
+brief goes to GLM-5.3 at its 14:55 UTC reset (one-shot wake-up scheduled for
+17:58 local), skipping Claude for this class; (3) if GLM also rejects it,
+the brief stops under the three-provider rule.
+
+### Dispatch 9 interim: the first preference write still does not persist on v80
+
+Bootstrap's v80 replay (composition `b2202604`, `bootstrap-v80-prefix`,
+commit `6f96100`) records original cfprefsd creating
+`com.apple.PrototypeTools.plist` at 203.8 s and deleting it 23 ms later, no
+MODIFY event, no persisted file. So a server that answers call 12 with 0 for
+an unconfined task's descriptor is not sufficient on the real path: either
+cfprefsd's real request does not get 0, or CoreFoundation fails at a later
+site. The replay continues; the call-12 reply and the next site are not
+captured in this untraced run. v80 carries the opt-in subject trace from v78,
+so the next bootstrap step can read cfprefsd's actual call-12 record without
+a debugger.
