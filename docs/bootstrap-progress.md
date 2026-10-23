@@ -3,6 +3,21 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
 
+## Memory-entry v76 replay plan, 2026-10-23
+
+Round `bootstrap-memory-entry-v76-20261023-r1` will verify kernel release
+`f9badbb4`, confirm installed base `227055fc`, then compose only its server and
+two adapter changes on a new short bootstrap prefix. It will preserve power
+bridge 215275 and the shared v42 data, verify installed hashes, and run one
+untraced original SpringBoard replay under a detached bounded supervisor for
+at least 1500 seconds after registration. After data migration it will record
+SpringBoard's survival or exit and any SFB presentation and Qt screen change.
+Cleanup authenticates exact survivor PIDs and start ticks. Advancement retains
+the new prefix; a failed replay restores v75. No result or gate change is
+claimed by this plan. Evidence is
+`.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/round.json`.
+
+
 ## Startup preflight refuses a retained zombie PID file
 
 The 2026-10-23 rollback's raw failed start reaches Darling with `.init.pid` still
