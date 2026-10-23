@@ -3,6 +3,26 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Display should qualify the captured nonzero-origin SimFramebuffer presentation and exporter failure in bootstrap-memory-entry-v76-20261023-r1 before another full migration replay; bootstrap retains the prior assertion blocker until _prepareBacklightServices passage is captured.
 
+
+## Partial-rectangle original replay plan, 2026-10-23
+
+Round `bootstrap-v76-partial-rect-20261023-r2` will compose frozen kernel
+release `f9badbb4` and display handoff `4809c9d6` over accepted `227055fc`,
+changing only the previously adopted kernel bytes and the qualified listener.
+Display receiving step 3 requires a new short owned prefix because the
+installed provider set changes. Bootstrap will create `private/var/tmp` before
+the first server start, preserve the power bridge and v42 data, verify installed
+hashes, and measure one untraced original replay for at least 1600 seconds
+after registration. The record will join the fourth presentation, listener
+lifetime, Qt window and payload hashes, migration completion, SpringBoard
+survival or exits, and any logged SIGKILL sender. A debugger is conditional
+on needing a new trap site and requires exact synthetic qualification first.
+Cleanup checks exact PIDs and start ticks. Advancement retains the new
+composition; otherwise bootstrap restores accepted v75. No result, gate or
+metric change is claimed by this plan. Evidence is
+`.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/round.json`.
+
+
 ## Original progress frames reach Qt; SpringBoard passage remains unproved, 2026-10-23
 
 Round `bootstrap-memory-entry-v76-20261023-r1` adopts frozen kernel release
