@@ -344,3 +344,20 @@ Per the rule the next provider takes the unchanged brief now.
 GLM-5.3 becomes eligible again when its OpenCode limit resets; the time is
 not known. Today it cleared both paired-stopped briefs and two thirds of the
 integration before the limit.
+
+### Reasoning-effort policy and the OpenCode limit
+
+The user's OpenCode dashboard at about 12:25 UTC: rolling limit 100% used,
+resets in 2 h 28 min (GLM-5.3 eligible again at about 14:55 UTC); weekly 40%
+used, resets in 2 days 11 h; monthly 20%; 521 requests and 82.1 M tokens this
+period, 99% on GLM-5.3. Today's three completed GLM rounds and the stopped
+fourth all ran at reasoning `max`, inherited from the earlier Codex dispatch
+convention without a cost check. The user asked why not high or xhigh.
+
+Policy from now on: GLM-5.3 dispatches use `variant=high`; Codex dispatches
+use `reasoningEffort=xhigh`; `max` only for a round whose single question is
+a hard design or debugging decision (naming a new trap site, choosing a
+backend contract), never for release, continuation, replay or gate-running
+rounds. The two Codex rounds already running keep their settings. The weekly
+OpenCode budget is the next ceiling, so GLM takes filtered-class briefs only
+and nothing Codex can do.
