@@ -3,6 +3,20 @@ Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EA
 Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
 Next: Bootstrap may receive the frozen server-only release native-sandbox-call12-v82-provider-r1 (snapshot 33e0b408) over its retained v80 composition on a new short prefix and run one original untraced replay watching whether com.apple.PrototypeTools.plist persists with real bytes and whether the migration-completion plist persists so the next boot skips migration.
 
+## v83 audit-token backend builds, live qualification pending, 2026-10-24 (Sol r2)
+
+The corrected v83 patch builds server f6a7f7d9 from the authenticated v82
+lineage. The builder proves that only src/sandbox.cpp differs and the
+protocol ABI hashes match. Beyond the duplicate variable and marker-mask
+fixes, the foreign subject stays locked through result copyout, unmeasured
+audit-token mach operations keep 78, and operation-string copy errors keep
+their existing values. The PID variant remains the signed self-PID contract;
+the exact new preference and null-operation shapes also work by self PID.
+The GLM plan's +0x2c marker and 0x2d preference-filter descriptions were
+superseded by its own measured +0x28 control and 0x1c filter records.
+No original-process advance is claimed. Evidence is the Sol r2 directory's
+runs/build-final-v83.json and records/prepared-source-correction.diff.
+
 ## Continuation after the v82 audit-token baseline capacity stop, 2026-10-24 (Sol r2)
 
 OpenAI gpt-6.1-sol, xhigh reasoning, continues steps 2 through 4 from the
