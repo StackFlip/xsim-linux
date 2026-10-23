@@ -1042,3 +1042,17 @@ backtrace, no debugger needed; one short boot names what backboardd throws
 and from where (brief
 `.cache/evidence/bootstrap-backboardd-exception-log-20261024-r11/coordinator-brief.txt`).
 The watchdog has ticked three times and reported the coordinator alive.
+
+### Dispatch 25 result: switches proven, window lost to the old PID guard; rerun as dispatch 26
+
+Codex (`69a6aa3`, `3dc5811`) proved the two libobjc switches print through an
+owned probe and that both original jobs inherited them with stderr paths,
+then its controller ended the window at 160 s on the inherited PID-guard
+estimate (313,465 against a direct counter of 88), before backboardd's
+fault at about 293 s; both logs were still empty. The previous v83
+configuration was restored. That guard was replaced in r4 by an
+authenticated namespace-counter read; dispatch 26 (Codex xhigh) reruns the
+same configuration with that guard and a 600 s window
+(`.cache/evidence/bootstrap-backboardd-exception-log-20261024-r12/coordinator-brief.txt`).
+Lesson for every future bootstrap brief: name the namespace-counter PID
+guard explicitly; the old estimate has now cost three windows.
