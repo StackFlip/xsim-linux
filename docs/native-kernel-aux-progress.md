@@ -3661,3 +3661,41 @@ short prefix is sem81b, with console output held in a persistent evidence file.
 The revised observer skips portless internal semaphores and passes the exact
 offline signal, trap, injection and fault fixture before a second owned attach.
 Offline setup failures and both diagnostic build candidates are preserved.
+
+
+## UNQUALIFIED v81 preservation checkpoint after provider rejection, 2026-10-23
+
+OpenAI `gpt-6.1-sol` preserves the interrupted v81 diagnostic round without
+executing its stopped technical brief. V81 r3 server `9a80c001` adds semaphore
+panic diagnostics over integrated v80 `ca313a28` and retains the existing panic.
+Its read-only candidate manifest `2eff22f8` and install tar `02c0b078` verify.
+Installed hashes recorded by the round are server `9a80c001`, host adapter
+`c9840869`, host kernel `276cff0b` and overlay adapter `fae770af`. The measured
+controlled injection reaches both diagnostic records with raw -1 at the
+continuation conversion and still aborts. This is reachability evidence, not a
+natural reproduction. Its earlier failed SIGPIPE injection is also preserved.
+Ordinary controls exit 0. The saved final offline observer test exits 0, and
+its exact fixture and observer match the retained source. The uncommitted test
+changes belong to this round and are preserved byte for byte with this note.
+
+The orphan 18-gate run ends on its own at 13:30:12.020534 UTC, after the
+13:29 provider rejection and before preservation's first process inventory at
+13:31:42 UTC. All 18 gate records exist, 17 pass and workloop exits 18; the
+aggregate exits 1 in 604.406 seconds with the same server identity. The planned
+comparison against the documented workloop exception has not run, so regression
+qualification is incomplete. Separate S2C controls, bounded storm reproduction
+attempts, measurements qualification, cleanup gates and release freeze were not
+completed by the stopped round. No natural panic reproduction or original Apple
+daemon result is established. No v81 release directory, release-frozen record,
+regression-qualified record or measurements record exists at inventory. The
+receiving instructions and freeze script are preparatory and confer no release
+qualification. The rejection and unchanged technical brief identity remain in
+`.cache/evidence/native-semaphore-panic-20261023-sol-r1/filter-stop.json`.
+
+Everything retained here is UNQUALIFIED. Preservation evidence, the full file
+inventory, accepted-byte restoration, final aux inventory and exact resume and
+reinstall instructions are recorded separately under
+`.cache/evidence/native-semaphore-panic-preservation-20261023-sol-r1/`.
+No new build, probe, debugger, Apple process or test runs in this preservation;
+broad discovery would execute interrupted technical work. The Status block,
+PORTING gates and metrics stay unchanged. All four acceptance checks remain false.

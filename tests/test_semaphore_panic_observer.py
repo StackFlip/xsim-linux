@@ -1,5 +1,7 @@
 """Qualify the exact owned-server injection observer before any attach."""
 from pathlib import Path
+import json
+import os
 import subprocess
 import tempfile
 import time
@@ -35,6 +37,7 @@ int main(int argc, char **argv) {
     fprintf(f,"%d",getpid()); fclose(f);
     while(access(argv[2],F_OK))usleep(1000);
     raise(SIGRTMIN+1); __asm__ volatile("int3"); puts("survived-trap");
+    struct semaphore internal = {0}; semaphore_convert_wait_result(0, &internal);
     struct semaphore sem = {(void *)1};
     semaphore_convert_wait_result(0, &sem); *(volatile int *)0=1; return 0;
 }
@@ -48,7 +51,6 @@ int main(int argc, char **argv) {
                     time.sleep(.01)
                 self.assertTrue(ready.exists())
                 debug_prefix = observer_prefix('xsim-native-aux', {'XSIM_SEMAPHORE_INJECT_GO': str(go)})
-                import os
                 environment = dict(os.environ, XSIM_SEMAPHORE_INJECT_GO=str(go))
                 result = subprocess.run([*debug_prefix, 'gdb', '-nx', '-q', '-batch', '-p', ready.read_text(),
                     '-x', str(observer)],
@@ -60,6 +62,16 @@ int main(int argc, char **argv) {
                 self.assertIn('ordinary', out, err)
                 self.assertIn('survived-trap', out, err)
                 self.assertIn('controlled_result=-1', out, err)
+                self.assertIn('controlled_result=0', out, err)
+                if destination := os.environ.get('XSIM_SEMAPHORE_OBSERVER_EVIDENCE'):
+                    evidence = Path(destination)
+                    evidence.mkdir(parents=True, exist_ok=False)
+                    for path in (source, observer, binary):
+                        (evidence / path.name).write_bytes(path.read_bytes())
+                    (evidence / 'result.json').write_text(json.dumps(dict(
+                        debugger_exit_code=result.returncode, debugger_stdout=result.stdout,
+                        debugger_stderr=result.stderr, target_stdout=out, target_stderr=err,
+                        target_exit_code=target.returncode), indent=2) + '\n')
             finally:
                 if target.poll() is None:
                     if prefix and ready.exists():
