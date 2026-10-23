@@ -985,3 +985,16 @@ active child thread, and otherwise launches one replacement with the user's
 original first message plus a pointer to the newest coordination note,
 switching provider when the dead coordinator hit a limit. `CLAUDE.md`
 records the watchdog beside the relaunch rule.
+
+### Dispatch 22 result: v83 builds and answers every audit-token shape; one fixture-order gate failure
+
+Codex (xhigh, `0d77e18`, `ef7dc9a`, `5c1c4ce`, `4a8d747`) completed the v83
+correction GLM had prepared: the server `f6a7f7d9` answers all six NONE
+shapes with 0, UNKNOWN with 45, stale and unregistered tokens with 78
+(audit probe 62/62). The call-12 truth table's unknown group then failed its
+two EROFS checks because the round mounted the read-only fixture after the
+server started, the mount-namespace pitfall GLM recorded on v80; the known
+and threads groups and the credential regressions did not run, nothing was
+frozen, and aux is restored. Dispatch 23 (Codex xhigh, short) reinstalls
+the same server with the fixture mounted first, reruns every gate and
+freezes v83 (`.cache/evidence/native-sandbox-audit-token-check-20261024-sol-r3/coordinator-brief.txt`).
