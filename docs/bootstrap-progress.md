@@ -4,6 +4,39 @@ Evidence: .cache/evidence/bootstrap-v80-20261023-r3/final-summary.json
 Next: Capture original backboardd's post-migration fault site with a qualified observer and trace cfprefsd's still-failing preference write; retain integrated v80 on bootstrap-v80-prefix, with SpringBoard's backlight-service passage unproved.
 
 
+## Preserved capture records after provider rejection, 2026-10-23
+
+Preservation round `bootstrap-v80-capture-preservation-20261023-r1` waits for
+the detached second replay to finish on its own at 14:32:20 UTC, with controller
+and recovery exits 0. Its original observation window ends at 1750.405 seconds;
+the first registered attempt ended at 138.285 seconds on the false PID guard.
+The saved signals-only observer attaches to first original backboardd at
+1400.374 seconds and records SIGSEGV at PC `0x7b10863a7c8f`, original
+`libunwind.dylib` image VM `0x6c8f`, file offset `0xac8f`, at `call *%rax`.
+Siginfo reports address 0 and code 128; the backtrace has no resolved symbols.
+The later cfprefsd observer records call 12 returning raw -13, then the
+CoreFoundation return -1, cache result 7, `Path not accessible` and unlink 0.
+The final static trace has 119 completed records, no drops, and 118 cfprefsd
+replies of -13/value 0. Original datamigrator exits 0, backboardd exits SIGSEGV,
+and SpringBoard exits SIGKILL; cleanup signals remain separately recorded.
+Qt captures show a progress track, black after migration and the fault, then
+progress again. The fault's caller and cause, SIGKILL sender, first preference
+write under the debugger, and SpringBoard backlight-service passage remain
+uncaptured. All stopped-round runtime results, analyses, captures and mutable
+scripts remain **UNQUALIFIED**; only the committed qualifications `e20f775` and
+`307e3bf` retain their qualification. The rejection is preserved at
+`.cache/evidence/bootstrap-v80-capture-20261023-r4/filter-stop.json`.
+Independent owner checks pass 20/20 with nine live baseline processes, 91
+defunct, no original or managed survivor, and no task tracer. Composition
+`b2202604`, server container 2917644/host 3561027/start 18127188, prefix
+`bootstrap-v80-prefix`, and power bridge 215275/start 5065655 with its inhibitor
+remain live. The full suite passes 434 tests with five skips. This checkpoint
+starts no replay or original-process attachment and installs nothing. Status,
+PORTING, README, metrics and all four acceptance checks stay unchanged. Commands,
+record hashes, observations and the resume point are in
+`.cache/evidence/bootstrap-v80-capture-preservation-20261023-r1/handoff.md`.
+
+
 ## Qualified capture plan on the retained integrated prefix, 2026-10-23
 
 The first controller attempt ends its original window at 138.010 seconds,
