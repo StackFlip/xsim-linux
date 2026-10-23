@@ -42,6 +42,34 @@ stopped by exact identity, and no CA host processes or sockets remain.
 Evidence: `.cache/evidence/native-integrated-v80-20261023-glm-r3/runs/`
 (012 through 022).
 
+Gate set (b), the call-12 checks: **yes.** Using the v79 round's unchanged
+probe bytes (dc945f2f) with a read-only btrfs fixture prepared and mounted
+inside aux exactly as that round did (uid 1000 owned, 600 file, bind-mounted
+read-only, refused write proven by the very uid with "Read-only file system"),
+the probe in candidate mode answered all three subject runs with zero
+failures: unknown 187 checks, known 188 checks, threads 97 checks. The
+six-case truth table matches the v79 round's records exactly: an unconfined
+NONE task's sandbox_passthrough_access(fd, 0x102) on a real O_RDONLY|O_CREAT
+descriptor of a writable directory returns 0; a closed descriptor EBADF 9; a
+negative descriptor EINVAL 22; a descriptor whose retained btrfs parent sits
+on the read-only bind mount (read_only_mount_proof write_open=-30) EROFS 30;
+a raw-fork UNKNOWN caller EOPNOTSUPP 45 with its call-2 self query at -45;
+and call2_preserved raw=0 value=1 answer=0 identical on every run. One failed
+attempt is recorded and explained: the first unknown/known runs (runs 030/031)
+failed only the read-only case because this round created the fixture bind
+mount AFTER starting the server — the server's own mount namespace (proven
+in runs 033/035: the container namespace held the mount, the server's did
+not) never saw it, so the probe's write-proof open succeeded with a real
+descriptor and the server truthfully granted 0 for a writable parent. The fix
+followed the documented procedures: the server was shut down (verified by
+PID 2662368, start ticks 17386609 and executable SHA equal to the installed
+9ddda22c server), the prefix's stale .init.pid 3015229 was proven zombie and
+set aside, and the unchanged candidate server restarted on the reused prefix
+(new instance PID 2687711, start ticks 17454541) with the mount already in
+place — the server's namespace then held the read-only mount and every case
+passed. Evidence: `.cache/evidence/native-integrated-v80-20261023-glm-r3/runs/`
+(023 through 043).
+
 ## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
 
 This round answers one measured question on xsim-native-aux: does one integrated
