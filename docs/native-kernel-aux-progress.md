@@ -3,6 +3,34 @@ Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EA
 Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
 Next: Bootstrap may receive the frozen server-only release native-sandbox-call12-v82-provider-r1 (snapshot 33e0b408) over its retained v80 composition on a new short prefix and run one original untraced replay watching whether com.apple.PrototypeTools.plist persists with real bytes and whether the migration-completion plist persists so the next boot skips migration.
 
+## v83 audit-token probe passes; call-12 fixture check fails, 2026-10-24 (Sol r2)
+
+The unchanged GLM probe ad1ae51f runs through original libsystem_sandbox
+b9728e96 on candidate server f6a7f7d9, fresh prefix sb83b, and exits 0 in
+36.630 seconds with 62 checks and no failures. All three token queries and
+their self-PID equivalents answer 0 for NONE. The stale version and
+unregistered token answer 78. The raw-fork UNKNOWN requester answers 45;
+the live UNKNOWN subject version scan finds one 45 and 23 stale-version 78
+answers. Existing mach-lookup, mach-task-name and direct call-2 self query
+stay intact. All near-miss flags remain 78.
+
+The next required run, the unchanged frozen v82 call-12 probe d285c63e in
+unknown-group mode, exits 1 in 28.714 seconds: 197 checks, two failures.
+At source line 177 the read-only proof opens for write with fd 25 instead
+of returning raw -30. At line 47 call12 read_only_directory returns 0,
+errno 0, where EROFS 30 was expected. The preference reproduction and all
+other printed call12 cases pass; the direct self query remains
+raw=0 value=1 answer=0. This is a failed qualification, not evidence of a
+read-only authorization regression: the proof itself was writable. The
+fixture was mounted after the server started, and the recorded server and
+container-init mount namespaces differ. Mount propagation is the likely
+fixture problem; it is not rerun under this brief's explicit stop condition.
+Known-group, threads and both credential regression modes remain unrun.
+An optional cross-process NONE probe was built but not run; its source is
+preserved in evidence and removed from tracked changes. No v83 release is
+created or authorized for adoption. Evidence: the Sol r2 directory's
+runs/probe-v83.json, runs/truth-v83-unknown.json and records/stop.json.
+
 ## v83 audit-token backend builds, live qualification pending, 2026-10-24 (Sol r2)
 
 The corrected v83 patch builds server f6a7f7d9 from the authenticated v82
