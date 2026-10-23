@@ -775,3 +775,21 @@ addendum). (17) The exception capture resumes only after v82: if the second
 boot skips migration, the fault point arrives in a few minutes instead of 27,
 and one short GLM round with the corrected symbol key, or
 `objc_exception_throw` alone, answers it cheaply. GLM is otherwise idle.
+
+### Host reboot at 17:08 UTC, environment recovered at 17:16 UTC
+
+The host rebooted at 17:08 UTC (`last -x`: system boot 20:08 local). All four
+xsim containers exited 255 together, the host runtime mount and the
+bootstrap power bridge 215275 died, and the GLM exception-capture round was
+marked cancelled by the reboot, not by anyone. The data disk holding the
+runtime DMG (`/dev/sda2`) was not remounted automatically; the coordinator
+mounted it with `udisksctl` (no root needed) and ran
+`tools/recover_environment.sh`: host runtime26-mount restored as a user
+systemd unit, four containers started, every in-container APFS mount
+restored, no darlingserver started. Codex's running v82 round asked for
+recovery authorization; it was told the environment is already restored,
+to verify the mounts, start a replacement bootstrap power bridge, treat the
+absent servers and stale `.init.pid` files accordingly, and continue. Every
+owner's live server is gone: display restarts its own when it next runs;
+kernel-aux was idle. Retained prefixes and frozen releases on DATA are
+intact. The cancellation record was corrected to a host-reboot record.
