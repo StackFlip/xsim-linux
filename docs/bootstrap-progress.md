@@ -4,6 +4,26 @@ Evidence: .cache/evidence/bootstrap-v80-20261023-r3/final-summary.json
 Next: Capture original backboardd's post-migration fault site with a qualified observer and trace cfprefsd's still-failing preference write; retain integrated v80 on bootstrap-v80-prefix, with SpringBoard's backlight-service passage unproved.
 
 
+## Qualified capture plan on the retained integrated prefix, 2026-10-23
+
+Round `bootstrap-v80-capture-20261023-r4` will replay the retained `b2202604`
+composition once on `bootstrap-v80-prefix`, without installation. Entry owner
+checks pass 20/20 with nine live processes. The mapping-based selector rejects
+its own command text. The exact signals-only observer passes synthetic
+SIGRTMIN+1, handled int3, unhandled int3, null fault and bounded detach during
+thread churn. Its first failed qualification and corrected second attempt are
+preserved. Both cfprefsd observers pass their exact synthetic cases. The server
+will restart on the same prefix with the v78 subject-trace variables, then pass
+a warmup before loading any original. The preference write observer will attach
+before cfprefsd's first write; the signals-only observer will attach to the
+first original backboardd by 1450 seconds or the migration exit. The replay
+will last at least 1750 seconds after registration. `sudo -n true` requires a
+password and tracefs is not writable, so the non-attaching SIGKILL sender trace
+is unavailable and skipped. Evidence and command records are under
+`.cache/evidence/bootstrap-v80-capture-20261023-r4/`. This is preparation; the
+Status blocker, gate row, metrics and four acceptance checks are unchanged.
+
+
 ## Integrated v80 completes migration; backboardd and SpringBoard then fail, 2026-10-23
 
 Round `bootstrap-v80-20261023-r3` verifies kernel release `ca313a28` and listener
