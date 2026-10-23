@@ -5561,3 +5561,19 @@ QuartzCore disk hash also match. No Apple process was newly executed, and no
 runtime correction, test-suite claim, Status change, gate or metric follows.
 Evidence is `.cache/evidence/display-gnustep-quartzcore-reference-20261022-r1/`.
 Assessment by OpenAI `gpt-6.1-sol`.
+
+
+## Nonzero-origin identity presentation plan (2026-10-23)
+
+Display owns one measured round on xsim-display, reusing display-handoff-prefix-v3
+and its existing server 164. The verified bootstrap receiving capsule has manifest
+SHA 214137a0de1d778dc538bb5fa9014e29bce131e6bf8d4b76a137d7d7682b8902.
+Its fourth presentation reuses a full 1170x2532 BGRA surface, stride 4864, with
+identical rectangles (226,1230,718,12) and flags 24. The recorded tuple probe
+returns -1 after a successful full seed. This round will extend only bounded
+identity copying, retain truthful refusal for unsupported presentations, and
+measure connection survival, existing listener regressions, exact pixel
+preservation and original Core Animation updates through Qt. Evidence and all
+commands are under .cache/evidence/display-partial-rect-20261023-r1/. No original
+backboardd or SpringBoard replay, acceptance clearance or provider adoption is
+claimed by this preparation checkpoint.
