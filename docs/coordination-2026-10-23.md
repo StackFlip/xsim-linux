@@ -287,3 +287,24 @@ Blocker lines, gate rows and metrics unchanged. Decision: display fixes the
 partial-rect presentation first (dispatch 5, Codex, not a filtered topic);
 bootstrap's next replay adopts the integrated v80 plus the display handoff and
 captures SpringBoard's SIGKILL sender if it recurs.
+
+### Dispatch 5: display accepts the nonzero-origin partial presentation
+
+Codex (gpt-6.1-sol, max reasoning, standard tier) extends the listener's
+identity contract in `native/display/iosurface_export.c` and
+`identity_rect.h` to accept a presentation whose identical rectangles lie
+within the surface and seeded canvas at a nonzero origin, copying only those
+pixels at the same position; everything else keeps returning the truthful
+error, and the round decides from the capsule records whether a rejection must
+tear down the listener. Three checks: the captured tuple replayed from
+capsule `214137a0` paints with only that rectangle changed; existing listener
+regressions pass; the original Core Animation client the display harness
+drives on `xsim-display` still paints. Brief
+`.cache/evidence/display-partial-rect-20261023-r1/coordinator-brief.txt`.
+Display's Status block is stale (it still names the backlight trap) and the
+round updates it to the measured partial-rect rejection.
+
+Order of the next bootstrap replay: integrated kernel v80 (dispatch 4) plus
+the display handoff from dispatch 5 over `227055fc` on a new prefix with
+`private/var/tmp` created before first start; capture SpringBoard's SIGKILL
+sender if it recurs.
