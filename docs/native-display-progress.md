@@ -5728,3 +5728,8 @@ server 164/start 128354 and all provider hashes unchanged. No presentation
 acceptance, connection-survival result, Core Animation regression result or
 handoff follows from this attempt. The fixture must select the parent endpoint
 through the same adapter API already used by the accepted Core Animation client.
+
+
+## Touch-service property investigation starts (2026-10-24)
+
+Display owns one measured round on xsim-display with the existing display-handoff-prefix-v3. The brief and evidence skeleton are .cache/evidence/display-hid-touch-property-20261024-sol-r1/. First authenticate the original SimulatorHID image and inspect its property initialization assertion, then reproduce with the original client against the live bridge. Change only behavior the display backend actually implements, run the existing display regressions and freeze a receiving handoff, or return the exact request to kernel. No gate changes at this preparation checkpoint. Executor OpenAI gpt-6.1-sol.
