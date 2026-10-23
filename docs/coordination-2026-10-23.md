@@ -1078,3 +1078,27 @@ bridge on `xsim-display`; make the smallest truthful bridge change; rerun
 the registration, key-event and partial-rectangle regressions; freeze a
 handoff, or hand to kernel if the property needs a backend display does not
 own (`.cache/evidence/display-hid-touch-property-20261024-sol-r1/coordinator-brief.txt`).
+
+### Dispatch 27 result: the touch-service failure is a second SimFramebuffer connection our listener refused
+
+Codex (display, `2aa813c`, `a345be0`, `2899741`, `c140a48`, `2e4ced7`) read
+the SimulatorHID image and reproduced the assertion with the original client
+on `xsim-display`: `setProperty:value:service:` sets the integer
+`GraphicsOrientation` on `com.apple.SimulatorHID.MainScreenTouchService`,
+and the call that fails under it is `SFBConnectionConnect` at SimulatorHID VM
+`0x85c0`: SimulatorHID opens its own SimFramebuffer connection named
+"SimulatorHID" (292-byte SFB message 1, segment 14), the accepted listener,
+which tracked a single connection, answered segment 17 EBUSY, and the library
+expects segment 18 with a connection UUID. The corrected listener tracks
+independent connections while keeping one presentation swapchain; Indigo is
+unchanged; the original client, registration, key and touch, Core Animation,
+partial-rectangle and session regressions pass with 27 focused tests.
+Whether the orientation value is then applied is not yet verified. Handoff
+`/mnt/DATA/xsim-linux-cache/display-hid-touch-property-host-handoff-20261024-sol-r1`
+(manifest `b50f3f30`, listener `cd5ed9f7`, 374 payloads), verified by the
+coordinator. Display left no live server.
+
+Dispatch 28 (Codex xhigh, bootstrap): adopt it over 255d73dc on a new
+prefix, throw logging kept, namespace-counter PID guard, one 900 s fast
+boot: does backboardd survive, how far does SpringBoard get, what reaches
+Qt (`.cache/evidence/bootstrap-hid-touch-property-20261024-r13/coordinator-brief.txt`).
