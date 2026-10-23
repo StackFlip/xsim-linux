@@ -34,6 +34,9 @@ class PreferenceWriteObserverTests(unittest.TestCase):
     def test_detach_after_cycle_preserves_following_fault(self):
         self.qualify('detach')
 
+    def test_successful_sandbox_then_downstream_failure(self):
+        self.qualify('success')
+
     def test_timeout_interrupt_detaches_before_request(self):
         self.qualify('timeout')
 
@@ -56,7 +59,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         symbols = {p[2]: int(p[0], 16) for l in subprocess.check_output(['nm', str(binary)], text=True).splitlines()
                    if len(p := l.split()) == 3}
         prefix = observer_prefix()
-        mode = 'wait' if case == 'timeout' else 'immediate'
+        mode = 'wait' if case == 'timeout' else 'success' if case == 'success' else 'immediate'
         run_command = prefix + [str(binary), str(ready), str(go), str(parent), mode] + ([str(go2)] if mode == 'wait' else [])
         record = dict(case=case, observer_sha256=sha(observer), watcher_sha256=sha(watcher), helper_sha256=sha(helper),
                       subject_helper_sha256=sha(subject_helper),
@@ -91,6 +94,9 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                           frame=FRAME, path_contains=str(parent) + '/', max_cycles=1, cycle_seconds=10,
                           max_seconds=30, detach_after_cycles=case != 'fault')
             config['accept_message_return'] = symbols['accept_message_return']
+            config['downstream_sites'] = ['post_cache','access_return']
+            config['downstream_source_register'] = 'rbx'
+            config['sites'].update({n:['cf',symbols[n]] for n in config['downstream_sites']})
             bound = '4' if case == 'timeout' else '25'
             command = observer_prefix(environment=dict(XSIM_PREFWRITE_CONFIG=json.dumps(config))) + [
                 'timeout', '--signal=INT', '--kill-after=8', bound, 'gdb', '-q', '-nx', '-batch', '-p', str(pid),
@@ -119,7 +125,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                 self.assertEqual(result['outcome'], 'fault-observed' if case == 'fault' else 'cycles-observed', result)
                 self.assertEqual([r['signal'] for r in result['signals']],
                                  ['SIGTRAP', 'SIGSEGV'] if case == 'fault' else ['SIGTRAP'])
-                self.check_cycle(result, parent)
+                self.check_cycle(result, parent, success=case == 'success')
             process.wait(timeout=15)
             self.assertEqual(process.returncode, 128 + signal.SIGSEGV)
             output = (saved / 'fixture.stdout').read_text()
@@ -147,14 +153,14 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                     watch.kill()
             (saved / 'fixture-exit.json').write_text(json.dumps(dict(command=run_command, exit_code=process.returncode)) + '\n')
 
-    def check_cycle(self, result, parent):
+    def check_cycle(self, result, parent, success=False):
         plist = '%s/%s' % (parent, NAME)
         self.assertEqual(len(result['cycles']), 1, result['cycles'])
         cycle = result['cycles'][0]
         self.assertEqual(cycle['closed'], 'cleanup-observed')
         self.assertEqual(cycle['unlink_result'], 0)
         events = {r['name']: r for r in result['events']}
-        self.assertEqual(sorted(events), sorted(SITES))
+        self.assertEqual(sorted(events), sorted([*SITES, 'post_cache', 'access_return']))
         self.assertTrue(all(r['thread'] == cycle['thread'] for r in result['events']))
         self.assertTrue(events['select']['path'].endswith('/' + NAME))
         self.assertEqual((events['select']['for_writing'], events['select']['dirfd_target']), (1, str(parent)))
@@ -191,10 +197,12 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         self.assertEqual([len(bytes.fromhex(r['payload_hex'])) for r in received], [64, 16])
         self.assertEqual([r['payload_hex'] for r in sent], [r['payload_hex'] for r in received])
         self.assertTrue(all(r['complete'] for r in sent + received))
-        self.assertEqual((events['sandbox_return']['raw_result'], events['sandbox_return']['darwin_errno']), (-38, 38))
+        self.assertEqual((events['sandbox_return']['raw_result'], events['sandbox_return']['darwin_errno']), (0, None) if success else (-38, 38))
         returned = events['cf_sandbox_return']
         self.assertEqual((returned['result'], returned['fd'], returned['actual_path'], returned['source_basename'],
-                          returned['source_dirfd']), (-1, fd, plist, NAME, events['select']['dirfd']))
+                          returned['source_dirfd']), (0 if success else -1, fd, plist, NAME, events['select']['dirfd']))
+        self.assertEqual(events['post_cache']['result'], 0 if success else -1)
+        self.assertEqual(events['access_return']['result'], -1)
         self.assertEqual(events['reply_error']['error'], 'No write access to parent directory (fixture)')
         self.assertEqual(events['cleanup_unlink_return']['result'], 0)
         calls = [(r['entry']['name'], r['entry'].get('path'), r['result']) for r in result['syscalls']]

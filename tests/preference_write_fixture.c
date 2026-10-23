@@ -51,9 +51,11 @@ int empty_regular_file(int dirfd, const char *name) {
     return fstatat(dirfd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(info.st_mode) && info.st_size == 0;
 }
 long kernel_sandbox_ms(const char *policy, int request, void *argument);
+static int sandbox_success;
+long downstream_failure(void) { errno = EACCES; return -1; }
 long rpc_failure(const char *policy, int request, void *argument) {
     unsigned char frame[64] = {0}, received[64] = {0};
-    int64_t reply[2] = {-38, 0}, answer[2] = {0};
+    int64_t reply[2] = {sandbox_success ? 0 : -38, 0}, answer[2] = {0};
     memcpy(frame, &policy, sizeof policy);
     memcpy(frame + 8, &request, sizeof request);
     memcpy(frame + 16, &argument, sizeof argument);
@@ -98,6 +100,7 @@ __asm__(
 "lea -0x1070(%rbp),%rdi\ncall strdup\nmov %rax,0x38(%rbx)\n"
 "mov %r15d,%edi\nmov $0x102,%esi\ncall passthrough\n"
 ".global cf_sandbox_return\ncf_sandbox_return:\nnop\nmov %eax,%r12d\n"
+".global post_cache\npost_cache:\nnop\ncall downstream_failure\n.global access_return\naccess_return:\nnop\n"
 "lea reply_message(%rip),%rdi\n"
 ".global reply_error\nreply_error:\ncall populate_error_reply\n"
 "mov %r15d,%edi\ncall close\nmov %rbx,%rdi\ncall cleanup\n"
@@ -120,6 +123,7 @@ int main(int argc, char **argv) {
     signal(SIGRTMIN + 1, handler);
     signal(SIGTRAP, handler);
     directory = argv[3];
+    sandbox_success = !strcmp(argv[4], "success");
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, channel)) return 79;
     FILE *out = fopen(argv[1], "w");
     fprintf(out, "%d", getpid());

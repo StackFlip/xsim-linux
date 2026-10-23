@@ -209,6 +209,10 @@ def snapshot(name):
                    requested_path=string(rbp - FRAME['path']), resolved=string(rbp - FRAME['resolved']),
                    actual_path=string(word(source + 0x38)), source_basename=string(word(source + 0x40)),
                    source_dirfd=int32(source + 0x80))
+    elif name in CONFIG.get('downstream_sites', []):
+        source = reg(CONFIG.get('downstream_source_register', 'r14'))
+        row.update(result=signed(reg('rax'), 32), source=source,
+                   actual_path_pointer=word(source + 0x38), frame_chain=frame_chain())
     elif name == 'reply_error':
         row.update(error=string(reg('rdi'), 512))
     elif name == 'cleanup_unlink_return':
@@ -288,7 +292,7 @@ def disable_catchpoints():
 def close_cycle(reason):
     global cycle
     for name in ('create_join', 'getpath_return', 'sandbox_entry', 'sandbox_return', 'cf_sandbox_return',
-                 'reply_error', 'cleanup_unlink_return'):
+                 'reply_error', 'cleanup_unlink_return', *CONFIG.get('downstream_sites', [])):
         remove(name)
     disable_catchpoints()
     cycle.update(closed=reason, closed_unix_time=time.time())
@@ -339,8 +343,12 @@ def handle_site(name):
         arm('reply_error')
     elif name == 'sandbox_entry':
         arm('sandbox_return')
-    elif name in ('sandbox_return', 'cf_sandbox_return') and not armed('reply_error'):
-        arm('reply_error')
+    elif name in ('sandbox_return', 'cf_sandbox_return'):
+        if not armed('reply_error'):
+            arm('reply_error')
+        if name == 'cf_sandbox_return':
+            for label in CONFIG.get('downstream_sites', []):
+                arm(label)
     elif name == 'cleanup_unlink_return':
         cycle['unlink_result'] = row['result']
         return close_cycle('cleanup-observed')

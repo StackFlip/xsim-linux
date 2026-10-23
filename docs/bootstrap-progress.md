@@ -6,6 +6,24 @@ Next: Capture original backboardd's post-migration fault site with a qualified o
 
 ## Qualified capture plan on the retained integrated prefix, 2026-10-23
 
+The first controller attempt ends its original window at 138.010 seconds,
+before either observer attaches. Its inherited subtraction of container PIDs
+from an old inner/outer pair falsely estimates 97,201 inner IDs; the direct
+sample's maximum is 92. Cleanup leaves no original, managed job or socket.
+The retry replaces this termination estimate with an authenticated `nsenter`
+read of the owned PID namespace's counter. Its synthetic test proves that
+32 outer process creations increase the measured inner counter by only the
+single reader process and rejects a changed leader identity. The first test's
+unresolved host path and the corrected pass remain recorded. The 433-test full
+suite passes; the new counter test also passes. A transient tenth host-scan
+process clears on recheck, and entry checks again pass 20/20. The same server
+and prefix remain, with no installation or second warmup. The v78 warmup's
+old ENOSYS expectation fails because v80 truthfully returns EBADF for invalid
+fd 80000; its authenticated trace and client reply agree at raw -9/value 0.
+`warmup-v80-readiness.json` records the separate 14/14 readiness result.
+The qualified preference observer also captures cache and message-validation
+returns; its success-then-later-failure synthetic case passes before attachment.
+
 Round `bootstrap-v80-capture-20261023-r4` will replay the retained `b2202604`
 composition once on `bootstrap-v80-prefix`, without installation. Entry owner
 checks pass 20/20 with nine live processes. The mapping-based selector rejects
