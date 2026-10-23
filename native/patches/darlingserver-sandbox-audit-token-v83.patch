@@ -1,0 +1,118 @@
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -17,6 +17,7 @@
+ #include <chrono>
+ #include "darlingserver/sandbox-subject-trace.hpp"
+ #include "darlingserver/sandbox-call12.hpp"
++extern "C" int xsim_startup_audit(void*,uint32_t*,uint32_t*);
+ namespace {
+ std::mutex seedLock;
+ pid_t seedPID = -1;
+@@ -140,24 +141,98 @@
+   struct Header {uint64_t result,pid,operation,filter,argument;uint8_t flags,reserved[7];} header{};
+   static_assert(sizeof(header)==48);
+   if(!code && !read(_body.address,&header,sizeof(header)))code=-14;
+-  if(!code && header.pid!=uint64_t(int64_t(process->nsid())))code=-45;
++  /* The original library marshals sandbox_check and sandbox_check_by_audit_
++   * token as the same call 2 (libsystem_sandbox b9728e96; read-only
++   * disassembly, confirmed by this round's recorded wire bytes): a 0x38-byte
++   * request whose control word at +0x28 carries the internal flags in its
++   * low byte and the audit-token subject marker 0x40000000 in bit 30, whose
++   * word at +0x2c stays zero, and whose audit pidversion sits at +0x30. The
++   * PID variant writes only the flags byte there and never writes +0x30, so
++   * its wire contract is unchanged and nothing past the 48 copied bytes is
++   * read for it. */
++  uint32_t subjectVersion=0;
++  if(!code) {
++   const uint32_t control=uint32_t(header.flags)|(uint32_t(header.reserved[0])<<8)|
++    (uint32_t(header.reserved[1])<<16)|(uint32_t(header.reserved[2])<<24);
++   const uint32_t trailing=uint32_t(header.reserved[3])|(uint32_t(header.reserved[4])<<8)|
++    (uint32_t(header.reserved[5])<<16)|(uint32_t(header.reserved[6])<<24);
++   const uint32_t subjectType=control&0xffffff00u;
++   if(trailing)code=-78;
++   else if(subjectType==0) {
++    if(header.pid!=uint64_t(int64_t(process->nsid())))code=-45;
++   } else if(subjectType==0x40000000u) {
++    if(header.pid>UINT32_MAX)code=-78;
++    else if(_body.address>UINT64_MAX-52)code=-14;
++    else if(!read(_body.address+48,&subjectVersion,4))code=-14;
++   } else code=-78;
++  }
+   if(!code && !process->_sandboxNone)code=-45;
++  std::shared_ptr<Process> subject=process;
++  if(!code && (uint32_t(header.flags)|(uint32_t(header.reserved[0])<<8)|
++               (uint32_t(header.reserved[1])<<16)|(uint32_t(header.reserved[2])<<24))==0x40000000u) {
++   /* Resolve the token's pid and pidversion against a registered Process
++    * through the same audit pair task_info TASK_AUDIT_TOKEN returns
++    * (xsim_startup_audit). A token naming no registered task, a dead or
++    * replaced task, or a superseded pidversion keeps the unsupported 78; a
++    * resolved task without established confinement state keeps the truthful
++    * EOPNOTSUPP 45 the PID variant gives such a task. */
++   auto found=processRegistry().lookupEntryByNSID(static_cast<Process::ID>(uint32_t(header.pid)));
++   auto entry=found?*found:nullptr;
++   auto resolve=[&](const std::shared_ptr<Process>& candidate)->int {
++    if(!candidate || candidate->_dead || candidate->_pendingReplacement || !candidate->_dtapeTask)return -78;
++    uint32_t auditPid=0,auditVersion=0;
++    if(xsim_startup_audit(candidate->_dtapeTask,&auditPid,&auditVersion))return -78;
++    if(auditPid!=uint32_t(header.pid) || auditVersion!=subjectVersion)return -78;
++    if(!candidate->_sandboxNone)return -45;
++    subject=candidate;
++    return 0;
++   };
++   // The requester's shared lock is already held; a second process lock is
++   // taken only for a different subject and only in shared mode, following
++   // op-2's pattern for touching another registered process.
++   if(!entry)code=-78;
++   else if(entry==process)code=resolve(process);
++   else {std::shared_lock<std::shared_mutex> subjectLock(entry->_rwlock);code=resolve(entry);}
++  }
+   if(!code) {
+-   bool reserved=false;for(auto byte:header.reserved)reserved|=byte!=0;
+-   if(reserved)code=-78;
+-   else if(!header.operation) {if(header.filter || header.flags || header.argument)code=-78;}
+-   else {
+-    std::string operation,service;
++   if(!header.operation) {
++    /* The null-operation "is sandboxed" query. The library's NO_REPORT
++     * marshalling produces flags byte 1; the flags-0 self query keeps the
++     * existing supported shape. */
++    if(header.filter || header.argument || header.flags>1)code=-78;
++   } else {
++    std::string operation;
+     code=string(header.operation,operation,32);
+     if(!code && operation=="mach-task-name") {
+      // This is only the caller's Sandbox restriction preflight. Actual
+      // task-name acquisition separately checks its target and credentials.
+      if(header.filter || header.argument || header.flags!=1)code=-78;
+-    } else {
+-     if(!code && (operation!="mach-lookup" || header.filter!=6 || header.flags!=1))code=-78;
++    } else if(!code && operation=="mach-lookup") {
++     if(header.filter!=6 || header.flags!=1)code=-78;
++     std::string service;
+      if(!code)code=string(header.argument,service,1024);
+      if(!code && service.empty())code=-78;
+-    }
++    } else if(!code && (operation=="user-preference-write" || operation=="file-write-data")) {
++     /* CoreFoundation's sandbox-message validator calls exactly these two
++      * operations with an audit-token subject: user-preference-write with
++      * internal filter 0x1c and flags byte 0x11 (NO_REPORT|ALLOW_APPROVAL
++      * with the path filter type whose internal value the library records),
++      * file-write-data with internal filter 1 and flags byte 0x12
++      * (CANONICAL|ALLOW_APPROVAL), each carrying the canonical preference
++      * path (all measured this round through the unchanged library). For a
++      * task this server created without an installed profile the truthful
++      * answer is that no restriction exists (sandbox.7: restrictions are
++      * installed explicitly and inherited), so an unconfined NONE subject
++      * is allowed; the answer comes from the actual task state, never from
++      * XNU's missing-policy error (security/mac_base.c:1564-1617). */
++     const uint64_t wantedFilter=operation=="user-preference-write"?uint64_t(0x1c):uint64_t(1);
++     const uint8_t wantedFlags=operation=="user-preference-write"?uint8_t(0x11):uint8_t(0x12);
++     if(header.filter!=wantedFilter || header.flags!=wantedFlags)code=-78;
++     std::string path;
++     if(!code)code=string(header.argument,path,4096);
++     if(code==-63)code=-78;
++     if(!code && path.empty())code=-78;
++    } else code=-78;
+    }
+   }
+   // Restrict this first backend to aligned scalar copyout, which cannot span

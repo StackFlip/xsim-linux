@@ -3,6 +3,42 @@ Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EA
 Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
 Next: Bootstrap may receive the frozen server-only release native-sandbox-call12-v82-provider-r1 (snapshot 33e0b408) over its retained v80 composition on a new short prefix and run one original untraced replay watching whether com.apple.PrototypeTools.plist persists with real bytes and whether the migration-completion plist persists so the next boot skips migration.
 
+## v82 baseline measured: the audit-token Sandbox queries all answer 78, 2026-10-23 (GLM r1)
+
+Step 1 of the audit-token round is complete on xsim-native-aux with the
+frozen v82 release (snapshot 33e0b408, server 357ac0ab) on the fresh prefix
+sb83a. A new owned probe (native/sandbox_audit_token_probe.c, executable
+ad1ae51f) runs as a NONE task with the captured cfprefsd subject split
+(Darwin uid/gid 1000, Linux uid 0), obtains its own audit token through the
+original task_info(TASK_AUDIT_TOKEN), and drives the unchanged original
+libsystem_sandbox (b9728e96) with CoreFoundation's exact validator calls,
+recording every wire request through a fixture-only interposer dylib
+(native/sandbox_audit_token_trace.c, the qualified task-name round's
+DYLD_INSERT_LIBRARIES pattern). The measured wire contract: both check
+entry points marshal Sandbox call 2 with a 0x38-byte request whose control
+word at +0x28 carries the internal flags in its low byte and the
+audit-token subject marker 0x40000000 in bit 30, with the audit pidversion
+at +0x30; user-preference-write marshals internal filter 0x1c with control
+0x40000011, file-write-data filter 1 with control 0x40000012, the
+is-sandboxed query filter 0 with control 0x40000001, and the PID variant
+writes only the flags byte with marker 0. v82 answered 78 (errno 78) for
+all four measured shapes — the marker byte lands in the handler's
+zero-required reserved bytes — exactly the brief's inference: CoreFoundation
+reads nonzero, treats the message sender as sandboxed, and denies the
+write. The existing contracts stayed intact on the same server
+(mach-lookup 0, mach-task-name 0, the direct call-2 self query raw=0
+value=1), and the controls measured the boundary: near-miss shapes 78, a
+stale pidversion 78, an unregistered pid 45, a raw-fork UNKNOWN requester
+45 both for its self query and for a query naming the NONE parent, and the
+24-version scan naming the live UNKNOWN child all 45 on v82. One
+environment fact is recorded: the runtime26-mount fuse daemon was
+restarted 2026-10-23 20:15 UTC without allow_other, so this round uses its
+own overlay repointed at the root-readable native-credentials-runtime-mount
+after proving both backing DMGs hash to the authenticated image e27aaecf.
+Evidence: `.cache/evidence/native-sandbox-audit-token-check-20261023-glm-r1/`
+(records/step1-baseline.json, runs/probe-baseline-v82-final.json,
+records/overlay-verified.json; retained failed attempts included).
+
 ## Plan: audit-token Sandbox checks for a NONE subject, v83 over v82, 2026-10-23 (GLM r1)
 
 Bootstrap's retained v82 capture shows original cfprefsd's write passing the
