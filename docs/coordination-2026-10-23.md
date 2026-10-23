@@ -727,3 +727,20 @@ Next for bootstrap, after the running exception capture frees the container
 prefix and measure whether `com.apple.PrototypeTools.plist` persists with
 bytes and whether the migration-completion plist persists so a second boot on
 the same prefix skips the 25-minute migration.
+
+### GLM-5.3 budget after the reset (dashboard at about 16:30 UTC)
+
+Rolling 52% used, resets in 3 h 43 min; weekly 61% used, resets in 2 days
+7 h; monthly 30%; 843 requests, 125.4 M tokens, 97% GLM-5.3. Two concurrent
+rounds at reasoning high (the v82 correction, 75 min, and the exception
+capture, still running) moved the weekly figure from 40% to 61% in about
+ninety minutes: roughly 7 to 8 weekly points per round-hour. The weekly
+limit, not the rolling one, is now the binding constraint: about five
+round-hours remain before Sunday's reset.
+
+Rules from here: GLM-5.3 runs one round at a time, only for briefs in the
+class Codex and Claude filter (Sandbox, credentials, memory entries, server
+panics, debugger attachment); everything else, including the v82 adoption
+replay, goes to Codex at xhigh. Keep roughly a quarter of the weekly budget
+in reserve for a filter-stopped brief that nothing else can take. The v81
+panic diagnostic stays parked unless the panic recurs.
