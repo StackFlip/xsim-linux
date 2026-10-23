@@ -1,7 +1,62 @@
 ## Status
 Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
-Next: The integrated candidate remains unqualified after the required credential controls fail their unchanged ENOSYS assertions; the coordinator must resolve the gate contract before another round, and bootstrap must not adopt v80.
+Next: Bootstrap may receive frozen integrated provider ca313a28 after its current replay; verify it, replace the standalone v76 or v79 composition over 227055fc on a new short prefix, keep the power bridge, and run one untraced original SpringBoard replay measuring persisted preferences, migration exit, the backlight assertion and SFB presentations.
+
+## Integrated v80 provider frozen after the stale credential assertion is measured, 2026-10-23 (Sol r5)
+
+Answer (3) is yes. The exact r3/r4 production bytes are frozen at
+`/mnt/DATA/xsim-linux-cache/native-integrated-v80-provider-r1`, snapshot
+`ca313a28dab047842f209df6dd2d6a811c65e037d1ec3bc3b608b8c2c6e50ec2`,
+253 payloads and 21 directories, files 0444 and directories 0555. Standard
+verification and an independent verifier both exit 0. The independent check
+beside the release verifies every hash, exact payload set, permissions, three
+install-tar members and metadata, both input releases, production byte equality,
+and that only credential probe line 127 differs. `composition.json` is
+qualified:true against the exact r5 brief, names inputs f9badbb4 and 9924fead,
+retains the three workloop baseline evidence paths and the stale-assertion
+records, and bounds gate (d) to the four rebuilt passes plus inherited controls.
+Gates (a) and (b) retain r3's passing memory-entry and call-12 measurements;
+gate (c) retains r4's 17/18 regression with the byte-identical workloop exit-18
+exception. The v78 adapters did not contain r2 anonymous_vm; r3 rebuilt them
+with only that object substituted. No provider implementation changes in r5.
+The numbered `receiving.md` replaces either standalone v76 or v79 over 227055fc,
+keeps the power bridge and uses a new short prefix for one untraced original
+SpringBoard replay watching real preference bytes persisting, datamigrator's
+exit time, BacklightServicesHost's int3 at VM 0x7170a and SFB presentations.
+
+All five probe attempts are retained: frozen old contract on v79 exits 1 with
+only the stale check failing; rebuilt contract and pressure on v79 and v80
+all exit 0. No probe attempt is replayed. Two controller label collisions
+precede the first probe and are retained in `recorder-attempts.json`; neither
+changes a provider or an expectation. The unchanged documented builder compiles
+with warnings treated as errors. No test module is edited and no broad test
+suite runs during bootstrap's replay, as the brief requires.
+
+Both owned servers shut down with explicit DPREFIX after PID, start ticks and
+executable hashes verify. The v79 existing zombie pidfile and both new server
+zombie pidfiles are proven and set aside; the v80 prior pidfile was already
+set aside in r4. Accepted host bytes are restored from candidate rollback
+`e696c357`, including mode, owner and timestamp verification: server 21c09915,
+host adapter a4a4361d, kernel library 87ed8754. The accepted overlay remains
+2ccc49f6, simulator kernel ce28a1a2, idle prefix wl75b. Final read-only aux
+inventory has four live baseline processes, 129 defunct, and no server,
+owned bridge, viewer or tracer. All aux checks pass. Host-only observations
+show bootstrap's concurrent server gone and bridge 215275 still live at its
+same start ticks, with no inhibitor at the final scan; the inherited static
+inhibitor check remains false in the record. No bootstrap, display or native
+process is entered, stopped or installed into. Display server 164 is unchanged.
+The original-process Blocker and Evidence lines and all four false acceptance
+checks are unchanged; PORTING, README, metrics and other-owner notes are untouched.
+
+Evidence is `.cache/evidence/native-integrated-v80-20261023-sol-r5/summary.json`.
+`answer-1.json`, `answer-2.json`, `answer-3.json`, `release-frozen.json`,
+`release-verification-independent.json`, `cleanup-restored.json` and
+`final-inventory.json` hold the exact records. The verification beside the
+release is `/mnt/DATA/xsim-linux-cache/native-integrated-v80-provider-r1-verification.json`.
+Executor is OpenAI `gpt-6.1-sol`, xhigh reasoning, with no nested agents and
+no provider rejection. Inherited work includes OpenCode GLM-5.3 and
+Anthropic claude-opus-5-5.
 
 ## Integrated v80 round on aux: gate (d) fails; no release, 2026-10-23 (GLM r3, Sol r4)
 
