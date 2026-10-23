@@ -471,3 +471,34 @@ remain. Aux is back on the accepted bytes with no server, bridge or tracer.
 Resume point:
 `.cache/evidence/native-semaphore-panic-preservation-20261023-sol-r1/handoff.md`.
 GLM-5.3 resumes from it at its reset.
+
+### Dispatch 9 result: v80 completes migration; backboardd then segfaults, SpringBoard is killed
+
+Codex (xhigh) adopted the integrated v80 plus the listener as composition
+`b2202604` on `bootstrap-v80-prefix` and ran one 1,856-second untraced replay
+(commits `2ee2ed0`, `6f96100`, `af0ab27`; evidence
+`.cache/evidence/bootstrap-v80-20261023-r3/final-summary.json`, handoff
+beside it). Findings:
+
+- Preference persistence: no. cfprefsd's first plist is created at 203.8 s
+  and deleted 23 ms later; 114 create/delete cycles, no MODIFY; no migration
+  plist persists. The call-12 reply for cfprefsd's real request is not
+  captured, and neither is any later failing site.
+- Datamigrator exits 0 at 1,555 s. The server never panics; the migration-time
+  panic obstacle counts as cleared on this one bounded run.
+- The listener serves 3,641 exports (3,632 partial) without a restart; the
+  first backboardd survives until after migration.
+- New blocker: the first backboardd exits SIGSEGV at 1,571.8 s, sixteen seconds
+  after migration; Qt shows a black frame; SpringBoard exits SIGKILL at 1,627 s,
+  sender unnamed. Launchd restarts both and the progress bar returns.
+- Today's metrics row is now 1 cleared, 2 new. Bootstrap retains v80 (server
+  436571/host 939615/start 17809395), bridge 215275 kept.
+
+Decisions: (12) bootstrap runs one capture replay on the retained v80 prefix,
+no reinstall: a qualified signals-only observer on original backboardd from
+late migration to name its post-migration fault site; the v80 subject trace
+read for cfprefsd's real call-12 record; the qualified cfprefsd path observer
+for the operation that fails after it; and a non-attaching signal-generation
+trace for SpringBoard's SIGKILL sender if one qualifies offline first. GLM
+finishes the v81 diagnostic at its reset with bounded reproduction so a panic
+recurrence is captured in later replays.
