@@ -525,3 +525,34 @@ real work on debugger and server-panic briefs, cost about an hour of
 provider time each but little evidence, because both rounds committed
 early and their detached runs completed on their own. Keep the
 commit-early rule on every brief.
+
+### Dispatch 13 result: the orphan replay captured both answers
+
+Codex's preservation round (`ce602b5`) read the records the detached replay
+left: it ran to its 1,750-second deadline and cleaned up by itself.
+
+- **backboardd's post-migration fault site** is PC `0x7b10863a7c8f`, original
+  `libunwind.dylib` VM offset `0x6c8f`, siginfo address 0, captured by the
+  qualified signals-only observer attached at 1,400 s. The backtrace is
+  unresolved. A fault inside the unwinder after migration points at an
+  exception being thrown and unwound in backboardd; what was thrown, from
+  where, is the next capture.
+- **cfprefsd's real call 12 returns EACCES** on v80, 118 times in the subject
+  trace, followed by CoreFoundation's -1, "Path not accessible" and the
+  unlink. The coordinator checked the environment: the v42 Preferences
+  directory is owned by uid 0 mode 0755, while every simulator process runs as
+  Linux uid 0 with Darwin credential 1000. The v79 parent authorization judged
+  the Darwin UID against a root-owned directory and denied what the kernel's
+  own file operations, performed as uid 0, allow. On a real system the two
+  credentials coincide; here they do not.
+
+Bootstrap keeps v80 (server 2917644/host 3561027/start 18127188), owner
+checks 20/20, 434 tests pass.
+
+Decisions for GLM-5.3's reset: (14) kernel corrects the call-12 parent
+authorization so it uses the credential the file operations use, re-runs the
+truth table and credential regressions, and freezes v82 over v80 (brief
+`.cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/coordinator-brief.txt`);
+(15) bootstrap captures the exception backboardd throws after migration and
+resolves the unwinder backtrace on the retained v80 prefix. The v81 panic
+diagnostic drops below both; the panic did not recur in two long windows.
