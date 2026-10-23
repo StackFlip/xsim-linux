@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
-Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
-Next: Bootstrap may receive frozen integrated provider ca313a28 after its current replay; verify it, replace the standalone v76 or v79 composition over 227055fc on a new short prefix, keep the power bridge, and run one untraced original SpringBoard replay measuring persisted preferences, migration exit, the backlight assertion and SFB presentations.
+Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EACCES because the parent-directory authorization evaluates the Darwin credential against the root-owned directory while the process's file operations run as the container's uid 0, so CoreFoundation reports the path inaccessible and deletes the empty plist.
+Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
+Next: Bootstrap may receive the frozen server-only release native-sandbox-call12-v82-provider-r1 (snapshot 33e0b408) over its retained v80 composition on a new short prefix and run one original untraced replay watching whether com.apple.PrototypeTools.plist persists with real bytes and whether the migration-completion plist persists so the next boot skips migration.
 
 ## Integrated v80 provider frozen after the stale credential assertion is measured, 2026-10-23 (Sol r5)
 
@@ -229,6 +229,41 @@ and any SFB presentation. Any gate set failure is reported exactly with command,
 code and output, and the change is not widened; aux ends idle at the accepted bytes with
 every server shut down and a final read-only inventory. Evidence:
 `.cache/evidence/native-integrated-v80-20261023-glm-r3/` (plan.md, records/, runs/).
+
+## v82 frozen as a server-only release over v80, 2026-10-23 (GLM r1)
+
+With every measured check passing, the corrected server is frozen at
+`/mnt/DATA/xsim-linux-cache/native-sandbox-call12-v82-provider-r1`, snapshot
+`33e0b408f3913b9039f3de975f135e6c17d7aa1a0cd21898118041c510c0eefd`,
+25 payloads in 11 directories, files 0444, directories 0555, verified with
+the standard snapshot verifier. It is a server-only change over the frozen
+integrated v80 provider (ca313a28): only `/usr/bin/darlingserver` changes
+(9ddda22c → 357ac0ab); the host adapter (c9840869), libsystem_kernel
+(276cff0b), the overlay adapter (fae770af) and every other installed byte are
+the v80 bytes. `composition.json` is qualified:true, names v80 as base, the
+measured environment fact as the reason (Darwin credential 1000 versus
+Linux uid 0 against a root-owned 0755 directory) and the XNU citations for the
+operating-credential correction; `receiving.md` carries numbered bootstrap
+instructions (verify the release, confirm the v80 base, shut down with
+DPREFIX, install the one changed path, verify, compose on a new short prefix
+over the retained v80 composition keeping the bridge, then one original
+untraced replay watching whether com.apple.PrototypeTools.plist persists with
+real bytes and whether the migration-completion plist persists so the next
+boot skips migration; rollback paths are v80 or the accepted bytes).
+
+Aux is returned to its idle baseline: the accepted nine installed hashes
+restored and verified (server 21c09915, host adapter a4a4361d, kernel library
+87ed8754), both round servers shut down with explicit DPREFIX after
+identity checks, both new-prefix `.init.pid` files proven zombie and set
+aside, the read-only fixture unmounted, and the final read-only inventory
+records no live darlingserver, no tracer (every TracerPid 0), 141 defunct and
+7 live non-zombie processes. No bootstrap, display or native container was
+entered, stopped or installed into; display's server 164 and bootstrap's
+retained server were never touched. All four acceptance checks remain false;
+no original Apple daemon ran on this provider in aux. Evidence:
+`.cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/`
+(`records/release-frozen.json`, `runs/043-final-tracer-check-sh.json`,
+`runs/044-final-inventory-clean.json`, `runs/035-verify-accepted-nine.stdout`).
 
 ## v82 correction passes the full truth table, boundary matrix and regressions, 2026-10-23 (GLM r1)
 
