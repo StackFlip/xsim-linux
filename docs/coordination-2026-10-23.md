@@ -361,3 +361,22 @@ backend contract), never for release, continuation, replay or gate-running
 rounds. The two Codex rounds already running keep their settings. The weekly
 OpenCode budget is the next ceiling, so GLM takes filtered-class briefs only
 and nothing Codex can do.
+
+### Dispatch 7 result: v80 passes the regression gate; one stale credential assertion stops the freeze
+
+Codex finished the integration gates (commits `c394eb8`, `70d396c`, `686e40a`,
+`4552f22`; evidence `.cache/evidence/native-integrated-v80-20261023-sol-r4/`).
+Gate set (c): 17 of 18 pass, only the byte-identical accepted workloop exit 18.
+Gate set (d): the thread-credential contract probe fails one check of 21 and
+one of 8: `native/thread_credential_probe.c:127` asserts that call 12 with
+descriptor UINT64_MAX returns ENOSYS 78, and v80 returns EINVAL 22. That
+assertion encoded the pre-v79 server, when every call 12 was ENOSYS; the
+qualified v79 contract answers an invalid descriptor with EINVAL. Codex
+changed no expectation and froze nothing, as its brief required. Aux is
+restored and verified.
+
+Decision: dispatch 8 (Codex, xhigh) measures the unchanged frozen probe
+against the frozen v79 release first; only if v79 gives the same 22 does the
+one assertion move to the v79 contract, the probe is rebuilt and rerun on v80
+and v79, and v80 is frozen. Brief
+`.cache/evidence/native-integrated-v80-20261023-sol-r5/coordinator-brief.txt`.
