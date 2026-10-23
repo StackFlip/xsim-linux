@@ -1,5 +1,5 @@
-/* Original SFB serializer over real Mach rights. Exercises a busy listener,
- * dead callback, stale session and stale swapchain without touching Apple data. */
+/* Original SFB serializer over real Mach rights. Concurrent queries must not
+ * replace the rendering session. A second swapchain is truthfully busy. */
 #include "apple_image.h"
 #include "bootstrap_legacy.h"
 #include "protocol.h"
@@ -88,17 +88,23 @@ int main(int argc, char **argv)
     if (result || !port) return 4;
     if (mach_port_allocate(mach_task_self_, 1, &a) || mach_port_allocate(mach_task_self_, 1, &b)) return 4;
     struct Reply first = rpc(port, 1, 0, a, 0);
-    if (!expected(first, 0) || !expected(rpc(port, 1, 0, b, 0), 16)) return 5;
-    if (!expected(rpc(port, 2, first.session, 0, 0), 0)) return 5;
-    struct Reply old = rpc(port, 9, first.session, 0, 0);
-    if (!expected(old, 0) || !old.chain) return 5;
-    if (mach_port_destroy(mach_task_self_, a)) return 6;
-    usleep(100000);
-    if (!expected(rpc(port, 2, first.session, 0, 0), 22)) return 6;
     struct Reply second = rpc(port, 1, 0, b, 0);
     int same = 1;
     for (unsigned i = 0; i < 16; ++i) if (first.session[i] != second.session[i]) same = 0;
-    if (!expected(second, 0) || same) return 7;
+    if (!expected(first, 0) || !expected(second, 0) || same) return 5;
+    if (!expected(rpc(port, 1, 0, b, 0), 16)) return 5; /* Duplicate callback. */
+    if (!expected(rpc(port, 2, first.session, 0, 0), 0)) return 5;
+    if (!expected(rpc(port, 2, second.session, 0, 0), 0)) return 5;
+    struct Reply old = rpc(port, 9, first.session, 0, 0);
+    if (!expected(old, 0) || !old.chain) return 5;
+    if (!expected(rpc(port, 9, second.session, 0, 0), 16) ||
+        !expected(rpc(port, 13, second.session, 0, old.chain), 22) ||
+        !expected(rpc(port, 4, second.session, 0, 0), 45)) return 5;
+    if (!expected(rpc(port, 2, first.session, 0, 0), 0)) return 5;
+    if (mach_port_destroy(mach_task_self_, a)) return 6;
+    usleep(100000);
+    if (!expected(rpc(port, 2, first.session, 0, 0), 22)) return 6;
+    if (!expected(rpc(port, 2, second.session, 0, 0), 0)) return 7;
     if (!expected(rpc(port, 2, first.session, 0, 0), 22)) return 7;
     struct Reply current = rpc(port, 9, second.session, 0, 0);
     if (!expected(current, 0) || !current.chain || current.chain == old.chain) return 8;
@@ -107,7 +113,7 @@ int main(int argc, char **argv)
         !expected(rpc(port, 13, second.session, 0, current.chain), 0)) return 9;
     if (mach_port_destroy(mach_task_self_, b)) return 9;
     mach_port_deallocate(mach_task_self_, port);
-    printf("sfb_session busy_refused=1 stale_session_refused=1 session_rotated=1 stale_swapchain_refused=1 current_connection_usable=1\n");
+    printf("sfb_session concurrent_queries=1 duplicate_callback_refused=1 busy_swapchain_refused=1 unsupported_refused=1 stale_session_refused=1 sessions_distinct=1 stale_swapchain_refused=1 surviving_connection_usable=1\n");
     fflush(0);
     return 0;
 }
