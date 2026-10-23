@@ -153,3 +153,19 @@ r2). Bootstrap server 1313117 and display server 164 are live and untouched.
 | 1 | kernel-aux | opencode-go/glm-5.3 | memory-entry r4 brief (`6f55c4e8`, checkpoint thread item 0) plus candidate r2 state | 18-gate regression and original QuartzCore stateControl probe on `xsim-native-aux`; freeze a qualified snapshot or report the exact failing gate |
 | 2 | kernel-aux, after 1 | opencode-go/glm-5.3 | call-12 technical brief (`aa51f3d8`) plus v79 state | `sandbox_backend_probe` under the v79 server on aux; freeze or report |
 | 3 | bootstrap, after 1 qualifies | codex gpt-6.1-sol | adopt the frozen snapshot on a new prefix | one original SpringBoard replay past the backlight assertion |
+
+### Daily review schedule moves to a cheap model
+
+The disabled daily chief-of-staff review was bound to the 2026-10-16
+coordinator thread and would have run on Fable. The user re-enables it only on
+a cheap fast model (DeepSeek Flash or GLM Flash). A new top-level T3 thread on
+`opencode-go/glm-5.3-flash` (reasoning high, full access) now owns the
+schedule: daily at 18:00 local, bound to that thread. Its prompt is review-only:
+read the Status blocks, the newest coordination note, the ledger and CSV; add
+the day's metrics row with a conservative counting rule; append a daily-review
+section to the coordination note with proposed next runs marked "for the live
+coordinator to decide"; commit docs only. It never dispatches, builds, enters a
+container or pushes. Dispatching stays with the live coordinator thread. The
+new task is `xsim-cos-daily-review-flash-2026-10-23`, bound to T3 thread
+`mcp:936609d2`, first run 2026-10-23 18:00 local; the old disabled task from
+2026-10-16 is deleted.
