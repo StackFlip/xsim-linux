@@ -1016,3 +1016,29 @@ call-12, v80 integration, v82 operating-credential authorization, v83
 audit-token Sandbox answers for unconfined senders. Dispatch 24 (Codex
 xhigh) adopts v83 in bootstrap for the persistence and second-boot
 measurement (brief `.cache/evidence/bootstrap-v83-20261023-r10/coordinator-brief.txt`).
+
+### Dispatch 24 result: v83 persists preferences and the second boot skips migration
+
+Codex (xhigh, `20882a5`, `b69e64b`, `905ffcb`, `ea69bd0`) adopted v83 as
+composition `255d73dc` on `bootstrap-v83-prefix` (server container
+1736292/host 2343219/start 1651494). First replay: `com.apple.PrototypeTools.plist`
+persists with 146 bytes and call 12 authenticated at 0; the migration
+metadata persists with 7,285 bytes (its stored success flag is false);
+migration took 1,227 s. Second boot on the same shared data: no plugin
+wrappers, two datamigrator checks of 60 s and 48 s, SpringBoard spawned at
+36.7 s, backboardd still faulted at 292.9 s and SpringBoard was killed at
+343.4 s; Qt showed only its waiting text (no migration, so no progress
+screen, zero original exports). Status, PORTING and metrics updated by
+bootstrap: one more obstacle cleared, 11 remaining; the 2026-10-24 row is
+1 cleared, 0 new. The Blocker line now names backboardd's fault after the
+short datamigrator check on the second boot.
+
+Every later replay now reaches the frame blocker in about five minutes
+instead of thirty. Dispatch 25 (Codex xhigh) uses that: the original
+Objective-C runtime's documented OBJC_PRINT_EXCEPTIONS and
+OBJC_PRINT_EXCEPTION_THROW switches, carried by our generated backboardd
+and SpringBoard job plists with a stderr path, log every throw with a
+backtrace, no debugger needed; one short boot names what backboardd throws
+and from where (brief
+`.cache/evidence/bootstrap-backboardd-exception-log-20261024-r11/coordinator-brief.txt`).
+The watchdog has ticked three times and reported the coordinator alive.
