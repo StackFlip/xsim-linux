@@ -541,3 +541,8 @@ Checked at 14:36 local: there are no commits after 8fe0e83 (03:16), so the row
 stays at 0 and 0 for now. The native-kernel note's Blocker line
 (processForAuditToken: returns nil) is stale. The bootstrap and auxiliary notes
 supersede it with the task-name sandbox denial, so it is not an open obstacle.
+
+
+## 2026-10-24 (cleared 1, new 0)
+
+Cleared: original cfprefsd rejects the remaining preference writes after successful Sandbox call 12, deleting PrototypeTools and migration placeholders. Server-only v83 composition `255d73dc` gets past the measured rejection for the first PrototypeTools write. Original-writer MODIFY/rename records and two fresh stable parsed reads prove 146 bytes with no following DELETE. This is one remaining preference obstacle, distinct from v82's earlier no-preference-bytes clear; migration completion and a second-boot skip are still under observation. Evidence: `.cache/evidence/bootstrap-v83-20261023-r10/preference-persistence-answer.json`. No new obstacle or acceptance check passes. The balance is 64 new, 53 cleared and 11 remaining.

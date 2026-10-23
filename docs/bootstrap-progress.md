@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd still exits with SIGSEGV after data migration completes, and original SpringBoard then exits with SIGKILL despite some preference bytes persisting.
-Evidence: .cache/evidence/bootstrap-v82-20261023-r6/final-summary.json
-Next: Hand kernel the captured CoreFoundation sandbox-message validation result 3 after successful Sandbox access and matching EUIDs, and qualify RPC teardown for existing-file requests before another persistence comparison; the backboardd fault remains unresolved.
+Blocker: Original backboardd's post-migration SIGSEGV and SpringBoard's later SIGKILL remain unresolved while the current replay measures migration completion.
+Evidence: .cache/evidence/bootstrap-v83-20261023-r10/preference-persistence-answer.json
+Next: Finish the untraced first replay, confirm migration-completion bytes after datamigrator exits, then measure a short second boot on the same prefix if completion persists.
 
 ## Original preference write reaches sandbox-message rejection, 2026-10-23 (Sol r9)
 
@@ -10673,3 +10673,7 @@ Round `bootstrap-v82-prefs-delete-capture-20261023-sol-r9` will poll every 0.5 s
 ## v83 persistence measurement plan, 2026-10-24 (Sol r10)
 
 Verify frozen server-only release `f88a802d` over retained bootstrap composition `a0fa6129`, then authenticate and shut down bootstrap server 953/start 105289 with explicit DPREFIX. Install only the frozen darlingserver `f6a7f7d9`, preserve the overlay payloads, v42 shared data and power bridge, and start a new short prefix with `private/var/tmp` present. One untraced replay will retain at least 1750 seconds after registration and checkpoint original PrototypeTools bytes and call-12 replies near 300 seconds. If original migration completion persists, cleanly unload through launchd_sim and measure a second replay on the same prefix for at most 600 seconds. Passive fanotify, original lifecycle records and authenticated Qt captures will answer persistence, migration timing and the later UI failures. Evidence is `.cache/evidence/bootstrap-v83-20261023-r10/`. This preparation changes no blocker, gate or metric; all four acceptance checks remain false.
+
+## v83 first PrototypeTools preference persists, 2026-10-24 (Sol r10)
+
+Original cfprefsd 1737350/start 1677395, Darwin 139, first creates `com.apple.PrototypeTools.plist` at 197.830 seconds after registration. Fanotify records original-writer temporary writes and renames over the final name with no following DELETE or queue overflow. Fresh reads at 262.157 and 321.311 seconds return the same parsed 146-byte binary plist, SHA-256 `2513597f305134e55d167a17fe0009b0e49dadb1d14cb022caf39416c1cdf57e`, with PrototypeSettingsEnabled false, ClearPrototypeCachesForMigration true and ActivePrototypingEnabled false. The same writer's first original Sandbox call 12, sequence 2 with fd 25 and mode 0x102, has authenticated process UID/GID 1000, reply 0 and reply submitted. The passive trace has 9 completed records and no drops. This joins writer and timing; it does not trace the client continuation or individual audit-token queries. Frozen composition `255d73dc` changes only the v82 server to `f6a7f7d9`, on `bootstrap-v83-prefix`. The remaining preference-rejection obstacle is cleared. The long replay continues; migration completion, the conditional second boot and later UI behavior are not yet answered. Evidence is `.cache/evidence/bootstrap-v83-20261023-r10/preference-persistence-answer.json`. No debugger attaches; all four Simulator acceptance checks remain false.
