@@ -265,6 +265,7 @@ int main(int argc,char**argv) {
     int dirs[]={owner,denied,group,excluded,common,foreign},fds[]={of,df,gf,ef,cf,ff};
     const char* names[]={threads?"owner":"owner-moved","denied","group","excluded","common","foreign"};
     for(unsigned i=0;i<6;++i){close_fd(fds[i]);CHECK(sys(263,dirs[i],(uintptr_t)"file",0,0,0,0)==0);close_fd(dirs[i]);CHECK(sys(263,root,(uintptr_t)names[i],0x200,0,0,0)==0);}
+    if(threads){close_fd(pf);CHECK(sys(263,prefs,(uintptr_t)"com.apple.PrototypeTools.plist",0,0,0,0)==0);}
     close_fd(prefs);CHECK(sys(263,root,(uintptr_t)"prefs",0x200,0,0,0)==0);
     close_fd(root);CHECK(sys(84,(uintptr_t)argv[3],0,0,0,0,0)==0);
     printf("sandbox_backend_probe_done mode=%s subject=%s checks=%d failures=%d\n",argv[1],argv[2],atomic_load(&checks),atomic_load(&failures));fflush(0);

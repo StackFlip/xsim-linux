@@ -230,6 +230,39 @@ code and output, and the change is not widened; aux ends idle at the accepted by
 every server shut down and a final read-only inventory. Evidence:
 `.cache/evidence/native-integrated-v80-20261023-glm-r3/` (plan.md, records/, runs/).
 
+## v82 correction passes the full truth table, boundary matrix and regressions, 2026-10-23 (GLM r1)
+
+The corrected server (built from the authenticated v80 source lineage plus
+the committed v82 patch, only `darlingserver/src/sandbox.cpp` and the
+repository header changing, server SHA 357ac0ab, candidate installed on fresh
+short prefix `sb82b`) passes the corrected probe (source a47a323d, executable
+d285c63e) in all three subject modes with zero failures: unknown 197 checks,
+known 198, threads 106. Every DAC-dependent expectation is measured from the
+process's own raw-Linux O_WRONLY|O_CREAT open; all return errno 0 and the
+server replies 0, including the preferences-identical reproduction case
+(`reply=0 ... ops_ok=1 pass=1`) that v80 answered with EACCES. The boundary
+matrix is unchanged: the read-only-directory case still returns EROFS 30
+after the mount-proof open fails with -30, the raw-fork UNKNOWN caller still
+refuses with 45 for call 12 and its call-2 self query, closed descriptors
+still return 9, invalid modes and wide descriptors 22, other valid modes 78,
+payload errors 14, non-regular descriptors 45, and the call-2 self query is
+preserved (`raw=0 value=1 answer=0`). The threads mode's per-thread Darwin
+credentials no longer change the answer, correctly: the authorization now
+follows the process's Linux credential, and both workers and the root
+Darwin subject reply 0 exactly as their real file operations allow. The
+v80-round credential regressions pass unchanged on the same live server:
+thread_credential_probe contract 21/21 and fork-pressure 8/8, including the
+call-12 invalid-descriptor contract (EINVAL 22). Two earlier probe attempts
+are retained with their fix records (raw read/write data syscalls reach the
+duct-tape emulation, and the threads-mode preferences cleanup). Both servers
+shut down with DPREFIX after identity checks, and the read-only fixture is
+unmounted. Evidence: `.cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/runs/`
+(`probe-candidate-v82b-unknown.json`, `probe-candidate-v82b-known.json`,
+`probe-candidate-v82b-threads.json`, `credential-v82-contract.json`,
+`credential-v82-fork-pressure.json`; the retained failed attempts
+`probe-repro-v80-known.json`, `probe-candidate-v82-*.json` and
+`records/probe-fix-r1..r3.diff`).
+
 ## Reproduction: v80's call-12 reply denies what the process's own operations allow, 2026-10-23 (GLM r1)
 
 Reproduced on xsim-native-aux with the frozen integrated v80 provider
