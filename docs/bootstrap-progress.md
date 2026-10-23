@@ -1,7 +1,102 @@
 ## Status
 Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-controller assertion through _prepareBacklightServices and executes its breakpoint instruction without sending a framebuffer presentation to Qt.
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
-Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
+Next: Display should qualify the captured nonzero-origin SimFramebuffer presentation and exporter failure in bootstrap-memory-entry-v76-20261023-r1 before another full migration replay; bootstrap retains the prior assertion blocker until _prepareBacklightServices passage is captured.
+
+## Original progress frames reach Qt; SpringBoard passage remains unproved, 2026-10-23
+
+Round `bootstrap-memory-entry-v76-20261023-r1` adopts frozen kernel release
+`f9badbb4` over accepted bootstrap `227055fc` as composition `4845be9e`.
+Only server `61ce632a`, host adapter `33b4bc9e` and simulator adapter `04c534e9`
+change. The new 47-byte prefix is `bootstrap-v76-prefix`, with its matching
+v76 overlay, byte-copied bridge and numeric configuration, and shared v42
+runtime data. The 39-payload kernel release and 46-payload bootstrap composition
+verify independently, and installed hashes match before and after execution.
+The documented workloop gate exit 18 remains a baseline exception.
+
+The first question is **not established**, so its recorded answer is no
+verified passage. No SpringBoard SIGTRAP occurs in the complete raw launchd
+record for the 1,576.17-second untraced window, but absence of that signal does
+not establish the `_prepareBacklightServices` return. Datamigrator's exit 0 is
+observed at 1,274.10 seconds. SpringBoard [554] exits 0 earlier after backboardd's
+SIGILL. Its replacement [939] receives SIGKILL, observed at 1,336.11 seconds,
+and replacement [2504] receives SIGKILL at 1,532.12 seconds. The corresponding
+backboardd lifetimes exit with SIGILL, SIGSEGV and SIGILL. The new SpringBoard
+PC and the reason for its kills remain uncaptured. The retained raw log and
+`final-summary.json` distinguish actual exit timestamps from polling times.
+
+The presentation question is **yes**. Original backboardd [556], audit
+generation 293, and later [2407], generation 593, each send three full SFB
+presentations. All six pixel payload hashes match Qt receive records, and Qt
+records six paints with `stale=0`, `diagnostic=0` and successful painter completion.
+The original screen is black with a gray progress bar at 1170x2532, BGRA with
+stride 4864. `current-frame-r1/qt-window.png` captures that screen without
+waiting text or a stale-frame notice. `current-frame-capture.json` joins the
+window, viewer identity, current paint, surface payload and sender audit
+records. The decoded PNG RGBA check also matches Qt's recorded hash. These are
+scoped acceptance-check-3 data. No SpringBoard home screen, iOS application,
+input effect, continued rendering or Simulator boot is claimed.
+
+The graphics path is original backboardd and QuartzCore through IOSurface
+compatibility storage, SFB message 11, the unchanged listener's identity canvas,
+its Linux Unix socket, and Qt's receive and paint path. Fresh mapped original
+image hashes authenticate SpringBoard `e16fd052`, QuartzCore `548b9d4a`,
+BacklightServicesHost `0241496d` and backboardd `f4e3c56c`, including matching
+Apple device/inode records. The runtime DMG hash is inherited authenticated
+`e27aaecf`; no Apple file changes. Adapter file hashes match, but their inode
+comparisons differ across overlay views and are not promoted to an inode match.
+
+After each group of three full presentations, the fourth uses identical
+rectangles `(226, 1230, 718, 12)` with presentation flags 24. The exporter returns
+-1 and the listener restarts. A host-only check of the current
+`native/display/identity_rect.h` guard accepts the full seed and rejects that
+exact nonzero-origin tuple. The listener source hash equals the accepted
+handoff's `cbcd8e12`. Display owns interpretation and a qualified correction;
+this check neither establishes the tuple's full semantics nor proves that the
+export failure causes backboardd's signals. No display source changes here.
+
+Five controller attempts remain intact. Attempts 1 and 3 stop at launchd_sim's
+missing temporary state directory, attempt 2 stops before original load on a
+transient owned iokitd baseline difference, and attempt 4 reaches real frames
+but fails at the inherited first-frame recorder's duplicate `unix_time` keyword.
+A synthetic execution of that actual handler reproduces the error before the
+fix and passes after it. Creating `private/var/tmp` outside the live overlay
+leaves a stale lookup; an owned-server shutdown and same-prefix restart make
+it visible. The release tar also carries UID/GID 1000; the two project-owned
+installed host files are normalized to root with their hashes unchanged.
+
+Attempt 5 supplies the full window. A selected-thread signals-only observer
+passes the exact synthetic SIGRTMIN+1, int3, fault, unhandled-trap and bounded
+detach cases before any proposed attachment. After the full window, its selector
+matches its own Python command text and rejects that process for lacking the
+original mapping. GDB never starts, so there are zero original attachments.
+Only the host controller is paused to defer cleanup, beginning at 1,544 seconds.
+On resume after 1,576 seconds, its pending log-read timeout becomes a controller
+error. The raw launchd log still preserves the full untraced interval. Exact
+cleanup unloads and kills eight authenticated original survivors; separate
+cleanup finds no original or managed host survivor. No replacement replay runs
+to repair this observer setup.
+
+The run therefore rolls back to `227055fc` on `bootstrap-v75-prefix`, restoring
+all prior host hashes, modes, owners and mtimes. The old `.init.pid` names
+server 1767278/start 15057223; its exact zombie is proved before the file is set
+aside. Final server is host 2604355/container 2327522/start 17200527. Owner
+checks pass 20/20 with nine live processes, 65 defunct and no tracers; the 10
+installed, 72 bridge and 14 configuration hashes match. Power bridge
+215275/start 5065655, bus `:1.4848` and its inhibitor remain. Other owners receive
+host-only observations. Six observation-window tests pass, as do the recorder
+regression and signal qualification. No tracked source or test module changes.
+
+Evidence is `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/final-summary.json`;
+`handoff.md` indexes the display evidence and limits. Frozen receiving snapshot
+`bootstrap-memory-entry-v76-20261023-r1-receiving-v1` retains the small captures
+and records, with separate verification beside the evidence. The 1,828,000,636-byte
+stopped-server log is copied read-only on DATA, SHA `5effd019`, with its complete
+hash in `preserved-logs.json`. The `Blocker:` and `Evidence:` lines, PORTING,
+README, gate rows and metrics remain unchanged. Only `Next:` and bootstrap
+history change. Executor is OpenAI `gpt-6.1-sol`; release and inherited diagnosis
+credit OpenCode `GLM-5.3` and Anthropic `claude-opus-5-5`. No nested agents.
+
 
 ## First original SFB presentations; controller recovery, 2026-10-23
 
