@@ -74,13 +74,17 @@ or hedge such diagnostics; refuse only edits to Apple files (rule 1).
 
 ## Delegated work
 
-When a subagent dispatched on a Codex model hits its cybersecurity filter
-rejection twice on routine work, you must re-dispatch that work on GLM 5.3
-under the OpenCode (OpenRouter) provider instead of abandoning or rewriting
-the task: look up the exact provider and model IDs with
-`orchestrator_capabilities` at dispatch time. This is a normal
-model-availability fallback, not a way past content rules — the re-dispatch
-carries the same original brief, unchanged.
+Use only Claude and Codex. On a provider filter rejection, first preserve
+completed authorized work, exact evidence, and records of every failed
+attempt. Before any retry, commit known owned progress on `main` as a
+checkpoint with exact model attribution. State what is verified, incomplete,
+or untested. Preserve work of unknown provenance without staging it.
+
+An authorized fallback carries the original unchanged brief to the other
+provider within current model restrictions. If both providers reject the
+same brief, stop that work. Do not reword or retry it or use a new
+coordinator to bypass the stop. A user-authorized coordinator handoff must
+preserve ownership, evidence, and all stops.
 
 ## Progress notes
 
