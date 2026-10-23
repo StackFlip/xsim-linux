@@ -252,3 +252,38 @@ subject regressions). Brief
 `.cache/evidence/native-integrated-v80-20261023-glm-r3/coordinator-brief.txt`.
 Bootstrap's next replay after the running v76 round adopts v80 if it is ready,
 otherwise v79 alone to measure preference persistence.
+
+### Dispatch 3 result: six original progress frames reach Qt; SpringBoard dies by SIGKILL, site uncaptured
+
+Codex adopted v76 as composition `4845be9e` on `bootstrap-v76-prefix` and ran
+one untraced 1,576-second original replay (commits `37183f0`, `6588adf`,
+`f618337`; evidence `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/final-summary.json`,
+receiving snapshot `214137a0`).
+
+- **Presentation: yes.** Original backboardd, in two lifetimes, sent three
+  full SimFramebuffer presentations each; all six payload hashes match Qt's
+  receive and paint records. The screen is the boot progress bar, black with a
+  gray bar, 1170x2532 BGRA. `current-frame-r1/qt-window.png` is the capture.
+  This is scoped acceptance-check-3 evidence for a progress screen only. No
+  home screen, app, input or continued rendering is claimed.
+- **Backlight passage: not established.** No SpringBoard SIGTRAP in the whole
+  window, but the first SpringBoard exits 0 after backboardd's SIGILL, and its
+  two replacements receive SIGKILL at 1,336 s and 1,532 s. Backboardd's three
+  lifetimes end SIGILL, SIGSEGV, SIGILL. No debugger attached (the post-window
+  observer's selector rejected its own process; GDB never started).
+- **Measured new obstacle, display-owned.** After each group of three full
+  presentations, the fourth uses rectangles `(226, 1230, 718, 12)` with flags
+  24: a partial update of the progress-bar region. The listener's
+  `identity_rect.h` guard rejects nonzero origins, the exporter returns -1 and
+  the listener restarts; backboardd dies shortly after. Causation is unproved
+  but the order is recorded in both lifetimes.
+- Staging: new prefixes lack `private/var/tmp`, which launchd_sim needs;
+  creating it outside the live overlay left a stale lookup until a same-prefix
+  server restart. The new-prefix procedure should create it before first start.
+
+Bootstrap rolled back to `227055fc` on `bootstrap-v75-prefix` (server
+2327522/host 2604355/start 17200527), owner checks 20/20, bridge 215275 kept.
+Blocker lines, gate rows and metrics unchanged. Decision: display fixes the
+partial-rect presentation first (dispatch 5, Codex, not a filtered topic);
+bootstrap's next replay adopts the integrated v80 plus the display handoff and
+captures SpringBoard's SIGKILL sender if it recurs.
