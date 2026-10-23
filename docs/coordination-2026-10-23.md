@@ -169,3 +169,28 @@ container or pushes. Dispatching stays with the live coordinator thread. The
 new task is `xsim-cos-daily-review-flash-2026-10-23`, bound to T3 thread
 `mcp:936609d2`, first run 2026-10-23 18:00 local; the old disabled task from
 2026-10-16 is deleted.
+
+### Dispatch 1 result: memory-entry r2 on the v75 bytes passes original QuartzCore
+
+GLM-5.3 (`opencode-go/glm-5.3`) finished the memory-entry qualification round
+in about 50 minutes with no filter or capacity stop, three commits (`bc3310a`,
+`28b9e35`, `b8b1bbf`) and aux returned to its idle baseline. Evidence
+`.cache/evidence/native-memory-entry-qualification-20261023-glm-r1/summary.json`.
+
+- Original QuartzCore `548b9d4a` through the owned probe on the composed
+  provider (host adapter `33b4bc9e`, simulator adapter `04c534e9`, server
+  `61ce632a`, prefix `p74c`): mainDisplay LCD id 1, stateControl non-nil, the
+  peer maps the exported six-byte state and reads the same bytes from the same
+  memfd backing. Exit 0. This is the component fix for the frame blocker.
+- 18-gate regression: 17 pass; the workloop gate exits 18 at its duplicate
+  SYNC_WAKE step. The coordinator verified that the accepted v68 bytes and the
+  v75 candidate fail that gate with the same exit and stdout
+  (`native-workloop-lifecycle-20261022-r1/runs/gates-{accepted,candidate}-r1/workloop.json`),
+  so the failure predates the change and bootstrap already runs with it.
+
+Decision: the release criterion is no regression against the accepted bytes.
+GLM freezes the measured composition as `native-memory-entry-v76-provider-r1`
+with the workloop gate recorded as an identical baseline exception (dispatch
+1b). Bootstrap then adopts it on a new prefix and replays original SpringBoard
+past migration (dispatch 3). The duplicate-SYNC_WAKE gate becomes a separate
+kernel question only if an original process is measured hitting it.
