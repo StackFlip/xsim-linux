@@ -4,6 +4,29 @@ Evidence: .cache/evidence/bootstrap-v82-20261023-r6/final-summary.json
 Next: Identify original cfprefsd's next failing CoreFoundation operation for PrototypeTools and migration completion after Sandbox call 12 replies 0; retain v82 on bootstrap-v82-prefix, with the post-migration backboardd fault unresolved.
 
 
+## v82 preference-delete capture round starts, 2026-10-23 (GLM-5.3 r7)
+
+Round `bootstrap-v82-prefs-delete-capture-20261023-glm-r7` (OpenCode GLM-5.3, no nested
+agents) will reuse the qualified cfprefsd preference-write observer
+(`tools/preference_write_observer.py`) unchanged on the retained v82 composition
+`a0fa6129` (prefix `bootstrap-v82-prefix`, server container 953, power bridge 46064
+intact) to answer one question in a single replay with a window of at most 450 s after
+registration: after original cfprefsd's Sandbox call 12 returns 0 for the first
+`com.apple.PrototypeTools.plist` write, which operation returns an error or which
+CoreFoundation decision leads to the unlink, recorded beside one persisting write
+(Accessibility or any other) for comparison. The observer's synthetic qualification in
+`tests/` passes all four cases (create-delete cycle with signals and fault, detach
+preserving a following fault, successful sandbox reply with a downstream failure, and
+timeout interrupt before the request). Pre-attachment site resolution passes 10/10
+sites against the live original images the target maps (CoreFoundation `ec19d9e0...`
+from the read-only runtime DMG mount and the retained provider snapshot's
+`libsystem_kernel.dylib` `276cff0b...`), with every site's 16 live file bytes equal to
+the qualified v80 bytes and libsystem_sandbox `b9728e96...` recorded as context; the
+observer keys sites by [image, VM offset] with live-byte validation at attach, so no
+symbol-name lookup can mismatch. This paragraph is the pre-run plan; the Status blocker,
+gate rows, metrics and acceptance checks are unchanged. Evidence is
+`.cache/evidence/bootstrap-v82-prefs-delete-capture-20261023-glm-r7/`.
+
 ## v82 validation closes on unchanged source, 2026-10-23 (Sol r6)
 
 All 436 tests pass without skips in 188.476 s with the normal `/tmp` and a fresh retained fixture-evidence directory. The first run's 24 assertion failures and the second run's five exclusive-create evidence-directory errors remain recorded. The three affected filesystem-identity modules pass 30 isolated tests when only TMPDIR returns to normal, and the final whole suite uses fresh evidence rather than overwriting either earlier run. No production, test or observer source changes are needed. The controlled filesystem fixture records btrfs mapping device `00:56` versus executable stat device `0:57`; `/tmp` agrees at `103:06`. This is a host test placement result, not a new original-process blocker. The exact current power bridge start ticks are 105206, correcting two prose transcriptions; the live owner expectations and JSON identity records already used that value. The full measured result stays in `replay-summary.json`; `final-summary.json` adds completed validation, final owner checks and commit identities. Source remains on main, all commits carry the three required model trailers, and nothing is pushed. The one-cleared/no-new metric delta and all four false Simulator acceptance checks are unchanged.
