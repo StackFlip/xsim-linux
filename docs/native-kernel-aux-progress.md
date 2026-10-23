@@ -2915,3 +2915,34 @@ their recorded hashes and remain unexecuted. The original-process Status,
 PORTING gates, metrics, Sandbox call 12 ENOSYS and all four false acceptance
 checks remain unchanged. No original Apple image runs; its hashes are inherited
 provenance only. Historical paired-filter briefs remain stopped.
+
+
+## Sandbox subject-capture safeguard stop preserved on 2026-10-23
+
+Anthropic `claude-opus-5-5` task
+`xsim-kernel-sandbox-subject-capture-opus-20261023-r1` is terminal completed.
+Its handoff reports a provider safety-classifier stop during read-only design,
+not a quota failure. It produced no server code, patch, probe, build or install.
+OpenAI `gpt-6.1-sol`, max reasoning, Standard tier, preserves the exact brief,
+rejection, identity, handles and completed records under
+`.cache/evidence/native-sandbox-subject-capture-preservation-20261023-sol-r1/`.
+The capsule contains 84 public timeline items and excludes private reasoning.
+Its 14 ordinary source copies preserve the four helpers and entry records;
+the original `runs` symlink stays unchanged as source metadata. All three
+recorded checks authenticate, including the 17/17 owner inventory. Seven
+frozen inputs and twelve protected files independently verify unchanged.
+
+The final read-only inventory exits 0 in 0.403 seconds, with 19/19 checks.
+Aux remains four live and 99 defunct processes, no server, bridge or tracer,
+accepted installed hashes and prefix `wl75b`; all 541 v77 handles are inactive.
+Bootstrap remains nine live and 80 defunct, display ten live and ten defunct,
+and native three live with no server. Their recorded PID/start identities
+and bootstrap's bridge inhibitor match. Other owners receive host observation
+only. No recovered helper, native build, test, probe or Apple image runs.
+The runtime DMG hash is inherited. No service action or provider dispatch occurs.
+
+The subject-capture hook remains unimplemented, Sandbox call 12 stays ENOSYS 78,
+and all four acceptance checks remain false. The v77 review stays as recorded,
+including N1/N2 fork limitations and N3's prohibition on `eternal_id` joins.
+Status, PORTING, README, metrics and gates do not change. No technical retry
+is performed.
