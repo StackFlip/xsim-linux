@@ -2802,3 +2802,44 @@ stays stopped. No build, test, probe, debugger or Apple process runs here.
 ## Sandbox parent-authorization provider stop preserved on 2026-10-22
 
 Anthropic `claude-opus-5-5` task `xsim-kernel-sandbox-parent-authorization-opus-20261022-r1` failed at 21:18:09 UTC with the provider's `[cyber]` session-safety rejection. OpenAI `gpt-6.1-sol`, max reasoning, Standard tier, preserves its exact original brief, raw rejection and complete durable activity under `.cache/evidence/native-sandbox-parent-authorization-preservation-20261022-sol-r1/`. The brief's SHA-256 is `02bb07ba618aa87a5780ae9e1a8e17d79155651f5be951aa4ea633fc108e3583`. The current API exposes 14 items and five grouped completed read-command entries; the supplied handoff's 13-item/seven-command count is retained as a discrepancy. No child-created implementation, service change or live handle is visible in the record or audited owner paths. Provider-internal processes and individual command exits remain unexposed, so there is no code checkpoint. The unchanged authenticated read-only inventory exits 1 in 0.435 seconds because bootstrap has nine live and 80 defunct processes against its historical 72-defunct expectation. All 12 aux checks pass with four live and 77 defunct processes, no server, bridge, observer or tracer, and unchanged installed provider hashes. The accepted native container has no live server. Bootstrap and display retain their recorded server PID/start identities, and bootstrap retains bridge 215275/start 5065655 and inhibitor `39.ref`; no other-owner repair is attempted. All 12 protected recovered files match their preserved hashes. This is a history-only preservation. No technical brief, build, test, probe, Apple process, debugger, service action or redispatch runs. Status, PORTING, README, gates and metrics do not change. All four acceptance checks remain false, and memory-entry, private-state-sharing, panic and target-death work stays stopped.
+
+
+## Credential correction provider stop preserved on 2026-10-23
+
+Anthropic `claude-opus-5-5`, effort max, stopped at 00:21:29.553 UTC with the
+provider's `[cyber]` session rejection during the credential correction task.
+Its 46 completed durable commands only read context, source, history and XNU.
+No correction, build, probe, service action or tracked file change completed.
+The clean checkout remained at `2fbaefeff200694738190e6749dcd5eb3d81ab9a`.
+The app checkpoint created at task entry has the same tree. The task stays
+stopped; this preservation performs no retry or provider dispatch.
+
+OpenAI `gpt-6.1-sol`, max reasoning, Standard tier, preserves all 57 observable
+durable items, the full raw provider report and the exact initial task item
+under `.cache/evidence/native-credential-review-corrections-preservation-20261023-sol-r1/`.
+Private reasoning is excluded. `original-brief.txt` retains all 8,581 UTF-8
+bytes, SHA-256 `5a16a083eb8cec11efa661ab8464f005b4497a7a10928922c0e07a8ce2b7b49f`.
+The 52-byte automatic role prefix and the remaining 8,529 technical bytes
+are also preserved separately without rewriting. Numeric exits, separate
+stdout/stderr, elapsed times and provider-internal process handles are not
+exposed for the stopped child's commands. The child thread independently
+shows a failed run with no active run; the parent's supplied task status
+reports no pending children. The preservation child's task-status API cannot
+read a sibling task's parent-scoped status.
+
+Read-only inventories match the prior live PID/start/command baselines.
+Aux retains four live and 85 defunct processes, no server or tracer, accepted
+installed bytes and the `wl75b` prefix with its v75 overlay. Bootstrap retains
+nine live and 80 defunct processes, server host 3781358/container 1678442/start
+10005962, and bridge 215275/start 5065655 with its inhibitor. Display retains
+ten live and ten defunct processes and server host 188323/container 164/start
+128354. Native has no server. Historical aux server handles remain defunct;
+no unknown live activity is found. Other owners are observed from the host.
+
+The frozen review `1cb03a1a`, postfreeze record `a3656354` and v76 release
+`a8d60ba3` verify unchanged. V76 remains blocked from adoption; F1, F2, F3 and
+F6 are uncorrected by this task. All twelve protected unqualified files match
+their recorded hashes and remain unexecuted. The original-process Status,
+PORTING gates, metrics, Sandbox call 12 ENOSYS and all four false acceptance
+checks remain unchanged. No original Apple image runs; its hashes are inherited
+provenance only. Historical paired-filter briefs remain stopped.
