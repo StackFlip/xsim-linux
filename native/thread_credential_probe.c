@@ -124,7 +124,7 @@ static void call12(const char *label)
 {
     struct { uint64_t fd, mode; } request = {UINT64_MAX, 0x102};
     *__error() = 0; int r = sandbox_call("Sandbox", 12, &request), e = *__error();
-    check(label, r == -1 && e == 78, "sandbox_call12_stays_enosys", r, e);
+    check(label, r == -1 && e == 22, "sandbox_call12_v79_invalid_descriptor_contract", r, e);
 }
 
 /* ---- threads: concurrent overrides, conventions, inheritance, workqueue ---- */
