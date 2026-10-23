@@ -328,7 +328,10 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-23 (cleared 1, new 2)
+## 2026-10-23 (cleared 2, new 2)
+
+Cleared: the original preference-persistence obstacle. In the measured v82 replay, original cfprefsd writes and renames `com.apple.Accessibility.plist`, and two fresh reads return the same stable 92-byte binary plist with parsed values. Its initial PrototypeTools write still fails after the now-successful call-12 reply; neither that narrower failure nor the still-running migration adds a new blocker. Evidence is `.cache/evidence/bootstrap-v82-20261023-r6/preference-persistence-answer.json`. Add one cleared to the earlier cleared 1/new 2 daily row, giving cleared 2/new 2 and cumulative 64 new/52 cleared/12 remaining. No Simulator acceptance check changes. The earlier results below retain their historical scope.
+
 
 Cleared: the migration-time compatibility-server failure counted earlier today.
 On integrated v80 composition `b2202604`, original datamigrator exits 0 at
@@ -351,8 +354,9 @@ It ended at about 850 seconds before migration completed, and it cleared none.
 Its exact fourth presentation and 1424 partial updates reached Qt. Evidence is
 `.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json`.
 Neither replay changes or counts display's separately owned Status block.
-All four Simulator acceptance checks remain false. The daily row is now one
-cleared and two new; the balance becomes 64 new, 51 cleared and 13 remaining.
+All four Simulator acceptance checks remained false. Before the v82 persistence
+result above, the daily row was one cleared and two new, with 64 new,
+51 cleared and 13 remaining.
 
 The scheduled review pass at 18:00 local confirms the row above instead of
 duplicating it: no `Blocker:` line changed in a commit after `af0ab27`, and

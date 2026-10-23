@@ -1,8 +1,12 @@
 ## Status
 Blocker: Original backboardd exits with SIGSEGV after data migration completes, and original SpringBoard then exits with SIGKILL.
-Evidence: .cache/evidence/bootstrap-v80-20261023-r3/final-summary.json
-Next: Complete the v82 original replay and return its successful call-12 reply plus continued empty-plist deletion to kernel; if no bytes persist, restore the retained v80 composition, with the next CoreFoundation failure site still unmeasured.
+Evidence: .cache/evidence/bootstrap-v82-20261023-r6/preference-persistence-answer.json
+Next: Finish migration on the v82 composition and, if its completion preference persists, measure the short second boot on the same prefix; retain v82 because original Accessibility preference bytes now persist.
 
+
+## v82 persists original Accessibility preference bytes, 2026-10-23 (Sol r6)
+
+A later preference succeeds although the first PrototypeTools write does not. Original cfprefsd 2393/start 143205 creates `com.apple.Accessibility.plist` at 296.624 s, writes a temporary plist, closes it and renames it over the final path. It repeats a real write and rename about 11 s later. Fanotify attributes both MODIFY and MOVED_TO sequences to that same original writer and records no deletion of the final path. Two fresh reads at 656.253 s and 757.001 s return the same stable 92-byte binary plist, SHA-256 `a1c0ca0b5162769b94c1a153c224de0e4319e86167522393f1ffaad7ccd6f008`, with `GrayscaleDisplay=0` and `InvertColorsEnabled=0`. No adapter or observer writes those values. This clears the previously measured obstacle that no original preference bytes ever persist, while the initial PrototypeTools deletion and the next CoreFoundation failure site remain unresolved. Migration completion is not yet established. Retain v82 under the brief's successful-preference condition; a second boot still requires a persisted completion preference. Status Evidence and Next, PORTING and today's metrics change in this same commit. Add one cleared obstacle and no new one, so today is cleared 2/new 2, cumulative 64 new/52 cleared/12 remaining. All four acceptance checks remain false. Exact bytes, the two reads, writer identity, fanotify sequence and subject trace are in `.cache/evidence/bootstrap-v82-20261023-r6/preference-persistence-answer.json`.
 
 ## v82 first persistence answer: call 12 succeeds, preferences still disappear, 2026-10-23 (Sol r6)
 
