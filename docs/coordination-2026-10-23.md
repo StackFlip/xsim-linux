@@ -1102,3 +1102,23 @@ Dispatch 28 (Codex xhigh, bootstrap): adopt it over 255d73dc on a new
 prefix, throw logging kept, namespace-counter PID guard, one 900 s fast
 boot: does backboardd survive, how far does SpringBoard get, what reaches
 Qt (`.cache/evidence/bootstrap-hid-touch-property-20261024-r13/coordinator-brief.txt`).
+
+### Dispatch 28 result: backboardd survives; SpringBoard reaches application loading
+
+Codex (`c7ee7b5`, `67c3274`) adopted the connection-tracking listener as
+composition `a3ad1953` on `bootstrap-v84-prefix` and ran one 900 s fast
+boot: SimulatorHID's second SimFramebuffer connection received segment 18
+with its own UUID, backboardd survived the whole window with no throw, and
+original SpringBoard advanced through SBMainWorkspace and FBSystemService
+setup into `SBApplicationController _loadApplications:remove:`, where it
+raised NSInvalidArgumentException "-[__NSSetM removeObject:]: object cannot
+be nil" at VM `0x2ed627` and exited SIGABRT at +421 s. Qt received no export
+(black). Metrics for 2026-10-24: 2 cleared, 1 new, 11 remaining. The Blocker
+line names the nil application-load input.
+
+Dispatch 29 (Codex xhigh, bootstrap, no debugger): which application record,
+from which service, produces the nil: static read of the loader's inputs,
+the retained boot's daemon states and the LaunchServices data under the
+shared data directory, then one short boot with stderr paths on the lsd,
+installd and SpringBoard jobs
+(`.cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/coordinator-brief.txt`).
