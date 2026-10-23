@@ -1,7 +1,97 @@
 ## Status
-Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-controller assertion through _prepareBacklightServices and executes its breakpoint instruction without sending a framebuffer presentation to Qt.
-Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
-Next: Display should qualify the captured nonzero-origin SimFramebuffer presentation and exporter failure in bootstrap-memory-entry-v76-20261023-r1 before another full migration replay; bootstrap retains the prior assertion blocker until _prepareBacklightServices passage is captured.
+Blocker: Original SpringBoard loses its compatibility server during data migration when darlingserver panics in semaphore_block, before migration completes.
+Evidence: .cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json
+Next: Kernel should diagnose the captured semaphore wait-result panic before another original migration replay; bootstrap retains the measured partial-rectangle composition on bootstrap-v7p-prefix, and SpringBoard's earlier backlight assertion remains unproved.
+
+## Original partial updates reach Qt; server panics before migration completes, 2026-10-23
+
+Round `bootstrap-v76-partial-rect-20261023-r2` verifies kernel `f9badbb4` and
+frozen display handoff `4809c9d6`, then composes them over accepted `227055fc`
+as read-only 50-payload provider `2a9ad2c5`. Relative to the prior v76 composition,
+only listener `020db828` and its display handoff metadata change. Display's
+receiving step 3 takes precedence over the brief's reuse suggestion, so bootstrap
+creates the short owned `bootstrap-v7p-prefix`, matching overlay, copied bridge
+and re-pathed numeric configuration. `private/var/tmp` exists before the first
+server start. The 211 original symlinks, other bridge bytes, shared v42 data and
+power bridge 215275/start 5065655 stay intact. The two installed kernel host
+files are normalized to root without changing their hashes.
+
+The fourth presentation passes. Original backboardd container 2328358/start
+17552454, Darwin PID 63/audit generation 100, sends identical rectangles
+`(226,1230,718,12)` with flags 24 over a 1170x2532 BGRA surface, stride 4864.
+Export returns 0. Its payload SHA is
+`7385d023159539d7117cb51098770d091164e6ae583cf9d73ece4464900a4d68`.
+The same listener, container 2328274/start 17550086 and Darwin PID 36, accepts
+1,424 partial updates after three full seeds. All 1,427 successful exports join
+Qt receives and fresh paints by transport sequence and payload/RGBA hash.
+There are no exporter failures or listener restarts. Backboardd remains alive
+well beyond its fourth presentation, until the later server failure.
+
+`frame-partial-coherent/qt-window.png` shows the original black progress screen
+with a filling white/gray bar. Its capture record verifies the saved 1170x2532
+PNG, report and completed non-stale, non-diagnostic Qt paint at sequence 201,
+RGBA SHA `c38ec9e1`. The initial capture raced a rewritten PNG; its mismatch
+and the bounded coherent retry remain recorded. These are progress-screen
+observations. No post-migration screen, SpringBoard home screen, app interaction
+or completed Simulator acceptance check is claimed. All four checks remain false.
+
+The one untraced original replay registers at 12:16:55.694 UTC. At about
+850 seconds the server prints `darlingserver duct-tape panic: "semaphore_block\n"`
+at build path `duct-tape/xnu/osfmk/kern/sync_sema.c:635`, followed by
+`semaphore_timedwait failed (internally): -111`. The last dserver record is
+850.381 seconds after registration; the passive sampler sees the dead server,
+and cleanup begins at 852.138 seconds. The requested 1,600-second window is
+not completed. Datamigrator never exits 0, so `_prepareBacklightServices`
+passage and the requested post-migration Qt state remain unanswered. No debugger
+or strace attaches, and no second original replay pads or replaces this failure.
+The actual wait result and the triggering original caller remain uncaptured.
+The read-only XNU reference at commit `f6217f89`,
+`osfmk/kern/sync_sema.c:605-622`, has an unexpected-wait-result panic with the
+same label; its line numbering differs from the printed build and does not
+supply a runtime argument.
+
+Launchd records one migration wrapper SIGSEGV and a later wrapper SIGKILL,
+without naming the SIGKILL sender. After the server failure, authenticated
+zombie wait statuses record server SIGABRT and SIGKILL for the original
+launchd_sim, SpringBoard, backboardd, runningboardd, logd, notifyd, cfprefsd,
+datamigrator and the active wrapper. These signals do not identify their sender.
+Runningboardd's observed stdout/stderr target `/dev/null`; the complete info-level
+dserver log contains no kill/sender match. Cleanup signals no original survivor,
+and both controller and separate cleanup find no original or managed survivor.
+The preserved dserver log is 718,934,750 bytes, SHA `bdf5ba10`; the complete
+launchd log is 576,047 bytes, SHA `6f45508b`. Twelve original image hashes join
+their recorded mapped device/inode identities. No Apple file changes.
+
+The terminal failure is handed to kernel in `kernel-panic-handoff.json`.
+Because original backboardd advances beyond the prior rejected fourth request,
+bootstrap retains `2a9ad2c5`. Recovery proves exact zombie server
+2328111/start 17540816 before preserving its `.init.pid`, then restarts the same
+prefix without an install. Current server is container 3446475/host
+3903344/start 17674027. The power bridge reconnects with hello 0 and re-takes its
+inhibitor. The accepted v75 prefix and stopped v76 prefix remain preserved.
+Two failed read-only bridge preparation attempts and one transient startup
+baseline failure preceded the single original replay; all attempts remain.
+
+Final owner checks pass 20/20 with nine live processes, 69 defunct, no tracers
+and matching 10 installed, 72 bridge and 14 configuration hashes. Four exact
+old baseline host processes outlive the aborted server; after a stable identity
+recheck, pidfd SIGTERM removes them. The collector's post-signal empty-cmdline
+assertion and separate verification are retained. No original survivor is
+signaled by this cleanup. The owner state now points to the retained composition,
+with inherited IOSurface padding provenance separate from the new listener.
+All 427 unit tests pass with standard `/tmp`, no skips, in 182.094 seconds.
+The earlier DATA-temporary-directory run has 24 failures in exec-witness,
+main-image and startup-binding fixtures; a short DATA path still fails while
+standard `/tmp` passes, so no source change is used to hide that setup limit.
+The six observation-window and four display tests also pass.
+
+The matching PORTING gate now records partial-frame passage and the earlier
+terminal server failure. Metrics add one newly measured server obstacle and
+clear none: the older SpringBoard backlight assertion is not proved passed.
+Evidence is `.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json`.
+Executor is OpenAI `gpt-6.1-sol`; the adopted kernel and inherited diagnosis also
+credit OpenCode `GLM-5.3` and Anthropic `claude-opus-5-5`. No nested agents.
+
 
 
 ## Partial-rectangle original replay plan, 2026-10-23

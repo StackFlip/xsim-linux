@@ -328,6 +328,20 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
+## 2026-10-23 (cleared 0, new 1)
+
+New: darlingserver's `semaphore_block` panic during original data migration,
+which terminates original SpringBoard and backboardd before migration completes.
+The measured partial-rectangle round changes bootstrap's current `Blocker:` to
+this earlier terminal obstacle. Its old SpringBoard backlight assertion is not
+proved passed and is not counted as cleared. The original fourth presentation
+and 1,424 partial updates now reach Qt, but this bootstrap result does not edit
+or count a clearance of display's separately owned Status block. All four
+Simulator acceptance checks remain false. The 1,600-second window is incomplete;
+this is a measured server failure, not an offline gate. Evidence is
+`.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json`.
+The balance becomes 63 new, 50 cleared and 13 remaining.
+
 ## 2026-10-22 (cleared 2, new 3)
 
 No count change: later original SpringBoard measurement on unchanged provider
