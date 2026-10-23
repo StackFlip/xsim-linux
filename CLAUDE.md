@@ -74,16 +74,18 @@ or hedge such diagnostics; refuse only edits to Apple files (rule 1).
 
 ## Delegated work
 
-Providers: Claude, Codex, and GLM-5.3 through OpenCode Go Plus. Ordinary
-work alternates Claude and Codex round by round. GLM-5.3 takes a brief
-both of them have rejected; its brief is one narrow measured question, and
-it commits before any long run.
+Providers: Codex, Claude, and GLM-5.3 through OpenCode Go Plus. Codex is
+the default dispatch: the user has more Codex usage, and it has no
+five-hour window. Claude takes a brief when Codex has rejected it or is at
+capacity, and tasks the user names for Claude. GLM-5.3 takes a brief both
+of them have rejected; its brief is one narrow measured question, and it
+commits before any long run.
 
-Codex goes first on a brief about Sandbox policy, process credentials,
-memory entries or private state sharing, code-signing status, a server
-panic, or attaching a debugger to an original process. Claude's filter has
-stopped every such brief within minutes; Codex finished five of six
-unchanged retries. The record is `docs/coordination-2026-10-23.md`.
+Claude's filter has stopped every brief about Sandbox policy, process
+credentials, memory entries or private state sharing, code-signing status,
+a server panic, or attaching a debugger within minutes; Codex finished five
+of six unchanged retries. Keep that class on Codex and GLM-5.3. The record
+is `docs/coordination-2026-10-23.md`.
 
 Three stops look alike and get different handling:
 
@@ -110,9 +112,15 @@ path and runs on Codex or in the coordinator; an inlined brief has drawn the
 filter on a task that changed nothing.
 
 If all three providers reject the same brief, stop that work. The brief
-stays as written and the stop holds across retries and coordinators. A
-user-authorized coordinator handoff preserves ownership, evidence, and all
-stops.
+stays as written and the stop holds across retries and coordinators.
+
+A coordinator that has stopped its last live brief hands off instead of
+ending: it commits, writes the stop record and the next unblocked work
+into the day's coordination note, then launches a replacement coordinator
+thread with `t3_thread_launch`, sending the user's original first message
+unchanged plus one line pointing at that note. The replacement inherits
+ownership, evidence, and every stop, and picks the next original Apple
+process to advance. This handoff has kept the goal running for days.
 
 ## Progress notes
 

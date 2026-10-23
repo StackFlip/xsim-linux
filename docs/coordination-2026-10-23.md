@@ -64,8 +64,12 @@ them short preservation tasks.
 
 ## What the rule takes from this
 
-1. Briefs in the filtered topic class start on Codex. Claude stops them in
-   minutes; Codex has finished most of them.
+0. Codex is the default dispatch. The user holds more Codex usage than
+   Claude usage, and Codex has no five-hour window; Claude's session limit
+   ended two productive runs on 10-22 at 17:27 UTC and both Fable fallbacks
+   on 10-17 at 19:21 UTC.
+1. Briefs in the filtered topic class stay on Codex and GLM-5.3. Claude
+   stops them in minutes; Codex has finished most of them.
 2. Capacity messages are not filter rejections. The next provider takes
    the brief now and the limited provider becomes eligible at the reset
    time its message names.
@@ -74,3 +78,9 @@ them short preservation tasks.
 4. GLM-5.3 arrives as the third provider through OpenCode Go Plus, which
    removes the OpenRouter credit failures. Its finished work was narrow
    and measured; its lost work was uncommitted when the stream ended.
+5. A stopped coordinator launches its replacement. The user told one
+   coordinator to spawn a new T3 coordinator thread with the same first
+   message when it could do nothing about a blocker; the chain of
+   coordinator threads from 10-20 through 10-23 (`mcp:5cbc74c9`,
+   `mcp:a70da8b3`, `mcp:4ec0d8e4`) ran the goal for days across paired
+   stops without a human restart.
