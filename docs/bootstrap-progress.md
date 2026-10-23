@@ -4,6 +4,23 @@ Evidence: .cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.j
 Next: Kernel should diagnose the captured semaphore wait-result panic before another original migration replay; bootstrap retains the measured partial-rectangle composition on bootstrap-v7p-prefix, and SpringBoard's earlier backlight assertion remains unproved.
 
 
+
+## Integrated v80 preference checkpoint, 2026-10-23
+
+At 223.061 seconds after original registration, passive fanotify
+records 17 plist creates and 17 deletes, no MODIFY event and no queue overflow.
+Original cfprefsd container 437690/start 17836418, Darwin 138, creates
+`com.apple.PrototypeTools.plist` first at 203.785 seconds and deletes it
+23.325 ms later. A fresh container read finds no preference files and no
+migration plist. The first write therefore does not persist on integrated v80
+composition `b2202604`, prefix `bootstrap-v80-prefix`. The call-12 result and
+later failure site are not captured by this untraced replay. The server remains
+live and the migration window continues. Blocker, gate and metric counts remain
+unchanged at this checkpoint. Exact actor, event and fresh-read records are in
+`.cache/evidence/bootstrap-v80-20261023-r3/preference-early.json` and its
+fanotify copy. Mapped original images are in `preference-writer-original-mappings.json`.
+
+
 ## Integrated v80 original replay plan, 2026-10-23
 
 Round `bootstrap-v80-20261023-r3` verifies frozen kernel `ca313a28` and display
