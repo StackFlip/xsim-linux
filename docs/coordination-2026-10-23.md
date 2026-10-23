@@ -998,3 +998,21 @@ and threads groups and the credential regressions did not run, nothing was
 frozen, and aux is restored. Dispatch 23 (Codex xhigh, short) reinstalls
 the same server with the fixture mounted first, reruns every gate and
 freezes v83 (`.cache/evidence/native-sandbox-audit-token-check-20261024-sol-r3/coordinator-brief.txt`).
+
+### Dispatch 23 result: v83 qualified and frozen
+
+Codex (xhigh, `364c3d4`) reran every gate with the read-only fixture mounted
+before the server and proved it visible from the server's namespace: call-12
+truth table unknown 197/197, known 198/198, threads 106/106 including EROFS
+30 and the root-owned preferences case 0; audit probe 62/62; call-2
+preservation unchanged; credentials 21/21 and 8/8. Release
+`/mnt/DATA/xsim-linux-cache/native-sandbox-audit-token-v83-provider-r1`,
+snapshot `f88a802d`, 92 payloads, server-only over v82 (`357ac0ab` to
+`f6a7f7d9`), verified by both verifiers and the coordinator. Aux idle on
+accepted bytes.
+
+Today's kernel line, all over the accepted v75 base: v76 memory-entry, v79
+call-12, v80 integration, v82 operating-credential authorization, v83
+audit-token Sandbox answers for unconfined senders. Dispatch 24 (Codex
+xhigh) adopts v83 in bootstrap for the persistence and second-boot
+measurement (brief `.cache/evidence/bootstrap-v83-20261023-r10/coordinator-brief.txt`).
