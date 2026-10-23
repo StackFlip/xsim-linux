@@ -3628,3 +3628,13 @@ Freeze the diagnostic provider for bootstrap's next original replay and restore
 aux to its accepted idle state. No correction ships, no original Apple process
 is launched here, and historical S2C target-death work remains stopped. The
 original-process Blocker and Evidence lines remain unchanged.
+
+Part 1 is recorded in `native-semaphore-panic-20261023-sol-r1/static/wait-result-paths.md`
+under `.cache/evidence/`, with preserved source hashes. Three conversion sites
+consume the continuation result, the stored result after cancelling a wait
+when the signal semaphore dies, and the blocking handoff result. Normal wakes
+produce 0/1/2/3. Pending -1 has real writers and is returned without validation;
+10 is defined but has no producer in this semaphore path. The duct-tape enum's
+-1 is downstream and cannot cause this conversion panic. The signal-died
+branch can also convert stale state after a fast wait-side return. The original
+value and caller remain uncaptured; no cause or correction is claimed.
