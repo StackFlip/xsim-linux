@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EACCES because the parent-directory authorization evaluates the Darwin credential against the root-owned directory while the process's file operations run as the container's uid 0, so CoreFoundation reports the path inaccessible and deletes the empty plist.
 Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
-Next: Bootstrap must retain its v82 composition a0fa6129; v83 is unqualified after the call-12 read-only fixture check failed, with the stop and missing regression runs recorded in .cache/evidence/native-sandbox-audit-token-check-20261024-sol-r2/records/stop.json.
+Next: Bootstrap should receive qualified frozen v83 server-only release f88a802d over retained v82 composition a0fa6129, following /mnt/DATA/xsim-linux-cache/native-sandbox-audit-token-v83-provider-r1/receiving.md for one original preference-persistence replay and the conditional migration-skip boot.
 
 ## v83 qualification stopped; aux restored, 2026-10-24 (Sol r2)
 
@@ -26,6 +26,8 @@ aux processes, four defunct processes, zero tracers and no server or bridge.
 Host-only observations retain bootstrap server host 46317/start 105289 on
 bootstrap-v82-prefix; native and display have no live server. No other
 container was entered or changed. See records/final-inventory.json.
+
+Continuation, 2026-10-24 (OpenAI gpt-6.1-sol, Sol r3): retained server f6a7f7d9 is qualified without rebuilding, on short prefix sb83c after mounting the read-only btrfs fixture before server startup. Server 7501/start 1604067, mount namespace 4026533673, sees the fixture read-only; both scalar subject groups prove raw write-open -30 and call-12 EROFS 30, while the root-owned preference-directory reproduction returns 0. The unchanged audit probe passes 62/62, call-12 unknown 197/197, known 198/198 and threads 106/106, call 2 remains raw=0/value=1/answer=0, and credential contract 21/21 plus fork-pressure 8/8 pass on the same server. Frozen release `/mnt/DATA/xsim-linux-cache/native-sandbox-audit-token-v83-provider-r1` has snapshot `f88a802dd622855dd64f9961194ef843c6daabc024de4843a8c39224dba22438`, 92 payloads, files 0444 and directories 0555; both verifiers pass, and install and v82 rollback tars each contain only the server. Evidence is `.cache/evidence/native-sandbox-audit-token-check-20261024-sol-r3/`; it preserves the missing-python fixture-proof attempt, the successful-CLI-exit wrapper interruption and its stale-record cleanup guard, with no failed backend gate or replayed probe. Authenticated shutdown, proven zombie pidfiles set aside, fixture unmount and all accepted installed/overlay hashes pass; aux has no server, bridge or tracer. Bootstrap's original replay is pending; Blocker and Evidence, all acceptance checks and metrics stay unchanged.
 
 ## v83 audit-token probe passes; call-12 fixture check fails, 2026-10-24 (Sol r2)
 
