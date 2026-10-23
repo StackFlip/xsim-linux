@@ -132,6 +132,8 @@ Simulator acceptance checks remain unchanged. Closing evidence is
 `cleanup-shutdown.json` and `cleanup-restored.json` retain each cleanup step.
 Executor is OpenAI `gpt-6.1-sol`, maximum reasoning, with no nested agents.
 
+Sol r5 tests the stale-assertion question on aux only. First it runs the unchanged frozen credential probe in contract mode on frozen v79 and requires exactly the same sole EINVAL failure. Only that measured result permits changing line 127 to the qualified invalid-descriptor EINVAL contract. It then rebuilds with tools/build_thread_credential_probe.py and requires contract 21/21 and fork-pressure 8/8 on both frozen v79 and the unchanged v80 candidate. Success permits freezing the integrated provider with inherited gate evidence and receiving instructions; any mismatch stops the round without a release. Every started server is identity-checked and shut down with explicit DPREFIX, accepted bytes are restored, and final aux inventory must show four live baseline processes and no server, bridge or tracer. Evidence is `.cache/evidence/native-integrated-v80-20261023-sol-r5/`. Executor is OpenAI `gpt-6.1-sol`, xhigh reasoning, without nested agents.
+
 ## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
 
 This round answers one measured question on xsim-native-aux: does one integrated
