@@ -4,6 +4,10 @@ Evidence: .cache/evidence/bootstrap-v82-20261023-r6/final-summary.json
 Next: Re-run the qualified preference-write observer on v82 attaching to original cfprefsd only after its exec completes (command line contains usr/sbin/cfprefsd, not the xpcproxy_sim pre-exec stage of the same pid); retain v82 on bootstrap-v82-prefix, with the post-migration backboardd fault unresolved.
 
 
+## v82 post-exec preference capture qualified, 2026-10-23 (Sol r8)
+
+Round `bootstrap-v82-prefs-delete-capture-20261023-sol-r8` reuses the unchanged preference-write observer, SHA-256 `3ba6f9113ad0cf70da8836c3ee1e6f8b1586fedf7047002021f4660232c43860`. Its four synthetic cases pass in 6.200 s, all ten static sites match the qualified v80 bytes, and the entry owner check passes 20/20 with eight live baseline processes and no tracers. The actual brief hash is `4da3748b835f578ff3350f5eb622dad4cd815e5931d1232b4db97a85c258fb25`, differing from the hash in the dispatch message. One replay will use retained composition `a0fa6129` and server 953/start 105289 on `bootstrap-v82-prefix`, selecting only a command containing `usr/sbin/cfprefsd` after exec and resolving all live sites before attachment. Its detached controller has a 450 s registration deadline, ends after a deleted PrototypeTools cycle and a persisting write are captured, and records server replies, live image identities and exact cleanup. The power bridge remains live; no installation or server restart is planned. This is preparation; the Status blocker and all acceptance checks remain unchanged. Evidence is `.cache/evidence/bootstrap-v82-prefs-delete-capture-20261023-sol-r8/`.
+
 ## v82 preference-delete capture fails on its own attach timing, 2026-10-23 (GLM-5.3 r7)
 
 Round `bootstrap-v82-prefs-delete-capture-20261023-glm-r7` does not answer its one measured
