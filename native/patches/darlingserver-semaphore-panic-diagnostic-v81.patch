@@ -1,0 +1,213 @@
+--- a/duct-tape/xnu/osfmk/kern/sync_sema.c
++++ b/duct-tape/xnu/osfmk/kern/sync_sema.c
+@@ -53,6 +53,10 @@
+ #include <kern/clock.h>
+ #include <ipc/ipc_port.h>
+ #include <ipc/ipc_space.h>
++#include <ipc/ipc_entry.h>
++#include <kern/task.h>
++#include <darlingserver/duct-tape/thread.h>
++#include <darlingserver/duct-tape/log.h>
+ #include <kern/host.h>
+ #include <kern/waitq.h>
+ #include <kern/zalloc.h>
+@@ -107,7 +111,7 @@
+ 
+ kern_return_t
+ semaphore_convert_wait_result(
+-	int                             wait_result);
++	int wait_result, semaphore_t semaphore, const char *site);
+ 
+ void
+ semaphore_wait_continue(void *arg __unused, wait_result_t wr);
+@@ -616,7 +620,7 @@
+  *	appropriate result.
+  */
+ kern_return_t
+-semaphore_convert_wait_result(int wait_result)
++semaphore_convert_wait_result(int wait_result, semaphore_t semaphore, const char *site)
+ {
+ 	switch (wait_result) {
+ 	case THREAD_AWAKENED:
+@@ -631,10 +635,47 @@
+ 	case THREAD_RESTART:
+ 		return KERN_TERMINATED;
+ 
+-	default:
++	default: {
++		/* The caller still owns the semaphore reference, including continuations.
++		 * Snapshot under its lock; never retain a destroyed owner's raw pointer. */
++		thread_t self = current_thread();
++		semaphore_lock(semaphore);
++		ipc_port_t port = semaphore->port;
++		task_t owner = semaphore->owner;
++		int owner_pid = owner ? task_pid(owner) : -1;
++		boolean_t active = semaphore->active;
++		int count = semaphore->count;
++		semaphore_unlock(semaphore);
++		mach_port_name_t name = MACH_PORT_NULL;
++		unsigned aliases = 0;
++		ipc_space_t space = self && self->task ? self->task->itk_space : IS_NULL;
++		if (space && IP_VALID(port)) {
++			is_read_lock(space);
++			for (ipc_entry_num_t i = 1; i < space->is_table_size; i++) {
++				ipc_entry_t entry = &space->is_table[i];
++				if (entry->ie_object == (ipc_object_t)port && IE_BITS_TYPE(entry->ie_bits)) {
++					if (!aliases) name = MACH_PORT_MAKE(i, IE_BITS_GEN(entry->ie_bits));
++					aliases++;
++				}
++			}
++			is_read_unlock(space);
++		}
++		dtape_thread_t *dt = dtape_thread_for_xnu_thread(self);
++		dtape_log_error("XSIM_SEMAPHORE_PANIC_V81 raw=%d site=%s semaphore=%p port=%p caller_name=0x%x aliases=%u owner_task=%p owner_pid=%d active=%d destroyed=%d count=%d darwin_pid=%d darwin_tid=%llu xnu_thread=%p state=0x%x stored_result=%d waitq=%p wait_event=0x%llx timer_set=%d timer_active=%u dtape_thread=%p processing_signal=%d waiting_suspended=%d handoff_thread=%p",
++		    wait_result, site, semaphore, port, name, aliases, owner, owner_pid,
++		    active, !active, count, self ? task_pid(self->task) : -1,
++		    (unsigned long long)thread_tid(self), self, self ? self->state : 0,
++		    self ? self->wait_result : 0, self ? self->waitq : NULL,
++		    self ? (unsigned long long)self->wait_event : 0,
++		    self ? self->wait_timer_is_set : 0, self ? self->wait_timer_active : 0,
++		    dt, dt ? dt->processing_signal : 0, dt ? dt->waiting_suspended : 0,
++		    self ? self->handoff_thread : NULL);
++		extern void xsim_semaphore_panic_microthread(void);
++		xsim_semaphore_panic_microthread();
+ 		panic("semaphore_block\n");
+ 		return KERN_FAILURE;
+ 	}
++	}
+ }
+ 
+ /*
+@@ -650,6 +691,8 @@
+ 	void (*caller_cont)(kern_return_t) = self->sth_continuation;
+ 
+ 	assert(self->sth_waitsemaphore != SEMAPHORE_NULL);
++	/* Convert while the diagnostic's semaphore reference is still live. */
++	kern_return_t result = semaphore_convert_wait_result(wr, self->sth_waitsemaphore, "continuation");
+ 	semaphore_dereference(self->sth_waitsemaphore);
+ 	if (self->sth_signalsemaphore != SEMAPHORE_NULL) {
+ 		semaphore_dereference(self->sth_signalsemaphore);
+@@ -657,7 +700,7 @@
+ 
+ 	assert(self->handoff_thread == THREAD_NULL);
+ 	assert(caller_cont != (void (*)(kern_return_t))0);
+-	(*caller_cont)(semaphore_convert_wait_result(wr));
++	(*caller_cont)(result);
+ }
+ 
+ /*
+@@ -748,7 +791,7 @@
+ 			 */
+ 			assert(self->handoff_thread == THREAD_NULL);
+ 			clear_wait(self, THREAD_INTERRUPTED);
+-			kr = semaphore_convert_wait_result(self->wait_result);
++			kr = semaphore_convert_wait_result(self->wait_result, wait_semaphore, "signal-semaphore-died");
+ 			if (kr == KERN_ABORTED) {
+ 				kr = KERN_TERMINATED;
+ 			}
+@@ -788,7 +831,7 @@
+ 	}
+ 
+ 	assert(self->handoff_thread == THREAD_NULL);
+-	return semaphore_convert_wait_result(wait_result);
++	return semaphore_convert_wait_result(wait_result, wait_semaphore, "blocking-handoff");
+ }
+ 
+ 
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -104,6 +104,9 @@
+ 		dtape_semaphore_t* _s2cInterruptEnterSemaphore = nullptr;
+ 		dtape_semaphore_t* _s2cInterruptExitSemaphore = nullptr;
+ 		bool _deferReplyForS2C = false;
++		// Diagnostic-only, scoped to the running executor's S2C stack frame.
++		const Thread* _semaphoreDiagnosticS2CTarget = nullptr;
++		const Thread* _semaphoreDiagnosticHandoff = nullptr;
+ 		std::optional<Message> _deferredReply = std::nullopt;
+ 
+ 		struct InterruptContext {
+@@ -198,6 +201,7 @@
+ 		 */
+ 		void suspend(std::function<void()> continuationCallback = nullptr, libsimple_lock_t* unlockMe = nullptr);
+ 		void resume();
++		void logSemaphorePanic() const;
+ 		void terminate();
+ 
+ 		void setThreadHandles(uintptr_t pthreadHandle, uintptr_t dispatchQueueAddress);
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -31,6 +31,7 @@
+ 
+ #include <darlingserver/duct-tape.h>
+ #include <atomic>
++#include <cstdio>
+ 
+ #include <sys/syscall.h>
+ 
+@@ -642,6 +643,37 @@
+ #endif
+ 	}
+ };
++
++// Called only by the unhandled semaphore conversion branch. Avoid waiting on
++// another microthread's mutex while recording the process-ending diagnostic.
++void DarlingServer::Thread::logSemaphorePanic() const {
++	std::shared_lock lock(_rwlock, std::try_to_lock);
++	if (!lock.owns_lock()) {
++		fprintf(stderr, "XSIM_SEMAPHORE_PANIC_V81 microthread=%p snapshot_lock_busy=1\n", this);
++		fflush(stderr);
++		return;
++	}
++	fprintf(stderr, "XSIM_SEMAPHORE_PANIC_V81 microthread=%p linux_tid=%d darwin_tid=%d linux_pid=%d darwin_pid=%d suspended=%d running=%d terminating=%d dead=%d impersonating=%p s2c_active=%d s2c_target=%p impersonation_handoff_active=%d handoff_identity=%p defer_reply_s2c=%d handling_interrupted_call=%d processing_signal=%d interrupts=%zu pending_interrupts=%zu active_call=%p pending_call=%p\n",
++	    this, _tid, _nstid, _process ? _process->id() : -1,
++	    _process ? _process->nsid() : -1, _suspended, _running, _terminating,
++	    _dead, _impersonating.get(), _semaphoreDiagnosticS2CTarget != nullptr,
++	    _semaphoreDiagnosticS2CTarget, _semaphoreDiagnosticHandoff != nullptr,
++	    _semaphoreDiagnosticHandoff, _deferReplyForS2C, _handlingInterruptedCall,
++	    _processingSignal, _interrupts.size(), _pendingInterrupts.size(),
++	    _activeCall.get(), _pendingCall.get());
++	fflush(stderr);
++}
++
++extern "C" void xsim_semaphore_panic_microthread(void) {
++	auto current = DarlingServer::Thread::currentThread();
++	if (!current) {
++		fprintf(stderr, "XSIM_SEMAPHORE_PANIC_V81 microthread=null\n");
++		fflush(stderr);
++		return;
++	}
++	current->logSemaphorePanic();
++	if (auto fake = current->impersonatingThread()) fake->logSemaphorePanic();
++}
+ 
+ void DarlingServer::Thread::resume() {
+ 	{
+@@ -1016,6 +1048,28 @@
+ 	std::optional<Message> reply = std::nullopt;
+ 	bool usingInterrupt = false;
+ 
++	// Track S2C/handoff lifetime for the panic diagnostic, without changing waits.
++	auto diagnosticExecutor = Thread::currentThread();
++	struct DiagnosticScope {
++		Thread* executor;
++		const Thread* oldTarget;
++		const Thread* oldHandoff;
++		DiagnosticScope(Thread* e, const Thread* target): executor(e) {
++			oldTarget = e ? e->_semaphoreDiagnosticS2CTarget : nullptr;
++			oldHandoff = e ? e->_semaphoreDiagnosticHandoff : nullptr;
++			if (e) {
++				e->_semaphoreDiagnosticS2CTarget = target;
++				e->_semaphoreDiagnosticHandoff = e != target ? e->_impersonating.get() : nullptr;
++			}
++		}
++		~DiagnosticScope() {
++			if (executor) {
++				executor->_semaphoreDiagnosticS2CTarget = oldTarget;
++				executor->_semaphoreDiagnosticHandoff = oldHandoff;
++			}
++		}
++	} diagnosticScope(diagnosticExecutor.get(), this);
++
+ 	// A kernel microthread receiving on behalf of a client thread (Kqchan::MachPort::_read)
+ 	// impersonates that thread. Every duct-taped wait below registers current_thread() as
+ 	// the XNU waiter, and thread_unblock resumes that identity's microthread; an

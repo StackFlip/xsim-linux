@@ -3638,3 +3638,15 @@ produce 0/1/2/3. Pending -1 has real writers and is returned without validation;
 -1 is downstream and cannot cause this conversion panic. The signal-died
 branch can also convert stale state after a fast wait-side return. The original
 value and caller remain uncaptured; no cause or correction is claimed.
+
+V81 builds as server `02bd042a` from the authenticated v78 archive plus the
+three v80 patches and one diagnostic patch. Every v80 source file compares
+equal except sync_sema.c, thread.cpp and thread.hpp. The loader ABI hashes
+match. The converter retains the panic, records the raw result and conversion
+site, snapshots the retained semaphore and its current owner, finds its live
+caller-space port aliases, and records Darwin thread and duct-tape state. A
+scoped diagnostic flag records S2C and impersonation handoff lifetime. The
+continuation converts before releasing its semaphore reference so the
+diagnostic cannot inspect a freed object. Build r1 stopped before compiling
+because the source comparison included sources.json metadata; r2 excludes
+that metadata and passes. Live controls and capture qualification are pending.
