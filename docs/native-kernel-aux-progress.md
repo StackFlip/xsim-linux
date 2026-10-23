@@ -3,6 +3,34 @@ Blocker: Original cfprefsd creates a preferences plist, but the server still rej
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
 Next: Independently review the frozen Sandbox subject diagnostic provider, then have bootstrap capture one original cfprefsd transaction with its calling-thread subject and unchanged ENOSYS reply.
 
+## Memory-entry v76 provider release (freeze of the r1-measured bytes), 2026-10-23
+
+This release round freezes the already-measured memory-entry composition as
+the provider release `/mnt/DATA/xsim-linux-cache/native-memory-entry-v76-provider-r1`:
+the host adapter `33b4bc9e`, the simulator adapter `04c534e9` and candidate
+r2's server `61ce632a`, plus every other file a previous release directory
+carries (the unchanged accepted production bytes, the exact install tar, the
+sources and the probes), each copied from the exact measured location the r1
+round recorded and never rebuilt. The release is qualified true only against
+the coordinator's no-regression criterion: 17 of 18 regression gates pass and
+the single workloop gate failure (exit 18, duplicate SYNC_WAKE) is
+byte-identical on the accepted v68 and v75 bytes themselves, so
+composition.json records it as an explicit `baseline_exceptions` entry with
+all three evidence paths rather than hiding it, beside the original QuartzCore
+`548b9d4a` stateControl result with its evidence path. The composition carries
+numbered receiving instructions for bootstrap to compose over the accepted
+bootstrap composition `227055fc` (v75) on a NEW short prefix, naming the three
+changed installed paths, the hashes to verify before and after, how to keep
+the power bridge, and the measured run: one original SpringBoard replay past
+data migration watching whether SpringBoard passes `_prepareBacklightServices`
+without the BacklightServicesHost int3 at VM `0x7170a` and whether SFB
+receives a presentation. No Apple process, build, server, probe or test runs
+in this round; the frozen directory is verified independently (every hash
+re-read, no extras, files 0444 and directories 0555) with the verification
+recorded beside it, not inside it, and xsim-native-aux stays idle throughout,
+checked read-only at the end. Evidence:
+`.cache/evidence/native-memory-entry-release-20261023-glm-r2/`
+
 ## Memory-entry r2 qualification on the accepted v75 bytes: original QuartzCore passes, the workloop gate does not, 2026-10-23
 
 This round, on xsim-native-aux only, composed the r2-corrected private
