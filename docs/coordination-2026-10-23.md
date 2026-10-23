@@ -567,3 +567,133 @@ diagnostic drops below both; the panic did not recur in two long windows.
 The v81 panic brief (dispatch 10) stays preserved at its resume point and is
 not re-dispatched while both of these run; the panic has not recurred in two
 long windows.
+
+## Daily review (added 18:02 local by the scheduled GLM-5.3-Flash pass)
+
+This is a review-only summary from the daily chief-of-staff task (`task
+id` `xsim-cos-daily-review-flash-2026-10-23`); it dispatches nothing, builds
+nothing, enters no container and pushes nothing. Counting rule: a clear or a
+new blocker counts only when a `Blocker:` line changed in a commit whose
+message or note names a measured run on the owner's live container with an
+evidence path under `.cache/evidence` (CLAUDE.md rule 9); unsure means zero.
+
+### Commits since yesterday, grouped by workstream (82 total)
+
+- **kernel (xsim-native-aux, 35 + one probe commit `c217fcb`)**: memory-entry
+  r2 composed and qualified on the v75 bytes (`bc3310a`, `28b9e35`,
+  `b8b1bbf`), frozen as v76 release (`bd4aa82`, `b048c0e`); call-12 v79 backend
+  planned, fixed, qualified and frozen on aux (`aa4ac9b`, `c217fcb`,
+  `8292cba`); integrated v80 built (`6096057`, `1c83213`, `5bcc4fa`),
+  qualification continued after the capacity stop (`c394eb8`, `70d396c`,
+  `686e40a`, `4552f22`), stale call-12 assertion re-baselined and v80 frozen
+  (`f877ad5`, `4dd4c03`, `ea5dcb5`, `fae42f6`); v81 semaphore diagnostic built
+  (`6310b2c`, `bb37f36`) and preserved UNQUALIFIED after the filter stop
+  (`9f02b13`, `f253108`); earlier-line preservation from yesterday evening
+  (`534fcfd`, `569db31`, `1ace57c`, `2fbaefe`, `7cd819a`, `6801c5c`,
+  `7518277`, `f009dd1`, `bc66866`, `d4f27a0`).
+- **bootstrap (12 plus the recorded bootstrap-result commits `af0ab27`, `4b85c27`)**: v76
+  replay planned, run and recovered (`37183f0`, `6588adf`, `f618337`);
+  partial-rectangle replay recorded (`7aad601`, `4b85c27`); v80 adoption and
+  cfprefsd persistence recorded (`2ee2ed0`, `6f96100`, `af0ab27`); capture
+  gate prep and preservation (`e20f775`, `307e3bf`, `ce602b5`); startup
+  preflight refuses retained PID files (`7a97f11`); paired provider-stop
+  preservation (`f61bb06`); subject capture and gate lines before dispatch
+  (`e51f43b`, `8b341de`, `295ba6c`, `b81f0e8`, `19b460a`, `9d7979a`).
+- **display (6)**: partial fixture failure preserved (`ceb92e2`), nonzero-origin
+  plan checkpointed (`d50f293`), captured-rectangle and listener-connection
+  gates passed (`3137f50`), original Core Animation identity and Qt paint gates
+  passed (`5a4db49`), recorder confirmed (`8dbd95a`), handoff r2 frozen
+  (`35847b9`).
+- **coordination, docs, tests (29)**: dispatch/decision notes (the 12
+  `coordination:` commits), delegated-work rule updates (`5dcb7e0`,
+  `f455ebf`), the daily-review schedule move (`30681a1`), progress fallback
+  preservation (`ea1bab7`), observer fixture path fix (`373af08`).
+
+### Owner `Blocker:` lines verbatim
+
+- bootstrap: `Original backboardd exits with SIGSEGV after data migration
+  completes, and original SpringBoard then exits with SIGKILL.`
+- kernel (xsim-native-aux): `Original cfprefsd creates a preferences plist,
+  but the server still rejects Sandbox call 12 with ENOSYS before validating
+  its descriptor or confinement state, and CoreFoundation deletes the empty
+  file.`
+- kernel (xsim-native): `Original runningboardd's taskNameForPID denies
+  SpringBoard at its cached mach-task-name sandbox precheck, leaving the
+  process lookup nil.`
+- display: `Original backboardd's fourth SimFramebuffer presentation is a
+  nonzero-origin partial update rejected by bootstrap's accepted listener,
+  after which backboardd dies.`
+- mach-aux: `Original logd, notifyd and runningboardd survive launchd_sim
+  unload's SIGTERM for more than 45 seconds, and their shutdown has not been
+  retried with corrected signal event delivery.`
+
+### PORTING.md rows/tables changed since yesterday
+
+`4b85c27` recorded the partial-rectangle passage row and added the
+darlingserver `semaphore_block` panic row; `af0ab27` recorded the integrated
+v80 replay (migration completes in 1,555 s server live; backboardd SIGSEGV at
+1,571.8 s); the earlier commits in the list recorded the v75 replay,
+preference-write, SpringBoard-observation and subject-capture gate rows. The
+"Acceptance evidence still needed" list text itself is unchanged; all four
+acceptance checks remain unmet.
+
+### Offline-only work and refusals
+
+Preservation-only, UNQUALIFIED, or checkpoint work after provider stops:
+`f61bb06`, `f253108`, `f009dd1` (paired stops), `ce602b5` (dispatch-12 stop),
+`9f02b13` (v81), `ea1bab7` (docs fallback). No owner note reports a refusal to
+debug; the two refusals of the afternoon are provider filter stops below.
+
+### Filter/capacity stops recorded since yesterday
+
+- Opus filter: Sandbox call-12 and process-credential class, 10-22 and 10-23
+  (~05:xx UTC, stop in 50 s).
+- Codex filter, call-12 brief, 10-23 06:32 UTC, after 37 min of
+  implementation; `f253108` preserved it.
+- Codex capacity 10-23 07:14 and 07:46 UTC.
+- GLM-5.3 capacity 12:06 UTC ("usage limit exceeded" between gate sets a and
+  b; reset named ~14:55 UTC from the dashboard).
+- Codex filter on the semaphore-panic brief 13:29 UTC (dispatch 10) and on
+  the capture brief 14:27 UTC (dispatch 12), both 34–40 min in, both after
+  committing early.
+
+### Counting decision for today
+
+The row `1,2,2026-10-23,1,64,51,13` (written by `af0ab27`) is confirmed, not
+duplicated: no `Blocker:` line changed since. Dispatch 13's orphan capture
+(backboardd fault inside original libunwind.dylib offset `0x6c8f`;
+cfprefsd's real call-12 reply EACCES, 118 times, against the root-owned v42
+Preferences directory while the kernel's own file operations run as uid 0)
+only narrows the two already-counted obstacles: zero clears and zero new on
+top of `af0ab27`.
+
+Stale-Status flags for the owners:
+- display's Blocker still names the nonzero-origin rejection although the
+  measured dispatch-5 fix and the measured replays (`4b85c27`: 1,427 exports;
+  `af0ab27`: 3,641 exports, 3,632 partial, one listener) answer it; the
+  ledger counts no clear until the line is promoted under rule 9.
+- kernel-aux's Blocker still names ENOSYS before descriptor validation, but
+  today's capture measured the real reply as EACCES, which did not reach the
+  Status block before dispatch 14 started.
+
+### Proposed next measured runs (for the live coordinator to decide)
+
+- **bootstrap**: already dispatched (15) to GLM-5.3 at 14:59 UTC — one replay
+  on the retained v80 prefix with the qualified exception-throw observer on
+  backboardd from the end of migration; name the exception, reason, throw
+  site and symbolized unwinder backtrace; keep the cfprefsd EACCES record
+  against the v42 directory ownership. (for the live coordinator to decide)
+- **kernel (xsim-native-aux)**: already dispatched (14) to GLM-5.3 — use the
+  credential the file operations use in the call-12 parent authorization,
+  re-run the truth table, boundary matrix and credential regressions, freeze
+  v82 server-only over v80, then bootstrap adopts v82 + the frozen display
+  handoff on a new prefix with `private/var/tmp` pre-created. (for the live
+  coordinator to decide)
+- **display**: no separate owner run; its next live measurement rides on
+  bootstrap's v82-plus-handoff replay, which measures the frozen
+  `display-partial-rect-host-handoff-20261023-r2` listener end to end and
+  would also let display's Blocker line be promoted. (for the live
+  coordinator to decide)
+- **mach-aux (dormant)**: one corrected signal-termination probe for logd,
+  notifyd and runningboardd surviving launchd_sim unload's SIGTERM, run only
+  when the coordinator next frees aux. (for the live coordinator to decide)

@@ -354,6 +354,18 @@ Neither replay changes or counts display's separately owned Status block.
 All four Simulator acceptance checks remain false. The daily row is now one
 cleared and two new; the balance becomes 64 new, 51 cleared and 13 remaining.
 
+The scheduled review pass at 18:00 local confirms the row above instead of
+duplicating it: no `Blocker:` line changed in a commit after `af0ab27`, and
+the orphan capture (Codex preservation, `ce602b5`) that named
+backboardd's post-migration fault site — siginfo address 0 at original
+libunwind.dylib offset `0x6c8f` — and cfprefsd's real call-12 reply, measured
+118 times as EACCES against the root-owned v42 Preferences directory, only
+narrows the two obstacles already counted today, so it commits no clear and
+no new count. Checkpoint and coordination commits since (e20f775, 307e3bf,
+ce602b5 and the notes) are preservation or offline work and count zero.
+Balance stays 64 new, 51 cleared and 13 remaining. When unsure, zero is the
+count; nothing measured since changed it.
+
 ## 2026-10-22 (cleared 2, new 3)
 
 No count change: later original SpringBoard measurement on unchanged provider
