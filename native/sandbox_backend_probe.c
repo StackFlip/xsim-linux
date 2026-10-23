@@ -59,7 +59,7 @@ static void* worker(void* value) {
     return 0;
 }
 int main(int argc,char**argv) {
-    if(argc!=4)return 2;
+    if(argc!=5)return 2;
     baseline=equal(argv[1],"baseline");
     if(!baseline&&!equal(argv[1],"candidate"))return 2;
     int known=equal(argv[2],"known"),threads=equal(argv[2],"threads");
@@ -95,7 +95,50 @@ int main(int argc,char**argv) {
         CHECK(setregid(1000,1000)==0); CHECK(setreuid(1000,1000)==0);
         printf("subject darwin_uid=%d euid=%d gid=%d egid=%d linux_uid=%ld linux_gid=%ld groups=%s\n",getuid(),geteuid(),getgid(),getegid(),sys(102,0,0,0,0,0,0),sys(104,0,0,0,0,0,0),known?"explicit_setgroups":"unknown_at_entry");fflush(0);
         CHECK(getuid()==1000&&geteuid()==1000&&getgid()==1000&&getegid()==1000);
+        // The measured question's UNKNOWN caller: a raw fork child exchanges no
+        // delegation cookie with the server fork wrapper, so it stays UNKNOWN.
+        // Its call-2 self query must fail truthfully with EOPNOTSUPP 45 (the
+        // documented raw-fork child behavior) and its call 12 must also refuse,
+        // never 0. The child reports its own case lines and exit status.
+        {
+            long raw=sys(57,0,0,0,0,0,0);
+            CHECK(raw>=0);
+            if(!raw) {
+                struct {uint64_t result,pid,operation,filter,argument;unsigned char flags,reserved[7];} cq={0};
+                uint64_t answer=42,cvalue=0;
+                cq.result=(uintptr_t)&answer;cq.pid=(unsigned long)sys(39,0,0,0,0,0,0);
+                *__error()=0;
+                int cr=rpc(0,(uintptr_t)"Sandbox",2,(uintptr_t)&cq,0,0,&cvalue);
+                int ce=*__error();
+                CHECK(cr==-1&&ce==45&&cvalue==0);
+                printf("raw_fork_self_query result=%d errno=%d value=%llu\n",cr,ce,(unsigned long long)cvalue);fflush(0);
+                access_case("raw_fork_unknown_child",of,0x102,45);
+                sys(231,atomic_load(&failures)?1:0,0,0,0,0,0);
+            }
+            int status=-1;
+            CHECK(sys(61,raw,(uintptr_t)&status,0,0,0,0)==raw);
+            CHECK(status==0);
+        }
         access_case("owner_readonly_file",of,0x102,0);
+        // The measured question's read-only directory: the retained btrfs
+        // parent of this real O_RDONLY descriptor sits on a read-only bind
+        // mount (the fixture harness prepares it), so call 12 must return the
+        // truthful Darwin EROFS 30, never 0. The failed O_WRONLY open first
+        // proves the mount is read-only for this very process.
+        {
+            char rofile[4096];
+            int n=snprintf(rofile,sizeof(rofile),"%s/work/file",argv[4]);
+            CHECK(n>0&&n<(int)sizeof(rofile));
+            int rofd=(int)sys(257,-100,(uintptr_t)rofile,02000000,0,0,0);
+            CHECK(rofd>=0);
+            *__error()=0;
+            int wr=(int)sys(257,-100,(uintptr_t)rofile,0x1|02000000,0,0,0);
+            int wr_errno=*__error();
+            CHECK(wr<0&&wr_errno==30);
+            printf("read_only_mount_proof write_open=%d errno=%d\n",wr,wr_errno);fflush(0);
+            access_case("read_only_directory",rofd,0x102,30);
+            close_fd(rofd);
+        }
         access_case("nonowner_denied",df,0x102,13);
         access_case("group_member",gf,0x102,known?0:45);
         access_case("exclusion_group",ef,0x102,known?13:45);
