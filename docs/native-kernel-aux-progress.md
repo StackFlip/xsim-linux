@@ -3,6 +3,41 @@ Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EA
 Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
 Next: Bootstrap may receive the frozen server-only release native-sandbox-call12-v82-provider-r1 (snapshot 33e0b408) over its retained v80 composition on a new short prefix and run one original untraced replay watching whether com.apple.PrototypeTools.plist persists with real bytes and whether the migration-completion plist persists so the next boot skips migration.
 
+## Plan: audit-token Sandbox checks for a NONE subject, v83 over v82, 2026-10-23 (GLM r1)
+
+Bootstrap's retained v82 capture shows original cfprefsd's write passing the
+call-12 cache check and the POSIX EUID comparison, then CoreFoundation's
+sandbox-message validator returning 3 and rejecting the write with "setting
+these preferences requires user-preference-write or file-write-data sandbox
+access" while the zero-byte placeholder is unlinked. The validator asks
+whether the message sender is sandboxed through sandbox_check_by_audit_token
+and treats any nonzero return as sandboxed/denied. Read-only disassembly of
+the original libsystem_sandbox (b9728e96) establishes the wire contract both
+variants marshal: Sandbox call 2 with a 0x38-byte request whose subject-type
+word sits at +0x2c (0 for the PID variant, 0x40000000 for the audit-token
+variant) and whose audit pidversion sits at +0x30; CoreFoundation's measured
+shapes are the null-operation NO_REPORT query (filter 0, argument 0, internal
+flags 1), user-preference-write (internal filter 0x2d, flags 0x11, path
+argument) and file-write-data (internal filter 1, flags 0x12, path argument).
+The v82 backend reads only the first 48 bytes, so the type word lands in the
+reserved bytes and the own-token query answers 78. This round measures that
+reply on xsim-native-aux with the frozen v82 server through the unchanged
+original library from a NONE task (a new audit-token probe with a
+fixture-only interposer recording the exact wire request), then corrects the
+smallest thing: type 0 keeps the existing PID contract byte-for-byte; type
+0x40000000 resolves the token's pid and pidversion against a registered
+Process (xsim_startup_audit), keeps 78 for an unregistered or stale token,
+keeps the truthful 45 for a resolved UNKNOWN subject, and for a resolved NONE
+subject answers the truthful unconfined 0 for the three measured operation
+shapes. Every other answer, the requester gate, mach-lookup, mach-task-name,
+the aligned copyout, the full call-12 truth table and the credential
+regressions are re-run unchanged. If everything passes, v83 is frozen as a
+server-only release over v82 (only /usr/bin/darlingserver changes) with
+numbered bootstrap receiving instructions for one original untraced replay
+watching whether com.apple.PrototypeTools.plist persists with bytes and
+whether com.apple.migration.plist persists so a second boot skips migration.
+Evidence: `.cache/evidence/native-sandbox-audit-token-check-20261023-glm-r1/`.
+
 ## Integrated v80 provider frozen after the stale credential assertion is measured, 2026-10-23 (Sol r5)
 
 Answer (3) is yes. The exact r3/r4 production bytes are frozen at
