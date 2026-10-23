@@ -878,3 +878,21 @@ the token alternative and fail on the read-only placeholder. The running
 capture records the euid and egid passed to cacheFileInfoForWriting for the
 deleted and the persisting cycle, which decides this. If confirmed, the fix
 is kernel-owned: the audit-token credential of those writers.
+
+### Dispatch 18 result: capture stopped at live resolution before attaching
+
+Codex's r8 (`88c1930`, `9c23384`) qualified the observer (4/4) and resolved
+all ten sites statically, then resolved the live mappings once at 168.7 s and
+hit StopIteration: the exec'd cfprefsd had not yet mapped the image it
+looked for, and the brief's stop-on-unresolved rule ended the round before
+any attachment. Three windows have now gone to target timing (r7 twice,
+r8 once), none to the observer itself. The coordinator's rule was the wrong
+one: a single miss must retry, not stop.
+
+Dispatch 20 (Codex xhigh) carries a mandatory target-selection algorithm:
+poll from 90 s every 0.5 s for a post-exec cfprefsd whose maps already hold
+both hooked images, save raw maps on every miss, resolve and attach at once,
+first attachment by 230 s, a second instance if another cfprefsd appears
+before 300 s, fanotify running throughout to match writer PIDs, window at
+most 450 s. Brief
+`.cache/evidence/bootstrap-v82-prefs-delete-capture-20261023-sol-r9/coordinator-brief.txt`.
