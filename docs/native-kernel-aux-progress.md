@@ -3,6 +3,29 @@ Blocker: Original cfprefsd creates a preferences plist, but the server still rej
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
 Next: Bootstrap composes frozen release /mnt/DATA/xsim-linux-cache/native-memory-entry-v76-provider-r1 (snapshot f9badbb4) over the accepted composition 227055fc on a NEW short prefix per its receiving instructions, then replays one original SpringBoard past data migration, watching _prepareBacklightServices, the BacklightServicesHost int3 at VM 0x7170a and any SFB presentation.
 
+## Plan: qualify the v79 Sandbox call-12 backend, 2026-10-23 (GLM r1)
+
+This round takes the paired-stopped call-12 brief through its GLM wrapper: on
+xsim-native-aux, rebuild the v79 server from the frozen v78 provider source
+lineage plus the committed f253108 patch, fix the owned probe where it is wrong
+for the measured question (it lacks a read-only-directory case and an
+UNKNOWN-state caller case), and answer six cases with the unchanged original
+libsystem_sandbox through a real server: NONE task plus O_RDONLY|O_CREAT
+descriptor on a writable directory returns 0; closed descriptor, negative
+descriptor, read-only directory and UNKNOWN caller each return their truthful
+error and never 0; call 2 behaves exactly as before. Baseline is the frozen v78
+provider server f2f24276 over the v77 adapters on the prior baseline prefix;
+candidate is the new build on one short prefix. Every step is recorded under
+`.cache/evidence/native-sandbox-call12-qualification-20261023-glm-r1/` with
+commands, exit codes, output, elapsed time and hashes, with commits after each
+measured step. If every case passes, the round freezes a qualified provider
+with snapshot.json (0444/0555), composition.json qualified:true and numbered
+bootstrap receiving instructions for a new short prefix and original
+cfprefsd's PrototypeTools write replay; any failure is reported exactly and the
+contract is not widened. The v76 memory-entry release is not merged in this
+round; aux ends idle on the accepted v75 bytes. Evidence:
+`.cache/evidence/native-sandbox-call12-qualification-20261023-glm-r1/plan.md`.
+
 ## Memory-entry v76 provider release (freeze of the r1-measured bytes), 2026-10-23
 
 This release round freezes the already-measured memory-entry composition as
