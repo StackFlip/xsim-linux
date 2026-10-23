@@ -825,3 +825,31 @@ in the same window succeeds. The brief requires every observer site to be
 resolved against the live mapped images and printed before attachment, and
 ends the round at the first captured deletion. The backboardd exception
 capture waits until a boot skips migration.
+
+### Dispatch 17 result: GLM's short capture lost both attempts to its own controller
+
+GLM-5.3 re-qualified the cfprefsd observer (4/4), resolved all ten sites
+statically and live, then lost attempt 1 to a crashed stdout monitor and
+attempt 2 to arming the sites on the pre-exec `xpcproxy_sim` stage of the
+cfprefsd PID, which then exec'd the real daemon and left the breakpoints
+stale. No original was harmed; the window ended at 325 s; commits `39ce6bb`,
+`05f3a2a`. Passive records confirm the v82 picture: three PrototypeTools
+create/delete cycles at 201 s, a migration.plist cycle at 277 s, two
+Accessibility temp-plus-rename writes persisting at 231 and 241 s, all 37
+call-12 records answering 0. Its named fix: select cfprefsd only after its
+exec, as Codex's r4 controller did.
+
+Coordinator reading: the persisted files are also uid 0 mode 0600, so bare
+ownership is not the whole story. Codex's r4 static pass found that after
+the sandbox call CoreFoundation reaches `cacheFileInfoForWriting:euid:egid:
+didCreate:` and `validateMessage:...fileUID:mode:...`; what those compare the
+file's UID and mode against is the question.
+
+Decisions: (18) Codex (xhigh) reruns the short capture with the post-exec
+target selection, recording the euid, fileUID and mode values at those
+sites; (19) in parallel, Codex (xhigh, read-only, no container) analyses
+the unmodified CoreFoundation's post-sandbox checks from the existing
+disassembly and the runtime image, listing the kernel-visible conditions the
+final-name write path needs, with the XNU owner-of-new-file semantics cited.
+GLM has about four round-hours left this week and is held for a capture only
+Codex cannot do.
