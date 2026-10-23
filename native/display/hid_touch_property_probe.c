@@ -28,18 +28,21 @@ int main(int argc,char **argv)
     unsigned char (*spawn)(void *)=client?dlsym(client,"IndigoHIDSystemSpawnLoopback"):0;
     void *(*create)(const void *)=io?dlsym(io,"IOHIDEventSystemCreate"):0;
     unsigned char (*open_system)(void *,void *,void *,void *,uint32_t)=io?dlsym(io,"IOHIDEventSystemOpen"):0;
-    const void *(*services)(void *)=io?dlsym(io,"IOHIDEventSystemCopyServices"):0;
+    const void *(*services)(void *,const void *)=io?dlsym(io,"IOHIDEventSystemCopyServices"):0;
     unsigned char (*conforms)(const void *,uint32_t,uint32_t)=io?dlsym(io,"IOHIDServiceConformsTo"):0;
     unsigned char (*set)(const void *,const void *,const void *)=io?dlsym(io,"IOHIDServiceSetProperty"):0;
     void (*set_server)(uint32_t)=sfb?dlsym(sfb,"_SFBSetServerPort"):0;
     const void *(*connection_create)(const void *,const void *)=sfb?dlsym(sfb,"SFBConnectionCreate"):0;
     unsigned char (*connect)(const void *,const void **)=sfb?dlsym(sfb,"SFBConnectionConnect"):0;
-    if(!spawn || !create || !open_system || !services || !conforms || !set || !set_server || !connection_create || !connect ||
+    int (*use_parent)(uint32_t)=dlsym((void *)(intptr_t)-2,"xsim_hid_host_use_parent_port");
+    void (*clear_parent)(void)=dlsym((void *)(intptr_t)-2,"xsim_hid_host_clear_parent_port");
+    if(!spawn || !create || !open_system || !services || !conforms || !set || !set_server || !connection_create || !connect || !use_parent || !clear_parent ||
        !xsim_apple_image_uuid(spawn,"1a696fea8dad3a52bab993d2c1b75c0f") ||
        !xsim_apple_image_uuid(set,"1bf481cdb4ff359bbeeee9ec17c6ef3c") ||
        !xsim_apple_image_uuid(connect,"2558e10ed0373bedabcdf81a7285e6c9")) return 3;
     uint32_t bootstrap=0,port=0;
     if(task_get_special_port(mach_task_self_,4,&bootstrap)) return 4;
+    if(use_parent(bootstrap)) return 4;
     int lookup=xsim_bootstrap_legacy_lookup(bootstrap,"com.apple.CoreSimulator.SimFramebufferServer",&port);
     mach_port_deallocate(mach_task_self_,bootstrap);
     if(lookup || !port) return 4;
@@ -54,7 +57,7 @@ int main(int argc,char **argv)
     }
     void *system=create(0);
     if(!system || !open_system(system,0,0,0,0) || !spawn(system)) return 6;
-    const void *array=services(system);
+    const void *array=services(system,0);
     long count=array?CFArrayGetCount(array):0;
     printf("hid_property original_services=%ld occupied=%d\n",count,occupied); fflush(0);
     const void *touch=0;
@@ -75,6 +78,7 @@ int main(int argc,char **argv)
     /* Original SimulatorHID's manager uses process lifetime. */
     if(owner) CFRelease(owner);
     set_server(0);
+    clear_parent();
     objc_autoreleasePoolPop(pool);
     return 0;
 }

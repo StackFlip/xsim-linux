@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original backboardd's fourth SimFramebuffer presentation is a nonzero-origin partial update rejected by bootstrap's accepted listener, after which backboardd dies.
-Evidence: `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/final-summary.json`
-Next: Bootstrap replays original backboardd and SpringBoard with frozen display handoff display-partial-rect-host-handoff-20261023-r2.
+Blocker: Original backboardd's SimulatorHID touch-service GraphicsOrientation update opens a second framebuffer connection, which the accepted listener refuses with EBUSY before the library raises an assertion.
+Evidence: `.cache/evidence/bootstrap-backboardd-exception-log-20261024-r12/display-handoff.md`
+Next: Bootstrap replays with the frozen display handoff after the original-client and display regressions pass.
 
 ## Frozen partial-rectangle handoff is ready for bootstrap (2026-10-23)
 
@@ -5733,3 +5733,14 @@ through the same adapter API already used by the accepted Core Animation client.
 ## Touch-service property investigation starts (2026-10-24)
 
 Display owns one measured round on xsim-display with the existing display-handoff-prefix-v3. The brief and evidence skeleton are .cache/evidence/display-hid-touch-property-20261024-sol-r1/. First authenticate the original SimulatorHID image and inspect its property initialization assertion, then reproduce with the original client against the live bridge. Change only behavior the display backend actually implements, run the existing display regressions and freeze a receiving handoff, or return the exact request to kernel. No gate changes at this preparation checkpoint. Executor OpenAI gpt-6.1-sol.
+
+
+## Original touch-property failure is a second framebuffer connection (2026-10-24)
+
+Read-only SimulatorHID disassembly identifies GraphicsOrientation, an integer property on com.apple.SimulatorHID.MainScreenTouchService. The dispatch_once block calls SFBConnectionConnect at VM 0x85c0 and raises at return VM 0xdb85 when it returns false. The failed check is not an Indigo property RPC. Exact original backboardd value remains uncaptured; the owned original-client reproduction uses CFNumber integer 0.
+
+The before-r4 original-client run in .cache/evidence/display-hid-touch-property-20261024-sol-r1/ sends a 292-byte SFB message 1, check-in segment 14, name SimulatorHID, while a separate original connection is live. The listener returns a 276-byte segment-17 error, domain 1001 and POSIX EBUSY 16. Original libobjc prints the matching SimulatorHID cold.2+118 assertion stack; the client exits nonzero. The same original property call against an idle listener returns 1 and exits 0 in before-r3. Exact wire bytes and all setup failures are retained.
+
+Fresh map_files authentication passes on the original client. Its mapped-file fstat and canonical-file fstat match device 87, inode 158993061 and full SHA 0647ca27056a253aef4fe0e11b12b346199e064d5513f86944a20111b20e7713. A host-only mmap reproduces maps device 00:56 versus fstat 00:57 on this Btrfs file, resolving the device comparison discrepancy. This does not retroactively capture the first exited backboardd. The display server was absent after reboot; tools/start_display_native.py starts only display's existing prefix, with unchanged provider 7540acf7, server 162/start 2171932. No provider or prefix is replaced.
+
+The next measured change permits independent SFB control sessions while preserving one active swapchain and truthful unsupported-operation errors. No runtime fix or acceptance check passes at this checkpoint. Executor OpenAI gpt-6.1-sol.
