@@ -194,3 +194,27 @@ with the workloop gate recorded as an identical baseline exception (dispatch
 1b). Bootstrap then adopts it on a new prefix and replays original SpringBoard
 past migration (dispatch 3). The duplicate-SYNC_WAKE gate becomes a separate
 kernel question only if an original process is measured hitting it.
+
+### Dispatch 1b result: memory-entry v76 release frozen
+
+GLM-5.3 froze the measured composition as
+`/mnt/DATA/xsim-linux-cache/native-memory-entry-v76-provider-r1` (snapshot
+`f9badbb4`, 39 payloads, files 0444, directories 0555), with the workloop gate
+exit 18 recorded as a baseline exception identical on the accepted bytes, and
+numbered receiving steps in its `receiving.md`. Independent verification is in
+`.cache/evidence/native-memory-entry-release-20261023-glm-r2/verify-release-r1.json`.
+Commits `bd4aa82`, `b048c0e`. No Apple process, build or server ran; aux idle.
+
+Known integration debt: the v76 server `61ce632a` carries the memory-entry
+admission on the pre-v77 server source, while the Sandbox lineage (v77
+credentials, v78 subject diagnostic, v79 call-12 backend) is a different
+server line. Both are patches on the same darlingserver source; a later
+kernel round composes them into one server once both are qualified. Until
+then bootstrap adopts v76 alone.
+
+### Dispatches 2 and 3, in parallel
+
+| # | Owner | Provider | Brief | Measured run |
+| --- | --- | --- | --- | --- |
+| 3 | bootstrap | codex gpt-6.1-sol, max reasoning, standard tier | `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/coordinator-brief.txt` | adopt v76 over `227055fc` on a new short prefix; one untraced original SpringBoard replay past migration; does SpringBoard pass the backlight int3 at VM 0x7170a and does SFB receive a presentation |
+| 2 | kernel-aux | opencode-go/glm-5.3, max | `.cache/evidence/native-sandbox-call12-qualification-20261023-glm-r1/coordinator-brief.txt` pointing at the unchanged call-12 brief `aa51f3d8` | v79 call-12 backend under the v78 server lineage on aux; `sandbox_backend_probe` per-case truth table; freeze or report |
