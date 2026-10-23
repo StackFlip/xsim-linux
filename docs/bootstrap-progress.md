@@ -3,6 +3,11 @@ Blocker: Original backboardd still exits with SIGSEGV after data migration compl
 Evidence: .cache/evidence/bootstrap-v82-20261023-r6/final-summary.json
 Next: Fix the bootstrap capture preflight to require the original cfprefsd executable mapping and every observer image together before resolving all ten sites; then capture the post-Sandbox preference decision on retained v82, with the post-migration backboardd fault unresolved.
 
+## Preference capture observes successful reopen but tracing stalls, 2026-10-23 (Sol r9 attempt 1)
+
+The first replay attaches at 172.915 s and arms 17 authenticated sites at 174.416 s, after polling starts at 90.018 s. Original cfprefsd 576077/start 874911 receives cache-call EUID/EGID 1000/1000, validateMessage fileUID/mode 0/0 and connection/daemon EUID 1000/1000. Sandbox and the cache return 0. The conditional O_RDWR reopen succeeds, Linux flags 66 and fd 26, then fstat returns UID/GID 0/0, mode 0100600 and size 0. It is not an observed access-denied open. Global RPC catchpoints repeatedly interrupt recvmsg after the POSIX comparison; three PrototypeTools cycles hit the 45 s observer bound, and fanotify sees their deletes only after that release. No accept result, captured unlink, persisting cycle or final GDB RESULT survives. The observation ends at 450 s and exact cleanup leaves no originals, jobs or debugger; owner checks pass 20/20. Evidence is `.cache/evidence/bootstrap-v82-prefs-delete-capture-20261023-sol-r9/replay-1-summary.json`. A narrower observer now disables RPC catchpoints after Sandbox while retaining filesystem tracing; six synthetic cases pass, including a real write/fsync/rename that completes without unlink. One retry on the same composition will use the round's one remaining attachment, the same target poller and the same 450 s bound. No install, restart, blocker, gate or metric change.
+
+
 
 ## v82 preference capture stops at live image preflight, 2026-10-23 (Sol r8)
 

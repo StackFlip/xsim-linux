@@ -43,6 +43,9 @@ class PreferenceWriteObserverTests(unittest.TestCase):
     def test_extended_validation_snapshots_and_complete_request(self):
         self.qualify('extended')
 
+    def test_persisting_request_completes_after_write_fsync_rename(self):
+        self.qualify('persist')
+
     def qualify(self, case):
         base = Path(os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE', ROOT / '.cache/large')).resolve()
         saved = Path(tempfile.mkdtemp(prefix='prefwrite-' + case + '-', dir=base))
@@ -62,7 +65,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         symbols = {p[2]: int(p[0], 16) for l in subprocess.check_output(['nm', str(binary)], text=True).splitlines()
                    if len(p := l.split()) == 3}
         prefix = observer_prefix()
-        mode = 'wait' if case == 'timeout' else 'success' if case == 'success' else 'immediate'
+        mode = 'wait' if case == 'timeout' else case if case in ('success', 'persist') else 'immediate'
         run_command = prefix + [str(binary), str(ready), str(go), str(parent), mode] + ([str(go2)] if mode == 'wait' else [])
         record = dict(case=case, observer_sha256=sha(observer), watcher_sha256=sha(watcher), helper_sha256=sha(helper),
                       subject_helper_sha256=sha(subject_helper),
@@ -95,12 +98,12 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                           sites={k: ['cf' if k not in ('sandbox_entry', 'sandbox_return') else 'kernel', symbols[v]]
                                  for k, v in SITES.items()},
                           frame=FRAME, path_contains=str(parent) + '/', max_cycles=1, cycle_seconds=10,
-                          max_seconds=30, detach_after_cycles=case != 'fault')
+                          max_seconds=30, detach_after_cycles=case != 'fault', rpc_only_during_sandbox=True)
             config['accept_message_return'] = symbols['accept_message_return']
             config['downstream_sites'] = ['post_cache','access_return']
             config['downstream_source_register'] = 'rbx'
             config['sites'].update({n:['cf',symbols[n]] for n in config['downstream_sites']})
-            if case == 'extended':
+            if case in ('extended', 'persist'):
                 config.update(extended_cycles=True, downstream_sites=['post_cache'])
                 config['sites'].update(cache_entry=['cf', symbols['request']],
                     idle_accept=['cf', symbols['idle_accept_fixture']],
@@ -138,7 +141,18 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                 self.assertEqual(result['outcome'], 'fault-observed' if case == 'fault' else 'cycles-observed', result)
                 self.assertEqual([r['signal'] for r in result['signals']],
                                  ['SIGTRAP', 'SIGSEGV'] if case == 'fault' else ['SIGTRAP'])
-                self.check_cycle(result, parent, success=case == 'success', extended=case == 'extended')
+                if case == 'persist':
+                    self.assertEqual(result['cycles'][0]['closed'], 'request-complete')
+                    calls = [(r['entry']['name'], r['result']) for r in result['syscalls']]
+                    self.assertIn(('write', 4), calls)
+                    self.assertIn(('fsync', 0), calls)
+                    self.assertIn(('renameat', 0), calls)
+                    self.assertFalse(any(n == 'unlinkat' for n, _ in calls))
+                    content = subprocess.check_output(prefix + ['python3', '-c',
+                        'import pathlib,sys;sys.stdout.buffer.write(pathlib.Path(sys.argv[1]).read_bytes())', str(parent / NAME)], timeout=5)
+                    self.assertEqual(content, b'data')
+                else:
+                    self.check_cycle(result, parent, success=case == 'success', extended=case == 'extended')
                 if case == 'extended':
                     events = {r['name']: r for r in result['events']}
                     self.assertEqual(events['select']['cache_call_arguments'],
@@ -147,8 +161,8 @@ class PreferenceWriteObserverTests(unittest.TestCase):
             process.wait(timeout=15)
             self.assertEqual(process.returncode, 128 + signal.SIGSEGV)
             output = (saved / 'fixture.stdout').read_text()
-            self.assertIn('handled=2 actual=%s/%s reply=No write access to parent directory (fixture) exists=0'
-                          % (parent, NAME), output)
+            self.assertIn('handled=2 actual=%s/%s reply=No write access to parent directory (fixture) exists=%d'
+                          % (parent, NAME, int(case == 'persist')), output)
             if watch is not None:
                 stop.touch()
                 watch.wait(timeout=10)
@@ -209,6 +223,8 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         self.assertEqual(objects['file']['pinned_stat']['size'], 0)
         self.assertTrue(all(t['stopped'] for t in entry['gdb_threads']))
         messages = [r for r in result['syscalls'] if r['entry'].get('sandbox_open')]
+        self.assertFalse([r for r in result['syscalls'] if r['entry']['name'] in
+                          ('sendmsg', 'recvmsg', 'sendto', 'recvfrom') and not r['entry'].get('sandbox_open')])
         sent = [r['entry']['message_entry'] for r in messages if r['entry']['name'] == 'sendmsg']
         received = [r['message_return'] for r in messages if r['entry']['name'] == 'recvmsg' and r['result'] >= 0]
         self.assertEqual([r['total_iov_bytes'] for r in sent], [64, 16])

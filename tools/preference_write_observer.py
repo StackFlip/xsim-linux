@@ -295,9 +295,10 @@ def syscall_stop():
         pending[key] = row
 
 
-def enable_catchpoints():
+def enable_catchpoints(include_rpc=True):
     before = {bp.number for bp in gdb.breakpoints() or ()}
-    state.setdefault('catchpoint_setup', []).append(gdb.execute('catch syscall ' + CATCH, to_string=True))
+    names = CATCH if include_rpc else ' '.join(n for n in CATCH.split() if n not in ('sendmsg', 'recvmsg', 'sendto', 'recvfrom'))
+    state.setdefault('catchpoint_setup', []).append(gdb.execute('catch syscall ' + names, to_string=True))
     catchpoints.extend(bp.number for bp in gdb.breakpoints() or () if bp.number not in before)
 
 
@@ -315,7 +316,7 @@ def close_cycle(reason):
     cycle.update(closed=reason, closed_unix_time=time.time())
     emit('CYCLE', cycle)
     cycle = None
-    complete = [c for c in state['cycles'] if c['closed'] == 'cleanup-observed']
+    complete = [c for c in state['cycles'] if c['closed'] in ('cleanup-observed', 'request-complete')]
     if len(complete) >= CONFIG['max_cycles'] and CONFIG.get('detach_after_cycles', True):
         return False
     arm('select')
@@ -348,7 +349,7 @@ def handle_site(name):
                      selected_unix_time=time.time(), syscalls=0, closed=None, dirfd=int32(source + 0x80),
                      basename=string(word(source + 0x40)), sandbox_open=False, cached_source=True)
         state['cycles'].append(cycle)
-        enable_catchpoints()
+        enable_catchpoints(include_rpc=not CONFIG.get('rpc_only_during_sandbox'))
         arm('reply_error')
         arm('cleanup_unlink_return')
         name = 'pre_validate'
@@ -388,6 +389,9 @@ def handle_site(name):
         if not armed('reply_error'):
             arm('reply_error')
         if name == 'cf_sandbox_return':
+            if CONFIG.get('rpc_only_during_sandbox'):
+                disable_catchpoints()
+                enable_catchpoints(include_rpc=False)
             for label in CONFIG.get('downstream_sites', []):
                 arm(label)
     elif name == 'cleanup_unlink_return':

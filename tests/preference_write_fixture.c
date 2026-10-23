@@ -52,7 +52,17 @@ int empty_regular_file(int dirfd, const char *name) {
 }
 long kernel_sandbox_ms(const char *policy, int request, void *argument);
 static int sandbox_success;
-long downstream_failure(void) { errno = EACCES; return -1; }
+static int persist_write;
+long downstream_failure(void) {
+    char byte = 1;
+    if (send(channel[0], &byte, 1, 0) != 1 || recv(channel[1], &byte, 1, 0) != 1) _exit(84);
+    if (persist_write) {
+        int fd = openat(source.dirfd, "temporary.plist", O_CREAT | O_WRONLY | O_TRUNC, 0600);
+        if (fd < 0 || write(fd, "data", 4) != 4 || fsync(fd) || close(fd) ||
+            renameat(source.dirfd, "temporary.plist", source.dirfd, source.basename)) _exit(85);
+    }
+    errno = EACCES; return -1;
+}
 void idle_accept_fixture(void) { }
 long rpc_failure(const char *policy, int request, void *argument) {
     unsigned char frame[64] = {0}, received[64] = {0};
@@ -126,6 +136,7 @@ int main(int argc, char **argv) {
     signal(SIGTRAP, handler);
     directory = argv[3];
     sandbox_success = !strcmp(argv[4], "success");
+    persist_write = !strcmp(argv[4], "persist");
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, channel)) return 79;
     FILE *out = fopen(argv[1], "w");
     fprintf(out, "%d", getpid());
