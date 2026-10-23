@@ -697,3 +697,33 @@ Stale-Status flags for the owners:
 - **mach-aux (dormant)**: one corrected signal-termination probe for logd,
   notifyd and runningboardd surviving launchd_sim unload's SIGTERM, run only
   when the coordinator next frees aux. (for the live coordinator to decide)
+
+### Dispatch 14 result: v82 corrects the call-12 credential, frozen server-only over v80
+
+GLM-5.3 (high) reproduced the failure on v80: a NONE task with Darwin
+credential 1000 running as Linux uid 0 gets EACCES from call 12 in a
+root-owned 0755 directory while its own open-for-write, rename and unlink
+there all succeed; v80 failed exactly the 11 DAC cases where the Darwin
+credential denied what the Linux-uid-0 operations permit. The correction
+makes `authorizeParent` evaluate the operating credential, the Linux thread
+credential that performs the file operations, read through the server's
+existing process identity, with the Darwin subject kept as request binding
+only; XNU evaluates VWRITE with the operating context's credential
+(`bsd/vfs/kpi_vfs.c:1676-1684`, `bsd/vfs/vfs_subr.c:9293-9420`). Truth table,
+boundary matrix (zero failures in all three subject modes with DAC
+expectations derived from the process's own raw opens), EROFS, UNKNOWN,
+call-2 preservation and the credential regressions (21/21, 8/8) all pass.
+Release `/mnt/DATA/xsim-linux-cache/native-sandbox-call12-v82-provider-r1`,
+snapshot `33e0b408`, 25 payloads, only `/usr/bin/darlingserver` changes
+(`9ddda22c` to `357ac0ab`), verified by the coordinator. Commits `e0d132a`,
+`c7593c9`, `21fda40`, `04622c7`. Aux idle on accepted bytes.
+
+The daily review on GLM-5.3-Flash ran at 18:02 local (`1da0b5b`): it kept
+today's row at 1 cleared, 2 new without duplicating it and appended its
+section to this note. First run behaved.
+
+Next for bootstrap, after the running exception capture frees the container
+(dispatch 16): adopt v82 over the retained v80 composition on a new short
+prefix and measure whether `com.apple.PrototypeTools.plist` persists with
+bytes and whether the migration-completion plist persists so a second boot on
+the same prefix skips the 25-minute migration.
