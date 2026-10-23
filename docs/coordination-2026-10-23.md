@@ -793,3 +793,35 @@ absent servers and stale `.init.pid` files accordingly, and continue. Every
 owner's live server is gone: display restarts its own when it next runs;
 kernel-aux was idle. Retained prefixes and frozen releases on DATA are
 intact. The cancellation record was corrected to a host-reboot record.
+
+### Dispatch 16 result: v82 persists preferences; two plists still vanish after a successful call 12
+
+Codex (xhigh) preserved the reboot-interrupted capture round (`bfda3f1`),
+then adopted v82 over the retained v80 composition as `a0fa6129` on
+`bootstrap-v82-prefix` (server container 953/host 46317/start 105289, new
+power bridge) and ran one 1,750-second replay (commits `647aaf0`, `88a2827`,
+`7d6a014`, `d9333b5`, `9266900`; evidence
+`.cache/evidence/bootstrap-v82-20261023-r6/final-summary.json`).
+
+- Every one of the 95 cfprefsd call-12 records in the final subject trace
+  answers 0. Three preference plists, Accessibility among them, persist with
+  verified bytes: the first preferences ever written by an original process
+  on this port. One obstacle cleared; today's row is 2 cleared, 2 new,
+  remaining 12.
+- `com.apple.PrototypeTools.plist` is still created and deleted after 15 ms,
+  and the migration-completion plist never persists, so the second boot was
+  not run and migration still takes 1,252 s. The deletion now follows a
+  successful call 12; the next failing CoreFoundation operation is
+  unmeasured.
+- After migration the same backboardd SIGSEGV (1,595 s) and SpringBoard
+  SIGKILL (1,646 s) recur; Qt shows progress, black, then the replacement's
+  progress bar. The Blocker line keeps that failure.
+
+Decision (dispatch 17, GLM-5.3 high, short): one replay on the retained v82
+prefix with the qualified cfprefsd preference-write observer attached before
+the first write, window at most 450 s, to record the operation or
+CoreFoundation decision that deletes PrototypeTools while a persisting write
+in the same window succeeds. The brief requires every observer site to be
+resolved against the live mapped images and printed before attachment, and
+ends the round at the first captured deletion. The backboardd exception
+capture waits until a boot skips migration.
