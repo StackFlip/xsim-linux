@@ -3,6 +3,36 @@ Blocker: Original cfprefsd creates a preferences plist, but the server still rej
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
 Next: Independently review the frozen Sandbox subject diagnostic provider, then have bootstrap capture one original cfprefsd transaction with its calling-thread subject and unchanged ENOSYS reply.
 
+## Memory-entry r2 qualification plan on the accepted v75 bytes, 2026-10-23
+
+This round, on xsim-native-aux only, composes the r2-corrected private
+memory-entry change (the twelve authenticated files of `0d18753`, byte-for-byte
+unchanged) on the accepted v75 workloop kernel bytes and answers two measured
+questions: (a) does the 18-gate kernel regression pass on the composed
+provider, including the workloop gate that exited 18 on r1, and (b) does
+original QuartzCore `548b9d4a`'s stateControl return non-nil through the owned
+`ca_state_memory_probe`, with the peer mapping the exported six-byte state and
+reading the same bytes. The composition is the accepted v75 adapter object set
+(host `a4a4361d`, overlay `2ccc49f6`, built from the v75 `workloop.c`
+`4c0b8032`) with only `anonymous_vm.o` recompiled from the r2 source
+(`ad6f8de0`) and relinked, plus candidate r2's server binary `61ce632a`
+unchanged, because the v75 round changed no server byte; the composed set
+differs from both the accepted bytes and candidate r2's v68-composed adapters,
+so one new short prefix and overlay are created after p74b's installed hashes
+are recorded. One inherited fact is recorded before the run: the v75 round's
+own frozen record
+(`native-workloop-lifecycle-20261022-r1/runs/gates-candidate-r1/workloop.json`)
+shows `workloop_probe_sim` still exiting 18 on the v75 candidate itself, so the
+coordinator's expectation that the v75 composition fixes that gate is not
+supported by prior evidence and only the measured run decides. If both answers
+are yes, freeze a qualified snapshot (snapshot.json with every file's SHA-256,
+files 0444, directories 0555, composition.json qualified:true, numbered
+bootstrap receiving instructions); if either is no, record the exact failing
+gate, command, exit code and output and stop without widening the change. The
+round ends with aux returned to its idle baseline and a final read-only
+inventory. Evidence:
+`.cache/evidence/native-memory-entry-qualification-20261023-glm-r1/`.
+
 ## Sandbox request subject diagnostic
 
 The opt-in server diagnostic now joins Sandbox request 12 to the registered
