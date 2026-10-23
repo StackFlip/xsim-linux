@@ -308,3 +308,39 @@ Order of the next bootstrap replay: integrated kernel v80 (dispatch 4) plus
 the display handoff from dispatch 5 over `227055fc` on a new prefix with
 `private/var/tmp` created before first start; capture SpringBoard's SIGKILL
 sender if it recurs.
+
+### Dispatch 5 result: listener accepts the partial rectangle; display handoff frozen
+
+Codex passed all three display checks (commits `d50f293`, `ceb92e2`,
+`3137f50`, `5a4db49`, `8dbd95a`, `35847b9`): the captured tuple exports 0 with
+no byte outside the rectangle changed, the existing listener regressions pass,
+a rejection now returns ENOTSUP 45 and keeps the client connection, and the
+original Core Animation client still paints four frames. The captured surface
+is full-frame 1170x2532, stride 4864, BGRA. Handoff
+`/mnt/DATA/xsim-linux-cache/display-partial-rect-host-handoff-20261023-r2`
+(snapshot `4809c9d6`, 103 payloads, listener `020db828`), verified by the
+coordinator. Display's Status block now names the measured partial-rect
+rejection.
+
+### Dispatch 4 stop: GLM-5.3 capacity limit mid-integration
+
+GLM-5.3 built the integrated v80 candidate (server from the v78 source plus
+the v79 call-12 patch plus both memory-entry server patches; v78 adapters with
+r2's `anonymous_vm.o`), passed gate set (a) memory-entry (commit `6096057`) and
+gate set (b) call-12 (commit `1c83213`), then its provider ended the session
+at 12:06 UTC with "Go usage limit exceeded" after 45 minutes, no reset time
+named. Capacity stop, not a filter. The 18-gate regression it had started kept
+running as an orphan host process against the live candidate server on prefix
+`v80a`. Record: `.cache/evidence/native-integrated-v80-20261023-glm-r3/capacity-stop.json`.
+Per the rule the next provider takes the unchanged brief now.
+
+### Dispatches 6 and 7, in parallel
+
+| # | Owner | Provider | Brief | Measured run |
+| --- | --- | --- | --- | --- |
+| 6 | bootstrap | codex gpt-6.1-sol | `.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/coordinator-brief.txt` | v76 plus the display handoff over `227055fc`; one untraced original replay of at least 1600 s: does backboardd survive its fourth presentation, does SpringBoard survive migration and pass the backlight assertion, what does Qt show, who sends any SIGKILL |
+| 7 | kernel-aux | codex gpt-6.1-sol (continuation of GLM's unchanged brief) | `.cache/evidence/native-integrated-v80-20261023-sol-r4/coordinator-brief.txt` | wait for the orphan 18-gate run, answer gate sets (c) and (d) from records or by re-running, freeze v80 or stop, restore aux |
+
+GLM-5.3 becomes eligible again when its OpenCode limit resets; the time is
+not known. Today it cleared both paired-stopped briefs and two thirds of the
+integration before the limit.
