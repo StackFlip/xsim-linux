@@ -460,3 +460,14 @@ site. The replay continues; the call-12 reply and the next site are not
 captured in this untraced run. v80 carries the opt-in subject trace from v78,
 so the next bootstrap step can read cfprefsd's actual call-12 record without
 a debugger.
+
+### Dispatch 11 result: v81 round preserved, aux restored
+
+Codex (high) preserved the stopped round as UNQUALIFIED in `9f02b13`. The
+orphan regression ended on its own at 13:30:12 UTC with 17 of 18 gates passed
+and the workloop gate at its baseline exit 18, so v81's regression answer is
+in hand. No release was frozen; the reproduction attempts and the freeze
+remain. Aux is back on the accepted bytes with no server, bridge or tracer.
+Resume point:
+`.cache/evidence/native-semaphore-panic-preservation-20261023-sol-r1/handoff.md`.
+GLM-5.3 resumes from it at its reset.
