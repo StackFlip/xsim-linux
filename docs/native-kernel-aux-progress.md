@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
-Next: Independently review the frozen Sandbox subject diagnostic provider, then have bootstrap capture one original cfprefsd transaction with its calling-thread subject and unchanged ENOSYS reply.
+Next: Bootstrap composes frozen release /mnt/DATA/xsim-linux-cache/native-memory-entry-v76-provider-r1 (snapshot f9badbb4) over the accepted composition 227055fc on a NEW short prefix per its receiving instructions, then replays one original SpringBoard past data migration, watching _prepareBacklightServices, the BacklightServicesHost int3 at VM 0x7170a and any SFB presentation.
 
 ## Memory-entry v76 provider release (freeze of the r1-measured bytes), 2026-10-23
 
@@ -30,6 +30,58 @@ re-read, no extras, files 0444 and directories 0555) with the verification
 recorded beside it, not inside it, and xsim-native-aux stays idle throughout,
 checked read-only at the end. Evidence:
 `.cache/evidence/native-memory-entry-release-20261023-glm-r2/`
+
+The freeze ran as planned and verified. Pre-flight (`preflight-sources-r1.json`)
+re-read all 37 measured source locations — the r1 link outputs, the exact
+installed tar, candidate r2's frozen server and probes, the eight unchanged
+accepted production bytes, the twelve `0d18753` files, both server patches,
+the forwarder, the v75 `workloop.c` input and the r1 build records — and every
+hash matched; the three workloop gate records all carry exit 18, the
+QuartzCore record exit 0, the release target did not exist, and bootstrap's
+frozen composition directory re-read as `227055fc` exactly.
+`scripts/freeze_v76.py` (r1's unused `freeze_v75c.py` adapted: same payload
+set, same measured source locations, every expected hash asserted before each
+copy) then created the release in 0.22 s: 39 payloads, snapshot.json SHA-256
+`f9badbb4cdc07495cf92e1a759c5fc208b9f8440b1f391c783968b6277c78d07`, every file
+0444 and every directory 0555, 33 MB on the DATA mount and reachable as
+`.cache/large/native-memory-entry-v76-provider-r1` like every earlier release.
+composition.json names the base (accepted bootstrap composition `227055fc`),
+the three changed components (host adapter `a4a4361d`→`33b4bc9e`, simulator
+adapter `2ccc49f6`→`04c534e9`, server `21c09915`→`61ce632a`), `qualified:
+true` against the no-regression criterion only, the workloop gate (exit 18,
+duplicate SYNC_WAKE) as an explicit `baseline_exceptions` entry with its three
+evidence paths, the original QuartzCore `548b9d4a` result with its evidence
+path, and nine numbered receiving instructions for bootstrap: verify the
+provider; confirm the `227055fc` base inside xsim-bootstrap; shut down its own
+server with an explicit prefix; install the two host-side paths from the
+release tar and build a new overlay with only the simulator adapter replaced;
+verify the three after-hashes; compose on a NEW short prefix; keep the power
+bridge, which reconnects to the new server; rollback to `227055fc`; and the
+measured run — one untraced original SpringBoard replay past data migration
+watching whether SpringBoard passes `_prepareBacklightServices` without the
+BacklightServicesHost int3 at VM `0x7170a` and whether SFB receives a
+presentation. `receiving.md` carries the same steps with the baseline
+exception and limits in prose.
+
+Independent verification, recorded beside the release and not inside it,
+passed all three ways: `tools/verify_snapshot.py` (manifest `f9badbb4`, 39
+payloads), the audit tool (no bad hashes, no extras, no writable directories),
+and `scripts/verify_release.py` re-reading every one of the 39 hashes in a
+fresh process with no extras, no missing payloads, every file 0444, every
+directory 0555 including the root, and the release reachable through
+`.cache/large`. The final read-only inventory shows aux idle at its baseline:
+four live processes (sleep infinity and three apfs-fuse mounts), no server,
+bridge or tracer, 117 historical defunct. Nothing was built, started, probed
+or tested in this round, no Apple file was touched, and the twelve protected
+r2 files were neither compiled nor executed. The proposed PORTING row from r1
+is placed in the evidence directory (`proposed-porting-row.md`); PORTING.md,
+README.md, metrics and every other owner's note are untouched. The Status
+`Next:` line now points bootstrap at this release; the `Blocker:` line is
+unchanged, because no original process advanced here. Commits: `bd4aa82`
+(plan) and this commit (release record). Executor: OpenCode `glm-5.3`
+(OpenCode Go Plus), releasing the composition of OpenAI `gpt-6.1-sol` and
+Anthropic `claude-opus-5-5` candidate r2 on the accepted v75 bytes; there are
+no nested agents. `summary.json` in the evidence directory indexes the round.
 
 ## Memory-entry r2 qualification on the accepted v75 bytes: original QuartzCore passes, the workloop gate does not, 2026-10-23
 
