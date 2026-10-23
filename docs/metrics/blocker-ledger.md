@@ -328,19 +328,31 @@ and receipt gates (a00f162, 9c21de5) and the filter checkpoints (7c1df1f,
 acceptance check passes. The balance stays at 55 new, 44 cleared and 11
 remaining.
 
-## 2026-10-23 (cleared 0, new 1)
+## 2026-10-23 (cleared 1, new 2)
 
-New: darlingserver's `semaphore_block` panic during original data migration,
-which terminates original SpringBoard and backboardd before migration completes.
-The measured partial-rectangle round changes bootstrap's current `Blocker:` to
-this earlier terminal obstacle. Its old SpringBoard backlight assertion is not
-proved passed and is not counted as cleared. The original fourth presentation
-and 1,424 partial updates now reach Qt, but this bootstrap result does not edit
-or count a clearance of display's separately owned Status block. All four
-Simulator acceptance checks remain false. The 1,600-second window is incomplete;
-this is a measured server failure, not an offline gate. Evidence is
+Cleared: the migration-time compatibility-server failure counted earlier today.
+On integrated v80 composition `b2202604`, original datamigrator exits 0 at
+1555.231 seconds and the server remains live throughout the 1856.524-second
+untraced replay and cleanup, without the prior `semaphore_block` panic. This
+counts measured passage in one bounded original run, not a general semaphore
+fix. New: original backboardd exits SIGSEGV after migration, leaving a black
+Qt frame; original SpringBoard later exits SIGKILL. The current Blocker names
+this post-migration UI lifecycle failure. Count one new obstacle for the
+backboardd crash, not another for the later kill. The same signals appeared in
+today's first v76 replay but were not counted then, because its backlight
+Blocker remained unchanged. The old backlight assertion is still not proved
+passed. The still-failing preference writes narrow known evidence and add no
+second count. Evidence is
+`.cache/evidence/bootstrap-v80-20261023-r3/final-summary.json`.
+
+The earlier partial-rectangle round first counted darlingserver's
+`semaphore_block` panic during original migration as today's first new obstacle.
+It ended at about 850 seconds before migration completed, and it cleared none.
+Its exact fourth presentation and 1424 partial updates reached Qt. Evidence is
 `.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json`.
-The balance becomes 63 new, 50 cleared and 13 remaining.
+Neither replay changes or counts display's separately owned Status block.
+All four Simulator acceptance checks remain false. The daily row is now one
+cleared and two new; the balance becomes 64 new, 51 cleared and 13 remaining.
 
 ## 2026-10-22 (cleared 2, new 3)
 

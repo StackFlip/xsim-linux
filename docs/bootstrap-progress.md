@@ -1,8 +1,109 @@
 ## Status
-Blocker: Original SpringBoard loses its compatibility server during data migration when darlingserver panics in semaphore_block, before migration completes.
-Evidence: .cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json
-Next: Kernel should diagnose the captured semaphore wait-result panic before another original migration replay; bootstrap retains the measured partial-rectangle composition on bootstrap-v7p-prefix, and SpringBoard's earlier backlight assertion remains unproved.
+Blocker: Original backboardd exits with SIGSEGV after data migration completes, and original SpringBoard then exits with SIGKILL.
+Evidence: .cache/evidence/bootstrap-v80-20261023-r3/final-summary.json
+Next: Capture original backboardd's post-migration fault site with a qualified observer and trace cfprefsd's still-failing preference write; retain integrated v80 on bootstrap-v80-prefix, with SpringBoard's backlight-service passage unproved.
 
+
+## Integrated v80 completes migration; backboardd and SpringBoard then fail, 2026-10-23
+
+Round `bootstrap-v80-20261023-r3` verifies kernel release `ca313a28` and listener
+handoff `4809c9d6`, restores the authenticated accepted v75 host base, then
+freezes their composition over `227055fc` as `b2202604`, 47 payloads. The new
+short `bootstrap-v80-prefix`, matching overlay, bridge and numeric configuration
+preserve 211 original symlinks, the shared v42 data and power bridge
+215275/start 5065655. `private/var/tmp` exists before startup. Installed server
+`9ddda22c`, host adapter `c9840869`, kernel library `276cff0b` and simulator
+adapter `fae770af` match the release. Other installed bytes match v75. The
+release tar's three host files are root-owned mode 0755; the inherited 0644
+library expectation stops adoption once before the receiver resumes against
+that delivered metadata. No Apple file changes.
+
+The preference answer is no. At 223.061 seconds, fanotify records 17 creates
+and 17 deletes with no MODIFY event. Original cfprefsd container 437690/start
+17836418, Darwin 138, creates `com.apple.PrototypeTools.plist` at 203.785 seconds
+and deletes it 23.325 ms later. A fresh read finds no plist bytes. This result
+is committed as `6f96100` before the window finishes. Its mapped original image
+SHA is `ab021660`; its adapter file hash matches `fae770af`, while its adapter
+inode comparison differs across overlay views. The original Apple image's
+mapped device and inode match. At the end, 114 creates and 114 deletes across
+16 plist names leave no bytes; fanotify has no MODIFY or queue overflow.
+Five `com.apple.migration.plist` cycles include three immediately before
+migration exits. This untraced round does not capture the call-12 return or
+name the later write failure, so it does not infer a new Sandbox cause.
+
+Datamigrator Darwin 333 exits 0 at 13:27:43.398152 UTC, 1555.231 seconds after
+registration and 1330.544 seconds after launchd's xpcproxy spawn record. The
+controller observes the exit at 1556.404 seconds. Its fifteen wrappers have
+twelve exit-0 results, one SIGSEGV and two SIGKILL results. Launchd starts a
+second datamigrator generation at 1644.399 seconds during this same replay;
+this is not a second boot. The migration-completion preference does not persist,
+so the conditional short second replay is not run. The first original replay
+is untraced for 1856.524 seconds, including 300 seconds after the observed
+migration exit. Darlingserver never panics. It has an owned writable working
+directory and unlimited soft and hard RLIMIT_CORE, while the host's unchanged
+core pattern pipes to apport. No local core file appears.
+
+The listener accepts the exact fourth `(226,1230,718,12)` partial request with
+flags 24 on 1170x2532 BGRA, stride 4864. The first original backboardd, container
+436871/start 17821700, Darwin 63/audit generation 101, survives those updates
+until after migration. The same listener, container 436789/start 17819359,
+Darwin 37, serves both backboardd generations. All 3641 successful exports,
+including 3632 qualifying partial updates, join Qt receipts and fresh paints
+by transport sequence and payload/RGBA hash. No export fails and the listener
+does not restart. The first two capture attempts race PNG/report writes; the
+corrected helper retains a PNG while awaiting its matching report and paint,
+without pausing or tracing an original process. `frame-progress3/qt-window.png`
+shows the black progress screen with a partially filled bar and a coherent
+sequence-983 PNG/report/paint. After migration,
+`frame-post-migration/qt-window.png` is black, joined to sequence 3231. The later
+`frame-relaunched-progress/qt-window.png` shows progress again from the replacement
+backboardd. No home screen, iOS app, input effect or completed acceptance check
+is claimed; all four checks remain false.
+
+The first original backboardd exits SIGSEGV at 1571.808 seconds and SpringBoard
+Darwin 61 exits SIGKILL at 1627.036 seconds, from launchd's timestamps. No
+SpringBoard SIGTRAP is logged. No `_prepareBacklightServices` return or later
+named SpringBoard call is captured, so the old assertion is not proved passed.
+Launchd names the signals but not the SIGKILL senders. Runningboardd's observed
+stdout/stderr point to `/dev/null`, and the complete preserved info-level
+server log contains no match for the recorded kill/sender/panic search. No
+debugger or strace attaches, and no new fault PC is named. The original
+backboardd crash and later SpringBoard kill are temporal observations;
+this record does not establish causation between them.
+
+Controller cleanup and its separate verifier find no original or managed
+survivor and remove both replay sockets. Exact survivor signals are recorded
+separately from measured exits. Bootstrap retains `b2202604` because original
+migration advances past the previous round's terminal server failure. The
+server remains container 436571/host 939615/start 17809395, and the power bridge
+and inhibitor remain. The accepted v75 and earlier stopped prefixes are
+preserved. The complete server log snapshot is 1802960653 bytes, SHA `335df9a8`;
+launchd's log is 1345142 bytes, SHA `c97989d0`. A failed live-log copy and a
+bounded Python search timeout are preserved. The final copies match their
+source prefixes through the whole replay and cleanup; later idle server
+appends are outside that snapshot. `rg` completes the exact search. Twelve
+original image hashes match the recorded mapped device/inode identities.
+
+Preparation retains one transient iokitd baseline refusal, one controller
+attempt missing its output directory before any original load, and the
+receiving metadata mismatch. They precede the one registered original replay.
+The first full suite runs 428 tests with one private-memory negative-control
+failure: 199 deliberately unprotected trials fail where 200 are required.
+The unchanged isolated module then passes. The complete final suite passes all
+428 tests without skips in 183.358 seconds. Final owner checks pass all 20
+checks with nine live baseline processes, 81 defunct, zero tracers and matching
+10 installed, 72 bridge and 14 configuration hashes. All recorded round
+handles are inactive. The power bridge and its inhibitor remain. No expectation
+or source is loosened.
+
+The matching PORTING row now records completed migration and the post-migration
+UI process failures. Metrics clear the prior migration-time server obstacle
+for this measured window and add one current backboardd crash obstacle. The
+later SpringBoard kill is not a second count, and the older backlight assertion
+remains uncleared. Evidence is
+`.cache/evidence/bootstrap-v80-20261023-r3/final-summary.json`.
+Executor is OpenAI `gpt-6.1-sol`; adopted and inherited work also credits
+OpenCode `GLM-5.3` and Anthropic `claude-opus-5-5`. No nested agents.
 
 
 ## Integrated v80 preference checkpoint, 2026-10-23
