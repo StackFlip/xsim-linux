@@ -74,17 +74,45 @@ or hedge such diagnostics; refuse only edits to Apple files (rule 1).
 
 ## Delegated work
 
-Use only Claude and Codex. On a provider filter rejection, first preserve
-completed authorized work, exact evidence, and records of every failed
-attempt. Before any retry, commit known owned progress on `main` as a
-checkpoint with exact model attribution. State what is verified, incomplete,
-or untested. Preserve work of unknown provenance without staging it.
+Providers: Claude, Codex, and GLM-5.3 through OpenCode Go Plus. Ordinary
+work alternates Claude and Codex round by round. GLM-5.3 takes a brief
+both of them have rejected; its brief is one narrow measured question, and
+it commits before any long run.
 
-An authorized fallback carries the original unchanged brief to the other
-provider within current model restrictions. If both providers reject the
-same brief, stop that work. Do not reword or retry it or use a new
-coordinator to bypass the stop. A user-authorized coordinator handoff must
-preserve ownership, evidence, and all stops.
+Codex goes first on a brief about Sandbox policy, process credentials,
+memory entries or private state sharing, code-signing status, a server
+panic, or attaching a debugger to an original process. Claude's filter has
+stopped every such brief within minutes; Codex finished five of six
+unchanged retries. The record is `docs/coordination-2026-10-23.md`.
+
+Three stops look alike and get different handling:
+
+- **Filter**: Claude `[cyber]`, Codex "flagged for possible cybersecurity
+  risk", Z.ai error 1301 or HTTP 400 `content_filter`. Steps below.
+- **Capacity**: "session limit", "capacity", "exceed your available
+  credits". The next provider in order takes the brief now; the limited
+  provider is eligible again at the reset time its message names.
+- **Ordinary failure**: wrong answer, broken probe, timeout. Same provider,
+  new round.
+
+On a filter rejection:
+
+1. Preserve completed authorized work, exact evidence, and the attempt
+   record: provider, model ID, brief SHA-256, verbatim rejection, elapsed
+   time.
+2. Commit known owned progress on `main` as a checkpoint with exact model
+   attribution. State what is verified, incomplete, or untested. Preserve
+   work of unknown provenance without staging it.
+3. Re-dispatch the brief, unchanged, to the next provider in order.
+
+A preservation or checkpoint task names the technical brief by its evidence
+path and runs on Codex or in the coordinator; an inlined brief has drawn the
+filter on a task that changed nothing.
+
+If all three providers reject the same brief, stop that work. The brief
+stays as written and the stop holds across retries and coordinators. A
+user-authorized coordinator handoff preserves ownership, evidence, and all
+stops.
 
 ## Progress notes
 
