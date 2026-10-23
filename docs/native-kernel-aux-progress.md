@@ -70,6 +70,17 @@ place — the server's namespace then held the read-only mount and every case
 passed. Evidence: `.cache/evidence/native-integrated-v80-20261023-glm-r3/runs/`
 (023 through 043).
 
+OpenAI `gpt-6.1-sol` continues this round after OpenCode GLM-5.3's capacity
+stop at 12:06 UTC, after 45 minutes, with the verbatim provider error
+"Go usage limit exceeded". Gate sets (a) and (b) remain committed as measured
+above. The orphan `scripts/run_gates.py`, host PID 2694848, is still running
+the 18-gate regression on the unchanged candidate server. This continuation
+waits for that run without touching it, then answers gate sets (c) and (d)
+from complete records or the required missing measurements, freezes only
+if all four sets pass, and restores aux to its accepted idle baseline.
+Continuation evidence is
+`.cache/evidence/native-integrated-v80-20261023-sol-r4/`.
+
 ## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
 
 This round answers one measured question on xsim-native-aux: does one integrated
