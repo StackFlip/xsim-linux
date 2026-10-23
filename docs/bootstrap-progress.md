@@ -4,6 +4,29 @@ Evidence: .cache/evidence/bootstrap-v80-20261023-r3/final-summary.json
 Next: Capture original backboardd's post-migration fault site with a qualified observer and trace cfprefsd's still-failing preference write; retain integrated v80 on bootstrap-v80-prefix, with SpringBoard's backlight-service passage unproved.
 
 
+## Attempt 1 of the exception observer round: config error, fault recurred unobserved, 2026-10-23
+
+Attempt 1 of `bootstrap-v80-exception-capture-20261023-glm-r5` (replay-3, window 1,792 s
+after registration) attached the qualified exception observer to the first original
+backboardd at 1,400.9 s. It resolved and authenticated the original libobjc.A.dylib
+`objc_exception_throw` site in the live target at 0x7b108a4fdd5c (mapping base + VM
+0x28d5c), proving the Mach-O site resolution and mapped-image authentication path, then
+failed on an orchestration config error and detached without tracing: the controller
+passed `__cxa_throw` where original libc++abi.dylib's symbol table key is `___cxa_throw`
+(three underscores). The observer file bytes were never changed and its frozen snapshot
+and qualification remain valid; the config is corrected for attempt 2. Original
+backboardd then exited SIGSEGV at 1,660.2 s, 17.9 s after migration completed at 1,642.2 s,
+unobserved: the fault and interval recurred with the r4 signature. SpringBoard exited
+SIGKILL about 51 s later, cleanup left no original or managed survivor, and the subject
+trace's 103 new records all answer cfprefsd's sandbox call 12 with EACCES (raw -13,
+reply submitted) on the unchanged v80. Two relaunches before attempt 2 failed before any
+original was loaded: replay-4's entry check honestly rejected a moved HEAD (the kernel
+workstream committed under the owner flock between expect build and check), and replay-5's
+controller inventory caught a transient prefix iokitd that had exited on recheck. Attempt
+2 runs in replay-6 with the corrected symbol. Status, gate row, metrics and acceptance
+checks are unchanged.
+
+
 ## Exception observer round on the retained prefix, 2026-10-23
 
 Round `bootstrap-v80-exception-capture-20261023-glm-r5` (OpenCode GLM-5.3) will replay the
