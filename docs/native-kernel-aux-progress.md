@@ -81,6 +81,18 @@ if all four sets pass, and restores aux to its accepted idle baseline.
 Continuation evidence is
 `.cache/evidence/native-integrated-v80-20261023-sol-r4/`.
 
+Gate set (c), the 18-gate regression: yes under the specified baseline
+exception. The orphan completes at 12:11:23 UTC in 425.35 seconds, aggregate
+exit 1, with 17 passing gates and only workloop exit 18. The controller and
+its gate children are gone; no replay is needed. Both accepted v68 and v75
+records match this workloop result byte for byte in stdout, stderr, probe
+SHA, required fragments and missing fragments. Server host 2687711, start
+17454541, container 3019443 is unchanged throughout. All 24 candidate payload
+hashes verify. The inherited complete command and per-gate records remain in
+the GLM evidence, `runs/044-regressions-18.json` and
+`qualification/regressions-18-r1/`. The independent comparison is
+`.cache/evidence/native-integrated-v80-20261023-sol-r4/gate-c.json`.
+
 ## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
 
 This round answers one measured question on xsim-native-aux: does one integrated
