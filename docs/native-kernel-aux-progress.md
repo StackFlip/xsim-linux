@@ -3022,3 +3022,44 @@ and all four acceptance checks remain false. The v77 review stays as recorded,
 including N1/N2 fork limitations and N3's prohibition on `eternal_id` joins.
 Status, PORTING, README, metrics and gates do not change. No technical retry
 is performed.
+
+## Sandbox call 12 backend safeguard stop preserved on 2026-10-23
+
+Anthropic `claude-opus-5-5` task
+`xsim-kernel-sandbox-call12-backend-opus-20261023-r1` failed after eight
+completed read-command entries. They read git state, rules, skills, progress,
+the bootstrap capture handoff and the earlier parent-authorization handoff.
+One native safeguard notice continued automatically before the terminal
+`[cyber]` session rejection. The 20-item durable record contains 13 public
+items and seven private thinking items. This audit excludes private content
+by both type and item ID. Public command exits, separate streams and elapsed
+times are not exposed and are not invented.
+
+OpenAI `gpt-6.1-sol`, max reasoning, Standard tier, preserves the complete
+public record and rejection under
+`.cache/evidence/native-sandbox-call12-backend-preservation-20261023-sol-r1/`.
+The exact technical brief is 11,549 UTF-8 bytes, SHA-256
+`aa51f3d83a7a6478ffd4e8d6b0aa95ce57375081131f18f47342638c8a4bf0e2`.
+Its 11,601-byte initial task equals the 52-byte role prefix plus that brief.
+No owned technical preparation is discovered. Main is clean at entry
+`b81f0e81`, 580 source hashes match the frozen diagnostic provider, and all
+twelve protected unqualified files retain their hashes without execution.
+
+The single read-only aux inventory exits 0 in 0.380 seconds with 20/20 checks.
+Aux remains four live and 109 defunct, no server, bridge or tracer, accepted
+installed hashes and prefix `wl75b`. All 213 prior process handles and 18
+thread identities are inactive. Host observations retain bootstrap 9/59,
+display 10/10 and native 3/0. Bootstrap server host 1313117/container 1767278,
+start 15057223, display server 188323/164, start 128354, and bootstrap bridge
+215275/start 5065655, bus `:1.4848` and its inhibitor match. Bootstrap's
+installed-file host reads return permission errors, retained as a limit;
+its accepted provider manifest `227055fc` authenticates independently.
+
+The prior original capture `96b7df0a` retains all 421 payload hashes, its
+exact file and directory sets, source-link provenance and three external
+hashes. No build, test, probe, Apple execution, debugger, service change,
+nested agent or technical fallback runs. The original Status, PORTING,
+README, gates and metrics remain unchanged. Historical memory-entry,
+state-sharing, panic and target-death work stays stopped. All four Simulator
+acceptance checks remain false. The receiving capsule and verification are
+recorded beside this audit for the parent before any further authorization.
