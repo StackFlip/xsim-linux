@@ -3650,3 +3650,14 @@ continuation converts before releasing its semaphore reference so the
 diagnostic cannot inspect a freed object. Build r1 stopped before compiling
 because the source comparison included sources.json metadata; r2 excludes
 that metadata and passes. Live controls and capture qualification are pending.
+
+The first controlled-injection capture is retained as a failed diagnostic
+attempt, not a natural panic reproduction. It forced -1 into an idle internal
+semaphore conversion before the intended probe launched. Direct console
+output then raised SIGPIPE because the initial server console pipe had closed.
+V81 r3 (`9a80c001`) records microthread state through the server logger and
+rebuilds with the same three-file source comparison and pinned ABI. Its new
+short prefix is sem81b, with console output held in a persistent evidence file.
+The revised observer skips portless internal semaphores and passes the exact
+offline signal, trap, injection and fault fixture before a second owned attach.
+Offline setup failures and both diagnostic build candidates are preserved.

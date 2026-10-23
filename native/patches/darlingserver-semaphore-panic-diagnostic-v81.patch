@@ -144,7 +144,7 @@
  
  #include <sys/syscall.h>
  
-@@ -642,6 +643,37 @@
+@@ -642,6 +643,40 @@
  #endif
  	}
  };
@@ -154,11 +154,12 @@
 +void DarlingServer::Thread::logSemaphorePanic() const {
 +	std::shared_lock lock(_rwlock, std::try_to_lock);
 +	if (!lock.owns_lock()) {
-+		fprintf(stderr, "XSIM_SEMAPHORE_PANIC_V81 microthread=%p snapshot_lock_busy=1\n", this);
-+		fflush(stderr);
++		DarlingServer::Log log("semaphore-panic");
++		log.error() << "XSIM_SEMAPHORE_PANIC_V81 snapshot_lock_busy=1" << log.endLog;
 +		return;
 +	}
-+	fprintf(stderr, "XSIM_SEMAPHORE_PANIC_V81 microthread=%p linux_tid=%d darwin_tid=%d linux_pid=%d darwin_pid=%d suspended=%d running=%d terminating=%d dead=%d impersonating=%p s2c_active=%d s2c_target=%p impersonation_handoff_active=%d handoff_identity=%p defer_reply_s2c=%d handling_interrupted_call=%d processing_signal=%d interrupts=%zu pending_interrupts=%zu active_call=%p pending_call=%p\n",
++	char message[4096];
++	snprintf(message, sizeof(message), "XSIM_SEMAPHORE_PANIC_V81 microthread=%p linux_tid=%d darwin_tid=%d linux_pid=%d darwin_pid=%d suspended=%d running=%d terminating=%d dead=%d impersonating=%p s2c_active=%d s2c_target=%p impersonation_handoff_active=%d handoff_identity=%p defer_reply_s2c=%d handling_interrupted_call=%d processing_signal=%d interrupts=%zu pending_interrupts=%zu active_call=%p pending_call=%p\n",
 +	    this, _tid, _nstid, _process ? _process->id() : -1,
 +	    _process ? _process->nsid() : -1, _suspended, _running, _terminating,
 +	    _dead, _impersonating.get(), _semaphoreDiagnosticS2CTarget != nullptr,
@@ -166,14 +167,16 @@
 +	    _semaphoreDiagnosticHandoff, _deferReplyForS2C, _handlingInterruptedCall,
 +	    _processingSignal, _interrupts.size(), _pendingInterrupts.size(),
 +	    _activeCall.get(), _pendingCall.get());
-+	fflush(stderr);
++	lock.unlock();
++	DarlingServer::Log log("semaphore-panic");
++	log.error() << message << log.endLog;
 +}
 +
 +extern "C" void xsim_semaphore_panic_microthread(void) {
 +	auto current = DarlingServer::Thread::currentThread();
 +	if (!current) {
-+		fprintf(stderr, "XSIM_SEMAPHORE_PANIC_V81 microthread=null\n");
-+		fflush(stderr);
++		DarlingServer::Log log("semaphore-panic");
++		log.error() << "XSIM_SEMAPHORE_PANIC_V81 microthread=null" << log.endLog;
 +		return;
 +	}
 +	current->logSemaphorePanic();
@@ -182,7 +185,7 @@
  
  void DarlingServer::Thread::resume() {
  	{
-@@ -1016,6 +1048,28 @@
+@@ -1016,6 +1051,28 @@
  	std::optional<Message> reply = std::nullopt;
  	bool usingInterrupt = false;
  
