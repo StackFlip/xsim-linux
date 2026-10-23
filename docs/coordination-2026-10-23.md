@@ -940,3 +940,20 @@ Bootstrap then adopts v83 for the persistence and second-boot measurement
 (a v83 variant of the v82 adoption brief), which, if migration completion
 persists, turns every later replay into a few minutes and makes the
 backboardd exception capture cheap.
+
+### Dispatch 21 stop: GLM capacity after step 1; Codex continues v83
+
+GLM-5.3 completed step 1 in 79 minutes (`da25d4c`, `d49f3f6`): a new probe
+driving the original libsystem_sandbox with CoreFoundation's exact validator
+calls decoded the wire contract (call 2, 0x38-byte request, audit-token
+marker 0x40000000 in the control word, pidversion at +0x30) and measured
+that v82 answers 78 to all four audit-token shapes while every existing
+contract and the UNKNOWN and unregistered controls stay as documented. It
+prepared the v83 correction, then its provider ended the session with "Go
+usage limit exceeded" at 21:20 UTC. Capacity stop, not a filter; record
+`.cache/evidence/native-sandbox-audit-token-check-20261023-glm-r1/capacity-stop.json`.
+Its baseline server is still live on aux. Dispatch 22: Codex (xhigh)
+continues the unchanged brief from step 2 and cleans up
+(`.cache/evidence/native-sandbox-audit-token-check-20261024-sol-r2/coordinator-brief.txt`).
+GLM has reached its limits for the night; it is not re-dispatched before
+the user shows a reset.
