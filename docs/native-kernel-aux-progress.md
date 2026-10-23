@@ -3,52 +3,79 @@ Blocker: Original cfprefsd creates a preferences plist, but the server still rej
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
 Next: Independently review the frozen Sandbox subject diagnostic provider, then have bootstrap capture one original cfprefsd transaction with its calling-thread subject and unchanged ENOSYS reply.
 
-## Memory-entry r2 qualification plan on the accepted v75 bytes, 2026-10-23
+## Memory-entry r2 qualification on the accepted v75 bytes: original QuartzCore passes, the workloop gate does not, 2026-10-23
 
-Build result: the composed adapter is linked and every input is verified. The
-r2 `anonymous_vm.c` (`ad6f8de0`, staged with the checkout headers) recompiles
-to `d3ff2dc0`, byte-for-byte the r1 kernel-build-r3 object, and the v75
-`workloop.c` (`4c0b8032`, from the frozen v75 provider, cross-checked against
-the v75 build's candidate source) recompiles to `507fb37c`, byte-for-byte the
-v75 round's object. Relinking the accepted v75 object set with exactly those
-two objects substituted gives host `33b4bc9e` and simulator `04c534e9`; the
-composed adapters therefore differ from the accepted v75 bytes only in
-`anonymous_vm.o`. The server is candidate r2's frozen `61ce632a` (the v75
-round changed no server byte). Candidate r2's snapshot (39 payloads, manifest
-`9ae40172`), the v75 provider (13 payloads, `d845c816`), the display
-diagnostic capsule (56 payloads, `483086bf`) and the twelve `0d18753` files
-all audit clean. Aux's idle baseline inventory is recorded (accepted v75 bytes
-installed, four live baseline processes, no aux server or bridge; bootstrap's
-bridge 215275 observed only). Evidence:
-`.cache/evidence/native-memory-entry-qualification-20261023-glm-r1/`.
+This round, on xsim-native-aux only, composed the r2-corrected private
+memory-entry change (the twelve authenticated files of `0d18753`, unchanged)
+on the accepted v75 workloop kernel bytes and answered the two measured
+questions. The composition is the accepted v75 adapter object set with only
+`anonymous_vm.o` recompiled from the r2 source and relinked, plus candidate
+r2's frozen server `61ce632a` unchanged, because the v75 round changed no
+server byte. The r2 `anonymous_vm.c` (`ad6f8de0`) recompiles to `d3ff2dc0`,
+byte-for-byte the r1 kernel-build-r3 object, and the v75 `workloop.c`
+(`4c0b8032`) recompiles to `507fb37c`, byte-for-byte the v75 round's object.
+The composed adapters are host `33b4bc9e` and simulator `04c534e9`, installed
+with no server running into the new short prefix `p74c` and overlay
+`native-memory-entry-v75c-overlay-r1`, with an owned power bridge. Candidate
+r2's snapshot (39 payloads, `9ae40172`), the v75 provider (13, `d845c816`),
+the display diagnostic capsule (56, `483086bf`), the staged display
+dependencies and the twelve `0d18753` files all audit clean.
 
-This round, on xsim-native-aux only, composes the r2-corrected private
-memory-entry change (the twelve authenticated files of `0d18753`, byte-for-byte
-unchanged) on the accepted v75 workloop kernel bytes and answers two measured
-questions: (a) does the 18-gate kernel regression pass on the composed
-provider, including the workloop gate that exited 18 on r1, and (b) does
-original QuartzCore `548b9d4a`'s stateControl return non-nil through the owned
-`ca_state_memory_probe`, with the peer mapping the exported six-byte state and
-reading the same bytes. The composition is the accepted v75 adapter object set
-(host `a4a4361d`, overlay `2ccc49f6`, built from the v75 `workloop.c`
-`4c0b8032`) with only `anonymous_vm.o` recompiled from the r2 source
-(`ad6f8de0`) and relinked, plus candidate r2's server binary `61ce632a`
-unchanged, because the v75 round changed no server byte; the composed set
-differs from both the accepted bytes and candidate r2's v68-composed adapters,
-so one new short prefix and overlay are created after p74b's installed hashes
-are recorded. One inherited fact is recorded before the run: the v75 round's
-own frozen record
-(`native-workloop-lifecycle-20261022-r1/runs/gates-candidate-r1/workloop.json`)
-shows `workloop_probe_sim` still exiting 18 on the v75 candidate itself, so the
-coordinator's expectation that the v75 composition fixes that gate is not
-supported by prior evidence and only the measured run decides. If both answers
-are yes, freeze a qualified snapshot (snapshot.json with every file's SHA-256,
-files 0444, directories 0555, composition.json qualified:true, numbered
-bootstrap receiving instructions); if either is no, record the exact failing
-gate, command, exit code and output and stop without widening the change. The
-round ends with aux returned to its idle baseline and a final read-only
-inventory. Evidence:
-`.cache/evidence/native-memory-entry-qualification-20261023-glm-r1/`.
+(a) **No.** The 18-gate kernel regression exits 1 in 424.77 s with 17 gates
+passing; the `workloop` gate still fails at `workloop_probe_sim`'s duplicate
+SYNC_WAKE step, exit 18, missing `sync_wait_blocked=1 real_wake=1` and
+`real_callback_threads=1 keyed_payloads=1 descriptors_closed=1
+state_removed=1`. Its stdout and missing fragments are byte-identical to the
+r1 candidate failure and to the failures the v75 round itself recorded on
+both the accepted v68 bytes and the v75 candidate
+(`native-workloop-lifecycle-20261022-r1/runs/gates-{accepted,candidate}-r1/workloop.json`).
+The failure therefore predates the memory-entry change, and composing on the
+v75 workloop lifecycle bytes does not clear it. Per the brief the change was
+not widened and nothing was fixed here.
+
+(b) **Yes.** Original QuartzCore `548b9d4a`, through the owned
+`ca_state_memory_probe` (fresh build `98c366fe` from the unchanged source),
+returns a non-nil stateControl on the composed provider: the framebuffer
+lookup answers 0, the opt-in local CA server detects one display, mainDisplay
+is non-nil (LCD, id 1), `stateControl` is non-nil and `displayState` reads 0.
+The replayed GetDisplayStateShmem wire query (id 40274) returns a real memory
+entry; the peer maps the exported six-byte state and reads `000100000101`
+from the same `/memfd:xsim-private-export` backing as the writable source
+(one writable source alias, two read-only aliases), and unmaps cleanly.
+Exit 0 in 20.84 s. One earlier render attempt is retained as a failed run
+(exit 4, sfb_lookup 1102) because the offscreen Qt receiver had not been
+started before the listener, so the listener never registered the
+framebuffer service; starting the receiver first, exactly r1's order,
+corrected it. This is component evidence only: no SpringBoard, backboardd or
+production client ran, and no GUI acceptance is inferred from the offscreen
+receiver.
+
+The required `tests.test_private_vm_share` passes (1 test, 13.4 s). Because
+(a) is no, the provider is **not qualified, not frozen and not adopted**; the
+exact missing capability is the workloop duplicate-SYNC_WAKE gate, which the
+accepted bytes themselves fail. No source, test or gate expectation was
+changed in this round.
+
+Cleanup returns aux to its idle baseline: the CA jobs were removed (both
+report `No such file or directory`; no CA host jobs or per-user manager
+remain, as in r1), the offscreen receiver and the owned bridge were stopped
+by exact identity with the inhibitor released, and the composed server shut
+down with `DPREFIX=/mnt/DATA/xsim-linux-cache/p74c`. The accepted bytes are
+restored (server `21c09915`, host adapter `a4a4361d`), a measured
+`/usr/bin/id` on `wl75b` returns `uid=0(root) gid=0(wheel) groups=0(wheel)`
+after its stale `.init.pid` 2991760 was proven zombie and set aside, and that
+server shut down. The final read-only inventory records four live baseline
+processes, no aux server, bridge or tracer, the accepted installed hashes,
+and bootstrap's bridge 215275 observed only.
+
+Executor: OpenCode `glm-5.3` (OpenCode Go Plus). The inherited candidate r2,
+its r1 measurements and the diagnosis are OpenAI `gpt-6.1-sol` and Anthropic
+`claude-opus-5-5` work. There are no nested agents. The Status, PORTING,
+README, metrics and every gate row are unchanged; all four Simulator
+acceptance checks remain false. Evidence and every command, exit code,
+output, elapsed time and hash:
+`.cache/evidence/native-memory-entry-qualification-20261023-glm-r1/`
+(`summary.json` indexes the round).
 
 ## Sandbox request subject diagnostic
 
