@@ -380,3 +380,21 @@ against the frozen v79 release first; only if v79 gives the same 22 does the
 one assertion move to the v79 contract, the probe is rebuilt and rerun on v80
 and v79, and v80 is frozen. Brief
 `.cache/evidence/native-integrated-v80-20261023-sol-r5/coordinator-brief.txt`.
+
+### Dispatch 8 result: integrated v80 frozen
+
+Codex (xhigh) showed the frozen v79 release fails the same stale check with
+the same `r=-1, errno=22`, moved only that assertion to the v79 contract,
+rebuilt the probe (source `0f5e246c` to `9c3c1213`, binary `85606226` to
+`ee584ad7`), and reran: `contract` 21/21 and `fork-pressure` 8/8 on both v79
+and v80. All four gate sets now pass. Release
+`/mnt/DATA/xsim-linux-cache/native-integrated-v80-provider-r1`, snapshot
+`ca313a28`, 253 payloads, verified by both verifiers and again by the
+coordinator. Commits `f877ad5`, `4dd4c03`, `ea5dcb5`, `fae42f6`. Aux restored
+to the accepted bytes. Evidence
+`.cache/evidence/native-integrated-v80-20261023-sol-r5/summary.json`.
+
+One provider now carries the memory-entry admission, the per-thread
+credentials, the Sandbox subject diagnostic and the call-12 backend over the
+accepted v75 base. Bootstrap's next replay (dispatch 9, after the running
+v76-plus-listener replay reports) adopts v80 plus the display handoff.
