@@ -3,6 +3,43 @@ Blocker: Original cfprefsd creates a preferences plist, but the server still rej
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
 Next: Bootstrap's in-flight memory-entry replay proceeds on the v76 release; the qualified call-12 release /mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-provider-r1 (snapshot 9924fead) is the next kernel handoff for bootstrap to adopt over 227055fc per its receiving instructions on a new short prefix and replay original cfprefsd's com.apple.PrototypeTools.plist write.
 
+## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
+
+This round answers one measured question on xsim-native-aux: does one integrated
+provider — (server) the authenticated v78 server source plus the committed v79 call-12
+patch plus exactly the two memory-entry server patches candidate r2's frozen server
+61ce632a carried (v71 data and v74 map, both touching only duct-tape/src/memory.c, which no
+credential-lineage patch touches), and (adapters) the v78 adapter lineage plus the r2
+native/anonymous_vm.c change, with no other source change — pass (a) the memory-entry
+checks (original QuartzCore 548b9d4a stateControl through the owned ca_state_memory_probe
+with the viewer-first procedure and the peer reading the exported six-byte state, plus
+tests.test_private_vm_share), (b) the call-12 checks exactly as the v79 round ran them
+(six-case truth table, call-2 preservation, the 187/188/97-check boundary matrix with
+zero failures), (c) the 18-gate regression with only the known workloop exit 18 baseline
+exception byte-identical to the accepted bytes, and (d) the credential and subject
+regressions the v77 and v78 rounds qualified with (proc_identity, fileport, the four
+narrow credential unit modules, the live contract, fork-pressure and registration
+controls, and the subject matrix and unresolved controls)? Pre-flight
+(records/adapter-determination.json) settles the brief's first determination by object and
+symbol comparison: the v78 adapters (7d011762/013a3161) do NOT contain r2's anonymous_vm
+code — that link used the accepted anonymous_vm.o f9fcea9d, while the r2 object d3ff2dc0
+defines _share_convert, _share_protect and _share_region_at, present in the v76 adapter
+33b4bc9e and absent from the v78 dylib — so the adapter rebuild is required; the build
+first reproduces the v78 adapter bytes byte-for-byte from the v77 round's recorded object
+set, then substitutes only the r2 object. Both input releases verify read-only
+(f9badbb4, 39 payloads; 9924fead, 23 payloads). If all four gate sets pass, the round
+freezes /mnt/DATA/xsim-linux-cache/native-integrated-v80-provider-r1 with snapshot.json
+(every file's SHA-256, files 0444, directories 0555), composition.json qualified:true
+naming both input releases, the workloop baseline exception with its three evidence
+paths, and numbered receiving instructions for bootstrap over 227055fc that replace v76
+and v79 individually, keep the power bridge, use a new short prefix, and name the
+measured run: one untraced original SpringBoard replay watching the cfprefsd preference
+write persisting, datamigrator's exit time, the BacklightServicesHost int3 at VM 0x7170a,
+and any SFB presentation. Any gate set failure is reported exactly with command, exit
+code and output, and the change is not widened; aux ends idle at the accepted bytes with
+every server shut down and a final read-only inventory. Evidence:
+`.cache/evidence/native-integrated-v80-20261023-glm-r3/` (plan.md, records/, runs/).
+
 ## Sandbox call-12 backend qualifies on aux; frozen for bootstrap adoption, 2026-10-23
 
 The paired-stopped call-12 work is qualified through the GLM wrapper round on
