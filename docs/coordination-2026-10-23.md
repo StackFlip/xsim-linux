@@ -398,3 +398,33 @@ One provider now carries the memory-entry admission, the per-thread
 credentials, the Sandbox subject diagnostic and the call-12 backend over the
 accepted v75 base. Bootstrap's next replay (dispatch 9, after the running
 v76-plus-listener replay reports) adopts v80 plus the display handoff.
+
+### Dispatch 6 result: partial updates pass; darlingserver panics in semaphore_block at 850 s
+
+Codex adopted v76 plus the display listener as composition `2a9ad2c5` on
+`bootstrap-v7p-prefix` (commits `7aad601`, `4b85c27`; evidence
+`.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json`).
+The fourth nonzero-origin presentation exports 0, and one listener carries
+1,427 exports from the same original backboardd, 1,424 of them partial
+updates, each matched to a Qt paint: the progress bar fills. The display
+obstacle from dispatch 3 is cleared in the measured sense, but the Blocker
+line it would have cleared was never promoted, so the ledger counts no clear.
+
+Then darlingserver panics: `semaphore_block` at its build's
+`duct-tape/xnu/osfmk/kern/sync_sema.c:635`, the default case of the wait-result
+conversion switch (reference `osfmk/kern/sync_sema.c:605-622` in the read-only
+XNU clone), about 850 seconds after registration, before datamigrator
+completes. The adapter then reports `semaphore_timedwait failed (internally):
+-111`, a consequence of the dead server socket. Every active original ends
+SIGKILL with no sender named. Bootstrap's Blocker line now names this panic;
+PORTING gained its row; today's metrics row is 0 cleared, 1 new. Bootstrap
+keeps `2a9ad2c5` on `bootstrap-v7p-prefix` with a recovered server.
+
+Decisions: (9) bootstrap replays v80 plus the listener now, with the panic
+context added to its brief, because cfprefsd's first write lands at about
+200 s and the persistence answer does not need the full window; (10) kernel
+takes the panic as one narrow measured question, a diagnostic server that
+logs the actual wait result, semaphore and owning Darwin thread in that
+default case before aborting, frozen over v80 for bootstrap. Server panics
+are in the class Claude's filter stops; Codex is tried first under the rule,
+GLM-5.3 takes the unchanged brief at its 14:55 UTC reset if Codex rejects it.
