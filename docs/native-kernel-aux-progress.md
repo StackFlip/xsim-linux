@@ -3,6 +3,45 @@ Blocker: Original cfprefsd creates a preferences plist, but the server still rej
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
 Next: Bootstrap's in-flight memory-entry replay proceeds on the v76 release; the qualified call-12 release /mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-provider-r1 (snapshot 9924fead) is the next kernel handoff for bootstrap to adopt over 227055fc per its receiving instructions on a new short prefix and replay original cfprefsd's com.apple.PrototypeTools.plist write.
 
+## Integrated v80 round on aux: memory-entry gate passes, 2026-10-23 (GLM r3, in progress)
+
+This section records the measured round as it proceeds; the round is complete
+only when the final freeze or stop is committed. The integrated provider is
+built as the brief specifies: the server is the authenticated v78 source
+(2261 files, sandbox.cpp 8de18731 and memory.c beedb98d re-verified against the
+v78 archive) plus the committed v79 call-12 patch applied once (sandbox.cpp
+becomes 4e23cf3e, exactly the v79 round's recorded patched state) plus the two
+memory-entry server patches applied once each (memory.c becomes ba5901e3 after
+v71, c70cf00e after v74 — byte-identical to the r2-lineage state that built the
+frozen memory-entry server 61ce632a), built with the pinned loader as
+`9ddda22c48355f57ff3d5135d370e33335c555e14be915be0930dfe02ea10121`. The
+adapters are the v78 adapter object set — first reproduced byte-for-byte
+(host `7d011762`, simulator `013a3161`) from the v77 round's recorded link
+inputs — with only anonymous_vm.o recompiled from the committed r2 source
+`ad6f8de0` (the object recompiles byte-identically to `d3ff2dc0`): host adapter
+`c9840869`, simulator adapter `fae770af`; libsystem_kernel stays the
+authenticated v78 bytes `276cff0b`. The candidate installed cleanly into
+xsim-native-aux (every other installed byte unchanged) and its server started
+on the fresh short prefix `v80a` (host PID 2662368, start ticks 17386609).
+
+Gate set (a), the memory-entry checks: **yes.** tests.test_private_vm_share
+passes (exit 0, 13.4 s, one test, identical to the qualifying round's
+record). The CA procedure ran with the viewer started before the listener:
+submit-server, submit-listener and the render all exit 0, the render in 21.2 s
+(qualifying round: 20.84 s). The render record shows sfb_lookup 0, the opt-in
+local CA server detecting one display, original mainDisplay non-nil (LCD),
+original stateControl non-nil, original displayState 0, the replayed
+GetDisplayStateShmem wire query answering mach_result 0 with word12=0x6, and
+the peer mapping the exported six-byte state from the same
+`/memfd:xsim-private-export` backing (one writable source alias, two
+read-only aliases) reading `000100000101` — the exact bytes the qualifying
+rounds recorded — with unmap 0. The CA jobs were removed while the server
+lived (both remove phases report `launchctl remove error: No such file or
+directory`, as in the qualifying round), the viewer and the owned bridge were
+stopped by exact identity, and no CA host processes or sockets remain.
+Evidence: `.cache/evidence/native-integrated-v80-20261023-glm-r3/runs/`
+(012 through 022).
+
 ## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
 
 This round answers one measured question on xsim-native-aux: does one integrated
