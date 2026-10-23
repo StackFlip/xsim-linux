@@ -502,3 +502,26 @@ for the operation that fails after it; and a non-attaching signal-generation
 trace for SpringBoard's SIGKILL sender if one qualifies offline first. GLM
 finishes the v81 diagnostic at its reset with bounded reproduction so a panic
 recurrence is captured in later replays.
+
+### Dispatch 12 stop: Codex filter on the capture brief, replay left running
+
+Codex (xhigh) worked the capture brief for 40 minutes: it qualified the
+signals-only observer and both cfprefsd observers on the synthetic cases,
+fixed the PID-guard estimate with an authenticated namespace counter
+(commits `e20f775`, `307e3bf`), restarted the retained v80 server with the
+subject-trace variables, passed the warmup (v80 truthfully answers the
+warmup's invalid descriptor with EBADF, so its old ENOSYS expectation is
+retired), lost one controller attempt at 138 s to the old PID guard, and
+started a second attempt whose detached controller was still replaying when
+the provider ended the session at 14:27 UTC with the cybersecurity flag.
+Record: `.cache/evidence/bootstrap-v80-capture-20261023-r4/filter-stop.json`.
+The coordinator leaves the orphan replay to finish; its records land in the
+round directory. A Codex preservation round (dispatch 13, high, brief by
+path) then waits for it, reads what it captured, runs the owner checks and
+checkpoints it. GLM-5.3 takes whatever remains uncaptured at its reset.
+
+Two late Codex filter stops in one afternoon, both after 35 to 40 minutes of
+real work on debugger and server-panic briefs, cost about an hour of
+provider time each but little evidence, because both rounds committed
+early and their detached runs completed on their own. Keep the
+commit-early rule on every brief.
