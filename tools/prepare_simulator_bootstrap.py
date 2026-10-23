@@ -15,6 +15,61 @@ TOOL_MARKER = "xsim-linux-isolated-bootstrap-v1"
 MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 
 
+def regenerate_exception_logging(configuration, output, prefix, log_directory):
+    """Regenerate verified, source-owned staging with per-job libobjc diagnostics.
+
+    Preserve the numeric credential wrapper, shared device data and adapter
+    selection of a measured configuration. Apple source files are read only.
+    Only backboardd and SpringBoard receive the documented libobjc switches.
+    """
+    configuration, output = Path(configuration), Path(output)
+    prefix, log_directory = absolute(prefix), absolute(log_directory)
+    manifest = json.loads((configuration / "manifest.json").read_text())
+    if manifest.get("tool") != TOOL_MARKER or output.exists():
+        raise ValueError("expected owned configuration and a new output directory")
+    replacements = ((str(configuration), str(output)),
+                    (manifest["prefix"], prefix))
+
+    def repath(value):
+        if isinstance(value, str):
+            for old, new in replacements:
+                value = value.replace(old, new)
+            return value
+        if isinstance(value, list):
+            return [repath(item) for item in value]
+        if isinstance(value, dict):
+            return {key: repath(item) for key, item in value.items()}
+        return value
+
+    files = {}
+    for name, digest in manifest["generated_files"].items():
+        data = (configuration / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"generated file was edited: {name}")
+        if name.endswith(".plist"):
+            job = repath(plistlib.loads(data))
+            if name in ("jobs/com.apple.backboardd.plist", "jobs/com.apple.SpringBoard.plist"):
+                job["EnvironmentVariables"].update(OBJC_PRINT_EXCEPTIONS="YES",
+                                                    OBJC_PRINT_EXCEPTION_THROW="YES")
+                for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
+                    job[field] = log_directory + "/" + job["Label"] + "." + suffix + ".log"
+            data = plistlib.dumps(job, sort_keys=False)
+        else:
+            data = repath(data.decode()).encode()
+        files[name] = data
+    for name, data in files.items():
+        path = output / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        path.chmod(0o755 if name.endswith(".sh") else 0o644)
+    manifest = repath(manifest)
+    manifest["generated_files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    manifest["exception_logging"] = dict(labels=["com.apple.backboardd", "com.apple.SpringBoard"],
+                                         log_directory=log_directory)
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    return manifest
+
+
 def prepare_device_data(data):
     """Create the device data entries original CoreSimulator creates at device creation.
 
