@@ -744,3 +744,34 @@ panics, debugger attachment); everything else, including the v82 adoption
 replay, goes to Codex at xhigh. Keep roughly a quarter of the weekly budget
 in reserve for a filter-stopped brief that nothing else can take. The v81
 panic diagnostic stays parked unless the panic recurs.
+
+### Dispatch 15 cancelled after 130 minutes; two replays lost to one symbol name
+
+The GLM-5.3 exception-capture round was cancelled at 17:08 UTC, not by the
+coordinator (presumed the user, after the budget reading). Its record:
+`.cache/evidence/bootstrap-v80-exception-capture-20261023-glm-r5/cancellation-stop.json`.
+It committed `4aaacb7`, `43dfe1f` and `945fd98`, qualified an exception
+observer, and ran two full replays (replay-3 and replay-6) in which the
+observer attached to original backboardd at 1,400 s, resolved and
+authenticated the live `objc_exception_throw` site, then aborted on the same
+configuration error both times: the controller asked for `__cxa_throw` while
+original libc++abi's symbol key is `___cxa_throw`, and the "fix" between the
+attempts did not reach the controller. The fault recurred unobserved both
+times, 17.9 s after migration, same signature as before; cfprefsd's call 12
+answered EACCES in all 103 new trace records on the unchanged v80. Three
+observer files are left modified and uncommitted; the retained v80 server is
+gone from the bootstrap container. Replays 4 and 5 stopped before loading an
+original (a moved HEAD and a transient iokitd).
+
+Cost: roughly two hours of GLM at reasoning high for a config bug that a
+five-second symbol-table check would have caught. Lesson for the next brief:
+require the observer's site list to be resolved against the live mapped
+images and printed before the long window starts, and fail the attempt there.
+
+Decisions: (16) Codex (xhigh) preserves that round's state first, then adopts
+v82 and measures persistence and whether a second boot skips migration
+(brief `.cache/evidence/bootstrap-v82-20261023-r6/coordinator-brief.txt`,
+addendum). (17) The exception capture resumes only after v82: if the second
+boot skips migration, the fault point arrives in a few minutes instead of 27,
+and one short GLM round with the corrected symbol key, or
+`objc_exception_throw` alone, answers it cheaply. GLM is otherwise idle.
