@@ -853,3 +853,28 @@ disassembly and the runtime image, listing the kernel-visible conditions the
 final-name write path needs, with the XNU owner-of-new-file semantics cited.
 GLM has about four round-hours left this week and is held for a capture only
 Codex cannot do.
+
+### Dispatch 19 result: CoreFoundation's post-sandbox checks, from the bytes
+
+Codex's read-only analysis (`f862d34`; report
+`.cache/evidence/cf-preference-validation-static-20261023-sol-r1/report.md`)
+finds no comparison of the created file's owner on the fresh-write path.
+After a zero sandbox result, cfprefsd's POSIX validator compares the XPC
+connection's EUID with its own EUID or zero (VM `0x19240b`); when neither
+holds, a write falls to the access-token alternative, which demands matching
+F_GETPATH strings, equal `st_dev` and `st_ino` between the token and a
+verification descriptor, and `F_GETFL & 3 == O_RDWR` (VM `0x1c75c8`), which
+a placeholder opened O_RDONLY|O_CREAT cannot satisfy. Accepted writes go
+temp file, write, fsync, rename; cleanup unlinks a newly created file only
+when it is still zero bytes (VM `0x1c6bd3`). "Path not accessible" is result
+7 from the sandbox/cache branch and does not come from the later validators.
+
+Coordinator reading, marked inference until the live capture lands: the
+discriminator between the persisting writes and the deleted ones is most
+likely the client's EUID as cfprefsd sees it through the connection's audit
+token, which our server produces. If PrototypeTools' and migration's writers
+present an EUID that is neither cfprefsd's 1000 nor 0, their writes drop to
+the token alternative and fail on the read-only placeholder. The running
+capture records the euid and egid passed to cacheFileInfoForWriting for the
+deleted and the persisting cycle, which decides this. If confirmed, the fix
+is kernel-owned: the audit-token credential of those writers.
