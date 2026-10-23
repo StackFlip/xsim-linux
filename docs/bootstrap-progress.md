@@ -3,6 +3,23 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
 
+## First original SFB presentations; controller recovery, 2026-10-23
+
+On composition `4845be9e`, original backboardd container 2310239/start
+16976089, Darwin 66, sends three SFB presentations. The listener records audit
+PID 66/generation 107 and matching pixel payload hashes in Qt's receive and
+paint logs. The saved image is black with a gray progress bar. The window
+capture after cleanup shows that frame under Qt's stale-frame notice. This
+is no SpringBoard home screen, completed migration or input result. The first
+frame triggers an inherited controller error, a duplicate `unix_time` keyword,
+at 272 seconds after registration, before migration finishes. Its exact
+cleanup and the three earlier startup attempts are preserved. A synthetic
+first-frame handler test reproduces the error before the fix and will qualify
+the corrected recorder before the measured replay resumes on the same prefix.
+The post-migration assertion question remains unanswered. Evidence is
+`.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/replay-4/round-exit.json`.
+
+
 ## Memory-entry v76 replay plan, 2026-10-23
 
 Round `bootstrap-memory-entry-v76-20261023-r1` will verify kernel release
