@@ -1,7 +1,83 @@
 ## Status
 Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
-Evidence: .cache/evidence/native-credential-corrections-20261023-sol-r1/summary.json
-Next: Independently review the corrected credential provider before bootstrap adoption, then bind the calling-thread subject to a separately qualified retained-parent operation for Sandbox call 12 while keeping ENOSYS.
+Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
+Next: Independently review the frozen Sandbox subject diagnostic provider, then have bootstrap capture one original cfprefsd transaction with its calling-thread subject and unchanged ENOSYS reply.
+
+## Sandbox request subject diagnostic
+
+The opt-in server diagnostic now joins Sandbox request 12 to the registered
+requesting Process and Thread, the exact 16 argument bytes and the submitted
+reply. Frozen provider `native-sandbox-subject-v78-provider-r1` has snapshot
+`60e2e17111c48a14224e966cf83bc199f91eec065605a50eee8c9040243d65c8`,
+614 payloads and 19 read-only directories. It needs independent review before
+bootstrap adoption. No original executable runs in aux, no preference-write
+fix is demonstrated, and all four acceptance checks remain false.
+
+The existing process lock protects the task and Sandbox state. The existing
+task-lock capture supplies the selected thread subject, process credential,
+credential version and task generation together. The trace also records actual
+Linux PID/TID and start ticks, namespace PID/TID and Process birth. It stores
+no `eternal_id`. The existing exact-copy function gains a diagnostic-only
+option to suppress error logging; ordinary callers retain their behavior.
+Initialization failure logging and record publication happen outside
+Process/task locks. Publication follows `_sendReply`; client receipt remains
+a separate observation.
+
+Default behavior stays disabled. A fresh optional trace file has fixed capacity
+and explicit attempt, completion and drop counters. On the final server,
+442 requests produce 256 complete records and 186 explicit drops. Disabled
+and initialization-failure matrix controls preserve the existing file byte for
+byte and return the same results. Reusing a path reports exactly one Linux
+EEXIST diagnostic. Invalid, short and unreadable payloads report diagnostic
+EFAULT while valid-policy call 12 still returns -78. An unresolved owned child
+reports subject error -45, no invented credential, and the same -78 reply.
+NONE remains a recorded profile state, not an access grant; mode 0x102 is not
+a direct kauth mask.
+
+The final live matrix verifies concurrent 1001/1002 and 2001/2002 overrides
+beside the process credential, repeated requests, reversion and thread exit.
+Together with the unresolved control, 38 labeled request joins pass 82 checks.
+The existing literal, pressure
+and registration controls pass 21, 8 and 22 checks. All eight selected accepted
+identity, fileport, dispatch, sync-IPC, workloop lifecycle and numeric steps
+pass. Ten named host tests pass. Historical `workloop_probe_sim` exit 18
+remains a failure. No default native build or broad test discovery runs.
+
+The isolated workspace authenticates 554 prior files. All 45 prior patches,
+13 prior wrappers, credential header, loader ABI and builder image remain
+unchanged. Only the owned server diagnostic inputs change. Both adapters and
+the kernel library are the frozen v77 bytes. The provider contains the final
+project sources and a hashed archive of the prepared upstream source tree.
+The twelve protected files retain their entry hashes, modes and timestamps
+and are neither compiled nor executed. Failed fixture, probe expectation,
+freeze and inspection attempts remain recorded. An early qualification
+controller selected the registration binary for three different labels;
+those runs each performed 22 registration checks. The final literal and
+pressure counts above come from their correct binaries.
+
+The v77 review permits its current bootstrap workload but leaves N1 and N2
+unfixed. A claimed child that promptly exits or execs can be reported as a
+failed fork and killed or reaped. Before a claim, a child signal handler can
+send with parent process audit/security tokens. This round makes no general
+fork correctness claim. N3's never-exec `eternal_id` remains unsuitable for
+joins and is absent from this trace. Membership resolver and MAC policy
+limits, and existing registered Linux TID reuse limits, also remain.
+
+Accepted installed bytes are restored. A measured `/usr/bin/id` succeeds on
+reused `wl75b`, then its exact server shuts down. Final aux inventory passes
+17 checks with four live and 109 defunct processes, no server, bridge or
+tracer, and all 213 recorded process handles and 18 captured thread identities
+inactive. Five owned server/launchd pairs account for the ten added defunct
+records. Bootstrap, display, native and bootstrap's bridge/inhibitor retain
+their entry identities and counts. Original shared-library hashes are fresh
+for 491 preliminary mappings and seven early final mappings; a later final
+sample misses the exited probe and stays recorded. The DMG hash is inherited.
+
+Executor: OpenAI `gpt-6.1-sol`, max reasoning, Standard tier. Inherited v77
+sources and recording helpers include Anthropic `claude-opus-5-5` work.
+There are no nested agents. The receiving handoff gives the exact frozen
+identities, limitations, rollback and short bootstrap measurement procedure.
+PORTING, README, other-owner notes and metrics are unchanged.
 
 ## Credential sentinel and fork handoff corrections
 

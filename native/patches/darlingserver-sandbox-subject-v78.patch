@@ -1,0 +1,141 @@
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -15,6 +15,7 @@
+ #include <fstream>
+ #include <sstream>
+ #include <chrono>
++#include "darlingserver/sandbox-subject-trace.hpp"
+ namespace {
+ std::mutex seedLock;
+ pid_t seedPID = -1;
+@@ -52,18 +53,53 @@
+ }
+ void DarlingServer::Call::Sandbox::processCall() {
+  auto thread=_thread.lock();auto process=thread?thread->process():nullptr;
+- if(!process || process->nsid()!=_header.pid){_sendReply(-3,0);return;}
++ XsimSandboxTrace::Transaction diagnostic(_body.operation, _body.request, _body.policy, _body.address,
++  _header.pid, _header.tid, process?process->id():0, thread?thread->id():0);
++ if(int error=diagnostic.takeInitializationError()) {
++  static DarlingServer::Log log("sandbox-subject");
++  log.error()<<"XSIM_SANDBOX_SUBJECT_TRACE initialization failed: Linux errno "<<error<<"; diagnostic unavailable"<<log.endLog;
++ }
++ auto send=[&](int code,uint64_t value){_sendReply(code,value);diagnostic.replied(code,value);};
++ if(!process || process->nsid()!=_header.pid){send(-3,0);return;}
+  int code=-78;uint64_t value=0;
+  if(_body.operation==0) {
+   std::shared_lock lock(process->_rwlock);
+-  if(process->_dead || process->_pendingReplacement || !process->_dtapeTask){_sendReply(-3,0);return;}
++  if(process->_dead || process->_pendingReplacement || !process->_dtapeTask){send(-3,0);return;}
+   auto read=[&](uint64_t address,void* data,size_t count){return process->_readOrWriteMemory(false,address,data,count,nullptr,true);};
+   auto string=[&](uint64_t address,std::string& output,size_t limit){
+    if(!address)return -14;
+    for(size_t i=0;i<limit;i++) {char c;if(address+i<address || !read(address+i,&c,1))return -14;if(!c)return 0;output+=c;}
+    return -63;
+   };
++  if(diagnostic.active()) {
++   auto& d=diagnostic.data;
++   d.process_birth=process->_watchBirthSequence;d.sandbox_generation=process->_sandboxGeneration;
++   d.sandbox_none=process->_sandboxNone;
++   bool registered=thread && thread->nsid()==_header.tid && !(d.failures & XsimSandboxTrace::BeforeIdentity);
++   if(!registered) d.failures|=XsimSandboxTrace::Registration|XsimSandboxTrace::Subject;
++   else {
++    xsim_credential_subject subject{};
++    d.subject_status=xsim_credential_subject_capture(process->_dtapeTask,thread->_dtapeThread,&subject);
++    if(d.subject_status) d.failures|=XsimSandboxTrace::Subject;
++    else {
++     d.selected=subject.selected;d.credential_version=subject.version;
++     d.subject_tid=subject.thread_id;d.subject_pid=subject.pid;d.task_generation=subject.generation;
++     d.subject=subject.subject;d.process=subject.process;
++     // eternal_id is deliberately neither copied nor used. See review N3.
++     if(d.subject_tid!=d.header_tid || d.subject_pid!=d.header_pid) d.failures|=XsimSandboxTrace::Registration;
++    }
++   }
++   int error=0;
++   // Same exact-copy contract, with diagnostic error logging suppressed.
++   bool copied=process->_readOrWriteMemory(false,_body.address,d.payload,sizeof(d.payload),&error,true,true);
++   d.payload_status=copied?0:error;
++   if(!copied) {memset(d.payload,0,sizeof(d.payload));d.failures|=XsimSandboxTrace::Payload;}
++  }
+   std::string policy;code=string(_body.policy,policy,64);
++  if(diagnostic.active()) {
++   diagnostic.data.policy_status=code?code:(policy=="Sandbox"?0:-78);
++   if(diagnostic.data.policy_status) diagnostic.data.failures|=XsimSandboxTrace::Policy;
++  }
+   if(!code && (policy!="Sandbox" || _body.request!=2))code=-78;
+   struct Header {uint64_t result,pid,operation,filter,argument;uint8_t flags,reserved[7];} header{};
+   static_assert(sizeof(header)==48);
+@@ -107,7 +143,7 @@
+     if(it->second.expires<=now() || (it->second.bound && (!child || child->isDead())))it=process->_sandboxForks.erase(it);
+     else ++it;
+    }
+-   if(process->_sandboxForks.size()>=32){_sendReply(-12,0);return;}
++   if(process->_sandboxForks.size()>=32){send(-12,0);return;}
+    uint64_t token=0;
+    if(getrandom(&token,sizeof(token),0)!=sizeof(token) || !token)code=-12;
+    else {
+@@ -121,8 +157,8 @@
+  } else if(_body.operation==2) {
+   auto found=processRegistry().lookupEntryByNSID(_body.child_pid);
+   auto child=found?*found:nullptr;
+-  if(!child){_sendReply(-3,0);return;}
+-  if(child==process || child->parentProcess()!=process){_sendReply(-45,0);return;}
++  if(!child){send(-3,0);return;}
++  if(child==process || child->parentProcess()!=process){send(-45,0);return;}
+   std::unique_lock parentLock(process->_rwlock);std::shared_lock childLock(child->_rwlock);
+   auto it=process->_sandboxForks.find(_body.token);
+   if(it==process->_sandboxForks.end())code=-45;
+@@ -135,7 +171,7 @@
+   }
+  } else if(_body.operation==3) {
+   auto parent=process->parentProcess();
+-  if(!parent || parent==process){_sendReply(-45,0);return;}
++  if(!parent || parent==process){send(-45,0);return;}
+   std::unique_lock parentLock(parent->_rwlock);std::unique_lock childLock(process->_rwlock);
+   auto it=parent->_sandboxForks.find(_body.token);
+   if(it==parent->_sandboxForks.end())code=-45;
+@@ -151,5 +187,5 @@
+   std::unique_lock lock(process->_rwlock);
+   process->_sandboxForks.erase(_body.token);code=0;
+  }
+- _sendReply(code,value);
++ send(code,value);
+ }
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -154,7 +154,7 @@
+ 
+ 		friend struct ::DTapeHooks;
+ 
+-		bool _readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode, bool alreadyLocked = false) const;
++		bool _readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode, bool alreadyLocked = false, bool quiet = false) const;
+ 
+ 		void _notifyListeningKqchannels(uint32_t event, int64_t data);
+ 
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -207,14 +207,14 @@
+ 	_startSuspended = startSuspended;
+ };
+ 
+-bool DarlingServer::Process::_readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode, bool alreadyLocked) const {
++bool DarlingServer::Process::_readOrWriteMemory(bool isWrite, uintptr_t remoteAddress, void* localBuffer, size_t length, int* errorCode, bool alreadyLocked, bool quiet) const {
+ 	struct iovec local;
+ 	struct iovec remote;
+ 	const auto func = isWrite ? process_vm_writev : process_vm_readv;
+ 	static DarlingServer::Log processMemoryAccessLog("procmem");
+ 
+ 	if (alreadyLocked ? _dead : isDead()) {
+-		processMemoryAccessLog.error()
++		if (!quiet) processMemoryAccessLog.error()
+ 			<< "Failed to "
+ 			<< (isWrite ? "write " : "read ")
+ 			<< length
+@@ -244,7 +244,7 @@
+ 		// transferring a positive prefix. The bool contract requires every
+ 		// requested byte; a short copy must not become successful copyout.
+ 		int code = transferred < 0 ? errno : EFAULT;
+-		processMemoryAccessLog.error()
++		if (!quiet) processMemoryAccessLog.error()
+ 			<< "Failed to "
+ 			<< (isWrite ? "write " : "read ")
+ 			<< length
