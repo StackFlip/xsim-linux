@@ -230,6 +230,34 @@ code and output, and the change is not widened; aux ends idle at the accepted by
 every server shut down and a final read-only inventory. Evidence:
 `.cache/evidence/native-integrated-v80-20261023-glm-r3/` (plan.md, records/, runs/).
 
+## Plan: correct the call-12 parent authorization credential, 2026-10-23 (GLM r1)
+
+Bootstrap's v80 capture measured original cfprefsd's real Sandbox call 12
+replying raw -13 (EACCES) for plists in a Linux root:root 0755 preferences
+directory while cfprefsd itself runs as Linux uid 0 and its own file
+operations succeed; its Darwin credential is UID/GID 1000 and the v79/v80
+parent authorization evaluated that Darwin credential against the
+root-owned directory. On a real system the sandbox query and the file
+operations use one process credential; here they differ, and the check
+denied what the kernel's own file operations allow. This round reproduces
+that reply-versus-operations failure on xsim-native-aux with the frozen v80
+provider (probe fixture a uid 0/gid 0 mode 0755 directory and a real
+O_RDONLY|O_CREAT plist descriptor, then the open-for-write, rename and
+unlink CoreFoundation would perform), then corrects the smallest thing: the
+parent authorization uses the credential the process's file operations
+actually use, its Linux thread credential read through the server's existing
+process identity (`/proc/<pid>/task/<tid>/status`), with the XNU citations
+`bsd/vfs/kpi_vfs.c:1676-1684` and `bsd/vfs/vfs_subr.c:8987-9009,9142-9160,
+9184-9210,9293-9420,9764-9819`; EBADF, EINVAL, EROFS and EOPNOTSUPP for
+UNKNOWN stay exactly as qualified. Then the full v79 truth table and boundary
+matrix run on the corrected v82 server with the probe's DAC expectations
+derived from the process's own actual write outcomes, plus the new
+root-owned-directory case, the call-2 preservation check and the v80
+credential regressions (contract 21/21, fork-pressure 8/8). If all pass,
+v82 is frozen as a server-only release over v80 (only /usr/bin/darlingserver
+changes) with bootstrap receiving instructions, and aux returns to its idle
+baseline. Evidence plan: `.cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/plan.md`.
+
 ## Sandbox call-12 backend qualifies on aux; frozen for bootstrap adoption, 2026-10-23
 
 The paired-stopped call-12 work is qualified through the GLM wrapper round on
