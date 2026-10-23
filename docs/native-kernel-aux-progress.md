@@ -3,7 +3,7 @@ Blocker: Original cfprefsd creates a preferences plist, but the server still rej
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
 Next: Bootstrap's in-flight memory-entry replay proceeds on the v76 release; the qualified call-12 release /mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-provider-r1 (snapshot 9924fead) is the next kernel handoff for bootstrap to adopt over 227055fc per its receiving instructions on a new short prefix and replay original cfprefsd's com.apple.PrototypeTools.plist write.
 
-## Integrated v80 round on aux: memory-entry gate passes, 2026-10-23 (GLM r3, in progress)
+## Integrated v80 round on aux: gate (d) fails; no release, 2026-10-23 (GLM r3, Sol r4)
 
 This section records the measured round as it proceeds; the round is complete
 only when the final freeze or stop is committed. The integrated provider is
@@ -92,6 +92,24 @@ hashes verify. The inherited complete command and per-gate records remain in
 the GLM evidence, `runs/044-regressions-18.json` and
 `qualification/regressions-18-r1/`. The independent comparison is
 `.cache/evidence/native-integrated-v80-20261023-sol-r4/gate-c.json`.
+
+Gate set (d), the unchanged credential and subject regressions: no. The
+inherited four unit modules pass five tests, proc_identity passes in gate
+(c), and the accepted fileport binary exits 0 in 20.78 seconds. The live v77
+contract probe `85606226` exits 1 in 20.22 seconds with 20 of 21 checks
+passing. Its exact failing line is
+`check name=contract_call12_unchanged pass=0 sandbox_call12_stays_enosys a=-1 b=22`.
+The old control requires errno 78 while this integrated call-12 backend
+answers errno 22. A fork-pressure launch made immediately after polling that
+result, before inspecting its output, is also preserved: exit 1 in 20.85
+seconds, seven of eight checks pass, and only `pressure_call12_unchanged`
+fails with the same errno 22. No registration or subject probes follow.
+The exact commands, complete outputs, elapsed times, original-library
+hashes and unchanged server identities are in
+`.cache/evidence/native-integrated-v80-20261023-sol-r4/gate-d.json` and its
+referenced run records. The brief forbids loosening the expectations, so no
+source or test changes, reruns or integrated release follow. `stop.json`
+records the failed gate and the decision needed before another round.
 
 ## Plan: integrate the memory-entry and call-12 releases into one v80 provider, 2026-10-23 (GLM r3)
 
