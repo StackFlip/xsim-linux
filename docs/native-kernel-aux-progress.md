@@ -3614,3 +3614,17 @@ hashes, modes and mtimes. Status, PORTING, README, gates and metrics remain
 unchanged. All four acceptance checks remain false. The memory-entry,
 state-sharing and panic briefs remain stopped. The replacement handoff is
 operational only and starts with the parent's exact first user message.
+
+
+## Plan: capture unexpected semaphore wait results in v81, 2026-10-23 (Sol r1)
+
+OpenAI `gpt-6.1-sol`, xhigh reasoning, owns only xsim-native-aux for the
+brief in `.cache/evidence/native-semaphore-panic-20261023-sol-r1/`. Enumerate
+the v80 wait-result producers with source citations, build v80 plus one
+diagnostic patch that logs only before the existing conversion panic, measure
+ordinary semaphore and S2C controls and the 18-gate regression with its
+documented workloop exception, and run at most three bounded synthetic storms.
+Freeze the diagnostic provider for bootstrap's next original replay and restore
+aux to its accepted idle state. No correction ships, no original Apple process
+is launched here, and historical S2C target-death work remains stopped. The
+original-process Blocker and Evidence lines remain unchanged.
