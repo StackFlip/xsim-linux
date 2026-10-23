@@ -84,3 +84,65 @@ them short preservation tasks.
    coordinator threads from 10-20 through 10-23 (`mcp:5cbc74c9`,
    `mcp:a70da8b3`, `mcp:4ec0d8e4`) ran the goal for days across paired
    stops without a human restart.
+
+## Coordinator session from 09:33 UTC: GLM-5.3 takes the two paired-stopped kernel briefs
+
+Coordinator: Anthropic claude-fable-5-1, T3 thread `e7d637a6`. Started after
+commits `5dcb7e0` and `f455ebf` added GLM-5.3 as the third provider. The
+previous coordinator's replacement handoff
+(`.cache/evidence/native-sandbox-call12-paired-filter-preservation-20261023-sol-r1/coordinator-handoff.md`)
+predates those commits and still says "no GLM"; the `CLAUDE.md` rule
+supersedes it.
+
+### Diagnosis
+
+Two blockers sit on the critical path and both are paired-stopped (Opus and
+Codex each rejected the unchanged brief), so under the current rule each goes
+to GLM-5.3 once, as one narrow measured question, before the stop holds.
+
+1. **Frame blocker.** Original SpringBoard traps in BacklightServicesHost on a
+   nil `_displayStateControl`. The cause is measured: QuartzCore's
+   `mach_make_memory_entry_64` on its private `vm_allocate` buffer returns
+   KERN_NOT_SUPPORTED 46, so `CADisplayStateControl` gets no port. The v74
+   memory-entry candidate r2 (manifest `9ae40172`, twelve files committed in
+   `0d18753`, unqualified) already made original QuartzCore `stateControl`
+   succeed on its r1 bytes; r2 fixed a deallocation/export race and its 18-gate
+   regression was never run. The r1 regression's single failure was a workloop
+   gate (exit 18) that the later v75 workloop fix (accepted `227055fc`) targets.
+   Stop record: Codex r4 filter 10-22 03:27 UTC, Opus v73 filter 10-22 07:40 UTC,
+   Codex r5b terminal rejection after authoring the twelve files.
+2. **Iteration-cost blocker.** Original cfprefsd's Sandbox call 12 returns
+   ENOSYS, so no preference persists, migration re-runs for about 1250 s on
+   every replay, and SpringBoard reaches the backlight assertion only at
+   1260 s. Codex authored a v79 backend (`f253108`, unqualified) before its
+   rejection. Stop record: Opus 10-23 05:xx UTC in 50 s, Codex 10-23 06:32 UTC.
+
+Bootstrap and display have no measured run that advances an original Apple
+process until a kernel snapshot changes; they stay idle this round rather than
+run test-only work. Containers: aux is idle (four baseline processes, no
+server, prefix `wl75b` installed accepted set, `p74b` retained for candidate
+r2). Bootstrap server 1313117 and display server 164 are live and untouched.
+
+### Decisions
+
+- GLM-5.3 runs through the T3 `opencode` provider, model `opencode-go/glm-5.3`,
+  reasoning option `variant=max`. Its attribution trailer is
+  `Co-Authored-By: OpenCode GLM-5.3 <noreply@opencode.ai>`; earlier GLM commits
+  carried OpenRouter trailers because they ran through OpenRouter.
+- Kernel rounds run one at a time in `xsim-native-aux`. Order: memory-entry
+  qualification first (it is the frame blocker and is closest to done), then
+  the call-12 v79 backend.
+- Each GLM brief points at the stopped brief by path and hash, adds only the
+  operational wrapper (commit-before-long-run, narrow question, trailer), and
+  changes no technical content.
+- `python3 -m unittest discover -s tests` shows 423 tests, 5 failures,
+  5 skips on a clean checkout before any dispatch. The failing names are being
+  identified; they are recorded below once known. No dispatch depends on them.
+
+### Dispatches
+
+| # | Owner | Provider | Brief | Measured run |
+| --- | --- | --- | --- | --- |
+| 1 | kernel-aux | opencode-go/glm-5.3 | memory-entry r4 brief (`6f55c4e8`, checkpoint thread item 0) plus candidate r2 state | 18-gate regression and original QuartzCore stateControl probe on `xsim-native-aux`; freeze a qualified snapshot or report the exact failing gate |
+| 2 | kernel-aux, after 1 | opencode-go/glm-5.3 | call-12 technical brief (`aa51f3d8`) plus v79 state | `sandbox_backend_probe` under the v79 server on aux; freeze or report |
+| 3 | bootstrap, after 1 qualifies | codex gpt-6.1-sol | adopt the frozen snapshot on a new prefix | one original SpringBoard replay past the backlight assertion |
