@@ -1,7 +1,46 @@
 ## Status
 Blocker: Original backboardd's fourth SimFramebuffer presentation is a nonzero-origin partial update rejected by bootstrap's accepted listener, after which backboardd dies.
 Evidence: `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/final-summary.json`
-Next: Bootstrap replays original backboardd and SpringBoard with the corrected display handoff after the original Core Animation control passes.
+Next: Bootstrap replays original backboardd and SpringBoard with frozen display handoff display-partial-rect-host-handoff-20261023-r2.
+
+## Frozen partial-rectangle handoff is ready for bootstrap (2026-10-23)
+
+All three measured questions pass. The final primary records are
+.cache/evidence/display-partial-rect-20261023-r1/synthetic-r3/verification.json
+and ca-r1/verification.json beside it. Fourteen focused tests pass without
+skips in 3.848 seconds, command 3.918 seconds. The original-process question
+remains the accepted listener's refusal of backboardd's fourth nonzero-origin
+update followed by backboardd's death. The listener repair is qualified here
+as a component; bootstrap must measure its effect on the original processes.
+
+Frozen handoff directory:
+/mnt/DATA/xsim-linux-cache/display-partial-rect-host-handoff-20261023-r2
+
+Manifest SHA-256:
+4809c9d6aedcd3b14864a31f5ddf853f72ef8046ba201f2c18c3b0fafc4ea844
+
+Listener SHA-256:
+020db8282fa251aa65aa50675087fc1d2a87a952eeaa7854a20db027edc14aae
+
+The 103 payloads pass tools/verify_snapshot.py and a separate exact-mode and
+file-inventory check. Every payload is 0444 and every directory 0555, with no
+symlink or unlisted file. The executable receiving change is display/sfb-listener,
+replacing binary 0e2d2771 from source cbcd8e12; its handoff metadata also changes.
+XsimIOSurface.dylib remains 076fb4fb. The snapshot includes the exact source,
+probe, tests, build commands, raw received frame bytes, Qt paint records,
+failed setup attempt, successful controls, original image hashes and inventories.
+receiving.md gives six numbered bootstrap steps. The proposed PORTING row is
+.cache/evidence/display-partial-rect-20261023-r1/proposed-porting-row.md.
+
+The final audit is final-audit-r3/verification.json in the round evidence. It
+retains server 164/start 128354, display-handoff-prefix-v3, all ten installed
+hashes, the same ten live processes and ten existing defunct children, no
+tracer and no round process or socket. The display provider stays 7540acf7;
+bootstrap's chosen newer provider still needs its own replay on a new owned
+prefix when it adopts the changed listener. All four Simulator acceptance
+checks remain false. The CA control's identical red payloads do not establish
+a distinct color update, and this round establishes no cause for backboardd's
+exit. Implementation and commits are OpenAI gpt-6.1-sol.
 
 ## Complete recorder replay confirms the rectangle gates (2026-10-23)
 
