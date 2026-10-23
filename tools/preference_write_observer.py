@@ -41,6 +41,7 @@ last_stop = None
 inferior = gdb.selected_inferior()
 slides = {}
 validated = {}
+cache_arguments = {}
 
 
 def emit(kind, value):
@@ -157,7 +158,7 @@ def thread_id():
 
 def snapshot(name):
     row = dict(name=name, unix_time=time.time(), thread=thread_id(), pc=reg('pc'),
-               registers={k: reg(k) for k in ('rax', 'rbx', 'rcx', 'rdx', 'rsi', 'rdi', 'rbp', 'rsp', 'r12',
+               registers={k: reg(k) for k in ('rax', 'rbx', 'rcx', 'rdx', 'rsi', 'rdi', 'rbp', 'rsp', 'r8', 'r9', 'r10', 'r11', 'r12',
                                                'r13', 'r14', 'r15')})
     rbp = reg('rbp')
     if name == 'select':
@@ -166,6 +167,7 @@ def snapshot(name):
                    dirfd=signed(reg('rdi'), 32), source=reg('rbx'), frame_chain=frame_chain())
         row['dirfd_target'] = fd_target(row['dirfd'])
         row['source_credentials_metadata'] = dict(euid=int32(row['source'] + 0x74), egid=int32(row['source'] + 0x78))
+        row['cache_call_arguments'] = cache_arguments.get(tuple(thread_id()))
         if CONFIG.get('accept_message_return'):
             expected = slides['cf'] + CONFIG['accept_message_return']
             frames = [r for r in row['frame_chain'] if r['caller'] == expected]
@@ -220,6 +222,13 @@ def snapshot(name):
         row.update(result=signed(reg('rax'), 32), source=source, source_basename=string(word(source + 0x40)),
                    source_dirfd=int32(source + 0x80))
         row['source_dirfd_target'] = fd_target(row['source_dirfd'])
+    for key, expression in CONFIG.get('snapshots', {}).get(name, {}).items():
+        try:
+            row[key] = eval(expression, {'__builtins__': {}}, dict(
+                reg=reg, word=word, int32=int32, memory=memory, string=string, signed=signed,
+                struct=struct, slides=slides, cycle=cycle))
+        except (gdb.error, ValueError, OSError) as error:
+            row[key] = dict(error=str(error), expression=expression)
     state['events'].append(row)
     emit('EVENT', row)
     return row
@@ -248,6 +257,13 @@ def syscall_stop():
             row['message_return'] = message_snapshot(memory, entry['registers']['rsi'], value)
         if number in (2, 257) and value >= 0:
             row['fd_target'] = fd_target(value)
+        if number in (5, 262) and value == 0:
+            address = entry['registers']['rsi' if number == 5 else 'rdx']
+            raw = memory(address, 144)
+            row['linux_stat'] = dict(st_dev=struct.unpack_from('<Q', raw, 0)[0],
+                st_ino=struct.unpack_from('<Q', raw, 8)[0], st_mode=struct.unpack_from('<I', raw, 24)[0],
+                st_uid=struct.unpack_from('<I', raw, 28)[0], st_gid=struct.unpack_from('<I', raw, 32)[0],
+                st_size=struct.unpack_from('<q', raw, 48)[0], bytes_hex=raw.hex())
         if number in (89, 267) and value > 0:
             try:
                 row['resolved_path'] = memory(entry['buffer'], min(value, 4096)).decode(errors='replace')
@@ -268,6 +284,8 @@ def syscall_stop():
             row['buffer'] = reg('rsi' if number == 89 else 'rdx')
         if number in (2, 257):
             row['flags'] = reg('rsi' if number == 2 else 'rdx')
+        if number in (82, 264, 316):
+            row['destination'] = safe_string(reg('rsi' if number == 82 else 'r10'))
         if number in (3, 5, 72, 91, 93, 74, 75, 1, 18):
             row.update(fd=signed(reg('rdi'), 32), fd_target=fd_target(signed(reg('rdi'), 32)))
         if number in (46, 47) and cycle.get('sandbox_open'):
@@ -291,8 +309,7 @@ def disable_catchpoints():
 
 def close_cycle(reason):
     global cycle
-    for name in ('create_join', 'getpath_return', 'sandbox_entry', 'sandbox_return', 'cf_sandbox_return',
-                 'reply_error', 'cleanup_unlink_return', *CONFIG.get('downstream_sites', [])):
+    for name in list(CONFIG['sites']):
         remove(name)
     disable_catchpoints()
     cycle.update(closed=reason, closed_unix_time=time.time())
@@ -302,6 +319,9 @@ def close_cycle(reason):
     if len(complete) >= CONFIG['max_cycles'] and CONFIG.get('detach_after_cycles', True):
         return False
     arm('select')
+    if CONFIG.get('extended_cycles'):
+        arm('cache_entry')
+        arm('idle_accept')
     return True
 
 
@@ -313,6 +333,25 @@ def stopped(event):
 def handle_site(name):
     """Return False when observation should stop."""
     global cycle
+    if name == 'cache_entry':
+        cache_arguments[tuple(thread_id())] = dict(source=reg('rdi'), for_writing=reg('rdx') & 255,
+                                                   euid=reg('rcx') & 0xffffffff, egid=reg('r8') & 0xffffffff)
+        return True
+    if name == 'idle_accept':
+        source = reg('r14')
+        path = string(word(source + 0x38))
+        if not path or CONFIG['path_contains'] not in path or memory(reg('rbp') - 0x8f1, 1)[0] != 1:
+            return True
+        for label in ('select', 'cache_entry', 'idle_accept'):
+            remove(label)
+        cycle = dict(index=len(state['cycles']), thread=thread_id(), path=path, source=source,
+                     selected_unix_time=time.time(), syscalls=0, closed=None, dirfd=int32(source + 0x80),
+                     basename=string(word(source + 0x40)), sandbox_open=False, cached_source=True)
+        state['cycles'].append(cycle)
+        enable_catchpoints()
+        arm('reply_error')
+        arm('cleanup_unlink_return')
+        name = 'pre_validate'
     if name == 'select':
         rbp = reg('rbp')
         path = string(rbp - FRAME['path'])
@@ -325,6 +364,8 @@ def handle_site(name):
                      basename=row['basename'], cf_frame=rbp, sandbox_open=False)
         state['cycles'].append(cycle)
         remove('select')
+        remove('cache_entry')
+        remove('idle_accept')
         for label in ('create_join', 'getpath_return', 'sandbox_entry', 'cleanup_unlink_return'):
             arm(label)
         enable_catchpoints()
@@ -336,9 +377,9 @@ def handle_site(name):
     remove(name)
     if name == 'create_join':
         cycle.update(fd=row['fd'], created=row['created'])
-        if not row['created']:
+        if not row['created'] and not CONFIG.get('extended_cycles'):
             return close_cycle('opened-existing')
-        arm('cf_sandbox_return')
+        arm('cf_sandbox_return' if row['created'] else 'post_cache')
     elif name == 'getpath_return' and row['result'] == -1:
         arm('reply_error')
     elif name == 'sandbox_entry':
@@ -351,7 +392,16 @@ def handle_site(name):
                 arm(label)
     elif name == 'cleanup_unlink_return':
         cycle['unlink_result'] = row['result']
-        return close_cycle('cleanup-observed')
+        if not CONFIG.get('extended_cycles'):
+            return close_cycle('cleanup-observed')
+    action = CONFIG.get('transitions', {}).get(name, {})
+    for label in action.get('remove', []):
+        remove(label)
+    for label in action.get('arm', []):
+        if not armed(label):
+            arm(label)
+    if action.get('close'):
+        return close_cycle('cleanup-observed' if 'unlink_result' in cycle else 'request-complete')
     return True
 
 
@@ -372,6 +422,9 @@ try:
     state['slides'] = slides
     validate_all(state['identity']['maps'])
     arm('select')
+    if CONFIG.get('extended_cycles'):
+        arm('cache_entry')
+        arm('idle_accept')
     state['outcome'] = 'armed'
     emit('ARMED', dict(pid=inferior.pid, slides=slides, sites=sorted(validated)))
     deadline = time.monotonic() + CONFIG['max_seconds']

@@ -40,6 +40,9 @@ class PreferenceWriteObserverTests(unittest.TestCase):
     def test_timeout_interrupt_detaches_before_request(self):
         self.qualify('timeout')
 
+    def test_extended_validation_snapshots_and_complete_request(self):
+        self.qualify('extended')
+
     def qualify(self, case):
         base = Path(os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE', ROOT / '.cache/large')).resolve()
         saved = Path(tempfile.mkdtemp(prefix='prefwrite-' + case + '-', dir=base))
@@ -97,6 +100,16 @@ class PreferenceWriteObserverTests(unittest.TestCase):
             config['downstream_sites'] = ['post_cache','access_return']
             config['downstream_source_register'] = 'rbx'
             config['sites'].update({n:['cf',symbols[n]] for n in config['downstream_sites']})
+            if case == 'extended':
+                config.update(extended_cycles=True, downstream_sites=['post_cache'])
+                config['sites'].update(cache_entry=['cf', symbols['request']],
+                    idle_accept=['cf', symbols['idle_accept_fixture']],
+                    request_complete=['cf', symbols['request_complete']])
+                config['snapshots'] = dict(post_cache=dict(euid="int32(reg('rbx') + 0x74)",
+                    egid="int32(reg('rbx') + 0x78)", mode="384", fileUID="501"),
+                    access_return=dict(result="signed(reg('rax'), 32)"))
+                config['transitions'] = dict(post_cache=dict(arm=['access_return']),
+                    access_return=dict(arm=['request_complete']), request_complete=dict(close=True))
             bound = '4' if case == 'timeout' else '25'
             command = observer_prefix(environment=dict(XSIM_PREFWRITE_CONFIG=json.dumps(config))) + [
                 'timeout', '--signal=INT', '--kill-after=8', bound, 'gdb', '-q', '-nx', '-batch', '-p', str(pid),
@@ -125,7 +138,12 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                 self.assertEqual(result['outcome'], 'fault-observed' if case == 'fault' else 'cycles-observed', result)
                 self.assertEqual([r['signal'] for r in result['signals']],
                                  ['SIGTRAP', 'SIGSEGV'] if case == 'fault' else ['SIGTRAP'])
-                self.check_cycle(result, parent, success=case == 'success')
+                self.check_cycle(result, parent, success=case == 'success', extended=case == 'extended')
+                if case == 'extended':
+                    events = {r['name']: r for r in result['events']}
+                    self.assertEqual(events['select']['cache_call_arguments'],
+                        dict(source=result['cycles'][0]['source'], for_writing=events['select']['cache_call_arguments']['for_writing'], euid=501, egid=20))
+                    self.assertEqual([events['post_cache'][k] for k in ('euid', 'egid', 'fileUID', 'mode')], [501, 20, 501, 384])
             process.wait(timeout=15)
             self.assertEqual(process.returncode, 128 + signal.SIGSEGV)
             output = (saved / 'fixture.stdout').read_text()
@@ -153,14 +171,14 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                     watch.kill()
             (saved / 'fixture-exit.json').write_text(json.dumps(dict(command=run_command, exit_code=process.returncode)) + '\n')
 
-    def check_cycle(self, result, parent, success=False):
+    def check_cycle(self, result, parent, success=False, extended=False):
         plist = '%s/%s' % (parent, NAME)
         self.assertEqual(len(result['cycles']), 1, result['cycles'])
         cycle = result['cycles'][0]
         self.assertEqual(cycle['closed'], 'cleanup-observed')
         self.assertEqual(cycle['unlink_result'], 0)
         events = {r['name']: r for r in result['events']}
-        self.assertEqual(sorted(events), sorted([*SITES, 'post_cache', 'access_return']))
+        self.assertEqual(sorted(events), sorted([*SITES, 'post_cache', 'access_return', *(['request_complete'] if extended else [])]))
         self.assertTrue(all(r['thread'] == cycle['thread'] for r in result['events']))
         self.assertTrue(events['select']['path'].endswith('/' + NAME))
         self.assertEqual((events['select']['for_writing'], events['select']['dirfd_target']), (1, str(parent)))

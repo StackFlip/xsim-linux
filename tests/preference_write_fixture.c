@@ -53,6 +53,7 @@ int empty_regular_file(int dirfd, const char *name) {
 long kernel_sandbox_ms(const char *policy, int request, void *argument);
 static int sandbox_success;
 long downstream_failure(void) { errno = EACCES; return -1; }
+void idle_accept_fixture(void) { }
 long rpc_failure(const char *policy, int request, void *argument) {
     unsigned char frame[64] = {0}, received[64] = {0};
     int64_t reply[2] = {sandbox_success ? 0 : -38, 0}, answer[2] = {0};
@@ -81,7 +82,7 @@ __asm__(
 ".text\n"
 ".global accept_request\naccept_request:\npush %rbp\nmov %rsp,%rbp\npush %r15\npush %r14\npush %rbx\nsub $0x918,%rsp\n"
 "mov %rdi,%r14\nmov $0x1234,%r15\nmovq $0x5678,-0x918(%rbp)\n"
-"movq $1,-0x50(%rbp)\nmovq $2,-0x48(%rbp)\nmovq $3,-0x40(%rbp)\nmovq $4,-0x38(%rbp)\ncall request\n"
+"movq $1,-0x50(%rbp)\nmovq $2,-0x48(%rbp)\nmovq $3,-0x40(%rbp)\nmovq $4,-0x38(%rbp)\nmov $501,%ecx\nmov $20,%r8d\ncall request\n"
 ".global accept_message_return\naccept_message_return:\nnop\nadd $0x918,%rsp\npop %rbx\npop %r14\npop %r15\npop %rbp\nret\n"
 ".global kernel_sandbox_ms\nkernel_sandbox_ms:\n"
 ".global sandbox_entry\nsandbox_entry:\nnop\npush %rbp\nmov %rsp,%rbp\ncall rpc_failure\npop %rbp\n"
@@ -104,6 +105,7 @@ __asm__(
 "lea reply_message(%rip),%rdi\n"
 ".global reply_error\nreply_error:\ncall populate_error_reply\n"
 "mov %r15d,%edi\ncall close\nmov %rbx,%rdi\ncall cleanup\n"
+".global request_complete\nrequest_complete:\nnop\n"
 "add $0x1118,%rsp\npop %rbx\npop %r12\npop %r13\npop %r14\npop %r15\npop %rbp\nret\n"
 ".global cleanup\ncleanup:\npush %rbp\nmov %rsp,%rbp\npush %rbx\nsub $8,%rsp\nmov %rdi,%rbx\n"
 "mov 0x80(%rbx),%edi\nmov 0x40(%rbx),%rsi\ncall empty_regular_file\ntest %eax,%eax\nje 2f\n"
