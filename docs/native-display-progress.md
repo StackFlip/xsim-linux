@@ -3,6 +3,44 @@ Blocker: Original backboardd's fourth SimFramebuffer presentation is a nonzero-o
 Evidence: `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/final-summary.json`
 Next: Bootstrap replays original backboardd and SpringBoard with the corrected display handoff after the original Core Animation control passes.
 
+## Original Core Animation identity and Qt paint control passes (2026-10-23)
+
+Question (c) passes in ca-r1 on the same corrected listener bytes 020db828.
+The existing original-framework client, Darwin PID 3324/generation 3185, exits
+0 in 21.212 seconds. The driver exits 0 in 31.094 seconds. Original rendering
+waits return true in 0.129604097 and 0.312819134 seconds, with committed, updated
+and rendered counters reaching 1/1/1 and 2/2/2. One listener, PID 3322, accepts
+three full presentations and then both tuples (0,0,16,16) on the first actual
+surface at seed 2. It exports all four and releases the client's seeded canvas
+on death, without restarting.
+
+A passive capture checks all four payloads against the listener's actual source
+records and Qt's receives and completed fresh paints. Every payload is 47c34cee
+and every decoded RGBA image is b2275b99, the earlier original identity-control
+image. The final saved PNG also matches. Both diagnostic draw callbacks run,
+requesting red and then blue, but this capture does not receive a distinct blue
+endpoint. This control proves identity completion and the Qt paint path only.
+The independent synthetic run proves that distinct nonzero-origin updates copy
+exactly the requested pixels. No original runtime screen or input result follows.
+
+Evidence is .cache/evidence/display-partial-rect-20261023-r1/ca-r1/verification.json.
+Fresh disk hashes retain original QuartzCore 548b9d4a, simulator SimFramebuffer
+3e04c243, host SimFramebuffer e0e4c671 and runtime IOSurface 19228dac, with
+CoreGraphics and Foundation hashes and loader logs also recorded. The runtime
+DMG SHA is inherited from the authenticated read-only mount. No Apple file was
+changed. Nine exporter tests now also prove that a refused rectangle writes no
+transport bytes, an incomplete payload transfer is terminal, and an unlock
+failure returns a terminal failure. The four Qt and one display-mode tests
+remain covered. The full suite is intentionally not run while other owners
+are live, as the brief requires.
+
+The post-run read-only inventory exactly matches the ten live processes and ten
+existing defunct children. Server 164/start 128354, prefix display-handoff-prefix-v3
+and all ten installed hashes remain unchanged. Managed removal commands return
+1/ENOENT as in the prior accepted control; the raw results are retained and no
+managed fixture survives. All three measured questions now pass. The corrected
+listener can be frozen for bootstrap's own adoption and original-process replay.
+
 ## Captured progress rectangle and listener regressions pass (2026-10-23)
 
 The receiving capsule proves the fourth presentation reuses a full 1170x2532

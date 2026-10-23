@@ -41,7 +41,8 @@ class IdentitySurfaceTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
     def setUp(self):
-        for name in ('lock_result', 'unlock_result', 'lock_count', 'unlock_count', 'write_failure'):
+        for name in ('lock_result', 'unlock_result', 'lock_count', 'unlock_count',
+                     'write_failure', 'write_count', 'write_failure_after'):
             C.c_int.in_dll(self.lib, name).value = 0
         self.storage = (C.c_ubyte * 80)(*range(80))
         self.surface = Surface(4, 4, 20, 0x42475241, C.addressof(self.storage))
@@ -115,6 +116,7 @@ class IdentitySurfaceTests(unittest.TestCase):
                 self.assertEqual(self.send(a,b,f), -1)
                 self.assertEqual(self.pixels(), before)
         self.assertEqual(len(self.observations), 1)
+        self.assertEqual(C.c_int.in_dll(self.lib, 'write_count').value, 2)
     def test_partial_first_rejected_and_new_swapchain_must_seed(self):
         self.assertEqual(self.send((0,0,2,2)), -1)
         self.assertFalse(self.canvas.pixels)
@@ -141,6 +143,18 @@ class IdentitySurfaceTests(unittest.TestCase):
         C.c_int.in_dll(self.lib, 'write_failure').value = 1
         self.assertEqual(self.send(), -2)
         self.assertEqual(self.observations[-1][1], -2)
+        self.assertEqual(C.c_int.in_dll(self.lib, 'unlock_count').value, 1)
+    def test_incomplete_transport_is_terminal(self):
+        # The header reaches the receiver, then the payload write fails.
+        C.c_int.in_dll(self.lib, 'write_failure_after').value = 1
+        self.assertEqual(self.send(), -2)
+        self.assertEqual(C.c_int.in_dll(self.lib, 'write_count').value, 2)
+        self.assertEqual(self.observations[-1][1], -2)
+        self.assertEqual(C.c_int.in_dll(self.lib, 'unlock_count').value, 1)
+    def test_unlock_failure_is_terminal(self):
+        C.c_int.in_dll(self.lib, 'unlock_result').value = 1
+        self.assertEqual(self.send(), -2)
+        self.assertEqual(C.c_int.in_dll(self.lib, 'write_count').value, 2)
         self.assertEqual(C.c_int.in_dll(self.lib, 'unlock_count').value, 1)
 
 if __name__ == '__main__': unittest.main()
