@@ -110,7 +110,9 @@ int main(int argc,char**argv) {
                 *__error()=0;
                 int cr=rpc(0,(uintptr_t)"Sandbox",2,(uintptr_t)&cq,0,0,&cvalue);
                 int ce=*__error();
-                CHECK(cr==-1&&ce==45&&cvalue==0);
+                // The raw rpc wrapper surfaces the refusal as the negative
+                // Darwin error itself, never as -1 with errno.
+                CHECK(cr==-45&&cvalue==0);
                 printf("raw_fork_self_query result=%d errno=%d value=%llu\n",cr,ce,(unsigned long long)cvalue);fflush(0);
                 access_case("raw_fork_unknown_child",of,0x102,45);
                 sys(231,atomic_load(&failures)?1:0,0,0,0,0,0);
@@ -131,10 +133,11 @@ int main(int argc,char**argv) {
             CHECK(n>0&&n<(int)sizeof(rofile));
             int rofd=(int)sys(257,-100,(uintptr_t)rofile,02000000,0,0,0);
             CHECK(rofd>=0);
+            // A raw syscall surfaces the refusal as the negative errno itself.
             *__error()=0;
             int wr=(int)sys(257,-100,(uintptr_t)rofile,0x1|02000000,0,0,0);
             int wr_errno=*__error();
-            CHECK(wr<0&&wr_errno==30);
+            CHECK(wr==-30);
             printf("read_only_mount_proof write_open=%d errno=%d\n",wr,wr_errno);fflush(0);
             access_case("read_only_directory",rofd,0x102,30);
             close_fd(rofd);

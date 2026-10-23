@@ -1,7 +1,80 @@
 ## Status
 Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
 Evidence: .cache/evidence/native-sandbox-subject-capture-20261023-sol-r1/summary.json
-Next: Bootstrap composes frozen release /mnt/DATA/xsim-linux-cache/native-memory-entry-v76-provider-r1 (snapshot f9badbb4) over the accepted composition 227055fc on a NEW short prefix per its receiving instructions, then replays one original SpringBoard past data migration, watching _prepareBacklightServices, the BacklightServicesHost int3 at VM 0x7170a and any SFB presentation.
+Next: Bootstrap's in-flight memory-entry replay proceeds on the v76 release; the qualified call-12 release /mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-provider-r1 (snapshot 9924fead) is the next kernel handoff for bootstrap to adopt over 227055fc per its receiving instructions on a new short prefix and replay original cfprefsd's com.apple.PrototypeTools.plist write.
+
+## Sandbox call-12 backend qualifies on aux; frozen for bootstrap adoption, 2026-10-23
+
+The paired-stopped call-12 work is qualified through the GLM wrapper round on
+xsim-native-aux and frozen as the read-only release
+`/mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-provider-r1`
+(snapshot `9924feade3f9bc5530c35531969366fd3fb6f0af9c1a95a5e00deb16d4dd11a5`,
+23 payloads, files 0444, directories 0555, verified three ways with no
+extras). The release carries this round's server
+`7afed176ae1e63330f3422d1c18c368d80f6c11b94bd5061b44112e47144ec58` built
+from the authenticated v78 provider server source (2272/2272 entries verified
+against its archive manifest) with the committed f253108 patch applied once,
+over the v78 provider's adapter bytes (host `7d011762`, kernel
+`276cff0b`, overlay adapter `013a3161`), plus its rollback, the measured
+probe, the exact source delta and the install tar. The memory-entry v76
+release is explicitly not merged; adopting this release replaces the server
+lineage, and merging both is a later round.
+
+The measured question is answered yes on all six cases, with the unchanged
+original libsystem_sandbox `b9728e96...` driving every request through the
+real server transport. Baseline first: the frozen v78 server `f2f24276` on
+prefix `sb78a` (stale zombie proven and set aside) answered call 12 with the
+truthful ENOSYS 78 for every case and kept the call-2 self query at
+`raw=0 value=1 answer=0` across unknown/known/threads subjects (187, 188 and
+97 checks, zero failures). Candidate then: this round's server on the fresh
+short prefix `sb79b` answered (1) an unconfined NONE task's
+`sandbox_passthrough_access(fd, 0x102)` with a real O_RDONLY|O_CREAT
+descriptor on a writable directory with 0; (2) a closed descriptor with
+Darwin EBADF 9; (3) a negative descriptor with Darwin EINVAL 22; (4) a
+descriptor whose retained btrfs parent sits on a read-only bind mount
+(prepared and mounted inside aux, proven read-only by a failed O_WRONLY open
+returning -EROFS, ordinary root-object-5 tree) with Darwin EROFS 30; (5) a
+raw-fork UNKNOWN caller with Darwin EOPNOTSUPP 45, its call-2 self query also
+-45; and (6) the call-2 self query exactly as before. The full boundary
+matrix passed on the candidate with zero failures in all three subject modes,
+including group membership, exclusion, permission changes, unmodeled xattrs,
+hard links, unlinks, renames, non-regular files, mode and payload validation.
+The accepted proc_identity and fileport regressions exit 0 on the candidate,
+and the opt-in subject trace holds 191 call-12 attempts with 191 completions
+and zero drops (89 grants, 24 EOPNOTSUPP, 2 EROFS, 26 EACCES, 4 EBADF, 8
+EINVAL, 32 ENOSYS for other valid modes, 6 EFAULT), 274 records on the
+baseline, all replies submitted.
+
+The inherited v79 probe was wrong for the measured question in two ways and is
+fixed and recorded: it had no read-only-directory case (added, with the
+mount-proof open) and no UNKNOWN-caller case (added as a raw-fork child whose
+self query must refuse with -45). The first baseline run then exposed two
+probe-check convention bugs (the raw rpc wrapper surfaces negative Darwin
+errors directly, and raw Linux syscalls return negative errno), fixed and
+recorded as failed attempts; the corrected probe (source `9af350a8`,
+executable `dc945f2f`) passes everywhere. The rebuilt server's patched source
+state equals the preserved interrupted candidate's exactly (`4e23cf3e...`),
+with identical wrapper, header, loader and builder-image hashes, but the
+binary differs byte-wise from that candidate's `277642f7...` because the Debug
+toolchain is not reproducible; the release freezes this round's measured bytes
+and never rebuilds.
+
+This is component qualification only. No original Apple daemon ran in aux,
+the 18-gate kernel regression (workloop gate included) was not run this
+round, and the original cfprefsd preference-write replay remains bootstrap's:
+its advancement evidence must join the actual caller, object and subject to
+the qualified subset, capture the real authorization result and CoreFoundation
+proceeding, and confirm persisted preference bytes with a fresh read (a zero
+byte plist or a bare 0 does not clear the failure). Aux is returned to its
+idle baseline (four live baseline processes, no server, bridge or tracer,
+121 defunct, the accepted nine installed hashes restored and verified, both
+round prefixes holding proven-zombie `.init.pid` files for the next owner's
+stale-pid step). The Status blocker is unchanged because it names the
+accepted composition's behavior; all four acceptance checks remain false.
+Evidence: `.cache/evidence/native-sandbox-call12-qualification-20261023-glm-r1/`
+(records, every run with command, exit, stdout, stderr, elapsed time and
+hashes; `runs/probe-candidate-unknown-r1.json` holds the six case lines;
+`records/release-frozen.json` the frozen manifest).
 
 ## Plan: qualify the v79 Sandbox call-12 backend, 2026-10-23 (GLM r1)
 
