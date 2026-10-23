@@ -3,6 +3,71 @@ Blocker: Original SpringBoard reaches BacklightServicesHost's display-state-cont
 Evidence: .cache/evidence/bootstrap-springboard-state-20261022-sol-r1/final-summary.json
 Next: Coordinator should retain the stop on kernel memory-entry and state-sharing implementation; bootstrap has no proven staging correction and should await a qualified owner change before another full migration replay.
 
+## Original cfprefsd's Sandbox call 12 subject is its process credential, UID and GID 1000
+
+Round `bootstrap-cfprefsd-sandbox-subject-v78-20261023-r1` adopts the reviewed v78
+Sandbox subject diagnostic for one short original cfprefsd capture. The kernel provider
+`60e2e171`, measured candidate r3 `01caf5cb`, receiving capsule `7432b50a`, review
+`e029e27a` and prior capsule `16514824` verify exactly at entry. Bootstrap freezes its own
+composition `cf16325b`: v75 `227055fc` with only the server `f2f24276`, host adapter
+`7d011762`, libsystem_kernel `276cff0b` and simulator adapter `013a3161` replaced. The entry
+check passes 20/20. The retained v75 server 1678442/start 10005962 stops with exit 0, and the
+frozen install archive installs as UID 0 with root:root 0755. The new 47-byte prefix
+`bootstrap-v78-prefix` starts server 1762522/start 14957952. Only its starting docker exec
+carries a fresh DATA trace path, limit 1024, `DSERVER_LOG_LEVEL=info` and the power bridge
+variable. The trace variables reach Darling's launchd and its children, because the server
+does not remove them.
+
+The frozen probe's hold mode runs one call 12 before any original. Its first attempt stops
+before the probe runs because the round's `runs/` directory is missing; that record stays.
+The second passes 14/14: a ready version-1 header naming the server, one state-2 record with
+raw -78/value 0, an authenticated subject, the probe's identity and no drops. One original
+replay then runs with no debugger, ptrace or strace attached. It uses the prior authenticated
+cfprefsd harness with the observer removed and a 300-second bound. Original cfprefsd
+1765652/start 15027271 (Darwin 184) is first seen at 178 s. Its mapped objects hash through
+`/proc/PID/map_files`: cfprefsd `ab021660`, CoreFoundation `ec19d9e0`, libsystem_sandbox
+`b9728e96` and the adopted kernel and adapter bytes. Its first call 12 arrives 207.0 s after
+registration. Observation stops 5 s later. The controller exits 0 after 283.9 s, and the
+separate cleanup exits 0.
+
+The quiescent trace has 36 attempted, 36 completed and 0 dropped records, all state 2 with
+consecutive sequences. The independent byte checks agree, so the review's rule that every
+field of a slot not in state 2 is unknown applies to none here. The selected record is
+sequence 2, and it passes every gate. Its Linux thread is 1766493/start 15032000, namespace
+PID/TID 184/219, process birth 105, task generation 228 and credential version 1. Its
+argument bytes are `19000000000000000201000000000000` (fd 25, mode 0x102), and its reply is
+raw -78/value 0 after `_sendReply` returns. The selected subject is the process credential,
+with no thread override. Its real, effective and saved UID and GID are all 1000. The group list
+and membership are unknown, and the profile state is NONE. NONE is not an access grant, and
+mode 0x102 is not read as a kauth mask. All 35 cfprefsd records in 29 s carry this subject,
+from registered threads 219, 256 and 375 with fd 25 or 27. The same thread's Linux status
+reads UID/GID 0. The leader is in state S 0.96 s before the call. The passive recorder
+attributes a PrototypeTools.plist create, open, delete and close-without-write to cfprefsd
+within 26 ms. That does not prove the client received the reply. The complete server log has
+no microthread re-run warning or trace initialization failure.
+
+Rollback installs the accepted bytes as UID 0. It restores libsystem_kernel's earlier mode
+0444, owner 1000:1000 and mtime, so all host metadata equals the pre-adoption record. The
+first v75 restart fails because `.init.pid` still names zombie server 1678442. The resume
+step proves that zombie, moves the file aside under a unique name and starts server
+1767278/start 15057223 on `bootstrap-v75-prefix`. The power bridge 215275/start 5065655
+reconnects on `:1.4848`, and its inhibitor returns. The ten installed hashes match
+`227055fc`. The final check passes 20/20 with nine live, 59 defunct and no tracers. All 38
+round identities are inactive. Native 3/0 and aux 4/109 run no server; display stays 10/10 on
+server 188323/start 128354. Other owners receive host-only reads.
+
+Evidence is `.cache/evidence/bootstrap-cfprefsd-sandbox-subject-v78-20261023-r1/final-summary.json`
+and `handoff.md`. The receiving capsule is
+`/mnt/DATA/xsim-linux-cache/bootstrap-cfprefsd-sandbox-subject-v78-20261023-r1-receiving-v1`,
+snapshot `96b7df0a89423b52ec91a1f20588917f4190021b2605a4a453b906ee4975e1c3`, 421 read-only
+payloads in 12 directories, with independent verification beside the evidence. No call-12
+backend, authorization, persistence or SpringBoard change follows. The Status block, gate
+rows and metrics stay unchanged, and all four acceptance checks remain false. The kernel
+owner can use this subject, payload and reply as input for a qualified call-12 contract.
+
+Executor: Anthropic `claude-opus-5-5`, no nested agent. The v78 provider, reader, probe and
+the inherited replay and inventory helpers include OpenAI `gpt-6.1-sol` work.
+
 ## Original cfprefsd call 12 now has a measured Linux subject and fd binding
 
 One bounded original replay on unchanged provider `227055fc` captures

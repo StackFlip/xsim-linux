@@ -44,6 +44,29 @@ retains the source, qualification, complete snapshots and debugger failure.
 Its separate verification and post-freeze inventory are beside the evidence.
 No provider, gate row or metric changes.
 
+## Original cfprefsd's Sandbox call 12 subject is its process credential, UID and GID 1000
+
+Bootstrap adopts the independently reviewed v78 Sandbox subject diagnostic (kernel provider
+`60e2e171`, bootstrap composition `cf16325b`) on a new prefix for one short original replay
+with no debugger. A probe warmup first proves the trace ready. Original cfprefsd
+1765652/start 15027271 (Darwin 184, image `ab021660`) then sends its first call 12 at
+207.0 s. The quiescent trace holds 36 completed records, none dropped. The selected record,
+sequence 2, joins the Linux thread 1766493/start 15032000 (Darwin TID 219), process birth
+105, task generation 228 and credential version 1. It carries argument bytes
+`19000000000000000201000000000000` (fd 25, mode 0x102) and raw reply -78/value 0. The server
+selects the process credential, with no thread override. Its real, effective and saved UID and
+GID are all 1000. Groups and membership are unknown, and the profile state is NONE, which is not
+an access grant. All 35 cfprefsd records carry the same subject.
+
+This is a component diagnostic. No call-12 backend, authorization, preference persistence,
+frame, Qt screen or input result follows. The rollback restores provider `227055fc`, the v75
+prefix, its exact host metadata, the power bridge and its inhibitor. A stale zombie
+`.init.pid` is set aside first. Final owner checks pass 20/20. Evidence is
+`.cache/evidence/bootstrap-cfprefsd-sandbox-subject-v78-20261023-r1/final-summary.json`;
+the receiving capsule `bootstrap-cfprefsd-sandbox-subject-v78-20261023-r1-receiving-v1`
+has snapshot `96b7df0a`. The SpringBoard blocker above is unchanged. No gate row or metric
+changes, and all four acceptance checks remain false.
+
 ## Earlier: original cfprefsd's captured preference writes fail at Sandbox call 12
 
 On unchanged provider `227055fc`, prefix `bootstrap-v75-prefix` and server
