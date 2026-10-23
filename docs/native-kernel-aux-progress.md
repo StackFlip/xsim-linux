@@ -3,6 +3,20 @@ Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EA
 Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
 Next: Bootstrap may receive the frozen server-only release native-sandbox-call12-v82-provider-r1 (snapshot 33e0b408) over its retained v80 composition on a new short prefix and run one original untraced replay watching whether com.apple.PrototypeTools.plist persists with real bytes and whether the migration-completion plist persists so the next boot skips migration.
 
+## Continuation after the v82 audit-token baseline capacity stop, 2026-10-24 (Sol r2)
+
+OpenAI gpt-6.1-sol, xhigh reasoning, continues steps 2 through 4 from the
+measured and committed GLM-5.3 v82 baseline. GLM stopped at 21:20 UTC with
+"Go usage limit exceeded". Its directory stays read-only. The resume point
+is its plan.md and records/step1-baseline.json; this round records evidence
+in `.cache/evidence/native-sandbox-audit-token-check-20261024-sol-r2/`.
+The prepared build failed because a Process variable reused the credential
+subject name. Source review also finds that token resolution compares the
+whole control word against the marker, excluding every nonzero flags byte.
+Both require correction before live qualification. Only xsim-native-aux is
+owned, including its inherited sb83a baseline server. The original-process
+Blocker and Evidence lines remain unchanged.
+
 ## v82 baseline measured: the audit-token Sandbox queries all answer 78, 2026-10-23 (GLM r1)
 
 Step 1 of the audit-token round is complete on xsim-native-aux with the
