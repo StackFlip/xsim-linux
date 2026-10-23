@@ -1,6 +1,13 @@
 /* Owned platform-7 probe of the unchanged original libsystem_sandbox entry.
  * Fixtures and expectations come from the selected Intel contract and actual
  * filesystem ownership/modes. Baseline mode expects the old ENOSYS backend.
+ * The corrected contract measures one fact: the call-12 reply must match what
+ * the subject process's own raw-Linux file operations (the credential that
+ * really performs them, the container's uid 0) experience in the descriptor's
+ * parent directory. Every DAC-dependent expectation is therefore derived from
+ * an actual O_WRONLY|O_CREAT open, and the preferences-reproduction case adds
+ * the open-for-write, rename and unlink sequence CoreFoundation performs
+ * after a zero reply. Boundary and validation expectations stay explicit.
  */
 #include <stdint.h>
 #include <stddef.h>
@@ -41,12 +48,38 @@ static void access_case(const char* label,int fd,uint64_t bits,int candidate_err
     printf("call12_case label=%s linux_pid=%ld linux_tid=%ld fd=%d mode=0x%llx result=%d errno=%d expected=%d pass=%d\n",
         label,sys(39,0,0,0,0,0,0),sys(186,0,0,0,0,0,0),fd,(unsigned long long)bits,r,e,expected,pass);fflush(0);
 }
+static int probe_write_permission(int dirfd,const char* label) {
+    char name[128];int i=0;
+    name[i++]='.';name[i++]='p';name[i++]='r';name[i++]='o';name[i++]='o';name[i++]='f';name[i++]='-';
+    for(const char*c=label;*c&&i<(int)sizeof(name)-2;++c) name[i++]=(*c=='/'?'_':*c);
+    name[i]=0;
+    // A raw syscall surfaces refusals as the negative errno itself. The
+    // permission-gated operation is the O_WRONLY|O_CREAT open itself; read
+    // and write data syscalls are deliberately avoided because their numbers
+    // are also Darwin syscalls and reach the duct-tape emulation instead of
+    // the raw kernel (measured EFAULT, records/probe-fix-r1.diff).
+    int fd=(int)sys(257,dirfd,(uintptr_t)name,0x1|0100|02000000,0600,0,0);
+    if(fd<0) return -fd;
+    int c=(int)sys(3,fd,0,0,0,0,0);
+    int u=(int)sys(263,dirfd,(uintptr_t)name,0,0,0,0);
+    if(c!=0||u!=0) return 200;
+    return 0;
+}
+static int computed_write_errno(int dirfd,const char* label) {
+    int actual=probe_write_permission(dirfd,label);
+    printf("actual_write label=%s errno=%d\n",label,actual);fflush(0);
+    if(actual==0||actual==13||actual==30) return actual;
+    return 45; // an unexpected outcome is unqualified, never guessed
+}
+static void access_case_op(const char* label,int dirfd,int fd) {
+    access_case(label,fd,0x102,baseline?78:computed_write_errno(dirfd,label));
+}
 static void direct_case(const char* label,const char* policy,int request,void* argument,int wanted) {
     *__error()=0; int r=sandbox_ms(policy,request,argument), e=*__error();
     CHECK(r==-1 && e==wanted);
     printf("direct_case label=%s result=%d errno=%d expected=%d\n",label,r,e,wanted);fflush(0);
 }
-struct worker_args {uint32_t uid;int fd,expected;};
+struct worker_args {uint32_t uid;int fd,dirfd;};
 static _Atomic int ready,go;
 static void* worker(void* value) {
     struct worker_args* a=value;
@@ -54,7 +87,7 @@ static void* worker(void* value) {
     atomic_fetch_add(&ready,1);
     for(int i=0;i<10000&&!atomic_load(&go);++i)pause_ms(1);
     CHECK(geteuid()==(int)a->uid);
-    for(int i=0;i<12;++i)access_case(a->uid==1001?"thread_owner":"thread_other",a->fd,0x102,a->expected);
+    for(int i=0;i<12;++i)access_case_op(a->uid==1001?"thread_owner":"thread_other",a->dirfd,a->fd);
     CHECK(pthread_setugid_np(0xffffff9bu,0xffffff9bu)==0);
     return 0;
 }
@@ -82,15 +115,19 @@ int main(int argc,char**argv) {
     int excluded=directory(root,"excluded",0,4242,0702);
     int common=directory(root,"common",0,0,0722);
     int foreign=directory(root,"foreign",0,5555,0720);
+    // The measured preferences fixture: Linux root:root 0755 directory with a
+    // real O_RDONLY|O_CREAT empty plist, exactly as the bootstrap capture saw.
+    int prefs=directory(root,"prefs",0,0,0755);
+    int pf=file(prefs,"com.apple.PrototypeTools.plist");
     int of=file(owner,"file"),df=file(denied,"file"),gf=file(group,"file"),ef=file(excluded,"file"),cf=file(common,"file"),ff=file(foreign,"file");
     if(known||threads){uint32_t groups[2]={1000,4242};CHECK(setgroups(2,groups)==0);}
     if(threads) {
-        void* a=0;void* b=0;struct worker_args wa={1001,of,0},wb={1002,of,13};
+        void* a=0;void* b=0;struct worker_args wa={1001,of,owner},wb={1002,of,owner};
         CHECK(pthread_create(&a,0,worker,&wa)==0);CHECK(pthread_create(&b,0,worker,&wb)==0);
         for(int i=0;i<10000&&atomic_load(&ready)!=2;++i)pause_ms(1);
         CHECK(atomic_load(&ready)==2);atomic_store(&go,1);
         CHECK(pthread_join(a,0)==0);CHECK(pthread_join(b,0)==0);
-        access_case("root_subject_unqualified",of,0x102,45);
+        access_case_op("root_subject_linux_authorized",owner,of);
     } else {
         CHECK(setregid(1000,1000)==0); CHECK(setreuid(1000,1000)==0);
         printf("subject darwin_uid=%d euid=%d gid=%d egid=%d linux_uid=%ld linux_gid=%ld groups=%s\n",getuid(),geteuid(),getgid(),getegid(),sys(102,0,0,0,0,0,0),sys(104,0,0,0,0,0,0),known?"explicit_setgroups":"unknown_at_entry");fflush(0);
@@ -121,7 +158,7 @@ int main(int argc,char**argv) {
             CHECK(sys(61,raw,(uintptr_t)&status,0,0,0,0)==raw);
             CHECK(status==0);
         }
-        access_case("owner_readonly_file",of,0x102,0);
+        access_case_op("owner_readonly_file",owner,of);
         // The measured question's read-only directory: the retained btrfs
         // parent of this real O_RDONLY descriptor sits on a read-only bind
         // mount (the fixture harness prepares it), so call 12 must return the
@@ -142,39 +179,63 @@ int main(int argc,char**argv) {
             access_case("read_only_directory",rofd,0x102,30);
             close_fd(rofd);
         }
-        access_case("nonowner_denied",df,0x102,13);
-        access_case("group_member",gf,0x102,known?0:45);
-        access_case("exclusion_group",ef,0x102,known?13:45);
-        access_case("group_other_both_write",cf,0x102,0);
-        access_case("foreign_group",ff,0x102,known?13:45);
-        mode(owner,0500);access_case("permission_removed",of,0x102,13);
-        mode(owner,0002);access_case("owner_denied_other_write",of,0x102,13);
-        mode(owner,0700);access_case("permission_restored",of,0x102,0);
+        // The measured reproduction of the bootstrap capture: the preferences
+        // directory is Linux root:root 0755, the plist descriptor is a real
+        // O_RDONLY|O_CREAT empty file, the subject's Darwin credential is
+        // uid/gid 1000 and the process runs as the container's uid 0. The
+        // reply must match what the process's own open-for-write, rename and
+        // unlink (the sequence CoreFoundation performs after a zero reply)
+        // actually experience in that directory.
+        {
+            *__error()=0; int r=access_entry(pf,0x102), e=*__error();
+            char plist[4096]; int n=snprintf(plist,sizeof(plist),"com.apple.PrototypeTools.plist");
+            CHECK(n>0&&n<(int)sizeof(plist));
+            int wf=(int)sys(257,prefs,(uintptr_t)plist,0x1|01000|02000000,0,0,0);
+            int open_errno=wf>=0?0:-wf;
+            int closed=wf>=0?(int)sys(3,wf,0,0,0,0,0):-1;
+            long renamed=wf>=0?sys(264,prefs,(uintptr_t)plist,prefs,(uintptr_t)".repro-moved",0,0):-1;
+            long unlinked=wf>=0?sys(263,prefs,(uintptr_t)".repro-moved",0,0,0,0):-1;
+            int ops_ok=wf>=0&&closed==0&&renamed==0&&unlinked==0;
+            int expected=baseline?78:(ops_ok?0:13);
+            int pass=r==(expected?-1:0)&&e==expected&&ops_ok;
+            CHECK(pass);
+            printf("preferences_reproduction reply=%d errno=%d open_for_write_errno=%d close=%d rename=%ld unlink=%ld ops_ok=%d expected=%d pass=%d\n",
+                r,e,open_errno,closed,renamed,unlinked,ops_ok,expected,pass);fflush(0);
+            close_fd(pf);
+        }
+        access_case_op("nonowner_denied",denied,df);
+        access_case_op("group_member",group,gf);
+        access_case_op("exclusion_group",excluded,ef);
+        access_case_op("group_other_both_write",common,cf);
+        access_case_op("foreign_group",foreign,ff);
+        mode(owner,0500);access_case_op("permission_removed",owner,of);
+        mode(owner,0002);access_case_op("owner_denied_other_write",owner,of);
+        mode(owner,0700);access_case_op("permission_restored",owner,of);
         CHECK(sys(190,owner,(uintptr_t)"user.xsim-call12-policy",(uintptr_t)"x",1,0,0)==0);
         access_case("unmodeled_xattr",of,0x102,45);
         CHECK(sys(199,owner,(uintptr_t)"user.xsim-call12-policy",0,0,0,0)==0);
-        access_case("metadata_removed",of,0x102,0);
+        access_case_op("metadata_removed",owner,of);
         CHECK(sys(8,of,17,0,0,0,0)==17);
-        for(int i=0;i<32;++i)access_case("repeat_no_cached_grant",of,0x102,0);
+        for(int i=0;i<32;++i)access_case_op("repeat_no_cached_grant",owner,of);
         CHECK(sys(8,of,0,1,0,0,0)==17);CHECK(sys(8,of,0,2,0,0,0)==0);
         int closed=(int)sys(32,of,0,0,0,0,0);CHECK(closed>=0);close_fd(closed);
         access_case("closed_descriptor",closed,0x102,9);
-        int reused=file(denied,"reuse");CHECK(reused==closed);access_case("reused_descriptor_new_parent",reused,0x102,13);close_fd(reused);
+        int reused=file(denied,"reuse");CHECK(reused==closed);access_case_op("reused_descriptor_new_parent",denied,reused);close_fd(reused);
         CHECK(sys(263,denied,(uintptr_t)"reuse",0,0,0,0)==0);
         CHECK(sys(265,owner,(uintptr_t)"file",denied,(uintptr_t)"hardlink",0,0)==0);
         int second=(int)sys(257,denied,(uintptr_t)"hardlink",02000000,0,0,0);CHECK(second>=0);
         access_case("hardlink_original_ambiguous",of,0x102,45);access_case("hardlink_second_ambiguous",second,0x102,45);
         CHECK(sys(263,owner,(uintptr_t)"file",0,0,0,0)==0);
         access_case("unlinked_selected_other_link_survives",of,0x102,45);
-        access_case("remaining_link_denied",second,0x102,13);
+        access_case_op("remaining_link_denied",denied,second);
         close_fd(second);CHECK(sys(263,denied,(uintptr_t)"hardlink",0,0,0,0)==0);
         access_case("unlinked_last_link",of,0x102,45);close_fd(of);of=file(owner,"file");
         CHECK(sys(264,root,(uintptr_t)"owner",root,(uintptr_t)"owner-moved",0,0)==0);
-        access_case("parent_directory_renamed",of,0x102,0);
+        access_case_op("parent_directory_renamed",owner,of);
         CHECK(sys(264,owner,(uintptr_t)"file",denied,(uintptr_t)"moved",0,0)==0);
-        access_case("file_renamed_to_denied_parent",of,0x102,13);
+        access_case_op("file_renamed_to_denied_parent",denied,of);
         CHECK(sys(264,denied,(uintptr_t)"moved",owner,(uintptr_t)"file",0,0)==0);
-        access_case("file_renamed_back",of,0x102,0);
+        access_case_op("file_renamed_back",owner,of);
         access_case("negative_descriptor",-1,0x102,22);access_case("max_closed_descriptor",0x7fffffff,0x102,9);
         access_case("invalid_mode_before_closed_fd",0x7fffffff,0x108,22);
         access_case("invalid_mode_high_bits",of,UINT64_MAX,22);
@@ -204,6 +265,7 @@ int main(int argc,char**argv) {
     int dirs[]={owner,denied,group,excluded,common,foreign},fds[]={of,df,gf,ef,cf,ff};
     const char* names[]={threads?"owner":"owner-moved","denied","group","excluded","common","foreign"};
     for(unsigned i=0;i<6;++i){close_fd(fds[i]);CHECK(sys(263,dirs[i],(uintptr_t)"file",0,0,0,0)==0);close_fd(dirs[i]);CHECK(sys(263,root,(uintptr_t)names[i],0x200,0,0,0)==0);}
+    close_fd(prefs);CHECK(sys(263,root,(uintptr_t)"prefs",0x200,0,0,0)==0);
     close_fd(root);CHECK(sys(84,(uintptr_t)argv[3],0,0,0,0,0)==0);
     printf("sandbox_backend_probe_done mode=%s subject=%s checks=%d failures=%d\n",argv[1],argv[2],atomic_load(&checks),atomic_load(&failures));fflush(0);
     pause_ms(4000);

@@ -1,6 +1,8 @@
 /* Intel Sandbox 300.0 call 12, mode 0x102 only.
- * The caller retains the requesting Process, Thread and saved Darwin subject.
- * No Linux credential, descriptor open mode or NONE profile supplies a grant.
+ * The caller retains the requesting Process, Thread and saved Darwin subject
+ * for request binding; the parent authorization itself uses the operating
+ * credential that performs the file operations (see the citations at
+ * writePermissionOperating below), never the Darwin subject.
  *
  * XNU xnu-12377.1.9 reference, not a matching kernel build:
  * bsd/vfs/vfs_subr.c:9293-9420,9789-9819,10292-10317.
@@ -11,6 +13,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <linux/fs.h>
@@ -108,22 +111,75 @@ inline int retainParent(int file, int& result) {
     return 0;
 }
 
-// The ADD_FILE|ADD_SUBDIRECTORY residual is VWRITE. Unknown membership is
-// harmless only if ownership decides, or group and other give the same result.
-inline int writePermission(const xsim_credentials& subject, const struct stat& st) {
-    if (subject.flags & XSIM_CRED_FORK_UNRESOLVED) return -45;
-    uint32_t uid=subject.uid[XSIM_EFFECTIVE_ID];
-    if (uid==0) return -45; // root, securelevel and entitlement rules unqualified
-    if (uid==st.st_uid) return st.st_mode&S_IWUSR ? 0 : -13;
+/* The ADD_FILE|ADD_SUBDIRECTORY residual is VWRITE. The authorization must
+ * use the credential that performs the file operations, never a separate
+ * sandbox-subject credential:
+ * XNU xnu-12377.1.9 bsd/vfs/kpi_vfs.c:1676-1684 supplies the operating
+ * credential from the current thread (vfs_context_current);
+ * bsd/vfs/vfs_subr.c:8987-9009 (vnode_authorize) passes vfs_context_ucred to
+ * kauth; :9142-9160 and :9184-9210 evaluate owner and group membership from
+ * that same context credential; :9764-9819 maps the residual
+ * ADD_FILE|ADD_SUBDIRECTORY rights to VWRITE; :9293-9420
+ * (vnode_authorize_posix) evaluates them. On a real system the querying and
+ * operating credentials are one process credential. In this environment the
+ * subject's file operations run with its Linux thread credential (the
+ * container's uid 0), not its Darwin credential (uid/gid 1000): the v79
+ * backend used the Darwin subject and denied writes the kernel itself
+ * performs (measured raw -13, 2026-10-23). Capture the operating credential
+ * through the server's existing process identity:
+ * /proc/<pid>/task/<tid>/status holds the thread's real/effective/saved/
+ * filesystem UIDs and GIDs, supplementary groups and effective capabilities
+ * exactly as the kernel applies them to this thread's file operations.
+ */
+struct OperatingCredential {
+    uint32_t uid[4], gid[4];           /* real, effective, saved, filesystem */
+    uint32_t groups[64]; unsigned groupCount;
+    uint32_t dacOverride;              /* CAP_DAC_OVERRIDE present in CapEff */
+};
+inline int captureOperating(long pid, long tid, OperatingCredential& out) {
+    out=OperatingCredential{};
+    char path[96];
+    snprintf(path,sizeof(path),"/proc/%ld/task/%ld/status",pid,tid);
+    FILE* file=fopen(path,"re");
+    if(!file) return -45;
+    char line[512];
+    bool uidSeen=false,gidSeen=false,capSeen=false;
+    while(fgets(line,sizeof(line),file)) {
+        if(sscanf(line,"Uid:%u%u%u%u",&out.uid[0],&out.uid[1],&out.uid[2],&out.uid[3])==4) uidSeen=true;
+        else if(sscanf(line,"Gid:%u%u%u%u",&out.gid[0],&out.gid[1],&out.gid[2],&out.gid[3])==4) gidSeen=true;
+        else if(!strncmp(line,"CapEff:",7)) {
+            unsigned long long caps=0;
+            if(sscanf(line+7,"%llx",&caps)==1) {out.dacOverride=(caps>>1)&1;capSeen=true;}
+        } else if(!strncmp(line,"Groups:",7)) {
+            char* cursor=line+7;
+            while(out.groupCount<sizeof(out.groups)/sizeof(out.groups[0])) {
+                char* end=nullptr;
+                unsigned long value=strtoul(cursor,&end,10);
+                if(end==cursor) break;
+                out.groups[out.groupCount++]=uint32_t(value);
+                cursor=end;
+            }
+        }
+    }
+    fclose(file);
+    if(!uidSeen||!gidSeen||!capSeen) return -45;
+    return 0;
+}
+inline bool sameOperating(const OperatingCredential& a, const OperatingCredential& b) {
+    return !memcmp(&a,&b,sizeof(OperatingCredential));
+}
+// POSIX VWRITE for the operating credential, mirroring the kernel's own DAC
+// decision for this thread's file operations: with CAP_DAC_OVERRIDE the
+// operations are permitted; otherwise the ordinary owner/group/other bits
+// decide, with filesystem GID plus supplementary groups for membership.
+inline int writePermissionOperating(const OperatingCredential& operating, const struct stat& st) {
+    uint32_t uid=operating.uid[3];
+    if(uid==0 && operating.dacOverride) return 0;
+    if(uid==st.st_uid) return st.st_mode&S_IWUSR ? 0 : -13;
     bool group=st.st_mode&S_IWGRP, other=st.st_mode&S_IWOTH;
-    if (group==other) return group ? 0 : -13;
-    if (!(subject.flags&XSIM_CRED_MEMBERSHIP_KNOWN) ||
-        !(subject.flags&XSIM_CRED_NOMEMBERD) ||
-        subject.gmuid!=XSIM_KAUTH_UID_NONE || subject.ngroups<1 ||
-        subject.ngroups>XSIM_NGROUPS || subject.group_origin==XSIM_GROUPS_UNKNOWN_AT_ENTRY)
-        return -45;
-    bool member=false;
-    for (uint32_t i=0;i<subject.ngroups;++i) member|=subject.groups[i]==st.st_gid;
+    if(group==other) return group ? 0 : -13;
+    bool member=operating.gid[3]==st.st_gid;
+    for(unsigned i=0;i<operating.groupCount&&!member;++i) member=operating.groups[i]==st.st_gid;
     return (member ? group : other) ? 0 : -13;
 }
 inline bool sameMetadata(const struct stat& a, const struct stat& b) {
@@ -132,8 +188,10 @@ inline bool sameMetadata(const struct stat& a, const struct stat& b) {
         a.st_ctim.tv_sec==b.st_ctim.tv_sec && a.st_ctim.tv_nsec==b.st_ctim.tv_nsec &&
         a.st_mtim.tv_sec==b.st_mtim.tv_sec && a.st_mtim.tv_nsec==b.st_mtim.tv_nsec;
 }
-inline int authorizeParent(int parent, const xsim_credentials& subject) {
+inline int authorizeParent(int parent, long pid, long tid) {
     struct stat before{}, after{}; struct statfs fs{}; struct statvfs mount{};
+    OperatingCredential operating{};
+    if (captureOperating(pid,tid,operating)) return -45;
     if (fstat(parent,&before) || fstatfs(parent,&fs) || fstatvfs(parent,&mount)) return error(errno);
     if (!S_ISDIR(before.st_mode) || fs.f_type!=0x9123683e) return -45;
     if (mount.f_flag&ST_RDONLY) return -30;
@@ -147,7 +205,12 @@ inline int authorizeParent(int parent, const xsim_credentials& subject) {
     if (flistxattr(parent,nullptr,0)!=0) return -45;
     if (fstat(parent,&after)) return error(errno);
     if (!sameMetadata(before,after)) return -35;
-    return writePermission(subject,after);
+    int result=writePermissionOperating(operating,after);
+    // The operating credential must be the same one at both ends of the
+    // authorization; a change during the request is EAGAIN, not a stale grant.
+    OperatingCredential recheck{};
+    if (captureOperating(pid,tid,recheck) || !sameOperating(operating,recheck)) return -35;
+    return result;
 }
 }
 #endif

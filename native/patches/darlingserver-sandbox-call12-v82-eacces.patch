@@ -1,0 +1,14 @@
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -125,7 +125,10 @@
+    int parentFD=-1;
+    code=retainParent(selected.get(),parentFD);
+    Descriptor parent(parentFD);
+-   if(!code) code=authorizeParent(parent.get(),subject.subject);
++   // The parent authorization uses the credential the process's file
++   // operations actually use, its Linux thread credential read through
++   // the server's process identity, not the Darwin subject (sandbox-call12.hpp).
++   if(!code) code=authorizeParent(parent.get(),process->id(),thread->id());
+    xsim_credential_subject after{};
+    int afterStatus=xsim_credential_subject_capture(process->_dtapeTask,thread->_dtapeThread,&after);
+    if(process->_execWitness.checkLifetime() || !XsimSandboxTrace::identity(lifetime,true)) code=-3;

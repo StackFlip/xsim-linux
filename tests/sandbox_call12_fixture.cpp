@@ -44,43 +44,62 @@ int main(int argc,char** argv) {
         CHECK(retainParent(null.get(),rejected)==-45 && rejected==-1);
         CHECK(retainParent(ad.get(),rejected)==-45 && rejected==-1);
     } else if (!strcmp(argv[1],"permissions")) {
+        // The DAC evaluation uses the operating credential that performs the
+        // file operations (sandbox-call12.hpp), so the synthetic subjects are
+        // OperatingCredential values and the real-subject cases read this
+        // process's own /proc status through authorizeParent.
         struct stat st{}; CHECK(fstat(ad.get(),&st)==0);
-        xsim_credentials subject{};
-        subject.uid[XSIM_EFFECTIVE_ID]=st.st_uid;
-        CHECK(subject.uid[XSIM_EFFECTIVE_ID]!=0);
-        CHECK(fchmod(ad.get(),0700)==0); CHECK(authorizeParent(ad.get(),subject)==0);
-        CHECK(fchmod(ad.get(),0500)==0); CHECK(authorizeParent(ad.get(),subject)==-13);
+        CHECK(st.st_uid!=0);
+        OperatingCredential op{};
+        CHECK(captureOperating((long)getpid(),(long)syscall(SYS_gettid),op)==0);
+        CHECK(op.uid[3]==st.st_uid); // fixture directory is owned by this uid
+        CHECK(op.dacOverride==0);    // the test runs unprivileged
+        // Real-subject integration: this process owns the directory.
+        CHECK(fchmod(ad.get(),0700)==0); CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
+        CHECK(fchmod(ad.get(),0500)==0); CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==-13);
         CHECK(fchmod(ad.get(),0700)==0);
-        subject.uid[XSIM_EFFECTIVE_ID]=st.st_uid+1;
-        CHECK(fchmod(ad.get(),0722)==0); CHECK(authorizeParent(ad.get(),subject)==0);
-        CHECK(fchmod(ad.get(),0700)==0); CHECK(authorizeParent(ad.get(),subject)==-13);
-        CHECK(fchmod(ad.get(),0720)==0); CHECK(authorizeParent(ad.get(),subject)==-45);
-        subject.flags=XSIM_CRED_MEMBERSHIP_KNOWN|XSIM_CRED_NOMEMBERD;
-        subject.group_origin=XSIM_GROUPS_SETGROUPS; subject.gmuid=XSIM_KAUTH_UID_NONE;
-        subject.ngroups=1; subject.groups[0]=st.st_gid;
-        CHECK(authorizeParent(ad.get(),subject)==0);
-        subject.groups[0]=st.st_gid+1; CHECK(authorizeParent(ad.get(),subject)==-13);
-        CHECK(fchmod(ad.get(),0702)==0); CHECK(authorizeParent(ad.get(),subject)==0);
-        subject.groups[0]=st.st_gid; CHECK(authorizeParent(ad.get(),subject)==-13);
-        subject.flags=0; CHECK(authorizeParent(ad.get(),subject)==-45);
+        // Synthetic operating credentials: uid[3] is the filesystem uid.
+        // Membership is controlled from zero: the captured real list and the
+        // real filesystem gid are replaced by the synthetic cases below.
+        op.groupCount=0; op.gid[3]=0xffffffffu;
+        op.uid[3]=st.st_uid;
+        auto withMode=[&](unsigned m){CHECK(fchmod(ad.get(),m)==0);CHECK(fstat(ad.get(),&st)==0);};
+        withMode(0700); CHECK(writePermissionOperating(op,st)==0);
+        withMode(0500); CHECK(writePermissionOperating(op,st)==-13);
+        op.uid[3]=st.st_uid+1;
+        op.gid[3]=st.st_gid+1; // foreign filesystem gid: no membership yet
+        withMode(0722); CHECK(writePermissionOperating(op,st)==0);
+        withMode(0700); CHECK(writePermissionOperating(op,st)==-13);
+        withMode(0720); CHECK(writePermissionOperating(op,st)==-13);
+        op.groups[op.groupCount++]=st.st_gid; // membership via the list
+        CHECK(writePermissionOperating(op,st)==0);
+        op.groups[op.groupCount-1]=st.st_gid+1; CHECK(writePermissionOperating(op,st)==-13);
+        op.gid[3]=st.st_gid; op.groupCount=0; // membership via the filesystem gid
+        CHECK(writePermissionOperating(op,st)==0);
+        op.gid[3]=st.st_gid+1;
+        withMode(0702); CHECK(writePermissionOperating(op,st)==0);
+        op.gid[3]=st.st_gid; CHECK(writePermissionOperating(op,st)==-13);
+        op.uid[3]=0; op.dacOverride=1; // CAP_DAC_OVERRIDE bypasses the bits
+        CHECK(writePermissionOperating(op,st)==0);
+        op.dacOverride=0; // uid 0 without the override takes the ordinary bits
+        CHECK(writePermissionOperating(op,st)==-13);
+        // Unmodeled policy metadata still refuses even when bits would grant.
+        CHECK(fchmod(ad.get(),0722)==0);
         CHECK(fsetxattr(ad.get(),"user.xsim-call12-unmodeled","x",1,0)==0);
-        CHECK(fchmod(ad.get(),0722)==0); CHECK(authorizeParent(ad.get(),subject)==-45);
+        CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==-45);
         CHECK(fremovexattr(ad.get(),"user.xsim-call12-unmodeled")==0);
-        CHECK(authorizeParent(ad.get(),subject)==0);
+        CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
         // A real POSIX ACL is also outside this backend. Linux changes the
         // mode's group bits when it installs the mask; no mode-only grant.
         const unsigned char acl[]={2,0,0,0,1,0,7,0,255,255,255,255,
             2,0,7,0,208,7,0,0,4,0,0,0,255,255,255,255,
             16,0,7,0,255,255,255,255,32,0,0,0,255,255,255,255};
         CHECK(fsetxattr(ad.get(),"system.posix_acl_access",acl,sizeof(acl),0)==0);
-        CHECK(authorizeParent(ad.get(),subject)==-45);
+        CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==-45);
         CHECK(fremovexattr(ad.get(),"system.posix_acl_access")==0);
-        subject.uid[XSIM_EFFECTIVE_ID]=0; CHECK(authorizeParent(ad.get(),subject)==-45);
+        CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
         CHECK(unlinkat(ad.get(),"file",0)==0);
     } else if (!strcmp(argv[1],"pidfd")) {
-        xsim_credentials subject{};
-        subject.uid[XSIM_EFFECTIVE_ID]=getuid()?getuid():1000;
-        if (!getuid()) CHECK(fchown(ad.get(),1000,1000)==0);
         Descriptor replacement(openat(bd.get(),"replacement",O_CREAT|O_EXCL|O_RDONLY|O_CLOEXEC,0600));
         CHECK(replacement.get()>=0);
         CHECK(fchmod(bd.get(),0500)==0);
@@ -109,13 +128,15 @@ int main(int argc,char** argv) {
         CHECK(write(request[1],"r",1)==1);off_t offset=-1;
         CHECK(read(answer[0],&offset,sizeof(offset))==sizeof(offset) && offset==17);
         int retainedFD=-1; CHECK(retainParent(held.get(),retainedFD)==0);
-        Descriptor pinned(retainedFD); CHECK(authorizeParent(pinned.get(),subject)==0);
+        Descriptor pinned(retainedFD);
+        CHECK(authorizeParent(pinned.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
         Descriptor reused(syscall(SYS_pidfd_getfd,pidfd.get(),original,0));
         int newParent=-1; CHECK(reused.get()>=0 && retainParent(reused.get(),newParent)==0);
-        Descriptor denied(newParent); CHECK(authorizeParent(denied.get(),subject)==-13);
+        Descriptor denied(newParent);
+        CHECK(authorizeParent(denied.get(),(long)getpid(),(long)syscall(SYS_gettid))==-13);
         CHECK(write(request[1],"q",1)==1);int status=0;
         CHECK(waitpid(child,&status,0)==child && status==0);close(request[1]);close(answer[0]);
-        CHECK(authorizeParent(pinned.get(),subject)==0);
+        CHECK(authorizeParent(pinned.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
         CHECK(lseek(held.get(),0,SEEK_CUR)==17);
         CHECK(unlinkat(ad.get(),"file",0)==0);
         CHECK(fchmod(bd.get(),0700)==0);CHECK(unlinkat(bd.get(),"replacement",0)==0);

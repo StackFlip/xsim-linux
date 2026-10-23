@@ -230,6 +230,38 @@ code and output, and the change is not widened; aux ends idle at the accepted by
 every server shut down and a final read-only inventory. Evidence:
 `.cache/evidence/native-integrated-v80-20261023-glm-r3/` (plan.md, records/, runs/).
 
+## Reproduction: v80's call-12 reply denies what the process's own operations allow, 2026-10-23 (GLM r1)
+
+Reproduced on xsim-native-aux with the frozen integrated v80 provider
+(snapshot ca313a28) on fresh short prefix `sb82a`. The corrected probe
+(source 40d3c1b3, executable 3ce84aef; build recorded in the round evidence)
+runs as a NONE task whose Darwin credential is uid/gid 1000 and whose Linux
+credential is the container's uid 0, exactly the captured cfprefsd split. In
+a preferences-identical fixture (directory Linux root:root mode 0755, real
+O_RDONLY|O_CREAT empty plist, 0600 root:root), v80's reply to
+`sandbox_passthrough_access(fd, 0x102)` was raw -1/errno 13 (EACCES) while the
+same probe's own open-for-write, rename and unlink in that directory — the
+sequence CoreFoundation performs after a zero reply — all returned 0
+(`open_for_write_errno=0 close=0 rename=0 unlink=0`). The probe derives every
+DAC-dependent expectation from an actual O_WRONLY|O_CREAT open by the
+process's own raw-Linux syscalls, and all 47 such probes returned errno 0;
+v80 failed exactly the 11 cases where its Darwin-credential evaluation
+denied what the process's Linux-uid-0 operations permit (the preferences
+reproduction plus nonowner_denied, exclusion_group, foreign_group,
+permission_removed, owner_denied_other_write, reused_descriptor_new_parent,
+remaining_link_denied and file_renamed_to_denied_parent), 198 checks, 11
+failures, exit 1, same server PID/start ticks throughout. The v80 contract is
+therefore wrong for this environment: the sandbox credential and the
+file-operation credential differ here, and the check denied what the
+kernel's own file operations allow. One earlier probe attempt (exit 1) is
+retained with its fix record: raw read/write data syscalls share Darwin
+syscall numbers and reach the duct-tape emulation instead of the raw kernel
+(measured EFAULT), so the permission proof uses the open-for-write itself,
+which the brief's operation list names. Evidence:
+`.cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/runs/probe-repro-v80-known-r2.json`
+(the earlier attempt `probe-repro-v80-known.json`, fixture records
+006–010 there, and `records/probe-fix-r1.diff`, `records/probe-fix-r2.diff`).
+
 ## Plan: correct the call-12 parent authorization credential, 2026-10-23 (GLM r1)
 
 Bootstrap's v80 capture measured original cfprefsd's real Sandbox call 12
