@@ -896,3 +896,33 @@ first attachment by 230 s, a second instance if another cfprefsd appears
 before 300 s, fanotify running throughout to match writer PIDs, window at
 most 450 s. Brief
 `.cache/evidence/bootstrap-v82-prefs-delete-capture-20261023-sol-r9/coordinator-brief.txt`.
+
+### Dispatch 20 result: the deleting decision is captured
+
+Codex's r9 (`fb222cd`, `aea3ab0`, `150368d`) attached to the right cfprefsd
+at 172.9 s and 200.5 s and recorded three complete PrototypeTools deletions.
+For each: cache helper entered with EUID 1000, EGID 1000, placeholder
+created O_CREAT read-only; F_GETPATH 0; Sandbox call 12 raw 0; cache return
+0; POSIX comparison connection EUID 1000 against daemon EUID 1000, write
+access; then the sandbox-message validator at CF VM `0x192631` returns 3
+and acceptMessage selects result 3 with the diagnostic "setting these
+preferences requires user-preference-write or file-write-data sandbox
+access"; cleanup fstatat shows Darwin st_uid 1000, size 0; unlinkat 0. No
+write, fsync or rename. Between the passthrough reply and the POSIX
+comparison the record also shows a successful O_CREAT|O_RDWR reopen (fd 26).
+The persisting comparison stalled on existing-file tracing and is
+incomplete. Kernel handoff:
+`/mnt/DATA/xsim-linux-cache/bootstrap-v82-prefs-delete-capture-20261023-sol-r9-kernel-receiving-v1/evidence/kernel-handoff.md`.
+
+So the EUID hypothesis is wrong and the cause is one step later: cfprefsd
+asks the Sandbox about the client, through the sandbox-message validator,
+whether the sender is sandboxed and whether its audit token has
+user-preference-write or file-write-data access, and our server's answer
+makes it take the sandboxed path and refuse. The inner Sandbox request is
+not yet observed; the static report (steps 7 to 9) and the NONE backend
+document (only mach-lookup and mach-task-name are answered for call 2) point
+at it. Decision (dispatch 21, GLM-5.3 high, the Sandbox lineage owner):
+determine the exact Sandbox requests cfprefsd's validator issues for a
+client write, measure what v82 answers, extend the NONE backend to answer
+them truthfully for an unconfined sender, re-run the truth table, freeze v83
+server-only over v82.
