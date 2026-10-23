@@ -3,6 +3,22 @@ Blocker: Original backboardd's fourth SimFramebuffer presentation is a nonzero-o
 Evidence: `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/final-summary.json`
 Next: Bootstrap replays original backboardd and SpringBoard with the corrected display handoff after the original Core Animation control passes.
 
+## Complete recorder replay confirms the rectangle gates (2026-10-23)
+
+The inherited first successful synthetic wrapper did not save Xvfb's display
+number stdout. That recording gap is explicit in the initial frozen package
+b71cb952, which remains read-only and preserved. The corrected recorder saves
+the exact Xvfb command, stdout, stderr, exit code and elapsed time, together
+with the Qt environment. The primary synthetic-r3 replay exits 0 in 103.058
+seconds. Listener 3378 again serves five lifetimes without restarting, rejects
+the four unsupported presentations and dead callback truthfully, and exports
+the same three payload hashes. Independent byte and Qt paint checks pass again
+with zero changed bytes outside either accepted patch. No production source or
+binary changed for this repeat. The final audit again matches every live and
+defunct baseline identity and all ten installed hashes, with no tracer or
+round process/socket. The final handoff uses synthetic-r3 and the unchanged
+ca-r1 control. The prior successful synthetic-r2 record stays preserved.
+
 ## Original Core Animation identity and Qt paint control passes (2026-10-23)
 
 Question (c) passes in ca-r1 on the same corrected listener bytes 020db828.
