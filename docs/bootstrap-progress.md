@@ -4,6 +4,29 @@ Evidence: .cache/evidence/bootstrap-v80-20261023-r3/final-summary.json
 Next: Capture original backboardd's post-migration fault site with a qualified observer and trace cfprefsd's still-failing preference write; retain integrated v80 on bootstrap-v80-prefix, with SpringBoard's backlight-service passage unproved.
 
 
+## Exception observer round on the retained prefix, 2026-10-23
+
+Round `bootstrap-v80-exception-capture-20261023-glm-r5` (OpenCode GLM-5.3) will replay the
+retained composition `b2202604` once on `bootstrap-v80-prefix` with no installation and no
+server restart, to answer one question: what does the first original backboardd throw
+after data migration completes, and where? The known terminal symptom is SIGSEGV at
+original libunwind VM 0x6c8f, and the auxiliary round showed an exception escaping a
+dispatch block produces exactly that signature, so a new qualified observer
+(`tools/bootstrap_exception_observer.py`) arms hardware breakpoints on original
+libobjc.A.dylib `objc_exception_throw` (VM 0x28d5c) and libc++abi `__cxa_throw` (VM
+0x12227), resolved from live maps and authenticated by mapped-image SHA-256 before arming.
+On each hit it records the exception class name through the disassembly-verified read
+path (`objc_debug_class_getNameRaw`: bits at +0x20, mask `0xf007ffffffffff8`, class_ro_t
+name at +0x18), for an NSException its name and reason, and a bounded symbolized backtrace,
+then continues; it still stops only on SIGSEGV/SIGBUS/SIGILL/SIGTRAP and detaches after a
+bounded symbolized fault record. Synthetic qualification covers SIGRTMIN+1, handled int3,
+a caught C++ exception, a modeled Objective-C-style exception and the fault before any
+attachment. The fanotify preference recorder and the subject trace stay enabled to
+confirm cfprefsd's call 12 still answers EACCES. The observation window is at least 1,750
+seconds after registration under a detached supervisor. This paragraph is the pre-run
+plan; the Status blocker, gate row, metrics and acceptance checks are unchanged.
+
+
 ## Preserved capture records after provider rejection, 2026-10-23
 
 Preservation round `bootstrap-v80-capture-preservation-20261023-r1` waits for
