@@ -1,9 +1,81 @@
 ## Status
 Blocker: Original cfprefsd creates a preferences plist, but the server still rejects Sandbox call 12 with ENOSYS before validating its descriptor or confinement state, and CoreFoundation deletes the empty file.
-Evidence: .cache/evidence/native-thread-credential-20261023-opus-r1/summary.json
-Next: Build a retained-parent operation for Sandbox call 12 and bind each request to the v76 calling-thread subject, keeping ENOSYS until both are qualified.
+Evidence: .cache/evidence/native-credential-corrections-20261023-sol-r1/summary.json
+Next: Independently review the corrected credential provider before bootstrap adoption, then bind the calling-thread subject to a separately qualified retained-parent operation for Sandbox call 12 while keeping ENOSYS.
 
-## Per-thread credentials replace the process-wide subject cache
+## Credential sentinel and fork handoff corrections
+
+Frozen v76 remains blocked for adoption. This correction round addresses review
+F1, F2, F3 and F6 and freezes the v77 component provider
+`native-credential-corrections-v77-provider-r1`, snapshot
+`95c8cc16afb3d532f1ef92675b6026ec2260936f10b2607691a295a324f88cea`.
+Its 149 payloads and 18 directories are read-only. Bootstrap adoption still
+needs independent review. No original Apple executable or daemon runs here;
+Sandbox call 12 stays ENOSYS and all four acceptance checks remain false.
+
+`settid` now reverts on `0xffffff9b`, from read-only XNU
+`bsd/sys/kauth.h:64-65` and `bsd/kern/kern_prot.c:1188-1204`.
+`UINT32_MAX` is a distinct identity in that API and the single-ID setters;
+only `setreuid` and `setregid` translate conventional -1 to no-change.
+The gmuid opt-out uses the real KAUTH sentinel. Privilege still comes from
+the process and precedes reversion. A no-change two-ID call also leaves
+P_SUGID unchanged, as `bsd/kern/kern_credential.c:3937-3965` requires.
+The earlier comment citation errata are corrected in the built sources.
+
+Fork preparation now returns an error before forking when it cannot retain
+the caller credential. Registration binds a record to its preparing thread,
+the actual Linux forking thread's child, the registered Process relationship,
+Process birth, both task generations and a one-use token. The child claims it
+before returning to user code; acknowledgement releases the parent's record.
+Expired or unverifiable claims cannot continue under a fallback identity.
+There are 16 in-flight records per task, with five-second expiry, rather than
+16 successful forks retained for five seconds or the former claimed limit of
+32. The existing VM fork implementation remains an authenticated accepted
+object. The adapter workqueue creation marker stays; an ordinary pthread
+starting in adapter code still inherits its creator override. F4's cleared
+exec path is not redesigned.
+
+The same live literal control passes 8/21 on frozen v76 and 21/21 on the final
+candidate. It follows host notifyd's call order for two distinct clients and
+checks group restoration and gmuid. The before pressure control creates a
+UID-0 fallback child and only 16/33 correct children; the final control refuses
+capacity with EAGAIN and gives all 33 children the caller identity. A focused
+live registration probe passes 22 checks, including vfork/spawn errors and
+inheritance, late registration, expiry, replay, parent/sibling refusal, the
+actual creator thread and no-change P_SUGID. No original notifyd is executed.
+Host stand-ins separately pass 96 literal/identity and 105 fork checks.
+
+All six corrected credential modes pass on candidate r5. The final r6 server
+changes only the no-change P_SUGID condition; its literal, pressure and
+registration controls and all eight selected identity, fileport, dispatch,
+sync-IPC, workloop lifecycle and numeric regression steps pass. Five narrow
+unit cases and the separate workloop lifecycle host case pass. Historical
+`workloop_probe_sim` exit 18 remains a failure and is not promoted.
+Earlier stack-alignment, public errno-conversion and synthetic timeout failures
+remain in the evidence with their attempted bytes and results.
+
+The isolated build authenticates 553 prior workspace files and 47 accepted
+object inputs. It keeps 43 accepted objects; the two kept workqueue/workloop
+objects rebuild identically with the final header. All actual source bytes
+match the final checkout and release. The twelve protected v74 files remain
+unchanged and unexecuted; no default native build or broad discovery runs.
+
+Accepted installed bytes are restored. A measured `/usr/bin/id` on reused
+`wl75b` succeeds before its verified server shuts down. Final aux inventory
+has four live and 99 defunct processes, no server, tracer or owned bridge;
+all 541 recorded runtime handles are inactive. Seven owned server/launchd
+pairs account for the fourteen added defunct records. Other owner PID/start
+identities, counts and bootstrap's power inhibitor remain unchanged.
+Evidence is the Status path. The frozen receiving handoff is
+`native-credential-corrections-20261023-sol-r1-receiving-v1` under DATA;
+its verification and post-commit source comparison are beside the evidence.
+The original-process blocker, PORTING, README and metrics do not change.
+
+Executor: OpenAI `gpt-6.1-sol`, maximum reasoning, default service tier.
+Reused review fixtures and recording helpers include Anthropic
+`claude-opus-5-5` work. There are no nested agents.
+
+## Earlier: per-thread credentials replace the process-wide subject cache
 
 This round corrects the three credential failures measured in commit
 `1ace57c`. It releases frozen provider v76,

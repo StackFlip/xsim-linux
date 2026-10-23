@@ -53,7 +53,9 @@ static long send_thread_request(uint32_t task,uint32_t port,uint32_t operation,u
     message.request.header=(struct credential_header){19|(21<<8),60,task,port,0,716210};
     message.request.ndr[4]=1;message.request.operation=operation;message.request.first=first;message.request.second=second;
     message.request.address=address;message.request.extra=extra;
-    int result=mach_msg(&message,1|2,60,sizeof(message),port,0,0);
+    int forking=operation==XSIM_FORK_PREPARE||operation==XSIM_FORK_BIND||
+        operation==XSIM_FORK_CLAIM||operation==XSIM_FORK_RETIRE;
+    int result=mach_msg(&message,1|2|(forking?(0x10|0x100):0),60,sizeof(message),port,forking?1000:0,0);
     /* Transport failures are distinct from every server errno. */
     if(result)return result==0x10000002||result==0x10000003||result==0x10000010?-0x10000:-0x10001;
     if(message.reply.header.id!=716310||message.reply.header.remote||(message.reply.header.bits&0x80000000U)||
@@ -77,7 +79,7 @@ long xsim_sys_gettid(uint32_t *uid,uint32_t *gid){return thread_credentials(XSIM
 long xsim_sys_settid(uint32_t uid,uint32_t gid)
 {
     long result=thread_credentials(XSIM_SETTID,uid,gid,0,0);
-    if(!result&&uid!=XSIM_ID_NONE)__atomic_store_n(&overrides_seen,1,__ATOMIC_RELEASE);
+    if(!result&&uid!=XSIM_KAUTH_UID_NONE)__atomic_store_n(&overrides_seen,1,__ATOMIC_RELEASE);
     return result;
 }
 long xsim_sys_getgroups(uint32_t size,uint32_t *groups){return thread_credentials(XSIM_GETGROUPS,size,0,(uintptr_t)groups,0);}
@@ -88,7 +90,7 @@ long xsim_sys_initgroups(uint32_t size,const uint32_t *groups,uint32_t gmuid)
 #error build against a checked original bsdthread_create implementation
 #endif
 /* This library's own workqueue, workloop and manager threads. XNU gives
- * workqueue threads the process credential (kern_fork.c:1340-1346). The
+ * workqueue threads the process credential (kern_fork.c:1338-1346). The
  * creating Linux thread is marked only during its own synchronous creation;
  * a start routine's address says nothing about who created the thread. */
 #define CREATORS 64
@@ -128,52 +130,86 @@ long xsim_sys_bsdthread_create(void *function,void *argument,void *stack,void *p
     if(recorded&&result<0&&result>-4096)thread_credentials(XSIM_THREAD_CREATE_ABORT,0,0,(uintptr_t)pthread,0);
     return result;
 }
-/* The accepted fork entry keeps its per-fork state on the forking thread's
- * stack; that address names the same fork in the child's copied memory. */
-#define FORKS 32
-static struct {uintptr_t key;uint64_t token;} forks[FORKS];
-static uint32_t unrecorded_forks;
-void xsim_credential_fork_prepare(const void *key)
+/* Keep the accepted VM/Sandbox fork implementation. This entry surrounds it
+ * with a credential transaction. Preparation errors return before Linux fork;
+ * no user code runs in a child until its exact registration claims the record.
+ * The server has 16 in-flight records per task, released on acknowledgement.
+ */
+extern long xsim_sys_fork(void);
+static long linux_call(long n,long a,long b,long c,long d)
+{return __linux_syscall(n,a,b,c,d,0,0);}
+static uint64_t fork_clock(void)
 {
-    if(!__atomic_load_n(&overrides_seen,__ATOMIC_ACQUIRE))return;
-    uint64_t token=0;
-    if(thread_credentials(XSIM_FORK_PREPARE,0,0,(uintptr_t)&token,0)||!token)return;
-    for(unsigned i=0;i<FORKS;i++) {
-        uintptr_t expected=0;
-        if(__atomic_compare_exchange_n(&forks[i].key,&expected,(uintptr_t)key,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)) {
-            forks[i].token=token;return;
-        }
-    }
-    /* A child that cannot find its record reports an unresolved claim. This
-     * stays set for the image: later children also fail closed. */
-    __atomic_add_fetch(&unrecorded_forks,1,__ATOMIC_ACQ_REL);
-    thread_credentials(XSIM_FORK_RETIRE,0,0,token,0);
+    struct {long seconds,nanoseconds;} now={0};
+    if(linux_call(228,1,(uintptr_t)&now,0,0))return 0; /* CLOCK_MONOTONIC */
+    return (uint64_t)now.seconds*1000000000ull+(uint64_t)now.nanoseconds;
 }
-static void fork_child_claim(uint64_t token)
+static void fork_pause(void)
 {
-    /* The child's IPC space is new. The parent's cached task and reply port
-     * names stay invalid here until libSystem reinitializes Mach. */
+    struct {long seconds,nanoseconds;} delay={0,1000000};
+    linux_call(35,(uintptr_t)&delay,0,0,0);
+}
+static long fork_child_claim(uint64_t token)
+{
+    /* The copied cached ports are invalid until libSystem's child hooks. */
     uint32_t task=task_self_trap(),port=mach_reply_port();
-    if(!task||!port)return;
-    send_thread_request(task,port,XSIM_FORK_CLAIM,0,0,token,0);
-    mach_port_mod_refs(task,port,1,-1); /* MACH_PORT_RIGHT_RECEIVE */
-    mach_port_mod_refs(task,task,0,-1); /* task_self_trap's send reference */
+    if(!task||!port)return -5;
+    long result=send_thread_request(task,port,XSIM_FORK_CLAIM,0,0,token,0);
+    mach_port_mod_refs(task,port,1,-1);
+    mach_port_mod_refs(task,task,0,-1);
+    return result==-0x10000||result==-0x10001?-5:result;
 }
-void xsim_credential_fork_finish(const void *key,long result)
+static void failed_fork_child(long pid)
 {
-    /* Other parent threads' creation marks are not this child's threads. */
-    if(!result)for(unsigned i=0;i<CREATORS;i++)workqueue_creators[i]=0;
-    if(!__atomic_load_n(&overrides_seen,__ATOMIC_ACQUIRE))return;
-    uint64_t token=0;
-    for(unsigned i=0;i<FORKS;i++)if(__atomic_load_n(&forks[i].key,__ATOMIC_ACQUIRE)==(uintptr_t)key) {
-        token=forks[i].token;
-        if(result){forks[i].token=0;__atomic_store_n(&forks[i].key,0,__ATOMIC_RELEASE);}
-        break;
+    /* This is the Linux child just returned by the accepted fork entry. */
+    linux_call(62,pid,9,0,0);
+    uint64_t deadline=fork_clock()+1000000000ull;
+    for(unsigned attempt=0;attempt<1000;attempt++) {
+        long status=0;
+        long waited=linux_call(61,pid,(uintptr_t)&status,1,0); /* wait4 WNOHANG */
+        if(waited==pid||waited==-10)return;
+        uint64_t now=fork_clock();
+        if(!now||now>=deadline)return;
+        fork_pause();
     }
-    if(result<0){if(token)thread_credentials(XSIM_FORK_RETIRE,0,0,token,0);return;}
-    if(result>0)return; /* the parent's record stays for the child's claim, then expires */
-    uint32_t unrecorded=__atomic_load_n(&unrecorded_forks,__ATOMIC_ACQUIRE);
-    for(unsigned i=0;i<FORKS;i++){forks[i].key=0;forks[i].token=0;}
-    unrecorded_forks=0;
-    if(token||unrecorded)fork_child_claim(token);
+}
+/* Darling's checked BSD dispatcher enters syscall 2 with an eight-byte
+ * stack displacement. Normalize it before C uses aligned stack objects. */
+__attribute__((force_align_arg_pointer)) long xsim_credential_sys_fork(void)
+{
+    if(!__atomic_load_n(&overrides_seen,__ATOMIC_ACQUIRE))return xsim_sys_fork();
+    uint64_t token=0;
+    long prepared=thread_credentials(XSIM_FORK_PREPARE,0,0,(uintptr_t)&token,0);
+    if(prepared)return prepared;
+    if(!token)return -5;
+    long result=xsim_sys_fork();
+    if(result<0){thread_credentials(XSIM_FORK_RETIRE,0,0,token,0);return result;}
+    uint64_t now=fork_clock(),deadline=now+3000000000ull;
+    long status=-5;
+    if(result>0) {
+        if(now)for(unsigned attempt=0;attempt<3000;attempt++) {
+            status=thread_credentials(XSIM_FORK_BIND,(uint32_t)result,0,token,0);
+            if(status!=-35&&status!=-3)break;
+            now=fork_clock();
+            if(!now||now>=deadline)break;
+            fork_pause();
+        }
+        thread_credentials(XSIM_FORK_RETIRE,0,0,token,0);
+        if(!status)return result;
+        failed_fork_child(result);
+        return status==-35||status==-3?-35:status;
+    }
+    for(unsigned i=0;i<CREATORS;i++)workqueue_creators[i]=0;
+    if(now)for(unsigned attempt=0;attempt<3000;attempt++) {
+        status=fork_child_claim(token);
+        if(status!=-35)break;
+        now=fork_clock();
+        if(!now||now>=deadline)break;
+        fork_pause();
+    }
+    if(!status)return 0;
+    /* A failed/unverifiable claim cannot expose the inherited process ID.
+     * The parent observes the refusal or timeout and returns a fork error. */
+    linux_call(231,127,0,0,0); /* exit_group, before libc returns to user code */
+    __builtin_trap();
 }

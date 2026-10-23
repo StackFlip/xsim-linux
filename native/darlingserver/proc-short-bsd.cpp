@@ -2,6 +2,7 @@
  * IDs, stable starttime and all live threads prevent confusing a loader leader
  * with either another namespace's process or a fully terminated process. */
 #include <darlingserver/process.hpp>
+#include <darlingserver/thread.hpp>
 #include <darlingserver/registry.hpp>
 #include <darlingserver/duct-tape.h>
 #include <xsim-credentials.h>
@@ -87,6 +88,52 @@ int DarlingServer::Process::credentialSnapshot(struct xsim_credentials* out) con
     std::shared_lock lock(_rwlock);
     return _dead?-3:dtape_task_credential_snapshot(_dtapeTask,out);
 }
+/* The registry and parent Process object authenticate the relationship;
+ * the task locks below authenticate the two Darwin task generations. */
+extern "C" int dtape_task_credential_fork_bind(dtape_task_t*,dtape_thread_t*,dtape_task_t*,uint64_t,uint64_t);
+int DarlingServer::Process::bindForkCredential(dtape_thread_t* creator,uint32_t pid,uint64_t token)
+{
+    auto found=DarlingServer::processRegistry().lookupEntryByNSID(pid);
+    if(!found)return -3;
+    auto child=*found;
+    if(child.get()==this||child->parentProcess().get()!=this)return -1;
+    std::shared_lock parentLock(_rwlock);
+    std::shared_lock childLock(child->_rwlock);
+    if(_dead||child->_dead||_pendingReplacement||child->_pendingReplacement)return -3;
+    std::shared_ptr<DarlingServer::Thread> actualCreator;
+    for(const auto& [nsid,weak]:_threads) {
+        (void)nsid;
+        auto thread=weak.lock();
+        if(thread&&thread->_dtapeThread==creator){actualCreator=thread;break;}
+    }
+    if(!actualCreator)return -1;
+    // PPid authenticates the process. Linux's per-thread children list also
+    // binds this child to the thread that actually executed clone/fork.
+    std::ifstream children("/proc/"+std::to_string(_pid)+"/task/"+
+                           std::to_string(actualCreator->id())+"/children");
+    if(!children)return -45;
+    pid_t actualChild=0;bool isChild=false;
+    while(children>>actualChild)if(actualChild==child->_pid){isChild=true;break;}
+    if(!isChild)return -1;
+    linux_stat before{},after{};
+    std::string path="/proc/"+std::to_string(child->_pid)+"/stat";
+    if(!read_stat(path,before)||before.parent!=static_cast<uint32_t>(_pid)||
+       before.state=='Z'||before.state=='X')return -3;
+    /* Registration already selected these Process objects. Recheck procfs
+     * around the binding so death/reparenting does not become a new child. */
+    if(!read_stat(path,after)||before.start!=after.start||before.parent!=after.parent)return -3;
+    return dtape_task_credential_fork_bind(_dtapeTask,creator,child->_dtapeTask,token,child->_watchBirthSequence);
+}
+extern "C" uint64_t xsim_registered_credential_fork_birth(void* context)
+{return static_cast<DarlingServer::Process*>(context)->credentialForkBirth();}
+extern "C" int xsim_registered_credential_fork_bind(void* context,dtape_thread_t* creator,uint32_t pid,uint64_t token)
+{
+    try {
+        auto parent=static_cast<DarlingServer::Process*>(context);
+        return parent?parent->bindForkCredential(creator,pid,token):-3;
+    } catch(const std::bad_alloc&) {return -12;}
+    catch(...) {return -45;}
+}
 static int short_bsd_info(void* context,int32_t pid,uint64_t address,int32_t size)
 {
     if(size<64)return -12;
@@ -148,6 +195,6 @@ int xsim_linux_initial_credentials(pid_t pid,struct xsim_credentials* out)
         if(key=="Uid:")uid=true;else gid=true;
     }
     if(!uid||!gid)return -5;
-    actual.group_origin=XSIM_GROUPS_UNKNOWN_AT_ENTRY;actual.gmuid=XSIM_ID_NONE;
+    actual.group_origin=XSIM_GROUPS_UNKNOWN_AT_ENTRY;actual.gmuid=XSIM_KAUTH_UID_NONE;
     *out=actual;return 0;
 }

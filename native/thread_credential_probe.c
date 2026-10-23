@@ -12,6 +12,7 @@ extern int printf(const char *, ...), fflush(void *), *__error(void);
 extern int getpid(void);
 extern uint32_t getuid(void), geteuid(void), getgid(void), getegid(void);
 extern int setuid(uint32_t), seteuid(uint32_t), setegid(uint32_t);
+extern int setgid(uint32_t),setreuid(uint32_t,uint32_t),setregid(uint32_t,uint32_t);
 extern int getgroups(int, uint32_t *), setgroups(int, const uint32_t *), __initgroups(uint32_t, const uint32_t *, int);
 extern int pthread_getugid_np(uint32_t *, uint32_t *), pthread_setugid_np(uint32_t, uint32_t);
 extern int pthread_create(void **, const void *, void *(*)(void *), void *), pthread_join(void *, void **);
@@ -70,6 +71,17 @@ static int subject(struct xsim_credential_subject *out)
     int result = mach_msg(&m, 1 | 2, 60, sizeof(m), port, 0, 0);
     if (result) { mig_dealloc_reply_port(port); return -1000; }
     if (m.r.h.id != 716310 || m.r.code) { mach_msg_destroy(&m); return m.r.code ? m.r.code : -1001; }
+    return m.r.result;
+}
+static int credential_operation(uint32_t operation,uint32_t first,uint64_t address)
+{
+    union {struct subject_request q;struct subject_reply r;unsigned char bytes[128];} m={0};
+    uint32_t port=mig_get_reply_port();
+    m.q.h=(struct header){19|(21<<8),60,mach_task_self_,port,0,716210};
+    m.q.ndr[4]=1;m.q.operation=operation;m.q.first=first;m.q.address=address;
+    int r=mach_msg(&m,1|2|0x10|0x100,60,sizeof(m),port,1000,0);
+    if(r){mig_dealloc_reply_port(port);return -1000;}
+    if(m.r.h.id!=716310||m.r.code){mach_msg_destroy(&m);return -1001;}
     return m.r.result;
 }
 static void report_subject(const char *label)
@@ -165,10 +177,10 @@ static void *worker_a(void *unused)
     if (!wait_flag(&leader_checked, 1)) return (void *)1;
     call12("call12_with_override");
     check("a_double_set_eperm", setugid(1003, 1004, &error) == -1 && error == 1, "settid_with_override", error, 0);
-    check("a_revert", setugid(UINT32_MAX, UINT32_MAX, &error) == 0 && no_override() && identity_is(0, 0),
+    check("a_revert", setugid(0xffffff9bu, 0xffffff9bu, &error) == 0 && no_override() && identity_is(0, 0),
           "revert_restores_process_credential", error, getuid());
     report_subject("a_reverted");
-    check("a_second_revert_eperm", setugid(UINT32_MAX, UINT32_MAX, &error) == -1 && error == 1,
+    check("a_second_revert_eperm", setugid(0xffffff9bu, 0xffffff9bu, &error) == -1 && error == 1,
           "revert_without_override", error, 0);
     atomic_store(&stage, 2);
     return 0;
@@ -211,7 +223,7 @@ static void *privileged_worker(void *unused)
     check("w_settid", setugid(1001, 1002, &error) == 0, "settid_root_process", error, 0);
     atomic_store(&pstage, 1);
     if (!wait_flag(&pstage, 2)) return (void *)1;
-    check("w_revert_refused_unprivileged", setugid(UINT32_MAX, UINT32_MAX, &error) == -1 && error == 1,
+    check("w_revert_refused_unprivileged", setugid(0xffffff9bu, 0xffffff9bu, &error) == -1 && error == 1,
           "proc_suser_precedes_revert", error, 0);
     check("w_override_survives_process_seteuid", override_is(1001, 1002), "override_independent_of_process", getuid(), geteuid());
     const uint32_t list[] = {7};
@@ -219,7 +231,7 @@ static void *privileged_worker(void *unused)
     check("w_setgroups_refused_unprivileged", r == -1 && error == 1, "process_privilege_for_override_groups", r, error);
     atomic_store(&pstage, 3);
     if (!wait_flag(&pstage, 4)) return (void *)1;
-    check("w_revert_after_privilege_returns", setugid(UINT32_MAX, UINT32_MAX, &error) == 0 && no_override(),
+    check("w_revert_after_privilege_returns", setugid(0xffffff9bu, 0xffffff9bu, &error) == 0 && no_override(),
           "revert_with_privilege", error, 0);
     return 0;
 }
@@ -261,7 +273,7 @@ static void *groups_worker(void *unused)
     report_subject("gw_override_groups");
     atomic_store(&gstage, 1);
     if (!wait_flag(&gstage, 2)) return (void *)1;
-    check("gw_revert_restores_process_groups", setugid(UINT32_MAX, UINT32_MAX, &error) == 0 &&
+    check("gw_revert_restores_process_groups", setugid(0xffffff9bu, 0xffffff9bu, &error) == 0 &&
           groups(list, 16, &error) == 2 && list[0] == 3003 && list[1] == 4004, "revert", list[0], list[1]);
     return 0;
 }
@@ -331,7 +343,7 @@ static void *forking_worker(void *unused)
     fork_result_override = child > 0 ? child_status(child) : -1;
     atomic_store(&fstage, 1);
     if (!wait_flag(&fstage, 2)) return (void *)1;
-    setugid(UINT32_MAX, UINT32_MAX, &error);
+    setugid(0xffffff9bu, 0xffffff9bu, &error);
     return 0;
 }
 static void fork_mode(void)
@@ -444,9 +456,9 @@ static void errors_mode(void)
     boundary("gettid_with_override", "pthread_getugid_np", r, e, 0, 0);
     boundary("gettid_override_values", "uid_gid_out", uid == 1001 && gid == 1002 ? 0 : 1, 0, 0, 0);
     printf("values gettid_uid=%u gettid_gid=%u\n", uid, gid); fflush(0);
-    *__error() = 0; r = pthread_setugid_np(UINT32_MAX, UINT32_MAX); e = *__error();
+    *__error() = 0; r = pthread_setugid_np(0xffffff9bu, 0xffffff9bu); e = *__error();
     boundary("settid_revert", "pthread_setugid_np(NONE,NONE)", r, e, 0, 0);
-    *__error() = 0; r = pthread_setugid_np(UINT32_MAX, UINT32_MAX); e = *__error();
+    *__error() = 0; r = pthread_setugid_np(0xffffff9bu, 0xffffff9bu); e = *__error();
     boundary("settid_revert_without_override", "pthread_setugid_np(NONE,NONE)", r, e, -1, 1);
     *__error() = 0; r = setuid(1001); e = *__error();
     boundary("setuid_permanent_drop", "setuid(1001)", r, e, 0, 0);
@@ -466,6 +478,78 @@ static void errors_mode(void)
     printf("values groups=%u,%u\n", list[0], list[1]); fflush(0);
 }
 
+/* Original contract literals, not implementation constants. The call order
+ * is host notifyd _path_stat's independently recorded order; only this
+ * synthetic program executes, through the original system libraries. */
+static void contract_mode(void)
+{
+    int e=0;long r;uint32_t list[16]={0};struct xsim_credential_subject s={0};
+    r=setugid(0xffffff9bu,0xffffff9bu,&e);
+    boundary("literal_none_without_override","settid(0xffffff9b)",r,e,-1,1);
+    r=setugid(1001,20,&e);boundary("literal_override_setup","settid(1001,20)",r,e,0,0);
+    r=setugid(0xffffffffu,0xffffffffu,&e);
+    boundary("minus_one_does_not_revert","settid(0xffffffff)",r,e,-1,1);
+    r=setugid(0xffffff9bu,0xffffff9bu,&e);
+    boundary("literal_none_reverts","settid(0xffffff9b)",r,e,0,0);
+    check("literal_override_absent",no_override(),"gettid_esrch",getuid(),getegid());
+    /* Recover the baseline control's stuck thread only with its own old
+     * sentinel, so the two-client sequence starts from the same state. */
+    if(!no_override())setugid(0xffffffffu,0xffffffffu,&e);
+    const uint32_t saved[]={0,1,2};
+    for(unsigned client=0;client<2;client++) {
+        uint32_t uid=client?501:1000,gid=client?30:20,wanted[]={gid,4242};
+        *__error()=0;r=__initgroups(2,wanted,(int)uid);e=*__error();
+        boundary("path_stat_initgroups","initgroups(client)",r,e,0,0);
+        r=setugid(uid,gid,&e);boundary("path_stat_settid","settid(client)",r,e,0,0);
+        check("path_stat_distinct_client",identity_is(uid,gid),"selected_client",getuid(),getegid());
+        r=setugid(0xffffff9bu,0xffffff9bu,&e);boundary("path_stat_revert","settid(0xffffff9b)",r,e,0,0);
+        *__error()=0;r=__initgroups(3,saved,0);e=*__error();boundary("path_stat_restore","initgroups(saved)",r,e,0,0);
+        int n=groups(list,16,&e);
+        check("path_stat_groups_restored",no_override()&&n==3&&list[0]==0&&list[1]==1&&list[2]==2&&getegid()==0,
+              "process_and_thread_group_restore",n,getegid());
+        report_subject(client?"notifyd_second_client_restored":"notifyd_first_client_restored");
+    }
+    if(!no_override())setugid(0xffffffffu,0xffffffffu,&e);
+    r=__initgroups(3,saved,(int)0xffffff9bu);
+    int sr=subject(&s);
+    check("gmuid_literal_none",r==0&&sr==0&&s.subject.gmuid==0xffffff9bu&&(s.subject.flags&1u),"nomemberd",s.subject.gmuid,s.subject.flags);
+    r=__initgroups(3,saved,(int)0xffffffffu);sr=subject(&s);
+    check("gmuid_minus_one_is_not_none",r==0&&sr==0&&s.subject.gmuid==0xffffffffu&&!(s.subject.flags&1u),"memberd_uid",s.subject.gmuid,s.subject.flags);
+    r=setugid(0xffffffffu,0xffffff9bu,&e);sr=subject(&s);
+    check("minus_one_without_override_is_id",r==0&&sr==0&&s.subject.uid[1]==0xffffffffu&&s.subject.gid[1]==0xffffff9bu,"settid_identity_bits",s.subject.uid[1],s.subject.gid[1]);
+    setugid(0xffffff9bu,0xffffff9bu,&e);
+    if(!no_override())setugid(0xffffffffu,0xffffffffu,&e);
+    call12("contract_call12_unchanged");
+}
+
+static void fork_pressure_mode(void)
+{
+    int e=0;check("pressure_override",setugid(1001,1002,&e)==0,"settid",e,0);
+    uint64_t tokens[16]={0};int prepared=0;
+    for(unsigned i=0;i<16;i++)prepared+=credential_operation(23,0,(uintptr_t)&tokens[i])==0&&tokens[i];
+    check("prepare_actual_sixteen_slots",prepared==16,"actual_server_capacity",prepared,16);
+    *__error()=0;int child=fork();e=*__error();
+    if(!child){printf("incorrect_fallback_child uid=%u\n",getuid());fflush(0);_exit(97);}
+    boundary("preparation_exhaustion_refused","fork_at_capacity",child,e,-1,35);
+    if(child>0)check("baseline_fallback_observed",child_status(child)==97,"before_failure_control",child,0);
+    int retired=0;for(unsigned i=0;i<16;i++)retired+=credential_operation(25,0,tokens[i])==0;
+    check("all_preparations_released",retired==16,"retire",retired,16);
+    long begin=__linux_syscall(228,1,(uintptr_t)(long[2]){0},0,0,0,0);(void)begin;
+    int correct=0;
+    for(unsigned i=0;i<33;i++) {
+        child=fork();
+        if(!child)_exit(no_override()&&identity_is(1001,1002)?0:98);
+        if(child>0&&child_status(child)==0)correct++;
+    }
+    check("thirty_three_successes_release_records",correct==33,"over_twice_actual_slots",correct,33);
+    uint64_t token=0;int pr=credential_operation(23,0,(uintptr_t)&token);
+    int claim=credential_operation(24,0,token);
+    check("parent_claim_refused",pr==0&&claim==-1&&getuid()==1001,"no_self_claim",claim,getuid());
+    credential_operation(25,0,token);
+    check("pressure_parent_unchanged",override_is(1001,1002),"caller_keeps_override",getuid(),getgid());
+    call12("pressure_call12_unchanged");
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return 2;
@@ -479,6 +563,8 @@ int main(int argc, char **argv)
     else if (eq(argv[1], "groups")) groups_mode();
     else if (eq(argv[1], "fork")) fork_mode();
     else if (eq(argv[1], "errors")) errors_mode();
+    else if (eq(argv[1], "contract")) contract_mode();
+    else if (eq(argv[1], "fork-pressure")) fork_pressure_mode();
     else if (eq(argv[1], "exec")) {
         void *w = 0, *v = 0;
         pthread_create(&w, 0, execing_worker, 0);

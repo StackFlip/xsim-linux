@@ -29,10 +29,6 @@ int xsim_sandbox_rpc(uint32_t operation,uint64_t policy,int32_t request,uint64_t
     if(operation==4){records->canceled++;return 0;}
     return -78;
 }
-/* The credential hooks see the same per-fork state in both processes. */
-static __thread const void *credential_key;
-void xsim_credential_fork_prepare(const void *key){credential_key=key;}
-void xsim_credential_fork_finish(const void *key,long result){if(key!=credential_key)abort();(void)result;}
 static pthread_mutex_t fork_lock=PTHREAD_MUTEX_INITIALIZER;
 static int count_fds(void){int count=0;for(int i=0;i<256;i++)count+=fcntl(i,F_GETFD)!=-1;return count;}
 static void *concurrent(void *unused) {

@@ -129,6 +129,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
                       "_sys_fork","_sys_mmap","_sys_munmap","_mach_make_memory_entry_64",
                     "_sys_mprotect","_mach_vm_protect"):
             target="_xsim"+symbol
+        if symbol=="_sys_fork" and with_thread_credentials: target="_xsim_credential_sys_fork"
         if symbol in credential_symbols: target="_xsim"+symbol
         if symbol in ("_os_unfair_lock_lock","_os_unfair_lock_unlock"):
             target="_xsim"+symbol
@@ -240,6 +241,28 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
         if symbol=="___libkernel_init" and output[offset:offset+8]!=bytes.fromhex("554889e54883ec30"):
             raise ValueError("unsupported kernel initializer trampoline prologue")
         output[offset:offset+8]=b"\xff\x25"+struct.pack("<i",address+index*8-function-6)+b"\x90\x90"
+    fork_error_branches=[]
+    if with_thread_credentials:
+        # These checked Darling-generated wrappers compare raw negative BSD
+        # errno against zero with unsigned JAE, which always skips cerror.
+        # Fork preparation now has a real EAGAIN path. Preserve the raw
+        # sys_fork ABI for spawn, and fix only the public fork/vfork error branches.
+        for symbol,delta,move_delta,expected in (("___fork",0x12,0x14,b"\x73\x14"),("_vfork",0x2e,0x3b,b"\x73\x13")):
+            branch=image.symbols[symbol]+delta
+            offset=image.file_offset(branch)
+            if bytes(image.data[offset:offset+2])!=expected:
+                raise ValueError(f"unsupported {symbol} error branch; refusing to patch")
+            output[offset]=0x7d # signed JGE, raw negative errors reach cerror
+            move=image.file_offset(image.symbols[symbol]+move_delta)
+            if bytes(image.data[move:move+3])!=b"\x48\x89\xc7":
+                raise ValueError(f"unsupported {symbol} cerror argument; refusing to patch")
+            # cerror takes a positive errno. NEG EAX; XCHG EAX,EDI fits
+            # the checked three-byte MOV RAX,RDI without moving any code.
+            output[move:move+3]=b"\xf7\xd8\x97"
+            fork_error_branches.append({"symbol":symbol,"address":branch,"from":expected.hex(),
+                                        "to":bytes(output[offset:offset+2]).hex(),
+                                        "errno_argument_address":image.symbols[symbol]+move_delta,
+                                        "errno_argument_from":"4889c7","errno_argument_to":"f7d897"})
     segment=struct.pack("<II16s4Q4I",0x19,152,b"__XSIM_KERN",address,4096,
                         file_offset,4096,3,3,1,0)
     segment+=struct.pack("<16s16s2Q8I",b"__data",b"__XSIM_KERN",address,len(redirects)*8,
@@ -264,6 +287,7 @@ def patch(original, destination, with_work_interval=False, with_kernel_init=Fals
             "reexport":LIBRARY,"architecture":"x86_64",
             "redirected_functions":list(redirects)}
     if syscall_bindings: report["syscall_table_bindings"]=syscall_bindings
+    if fork_error_branches: report["fork_error_branches"]=fork_error_branches
     destination.with_suffix(".json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
 

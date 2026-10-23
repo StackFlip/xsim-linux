@@ -10,11 +10,13 @@ enum xsim_credential_operation {
 enum xsim_thread_credential_operation {
     XSIM_GETTID=16,XSIM_SETTID,XSIM_GETGROUPS,XSIM_SETGROUPS,XSIM_INITGROUPS,
     XSIM_THREAD_CREATE_PREPARE,XSIM_THREAD_CREATE_ABORT,
-    XSIM_FORK_PREPARE,XSIM_FORK_CLAIM,XSIM_FORK_RETIRE,XSIM_CREDENTIAL_SUBJECT
+    XSIM_FORK_PREPARE,XSIM_FORK_CLAIM,XSIM_FORK_RETIRE,XSIM_CREDENTIAL_SUBJECT,
+    XSIM_FORK_BIND
 };
 enum { XSIM_REAL_ID,XSIM_EFFECTIVE_ID,XSIM_SAVED_ID };
 #define XSIM_NGROUPS 16                 /* xnu bsd/sys/syslimits.h NGROUPS_MAX */
-#define XSIM_ID_NONE UINT32_MAX         /* KAUTH_UID_NONE / KAUTH_GID_NONE */
+#define XSIM_KAUTH_UID_NONE (UINT32_MAX - 100u) /* xnu bsd/sys/kauth.h:64 */
+#define XSIM_KAUTH_GID_NONE (UINT32_MAX - 100u) /* xnu bsd/sys/kauth.h:65 */
 #define XSIM_CRED_NOMEMBERD 0x1u        /* xnu CRF_NOMEMBERD */
 #define XSIM_CRED_MEMBERSHIP_KNOWN 0x2u /* NOMEMBERD and gmuid are authoritative */
 #define XSIM_CRED_FORK_UNRESOLVED 0x4u  /* forking thread's credential was not claimed */
@@ -33,9 +35,8 @@ int xsim_credentials_apply(struct xsim_credentials *,uint32_t,uint32_t,uint32_t,
 void xsim_credentials_exec(struct xsim_credentials *);
 int xsim_credentials_setgroups(struct xsim_credentials *,uint32_t,const uint32_t *,uint32_t,uint32_t);
 void xsim_credentials_setuidgid(struct xsim_credentials *,const struct xsim_credentials *,uint32_t,uint32_t);
-/* Adapter fork hooks: the forking thread's record and the child's claim. */
-void xsim_credential_fork_prepare(const void *);
-void xsim_credential_fork_finish(const void *,long);
+/* Credential transaction around the accepted fork entry, including spawn. */
+long xsim_credential_sys_fork(void);
 /* The adapter's own workqueue-style threads, which inherit no override. */
 int xsim_workqueue_pthread_create(void *,void *(*)(void *),void *);
 
@@ -43,11 +44,17 @@ int xsim_workqueue_pthread_create(void *,void *(*)(void *),void *);
  * and guarded by the task lock. The subject is the diagnostic ABI. */
 #define XSIM_CREDENTIAL_SLOTS 16
 struct xsim_thread_credential {uint32_t present;struct xsim_credentials cred;};
-struct xsim_credential_slot {uint64_t key,expires;uint32_t used;struct xsim_credentials cred;};
+struct xsim_credential_slot {
+    uint64_t key,expires,creator,child_eid,born_after;
+    uint32_t used,generation,child_generation;
+    struct xsim_credentials cred;
+};
 struct xsim_task_credential_state {
-    uint64_t version;
+    uint64_t version,parent_eid,completed_fork;
+    uint32_t parent_generation,fork_tracking;
+    struct xsim_credential_slot incoming_fork;
     struct xsim_credential_slot creations[XSIM_CREDENTIAL_SLOTS]; /* key: new pthread object */
-    struct xsim_credential_slot forks[XSIM_CREDENTIAL_SLOTS];     /* key: random fork token */
+    struct xsim_credential_slot forks[XSIM_CREDENTIAL_SLOTS];     /* prepared or awaiting child acknowledgement */
 };
 struct xsim_credential_subject {
     uint32_t size,selected;             /* selected: 0 process, 1 thread override */

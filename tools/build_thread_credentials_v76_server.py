@@ -19,7 +19,8 @@ HEADER = ROOT / 'native/iokit_power_bridge.h'
 
 
 def patches():
-    return [*v68.patches(), ROOT / 'native/patches/darlingserver-thread-credentials-v76.patch']
+    return [*v68.patches(), ROOT / 'native/patches/darlingserver-thread-credentials-v76.patch',
+            ROOT / 'native/patches/darlingserver-credential-fork-v77.patch']
 
 
 if __name__ == '__main__':

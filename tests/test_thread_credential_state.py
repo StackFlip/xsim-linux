@@ -30,7 +30,7 @@ static void apply(struct xsim_credentials *s,unsigned op,unsigned a,unsigned b,i
 int main(void)
 {
  /* A Linux-entered root task: triplets known, the group list unknown. */
- struct xsim_credentials root={{0,0,0},{0,0,0},0,0,{0},XSIM_ID_NONE,0,XSIM_GROUPS_UNKNOWN_AT_ENTRY};
+ struct xsim_credentials root={{0,0,0},{0,0,0},0,0,{0},XSIM_KAUTH_UID_NONE,0,XSIM_GROUPS_UNKNOWN_AT_ENTRY};
  struct xsim_credentials entry=root;
  apply(&root,XSIM_SETEGID,20,0,0);
  assert(root.gid[1]==20&&root.ngroups==0&&!(root.flags&XSIM_CRED_MEMBERSHIP_KNOWN));
@@ -40,14 +40,14 @@ int main(void)
  /* setgroups replaces the list and the effective GID is its first entry. */
  unsigned list[2]={1002,4242};
  struct xsim_credentials known=entry;
- assert(xsim_credentials_setgroups(&known,2,list,XSIM_ID_NONE,XSIM_GROUPS_SETGROUPS)==1);
+ assert(xsim_credentials_setgroups(&known,2,list,XSIM_KAUTH_UID_NONE,XSIM_GROUPS_SETGROUPS)==1);
  assert(known.ngroups==2&&known.groups[0]==1002&&known.groups[1]==4242&&known.gid[1]==1002);
  assert(known.gid[0]==0&&known.gid[2]==0&&known.changed);
- assert(known.flags==(XSIM_CRED_MEMBERSHIP_KNOWN|XSIM_CRED_NOMEMBERD)&&known.gmuid==XSIM_ID_NONE);
+ assert(known.flags==(XSIM_CRED_MEMBERSHIP_KNOWN|XSIM_CRED_NOMEMBERD)&&known.gmuid==XSIM_KAUTH_UID_NONE);
  assert(known.group_origin==XSIM_GROUPS_SETGROUPS);
- assert(xsim_credentials_setgroups(&known,2,list,XSIM_ID_NONE,XSIM_GROUPS_SETGROUPS)==0);
+ assert(xsim_credentials_setgroups(&known,2,list,XSIM_KAUTH_UID_NONE,XSIM_GROUPS_SETGROUPS)==0);
  struct xsim_credentials before=known;
- assert(xsim_credentials_setgroups(&known,17,list,XSIM_ID_NONE,XSIM_GROUPS_SETGROUPS)==-22);
+ assert(xsim_credentials_setgroups(&known,17,list,XSIM_KAUTH_UID_NONE,XSIM_GROUPS_SETGROUPS)==-22);
  assert(!memcmp(&before,&known,sizeof(known)));
 
  /* A rotation keeps both members; a new EGID displaces and opts out. */
@@ -59,10 +59,10 @@ int main(void)
  apply(&joined,XSIM_SETUID,0,0,0);
  assert(joined.gmuid==0);
  apply(&joined,XSIM_SETEGID,7,0,0);
- assert(joined.groups[0]==7&&joined.groups[1]==4242&&(joined.flags&XSIM_CRED_NOMEMBERD)&&joined.gmuid==XSIM_ID_NONE);
+ assert(joined.groups[0]==7&&joined.groups[1]==4242&&(joined.flags&XSIM_CRED_NOMEMBERD)&&joined.gmuid==XSIM_KAUTH_UID_NONE);
 
  /* Clearing installs [0]: the effective GID becomes 0. */
- assert(xsim_credentials_setgroups(&known,0,0,XSIM_ID_NONE,XSIM_GROUPS_SETGROUPS)==1);
+ assert(xsim_credentials_setgroups(&known,0,0,XSIM_KAUTH_UID_NONE,XSIM_GROUPS_SETGROUPS)==1);
  assert(known.ngroups==1&&known.groups[0]==0&&known.groups[1]==0&&known.gid[1]==0);
 
  /* settid: one UID and one GID everywhere, the GID as the only group. */
@@ -70,7 +70,7 @@ int main(void)
  xsim_credentials_setuidgid(&thread,&joined,1001,1002);
  for(int i=0;i<3;i++)assert(thread.uid[i]==1001&&thread.gid[i]==1002);
  assert(thread.ngroups==1&&thread.groups[0]==1002&&thread.group_origin==XSIM_GROUPS_SETTID&&!thread.changed);
- assert(thread.flags==(XSIM_CRED_MEMBERSHIP_KNOWN|XSIM_CRED_NOMEMBERD)&&thread.gmuid==XSIM_ID_NONE);
+ assert(thread.flags==(XSIM_CRED_MEMBERSHIP_KNOWN|XSIM_CRED_NOMEMBERD)&&thread.gmuid==XSIM_KAUTH_UID_NONE);
  struct xsim_credentials participating=entry;
  assert(xsim_credentials_setgroups(&participating,1,list,501,XSIM_GROUPS_INITGROUPS)==1);
  xsim_credentials_setuidgid(&thread,&participating,1001,1002);

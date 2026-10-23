@@ -25,7 +25,8 @@ int main(void)
  struct xsim_credentials root={.uid={0,0,0},.gid={0,0,0}};
  apply(&root,XSIM_SETEUID,1000,0,0);
  assert(root.uid[0]==0&&root.uid[1]==1000&&root.uid[2]==0);
- apply(&root,XSIM_SETEUID,1000,0,0);
+ /* kern_prot.c:805-807 checks real/saved IDs before no-change. */
+ apply(&root,XSIM_SETEUID,1000,0,-1);
  apply(&root,XSIM_SETUID,2000,0,-1);
  apply(&root,XSIM_SETGID,2000,0,-1);
  apply(&root,XSIM_SETEUID,0,0,0);
