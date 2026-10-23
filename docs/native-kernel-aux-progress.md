@@ -1,7 +1,31 @@
 ## Status
 Blocker: Original cfprefsd's Sandbox call 12 on its preferences plist returns EACCES because the parent-directory authorization evaluates the Darwin credential against the root-owned directory while the process's file operations run as the container's uid 0, so CoreFoundation reports the path inaccessible and deletes the empty plist.
 Evidence: .cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/summary.json
-Next: Bootstrap may receive the frozen server-only release native-sandbox-call12-v82-provider-r1 (snapshot 33e0b408) over its retained v80 composition on a new short prefix and run one original untraced replay watching whether com.apple.PrototypeTools.plist persists with real bytes and whether the migration-completion plist persists so the next boot skips migration.
+Next: Bootstrap must retain its v82 composition a0fa6129; v83 is unqualified after the call-12 read-only fixture check failed, with the stop and missing regression runs recorded in .cache/evidence/native-sandbox-audit-token-check-20261024-sol-r2/records/stop.json.
+
+## v83 qualification stopped; aux restored, 2026-10-24 (Sol r2)
+
+No v83 provider release is created. The required first call-12 matrix mode
+failed, so the brief's stop condition prevents the remaining modes,
+credential regressions and freeze. The exact commands, outputs, exits and
+timing are in `.cache/evidence/native-sandbox-audit-token-check-20261024-sol-r2/`.
+The source correction is committed as an unqualified candidate, and no
+original daemon, persistence, migration or Simulator acceptance advance is
+claimed. The original-process Blocker and Evidence lines stay unchanged.
+
+Cleanup passes. The inherited server 4015/start 1151668/SHA 357ac0ab and
+candidate server 6942/start 1549344/SHA f6a7f7d9 were each authenticated and
+shut down with explicit DPREFIX. Their zombie .init.pid files are preserved
+aside. The read-only fixture is unmounted. All eight installed-file hashes
+match the accepted baseline: server 21c09915, host adapter a4a4361d, kernel
+87ed8754, with accepted overlay adapter 2ccc49f6 and simulator kernel
+ce28a1a2 unchanged. The idle prefix is wl75b and the accepted overlay is
+ios26-workloop-lifecycle-v75-aux-r1-overlay. Final read-only inventory finds
+only sleep and the two retained runtime FUSE daemons as persistent live
+aux processes, four defunct processes, zero tracers and no server or bridge.
+Host-only observations retain bootstrap server host 46317/start 105289 on
+bootstrap-v82-prefix; native and display have no live server. No other
+container was entered or changed. See records/final-inventory.json.
 
 ## v83 audit-token probe passes; call-12 fixture check fails, 2026-10-24 (Sol r2)
 
