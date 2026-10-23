@@ -121,6 +121,10 @@ thread with `t3_thread_launch`, sending the user's original first message
 unchanged plus one line pointing at that note. The replacement inherits
 ownership, evidence, and every stop, and picks the next original Apple
 process to advance. This handoff has kept the goal running for days.
+A coordinator that dies at its provider's limit cannot hand off; the
+watchdog task on the daily-review thread (T3 `mcp:936609d2`, free-tier GLM
+Flash) checks every 30 minutes and launches the same replacement, on the
+other provider when the dead one hit a limit.
 
 ## Progress notes
 

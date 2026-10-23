@@ -972,3 +972,16 @@ at the reset; a brief all three reject stops. The daily review thread is
 moved from `opencode-go/glm-5.3-flash` to the free-tier
 `opencode/glm-5.3-flash-free`, which is outside the Go budget, so the 18:00
 review keeps running.
+
+### Coordinator watchdog
+
+The relaunch rule only works while the dying coordinator can still act; a
+provider limit ends it before that. At the user's request a second
+scheduled task on the daily-review thread (`mcp:936609d2`, now on free-tier
+GLM Flash) runs every 30 minutes: it finds the newest unsettled top-level
+thread titled "Run iOS Simulator with GUI on Linux", treats it as alive if
+it is active, younger than 30 minutes, updated within 120 minutes, or has an
+active child thread, and otherwise launches one replacement with the user's
+original first message plus a pointer to the newest coordination note,
+switching provider when the dead coordinator hit a limit. `CLAUDE.md`
+records the watchdog beside the relaunch rule.
