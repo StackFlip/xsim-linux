@@ -556,3 +556,14 @@ truth table and credential regressions, and freezes v82 over v80 (brief
 (15) bootstrap captures the exception backboardd throws after migration and
 resolves the unwinder backtrace on the retained v80 prefix. The v81 panic
 diagnostic drops below both; the panic did not recur in two long windows.
+
+### Dispatches 14 and 15 sent to GLM-5.3 at its reset (14:59 UTC, reasoning high)
+
+| # | Owner | Brief | Measured run |
+| --- | --- | --- | --- |
+| 14 | kernel-aux | `.cache/evidence/native-sandbox-call12-eacces-20261023-glm-r1/coordinator-brief.txt` | reproduce cfprefsd's EACCES with the probe in a root-owned 0755 directory as a NONE task at Linux uid 0; correct the credential the parent authorization uses; truth table, matrix and credential regressions; freeze v82 server-only over v80 |
+| 15 | bootstrap | `.cache/evidence/bootstrap-v80-exception-capture-20261023-glm-r5/coordinator-brief.txt` | one replay on retained v80 with a qualified exception-throw observer on backboardd from the end of migration; name the exception, reason, throw site and the symbolized unwinder backtrace |
+
+The v81 panic brief (dispatch 10) stays preserved at its resume point and is
+not re-dispatched while both of these run; the panic has not recurred in two
+long windows.
