@@ -957,3 +957,18 @@ continues the unchanged brief from step 2 and cleans up
 (`.cache/evidence/native-sandbox-audit-token-check-20261024-sol-r2/coordinator-brief.txt`).
 GLM has reached its limits for the night; it is not re-dispatched before
 the user shows a reset.
+
+### OpenCode weekly limit reached (dashboard about 21:40 UTC)
+
+Rolling 60% used, weekly over 99% used and resetting in 2 days 2 hours
+(about 2026-10-25 23:40 UTC), monthly 50%. GLM-5.3 is unavailable until
+that reset; capacity, not a filter. Today GLM completed four rounds
+(memory-entry qualification and release, call-12 qualification, the v82
+credential correction) and two step-one checkpoints (the v80 integration
+and the v83 baseline), and lost one round to the host freeze and one to its
+own controller. Until the reset, filtered-class briefs go to Codex first
+and, if Codex rejects, to Claude as the rule orders, with GLM eligible again
+at the reset; a brief all three reject stops. The daily review thread is
+moved from `opencode-go/glm-5.3-flash` to the free-tier
+`opencode/glm-5.3-flash-free`, which is outside the Go budget, so the 18:00
+review keeps running.
