@@ -1,7 +1,47 @@
 ## Status
-Blocker: Original SpringBoard traps in BacklightServicesHost with a nil stored CADisplayStateControl, and the producing mainDisplay and stateControl returns on its production path remain uncaptured.
-Evidence: `.cache/evidence/display-cadisplay-state-control-v1/summary.json`
-Next: Bootstrap reruns the full suite with the corrected Indigo model while its original SpringBoard getter capture remains separate and kernel memory-entry work stays stopped.
+Blocker: Original backboardd's fourth SimFramebuffer presentation is a nonzero-origin partial update rejected by bootstrap's accepted listener, after which backboardd dies.
+Evidence: `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/final-summary.json`
+Next: Bootstrap replays original backboardd and SpringBoard with the corrected display handoff after the original Core Animation control passes.
+
+## Captured progress rectangle and listener regressions pass (2026-10-23)
+
+The receiving capsule proves the fourth presentation reuses a full 1170x2532
+BGRA surface, stride 4864. The same surface ID appears in its full seed and
+its fourth request. The identity helper now copies identical bounded rectangles
+from the same source coordinates into the seeded canvas, including nonzero
+origins. Full presentations still copy row padding. Different rectangles,
+out-of-bounds rectangles, unknown flags and updates before a full seed remain
+unsupported. Source and canvas layouts must still match.
+
+Live attempt synthetic-r2 exits 0 in 100.887 seconds on xsim-display. One
+listener, Darwin PID 3271, serves five client lifetimes and retires all five.
+The synthetic original-framework client, PID 3273/generation 3103, creates an
+actual full-size IOSurface through the existing parent host bridge. Its fourth
+request carries (226,1230,718,12) twice, flags 24, and exports 0. A passive
+byte-for-byte capture records the exact payload forwarded to Qt. Every payload
+byte matches the expected canvas. The rectangle changes 25,848 color bytes,
+and zero bytes outside it. Alpha stays opaque. The subsequent origin patch
+changes 768 bytes and preserves every other byte, including row padding. Qt
+records a successful fresh paint for all three accepted transport frames, and
+the final saved PNG independently matches the final canvas pixels.
+
+Four unsupported presentations return original SFB error replies carrying
+ENOTSUP 45. The same connection then presents and destroys its current
+swapchain successfully. A dead callback receives EINVAL 22. Abrupt client exit,
+sequential clients, live-client EBUSY, expired sessions and an old swapchain
+retain their existing behavior. Received descriptor and fence cleanup stays
+with mach_msg_destroy. A rejected validation writes no Qt transport bytes;
+a backend failure or failed stream transfer remains terminal. The local XNU
+reference defines ENOTSUP at bsd/sys/errno.h:146.
+
+Evidence is .cache/evidence/display-partial-rect-20261023-r1/synthetic-r2/verification.json.
+The measured listener SHA is 020db8282fa251aa65aa50675087fc1d2a87a952eeaa7854a20db027edc14aae,
+source 826ceaec8c40cd7415bbbcd60414fcada23e22947e8aef97dcc1437de3f23d1b.
+The post-run inventory exactly retains the ten live processes, ten existing
+defunct children and server 164/start 128354, with all installed provider
+hashes unchanged. Questions (a) and (b) pass; question (c), the unchanged
+original Core Animation client on this listener, is next. No handoff is frozen
+yet, and no original backboardd or SpringBoard ran in this container.
 
 ## Indigo model waits for completed registration (2026-10-22)
 

@@ -133,6 +133,15 @@ int main(int argc, char **argv)
     deallocate = dlsym(sfb, "simFramebufferMessageDealloc");
     header = dlsym(sfb, "simFramebufferMessageGetMachHeader");
     if (!create || !checkin || !swapchain || !present || !send_reply || !deallocate || !header) return 3;
+    int (*use_xpc)(const char *) = dlsym((void *)(intptr_t)-2, "xsim_xpc_shmem_use_provider");
+    int (*use_parent)(uint32_t) = dlsym((void *)(intptr_t)-2, "xsim_iosurface_host_use_parent_port");
+    uint32_t bootstrap = 0, port = 0, callback = 0;
+    if (!use_xpc || !use_parent || use_xpc("/usr/lib/system/libxpc.dylib") ||
+        task_get_special_port(mach_task_self_,4,&bootstrap) || !bootstrap || use_parent(bootstrap)) return 4;
+    int result = xsim_bootstrap_legacy_lookup(bootstrap,"com.apple.CoreSimulator.SimFramebufferServer",&port);
+    mach_port_deallocate(mach_task_self_,bootstrap);
+    if (result || !port || mach_port_allocate(mach_task_self_,1,&callback)) return 4;
+    probe_callback = callback;
     void *ios = dlopen("/System/Library/Frameworks/IOSurface.framework/IOSurface", 2);
     if (!ios) return 4;
     struct SurfaceAPI api = {dlsym(ios, "IOSurfaceCreate"), dlsym(ios, "IOSurfaceLock"),
@@ -162,12 +171,6 @@ int main(int argc, char **argv)
     if (api.width(surface) != 1170 || api.height(surface) != 2532 || api.stride(surface) != 4864 ||
         api.format(surface) != XSIM_FRAME_BGRA || fill(&api, surface, 17, 31, 53, 123)) return 5;
     source_surface = surface; create_surface_port = api.port; surface_id = api.id(surface);
-    uint32_t bootstrap = 0, port = 0, callback = 0;
-    if (task_get_special_port(mach_task_self_, 4, &bootstrap)) return 6;
-    int result = xsim_bootstrap_legacy_lookup(bootstrap, "com.apple.CoreSimulator.SimFramebufferServer", &port);
-    mach_port_deallocate(mach_task_self_, bootstrap);
-    if (result || !port || mach_port_allocate(mach_task_self_, 1, &callback)) return 6;
-    probe_callback = callback;
 #define RPC(id,session,cb,chain,label) rpc(port,id,session,cb,chain,0,0,24,label)
     if (!expected(RPC(1,0,0xffffffffu,0,"dead-callback"),22)) return 7;
     struct Reply connection = RPC(1,0,callback,0,"checkin");
