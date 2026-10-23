@@ -1056,3 +1056,25 @@ same configuration with that guard and a 600 s window
 (`.cache/evidence/bootstrap-backboardd-exception-log-20261024-r12/coordinator-brief.txt`).
 Lesson for every future bootstrap brief: name the namespace-counter PID
 guard explicitly; the old estimate has now cost three windows.
+
+### Dispatch 26 result: the throw is named, and it is display's
+
+Codex (`1af8d34`, `cb57e2d`) captured it with the runtime's own logging on a
+600 s boot: backboardd's persistent HID property update calls SimulatorHID's
+`setProperty:value:service:` for the main-screen touch service, our Indigo
+HID host answers, and the library raises an NSException inside its
+dispatch block at SimulatorHID VM `0xdb85` (cold.2+0x76); the unwinder then
+faults as the mach-aux note predicted. Timeline on that boot: datamigrator
+exit 352 s, backboardd SIGSEGV 384 s, SpringBoard SIGKILL 438 s. 31 frames
+symbolized; the exception's name and reason were not printed; a strict
+mapped-image identity discrepancy for the SimulatorHID image is recorded.
+Bootstrap's Blocker line and PORTING row now name this. The logging
+configuration stays on `bootstrap-v83e-prefix`.
+
+Dispatch 27 (Codex xhigh, display): what the touch-service property set
+sends, what our bridge replies today, what reply the original library
+expects; reproduce with the original SimulatorHID client against the live
+bridge on `xsim-display`; make the smallest truthful bridge change; rerun
+the registration, key-event and partial-rectangle regressions; freeze a
+handoff, or hand to kernel if the property needs a backend display does not
+own (`.cache/evidence/display-hid-touch-property-20261024-sol-r1/coordinator-brief.txt`).
