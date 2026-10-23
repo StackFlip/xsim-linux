@@ -1,8 +1,37 @@
 ## Status
 Blocker: Original backboardd still exits with SIGSEGV after data migration completes, and original SpringBoard then exits with SIGKILL despite some preference bytes persisting.
 Evidence: .cache/evidence/bootstrap-v82-20261023-r6/final-summary.json
-Next: Identify original cfprefsd's next failing CoreFoundation operation for PrototypeTools and migration completion after Sandbox call 12 replies 0; retain v82 on bootstrap-v82-prefix, with the post-migration backboardd fault unresolved.
+Next: Re-run the qualified preference-write observer on v82 attaching to original cfprefsd only after its exec completes (command line contains usr/sbin/cfprefsd, not the xpcproxy_sim pre-exec stage of the same pid); retain v82 on bootstrap-v82-prefix, with the post-migration backboardd fault unresolved.
 
+
+## v82 preference-delete capture fails on its own attach timing, 2026-10-23 (GLM-5.3 r7)
+
+Round `bootstrap-v82-prefs-delete-capture-20261023-glm-r7` does not answer its one measured
+question; both observer attachment attempts failed on this round's own controller tooling,
+not on any original process. The unchanged qualified observer passes all four synthetic
+qualification cases, the pre-attachment static site resolution passes 10/10 sites with
+byte-identical original images (CoreFoundation `ec19d9e0...` from the read-only runtime DMG
+mount and the retained provider snapshot's `libsystem_kernel.dylib` `276cff0b...`, with
+libsystem_sandbox `b9728e96...` recorded as context), and the live per-target resolution
+passes 10/10 before each attach. Attempt 1 is ended one second after launch by the round
+controller's own cleanup SIGINT, after its stdout monitor crashed on gdb's non-JSON banner
+(outcome observer-error, 0 cycles, clean detach). Attempt 2 arms all ten sites correctly
+but on the pre-exec `xpcproxy_sim` stage of the cfprefsd pid found 144.5 s after
+registration; the target then execs the real `usr/sbin/cfprefsd daemon` on the same pid, so
+the armed hardware breakpoints are stale and the observer records 0 cycles for its whole
+175 s bound (outcome bounded-interrupt, clean detach; the window ends at 324.6 s, under the
+450 s cap). The preference cycles proceed normally while blind: fanotify attributes to the
+same original writer three PrototypeTools create/delete cycles at 201.1-201.5 s, thirteen
+springboard create/deletes, mediaaccessibility and backboardd cycles, one migration.plist
+create/delete at 277.1 s and two persisting Accessibility temp+rename writes at 231.4 and
+241.4 s; the server subject trace answers 0 with reply submitted for all 37 of this replay's
+cfprefsd call-12 records (133 records, no drops). The CoreFoundation operation or decision
+after the successful reply remains unmeasured. Three replays are used with exact cleanup
+each time; the fix is bootstrap staging only: select the cfprefsd target only after its
+exec completes (command line contains `usr/sbin/cfprefsd`, not the xpcproxy_sim pre-exec
+stage that also has CoreFoundation mapped). Evidence, every attempt and the passive records
+are in `.cache/evidence/bootstrap-v82-prefs-delete-capture-20261023-glm-r7/` (read
+`round-summary.json`). No gate, metric or acceptance check changes.
 
 ## v82 preference-delete capture round starts, 2026-10-23 (GLM-5.3 r7)
 
