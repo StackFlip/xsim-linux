@@ -3063,3 +3063,77 @@ README, gates and metrics remain unchanged. Historical memory-entry,
 state-sharing, panic and target-death work stays stopped. All four Simulator
 acceptance checks remain false. The receiving capsule and verification are
 recorded beside this audit for the parent before any further authorization.
+
+## Unqualified Sandbox call 12 checkpoint after paired provider rejection, 2026-10-23
+
+The call-12 backend brief is stopped after both providers rejected the same
+unchanged technical request. The earlier Anthropic `claude-opus-5-5` rejection
+and its eight read-only commands remain preserved by commit `f009dd1c` and
+capsule `51844ccf`. The subsequent OpenAI `gpt-6.1-sol` task failed at
+06:32:35 UTC after source changes, builds and live aux measurements. It was
+not an initial-screening failure. The parent has confirmed that both tasks
+are terminal with no pending child runs. There is no same-brief retry,
+reworded retry, provider hop or qualification through the replacement
+coordinator.
+
+Preservation retains all 99 public items of Sol's 101-item durable activity,
+including the exact terminal provider error. Two private reasoning items
+are excluded by type and item ID. The complete messages view agrees with
+the initial task. Its 11,549-byte technical request has SHA-256
+`aa51f3d83a7a6478ffd4e8d6b0aa95ce57375081131f18f47342638c8a4bf0e2`.
+Both durable task IDs and the rejection records are in the frozen handoff.
+
+This commit preserves seven authenticated files byte for byte as STOPPED
+and UNQUALIFIED: `native/darlingserver/sandbox-call12.hpp`,
+`native/patches/darlingserver-sandbox-call12-v79.patch`,
+`native/sandbox_backend_probe.c`, `tests/sandbox_call12_fixture.cpp`,
+`tests/test_sandbox_call12_backend.py`,
+`tools/build_sandbox_backend_probe.py` and
+`tools/build_sandbox_call12_v79_server.py`. An opaque source freeze precedes
+staging. Broad unittest discovery or native builds can execute stopped v79
+tests and inputs, as well as the twelve protected unqualified v74 paths.
+This checkpoint, its tests and the inherited matrix passes grant no
+permission to execute, qualify or adopt the paired-stopped call-12 work.
+
+The unqualified candidate capsule is
+`/mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-candidate-r1`,
+manifest `98afff82bf686c2994288379b96a1a4fad25edc4a32db2932e50e46ac799c6af`,
+605 payloads in 18 directories. Its source tests precede the retained final
+fixture/test edits. Inherited results include the 179-check unknown-group
+original-library matrix, known-group and concurrent-thread probe exits 0,
+fileport and process-identity regression exits 0, and a trace with 187
+attempts, 187 completions and zero drops. Three narrow host tests eventually
+passed after the retained pidfd fixture failure. These are interrupted
+component measurements. No original daemon ran in aux and no original
+cfprefsd, persistence, SpringBoard or GUI advance follows. Build r1/r2,
+mapping timeout, failed attempts and final source versions are preserved.
+
+The coordinator explicitly authorized closure after identity and ownership
+checks. Before closure, the exact server was host 1431627, container
+2994010, start 15424069 on `sb79a`, with five authenticated child processes.
+Its raw logs and traces were copied first. The explicit-DPREFIX shutdown
+returned 0. No separate signals were needed. All 89 recorded runtime
+identities and all 15 recorded run controllers are inactive. Aux is four
+live and 113 defunct, with no server, owned bridge or tracer. The three
+changed installed files were restored from the authenticated frozen v78
+rollback archive `e696c357`; their accepted hashes, modes, UID/GID and
+mtime match the pre-round records. All nine installed hashes match entry.
+The idle selection returns to `wl75b` and the accepted v75 overlay.
+`sb78a`, `sb79a` and all artifacts remain. No accepted server is started.
+
+Other owners receive host-only reads. Bootstrap remains 9 live/59 defunct
+on server host 1313117/container 1767278/start 15057223; its bridge
+215275/start 5065655 and inhibitor remain. Display remains 10/10 on server
+188323/164/start 128354. Native remains 3/0 with no server. There are no
+observed tracers. No other-owner service is entered or changed.
+
+Evidence is
+`.cache/evidence/native-sandbox-call12-paired-filter-preservation-20261023-sol-r1/`.
+Its receiving capsule, independent verification, exact source hashes,
+cleanup commands, failures and replacement-coordinator message are recorded
+there. This preservation runs no test, build, probe, original, debugger or
+recovered technical code. All twelve protected v74 files retain their
+hashes, modes and mtimes. Status, PORTING, README, gates and metrics remain
+unchanged. All four acceptance checks remain false. The memory-entry,
+state-sharing and panic briefs remain stopped. The replacement handoff is
+operational only and starts with the parent's exact first user message.

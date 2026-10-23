@@ -1,0 +1,95 @@
+--- a/src/sandbox.cpp
++++ b/src/sandbox.cpp
+@@ -16,6 +16,7 @@
+ #include <sstream>
+ #include <chrono>
+ #include "darlingserver/sandbox-subject-trace.hpp"
++#include "darlingserver/sandbox-call12.hpp"
+ namespace {
+ std::mutex seedLock;
+ pid_t seedPID = -1;
+@@ -71,34 +72,66 @@
+    for(size_t i=0;i<limit;i++) {char c;if(address+i<address || !read(address+i,&c,1))return -14;if(!c)return 0;output+=c;}
+    return -63;
+   };
++  struct PassthroughArguments {uint64_t descriptor, mode;} arguments{};
++  static_assert(sizeof(arguments)==16);
++  const bool call12=_body.request==12;
++  xsim_credential_subject subject{};
++  int subjectStatus=-45, payloadStatus=-1;
++  bool registered=thread && thread->nsid()==_header.tid && thread->process()==process;
++  if(call12) {
++   // One copy supplies both authorization and the optional diagnostic.
++   bool copied=process->_readOrWriteMemory(false,_body.address,&arguments,sizeof(arguments),nullptr,true,true);
++   payloadStatus=copied?0:-14;
++   if(registered) subjectStatus=xsim_credential_subject_capture(process->_dtapeTask,thread->_dtapeThread,&subject);
++   if(!subjectStatus && (subject.thread_id!=_header.tid || subject.pid!=_header.pid)) subjectStatus=-45;
++  }
+   if(diagnostic.active()) {
+    auto& d=diagnostic.data;
+    d.process_birth=process->_watchBirthSequence;d.sandbox_generation=process->_sandboxGeneration;
+    d.sandbox_none=process->_sandboxNone;
+-   bool registered=thread && thread->nsid()==_header.tid && !(d.failures & XsimSandboxTrace::BeforeIdentity);
+-   if(!registered) d.failures|=XsimSandboxTrace::Registration|XsimSandboxTrace::Subject;
++   d.subject_status=subjectStatus;d.payload_status=payloadStatus;
++   if(!registered) d.failures|=XsimSandboxTrace::Registration;
++   if(subjectStatus) d.failures|=XsimSandboxTrace::Subject;
+    else {
+-    xsim_credential_subject subject{};
+-    d.subject_status=xsim_credential_subject_capture(process->_dtapeTask,thread->_dtapeThread,&subject);
+-    if(d.subject_status) d.failures|=XsimSandboxTrace::Subject;
+-    else {
+-     d.selected=subject.selected;d.credential_version=subject.version;
+-     d.subject_tid=subject.thread_id;d.subject_pid=subject.pid;d.task_generation=subject.generation;
+-     d.subject=subject.subject;d.process=subject.process;
+-     // eternal_id is deliberately neither copied nor used. See review N3.
+-     if(d.subject_tid!=d.header_tid || d.subject_pid!=d.header_pid) d.failures|=XsimSandboxTrace::Registration;
+-    }
+-   }
+-   int error=0;
+-   // Same exact-copy contract, with diagnostic error logging suppressed.
+-   bool copied=process->_readOrWriteMemory(false,_body.address,d.payload,sizeof(d.payload),&error,true,true);
+-   d.payload_status=copied?0:error;
+-   if(!copied) {memset(d.payload,0,sizeof(d.payload));d.failures|=XsimSandboxTrace::Payload;}
++    d.selected=subject.selected;d.credential_version=subject.version;
++    d.subject_tid=subject.thread_id;d.subject_pid=subject.pid;d.task_generation=subject.generation;
++    d.subject=subject.subject;d.process=subject.process;
++   }
++   if(payloadStatus) d.failures|=XsimSandboxTrace::Payload;
++   else memcpy(d.payload,&arguments,sizeof(arguments));
+   }
+   std::string policy;code=string(_body.policy,policy,64);
+   if(diagnostic.active()) {
+    diagnostic.data.policy_status=code?code:(policy=="Sandbox"?0:-78);
+    if(diagnostic.data.policy_status) diagnostic.data.failures|=XsimSandboxTrace::Policy;
++  }
++  if(!code && policy=="Sandbox" && call12) {
++   using namespace XsimSandboxCall12;
++   if(payloadStatus) {send(-14,0);return;}
++   if(arguments.descriptor>INT32_MAX || (arguments.mode & ~uint64_t(0x107))) {send(-22,0);return;}
++   // Other valid modes retain the truthful unsupported result.
++   if(arguments.mode!=0x102) {send(-78,0);return;}
++   if(subjectStatus || !registered || !process->_sandboxNone) {send(-45,0);return;}
++   XsimSandboxTrace::Record lifetime{};
++   lifetime.header_pid=_header.pid;lifetime.header_tid=_header.tid;
++   lifetime.linux_pid=process->id();lifetime.linux_tid=thread->id();
++   if(!XsimSandboxTrace::identity(lifetime,false) || process->_execWitness.checkLifetime()) {send(-3,0);return;}
++   Descriptor pidfd(syscall(SYS_pidfd_open,process->id(),0));
++   if(pidfd.get()<0) {send(error(errno),0);return;}
++   // The old retained witness excludes PID reuse around this new pidfd.
++   if(process->_execWitness.checkLifetime()) {send(-3,0);return;}
++   Descriptor selected(syscall(SYS_pidfd_getfd,pidfd.get(),int(arguments.descriptor),0));
++   if(selected.get()<0) {send(error(errno),0);return;}
++   int parentFD=-1;
++   code=retainParent(selected.get(),parentFD);
++   Descriptor parent(parentFD);
++   if(!code) code=authorizeParent(parent.get(),subject.subject);
++   xsim_credential_subject after{};
++   int afterStatus=xsim_credential_subject_capture(process->_dtapeTask,thread->_dtapeThread,&after);
++   if(process->_execWitness.checkLifetime() || !XsimSandboxTrace::identity(lifetime,true)) code=-3;
++   else if(afterStatus || after.thread_id!=subject.thread_id || after.pid!=subject.pid ||
++           after.generation!=subject.generation || after.version!=subject.version) code=-35;
++   send(code,0);return;
+   }
+   if(!code && (policy!="Sandbox" || _body.request!=2))code=-78;
+   struct Header {uint64_t result,pid,operation,filter,argument;uint8_t flags,reserved[7];} header{};
