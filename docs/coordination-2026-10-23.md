@@ -218,3 +218,37 @@ then bootstrap adopts v76 alone.
 | --- | --- | --- | --- | --- |
 | 3 | bootstrap | codex gpt-6.1-sol, max reasoning, standard tier | `.cache/evidence/bootstrap-memory-entry-v76-20261023-r1/coordinator-brief.txt` | adopt v76 over `227055fc` on a new short prefix; one untraced original SpringBoard replay past migration; does SpringBoard pass the backlight int3 at VM 0x7170a and does SFB receive a presentation |
 | 2 | kernel-aux | opencode-go/glm-5.3, max | `.cache/evidence/native-sandbox-call12-qualification-20261023-glm-r1/coordinator-brief.txt` pointing at the unchanged call-12 brief `aa51f3d8` | v79 call-12 backend under the v78 server lineage on aux; `sandbox_backend_probe` per-case truth table; freeze or report |
+
+### Dispatch 2 result: Sandbox call-12 v79 backend qualified and frozen
+
+GLM-5.3 qualified the unchanged call-12 brief (`aa51f3d8`) that Opus and Codex
+had both rejected, in about 75 minutes with no stop. On aux, with the original
+`libsystem_sandbox` driving every request through the real server transport,
+the candidate server `7afed176` (v78 source plus the v79 patch) returns 0 for an
+unconfined task's real O_RDONLY|O_CREAT descriptor on a writable directory, and
+the truthful error for a closed descriptor (EBADF), a negative descriptor
+(EINVAL), a read-only directory (EROFS) and an UNKNOWN caller (EOPNOTSUPP); the
+call-2 self-query is byte-identical to the baseline. Boundary matrix
+187/188/97 with zero failures on both baseline and candidate; subject trace
+191 records, none dropped. Release
+`/mnt/DATA/xsim-linux-cache/native-sandbox-call12-v79-provider-r1` (manifest
+`9924fead`, 23 payloads), verified three ways. Commits `aa4ac9b`, `c217fcb`,
+`8292cba`. Aux idle. Component result; the original cfprefsd persistence
+replay is bootstrap's to measure.
+
+The third-provider rule has now cleared both paired-stopped briefs on its
+first day: two GLM qualification rounds, one release round, zero filter or
+capacity stops, eight kernel-aux commits.
+
+### Dispatch 4: integrate both releases into one server line
+
+v76 and v79 replace each other's server. GLM-5.3 now builds one provider
+(`native-integrated-v80-provider-r1`): v78 server source plus the v79 call-12
+patch plus the memory-entry server patches candidate r2 carried; v78 adapters
+plus the r2 `anonymous_vm.c` change. Four gate sets must pass unchanged
+(memory-entry probe and test, call-12 truth table and boundary matrix,
+18-gate regression with the known workloop exception, v77/v78 credential and
+subject regressions). Brief
+`.cache/evidence/native-integrated-v80-20261023-glm-r3/coordinator-brief.txt`.
+Bootstrap's next replay after the running v76 round adopts v80 if it is ready,
+otherwise v79 alone to measure preference persistence.
