@@ -3,6 +3,25 @@ Blocker: Original SpringBoard loses its compatibility server during data migrati
 Evidence: .cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json
 Next: Kernel should diagnose the captured semaphore wait-result panic before another original migration replay; bootstrap retains the measured partial-rectangle composition on bootstrap-v7p-prefix, and SpringBoard's earlier backlight assertion remains unproved.
 
+
+## Integrated v80 original replay plan, 2026-10-23
+
+Round `bootstrap-v80-20261023-r3` verifies frozen kernel `ca313a28` and display
+listener handoff `4809c9d6`, restores the authenticated accepted v75 host base,
+then composes v80 and the listener on a new short owned prefix. Bootstrap will
+create `private/var/tmp` before server startup, preserve power bridge 215275
+and shared v42 data, record the core pattern and server core limit, and run one
+untraced original replay for 1600 seconds after registration. At 200 to 300
+seconds it will record and commit passive preference events and fresh plist
+bytes. It will measure migration completion, partial presentations, SpringBoard
+survival and the Qt window. A repeated server panic ends the round immediately
+with its exact line, timing, last 200 log lines, export sequence and original
+exit statuses. Persisted migration completion permits a short second replay
+on the same prefix. Exact owner checks and survivor cleanup close the round.
+No result, gate or metric change follows from this plan. Evidence is
+`.cache/evidence/bootstrap-v80-20261023-r3/round.json`.
+
+
 ## Original partial updates reach Qt; server panics before migration completes, 2026-10-23
 
 Round `bootstrap-v76-partial-rect-20261023-r2` verifies kernel `f9badbb4` and
