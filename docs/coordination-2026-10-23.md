@@ -926,3 +926,17 @@ determine the exact Sandbox requests cfprefsd's validator issues for a
 client write, measure what v82 answers, extend the NONE backend to answer
 them truthfully for an unconfined sender, re-run the truth table, freeze v83
 server-only over v82.
+
+### Dispatch 21 sent: GLM-5.3 (high) on the audit-token Sandbox check, v83
+
+Brief `.cache/evidence/native-sandbox-audit-token-check-20261023-glm-r1/coordinator-brief.txt`:
+measure the four audit-token and PID Sandbox requests cfprefsd's validator
+issues (null-operation "is sandboxed", user-preference-write,
+file-write-data) against v82 from a NONE task through the original
+libsystem_sandbox, extend the NONE backend so a registered unconfined sender
+receives 0, keep every other answer unchanged, re-run the call-12 truth
+table and the credential regressions, freeze v83 server-only over v82.
+Bootstrap then adopts v83 for the persistence and second-boot measurement
+(a v83 variant of the v82 adoption brief), which, if migration completion
+persists, turns every later replay into a few minutes and makes the
+backboardd exception capture cheap.
