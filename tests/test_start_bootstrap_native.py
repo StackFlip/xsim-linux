@@ -15,7 +15,7 @@ import start_bootstrap_native as starter
 
 class InitPidStartupTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir='/tmp')
+        self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.large = Path(self.temp.name)
         self.prefix = self.large / 'bootstrap-synthetic-prefix'
@@ -208,7 +208,7 @@ class ServerStartCommandTests(unittest.TestCase):
 
 class PowerBridgeSocketTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir='/tmp')
+        self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.large = Path(self.temp.name).resolve()
         (self.large / 'bootstrap-round' / 'power-bridge').mkdir(parents=True)

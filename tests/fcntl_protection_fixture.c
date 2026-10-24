@@ -10,8 +10,13 @@
 long xsim_fcntl_protection(int,int,long);
 #define CHECK(x) do { if(!(x)){fprintf(stderr,"line %d: %s errno=%d\n",__LINE__,#x,errno);return 1;} }while(0)
 int main(void){
- char dir[]="/tmp/fcntl-protection.XXXXXX",path[256],fifo[256];CHECK(mkdtemp(dir));
- snprintf(path,sizeof(path),"%s/file",dir);snprintf(fifo,sizeof(fifo),"%s/fifo",dir);
+ const char *temporary=getenv("TMPDIR");
+ if(!temporary) temporary="/tmp";
+ if(!*temporary){fprintf(stderr,"TMPDIR must name a directory\n");return 1;}
+ char *dir=NULL,*path=NULL,*fifo=NULL;
+ CHECK(asprintf(&dir,"%s/fcntl-protection.XXXXXX",temporary)>=0);
+ CHECK(mkdtemp(dir));
+ CHECK(asprintf(&path,"%s/file",dir)>=0);CHECK(asprintf(&fifo,"%s/fifo",dir)>=0);
  int file=open(path,O_CREAT|O_RDWR,0600),directory=open(dir,O_RDONLY|O_DIRECTORY),p[2],s=socket(AF_UNIX,SOCK_STREAM,0);
  CHECK(file>=0&&directory>=0&&pipe(p)==0&&s>=0);
  for(int cmd=63;cmd<=64;cmd++){
@@ -29,5 +34,6 @@ int main(void){
   CHECK(syscall(SYS_setresuid,-1,0,-1)==0);CHECK(set==-9&&get==-45&&pipe_set==-9);
  }
  close(named);close(rd);close(file);close(directory);close(p[0]);close(p[1]);close(s);CHECK(unlink(fifo)==0&&unlink(path)==0&&rmdir(dir)==0);
+ free(fifo);free(path);free(dir);
  puts("fcntl protection descriptor, authorization, named FIFO and forwarding controls pass");return 0;
 }

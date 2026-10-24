@@ -13,9 +13,17 @@ static int fd_count(void) {
     return count;
 }
 static int fixture_file(void) {
-    char name[] = "/tmp/xsim-main-descriptor-XXXXXX";
+    const char *temporary = getenv("TMPDIR");
+    if (!temporary) temporary = "/tmp";
+    if (!*temporary) {
+        fprintf(stderr, "TMPDIR must name a directory\n");
+        exit(90);
+    }
+    char *name = NULL;
+    if (asprintf(&name, "%s/xsim-main-descriptor-XXXXXX", temporary) < 0) exit(90);
     int fd = mkstemp(name);
     if (fd < 0 || unlink(name) || ftruncate(fd, 8192)) exit(90);
+    free(name);
     uint32_t header[10] = {0xfeedfacf, 0x01000007, 3, 2, 1, 8, 0, 0, 0x1b, 8};
     if (pwrite(fd, header, sizeof(header), 0) != sizeof(header) ||
             pwrite(fd, header, sizeof(header), 4096) != sizeof(header)) exit(91);
