@@ -16,7 +16,7 @@ MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 
 
 def regenerate_exception_logging(configuration, output, prefix, log_directory, added_job_labels=(),
-                                 log_all_jobs=False, mirror_os_log=False):
+                                 log_all_jobs=False, mirror_os_log=False, parent_trace_library=None):
     """Regenerate verified, source-owned staging with per-job libobjc diagnostics.
 
     Preserve the numeric credential wrapper, shared device data and adapter
@@ -27,12 +27,20 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     log_all_jobs also gives every retained staged job its own diagnostics.
     mirror_os_log enables the original libsystem_trace developer-tool stderr
     mirror on every generated job, including the launchd_sim parent.
+    parent_trace_library explicitly replaces only the inherited parent interposer
+    path. The caller must freeze and verify identical adapter bytes beforehand;
+    this generator neither copies nor modifies the adapter.
     """
     configuration, output = Path(configuration), Path(output)
     prefix, log_directory = absolute(prefix), absolute(log_directory)
     manifest = json.loads((configuration / "manifest.json").read_text())
     if manifest.get("tool") != TOOL_MARKER or output.exists():
         raise ValueError("expected owned configuration and a new output directory")
+    if parent_trace_library is not None:
+        parent_trace_library = absolute(parent_trace_library)
+        if ":" in parent_trace_library or "parent-job.plist" not in manifest["generated_files"]:
+            raise ValueError("parent trace library requires one path and an existing generated parent job")
+    trace_replacement = None
     replacements = ((str(configuration), str(output)),
                     (manifest["prefix"], prefix))
 
@@ -61,6 +69,13 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
             raise ValueError(f"generated file was edited: {name}")
         if name.endswith(".plist"):
             job = repath(plistlib.loads(data))
+            if name == "parent-job.plist" and parent_trace_library is not None:
+                environment = job.get("EnvironmentVariables", {})
+                previous = environment.get("DYLD_INSERT_LIBRARIES")
+                if not isinstance(previous, str) or not previous or ":" in previous:
+                    raise ValueError("parent trace library requires one inherited parent interposer")
+                environment["DYLD_INSERT_LIBRARIES"] = parent_trace_library
+                trace_replacement = dict(previous_path=previous, path=parent_trace_library)
             if mirror_os_log and (name.startswith("jobs/") or name == "parent-job.plist"):
                 job.setdefault("EnvironmentVariables", {})["OS_ACTIVITY_DT_MODE"] = "YES"
             if mirror_os_log and name == "launchd_bootstrap.plist":
@@ -110,6 +125,8 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
         path.write_bytes(data)
         path.chmod(0o755 if name.endswith(".sh") else 0o644)
     manifest = repath(manifest)
+    if trace_replacement is not None:
+        manifest["parent_trace_library"] = trace_replacement
     manifest["generated_files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
     manifest["exception_logging"] = dict(labels=logging_labels,
                                          log_directory=log_directory)

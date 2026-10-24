@@ -8,6 +8,50 @@ from tools.prepare_simulator_bootstrap import regenerate_exception_logging, TOOL
 
 
 class ExceptionLoggingConfigurationTests(unittest.TestCase):
+    def test_explicit_parent_trace_library_replaces_only_inherited_parent_insertion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, output = Path(tmp) / "old", Path(tmp) / "new"
+            source.mkdir()
+            old_adapter = "/Volumes/SystemRoot/workspace/.cache/native-bootstrap/XsimBootstrapSpawn.dylib"
+            new_adapter = "/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-frozen-adapter/XsimBootstrapSpawn.dylib"
+            parent = dict(Label="parent", ProgramArguments=["/unchanged/trampoline", "/unchanged/original"],
+                          EnvironmentVariables={"DYLD_INSERT_LIBRARIES": old_adapter, "RETAIN": "yes"})
+            child = dict(Bootstrap={"Self": {"DYLD_INSERT_LIBRARIES": "/unchanged/child"}, "Child": {}})
+            originals = {"parent-job.plist": plistlib.dumps(parent),
+                         "launchd_bootstrap.plist": plistlib.dumps(child)}
+            for name, data in originals.items():
+                (source / name).write_bytes(data)
+            (source / "manifest.json").write_text(json.dumps(dict(tool=TOOL_MARKER,
+                prefix="/old-prefix", configuration=str(source),
+                generated_files={name: hashlib.sha256(data).hexdigest() for name, data in originals.items()})))
+            result = regenerate_exception_logging(source, output, "/old-prefix", "/logs",
+                                                   parent_trace_library=new_adapter)
+            actual = plistlib.loads((output / "parent-job.plist").read_bytes())
+            expected = {**parent, "EnvironmentVariables": {**parent["EnvironmentVariables"],
+                                                          "DYLD_INSERT_LIBRARIES": new_adapter}}
+            self.assertEqual(actual, expected)
+            self.assertEqual(plistlib.loads((output / "launchd_bootstrap.plist").read_bytes()), child)
+            self.assertEqual(result["parent_trace_library"], {"previous_path": old_adapter, "path": new_adapter})
+            for name, data in originals.items():
+                self.assertEqual((source / name).read_bytes(), data)
+                self.assertEqual(result["generated_files"][name], hashlib.sha256((output / name).read_bytes()).hexdigest())
+
+    def test_parent_trace_library_override_rejects_missing_parent_or_relative_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "old"
+            source.mkdir()
+            (source / "manifest.json").write_text(json.dumps(dict(tool=TOOL_MARKER,
+                prefix="/old-prefix", configuration=str(source), generated_files={})))
+            for name, path in (("relative", "adapter.dylib"), ("missing-parent", "/frozen/adapter.dylib"),
+                               ("multiple", "/frozen/adapter.dylib:/other/adapter.dylib")):
+                with self.subTest(name=name):
+                    output = root / name
+                    with self.assertRaises(ValueError):
+                        regenerate_exception_logging(source, output, "/old-prefix", "/logs",
+                                                       parent_trace_library=path)
+                    self.assertFalse(output.exists())
+
     def test_added_original_service_preserves_credentials_and_endpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
