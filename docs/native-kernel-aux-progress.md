@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Continue the unchanged identity-query brief in a fresh kernel-aux round after authenticating original-image paths in their readable namespace; the baseline ENOTSUP is measured, the independent host parser failed to open runningboardd, and no v86 provider is qualified.
+Next: Resolve XNU identity eligibility before another server candidate: accepted STATUS supplies neither CS_VALID nor CS_DEBUGGED, so an independently parsed identifier cannot authorize a successful identity reply.
 
 ## Identity baseline measured; independent parser stopped the round, 2026-10-24
 
@@ -4099,3 +4099,28 @@ the accepted STATUS policy and XNU's CS_VALID or CS_DEBUGGED precondition for
 IDENTITY; an identifier alone grants neither. Up to two nonbehavioral preflight
 corrections are allowed; stop at the first behavioral or semantic failure.
 No candidate server has been installed and no release is qualified.
+
+## Identity paths parsed; XNU validity precondition stops r2, 2026-10-24
+
+R2 authenticates the canonical originals inside xsim-native-aux on the read-only
+native-credentials-runtime-mount before its independent LC_CODE_SIGNATURE parse.
+It reads com.apple.runningboardd from original 808ddfa7, com.apple.lsd from
+c80519c2 and com.apple.containermanagerd_system from 70b2d4ac. Parsing exits 0
+in 0.114 seconds; full image and CodeDirectory hashes are retained in
+`.cache/evidence/native-csops-identity-20261024-r2/runs/independent-parse.stdout`.
+
+XNU tag xnu-12377.1.9, bsd/kern/kern_proc.c:3954-3957, requires CS_VALID or
+CS_DEBUGGED before returning an identity. The accepted production policy returns
+only 0x24000000. Its actual header executes in aux with all proof predicates
+true and prints CS_VALID=0, CS_DEBUGGED=0, required mask 0x10000001. Therefore
+XNU requires EINVAL for this state; the identifier cannot authorize success.
+This is a semantic precondition stop before any backend change, build, install
+or startup. The EINVAL is source-derived, not a measured candidate reply.
+
+R1's two ENOTSUP replies through original 2bac7f99 remain the measured baseline
+and were not repeated. No candidate replies, STATUS/Sandbox/credential
+qualification or immutable v86 release exist. No provider or prefix changed.
+Repository integrity tests and final aux idle verification follow separately.
+Evidence is `.cache/evidence/native-csops-identity-20261024-r2/records/stop.json`.
+Blocker and Evidence above, all other owner notes, PORTING, metrics and the
+four unverified Simulator acceptance checks remain unchanged.

@@ -43,3 +43,21 @@ authenticates readable canonical image paths, preserves accepted STATUS and
 XNU validity semantics, and permits two recorded nonbehavioral preflight
 corrections before qualification. Retain bootstrap d3e03571/bootstrap-v90-prefix;
 no adoption or acceptance change is authorized by preparation.
+
+## Kernel identity r2 semantic stop
+
+R2's independent parser succeeds inside aux after canonical path and read-only
+mount authentication. Original runningboardd, lsd and containermanagerd_system
+identifiers are com.apple.runningboardd, com.apple.lsd and
+com.apple.containermanagerd_system. XNU kern_proc.c:3954-3957 requires CS_VALID
+or CS_DEBUGGED for IDENTITY; accepted STATUS 0x24000000 has neither. Direct
+execution of the existing production policy in aux confirms both bits absent.
+The round stops before changing any backend or installation. Returning an
+identifier successfully would violate this precondition; changing validity
+would violate the accepted STATUS constraint. No behavioral candidate gate ran.
+
+No v86 release, snapshot or adoption exists. Retain d3e03571/bootstrap-v90-prefix.
+R1 baseline and stop records are preserved; STATUS/Sandbox/credential candidate
+regressions are not run after the semantic stop. Full repository validation and
+final idle inventory are pending closure. Evidence is
+`.cache/evidence/native-csops-identity-20261024-r2/records/stop.json`.
