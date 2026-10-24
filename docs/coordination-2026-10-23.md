@@ -1339,3 +1339,65 @@ snapshot `bd342f25`, 176 payloads, kernel library `276cff0b` to `98906c79`,
 verified by the coordinator. Dispatch 40 (Codex xhigh, bootstrap) adopts it
 over `b83b52a8` for the service-graph fast boot
 (`.cache/evidence/bootstrap-v85-20261024-r21/coordinator-brief.txt`).
+
+## Planned stop on 2026-10-24 (user shutting the laptop down)
+
+The user asked to commit and stop after the running v85 fast boot reports.
+State at the stop and how to resume:
+
+- **Coordinator**: this thread (T3 `e7d637a6`) ends by choice, not by a
+  stop or a limit. The coordinator watchdog on the daily-review thread is
+  disabled so nothing relaunches a coordinator when the machine comes back;
+  the daily review stays enabled (docs only, free-tier GLM Flash, 18:00
+  local). To resume: re-enable the watchdog task
+  `xsim-coordinator-watchdog-2026-10-23` with `update_scheduled_task`, or
+  start a new thread with the user's original first message and a pointer
+  to this note.
+- **Environment after a power-off**: all containers exit, the host runtime
+  mount and the bootstrap power bridge die, and every live darlingserver is
+  gone. Recovery is `udisksctl mount -b /dev/sda2` (the DMG's disk is not
+  auto-mounted) then `tools/recover_environment.sh`; owners start their own
+  servers on their retained prefixes (bootstrap's current retained
+  composition, prefix and configuration are in its Status block and newest
+  section; stale `.init.pid` files must be proved zombie and set aside).
+- **Frozen releases** (all under `/mnt/DATA/xsim-linux-cache`, verified):
+  memory-entry v76 `f9badbb4`; call-12 v79 `9924fead`; integrated v80
+  `ca313a28`; operating-credential v82 `33e0b408`; audit-token v83
+  `f88a802d`; extended getattrlist v84 `0cb204e0`; protection-class fcntl
+  v85 `bd342f25`; display partial-rectangle listener `4809c9d6`; display
+  connection-tracking listener `b50f3f30`.
+- **Provider budget**: GLM-5.3 weekly limit reached on 2026-10-23, resets
+  about 2026-10-25 23:40 UTC; Codex is the working default at xhigh; Claude
+  filters the Sandbox, credential, memory-entry, panic and debugger class.
+- **Parked**: the v81 semaphore-panic diagnostic (no recurrence in six
+  long windows); the csops CS_OPS_IDENTITY draft brief; the ancillary first
+  errors from r20 (jetsam elevation, I/O-policy ENOTSUP, SpringBoard backup
+  metadata ENOENT, runningboardd domain file, system-domain cfprefsd not
+  staged).
+- **Next measured question** is whatever the v85 fast boot names; its
+  result is recorded in the section that follows.
+
+### Dispatch 40 result (last of this session): containermanagerd survives; lsd now fails on code-signing identity
+
+Codex (`d65ab0a`, `0ea3d55`; composition `d3e03571`, prefix
+`bootstrap-v90-prefix`, server 2782000/start 3862962) booted v85 for 900 s:
+the system containermanagerd finished directory setup, served requests and
+survived until cleanup, with new MobileContainerManager directories on
+disk; startup error 91 did not recur. The next link is named: lsd fails
+with NOT_CODESIGNED (error 98) because the container daemon, serving lsd's
+request, queries the client's code-signing identity with csops_audittoken
+CS_OPS_IDENTITY, which our server answers ENOTSUP; twelve lsd generations
+died, installd and the user container agent did not spawn, no
+LaunchServices database appeared. SpringBoard reached its scene, workspace
+and wallpaper logs without throwing; Qt shows the waiting text. Today's
+row stays 2 cleared, 1 new, 11 remaining; the Blocker line is unchanged
+and bootstrap's Next names the identity query.
+
+The kernel brief for that query was drafted when the query first appeared
+and is now final at
+`.cache/evidence/native-csops-identity-20261024-r1/coordinator-brief.txt`:
+answer CS_OPS_IDENTITY for a registered target with the signing identifier
+read from the original binary's own Apple signature, as XNU does for a
+validly signed process, everything else keeps its truthful error. It is the
+first dispatch for the next session, on Codex at xhigh, then a bootstrap
+fast boot on the resulting v86. Session ends here by the user's request.
