@@ -4,6 +4,46 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Resolve XNU identity eligibility before another server candidate: accepted STATUS supplies neither CS_VALID nor CS_DEBUGGED, so an independently parsed identifier cannot authorize a successful identity reply.
 
 
+## Display Mach r2 stops at missing receive-completion result, 2026-10-24
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r2/report.md`.
+The same flushed-phase probe passes local transport on authentic unchanged
+f6a7f7d9/current v85, then recorder-disabled761853dd in31.918s and21.016s.
+The original r1 binary also passes on761853dd in19.776s. R1's specific wait cause
+remains unestablished; no disabled behavior regression is measured. Read-only
+synthetic metadata observes loader mappings before main; owned mount aliases,
+original runtime/helper hashes and installed kernel98906c79 authenticate.
+
+The first cross-task fixture fails before selected-ID traffic because
+mach_ports_register returns0x1000000f. The preserved corrected fixture extracts
+an actual send right from the listener. Disabled and enabled cross-task modes
+pass all nine36-byte synthetic request/reply pairs, including40232/40332.
+The listener's120s bound accommodates measured20s sender startup. No Mach answer
+or server/backend/ABI/signing/provider adapter is changed. Exactly one candidate
+installation serves every candidate run; matching fc85d/mc1a prefixes are reused.
+
+Enabled tracing records16 complete cross-task message lifetimes joined through
+translated destination ownership,665 complete lifetimes total,649 queue chains,
+and distinct retired tokens at reused kernel addresses. Unrelated header IDs are
+absent. The8192-record cap reports4243 drops; the last partial lifetime remains
+unknown. The deadline control reports termination2 and retains normal probe results.
+All six live Mach/aux regressions and six recorder tests pass.
+
+The actual diagnostic gate fails before the cap: probe RPC1486 returns actual
+receive-timeout0x10004003 but the trace has no corresponding final RPC result.
+The inline end hook misses the separate receive-continuation completion path;
+exact source lines/hashes and dynamic records are in cause-evidence.md and
+records/timeout-rpc-gap.json. No diagnostic provider is frozen or adopted.
+All454 repository tests pass with zero skips, wrapper209.065s and
+zero source drift, after display's ready marker authenticates the corrected
+observer source. All286 test Docker commands are guarded to aux. Exact
+accepted installed hashes/metadata and overlay hashes verify after the suite;
+no live server, bridge or tracer remains, idle wl75b restored and r1 inventory
+unchanged. Correctable setup/path/permission attempts remain preserved. Checkpoint
+47e22b6 and this result are committed on main under the normal lock, never pushed.
+Original Blocker/Evidence, PORTING gates, metrics, acceptance and signing/filter
+stops remain unchanged.
+
 ## Display Mach r2 disabled differential gate passes, 2026-10-24
 
 Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r2/`.
@@ -12,7 +52,7 @@ f6a7f7d9 with current v85 adapters/kernel98906c79, then on candidate761853dd
 with recording disabled. Prefixes fc85d and mc1a are reused with their matching
 provider sets. Both enter main, allocate and insert both ports, return receive
 timeout0x10004003, invalid destination0x10000003 and queue-full timeout0x10000004,
-and verify the actual local request/reply bytes. Elapsed31.920s and21.022s include
+and verify the actual local request/reply bytes. Elapsed31.918s and21.016s include
 startup. A narrow authenticated synthetic-only sample observes loader mappings
 before main. R1's timeout is preserved and its specific cause remains unproved;
 there is no measured disabled regression in r2. No Mach behavior is changed.

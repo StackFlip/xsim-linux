@@ -4,8 +4,8 @@
 extern uint32_t mach_task_self_;
 extern int mach_port_allocate(uint32_t,int,uint32_t *),mach_port_insert_right(uint32_t,uint32_t,uint32_t,int);
 extern int mach_port_destroy(uint32_t,uint32_t),mach_port_deallocate(uint32_t,uint32_t);
-extern int mach_ports_register(uint32_t,const uint32_t *,uint32_t),mach_ports_lookup(uint32_t,uint32_t **,uint32_t *);
-extern int task_for_pid(uint32_t,int,uint32_t *),mach_vm_deallocate(uint32_t,uint64_t,uint64_t);
+extern int mach_port_extract_right(uint32_t,uint32_t,int,uint32_t *,uint32_t *);
+extern int task_for_pid(uint32_t,int,uint32_t *);
 extern int mach_port_set_attributes(uint32_t,uint32_t,int,void *,uint32_t);
 extern int mach_msg(void *,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
 extern int getpid(void),printf(const char *,...),fflush(void *),strcmp(const char *,const char *);
@@ -33,31 +33,39 @@ static struct message request(uint32_t destination,uint32_t reply,unsigned i) {
 }
 static int listen_control(void) {
     uint32_t inbox=0;
-    if(make_port(&inbox)||mach_ports_register(mach_task_self_,&inbox,1))return 10;
+    if(make_port(&inbox))return 10;
     printf("READY component_listener_pid=%d inbox=%u messages=9\n",getpid(),inbox);fflush(0);
     for(unsigned i=0;i<9;i++) {
         union buffer b={0};
-        int r=mach_msg(&b,2|0x100,0,sizeof(b),inbox,15000,0);
+        /* A separately launched sender must finish the real simulator loader. */
+        int r=mach_msg(&b,2|0x100,0,sizeof(b),inbox,120000,0);
+        printf("phase=listener_receive_end index=%u result=%#x size=%u id=%d\n",i,r,b.m.h.size,b.m.h.id);fflush(0);
         if(r||b.m.h.size!=36||b.m.h.id!=(i==8?40232:40231)||!payload(&b.m,i))return 11;
         printf("component_receive index=%u id=%d size=%u reply_right=%u bytes=%08x,%08x,%08x\n",
                i,b.m.h.id,b.m.h.size,b.m.h.remote,b.m.bytes[0],b.m.bytes[1],b.m.bytes[2]);fflush(0);
         b.m.h=(struct header){18,36,b.m.h.remote,0,0,i==8?40332:40331};
         r=mach_msg(&b,1|0x10,36,0,0,1000,0);if(r)return 12;
     }
-    if(mach_ports_register(mach_task_self_,0,0)||mach_port_destroy(mach_task_self_,inbox))return 13;
+    if(mach_port_destroy(mach_task_self_,inbox))return 13;
     printf("component_listener_pass=1 unchanged_payloads=9 synthetic_replies=9\n");return 0;
 }
-static int send_control(int pid) {
-    uint32_t task=0,*ports=0,count=0,reply=0;
-    if(task_for_pid(mach_task_self_,pid,&task)||mach_ports_lookup(task,&ports,&count)||count!=1||make_port(&reply))return 20;
+static int send_control(int pid,uint32_t inbox) {
+    uint32_t task=0,destination=0,kind=0,reply=0;
+    int r=task_for_pid(mach_task_self_,pid,&task);
+    printf("phase=listener_task_result result=%#x task=%u\n",r,task);fflush(0);
+    if(r)return 20;
+    r=mach_port_extract_right(task,inbox,19,&destination,&kind);
+    printf("phase=extract_send_result result=%#x destination=%u kind=%u\n",r,destination,kind);fflush(0);
+    if(r||kind!=17||!destination||make_port(&reply))return 20;
     for(unsigned i=0;i<9;i++) {
-        union buffer b={.m=request(ports[0],reply,i)};
+        union buffer b={.m=request(destination,reply,i)};
         int r=mach_msg(&b,3|0x100,36,64,reply,10000,0);
+        printf("phase=sender_roundtrip_end index=%u result=%#x size=%u id=%d\n",i,r,b.m.h.size,b.m.h.id);fflush(0);
         if(r||b.m.h.id!=(i==8?40332:40331)||b.m.h.size!=36||!payload(&b.m,i))return 21;
         printf("component_roundtrip index=%u mach=%d id=%d size=%u bytes=%08x,%08x,%08x\n",
                i,r,b.m.h.id,b.m.h.size,b.m.bytes[0],b.m.bytes[1],b.m.bytes[2]);fflush(0);
     }
-    if(mach_port_deallocate(mach_task_self_,ports[0])||mach_vm_deallocate(mach_task_self_,(uintptr_t)ports,count*4)||
+    if(mach_port_deallocate(mach_task_self_,destination)||
        mach_port_deallocate(mach_task_self_,task)||mach_port_destroy(mach_task_self_,reply))return 22;
     printf("component_sender_pass=1 reused_user_buffer=1 unchanged_payloads=9 synthetic_replies=9\n");return 0;
 }
@@ -108,6 +116,6 @@ int main(int argc,char **argv) {
     if(!strcmp(argv[1],"local"))return local_control();
     if(!strcmp(argv[1],"listen"))return listen_control();
     if(!strcmp(argv[1],"flood"))return flood_control();
-    if(argc==3&&!strcmp(argv[1],"send"))return send_control((int)strtol(argv[2],0,10));
+    if(argc==4&&!strcmp(argv[1],"send"))return send_control((int)strtol(argv[2],0,10),(uint32_t)strtol(argv[3],0,10));
     return 2;
 }
