@@ -3,6 +3,63 @@ Blocker: Original lsd's genuine system-container request is rejected by containe
 Evidence: .cache/evidence/bootstrap-v85-20261024-r21/report.md
 Next: Preserve the original rejection and later diagnostic current-image association limits while identity and validity mechanisms stay stopped; measure signal isolation separately on authored auxiliary fixtures without claiming original unload or GUI passage.
 
+## Bounded semaphore panic recorder qualifies, 2026-10-24
+
+Evidence: `.cache/evidence/native-semaphore-panic-record-20261024-r1/report.md`.
+
+The original bootstrap server's semaphore conversion panic still has no measured
+raw value, caller or wait owner. Forensic snapshot `8b4ff9c4` authenticates the
+complete 1,103-byte panic log, not the separate 13.88 GB follower offset. Its
+forensic schema is not a runtime-provider schema; a verifier's schema rejection
+is not corruption. Neither -1 nor 10, a nearby RPC -111, nor SQLite busy handling
+establishes the cause. No panic fix or original-process gate is claimed.
+
+Server `59fdac2e` adds an opt-in record before the unchanged unexpected-result
+panic on the exact d3e/f6 base. The signed result, immediate source site/return
+PC, server/build and executing versus impersonated context remain separate.
+Opaque wait/semaphore tokens retain their reference-lifetime label; unavailable
+request/owner/lifetime fields say UNKNOWN. A fresh regular DATA sink opens before
+runtime work. One bounded fatal write uses cached POD and no new fatal-path lock,
+object dereference, allocation or logger. Missing/partial/readiness-only output
+is censored and inconclusive. The four accepted results, wake semantics and
+three generated RPC files remain unchanged. The exact f6 source, wrapper,
+archive, builder image and package inventory authenticate before the delta.
+
+Real f6 baseline and corrected disabled/enabled controls agree on wake 0,
+timeout 49, caught-signal timed-wait trap 14 and eight destruction results 37.
+Existing workloop and SYNC request/reply regressions also match. Actual changed
+converter/reporter fixtures cover signed negative/out-of-range inputs, all sites,
+caller mapping, identity separation, UNKNOWN owners, bounds and sink failure.
+Synthetic inputs never enter a production syscall. Enabled readiness binds the
+actual server identity; no production unexpected conversion is captured.
+
+The first opt-in startup refuses before readiness because the device check used
+the DATA bind's parent directory. Source readiness was retracted and release
+stopped; the failed source/binary/empty sink/refusal remain. A one-line correction
+uses the explicit cache mount, a new changed-set prefix and complete candidate
+requalification. The earlier fixture compile and loader preparation failures
+also remain. One depth2 child prepares only the parser/tests/synthetic evidence;
+both models verify Codex gpt-6.1-sol high/priority.
+
+The sole coordinated suite passes 643 tests, zero skips, exit 0 in 280.339061 s,
+with 796 unchanged code-source files and identical before/after source archives.
+All 292 audited Docker fixture calls execute only in aux. Frozen server-only
+release `4a1061e704df41d49b51ce09712c2ea12ecae0666feacb8df4f16adb7efe4c75`
+has 534 exhaustive payloads, files 0444/directories 0555, standard and independent
+verifier passes, supported-base metadata and precise receiving/rollback steps.
+No bootstrap install occurs; other provider combinations remain unqualified.
+
+Accepted bytes/inodes, captured actual-entry metadata, original overlays,
+wl75b selection/configuration and mounts restore. Post-suite census retains
+3 persistent live processes and every one of 69 old zombie tuples, delta zero;
+UNKNOWN GDB 3018678/start4020507 stays untouched and no server/bridge/tracer/helper
+remains. Historical12 metadata comparison is still false: wl75b directory atime
+was already 1792862948097271665 at entry, versus prior 1792839528695073578.
+No cause is inferred; actual entry is the rollback baseline. Historical marker
+inode and nonrestorable ctime limits remain explicit. Post-archive/post-commit
+passive closure is recorded separately. Top Status, PORTING, metrics and all
+four acceptance checks stay unchanged. No other owner's live domain is entered.
+
 ## Status reconciliation, 2026-10-24
 
 The former F_SETPROTECTIONCLASS EINVAL directory-setup failure is superseded

@@ -1,0 +1,253 @@
+--- a/duct-tape/xnu/osfmk/kern/sync_sema.c
++++ b/duct-tape/xnu/osfmk/kern/sync_sema.c
+@@ -615,8 +615,12 @@
+  *	takes the wait result as an input and coverts that to an
+  *	appropriate result.
+  */
+-kern_return_t
+-semaphore_convert_wait_result(int wait_result)
++/* Pointers are opaque tokens only: the fatal path never dereferences them. */
++extern void xsim_semaphore_panic_record(int, const char*, unsigned, uintptr_t,
++    uintptr_t, uintptr_t, uintptr_t, const char*);
++static kern_return_t __attribute__((noinline))
++xsim_semaphore_convert_wait_result_at(int wait_result, const char* site, unsigned line,
++    uintptr_t wait_thread, uintptr_t semaphore, uintptr_t signal_semaphore, const char* lifetime)
+ {
+ 	switch (wait_result) {
+ 	case THREAD_AWAKENED:
+@@ -632,11 +636,21 @@
+ 		return KERN_TERMINATED;
+ 
+ 	default:
++        xsim_semaphore_panic_record(wait_result, site, line,
++            (uintptr_t)__builtin_return_address(0), wait_thread, semaphore, signal_semaphore, lifetime);
+ 		panic("semaphore_block\n");
+ 		return KERN_FAILURE;
+ 	}
+ }
+ 
++/* Preserve the original converter symbol and its exact return/panic contract. */
++kern_return_t
++semaphore_convert_wait_result(int wait_result)
++{
++    return xsim_semaphore_convert_wait_result_at(wait_result, "external-converter", __LINE__,
++        0, 0, 0, "UNKNOWN");
++}
++
+ /*
+  *	Routine:	semaphore_wait_continue
+  *
+@@ -649,6 +663,9 @@
+ 	thread_t self = current_thread();
+ 	void (*caller_cont)(kern_return_t) = self->sth_continuation;
+ 
++    /* Save only numeric tokens before the original reference releases. */
++    uintptr_t diagnostic_wait = (uintptr_t)self->sth_waitsemaphore;
++    uintptr_t diagnostic_signal = (uintptr_t)self->sth_signalsemaphore;
+ 	assert(self->sth_waitsemaphore != SEMAPHORE_NULL);
+ 	semaphore_dereference(self->sth_waitsemaphore);
+ 	if (self->sth_signalsemaphore != SEMAPHORE_NULL) {
+@@ -657,7 +674,8 @@
+ 
+ 	assert(self->handoff_thread == THREAD_NULL);
+ 	assert(caller_cont != (void (*)(kern_return_t))0);
+-	(*caller_cont)(semaphore_convert_wait_result(wr));
++	(*caller_cont)(xsim_semaphore_convert_wait_result_at(wr, "continuation", __LINE__,
++        (uintptr_t)self, diagnostic_wait, diagnostic_signal, "released-reference"));
+ }
+ 
+ /*
+@@ -748,7 +766,8 @@
+ 			 */
+ 			assert(self->handoff_thread == THREAD_NULL);
+ 			clear_wait(self, THREAD_INTERRUPTED);
+-			kr = semaphore_convert_wait_result(self->wait_result);
++			kr = xsim_semaphore_convert_wait_result_at(self->wait_result, "signal-semaphore-died", __LINE__,
++                (uintptr_t)self, (uintptr_t)wait_semaphore, (uintptr_t)signal_semaphore, "held-reference");
+ 			if (kr == KERN_ABORTED) {
+ 				kr = KERN_TERMINATED;
+ 			}
+@@ -788,7 +807,8 @@
+ 	}
+ 
+ 	assert(self->handoff_thread == THREAD_NULL);
+-	return semaphore_convert_wait_result(wait_result);
++	return xsim_semaphore_convert_wait_result_at(wait_result, "blocking-handoff", __LINE__,
++        (uintptr_t)self, (uintptr_t)wait_semaphore, (uintptr_t)signal_semaphore, "held-reference");
+ }
+ 
+ 
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -53,6 +53,7 @@
+ #define USE_THREAD_GUARD_PAGES 1
+ #define IDLE_THREAD_STACK_COUNT 8
+ 
++#include "semaphore-panic-record.h"
+ static thread_local std::shared_ptr<DarlingServer::Thread> currentThreadVar = nullptr;
+ static thread_local bool returningToThreadTop = false;
+ static thread_local ucontext_t backToThreadTopContext;
+@@ -425,6 +426,7 @@
+ 
+ 	_running = true;
+ 	currentThreadVar = shared_from_this();
++    _cacheSemaphoreDiagnosticIdentity();
+ 	dtape_thread_entering(_dtapeThread);
+ 
+ 	returningToThreadTop = false;
+@@ -543,6 +545,7 @@
+ 	if (_running) {
+ 		dtape_thread_exiting(_dtapeThread);
+ 		currentThreadVar = nullptr;
++        xsimSemaphoreIdentity = {};
+ 		_running = false;
+ 	}
+ 	bool canRelease = false;
+@@ -722,6 +725,7 @@
+ 		std::unique_lock lock(_rwlock);
+ 		oldThread = _impersonating;
+ 		_impersonating = thread;
++        if(currentThreadVar.get() == this) _cacheSemaphoreDiagnosticIdentity();
+ 	}
+ 
+ 	if (oldThread) {
+@@ -1635,3 +1639,19 @@
+ 
+ 	dtape_thread_sigexc_enter2(currentThreadVar->_dtapeThread);
+ };
++
++// Called only while this executor's existing _rwlock is held.
++void DarlingServer::Thread::_cacheSemaphoreDiagnosticIdentity() const {
++    if(xsimSemaphoreFD < 0) return;
++    XsimSemaphoreIdentity c = {};
++    c.executor = (uintptr_t)this;
++    c.executor_task = (uintptr_t)_process.get();
++    c.executor_tid = _tid; c.executor_nstid = _nstid; c.executor_known = true;
++    if(auto target = _impersonating.get()) {
++        c.impersonated = (uintptr_t)target;
++        c.impersonated_task = (uintptr_t)target->_process.get();
++        c.impersonated_tid = target->_tid; c.impersonated_nstid = target->_nstid;
++        c.impersonated_known = true;
++    }
++    xsimSemaphoreIdentity = c;
++}
+--- a/internal-include/darlingserver/thread.hpp
++++ b/internal-include/darlingserver/thread.hpp
+@@ -72,6 +72,7 @@
+ 			DeferredPending,
+ 		};
+ 
++        void _cacheSemaphoreDiagnosticIdentity() const;
+ 		pid_t _tid;
+ 		pid_t _nstid;
+ 		EternalID _eid;
+--- /dev/null
++++ b/src/semaphore-panic-record.h
+@@ -0,0 +1,107 @@
++/* Diagnostic only. Included by thread.cpp and the authored host fixture.
++ * No object accesses, allocation, formatting library, or locks on fatal path.
++ * A missing/partial write is censored; readiness alone never proves no panic.
++ */
++#ifndef XSIM_SEMAPHORE_PANIC_RECORD_H
++#define XSIM_SEMAPHORE_PANIC_RECORD_H
++#include <stdint.h>
++#include <stdlib.h>
++#include <unistd.h>
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <string.h>
++#include <errno.h>
++#define XSIM_SEMAPHORE_BUILD "@XSIM_SEMAPHORE_BUILD@"
++struct XsimSemaphoreIdentity {
++    uintptr_t executor, executor_task, impersonated, impersonated_task;
++    int64_t executor_tid, executor_nstid, impersonated_tid, impersonated_nstid;
++    bool executor_known, impersonated_known;
++};
++static thread_local XsimSemaphoreIdentity xsimSemaphoreIdentity = {};
++static int xsimSemaphoreFD = -1;
++static uint64_t xsimSemaphoreStart = 0;
++static int xsimSemaphorePID = 0;
++static unsigned xsimSemaphoreClaimed = 0;
++static_assert(__atomic_always_lock_free(sizeof(unsigned), 0), "bounded claim must be lock free");
++struct XsimSemaphoreBuffer {
++    char bytes[2048]; unsigned used = 0; bool overflow = false;
++    void text(const char* p) { while (*p) { if (used == sizeof(bytes)) { overflow = true; return; } bytes[used++] = *p++; } }
++    void number(uint64_t value, unsigned base = 10) {
++        char digits[64]; unsigned n = 0;
++        do { digits[n++] = "0123456789abcdef"[value % base]; value /= base; } while (value);
++        while(n) { char s[2] = {digits[--n], 0}; text(s); }
++    }
++    void signedNumber(int64_t v) { if (v < 0) { text("-"); number(uint64_t(-(v+1))+1); } else number(uint64_t(v)); }
++    void pointer(uintptr_t v) { if (v) { text("0x"); number(v,16); } else text("UNKNOWN"); }
++    void identity(const char* key, int64_t v, bool known) { text(key); if(known) signedNumber(v); else text("UNKNOWN"); }
++    void common() {
++        text(" build=" XSIM_SEMAPHORE_BUILD " server_pid="); number(xsimSemaphorePID);
++        text(" server_start="); if(xsimSemaphoreStart) number(xsimSemaphoreStart); else text("UNKNOWN");
++    }
++    bool writeOnce() { return !overflow && write(xsimSemaphoreFD,bytes,used)==(ssize_t)used; }
++};
++/* Before main, hence before the server accepts requests or runs microthreads. */
++struct XsimSemaphoreSetup {
++    XsimSemaphoreSetup() {
++        const char* path = getenv("XSIM_SEMAPHORE_PANIC_RECORD");
++        if(!path || !*path) return;
++        const char prefix[] = "/mnt/DATA/xsim-linux-cache/";
++        if(strncmp(path,prefix,sizeof(prefix)-1)) fail();
++        xsimSemaphoreFD = open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK,0600);
++        struct stat st, data;
++        if(xsimSemaphoreFD<0 || fstat(xsimSemaphoreFD,&st) || stat("/mnt/DATA/xsim-linux-cache",&data) ||
++           !S_ISREG(st.st_mode) || st.st_nlink!=1 || st.st_dev!=data.st_dev || st.st_size!=0) fail();
++        xsimSemaphorePID = getpid();
++        int proc = open("/proc/self/stat",O_RDONLY|O_CLOEXEC);
++        char buf[2048]; ssize_t n = proc<0 ? -1 : read(proc,buf,sizeof(buf)-1);
++        if(proc>=0) close(proc);
++        if(n>0) {
++            buf[n]=0; char* p=strrchr(buf,')');
++            if(p && p[1]==' ') {
++                p+=2;
++                for(unsigned field=3;field<22 && *p;field++) { while(*p && *p!=' ') ++p; if(*p) ++p; }
++                if(*p>='0' && *p<='9') {
++                    uint64_t v=0; bool good=true;
++                    while(*p>='0' && *p<='9') { unsigned d=*p++-'0'; if(v>(UINT64_MAX-d)/10) good=false; v=v*10+d; }
++                    if(good && *p==' ') xsimSemaphoreStart=v;
++                }
++            }
++        }
++        XsimSemaphoreBuffer row; row.text("XSIM_SEMAPHORE_PANIC_READY_V1"); row.common();
++        row.text(" max_records=1 max_bytes=2048\n");
++        if(!row.writeOnce()) fail();
++    }
++    [[noreturn]] static void fail() {
++        const char message[]="XSIM_SEMAPHORE_PANIC_SETUP_FAILED sink-unavailable; startup-refused\n";
++        (void)write(STDERR_FILENO,message,sizeof(message)-1); _exit(78);
++    }
++};
++static XsimSemaphoreSetup xsimSemaphoreSetup;
++extern "C" void xsim_semaphore_panic_record(int raw,const char* site,unsigned line,
++    uintptr_t caller,uintptr_t waitThread,uintptr_t semaphore,uintptr_t signalSemaphore,const char* lifetime) {
++    if(xsimSemaphoreFD<0 || __atomic_exchange_n(&xsimSemaphoreClaimed,1,__ATOMIC_RELAXED)) return;
++    const XsimSemaphoreIdentity c=xsimSemaphoreIdentity;
++    XsimSemaphoreBuffer row;
++    row.text("XSIM_SEMAPHORE_PANIC_RECORD_V1 raw=");row.signedNumber(raw);
++    row.text(" site=");row.text(site);row.text(" source_line=");row.number(line);
++    row.text(" caller_pc=");row.pointer(caller);row.common();
++    row.text(" linux_tid=");row.number(syscall(SYS_gettid));
++    row.text(" executor=");row.pointer(c.executor_known?c.executor:0);
++    row.text(" executor_task=");row.pointer(c.executor_known?c.executor_task:0);
++    row.text(" impersonated=");row.pointer(c.impersonated_known?c.impersonated:0);
++    row.text(" impersonated_task=");row.pointer(c.impersonated_known?c.impersonated_task:0);
++    row.text(" wait_thread=");row.pointer(waitThread);
++    row.text(" wait_semaphore=");row.pointer(semaphore);
++    row.text(" signal_semaphore=");row.pointer(signalSemaphore);
++    row.text(" lifetime=");row.text(lifetime);
++    row.identity(" executor_tid=",c.executor_tid,c.executor_known);
++    row.identity(" executor_nstid=",c.executor_nstid,c.executor_known);
++    row.identity(" impersonated_tid=",c.impersonated_tid,c.impersonated_known);
++    row.identity(" impersonated_nstid=",c.impersonated_nstid,c.impersonated_known);
++    row.text(" request=UNKNOWN owner=UNKNOWN owner_lifetime=UNKNOWN sink=single-write censoring=possible-on-write-failure\n");
++    /* No retry, fallback logger, fsync, object inspection or wait-result changes.
++     * Disk-full, EINTR, a short write or concurrent fatal paths can censor it. */
++    (void)row.writeOnce();
++}
++#endif
