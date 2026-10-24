@@ -582,3 +582,55 @@ suite runner, which must prepare fresh DATA paths and qualify the supplied
 static guard before execution. This child runs no suite or live operation.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Guarded integrated test receipt, Sol r1
+
+One full `python3 -m unittest discover -s tests` at clean
+`f472ab50f1fe8cc99d240adea9b19b2925748657` ran 694 tests in 336.340 seconds,
+with 28 failures, 24 errors, zero skips and exit 1. Wall time was 336.849827
+seconds. The first failed run remains verbatim under
+`.cache/evidence/coordinator-integration-20261024-r1/integrated-suite/`.
+`report.md`, `suite-result.json` and `integration-command.sh` give the exact
+command, clean environment, streams, source pins and elapsed time. All five
+required source commits are ancestors; all 806 source hashes matched before
+and after, with tree/index clean. This is a failed integration gate.
+
+The 19 observer errors have measured corrections. Guard v2 `b59a69d5` passes
+592 offline cases, including ten exact rejected diagnostic commands, without
+weakening owner routing or failure propagation. The earlier shell-command gap,
+394-case guard's diagnostic-data false positives and all red attempts remain
+preserved. Test-only commit `e682c9ec7ff00e9596b833a760b9013e37bfec6c` allocates
+exclusive getter evidence before Popen and protects cleanup immediately.
+Assertions and the frozen observer stay unchanged. Its two getter modules pass
+11 host tests. Parent setup now creates the missing session-lock/task parents.
+At clean e682c9ec, the resulting focus passes all 25 tests, zero skips, in
+28.676 unittest seconds and 29.078247 wall seconds. Exact selectors and streams
+are in `focused-observer-r2/`. All 806 source hashes stay fixed during focus.
+No second full discovery runs.
+
+The remaining 33 first-run results are 28 failures and five errors in authored
+image/exec identity controls. DATA/Btrfs stat device 0:65 differs from maps
+0:86, and the existing mapping guards reject with 95/116. Short DATA paths
+reproduce it; authored map_files authentication returns EPERM. No safe production
+fix is proved and no identity/backend/validity check is weakened.
+`identity-diagnosis/report.md` preserves that boundary. The coordinator's
+separate private DATA fixture-filesystem proof remains pending; it must qualify
+unchanged identity controls before another broad run is released.
+
+The full run makes 271 guarded aux fixture execs; focus makes 56, total 327.
+Every target is exactly xsim-native-aux, with no rewrite or other-owner entry.
+Host-only synthetic fixtures also execute. Aux passes passive pre/post checks
+for both rounds: three exact persistent live tuples, all 69 old zombies,
+accepted bytes/current inodes, prefix/marker/selection/mounts and all 31 saved
+restorable metadata entries match; no server/helper/tracer remains. Historical
+rebuilt Unix-socket inode, nonrestorable ctime and incomplete entry file-type
+caveats remain. `aux-after-focused.stdout` records this result; final read-only
+post-commit authentication follows in `final-aux-inventory.stdout`.
+
+Only the getter test and this validation append change tracked files. No
+Apple image, original replay, provider install, prefix creation or other-owner
+container operation occurs. Empty owned temporary directories are removed and
+all evidence remains. The aux fixture lease returns to the coordinator after
+final inventory. All semantic/filter stops, especially kernel validity r6,
+remain held; Blocker, PORTING, metrics and four false acceptance checks stay
+unchanged. Executor and all children are OpenAI gpt-6.1-sol high/priority.
