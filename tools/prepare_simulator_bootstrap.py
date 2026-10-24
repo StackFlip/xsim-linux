@@ -16,7 +16,7 @@ MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 
 
 def regenerate_exception_logging(configuration, output, prefix, log_directory, added_job_labels=(),
-                                 log_all_jobs=False, user_job_labels=()):
+                                 log_all_jobs=False):
     """Regenerate verified, source-owned staging with per-job libobjc diagnostics.
 
     Preserve the numeric credential wrapper, shared device data and adapter
@@ -25,8 +25,6 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     documented libobjc switches. Added jobs retain their original service and
     credential declarations and use the verified configuration's environment.
     log_all_jobs also gives every retained staged job its own diagnostics.
-    user_job_labels separates user jobs through launchd_sim's Bootstrap.UserPaths.
-    Bootstrap.Paths then contains only the remaining system jobs.
     """
     configuration, output = Path(configuration), Path(output)
     prefix, log_directory = absolute(prefix), absolute(log_directory)
@@ -51,9 +49,9 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     logging_labels = ["com.apple.backboardd", "com.apple.SpringBoard", *added_job_labels]
     if log_all_jobs:
         logging_labels = list(dict.fromkeys([
-            Path(name).stem
+            name.removeprefix("jobs/").removesuffix(".plist")
             for name in manifest["generated_files"]
-            if name.startswith(("jobs/", "user-jobs/")) and name.endswith(".plist")
+            if name.startswith("jobs/") and name.endswith(".plist")
         ] + list(added_job_labels)))
     for name, digest in manifest["generated_files"].items():
         data = (configuration / name).read_bytes()
@@ -61,7 +59,7 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
             raise ValueError(f"generated file was edited: {name}")
         if name.endswith(".plist"):
             job = repath(plistlib.loads(data))
-            if name.startswith(("jobs/", "user-jobs/")) and Path(name).stem in logging_labels:
+            if name in ("jobs/" + label + ".plist" for label in logging_labels):
                 job["EnvironmentVariables"].update(OBJC_PRINT_EXCEPTIONS="YES",
                                                     OBJC_PRINT_EXCEPTION_THROW="YES")
                 for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
@@ -97,19 +95,6 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
             sha256=hashlib.sha256(original).hexdigest(), label=label,
             changed_fields=["Program/ProgramArguments[0] root", "RootedSimulatorPath", "EnvironmentVariables",
                             "StandardOutPath", "StandardErrorPath"]))
-    if user_job_labels:
-        bootstrap = plistlib.loads(files["launchd_bootstrap.plist"])
-        for label in user_job_labels:
-            name = "jobs/" + label + ".plist"
-            if name not in files:
-                name = "user-jobs/" + label + ".plist"
-            job = plistlib.loads(files[name])
-            if job.get("LimitLoadToSessionType") == "System":
-                raise ValueError(f"system job cannot be routed to user domain: {label}")
-            files["user-jobs/" + label + ".plist"] = files.pop(name)
-        bootstrap["Bootstrap"]["UserPaths"] = ["/Volumes/SystemRoot" + str(output) + "/user-jobs"]
-        files["launchd_bootstrap.plist"] = plistlib.dumps(bootstrap, sort_keys=False)
-        manifest["user_job_labels"] = list(user_job_labels)
     for name, data in files.items():
         path = output / name
         path.parent.mkdir(parents=True, exist_ok=True)
