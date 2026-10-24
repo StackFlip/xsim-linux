@@ -6,6 +6,30 @@ Blocker: Original distnoted stays alive for 45 seconds after launchd_sim parent 
 Evidence: .cache/evidence/native-unload-setup-20261024-r3/summary.json
 Next: Observe the activated original launchd_sim SIGTERM source's real signal note and queue servicing between the measured signal and its unhit shutdown callback.
 
+## Signal-route observer preparation stopped by user, 2026-10-24
+
+Evidence: `.cache/evidence/native-signal-source-route-20261024-r4/report.md`.
+
+No original/server/Darling operation occurred. Static route checks pass three
+images/ten sites. Retained startup tests pass8/8; latest route tests pass8/10,
+with time-bound failures before SIGTERM census and event exhaustion. All failed
+attempts remain preserved. Four lifecycle tests pass on host and aux, with
+symlink-entry ownership/xattr closure unproved. Exact frozen observer and
+managed two-image receiving qualification remain incomplete. Release review
+finds wrong optional route-source hash authorization, stale unload-marker
+release on exhaustion/detach, and an external census race. Legacy send/return
+short reads also need review. Draft live scripts are unqualified and unreleased.
+
+User requested wrap-up before any original attempt. Final passive aux inventory
+passes in0.245s: exact three persistent live tuples/69 old zombies, zero tracer,
+accepted bytes/current inodes, mounts and31 restorable metadata entries match.
+No cleanup or metadata correction was needed; no baseline/unknown process was
+signaled. Historical socket-inode/ctime/file-type caveats remain. Status and
+all runtime gates stay unchanged. Full green integration remains694/0/0/0 at
+0a482b20, receipt4194f1cd. Resume with the recorded observer/release qualification
+failures, then exact frozen host and managed receiving controls. No original
+launch is authorized by this checkpoint; held mechanisms remain held.
+
 ## Original source setup and activation return observed before unload, 2026-10-24
 
 Evidence: `.cache/evidence/native-unload-setup-20261024-r3/report.md`.

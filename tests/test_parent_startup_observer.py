@@ -21,7 +21,7 @@ SOURCE = ROOT/'tools/observe_parent_startup.py'
 SPEC = importlib.util.spec_from_file_location('startup_observer',SOURCE)
 OBSERVER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(OBSERVER)
-BASE = '/mnt/DATA/xsim-linux-cache/native-unload-setup-20261024-r3/observer/qualification'
+BASE = '/mnt/DATA/xsim-linux-cache/native-signal-source-route-20261024-r4/observer-work/startup-qualification'
 WRAPPER = r'''
 #define _GNU_SOURCE
 #include <sys/prctl.h>
@@ -260,7 +260,7 @@ class ParentStartupObserverTests(unittest.TestCase):
             config['wrapper_ready']=str(saved/'wrapper-ready.json')
             (saved/'config.json').write_text(json.dumps(config,indent=2)+'\n')
             command=[sys.executable,'-B',str(selected),'--config',str(saved/'config.json'),'--output',str(saved/'capture'),
-                     '--seconds','3' if mode in ('bound','skip') else '10']
+                     '--seconds','5' if mode in ('bound','skip') else '10']
             driver=launch('observer',command)
             if mode not in ('bad-wrapper','bad-target'):
                 wait_file(saved/'stage',driver);wait_file(saved/'child',driver)

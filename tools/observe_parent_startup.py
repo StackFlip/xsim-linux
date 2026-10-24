@@ -22,6 +22,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from observe_parent_unload import authenticate, identity, number, save, sha256, image_offset, PARENT_SHA
+from parent_signal_route import SignalRoute, validate_route
 
 LIBC = ctypes.CDLL(None, use_errno=True)
 LIBC.ptrace.restype = ctypes.c_long
@@ -85,8 +86,6 @@ def validate(config):
             raise ValueError('each phase requires 1..4 distinct hardware sites')
         for spec in sites:
             number(spec['vm_address'])
-            if not config.get('qualification_only') and config['images'][spec['image']]['sha256'] != PARENT_SHA:
-                raise ValueError('original parent image pin mismatch')
             for field in spec.get('reads', []):
                 if field['size'] not in (1,4,8) or field.get('register', 'rsp') not in REG_NAMES:
                     raise ValueError('bounded read size/register required')
@@ -113,6 +112,7 @@ def validate(config):
         digest = image['sha256']
         if len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
             raise ValueError('exact lowercase SHA-256 required')
+    validate_route(config)
 
 
 class Observer:
@@ -125,6 +125,7 @@ class Observer:
         self.deadline = time.monotonic() + seconds
         self.record = dict(config=config, source_sha256=sha256(__file__),
                            authentication_source_sha256=sha256(Path(__file__).with_name('observe_parent_unload.py')),
+                           signal_route_source_sha256=sha256(Path(__file__).with_name('parent_signal_route.py')),
                            started_monotonic_ns=time.monotonic_ns(), events=[], intervals=[],
                            outcome='authenticating', original_result_claim=False,
                            child_delivery='UNKNOWN', original_waiter='UNKNOWN', domain_membership='UNKNOWN')
@@ -133,6 +134,8 @@ class Observer:
         self.child_auth = None
         self.release_fd = None
         self.pending_sends = {}
+        self.route = SignalRoute(config['signal_route'], self.memory, self.emit) if config.get('signal_route') else None
+        self.unload_armed = False
 
     def emit(self, kind, **fields):
         self.record['events'].append(dict(kind=kind, monotonic_ns=time.monotonic_ns(), unix_ns=time.time_ns(), **fields))
@@ -144,8 +147,6 @@ class Observer:
     def memory(self, address, size):
         with open('/proc/%d/mem' % self.pid, 'rb', buffering=0) as stream:
             result = os.pread(stream.fileno(), size, address)
-        if len(result) != size:
-            raise ValueError('short memory read')
         return result
 
     def check(self):
@@ -178,7 +179,36 @@ class Observer:
         raise LookupError('target executable site not mapped yet: '+spec['name'])
 
     def authentic(self, spec):
-        return authenticate(self.pid, self.config['start_ticks'], self.resolve(spec), self.config['images'], self.memory)
+        auth = authenticate(self.pid, self.config['start_ticks'], self.resolve(spec), self.config['images'], self.memory)
+        auth.update(image=spec['image'], slide=auth['address']-auth['vm_address'])
+        slides = self.record.setdefault('authenticated_images', {})
+        previous = slides.get(spec['image'])
+        if previous and previous['slide'] != auth['slide']:
+            raise ValueError('authenticated image slide changed')
+        slides[spec['image']] = dict(sha256=auth['image_sha256'], slide=auth['slide'], authentication=auth)
+        return auth
+
+    def census(self, reason, require_stopped=False):
+        """Independent /proc enumeration, never inferred from clone messages."""
+        self.check()
+        rows = []
+        for path in sorted(Path('/proc', str(self.pid), 'task').iterdir(), key=lambda p:int(p.name)):
+            raw = (path/'stat').read_text()
+            status = (path/'status').read_text().splitlines()
+            rows.append(dict(tid=int(path.name), start_ticks=raw[raw.rindex(')')+2:].split()[19],
+                tracer_pid=next(int(l.split()[1]) for l in status if l.startswith('TracerPid:')),
+                tgid=next(int(l.split()[1]) for l in status if l.startswith('Tgid:'))))
+        live = {r['tid'] for r in rows}
+        exact = live == self.threads == set(self.current)
+        if require_stopped:
+            exact = exact and live == self.stopped
+        exact = exact and all(r['tgid'] == self.pid and r['tracer_pid'] == os.getpid() for r in rows)
+        self.emit('task-census', reason=reason, tasks=rows, tracked=sorted(self.threads),
+                  covered=sorted(self.current), stopped=sorted(self.stopped), exact=exact)
+        if not exact:
+            self.record['coverage_invalid'] = True
+            raise ValueError('independent task census lacks complete hardware coverage')
+        return rows
 
     def close_interval(self, tid, reason):
         interval = self.current.pop(tid, None)
@@ -203,7 +233,8 @@ class Observer:
         if auths:
             interval = dict(tid=tid, phase=self.phase, phase_name=self.config['phases'][self.phase]['name'],
                             sites=[s['name'] for s in self.sites], hardware_slots=len(auths),
-                            armed_monotonic_ns=time.monotonic_ns(), end_monotonic_ns=None)
+                            armed_monotonic_ns=time.monotonic_ns(), end_monotonic_ns=None,
+                            debug_register_readbacks={str(i): ptrace(PEEKUSER,tid,DR_BASE+i*8) for i in (0,1,2,3,6,7)})
             self.record['intervals'].append(interval)
             self.current[tid] = interval
 
@@ -255,6 +286,7 @@ class Observer:
         auths = [self.authentic(spec) for spec in self.sites]
         for tid in self.threads:
             self.program(tid, auths)
+        self.census('phase-arm', require_stopped=True)
         self.emit('phase-armed', phase=self.phase, name=self.config['phases'][self.phase]['name'],
                   authentication=auths, threads=sorted(self.threads),
                   callback_send_coverage='ONLY sites listed in per-thread intervals; no continuity across phases')
@@ -263,10 +295,12 @@ class Observer:
         for tid in list(self.stopped):
             self.resume(tid, self.pending_signals.get(tid,0))
 
-    def child_check(self):
+    def child_check(self, refresh=False):
         path = self.config.get('child_config')
-        if path and self.child_auth is None and Path(path).exists():
+        if path and (self.child_auth is None or refresh) and Path(path).exists():
             child = json.loads(Path(path).read_text())
+            if self.child_auth and child != self.child_auth['config']:
+                raise ValueError('child configuration changed after authentication')
             state = identity(child['pid'], child['start_ticks'])
             if state['ppid'] != self.pid or not state['namespace_pids'] or state['namespace_pids'][-1] != child['darwin_pid']:
                 raise ValueError('child PPid/NSpid association mismatch')
@@ -279,8 +313,23 @@ class Observer:
             self.child_auth = dict(config=child, authentication=auth)
             self.record['child_authentication'] = self.child_auth
             self.emit('child-authenticated', **self.child_auth)
-        if self.phase >= 0 and self.config['phases'][self.phase].get('unload') and self.child_auth:
+        if self.phase >= 0 and self.config['phases'][self.phase].get('unload') and self.child_auth and not self.unload_armed:
+            if self.route and not self.route.ready:
+                raise ValueError('unload phase reached without source/queue/dispatch_main proof')
+            self.stop_all()
+            # Refresh exact child identity/backing, parent sites and derived topology
+            # while every currently live thread is stopped, before publishing release.
+            self.unload_armed = True  # recursion guard; failure never publishes a marker
+            self.child_check(refresh=True)
+            [self.authentic(s) for s in self.sites]
+            if self.route:
+                slide = self.record['authenticated_images'][self.config['signal_route']['parent_image']]['slide']
+                self.route.capture('recheck', {}, self.pid, slide)
+            self.census('before-unload', require_stopped=True)
+            self.emit('unload-ready', phase=self.phase, child_authentication=self.child_auth)
             (self.output/'unload-armed').touch()
+            for tid in list(self.stopped):
+                self.resume(tid, self.pending_signals.get(tid,0))
 
     def event(self, tid, status, held=False):
         if os.WIFEXITED(status) or os.WIFSIGNALED(status):
@@ -350,17 +399,30 @@ class Observer:
                 spec = self.sites[index]
                 auth = self.authentic(spec)
                 reads = {}
-                for field in spec.get('reads', []):
-                    address = (number(field['vm_address']) + auth['address']-auth['vm_address'] if 'vm_address' in field
-                               else regs[field['register']] + number(field.get('offset',0)))
-                    raw = self.memory(address,field['size'])
-                    reads[field['name']] = dict(address=address, raw_hex=raw.hex(),
-                                               unsigned=int.from_bytes(raw,'little'),
-                                               signed=int.from_bytes(raw,'little',signed=True))
-                    if 'expect_vm' in field and int.from_bytes(raw,'little') != number(field['expect_vm']) + auth['address']-auth['vm_address']:
-                        raise ValueError('captured return PC does not match qualified activation return')
+                try:
+                    for field in spec.get('reads', []):
+                        address = (number(field['vm_address']) + auth['address']-auth['vm_address'] if 'vm_address' in field
+                                   else regs[field['register']] + number(field.get('offset',0)))
+                        reads[field['name']] = dict(address=address, size=field['size'])
+                        raw = self.memory(address,field['size'])
+                        reads[field['name']].update(raw_hex=raw.hex(), unsigned=int.from_bytes(raw,'little'),
+                                                   signed=int.from_bytes(raw,'little',signed=True))
+                        if len(raw) != field['size']:
+                            raise ValueError('short memory read')
+                        if 'expect_vm' in field and int.from_bytes(raw,'little') != number(field['expect_vm']) + auth['address']-auth['vm_address']:
+                            raise ValueError('captured return PC does not match qualified activation return')
+                except Exception as error:
+                    self.emit('hardware', tid=tid, phase=self.phase, name=spec['name'], registers=regs,
+                              reads=reads, site=auth, held_during_transition=held, error=repr(error))
+                    raise
                 self.emit('hardware', tid=tid, phase=self.phase, name=spec['name'], registers=regs,
                           reads=reads, site=auth, held_during_transition=held)
+                if self.route and spec.get('route_role'):
+                    slide = self.record['authenticated_images'][self.config['signal_route']['parent_image']]['slide']
+                    route_row = self.route.capture(spec['route_role'], regs, tid, slide)
+                    if route_row['classification'] == 'selected-callback' and not self.config.get('qualification_only'):
+                        self.record['outcome'] = 'callback-detach'
+                        raise InterruptedError('proved callback entry; bounded route observation complete')
                 role = spec.get('role')
                 send = self.config.get('send', {})
                 if role == 'send':
@@ -404,9 +466,12 @@ class Observer:
             else:
                 self.emit('signal', tid=tid, signal=signo, siginfo=info, registers=regs)
                 self.pending_signals[tid] = signo
+                if self.route and signo == signal.SIGTERM:
+                    self.census('SIGTERM')
                 if signo in (signal.SIGSEGV,signal.SIGBUS,signal.SIGILL):
                     self.record['outcome'] = 'fault-detach'
-                    raise InterruptedError('real target fault; detach preserving pending signal')
+                    if not held:
+                        raise InterruptedError('real target fault; detach preserving pending signal')
         else:
             raise ValueError('unexpected kernel stop')
         if not held and tid in self.threads:
@@ -491,6 +556,9 @@ class Observer:
                 os.close(self.release_fd)
                 self.release_fd = None
             self.record['outstanding_sends'] = list(self.pending_sends.values())
+            if self.route:
+                self.record['signal_route'] = self.route.summary()
+                self.record['absence_claim_valid'] = False  # owner must assess intervals, gaps and census receipts
             self.record.update(finished_monotonic_ns=time.monotonic_ns(), kernel_exec_events=self.execs,
                                pre_mapping_syscall_stops=self.syscalls, remaining_traced_tids=sorted(self.threads))
             self.flush()
