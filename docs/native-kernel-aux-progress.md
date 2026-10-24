@@ -4,6 +4,26 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Qualify the diagnostic receive-continuation completion hook on aux, then offer a server-only opt-in capture release if every component gate passes; signing identity remains stopped at the XNU eligibility precondition.
 
 
+## Display Mach r3 live qualification passes; source suite pending, 2026-10-24
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/`.
+All six existing live Mach/aux regressions pass on the one installed candidate.
+The new owned eight-call fixture passes disabled and enabled without production
+probe edits. Its enabled strict oracle closes all eight selected calls once,
+including receive-only timeout0 and7ms, invalid receive name0x10004002, queued
+too-small0x10004004, actual discard, queued send and unchanged36-byte payload.
+The complete extra trace has14 observed RPCs and14 finals with no drops. The
+separate512-record cap terminates1 while1000 payloads remain unchanged. The
+one-second recorder deadline terminates2 while the ordinary local control passes.
+Both deliberately censored traces return oracle inconclusive without integrity
+failures. Every session authenticates shutdown and proves its stale pidfile
+zombie before preserving it aside. Accepted aux hashes and exact metadata are
+restored before the full suite. All source workers are complete. Full discovery
+now runs after a source snapshot through a recorded aux-only Docker guard and a
+fresh UID1000-owned writable DATA fixture root. Freeze remains conditional on
+suite success, zero source drift and final accepted idle inventory. No release,
+original-process gate, signing/filter stop or metric change is claimed yet.
+
 ## Display Mach r3 actual completion gate passes, 2026-10-24
 
 Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/records/actual-timeout-completion.json`.
@@ -26,7 +46,7 @@ No diagnostic release, signing/filter stop, original-process gate or metric chan
 Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/`.
 Source-only commit b7af209 adds four guarded C lines at the blocked receive's
 actual syscall continuation. Zero-fuzz patch, 52 extracted production-function
-cases and six recorder tests pass; the candidate builds as 640cbab9 in 13.050
+cases and six recorder tests pass; the candidate builds as 640cbab9 in 13.055
 seconds with identical generated protocol bytes. One installation and new short
 prefix mc3a use retained v85 host kernel98906c79, v84 adapters and unchanged
 overlay bytes. Fixtures precede startup. Disabled local control passes all
