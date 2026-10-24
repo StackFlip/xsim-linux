@@ -1178,3 +1178,21 @@ agent into the user/1000 domain through the generator and reruns the same
 measurement, recording whether the CS_OPS_IDENTITY reply becomes the first
 failing operation once the agent loads
 (`.cache/evidence/bootstrap-containermanagerd-domain-20261024-r17/coordinator-brief.txt`).
+
+### Dispatch 32 result: moving jobs between Paths entries breaks the user domain; withdrawn
+
+Codex (`43ff326`, `0a59204`) split the jobs directory into system and user
+paths; original launchd_sim's user/1000 domain then scanned only the
+System-only entries, every import returned error 134, no user job started
+and SpringBoard never spawned. The candidate was withdrawn within the round
+and r16 is restored (server 3192451/start 3079278). The lesson is recorded:
+one jobs directory feeds both domains, and session membership comes from
+the job plists, not from the path list. The agent's non-spawn in r16 is
+consistent with an on-demand job awaiting activation, so the open question
+is the activation itself: why original launchd_sim answers EPERM to the
+system daemon. Dispatch 33 (Codex xhigh, read-only, no boot) answers it
+from r16's launchd and server logs, the two daemons' entitlements and
+launchd_sim's own activation check, and routes to kernel if a
+server-answered operation such as a code-signing query is what launchd
+refuses on, or to staging otherwise
+(`.cache/evidence/bootstrap-activation-eperm-analysis-20261024-r18/coordinator-brief.txt`).
