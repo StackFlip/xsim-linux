@@ -4,6 +4,20 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Original lsd now has a separately frozen offline cryptographic format result; runtime identity still requires separately authorized actual validity eligibility and current-target/audit binding, with every prior mechanism stop retained.
 
 
+## Original lsd current binding preparation checkpoint, 2026-10-24
+
+Evidence: `.cache/evidence/native-lsd-current-binding-20261024-r1/report.md`.
+The measured passive aux baseline matches idle reconciliation: three persistent
+live processes, 27 untouched zombies including six unknown, accepted installed
+and overlay hashes/metadata, and selected wl75b prefix. The old exact-two gate
+remains FAILED. Current-image and audit binding qualification is incomplete.
+The parent specification separates v2 diagnostic comparison inputs from the
+unchanged runningboardd approval and all production status/identity policy.
+No original ran, installed bytes changed or stopped mechanism was retried at
+this checkpoint. Two Codex preparation workers have exclusive file ownership.
+
+
+
 ## Original lsd embedded Info offline verifier qualifies, 2026-10-24
 
 Evidence: `.cache/evidence/native-lsd-embedded-info-verifier-20261024-r1/report.md`.
