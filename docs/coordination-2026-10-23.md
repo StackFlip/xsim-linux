@@ -1322,3 +1322,20 @@ restored and the stale kernel-aux Blocker line is rewritten. Dispatch 39
 from the pinned source as the credential rounds did, proves the loader
 accepts it, reruns every gate with the fixtures prepared first, and freezes
 v85 (`.cache/evidence/native-fcntl-protectionclass-20261024-sol-r2/coordinator-brief.txt`).
+
+### Dispatch 39 result: v85 frozen
+
+Codex (`b6d4f1b`, `33e9498`, `7c8d3c6`, `8efdad9`) reproduced the installed
+kernel library byte for byte from the pinned procedure, placed the fcntl
+helper in a page-aligned, file-backed 8 KB segment before `__LINKEDIT`,
+proved the simulator loader accepts it, and passed every gate on one
+installation: fcntl 14/14 (files and directories ENOTSUP; closed
+descriptors, pipes and unauthorized setters EBADF, XNU
+`kern_descrip.c:4371`, `:4420`, `:4393`), FULLPATH 69/69 with the lifecycle
+and permission controls, audit-token 62/62, credentials 21/21 and 8/8, the
+call-12 matrices and all 443 repository tests. Release
+`/mnt/DATA/xsim-linux-cache/native-fcntl-protectionclass-v85-provider-r1`,
+snapshot `bd342f25`, 176 payloads, kernel library `276cff0b` to `98906c79`,
+verified by the coordinator. Dispatch 40 (Codex xhigh, bootstrap) adopts it
+over `b83b52a8` for the service-graph fast boot
+(`.cache/evidence/bootstrap-v85-20261024-r21/coordinator-brief.txt`).
