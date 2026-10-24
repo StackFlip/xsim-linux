@@ -3,6 +3,21 @@ Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPR
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Resolve XNU identity eligibility before another server candidate: accepted STATUS supplies neither CS_VALID nor CS_DEBUGGED, so an independently parsed identifier cannot authorize a successful identity reply.
 
+
+## Display Mach diagnostic preparation, 2026-10-24
+
+The new transport-only round authenticates all eight accepted installed aux
+hashes and finds no live aux server. The retained f6a7f7d9 source pins match
+bootstrap r24's logger inventory. The frozen display evidence snapshot
+7bedeb429d5036d4de06fa82735f4adabe299be1b3dcb935669e74feb58a749f
+passes all 726 payload hashes, exact inventory and read-only modes.
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r1/records/preflight.json`.
+The current checkout is `/home/sal/dev/xsim-linux` on main; the brief's
+`/home/sal/dev/xsim-linux/main` path is absent. Only xsim-native-aux is owned.
+No installation, candidate qualification or provider release exists yet.
+The original Preferences receiver and dispatch remain unmeasured. This new
+logging task changes no backend result, signing stop, acceptance check or metric.
+
 ## Identity baseline measured; independent parser stopped the round, 2026-10-24
 
 On xsim-native-aux, frozen v85 host bytes with unchanged v83 server
