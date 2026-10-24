@@ -4,6 +4,26 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Resolve XNU identity eligibility before another server candidate: accepted STATUS supplies neither CS_VALID nor CS_DEBUGGED, so an independently parsed identifier cannot authorize a successful identity reply.
 
 
+## Display Mach r2 disabled differential gate passes, 2026-10-24
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r2/`.
+The identical marked owned probe 2ee64783 passes on authentic unchanged
+f6a7f7d9 with current v85 adapters/kernel98906c79, then on candidate761853dd
+with recording disabled. Prefixes fc85d and mc1a are reused with their matching
+provider sets. Both enter main, allocate and insert both ports, return receive
+timeout0x10004003, invalid destination0x10000003 and queue-full timeout0x10000004,
+and verify the actual local request/reply bytes. Elapsed31.920s and21.022s include
+startup. A narrow authenticated synthetic-only sample observes loader mappings
+before main. R1's timeout is preserved and its specific cause remains unproved;
+there is no measured disabled regression in r2. No Mach behavior is changed.
+Owned flushed phase markers remove r1's buffered-output ambiguity. Enabled
+qualification, final cleanup and source validation remain pending. The complete
+r1 evidence records/runs/scripts/probe/candidate inventory is pinned. An initial
+inventory permission error on a retained root-owned test fixture and two wrong
+helper-path inspection attempts remain preserved. Display's source-stable marker
+is required before the full suite. All signing/filter stops, original Blocker,
+acceptance checks and metrics remain unchanged. No diagnostic release exists.
+
 ## Display Mach diagnostic stops at first live control, 2026-10-24
 
 The disabled-recorder owned local control exits137 after73.064seconds with

@@ -15,7 +15,13 @@ struct message { struct header h; uint32_t bytes[3]; };
 union buffer { struct message m; unsigned char bytes[128]; };
 _Static_assert(sizeof(struct message)==36,"owned message is 36 bytes");
 static int make_port(uint32_t *p) {
-    return mach_port_allocate(mach_task_self_,1,p)||mach_port_insert_right(mach_task_self_,*p,*p,20);
+    printf("phase=allocate_begin task=%u\n",mach_task_self_);fflush(0);
+    int r=mach_port_allocate(mach_task_self_,1,p);
+    printf("phase=allocate_end result=%#x port=%u\n",r,*p);fflush(0);
+    if(r)return r;
+    printf("phase=insert_begin port=%u\n",*p);fflush(0);
+    r=mach_port_insert_right(mach_task_self_,*p,*p,20);
+    printf("phase=insert_end result=%#x\n",r);fflush(0);return r;
 }
 static int payload(const struct message *m,unsigned i) {
     return m->bytes[0]==0x10203040 && m->bytes[1]==0xa5b6c7d8 && m->bytes[2]==i;
@@ -59,8 +65,9 @@ static int local_control(void) {
     uint32_t inbox=0,reply=0;
     if(make_port(&inbox)||make_port(&reply))return 30;
     union buffer b={.m=request(inbox,reply,0)};
+    printf("phase=local_combined_begin options=%#x send=36 receive=64 timeout=5 inbox=%u reply=%u\n",3|0x100,inbox,reply);fflush(0);
     int r=mach_msg(&b,3|0x100,36,64,reply,5,0);
-    printf("component_receive_timeout=%#x\n",r);if(r!=0x10004003)return 31;
+    printf("component_receive_timeout=%#x\n",r);fflush(0);if(r!=0x10004003)return 31;
     b=(union buffer){0};r=mach_msg(&b,2|0x100,0,sizeof(b),inbox,1000,0);
     if(r||b.m.h.id!=40231||!payload(&b.m,0))return 32;
     b.m.h=(struct header){18,36,b.m.h.remote,0,0,40331};
@@ -96,6 +103,7 @@ static int flood_control(void) {
     printf("component_bound_control_pass=1 unchanged_payloads=1000\n");return 0;
 }
 int main(int argc,char **argv) {
+    printf("phase=main_enter argc=%d\n",argc);fflush(0);
     if(argc<2)return 2;
     if(!strcmp(argv[1],"local"))return local_control();
     if(!strcmp(argv[1],"listen"))return listen_control();
