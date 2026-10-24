@@ -4,6 +4,26 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Resolve XNU identity eligibility before another server candidate: accepted STATUS supplies neither CS_VALID nor CS_DEBUGGED, so an independently parsed identifier cannot authorize a successful identity reply.
 
 
+## Display Mach diagnostic stops at first live control, 2026-10-24
+
+The disabled-recorder owned local control exits137 after73.064seconds with
+empty stdout. Server761853dd ran on xsim-native-aux, prefix mc1a, container
+PID1154458/host3764756/start1143856. No actual40231/40331 message, enabled
+trace, receiver or original __XGetDisplays dispatch is measured. The cause is
+unestablished. The brief's first actual failed-gate stop holds. Cross-task,
+reuse, live bounds, original CA and existing Mach/aux regressions remain unrun;
+no diagnostic provider is frozen or authorized for bootstrap adoption.
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r1/records/stop.json`
+and `report.md`. Six standalone recorder tests and exact RPC ABI equality
+remain passing preparation. Setup and cleanup wrapper mistakes are retained.
+Authenticated shutdown, settled zombie proof and exact accepted installed
+hash/mode/owner/mtime restoration pass. Aux has no live server, bridge or
+tracer; idle wl75b and accepted overlay bytes remain. Full repository tests
+are pending; a root-owned test-fixture mistake is being corrected in a fresh
+fixture directory. Original Blocker/Evidence, backend results, signing stops,
+all acceptance checks and metrics are unchanged.
+
 ## Bounded display Mach recorder builds; live qualification pending, 2026-10-24
 
 Server-only instrumentation builds 761853dd over pinned f6a7f7d9. The three
