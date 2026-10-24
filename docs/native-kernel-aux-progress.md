@@ -19,9 +19,14 @@ and `report.md`. Six standalone recorder tests and exact RPC ABI equality
 remain passing preparation. Setup and cleanup wrapper mistakes are retained.
 Authenticated shutdown, settled zombie proof and exact accepted installed
 hash/mode/owner/mtime restoration pass. Aux has no live server, bridge or
-tracer; idle wl75b and accepted overlay bytes remain. Full repository tests
-are pending; a root-owned test-fixture mistake is being corrected in a fresh
-fixture directory. Original Blocker/Evidence, backend results, signing stops,
+tracer; idle wl75b and accepted overlay bytes remain. The full repository
+suite passes454tests with zero skips in237.300seconds, wrapper238.064seconds,
+using a fresh writable DATA fixture path and aux-only Docker guard. All486
+recorded test container commands target aux, and source_drift is zero. The
+initial454-test run's60fixture PermissionErrors remain preserved. Post-suite
+inventory again proves exact accepted hashes and metadata, unchanged pinned
+source, no live server/bridge/tracer and the preserved stale pidfile.
+Original Blocker/Evidence, backend results, signing stops,
 all acceptance checks and metrics are unchanged.
 
 ## Bounded display Mach recorder builds; live qualification pending, 2026-10-24
