@@ -3,8 +3,79 @@
 ## Status
 
 Blocker: Original distnoted stays alive for 45 seconds after launchd_sim parent unload without an observed SIGTERM, although a separate public SIGTERM terminates it.
-Evidence: .cache/evidence/native-daemon-shutdown-20261024-r1/summary.json
-Next: Observe original launchd_sim's SIGTERM signal-source setup and activation before unload, and authenticate child and runtime-domain selection.
+Evidence: .cache/evidence/native-unload-setup-20261024-r3/summary.json
+Next: Observe the activated original launchd_sim SIGTERM source's real signal note and queue servicing between the measured signal and its unhit shutdown callback.
+
+## Original source setup and activation return observed before unload, 2026-10-24
+
+Evidence: `.cache/evidence/native-unload-setup-20261024-r3/report.md`.
+
+One qualified early capture reuses wl75b, the accepted providers, r1 overlay
+and frozen bootstrap-core-v14 adapter. Original launchd_sim2430573/start5192595,
+Darwin136, follows the authored managed wrapper through two same-PID execs.
+The frozen observer stops at the successful executable mapping syscall exit,
+authenticates the original8ec3 image and slide0, and arms hardware before
+original instructions resume. No late attachment, software breakpoint, inferior
+call, Apple edit, provider installation or new prefix occurs.
+
+Original Paths lookup returns0x702a21404f10, its array type matches, and setup
+observes that retained nonzero pointer. The guard passes. signal(15,1) returns
+prior disposition1, not an integer success status. Source creation returns
+0x7fbe09704980 with actual signal type/handle15/mask0/queue arguments.
+Context registration uses domain0x702a13809600, handler registration selects
+actual callback0x100028b8d, and the activation tail has that same source.
+The actual saved stack return0x10001043b authenticates and is hit. No status
+is inferred from the void activation API. Nested Bootstrap.Paths was already
+correct; neither a fixture schema correction nor a runtime fix is claimed.
+
+Original distnoted2430608/start5209191, Darwin167, authenticates its mapped
+2c42 image, actual PPid2430573 and exact argv against the single staged job.
+The observer authenticates the atomically published child join before the
+final unload marker. Host unload returns0 in20.557747020s. Parent SIGTERM is
+observed on TID2430597, then all five final tracked threads terminate with
+actual tracer raw9. Separate passive samples also record raw9. The callback
+and selected service call/return remain unhit. Observer exits0 in127.670939642s
+with no remaining tracer or detach error. Its80 events and60 per-thread
+hardware intervals retain actual coverage. Independent exhaustive task-ID
+coverage at SIGTERM was not captured; callback coverage starts at the guard
+phase and service coverage starts at activation-return/final unload.
+
+The same child remains sleeping/TracerPid0 through45.004901153s after unload,
+then its original mapped bytes and live16 are reauthenticated. Its actual PPid
+has become owned host launchd2430391. Actual runtime-domain membership, public
+proc_terminate entry, selected child operation, delivery and original waiter
+remain UNKNOWN. No direct original child SIGTERM control repeats. The minimal
+one-child graph cannot clear full bootstrap shutdown or any acceptance check.
+
+Frozen observer snapshot8d3e07ea/source94a8ce0c passes8 exact host tests,
+including ordinary SIGRTMIN+1, handled int3, actual fault, newborn-worker
+hardware hit, repeated exec and bounded detach. The receiving authored-only
+run exits0 in20.175399114s and joins the same PID/start, live host-job PID,
+mapped helper and actual public Task4 manager query across exec. Port-name
+equality alone is not context proof. Its later job-status query returns
+unknown response, so its terminal wait status remains UNKNOWN. Prior failed
+observer qualification and authored staging preparations remain preserved.
+Own fixture tool/test pass two focused tests; no broad suite runs.
+
+Public owned shutdown returns0; actual subreaper waits server2430376/raw9 and
+host-launchd2430391/raw9 are cleanup results. Whole-owner lifecycle exits1
+after1326.094s because complete metadata restoration asserts the old socket
+inode. The first recovery also fails because it wrongly expects a directory.
+Actual stat proves .darlingserver.sock is a Unix socket. Corrected recovery
+exits0 in0.101s and restores31 saved restorable metadata entries. Accepted
+provider/overlay bytes and inodes, current marker, prefix inventory, selection
+and mounts match actual entry. Socket inode160664337 became160671135 and is
+not restored; ctime is nonrestorable and full entry file type was not saved.
+The historical socket-entry atime gap and earlier metadata failures remain.
+Recovered census exits0 in0.131s with three exact persistent live tuples,
+all69 old zombie tuples, UNKNOWN GDB untouched and no server/helper/tracer.
+Final independent closure and source/file inventory follow document writes.
+
+No Blocker change, metric, acceptance, PORTING, README, coordination or other
+owner mutation follows. Every semantic/filter stop, especially kernel
+validity r6, remains binding. Only own tool/test, this note and live/result
+evidence are authored here; parent integrates without a child commit.
+Model OpenAI gpt-6.1-sol, high reasoning, priority service.
 
 ## Original parent exits with SIGKILL; shutdown setup remains unobserved, 2026-10-24
 
