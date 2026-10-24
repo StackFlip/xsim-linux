@@ -4,7 +4,58 @@
 
 Blocker: Original distnoted stays alive for 45 seconds after launchd_sim parent unload without an observed SIGTERM, although a separate public SIGTERM terminates it.
 Evidence: .cache/evidence/native-daemon-shutdown-20261024-r1/summary.json
-Next: Observe original launchd_sim's shutdown handler, child signal fanout and waiter before the host unload deadline.
+Next: Observe original launchd_sim's SIGTERM signal-source setup and activation before unload, and authenticate child and runtime-domain selection.
+
+## Original parent exits with SIGKILL; shutdown setup remains unobserved, 2026-10-24
+
+Evidence: `.cache/evidence/native-unload-fanout-20261024-r2/report.md`.
+
+One qualified original capture reuses aux prefix wl75b and the unchanged
+accepted providers, r1 symlink overlay and frozen bootstrap-core-v14 adapter.
+Original launchd_sim2430101/start4964891, namespace19, parents original
+distnoted2430116/start4967091, namespace34. Both mapped images authenticate
+through map_files. The single staged child job matches r1 after authored
+path/UUID normalization. Runtime System/iOSUser membership remains UNKNOWN;
+this minimal auxiliary graph cannot clear bootstrap's broader shutdown.
+
+Three hardware sites cover callback0x100028b8d and service-selector
+call/return0x100019d65/0x100019d6a. Armed monotonic_ns50032293326587 precedes
+host parent-job unload. Parent SIGTERM is observed at50045729550829; callback,
+selected wrapper call and matched return remain unhit. Parent exit is observed
+at50065739691175, after33.446365s of armed coverage. GDB reports SIGKILL and a
+separate passive /proc sample records terminal raw9. These are not an original
+waitpid result. Unload returns0 in20.507046s; distnoted survives51.336943s after
+it. Child delivery, public proc_terminate entry/branch target, raw output and
+original waiter remain UNKNOWN. No direct original SIGTERM control repeats.
+
+The exact initial five GDB thread IDs match the passive task census. GDB's
+different-PID-namespace warning remains a coverage limit. Setup entry, retained
+Bootstrap.Paths guard, signal disposition/source creation and activation are
+unobserved because attachment is late. An unhit callback proves no setup cause;
+that missing setup coverage remains the next unresolved question. No backend
+change, blocker clear, metric or acceptance change follows.
+
+Frozen observer d2fc8e7c/snapshot71a5b578 passes nine focused host tests and
+exhaustive hash/read-only verification before attachment. Three exact frozen
+synthetic fixture replays also qualify the receiving aux environment for kill
+and service-selector signals/trap/fault and bounded detach. Failed compiler
+preparation, receiving-harness mistakes and an initial startup pipe/outer-bound
+failure remain. Corrected observer exits0 in33.684918s; whole-owner subreaper
+exits0 in504.672982s with outer2300s, longer than observation75s/flush20s and
+cleanup. No broad suite runs during bootstrap r36.
+
+Public owned shutdown returns0. Actual subreaper waits record helper2430308/raw0,
+server2430063/raw9 and host-launchd2430078/raw9 as cleanup, not original daemon
+shutdown. Helper2430308 lacks a pre-exit executable role and stays UNKNOWN.
+Final passive inventories retain all69 old zombie tuples, UNKNOWN GDB untouched,
+three persistent live processes and no server/bridge/tracer/owner survivor.
+Accepted bytes/inodes, actual-entry saved metadata, prefix entries, selection
+and mounts restore. Current marker inode is preserved. Historical prefix-atime
+and exact-two failures, nonrestorable ctime and an uncaptured first-entry socket
+directory atime remain explicit. Frozen observer and receiving prerequisites
+are preparation for the owning bootstrap graph. All semantic/filter stops,
+especially kernel validity r6, remain binding. No staging or commit by this
+implementation child. Model OpenAI gpt-6.1-sol, high reasoning, priority service.
 
 ## Original distnoted receives direct SIGTERM but survives parent unload, 2026-10-24
 
