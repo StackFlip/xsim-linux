@@ -1263,3 +1263,23 @@ freezes v84; its brief lets a proven fixture mistake be fixed and rerun once
 (`.cache/evidence/native-getattrlist-extended-20261024-sol-r2/coordinator-brief.txt`).
 Second time today a release waited on a fixture omission; the kernel briefs
 now name the fixture preparation explicitly.
+
+### Dispatch 36 result: v84 frozen
+
+Codex (`ddc54f6`, seven minutes) prepared the fixtures before the server,
+proved them from its namespace, and passed every gate on one installation:
+extended FULLPATH 69/69 with the original container_realpath returning the
+canonical path, the accepted fullpath, lifecycle and permission gates, the
+audit-token probe 62/62, credentials 21/21 and 8/8, the call-12 matrices
+197/197, 198/198 and 106/106, and both test modules. Release
+`/mnt/DATA/xsim-linux-cache/native-getattrlist-extended-v84-provider-r1`,
+snapshot `0cb204e0`, 109 payloads, adapter-only over v83 (host adapter
+`c9840869` to `53375799`, overlay adapter `fae770af` to `9812f758`),
+verified by the coordinator. Aux idle on accepted bytes.
+
+Dispatch 37 (Codex xhigh, bootstrap): adopt v84 over `a3ad1953` with the
+eleven-job logging configuration on a new prefix, one 900 s fast boot,
+measure the service graph from containermanagerd through lsd, installd and
+the LaunchServices database to SpringBoard's application loading, each
+job's first own error, and what reaches Qt
+(`.cache/evidence/bootstrap-v84-20261024-r20/coordinator-brief.txt`).
