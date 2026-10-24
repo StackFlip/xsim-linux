@@ -1,8 +1,21 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Resolve XNU identity eligibility before another server candidate: accepted STATUS supplies neither CS_VALID nor CS_DEBUGGED, so an independently parsed identifier cannot authorize a successful identity reply.
+Next: Qualify the diagnostic receive-continuation completion hook on aux, then offer a server-only opt-in capture release if every component gate passes; signing identity remains stopped at the XNU eligibility precondition.
 
+
+## Display Mach r3 completion continuation starts, 2026-10-24
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/`.
+Two independent depth2 Codex gpt-6.1-sol workers, high reasoning and priority
+service, own only the diagnostic patch/source-fix evidence and regression oracle
+evidence respectively. Neither may delegate or operate live containers. The lead
+owns all aux actions. Initial measured aux inventory verifies accepted installed
+hashes and the read-only original runtime hashes, with no live server. R2's
+accepted baseline control and failed receive-timeout final record are retained.
+Only completion logging may change; no Mach result, backend, ABI, signing or
+Apple image changes are authorized. Build, actual candidate gates and freeze are
+pending. All signing/filter stops and original-process gates remain unchanged.
 
 ## Display Mach r2 stops at missing receive-completion result, 2026-10-24
 
