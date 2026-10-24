@@ -142,7 +142,12 @@ long xsim_sys_getattrlistat(int directory,const char *path,const struct xsim_att
     if(lookup.path[0]!='/' && __linux_syscall(72,lookup.directory,1,0,0,0,0)<0 && lookup.directory!=-100)return -9;
     /* NOFOLLOW_ANY requires a separate traversal backend. Do not silently
      * weaken that request to final-component NOFOLLOW. */
-    if(options&~0x5UL)return -45; /* NOFOLLOW and REPORT_FULLSIZE supported */
+    /* XNU vfs_attrlist.c:3267,3347-3358 interprets fork as common extended
+     * attributes under FSOPT_ATTR_CMN_EXTENDED (attr.h:56). With a zero
+     * word it adds no attributes; the FULLPATH record is unchanged. Other
+     * options still require their own backend (vfs_attrlist.c:3366-3372,
+     * 3420,3552-3556); do not claim those semantics here. */
+    if(options&~0x25UL)return -45; /* NOFOLLOW, REPORT_FULLSIZE, CMN_EXTENDED */
     lookup.flags=(options&1)?0:1;
     error=expand(&lookup);
     if(error<0)return translate(error);
@@ -192,6 +197,9 @@ long xsim_sys_getattrlistat(int directory,const char *path,const struct xsim_att
     if(error<0)return translate(error);
     if(capacity<4)return -34;
     if(a.count!=5)return -22;
+    /* Nonzero fork still asks for unimplemented attributes, including in
+     * extended mode. XNU vfs_attrlist.c:3347-3358 distinguishes the two
+     * meanings; neither is provided by this FULLPATH-only backend. */
     if(a.common!=0x08000000 || a.volume || a.directory || a.file || a.fork)return -45;
     size_t length=0;
     while(length<4096 && canonical[length])length++;
