@@ -1245,3 +1245,21 @@ refusal, relink the adapters as the v80 round did, rerun the fullpath,
 memory-entry, audit-token and credential regressions, freeze v84
 adapter-only over v83
 (`.cache/evidence/native-getattrlist-extended-20261024-sol-r1/coordinator-brief.txt`).
+
+### Dispatch 35 result: the extended getattrlist request now answers; one fixture omission stops the freeze
+
+Codex (`bee273e`, `b125a1a`, `96dcd8f`, `d8336bd`) measured the exact
+request (count 5, FULLPATH, other words zero, capacity 0x40f, options 0x20),
+widened the adapter's option mask from 0x5 to 0x25 with only filesystem.o
+recompiled, and showed both getattrlist and the original container_realpath
+go from errno 45 to 0 with the canonical path, byte-identical to the plain
+record; 69 extended checks, the fullpath probes, the host regression and
+the credential regressions pass. It then failed the v83 audit-token probe
+on 12 of 62 checks because it omitted that probe's root-owned fixture
+directory, and stopped as told; the memory-entry test was not run. Dispatch
+36 (Codex xhigh, short) reinstalls the same adapters with the fixtures
+prepared as the v83 round did, reruns every gate on one installation, and
+freezes v84; its brief lets a proven fixture mistake be fixed and rerun once
+(`.cache/evidence/native-getattrlist-extended-20261024-sol-r2/coordinator-brief.txt`).
+Second time today a release waited on a fixture omission; the kernel briefs
+now name the fixture preparation explicitly.
