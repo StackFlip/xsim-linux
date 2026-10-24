@@ -1,7 +1,58 @@
 ## Status
 Blocker: Original SpringBoard got nil from CADisplay stateControl during _prepareBacklightServices, and no later direct getter observation proves passage.
-Evidence: `.cache/evidence/display-state-control-20261024-r2/report.md`
-Next: Authenticate the current qualified composition and directly observe original SpringBoard's getter before assigning its backend cause or clearing its backlight gate.
+Evidence: `.cache/evidence/display-state-control-20261024-r3/report.md`
+Next: Directly observe current original SpringBoard's mainDisplay/stateControl call sequence and join any separately qualified same-run backend/backing evidence before assigning its cause.
+
+## Current coherent state-control component qualifies; original getter stays open (2026-10-24)
+
+Display adopts coherent production d3e03571 through normalized frozen 8249ce4f,
+installed report 6477baad, in display-state-control-r3-prefix and its sibling
+overlay. Parent's two original QuartzCore local-CA components return nonnull
+stateControl and original displayState 0, client exit 0. Their driver exits
+remain 1, in 35.260357 and 37.764085 seconds, because both temporary job removals
+report ENOENT. Independent inventories authenticate their absence. The v1
+runner, first-attempt artifacts and source-ready pins remain unchanged.
+
+The qualified forwarding observer records task 259, input size 6, address
+0x745271e78000, permission 0x500003, parent 0 and initial port 0, then result 0,
+output size 4096, port 18947 and errno 0. Separate reply 40374 carries port
+0x4a03 and logical length 6; map returns 0 and received bytes are 000100000101.
+Requested source address and two read-only aliases share offset 0 and inode
+152022, with one writable shared alias and unmap 0. Local server and client are
+the same process/task. This is a shared-backing snapshot, without cross-process,
+mutation, lifetime or general XNU conformance proof. Source bytes and the
+getter's internal reader are not independently sampled. Six wire bytes and
+the rounded 4096-byte entry output remain distinct.
+
+The after-observed audit preserves transient per-user launchd 362; the separate
+settled audit preserves transient host iokitd 458. Both disappear naturally
+without signals. Final-precommit audit passes with eight live processes, no
+zombies or new identities, server 89/start4949965, all ten hashes unchanged,
+all task tracers zero and runtime mount/log state intact. Explicit-prefix
+launchctl health exits 0; host iokitd status -11 remains a baseline observation.
+Startup helper 108 also naturally disappears. No exact nine-process baseline
+equality is claimed. Both viewers used Qt offscreen and were terminated after
+the client; neither attempt has frame.json/frame.png. No visual capture, frame
+count, original pixels, app or GUI acceptance is established.
+
+The evidence-only receiving package is
+/mnt/DATA/xsim-linux-cache/display-state-control-r3-receiving-v1, manifest
+aa02cd00167c90bc0e9271d676950f9bac2e534580674afb48c852a13de324ed. All 312 payload hashes,
+exact inventory, 0444 files and 0555 directories verify. It carries the unchanged
+88e82b8f getter observer, exact stable source/import closure and qualification,
+component evidence, failed audits and preserved contract stops/scope deviation.
+It requests no provider installation. Six host getter tests, one forwarding
+signal test and three packaging tests pass in their recorded preparation runs;
+the coordinator owns the full integration suite. This writer ran no container,
+prefix, test suite or commit operation and changed no Apple file.
+
+The four-site getter observer measures the original caller/getter sequence
+only. Current original SpringBoard's getter/backend/backing tuple remains
+unmeasured. No SpringBoard passage, stopped-work retry, backend fix or
+acceptance clearance follows. Parent owns the commit and final postcommit
+health audit. All four acceptance checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Display-list status corrected; state-control component still fails (2026-10-24)
 
