@@ -11,7 +11,7 @@
  #endif
  #ifndef XSIM_STARTUP_LOADER_SHA256
  #define XSIM_STARTUP_LOADER_SHA256 ""
-@@ -378,6 +382,47 @@
+@@ -378,6 +382,50 @@
              [&](int actualFD, pid_t actualPID, uint64_t actualOffset, uint64_t actualSize, uintptr_t actualHeader) {
                  joined = Xsim::inspectMainImage(actualFD, actualPID, actualOffset, actualSize, actualHeader,
                      Xsim::approvedStartupMain);
@@ -35,9 +35,12 @@
 +                            diagnostic = Xsim::inspectMainImage(actualFD, actualPID, actualOffset,
 +                                actualSize, actualHeader, Xsim::diagnosticExpectedMain);
 +                        } catch (...) { inspectionException = true; }
++                        uint64_t startTicks = 0;
++                        int startError = Xsim::ExecWitness::starttime(actualPID, startTicks);
 +                        auto observedIdentity = _startupIdentityLocked();
 +                        processLog.info() << "XSIM_LSD_CURRENT_BINDING_DIAGNOSTIC record=" << ordinal + 1
 +                            << " pid=" << actualPID << " nspid=" << _nspid
++                            << " start_ticks=" << startTicks << " start_error=" << startError
 +                            << " process=" << observedIdentity.process << " task=" << observedIdentity.task
 +                            << " epoch=" << observedIdentity.epoch << " audit_pid=" << observedIdentity.auditPid
 +                            << " audit_version=" << observedIdentity.auditVersion
