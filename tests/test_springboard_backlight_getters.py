@@ -88,12 +88,13 @@ class SpringBoardBacklightGetterTests(unittest.TestCase):
             original = d/'unavailable-host-path' if mode=='mapped-only' else binary
             render(script,str(binary),'0'*64 if mode=='bad-image' else digest,original,sites,text_vm=0x400000,fat_offset=0)
             ready,go=d/'ready',d/'go'
-            process=subprocess.Popen(prefix+[str(binary),str(ready),str(go),mode],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             saved=None
             if os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE'):
-                saved=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])/('backlight-getters-'+mode)
-                saved.mkdir(parents=True,exist_ok=False)
+                evidence_root=Path(os.environ['XSIM_OBSERVER_FIXTURE_EVIDENCE'])
+                evidence_root.mkdir(parents=True,exist_ok=True)
+                saved=Path(tempfile.mkdtemp(dir=evidence_root,prefix=f'backlight-getters-{self.id()}-{mode}-'))
                 for p in (source,script):shutil.copyfile(p,saved/p.name)
+            process=subprocess.Popen(prefix+[str(binary),str(ready),str(go),mode],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             try:
                 deadline=time.monotonic()+10
                 while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
