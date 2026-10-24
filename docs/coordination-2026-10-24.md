@@ -199,3 +199,10 @@ relax any prior stop. Evidence and the full report are under
 `.cache/evidence/native-csops-validity-20261024-r6-preservation/` on DATA.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap original Settings result, Sol r22
+
+Evidence: .cache/evidence/bootstrap-original-app-20261024-r22/report.md. Original Preferences main SHA 3503b3e6d657e1ec13ca823921106121cdeefc05e5b3f597d6a2ddbffaea6786 authenticates live and executes initialization. Its first own container query returns NOT_CODESIGNED 98; the original container daemon logs client identity ENOTSUP 45. Preferences cannot look up original profiled.public, which is not staged, and SpringBoard denies attributes for its FrontBoard peer with 144. A corrective registered window lasts 527.368195 seconds after an earlier registrar-timeout graph attempt. No original pixels reach Qt and no intentional input test runs. Preferences stays alive through observation, then traps in BKSDisplayServicesStart after namespace unload; that cleanup-associated SIGTRAP is separate. Eight exact other survivors receive pidfd SIGKILL. Final owner checks pass 20/20 with eight live baseline and fourteen defunct processes; same server 123/start 53753, power bridge 26782/start 53674, composition d3e03571, v90 prefix and retained r21 configuration. No production source change or full-suite repeat; targeted checks pass. Checkpoint 279d13c plus a result commit, no push. Blocker, gates, metrics, acceptance checks and kernel semantic/filter stops are unchanged. No v86 adoption or other-owner entry. A separate bootstrap follow-up may stage genuine profiled and measure the next original boundary without inventing identity or registration.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
