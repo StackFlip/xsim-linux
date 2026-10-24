@@ -719,3 +719,56 @@ Only the coordinator can release a later full discovery after its proof/pins.
 Executor and all contributing children are OpenAI gpt-6.1-sol high/priority.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Final guarded DATA integration gate passes, Sol r3
+
+The actual literal `python3 -m unittest discover -s tests` passes all 694 tests
+with zero failures, errors or skips, exit 0, at clean main
+`0a482b20e5a41f9da5a3c1cb28cf46a509d85ab6`. Unittest time is 255.103 seconds;
+wall time is 256.242344 seconds. All 806 source hashes and before/after HEAD
+match. Evidence is `.cache/evidence/coordinator-integration-20261024-r3/report.md`;
+`suite-summary.json`, `full-suite.*`, `integration-command.sh` and `release.json`
+retain the exact argv, clean environment, counts, streams, timing and release.
+All qualification/evidence/log roots are fresh DATA paths. The two container
+selectors name xsim-native-aux; host TMPDIR is genuine private 64 MiB DATA-path
+tmpfs and aux inputs stay on persistent visible DATA. No test is omitted.
+
+The only new source delta after r2's preserved 694-test/one-failure result is
+the separately owned ACL fixture commit `0a482b2`. It uses its real current UID,
+requires exact 44-byte extended ACL readback and keeps all prior assertions,
+including expected -45. Its three existing tests pass with zero skips in
+0.520 seconds; all 416 production source pins remain fixed. The existing
+39 identity, 25 observer and 15 storage passes also remain pinned. R2's failed
+full streams, report, source-final/current_full_suite_tested=false and final
+receipt remain byte-identical, as `sealed-r2-pins.json` verifies.
+
+Fresh-log guard `133c92a3` changes only the root from the corrected b59-derived
+logic. It passes all 592 corpus cases, including ten saved diagnostic argv,
+and eight boundary/error cases. Snapshot manifest is `836ac897`. The relocated
+wrapper is byte-identical `f1062f68`, manifest `0bbaa3e7`; eight fresh synthetic
+success/cancellation/timeout/capacity cases pass with complete cleanup. A real
+new-context guarded aux exec sees the persistent marker and cannot see the
+private one. Full wrapper cleanup passes. Actual UID/GID 1000, zero command
+capability sets, unchanged PID/network namespace and unmapped-group limitations
+remain recorded; no broader numeric-group or service-authority claim follows.
+
+Full discovery makes 292 guarded aux fixture execs; the explicit route makes
+one, total 293. Passive inventory calls are counted separately. Every target
+is exactly xsim-native-aux, with requested/executed argv preserved and no rewrite.
+The measured post-full aux baseline passes all checks: three exact persistent
+live tuples, all 69 old zombies untouched, no helper/server/tracer, accepted
+bytes/current inodes, prefix/configuration/mounts and all 31 restorable metadata
+entries. Socket-inode, nonrestorable ctime and historical entry-file-type caveats
+remain. Final post-commit owner inventory and authenticated evidence/source
+closure follow in the same topic. The aux lease returns after that closure.
+
+Only this validation append changes tracked files in r3, under the existing
+owner commit lock and without a push. No original Apple, provider, new prefix,
+runtime/server lifecycle or other-owner operation occurs. The green integration
+gate clears no original-process Blocker or GUI acceptance check. All four runtime
+acceptance checks remain false and all semantic/filter/provider stops, especially
+kernel validity r6, remain held. This runner starts no next runtime work.
+
+Executor and contributing children are OpenAI gpt-6.1-sol high/priority.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
