@@ -36,7 +36,8 @@ class MigrationCompletionObserverTests(unittest.TestCase):
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
         symbols = {p[2]: int(p[0], 16) for line in subprocess.check_output(['nm', str(binary)], text=True).splitlines()
                    if len(p := line.split()) == 3}
-        prefix = ['docker', 'exec', '--user', 'root', 'xsim-bootstrap']
+        prefix = ['docker', 'exec', '--user', 'root',
+                  os.environ.get('XSIM_OBSERVER_TEST_CONTAINER', 'xsim-bootstrap')]
         command = prefix + [str(binary), str(ready), str(go), str({'result': 0, 'timeout': 1, 'fault': 2}[mode])]
         with (saved / 'fixture.stdout').open('w') as out, (saved / 'fixture.stderr').open('w') as err:
             process = subprocess.Popen(command, stdout=out, stderr=err)

@@ -1,7 +1,63 @@
 ## Status
-Blocker: Original backboardd's SimulatorHID touch-service GraphicsOrientation update opens a second framebuffer connection, which the accepted listener refuses with EBUSY before the library raises an assertion.
-Evidence: `.cache/evidence/bootstrap-backboardd-exception-log-20261024-r12/display-handoff.md`
-Next: Bootstrap adopts frozen display-hid-touch-property-host-handoff-20261024-sol-r1 and replays original backboardd and SpringBoard.
+Blocker: Original Preferences waits in original QuartzCore CASGetDisplays for its display list; its receiving task, dispatch and reply remain unobserved.
+Evidence: `.cache/evidence/bootstrap-settings-display-wait-20261024-r23/display-operation.json`
+Next: Bootstrap joins its current original display query to an authenticated receiver using the frozen display CASGetDisplays evidence handoff before considering another replay.
+
+## Original local CASGetDisplays receive and reply control passes (2026-10-24)
+
+Evidence is .cache/evidence/display-casgetdisplays-20261024-r1/report.md and
+trace-summary.json. The untraced original-library control exits 0 in 44.124
+seconds and returns one LCD CADisplay and the same object as mainDisplay.
+One separately qualified four-site hardware capture measures original
+QuartzCore request 40231, handler receive/dispatch, reply 40331 and client Mach
+result 0. Same-task container PID 435/start 918319, Darwin PID 83, sends from main TID 435 to
+receive right 12291 on original render TID 439. The request header changes from observed
+size 0 before send to 36 at the handler. Reply send-once 12547 reaches client
+receive right 1539 with the same 299-byte OOL binary plist, SHA 48703ba7. Original
+CADisplay parsing then succeeds. These are local-control identities, not
+Preferences' backend route or a join for its old app-local right 7427.
+
+No display adapter omission is measured and no provider changes. The query
+probe only gains real endpoint observations and a default-off authentication
+hold. The observer first passes synthetic SIGRTMIN+1, handled int3, four sites,
+OOL capture, fault delivery and detach. There are two original-library controls
+and one original attachment. The generic raw observer label stays incomplete
+on the control's normal exit 0; four authenticated sites and empty scopes are
+asserted separately. Live map_files hashes and canonical fstats match. Existing
+server debug logs corroborate the thread/RPC sequence but lack message IDs and
+port translation. Original Preferences' r23 observer-associated wait change
+still proves no natural successful reply.
+
+The evidence/observer handoff is /mnt/DATA/xsim-linux-cache/display-casgetdisplays-evidence-handoff-20261024-r2.
+Manifest SHA 7bedeb429d5036d4de06fa82735f4adabe299be1b3dcb935669e74feb58a749f; all 726
+payloads verify, every file 0444, directory 0555, no symlinks or extras.
+receiving.md has nine numbered steps covering SFB versus CA service routing,
+original render-thread/check-in/port-set prerequisites, the current bootstrap
+log join, qualified observation and delivery/dispatch/extraction distinctions.
+It requests no provider installation or unnecessary new original replay.
+The first packaging attempt's root-owned synthetic-file PermissionError and
+partial directory are preserved; the second packages as root on xsim-display.
+
+Entry had only sleep PID 1 and read-only FUSE PID 25. The retained .init.pid named absent
+PID 162, proved before preservation. After all ten hashes authenticate, one
+startup restores server PID 132/start 885549 on display-handoff-prefix-v3 and its
+same sibling overlay, provider 7540acf7/report 8983064a. Both server output FDs
+have a persistent regular-file sink on DATA; DSERVER_LOG_LEVEL=debug is active.
+The server is intentionally retained. All 448 repository tests pass, zero skips,
+in 213.711 seconds, with every container fixture confined to xsim-display. One
+test's hardcoded bootstrap container now honors the existing owner environment.
+
+Final explicit-DPREFIX darling shell /bin/launchctl list exits 0 in 0.346 seconds.
+Final audit has nine live baseline processes and one defunct gdb helper,
+PID 474/start 921201 under PID 1. No live round process, original runtime client,
+tracer or round socket remains. All ten hashes, server identity 132/start 885549 and live executable hash,
+pid marker, persistent output FDs and read-only runtime mount verify. Bootstrap,
+aux and their prefixes were not operated. Kernel r6 remains stopped without
+retry, rephrasing or adoption. No PORTING gate or metric changes, and all four
+Simulator acceptance checks remain false. Executor OpenAI gpt-6.1-sol.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Frozen partial-rectangle handoff is ready for bootstrap (2026-10-23)
 

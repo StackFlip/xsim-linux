@@ -67,6 +67,16 @@ class CADisplayServiceCapture:
             return dict(result, unavailable='size outside observed capacity')
         raw = self.memory(address, min(size, 64))
         result.update(bytes=raw.hex(), truncated=size > 64)
+        if self.metadata.get('operation') == 'get-displays' and len(raw) == 56 and bits & 0x80000000:
+            count = struct.unpack_from('<I', raw, 24)[0]
+            pointer = struct.unpack_from('<Q', raw, 28)[0]
+            length = struct.unpack_from('<I', raw, 40)[0]
+            result['ool_descriptor'] = dict(count=count, address=pointer, length=length,
+                deallocate=raw[36], copy=raw[37], type=raw[39],
+                output_length=struct.unpack_from('<I', raw, 52)[0])
+            if count == 1 and raw[39] == 1 and pointer and 0 < length <= 1048576:
+                result['ool_bytes'] = self.memory(pointer, length).hex()
+            return result
         if ident == 0x9d52 and size == 36:
             result['display_id'] = struct.unpack_from('<I', raw, 32)[0]
         if bits & 0x80000000 and size == 56:

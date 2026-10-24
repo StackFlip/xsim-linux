@@ -223,3 +223,36 @@ Qt has zero original exports/receipts/payloads and no intentional input. Control
 ## Assigned bootstrap display-query routing, Sol r24
 
 Sole bootstrap implementation owner measures one original Settings replay with existing DSERVER_LOG_LEVEL=debug logging, observer:none. Evidence .cache/evidence/bootstrap-display-query-routing-20261024-r24/. Retain d3e03571, bootstrap-v90-prefix, ten installed hashes, 72 bridge files, r21 configuration and r23 twelve-job graph. Only bootstrap server restart and current-server identity update are authorized; retain power 26782/start 53674 and measure reconnect. Display's independent original CA controls on xsim-display and kernel semantic/filter stops remain separate. Missing routing fields go to a minimal kernel handoff, with no rebuild, arbitrary rerun or stopped-work retry.
+
+
+## Display assigned CASGetDisplays result, Sol r1
+
+Display alone operates xsim-display. Evidence .cache/evidence/display-casgetdisplays-20261024-r1/report.md.
+Two original-library controls complete the local original QuartzCore query;
+one qualified attachment captures request 40231 to local receive right 12291, original
+__XGetDisplays dispatch, reply 40331 and the identical 299-byte OOL payload at
+client extraction, Mach result 0. An independent untraced query also returns one
+LCD display/mainDisplay. This proves no Preferences backend route and identifies
+no display adapter omission. No provider is installed. The old app-local 7427
+right and r23 observer-associated wait progression remain unjoined.
+
+Frozen evidence/observer /mnt/DATA/xsim-linux-cache/display-casgetdisplays-evidence-handoff-20261024-r2,
+manifest 7bedeb429d5036d4de06fa82735f4adabe299be1b3dcb935669e74feb58a749f, all 726 read-only payloads and exact inventory verify.
+Numbered receiving.md directs bootstrap to its current r24 logs first, then the
+minimal missing right/receiver/ID join; SFB is distinct from the original CA
+service. It requests no gratuitous replay. The generic observer's incomplete
+normal-exit label and packaging attempt 1 PermissionError remain preserved.
+
+Owned retained prefix display-handoff-prefix-v3 and overlay/provider 7540acf7
+authenticate with ten matching installed files. Entry's .init.pid naming 162 is proved
+absent before preservation; one server startup restores PID 132/start 885549 with
+persistent output and debug logs. That server stays live. All 448 tests pass
+with zero skips in 213.711 seconds, solely on display fixtures. Final measured
+launchctl list exits 0 in 0.346 seconds; final audit has nine live baseline processes,
+one defunct gdb PID 474/start 921201, no tracer, live round process or round socket.
+Kernel r6, other owners, PORTING gates, metrics and four false acceptance checks
+are unchanged. Changes are display query diagnostics, qualified observer/test,
+one test owner selector and the display/assigned coordination notes. Commit on
+main under the owner lock, never push. Executor OpenAI gpt-6.1-sol.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

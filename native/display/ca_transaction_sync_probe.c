@@ -116,6 +116,10 @@ static int client_display_query(void *ca, const void *server_displays)
     if (!display_class) return 9;
     const char *force = getenv("CA_FORCE_LOCAL_SERVER");
     printf("ca_sync_probe client_query_begin=1 force_local_server=%s\n", force ? force : "(unset)");
+    uint32_t (*get_port)(void) = dlsym(ca, "CARenderServerGetPort");
+    uint32_t local_port = get_port ? get_port() : 0;
+    printf("ca_sync_probe local_render_server_port=%u endpoint_query_ok=%u\n",
+           local_port, borrowed_endpoint_snapshot(local_port, "display_query"));
     for (long i = 0; i < CFArrayGetCount(server_displays); ++i) {
         void *display = (void *)CFArrayGetValueAtIndex(server_displays, i);
         printf("ca_sync_probe server_display index=%ld", i);
@@ -124,6 +128,12 @@ static int client_display_query(void *ca, const void *server_displays)
         printf("\n");
     }
     fflush(0);
+    const char *hold = getenv("XSIM_CA_CLIENT_QUERY_HOLD");
+    if (hold && hold[0] == '1' && !hold[1]) {
+        printf("ca_sync_probe client_query_hold_begin=1 requested_seconds=20\n"); fflush(0);
+        for (unsigned i = 0; i < 200; ++i) usleep(100000);
+        printf("ca_sync_probe client_query_hold_end=1\n"); fflush(0);
+    }
     const void *displays = objc_msgSend(display_class, sel_registerName("displays"));
     long count = displays ? CFArrayGetCount(displays) : -1;
     printf("ca_sync_probe client_displays object=%p count=%ld\n", displays, count);
