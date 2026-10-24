@@ -1196,3 +1196,26 @@ launchd_sim's own activation check, and routes to kernel if a
 server-answered operation such as a code-signing query is what launchd
 refuses on, or to staging otherwise
 (`.cache/evidence/bootstrap-activation-eperm-analysis-20261024-r18/coordinator-brief.txt`).
+
+### Dispatch 33 result: the EPERM is a symptom; the daemon's real error is in os_log
+
+Codex (`042adf7`, read-only) read launchd_sim's check: the "activation" is a
+listener check-in in the system domain, and launchd refuses it because the
+system job owns `com.apple.containermanagerd.system` but asked for
+`com.apple.containermanagerd`; its policy helper queries no entitlement, and
+both binaries carry empty entitlements. ContainerManagerCommon only tries
+both names on its permanent-startup-error path, so the daemon had already
+failed to initialize, about 66 s after spawn, for a reason nothing captured:
+its messages go to os_log, our stderr files hold only stderr, and the server
+saw three signing-status queries and one identity query answered ENOTSUP 41
+ms after the EPERM. The identity query is therefore not the cause and the
+drafted kernel brief for it stays parked.
+
+Dispatch 34 (Codex xhigh): the original libsystem_trace honours the
+developer-tool variables Xcode uses to mirror os_log to stderr
+(OS_ACTIVITY_DT_MODE and relatives are in its strings). Prove it with a
+probe, put it on every staged job through the generator, boot once for 600
+s, and read containermanagerd.system's and lsd's own first errors
+(`.cache/evidence/bootstrap-oslog-stderr-containermanagerd-20261024-r19/coordinator-brief.txt`).
+If it works it is a permanent diagnostic gain: every daemon's own complaint
+becomes readable without a debugger.
