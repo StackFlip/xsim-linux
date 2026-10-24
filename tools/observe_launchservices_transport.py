@@ -49,7 +49,7 @@ def default_config():
         [fn, 0xb6ea0f], [fn, 0xb6f917], [xpc, 0xcc8a], [xpc, 0xdf0b],
         [xpc, 0x1adf4], [xpc, 0x1aa6b], [dispatch, 0x3bbd6],
         [dispatch, 0x3bbd0], [adapter, 0xfd0], [kernel, 0x3e1a0],
-        [fn, 0xb83f10], [config['original_image'], 0xfa5b6]]
+        [fn, 0xb83f10], [config['original_image'], 0xfa5b6], [fn, 0xb6f596]]
     return config
 
 
@@ -132,7 +132,7 @@ class TransportCapture:
                       remote_disposition=bits & 31,
                       local_disposition=(bits >> 8) & 31,
                       voucher_disposition=(bits >> 16) & 31,
-                      complex=bool(bits & 0x80000000))
+                      complex=bool(bits & 0x80000000), valid=24 <= size <= bound)
         if 24 <= size <= bound:
             result['message_bytes'] = self.memory(address, min(size,65536)).hex()
             result['truncated'] = size > 65536
@@ -145,6 +145,10 @@ class TransportCapture:
         return (self.word(message + 0x58) if mode else message + 0x58), self.word(message + 0x50)
 
     def capture(self, name, r, thread):
+        if self.emitted >= self.config.get('max_events', 96):
+            self.phase = 'event-cap'
+            return dict(event_cap=True, limit=self.config.get('max_events', 96),
+                        unix_time=time.time())
         start = time.monotonic_ns()
         try:
             result = self._capture(name, r, tuple(thread))
@@ -167,10 +171,16 @@ class TransportCapture:
             if name == 'request':
                 if not value.get('lifetime') or value['lifetime'].get('service') != 'com.apple.lsd.mapdb':
                     return dict(unselected_request=value)
+                flags = self.u32(r['rdi']+0x24)
+                if flags & 0x40:
+                    raise ValueError('Selected NSXPC connection uses the unsupported external variant: flags=%#x' % flags)
                 self.selected = dict(request=value, thread=thread, connection=r['rdi'],
+                    nsxpc_flags=flags, connection_variant='normal',
                     proxy=r['rcx'], xpc=self.word(r['rdi']+8), typed_frame=r['rsp']-8,
                     typed_return=self.word(r['rsp']), typed_previous=r['rbp'])
-                assert self.selected['typed_return'] == self.resolve(*self.config['typed_entry_return'])
+                expected = self.resolve(*self.config['typed_entry_return'])
+                if self.selected['typed_return'] != expected:
+                    raise ValueError('Typed immediate return differs: observed=%#x expected=%#x' % (self.selected['typed_return'], expected))
                 if self.word(r['rbp']+8) != self.resolve(*self.config['proxy_forward_return']):
                     raise ValueError('Original forwarding frame does not return to the selected CoreServices caller')
                 self.phase = 'typed-request'
@@ -274,11 +284,13 @@ class TransportCapture:
         if name == 'receive_call':
             if thread != s['thread']:
                 return None
-            chain = self.live(True)
-            assert self.word(r['rbp']+8) == self.resolve(*self.config['receive_frame_return'])
             wrapper = self.word(r['rbp'])
-            assert self.word(wrapper+8) == self.resolve(*self.config['receive_wrapper_return'])
-            assert self.word(wrapper) == s['xpc_frame']
+            if (self.word(r['rbp']+8) != self.resolve(*self.config['receive_frame_return'])
+                    or self.word(wrapper+8) != self.resolve(*self.config['receive_wrapper_return'])
+                    or self.word(wrapper) != s['xpc_frame']):
+                self.rejected += 1
+                return None
+            chain = self.live(True)
             assert self.word(r['rbp']-0x58) == s['channel']
             self.receive_active = dict(thread=thread, frame=r['rbp'],
                 frame_return=self.word(r['rbp']+8), buffer=r['rdi'], options=r['rsi'] & 0xffffffff,
@@ -303,13 +315,27 @@ class TransportCapture:
             if result == 0:
                 value['reply_header'] = self.header(a['buffer'],a['capacity'])
                 size = value['reply_header']['size']
+                if not value['reply_header']['valid']:
+                    value['decoding_error'] = 'Received header size is outside the saved capacity'
                 offset = (size+3) & ~3
                 if 24 <= size <= a['capacity']-8 and offset+8 <= a['capacity']:
                     trailer = a['buffer']+offset
                     typ, length = struct.unpack('<II', self.memory(trailer, 8))
                     value['trailer'] = dict(type=typ, size=length)
                     if 8 <= length <= 256 and offset+length <= a['capacity']:
-                        value['trailer']['bytes'] = self.memory(trailer, length).hex()
+                        raw = self.memory(trailer, length)
+                        value['trailer']['bytes'] = raw.hex()
+                        if typ != 0:
+                            value['trailer']['decoding_error'] = 'Unsupported trailer format'
+                        else:
+                            if length >= 12:
+                                value['trailer']['sequence'] = struct.unpack_from('<I', raw, 8)[0]
+                            if length >= 20:
+                                value['trailer']['security_words'] = list(struct.unpack_from('<2I', raw, 12))
+                            if length >= 52:
+                                value['trailer']['audit_words'] = list(struct.unpack_from('<8I', raw, 20))
+                    else:
+                        value['trailer']['decoding_error'] = 'Trailer size is outside the saved capacity'
             self.receives[-1].update(value, return_unix_time=time.time())
             self.receive_active = None
             send_site = 'send_call' if self.send_active else 'send_enter'
@@ -369,12 +395,22 @@ class Site(gdb.Breakpoint):
                 return False
             state['sites'].append(value)
             emit('LOGGER_SITE', value)
+            if value.get('event_cap'):
+                state['capture_cap'] = value
+                return True
             state['rotation_pending'] = True
             state['manual_stop_started_ns'] = begun
             return True
         except Exception as error:
             state['observer_error'] = repr(error)
-            emit('LOGGER_SITE_ERROR', dict(name=self.name, error=repr(error)))
+            failure = dict(name=self.name, error=repr(error), registers=regs,
+                           unix_time=time.time())
+            try:
+                failure['frame_chain'] = launchservices_store.chain(regs)
+            except Exception as frame_error:
+                failure['frame_chain_error'] = repr(frame_error)
+            state['observer_failure'] = failure
+            emit('LOGGER_SITE_ERROR', failure)
             return True
 def rotate():
     requested = launchservices_store.next_sites
@@ -416,5 +452,7 @@ def render_gdb(config=None):
     text = text.replace(initialization, 'launchservices_store = None')
     text = text.replace('    count = armed()', '    ' + initialization + '\n    count = armed()')
     marker = "        if state.get('completed_site'):"
-    text = text.replace(marker, "        if state.get('observer_error'):\n            state.update(outcome='observer-error', reason=state['observer_error'])\n            break\n        if state.pop('rotation_pending', False):\n            rotate()\n            continue\n" + marker)
+    text = text.replace(marker, "        if state.get('capture_cap'):\n            state.update(outcome='event-cap', reason='configured event cap reached')\n            break\n        if state.get('observer_error'):\n            state.update(outcome='observer-error', reason=state['observer_error'])\n            break\n        if state.pop('rotation_pending', False):\n            rotate()\n            continue\n" + marker)
+    text = text.replace("    state['reason'] = 'observer-error: ' + repr(error)",
+        "    state.update(outcome='observer-error', reason=repr(error), observer_error=repr(error))")
     return text

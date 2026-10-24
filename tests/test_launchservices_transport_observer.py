@@ -5,12 +5,13 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import struct
 import subprocess
 import tempfile
 import time
 import unittest
 
-from tools.observe_launchservices_transport import default_config, render_gdb
+from tools.observe_launchservices_transport import TransportCapture, default_config, render_gdb
 
 
 SOURCE = r'''
@@ -52,11 +53,13 @@ __asm__(".text\n.global fixture_create\nfixture_create:\npush %rbx\nmov %rdi,%ra
 ".global fixture_serialized\nfixture_serialized:\nnop\nlea message(%rip),%r13\nmov 152(%r15),%rdi\nmov %r13,%rsi\nxor %edx,%edx\nxor %ecx,%ecx\nlea -64(%rbp),%r8\nlea -44(%rbp),%r9\nmovq $10,(%r8)\nmovl $0,(%r9)\n"
 ".global fixture_dispatch_before\nfixture_dispatch_before:\nnop\ncall fixture_dispatch\n"
 ".global fixture_xpc_return\nfixture_xpc_return:\nnop\nleave\nret\n"
-"fixture_dispatch:\npush %rbp\nmov %rsp,%rbp\nsub $32,%rsp\ncall fixture_wait\n"
+"fixture_dispatch:\npush %rbp\nmov %rsp,%rbp\nsub $32,%rsp\n"
+"cmpl $11,mode(%rip)\njne 2f\nmov %rdi,-8(%rbp)\nmov %rsi,-16(%rbp)\ncall fixture_nested\nmov -8(%rbp),%rdi\nmov -16(%rbp),%rsi\n2:\ncall fixture_wait\n"
 ".global fixture_dispatch_return\nfixture_dispatch_return:\nnop\nleave\nret\n"
 "fixture_wait:\npush %rbp\nmov %rsp,%rbp\nsub $128,%rsp\nmov %rdi,-88(%rbp)\ncall fixture_send_enter\nlea reply(%rip),%r12\nmov $512,%r14d\nmov %r12,%rdi\nmov $0x102,%esi\nxor %edx,%edx\nmov $512,%ecx\nmov $0x703,%r8d\nxor %r9d,%r9d\nmovq $0,(%rsp)\n"
 ".global fixture_receive_call\nfixture_receive_call:\ncall fixture_receive_transport\n"
 ".global fixture_receive_return\nfixture_receive_return:\nnop\nxor %eax,%eax\nleave\nret\n"
+"fixture_nested:\npush %rbp\nmov %rsp,%rbp\nsub $128,%rsp\njmp fixture_receive_call\n"
 ".global fixture_send_enter\nfixture_send_enter:\nnop\npush %rbp\nmov %rsp,%rbp\nsub $256,%rsp\nlea message(%rip),%r14\nlea message+88(%rip),%rbx\nlea -96(%rbp),%rdi\nmov %rbx,(%rdi)\nmovq $24,16(%rdi)\n"
 ".global fixture_send_call\nfixture_send_call:\ncall fixture_transport\n"
 ".global fixture_send_return\nfixture_send_return:\nnop\nleave\nret\n"
@@ -67,6 +70,7 @@ int main(int argc,char**argv){
  prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
  signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
  mode=atoi(argv[3]);void *p=xpc;memcpy(connection+8,&p,8);p=connection;memcpy(proxy+8,&p,8);p=message;memcpy(serializer+24,&p,8);
+ if(mode==6){uint32_t flags=0x40;memcpy(connection+36,&flags,4);}
  if(mode==4)send_binding=(void*)1;
  uint64_t length=128,channel=0x123456;memcpy(message+80,&length,8);memcpy(xpc+152,&channel,8);
  uint32_t header[6]={0x1513,24,0x503,0x703,0,0x10000000};memcpy(message+88,header,24);
@@ -104,6 +108,24 @@ class LaunchServicesTransportTests(unittest.TestCase):
 
     def test_forwarding_caller_is_distinct_from_typed_return(self):
         self.qualify(5)
+
+    def test_external_nsxpc_variant_is_rejected_before_xpc_selection(self):
+        self.qualify(6)
+
+    def test_wrong_immediate_return_is_separate_from_outer_caller(self):
+        self.qualify(7)
+
+    def test_missing_startup_image_is_an_observer_error(self):
+        self.qualify(8)
+
+    def test_wrong_receive_binding_is_not_a_receive_or_reply(self):
+        self.qualify(9)
+
+    def test_event_cap_detaches_without_continuing_a_join(self):
+        self.qualify(10)
+
+    def test_unrelated_nested_receive_does_not_abort_selected_send(self):
+        self.qualify(11)
 
     def qualify(self, mode):
         gdb = os.environ.get('XSIM_LS_GDB') or shutil.which('gdb')
@@ -146,6 +168,15 @@ class LaunchServicesTransportTests(unittest.TestCase):
             service_constants={str(syms['service']):'com.apple.lsd.mapdb'}, selectors=store_selectors(),
             qualification_only=True,max_events=96)
         external = os.environ.get('XSIM_TRANSPORT_SELECTED_SCRIPT')
+        if mode == 7:
+            config['typed_entry_return'] = config['proxy_forward_return']
+        if mode == 8:
+            config['images']['/fixture-missing.so'] = dict(path='/fixture-missing.so',sha256='0'*64,text_vm=0,fat_offset=0)
+            config['layout_guards'].append(['/fixture-missing.so',0])
+        if mode == 9:
+            config['bindings']['receive']['target'] = config['bindings']['send']['target']
+        if mode == 10:
+            config['max_events'] = 1
         script.write_bytes(Path(external).read_bytes() if external else render_gdb().encode())
         env = dict(os.environ,XSIM_LS_FIXTURE_CONFIG=json.dumps(config),PYTHONDONTWRITEBYTECODE='1')
         process = subprocess.Popen([str(binary),str(ready),str(go),str(mode)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
@@ -166,6 +197,35 @@ class LaunchServicesTransportTests(unittest.TestCase):
             finals=[json.loads(l.removeprefix('XSIM_LOGGER_RESULT ')) for l in result.stdout.splitlines() if l.startswith('XSIM_LOGGER_RESULT ')]
             self.assertEqual(len(finals),1,result.stdout+result.stderr)
             final=finals[0]
+            self.assertIn('detached',final['detach'].lower())
+            self.assertNotIn('arm_errors',final)
+            self.assertEqual(result.returncode,124 if mode==1 else 0,result.stderr)
+            if mode != 1:
+                self.assertIn('handled=3',out)
+                self.assertEqual(process.returncode,-signal.SIGSEGV)
+            if mode != 8:
+                self.assertEqual(len(final['trap_observations']),1)
+            if mode == 10:
+                self.assertEqual(final['outcome'],'event-cap')
+                self.assertEqual(final['launchservices_store_summary']['sends'],[])
+                self.assertEqual(final['launchservices_store_summary']['emitted'],1)
+                self.assertIsNone(final['launchservices_store_summary']['selected'])
+                return
+            if mode in (6,7,8,9):
+                expected = {6:'unsupported external variant',7:'Typed immediate return differs',
+                    8:'image mapping not found: /fixture-missing.so',9:'Current imported transport binding differs'}[mode]
+                self.assertEqual(final['outcome'],'observer-error')
+                self.assertIn(expected,final['observer_error'])
+                summary=final.get('launchservices_store_summary',{})
+                sends=summary.get('sends',[])
+                self.assertEqual(len(sends),1 if mode==9 else 0)
+                self.assertEqual(summary.get('receives',[]),[])
+                if mode==6:
+                    self.assertIsNone(summary['selected'])
+                if mode==9:
+                    self.assertEqual(sends[0]['raw_transport_result'],0)
+                    self.assertFalse(summary['binding_validations'][-1]['equal'])
+                return
             if mode==5:
                 self.assertIn('Original forwarding frame does not return',final['observer_error'])
                 self.assertIn('detached',final['detach'].lower())
@@ -186,6 +246,10 @@ class LaunchServicesTransportTests(unittest.TestCase):
             self.assertEqual(len(final['trap_observations']),1)
             self.assertTrue(all(len(x['sites'])<=4 for x in final['rotations']))
             summary=final['launchservices_store_summary']
+            self.assertEqual(summary['selected']['connection_variant'],'normal')
+            self.assertEqual(summary['selected']['nsxpc_flags'],0)
+            if mode == 11:
+                self.assertEqual(summary['rejected'],1)
             if mode==3:
                 self.assertEqual(summary['sends'],[])
                 self.assertEqual(summary['receives'],[])
@@ -203,7 +267,7 @@ class LaunchServicesTransportTests(unittest.TestCase):
                 self.assertEqual(summary['phase'],'receive-pending')
             else:
                 self.assertEqual(receive['raw_receive_result'],0x10004003 if mode==2 else 0)
-                self.assertEqual('reply_header' in receive,mode==0)
+                self.assertEqual('reply_header' in receive,mode in (0,11))
                 self.assertIn('handled=3',out)
                 self.assertEqual(process.returncode,-signal.SIGSEGV)
                 self.assertTrue(any(x.get('store',{}).get('match')=='six-forwarded-byref-captures' for x in final['sites']))
@@ -217,3 +281,33 @@ class LaunchServicesTransportTests(unittest.TestCase):
 
 def store_selectors():
     return ['getServerStoreNonBlockingWithCompletionHandler:']
+
+
+class ReceiveDecodingTests(unittest.TestCase):
+    def test_successful_receive_keeps_invalid_header_and_trailer_distinct(self):
+        for size, trailer_type in [(16,0),(132,0),(24,7),(24,0)]:
+            with self.subTest(size=size,trailer_type=trailer_type):
+                data={}
+                def put(address,raw):
+                    data.update({address+i:value for i,value in enumerate(raw)})
+                put(0x2000,bytes(128))
+                put(0x2000,struct.pack('<6I',0x13,size,0,0x703,0,0xf0000000))
+                if size==24:
+                    put(0x2018,struct.pack('<II',trailer_type,52)+bytes(44))
+                put(0x1008,struct.pack('<Q',0x1cf39))
+                c=TransportCapture(default_config(),lambda a,n:bytes(data[a+i]for i in range(n)),
+                    lambda image,vm:vm,lambda *a:None,lambda t:{})
+                c.live=lambda required=False:[]
+                c.selected={'thread':(1,1,0)}
+                c.receive_active=dict(thread=(1,1,0),frame=0x1000,frame_return=0x1cf39,buffer=0x2000,capacity=128)
+                c.receives=[dict(c.receive_active)]
+                result=c._capture('receive_return',dict(rbp=0x1000,r12=0x2000,r14=128,rax=0),(1,1,0))
+                self.assertEqual(result['reply_header']['valid'],size==24)
+                if size!=24:
+                    self.assertIn('decoding_error',result)
+                    self.assertNotIn('trailer',result)
+                elif trailer_type:
+                    self.assertIn('decoding_error',result['trailer'])
+                    self.assertNotIn('audit_words',result['trailer'])
+                else:
+                    self.assertEqual(result['trailer']['audit_words'],[0]*8)
