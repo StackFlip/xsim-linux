@@ -55,6 +55,18 @@ if __name__ == '__main__':
 
 
 class CurrentSignalPatchTests(unittest.TestCase):
+    def test_current_build_accepts_only_separate_exact_client_contracts(self):
+        from unittest.mock import patch
+        from tools.build_sigexc import (CURRENT_KERNEL_SHA, BOOTSTRAP_KERNEL_SHA,
+                                        verify_current_client)
+        for value in (CURRENT_KERNEL_SHA, BOOTSTRAP_KERNEL_SHA):
+            with patch('tools.build_sigexc.digest', return_value=value):
+                self.assertEqual(verify_current_client(Path('client')), value)
+        for value in ('0' * 64, BOOTSTRAP_KERNEL_SHA[:-1] + '0'):
+            with patch('tools.build_sigexc.digest', return_value=value):
+                with self.assertRaises(ValueError):
+                    verify_current_client(Path('client'))
+
     def test_current_patch_retains_prior_bindings_and_redirects_one_entry(self):
         import hashlib
         import struct

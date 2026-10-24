@@ -24,11 +24,10 @@ from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_p
 
 def build_current_signal(system_root, destination, accepted, compiler='clang-19', linker='ld64.lld'):
     """Build a signal-only delta on the authenticated current provider."""
-    from tools.build_sigexc import build_current_objects, CURRENT_KERNEL_SHA
+    from tools.build_sigexc import build_current_objects, verify_current_client
     from tools.patch_darling_kernel import patch_current_signal
     system_root, destination, accepted = system_root.resolve(), destination.resolve(), accepted.resolve()
-    if hashlib.sha256(accepted.read_bytes()).hexdigest() != CURRENT_KERNEL_SHA:
-        raise ValueError('current signal build requires measured accepted bytes')
+    verify_current_client(accepted)
     destination.mkdir(parents=True, exist_ok=False)
     original = system_root / 'usr/lib/system/libsystem_kernel.dylib'
     objects = build_current_objects(destination / 'signal', original, accepted, compiler)

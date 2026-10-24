@@ -130,20 +130,35 @@ def build_objects(destination, original, image, compiler='clang-19'):
 
 # Measured installed auxiliary lineage, not the old v27 provider composition.
 CURRENT_KERNEL_SHA = '87ed8754ce7402548c90cac6d1589232933b7642f1e8d4abbfe9ff138d37f2c2'
+BOOTSTRAP_KERNEL_SHA = '98906c79be0171ba5c5f10ed5462ec9083edc0c75898cd311e0d5fb364cc1d69'
+
+
+def verify_current_client(accepted):
+    """Accept only the two separately qualified receiving-client contracts."""
+    value = digest(accepted)
+    if value not in (CURRENT_KERNEL_SHA, BOOTSTRAP_KERNEL_SHA):
+        raise ValueError('current signal build requires an exact supported client')
+    return value
 
 
 def build_current_objects(destination, original, accepted, compiler='clang-19'):
     """Reuse the reviewed handler only after authenticating current bindings."""
     from xsim.macho import MachO
-    if digest(accepted) != CURRENT_KERNEL_SHA:
-        raise ValueError('current signal build requires the measured accepted client')
+    verify_current_client(accepted)
     if digest(original) != KERNEL_SHA:
         raise ValueError('current signal build requires the pinned original client')
     current, pinned = MachO.open(accepted), MachO.open(original)
-    start, end = 0x4cf30, 0x4d38b
-    if current.data[current.file_offset(start):current.file_offset(end)] != \
-            pinned.data[pinned.file_offset(start):pinned.file_offset(end)]:
+    # The assembly trampolines use this original raw-syscall anchor. Authenticate
+    # its complete symbol body before compiling any current-relative deltas.
+    anchor = '___linux_syscall'
+    def body(image, symbol):
+        address = image.symbols[symbol]
+        end = min(value for value in image.symbols.values() if value > address)
+        return image.data[image.file_offset(address):image.file_offset(end)]
+    if body(current, '_sigexc_handler') != body(pinned, '_sigexc_handler'):
         raise ValueError('current signal handler differs from reviewed source lineage')
+    if body(current, anchor) != body(pinned, anchor):
+        raise ValueError('current raw syscall anchor differs from original bytes')
     objects = build_objects(destination, original, current, compiler)
     manifest = json.loads((destination / 'manifest.json').read_text())
     # Every helper/data delta compiled into the new handler must still refer to
@@ -152,6 +167,8 @@ def build_current_objects(destination, original, accepted, compiler='clang-19'):
         symbol = '_' + alias.removeprefix('xsim_sigexc_original_')
         if current.symbols[symbol] - current.symbols['___linux_syscall'] != delta:
             raise ValueError('current helper binding differs: ' + symbol)
+        if body(current, symbol) != body(pinned, symbol):
+            raise ValueError('current helper body differs: ' + symbol)
     for name, delta in manifest['original_data_deltas'].items():
         if current.symbols['_' + name] - current.symbols['___linux_syscall'] != delta:
             raise ValueError('current signal data binding differs: ' + name)

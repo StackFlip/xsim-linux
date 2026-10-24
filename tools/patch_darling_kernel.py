@@ -52,11 +52,10 @@ def patch_current_signal(original, destination):
     Keep the accepted provider dependency, redirects, syscall tables and all
     existing bind records. The new handler lives in a separate small library.
     """
-    from tools.build_sigexc import CURRENT_KERNEL_SHA
+    from tools.build_sigexc import verify_current_client
     if original.resolve() == destination.resolve():
         raise ValueError('destination must differ from accepted client')
-    if hashlib.sha256(original.read_bytes()).hexdigest() != CURRENT_KERNEL_SHA:
-        raise ValueError('current signal patch requires measured accepted bytes')
+    accepted_sha = verify_current_client(original)
     image = MachO.open(original)
     start = image.symbols['_sigexc_handler']
     output = bytearray(image.data)
@@ -117,7 +116,7 @@ def patch_current_signal(original, destination):
     output[off:off + 8] = b'\xff\x25' + struct.pack('<i', segment.address + slot - start - 6) + b'\x90\x90'
     MachO(bytes(output))
     destination.write_bytes(output)
-    return dict(accepted_sha256=CURRENT_KERNEL_SHA,
+    return dict(accepted_sha256=accepted_sha,
                 added_library=library.decode(), added_binding_segment=index,
                 added_binding_offset=slot, patched_entry_vm=start,
                 patched_entry_hex=output[off:off+11].hex(),

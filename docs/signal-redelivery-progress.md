@@ -1,7 +1,109 @@
 ## Status
 Blocker: Original backboardd's SimulatorHID fatal exit has no captured sigexc_handler path, and the accepted provider still uses group redelivery until the current signal-only delta is adopted.
-Evidence: .cache/evidence/native-signal-isolation-20261024-r1/report.md
-Next: Keep restored accepted aux idle and hand off the qualified current signal-only delta for separate adoption without claiming original HID or unload passage.
+Evidence: .cache/evidence/native-signal-bootstrap-base-20261024-r2/report.md
+Next: Hand the exact current-bootstrap signal-only variant to the bootstrap owner for separate adoption and original measurement; keep restored aux idle.
+
+## Exact current bootstrap base qualified separately, 2026-10-24
+
+Frozen bootstrap composition `d3e03571f9fdd84df1e7b112ff9e9c6a81eea87ff9356a954e7de8296647b1a6`
+requires client `98906c79be0171ba5c5f10ed5462ec9083edc0c75898cd311e0d5fb364cc1d69`,
+server `f6a7f7d9`, host adapter `53375799` and simulator adapter `9812f758`.
+All 68 frozen payloads authenticate. Its top-level host launchd is `cedfb834`;
+the older `7cddfb06` in nested fcntl provenance is not the receiving contract.
+The existing `c781ba27` release remains unchanged and qualified only for its
+old `87ed8754`/`21c09915` auxiliary base. Its candidate must not overwrite
+bootstrap. The new opt-in route admits exactly those two client hashes and
+rejects arbitrary clients. An old-contract rebuild still reproduces `535629b2`
+and both prior helper binaries exactly.
+
+The separately qualified current client is
+`3d4c7b157a915164c7c0ddf812824f33a5c45a082af1dd20a4ec7ed02c69fc98`.
+Host helper `a659a4e8` is platform1 and simulator helper `0e07ecd9` is
+platform7; both keep `/usr/lib/system/libxsim_signal.dylib`. The simulator
+helper and retained authored adapter/facade are regular overlay files.
+Only the new client and two helper payloads are delivered. The exact server,
+loader, adapters, companions, original Apple files and prior provider bindings
+remain the current composition. No broad provider rebuild or other-owner
+installation occurs.
+
+Independent read-only audit snapshot
+`5914afb8974afc29f16fb3215f40de94360f8402493a886ae830d65b6e9546b1`,
+247 read-only payloads, proves complete handler/raw-anchor/private-helper body
+equality, all fourteen helper and three array bindings, all 110 previous binds
+and source addresses, ordered linkedit ranges and byte-equal unmodified streams.
+Reversing only the permitted header/entry/bind changes reconstructs exact
+`98906c79`. Entire syscall tables and the fcntl segment remain unchanged.
+Signal RPC packet layouts/call numbers and authenticated server dispatch/source
+provenance pass. Broader reply-union capacity parity and an independent full
+server rebuild remain unproved. The actual default delivery still uses positive
+raw Linux TGID/TID with tgkill and the existing reviewed disposition, mask,
+interrupt order and failure contract. No identity, status, credential or held
+signing mechanism changes.
+
+Fresh aux entry matches the prior release: three persistent live processes,
+69 old zombies, exact installed8/overlay hashes and inodes, twelve saved
+restorable metadata records, selected wl75b entries/configuration and mounts.
+Recoverable accepted bytes are captured before temporary current-composition
+installation. New short owned prefixes are `sb2b` and `sb2c`; every Darling
+invocation has explicit DPREFIX. The unchanged controlled T/L/S/F probe runs
+inside fixture-only shared groups with an outside supervisor. An evidence-local
+wrapper authenticates each actual target thread's handler/raw-anchor bytes and
+candidate bound helper pointer before delivery. Actual mapped current and
+original Apple image descriptors authenticate independently.
+
+Current-base default SIGTERM reproduces child wait status15 with parent/sibling
+collateral1/1. Candidate child wait and actual parent wait are15 with
+collateral0/0. Direct Linux control is0/0. Baseline stop states are T/T/T;
+candidate states are S/S/T, followed by genuine positive-PID continue and child
+exit0. Both real Darwin fork/wait controls return9472, child exit37, with main
+exit0. All eight successful fixture groups end empty. Existing actual SYNC_IPC
+ordinary/special request/reply passes on baseline and candidate. Candidate's
+current fcntl protection-class contract passes14/14. Unaligned six-byte memory
+entry sharing passes real peer mapping, bidirectional mutation, read-only
+refusal, source/right release and unmapping. Both workloop phases deliver64/64,
+preserve parked callback/manager reuse and report zero lifecycle/order/lineage
+errors. These exercise the retained current binaries.
+
+Exact failed attempts remain: missing snapshot schema field, wrong focused-test
+module name, incorrect mldr argv0 and absolute DATA links that vchroot cannot
+resolve. None of those fixture setups reaches readiness/delivery. The latter
+attempts reap parent/sibling/target raw134, without a sender/handler inference.
+Regular unchanged adapter payloads correct packaging. Five focused tests pass.
+Same-path option-off complete manifests/all six artifacts are byte-identical;
+a final same-path enabled rebuild reproduces the complete manifest and all
+three measured binaries.
+
+The sole coordinated integrated suite passes624 tests with zero skips and
+zero source drift across792 archived files, exit0 in254.463870335 seconds.
+It includes the exact seven signal source pins and frozen r34 additions.
+All292 guarded Docker fixture calls execute only in aux. Complete environment
+is retained protected0600, with normal /tmp, pinned host GDB, fresh writable
+roots, commands/streams/timing and before/after source manifests. No competing
+or repeated full suite runs.
+
+The read-only559-payload release is
+`.cache/evidence/native-signal-bootstrap-base-20261024-r2/qualified-provider/`,
+snapshot SHA
+`21d4b8c15667ad86c44d34737a03225bf471419ac1911ac603722563331a77b6`.
+Its exhaustive supported-base record SHA is
+`4b3f7ae5810d44e52c712e061459cffb5f6ec4ac3e585f38920eb5ec7a0468c5`.
+HANDOFF.md pins the complete receiving inventory and exact delta, ABI, regular
+platform7 packaging, install/rollback steps and failure limits. The old release
+and its support pins are preserved.
+
+Both exact server generations authenticate before shutdown; authored subreapers
+reap every new host-launchd/server descendant. Four changed accepted files
+restore in their original inodes and the added helper is removed. Accepted
+overlays and wl75b are never used or changed; no marker is moved. Post-suite
+passive census matches every accepted byte/inode, twelve saved restorable
+metadata records, prefix/configuration and mounts. It retains three persistent
+live processes and all69 old zombie tuples with zero delta, UNKNOWN
+GDB3018678/start4020507 untouched, and no server/bridge/tracer/round survivor.
+Entry marker-inode equality was not measured; inherited marker-inode loss and
+nonrestorable ctime remain explicit. Final post-archive/post-commit passive
+receipt follows in the evidence directory. No original HID cause, original
+unload, GUI/app/input acceptance or metric changes follow. A separately assigned
+read-only panic investigation stays independent of this signal qualification.
 
 ## Current installed defect reproduced and narrow candidate measured, 2026-10-24
 
