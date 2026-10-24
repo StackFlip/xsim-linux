@@ -47,7 +47,10 @@ for p in pathlib.Path('/proc').iterdir():
  if not p.name.isdigit():continue
  try:
   first=(p/'stat').read_text();start=first[first.rindex(')')+2:].split()[19]
-  maps=(p/'maps').read_text();matching=[l.split(maxsplit=5)[5] for l in maps.splitlines() if l.endswith(suffix) and 'r-xp' in l]
+  maps=(p/'maps').read_text();matching=[]
+  for line in maps.splitlines():
+   fields=line.split(maxsplit=5)
+   if len(fields)==6 and fields[1]=='r-xp' and fields[5].endswith(suffix):matching.append(fields[5])
   if not matching:continue
   status=(p/'status').read_text();actual=hashlib.sha256(pathlib.Path(matching[0]).read_bytes()).hexdigest()
   last=(p/'stat').read_text()
