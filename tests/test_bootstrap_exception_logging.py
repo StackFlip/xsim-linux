@@ -8,6 +8,34 @@ from tools.prepare_simulator_bootstrap import regenerate_exception_logging, TOOL
 
 
 class ExceptionLoggingConfigurationTests(unittest.TestCase):
+    def test_added_original_service_preserves_credentials_and_endpoints(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, output, runtime = root / "old", root / "new", root / "runtime"
+            source.mkdir()
+            jobs = runtime / "System/Library/LaunchDaemons"
+            jobs.mkdir(parents=True)
+            original = plistlib.dumps(dict(Label="com.apple.lsd", UserName="mobile",
+                MachServices={"com.apple.lsd.mapdb": True}, ProgramArguments=["/usr/libexec/lsd"],
+                EnvironmentVariables={"ORIGINAL": "yes"}))
+            (jobs / "com.apple.lsd.plist").write_bytes(original)
+            environment = json.dumps({"HOME": "/shared/data"}).encode()
+            (source / "environment.json").write_bytes(environment)
+            (source / "manifest.json").write_text(json.dumps(dict(tool=TOOL_MARKER,
+                prefix="/old-prefix", configuration=str(source), runtime_root=str(runtime),
+                darwin_runtime_root="/overlay", source_files=[],
+                generated_files={"environment.json": hashlib.sha256(environment).hexdigest()})))
+            result = regenerate_exception_logging(source, output, "/new-prefix", "/logs", ["com.apple.lsd"])
+            job = plistlib.loads((output / "jobs/com.apple.lsd.plist").read_bytes())
+            self.assertEqual(job["UserName"], "mobile")
+            self.assertEqual(job["MachServices"], {"com.apple.lsd.mapdb": True})
+            self.assertEqual(job["ProgramArguments"], ["/overlay/usr/libexec/lsd"])
+            self.assertEqual(job["EnvironmentVariables"]["HOME"], "/shared/data")
+            self.assertEqual(job["EnvironmentVariables"]["ORIGINAL"], "yes")
+            self.assertEqual(job["StandardErrorPath"], "/logs/com.apple.lsd.stderr.log")
+            self.assertEqual((jobs / "com.apple.lsd.plist").read_bytes(), original)
+            self.assertEqual(result["source_files"][0]["sha256"], hashlib.sha256(original).hexdigest())
+
     def test_only_target_jobs_gain_switches_and_sinks(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "old"

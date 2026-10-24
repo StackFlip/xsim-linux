@@ -15,12 +15,14 @@ TOOL_MARKER = "xsim-linux-isolated-bootstrap-v1"
 MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 
 
-def regenerate_exception_logging(configuration, output, prefix, log_directory):
+def regenerate_exception_logging(configuration, output, prefix, log_directory, added_job_labels=()):
     """Regenerate verified, source-owned staging with per-job libobjc diagnostics.
 
     Preserve the numeric credential wrapper, shared device data and adapter
     selection of a measured configuration. Apple source files are read only.
-    Only backboardd and SpringBoard receive the documented libobjc switches.
+    Backboardd, SpringBoard and explicitly added original jobs receive the
+    documented libobjc switches. Added jobs retain their original service and
+    credential declarations and use the verified configuration's environment.
     """
     configuration, output = Path(configuration), Path(output)
     prefix, log_directory = absolute(prefix), absolute(log_directory)
@@ -42,13 +44,14 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory):
         return value
 
     files = {}
+    logging_labels = ["com.apple.backboardd", "com.apple.SpringBoard", *added_job_labels]
     for name, digest in manifest["generated_files"].items():
         data = (configuration / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"generated file was edited: {name}")
         if name.endswith(".plist"):
             job = repath(plistlib.loads(data))
-            if name in ("jobs/com.apple.backboardd.plist", "jobs/com.apple.SpringBoard.plist"):
+            if name in ("jobs/" + label + ".plist" for label in logging_labels):
                 job["EnvironmentVariables"].update(OBJC_PRINT_EXCEPTIONS="YES",
                                                     OBJC_PRINT_EXCEPTION_THROW="YES")
                 for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
@@ -57,6 +60,33 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory):
         else:
             data = repath(data.decode()).encode()
         files[name] = data
+    for label in added_job_labels:
+        if "/" in label or not label.startswith("com.apple."):
+            raise ValueError(f"expected original Apple job label: {label}")
+        name = "jobs/" + label + ".plist"
+        if name in files:
+            raise ValueError(f"job already staged: {label}")
+        source = Path(manifest["runtime_root"]) / "System/Library/LaunchDaemons" / (label + ".plist")
+        original = source.read_bytes()
+        job = plistlib.loads(original)
+        if job.get("Label") != label:
+            raise ValueError(f"unexpected job label: {source}")
+        job["RootedSimulatorPath"] = True
+        if "Program" in job:
+            job["Program"] = manifest["darwin_runtime_root"] + absolute(job["Program"])
+        if "ProgramArguments" in job:
+            job["ProgramArguments"][0] = manifest["darwin_runtime_root"] + absolute(job["ProgramArguments"][0])
+        job["EnvironmentVariables"] = {**job.get("EnvironmentVariables", {}),
+                                       **json.loads(files["environment.json"]),
+                                       "OBJC_PRINT_EXCEPTIONS": "YES",
+                                       "OBJC_PRINT_EXCEPTION_THROW": "YES"}
+        for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
+            job[field] = log_directory + "/" + label + "." + suffix + ".log"
+        files[name] = plistlib.dumps(job, sort_keys=False)
+        manifest["source_files"].append(dict(runtime_path=str(source.relative_to(manifest["runtime_root"])),
+            sha256=hashlib.sha256(original).hexdigest(), label=label,
+            changed_fields=["Program/ProgramArguments[0] root", "RootedSimulatorPath", "EnvironmentVariables",
+                            "StandardOutPath", "StandardErrorPath"]))
     for name, data in files.items():
         path = output / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -64,7 +94,7 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory):
         path.chmod(0o755 if name.endswith(".sh") else 0o644)
     manifest = repath(manifest)
     manifest["generated_files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    manifest["exception_logging"] = dict(labels=["com.apple.backboardd", "com.apple.SpringBoard"],
+    manifest["exception_logging"] = dict(labels=logging_labels,
                                          log_directory=log_directory)
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
