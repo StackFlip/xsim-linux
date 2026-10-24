@@ -772,3 +772,31 @@ kernel validity r6, remain held. This runner starts no next runtime work.
 Executor and contributing children are OpenAI gpt-6.1-sol high/priority.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## User steer: one original advance per round (2026-10-24, late)
+
+The user asked whether progress is slowing. It is. The last original-process
+gate to move was v84 container-realpath at 2026-10-24 06:11 +0300. The 99
+commits after it are qualification, preparation, checkpoint and capture-limit
+records; both daily reviews report the gate state unchanged. The remaining
+blocker count has stayed at 11 or 12 since 2026-10-15.
+
+Steer for the next coordinator and every owner:
+
+1. Each dispatch names the original Apple process and the call it should get
+   past, and ends with a measured run of that process (rule 9). A round whose
+   only result is a qualified observer, fixture, diagnostic build or
+   checkpoint counts as preparation. It is not the round's goal.
+2. Bootstrap's first target is SpringBoard's FrontBoard SQLite
+   `PRAGMA journal_mode=WAL;` busy wait before the system-application record
+   lookup (`.cache/evidence/bootstrap-sqlite-lock-20261024-r36/report.md`).
+   Prefer the narrowest change that lets SpringBoard pass that lock over
+   another round that only characterizes it.
+3. Use the observer that already passes. Do not requalify it unless a measured
+   original run shows it failing. Spend each controller budget on original
+   windows, not on setup.
+4. Display keeps the state-control getter as its one target. Kernel aux idles
+   unless bootstrap or display names a measured original failure it owns.
+
+Reporter: Claude Opus 5.5 (claude-opus-5-5), from the user's request. No
+measurement in this entry.
