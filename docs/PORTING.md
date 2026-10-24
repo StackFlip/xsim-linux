@@ -8,17 +8,22 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 The reconciled [current blocker inventory](metrics/current-blockers.md) separates
 current measured dependencies, held work and stale historical Status lines. Its
 historical balance of 11 is 65 recorded new minus 54 cleared, not a count of
-current unique bugs. Bootstrap r35 authenticates original SpringBoard's open
-applicationState.db FD and requests its bounded lock trace 16 ms after readiness.
-The Linux trace records no DB lock call; a subsequent qualified hardware capture
-verifies SQLite's fcntl binding but reaches no selected lock site before timeout.
-The actual command/range/result, holder and connection-to-FD join remain unknown.
-The selected original WAL/shared-lock busy snapshot remains r34 evidence, separate
-from its main CFPreferences and repository-manager LaunchServices waits. Three
-r35 windows, including an operator stop and an observer scan failure, close with
-20/20 owner checks on unchanged server 3238691/start 4346428 and retained providers.
-Evidence is `.cache/evidence/bootstrap-sqlite-lock-20261024-r35/report.md`.
-No staging gate, provider, count or acceptance check advances.
+current unique bugs. Bootstrap r36 consumes three controller slots with one actual
+original window and one attachment. SpringBoard is in a current busy callback
+while preparing authenticated `PRAGMA journal_mode=WAL;`, but an observer guard
+failure leaves intermediate Pager/UnixFile/inode reads unsaved. The separately authenticated open
+applicationState.db FD is not joined to that connection. Actual lock request,
+range, result/errno, queue/Mach identity, backend and holder remain unknown. Two
+later controllers refuse before original load, first for missing output topology
+and then because the live census adds iokitd. The corrected d51abb3f observer
+passes qualification/review but never executes on an original. No fourth
+controller runs. Final-3 owner checks pass 20/20 on unchanged server
+3238691/start 4346428 and retained providers. Natural lsd SIGSEGV, SpringBoard's
+post-cleanup raw 139 and seven explicit original cleanup signals stay separate.
+The r35 no-hit traces and r34 concurrent waits/semaphore panic remain historical
+evidence. Evidence is `.cache/evidence/bootstrap-sqlite-lock-20261024-r36/report.md`.
+The parent integrated suite remains pending. No original gate, provider, metric
+or acceptance check advances; kernel validity r6, signing and mapdb stops stay held.
 
 ## SpringBoard aborts while loading its application list
 

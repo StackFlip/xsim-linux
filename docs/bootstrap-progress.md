@@ -1,7 +1,77 @@
 ## Status
 Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
 Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Synchronize the next narrow lock capture with a current SpringBoard SQLite busy callback and measure the lock request and return before naming a backend or holder.
+Next: Preserve the exhausted r36 ledger with no fourth controller, and qualify a stable owned process list around the observed iokitd startup timing before a future bounded current-busy connection-to-FD and lock capture.
+
+
+## Current SQLite busy callback captured partially; two later controllers refuse before original load, 2026-10-24 (Sol r36)
+
+Three controller slots are consumed, with one actual original eleven-job window
+and one debugger attachment. The only original window lasts 312.383942698 seconds
+after registration on retained d3e03571/v90/r21. Original SpringBoard
+3249419/start 5025365 authenticates as e16fd052. Worker 3253361/start 5056103
+enters the current busy callback while preparing authenticated original FrontBoard
+SQL `PRAGMA journal_mode=WAL;`. Callback db, context, auxiliary context and both
+prepare-frame db copies agree at 0x773ff9d08350, with busy count 0. Main Btree
+is 0x6000004e05a0 and temporary Btree is null. Independently authenticated FD 36
+opens applicationState.db, fstat device 65/inode 159928404/size 40960/mount ID
+1928; mountinfo device 0:86 stays separate.
+
+The original observer records MemoryError at 0x58, then rejects its database
+join guard. Intermediate BtShared/Pager/UnixFile/inode reads are UNSAVED because
+the source discarded them before recording them. The address alone proves no
+null inode. Queue and task-local Mach identity remain UNKNOWN. Only the busy
+site was armed, with no ready file or later xLock/Darwin/Linux phase. The actual
+connection-to-FD association, lock request/range/result/errno, backend and causal
+holder remain UNKNOWN. This is a partial busy capture with observer guard failure,
+distinct from a no-hit timeout or captured original fault.
+
+Native GDB exits 0 in 4.571239967 seconds with observer-error; the observer wrapper
+exits 1 in 4.677006500 seconds. Native receipts prove the same generation and clean
+detach with TracerPid 0 despite stale adapter detached:false and controller
+attachment count 0. Both snapshots match all 27 threads. Python-observed pauses
+are 3.867948294 and 0.151072025 seconds; initial attachment and total observer
+influence remain unmeasured. Round 1 has a natural lsd SIGSEGV at
+19:11:52.783880 UTC. Cleanup begins at 1792869127.3742146. Parent raw wait status
+9 occurs during unload; SpringBoard raw 139/SIGSEGV is observed after cleanup and
+unload, at 1792869153.764552, with no fault PC or causal attribution. Seven explicit
+original pidfd SIGKILLs stay separate. Controller/recovery exit 0, and final-1
+health passes 20/20 with all 14 recorded handles inactive.
+
+Correction 1ee4f709 preserves progressive fields and earlier queue capture but
+is blocked for unreadable-Db-slot ambiguity and never attaches to an original.
+Corrected frozen d51abb3f rejects any incomplete slot before readiness. Its
+qualification passes 26 tests/25 host fixtures in 43.979958074 seconds; independent
+review passes 904 observer and 118 package checks. The attempt-2 package passes
+37 tests. Controller 2 instead fails before load because replay-2/large is
+absent; controller/recovery both exit 1. Fresh final-2 health passes 20/20.
+
+Attempt-3 preparation preserves a separate isolated staging import failure
+before its generator runs. The corrected v2 package passes 58 tests in
+2.718544103 seconds. Independent review approves 1,237 invariant checks, 735 final
+graph checks and 20 host tests, including the final bound paths. Controller 3 then refuses before load
+on `baseline changed since entry check`. All eight expected live rows remain;
+the actual census adds iokitd 3254175/start 5239109. Its complete recorded command
+and both censuses are retained in final-analysis/attempt-3-analysis.json. This
+snapshot does not establish the helper's lifetime or departure cause.
+Controller/recovery processes exit 0 in 0.966643014/0.565259039 seconds, while the
+outer runner exits 1 in 2.165056250 seconds for the recorded error. The collector
+exits 1 in 0.114257094 seconds and writes a truthful failed round summary with
+current load/registration/original count false/false/0. It is not a missing-report
+failure. No fourth controller or ledger reset occurs. Neither later controller
+loads an original or attaches an observer; d51abb3f remains preparation only.
+
+Fresh final-3 inventory passes 20/20 at 1792871008.1802738, with all recorded
+handles inactive and no original/managed/tracer/viewer/helper survivor. Retain
+server 3238691/start 4346428, power bridge 26782/start 53674 and inhibitor, the
+same ten providers, 72 bridge files, v90 prefix and r21 canonical state. No
+provider, prefix or Apple file changes. Kernel validity r6, signing and mapdb
+stops remain held; no display-getter expansion or adoption occurs. The parent
+integrated suite remains pending under the concurrent-owner hold. Zero original
+exports/Qt receipts and no pixel payload or intentional input prove no acceptance
+advance. All four checks remain false; metric delta is 0. Blocker/Evidence stay
+unchanged. Evidence is `.cache/evidence/bootstrap-sqlite-lock-20261024-r36/report.md`
+and `final-summary.json`; prior r35/r34 evidence stays intact.
 
 
 ## Open database authenticated; bounded Linux and Darwin lock captures remain inconclusive, 2026-10-24 (Sol r35)
