@@ -16,7 +16,7 @@ MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 
 
 def regenerate_exception_logging(configuration, output, prefix, log_directory, added_job_labels=(),
-                                 log_all_jobs=False):
+                                 log_all_jobs=False, mirror_os_log=False):
     """Regenerate verified, source-owned staging with per-job libobjc diagnostics.
 
     Preserve the numeric credential wrapper, shared device data and adapter
@@ -25,6 +25,8 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     documented libobjc switches. Added jobs retain their original service and
     credential declarations and use the verified configuration's environment.
     log_all_jobs also gives every retained staged job its own diagnostics.
+    mirror_os_log enables the original libsystem_trace developer-tool stderr
+    mirror on every generated job, including the launchd_sim parent.
     """
     configuration, output = Path(configuration), Path(output)
     prefix, log_directory = absolute(prefix), absolute(log_directory)
@@ -59,6 +61,11 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
             raise ValueError(f"generated file was edited: {name}")
         if name.endswith(".plist"):
             job = repath(plistlib.loads(data))
+            if mirror_os_log and (name.startswith("jobs/") or name == "parent-job.plist"):
+                job.setdefault("EnvironmentVariables", {})["OS_ACTIVITY_DT_MODE"] = "YES"
+            if mirror_os_log and name == "launchd_bootstrap.plist":
+                for domain in ("Self", "Child"):
+                    job["Bootstrap"][domain]["OS_ACTIVITY_DT_MODE"] = "YES"
             if name in ("jobs/" + label + ".plist" for label in logging_labels):
                 job["EnvironmentVariables"].update(OBJC_PRINT_EXCEPTIONS="YES",
                                                     OBJC_PRINT_EXCEPTION_THROW="YES")
@@ -88,6 +95,8 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
                                        **json.loads(files["environment.json"]),
                                        "OBJC_PRINT_EXCEPTIONS": "YES",
                                        "OBJC_PRINT_EXCEPTION_THROW": "YES"}
+        if mirror_os_log:
+            job["EnvironmentVariables"]["OS_ACTIVITY_DT_MODE"] = "YES"
         for field, suffix in (("StandardOutPath", "stdout"), ("StandardErrorPath", "stderr")):
             job[field] = log_directory + "/" + label + "." + suffix + ".log"
         files[name] = plistlib.dumps(job, sort_keys=False)
@@ -104,6 +113,8 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     manifest["generated_files"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
     manifest["exception_logging"] = dict(labels=logging_labels,
                                          log_directory=log_directory)
+    if mirror_os_log:
+        manifest["exception_logging"]["os_log_environment"] = {"OS_ACTIVITY_DT_MODE": "YES"}
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
 
