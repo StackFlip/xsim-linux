@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Measure commands 63 and 64 in xsim-native-aux, correct the descriptor and write-authorization error order, and qualify a kernel-library-only release over the retained adapters and server.
+Next: Keep bootstrap on retained composition b83b52a8; the unqualified kernel-only candidate needs its executable segment sizing corrected and a fresh authorized qualification round before any v85 adoption.
 
 ## v83 qualification stopped; aux restored, 2026-10-24 (Sol r2)
 
@@ -4015,3 +4015,9 @@ Clock start 2026-10-24 03:16:57 UTC. Reproduce commands 63 and 64 with v84 adapt
 ## fcntl protection-class failure reproduced, 2026-10-24 (Sol r1)
 
 At 2026-10-24 03:21 UTC, v84 adapters and the v83 server on aux prefix fc85a reproduce EINVAL 22 for both commands on a directory, regular file, closed descriptor and both pipe ends. A read-only descriptor to a writable file and direct raw-entry calls under Linux effective UID 65534 also return EINVAL. All 14 baseline controls pass. The pinned Darling `fcntl.c` default switch returns `-EINVAL` before any descriptor lookup; neither adapter owns this answer. Evidence is `runs/protection-baseline.json` in this round. Authenticated shutdown completes; the immediate pidfile check catches the server during exit, so the marker is retained until a settled zombie proof. The first helper compile fails on a misleading-indentation warning and is retained before correction. No candidate gate has run.
+
+## fcntl candidate loader gate fails; no v85 release, 2026-10-24 (Sol r1)
+
+The kernel-only candidate a47b8fcb is installed after the audit parent and read-only bind fixture are prepared. Its first live gate on fc85b exits 134 in 3.462 seconds at 2026-10-24T03:22:43.212403+00:00. Darling dyld rejects `libsystem_kernel.dylib`: `malformed mach-o image: segment __XSIM_FCNTL has vmsize != filesize and is executable`. This is an implementation failure, so the explicit brief stops the round without a candidate replay or freeze. The production helper passes its Linux host test, including socket/pipe classification, a named FIFO, actual effective-UID write denial and unchanged-command forwarding. Candidate fcntl replies, fullpath, audit-token 62/62, credentials 21/21 and 8/8, call-12 and private-memory regressions are NOT RUN. No original daemon runs and no acceptance or metrics change is claimed.
+
+The baseline server is authenticated by PID/start ticks/executable SHA and shut down with explicit DPREFIX. The failed candidate leaves no live server. Both pidfiles are proven zombie or absent before being set aside. The fixture is unmounted; all accepted installed hashes and host metadata verify, including server 21c09915, host adapter a4a4361d and kernel 87ed8754. The temporary overlay is restored to its initial fae770af, and the accepted overlay remains 2ccc49f6/ce28a1a2. Final inventory has no server, bridge or tracer. Exact evidence is `.cache/evidence/native-fcntl-protectionclass-20261024-sol-r1/records/qualification.json`; closure is `records/final-inventory.json`. No v85 provider directory or receiving authorization exists.
