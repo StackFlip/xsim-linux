@@ -161,3 +161,41 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 ## Bootstrap original app question assigned, Sol r22
 
 Bootstrap retains d3e03571/bootstrap-v90-prefix and recovered server/power identities. A separate minimal launch job will measure untouched original Settings, com.apple.Preferences, with the eleven retained services in one untraced replay bounded at 900 seconds. Evidence and plan are .cache/evidence/bootstrap-original-app-20261024-r22/. Kernel validity experiments and their semantic stop remain separate; no v86 release exists or is adopted. Preparation changes no acceptance check.
+
+
+## Kernel validity r6 filter stop preserved, Sol r1
+
+R6 stopped on a Codex provider filter rejection after ten completed read-only
+commands. Requested/start/completion UTC times are 06:29:43.400,
+06:29:43.489 and 06:30:37.818 on 2026-10-24, elapsed 54.418 seconds from
+request. Provider instance codex returned gpt-6.1-sol, reasoningEffort xhigh,
+serviceTier default. No implementation, build, technical measurement, live
+container action or commit was recorded in that child. The R6 evidence link
+and DATA directory did not exist when preservation began.
+
+The unchanged original task is
+`.cache/evidence/native-csops-validity-20261024-r6-preservation/original-task-prompt.txt`,
+SHA-256 `ae07fa27032fa6afa1a8e8de9b24d1dc5bd94cbd0c45650ac502c6dc55ec77a2`.
+The complete initial message and injected role prefix are saved separately;
+their byte concatenation verifies. Exact original task/thread/run IDs,
+options, timestamps, elapsed times, verbatim rejection and known work status
+are in that directory's `records/attempt-metadata.json`. All 16 activity
+items, including recovered truncated output, and original transport records
+are retained. Report SHA-256 is `14c7231ce5c0867ad984f68f31f4299f12879ea219e66bcb9a076284932ba4f4`.
+
+Administrative preservation ran no technical retry, probe, replay, build,
+install or policy control. No owned resource needed cleanup. The sole live
+action was read-only accepted xsim-native-aux idle verification, exit 0 in
+0.124470 seconds, with exact command/output/timing in `runs/aux-idle.json`.
+Eight installed hashes, rollback metadata, accepted overlay, prefix wl75b,
+three persistent process identities and two old zombies match the accepted
+inventory, with no live server, bridge, tracer or round child. No other
+container was entered. Unknown work stays unstaged. No stopped artifact,
+Blocker, gate, metric or acceptance check was changed.
+
+The saved unchanged brief is fallback-ready for the coordinator under the
+existing stop rules. This checkpoint dispatches no provider and does not
+relax any prior stop. Evidence and the full report are under
+`.cache/evidence/native-csops-validity-20261024-r6-preservation/` on DATA.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
