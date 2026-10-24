@@ -29,6 +29,17 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
+The 2026-10-24 reconciled [current inventory](current-blockers.md) is maintained
+separately. Bootstrap r33 reads all 41 progress notes and retains the newer r28
+display-list passage, r32 queue result and independent historical audit. Its
+original SpringBoard window identifies an earlier FrontBoard SQLite repository
+wait but captures no system-record producer return; its final worker snapshot
+fails before attachment. No new or cleared obstacle is counted. Historical
+raw counts and all CSV columns remain unchanged at 65 new, 54 cleared and 11.
+Evidence: `.cache/evidence/bootstrap-springboard-system-record-20261024-r33/report.md`
+and `historical-audit/report.md` beside it. Stale Status corrections and
+component-only successes do not change that balance.
+
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
 

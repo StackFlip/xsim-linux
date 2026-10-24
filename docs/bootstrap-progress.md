@@ -1,7 +1,87 @@
 ## Status
 Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
 Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Resolve the original Preferences mapdb destination's missing receive actor after queue acceptance, while preserving the recorder's cleanup lifetime contradictions.
+Next: Capture the worker and actual queue prerequisite behind SpringBoard's FrontBoard SQLite repository wait before retrying the original system-application lookup.
+
+## SpringBoard waits in the FrontBoard SQLite repository before the selected system-record producer, 2026-10-24 (Sol r33)
+
+Three original eleven-job windows on retained d3e03571/v90/r21 last 64.402353,
+557.317912 and 0.761377 seconds after registration. Preferences is not staged or
+replayed. No provider, prefix, signing mechanism or Apple file changes. Original
+SpringBoard executable e16fd052, framework 388cafac and FrontBoardServices
+a9dbdd98 authenticate through current map_files, fstat and SHA in the substantive
+second replay. The untouched original and overlay SpringBoard.app files have
+equal canonical inode/device/hash, Info.plist 9da3f896, identifier
+com.apple.springboard and executable SpringBoard. This is bundle staging proof,
+not genuine LaunchServices registration or a returned application record.
+
+Attachment 1 exits 0 after 3.415474 seconds and cleanly detaches before arming
+because the host checkout helper path is absent inside the container. Its exact
+523b2b09 script and failure remain preserved. The repaired 5d7b1836 script embeds
+the existing mapped-image validator. Its exact bytes first pass three synthetic
+SIGRTMIN+1, handled-int3, actual-fault and detach cases inside xsim-bootstrap.
+Attachment 2 arms four hardware sites and lasts 500.077067 seconds, outer raw
+124, with bounded SIGINT and clean detach. It records zero selected producer
+sites and no pending entry/return pair. No FBS enumeration, identifier proxy,
+singular lookup return, cached-record removal or genuine registration reply is
+observed. Zero site hits do not mean no application activity.
+
+Its main-thread raw return chain instead reaches original FrontBoard
+FBSqliteApplicationDataStoreRepository allObjectsForKeys: VM 0x36a55,
+addPrefetchedKeys: block VM 0x66165, the data-store client factory and
+FBSApplicationDataStore setPrefetchedKeys:, under original libdispatch's queue
+ownership wait. Post-detach PID/start/maps are preserved 9.416 seconds later,
+before cleanup. Static nearest-symbol decoding uses those maps and immutable
+image hashes; this is not a same-stop worker/queue-owner join. The actual worker,
+dispatch ownership state, filesystem/SQLite operation and return remain
+unmeasured. It precedes the selected FBSApplicationLibrary producer and is not
+joined to Preferences' mapdb request or the held identity mechanism. Original
+lsd independently logs system-container rejection 98 again, without a causal
+join to this SpringBoard wait. No staging fix is established.
+
+The unchanged all-thread snapshot then passes its own exact same-container
+signal/trap/fault/detach qualification. The third/final original replay ends
+before attachment because its late-snapshot worker reads the registration event
+before rendezvous writes it, raising StopIteration. Controller and recovery
+both finish successfully. Preserve this controller race, the unused qualified
+snapshot and the absence of a worker capture. No fourth replay occurs. A genuine
+profiled job is generated and authenticated as a prospective independent
+staging handoff from the earlier missing-service evidence; it is not loaded or
+claimed to fix this wait.
+
+The unexecuted readiness correction waits across delayed rendezvous and partial
+JSON; three synthetic ordering/expiry/stop cases pass in evidence only. The
+two owned observer source/test hashes stay within the completed 613-test scope. A separate
+read-only unload preparation identifies host parent-job removal, not an explicit
+original child-job unload, as the completed shutdown operation. Its callback,
+child signal send and waiter remain unjoined; the next bounded bootstrap
+question is in unload-fanout-prep/report.md. No aux operation or signal-backend
+change follows.
+
+All three controllers/recoveries exit 0 with no original or managed survivor.
+Natural exits, parent observations and exact pidfd cleanup signals are separate
+in each original-exit-signals.json. Qt shows waiting/black with zero original
+exports, receipts or payloads and no intentional input. The one coordinated
+integrated suite passes 613 tests, zero skips, exit 0 and zero source drift in
+287.320 seconds, including the three new observer cases. Kernel owns its exact
+aux-only suite evidence at native-daemon-shutdown-20261024-r1/runs/integrated-suite.json.
+The additional bootstrap runner controls pass 13 tests in 0.041 seconds.
+
+The reconciled docs/metrics/current-blockers.md covers all 41 progress notes,
+the historical ledger, r28 display-list passage and r32 queue result. Its
+independent historical audit preserves exact orientation, WATCHPORTS and
+zero-owner uncertainties, the held signal candidate, and separates superseded
+send-dead component evidence from duplicate startup scopes. No arithmetic
+change: 65 new minus 54 cleared remains the historical balance 11, not a current
+bug inventory. The precise original backlight getter and original unload remain
+open. All four acceptance checks stay false.
+
+Evidence is .cache/evidence/bootstrap-springboard-system-record-20261024-r33/report.md,
+the three round-summary.json files and historical-audit/report.md. Retain server
+2192773/start3626868, power 26782/start53674 with inhibitor, ten providers and
+72 bridge files. Final owner checks and the main commit are recorded separately
+after this note. Only owned files are committed under the shared commit lock;
+nothing is pushed.
 
 ## Original Preferences mapdb request reaches a queue without a witnessed receiver, 2026-10-24 (Sol r32)
 

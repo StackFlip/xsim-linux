@@ -5,6 +5,16 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+The reconciled [current blocker inventory](metrics/current-blockers.md) separates
+current measured dependencies, held work and stale historical Status lines. Its
+historical balance of 11 is 65 recorded new minus 54 cleared, not a count of
+current unique bugs. Bootstrap r33's original system-record capture reaches an
+earlier FrontBoard SQLite repository dispatch wait with no selected producer
+site hit. Its final worker snapshot fails before attachment; the actual producer
+return, registration and same-stop worker/queue owner remain unmeasured. Evidence
+is `.cache/evidence/bootstrap-springboard-system-record-20261024-r33/report.md`.
+No provider, staging gate, count or acceptance check advances.
+
 ## SpringBoard aborts while loading its application list
 
 Frozen composition `a3ad1953` changes only the installed `display/sfb-listener` executable to `cd5ed9f7` over retained v83 `255d73dc`, using display handoff `b50f3f30` and new short prefix `bootstrap-v84-prefix`. One untraced window lasts 900.506 seconds after registration. First original backboardd 2334632/start 2314645, Darwin 61/generation 95, survives the whole observation. Its 292-byte SimulatorHID check-in, message 1/segment 14, receives segment 18 and an independent session UUID while CAWindowServer retains its rendering swapchain. The following display query is answered. Backboardd logs no throw and has no natural exit or SIGSEGV. This clears the measured connection assertion; the original GraphicsOrientation value and its actual application remain unobserved.
