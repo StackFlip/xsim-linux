@@ -8,17 +8,17 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 The reconciled [current blocker inventory](metrics/current-blockers.md) separates
 current measured dependencies, held work and stale historical Status lines. Its
 historical balance of 11 is 65 recorded new minus 54 cleared, not a count of
-current unique bugs. Bootstrap r34 corrects and qualifies registration readiness.
-One original stopped snapshot identifies FrontBoard repository initialization
-preparing `PRAGMA journal_mode=WAL;` in a SQLite shared-lock busy handler. The
-connection-to-FD join and actual lock command/result remain unmeasured; separate
-main CFPreferences and repository-manager LaunchServices waits have no causal
-join to the historical nil application record. A second capture never attaches
-before the retained server aborts with a semaphore_block panic. The same provider
-and prefix are restored with authenticated server 3238691/start4346428 and 20/20
-owner checks. Evidence is
-`.cache/evidence/bootstrap-sqlite-worker-20261024-r34/report.md`. No staging gate,
-provider, count or acceptance check advances.
+current unique bugs. Bootstrap r35 authenticates original SpringBoard's open
+applicationState.db FD and requests its bounded lock trace 16 ms after readiness.
+The Linux trace records no DB lock call; a subsequent qualified hardware capture
+verifies SQLite's fcntl binding but reaches no selected lock site before timeout.
+The actual command/range/result, holder and connection-to-FD join remain unknown.
+The selected original WAL/shared-lock busy snapshot remains r34 evidence, separate
+from its main CFPreferences and repository-manager LaunchServices waits. Three
+r35 windows, including an operator stop and an observer scan failure, close with
+20/20 owner checks on unchanged server 3238691/start 4346428 and retained providers.
+Evidence is `.cache/evidence/bootstrap-sqlite-lock-20261024-r35/report.md`.
+No staging gate, provider, count or acceptance check advances.
 
 ## SpringBoard aborts while loading its application list
 

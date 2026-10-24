@@ -1,7 +1,80 @@
 ## Status
 Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
 Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Measure the actual lock command/result and database-FD/connection join behind SpringBoard's FrontBoard PRAGMA journal_mode=WAL busy handler, preserving its separate CFPreferences and LaunchServices waits.
+Next: Synchronize the next narrow lock capture with a current SpringBoard SQLite busy callback and measure the lock request and return before naming a backend or holder.
+
+
+## Open database authenticated; bounded Linux and Darwin lock captures remain inconclusive, 2026-10-24 (Sol r35)
+
+Three original eleven-job windows on retained d3e03571/v90/r21 last
+229.295779, 15.377442 and 345.474203 seconds after registration. Preferences
+is not staged. The first window stops because the operator suspects a command-line
+selection mismatch; the exact live command line disproves that suspicion. Its
+current SpringBoard FD census contains no applicationState.db. This is an operator
+error, not a watcher defect or runtime absence claim. The second watcher exits on
+PermissionError while reading an unrelated process's PID namespace. Both have
+zero attachments. The final watcher selects parent and command line before reading
+namespace details, uses an explicit zero-byte delimiter and tolerates transient
+/proc errors. Every failed qualification, preflight and original stream is retained.
+
+The exact packaged controller, registration waiter, watcher and trace pass
+same-container qualification with delayed/partial registration, actual NUL-separated
+argv, delayed real applicationState.db FD, fstat/mount identity, real byte-range
+locks, matching holder PID/start/namespace, stop handling and cleanup. A fixture
+exposes and corrects low-address map_files range normalization. The unchanged
+6a5644c3 trace wrapper passes signal/int3/lock/fault and timeout/detach cases.
+The evidence-local hardware observer 37a1c5c separately passes result, fault and
+bounded-detach cases with handled SIGRTMIN+1 and int3. Repository sources stay
+unchanged; all authored observer changes and tests are evidence-local.
+
+In the final original, SpringBoard 3243967/start 4541024, PID namespace
+pid:[4026533805], opens FD 36 on the retained Library/FrontBoard/applicationState.db.
+Its original executable authenticates through map_files as e16fd052. The DB has
+fstat st_dev 65, inode 159928404, size 40960 and mount_id 1928; mountinfo reports
+Btrfs device 0:86. Both device identities remain explicit. The trace request starts
+15.979 ms after readiness, without another timed delay. The wrapper starts its
+trace command 100.942 ms after readiness; the exact ptrace attach instant is
+unmeasured. Its raw 124 receipt lasts
+20.018192 s, preserves the same process generation and proves TracerPid 0 afterward.
+It records only socket F_GETFD/F_SETFD operations, with no DB fcntl/flock call.
+The initial/change-only 20-second lock census has no matching kernel lock record.
+This establishes neither successful database locking nor absence of a Darwin refusal.
+
+After that detach, a separate hardware-only GDB capture lasts 20.099594 s, raw 124.
+It authenticates original SQLite/provider site bytes, the actual fcntl GOT binding
+and the provider's errno ABI, then arms three hardware sites. No selected lock site
+fires before SIGINT; it detaches cleanly. Initial-attach and timeout/detach pause
+durations are unmeasured, no callback pause interval exists, and total observer
+influence is unisolated. Its different-PID-namespace warning is retained. There are
+no inferior calls, general-register writes, software breakpoints or overlapping
+tracers. The final FD inventory still reports FD 36/path/inode 159928404.
+
+The actual lock command, range, return/errno, holder and connection-to-FD join
+remain UNKNOWN. The current stop does not recapture the historical WAL busy
+callback or prove that operation passed. The r34 original PRAGMA journal_mode=WAL
+snapshot, separate CFPreferences/LaunchServices waits and no-observer semaphore
+panic remain distinct evidence. No runtime fix, backend diagnosis or gate clear
+follows. The next capture must synchronize with the current busy operation.
+
+All controllers and recoveries exit 0. One natural lsd SIGSEGV is recorded in the
+last window. The three cleanup ledgers separately retain 5/0/9 exact original
+pidfd SIGKILL records and parent raw 9 during cleanup. A transient iokitd disappears
+naturally; its failed baseline check and the separate pre-load census disagreement
+remain preserved. Neither preflight loads an original. Final owner health passes
+20/20 on unchanged server 3238691/start 4346428, power 26782/start 53674 and inhibitor,
+with the same 10 providers, 72 bridge files and canonical r21 state. No original,
+managed, tracer, viewer or helper survivor remains. No server panic recurs in r35.
+
+Fourteen selected focused tests pass across repository readiness, packaged route,
+trace wrapper and hardware-observer cases. The sole coordinated kernel-owned suite
+passes 643 tests, zero skips and zero drift across 796 files in 280.339061 s, with 292
+aux-only Docker calls; this round runs no broad suite. Signal variant 2e92f34f and
+the separately frozen semaphore recorder are not adopted. Qt captures have zero
+original exports/receipts, no pixel payload and no intentional input. All four
+acceptance checks remain false; metric delta is 0. Evidence is
+`.cache/evidence/bootstrap-sqlite-lock-20261024-r35/report.md`,
+`measurement-analysis.json` and the three original-exit-signals.json files.
+
 
 ## SpringBoard's FrontBoard repository prepares WAL mode in a SQLite busy handler; registration readiness is corrected, 2026-10-24 (Sol r34)
 
