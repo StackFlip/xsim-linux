@@ -1,7 +1,15 @@
 ## Status
 Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
 Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Join original Preferences' mapdb NSXPC request to its actual libxpc/Mach message and peer reply; the measured session-lock owner is its synchronous server-store worker.
+Next: Replay the qualified Foundation proxy-forwarding frame guard to join original Preferences' mapdb request through serialization to its actual Mach send, receiver and reply.
+
+## Preferences transport capture stops at its forwarding-frame guard, 2026-10-24 (Sol r30)
+
+One retained-base original replay lasts 901.244574 seconds. Original Preferences 3823155/start 2947350 creates its com.apple.lsd.mapdb connection, observed generation 1, at 332.706169 seconds. Its selected getServerStoreNonBlockingWithCompletionHandler: request carries the original completion block and raw self+8 candidate XPC pointer on worker 3826301. The observer then rejects its actual immediate Foundation proxy-forwarding return 0xb83f10 because it expected outer CoreServices 0xfa5b6. The saved selected state and raw frame chain distinguish both returns. No serializer, dispatch-message, Mach header/send/result, current receiver, reply, error or completion is captured. Bookkeeping transaction 1 supplies no observed pending interval after detach, and no independent lsd crash is attributed to it.
+
+The readiness alias PermissionErrors, exact owned reader SIGTERM and first zero-attachment preflight remain recorded. First original attachment 985c5ec2 fails during image-resolver initialization and detaches, exit 1. Second 0c888769 arms all four hardware sites, records creation, then emits observer-error and detaches, raw exit 0. That exit does not pass the transport gate. There are two sequential attachments and no second original replay. Prospective 6601d2ca corrects initialization and the separate forwarding frame; six synthetic signal/trap/fault/detach cases pass, but this version is not attached to an original. Known measured setup is 12.044267 seconds and separate callback/rotation work at least 0.044019574 seconds; aggregate pause remains unknown.
+
+All 511 tests pass without skips in 228.453037 seconds with bootstrap-only Docker guards, normal /tmp, fresh writable fixtures and zero source drift. Settled owner checks pass 20/20 with unchanged d3e03571/v90/r21, ten provider hashes, 72 bridge files and retained configuration. Server 2570344/start 1963643 and power 26782/start 53674 with inhibitor remain selected. No original, managed, viewer, reader or debugger survives. Qt exports/receipts are 0/0, no original pixel payload or input. Natural exits, cleanup-associated faults and exact SIGKILLs remain separate. No restart, provider install, Apple edit, signing change, kernel instrumentation, gate or metric change occurs. All four acceptance checks remain false. Evidence is `.cache/evidence/bootstrap-launchservices-transport-20261024-r30/final-summary.json` and `report.md`; the bounded receiver question remains contingent on a future actual send capture.
 
 ## Original preference write reaches sandbox-message rejection, 2026-10-23 (Sol r9)
 
