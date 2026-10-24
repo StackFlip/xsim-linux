@@ -1141,3 +1141,21 @@ past application loading and what reaches Qt
 (`.cache/evidence/bootstrap-lsd-installd-staging-20261024-r15/coordinator-brief.txt`).
 Two new original daemons may surface new kernel obstacles; the brief asks
 for each one's first failing operation and a kernel handoff.
+
+### Dispatch 30 result: lsd runs and dies on a missing containermanagerd
+
+Codex (`d08c715`, `19e7a52`) staged lsd and installd (nine jobs,
+configuration `device26-bootstrap-v85-r15`, prefix `bootstrap-v85-prefix`,
+server 644353/start 2619281). lsd reached running thirteen times and died
+SIGSEGV each time: its first failing operation is the lookup of
+com.apple.containermanagerd.system (error 3, seven times), after which its
+system-container path throws at CoreServices VM `0xc1153`. installd never
+spawned, no LaunchServices database appeared, SpringBoard's endpoint
+lookups no longer fail but its passage through application loading is
+unproved; it neither threw nor exited in 900 s. No kernel operation is
+established as unsupported. Dispatch 31 (Codex xhigh) stages both original
+containermanagerd jobs the same way and reruns the same measurement
+(`.cache/evidence/bootstrap-containermanagerd-staging-20261024-r16/coordinator-brief.txt`).
+This is the service-graph bring-up: each new original daemon either runs or
+names the next one, and the brief asks for the first failing operation of
+whichever daemon dies.
