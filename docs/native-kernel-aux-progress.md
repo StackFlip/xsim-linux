@@ -3,6 +3,16 @@ Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPR
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Bootstrap should verify frozen v85 kernel-only provider bd342f25 over retained composition b83b52a8, use a new short prefix, and measure the original service graph past containermanagerd.system directory setup, its user agent, lsd, installd and the LaunchServices database.
 
+## Identity query round started, 2026-10-24 (OpenAI gpt-6.1-sol)
+
+The unchanged brief is `.cache/evidence/native-csops-identity-20261024-r1/coordinator-brief.txt`,
+SHA-256 `023be5a4d38848f9270bf2c68831c7a1720eb0b0566b2fd729d4db606cb32533`.
+This round owns xsim-native-aux only. Offline contract and probe preparation
+have begun while environment recovery restores read-only runtime mounts.
+Live work requires its readiness marker, followed by independent aux and
+original-image verification. No backend or live result is qualified yet.
+The original-process Status block and all acceptance checks stay unchanged.
+
 ## v83 qualification stopped; aux restored, 2026-10-24 (Sol r2)
 
 No v83 provider release is created. The required first call-12 matrix mode
