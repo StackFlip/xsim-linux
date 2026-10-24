@@ -4390,3 +4390,18 @@ new prefix or server startup occurred. R1 critical records remain intact.
 No v86 directory, snapshot or payload exists. The semantic precondition stop
 and this separate failed repository gate prevent any release. Summary and
 receiving instructions are beside records/stop.json in the r2 evidence.
+
+
+## Passive aux idle reconciliation, 2026-10-24
+
+Evidence: `.cache/evidence/native-aux-idle-reconciliation-20261024-r1/report.md`.
+The read-only census retains live PID/start tuples 1/41157, 25/41362 and
+75/41504, accepted installed/overlay hashes and metadata, and no live server,
+bridge or tracer. There are 27 zombies against the earlier baseline's two.
+Of the 25 added entries, 19 match prior Mach diagnostic records by exact
+PID/start tuple and six remain unknown. All remain untouched. The preservation
+round's exact idle check FAILED and stays failed. The current inventory is
+a descriptive comparison reference for a future exclusively owned dispatch,
+with unknown state retained; it does not reset the old gate or authorize
+a stopped brief. No source, provider, prefix, original-process Blocker,
+PORTING gate, metric or acceptance check changes.
