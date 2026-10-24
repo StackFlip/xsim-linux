@@ -1159,3 +1159,22 @@ containermanagerd jobs the same way and reruns the same measurement
 This is the service-graph bring-up: each new original daemon either runs or
 names the next one, and the brief asks for the first failing operation of
 whichever daemon dies.
+
+### Dispatch 31 result: the user-domain containermanagerd was offered to the wrong launchd session
+
+Codex (`6f71852`, `8c24c1b`; configuration `device26-bootstrap-v86-r16`,
+eleven jobs, prefix `bootstrap-v86-prefix`, server 1913721/start 2799027):
+the system containermanagerd starts in the system domain, asks launchd to
+activate the user-domain agent 66 s later, gets EPERM and exits 0, nine
+generations over; the agent itself was offered to the system session and
+launchd refused it with error 134 ("cannot load in requested session"), so
+it never spawned in user/1000 where the other UI jobs live. lsd still
+throws at its container path; installd and the database do not appear;
+SpringBoard and backboardd run without throwing. One server-answered
+request is noted for later: the system daemon's csops_audittoken
+CS_OPS_IDENTITY gets ENOTSUP from the frozen server, but its exit followed
+the activation denial, not that reply. Dispatch 32 (Codex xhigh) routes the
+agent into the user/1000 domain through the generator and reruns the same
+measurement, recording whether the CS_OPS_IDENTITY reply becomes the first
+failing operation once the agent loads
+(`.cache/evidence/bootstrap-containermanagerd-domain-20261024-r17/coordinator-brief.txt`).
