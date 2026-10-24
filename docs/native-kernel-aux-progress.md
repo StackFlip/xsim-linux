@@ -4124,3 +4124,22 @@ Repository integrity tests and final aux idle verification follow separately.
 Evidence is `.cache/evidence/native-csops-identity-20261024-r2/records/stop.json`.
 Blocker and Evidence above, all other owner notes, PORTING, metrics and the
 four unverified Simulator acceptance checks remain unchanged.
+
+## Identity r2 closure: repository gate fails; aux accepted idle verified
+
+The full source suite runs 443 tests with one failure and zero skips, exit 1
+in 202.024 seconds. test_sample_thread_nice.test_host expects
+two memory-record events but receives a third Permission denied event from
+/proc/916442/mem. The exact first result is retained without retry in
+`.cache/evidence/native-csops-identity-20261024-r2/runs/unit-discover.json`.
+No sampler, test or backend source changed. All 280 actual Docker fixture
+argument vectors are guarded to aux only and independently audited.
+
+The final measured aux inventory exits 0 in 2.322 seconds and verifies all
+eight accepted installed hashes, rollback metadata, accepted overlay hashes,
+no round fixture mount and no live server, bridge or tracer. Idle wl75b and
+the accepted workloop-lifecycle-v75 overlay remain. No r2 provider installation,
+new prefix or server startup occurred. R1 critical records remain intact.
+No v86 directory, snapshot or payload exists. The semantic precondition stop
+and this separate failed repository gate prevent any release. Summary and
+receiving instructions are beside records/stop.json in the r2 evidence.

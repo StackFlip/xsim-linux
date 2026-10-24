@@ -61,3 +61,13 @@ R1 baseline and stop records are preserved; STATUS/Sandbox/credential candidate
 regressions are not run after the semantic stop. Full repository validation and
 final idle inventory are pending closure. Evidence is
 `.cache/evidence/native-csops-identity-20261024-r2/records/stop.json`.
+
+R2 closure: repository discovery exits 1 after 443 tests, one failure, zero
+skips, in 202.024 seconds. test_sample_thread_nice.test_host
+receives an unexpected third memory-record event reporting /proc/916442/mem
+Permission denied. Preserve the first result without retry. All 280 actual
+Docker fixture calls target aux only. Final aux measurement verifies eight
+accepted hashes and metadata, accepted overlay, no fixture mount and no live
+server, bridge or tracer. No provider or prefix changed. Commits 340d567 and
+4e13cf3 preserve dispatch and semantic result; this closure preserves the failed
+source gate. No v86 release exists; all four acceptance checks stay unverified.
