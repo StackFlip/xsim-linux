@@ -1283,3 +1283,28 @@ measure the service graph from containermanagerd through lsd, installd and
 the LaunchServices database to SpringBoard's application loading, each
 job's first own error, and what reaches Qt
 (`.cache/evidence/bootstrap-v84-20261024-r20/coordinator-brief.txt`).
+
+### Dispatch 37 result: containermanagerd passes its container path and stops at a protection-class fcntl
+
+Codex (`eb2f5f2`, `cfd7505`; composition `b83b52a8`, prefix
+`bootstrap-v89-prefix`, server 1534285/start 3510920) booted v84 for 900 s:
+containermanagerd.system passes container_realpath, logs its canonical
+user details, then fails directory setup because its fcntl
+F_SETPROTECTIONCLASS (command 64, class 4) on
+Library/Caches/com.apple.containermanagerd gets EINVAL from our installed
+fcntl emulation, which maps the unsupported command to EINVAL before any
+dispatch; the original method tolerates ENOTSUP, which is what XNU's path
+yields on a filesystem without data protection
+(`bsd/kern/kern_descrip.c:4401` onward). Eight generations, startup error
+91, user agent never starts, lsd still error 91, no installd, no database;
+SpringBoard reaches scene-workspace setup without throwing; Qt shows the
+waiting text. Each job's first own error is now on record: jetsam elevation,
+I/O-policy ENOTSUP in lsd, backboardd and cfprefsd, SpringBoard's backup
+metadata ENOENT, runningboardd's unknown domain file; the system-domain
+cfprefsd is never started. Those are parked as ancillary.
+
+Dispatch 38 (Codex xhigh, kernel-aux): make commands 63 and 64 follow XNU's
+order (EBADF, EBADF, then ENOTSUP), rebuild only the file that changes,
+rerun every gate with the fixtures prepared first, freeze v85 over v84; the
+round also rewrites the stale kernel-aux Blocker line
+(`.cache/evidence/native-fcntl-protectionclass-20261024-sol-r1/coordinator-brief.txt`).
