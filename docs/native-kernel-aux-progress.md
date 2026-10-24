@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Bootstrap should verify frozen v85 kernel-only provider bd342f25 over retained composition b83b52a8, use a new short prefix, and measure the original service graph past containermanagerd.system directory setup, its user agent, lsd, installd and the LaunchServices database.
+Next: Continue the unchanged identity-query brief in a fresh kernel-aux round after authenticating original-image paths in their readable namespace; the baseline ENOTSUP is measured, the independent host parser failed to open runningboardd, and no v86 provider is qualified.
+
+## Identity baseline measured; independent parser stopped the round, 2026-10-24
+
+On xsim-native-aux, frozen v85 host bytes with unchanged v83 server
+f6a7f7d9 run the owned public-library identity probe on new short prefix
+ci86a. The server is container PID 255, host PID 29132, start ticks 59512.
+The fixture parent is root-owned and the btrfs bind is read-only before
+startup; its server namespace mnt:[4026533667] proves both facts.
+
+Original libsystem_sim_kernel dispatches the probe's two operation-11 calls.
+For its own audit token, csops_audittoken(0, 11, buffer, 1032, token)
+returns -1 with errno 45. csops(17, 11, buffer, 1032) returns the same.
+Both output buffers retain every byte at 0xa5. The probe exits 0 in
+52.802 seconds. The original library SHA-256 is
+2bac7f99c83be29142ce410d34ffb168f880891a47feccc844c5386991c7d7fe.
+Provider manifests f88a802d, 0cb204e0 and bd342f25 authenticate before install.
+
+The independent read-only parser invocation exits 1 in 0.165 seconds with
+FileNotFoundError on the host path ending
+native-csops-identity-v86-aux-r1-overlay/usr/libexec/runningboardd.
+It emits no identifier result. This is a path/fixture failure, with the exact
+traceback preserved, and the brief's first-failed-check rule stops this
+round. No backend is changed or built, no candidate identity or STATUS,
+Sandbox or credential regression is run, and no v86 provider is frozen.
+The probe's candidate modes are compiled preparation and remain untested.
+
+Evidence is `.cache/evidence/native-csops-identity-20261024-r1/records/stop.json`,
+with raw buffers, exact commands, provider and canonical original-image
+hashes, timings and server namespace proof beside it. The parser stays in
+that evidence directory. Cleanup authenticates and shuts down the measured
+server, proves its pidfile zombie before preserving it aside, unmounts the
+fixture and restores all eight accepted installed hashes and changed-file
+metadata. Aux has no server; idle prefix wl75b and accepted overlay
+2ccc49f6/ce28a1a2 remain. Required repository validation is recorded separately
+at closure. Blocker and Evidence above, every gate and all four Simulator
+acceptance checks remain unchanged.
 
 ## Identity query round started, 2026-10-24 (OpenAI gpt-6.1-sol)
 
