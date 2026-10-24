@@ -84,3 +84,45 @@ the aux-only Docker fixture guard. The final measured synthetic host run
 passes. Diagnosis, preserved first failure, controls, exact commands, hashes,
 outputs and timings are in
 `.cache/evidence/sample-thread-nice-20261024-r1/report.md`.
+
+
+## Kernel post-commit text observation, validity r4
+
+OpenAI gpt-6.1-sol completed the narrow synthetic followup on xsim-native-aux.
+Evidence is `.cache/evidence/native-csops-validity-20261024-r4/report.md`,
+SHA-256 `f2999c0709169aa62e9945a4d15bd149ccc670feac3b55d2d31b6c0e44f7bf98`.
+The exact next mechanism brief is in that directory's
+`next-mechanism-brief.md`, SHA-256 `fb892e1aceb18929f24502c0d031a10d195bfa53d61fb7e989c32edf44204c69`.
+All commands, failed fixture/analysis attempts, corrections, output, exits,
+timings and helper/input/provider hashes are retained on DATA.
+
+The actual StartupBinding/inspectMainImage joins cover two segments and
+12,288 bytes in each fresh target. The changed second text page executes 43,
+then executes 42 after restoration; current association remains 0 before,
+during and after. Independent full-page hashes prove the one-byte change
+and restoration. Ordinary RW-data change also keeps current 0. Removing
+the header mapping returns ESTALE 116. All three successful fixture children
+are reaped with status 0. The retained host text VMA stays split after repair;
+that is neither retained binding invalidity nor a signed-page taint verdict.
+
+The next bounded candidate is a synchronous pre-transition retirement
+handshake at the existing adapter mprotect/mmap entries, with sticky
+task/exec-epoch eligibility state serialized through query reply commitment.
+It must distinguish executable-ever code from ordinary writable data and
+include signed libraries. Current raw-syscall/server-write paths and the
+missing signed-library registry prevent a complete observation; a passing
+main-only mediated test cannot authorize CS_VALID. The brief names the
+precise missing non-bypassable pre-reply observation and a raw bypass control.
+
+Final live policy control exits 0 with STATUS 0x24000000, VALID=0 and
+DEBUGGED=0. Exact aux idle verification exits 0: all eight installed hashes,
+rollback metadata, overlay hashes, prefix wl75b and persistent processes
+match entry, with no round fixture, live server, bridge or tracer. The two
+old defunct processes remain. No server install/start, new prefix, Apple
+execution/write, production change, CS_VALID grant, IDENTITY or v86 release.
+R1/r2 semantic stops and every historical filter stop remain preserved.
+Lsd's own crypto verdict and actual current-main join remain separate missing
+prerequisites. Blocker, PORTING gates, metrics and acceptance checks are unchanged.
+The sampler owner's files were untouched; no full suite was run by this dispatch.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
