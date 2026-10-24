@@ -3980,3 +3980,10 @@ reinstall instructions are recorded separately under
 No new build, probe, debugger, Apple process or test runs in this preservation;
 broad discovery would execute interrupted technical work. The Status block,
 PORTING gates and metrics stay unchanged. All four acceptance checks remain false.
+
+
+## Plan: FULLPATH with the common-extended option, 2026-10-24 (Sol r1)
+
+Measure the original FULLPATH-only request with option 0x20 and the reachable original container_realpath on the v83 server and v80 adapters. Permit only the zero extended-word case through the existing FULLPATH backend, relink both adapters from the v80 objects with only filesystem.o replaced, run the specified fullpath, memory-entry, audit-token and credential checks, then freeze v84 and restore aux accepted bytes. Original-process status remains unchanged until bootstrap measures its service graph.
+
+Evidence: `.cache/evidence/native-getattrlist-extended-20261024-sol-r1/`. Executor OpenAI gpt-6.1-sol.
