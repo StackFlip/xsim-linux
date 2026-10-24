@@ -1,7 +1,74 @@
 ## Status
-Blocker: Original Preferences waits in original QuartzCore CASGetDisplays for its display list; its receiving task, dispatch and reply remain unobserved.
-Evidence: `.cache/evidence/bootstrap-settings-display-wait-20261024-r23/display-operation.json`
-Next: Consume bootstrap's measured named CA startup and wait for kernel's current request-to-receiver join before observing original display-query dispatch and reply.
+Blocker: Original SpringBoard got nil from CADisplay stateControl during _prepareBacklightServices, and no later direct getter observation proves passage.
+Evidence: `.cache/evidence/display-state-control-20261024-r2/report.md`
+Next: Authenticate the current qualified composition and directly observe original SpringBoard's getter before assigning its backend cause or clearing its backlight gate.
+
+## Display-list status corrected; state-control component still fails (2026-10-24)
+
+Bootstrap r28 proves that original Preferences' CASGetDisplays completes. Its
+current request 40231 reaches original backboardd's handler, reply 40331 reaches
+the client, and the API returns 0 with identical 299-byte server, client and
+API-output bytes, SHA 48703ba7. The former Status is stale. Bootstrap r25 also
+directly proves original backboardd's named Core Animation check-in and port-set
+membership. Neither component proves state control or pixels.
+
+The later original SpringBoard lifecycle in r13/r14/r20 is retained without an
+inferred backlight clearance. The earlier direct getter capture remains
+SpringBoard 3096012/start 5978537 on bootstrap's provider a365f493, mainDisplay
+0x6000035f0250 followed by stateControl 0 at BacklightServicesHost VM 0x683e.
+The later application-list exception and scene/control frames do not directly
+sample that getter. Bootstrap receives the still-open classification and owns
+metrics reconciliation; display edits no inventory, ledger or PORTING file.
+
+Two fresh original-library controls run only on xsim-display's retained
+provider 7540acf7, prefix display-handoff-prefix-v3 and server 132/start 885549.
+The frozen probe b972d57b calls original QuartzCore 548b9d4a through a genuine
+original local CAWindowServer and the real SFB listener. CA_FORCE_LOCAL_SERVER
+is explicitly component scope, with no original SpringBoard or backboardd run.
+Both controls get one LCD display, then a nonnull mainDisplay and nil
+stateControl, client exit 11. Drivers exit 0 in 29.935807 and 28.706826 seconds.
+Each freshly authenticates five original mapped images by map_files hash and
+canonical fstat identity. The runtime stays read-only.
+
+Before the second control, the unchanged forwarding observer passes its focused
+synthetic refusal/errno, SIGRTMIN+1, handled int3 and genuine SIGSEGV test, one
+test in 1.251038 seconds command time. Frozen observer cb9a2013 forwards the
+original six-byte mach_make_memory_entry_64 request with task 259, permission
+0x500003, parent 0 and initial output port 0. It returns KERN_NOT_SUPPORTED 46,
+size 6, port 0 and errno 0; original stateControl then returns nil. A separate
+40274 request repeats the refusal and receives complex reply 40374, Mach
+result 0, one null port descriptor, disposition 17 and length 6. The first
+control has no observer and reproduces the same nil getter/null reply.
+
+This measures a kernel-owned refusal on display's older provider, not the
+cause on bootstrap's different composition. backend-comparison.json pins full
+installed server/kernel/adapter hashes against frozen bootstrap d3e03571 and
+the qualified memory-entry release f9badbb4. Display's old adapter forwards
+without private-memory conversion. Release f9badbb4 measured a real nonnil
+original stateControl and shared six-byte mapping; bootstrap inherits its
+conversion/retry contract through integrated v80, with later changes recorded
+in the frozen provenance and binary disassembly. The receiving prerequisite is
+authentication of the exact current coherent composition and a directly
+measured current getter/backend tuple. Display's old refusal assigns no current
+bootstrap cause and requests no replay or adoption in this round.
+The bounded handoff changes no stopped kernel work. XNU f6217f89,
+osfmk/mach/memory_object_types.h:443-445 and
+osfmk/vm/vm_memory_entry.c:740-748 identify data-address/shared-range flags and
+non-copying extraction. No display-host omission is measured, no fix is made,
+and there is no new provider handoff. All five frozen component manifests,
+726 payload hashes, read-only modes and exact file inventories verify.
+
+The source-ready set is empty. Existing probe, observer and focused-test hashes
+are in source-ready.json. The assigned 608-test integrated baseline is retained;
+display does not repeat the full suite while peers edit sources. Post-control
+inventory exactly matches entry, nine live baseline processes, one existing
+defunct gdb helper, zero tracers and all ten installed hashes unchanged. Both
+temporary service jobs, viewers, clients and sockets are removed. Persistent
+server, mounts, configuration and provider remain intact. Final explicit-prefix
+health and inventory commands are recorded beside the report. No Simulator
+acceptance check passes and no original SpringBoard passage is claimed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original CA startup return-site correction qualifies (2026-10-24)
 
