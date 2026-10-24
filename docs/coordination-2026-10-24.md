@@ -345,3 +345,38 @@ All prior stops, signing/GUI gates, Blockers, PORTING, metrics and acceptance
 checks remain unchanged. Only this owned append is checkpointed, no push.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Daily review
+
+Review-only pass by Claude Haiku 5.5 at the scheduled 18:00 run. It dispatched nothing and changed no gate, Blocker line or acceptance check.
+
+Commits since yesterday, grouped by workstream (`git log --since=yesterday`, about 130 commits, 10-23 17:00 local onward):
+- Bootstrap (original-process staging and measurement): `d65ab0a`, `0ea3d55`, `d08c715`, `43ff326`, `0a59204`, `67c3274`, `ea69bd0`, `905ffcb`, `b69e64b`, `d9333b5`, `7d6a014`, `c60dc30`, `b7af209`, `699d2f5`, `a8cbca3`, `09d35f9`, `ccf7a43`, `6244d44`, `76de0e4`, `e5cce30`, `ceee2ff`, `5b48c12`, `82c8787`.
+- Kernel aux (identity, fcntl, audit, Sandbox, mapdb routing): `8efdad9`, `33e9498`, `7c8d3c6`, `b6d4f1b`, `304c993`, `07e4dac`, `d09f35d`, `364c3d4`, `ef7dc9a`, `da25d4c`, `0f338bf`, `ddc54f6`, `d8336bd`, `fe8fbeb`, `8481dea`, `33dace3`, `ea9a0b9`, `ee1ae0d`, `f9e63e4`, `ce07ef1`, `3a4e235`, `14efdbc`.
+- Kernel (lsd current-binding and display Mach work): `f51bc92`, `662d751`, `b7e752d`, `68912d4`, `9b00b0a`, `beaff5a`, `db0fa4f`, `33f81eb`, `e10c2bb`, `c4b6645`, `38a6d97`, `a376e0e`, `830cb5d`, `47e22b6`, `c60dc30`.
+- Display (SimulatorHID, CA startup and Settings display queries): `2e4ced7`, `c140a48`, `2899741`, `a345be0`, `2aa813c`, `c7ee7b5`, `116fac8`, `ef32bde`, `6cd5b54`, `7a2bf29`, `699d2f5`, `71d7074`, `213d762`.
+- Coordination and preservation: `3772141`, `30ca381`, `18a3c7d`, `4e1d662`, `b14324a`, `eeb219b`, `f915889`, `3791076`, `9c17b70`, `96962dd`, `fa8e055`, `304c993`, `58172fa`, `7f95049`, `c0404f1`, `5a6e7e9`, `629e4c7`, `3d06d35`, `e9b853f`, `f432b06`, `0ea3d55`, `5b48c12`, `c1533fa`, `51dcbef`, aux idle reconciliation (`fe8fbeb`).
+
+Each owner's current `Blocker:` line, verbatim:
+- Bootstrap: "Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard."
+- Kernel aux: "Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP."
+- Kernel: "Original runningboardd's taskNameForPID denies SpringBoard at its cached mach-task-name sandbox precheck, leaving the process lookup nil."
+- Display: "Original Preferences waits in original QuartzCore CASGetDisplays for its display list; its receiving task, dispatch and reply remain unobserved."
+- Mach aux: "Original logd, notifyd and runningboardd survive launchd_sim unload's SIGTERM for more than 45 seconds, and their shutdown has not been retried with corrected signal event delivery."
+
+PORTING.md: git history shows it changed in the window (last commit `67c3274`). This review did not diff its gate tables, so no row is confirmed as changed today. Acceptance checks 1 to 4 remain false.
+
+Offline-only or non-measured owner work reported today: the embedded Info v2 signing and special-slot qualification (`ee1ae0d`, `8f75e67`, `f9e63e4`), the lsd current-binding preparation and negative-control gates (`f51bc92`, `579f206`, `14efdbc`, `b60733e`), and the display Mach diagnostic build before live qualification (`33f81eb`). Owners also recorded that the exact aux idle gate failed on a zombie-set mismatch (27 zombies against the baseline's 2, `fe8fbeb`). No owner refused to debug.
+
+Provider stops since yesterday: the Codex kernel validity r6 round stopped on a provider filter rejection (`c1533fa`, Sol r1); Claude's r6 fallback also took a filter rejection (later section above). GLM-5.3's weekly limit was reached on 2026-10-23 and is eligible again about 2026-10-25 23:40 UTC. No all-three filter stop is claimed.
+
+Proposed next measured run per owner, for the live coordinator to decide:
+- Bootstrap: join original Preferences' observed mapdb send to the current receiver, then measure the next original boundary. Owner Next line: consume kernel's routing join first.
+- Kernel aux: finish the bounded mapdb recorder round only after the aux idle census (27 vs 2 zombies) is reconciled.
+- Kernel: adopt the frozen task-name policy snapshot as the bootstrap owner's next lifecycle replay, if no pending kernel gate blocks it.
+- Display: after kernel's request-to-receiver join, observe the original CA display-query dispatch and reply on `xsim-display`.
+- Mach aux: retry launchd_sim unload SIGTERM with corrected signal event delivery, measured on `xsim-native-aux`.
+
+Checked: CSV row for 2026-10-24 unchanged at 2 cleared, 1 new, balance 65/54/11. Ledger paragraph appended. No push.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
