@@ -1,0 +1,267 @@
+--- a/duct-tape/src/misc.c
++++ b/duct-tape/src/misc.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ #include <darlingserver/duct-tape.h>
+ #include <darlingserver/duct-tape/hooks.internal.h>
+ #include <darlingserver/duct-tape/log.h>
+@@ -11,6 +12,8 @@
+ #include <kern/host.h>
+ 
+ #include <sys/types.h>
++#include <darlingserver/duct-tape/task.h>
++#include <kern/thread.h>
+ 
+ char version[] = "Darling 11.5";
+ 
+@@ -125,3 +128,58 @@
+ //
+ 
+ #endif
++
++/* Observation only. No diagnostic pointer escapes its referenced lifetime. */
++static void xsim_mc_actor(struct xsim_mc_packet *p, task_t task, int receiver) {
++    if (!task) return;
++    dtape_task_t *dt = dtape_task_for_xnu_task(task);
++    if (receiver) {
++        p->receiver = dt->p_ident.eid;
++        memcpy(p->receiver_audit, task->audit_token.val, sizeof(p->receiver_audit));
++    } else {
++        p->actor = dt->p_ident.eid;
++        memcpy(p->audit, task->audit_token.val, sizeof(p->audit));
++    }
++}
++static struct xsim_mc_packet xsim_mc_packet_for(ipc_kmsg_t kmsg) {
++    struct xsim_mc_packet p = {0};
++    p.kmsg = (uintptr_t)kmsg; p.thread = (uintptr_t)current_thread();
++    xsim_mc_actor(&p, current_task(), 0);
++    return p;
++}
++void xsim_mc_kmsg(void *opaque, const char *stage, uint32_t result, int begin) {
++    if (!xsim_mc_enabled() || !opaque) return;
++    ipc_kmsg_t kmsg = opaque;
++    struct xsim_mc_packet p = xsim_mc_packet_for(kmsg);
++    p.id = kmsg->ikm_header->msgh_id; p.bits = kmsg->ikm_header->msgh_bits;
++    p.size = kmsg->ikm_header->msgh_size;
++    p.remote = (uintptr_t)kmsg->ikm_header->msgh_remote_port;
++    p.local = (uintptr_t)kmsg->ikm_header->msgh_local_port;
++    p.voucher = kmsg->ikm_header->msgh_voucher_port; p.result = result;
++    xsim_mc_emit(stage,&p,begin);
++}
++void xsim_mc_wire(void *opaque, const char *stage, uint32_t id, uint32_t bits,
++    uint32_t size, uint32_t remote, uint32_t local, uint32_t voucher, uint32_t result, int begin) {
++    if (!xsim_mc_enabled()) return;
++    struct xsim_mc_packet p = xsim_mc_packet_for(opaque);
++    p.id=id; p.bits=bits; p.size=size; p.remote=remote; p.local=local; p.voucher=voucher; p.result=result;
++    xsim_mc_emit(stage,&p,begin);
++}
++void xsim_mc_destination(void *opaque) {
++    if (!xsim_mc_enabled()) return;
++    ipc_kmsg_t kmsg = opaque;
++    ipc_port_t port = kmsg->ikm_header->msgh_remote_port;
++    struct xsim_mc_packet p = xsim_mc_packet_for(kmsg);
++    p.id=kmsg->ikm_header->msgh_id; p.bits=kmsg->ikm_header->msgh_bits;
++    p.size=kmsg->ikm_header->msgh_size; p.destination=(uintptr_t)port;
++    if (IP_VALID(port)) {
++        ip_lock(port);
++        if (ip_active(port)) {
++            p.receiver_name=port->ip_receiver_name;
++            if (port->ip_receiver && port->ip_receiver != ipc_space_kernel && port->ip_receiver != ipc_space_reply)
++                xsim_mc_actor(&p,port->ip_receiver->is_task,1);
++        }
++        ip_unlock(port);
++    }
++    xsim_mc_emit("translated-destination",&p,0);
++}
+--- a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2020 Apple Inc. All rights reserved.
+  *
+@@ -1355,6 +1356,7 @@
+ 	ipc_port_t port;
+ 
+ 	assert(!IP_VALID(kmsg->ikm_voucher));
++	xsim_mc_retire(kmsg);
+ 	xsim_mach_aux_free(kmsg);
+ 
+ 	KERNEL_DEBUG_CONSTANT(MACHDBG_CODE(DBG_MACH_IPC, MACH_IPC_KMSG_FREE) | DBG_FUNC_NONE,
+@@ -1421,6 +1423,7 @@
+ 		first->ikm_prev = kmsg;
+ 		last->ikm_next = kmsg;
+ 	}
++	xsim_mc_kmsg(kmsg,"enqueued",0,0);
+ }
+ 
+ /*
+@@ -1449,6 +1452,7 @@
+ 		queue->ikmq_base = kmsg;
+ 		kmsg->ikm_next = kmsg;
+ 		kmsg->ikm_prev = kmsg;
++		xsim_mc_kmsg(kmsg,"enqueued-qos",0,0);
+ 		return TRUE;
+ 	}
+ 
+@@ -1458,6 +1462,7 @@
+ 	kmsg->ikm_prev = prev;
+ 	first->ikm_prev = kmsg;
+ 	prev->ikm_next = kmsg;
++	xsim_mc_kmsg(kmsg,"enqueued-qos",0,0);
+ 
+ 	/* apply QoS overrides towards the head */
+ 	qos_ovr = kmsg->ikm_qos_override;
+@@ -1562,6 +1567,7 @@
+ 		next->ikm_prev = prev;
+ 		prev->ikm_next = next;
+ 	}
++	xsim_mc_kmsg(kmsg,"removed-from-queue",0,0);
+ 	/* XXX Temporary debug logic */
+ 	assert((kmsg->ikm_next = IKM_BOGUS) == IKM_BOGUS);
+ 	assert((kmsg->ikm_prev = IKM_BOGUS) == IKM_BOGUS);
+@@ -2010,6 +2016,7 @@
+ 	kmsg->ikm_header->msgh_local_port       = CAST_MACH_NAME_TO_PORT(legacy_base.header.msgh_local_port);
+ 	kmsg->ikm_header->msgh_voucher_port             = legacy_base.header.msgh_voucher_port;
+ 	kmsg->ikm_header->msgh_id                       = legacy_base.header.msgh_id;
++	xsim_mc_wire(kmsg,"copied-user-header",legacy_base.header.msgh_id,legacy_base.header.msgh_bits,legacy_base.header.msgh_size,legacy_base.header.msgh_remote_port,legacy_base.header.msgh_local_port,legacy_base.header.msgh_voucher_port,0,1);
+ 
+ 	DEBUG_KPRINT_SYSCALL_IPC("ipc_kmsg_get header:\n"
+ 	    "  size:		0x%.8x\n"
+@@ -2297,11 +2304,13 @@
+ 		/*
+ 		 * Call the server routine, and get the reply message to send.
+ 		 */
++		xsim_mc_kmsg(kmsg,"kernel-object-dispatch",0,0);
+ 		kmsg = ipc_kobject_server(kmsg, option);
+ 		if (kmsg == IKM_NULL) {
+ 			return MACH_MSG_SUCCESS;
+ 		}
+ 
++		xsim_mc_kmsg(kmsg,"kernel-object-reply",0,1);
+ 		/* sign the reply message */
+ 		ikm_sign(kmsg);
+ 
+@@ -2450,6 +2459,12 @@
+ 	mach_msg_size_t size = kmsg->ikm_header->msgh_size + trailer_size;
+ 	mach_msg_return_t mr;
+ 
++	uint32_t xsim_id=kmsg->ikm_header->msgh_id, xsim_bits=kmsg->ikm_header->msgh_bits;
++    uint32_t xsim_remote=CAST_MACH_PORT_TO_NAME(kmsg->ikm_header->msgh_remote_port);
++    uint32_t xsim_local=CAST_MACH_PORT_TO_NAME(kmsg->ikm_header->msgh_local_port);
++    uint32_t xsim_voucher=kmsg->ikm_header->msgh_voucher_port;
++    uint32_t xsim_size=kmsg->ikm_header->msgh_size;
++    if (current_task() != kernel_task) xsim_size -= LEGACY_HEADER_SIZE_DELTA;
+ 	DEBUG_IPC_KMSG_PRINT(kmsg, "ipc_kmsg_put()");
+ 
+ 
+@@ -2523,6 +2538,7 @@
+ 	    1 /* this is on the receive/copyout path */,
+ 	    0,
+ 	    0);
++	xsim_mc_wire(kmsg,"user-copyout-result",xsim_id,xsim_bits,xsim_size,xsim_remote,xsim_local,xsim_voucher,mr,0);
+ 	ipc_kmsg_free(kmsg);
+ 
+ 	if (sizep) {
+--- a/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2007 Apple Inc. All rights reserved.
+  *
+@@ -880,6 +881,7 @@
+ 		if ((receiver->ith_state == MACH_MSG_SUCCESS) ||
+ 		    !(receiver->ith_option & MACH_RCV_LARGE)) {
+ 			receiver->ith_kmsg = kmsg;
++			xsim_mc_kmsg(kmsg,"assigned-waiting-receiver",receiver->ith_state,0);
+ 			receiver->ith_seqno = mqueue->imq_seqno++;
+ #if MACH_FLIPC
+ 			mach_node_t node = kmsg->ikm_node;
+--- a/duct-tape/xnu/osfmk/ipc/mach_msg.c
++++ b/duct-tape/xnu/osfmk/ipc/mach_msg.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2007 Apple Inc. All rights reserved.
+  *
+@@ -381,6 +382,7 @@
+ 		return mr;
+ 	}
+ 
++	xsim_mc_kmsg(kmsg,"receive-selected",mr,0);
+ 	/* MACH_MSG_SUCCESS */
+ 
+ #if IMPORTANCE_INHERITANCE
+@@ -397,6 +399,7 @@
+ 	context = kmsg->ikm_header->msgh_remote_port->ip_context;
+ 
+ 	mr = ipc_kmsg_copyout(kmsg, space, map, MACH_MSG_BODY_NULL, option);
++	xsim_mc_kmsg(kmsg,"rights-copyout-result",mr,0);
+ 
+ 	trailer_size = ipc_kmsg_trailer_size(option, self);
+ 
+@@ -526,6 +529,7 @@
+ 
+ 	mach_msg_return_t  mr = MACH_MSG_SUCCESS;
+ 	vm_map_t map = current_map();
++	xsim_mc_rpc(current_thread(),0,args->option,args->send_size,args->rcv_size,args->rcv_name,args->timeout,args->priority,0);
+ 
+ 	/* Only accept options allowed by the user */
+ 	option &= MACH_MSG_OPTION_USER;
+@@ -540,6 +544,7 @@
+ 
+ 		if (mr != MACH_MSG_SUCCESS) {
+ 			KDBG(MACHDBG_CODE(DBG_MACH_IPC, MACH_IPC_KMSG_INFO) | DBG_FUNC_END, mr);
++			xsim_mc_rpc(current_thread(),1,0,0,0,0,0,0,mr);
+ 			return mr;
+ 		}
+ 
+@@ -550,6 +555,8 @@
+ 		    0);
+ 
+ 		mr = ipc_kmsg_copyin(kmsg, space, map, priority, &option);
++		xsim_mc_kmsg(kmsg,"copyin-result",mr,0);
++		if (mr == MACH_MSG_SUCCESS) xsim_mc_destination(kmsg);
+ 
+ 		if (mr != MACH_MSG_SUCCESS) {
+ 			ipc_kmsg_free(kmsg);
+@@ -558,6 +565,7 @@
+ 		}
+ 
+ 		mr = ipc_kmsg_send(kmsg, option, msg_timeout);
++		xsim_mc_rpc(current_thread(),2,0,0,0,0,0,0,mr);
+ 
+ 		if (mr != MACH_MSG_SUCCESS) {
+ 			mr |= ipc_kmsg_copyout_pseudo(kmsg, space, map, MACH_MSG_BODY_NULL);
+@@ -615,6 +623,7 @@
+ 
+ end:
+ 	ipc_port_thread_group_unblocked();
++	xsim_mc_rpc(current_thread(),1,0,0,0,0,0,0,mr);
+ 	return mr;
+ }
+ 
+--- a/src/logging.cpp
++++ b/src/logging.cpp
+@@ -148,3 +148,5 @@
+ 		write(STDERR_FILENO, messageToLog.c_str(), messageToLog.size());
+ 	}
+ };
++
++#include "mach-correlation-recorder.cpp"
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -1,3 +1,4 @@
++#include "xsim-mach-correlation.h"
+ /**
+  * This file is part of Darling.
+  *
+@@ -348,6 +349,7 @@
+         error = _startupBinding.open(_pid, _startupIdentityLocked(), startupLoader);
+     }
+     auto identity = _startupIdentityLocked();
++    xsim_mc_process(_eid,_pid,_nspid,_startupEpoch,identity.auditPid,identity.auditVersion);
+     processLog.info() << "XSIM_STARTUP_OPEN pid=" << _pid << " nspid=" << _nspid
+         << " process=" << _eid << " epoch=" << _startupEpoch << " audit_pid=" << identity.auditPid
+         << " audit_version=" << identity.auditVersion << " error=" << error << processLog.endLog;

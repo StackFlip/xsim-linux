@@ -4,6 +4,19 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Resolve XNU identity eligibility before another server candidate: accepted STATUS supplies neither CS_VALID nor CS_DEBUGGED, so an independently parsed identifier cannot authorize a successful identity reply.
 
 
+## Bounded display Mach recorder builds; live qualification pending, 2026-10-24
+
+Server-only instrumentation builds 761853dd over pinned f6a7f7d9. The three
+generated RPC ABI files match exactly. Six standalone recorder tests pass,
+including message-address reuse, unrelated IDs, bounds, deadline and errno.
+The owned 36-byte synthetic cross-task and error-path controls compile.
+No live message has run yet. Preparation preserved a regular-file/readlink
+lookup error and a wrapper name collision. The latter installed the candidate
+but failed before any server startup; exact accepted bytes and metadata were
+restored. These are corrected fixture/wrapper mistakes, not transport results.
+All attempts remain under `.cache/evidence/native-mach-display-correlation-20261024-r1/`.
+No qualified provider exists; original-process blockers and stops are unchanged.
+
 ## Display Mach diagnostic preparation, 2026-10-24
 
 The new transport-only round authenticates all eight accepted installed aux
