@@ -302,3 +302,46 @@ concurrent kernel edits stay unstaged. No Simulator gate, metric, acceptance
 check or kernel signing stop changes. Executor OpenAI gpt-6.1-sol.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Kernel validity r6 Claude fallback filter preserved, Sol r1
+
+Claude claude-opus-5-5, effort high/fastMode true, failed with `[cyber]`
+after two completed read-only commands. Request/start/end UTC times on
+2026-10-24 were 11:10:36.078, 11:10:36.128 and 11:10:51.197; elapsed
+15.119 seconds from request. No implementation, resource creation,
+container action or child commit is recorded. No cleanup was warranted.
+
+Evidence is `.cache/evidence/native-csops-validity-r6-claude-preservation-20261024-r1/`
+on DATA. Its report SHA-256 is `94087d659e7c497cff7cb7c25a06688dfb96efb145c916c1a2eb3e3206e6ca2f`.
+Exact fallback prompt SHA-256 is
+`730289f9c520a411cfd3ba2d1a07d57d7736935e03d3988accaf3c7d78debb55`;
+the original unchanged brief remains at
+`.cache/evidence/native-csops-validity-20261024-r6-preservation/original-task-prompt.txt`,
+SHA-256 `ae07fa27032fa6afa1a8e8de9b24d1dc5bd94cbd0c45650ac502c6dc55ec77a2`.
+All eight activity items, supported parent delegation/configuration records,
+both verbatim Claude rejection variants, exact identities/options/timing and
+actual completed work state are retained. Unavailable command exit/time and
+separate output fields are null. The separate earlier Codex gpt-6.1-sol
+filter rejection is copied with its original attempt metadata.
+
+The exact accepted aux idle check failed on zombie-set mismatch, exit 1 in
+0.301085 seconds. A separate read-only
+inventory, exit 0 in 0.121759 seconds,
+records 27 zombies against the earlier baseline's two. It does not pass the
+exact idle gate. Eight installed hashes, rollback metadata, accepted overlay,
+prefix wl75b and persistent live identities 1/25/75 match; no live server,
+bridge, tracer or round child exists. PID/start identities and both commands,
+outputs, exits and timings are retained in runs/. Unknown zombies remain
+untouched because no completed Claude action establishes ownership.
+
+There are two separate provider filter rejections, Codex and Claude. GLM's
+weekly capacity limit is distinct; its recorded eligibility reset is about
+2026-10-25 23:40 UTC. No retry before that time and no all-three filter stop
+is claimed. This administrative task dispatches no provider and executes,
+rephrases or retries no technical brief. No policy control, original Apple
+execution, xsim-native entry, source change or full-suite repeat occurred.
+All prior stops, signing/GUI gates, Blockers, PORTING, metrics and acceptance
+checks remain unchanged. Only this owned append is checkpointed, no push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
