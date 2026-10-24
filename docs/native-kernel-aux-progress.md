@@ -4,6 +4,41 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Bootstrap may qualify the server-only Mach completion diagnostic on one bounded actual Settings graph with a new prefix; signing identity remains stopped at the XNU eligibility precondition.
 
 
+## Original lsd static signing and container identity prerequisite, 2026-10-24
+
+Evidence: `.cache/evidence/native-lsd-signing-contract-20261024-r1/report.md`.
+Two exclusive depth2 Codex gpt-6.1-sol workers use high reasoning and priority
+service. Read-only host and live aux runs of the unchanged frozen signing
+validator return UNSUPPORTED external_nonzero_special_slot for original lsd
+c80519c2. All five code pages match, but external special slot 1 stops validation
+before CMS and certificate checks. The existing limited policy cannot classify
+this image, and compile_main_verdict still accepts only the approved
+runningboardd capture. No checks are weakened or new flags granted.
+
+Original libsystem_containermanager's platform helper calls proc_pidinfo
+flavor 30 with a four-byte output, keeping dyld's active-platform fallback on
+failure. It is not a signing-status operation. At VM 0x4d84, every nonzero
+platform result proceeds to identity call 0x4da3. That helper requests
+csops_audittoken operation 11, size 1032, at 0x37b1. A null identity selects
+error 98 at 0x4ec8, before STATUS call 0x4f50. Platform success alone cannot
+skip identity. The XPC factory also queries identity before platform for an
+installd persona check. Exact hashes, loaded-image evidence and propagation
+limits are in the report and container-flow child evidence.
+
+Live aux lsd validation exits 2 in 2.656663 seconds; the unchanged approved
+runningboardd control exits 0 in 1.674481 seconds with byte-identical ACCEPT.
+The unchanged policy control exits 0, status 0x24000000, VALID=0, DEBUGGED=0.
+The required next measured gate is a truthful original-lsd identity result
+with XNU runtime eligibility and current-target/audit binding. This identifies
+an unmet prerequisite, not a new mechanism brief or permission to repeat r6.
+The signing-format limitation and runtime identity eligibility remain separate.
+No backend, provider, prefix, server, Apple bytes, gate or metric changes.
+Final exact aux inventory retains accepted eight installed hashes/metadata,
+2ccc49f6/ce28a1a2 overlay and wl75b; no live server, bridge or tracer. Initial
+inventory assertion mistakes and both failed checks are preserved. All prior
+stops remain in force. The 456-test r28 baseline is retained without a full-suite
+repeat for read-only work. Blocker, Status Evidence and Next stay unchanged.
+
 ## Display Mach r3 diagnostic completion release qualifies, 2026-10-24
 
 Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/report.md`.
