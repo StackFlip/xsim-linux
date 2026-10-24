@@ -7,14 +7,20 @@ nice, the record and the donor, and must not change how the program ends.
 With XSIM_OBSERVER_TEST_CONTAINER set, the same fixture also runs inside
 that container.
 """
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
 import signal
+import select
 import subprocess
 import sys
 import time
 import unittest
+from unittest.mock import patch
+
+from tools import sample_thread_nice
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLER = ROOT / 'tools/sample_thread_nice.py'
@@ -77,6 +83,114 @@ def run_fixture(prefix, program, sampler):
 
 
 class SampleThreadNiceTest(unittest.TestCase):
+    def check_read_race(self, deny=False, before_zombie=False):
+        # Keep the ordinary signals, donor capture and real fault. Only replace
+        # the fixture's timed transitions with commands from the reader.
+        program = PROGRAM.replace('time.sleep(2.0)', 'sys.stdin.readline()').replace(
+            'ctypes.memmove(record,bytes(image),184)',
+            "ctypes.memmove(record,bytes(image),184);print('changed',flush=True)").replace(
+            'time.sleep(1.5)', """
+if sys.stdin.readline().strip()=='deny':
+    assert libc.prctl(4,0,0,0,0)==0  # PR_SET_DUMPABLE, a real live permission loss
+    print('denied',flush=True)
+    sys.stdin.readline()
+""")
+        child = subprocess.Popen(['python3', '-B', '-c', program], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            address, raiser, worker, base, raised = map(int, child.stdout.readline().split())
+            proc = '/proc/%d/stat' % child.pid
+            start = sample_thread_nice.stat_fields(proc)[19]
+            real_read = sample_thread_nice.read_record
+            real_stat = sample_thread_nice.stat_fields
+            reads = 0
+
+            def command(text, reply=None):
+                child.stdin.write(text + '\n')
+                child.stdin.flush()
+                if reply:
+                    self.assertTrue(select.select([child.stdout], [], [], 10)[0], reply)
+                    self.assertEqual(child.stdout.readline().strip(), reply)
+
+            def read_record(pid, address, size):
+                nonlocal reads
+                reads += 1
+                if reads == 2:
+                    command('change', 'changed')
+                elif reads == 3:
+                    if deny:
+                        command('deny', 'denied')
+                    else:
+                        # A pidfd waits for the real fault without reaping the
+                        # child, keeping /proc/PID/mem available to fail itself.
+                        fd = os.pidfd_open(child.pid)
+                        try:
+                            command('fault')
+                            self.assertTrue(select.select([fd], [], [], 10)[0])
+                            os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+                        finally:
+                            os.close(fd)
+                        self.assertEqual(real_stat(proc)[0], 'Z')
+                return real_read(pid, address, size)
+
+            def stat_fields(path):
+                fields = real_stat(path)
+                if before_zombie and path == proc and fields[0] == 'Z':
+                    # Recorded Linux teardown can still show R with PF_EXITING
+                    # set and mem already inaccessible. Replay that state too.
+                    self.assertTrue(int(fields[6]) & 4)
+                    fields[0] = 'R'
+                return fields
+
+            output = io.StringIO()
+            with patch.object(sample_thread_nice, 'read_record', read_record), \
+                    patch.object(sample_thread_nice, 'stat_fields', stat_fields), \
+                    contextlib.redirect_stdout(output):
+                result = sample_thread_nice.main(['sampler', str(child.pid), start,
+                                                  '2' if deny else '10', '0.005', hex(address)])
+            events = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertEqual(result, 0, events)
+            self.assertGreaterEqual(reads, 3)
+            self.assertEqual(events[0]['process']['starttime'], start)
+            self.assertEqual(events[-1]['reason'], 'deadline' if deny else 'exit')
+            records = [e for e in events if e['kind'] == 'record']
+            self.assertEqual(len(records), 3 if deny else 2, records)
+            self.assertEqual(records[0]['bytes'], '00' * 184)
+            self.assertTrue(records[1]['bytes'].startswith('7379633102000000'))
+            self.assertEqual(records[1]['donor']['nice'], raised)
+            if deny:
+                self.assertIn('Permission denied', records[2]['error'])
+                self.assertNotIn(real_stat(proc)[0], 'ZX')
+                command('fault')
+            self.assertEqual(child.wait(timeout=10), -signal.SIGSEGV)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+            child.stdin.close()
+            child.stdout.close()
+            child.stderr.close()
+
+    def test_exit_during_record_read(self):
+        for before_zombie in (False, True):
+            with self.subTest(before_zombie=before_zombie):
+                self.check_read_race(before_zombie=before_zombie)
+
+    def test_live_permission_error(self):
+        self.check_read_race(deny=True)
+
+    def test_wrong_start_time(self):
+        start = sample_thread_nice.stat_fields('/proc/%d/stat' % os.getpid())[19]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            result = sample_thread_nice.main(['sampler', str(os.getpid()),
+                                              str(int(start) + 1), '1', '0.005'])
+        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual(result, 2)
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]['reason'], 'identity')
+        self.assertEqual(events[0]['process']['starttime'], start)
+
     def check(self, prefix):
         code, sampled, events, raiser, worker, base, raised = run_fixture(prefix, PROGRAM, SAMPLER.read_text())
         self.assertEqual(sampled.returncode, 0, sampled.stderr)

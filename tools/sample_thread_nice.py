@@ -96,6 +96,13 @@ def read_record(pid, address, size):
         return handle.read(size)
 
 
+def exited(pid, start):
+    fields = stat_fields('/proc/%d/stat' % pid)
+    # Linux PF_EXITING is visible before the state becomes Z, after teardown
+    # has already made /proc/PID/mem inaccessible.
+    return fields[19] != start or fields[0] in 'ZX' or bool(int(fields[6]) & 0x4)
+
+
 def main(argv):
     pid, start, seconds, interval = int(argv[1]), argv[2], float(argv[3]), float(argv[4])
     address = int(argv[5], 0) if len(argv) > 5 else 0
@@ -113,8 +120,7 @@ def main(argv):
     next_record = 0.0
     while time.time() < deadline:
         try:
-            fields = stat_fields('/proc/%d/stat' % pid)
-            if fields[19] != start or fields[0] in 'ZX':
+            if exited(pid, start):
                 reason = 'exit'
                 break
             current = threads(pid)
@@ -142,6 +148,17 @@ def main(argv):
             try:
                 data = read_record(pid, address, size)
             except OSError as error:
+                # The process can exit between the loop's check and this open.
+                # Keep real permission errors when exit cannot be established.
+                try:
+                    ended = exited(pid, start)
+                except (FileNotFoundError, ProcessLookupError):
+                    ended = True
+                except OSError:
+                    ended = False
+                if ended:
+                    reason = 'exit'
+                    break
                 data = None
                 if record != 'error':
                     emit('record', error=str(error))

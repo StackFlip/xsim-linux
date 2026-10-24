@@ -71,3 +71,16 @@ accepted hashes and metadata, accepted overlay, no fixture mount and no live
 server, bridge or tracer. No provider or prefix changed. Commits 340d567 and
 4e13cf3 preserve dispatch and semantic result; this closure preserves the failed
 source gate. No v86 release exists; all four acceptance checks stay unverified.
+
+## Sampler exit-race regression fixed, Sol r1
+
+The reported third record event is reproduced by a synthetic target exiting
+between the liveness check and memory open. Linux teardown can deny memory
+access while state is still running with PF_EXITING set. The sampler now
+checks that flag and revalidates exit after a failed read; a real live-target
+permission loss still emits its error. Identity, signals, fault, record and
+donor qualification remain intact. All 446 tests pass with zero skips under
+the aux-only Docker fixture guard. The final measured synthetic host run
+passes. Diagnosis, preserved first failure, controls, exact commands, hashes,
+outputs and timings are in
+`.cache/evidence/sample-thread-nice-20261024-r1/report.md`.
