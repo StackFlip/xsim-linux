@@ -72,3 +72,38 @@ class ExceptionLoggingConfigurationTests(unittest.TestCase):
             (source / next(iter(files))).write_bytes(b"tampered")
             with self.assertRaises(ValueError):
                 regenerate_exception_logging(source, Path(tmp) / "rejected", "/new-prefix", "/owned/logs")
+
+    def test_user_paths_separate_agent_from_system_daemon(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, output = Path(tmp) / "old", Path(tmp) / "new"
+            (source / "jobs").mkdir(parents=True)
+            files = {}
+            for label, session in (("com.apple.containermanagerd", None),
+                                   ("com.apple.containermanagerd.system", "System")):
+                job = dict(Label=label, EnvironmentVariables={}, MachServices={label: True})
+                if session:
+                    job["LimitLoadToSessionType"] = session
+                files["jobs/" + label + ".plist"] = plistlib.dumps(job)
+            files["launchd_bootstrap.plist"] = plistlib.dumps(dict(Bootstrap=dict(
+                Paths=["/Volumes/SystemRoot" + str(source) + "/jobs"])))
+            for name, data in files.items():
+                (source / name).write_bytes(data)
+            (source / "manifest.json").write_text(json.dumps(dict(tool=TOOL_MARKER,
+                prefix="/old-prefix", configuration=str(source),
+                generated_files={name: hashlib.sha256(data).hexdigest() for name, data in files.items()})))
+            result = regenerate_exception_logging(source, output, "/new-prefix", "/logs",
+                log_all_jobs=True, user_job_labels=["com.apple.containermanagerd"])
+            bootstrap = plistlib.loads((output / "launchd_bootstrap.plist").read_bytes())["Bootstrap"]
+            self.assertEqual(bootstrap["Paths"], ["/Volumes/SystemRoot" + str(output) + "/jobs"])
+            self.assertEqual(bootstrap["UserPaths"], ["/Volumes/SystemRoot" + str(output) + "/user-jobs"])
+            self.assertFalse((output / "jobs/com.apple.containermanagerd.plist").exists())
+            agent = plistlib.loads((output / "user-jobs/com.apple.containermanagerd.plist").read_bytes())
+            self.assertEqual(agent["MachServices"], {"com.apple.containermanagerd": True})
+            daemon = plistlib.loads((output / "jobs/com.apple.containermanagerd.system.plist").read_bytes())
+            self.assertEqual(daemon["LimitLoadToSessionType"], "System")
+            for name, data in files.items():
+                self.assertEqual((source / name).read_bytes(), data)
+            regenerated = Path(tmp) / "again"
+            regenerate_exception_logging(output, regenerated, "/again-prefix", "/again-logs",
+                log_all_jobs=True, user_job_labels=result["user_job_labels"])
+            self.assertTrue((regenerated / "user-jobs/com.apple.containermanagerd.plist").exists())
