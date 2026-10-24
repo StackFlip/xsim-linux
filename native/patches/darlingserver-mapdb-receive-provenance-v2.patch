@@ -1,0 +1,182 @@
+--- a/source/darlingserver/src/xsim-mach-correlation.h
++++ b/source/darlingserver/src/xsim-mach-correlation.h
+@@ -14,6 +14,11 @@
+ 
+ /* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
+ int xsim_mc_mapdb_enabled(void);
++/* Raw receive-state observation. Caller holds the port lock; no new owner proof. */
++void xsim_mc_receive_observe(void *, const char *);
++void xsim_mc_receive_record(uint64_t, const char *, uint32_t, uint32_t,
++    uint32_t, uint64_t, uint64_t, uint64_t, uint32_t);
++
+ void xsim_mc_copied(void *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_copy(const struct xsim_mc_packet *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_route(const struct xsim_mc_packet *);
+--- a/source/darlingserver/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
++++ b/source/darlingserver/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
+@@ -14,6 +14,11 @@
+ 
+ /* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
+ int xsim_mc_mapdb_enabled(void);
++/* Raw receive-state observation. Caller holds the port lock; no new owner proof. */
++void xsim_mc_receive_observe(void *, const char *);
++void xsim_mc_receive_record(uint64_t, const char *, uint32_t, uint32_t,
++    uint32_t, uint64_t, uint64_t, uint64_t, uint32_t);
++
+ void xsim_mc_copied(void *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_copy(const struct xsim_mc_packet *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_route(const struct xsim_mc_packet *);
+--- a/source/darlingserver/duct-tape/src/xsim-mapdb-receive-state.inc
++++ b/source/darlingserver/duct-tape/src/xsim-mapdb-receive-state.inc
+@@ -0,0 +1,29 @@
++/* Observation only. Caller holds port lock. Never lock a space or task here.
++ * The receive union is interpreted only after active/name discrimination.
++ * is_task is copied as an opaque address, never dereferenced or called an owner.
++ * A space holding a named receive right cannot remove it without this port lock.
++ */
++void xsim_mc_receive_observe(void *opaque, const char *site) {
++    if (!xsim_mc_mapdb_enabled() || !opaque) return;
++    ipc_port_t port=opaque;
++    uint32_t active=ip_active(port) ? 1 : 0;
++    uint32_t name=port->ip_receiver_name;
++    uint32_t kind=0; /* 0 inactive, 1 limbo, 2 transit, 3 kernel, 4 reply,
++                      * 5 named user space, 6 named null space */
++    uint64_t space=0, task=0, destination=0;
++    if (active) {
++        if (!name) {
++            destination=(uintptr_t)port->ip_destination;
++            kind=destination ? 2 : 1;
++        } else {
++            ipc_space_t receiver=port->ip_receiver;
++            space=(uintptr_t)receiver;
++            if (receiver==ipc_space_kernel) kind=3;
++            else if (receiver==ipc_space_reply) kind=4;
++            else if (receiver) { kind=5; task=(uintptr_t)receiver->is_task; }
++            else kind=6;
++        }
++    }
++    xsim_mc_receive_record((uintptr_t)port,site,active,name,kind,
++        space,task,destination,ip_kotype(port));
++}
+--- a/source/darlingserver/duct-tape/src/misc.c
++++ b/source/darlingserver/duct-tape/src/misc.c
+@@ -168,6 +168,8 @@
+     p.id=id; p.bits=bits; p.size=size; p.remote=remote; p.local=local; p.voucher=voucher; p.result=result;
+     xsim_mc_emit(stage,&p,begin);
+ }
++#include "xsim-mapdb-receive-state.inc"
++
+ void xsim_mc_destination(void *opaque) {
+     if (!xsim_mc_enabled()) return;
+     ipc_kmsg_t kmsg = opaque;
+@@ -189,6 +191,12 @@
+         p.local=(uintptr_t)kmsg->ikm_header->msgh_local_port;
+         p.reply_object=IP_VALID(kmsg->ikm_header->msgh_local_port) ? p.local : 0;
+         xsim_mc_mapdb_route(&p);
++        /* Separate observation after route activation, not the earlier owner sample. */
++        if (IP_VALID(port)) {
++            ip_lock(port);
++            xsim_mc_receive_observe(port,"translation-after-route");
++            ip_unlock(port);
++        }
+     }
+     xsim_mc_emit("translated-destination",&p,0);
+ }
+--- a/source/darlingserver/duct-tape/src/xsim-mapdb-bridges.inc
++++ b/source/darlingserver/duct-tape/src/xsim-mapdb-bridges.inc
+@@ -20,6 +20,7 @@
+             if (port->ip_receiver_name && port->ip_receiver && port->ip_receiver!=ipc_space_kernel && port->ip_receiver!=ipc_space_reply)
+                 xsim_mc_actor(&p,port->ip_receiver->is_task,1);
+         }
++        xsim_mc_receive_observe(port,"posting-before-emit");
+         /* Emit while locked so owner snapshot and event have one observation point. */
+         xsim_mc_emit("posting-destination",&p,0);
+         ip_unlock(port);
+--- a/source/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_port.c
++++ b/source/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_port.c
+@@ -984,6 +984,7 @@
+ 
+ 	if (pdrequest != IP_NULL) {
+ 		/* clear receiver, don't destroy the port */
++		xsim_mc_receive_observe(port, "backup-destroy-before-clear");
+ 		(void)ipc_port_clear_receiver(port, FALSE);
+ 		assert(port->ip_in_pset == 0);
+ 		assert(port->ip_mscount == 0);
+@@ -1295,6 +1296,7 @@
+ 
+ 	ip_reference(dest);
+ 	port->ip_destination = dest;
++	xsim_mc_receive_observe(port, "transit-after-link");
+ 
+ 	/* Setup linkage for source port if it has sync ipc push */
+ 	struct turnstile *send_turnstile = TURNSTILE_NULL;
+--- a/source/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_right.c
++++ b/source/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_right.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2007 Apple Inc. All rights reserved.
+  *
+@@ -2104,6 +2105,7 @@
+ 		ipc_entry_modified(space, name, entry);
+ 
+ 		/* ipc_port_clear_receiver unguards the port and clears the ip_immovable_receive bit */
++		xsim_mc_receive_observe(port, "move-receive-before-clear");
+ 		(void)ipc_port_clear_receiver(port, FALSE); /* don't destroy the port/mqueue */
+ 		if (guard_flags != NULL) {
+ 			/* this flag will be cleared during copyout */
+@@ -2767,6 +2769,7 @@
+ 
+ 		port->ip_receiver_name = name;
+ 		port->ip_receiver = space;
++		xsim_mc_receive_observe(port, "receive-copyout-after-bind");
+ 
+ 		struct knote *kn = current_thread()->ith_knote;
+ 
+--- a/source/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_importance.c
++++ b/source/darlingserver/duct-tape/xnu/osfmk/ipc/ipc_importance.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2013-2020 Apple Inc. All rights reserved.
+  *
+@@ -2344,6 +2345,7 @@
+ 
+ 	ip_reference(dest);
+ 	port->ip_destination = dest;
++	xsim_mc_receive_observe(port, "transit-after-link");
+ 
+ 	/* must have been in limbo or still bound to a task */
+ 	assert(port->ip_tempowner != 0);
+--- a/source/darlingserver/src/xsim-mapdb-receive-recorder.inc
++++ b/source/darlingserver/src/xsim-mapdb-receive-recorder.inc
+@@ -0,0 +1,21 @@
++/* Separate diagnostic records only. No message/port/right lifecycle mutation.
++ * Port lock is held by the caller; recorder never acquires a kernel lock.
++ * Existing tracked-port table bounds the observation and defines activation.
++ */
++extern "C" void xsim_mc_receive_record(uint64_t object,const char *site,
++    uint32_t active,uint32_t name,uint32_t kind,uint64_t space,
++    uint64_t task,uint64_t destination,uint32_t kotype) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);
++    auto port=mc_port(s,object,false);if(!port)return;
++    static const char *kinds[]={"inactive","limbo","in-transit","kernel-space",
++        "reply-space","named-user-space","named-null-space"};
++    const char *classification=kind<7 ? kinds[kind] : "UNKNOWN";
++    mc_record(s,"{\"stage\":\"receive-state\",\"ns\":"+std::to_string(monotonic_ns())+
++        ",\"port_token\":"+std::to_string(port->token)+",\"port_object\":"+std::to_string(object)+
++        ",\"observation_site\":\""+std::string(site)+"\",\"receive_active\":"+(active?"true":"false")+
++        ",\"receive_name_raw\":"+std::to_string(name)+",\"receive_kind\":\""+classification+"\""+
++        ",\"receive_space\":"+mc_nullable(space)+",\"receive_space_task_raw\":"+mc_nullable(task)+
++        ",\"receive_destination_raw\":"+mc_nullable(destination)+",\"receive_kotype\":"+std::to_string(kotype)+
++        ",\"owner_identity\":\"UNKNOWN\"}\n");
++}
+--- a/source/darlingserver/src/xsim-mapdb-recorder.inc
++++ b/source/darlingserver/src/xsim-mapdb-recorder.inc
+@@ -294,3 +294,5 @@
+         w->right=0;return;
+     }
+ }
++
++#include "xsim-mapdb-receive-recorder.inc"

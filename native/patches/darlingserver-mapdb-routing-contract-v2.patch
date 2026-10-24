@@ -1,0 +1,248 @@
+--- a/duct-tape/src/misc.c
++++ b/duct-tape/src/misc.c
+@@ -168,6 +168,8 @@
+     p.id=id; p.bits=bits; p.size=size; p.remote=remote; p.local=local; p.voucher=voucher; p.result=result;
+     xsim_mc_emit(stage,&p,begin);
+ }
++#include "xsim-mapdb-receive-state.inc"
++
+ void xsim_mc_destination(void *opaque) {
+     if (!xsim_mc_enabled()) return;
+     ipc_kmsg_t kmsg = opaque;
+@@ -191,6 +193,12 @@
+         xsim_mc_mapdb_route(&p);
+     }
+     xsim_mc_emit("translated-destination",&p,0);
++    /* Separate current state after the translated token is observable. */
++    if (xsim_mc_mapdb_enabled() && IP_VALID(port)) {
++        ip_lock(port);
++        xsim_mc_receive_observe(port,"translation-after-route");
++        ip_unlock(port);
++    }
+ }
+ 
+ #include "xsim-mapdb-bridges.inc"
+--- a/duct-tape/src/xsim-mapdb-bridges.inc
++++ b/duct-tape/src/xsim-mapdb-bridges.inc
+@@ -20,6 +20,7 @@
+             if (port->ip_receiver_name && port->ip_receiver && port->ip_receiver!=ipc_space_kernel && port->ip_receiver!=ipc_space_reply)
+                 xsim_mc_actor(&p,port->ip_receiver->is_task,1);
+         }
++        xsim_mc_receive_observe(port,"posting-before-emit");
+         /* Emit while locked so owner snapshot and event have one observation point. */
+         xsim_mc_emit("posting-destination",&p,0);
+         ip_unlock(port);
+--- /dev/null
++++ b/duct-tape/src/xsim-mapdb-receive-state.inc
+@@ -0,0 +1,29 @@
++/* Observation only. Caller holds port lock. Never lock a space or task here.
++ * The receive union is interpreted only after active/name discrimination.
++ * is_task is copied as an opaque address, never dereferenced or called an owner.
++ * A space holding a named receive right cannot remove it without this port lock.
++ */
++void xsim_mc_receive_observe(void *opaque, const char *site) {
++    if (!xsim_mc_mapdb_enabled() || !opaque) return;
++    ipc_port_t port=opaque;
++    uint32_t active=ip_active(port) ? 1 : 0;
++    uint32_t name=port->ip_receiver_name;
++    uint32_t kind=0; /* 0 inactive, 1 limbo, 2 transit, 3 kernel, 4 reply,
++                      * 5 named user space, 6 named null space */
++    uint64_t space=0, task=0, destination=0;
++    if (active) {
++        if (!name) {
++            destination=(uintptr_t)port->ip_destination;
++            kind=destination ? 2 : 1;
++        } else {
++            ipc_space_t receiver=port->ip_receiver;
++            space=(uintptr_t)receiver;
++            if (receiver==ipc_space_kernel) kind=3;
++            else if (receiver==ipc_space_reply) kind=4;
++            else if (receiver) { kind=5; task=(uintptr_t)receiver->is_task; }
++            else kind=6;
++        }
++    }
++    xsim_mc_receive_record((uintptr_t)port,site,active,name,kind,
++        space,task,destination,ip_kotype(port));
++}
+--- a/duct-tape/xnu/osfmk/ipc/ipc_importance.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_importance.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2013-2020 Apple Inc. All rights reserved.
+  *
+@@ -2344,6 +2345,7 @@
+ 
+ 	ip_reference(dest);
+ 	port->ip_destination = dest;
++	xsim_mc_receive_observe(port, "transit-after-link");
+ 
+ 	/* must have been in limbo or still bound to a task */
+ 	assert(port->ip_tempowner != 0);
+--- a/duct-tape/xnu/osfmk/ipc/ipc_port.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_port.c
+@@ -984,6 +984,7 @@
+ 
+ 	if (pdrequest != IP_NULL) {
+ 		/* clear receiver, don't destroy the port */
++		xsim_mc_receive_observe(port, "backup-destroy-before-clear");
+ 		(void)ipc_port_clear_receiver(port, FALSE);
+ 		assert(port->ip_in_pset == 0);
+ 		assert(port->ip_mscount == 0);
+@@ -1295,6 +1296,7 @@
+ 
+ 	ip_reference(dest);
+ 	port->ip_destination = dest;
++	xsim_mc_receive_observe(port, "transit-after-link");
+ 
+ 	/* Setup linkage for source port if it has sync ipc push */
+ 	struct turnstile *send_turnstile = TURNSTILE_NULL;
+--- a/duct-tape/xnu/osfmk/ipc/ipc_right.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_right.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2007 Apple Inc. All rights reserved.
+  *
+@@ -2104,6 +2105,7 @@
+ 		ipc_entry_modified(space, name, entry);
+ 
+ 		/* ipc_port_clear_receiver unguards the port and clears the ip_immovable_receive bit */
++		xsim_mc_receive_observe(port, "move-receive-before-clear");
+ 		(void)ipc_port_clear_receiver(port, FALSE); /* don't destroy the port/mqueue */
+ 		if (guard_flags != NULL) {
+ 			/* this flag will be cleared during copyout */
+@@ -2767,6 +2769,7 @@
+ 
+ 		port->ip_receiver_name = name;
+ 		port->ip_receiver = space;
++		xsim_mc_receive_observe(port, "receive-copyout-after-bind");
+ 
+ 		struct knote *kn = current_thread()->ith_knote;
+ 
+--- a/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
++++ b/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
+@@ -14,6 +14,11 @@
+ 
+ /* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
+ int xsim_mc_mapdb_enabled(void);
++/* Raw receive-state observation. Caller holds the port lock; no new owner proof. */
++void xsim_mc_receive_observe(void *, const char *);
++void xsim_mc_receive_record(uint64_t, const char *, uint32_t, uint32_t,
++    uint32_t, uint64_t, uint64_t, uint64_t, uint32_t);
++
+ void xsim_mc_copied(void *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_copy(const struct xsim_mc_packet *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_route(const struct xsim_mc_packet *);
+--- a/src/mach-correlation-recorder.cpp
++++ b/src/mach-correlation-recorder.cpp
+@@ -84,6 +84,12 @@
+         return true;
+     }
+     void write_record(const char *data, size_t count) {
++        /* JSON diagnostic schema only. The binary state/RPC ABIs stay v1. */
++        std::string versioned;
++        if (mapdb) {
++            versioned = "{\"mapdb_schema_version\":2," + std::string(data + 1, count - 1);
++            data = versioned.data(); count = versioned.size();
++        }
+         size_t done = 0;
+         while (done < count) {
+             ssize_t n = write(fd, data + done, count - done);
+--- a/src/xsim-mach-correlation.h
++++ b/src/xsim-mach-correlation.h
+@@ -14,6 +14,11 @@
+ 
+ /* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
+ int xsim_mc_mapdb_enabled(void);
++/* Raw receive-state observation. Caller holds the port lock; no new owner proof. */
++void xsim_mc_receive_observe(void *, const char *);
++void xsim_mc_receive_record(uint64_t, const char *, uint32_t, uint32_t,
++    uint32_t, uint64_t, uint64_t, uint64_t, uint32_t);
++
+ void xsim_mc_copied(void *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_copy(const struct xsim_mc_packet *, const void *, const void *, uint32_t);
+ void xsim_mc_mapdb_route(const struct xsim_mc_packet *);
+--- /dev/null
++++ b/src/xsim-mapdb-receive-recorder.inc
+@@ -0,0 +1,21 @@
++/* Separate diagnostic records only. No message/port/right lifecycle mutation.
++ * Port lock is held by the caller; recorder never acquires a kernel lock.
++ * Existing tracked-port table bounds the observation and defines activation.
++ */
++extern "C" void xsim_mc_receive_record(uint64_t object,const char *site,
++    uint32_t active,uint32_t name,uint32_t kind,uint64_t space,
++    uint64_t task,uint64_t destination,uint32_t kotype) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);
++    auto port=mc_port(s,object,false);if(!port)return;
++    static const char *kinds[]={"inactive","limbo","in-transit","kernel-space",
++        "reply-space","named-user-space","named-null-space"};
++    const char *classification=kind<7 ? kinds[kind] : "UNKNOWN";
++    mc_record(s,"{\"stage\":\"receive-state\",\"ns\":"+std::to_string(monotonic_ns())+
++        ",\"port_token\":"+std::to_string(port->token)+",\"port_object\":"+std::to_string(object)+
++        ",\"observation_site\":\""+std::string(site)+"\",\"receive_active\":"+(active?"true":"false")+
++        ",\"receive_name_raw\":"+std::to_string(name)+",\"receive_kind\":\""+classification+"\""+
++        ",\"receive_space\":"+mc_nullable(space)+",\"receive_space_task_raw\":"+mc_nullable(task)+
++        ",\"receive_destination_raw\":"+mc_nullable(destination)+",\"receive_kotype\":"+std::to_string(kotype)+
++        ",\"owner_identity\":\"UNKNOWN\"}\n");
++}
+--- a/src/xsim-mapdb-recorder.inc
++++ b/src/xsim-mapdb-recorder.inc
+@@ -21,7 +21,7 @@
+     std::array<unsigned char,MC_WIRE_MAX> bytes{};
+     uint32_t size=0;
+     bool complete=false, selected=false, reply=false;
+-    uint64_t token=0, destination=0, reply_port=0, right=0;
++    uint64_t token=0, destination=0, destination_object=0, reply_port=0, right=0;
+     std::array<uint64_t,32> candidates{};
+     unsigned count=0;
+     McEntryProof proof{};
+@@ -95,6 +95,13 @@
+     for(unsigned i=0;i<w->count;++i){if(i)candidates+=",";candidates+=std::to_string(w->candidates[i]);}
+     candidates+="]";
+     bool copied=!std::strcmp(stage,"copied-user-header");
++    /* ACTIVE is a current hook observation, not ip_active or a held right.
++     * Queue/header/copyout rows carry history and never revive a port slot. */
++    bool destination_observed=p->destination &&
++        (!std::strcmp(stage,"translated-destination") || !std::strcmp(stage,"posting-destination"));
++    bool reply_observed=!w->reply && p->reply_object && !std::strcmp(stage,"translated-destination");
++    const char *destination_kind=!w->destination ? "UNKNOWN" : destination_observed ? "ACTIVE" : "HISTORICAL";
++    const char *reply_kind=!w->reply_port ? "UNKNOWN" : reply_observed ? "ACTIVE" : "HISTORICAL";
+     std::string row="{\"stage\":\""+std::string(stage)+"\",\"ns\":"+std::to_string(monotonic_ns())+
+       ",\"message\":"+std::to_string(w->token)+",\"kmsg_address\":"+std::to_string(p->kmsg)+
+       ",\"rpc\":"+std::to_string(r?r->token:0)+",\"thread\":"+std::to_string(p->thread)+
+@@ -113,6 +120,8 @@
+       ",\"receiver_task\":"+mc_nullable(p->receiver_task)+",\"receiver_epoch\":"+mc_nullable(mc_epoch(p->receiver,p->receiver_task,p->receiver_audit))+
+       ",\"destination_token\":"+mc_nullable(w->destination)+",\"reply_port_object\":"+mc_nullable(w->p.reply_object)+
+       ",\"reply_port_token\":"+mc_nullable(w->reply_port)+",\"reply_right_token\":"+mc_nullable(w->right)+
++      ",\"destination_reference_object\":"+mc_nullable(w->destination_object)+
++      ",\"destination_reference_kind\":\""+destination_kind+"\",\"reply_port_reference_kind\":\""+reply_kind+"\""+
+       ",\"wire_hex\":"+(copied?mc_wire_hex(*w):"null")+",\"wire_size\":"+(copied?std::to_string(w->size):"null")+
+       ",\"bytes_complete\":"+(copied&&w->complete?"true":"false")+"}\n";
+     if (!std::strcmp(stage,"reply-right-consumed")) {
+@@ -180,7 +189,7 @@
+             w->candidates[w->count++]=route.request;
+         }
+         if(!w->count)return;
+-        w->selected=true;w->reply=true;w->token=mc_message(s,p->kmsg);w->destination=port->token;
++        w->selected=true;w->reply=true;w->token=mc_message(s,p->kmsg);w->destination=port->token;w->destination_object=p->destination;
+         w->reply_port=port->token;w->p.reply_object=p->destination;
+         /* An endpoint alone remains a candidate. Only the witnessed real
+          * MOVE_SEND_ONCE bracket can carry the concrete copyout capability. */
+@@ -193,7 +202,8 @@
+     }else if(!w->reply){
+         auto dest=mc_port(s,p->destination,true);
+         auto reply=mc_port(s,p->reply_object,true);
+-        w->destination=dest?dest->token:0;w->reply_port=reply?reply->token:0;w->p.reply_object=p->reply_object;
++        w->destination=dest?dest->token:0;w->destination_object=dest?p->destination:0;
++        w->reply_port=reply?reply->token:0;w->p.reply_object=p->reply_object;
+         if(reply){
+             McRoute *route=nullptr;
+             for(auto &candidate:e.routes)if(!candidate.request){route=&candidate;break;}
+@@ -294,3 +304,5 @@
+         w->right=0;return;
+     }
+ }
++
++#include "xsim-mapdb-receive-recorder.inc"

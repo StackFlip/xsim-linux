@@ -1,9 +1,63 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Bootstrap should authenticate the qualified bounded mapdb recorder in its own matching prefix, capture one current original Settings request route, and restore its own base while every held mechanism stays stopped.
+Next: Bootstrap should authenticate the frozen v2 mapdb diagnostic in its own matching prefix, capture a fresh original Preferences destination's receive-state and transfer path, and restore its own base while held mechanisms stay stopped.
 
 
+
+## Mapdb routing contract and receive-state diagnostics qualify, 2026-10-24
+
+Evidence: `.cache/evidence/native-mapdb-routing-contract-20261024-r2/report.md`.
+
+The immutable original r32 trace still fails its frozen oracle at cleanup
+lines 2225/2242/2259. Deferred destruction frees reply-port objects before
+the request kmsg's final queue removal, which retains their cached numeric
+history. This is a formatter/oracle contract mismatch, not proof of a runtime
+use-after-free. New schema v2 distinguishes current ACTIVE from retained
+HISTORICAL endpoint references, preserves strict stale-active rejection and
+uses the recorded process/task/epoch for task retirement. Old source, trace,
+state and exit1 remain unchanged.
+
+Original token3's null receive name is narrower than a missing process join
+for a named receive space. Backup forwarding of a naked receive right is
+source-consistent with its unnamed clear then named destruction, but remains
+unproved for Preferences. Bounded locked state and transfer hooks qualify on
+real named-user, in-transit and kernel-space controls, including actual backup
+forwarding and transfer to another task. All new raw rows keep owner identity
+UNKNOWN. Inactive, limbo, reply-space, named-null-space, absent is_task and
+the non-importance fallback remain unqualified. Acquisition is not delivery;
+no original receiver, dispatch, reply, API timeout or lsd cause is inferred.
+
+Server `a884c935` and frozen server-only provider
+`/mnt/DATA/xsim-linux-cache/native-mapdb-routing-contract-20261024-r2-provider` qualify diagnostically.
+Snapshot SHA `97454e10d7e006c9cd4c5573ca08806a4ac91416fbbae201466df4edecc9ed87`, 858 payloads,
+files 0444/directories 0555, standard and independent verifiers pass.
+The real queue control records reply-port retirement at row159, historical
+queue removal160 and request retirement161; its selected transport stays
+inconclusive without a receive/reply. Two actual selected roundtrips pass
+across the complete314-row trace, 44/44 RPC finals and10 retired kmsgs.
+Baseline/r1/new disabled transport matches. Actual timeout continuation,
+same-ID exclusion, address/entry reuse, six Mach regressions, legacy strict
+oracle and both bounded controls pass. Generated RPC ABI and pinned builder
+provenance match. No original Apple main or debugger runs on aux.
+
+The corrected full suite passes608 tests, zero skips, exit0 in
+241.917665s with zero code drift, normal /tmp, pinned host GDB,
+fresh writable DATA roots and286 aux-only Docker calls. Its first full attempt
+retains one missing owned fixture-parent setup error; source stayed unchanged.
+The first packaging attempt omits a required manifest declaration, fails the
+standard verifier and stays preserved read-only as UNQUALIFIED. The corrected
+fresh capsule changes that metadata only. Other preparation/red-test failures
+remain in the evidence. No replay masks a runtime result.
+
+Accepted8 bytes/restorable metadata, overlay, wl75b selection and mounts
+restore exactly. Post-suite/archive passive census has3 persistent live
+processes and68 zombies, delta+16 from actual52 at entry. Every addition has
+an exact prior live tuple; all earlier unknowns, including1070982/3314176,
+remain untouched. No new unknown, live server, bridge, tracer or round survivor
+remains. Historical exact-two gate stays FAILED. A separate final post-commit
+passive receipt follows. Blocker/Evidence, PORTING, metrics and acceptance
+checks remain unchanged; no other owner's container is entered or changed.
 
 ## Bounded mapdb Mach transport diagnostic qualifies, 2026-10-24
 
