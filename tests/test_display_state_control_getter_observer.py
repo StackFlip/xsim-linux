@@ -29,7 +29,7 @@ class FrozenGetterHostTests(legacy.SpringBoardBacklightGetterTests):
         original_temporary_directory = tempfile.TemporaryDirectory
 
         def host_temporary_directory(*args, **kwargs):
-            kwargs['dir'] = '/tmp'
+            kwargs.pop('dir', None)
             return original_temporary_directory(*args, **kwargs)
 
         def stop(process, ready, binary, prefix):
