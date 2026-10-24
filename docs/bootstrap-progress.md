@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
 Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Keep the kernel identity stop intact; separately stage original profiled and measure Preferences' next initialization boundary on the retained providers.
+Next: Measure where original Preferences waits before cleanup, including its display-start call and genuine main/worker stacks, on the retained twelve-job graph.
 
 ## Original preference write reaches sandbox-message rejection, 2026-10-23 (Sol r9)
 
@@ -10879,3 +10879,10 @@ The registered observation ends on these startup prerequisites at 527.368195 sec
 Unregister and unload exit 0. After namespace unload, Preferences logs BKSDisplayServicesStart invalid destination port 10000003 at 06:50:09.794392 UTC; the passive watcher reads raw terminal status 133/SIGTRAP at 06:50:10.054534. This cleanup-associated trap is separate from the observed startup errors. Eight other exact original survivors receive pidfd SIGKILL cleanup, and both parents' terminal SIGKILL readings are retained separately. Controller, recovery and passive readers exit 0. Final owner checks pass 20/20 with eight exact live baseline processes, fourteen defunct processes and no tracers, live original or managed survivor. Server 123/start 53753 and power bridge 26782/start 53674 with its inhibitor survive; the canonical owned state, retained r21 configuration, installed ten hashes and 72 bridge files match entry.
 
 Evidence is .cache/evidence/bootstrap-original-app-20261024-r22/final-summary.json, with report.md, all app launch/exit records, per-job diagnostics, window provenance and exact commands beside it. No production/test source changes or full-suite repeat; the assigned 6ca311b result is 446 passed with zero skips. Targeted configuration preservation, hash, evidence syntax and owner checks pass. Checkpoint 279d13c records staging. Concurrent admin/kernel work is preserved. Only history and Next change; Blocker, Status Evidence, PORTING gates, metrics and all four false acceptance checks remain unchanged. The kernel semantic stop is separate; no v86 release or adoption exists. Executor OpenAI gpt-6.1-sol, xhigh, without nested agents.
+
+
+## Original Settings live-wait observer qualified, 2026-10-24 (Sol r23)
+
+The r23 question is the live original Preferences wait before cleanup. R22's ManagedConfiguration fallback and early identity, service and entitlement errors do not establish a fatal or sole rendering cause. Its BKSDisplayServicesStart invalid-destination trap followed namespace unload. No ancillary service is added. The separate twelve-job r22 graph is preserved apart from round output paths under .cache/evidence/bootstrap-settings-display-wait-20261024-r23/. Canonical composition d3e03571, bootstrap-v90-prefix, retained r21 configuration, server 123/start 53753 and power bridge 26782/start 53674 remain unchanged.
+
+The exact tools/live_stack_observer.py bytes pass tests/test_live_stack_observer.py with a synthetic host program in xsim-bootstrap. The fixture delivers SIGRTMIN+1 and an int3 breakpoint trap, faults, captures both threads, detaches and exits SIGSEGV. The observer inserts no breakpoint and takes one stopped snapshot on a live attachment. All 447 repository tests pass with zero skips in 197.519 seconds. An inventory overlapping a synthetic test is preserved; the settled prelaunch check passes 20/20 with eight baseline live processes, fourteen defunct and no tracers. One original replay is prepared for a full nominal 900 seconds after registration, with at most one qualified original attachment at a stable wait. No original replay has started at this checkpoint. Blocker, gates, metrics and all four false acceptance checks are unchanged. Executor OpenAI gpt-6.1-sol, xhigh, with no nested agents.
