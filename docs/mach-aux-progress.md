@@ -2,9 +2,51 @@
 
 ## Status
 
-Blocker: Original logd, notifyd and runningboardd survive launchd_sim unload's SIGTERM for more than 45 seconds, and their shutdown has not been retried with corrected signal event delivery.
-Evidence: .cache/evidence/native-aux-sigterm-20261017/summary.json
-Next: Compose the frozen signal delivery correction with the concurrent kernel workloop result, then replay original daemon unload in bootstrap's owned container.
+Blocker: Original distnoted stays alive for 45 seconds after launchd_sim parent unload without an observed SIGTERM, although a separate public SIGTERM terminates it.
+Evidence: .cache/evidence/native-daemon-shutdown-20261024-r1/summary.json
+Next: Observe original launchd_sim's shutdown handler, child signal fanout and waiter before the host unload deadline.
+
+## Original distnoted receives direct SIGTERM but survives parent unload, 2026-10-24
+
+Evidence: `.cache/evidence/native-daemon-shutdown-20261024-r1/report.md`.
+
+The historically counted imports/distnoted-unload obstacle remains open.
+Original distnoted 3018436/start4004666, image 2c420976, reaches its authenticated
+CFRunLoopRun return 0x1000036dd under a minimal original launchd_sim parent.
+Its real SIGTERM disposition is default. Parent unload exits 0 in
+20.562642s. Distnoted has no observed SIGTERM
+and survives another 45.051815s while its original parent is
+already absent. A separate public kill(71,SIGTERM) succeeds. The observer sees
+sender 110, default self-redelivery 71 and actual target exit; the passive
+Linux terminal status is 15. The original parent's public waiter is UNOBSERVED.
+No ignored handler or missing signal backend is proved. Parent shutdown
+handler/fanout remains the next boundary, with no blocker clear or count delta.
+
+Two focused tests qualify the exact signals-only observer using two threads,
+SIGRTMIN+1, handled int3, SIGTERM, actual fault and detach before its sole
+original attachment. The full observation record completes in
+104.352985s, but its outer 100s wrapper times out,
+losing final stdout and outer exit code. No driver qualification or clean
+shutdown is claimed. Earlier preparation and synthetic failures are retained.
+
+The one authorized integrated suite passes 613 tests, zero
+skips, exit0 in 288.147835s, including both new owners'
+observer cases. All 787 tracked/new source hashes remain unchanged; normal
+host /tmp, pinned GDB and fresh writable DATA fixtures are used. All
+292 fixture Docker commands stay in aux. Exact tested
+base commit, source tar/manifests, environment and streams are in
+`runs/integrated-suite.json` under the evidence path.
+
+Eight accepted installed bytes/metadata/inodes, overlay and selected wl75b state
+restore. Startup after a failed stale-marker guard replaced its inode; old
+contents/mode/owner/times restore, but that inode and ctime are not restorable.
+Owned server shutdown is authenticated and its new subreaper reaps its own
+server/host-launchd raw 9 cleanup statuses. Pre-suite census is 3 persistent
+live and 69 zombies, +1 from entry68. The new exited GDB helper 3018678/start4020507
+lacks a prior live tuple and stays UNKNOWN. No old zombie is touched or removed;
+historical exact-two stays FAILED. Final post-suite/archive/commit passive
+receipts follow. No backend patch, provider release, other-owner entry, held
+experiment, Apple edit, PORTING/metric or GUI acceptance change occurs.
 
 ## SIGTERM dispatch signal loss reproduced and corrected
 
