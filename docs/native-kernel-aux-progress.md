@@ -1,7 +1,21 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Original lsd now has a separately frozen offline cryptographic format result; runtime identity still requires separately authorized actual validity eligibility and current-target/audit binding, with every prior mechanism stop retained.
+Next: Keep the measured lsd current-image/audit association diagnostic only; runtime identity still lacks actual validity eligibility and every prior mechanism stop remains binding.
+
+
+## Original lsd diagnostic current association checkpoint, 2026-10-24
+
+Evidence: `.cache/evidence/native-lsd-current-binding-20261024-r1/report.md`.
+Original lsd c80519c2 has an actual loader descriptor, three-segment match to
+frozen v2 proof, retained receipt and five early postguest current-witness
+observations for the same PID/start, task, epoch and audit PID/version. Actual
+public STATUS stays unsupported45. Stale audit generation and wrong audit PID
+return ESRCH3 with untouched buffers. Production eligibility stays false.
+Normal initialization still ends with logged SIGSEGV. No original is held or
+debugged. Offline epoch/task/audit controls use synthetic task identities.
+Runningboardd regression, full suite, cleanup and capsule remain pending here.
+Dynamic validity and identity eligibility are not solved.
 
 
 ## Original lsd current binding preparation checkpoint, 2026-10-24
