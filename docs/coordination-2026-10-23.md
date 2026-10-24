@@ -1122,3 +1122,22 @@ the retained boot's daemon states and the LaunchServices data under the
 shared data directory, then one short boot with stderr paths on the lsd,
 installd and SpringBoard jobs
 (`.cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/coordinator-brief.txt`).
+
+### Dispatch 29 result: the nil is SpringBoard's own LaunchServices record, and no lsd is staged
+
+Codex (`2f6b501`, `442d3d8`): SpringBoard's init asks FBSApplicationLibrary
+for the system application record of com.apple.springboard (VM `0x2ea3ca`),
+caches it, and later removes it from a set; it is nil because the lookup
+goes to LaunchServices and our configuration stages no lsd or installd job.
+The retained boot shows 44 failed lookups of the com.apple.lsd.mapdb and
+com.apple.lsd.xpc endpoints (error 3), no LaunchServices database under the
+shared data, empty FrontBoard application tables. No kernel failure is
+established. This is the first blocker in days whose fix is pure staging:
+dispatch 30 (Codex xhigh) stages the original com.apple.lsd and
+com.apple.mobile.installd jobs through the existing generator with stderr
+paths, boots once for 900 s, and measures lsd and installd lifecycle,
+endpoint resolution, the LaunchServices database, SpringBoard's progress
+past application loading and what reaches Qt
+(`.cache/evidence/bootstrap-lsd-installd-staging-20261024-r15/coordinator-brief.txt`).
+Two new original daemons may surface new kernel obstacles; the brief asks
+for each one's first failing operation and a kernel handoff.
