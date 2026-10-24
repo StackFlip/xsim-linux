@@ -4,6 +4,22 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Qualify the diagnostic receive-continuation completion hook on aux, then offer a server-only opt-in capture release if every component gate passes; signing identity remains stopped at the XNU eligibility precondition.
 
 
+## Display Mach r3 disabled gate passes, 2026-10-24
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/`.
+Source-only commit b7af209 adds four guarded C lines at the blocked receive's
+actual syscall continuation. Zero-fuzz patch, 52 extracted production-function
+cases and six recorder tests pass; the candidate builds as 640cbab9 in 13.053
+seconds with identical generated protocol bytes. One installation and new short
+prefix mc3a use retained v85 host kernel98906c79, v84 adapters and unchanged
+overlay bytes. Fixtures precede startup. Disabled local control passes all
+payload checks and actual timeout0x10004003, invalid destination0x10000003 and
+queue-full0x10000004. Disabled cross-task control passes all nine36-byte exchanges,
+including unselected IDs40232/40332, and creates no trace. Authenticated shutdown
+and zombie pidfile proof are preserved. Enabled qualification remains pending.
+The independent oracle rejects the real r2 gap and passes37 offline tests.
+No release, original-process gate, signing/filter stop or metric changes.
+
 ## Display Mach r3 completion continuation starts, 2026-10-24
 
 Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/`.
