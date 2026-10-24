@@ -4,6 +4,56 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Keep the measured lsd current-image/audit association diagnostic only; runtime identity still lacks actual validity eligibility and every prior mechanism stop remains binding.
 
 
+## Original lsd current-image and audit association qualifies diagnostically, 2026-10-24
+
+Evidence: `.cache/evidence/native-lsd-current-binding-20261024-r1/report.md`.
+Original lsd c80519c2 has a real loader-FD three-segment/35456-byte match to
+frozen v2 crypto proof 98ea8269, a successful retained receipt, then five early
+postguest current checks for exact PID/start 3976089/2528898, process 18, task,
+epoch 3 and actual audit PID/version 24/38. Current witness returns 0. Full-byte
+comparison is preguest; postguest checks cover the receipt, current header
+mapping, pinned loader and existing pidfd/start/mm witness. They establish no
+dynamic validity, general CLONE_VM proof or runtime authority.
+
+The initialized synthetic caller observes unchanged lsd STATUS refusal 45,
+real stale audit generation and wrong audit PID refusal 3, untouched buffers,
+and its own unclassified-image refusal 45. Offline stale epoch/task/audit and
+wrong-inode controls use synthetic task identities. Original runningboardd
+retains its old four-segment production match and plain/audited 0x24000000
+STATUS; its stale controls pass and the diagnostic lsd record rejects it.
+Production eligibility stays false for lsd. CS_VALID/CS_DEBUGGED stay 0 and no
+new SIGNED/PLATFORM authorization or identity reply exists. Reversing only the
+two new diagnostic patches recovers every byte of the base process.cpp; the
+old approval header, compiler, policy and 813 proof files remain unchanged.
+
+All 499 tests pass in 208.474296s, with zero source drift,
+fresh writable DATA fixtures and286 aux-only
+Docker commands. Both Codex gpt-6.1-sol high/priority grandchildren finish
+before the suite; no deeper delegation or other provider is used. Every prior
+r6 stop remains binding. Original lsd still naturally faults with SIGSEGV;
+its earlier mount failure, timeout, lost-target query and preparation errors
+are preserved. No original is held or debugged. Identity eligibility remains
+unresolved, and no Blocker, PORTING gate, metric or acceptance check changes.
+
+Frozen read-only EVIDENCE capsule:
+`/mnt/DATA/xsim-linux-cache/native-lsd-current-binding-evidence-20261024-r1`.
+Snapshot SHA `83228860f875a27d22648d6230436e8ee62af574f54d650b5f8126d549408131`,
+1775 exact payloads, files 0444/directories 0555. It includes
+complete source/crypto provenance, exact live commands/results/times/hashes,
+controls and numbered next steps. It is not a runtime-authority provider or a
+bootstrap signing fix. Apple's selector stays unexecuted, temporal validity
+unevaluated and revocation UNKNOWN.
+
+Authenticated shutdown and exact accepted installed/overlay bytes and
+captured metadata are restored, with selected idle wl75b entries and mounts
+unchanged. Final passive census is the last live aux command after archival:
+three original persistent live tuples, 38 zombies, no live server, bridge,
+tracer or test survivor. All 27 preexisting zombies including six unknowns are
+untouched. Ten added zombies have live-tuple provenance. Added 3975551/2490849
+was first seen after a timed query and has no prior live-tuple proof, so its
+provenance stays UNKNOWN. The suite adds 0. The old exact-two gate stays FAILED.
+
+
 ## Original lsd diagnostic current association checkpoint, 2026-10-24
 
 Evidence: `.cache/evidence/native-lsd-current-binding-20261024-r1/report.md`.
