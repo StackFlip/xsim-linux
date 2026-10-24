@@ -380,3 +380,37 @@ Proposed next measured run per owner, for the live coordinator to decide:
 Checked: CSV row for 2026-10-24 unchanged at 2 cleared, 1 new, balance 65/54/11. Ledger paragraph appended. No push.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+## Daily review, second pass
+
+Review-only pass by Claude Haiku 5.5 after commit `98fd74b`. It dispatched nothing and changed no gate, Blocker line or acceptance check.
+
+Commits since the first review (`98fd74b..HEAD`, 10 commits, 18:21 to 20:57 local):
+- Bootstrap: `ae2f837` (measure the SpringBoard pre-producer SQLite gate), `d2aff0f` (record SQLite lock capture limits).
+- Kernel and kernel aux: `a132e57` (mapdb queue capture failure, executable census fixed), `6efc2dc` (mapdb routing contract v2 diagnostics on aux), `1fc2603` (default-signal task isolation), `2e92f34` (signal redelivery on the current bootstrap base), `4b2fd6a` (bounded semaphore panic recorder), `da44a30` (registration readiness gate, FrontBoard SQLite busy worker).
+- Display: `fd654ed` (display-list gate status corrected; state-control refusal bounded).
+- Mach aux: `74a4667` (distnoted unload survival and direct SIGTERM measured).
+
+Owners' current `Blocker:` lines, verbatim:
+- Bootstrap: "Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard."
+- Kernel aux: "Original lsd's genuine system-container request is rejected by containermanagerd.system with error 98 because successful identity eligibility remains unresolved."
+- Kernel: "Original SpringBoard waits in FrontBoard's SQLite repository dispatch path before system-application record lookup, with the worker and queue owner still unmeasured."
+- Display: "Original SpringBoard got nil from CADisplay stateControl during _prepareBacklightServices, and no later direct getter observation proves passage."
+- Mach aux: "Original distnoted stays alive for 45 seconds after launchd_sim parent unload without an observed SIGTERM, although a separate public SIGTERM terminates it."
+
+PORTING.md: no commit since `98fd74b` touched it. Acceptance checks 1 to 4 remain false.
+
+Offline-only work reported: the signal redelivery and task-isolation work runs on authored auxiliary fixtures, which the aux Next line says is separate from original unload. No owner refused to debug.
+
+Provider stops since the first review: none new. The earlier Codex semaphore brief stop (filter, message 603 of the failed coordinator thread `deca9cbb`) and its replacement are already recorded above. GLM-5.3's weekly limit still applies until about 2026-10-25 23:40 UTC.
+
+Proposed next measured run per owner, for the live coordinator to decide:
+- Bootstrap: capture the SpringBoard SQLite lock with a current busy callback, measuring the lock request and return before naming a holder.
+- Kernel aux: keep the lsd rejection and identity limits as they are; measure signal isolation only on the authored fixtures.
+- Kernel: measure the SpringBoard SQLite worker and queue owner in the next owned original SpringBoard window.
+- Display: authenticate the current composition and directly observe SpringBoard's CADisplay stateControl getter, then decide whether it is a new blocker.
+- Mach aux: retry the distnoted unload with a corrected SIGTERM observer on the original process.
+
+Checked: the 2026-10-24 CSV row is unchanged at 2 cleared, 1 new, balance 65/54/11. Ledger paragraph appended. No push.
+
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

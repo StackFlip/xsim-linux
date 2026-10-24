@@ -566,3 +566,12 @@ Cleared: original backboardd's SimulatorHID touch-service initialization asserti
 ## 2026-10-24 daily review (Claude Haiku 5.5 reporter, no measurement)
 
 Review-only pass at the scheduled 18:00 run. The row stays at 2 cleared and 1 new, and the balance stays 65 new, 54 cleared and 11 remaining. No commit since yesterday changed a `Blocker:` line on the strength of a new measured live run that this review could confirm as a fresh clear. The Preferences `CASGetDisplays` wait on the display Status line was already named by earlier commits today (662d751, 7a2bf29), so it counts zero. The SpringBoard application-list abort is the one already counted as new. Offline, compile-only and preservation commits count zero. Evidence for the day's counted rows is unchanged: `.cache/evidence/bootstrap-hid-touch-property-20261024-r13/final-summary.json` and `.cache/evidence/bootstrap-v83-20261023-r10/final-summary.json`.
+
+## 2026-10-24 daily review, second pass (Claude Haiku 5.5 reporter, no measurement)
+
+Review-only pass after 98fd74b. The row stays at 2 cleared and 1 new; the balance stays 65 new, 54 cleared and 11 remaining. Several owner Status lines changed, and I count none of the changes:
+- Display: the blocker is now SpringBoard receiving nil from CADisplay stateControl during _prepareBacklightServices. This may be a new original obstacle, but I could not confirm it differs from the SpringBoard application-list abort already counted, so it counts zero until the owner confirms. Evidence: `.cache/evidence/display-state-control-20261024-r2/report.md`.
+- Native kernel: the blocker is now SpringBoard waiting in FrontBoard's SQLite repository dispatch before the system-application lookup. That is a narrowing of the same SpringBoard lookup, so it counts zero.
+- Kernel aux: the blocker is now lsd's system-container request rejected with error 98. Earlier notes named that rejection as a Next step, not a Status blocker. Counts zero.
+- Mach aux: the blocker is now distnoted surviving the parent unload for 45 seconds. It restates the earlier unload survival blocker for a different process. Counts zero.
+Bootstrap's Blocker line is unchanged. No acceptance check changed; all four stay false.
