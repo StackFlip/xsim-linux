@@ -27,3 +27,19 @@ Executor model and commit trailer:
 ```text
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 ```
+
+## Kernel identity r1 stop and r2 dispatch
+
+R1 measured both public identity calls returning ENOTSUP through original
+library 2bac7f99, then stopped because its independent parser used a host
+overlay runningboardd path that did not exist. No backend changed; 443 tests
+passed and aux returned to accepted idle. Exact failure and preserved stop are
+in `.cache/evidence/native-csops-identity-20261024-r1/records/stop.json`.
+
+R2 is a fresh ordinary-failure continuation on xsim-native-aux only, assigned
+to OpenAI gpt-6.1-sol without nested agents. Evidence is
+`.cache/evidence/native-csops-identity-20261024-r2/`. It retains the r1 baseline,
+authenticates readable canonical image paths, preserves accepted STATUS and
+XNU validity semantics, and permits two recorded nonbehavioral preflight
+corrections before qualification. Retain bootstrap d3e03571/bootstrap-v90-prefix;
+no adoption or acceptance change is authorized by preparation.

@@ -4088,3 +4088,14 @@ Candidate 98906c79 is built from byte-identically reproduced pinned 276cff0b wit
 FULLPATH extended 69/69 including original container_realpath, root/tmp/data, lifecycle and actual-FSUID permission controls pass. Audit-token passes 62/62, credentials 21/21 and 8/8, call-12 unknown 197/197, known 198/198 and threads 106/106, and fcntl/FULLPATH/private-memory host tests all pass. Full repository discovery exits 0 in 197.026 seconds with its complete result in runs/unit-discover.json. Synthetic Docker fixtures are guarded to aux only with each actual argv recorded. Frozen `/mnt/DATA/xsim-linux-cache/native-fcntl-protectionclass-v85-provider-r1` has snapshot `bd342f2573ba2f5d70cf109afcadb4727b09ca029e6d180faadb50d042371727`, 176 payloads, files 0444 and directories 0555. Standard and independent verifiers pass; the independent report is beside the release. Only installed libsystem_kernel changes from 276cff0b; both v84 adapters and the v83 server stay unchanged. Numbered receiving steps require bootstrap's original service-graph fast boot over retained b83b52a8 on a new short prefix.
 
 Aux accepted host hashes and metadata plus accepted overlay 2ccc49f6/ce28a1a2 verify. Both failed and successful prefix pidfiles are proved zombie and set aside. Two project-built mldr wrappers left waiting by the failed r1/r2 host-loader starts, exact prefixes fc85b and fc85c, are authenticated by PID/start ticks/executable SHA and retired; the run preserves their SIGKILL records. The fixture is unmounted and final read-only inventory has no server, bridge, tracer or launchd wrapper. Evidence is `.cache/evidence/native-fcntl-protectionclass-20261024-sol-r2/summary.json`. The first freeze wrapper stopped on a 3-file versus 8-file inventory scope assertion; all common hashes matched. That packaging check was corrected once to compare the base scope and separately verify the five retained files, without reinstalling or replaying probes. Its unqualified partial output is preserved under freeze-attempt-1.partial. No original daemon runs and no original-process Blocker, PORTING gate, metric or acceptance check changes; PORTING, README and other-owner notes are untouched.
+
+## Identity continuation dispatch, 2026-10-24 r2
+
+OpenAI gpt-6.1-sol owns only xsim-native-aux for the fresh ordinary-failure
+continuation in `.cache/evidence/native-csops-identity-20261024-r2/`. The r1
+ENOTSUP baseline and all stop records are retained. Authenticate canonical
+original paths in their readable namespace before independent parsing. Preserve
+the accepted STATUS policy and XNU's CS_VALID or CS_DEBUGGED precondition for
+IDENTITY; an identifier alone grants neither. Up to two nonbehavioral preflight
+corrections are allowed; stop at the first behavioral or semantic failure.
+No candidate server has been installed and no release is qualified.
