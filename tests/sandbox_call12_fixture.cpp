@@ -91,10 +91,17 @@ int main(int argc,char** argv) {
         CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
         // A real POSIX ACL is also outside this backend. Linux changes the
         // mode's group bits when it installs the mask; no mode-only grant.
-        const unsigned char acl[]={2,0,0,0,1,0,7,0,255,255,255,255,
-            2,0,7,0,208,7,0,0,4,0,0,0,255,255,255,255,
+        unsigned char acl[]={2,0,0,0,1,0,7,0,255,255,255,255,
+            2,0,7,0,0,0,0,0,4,0,0,0,255,255,255,255,
             16,0,7,0,255,255,255,255,32,0,0,0,255,255,255,255};
+        // The named user must be mapped in the test's user namespace. A
+        // named owner entry still retains a real extended ACL on Linux.
+        const uid_t namedUid=getuid();
+        for (unsigned i=0;i<4;++i) acl[16+i]=static_cast<unsigned char>(namedUid>>(8*i));
         CHECK(fsetxattr(ad.get(),"system.posix_acl_access",acl,sizeof(acl),0)==0);
+        unsigned char storedAcl[sizeof(acl)]{};
+        CHECK(fgetxattr(ad.get(),"system.posix_acl_access",storedAcl,sizeof(storedAcl))==ssize_t(sizeof(acl)) &&
+              memcmp(storedAcl,acl,sizeof(acl))==0);
         CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==-45);
         CHECK(fremovexattr(ad.get(),"system.posix_acl_access")==0);
         CHECK(authorizeParent(ad.get(),(long)getpid(),(long)syscall(SYS_gettid))==0);
