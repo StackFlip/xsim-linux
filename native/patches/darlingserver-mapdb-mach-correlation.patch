@@ -1,0 +1,653 @@
+--- a/src/xsim-mach-correlation.h
++++ b/src/xsim-mach-correlation.h
+@@ -9,7 +9,29 @@
+     uint64_t kmsg, thread, actor, receiver, destination, remote, local;
+     uint32_t id, bits, size, voucher, audit[8], receiver_audit[8];
+     uint32_t receiver_name, result;
++    uint64_t actor_task, receiver_task, reply_object;
+ };
++
++/* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
++int xsim_mc_mapdb_enabled(void);
++void xsim_mc_copied(void *, const void *, const void *, uint32_t);
++void xsim_mc_mapdb_copy(const struct xsim_mc_packet *, const void *, const void *, uint32_t);
++void xsim_mc_mapdb_route(const struct xsim_mc_packet *);
++void xsim_mc_posting(void *);
++void xsim_mc_port_event(void *, int);
++void xsim_mc_port_retired(void *);
++void xsim_mc_task_retired(void *);
++void xsim_mc_bind_process(uint64_t, void *);
++void xsim_mc_bind_task(uint64_t, uint64_t);
++void xsim_mc_reply_copyout(void *, void *, void *, uint32_t, uint32_t);
++void xsim_mc_capability_copyout(const struct xsim_mc_packet *, uint64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t);
++void xsim_mc_header_right(void *, void *, uint32_t, void *, int, void *);
++void xsim_mc_entry_change(void *, uint32_t, void *);
++void xsim_mc_entry_changed(uint64_t, uint32_t, uint64_t, uint32_t, uint32_t, uint64_t);
++void xsim_mc_entry_bracket(const struct xsim_mc_packet *, uint64_t, uint32_t, uint64_t, uint32_t, uint32_t, uint64_t, int);
++void xsim_mc_destination_consumed(void *);
++void xsim_mc_capability_retired(uint64_t);
++
+ int xsim_mc_enabled(void);
+ void xsim_mc_emit(const char *stage, const struct xsim_mc_packet *, int begin);
+ void xsim_mc_retire(void *kmsg);
+--- a/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
++++ b/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
+@@ -9,7 +9,29 @@
+     uint64_t kmsg, thread, actor, receiver, destination, remote, local;
+     uint32_t id, bits, size, voucher, audit[8], receiver_audit[8];
+     uint32_t receiver_name, result;
++    uint64_t actor_task, receiver_task, reply_object;
+ };
++
++/* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
++int xsim_mc_mapdb_enabled(void);
++void xsim_mc_copied(void *, const void *, const void *, uint32_t);
++void xsim_mc_mapdb_copy(const struct xsim_mc_packet *, const void *, const void *, uint32_t);
++void xsim_mc_mapdb_route(const struct xsim_mc_packet *);
++void xsim_mc_posting(void *);
++void xsim_mc_port_event(void *, int);
++void xsim_mc_port_retired(void *);
++void xsim_mc_task_retired(void *);
++void xsim_mc_bind_process(uint64_t, void *);
++void xsim_mc_bind_task(uint64_t, uint64_t);
++void xsim_mc_reply_copyout(void *, void *, void *, uint32_t, uint32_t);
++void xsim_mc_capability_copyout(const struct xsim_mc_packet *, uint64_t, uint64_t, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t);
++void xsim_mc_header_right(void *, void *, uint32_t, void *, int, void *);
++void xsim_mc_entry_change(void *, uint32_t, void *);
++void xsim_mc_entry_changed(uint64_t, uint32_t, uint64_t, uint32_t, uint32_t, uint64_t);
++void xsim_mc_entry_bracket(const struct xsim_mc_packet *, uint64_t, uint32_t, uint64_t, uint32_t, uint32_t, uint64_t, int);
++void xsim_mc_destination_consumed(void *);
++void xsim_mc_capability_retired(uint64_t);
++
+ int xsim_mc_enabled(void);
+ void xsim_mc_emit(const char *stage, const struct xsim_mc_packet *, int begin);
+ void xsim_mc_retire(void *kmsg);
+--- a/duct-tape/src/misc.c
++++ b/duct-tape/src/misc.c
+@@ -8,6 +8,7 @@
+ #include <kern/turnstile.h>
+ #include <kern/thread_call.h>
+ #include <ipc/ipc_object.h>
++#include <ipc/ipc_entry.h>
+ #include <ipc/ipc_port.h>
+ #include <kern/host.h>
+ 
+@@ -134,9 +135,11 @@
+     if (!task) return;
+     dtape_task_t *dt = dtape_task_for_xnu_task(task);
+     if (receiver) {
++        p->receiver_task = (uintptr_t)task;
+         p->receiver = dt->p_ident.eid;
+         memcpy(p->receiver_audit, task->audit_token.val, sizeof(p->receiver_audit));
+     } else {
++        p->actor_task = (uintptr_t)task;
+         p->actor = dt->p_ident.eid;
+         memcpy(p->audit, task->audit_token.val, sizeof(p->audit));
+     }
+@@ -176,10 +179,18 @@
+         ip_lock(port);
+         if (ip_active(port)) {
+             p.receiver_name=port->ip_receiver_name;
+-            if (port->ip_receiver && port->ip_receiver != ipc_space_kernel && port->ip_receiver != ipc_space_reply)
++            if (port->ip_receiver_name && port->ip_receiver && port->ip_receiver != ipc_space_kernel && port->ip_receiver != ipc_space_reply)
+                 xsim_mc_actor(&p,port->ip_receiver->is_task,1);
+         }
+         ip_unlock(port);
+     }
++    if (xsim_mc_mapdb_enabled()) {
++        p.remote=(uintptr_t)port;
++        p.local=(uintptr_t)kmsg->ikm_header->msgh_local_port;
++        p.reply_object=IP_VALID(kmsg->ikm_header->msgh_local_port) ? p.local : 0;
++        xsim_mc_mapdb_route(&p);
++    }
+     xsim_mc_emit("translated-destination",&p,0);
+ }
++
++#include "xsim-mapdb-bridges.inc"
+--- /dev/null
++++ b/duct-tape/src/xsim-mapdb-bridges.inc
+@@ -0,0 +1,65 @@
++/* Observation only. Port locks are never acquired while holding recorder mutex. */
++void xsim_mc_copied(void *opaque, const void *header, const void *body, uint32_t size) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    struct xsim_mc_packet p=xsim_mc_packet_for(opaque);
++    xsim_mc_mapdb_copy(&p,header,body,size);
++}
++void xsim_mc_posting(void *opaque) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    ipc_kmsg_t kmsg=opaque;
++    ipc_port_t port=kmsg->ikm_header->msgh_remote_port;
++    struct xsim_mc_packet p=xsim_mc_packet_for(kmsg);
++    p.id=kmsg->ikm_header->msgh_id; p.bits=kmsg->ikm_header->msgh_bits;
++    p.size=kmsg->ikm_header->msgh_size; p.destination=(uintptr_t)port;
++    p.remote=(uintptr_t)port; p.local=(uintptr_t)kmsg->ikm_header->msgh_local_port;
++    /* Called before the mqueue lock: normal port-before-mqueue lock order. */
++    if (IP_VALID(port)) {
++        ip_lock(port);
++        if (ip_active(port)) {
++            p.receiver_name=port->ip_receiver_name;
++            if (port->ip_receiver_name && port->ip_receiver && port->ip_receiver!=ipc_space_kernel && port->ip_receiver!=ipc_space_reply)
++                xsim_mc_actor(&p,port->ip_receiver->is_task,1);
++        }
++        /* Emit while locked so owner snapshot and event have one observation point. */
++        xsim_mc_emit("posting-destination",&p,0);
++        ip_unlock(port);
++    }
++}
++void xsim_mc_port_event(void *opaque, int destroyed) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    ipc_port_t port=opaque;
++    struct xsim_mc_packet p=xsim_mc_packet_for(NULL);
++    p.destination=(uintptr_t)port; p.result=destroyed;
++    p.receiver_name=port->ip_receiver_name;
++    if (port->ip_receiver_name && port->ip_receiver && port->ip_receiver!=ipc_space_kernel && port->ip_receiver!=ipc_space_reply)
++        xsim_mc_actor(&p,port->ip_receiver->is_task,1);
++    /* Caller already holds the port lock. */
++    xsim_mc_mapdb_route(&p);
++}
++void xsim_mc_bind_process(uint64_t process, void *opaque) {
++    if (!xsim_mc_mapdb_enabled() || !opaque) return;
++    dtape_task_t *task=opaque;
++    xsim_mc_bind_task(process,(uintptr_t)&task->xnu_task);
++}
++void xsim_mc_reply_copyout(void *opaque, void *space, void *opaque_entry, uint32_t name, uint32_t disposition) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    struct xsim_mc_packet p=xsim_mc_packet_for(opaque);
++    ipc_entry_t entry=opaque_entry;
++    xsim_mc_capability_copyout(&p,(uintptr_t)space,(uintptr_t)entry,(uintptr_t)entry->ie_object,entry->ie_bits,IE_BITS_GEN(entry->ie_bits),name,disposition);
++}
++void xsim_mc_header_right(void *opaque, void *space, uint32_t name, void *opaque_entry, int after, void *object) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    ipc_entry_t entry=opaque_entry;
++    struct xsim_mc_packet p=xsim_mc_packet_for(opaque);
++    xsim_mc_entry_bracket(&p,(uintptr_t)space,name,(uintptr_t)entry,entry->ie_bits,IE_BITS_GEN(entry->ie_bits),
++        after ? (uintptr_t)object : (uintptr_t)entry->ie_object,after);
++}
++void xsim_mc_entry_change(void *space, uint32_t name, void *opaque_entry) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    ipc_entry_t entry=opaque_entry;
++    xsim_mc_entry_changed((uintptr_t)space,name,(uintptr_t)entry,entry->ie_bits,IE_BITS_GEN(entry->ie_bits),(uintptr_t)entry->ie_object);
++}
++void xsim_mc_destination_consumed(void *opaque) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    xsim_mc_capability_retired((uintptr_t)opaque);
++}
+--- a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
+@@ -2037,6 +2037,8 @@
+ 		return MACH_SEND_INVALID_DATA;
+ 	}
+ 
++	xsim_mc_copied(kmsg,&legacy_base.header,kmsg->ikm_header+1,size-LEGACY_HEADER_SIZE_DELTA);
++
+ 	/* unreachable if !DEBUG */
+ 	__unreachable_ok_push
+ 	if (DEBUG_KPRINT_SYSCALL_PREDICATE(DEBUG_KPRINT_SYSCALL_IPC_MASK)) {
+@@ -3101,6 +3103,7 @@
+ 			/*
+ 			 *	copyin the destination.
+ 			 */
++			if (dest_type == MACH_MSG_TYPE_MOVE_SEND_ONCE) xsim_mc_header_right(kmsg,space,dest_name,dest_entry,0,NULL);
+ 			kr = ipc_right_copyin(space, dest_name, dest_entry,
+ 			    dest_type, (IPC_OBJECT_COPYIN_FLAGS_ALLOW_IMMOVABLE_SEND |
+ 			    IPC_OBJECT_COPYIN_FLAGS_ALLOW_DEAD_SEND_ONCE),
+@@ -3110,6 +3113,7 @@
+ 			if (kr != KERN_SUCCESS) {
+ 				goto invalid_dest;
+ 			}
++			if (dest_type == MACH_MSG_TYPE_MOVE_SEND_ONCE) xsim_mc_header_right(kmsg,space,dest_name,dest_entry,1,dest_port);
+ 			assert(IO_VALID(dest_port));
+ 			assert(!IP_VALID(release_port));
+ 
+@@ -4767,6 +4771,7 @@
+ 				    reply_type, IPC_OBJECT_COPYOUT_FLAGS_NONE, NULL, NULL,
+ 				    ip_to_object(reply));
+ 				assert(kr == KERN_SUCCESS);
++				xsim_mc_reply_copyout(kmsg,space,entry,reply_name,reply_type);
+ 				/* reply port is unlocked */
+ 			} else {
+ 				reply_name = CAST_MACH_PORT_TO_NAME(reply);
+@@ -4904,6 +4909,7 @@
+ 		if (ip_active(dest)) {
+ 			ipc_object_copyout_dest(space, ip_to_object(dest),
+ 			    dest_type, &dest_name);
++			if (dest_type == MACH_MSG_TYPE_PORT_SEND_ONCE) xsim_mc_destination_consumed(kmsg);
+ 			/* dest is unlocked */
+ 		} else {
+ 			ipc_port_timestamp_t timestamp;
+--- a/duct-tape/xnu/osfmk/ipc/ipc_entry.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_entry.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2004 Apple Computer, Inc. All rights reserved.
+  *
+@@ -465,6 +466,7 @@
+ 	mach_port_name_t        name,
+ 	__assert_only ipc_entry_t entry)
+ {
++	xsim_mc_entry_change(space,name,entry);
+ 	ipc_entry_t table;
+ 	ipc_entry_num_t size;
+ 	mach_port_index_t index;
+--- a/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_mqueue.c
+@@ -757,6 +757,7 @@
+ 	uint64_t reserved_prepost = 0;
+ 	boolean_t destroy_msg = FALSE;
+ 
++	xsim_mc_posting(kmsg);
+ 	ipc_kmsg_trace_send(kmsg, option);
+ 
+ 	/*
+--- a/duct-tape/xnu/osfmk/ipc/ipc_port.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_port.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2019 Apple Inc. All rights reserved.
+  *
+@@ -583,6 +584,7 @@
+ {
+ 	ipc_mqueue_t    mqueue = &port->ip_messages;
+ 	boolean_t       reap_messages = FALSE;
++	xsim_mc_port_event(port,should_destroy);
+ 
+ 	/*
+ 	 * Pull ourselves out of any sets to which we belong.
+--- a/duct-tape/xnu/osfmk/ipc/ipc_object.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_object.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ /*
+  * Copyright (c) 2000-2020 Apple Inc. All rights reserved.
+  *
+@@ -1296,6 +1297,7 @@
+ 	ipc_object_t    object)
+ {
+ 	if (otype == IOT_PORT) {
++		xsim_mc_port_retired(object);
+ 		ipc_port_finalize(ip_object_to_port(object));
+ 	}
+ 	io_lock_destroy(object);
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -1,3 +1,4 @@
++#include <ipc/xsim-mach-correlation.h>
+ #include "darlingserver/rpc.h"
+ #include "mach/kern_return.h"
+ #include "mach/task_info.h"
+@@ -254,6 +255,7 @@
+ 
+ 	dtape_hooks->task_context_dispose(task->context);
+ 
++	xsim_mc_task_retired(&task->xnu_task);
+ 	free(task);
+ };
+ 
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -349,6 +349,7 @@
+         error = _startupBinding.open(_pid, _startupIdentityLocked(), startupLoader);
+     }
+     auto identity = _startupIdentityLocked();
++    xsim_mc_bind_process(_eid,_dtapeTask);
+     xsim_mc_process(_eid,_pid,_nspid,_startupEpoch,identity.auditPid,identity.auditVersion);
+     processLog.info() << "XSIM_STARTUP_OPEN pid=" << _pid << " nspid=" << _nspid
+         << " process=" << _eid << " epoch=" << _startupEpoch << " audit_pid=" << identity.auditPid
+--- a/src/mach-correlation-recorder.cpp
++++ b/src/mach-correlation-recorder.cpp
+@@ -37,7 +37,11 @@
+     uint64_t *state = nullptr, next_message = 0, next_rpc = 0;
+     std::array<Message, 1024> messages{};
+     std::array<Rpc, 4096> rpcs{};
++    bool mapdb = false;
+     Recorder() {
++        const char *selector = std::getenv("XSIM_MACH_CORRELATION_SELECTOR");
++        if (selector && std::strcmp(selector,"mapdb-v1")) return;
++        mapdb = selector != nullptr;
+         const char *path = std::getenv("XSIM_MACH_CORRELATION_PATH");
+         constexpr char root[] = "/mnt/DATA/xsim-linux-cache/";
+         if (!path || std::strncmp(path, root, sizeof(root)-1)) return;
+@@ -96,6 +100,8 @@
+ };
+ Recorder &recorder() { static Recorder value; return value; }
+ }
++
++#include "xsim-mapdb-recorder.inc"
+ 
+ extern "C" int xsim_mc_enabled() { PreserveErrno saved; return recorder().state != nullptr; }
+ 
+@@ -131,7 +137,8 @@
+     std::lock_guard guard(s.mutex);
+     Message *message = nullptr;
+     for (auto &m : s.messages) if (m.key == p->kmsg && p->kmsg) { message = &m; break; }
+-    if (begin && (p->id == 40231 || p->id == 40331)) {
++    if (s.mapdb) { if (mc_emit_locked(s,stage,p,begin)) return; }
++    if (begin && !s.mapdb && (p->id == 40231 || p->id == 40331)) {
+         /* A begin for a live entry is an integrity failure in the diagnostic.
+          * End the recorder, never silently join separate allocations. */
+         if (message) { ++s.state[4]; s.state[5] = 5; return; }
+@@ -169,6 +176,7 @@
+ extern "C" void xsim_mc_retire(void *kmsg) {
+     PreserveErrno saved; auto &s = recorder(); if (!s.state) return;
+     std::lock_guard guard(s.mutex);
++    if (s.mapdb) mc_retire_locked(reinterpret_cast<uint64_t>(kmsg));
+     for (auto &m : s.messages) if (m.key == reinterpret_cast<uint64_t>(kmsg) && m.key) {
+         if (s.accept()) {
+             char line[256];
+@@ -201,11 +209,13 @@
+         }
+     }
+     std::lock_guard guard(s.mutex); if (!s.accept()) return;
++    if (s.mapdb) mc_process_locked(s,process,epoch,audit_pid,audit_version);
+     char line[512];
+     int n = std::snprintf(line,sizeof(line),
+         "{\"stage\":\"process-epoch\",\"ns\":%llu,\"process\":%llu,\"server_namespace_pid\":%d,"
+-        "\"darwin_pid\":%d,\"start_ticks\":%s,\"epoch\":%llu,\"audit_pid\":%u,\"audit_version\":%u}\n",
++        "\"darwin_pid\":%d,\"start_ticks\":%s,\"epoch\":%llu,\"audit_pid\":%u,\"audit_version\":%u%s}\n",
+         (unsigned long long)monotonic_ns(),(unsigned long long)process,pid,nspid,
+-        start ? std::to_string(start).c_str() : "null",(unsigned long long)epoch,audit_pid,audit_version);
++        start ? std::to_string(start).c_str() : "null",(unsigned long long)epoch,audit_pid,audit_version,
++        s.mapdb ? mc_process_suffix(process).c_str() : "");
+     s.write_record(line,n);
+ }
+--- /dev/null
++++ b/src/xsim-mapdb-recorder.inc
+@@ -0,0 +1,296 @@
++/* Included after Recorder definition. All mc_*_locked functions require its mutex.
++ * No reference is retained and no kernel object is dereferenced in this file. */
++namespace {
++constexpr size_t MC_WIRE_MAX=512;
++struct McPort { uint64_t object=0, token=0; };
++struct McProcess { uint64_t process=0, task=0, epoch=0; uint32_t pid=0, version=0; };
++struct McRoute {
++    uint64_t request=0, port=0, right=0, owner=0, task=0;
++    uint32_t audit[8]{}, name=0, disposition=0;
++    uint64_t space=0, entry=0, object=0, bracket=0, invalidated_bracket=0;
++    uint32_t entry_bits=0, generation=0;
++    bool binding=false, retired=false;
++};
++struct McEntryProof {
++    uint64_t right=0, port=0, request=0, space=0, entry=0, object=0, bracket=0, rpc=0;
++    uint32_t name=0, generation=0, bits=0;
++    bool moved=false;
++};
++struct McWire {
++    xsim_mc_packet p{};
++    std::array<unsigned char,MC_WIRE_MAX> bytes{};
++    uint32_t size=0;
++    bool complete=false, selected=false, reply=false;
++    uint64_t token=0, destination=0, reply_port=0, right=0;
++    std::array<uint64_t,32> candidates{};
++    unsigned count=0;
++    McEntryProof proof{};
++};
++struct McExtension {
++    std::array<McPort,2048> ports{};
++    std::array<McProcess,4096> processes{};
++    std::array<McRoute,1024> routes{};
++    std::array<McWire,1024> wires{};
++    uint64_t port_sequence=0, right_sequence=0, bracket_sequence=0;
++};
++McExtension &mc_extension() { static McExtension value; return value; }
++std::string mc_nullable(uint64_t n) { return n ? std::to_string(n) : "null"; }
++void mc_fail(Recorder &s) { ++s.state[4]; s.state[5]=5; }
++McWire *mc_wire(uint64_t key) {
++    for (auto &w:mc_extension().wires) if (key && w.p.kmsg==key) return &w;
++    return nullptr;
++}
++McProcess *mc_process(uint64_t process, bool create=false) {
++    auto &e=mc_extension();
++    for (auto &p:e.processes) if (process && p.process==process) return &p;
++    if (create && process) for (auto &p:e.processes) if (!p.process) { p.process=process; return &p; }
++    return nullptr;
++}
++uint64_t mc_epoch(uint64_t process,uint64_t task,const uint32_t audit[8]) {
++    auto p=mc_process(process);
++    return p && p->task==task && p->pid==audit[5] && p->version==audit[7] ? p->epoch : 0;
++}
++std::string mc_process_suffix(uint64_t process) {
++    auto p=mc_process(process);
++    return ",\"task\":"+mc_nullable(p?p->task:0);
++}
++void mc_process_locked(Recorder &s,uint64_t process,uint64_t epoch,uint32_t pid,uint32_t version) {
++    auto p=mc_process(process,true);
++    if (!p) {mc_fail(s);return;}
++    p->epoch=epoch;p->pid=pid;p->version=version;
++}
++McPort *mc_port(Recorder &s,uint64_t object,bool create) {
++    if (!object || object==UINT64_MAX) return nullptr;
++    auto &e=mc_extension();
++    for (auto &p:e.ports) if (p.object==object) return &p;
++    if (create) for (auto &p:e.ports) if (!p.object) {p={object,++e.port_sequence};return &p;}
++    if (create) mc_fail(s);
++    return nullptr;
++}
++std::string mc_audit(const uint32_t a[8]) {
++    std::string result="[";
++    for (unsigned i=0;i<8;++i) { if(i) result+=","; result+=std::to_string(a[i]); }
++    return result+"]";
++}
++void mc_record(Recorder &s,const std::string &line) {
++    if (s.accept()) s.write_record(line.data(),line.size());
++}
++uint64_t mc_message(Recorder &s,uint64_t key) {
++    for (auto &m:s.messages) if(m.key==key && key) { mc_fail(s);return 0; }
++    for (auto &m:s.messages) if(!m.key) {m={key,++s.next_message};return m.token;}
++    mc_fail(s);return 0;
++}
++std::string mc_wire_hex(const McWire &w) {
++    if(!w.complete) return "null";
++    constexpr char digits[]="0123456789abcdef";
++    std::string out="\"";out.reserve(2*w.size+2);
++    for(uint32_t i=0;i<w.size;++i){out+=digits[w.bytes[i]>>4];out+=digits[w.bytes[i]&15];}
++    return out+"\"";
++}
++bool mc_emit_locked(Recorder &s,const char *stage,const xsim_mc_packet *p,int /*begin*/) {
++    auto w=mc_wire(p->kmsg);
++    if (!w || !w->selected) return true;
++    Rpc *r=s.rpc(p->thread);if(r)r->traced=true;
++    std::string candidates="[";
++    for(unsigned i=0;i<w->count;++i){if(i)candidates+=",";candidates+=std::to_string(w->candidates[i]);}
++    candidates+="]";
++    bool copied=!std::strcmp(stage,"copied-user-header");
++    std::string row="{\"stage\":\""+std::string(stage)+"\",\"ns\":"+std::to_string(monotonic_ns())+
++      ",\"message\":"+std::to_string(w->token)+",\"kmsg_address\":"+std::to_string(p->kmsg)+
++      ",\"rpc\":"+std::to_string(r?r->token:0)+",\"thread\":"+std::to_string(p->thread)+
++      ",\"actor_process\":"+std::to_string(p->actor)+",\"audit\":"+mc_audit(p->audit)+
++      ",\"id\":"+std::to_string(p->id)+",\"bits\":"+std::to_string(p->bits)+",\"size\":"+std::to_string(p->size)+
++      ",\"remote\":"+std::to_string(p->remote)+",\"local\":"+std::to_string(p->local)+",\"voucher\":"+std::to_string(p->voucher)+
++      ",\"destination_object\":"+std::to_string(p->destination)+
++      ",\"receiver_process\":"+mc_nullable(p->receiver)+",\"receiver_name\":"+mc_nullable(p->receiver_name)+
++      ",\"receiver_audit\":"+(p->receiver?mc_audit(p->receiver_audit):"null")+",\"result\":"+std::to_string(p->result)+
++      ",\"options\":"+std::to_string(r?r->option:0)+",\"send_size\":"+std::to_string(r?r->send:0)+
++      ",\"receive_size\":"+std::to_string(r?r->receive:0)+",\"receive_name\":"+std::to_string(r?r->name:0)+
++      ",\"timeout\":"+std::to_string(r?r->timeout:0)+",\"priority\":"+std::to_string(r?r->priority:0)+
++      ",\"selector\":\"mapdb-v1\",\"role\":\""+(w->reply?"reply-candidate":"request")+"\",\"request\":"+
++      mc_nullable(w->reply?(w->count==1?w->candidates[0]:0):w->token)+",\"request_candidates\":"+candidates+
++      ",\"actor_task\":"+mc_nullable(p->actor_task)+",\"actor_epoch\":"+mc_nullable(mc_epoch(p->actor,p->actor_task,p->audit))+
++      ",\"receiver_task\":"+mc_nullable(p->receiver_task)+",\"receiver_epoch\":"+mc_nullable(mc_epoch(p->receiver,p->receiver_task,p->receiver_audit))+
++      ",\"destination_token\":"+mc_nullable(w->destination)+",\"reply_port_object\":"+mc_nullable(w->p.reply_object)+
++      ",\"reply_port_token\":"+mc_nullable(w->reply_port)+",\"reply_right_token\":"+mc_nullable(w->right)+
++      ",\"wire_hex\":"+(copied?mc_wire_hex(*w):"null")+",\"wire_size\":"+(copied?std::to_string(w->size):"null")+
++      ",\"bytes_complete\":"+(copied&&w->complete?"true":"false")+"}\n";
++    if (!std::strcmp(stage,"reply-right-consumed")) {
++        row.resize(row.size()-2);
++        row+=",\"space\":"+std::to_string(w->proof.space)+",\"entry\":"+std::to_string(w->proof.entry)+
++          ",\"entry_bits\":"+std::to_string(w->proof.bits)+",\"right_name\":"+std::to_string(w->proof.name)+
++          ",\"name_generation\":"+std::to_string(w->proof.generation)+",\"port_object\":"+std::to_string(w->proof.object)+
++          ",\"bracket\":"+std::to_string(w->proof.bracket)+",\"locked_copyin_bracket\":true,\"disposition\":18}\n";
++    }
++    mc_record(s,row);
++    return true;
++}
++void mc_retire_locked(uint64_t key) {
++    auto w=mc_wire(key);if(w)*w={};
++}
++}
++extern "C" int xsim_mc_mapdb_enabled() {
++    PreserveErrno saved;auto &s=recorder();return s.state && s.mapdb;
++}
++extern "C" void xsim_mc_bind_task(uint64_t process,uint64_t task) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);auto p=mc_process(process,true);
++    if(p)p->task=task;else mc_fail(s);
++}
++extern "C" void xsim_mc_mapdb_copy(const xsim_mc_packet *p,const void *header,const void *body,uint32_t size) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);
++    if(mc_wire(p->kmsg)){mc_fail(s);return;}
++    McWire *w=nullptr;for(auto &candidate:mc_extension().wires)if(!candidate.p.kmsg){w=&candidate;break;}
++    if(!w){mc_fail(s);return;}
++    w->p=*p;w->size=size;
++    /* The header and body are already copied server memory, never user pointers. */
++    uint32_t fields[6];std::memcpy(fields,header,sizeof(fields));
++    w->p.bits=fields[0];w->p.size=size;w->p.remote=fields[2];w->p.local=fields[3];w->p.voucher=fields[4];w->p.id=fields[5];
++    if(size>=24 && size<=MC_WIRE_MAX){
++        std::memcpy(w->bytes.data(),header,24);std::memcpy(w->bytes.data()+24,body,size-24);w->complete=true;
++    }
++    static const char selector[]="getServerStoreNonBlockingWithCompletionHandler:";
++    bool payload=false;
++    if(w->complete)for(uint32_t i=24;i+sizeof(selector)<=size;++i)
++        if(!std::memcmp(w->bytes.data()+i,selector,sizeof(selector))){payload=true;break;}
++    if(w->p.id==0x40000000 && w->p.bits==0x131513 && fields[1]==300 && size==300 && payload){
++        w->selected=true;w->token=mc_message(s,p->kmsg);
++        mc_emit_locked(s,"copied-user-header",&w->p,1);
++    }
++}
++extern "C" void xsim_mc_mapdb_route(const xsim_mc_packet *p) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);
++    auto &e=mc_extension();
++    if(!p->kmsg){
++        auto port=mc_port(s,p->destination,false);if(!port)return;
++        mc_record(s,"{\"stage\":\"receive-right-cleared\",\"ns\":"+std::to_string(monotonic_ns())+
++          ",\"port_token\":"+std::to_string(port->token)+",\"port_object\":"+std::to_string(port->object)+
++          ",\"receiver_process\":"+mc_nullable(p->receiver)+",\"receiver_task\":"+mc_nullable(p->receiver_task)+
++          ",\"receiver_epoch\":"+mc_nullable(mc_epoch(p->receiver,p->receiver_task,p->receiver_audit))+
++          ",\"receiver_name\":"+mc_nullable(p->receiver_name)+",\"receiver_audit\":"+(p->receiver?mc_audit(p->receiver_audit):"null")+
++          ",\"destroyed\":"+(p->result?"true":"false")+"}\n");return;
++    }
++    auto w=mc_wire(p->kmsg);if(!w)return;
++    if(!w->selected){
++        auto port=mc_port(s,p->destination,false);if(!port)return;
++        for(auto &route:e.routes)if(route.request && route.port==port->token){
++            if(w->count==w->candidates.size()){mc_fail(s);return;}
++            w->candidates[w->count++]=route.request;
++        }
++        if(!w->count)return;
++        w->selected=true;w->reply=true;w->token=mc_message(s,p->kmsg);w->destination=port->token;
++        w->reply_port=port->token;w->p.reply_object=p->destination;
++        /* An endpoint alone remains a candidate. Only the witnessed real
++         * MOVE_SEND_ONCE bracket can carry the concrete copyout capability. */
++        if(w->proof.moved && w->proof.port==port->token){
++            w->right=w->proof.right;w->count=1;w->candidates[0]=w->proof.request;
++        }
++        mc_emit_locked(s,"copied-user-header",&w->p,1);
++        mc_emit_locked(s,"copyin-result",p,0);
++        if(w->right)mc_emit_locked(s,"reply-right-consumed",p,0);
++    }else if(!w->reply){
++        auto dest=mc_port(s,p->destination,true);
++        auto reply=mc_port(s,p->reply_object,true);
++        w->destination=dest?dest->token:0;w->reply_port=reply?reply->token:0;w->p.reply_object=p->reply_object;
++        if(reply){
++            McRoute *route=nullptr;
++            for(auto &candidate:e.routes)if(!candidate.request){route=&candidate;break;}
++            if(!route){mc_fail(s);return;}
++            w->right=++e.right_sequence;route->request=w->token;route->port=reply->token;route->right=w->right;
++        }
++    }
++}
++extern "C" void xsim_mc_capability_copyout(const xsim_mc_packet *p,uint64_t space,uint64_t entry,uint64_t object,uint32_t bits,uint32_t generation,uint32_t name,uint32_t disposition) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);auto w=mc_wire(p->kmsg);
++    if(!w||!w->selected||w->reply||!w->right)return;
++    if (!name || name==UINT32_MAX) return;
++    for(auto &route:mc_extension().routes)if(route.request==w->token){
++        route.owner=p->actor;route.task=p->actor_task;route.name=name;route.disposition=disposition;
++        std::memcpy(route.audit,p->audit,sizeof(route.audit));
++        auto port=mc_port(s,object,false);
++        if (disposition==18 && port && port->token==route.port) {
++            route.space=space;route.entry=entry;route.object=object;route.entry_bits=bits;route.generation=generation;route.binding=true;
++        }
++        mc_record(s,"{\"stage\":\"reply-right-copyout\",\"ns\":"+std::to_string(monotonic_ns())+
++          ",\"request\":"+std::to_string(w->token)+",\"message\":"+std::to_string(w->token)+
++          ",\"kmsg_address\":"+std::to_string(p->kmsg)+",\"reply_port_token\":"+std::to_string(route.port)+
++          ",\"reply_right_token\":"+std::to_string(route.right)+",\"receiver_process\":"+std::to_string(p->actor)+
++          ",\"actor_process\":"+std::to_string(p->actor)+",\"actor_task\":"+mc_nullable(p->actor_task)+
++          ",\"actor_epoch\":"+mc_nullable(mc_epoch(p->actor,p->actor_task,p->audit))+",\"audit\":"+mc_audit(p->audit)+
++          ",\"receiver_task\":"+mc_nullable(p->actor_task)+",\"receiver_epoch\":"+mc_nullable(mc_epoch(p->actor,p->actor_task,p->audit))+
++          ",\"receiver_audit\":"+mc_audit(p->audit)+",\"receiver_name\":"+std::to_string(name)+
++          ",\"disposition\":"+std::to_string(disposition)+",\"space\":"+std::to_string(space)+
++          ",\"entry\":"+std::to_string(entry)+",\"entry_bits\":"+std::to_string(bits)+
++          ",\"name_generation\":"+std::to_string(generation)+",\"right_name\":"+std::to_string(name)+
++          ",\"port_object\":"+std::to_string(object)+"}\n");return;
++    }
++}
++extern "C" void xsim_mc_port_retired(void *object) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);auto p=mc_port(s,reinterpret_cast<uint64_t>(object),false);if(!p)return;
++    mc_record(s,"{\"stage\":\"port-retired\",\"ns\":"+std::to_string(monotonic_ns())+
++      ",\"port_token\":"+std::to_string(p->token)+",\"port_object\":"+std::to_string(p->object)+"}\n");
++    for(auto &r:mc_extension().routes)if(r.port==p->token)r={};
++    *p={};
++}
++extern "C" void xsim_mc_task_retired(void *task) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);auto address=reinterpret_cast<uint64_t>(task);
++    for(auto &p:mc_extension().processes)if(p.task==address){
++        mc_record(s,"{\"stage\":\"task-retired\",\"ns\":"+std::to_string(monotonic_ns())+
++          ",\"task\":"+std::to_string(address)+",\"process\":"+std::to_string(p.process)+
++          ",\"epoch\":"+mc_nullable(p.epoch)+"}\n");p={};
++    }
++}
++extern "C" void xsim_mc_entry_changed(uint64_t space,uint32_t name,uint64_t entry,uint32_t bits,uint32_t generation,uint64_t object) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);
++    for(auto &r:mc_extension().routes)if(r.binding && r.space==space && r.name==name){
++        r.binding=false;r.invalidated_bracket=r.bracket;
++        mc_record(s,"{\"stage\":\"reply-right-entry-invalidated\",\"ns\":"+std::to_string(monotonic_ns())+
++          ",\"reply_right_token\":"+std::to_string(r.right)+",\"reply_port_token\":"+std::to_string(r.port)+
++          ",\"space\":"+std::to_string(space)+",\"entry\":"+std::to_string(entry)+
++          ",\"entry_bits\":"+std::to_string(bits)+",\"right_name\":"+std::to_string(name)+
++          ",\"name_generation\":"+std::to_string(generation)+",\"port_object\":"+std::to_string(r.object)+
++          ",\"entry_object\":"+std::to_string(object)+",\"bracket\":"+mc_nullable(r.bracket)+",\"reason\":\"entry-modified\"}\n");
++    }
++}
++extern "C" void xsim_mc_entry_bracket(const xsim_mc_packet *p,uint64_t space,uint32_t name,uint64_t entry,uint32_t bits,uint32_t generation,uint64_t object,int after) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);auto w=mc_wire(p->kmsg);if(!w)return;
++    auto rpc=s.rpc(p->thread);if(!rpc)return;
++    if(!after){
++        w->proof={};
++        for(auto &r:mc_extension().routes)if(r.binding && !r.retired && r.space==space && r.name==name &&
++          r.entry==entry && r.entry_bits==bits && r.generation==generation && r.object==object &&
++          r.owner==p->actor && r.task==p->actor_task && r.audit[5]==p->audit[5] && r.audit[7]==p->audit[7]){
++            r.bracket=++mc_extension().bracket_sequence;
++            w->proof={r.right,r.port,r.request,space,entry,object,r.bracket,rpc->token,name,generation,bits,false};
++            return;
++        }
++    }else if(w->proof.right && w->proof.space==space && w->proof.name==name && w->proof.entry==entry &&
++      w->proof.object==object && w->proof.rpc==rpc->token){
++        auto port=mc_port(s,object,false);
++        /* Existing space write lock is held across both hooks and real copyin.
++         * No other thread can destroy/reuse this entry inside the bracket. */
++        if(port && port->token==w->proof.port)for(auto &r:mc_extension().routes)
++            if(r.right==w->proof.right && !r.binding && r.invalidated_bracket==w->proof.bracket){w->proof.moved=true;return;}
++        w->proof={};
++    }
++}
++extern "C" void xsim_mc_capability_retired(uint64_t kmsg) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);auto w=mc_wire(kmsg);
++    if(!w||!w->selected||!w->reply||!w->right||!w->proof.moved)return;
++    for(auto &r:mc_extension().routes)if(r.right==w->right && !r.retired){
++        r.retired=true;r.binding=false;
++        mc_record(s,"{\"stage\":\"reply-right-retired\",\"ns\":"+std::to_string(monotonic_ns())+
++          ",\"reply_right_token\":"+std::to_string(r.right)+",\"reply_port_token\":"+std::to_string(r.port)+
++          ",\"port_object\":"+std::to_string(r.object)+",\"request\":"+std::to_string(r.request)+
++          ",\"consuming_message\":"+std::to_string(w->token)+",\"reason\":\"destination-copyout-consumed\"}\n");
++        w->right=0;return;
++    }
++}

@@ -1,8 +1,61 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Keep the measured lsd current-image/audit association diagnostic only; runtime identity still lacks actual validity eligibility and every prior mechanism stop remains binding.
+Next: Bootstrap should authenticate the qualified bounded mapdb recorder in its own matching prefix, capture one current original Settings request route, and restore its own base while every held mechanism stays stopped.
 
+
+
+## Bounded mapdb Mach transport diagnostic qualifies, 2026-10-24
+
+Evidence: `.cache/evidence/native-mapdb-mach-correlation-20261024-r1/report.md`.
+
+Server `46d17937` qualifies on aux without an RPC ABI change. Disabled
+baseline/candidate comparisons preserve actual payloads and returns. Enabled
+public two-vector controls join exact selected 300-byte requests to current
+process/task/audit generations, real shared-port/kmsg lifetimes, receive
+handoff/copyout and concrete send-once reply entry consumption. The independent
+oracle closes 19/19 actual RPCs and four selected message lifetimes across
+117 rows with zero drops. Same-ID unrelated content stays excluded; the actual
+7 ms timeout remains `0x10004003` before a different RPC receives its reply.
+Real port/address/entry reuse and both selected task retirements are observed.
+
+Six live Mach/aux regressions, legacy local/nine-pair cross-task controls and
+the eight-call continuation fixture pass. The unchanged legacy oracle closes
+178/178 RPCs and 23 message lifetimes across 467 rows without drops. Limit and
+deadline controls preserve real transport outcomes and report censored traces.
+Eleven offline recorder modes, six legacy tests and 55 oracle tests pass.
+All 573 repository tests pass with zero skips in 240.667825 seconds,
+zero source drift, fresh writable DATA fixtures, normal host /tmp and 286
+aux-only Docker commands. The first suite's 14 missing-host-GDB skips and the
+second suite's one unrelated census failure remain preserved. That failure is
+deterministically reproduced: raw maps substring `r-xp` also matches a random
+`observer-xp` pathname and counts GDB's read-only mapping. The observer and
+identity/backend source remain unchanged; its lexical bug remains for its owner.
+The final fresh full suite passes. All three rounds and exact evidence remain.
+
+Frozen server-only DIAGNOSTIC provider:
+`/mnt/DATA/xsim-linux-cache/native-mapdb-mach-correlation-20261024-r1-provider`.
+Snapshot SHA `a767534d2405695b37852c7ad09dac064123666d59ee1860298f528976ea0026`, 457 exact payloads,
+files 0444/directories 0555, independently verified. The install tar contains
+only `usr/bin/darlingserver`. Receiving instructions preserve current bootstrap
+composition d3e03571, explain selector/content and actual lifetime selection,
+900-second setup/capture headroom, unknowns, actual shutdown/quiescence and
+truthful state0. No lsd EVIDENCE runtime authority or mutable provider is handed
+off. No original Settings replay or Apple debugger runs in aux. The original
+mapdb destination/current owner, delivery, handler and reply stay UNVERIFIED.
+
+Accepted installed bytes and exact metadata, both accepted overlay files,
+wl75b selection and mounts are restored. After fixture archival the passive
+census retains three persistent live tuples and 52 zombies,
+delta +14 from the actual 38 at entry. All preexisting zombies and
+seven prior unknowns remain untouched. Thirteen additions have exact prior
+live-tuple provenance; first-baseline mldr `1070982/3314176` has none and remains
+UNKNOWN. No reaping or restart hides the failed historical exact-two gate.
+No live server, bridge, tracer or round survivor remains. A final passive
+post-commit witness is recorded beside this closure. Both depth2 workers used
+Codex gpt-6.1-sol high/priority, transferred ownership and started no descendants.
+No xsim-native/other-owner entry, held mechanism, Blocker/Evidence, PORTING gate,
+metric or Simulator acceptance change occurs. Nothing is pushed.
 
 ## Original lsd current-image and audit association qualifies diagnostically, 2026-10-24
 
