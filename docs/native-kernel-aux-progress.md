@@ -1,7 +1,46 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Bootstrap may qualify the server-only Mach completion diagnostic on one bounded actual Settings graph with a new prefix; signing identity remains stopped at the XNU eligibility precondition.
+Next: Original lsd now has a separately frozen offline cryptographic format result; runtime identity still requires separately authorized actual validity eligibility and current-target/audit binding, with every prior mechanism stop retained.
+
+
+## Original lsd embedded Info offline verifier qualifies, 2026-10-24
+
+Evidence: `.cache/evidence/native-lsd-embedded-info-verifier-20261024-r1/report.md`.
+Original lsd c80519c2 returns ACCEPT under separately versioned verifier v2
+16effeae in one measured read-only aux run, exit 0 in 1.496916 seconds. Its
+unique 241-byte __TEXT,__info_plist matches slot 1 a9489938, with signed
+section/header/code-page coverage. All five pages, CMS math and both agility
+attributes, production chain and official root pass. This is an offline
+standalone-file cryptographic result. Apple's runtime representation selector
+was not executed. Temporal validity remains unevaluated and revocation UNKNOWN.
+No Apple executable runs, runtime authority or entitlement trust is granted.
+
+V1 stays byte-identical at 75f2eb56 and still reports its exact unsupported
+slot-1 result. Runningboardd's old live output is byte-identical to its prior
+control; v2 matches every shared crypto fact. All old approval, policy, compiler,
+proof and toolchain pins remain unchanged. Source and test workers commit only
+their owned new files as 8f75e67 and ee1ae0d, with no descendants or containers.
+72 signing tests pass. Full-suite evidence and any preserved setup failures are
+in the report; the final suite passes with zero source drift and no skips.
+
+Frozen offline validation artifact: `/mnt/DATA/xsim-linux-cache/native-lsd-embedded-info-validation-v2-20261024-r1`; snapshot SHA
+`98ea8269fbbcd6b7ecd48ab497f1746cd242c02adfc96ef3773eb78554179632`. It contains exact read-only inventory, v1/v2 sources,
+new isolated toolchain, primary contract, complete command/proof evidence and
+numbered next steps. It is not installable or an approved lsd runtime verdict.
+No current approval constant is changed to accept it.
+
+Final read-only aux census retains three persistent live processes and all 27
+preexisting zombies including six unknown. Final zombie count is 27,
+with 0 new identities recorded separately. The old exact-two-zombie
+check remains FAILED. Installed/overlay hashes and exact metadata, wl75b prefix
+entries and absent-target marker are unchanged. No live server, bridge, tracer
+or test survivor remains. No restart/reap, provider/prefix/mount change, backend,
+status/identity/dynamic-validity work or stopped-brief retry occurs.
+The next runtime prerequisite remains actual original-lsd validity eligibility
+and current-target/audit binding before CS_OPS_IDENTITY can succeed. Static
+ACCEPT supplies neither. All prior stops, Blocker and Status Evidence, PORTING,
+metrics and four false Simulator acceptance checks remain unchanged.
 
 
 ## Original lsd static signing and container identity prerequisite, 2026-10-24
