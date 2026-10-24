@@ -126,3 +126,33 @@ prerequisites. Blocker, PORTING gates, metrics and acceptance checks are unchang
 The sampler owner's files were untouched; no full suite was run by this dispatch.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Kernel pre-transition gate measured, validity r5
+
+OpenAI gpt-6.1-sol, xhigh, completed the synthetic seccomp user-notification
+round on xsim-native-aux. Evidence is
+`.cache/evidence/native-csops-validity-20261024-r5/report.md`, SHA-256
+`26e9de9c7690df9fe4714beedb26f55cda2a668e9f198b9b056f311d0a410cc1`; exact commands, attempts, corrections, outputs,
+timings and hashes are on DATA beside it. Raw mmap/mprotect/pkey_mprotect/
+mremap/munmap notifications precede execution. One shared gate orders sticky
+test-only retirement and acknowledgement before CONTINUE and through actual
+query packet publication. Both paused-query races, thread/fork inheritance,
+main/library mutation-execution-restoration and listener-loss controls pass.
+Pkey notification works but the kernel operation returns EINVAL 22.
+
+Direct /proc/self/mem pwrite still changes RX code and executes it while
+synthetic eligibility stays true. This bounded VM gate therefore supplies
+no complete validity or IDENTITY authority. Existing trusted server writes
+need the same gate before Process::_readOrWriteMemory calls process_vm_writev;
+current STATUS drops its target lock before copyout. No production edit,
+install/start, prefix, Apple execution/write, CS_VALID grant or release.
+
+Accepted policy remains 0x24000000, VALID=0 and DEBUGGED=0. Aux's exact accepted
+idle installation, overlay, prefix wl75b and persistent process set verify;
+all fixture children/listeners are gone, with no new zombie, server, bridge
+or tracer. Sampler files match 6ca311b; no full suite is repeated. R4's full
+evidence manifest and every prior stop verify. Blockers, metrics and the
+four Simulator acceptance checks remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
