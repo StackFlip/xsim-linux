@@ -15,7 +15,8 @@ TOOL_MARKER = "xsim-linux-isolated-bootstrap-v1"
 MEMORY_WARNING_FILE = "var/run/memory_warning_simulation"
 
 
-def regenerate_exception_logging(configuration, output, prefix, log_directory, added_job_labels=()):
+def regenerate_exception_logging(configuration, output, prefix, log_directory, added_job_labels=(),
+                                 log_all_jobs=False):
     """Regenerate verified, source-owned staging with per-job libobjc diagnostics.
 
     Preserve the numeric credential wrapper, shared device data and adapter
@@ -23,6 +24,7 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
     Backboardd, SpringBoard and explicitly added original jobs receive the
     documented libobjc switches. Added jobs retain their original service and
     credential declarations and use the verified configuration's environment.
+    log_all_jobs also gives every retained staged job its own diagnostics.
     """
     configuration, output = Path(configuration), Path(output)
     prefix, log_directory = absolute(prefix), absolute(log_directory)
@@ -45,6 +47,12 @@ def regenerate_exception_logging(configuration, output, prefix, log_directory, a
 
     files = {}
     logging_labels = ["com.apple.backboardd", "com.apple.SpringBoard", *added_job_labels]
+    if log_all_jobs:
+        logging_labels = list(dict.fromkeys([
+            name.removeprefix("jobs/").removesuffix(".plist")
+            for name in manifest["generated_files"]
+            if name.startswith("jobs/") and name.endswith(".plist")
+        ] + list(added_job_labels)))
     for name, digest in manifest["generated_files"].items():
         data = (configuration / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:

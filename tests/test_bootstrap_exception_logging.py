@@ -60,6 +60,15 @@ class ExceptionLoggingConfigurationTests(unittest.TestCase):
                     self.assertEqual(job["EnvironmentVariables"]["OBJC_PRINT_EXCEPTIONS"], "YES")
                     self.assertEqual(job["EnvironmentVariables"]["OBJC_PRINT_EXCEPTION_THROW"], "YES")
                     self.assertEqual(job["StandardErrorPath"], "/owned/logs/" + job["Label"] + ".stderr.log")
+            all_output = Path(tmp) / "all-jobs"
+            result = regenerate_exception_logging(source, all_output, "/new-prefix", "/all/logs",
+                                                   log_all_jobs=True)
+            self.assertEqual(set(result["exception_logging"]["labels"]),
+                             {"com.apple.backboardd", "com.apple.SpringBoard", "com.apple.runningboardd"})
+            runningboard = plistlib.loads((all_output / "jobs/com.apple.runningboardd.plist").read_bytes())
+            self.assertEqual(runningboard["EnvironmentVariables"]["OBJC_PRINT_EXCEPTION_THROW"], "YES")
+            self.assertEqual(runningboard["StandardErrorPath"], "/all/logs/com.apple.runningboardd.stderr.log")
+            self.assertEqual(runningboard["ProgramArguments"], ["/owned/numeric-exec", "/original/program"])
             (source / next(iter(files))).write_bytes(b"tampered")
             with self.assertRaises(ValueError):
                 regenerate_exception_logging(source, Path(tmp) / "rejected", "/new-prefix", "/owned/logs")
