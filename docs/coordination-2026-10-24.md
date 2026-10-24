@@ -156,3 +156,8 @@ evidence manifest and every prior stop verify. Blockers, metrics and the
 four Simulator acceptance checks remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap original app question assigned, Sol r22
+
+Bootstrap retains d3e03571/bootstrap-v90-prefix and recovered server/power identities. A separate minimal launch job will measure untouched original Settings, com.apple.Preferences, with the eleven retained services in one untraced replay bounded at 900 seconds. Evidence and plan are .cache/evidence/bootstrap-original-app-20261024-r22/. Kernel validity experiments and their semantic stop remain separate; no v86 release exists or is adopted. Preparation changes no acceptance check.
