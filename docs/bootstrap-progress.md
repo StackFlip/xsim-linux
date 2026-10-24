@@ -4,6 +4,32 @@ Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-
 Next: Preserve the exhausted r36 ledger with no fourth controller, and qualify a stable owned process list around the observed iokitd startup timing before a future bounded current-busy connection-to-FD and lock capture.
 
 
+## R37 preparation parked on user-requested wrap, 2026-10-24
+
+User requested wrap-up at 1% usage. No controller, original, Darling client,
+debugger, provider/prefix change or server restart ran. No 60-second census or
+baseline selection occurred. Thirteen physical host/container routes pass.
+Final passive health passes 20/20: eight retained live rows, 64 zombies, zero
+tracers; server 3238691/start4346428, power 26782/start53674, ten providers,
+72 bridge files and r21 remain unchanged. No runtime cleanup or baseline signal
+was needed. The leftover host synthetic test receives only authenticated pidfd
+cleanup, separately recorded.
+
+The unchanged observer passes 26 tests/25 fixtures, zero skips. New collector
+qualification is incomplete: realistic sample 2.761134210s fails the 250ms budget;
+a later 37-test run has 4 failures/28 errors. Final corrections remain untested.
+Drafts and all failed attempts are preserved in DATA outside test discovery.
+The runtime package remains unqualified, r37 ledger empty and r36 immutable.
+No Blocker, gate, metric, Next or GUI acceptance change follows. Last full green
+source remains 0a482b2, 694/0/0/0, receipt 4194f1c. This is a preparation checkpoint.
+
+Evidence: `.cache/evidence/bootstrap-sqlite-lock-20261024-r37/report.md`,
+`passive-qualification/stop-handoff.json`, `source-stability.json` and
+`closure/wrap-final-check.json`. Resume by qualifying the parked exact collector
+bytes/cadence, then the complete graph and explicitly measured baseline before
+any original. All held stops remain held; unowned edits remain unstaged.
+
+
 ## Current SQLite busy callback captured partially; two later controllers refuse before original load, 2026-10-24 (Sol r36)
 
 Three controller slots are consumed, with one actual original eleven-job window
