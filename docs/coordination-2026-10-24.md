@@ -634,3 +634,88 @@ all evidence remains. The aux fixture lease returns to the coordinator after
 final inventory. All semantic/filter stops, especially kernel validity r6,
 remain held; Blocker, PORTING, metrics and four false acceptance checks stay
 unchanged. Executor and all children are OpenAI gpt-6.1-sol high/priority.
+
+## Guarded DATA fixture integration receipt, Sol r2
+
+The one released literal `python3 -m unittest discover -s tests` at clean
+`c2b20a75dd739b795c674c2b6cce765fcd5db694` runs 694 tests in 254.253 seconds,
+with one failure, zero errors/skips and exit 1. Wall time is 255.405461 seconds.
+This is a failed integration gate. Exact command/environment, source pins,
+streams and result remain under
+`.cache/evidence/coordinator-integration-20261024-r2/` in `full-suite.*`,
+`integration-command.sh`, `release.json` and `first-new-full-summary.json`.
+The r1 full failure and every old guard/snapshot remain preserved. No second
+r2 discovery runs.
+
+All 39 unchanged identity controls pass, covering all 33 prior failed identity
+results, with zero skips in 5.116 seconds. The corrected 25 observer controls
+pass, zero skips, in 28.676 total unittest seconds. A real guarded Docker call
+from UID/GID 1000 with zero command capability sets succeeds on aux, reads the
+persistent DATA marker and cannot see the private marker. The two contexts'
+actual groups, UID maps, namespaces, socket identity, device/inode and hashes
+remain recorded; unmapped numeric IDs are not claimed preserved. Container
+fixtures retain persistent DATA paths, host defaults use the privately mounted
+64 MiB tmpfs at physical `/mnt/DATA/xsim-linux-cache/ir2m`, and both selectors
+name exactly xsim-native-aux. No host private mount is assumed container-visible.
+
+Fresh-log guard `1f9731af` changes only the log root from corrected `b59a69d5`.
+It passes all 592 unchanged cases, ten exact saved diagnostics included, plus
+eight boundary/error cases. Frozen manifest is `4daffe83`. The private wrapper
+`f1062f68` has eight final synthetic success/cancellation/timeout/capacity cases
+with complete reaping/unmount and exact streams; its final manifest is
+`0bbaa3e7`. Parent route/focus uses byte-identical frozen v2 Python; full/storage
+focus uses v3. `guard/report.md`, `cleanup-qualification/report.md` and the
+independent `integration-review/report.md` give the qualification and limits.
+No production mapping guard, observer, backend or expected result is changed.
+
+Coordinator-authorized source commit `c2b20a75` changes exactly three test
+fixtures: Python startup tests honor TMPDIR, and the fcntl/descriptor C fixtures
+use checked dynamic paths from configured TMPDIR. No immediate caller change
+is needed because both binaries run as host subprocesses inheriting TMPDIR.
+The 15 affected tests pass with zero skips in 1.323 seconds; `storage-paths.strace`
+records their actual DATA file creation. All assertions, syscall results and
+negative controls remain intact. Ownership and all 806 pre-edit pins were saved
+before the two disjoint children edited. Only those three source pins change;
+all other 803 match. Full-run before/after HEAD and all 806 current pins match.
+
+The only remaining full-run failure is
+`test_sandbox_call12_backend.SandboxCall12BackendTests.test_actual_modes_unknown_membership_and_unmodeled_metadata`.
+Its real fixture's `fsetxattr(system.posix_acl_access)` returns EINVAL at line 97;
+the dependent expected -45 assertion at line 98 then fails. Six direct syscall
+probes preserve the exact 44-byte UID-2000 ACL: it installs outside twice and
+fails inside twice on the same persistent DATA backing. Both contexts retain
+actual UID/GID 1000 and zero command capability sets. A separate mapped-UID-1000
+control installs and reads back a real 44-byte extended ACL in both contexts.
+The single-entry user namespace cannot map named UID 2000. No backend semantic
+change follows. `acl-diagnosis/partial-report.md` retains all commands/raw data.
+That child stopped after its completed probes when the coordinator assigned the
+next fixture correction elsewhere. Its children/PIDs are gone, mount empty and
+lock released. The coordinator's separately owned child handles any correction;
+this receipt does not authorize another broad run or claim that correction tested.
+
+Full discovery makes 292 guarded aux fixture execs; observer focus makes 56,
+and the explicit route makes one, total 349 fixture execs. Passive inventory
+calls are counted separately, including the first failed helper import. Every
+accepted target is exactly xsim-native-aux, with no rewrite or other-owner entry.
+Post-full baseline passes all checks: three exact persistent live tuples,
+all 69 old zombie tuples untouched, no helper/server/tracer, accepted bytes and
+current inodes, prefix/configuration/mounts and all 31 restorable metadata fields.
+Historical socket-inode, nonrestorable ctime and entry-file-type caveats remain.
+Every measured wrapper run unmounts cleanly. Final post-commit passive inventory
+and authenticated closure are recorded separately in this topic.
+
+The initial inventory helper import failed because the new filename operator.py
+shadowed Python's standard library module. Exact `aux-before.*` remains. Its
+bytes were preserved, the runner renamed fixture_runner.py, and the corrected
+inventory passes. No failure is discarded. All new evidence/scratch is DATA-backed.
+No Apple original, provider install, new prefix, runtime/server lifecycle or
+other-owner container operation occurs. No GUI, Blocker, PORTING gate or metric
+advances; all four acceptance checks and all holds, especially kernel validity
+r6, remain unchanged. The aux lease returns only after final inventory. The next
+measured question is whether the separately assigned fixture correction retains
+real extended ACL metadata and the unchanged refusal control under this namespace.
+Only the coordinator can release a later full discovery after its proof/pins.
+
+Executor and all contributing children are OpenAI gpt-6.1-sol high/priority.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
