@@ -8,12 +8,17 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 The reconciled [current blocker inventory](metrics/current-blockers.md) separates
 current measured dependencies, held work and stale historical Status lines. Its
 historical balance of 11 is 65 recorded new minus 54 cleared, not a count of
-current unique bugs. Bootstrap r33's original system-record capture reaches an
-earlier FrontBoard SQLite repository dispatch wait with no selected producer
-site hit. Its final worker snapshot fails before attachment; the actual producer
-return, registration and same-stop worker/queue owner remain unmeasured. Evidence
-is `.cache/evidence/bootstrap-springboard-system-record-20261024-r33/report.md`.
-No provider, staging gate, count or acceptance check advances.
+current unique bugs. Bootstrap r34 corrects and qualifies registration readiness.
+One original stopped snapshot identifies FrontBoard repository initialization
+preparing `PRAGMA journal_mode=WAL;` in a SQLite shared-lock busy handler. The
+connection-to-FD join and actual lock command/result remain unmeasured; separate
+main CFPreferences and repository-manager LaunchServices waits have no causal
+join to the historical nil application record. A second capture never attaches
+before the retained server aborts with a semaphore_block panic. The same provider
+and prefix are restored with authenticated server 3238691/start4346428 and 20/20
+owner checks. Evidence is
+`.cache/evidence/bootstrap-sqlite-worker-20261024-r34/report.md`. No staging gate,
+provider, count or acceptance check advances.
 
 ## SpringBoard aborts while loading its application list
 

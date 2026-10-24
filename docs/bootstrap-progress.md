@@ -1,7 +1,99 @@
 ## Status
 Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
 Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Capture the worker and actual queue prerequisite behind SpringBoard's FrontBoard SQLite repository wait before retrying the original system-application lookup.
+Next: Measure the actual lock command/result and database-FD/connection join behind SpringBoard's FrontBoard PRAGMA journal_mode=WAL busy handler, preserving its separate CFPreferences and LaunchServices waits.
+
+## SpringBoard's FrontBoard repository prepares WAL mode in a SQLite busy handler; registration readiness is corrected, 2026-10-24 (Sol r34)
+
+The actual packaged observer now waits for a complete registration event with
+an explicit round path, parent PID/starttime, earliest controller time, deadline
+and stop file. Seven repository tests cover delayed and partial writes, wrong
+or stale identities, expiry and stop. The authored same-container packaged case
+starts its worker before the writer, rejects partial JSON and missing newline,
+then completes registration, a late all-thread snapshot, signal/trap/fault
+handling and cleanup. The original replay also proves the ordering: worker
+starts 21.513419 seconds before registration and accepts the matching event
+6.218 ms after it is written. This is controller rendezvous readiness, not
+LaunchServices application registration. The new helper is actually imported
+by the packaged controller. The root live_stack_observer.py stays unchanged.
+
+Two original eleven-job windows on unchanged d3e03571/v90/r21 last 404.914006
+and 333.527266 seconds. There is one original debugger attachment, in the first
+window, and no original strace attachment. Its qualified evidence-local snapshot
+captures all 41 threads, equal before/after census, all 20 original/provider byte
+guards, actual dispatch getter/setter GOT bindings and per-thread GS/TSD identity
+crosschecks. The script lasts 2.096318 s, raw command 0/2.314954 s, with clean
+detach. Its stopped snapshot interval is 2.094331 s; total all-stop influence,
+including initial attachment, is unmeasured. Observer/outer deadlines are 30/55 s.
+No inferior call, software breakpoint, register write or Apple edit occurs.
+
+Original SpringBoard 3228278/start4223036 has worker 3232204, authenticated task-local
+Mach name 27139, executing queue com.apple.baseboard.sqlite.database. Its raw
+caller chain reaches unixSleep, sqliteDefaultBusyCallback, btreeInvokeBusyHandler,
+sqlite3PagerSharedLock, schema initialization, sqlite3Pragma, sqlite3_prepare_v2,
+BaseBoard statement preparation and FrontBoard _dbQueue_loadDatabase/_dbQueue_load.
+The saved sqlite3Prepare frame's SQL pointer maps immutable authenticated original
+FrontBoard bytes containing `PRAGMA journal_mode=WAL;`; its saved connection and
+saved caller RBX both equal 0x765d22b04b40. FD 36 is open on the retained
+Library/FrontBoard/applicationState.db. The connection-to-FD structure, actual
+lock command/range/result/errno and lock-holder identity are still unmeasured.
+A busy handler is not proof of a particular refused kernel operation or stale
+holder. Dispatch ownership uses its original low32 mask 0xfffffffc and separate
+low 2 flags, with no session-lock OR1 substitution.
+
+The same stop places main in a CFPreferences synchronous user-cfprefsd reply wait.
+A separate repository-manager init worker is in _LSCopyServerStore during
+clearExpiredUninstalledApplicationsFromStoreIfNecessary. These concurrent waits
+are preserved separately. Absence of the earlier allObjects frame proves no
+same-operation passage. There is no causal join to Preferences' mapdb request,
+lsd's rejection98, the selected FBSApplicationLibrary producer or the historical
+nil record. No runtime fix, genuine registration or original gate clear is proved.
+
+A narrow follow-on's exact fcntl/flock wrapper passes two same-container synthetic
+tests, including handled SIGRTMIN+1, actual int3, a real file-lock request and
+fault 139, plus bounded raw 124 detach with the same live generation and TracerPid 0.
+Its actual second window never attaches. At333.527266 s the passive sampler
+stops after the retained server becomes a zombie. The database watcher's
+raw-string command-line parsing also contains an overescaped NUL separator;
+its missing readiness is not evidence that the database stayed unopened. That
+failed controller and every qualification/preflight failure remain preserved.
+The first controller dispatch's missing evidence output directory fails before
+original load and is not a third original window. Its three passive helpers
+stop cooperatively without signals. No third original replay runs.
+
+Server 2192773/start3626868 has terminal raw 134/SIGABRT; its persistent log ends
+with a semaphore_block panic at duct-tape sync_sema.c:635, followed by RPC-111.
+No debugger is attached then. The exact faulting request and its relationship
+to SQLite remain unknown. The four old core processes are preserved by identity;
+pidfd SIGKILL of old namespace init 2192788 causes its children to become zombies.
+That cleanup helper then rejects already-zombie shellspawn, so the explicit
+signal's time is bounded by its command receipt rather than fabricated as an
+exact timestamp. No later explicit core signal is sent. The original server
+marker is renamed intact. The same installed provider/prefix restarts through
+the established persistent-sink helper, with no install or new prefix. Startup
+helper 3238710 settles naturally. New server 3238691/start4346428 is authenticated,
+and canonical state changes only current_server. Power 26782/start53674 and its
+bus survive; reconnect records hello 0 and inhibitor-take 0. Restored checks pass 20/20.
+
+Original natural exits, passive parent statuses and 17 exact original pidfd
+cleanup SIGKILLs are separated in the two original-exit-signals.json files.
+Both controllers/recoveries return 0; both parents have cleanup-period raw 9.
+The unrelated server abort and subsequent old-core cleanup have separate receipts.
+Qt screenshots show waiting text or black, with zero original exports/receipts,
+no original pixel payload and no intentional input. Ten providers, 72 bridge
+files, r21 canonical configuration and all held mechanisms stay unchanged.
+
+The sole coordinated integrated suite passes 623 tests, zero skips, exit0,
+268.276559 s, zero drift across 792 archived source files, 292 aux-only Docker
+fixture calls. It includes these exact two new repository source hashes.
+Evidence-local later trace qualifications are separate; concurrent kernel r2
+changes are outside that tested working-tree scope and are not staged here.
+Evidence is `.cache/evidence/bootstrap-sqlite-worker-20261024-r34/report.md`,
+`final-summary.json`, `source-ready.json`, `attempt-1/snapshot-analysis.json`
+and `attempt-1/sql-pointer-join.json`. No metric arithmetic changes and all four
+acceptance checks remain false. Only the two new readiness source/test files
+and bootstrap-owned notes belong to this result's main commit, never pushed.
+
 
 ## SpringBoard waits in the FrontBoard SQLite repository before the selected system-record producer, 2026-10-24 (Sol r33)
 
