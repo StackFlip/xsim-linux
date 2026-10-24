@@ -126,3 +126,33 @@ def build_objects(destination, original, image, compiler='clang-19'):
               'scope': 'Only sigexc_handler replaced; original signal arrays/converters/restorer retained'}
     (destination / 'manifest.json').write_text(json.dumps(report, indent=2) + '\n')
     return [str(output), str(helper_object)]
+
+
+# Measured installed auxiliary lineage, not the old v27 provider composition.
+CURRENT_KERNEL_SHA = '87ed8754ce7402548c90cac6d1589232933b7642f1e8d4abbfe9ff138d37f2c2'
+
+
+def build_current_objects(destination, original, accepted, compiler='clang-19'):
+    """Reuse the reviewed handler only after authenticating current bindings."""
+    from xsim.macho import MachO
+    if digest(accepted) != CURRENT_KERNEL_SHA:
+        raise ValueError('current signal build requires the measured accepted client')
+    if digest(original) != KERNEL_SHA:
+        raise ValueError('current signal build requires the pinned original client')
+    current, pinned = MachO.open(accepted), MachO.open(original)
+    start, end = 0x4cf30, 0x4d38b
+    if current.data[current.file_offset(start):current.file_offset(end)] != \
+            pinned.data[pinned.file_offset(start):pinned.file_offset(end)]:
+        raise ValueError('current signal handler differs from reviewed source lineage')
+    objects = build_objects(destination, original, current, compiler)
+    manifest = json.loads((destination / 'manifest.json').read_text())
+    # Every helper/data delta compiled into the new handler must still refer to
+    # the same symbol in the accepted client. No second signal registry exists.
+    for alias, delta in manifest['helper_deltas'].items():
+        symbol = '_' + alias.removeprefix('xsim_sigexc_original_')
+        if current.symbols[symbol] - current.symbols['___linux_syscall'] != delta:
+            raise ValueError('current helper binding differs: ' + symbol)
+    for name, delta in manifest['original_data_deltas'].items():
+        if current.symbols['_' + name] - current.symbols['___linux_syscall'] != delta:
+            raise ValueError('current signal data binding differs: ' + name)
+    return objects

@@ -46,6 +46,84 @@ def set_platform(path, platform):
     path.write_bytes(data)
 
 
+def patch_current_signal(original, destination):
+    """Add only the reviewed signal handler to the measured accepted client.
+
+    Keep the accepted provider dependency, redirects, syscall tables and all
+    existing bind records. The new handler lives in a separate small library.
+    """
+    from tools.build_sigexc import CURRENT_KERNEL_SHA
+    if original.resolve() == destination.resolve():
+        raise ValueError('destination must differ from accepted client')
+    if hashlib.sha256(original.read_bytes()).hexdigest() != CURRENT_KERNEL_SHA:
+        raise ValueError('current signal patch requires measured accepted bytes')
+    image = MachO.open(original)
+    start = image.symbols['_sigexc_handler']
+    output = bytearray(image.data)
+    library = b'/usr/lib/system/libxsim_signal.dylib'
+    size = (24 + len(library) + 1 + 7) // 8 * 8
+    header_end = 32 + image.command_size
+    if any(output[header_end:header_end + size]) or header_end + size > 5008:
+        raise ValueError('no safe current-client load-command padding')
+    command = struct.pack('<6I', 0xc, size, 24, 0, 0x10000, 0x10000) + library + b'\0'
+    output[header_end:header_end + size] = command.ljust(size, b'\0')
+    struct.pack_into('<II', output, 16, image.command_count + 1, image.command_size + size)
+    info = next(offset for kind, offset, _ in image.commands if kind == 0x80000022)
+    bind_offset, bind_size = struct.unpack_from('<II', output, info + 16)
+    binds = bytes(output[bind_offset:bind_offset + bind_size]).rstrip(b'\0')
+    if not binds or binds[-1] != 0x90:
+        raise ValueError('unsupported current-client binding termination')
+    ordinal = 1 + sum(kind in (0xc, 0x80000018, 0x8000001f, 0x80000023)
+                      for kind, _, _ in image.commands)
+    segment = next(segment for segment in image.segments if segment.name == '__XSIM_KERN')
+    index = image.segments.index(segment)
+    if ordinal > 15 or index > 15:
+        raise ValueError('current signal binding needs a small ordinal')
+    segment_command = next(offset for kind, offset, _ in image.commands if kind == 0x19
+        and output[offset + 8:offset + 24].rstrip(b'\0') == b'__XSIM_KERN')
+    section = segment_command + 72
+    old_size = struct.unpack_from('<Q', output, section + 40)[0]
+    slot = (old_size + 7) // 8 * 8
+    if slot + 8 > segment.file_size or any(output[segment.file_offset + slot:segment.file_offset + slot + 8]):
+        raise ValueError('no unused current adapter pointer slot')
+    struct.pack_into('<Q', output, section + 40, slot + 8)
+    binds += bytes([0x10 | ordinal, 0x40]) + b'_xsim_sigexc_handler\0'
+    binds += b'\x51\x60\0' + bytes([0x70 | index]) + uleb(slot) + b'\x90\0'
+    # dyld validates the order of bind/weak/lazy/export streams. Grow the
+    # existing stream in place and relocate every subsequent linkedit offset.
+    binds = binds.ljust((len(binds) + 7) // 8 * 8, b'\0')
+    bind_end = bind_offset + bind_size
+    growth = len(binds) - bind_size
+    output[bind_offset:bind_end] = binds
+    offset_fields = {2: (8, 16), 0xb: (32, 40, 48, 56, 64, 72),
+                     0x80000022: (8, 16, 24, 32, 40),
+                     0x1d: (8,), 0x1e: (8,), 0x26: (8,), 0x29: (8,),
+                     0x2b: (8,), 0x2e: (8,), 0x80000033: (8,), 0x80000034: (8,)}
+    for kind, offset, _ in image.commands:
+        for field in offset_fields.get(kind, ()):
+            value = struct.unpack_from('<I', output, offset + field)[0]
+            if value >= bind_end:
+                struct.pack_into('<I', output, offset + field, value + growth)
+    struct.pack_into('<I', output, info + 20, len(binds))
+    link = next(segment for segment in image.segments if segment.name == '__LINKEDIT')
+    link_command = next(offset for kind, offset, _ in image.commands if kind == 0x19
+        and output[offset + 8:offset + 24].rstrip(b'\0') == b'__LINKEDIT')
+    length = len(output) - link.file_offset
+    struct.pack_into('<Q', output, link_command + 32, (length + 4095) // 4096 * 4096)
+    struct.pack_into('<Q', output, link_command + 48, length)
+    off = image.file_offset(start)
+    if output[off:off + 11] != bytes.fromhex('554889e54881ec20030000'):
+        raise ValueError('unsupported current signal handler prologue')
+    output[off:off + 8] = b'\xff\x25' + struct.pack('<i', segment.address + slot - start - 6) + b'\x90\x90'
+    MachO(bytes(output))
+    destination.write_bytes(output)
+    return dict(accepted_sha256=CURRENT_KERNEL_SHA,
+                added_library=library.decode(), added_binding_segment=index,
+                added_binding_offset=slot, patched_entry_vm=start,
+                patched_entry_hex=output[off:off+11].hex(),
+                prior_binding_sha256=hashlib.sha256(image.data[bind_offset:bind_offset+bind_size]).hexdigest())
+
+
 def patch(original, destination, with_work_interval=False, with_kernel_init=False,
           with_platform_locks=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
           with_activity=False, with_proc_info=False, with_filesystem=False, with_afunix=False, with_signal_redelivery=False,

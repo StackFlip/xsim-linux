@@ -1,8 +1,36 @@
 ## Status
+Blocker: Original lsd's genuine system-container request is rejected by containermanagerd.system with error 98 because successful identity eligibility remains unresolved.
+Evidence: .cache/evidence/bootstrap-v85-20261024-r21/report.md
+Next: Preserve the original rejection and later diagnostic current-image association limits while identity and validity mechanisms stay stopped; measure signal isolation separately on authored auxiliary fixtures without claiming original unload or GUI passage.
+
+## Status reconciliation, 2026-10-24
+
+The former F_SETPROTECTIONCLASS EINVAL directory-setup failure is superseded
+by original r21. Containermanagerd.system handles genuine requests, no startup
+error 91 or setclass EINVAL recurs, and lsd instead receives NOT_CODESIGNED
+error 98. The exact tolerated protection-class return is not captured in that
+original run. This is a newer original-consumer observation, not another clear.
+
+The later `.cache/evidence/native-lsd-current-binding-20261024-r1/report.md`
+authenticates original lsd's loaded main and early process/task/audit/exec
+receipt. It explicitly establishes no dynamic validity or runtime authority.
+Lsd's production eligibility stays false, STATUS still refuses with 45,
+CS_VALID/CS_DEBUGGED remain zero and no successful identity reply is supplied.
+Those diagnostic results do not clear the actual container request. Existing
+signing, validity, identity and filter stops remain binding.
+
+Mapdb's independently qualified receive-state diagnostic below supplies no
+original receiver/reply and no proved cause of the lsd or SpringBoard failure.
+The signal-isolation component has its own progress note and evidence; it
+does not establish original HID causality or unload passage. No PORTING gate,
+metric, historical count or GUI acceptance check changes. The historical
+balance remains 65 new minus 54 cleared, or 11.
+
+Former Status:
+
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Bootstrap should authenticate the frozen v2 mapdb diagnostic in its own matching prefix, capture a fresh original Preferences destination's receive-state and transfer path, and restore its own base while held mechanisms stay stopped.
-
 
 
 ## Mapdb routing contract and receive-state diagnostics qualify, 2026-10-24

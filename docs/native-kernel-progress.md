@@ -1,4 +1,29 @@
 ## Status
+Blocker: Original SpringBoard waits in FrontBoard's SQLite repository dispatch path before system-application record lookup, with the worker and queue owner still unmeasured.
+Evidence: .cache/evidence/bootstrap-springboard-system-record-20261024-r33/report.md
+Next: Bootstrap should qualify its all-thread readiness capture and measure the actual worker, queue owner and pending operation in its next owned original SpringBoard window while held mechanisms stay stopped.
+
+## Status reconciliation, 2026-10-24
+
+The former task-name sandbox denial is superseded by
+`.cache/evidence/bootstrap-task-name-v61-r1/measured-summary.json`.
+Original runningboardd's precheck returns allowed byte 01 and low AL 1.
+Its actual task-name query returns 0 and right 31499; TASK_AUDIT_TOKEN returns
+PID 91/version 138 matching the check-in. The task-name and audit objects,
+addProcess result and forwarded lifecycle result are nonnil. This passage
+was already counted on 2026-10-21 and adds no clear here.
+
+That run's later libdispatch ownership-wait EACCES trap does not restore the
+old task-name failure. Current r33 authenticates a different original
+SpringBoard wait in FrontBoard's SQLite repository before the selected
+FBSApplicationLibrary producer sites. Its worker/queue owner, pending operation
+and returned system-application record remain unmeasured. No kernel cause is
+assigned from the wait alone. All identity, signing, validity and filter stops
+remain binding. No PORTING gate, metric, historical count or GUI acceptance
+check changes. The previous Status and its evidence remain in the history below.
+
+Former Status:
+
 Blocker: Original runningboardd's taskNameForPID denies SpringBoard at its cached mach-task-name sandbox precheck, leaving the process lookup nil.
 Evidence: .cache/evidence/bootstrap-lifecycle-v60-r1/measured-summary.json
 Next: Bootstrap is adopting the frozen auxiliary task-name policy snapshot native-task-name-policy-v61-provider-r1 and will replay the original selected lifecycle to measure the actual task-name right and audit result.

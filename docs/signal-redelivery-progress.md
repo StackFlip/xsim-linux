@@ -1,9 +1,96 @@
 ## Status
-Blocker: The signal correction is linked and independently reviewed offline; live signal return, isolation and lifecycle controls remain outstanding.
-Evidence: .cache/large/native-signal-offline-provider-v1c/snapshot.json
-Next: Keep the reviewed offline candidate uninstalled while preparing separately authorized signal-return, isolation and lifecycle validation.
+Blocker: Original backboardd's SimulatorHID fatal exit has no captured sigexc_handler path, and the accepted provider still uses group redelivery until the current signal-only delta is adopted.
+Evidence: .cache/evidence/native-signal-isolation-20261024-r1/report.md
+Next: Keep restored accepted aux idle and hand off the qualified current signal-only delta for separate adoption without claiming original HID or unload passage.
 
-## Measured defect and scope
+## Current installed defect reproduced and narrow candidate measured, 2026-10-24
+
+Fresh aux entry authenticates current accepted client `87ed8754`, both facade
+bindings, installed8/overlay bytes and original inodes, selected wl75b metadata
+and mounts. There are three persistent live processes and 69 old zombies,
+including the inherited UNKNOWN GDB tuple. No inherited zombie is reaped.
+The actual default-fatal instructions still call Linux kill with PID zero;
+the handler entry is not redirected. Live map_files hashes authenticate the
+current client/facade and original Apple libc/dyld_sim, and 36 live branch bytes
+match. The old source proof alone is not used to establish this current defect.
+
+An authored Darwin child self-delivers default SIGTERM inside a shared Linux
+session/group containing only its authored parent, sibling and itself. A full
+proc census authenticates each birth tuple and the outside supervisor before
+the action. The child terminates with actual parent waitpid raw status 15.
+Independent parent and sibling collateral SIGTERM counts are 1 and 1. A direct
+per-task Linux control has raw status 15 and counts 0 and 0. Darwin logical PID
+and raw Linux TGID/TID are recorded independently, even where their numbers
+agree. No host/user/unknown process belongs to the actual container test group.
+
+The new `--with-signal-redelivery --signal-current-library` build route accepts
+only the authenticated current client. It compiles the existing reviewed v2
+handler and checks its original helper/data bindings. A small separate
+`libxsim_signal` dependency, one bound pointer and one checked entry jump
+retain the existing facade, server, loader, companions, syscall tables and
+prior provider bindings. No stale v27 provider is installed. The earlier v27
+capsule described below remains offline and uninstalled.
+
+Frozen current candidate `provider2/snapshot.json`, SHA `857315fb`, produces
+client `535629b2`, host helper `a659a4e8` and simulator helper `0e07ecd9`.
+Its actual default SIGTERM child terminates with raw wait status 15 and
+collateral counts 0 and 0. Its stop control records only the child stopped,
+with parent and sibling sleeping; the outside supervisor continues it and
+the child exits 0. The accepted stop control had stopped all three fixtures.
+Both providers pass actual Darwin fork/wait with child exit 37, raw status
+9472, and main exit 0. All eight successful control groups end empty.
+The existing SYNC_IPC request/reply regression exits 0 on candidate and restored
+accepted bytes. These are component results, not an original HID, original
+unload, ledger or GUI clear.
+
+The final 49-payload read-only release is
+`.cache/evidence/native-signal-isolation-20261024-r1/qualified-provider/`,
+snapshot SHA `c781ba27`. Its HANDOFF.md pins the full accepted `87ed8754`
+client/server/adapter composition, host platform1 versus Simulator platform7
+helper ABI, and required regular Simulator-helper packaging. Bootstrap's
+`d3e03571` composition has client
+`98906c79be0171ba5c5f10ed5462ec9083edc0c75898cd311e0d5fb364cc1d69`.
+It is not a compatible drop-in target for auxiliary candidate `535629b2`.
+A separately rebuilt and qualified bootstrap-base variant is required; no
+such adaptation, other-owner install or new run is performed here.
+
+
+Preserved failures include shellspawn changing session, a missing loader,
+checkin refusal before namespace join, a map-suffix mismatch and the first
+candidate's dyld bind/weak-stream overlap. The source correction expands the
+bind stream in place and relocates later linkedit offsets. Its ordered-range
+regression and actual startup pass. The next Simulator setup uses an absolute
+helper link that vchroot cannot resolve; before readiness or test delivery,
+the outside supervisor reaps all three fixtures with raw status 134. The
+pre-main abort sender/path is not inferred. Copying the identical frozen
+simulator helper into the overlay corrects packaging without changing provider
+bytes. Successful controls use that regular payload. Missing-helper startup
+isolation is outside their passing contract.
+
+Same-path real option-off builds have identical complete manifests/artifact
+hashes before and after the edits. Five focused tests pass, including actual
+Linux containment/counters/waits/reaping, binding relocation and the reviewed
+failure paths. The sole coordinated integrated suite passes 623 tests with zero skips and
+zero source drift across 792 archived source files, exit 0 in 268.276559 seconds.
+All 292 guarded Docker fixture calls execute only in aux, with normal /tmp,
+pinned host GDB and fresh writable roots. Both source manifests stay exact.
+Complete streams, source archive, protected effective environment and command
+audit are in runs/integrated-suite.json. No competing broad suite runs.
+
+Authenticated server shutdowns and authored subreapers remove every new live
+server/helper. Accepted bytes restore in their original inode and the added
+host helper is removed. Twelve saved restorable metadata records, accepted
+overlay inodes, selected wl75b entries/config and mounts match before the suite.
+The old marker is set aside and returned by rename; this round has no pre-move
+marker-inode receipt, so exact entry-marker inode equality is unproved. The
+prior shutdown's inode loss and nonrestorable ctime remain explicit. The
+pre-suite passive census retains all 69 old zombie tuples, adds zero, and has
+only the three persistent live processes. The post-suite passive census also retains exactly three live processes and
+69 zombies, delta zero; every old tuple remains and no server, bridge, tracer
+or round helper survives. The final post-commit receipt follows in the same
+evidence directory. No Apple file, PORTING row or metric changes.
+
+## Earlier source proof and causal limit
 
 Display's frozen contract `6c4f4428` matches the original pinned Darling source
 and installed client instructions. Both the default-fatal branch and the

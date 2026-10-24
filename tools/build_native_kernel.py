@@ -21,6 +21,39 @@ from tools.verify_spawnattr_provider import verify as verify_spawnattr_provider
 from tools.build_simulator_workqueue_probe import build as build_sim_workqueue_probe, build_simple as build_sim_probe
 
 
+
+def build_current_signal(system_root, destination, accepted, compiler='clang-19', linker='ld64.lld'):
+    """Build a signal-only delta on the authenticated current provider."""
+    from tools.build_sigexc import build_current_objects, CURRENT_KERNEL_SHA
+    from tools.patch_darling_kernel import patch_current_signal
+    system_root, destination, accepted = system_root.resolve(), destination.resolve(), accepted.resolve()
+    if hashlib.sha256(accepted.read_bytes()).hexdigest() != CURRENT_KERNEL_SHA:
+        raise ValueError('current signal build requires measured accepted bytes')
+    destination.mkdir(parents=True, exist_ok=False)
+    original = system_root / 'usr/lib/system/libsystem_kernel.dylib'
+    objects = build_current_objects(destination / 'signal', original, accepted, compiler)
+    host = destination / 'libxsim_signal.dylib'
+    command = [linker, '-dylib', '-arch', 'x86_64', '-platform_version', 'macos', '11.0', '11.0',
+               '-syslibroot', str(system_root), '-L' + str(system_root / 'usr/lib/system'),
+               '-L' + str(system_root / 'usr/lib'), '-lsystem_kernel', '-ldyld',
+               '-install_name', '/usr/lib/system/libxsim_signal.dylib', '-o', str(host), *objects]
+    result = subprocess.run(command, capture_output=True, text=True)
+    (destination / 'link.json').write_text(json.dumps(dict(command=command, exit_code=result.returncode,
+        stdout=result.stdout, stderr=result.stderr), indent=2) + '\n')
+    result.check_returncode()
+    simulator = destination / 'libxsim_signal_sim.dylib'
+    shutil.copyfile(host, simulator)
+    set_platform(simulator, 7)
+    patched = destination / 'libsystem_kernel.dylib'
+    report = patch_current_signal(accepted, patched)
+    report['reviewed_helper_manifest'] = json.loads((destination / 'signal/manifest.json').read_text())
+    report['artifacts'] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                           for p in (host, simulator, patched)}
+    report['scope'] = 'Signal-only current-client delta; existing providers and syscall bindings retained'
+    (destination / 'manifest.json').write_text(json.dumps(report, indent=2) + '\n')
+    return report
+
+
 def build(system_root, destination, with_work_interval=False, compiler="clang-19",linker="ld64.lld",
           with_pthread=False, with_platform=False, with_filesystem=False, with_channel=False,
           with_kernel_init=False, with_workqueue=False, with_workloop=False, with_bootargs=False,
@@ -337,6 +370,13 @@ if __name__=="__main__":
     parser.add_argument("--with-sandbox",action="store_true",help="Actual no-profile self queries and delegated fork state")
     parser.add_argument("--compiler",default="clang-19")
     parser.add_argument("--linker",default="ld64.lld")
+    parser.add_argument("--signal-current-library", type=Path, help="Signal-only delta on measured accepted client")
     args=parser.parse_args()
+    if args.signal_current_library:
+        other = [name for name, value in vars(args).items() if value and name.startswith("with_") and name != "with_signal_redelivery"]
+        if not args.with_signal_redelivery or other or args.watchports_server_source or args.pthread_provider or args.spawnattr_trace:
+            parser.error("current signal delta requires --with-signal-redelivery and no other feature options")
+        print(json.dumps(build_current_signal(args.system_root, args.destination, args.signal_current_library, args.compiler, args.linker), indent=2))
+        raise SystemExit(0)
     build(args.system_root,args.destination,args.with_work_interval,args.compiler,args.linker,
           args.with_pthread,args.with_platform,args.with_filesystem,args.with_channel,args.with_kernel_init,args.with_workqueue,args.with_workloop,args.with_bootargs,args.with_activity,args.with_proc_info,args.spawnattr_trace,args.watchports_server_source,args.with_afunix,args.pthread_provider,args.with_signal_redelivery,args.with_anonymous_vm,args.with_fileport,args.with_sync_ipc_validation,args.with_sync_ipc_backend,args.with_sandbox,args.with_csops_status)
