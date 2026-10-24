@@ -15,7 +15,7 @@ Original libsystem_sim_kernel dispatches the probe's two operation-11 calls.
 For its own audit token, csops_audittoken(0, 11, buffer, 1032, token)
 returns -1 with errno 45. csops(17, 11, buffer, 1032) returns the same.
 Both output buffers retain every byte at 0xa5. The probe exits 0 in
-52.802 seconds. The original library SHA-256 is
+52.799 seconds. The original library SHA-256 is
 2bac7f99c83be29142ce410d34ffb168f880891a47feccc844c5386991c7d7fe.
 Provider manifests f88a802d, 0cb204e0 and bd342f25 authenticate before install.
 
@@ -35,8 +35,10 @@ that evidence directory. Cleanup authenticates and shuts down the measured
 server, proves its pidfile zombie before preserving it aside, unmounts the
 fixture and restores all eight accepted installed hashes and changed-file
 metadata. Aux has no server; idle prefix wl75b and accepted overlay
-2ccc49f6/ce28a1a2 remain. Required repository validation is recorded separately
-at closure. Blocker and Evidence above, every gate and all four Simulator
+2ccc49f6/ce28a1a2 remain. Required repository validation passes 443 tests with zero skips
+in 228.029 seconds. The post-suite inventory again proves
+no server, bridge or tracer, all accepted installed and overlay hashes, and
+the unmounted fixture. Blocker and Evidence above, every gate and all four Simulator
 acceptance checks remain unchanged.
 
 ## Identity query round started, 2026-10-24 (OpenAI gpt-6.1-sol)
