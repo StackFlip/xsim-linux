@@ -1308,3 +1308,17 @@ order (EBADF, EBADF, then ENOTSUP), rebuild only the file that changes,
 rerun every gate with the fixtures prepared first, freeze v85 over v84; the
 round also rewrites the stale kernel-aux Blocker line
 (`.cache/evidence/native-fcntl-protectionclass-20261024-sol-r1/coordinator-brief.txt`).
+
+### Dispatch 38 result: the EINVAL is in our kernel library; the candidate image did not load
+
+Codex (`3aaebb4`, `da876c6`, `33e9f0c`, `6db7283`) found the source: the
+pinned Darling fcntl in our project-built libsystem_kernel maps unknown
+commands to EINVAL before descriptor validation, confirmed by 14 of 14
+baseline controls. Its candidate library added an executable segment whose
+memory size differed from its file size, and dyld refused it ("vmsize !=
+filesize and is executable"), so no gate ran and nothing was frozen; aux is
+restored and the stale kernel-aux Blocker line is rewritten. Dispatch 39
+(Codex xhigh, continuation) produces a loadable image, preferably rebuilt
+from the pinned source as the credential rounds did, proves the loader
+accepts it, reruns every gate with the fixtures prepared first, and freezes
+v85 (`.cache/evidence/native-fcntl-protectionclass-20261024-sol-r2/coordinator-brief.txt`).
