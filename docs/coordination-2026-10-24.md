@@ -414,3 +414,171 @@ Proposed next measured run per owner, for the live coordinator to decide:
 Checked: the 2026-10-24 CSV row is unchanged at 2 cleared, 1 new, balance 65/54/11. Ledger paragraph appended. No push.
 
 Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+## Coordinator integration preparation, Sol r1
+
+Coordinator `25c8fd80-22a5-4fd6-bcc4-ac9f790482b8` owns the next integration decision.
+This preparation read current notes, primary evidence and fixture routes only.
+Measured time was 2026-10-24 19:45:52 UTC, 22:45:52 Asia/Beirut, so this append
+stays in the October 24 note. Evidence is
+`.cache/evidence/coordinator-integration-20261024-r1/`, linked to DATA.
+`read-inventory.json` pins the captured inputs; `source-pin-readonly.json`
+compares current observer sources with their reported pins. No live owner,
+container, Darling, original Apple process, debugger or broad test ran here.
+No runtime result, Blocker, metric or acceptance check changes. All four
+acceptance checks remain false, and the historical balance stays 65/54/11.
+
+The completed display result is `375af82b93c6e737399d065bf89e904b5e1bf6ae`.
+Its coherent d3e03571 local QuartzCore clients exit 0 and return nonnil state
+control. The observed six-byte RW/share export returns 0 with a real 4096-byte
+memory entry. Received logical bytes are `000100000101`; one RW and two RO
+same-memfd aliases include the requested source address. This is same-task
+component evidence, without an original SpringBoard getter clear. Both driver
+exits 1 are cleanup ENOENT, and independent inventories find the jobs absent.
+The receiving package remains
+`/mnt/DATA/xsim-linux-cache/display-state-control-r3-receiving-v1`, manifest
+`aa02cd00167c90bc0e9271d676950f9bac2e534580674afb48c852a13de324ed`.
+Review `display-state-control-r3-integration-review-20261024-r1/report.md`
+finds no receiving blocker under its documented conditions. Actual caller,
+selector and sequence association still require consumer observation.
+Commit `8248f22417a5edbdd3a979afc5dd5572672d8a2c` fixes the host fixture's /tmp
+override. Six focused tests pass without skips using DATA; the frozen package
+is unchanged. Final saved display health is 0 with server 89/start4949965,
+eight live processes, no zombies, ten unchanged hashes and no tracer.
+
+The completed shutdown r2 result is
+`4e3e8cbc79031778ab0712716eae18e4bad6f026`. Original auxiliary parent unload
+returns 0 in 20.507046 seconds. Parent SIGTERM precedes SIGKILL/passive raw 9;
+no armed callback or service-pair site hits, and the same distnoted survives
+51.336943 seconds. Setup before attachment was uncovered. Frozen observer
+manifest is `71a5b578072654b0b892a6cbfc998caa0548478953ad19bb3cc53e8f2f07c74d`.
+The independent r2 integration review reports zero Standards and Spec findings,
+nine passing focused tests and verified frozen payloads. Its public selector,
+actual target, delivery and original waiter remain distinct unknowns.
+
+Shutdown startup r3 commits as `3e3a375ced30e540cf6e577f51b486f4a876e405`,
+with exactly five owned files and one exact model trailer. The parent reports
+source stable, independent review's 40 checks and 335 readable-file rehashes
+passing, an empty index and no push. The sole aux operator's final passive
+post-commit census/inventory is still pending; no server/original launch follows.
+Its report, summary and final-file inventory already exist under
+`native-unload-setup-20261024-r3/`; the four current tool/test hashes match that
+inventory. Eight exact observer tests and the 20.175399114-second managed
+receiving control qualify same-PID/start/job, Task4/manager and early hardware
+coverage. One original parent 2430573/start5192595 proves genuine nested
+Bootstrap.Paths, retained pointer/type, guard, signal/source/context/handler,
+and actual activation tail plus saved return `0x10001043b`. Original unload
+returns 0 in 20.557747020 seconds; parent SIGTERM precedes terminal raw 9.
+The callback/service pair stays unhit and the same distnoted survives
+45.004901153 seconds. Setup is proved only for this minimal auxiliary graph.
+No signal backend or original bootstrap conclusion follows. Lifecycle exit 1
+and first recovery failure retain the wrong Unix-socket inode/directory
+assumptions. Corrected recovery exits 0. Final ten comparisons pass with three
+persistent live and all 69 old zombie tuples, no server/helper/tracer, accepted
+bytes/inodes/marker and 31 restorable metadata entries preserved. Changed socket
+inode, nonrestorable ctime and incomplete entry file-type metadata stay explicit.
+
+Bootstrap r36 commits as `515bceca4a7fde557f71f21da000f0b2fef01ca8`,
+with exactly four owned files and the exact attribution. Its lead reports source
+stable, clean tree/index and post-commit health 20/20. The recorded
+`attempt-3/postcommit-final-inventory.json` and `postcommit-owned-health.json`
+retain the same server/power/providers without original/managed/tracer/viewer/
+helper survivors. `bootstrap-sqlite-lock-20261024-r36/report.md`
+preserves three exhausted controller slots, one original window and one
+attachment. Original SpringBoard 3249419/start5025365 reaches the current busy
+callback for authenticated `PRAGMA journal_mode=WAL;`. The observer fails its
+connection-to-FD guard reading `0x58`; intermediate pointer/queue identity is
+unsaved, and no lock request, result, backend or holder is established. Corrected
+observer `d51abb3f` passes 26 host tests/25 real fixtures; the final package
+passes 58 tests. The corrected observer never attaches to an original. Controller 2 refuses on missing replay-2/large and cleanup output;
+controller 3 refuses on one added iokitd 3254175/start5239109, with no baseline
+row missing. There is no fourth controller or reset. That iokitd generation is
+absent in final-3's saved census, so persistence is not established. Natural lsd
+SIGSEGV and SpringBoard raw 139 after cleanup/unload remain separate. All three
+saved final owner checks pass 20/20, with no recorded live handles. Current
+observer/test source hashes match the report's d51abb3f/556c93de pins.
+
+Owner boundaries remain unchanged. Bootstrap alone owns xsim-bootstrap,
+d3e03571/bootstrap-v90-prefix/bootstrap-v83-overlay/r21, server
+3238691/start4346428 and power bridge 26782/start53674 with its inhibitor,
+ten providers and 72 bridge files. Display alone owns xsim-display and its
+new display-state-control-r3 prefix/overlay. The auxiliary lead alone owns
+xsim-native-aux, wl75b, accepted providers/overlay, mach-aux progress and
+startup/unload sources. xsim-native remains the accepted kernel domain.
+This child owns only this append and its DATA-backed preparation artifacts.
+Other tracked, staged and untracked work is preserved.
+
+All held identity/validity, signing, memory-entry/private-sharing, mapdb
+receiving/oracle-lifetime, Sandbox/credentials and historical filter/semantic
+stops remain binding. Their briefs are neither changed nor redispatched.
+Kernel identity r2's accepted STATUS/precondition stop and r4/r5's incomplete
+validity authority remain explicit. Kernel validity r6 has separate Codex and
+Claude filter rejections, preserved in the r6-preservation and
+r6-claude-preservation evidence directories already named above. The unchanged
+original brief SHA is `ae07fa27032fa6afa1a8e8de9b24d1dc5bd94cbd0c45650ac502c6dc55ec77a2`.
+GLM-5.3's weekly capacity reset remains about 2026-10-25 23:40 UTC. Capacity
+is distinct from filter rejection; no all-three-filter conclusion follows.
+No provider retry, new schedule or top-level thread is created here.
+
+After integration, bootstrap's priority is a justified new current original
+SpringBoard busy-lock capture with the corrected observer and an authenticated
+current iokitd/process baseline. Authenticate any new persistent iokitd rather
+than silently widening the old census. A future direct original SpringBoard
+stateControl getter capture must prove the exact caller/sequence and any
+same-run backend/backing join. CASGetDisplays already passed in original r28
+and needs no repeat. Shutdown's next question is the activated signal source's
+real note and queue/callback delivery after proved minimal setup. The read-only
+XNU reference at `bsd/kern/kern_sig.c:2125-2138`, revision `f6217f891ac0bb64f3d375211650a4c1ff8ca1ea`,
+places the signal knote before the ignore check; it does not prove backend
+execution or a missing original callback's cause.
+
+The full discovery remains HELD until aux's final passive post-commit inventory,
+all-owner idle/source-freeze acknowledgments and an explicit aux fixture lease.
+The static audit is `fixture-route-audit/report.md` beneath this topic. Both
+`XSIM_OBSERVER_TEST_CONTAINER` and `XSIM_DISPLAY_CA_TEST_CONTAINER` must be
+`xsim-native-aux`; the selector also supports display-only or bootstrap-only
+container routing, with both variables changed together. These select the
+container for synthetic fixtures, not a workstream subset. Host-only getter,
+unload, startup and SQLite tests still run. Unset selectors can touch multiple
+owners, and historical guards rewrite targets and append to old evidence.
+Do not reuse them. The new `plan-tools/docker` rejects non-exec commands, other
+container targets and runtime lifecycle commands. It has only static syntax
+validation; the parent must qualify it offline before release.
+
+`integration-command.sh` records the exact conditional DATA-TMPDIR discovery
+invocation. It uses a short DATA TMPDIR for Unix sockets, a clean environment,
+one pinned local Docker socket, the new strict guard and fresh output roots.
+The busy observer specifically uses
+`XSIM_BUSY_GDB=/mnt/DATA/xsim-linux-cache/bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb`
+and a fresh writable DATA `XSIM_BUSY_QUALIFICATION_ROOT`. Host GDB and repository
+helper imports must be available without skips. `integration-release-conditions.md`
+requires committed/current source pins and no drift, owner-produced baseline
+checks, fixture permissions/dependencies and complete command/output/time
+receipts. Aux fixture processes can change PID counters, DATA metadata and
+leave helpers/zombies on failure; unchanged providers do not prove an unchanged
+baseline. Preserve all old zombie/unknown identities and socket metadata caveats.
+The parent later appends the first broad-suite result and final owner evidence.
+No test, runtime progress count, provider retry, schedule or thread launch follows
+from this administrative preparation. This append alone is committed on shared
+main under `/tmp/xsim-linux-owner-commit.lock`, without pushing.
+
+Executor and route auditor are OpenAI gpt-6.1-sol, reasoningEffort high,
+serviceTier priority, confirmed by live orchestration metadata.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+Final parent release receipt arrived after the initial note commit. Aux's sole
+operator completes passive post-commit census/inventory, both exit 0, with
+three persistent live and all 69 exact old zombie tuples, no server/helper/
+tracer, accepted bytes/inodes and all 31 restorable fields matching. The socket
+inode and ctime caveats remain. The exact receipt is
+`.cache/evidence/native-unload-setup-20261024-r3/live/postcommit-3e3a375/final-file-inventory.json`,
+SHA `447baf86a8691f53960e0e11bdc6cdf3aa07e98e9cf8b1c5aa96000788ecd554`,
+independently rehashed here without live inspection. Parent confirms aux
+`3e3a375` is an ancestor of bootstrap `515bcec`, exact blobs equal current
+pins, index/tree clean, bootstrap final health 20/20 and no live runtime task.
+Owner release prerequisites are satisfied. Parent will launch a separate sole
+suite runner, which must prepare fresh DATA paths and qualify the supplied
+static guard before execution. This child runs no suite or live operation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
