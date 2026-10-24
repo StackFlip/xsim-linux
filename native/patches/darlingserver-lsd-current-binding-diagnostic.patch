@@ -1,22 +1,21 @@
 --- a/src/process.cpp
 +++ b/src/process.cpp
-@@ -295,6 +295,11 @@
- 
- 
- #include <main_image_join.hpp>
-+#ifdef XSIM_DIAGNOSTIC_MAIN_HEADER
+@@ -300,6 +300,10 @@
+ #include XSIM_MAIN_VERDICT_HEADER
+ #else
+ namespace Xsim { inline const ApprovedMainVerdict approvedStartupMain{}; inline const ApplePlatformProof approvedStartupPlatformProof{}; }
++#endif
++#ifdef XSIM_DIAGNOSTIC_EXPECTED_MAIN_HPP
 +#include <atomic>
 +#include <cstdlib>
-+#include XSIM_DIAGNOSTIC_MAIN_HEADER
-+#endif
- #include <production_apple_policy.hpp>
- #ifdef XSIM_MAIN_VERDICT_HEADER
- #include XSIM_MAIN_VERDICT_HEADER
-@@ -378,6 +383,47 @@
+ #endif
+ #ifndef XSIM_STARTUP_LOADER_SHA256
+ #define XSIM_STARTUP_LOADER_SHA256 ""
+@@ -378,6 +382,47 @@
              [&](int actualFD, pid_t actualPID, uint64_t actualOffset, uint64_t actualSize, uintptr_t actualHeader) {
                  joined = Xsim::inspectMainImage(actualFD, actualPID, actualOffset, actualSize, actualHeader,
                      Xsim::approvedStartupMain);
-+#ifdef XSIM_DIAGNOSTIC_MAIN_HEADER
++#ifdef XSIM_DIAGNOSTIC_EXPECTED_MAIN_HPP
 +                // Comparison only, while consume holds its real FD and the Process lock.
 +                // Final mm/loader checks and receipt retention still happen after this.
 +                struct DiagnosticErrno { int saved = errno; ~DiagnosticErrno() { errno = saved; } } diagnosticErrno;
