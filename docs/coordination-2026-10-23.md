@@ -1219,3 +1219,29 @@ s, and read containermanagerd.system's and lsd's own first errors
 (`.cache/evidence/bootstrap-oslog-stderr-containermanagerd-20261024-r19/coordinator-brief.txt`).
 If it works it is a permanent diagnostic gain: every daemon's own complaint
 becomes readable without a debugger.
+
+### Dispatch 34 result: os_log mirrored; the first error is a getattrlist option our adapter refuses
+
+Codex (`2888d54`, `ceee2ff`; configuration `device26-bootstrap-v88-r19`,
+prefix `bootstrap-v88-prefix`, server 267895/start 3236804) proved
+`OS_ACTIVITY_DT_MODE=YES` mirrors all four os_log levels to stderr
+(`ACTIVITY_LOG_STDERR=1` too), put it on every staged job, and read the
+daemons' own words on a 600 s boot: containermanagerd.system's first error
+is `container_realpath(<data root>) failed: [45: Operation not supported]`,
+then startup error 91; lsd's fatal complaint is the same error 91 from
+`_LSDefaultsBaseSystemContainerURL`, after a nonfatal `setiopolicy_np failed
+(45)`. The container-path error precedes launchd's EPERM by 172 ms. The
+original code requests getattrlist ATTR_CMN_FULLPATH with
+FSOPT_ATTR_CMN_EXTENDED (0x20); our simulator adapter's accepted FULLPATH
+contract refuses any option outside NOFOLLOW and REPORT_FULLSIZE locally,
+before any lookup. Per XNU `bsd/vfs/vfs_attrlist.c:3347-3358` that option
+only reinterprets the fork word, so a FULLPATH-only request is answered
+exactly as without it. Every daemon's own complaint is now readable without
+a debugger; this is the diagnostic gain of the day.
+
+Dispatch 35 (Codex xhigh, kernel-aux): measure the exact request on aux,
+serve the option for a FULLPATH-only request as XNU does, keep every other
+refusal, relink the adapters as the v80 round did, rerun the fullpath,
+memory-entry, audit-token and credential regressions, freeze v84
+adapter-only over v83
+(`.cache/evidence/native-getattrlist-extended-20261024-sol-r1/coordinator-brief.txt`).
