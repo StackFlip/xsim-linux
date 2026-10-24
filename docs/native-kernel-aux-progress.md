@@ -4,12 +4,29 @@ Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
 Next: Qualify the diagnostic receive-continuation completion hook on aux, then offer a server-only opt-in capture release if every component gate passes; signing identity remains stopped at the XNU eligibility precondition.
 
 
+## Display Mach r3 actual completion gate passes, 2026-10-24
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/records/actual-timeout-completion.json`.
+On unchanged installed server640cbab9 and prefix mc3a, the actual combined
+receive-timeout RPC1476 has exactly one final result0x10004003 after a successful
+send. Both enabled local and cross-task controls pass every original synthetic
+payload check. The quiescent trace has268 records, zero drops,46 observed RPCs
+and46 unique final records. It closes21 selected message lifetimes,19 successful
+deliveries,16 cross-task receiver joins and two error lifetimes. Retired numeric
+addresses are reused under distinct nonoverlapping tokens. Only copied IDs40231
+and40331 appear. The strict independent oracle passes all exact local/cross
+expectations, including previously missing successful blocked receives. Unknown
+fields remain truthful. No original __XGetDisplays dispatch is inferred.
+Six existing live regressions, separate bounds/deadline controls, extra receive
+error variants, full suite and final accepted aux restoration remain pending.
+No diagnostic release, signing/filter stop, original-process gate or metric change.
+
 ## Display Mach r3 disabled gate passes, 2026-10-24
 
 Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/`.
 Source-only commit b7af209 adds four guarded C lines at the blocked receive's
 actual syscall continuation. Zero-fuzz patch, 52 extracted production-function
-cases and six recorder tests pass; the candidate builds as 640cbab9 in 13.053
+cases and six recorder tests pass; the candidate builds as 640cbab9 in 13.050
 seconds with identical generated protocol bytes. One installation and new short
 prefix mc3a use retained v85 host kernel98906c79, v84 adapters and unchanged
 overlay bytes. Fixtures precede startup. Disabled local control passes all
