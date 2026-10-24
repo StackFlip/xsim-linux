@@ -3987,3 +3987,8 @@ PORTING gates and metrics stay unchanged. All four acceptance checks remain fals
 Measure the original FULLPATH-only request with option 0x20 and the reachable original container_realpath on the v83 server and v80 adapters. Permit only the zero extended-word case through the existing FULLPATH backend, relink both adapters from the v80 objects with only filesystem.o replaced, run the specified fullpath, memory-entry, audit-token and credential checks, then freeze v84 and restore aux accepted bytes. Original-process status remains unchanged until bootstrap measures its service graph.
 
 Evidence: `.cache/evidence/native-getattrlist-extended-20261024-sol-r1/`. Executor OpenAI gpt-6.1-sol.
+
+
+## FULLPATH extended-option failure reproduced, 2026-10-24 (Sol r1)
+
+On owned aux prefix ga84a, frozen v83 server f6a7f7d9 and v80 adapters c9840869/fae770af, the owned probe issues the original count=5, common=0x08000000, other words zero, capacity=0x40f request on the daemon's existing data root. Plain FULLPATH returns zero and the canonical path. Options 0x20, 0x21, 0x24 and 0x25 each return -1/errno 45. The reachable original container_realpath also returns -1/errno 45. Both original library hashes and server PID/start ticks are recorded. This reproduces the component refusal; no original daemon ran. Evidence: `.cache/evidence/native-getattrlist-extended-20261024-sol-r1/runs/baseline-exact-request.json`. The new host test's first compile attempt failed on helper-name collisions; its diagnostics are retained and the fixture names corrected before the red test.
