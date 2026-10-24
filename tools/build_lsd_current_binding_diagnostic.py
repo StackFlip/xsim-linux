@@ -74,6 +74,8 @@ def build(output, expected):
     diagnostic = ROOT / 'native/patches/darlingserver-lsd-current-binding-diagnostic.patch'
     subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-d', str(source / 'darlingserver'), '-i', str(diagnostic)], check=True)
     assert (source / 'main-verdict.hpp').read_bytes() == original_approval
+    query_patch = ROOT / 'native/patches/darlingserver-lsd-current-query-diagnostic.patch'
+    subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-d', str(source / 'darlingserver'), '-i', str(query_patch)], check=True)
     after = inventory(source)
     changed = sorted(p for p in before if before[p] != after[p])
     assert changed == ['darlingserver/src/process.cpp'], changed
@@ -83,6 +85,7 @@ def build(output, expected):
                     reconstructed_base_source_sha256=before,
                     diagnostic_source_sha256=after,
                     diagnostic_patch_sha256=sha(diagnostic),
+                    diagnostic_query_patch_sha256=sha(query_patch),
                     diagnostic_expected=compiled,
                     original_production_approval_sha256=hashlib.sha256(original_approval).hexdigest(),
                     runtime_status_authority=False)
@@ -103,6 +106,7 @@ def build(output, expected):
     (output / 'actual-build-commands.json').write_text(json.dumps(build_commands, indent=2) + '\n')
     assert hashes(output / 'build') == hashes(pinned / 'build')
     assert inventory(source) == after
+    assert sha(query_patch) == manifest['diagnostic_query_patch_sha256']
     assert sha(diagnostic) == manifest['diagnostic_patch_sha256']
     assert (source / 'main-verdict.hpp').read_bytes() == original_approval
     (output / 'protocol-equality.json').write_text(json.dumps(hashes(output / 'build'), indent=2) + '\n')

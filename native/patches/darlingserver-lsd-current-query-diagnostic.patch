@@ -1,0 +1,48 @@
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -493,6 +493,45 @@
+         if (target->_execTransaction) target->_resolveExecLocked();
+         targetIdentity = target->_startupIdentityLocked();
+         if (!targetIdentity.task) return -3;
++#ifdef XSIM_DIAGNOSTIC_EXPECTED_MAIN_HPP
++        // Diagnostic current receipt observation. The backend predicates below are unchanged.
++        struct QueryDiagnosticErrno { int saved = errno; ~QueryDiagnosticErrno() { errno = saved; } } queryDiagnosticErrno;
++        static const bool queryDiagnosticEnabled = [] {
++            const char* value = std::getenv("XSIM_LSD_CURRENT_BINDING_DIAGNOSTIC");
++            return value && std::strcmp(value, "1") == 0;
++        }();
++        static std::atomic<unsigned> queryDiagnosticRecords{0};
++        unsigned queryOrdinal = queryDiagnosticRecords.load(std::memory_order_relaxed);
++        if (queryDiagnosticEnabled) {
++            while (queryOrdinal < 8 && !queryDiagnosticRecords.compare_exchange_weak(queryOrdinal, queryOrdinal + 1,
++                    std::memory_order_relaxed)) {}
++            if (queryOrdinal < 8) {
++                int currentError = -1;
++                bool inspectionException = false;
++                try { currentError = target->_startupBinding.validateCurrent(targetIdentity, startupLoader); }
++                catch (...) { inspectionException = true; }
++                uint64_t targetStart = 0;
++                int startError = Xsim::ExecWitness::starttime(target->_pid, targetStart);
++                auto actualReceipt = target->_startupBinding.receipt();
++                processLog.info() << "XSIM_LSD_CURRENT_QUERY_DIAGNOSTIC record=" << queryOrdinal + 1
++                    << " caller=" << caller->id() << " pid=" << target->_pid << " nspid=" << target->_nspid
++                    << " start_ticks=" << targetStart << " start_error=" << startError
++                    << " process=" << targetIdentity.process << " task=" << targetIdentity.task
++                    << " epoch=" << targetIdentity.epoch << " audit_pid=" << targetIdentity.auditPid
++                    << " audit_version=" << targetIdentity.auditVersion
++                    << " with_audit=" << withAudit
++                    << " supplied_audit_pid=" << token[5] << " supplied_audit_version=" << token[7]
++                    << " audit_match=" << (!withAudit || (token[5] == targetIdentity.auditPid && token[7] == targetIdentity.auditVersion))
++                    << " bound=" << target->_startupBinding.bound() << " current_error=" << currentError
++                    << " inspection_exception=" << inspectionException
++                    << " production_eligible=" << target->_productionAppleMain
++                    << " device=" << actualReceipt.device << " inode=" << actualReceipt.inode
++                    << " file_size=" << actualReceipt.fileSize << " offset=" << actualReceipt.offset
++                    << " size=" << actualReceipt.size << " header=" << actualReceipt.header
++                    << " preguest=0 runtime_status_authority=0" << processLog.endLog;
++            }
++        }
++#endif
+         if (withAudit && (token[5] != targetIdentity.auditPid || token[7] != targetIdentity.auditVersion)) return -3;
+         if (target->_replacementInProgress || target->_execTransaction || target->_pendingReplacement ||
+                 !target->_productionAppleMain || target->_startupBinding.validateCurrent(targetIdentity, startupLoader)) return -45;

@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stddef.h>
 extern int printf(const char *, ...), fflush(void *), getpid(void);
+extern int strcmp(const char *, const char *), open(const char *, int, ...), close(int), usleep(unsigned);
+extern long read(int, void *, unsigned long);
 extern long strtol(const char *, char **, int);
 extern int csops(int, unsigned, void *, size_t);
 extern int csops_audittoken(int, unsigned, void *, size_t, const void *);
@@ -27,15 +29,37 @@ static int query(const char *label, int pid, const uint32_t *audit, int expected
     return !pass;
 }
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
     char *end = 0;
-    long parsed = strtol(argv[1], &end, 10);
-    if (!end || *end || parsed <= 0 || parsed > 0x7fffffff) return 2;
+    long parsed = 0;
+    int expected_index = 2;
+    if (argc == 4 && !strcmp(argv[1], "--wait-target")) {
+        expected_index = 3;
+        printf("binding_probe_waiting caller=%d bound_seconds=60\n", getpid()); fflush(0);
+        for (int attempt = 0; attempt < 600 && !parsed; ++attempt) {
+            int fd = open(argv[2], 0);
+            if (fd >= 0) {
+                char bytes[32] = {0};
+                long count = read(fd, bytes, sizeof(bytes) - 1); close(fd);
+                if (count > 0) {
+                    parsed = strtol(bytes, &end, 10);
+                    if (!end || (*end && *end != '\n') || parsed <= 0 || parsed > 0x7fffffff) return 2;
+                }
+            }
+            if (!parsed) usleep(100000);
+        }
+    } else if (argc == 3) {
+        parsed = strtol(argv[1], &end, 10);
+        if (!end || *end) return 2;
+    }
+    if (parsed <= 0 || parsed > 0x7fffffff) return 2;
     int target = (int)parsed;
-    long expected = strtol(argv[2], &end, 10);
+    long expected = strtol(argv[expected_index], &end, 10);
     if (!end || *end || (expected != 0 && expected != 45)) return 2;
     uint32_t task = 0, token[8] = {0}, count = 8;
+    printf("binding_probe_enter caller=%d target=%d task_self=%u\n", getpid(), target, mach_task_self_); fflush(0);
     int kr = task_for_pid(mach_task_self_, target, &task);
+    printf("binding_task_for_pid_result=%d task=%u\n", kr, task); fflush(0);
     if (kr) { printf("binding_task_for_pid=%d target=%d\n", kr, target); fflush(0); return 3; }
     kr = task_info(task, 15, token, &count);
     if (kr || count != 8 || token[5] != (uint32_t)target || !token[7]) {
