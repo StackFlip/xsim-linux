@@ -1,7 +1,52 @@
 ## Status
 Blocker: Original Preferences waits in original QuartzCore CASGetDisplays for its display list; its receiving task, dispatch and reply remain unobserved.
 Evidence: `.cache/evidence/bootstrap-settings-display-wait-20261024-r23/display-operation.json`
-Next: Bootstrap joins its current original display query to an authenticated receiver using the frozen display CASGetDisplays evidence handoff before considering another replay.
+Next: Consume bootstrap's measured named CA startup and wait for kernel's current request-to-receiver join before observing original display-query dispatch and reply.
+
+## Original CA startup return-site correction qualifies (2026-10-24)
+
+Evidence is `.cache/evidence/display-ca-startup-site-correction-20261024-r1/report.md`.
+Fresh read-only disassembly, original instruction bytes and chained selector
+fixups authenticate `_detectSimDisplays` at call `0x268273`, returning to
+`testb %al,%al` at `0x268279`. Original QuartzCore remains SHA `548b9d4a`.
+Call `0x2682a6` instead sends `_detectDisplays`, an empty method on this image.
+Its following `0x2682ac` is a shared join. The helper mislabeled that join as
+the sim-display return, and the contract text mislabeled `0x2682a6` as the
+sim-display call. The helper now uses `0x268279`; the historical interpretations
+are annotated below and their raw evidence is unchanged. Low AL holds the observed Boolean result.
+
+Bootstrap r25 already measured original backboardd in genuine launchd_sim
+context returning true from render startup and `_detectSimDisplays`, checking
+in `com.apple.CARenderServer` with result 0 and receive name 46087, then
+successfully moving that right into its port set. This display correction
+consumes that evidence without another original replay or attachment. Current
+Preferences' receiver, dispatch and reply remain unjoined.
+
+The unchanged `tests/test_display_ca_startup_observer.py` passes on explicit
+xsim-display fixtures, one test with both fault and bounded-interrupt cases,
+zero skips, 0.712 seconds inside unittest and 0.768282 seconds command time.
+It covers SIGRTMIN+1, SIGUSR1, int3, all fifteen synthetic sites, check-in
+failure 1102/success 0, SIGSEGV/SIGINT and clean detach. No literal-offset test
+is added. Atomic `source-stable.json` publishes ready=true and corrected source
+SHA `06187c5bc8c07baa43639a1f78916105fbbe1a3796e0d4bb4d8b16d9ff2fa499`
+before documentation edits. Kernel r2 owns the full-suite run; display does not
+repeat it. Static image qualification and synthetic observer qualification
+remain separate from original runtime evidence.
+
+Read-only checks retain server 132/start 885549, explicit prefix
+`/mnt/DATA/xsim-linux-cache/display-handoff-prefix-v3`, its sibling overlay,
+provider snapshot `7540acf7` and installed report `8983064a`. All ten installed
+hashes, live executable, pid marker, persistent log FDs and read-only runtime
+mount verify. Explicit-DPREFIX `darling shell /bin/launchctl list` exits 0 in
+0.264662 seconds. The inventory exactly matches entry, nine live baseline
+processes and the existing defunct gdb helper 474/start 921201, with zero
+tracers. The first audit's wrong report-path assumption is preserved before
+the successful corrected read-only audit. No provider, prefix, server or Apple
+file changes. Blocker, Status Evidence, PORTING gates, metrics, all four false
+acceptance checks and the kernel signing stop are unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Original local CASGetDisplays receive and reply control passes (2026-10-24)
 
@@ -1787,6 +1832,15 @@ all Simulator acceptance checks remain false.
 
 ## Original CA startup observer preparation
 
+Correction recorded 2026-10-24 in
+`.cache/evidence/display-ca-startup-site-correction-20261024-r1/`: the helper
+qualified below originally mislabeled shared join `0x2682ac` as the
+`_detectSimDisplays` return. That historical synthetic pass proves observer
+mechanics, not the selector/return interpretation. Fresh original-image
+qualification identifies call `0x268273` and return `0x268279`; the corrected
+helper passes the same unchanged synthetic qualification. Historical raw
+`display-ca-startup-observer-v1` evidence remains unchanged.
+
 Display-owned `tools/observe_display_ca_startup.py` reuses the existing
 `bootstrap_logger_observer.gdb.in` without changing it. Fifteen checked original
 QuartzCore sites record render-thread startup, SFB connection creation and
@@ -1835,11 +1889,18 @@ name `com.apple.CARenderServer`, calls check-in at `0x16721d`, and adds the
 returned receive right to its actual server port set at `0x1672e4`.
 `CARenderServerStart` starts the actual render thread. In original
 `shared_server_init`, thread startup at `0x2681f2`, CAWindowServer initialization
-and `_detectSimDisplays` at `0x2682a6` precede check-in at `0x26849c`.
+and `_detectSimDisplays` at `0x268273` precede check-in at `0x26849c`.
 A true `options["local"]` skips that check-in. Thus observed SFB contact alone
 does not establish CA registration. The staged original backboardd job already
 declares this Mach service with `ResetAtClose=true`; adding a host stand-in
 does not address the unmeasured original initialization boundary.
+
+Correction recorded 2026-10-24: the preceding contract originally called
+`0x2682a6` the `_detectSimDisplays` call. Selector authentication now proves that
+it calls the empty `_detectDisplays` method; `_detectSimDisplays` is called at
+`0x268273` and returns to `0x268279`. The frozen contract capture and raw
+`display-carenderserver-contract-v1` evidence retain the old interpretation
+unchanged. The current helper and contract text use the corrected site.
 
 New `native/display/ca_render_server_probe.c` loads the unchanged UUID-checked
 original QuartzCore in a real host launchd job declaring that Mach service.

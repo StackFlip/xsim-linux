@@ -279,3 +279,26 @@ The single retained twelve-job replay lasts 900.561058 s. One qualified hardware
 The exact evidence-only renderer passes the unchanged synthetic test's signal/trap/check-in/fault/detach cases before attachment; shared production/observer/test source drift is0. Four hardware slots rotate three times. GDB detaches after successful move-member, exit 0, with recorded setup 4.994558 s/callbacks 1.874093 s and incomplete total stop time. Preferences remains passive and reaches the later futex; no current API return is established. Qt remains waiting, with zero original exports/receipts/payloads/input. Seven exact cleanup SIGKILLs, parent raw9, app cleanup SIGTRAP133 and ten separately timestamped natural launchd exits remain distinct. Controller/recovery exit 0. Settled owner checks20/20 retain eight live baseline and 22 defunct, same server 1252239/start 900106 and power 26782/start 53674/inhibitor, d3e03571/v90, ten provider hashes, 72 bridge files and r21 configuration. No canonical key changes, provider adoption, prefix, local-server flag, Apple edit, other-owner entry or nested agent.
 
 Evidence .cache/evidence/bootstrap-ca-named-registration-20261024-r25/report.md, startup-summary.json, handoff.md and final-summary.json. Checkpoint a376e0e plus the result commit, main only, no push. Assigned448-test baseline retained with focused exact qualification; kernel's independent aux-only 454-test fixture-permission retry is external validation until reported. Blocker, Status Evidence, PORTING gates, metrics and four false acceptance checks stay unchanged.
+
+
+## Assigned display CA startup site correction result, Sol r1
+
+Evidence is `.cache/evidence/display-ca-startup-site-correction-20261024-r1/report.md`.
+Read-only QuartzCore SHA `548b9d4a`, disassembly and selector fixups authenticate
+`_detectSimDisplays` call `0x268273` and return `0x268279`. The helper's former
+`0x2682ac` is a shared join after empty `_detectDisplays` at `0x2682a6`.
+Only the helper site and owned display documentation change. The old
+interpretations are annotated and historical raw evidence stays intact.
+
+The existing exact synthetic qualification passes on xsim-display, zero skips,
+0.768282 seconds. Atomic `source-stable.json` publishes ready:true and source
+`06187c5b` before documentation edits. Kernel r2 owns the full-suite run.
+Display runs no original replay or attachment. Server 132/start 885549,
+existing display prefix/overlay, provider `7540acf7`, ten installed hashes and
+nine live baseline processes plus one existing defunct helper verify, with no
+tracers. Explicit-DPREFIX launchctl list exits 0 in 0.264662 seconds.
+The owned correction commits on main under owner locks, without pushing;
+concurrent kernel edits stay unstaged. No Simulator gate, metric, acceptance
+check or kernel signing stop changes. Executor OpenAI gpt-6.1-sol.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

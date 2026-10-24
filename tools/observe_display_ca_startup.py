@@ -28,6 +28,9 @@ def site(vm, *captures):
 
 # Checked original x86_64 disassembly in display-carenderserver-contract-v1
 # and display-cadisplay-main-v1. Return sites precede the caller's next test.
+# display-ca-startup-site-correction-20261024-r1 authenticates the selector:
+# _detectSimDisplays call 0x268273 returns to testb %al,%al at 0x268279.
+# The former 0x2682ac site is a shared join after the empty _detectDisplays.
 SITES = {
     'shared_server_init_entry': site(0x268177),
     'render_thread_start_return': site(0x2681f7),
@@ -37,7 +40,7 @@ SITES = {
     'sfb_copy_displays_return': site(0x25c252),
     'sfb_display_count_return': site(0x25c266),
     'sim_display_info_return': site(0x25c385),
-    'detect_sim_displays_return': site(0x2682ac),
+    'detect_sim_displays_return': site(0x268279),
     'register_name_entry': site(0x1671d0),
     'ca_checkin_entry': site(0x16721d, 'ca-server-lookup-entry'),
     'ca_checkin_result': site(0x167222, 'ca-server-lookup-result'),
