@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
 Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Bootstrap must select its freshly validated direct-DATA controller entry before a new bounded round; original Preferences display handler/reply/API and late futex caller/owner remain unmeasured after r26's transport completion, with every stop intact.
+Next: Complete the fresh r28 explicit-entry controller preflight and one bounded original Preferences display handler/reply/API measurement, then restore the retained base; every stop remains intact.
 
 ## Original preference write reaches sandbox-message rejection, 2026-10-23 (Sol r9)
 
@@ -10991,3 +10991,7 @@ The fresh recorder uses limit 65536/1200 seconds and info logging. Authenticated
 Rollback wrapper exits 0 in 65.894902 seconds. Exact installed base server bytes and restorable metadata match the backup; inode and ctime remain recorded but not settable. Retained d3e03571/bootstrap-v90-prefix/r21 and all ten installed/72 bridge hashes are restored. Canonical state changes only current_server to container 1290361/host 3272290/start 1735602, with persistent DATA sinks and no recorder environment. Existing power bridge 26782/start 53674 records real hello_status 0 reconnect and inhibitor release/reacquisition. All 20 restoration checks pass with eight baseline live and 12 defunct processes, zero tracers and no original, managed, viewer, reader or round-socket survivor. Final post-commit checks and final restorable-metadata proof remain in the evidence.
 
 Evidence is .cache/evidence/bootstrap-display-api-result-20261024-r27/report.md, final-summary.json and attempts.json. Checkpoint 699d2f5 precedes the attempts. Only this note's Next/history changes under normal main locks, never pushed. No coordination note, shared source, PORTING gate, Blocker, Status Evidence or metric changes. All technical/signing/filter stops and all four false acceptance checks remain unchanged. Executor and exclusive depth2 workers are OpenAI gpt-6.1-sol, high/priority, with no further delegation or other-owner live operations.
+
+## Fresh display API measurement preparation, 2026-10-24 (Sol r28)
+
+Fresh direct DATA evidence is `.cache/evidence/bootstrap-display-api-result-20261024-r28/`. The restored d3e03571/v90/r21 base passes all 20 entry owner checks with server 1290361/start 1735602 and the retained power bridge 26782/start 53674. The repository staging tool generates the unchanged twelve-job graph with required r28 output paths and a valid manifest. Container path checks authenticate direct DATA configuration/helper paths and the overlay paths into the read-only container runtime. The initial overstrict checker failures are preserved; no original or controller has launched. Independent exclusive controller and observer preparation uses OpenAI gpt-6.1-sol high/priority with no further children or live child operation. r27 remains exhausted at three controller calls and zero originals. No blocker, gate, metric or acceptance check changes.
