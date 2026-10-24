@@ -1,8 +1,41 @@
 ## Status
 Blocker: Original containermanagerd.system's directory setup calls fcntl F_SETPROTECTIONCLASS with class 4 and receives EINVAL from our installed kernel library, so it reports startup error 91 instead of tolerating the filesystem's ENOTSUP.
 Evidence: .cache/evidence/bootstrap-v84-20261024-r20/report.md
-Next: Qualify the diagnostic receive-continuation completion hook on aux, then offer a server-only opt-in capture release if every component gate passes; signing identity remains stopped at the XNU eligibility precondition.
+Next: Bootstrap may qualify the server-only Mach completion diagnostic on one bounded actual Settings graph with a new prefix; signing identity remains stopped at the XNU eligibility precondition.
 
+
+## Display Mach r3 diagnostic completion release qualifies, 2026-10-24
+
+Evidence: `.cache/evidence/native-mach-display-correlation-20261024-r3/report.md`.
+The one installed server 640cbab9 records actual timeout RPC 1476's final result
+0x10004003 exactly once. Its unclipped trace closes all 46 observed RPCs with
+zero drops and duplicate finals, 21 retired message lifetimes and 16 cross-task
+receiver joins. Disabled/enabled local and nine-pair cross-task payload checks,
+eight additional receive/error calls, all six live Mach/aux regressions, bounded
+1000-message and deadline controls pass. All 454 repository tests pass with zero
+skips in 208.100 seconds and no source drift. All 286 recorded test Docker
+commands execute only in aux, using fresh user-writable DATA fixtures after all
+source workers complete. Source commit b7af209 changes only four guarded C lines.
+
+Frozen server-only DIAGNOSTIC release
+`/mnt/DATA/xsim-linux-cache/native-mach-display-correlation-20261024-r3-provider`
+has snapshot `53dd67f0334e5664c2ccbb07071ebb2cfcae18546c110f5e8c5191f45917b94b`,
+317 payloads, files 0444 and directories 0555. Standard and independent exact
+inventory/mode checks pass; the install tar contains only usr/bin/darlingserver.
+Numbered receiving steps retain current v85/bootstrap d3e03571, host kernel
+98906c79, v84 adapters and every display byte, require a new bootstrap prefix,
+and permit one fresh opt-in bounded actual Settings graph capture. No bootstrap
+adoption is claimed. No original Apple UI graph or debugger runs in aux; kernel
+receipt does not establish original __XGetDisplays dispatch or a CA reply.
+Unmeasured live interrupted/port-died/copyout-fault variants stay unclaimed.
+Every shutdown is authenticated, stale pidfiles are proved zombie and preserved,
+and post-suite accepted hashes/metadata and both accepted overlay hashes verify.
+Aux is idle on wl75b with no live server, bridge or tracer. R1 pins stay unchanged.
+This is not signing-v86. Every signing/r6 filter stop, original-process Blocker
+and Evidence line, PORTING gate, metric and Simulator acceptance check stays unchanged.
+Lead checkpoints db0fa4f, beaff5a, 9b00b0a, 68912d4 and this result are committed
+on main under the normal git lock, never pushed. All contributors use the one
+OpenAI gpt-6.1-sol attribution trailer.
 
 ## Display Mach r3 live qualification passes; source suite pending, 2026-10-24
 
