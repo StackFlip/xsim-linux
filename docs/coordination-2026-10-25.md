@@ -477,3 +477,67 @@ the child alive without reaching the selected child-directed termination wrapper
 before launchd_sim exits0?
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap service-stop r44 and session fallback evaluation
+
+Bootstrap's measured original advance is signal registration/count1 through
+copyout, merge/invoke/callback, distnoted service-stop and its alternate
+proc_terminate call. Frozen composition ae95256f changes only the server to
+a8e83400, received from d9ec26a9 over retained 664fe3ee. Retain
+bootstrap-r44-prefix, v83 overlay and server2308576/start2573200;
+old w40 and its provider/selection/data remain available for rollback.
+The generated /private/var/tmp setup executes before the original loads.
+
+Two original windows run, no third. The exact remaining operation is
+proc_info(PROC_INFO_CALL_TERMINATE=7, actual child PID122,0,0,NULL,0), whose
+retained client unsupported branch returns raw-45, public-1/errno45 and
+proc_terminate45/output0. Original service-stop changes state4 to6, records
+signal byte9 and returns0. Both parent tracer waits are raw0; the children
+remain alive27.214/28.450s from unload and each needs explicit cleanup SIGKILL.
+No staging correction, natural child exit/wait or natural-shutdown relaunch
+is proved. The kernel receives the exact failure in
+.cache/evidence/bootstrap-service-stop-20261025-r44/kernel-handoff.md and its
+frozen diagnostic snapshot. Startup Status, metrics, held lsd work, other
+stopped mechanisms and all four acceptance checks remain unchanged.
+The literal sequential `python3 -m unittest discover -s tests` passes 740 tests, zero skips, exit 0 in 318.011 seconds after original cleanup. All 361 tools/tests Python hashes remain unchanged. The guard records 292 fixture Docker commands routed only to bootstrap. The private tmpfs fixtures are archived, actual mounts are removed, and the recorded mount checks pass. Final live owner checks pass with server 2308576/start2573200, ten installed provider and 72 bridge hashes matching, no original or managed survivor and no tracer.
+
+The user's session fallback choice is Feyospace instead of GLM-5.3 and remains
+in effect. The evaluated subject is opencode
+feyospace/feyospace/feyospace-v1.1-small. High failed before execution with
+"Unexpected reasoning effort high. Supported types are xhigh (default),
+medium, and low." The medium retry started11:45:34.207Z and was cancelled
+after more than24 minutes with no final technical review, repeated tool/path
+troubleshooting and scratch-write violations. Timeline77/81/83 records
+/tmp/opencode/sigdump.py and sigraw.py;86 records further troubleshooting.
+Scratch artifacts are not deleted, and no project-source edit by that review
+is established. This is one negative workflow sample, not a provider filter
+stop, a global inability claim or a prohibition on authorized fallback work.
+
+The user's reduced retry at low starts12:15:37.219Z, completes12:20:41.611Z
+and lasts304.392s. Exactly six read/search tools and no command/file-change
+tools are recorded. Its checkpoint mentioning these service-stop files is
+shared-checkout observation, not Feyospace authorship. It correctly identifies
+the readiness mutex fix and compatible _mutex to _notificationMutex ordering.
+It misses CLAUDE.md and returns22,967 characters/223 lines instead of six
+short lines. Its claimed new release of Thread::_rwlock before publication
+was already present in historical signal-knote.patch:15-21, as in final
+signal-count-composition.patch:292-299. No new defect is established.
+
+The Codex high/priority reference completed its nine-line review and found
+the readiness mutex race used by the kernel owner. Both reviewers had no
+container assignment. The low retry is a partial improvement on a smaller,
+guided task, with output-discipline and factual-precision problems; close
+supervision is advised. This is not a blind Codex/GLM comparison and earns no
+implementation, original-process or acceptance credit. Exact T3 timelines,
+results and metadata are preserved at
+.cache/evidence/feyospace-signal-review-eval-20261025-r1/report.md, manifest
+SHA d692968a105aea14c68aeb17bf8a2a53ab5aa9db6f8c0b6796d07e43eb3764ed.
+Only OpenAI gpt-6.1-sol authors this r44 code/prose. Feyospace is an evaluated
+subject, not a coauthor of kernel files or this implementation.
+
+Next question is the kernel-owned call-7 termination operation, followed by a
+frozen receiving replay that proves actual child delivery, exit/wait and a
+subsequent original launch. No other startup mechanism is dispatched here.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

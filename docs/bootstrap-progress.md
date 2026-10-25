@@ -11646,3 +11646,41 @@ hands it back for original registration/delivery/callback measurement.
 Evidence: .cache/evidence/bootstrap-parent-signal-note-20261025-r43/report.md
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Parent signal callback reaches unsupported child termination, 2026-10-25 (Sol r44)
+
+Bootstrap adopts frozen signal-count server a8e83400 through receiving manifest
+d9ec26a9, composing full provider ae95256f over retained 664fe3ee with only the
+server changed. Retain bootstrap-r44-prefix, v83 overlay and server
+2308576/start2573200; rollback retains the stopped w40 prefix,
+server payload, data/bridge and canonical selection. The generated fresh-prefix
+/private/var/tmp setup executes before the original loads.
+
+Two original windows reproduce actual NOTE_SIGNAL/data1 through copyout,
+source merge/invoke and callback. Original distnoted service-stop runs in
+user/0, state4, distinct from System/0 callback context. Self-context1,
+access-predicate0, flags0x13, sudden-shutdown0 and mode0 select the previously
+uncovered alternate proc_terminate call at VM0x100019fdf. First child Darwin63
+gets return45/output0. The second actual child Darwin122 receives
+proc_info(7,122,0,0,NULL,0), whose retained client unsupported branch returns
+raw-45; public __proc_info returns-1/errno45 and proc_terminate returns45.
+This is ENOTSUP, not a staging defect. The failure handler records byte9/state6
+and returns0; that byte is not delivered SIGKILL.
+
+Original parents 2308703/start2587875 and 2308786/start2606390 each have real
+tracer terminal wait raw0. Children 2308721/start2592488 and
+2308806/start2611186 remain alive for 27.214035816/28.449568394 seconds from
+unload, then each needs a separately recorded cleanup SIGKILL. No third
+original window, natural child exit/wait or natural-shutdown relaunch occurs.
+The full-daemon-shutdown obstacle remains; metrics and startup Status stay
+unchanged. All four GUI acceptance checks remain false.
+
+The literal sequential `python3 -m unittest discover -s tests` passes 740 tests, zero skips, exit 0 in 318.011 seconds after original cleanup. All 361 tools/tests Python hashes remain unchanged. The guard records 292 fixture Docker commands routed only to bootstrap. The private tmpfs fixtures are archived, actual mounts are removed, and the recorded mount checks pass. Final live owner checks pass with server 2308576/start2573200, ten installed provider and 72 bridge hashes matching, no original or managed survivor and no tracer.
+The exact backend observer first passes16 focused checks, including ordinary
+signals, trap, fault and detach. Preparatory copy/phase refusals are retained.
+Evidence is .cache/evidence/bootstrap-service-stop-20261025-r44/report.md;
+frozen diagnostic kernel-handoff/snapshot.json has SHA 9c84cba3ba1725e45fc3a225e5cc16f0ec497b84e09f6eef98faefcde5c43fec.
+Next is a kernel-owned truthful call-7 termination backend, then receiving and
+actual child delivery/exit/wait plus a subsequent original launch. No other
+startup mechanism is reopened.
