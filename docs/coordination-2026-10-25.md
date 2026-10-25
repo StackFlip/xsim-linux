@@ -71,3 +71,17 @@ new 1, balance 66/55/11 (`docs/metrics/blocker-ledger.md`). Kernel still idles.
 | --- | --- | --- | --- |
 | bootstrap r39 | xsim-bootstrap | SpringBoard, FrontBoard cleanup DELETE returns SQLITE_BUSY after WAL | `.cache/evidence/bootstrap-sqlite-delete-20261025-r39/` |
 | display r5 | xsim-display | backboardd SystemWake power assertion, then SpringBoard `stateControl` getter, with a display-owned power bridge connected before server start | `.cache/evidence/display-state-control-20261025-r5/` |
+
+## Display r5 attempt 1: Codex filter stop (coordinator, no measurement)
+
+Codex gpt-6.1-sol (high/priority) stopped display r5 after about 25 minutes with
+the verbatim cybersecurity-risk flag, mid-task. Completed work is preserved: r5
+evidence attempt1/attempt2 directories, old-server authentication receipts, and
+the `--iokit-power-bridge` option in tools/start_display_native.py, checkpointed
+syntax-checked and unexercised as 6e894bd. Brief SHA 9d47a5cb, rejection and
+timing: `.cache/evidence/display-state-control-20261025-r5/filter-stop/`.
+
+The brief relies on debugger observers attached to original processes, the class
+CLAUDE.md keeps off Claude, so attempt 2 goes to GLM-5.3 (opencode-go/glm-5.3,
+variant high) with the brief otherwise unchanged; one path typo in the resent
+copy is recorded in attempt-2-glm.json. Bootstrap r39 continues on Codex.
