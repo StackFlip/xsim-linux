@@ -241,3 +241,37 @@ explain these failures; no evidence indicates another live round edited their
 inputs. Package-style rerun imports also lacked tests/ on sys.path; discovery
 avoids that invocation defect. No gate, metric or acceptance check changes.
 Model: OpenAI gpt-6.1-sol.
+
+
+## Bootstrap r41: context-lock owner waits for mapdb (OpenAI gpt-6.1-sol)
+
+SpringBoard task 1995252/start1555293 remains in the main LaunchServices wait.
+Lock 0x9502 encodes owner Mach name 0x9503, uniquely joined to worker
+1996242/start1611134 at the consistent all-thread stop. The owner is enumerating
+FrontBoard expired applications and waits in _LSCopyServerStore's synchronous
+NSXPC Mach receive, port 0x7707/capacity 16384/timeout 0. Its captured mapdb
+request sends to 0x7903 with local reply 0x7707. Actual receiver PID/port-object
+lifetime is unproved; cached audit PID 0 and independent lsd exits do not identify it.
+Two timeout-zero ulock waits remain pending and no wake is captured. No adapter
+or server change is warranted by this evidence.
+
+The accepted attachment lasts 960.721260 seconds. Original lsd
+1997319/start1659597 is sampled after 900 armed seconds in dyld_sim dependency
+loading/sys_open; earlier births log container error 98. The held identity brief
+is not reopened. Main lock wait coverage itself is 452.255529 seconds. The first
+of two windows is discarded for overlapping final qualification and attachment;
+its exact early interrupt, 31.674853-second clean detach and all failed preparation
+receipts remain preserved. There is no third original window or provider install.
+
+All 717 tests pass on the final sequential suite. The earlier unit child also
+passes 717 tests, while its wrapper rejects unrelated Docker mount changes after
+successful owned teardown. The final evidence-only wrapper retains all deltas
+and verifies the owned mount and cleanup. Eleven explicit original cleanup
+SIGKILLs, unmeasured natural terminal signals and the separate late lsd snapshot
+remain distinct. Ten/72 provider/bridge hashes and final cleanup checks pass.
+Retain 664fe3ee/bootstrap-w40-prefix, server 428192/start1240012 and external power.
+No gate, PORTING row, metric or acceptance check changes. Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
+
+Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

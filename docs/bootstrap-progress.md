@@ -1,7 +1,59 @@
 ## Status
-Blocker: Original SpringBoard's application-library load waits on the LaunchServices context lock in _LSContextInitCommon.
-Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r40/report.md
-Next: Identify the thread that owns SpringBoard's LaunchServices context lock and the operation that prevents it from releasing the lock.
+Blocker: Original SpringBoard's FrontBoard application enumeration holds the LaunchServices context lock while _LSCopyServerStore waits for the reply to its com.apple.lsd.mapdb request.
+Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
+Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
+
+## LaunchServices context-lock owner waits for mapdb, 2026-10-25 (Sol r41)
+
+Original SpringBoard does not pass its main-thread context-lock wait. At one
+consistent all-thread stop, lock word 0x9502 encodes Mach name 0x9503, uniquely
+matching worker LWP 1996242/start1611134 in task PID 1995252/start1555293. Its
+complete stack runs from FrontBoard expired-application enumeration through
+_LSCopyServerStore and synchronous NSXPC into the real Mach receive backend.
+The saved receive has reply port 0x7707, options 0x0700420e, capacity 16384 and
+timeout 0. The same worker's captured com.apple.lsd.mapdb method request names
+destination 0x7903 and local reply 0x7707. Actual receiver PID and full transport
+lifetime remain unproved; the cached audit PID is zero.
+
+Two waits on this exact lock have flags 0x01000002, expected value 0x9502 and
+timeout 0. Neither returns and no wake is captured. Main wait coverage is
+452.255529 seconds within the 960.721260-second accepted attachment. This
+measures a real owner waiting for a reply and gives no lost-wake or returned
+ulock error to fix. No provider changes, prefix creation or third window occur.
+
+Original lsd PID 1997319/start1659597 is sampled in the same window after 900
+armed seconds, with its one thread in dyld_sim dependency loading via host
+dyld sys_open. Earlier births repeatedly log the held container-path error 98.
+Their natural terminal signals are not measured in this round, and no lsd
+birth is assigned as the actual receiver of the selected request. The identity
+brief stays closed. The next boundary is the actual destination/receiver and
+reply route.
+
+Two original windows are recorded. The first is excluded because the final
+qualification overlaps attachment by about one second. It detaches cleanly
+after 31.674853 seconds. The corrected launcher requires a completed passing
+receipt and frozen observer hash before the second attachment. The exact
+observer and the separate unmodified lsd snapshot pass synthetic SIGRTMIN+1,
+int3, fault and clean-detach qualification. Two same-argv debugger helpers
+receive the early interrupt; that command's single-PID assertion failure is
+preserved. A corrected peer timer excludes its own scanner, with its initial
+selection failures and termination retained. Eleven explicit cleanup SIGKILLs
+remain separate; parent terminal signals stay unmeasured.
+
+All 717 tests pass on the final sequential literal suite. The earlier 717-test
+run also passes, but its outer fixture wrapper rejects unrelated new Docker
+mounts after successful owned teardown. The final evidence-only wrapper records
+those deltas and requires exact owned mount absence/emptiness and real cleanup.
+No test exclusion, assertion or timeout changes. Concurrent unrelated test edits
+are preserved without staging. Final owner checks have ten matching providers,
+72 matching bridge files and no original, managed or tracer survivor.
+
+Retain provider 664fe3ee, bootstrap-w40-prefix, overlay v83, server
+428192/start1240012 and the existing external power bridge. No original gate,
+PORTING row, metric or acceptance check advances. Executor and the one read-only
+contract child are OpenAI gpt-6.1-sol, high/priority.
+
+Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
 
 ## FrontBoard cleanup DELETE passes; LaunchServices context lock wait remains, 2026-10-25 (Sol r40)
 
