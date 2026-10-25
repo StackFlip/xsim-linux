@@ -73,7 +73,10 @@ SIGKILL cause. See `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.
 After independent coordinator review, activate the tracked hook with
 `python3 tools/check_observers.py --install`. This writes checkout-local
 `core.hooksPath=.githooks`. Other configured hooks or executable default hooks
-cause refusal and are preserved. Activation is pending for this checkout.
+cause refusal and are preserved. Activation at `/home/sal/dev/xsim-linux` on
+2026-10-25 followed independent review of `09a0fdc`. The checkout-local configuration
+and exact activation command are recorded in
+`.cache/evidence/pacing-improvements-20261025-activation/receipt.json`.
 
 The hook reads the checker from the index. It parses NUL-delimited staged paths,
 including both rename paths, and follows local imports and literal observer
