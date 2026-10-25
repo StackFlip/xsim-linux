@@ -11,8 +11,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shlex
+import stat
 import subprocess
 import time
 
@@ -41,6 +43,22 @@ def owned_path(value: str | Path, label: str) -> Path:
     return path
 
 
+def power_bridge_socket(value: Path) -> Path:
+    """Require the owned bridge before server startup publishes its IOKit port."""
+    if not value.is_absolute() or value.resolve() != value:
+        raise ValueError("IOKit power bridge socket must be an absolute canonical path")
+    parts = value.relative_to(LARGE).parts if value.is_relative_to(LARGE) else ()
+    if parts and parts[0] == "evidence":
+        parts = parts[1:]
+    if not parts or not parts[0].startswith("display-"):
+        raise ValueError("IOKit power bridge socket must be in a display-owned cache directory")
+    if len(os.fsencode(value)) >= 108:
+        raise ValueError("IOKit power bridge socket path does not fit sockaddr_un")
+    if not stat.S_ISSOCK(value.stat().st_mode):
+        raise ValueError("IOKit power bridge socket is not a socket: " + str(value))
+    return value
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prefix", required=True)
@@ -49,11 +67,13 @@ def main() -> None:
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--log", type=Path, required=True, help="persistent server stdout/stderr file in the large cache")
     parser.add_argument("--debug-server", action="store_true")
+    parser.add_argument("--iokit-power-bridge", type=Path, help="already listening display-owned logind bridge socket")
     args = parser.parse_args()
     prefix = owned_path(args.prefix, "prefix")
     provider = owned_path(args.provider, "provider")
     overlay = owned_path(args.overlay, "overlay")
     log = owned_path(args.log, "log")
+    power_bridge = power_bridge_socket(args.iokit_power_bridge) if args.iokit_power_bridge else None
     evidence = args.evidence.resolve()
     evidence.mkdir(parents=True, exist_ok=True)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -124,6 +144,8 @@ def main() -> None:
         if not original_mount_ready(mounts["stdout"]):
             raise ValueError("original runtime is not mounted read-only at /ios-mount-root")
         command = ["docker", "exec", "--privileged", "--user", "root", "--env", "DPREFIX=" + str(prefix)]
+        if power_bridge is not None:
+            command += ["--env", "XSIM_IOKIT_POWER_BRIDGE=" + str(power_bridge)]
         if args.debug_server:
             command += ["--env", "DSERVER_LOG_LEVEL=debug"]
         command += [CONTAINER, "sh", "-c", "ulimit -r 63 && exec setpriv --bounding-set=" +
