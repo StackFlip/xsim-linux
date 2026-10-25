@@ -11548,3 +11548,47 @@ Controller attempt1 rejects an added exact iokitd before original load and prese
 Wrapper/controller/recovery exit 0, no original or managed survivor remains. Natural records are eleven lsd SIGSEGVs and datamigrator exit 0. Eight exact explicit cleanup SIGKILLs are separate. Preferences raw wait133/SIGTRAP occurs after cleanup-start during unregister/unload, with unknown site/sender; the original parent disappears with terminal signal unobserved. Qt shows waiting then black,0 exports/receipts/original pixels and no intentional input. Settled owner checks pass 20/20, unchanged ten installed hashes/72 bridge files/configuration/canonical state, same server2570344/start1963643 and power26782/start53674/inhibitor. No provider install, prefix creation, restart or logging change occurs. All 505 tests pass without skips in 214.698518 seconds using bootstrap-only Docker guard, fresh writable fixtures and zero source drift.
 
 Evidence is `.cache/evidence/bootstrap-launchservices-store-20261024-r29/report.md`, `final-summary.json` and `analysis-live/report.md`. Only four new observer source/test files and this progress note are committed under main locks with the actual model trailer, never pushed. Blocker/Status Evidence, PORTING, metrics, coordination, kernel/display files and all four false acceptance checks stay unchanged.
+
+
+## Parent SIGTERM source activation measured; shutdown remains open, 2026-10-25 (Sol r42)
+
+Two original windows on retained provider `664fe3ee`, bootstrap-w40-prefix and
+v83 directly capture original launchd_sim's nonzero Paths guard, signal(15,1),
+nonnull signal-source creation, domain context, callback installation, source
+activation return, queue activation return and dispatch_main before host
+parent-job unload. A preceding controller is a wrapper-only preparation failure;
+no original executes in it. Every attempt is retained.
+
+In the final original window, launchd_sim is Linux 188821/start 2169085 and
+original distnoted is Linux 188839/start 2173685, Darwin 2757. A qualified unchanged
+daemon observer captures its actual original CFRunLoopRun return PC 0x1000036dd
+and cleanly detaches. Passive pre-unload lists join that PID and service label
+to actual owner user/0, separate from the signal source's system domain and a
+pid/2757 domain. Original chained type descriptors authenticate the names.
+The iOSUser session-name object and shutdown-selected domain are not captured.
+
+Host unload returns 0 in 20.659627s. Original parent SIGTERM is observed, then
+its observer's actual ptrace wait returns raw 9/SIGKILL 20.021092s later. No
+shutdown callback, domain-shutdown entry, service removal or child-send call
+is observed during the recorded hardware intervals. Distnoted survives
+21.311267s from unload start until explicit pidfd SIGKILL cleanup. Original
+child shutdown, original wait/reap and the actual signal-note backend operation
+remain unmeasured. No staging defect or failing kernel operation is proved;
+there is no kernel implementation handoff or PORTING gate change.
+
+The small new adapter reuses the existing FIFO/exec/hardware observer unchanged
+and adds pinned phase configuration and bounded service/domain reads. Its exact
+source and retained startup observer pass 12 synthetic tests before attachment;
+the unchanged daemon observer separately passes 2 in bootstrap. After live
+cleanup the literal sequential full suite passes 723 tests, zero skips, exit0
+in 311.426s. All 356 tools/tests Python hashes match before/after. All 292 fixture
+Docker commands route only to bootstrap; the private fixture mount is actually
+removed. Final measured owner checks pass on unchanged server 428192/start 1240012,
+ten provider and 72 bridge hashes, with no original, managed or tracer survivor.
+SpringBoard's Status above and all four acceptance checks remain unchanged.
+
+Next: capture the actual SIGTERM-source registration/result and selected signal
+note after host SIGTERM, before assigning the unobserved callback to a backend.
+Evidence: .cache/evidence/bootstrap-parent-shutdown-20261025-r42/report.md
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
