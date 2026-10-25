@@ -1,7 +1,51 @@
 ## Status
-Blocker: Original SpringBoard's cleanup DELETE from FrontBoard's applicationState.db returns SQLITE_BUSY after WAL initialization succeeds.
-Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r39/report.md
-Next: Reuse the provider-ready hardware capture in a quiescent replay with a longer bound to reach the cleanup DELETE and record its actual lock command and return.
+Blocker: Original SpringBoard's application-library load waits on the LaunchServices context lock in _LSContextInitCommon.
+Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r40/report.md
+Next: Identify the thread that owns SpringBoard's LaunchServices context lock and the operation that prevents it from releasing the lock.
+
+## FrontBoard cleanup DELETE passes; LaunchServices context lock wait remains, 2026-10-25 (Sol r40)
+
+Original SpringBoard's two cleanup DELETE statements both reach SQLite DONE
+101, with the statement SQL and connection captured directly. The actual
+Darwin timed OFD command 93 returns 0 for both writes. BEGIN TRANSACTION and
+the following application-state SELECT also reach DONE 101. The next observed
+main wait is `FBSApplicationLibrary _load` through `LSApplicationWorkspace
+addObserver:` into `_LSContextInitCommon`, where unfair-lock acquisition waits.
+The lock owner and causal backend operation are unmeasured; no SpringBoard
+fault is captured before the longer bound.
+
+The first unchanged-provider window captures command 93 on shared-memory FD
+29, byte 120, length 1, exclusive type 3, timeout {1000,0}, returning EINVAL
+22 and then SQLite busy 5. There is no overlapping holder. Exact inventories
+and 48 passive census snapshots show at most one FD each for DB, WAL and SHM.
+The narrow adapter change copies the full 40-byte timeout, performs real Linux
+OFD acquisition, implements finite monotonic waits, and preserves blocking
+zero-timeout behavior, interruption and truthful errors. No Apple file changes.
+
+Frozen snapshot `664fe3ee` installs host kernel `8a2a96f9` only in the new
+`bootstrap-w40-prefix`. Retain overlay v83, shared v42 data, all 72 bridge
+hashes, the external power bridge and server 428192/start1240012.
+Both original observers authenticate and detach cleanly after 959.822165 and
+959.845008 seconds. Two original windows run; no third is needed. Controller
+spans are 1113.217718 and 1122.781141 seconds with exit 0. Sixteen exact cleanup
+SIGKILLs are recorded separately; parent terminal signals remain unmeasured.
+The original Apple stop frames authenticate; the overlay's known raw device
+encoding discrepancy remains explicit.
+
+The offline actual-provider and upstream SQLite WAL replays distinguish
+unsupported command 93 from genuine same-process OFD contention. The timed
+regression fails before the change and passes after it. Host and container
+fixtures and the project-built provider machine-code probe pass. The observer's
+new statement and final-main-stack reads pass signal/trap/fault qualification
+before the fixed original. The sequential literal suite passes all 716
+tests, without overlap with either original window, in 357.686 seconds.
+The first full run's four timing-fixture failures remain preserved; all 18
+parent startup/signal-route tests pass on private tmpfs before the final full pass.
+Final owner inventory has no original, managed survivor or tracer and all
+ten/72 hashes match. This clears the measured DELETE gate only. All four
+Simulator acceptance checks remain false; no held kernel brief is resumed.
+
+Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r40/report.md
 
 ## DELETE lock capture exhausts three windows without a lock result, 2026-10-25 (Sol r39)
 

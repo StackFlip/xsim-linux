@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Back Darwin OFD commands 90/91/92 with Linux OFD locks.
+"""Back Darwin OFD commands 90/91/92/93 with Linux OFD locks and timed waits.
 
 Uses the checked-prologue/trampoline procedure of patch_darling_dyld.py.
 The input is project-built Darling code, never an Apple runtime image.

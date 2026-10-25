@@ -143,3 +143,29 @@ run a Claude model in fast mode, and conserve Claude usage, including this
 Fable coordinator's own. Codex usage is plentiful. Attempt 3 is cancelled at
 about 10:26 local; attempt 4 resends the byte-identical brief to Claude Opus 5.5
 at effort high, normal speed. Records in the r5 filter-stop directory.
+
+## Bootstrap r40 result: FrontBoard DELETE passes (OpenAI gpt-6.1-sol)
+
+Both exact original cleanup DELETEs reach DONE 101 after timed OFD command 93
+returns 0. The preceding window captures command 93/-22 on SHM byte 120,
+length 1, exclusive, timeout {1000,0}, with no overlapping holder and one FD
+per DB/WAL/SHM path. The narrow real timed-lock backend is frozen as
+`664fe3ee`, host kernel `8a2a96f9`, installed only into new bootstrap-w40-prefix.
+Retain server 428192/start1240012, overlay v83, v42 data,
+72 bridge hashes and the external power bridge. No Apple file changes.
+
+The next observed main wait is application-library loading through
+LSApplicationWorkspace addObserver into _LSContextInitCommon unfair-lock
+acquisition. The owner and causal backend remain unmeasured. The DMD policy
+lookup log is not proof of cause; no held kernel brief resumes. Two original
+windows and sixteen exact cleanup SIGKILLs are recorded. Both observers detach
+at the long bound without a captured SpringBoard fault. The independent
+read-only child is also OpenAI gpt-6.1-sol. All 716 tests pass sequentially
+after cleanup, following four preserved timing-fixture failures in the first
+full run and a passing 18-test private-tmpfs qualification; final ten/72 hashes
+match with no original, managed survivor or tracer. Only the measured DELETE gate
+clears; four acceptance checks remain
+false. Next question is the LaunchServices context lock's owning thread and
+its actual wait. Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r40/report.md
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
