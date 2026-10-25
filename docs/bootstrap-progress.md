@@ -3,6 +3,35 @@ Blocker: Original SpringBoard's FrontBoard application enumeration holds the Lau
 Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
 Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
 
+## Paired termination receiving and measured relaunch, 2026-10-25 (Sol r45)
+
+Bootstrap independently receives frozen paired capsule 7114ce78 and retains full
+composition `85fc6aadb85defd8987eae3d30b4f4270d73c9acb2d2a1bca243701cadcc2bf2` on `bootstrap-r45-prefix`. Only the server and host kernel
+change from r44; all other 69 of 71 frozen payloads remain equal. Paired rollback,
+r44 prefix/overlay/startup data and installed metadata remain preserved. The
+real power bridge remains 236333/start764868. Server 3425339/start3007288
+retains server ab12ac16 and host kernel c0639e7f.
+
+Two fresh original parent/distnoted lifecycles pass on the same server/prefix.
+Actual raw proc_info call7 returns selected signal 15; public proc_terminate is
+success 0/output 15. Original waitpid returns each actual child with status 15,
+and each parent exits 0 without an original cleanup signal. First verdict passes
+before relaunch. A third, final window stages the historical six core jobs and
+observes actual RunningBoard, distnoted and logd. All three call7 requests return 15,
+public wrappers return 0/output 15, and original waits reap all three/status 15;
+parent exits 0, with no cleanup signals. The three on-demand jobs are not activated.
+No new failing original operation is captured. Complete daemon shutdown stays
+open until the remaining staged jobs run and are included in the observation.
+
+Exact frozen observers pass host and bootstrap-namespace qualification before
+attachment. All three original windows are accounted for. The sequential full
+suite passes 751 tests with no skips in 334.268 seconds after live cleanup; all
+292 fixture Docker commands target bootstrap. Final owner checks pass.
+The startup Status above, metrics, held mechanisms and four GUI checks remain
+unchanged. Evidence is `.cache/evidence/bootstrap-proc-terminate-20261025-r45/report.md`.
+Next: activate/authenticate notifyd and both cfprefsd jobs, then measure the
+complete staged graph before naming another failing operation.
+
 ## LaunchServices context-lock owner waits for mapdb, 2026-10-25 (Sol r41)
 
 Original SpringBoard does not pass its main-thread context-lock wait. At one

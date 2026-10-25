@@ -594,3 +594,50 @@ paired composition reproduce child termination, original wait and subsequent
 launch before widening to the full daemon graph?
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap r45 receiving result and retained owner, 2026-10-25 (Sol r45)
+
+Bootstrap independently receives frozen paired capsule 7114ce78 and retains full
+composition `85fc6aadb85defd8987eae3d30b4f4270d73c9acb2d2a1bca243701cadcc2bf2` on `bootstrap-r45-prefix`. Only the server and host kernel
+change from r44; all other 69 of 71 frozen payloads remain equal. Paired rollback,
+r44 prefix/overlay/startup data and installed metadata remain preserved. The
+real power bridge remains 236333/start764868. Server 3425339/start3007288
+retains server ab12ac16 and host kernel c0639e7f.
+
+Two fresh original parent/distnoted lifecycles pass on the same server/prefix.
+Actual raw proc_info call7 returns selected signal 15; public proc_terminate is
+success 0/output 15. Original waitpid returns each actual child with status 15,
+and each parent exits 0 without an original cleanup signal. First verdict passes
+before relaunch. A third, final window stages the historical six core jobs and
+observes actual RunningBoard, distnoted and logd. All three call7 requests return 15,
+public wrappers return 0/output 15, and original waits reap all three/status 15;
+parent exits 0, with no cleanup signals. The three on-demand jobs are not activated.
+No new failing original operation is captured. Complete daemon shutdown stays
+open until the remaining staged jobs run and are included in the observation.
+
+Exact frozen observers pass host and bootstrap-namespace qualification before
+attachment. All three original windows are accounted for. The sequential full
+suite passes 751 tests with no skips in 334.268 seconds after live cleanup; all
+292 fixture Docker commands target bootstrap. Final owner checks pass.
+The startup Status above, metrics, held mechanisms and four GUI checks remain
+unchanged. Evidence is `.cache/evidence/bootstrap-proc-terminate-20261025-r45/report.md`.
+Next: activate/authenticate notifyd and both cfprefsd jobs, then measure the
+complete staged graph before naming another failing operation.
+
+## Feyospace additional evaluation completed separately
+
+All three additional low-variant trials on opencode model
+`feyospace/feyospace/feyospace-v1.1-small` are complete. Trial A misstates repaired
+raw call7 as 0 instead of selected signal 15. Trial B overstates a replace-manifest
+attack despite the independent manifest pin. Trial C has a correct decoder,
+but independent Codex fault injection proves its WNOHANG finally cleanup can
+leave a live child. All 65,536 statuses and real host waits otherwise validate.
+Complete timelines, coordinator assessment and the unmodified isolated coding
+submission are preserved in `.cache/evidence/feyospace-more-eval-20261025-r1/`.
+No evaluated code is adopted or fixed. Shared-checkout checkpoints do not assign
+write authorship to the reviewer. The small workload-specific sample supports
+expert verification of narrow helper work; it is not a blind GLM comparison or
+universal ranking. Feyospace remains the user-designated session fallback.
+No filter/global stop occurred, no more trials are needed, and no runtime/GUI
+credit is added. Bootstrap/kernel implementation remains OpenAI gpt-6.1-sol;
+evaluated-code attribution is recorded only with its separate artifacts.

@@ -35,6 +35,7 @@ PINS = dict(unmanaged=0x100019adb, state=0x100019b20, pid=0x100019b3c,
 
 BACKEND_PINS = dict(provider_proc=('provider',0xef70), raw_proc=('kernel',0x5a070),
                     unsupported=('kernel',0x5a19d), raw_result=('kernel',0x5a1a9),
+                    repaired_raw_result=('kernel',0xb2012),
                     api_result=('kernel',0x36be1), errno_value=('kernel',0x36bf3),
                     public_result=('kernel',0x36c0d))
 
@@ -44,7 +45,10 @@ def site(name, **kw):
     return dict(name=name,image=image,vm_address=hex(vm),**kw)
 
 
-def phases(backend=False):
+REPAIRED_KERNEL_SHA = 'c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61'
+
+
+def phases(backend=False, repaired=False, graph=False):
     result = note.phases(reply=True)
     result[-1]['sites'][-1]['advance'] = True
     result.append(shutdown.phases()[5])
@@ -65,6 +69,17 @@ def phases(backend=False):
         result[10] = dict(name='api-return',sites=[site('api_result'),site('errno_value'),
                             site('public_result'),site('terminate_result',role='return',advance=True,next_phase='wait')])
         result[13] = dict(name='operation',sites=[site(n) for n in ('provider_proc','raw_proc','unsupported','raw_result')])
+        if repaired:
+            result[13]['sites'][-1] = site('repaired_raw_result')
+    if graph:
+        if not (backend and repaired):
+            raise ValueError('graph observation requires paired backend coverage')
+        result[10]['sites'] = [site('api_result'), site('public_result'),
+                              site('terminate_result', role='return', advance=True, next_phase='wait'),
+                              site('forced_result', role='return', advance=True, next_phase='wait')]
+        result[14]['sites'] = [site('terminate_call', role='send', advance=True, next_phase='operation'),
+                              site('forced_call', role='send', advance=True, next_phase='operation'),
+                              site('wait_call'), site('wait_result')]
     return result
 
 
@@ -72,9 +87,18 @@ def validate(config):
     startup.validate(dict(config, qualification_only=True))
     if config.get('qualification_only'):
         return
-    if config['phases'] != phases(config.get('backend_detail',False)) or not config.get('channel_reply'):
+    repaired = config.get('termination_repaired', False)
+    if repaired and (not config.get('backend_detail') or config['images']['kernel']['sha256'] != REPAIRED_KERNEL_SHA):
+        raise ValueError('paired termination image and backend coverage required')
+    if config['phases'] != phases(config.get('backend_detail',False), repaired, config.get('termination_graph', False)) or not config.get('channel_reply'):
         raise ValueError('pinned service-stop phases required')
-    note.validate(dict(config, phases=note.phases(reply=True)))
+    note_config = dict(config, phases=note.phases(reply=True))
+    if repaired:
+        # The inherited signal sites are byte-identical in the paired client.
+        # Authenticate the actual new image above; retain the old observer's
+        # independent checks for all other image and phase pins.
+        note_config['images'] = dict(config['images'], kernel=dict(config['images']['kernel'], sha256=note.KERNEL_SHA))
+    note.validate(note_config)
     for phase in config['phases'][6:8]:
         for spec in phase['sites']:
             if number(spec['vm_address']) not in shutdown.EXTRA_SITES | shutdown.PARENT_SITES:
@@ -83,7 +107,7 @@ def validate(config):
 
 def transition(name, regs):
     """Choose coverage from actual branch operands, without changing them."""
-    if name == 'raw_result':
+    if name in ('raw_result', 'repaired_raw_result'):
         return 'api-return'
     if name == 'stop_self':
         return 'permissions' if regs['rax'] & 0xff else 'audit-lookup'
@@ -125,10 +149,10 @@ class Capture:
                         self.pending[(tid,'raw_proc')] = dict(row)
                 elif name == 'unsupported':
                     row['call_number'] = int.from_bytes(read('call-number',regs['rbp']-0xc,4),'little')
-                elif name == 'raw_result':
+                elif name in ('raw_result', 'repaired_raw_result'):
                     entry = self.pending.pop((tid,'raw_proc'),None)
                     row.update(entry=entry,result_signed64=ctypes.c_int64(regs['rax']).value,
-                               paired=bool(entry and regs['rbp']+8==entry['rsp']))
+                               paired=bool(entry and (regs['rsp'] if name == 'repaired_raw_result' else regs['rbp']+8)==entry['rsp']))
                 elif name == 'api_result':
                     row['result_signed32'] = ctypes.c_int32(regs['rax']).value
                 elif name == 'errno_value':
@@ -213,7 +237,7 @@ class Observer(note.Observer):
         return super().event(tid,status,held)
 
 
-def main():
+def main(source_path=__file__):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',required=True)
     parser.add_argument('--output',required=True)
@@ -226,7 +250,7 @@ def main():
     save(output/'config.json',config);started=time.monotonic()
     observer=Observer(config,output,args.seconds);code=observer.run()
     save(output/'driver.json',dict(command=sys.argv,exit_code=code,elapsed_seconds=time.monotonic()-started,
-         source_sha256=sha256(__file__),runtime_image_sha256=config.get('runtime_image_sha256'),
+         source_sha256=sha256(source_path),runtime_image_sha256=config.get('runtime_image_sha256'),
          provider_snapshot_sha256=config.get('provider_snapshot_sha256')))
     return code
 
