@@ -6,6 +6,10 @@
 #include <stddef.h>
 #include <stdint.h>
 extern int xsim_csops_status_rpc(int32_t,uint32_t,uint64_t,uint64_t,uint64_t,bool);
+/* Internal authenticated self-invalidation request, before a new writable
+ * transition. It grants no status and uses the existing frozen RPC envelope. */
+long xsim_signing_prepare_write(uint64_t address,uint64_t size)
+{return xsim_csops_status_rpc(0,0x58535752U,address,size,0,false);}
 static long status(int32_t pid,uint32_t operation,void *output,size_t size,const void *audit,bool with_audit)
 {
     int result=xsim_csops_status_rpc(pid,operation,(uintptr_t)output,size,(uintptr_t)audit,with_audit);

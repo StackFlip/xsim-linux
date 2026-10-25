@@ -206,6 +206,11 @@ long xsim_sys_mprotect(void *address,size_t size,int protection)
 {
     struct lock_token token=lock();
     if(exceeds_maximum((uintptr_t)address,size,protection)){unlock(token);return -13;}
+    extern long xsim_signing_prepare_write(uint64_t,uint64_t) __attribute__((weak));
+    if((protection&2)&&xsim_signing_prepare_write){
+        long error=xsim_signing_prepare_write((uintptr_t)address,size);
+        if(error){unlock(token);return error;}
+    }
     long result=xsim_original_sys_mprotect(address,size,protection);
     unlock(token);return result;
 }
@@ -217,6 +222,10 @@ int xsim_mach_vm_protect(uint32_t task,uint64_t address,uint64_t size,int maximu
     /* Setting a ceiling needs interval splitting. Do not forward to the
      * legacy server, which silently ignores set_maximum. */
     if(maximum){unlock(token);return K_NOT_SUPPORTED;}
+    extern long xsim_signing_prepare_write(uint64_t,uint64_t) __attribute__((weak));
+    if((protection&2)&&xsim_signing_prepare_write&&xsim_signing_prepare_write(address,size)){
+        unlock(token);return K_NOT_SUPPORTED;
+    }
     int result=xsim_original_mach_vm_protect(task,address,size,maximum,protection);
     unlock(token);return result;
 }
