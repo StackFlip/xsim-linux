@@ -15,6 +15,9 @@ version is acceptable; the working runtime is iOS 26.5 on Intel x86_64.
    (tag `xnu-12377.1.9`, see `docs/PORTING.md` "Local XNU source reference").
    Cite file:line from it; never pull or modify it.
 
+When scheduling owner slots, qualifying observers, or reviewing hook activation,
+read [the coordinator workflow](docs/coordinator-workflow.md).
+
 ## Ownership
 
 One live container and one live Darling prefix per owner. Never share a live

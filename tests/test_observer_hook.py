@@ -1,0 +1,166 @@
+"""Path selection, preserved hooks and real staged/unstaged divergence."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'tools'))
+import check_observers as checker
+
+
+class ObserverHookTests(unittest.TestCase):
+    def test_nul_paths_include_both_rename_names_and_newlines(self):
+        self.assertEqual(checker.changed_paths(b'R100\0tools/old observer.py\0tools/new\nobserver.py\0M\0docs/a.md\0'),
+                         {'tools/old observer.py', 'tools/new\nobserver.py', 'docs/a.md'})
+        for raw in (b'M\0tools/a.py', b'R100\0old\0', b'bad\0file\0'):
+            with self.assertRaises(ValueError):
+                checker.changed_paths(raw)
+
+    def test_transitive_adapter_fixture_and_rename_selection(self):
+        files = {'tools/sample_observer.py': b'import adapter\n', 'tools/adapter.py': b'import shared\n',
+                 'tools/shared.py': b'VALUE = 1\n',
+                 'tests/test_sample_observer.py': b'import sample_observer\nimport observer_fixture\n',
+                 'tests/observer_fixture.py': b'# fixture\n',
+                 'tests/test_unrelated.py': b'import unittest\n'}
+        for path in ('tools/shared.py', 'tools/adapter.py', 'tests/observer_fixture.py', 'tests/test_sample_observer.py'):
+            self.assertEqual(checker.select({path}, files), ['test_sample_observer'])
+        paths = checker.changed_paths(b'R100\0tools/adapter.py\0docs/retired.md\0')
+        self.assertEqual(checker.select(paths, files), ['test_sample_observer'])
+        self.assertEqual(checker.select({'docs/anything.md'}, {'tools/broken.py': b'!syntax'}), [])
+
+    def setUp(self):
+        checker.BASE.mkdir(parents=True, exist_ok=True)
+        self.temporary = tempfile.TemporaryDirectory(prefix='hook-test-', dir=checker.BASE)
+        self.addCleanup(self.temporary.cleanup)
+        self.repo = Path(self.temporary.name)
+        self.git('init', '-q')
+        self.git('config', 'user.name', 'Authored fixture')
+        self.git('config', 'user.email', 'fixture@example.invalid')
+        self.git('config', 'commit.gpgsign', 'false')
+        (self.repo/'tools').mkdir()
+        (self.repo/'tests').mkdir()
+        (self.repo/'.githooks').mkdir()
+        shutil.copyfile(ROOT/'tools/check_observers.py', self.repo/'tools/check_observers.py')
+        shutil.copyfile(ROOT/'.githooks/pre-commit', self.repo/'.githooks/pre-commit')
+        (self.repo/'.githooks/pre-commit').chmod(0o755)
+        (self.repo/'tools/tiny_observer.py').write_text('VALUE = 7\n')
+        (self.repo/'tests/test_tiny_observer.py').write_text(
+            'from pathlib import Path\nimport unittest\nimport tiny_observer\n'
+            'class Tiny(unittest.TestCase):\n'
+            ' def test_staged_value(self):\n'
+            '  self.assertEqual(tiny_observer.VALUE, 7)\n')
+        (self.repo/'README.md').write_text('Authored hook fixture\n')
+        self.git('add', '.')
+        self.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'fixture base')
+
+    def git(self, *args):
+        return subprocess.check_output(['git', '-C', str(self.repo), *args], stderr=subprocess.STDOUT)
+
+    def check(self, env=None):
+        return subprocess.run([sys.executable, '-B', 'tools/check_observers.py', '--staged'],
+                              cwd=self.repo, env=env, capture_output=True, text=True)
+
+    def test_staged_export_ignores_broken_unstaged_source_and_catches_broken_index(self):
+        source = self.repo/'tools/tiny_observer.py'
+        source.write_text('VALUE = 7\n# staged change\n')
+        self.git('add', 'tools/tiny_observer.py')
+        source.write_text('VALUE = 99\n# unrelated unstaged change\n')
+        before = self.git('diff')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('test_tiny_observer', result.stdout)
+        self.assertEqual(self.git('diff'), before)
+        self.git('add', 'tools/tiny_observer.py')
+        source.write_text('VALUE = 7\n# worktree fixed but index still broken\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout+result.stderr)
+        self.assertIn('99 != 7', result.stderr)
+        self.assertEqual(source.read_text(), 'VALUE = 7\n# worktree fixed but index still broken\n')
+
+    def test_install_in_temporary_checkout_then_docs_commit_bypasses_tests(self):
+        installed = subprocess.run([sys.executable, '-B', 'tools/check_observers.py', '--install'],
+                                   cwd=self.repo, capture_output=True, text=True)
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        self.assertIn('checkout-local', installed.stdout)
+        self.assertEqual(self.git('config', '--local', '--get', 'core.hooksPath').strip(), b'.githooks')
+        (self.repo/'tests/test_tiny_observer.py').write_text('raise RuntimeError("unstaged must not run")\n')
+        (self.repo/'README.md').write_text('Documentation change\n')
+        self.git('add', 'README.md')
+        result = self.git('commit', '-qm', 'docs only')
+        self.assertIn(b'documentation-only', result)
+        self.assertNotIn(b'Ran ', result)
+        self.assertIn(b'tests/test_tiny_observer.py', self.git('diff', '--name-only'))
+
+    def test_install_preserves_other_configured_and_default_active_hooks(self):
+        self.git('config', '--local', 'core.hooksPath', 'other-hooks')
+        with self.assertRaisesRegex(ValueError, 'preserving other active'):
+            checker.install(self.repo)
+        self.assertEqual(self.git('config', '--get', 'core.hooksPath').strip(), b'other-hooks')
+        self.git('config', '--local', '--unset', 'core.hooksPath')
+        old = self.repo/'.git/hooks/pre-commit'
+        old.write_text('#!/bin/sh\nexit 0\n')
+        old.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, 'preserving existing active'):
+            checker.install(self.repo)
+        self.assertEqual(old.read_text(), '#!/bin/sh\nexit 0\n')
+
+    def test_installed_hook_uses_staged_checker_and_fails_if_checker_is_missing(self):
+        checker.install(self.repo)
+        (self.repo/'tools/tiny_observer.py').write_text('VALUE = 9\n')
+        self.git('add', 'tools/tiny_observer.py')
+        (self.repo/'tools/check_observers.py').write_text('raise SystemExit(0)\n')
+        result = subprocess.run(['git', '-C', str(self.repo), 'commit', '-qm', 'must refuse'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('9 != 7', result.stderr)
+        self.git('rm', '--cached', 'tools/check_observers.py')
+        result = subprocess.run([str(self.repo/'.githooks/pre-commit')], cwd=self.repo, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_deleted_observer_still_selects_its_staged_consumer(self):
+        self.git('rm', 'tools/tiny_observer.py')
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('test_tiny_observer', result.stdout)
+        self.assertIn('ModuleNotFoundError', result.stderr)
+
+    def test_real_git_rename_selects_the_old_observer_consumer(self):
+        (self.repo/'retired').mkdir()
+        self.git('mv', 'tools/tiny_observer.py', 'retired/tiny.py')
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('test_tiny_observer', result.stdout)
+        self.assertIn('ModuleNotFoundError', result.stderr)
+
+    def test_gdb_imports_staged_adapter_despite_observer_inserting_live_workspace(self):
+        # This authored GDB argv double executes Python setup and source only.
+        # Existing observer tests provide the real signal/trap/fault coverage.
+        fakebin = self.repo/'fake-bin'
+        fakebin.mkdir()
+        fake = fakebin/'gdb'
+        fake.write_text('#!' + sys.executable + '\nimport sys\nfrom pathlib import Path\n'
+                        'args = sys.argv[1:]\n'
+                        'for i, arg in enumerate(args[:-1]):\n'
+                        ' if arg == "-iex": exec(args[i+1].removeprefix("python "))\n'
+                        'exec(Path(args[args.index("-x")+1]).read_text())\n')
+        fake.chmod(0o755)
+        (self.repo/'tools/shared.py').write_text('VALUE = 7\n')
+        (self.repo/'tools/tiny_observer.py').write_text(
+            'import sys\nsys.path.insert(0, ' + repr(str(self.repo)) + ')\n'
+            'from tools.shared import VALUE\nassert VALUE == 7, VALUE\n')
+        (self.repo/'tests/test_tiny_observer.py').write_text(
+            'from pathlib import Path\nimport subprocess, unittest\n'
+            'class Tiny(unittest.TestCase):\n'
+            ' def test_staged_value(self):\n'
+            '  source = Path(__file__).resolve().parents[1]/"tools/tiny_observer.py"\n'
+            '  result = subprocess.run(["gdb", "-q", "-nx", "-batch", "-x", str(source)], capture_output=True, text=True)\n'
+            '  self.assertEqual(result.returncode, 0, result.stderr)\n')
+        self.git('add', 'tools', 'tests')
+        (self.repo/'tools/shared.py').write_text('VALUE = 99\n')
+        env = dict(os.environ, PATH=str(fakebin)+os.pathsep+os.environ['PATH'])
+        result = self.check(env)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertEqual((self.repo/'tools/shared.py').read_text(), 'VALUE = 99\n')

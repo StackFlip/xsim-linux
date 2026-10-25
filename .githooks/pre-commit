@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run the staged checker, so unrelated unstaged edits cannot change the check.
+set -eu
+exec python3 -B -c 'import subprocess; exec(compile(subprocess.check_output(["git", "show", ":tools/check_observers.py"]), "<staged observer check>", "exec"))' --staged

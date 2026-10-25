@@ -4,27 +4,22 @@ An experimental port of Apple's iOS Simulator runtime to Linux. The target is
 direct process execution through Darwin compatibility, followed by a Linux
 display and input bridge. A macOS VM is outside the project scope.
 
-The latest original replay uses unchanged iOS 26.5 on frozen provider `227055fc`,
-v70 with the kernel's workloop thread-reuse adapters. The thread burst that
-previously exhausted the process-ID capture window is gone. Through 20 minutes,
-original launchd_sim, notifyd and logd create 77, 15 and 258 threads instead of
-about 28,000, 32,000 and 29,000. Original data migration then runs to completion
-and datamigrator exits 0 20.4 minutes after registration. Its completion never reaches disk,
-because every preference write in the simulator data root creates its plist and
-deletes it about 56 ms later with nothing written. Original SpringBoard exits
-with SIGTRAP 8 seconds after migration and about 105 seconds into each relaunch;
-its last captured site is a nil display-state controller. No frame reaches Qt,
-and all four acceptance checks remain false. Exact measurements and cleanup are
-in [the porting record](docs/PORTING.md).
+The [current blocker index](docs/metrics/current-blockers.md) is the authoritative
+short status. Original SpringBoard's LaunchServices context-lock owner waits for a
+mapdb reply. A separate fresh Preferences diagnostic finds an active unnamed
+in-transit receive right and backup forwarding during cleanup; carrier, receiver
+and reply remain unknown, with an inconclusive oracle and no runtime clear.
+The index links the frozen diagnostic's receiving README and its exact base and
+rollback requirements. SQLite WAL/cleanup waits have passed, display's original
+stateControl getter returns nonnull on its measured composition, and bootstrap's
+bounded six-job shutdown/relaunch passes. R46's SIGKILL cause remains unresolved.
+Historical totals remain 68 new, 58 cleared, 10 remaining.
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
-rendered. Apple's unchanged iOS `truncate` initializes and resizes a real file
-from 19 to 4,097 bytes with exit status zero. Original `launchd_sim` runs as a
-Linux process and starts unchanged UI executables. Earlier measured display
-integration gives original SpringBoard native bounds 1170x2532, pointScale 3.0
-and logical bounds 390x844. Original framebuffer
-check-in and swapchain creation succeed; shutdown still requires forced cleanup
-of surviving daemons.
+rendered, and all four acceptance checks remain false. Original launchd_sim and
+UI executables run as Linux processes. Earlier component measurements and older
+failure narratives remain in [the porting record](docs/PORTING.md); the current
+index identifies their superseded scopes.
 
 Separate original CALayer and HID diagnostics verify graphics and input
 components. Original remote CA contexts now complete rendering and export
@@ -66,8 +61,9 @@ commands, process identities and evidence are in
 - The patched kernel server rebuilds from pinned official sources in an
   independent Linux container, with source and build provenance recorded.
 
-See [the porting status and rebuild instructions](docs/PORTING.md) for current
-blockers, component ownership and the evidence required for GUI completion.
+See [the current index](docs/metrics/current-blockers.md) for current work and
+[the porting record](docs/PORTING.md) for rebuild instructions, component ownership
+and the evidence required for GUI completion.
 
 The signature adapter checks integrity. It does not implement Apple's
 certificate trust policy. The experimental patch applies only to Darling's
@@ -124,8 +120,9 @@ receive a new owned prefix. Replays use Qt's offscreen platform by default;
 evidence of an original iOS screen. The current baseline and retained observer
 failures and exact scope are recorded in [bootstrap progress](docs/bootstrap-progress.md).
 See [the four-check capture plan](docs/simulator-acceptance-capture.md). Original
-RunningBoard/distnoted main is verified separately. Service lifecycle, original
-iOS screen and input still need direct evidence.
+RunningBoard/distnoted main is verified separately. The bounded six-job lifecycle
+passes in r47. Broader service startup, original iOS screen and input still need
+acceptance evidence.
 
 `native/codesign.c` has no allocation, libc, or crypto-library dependencies, so
 it can run before libSystem initializes. `native/darling_fcntl.c` adapts it to

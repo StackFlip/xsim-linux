@@ -1,48 +1,72 @@
-# Current blocker inventory
+# Current blocker index
 
-Reconciled on 2026-10-24 by the bootstrap owner; balance updated 2026-10-25 by the
-coordinator after bootstrap r47 (see blocker-ledger.md). The historical balance is
-68 new minus 58 cleared, or 10. That arithmetic is not a count of the rows
-below. This reconciliation adds one measured shutdown clear and changes no earlier
-daily counts. A component success, stale Status line or narrower diagnosis clears
-no original gate.
-All four GUI acceptance checks remain false.
+This is the authoritative short index of current work as of 2026-10-25. Read
+[PORTING](../PORTING.md) for gate history, ownership and the
+[four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
+All four GUI acceptance checks remain false. The historical ledger balance stays
+68 new minus 58 cleared, or 10 remaining. It is not a count of the rows here.
+This maintenance adds no runtime round or metric delta.
 
-Inputs are every progress note's first Status block, the complete historical
-ledger and newer measured evidence. The exact input texts and hashes are in
+## Current measured dependencies
+
+| Dependency | Owner, evidence and next action |
+| --- | --- |
+| Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. Receive the current diagnostic below before another bounded original measurement. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
+| A fresh original Preferences mapdb send is queued to an active unnamed in-transit receive right; its carrier, receiver and reply remain UNKNOWN. | Kernel auxiliary r3, `.cache/evidence/native-mapdb-receive-route-20261025-r3/report.md`, also `/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/evidence/report.md`. Two original windows only. Current UID0 request, successful send, no selected receive/copyout/reply. Backup forwarding occurs during cleanup. Whole-trace oracle exits 2/inconclusive, with no contradiction and no runtime clear. Next observe the pre-selection carrier/forwarding lifetime before naming an actor. This Preferences request is separate from SpringBoard r41's measured dependency. |
+| Original lsd's genuine system-container request is rejected with error 98. | Kernel/bootstrap identity prerequisite, `.cache/evidence/bootstrap-v85-20261024-r21/report.md`; display r5 independently sees rejection with lsd present. Identity, validity and signing mechanisms remain held. Preserve the rejection; read-only staging checks do not authorize a manufactured identity or record. |
+
+## Ready receiving
+
+Current frozen r3 diagnostic is
+`/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/provider`,
+snapshot SHA256 `47d95c8cf6634d464c14d063b9e5527be0e76d8038f8fdbd9716d3c9fee219ff`.
+Read its `README.md` for exhaustive verification, server-only receiving, own-prefix
+controls and paired rollback. It preserves server base ab12ac16/client c0639e7f,
+including signal counts, deque repair, call 7 and timed OFD locks. Exact supported
+auxiliary base is 90b810d9; bootstrap base is 85fc6aad. Verify the receiver's full
+composition independently, change only the server and create a new owned short
+prefix for the changed provider set. No installation is performed by this maintenance.
+Accepted auxiliary pt2 is restored on server1829481/start3879916; these are not
+bootstrap process identities. R3's final sequential suite passes 769 tests/0 skips.
+
+Older qualified diagnostic release97454e10 and its
+`.cache/evidence/native-mapdb-routing-contract-20261024-r2/report.md` and frozen
+`receiving.md` remain preserved. It differs from retained signal/call7 composition
+85fc6aad and must not replace that base. The immutable older r32 oracle remains
+exit1/fail; r3 neither repairs nor relabels it. The new diagnostic qualifies its
+measured branches, not original message delivery. See the new frozen README for
+synthetic-only branches and all observation limits.
+
+## Passed scopes and remaining limits
+
+- SQLite r38 passes WAL initialization; r40 passes both cleanup DELETE statements,
+  BEGIN and the application-state SELECT. Evidence is
+  `.cache/evidence/bootstrap-sqlite-wal-20261025-r38/wal-result.json` and
+  `.cache/evidence/bootstrap-sqlite-delete-20261025-r40/report.md`. R33/r36 SQLite
+  narratives are historical. The current downstream dependency is r41 above.
+- Display r5 measures original SpringBoard `stateControl` nonnull on its coherent
+  power-bridge composition, with a successful six-byte memory-entry export.
+  Evidence is `.cache/evidence/display-state-control-20261025-r5/report.md`.
+  The lsd job is omitted in that window; the later application-list exception
+  overlaps teardown. This passes the scoped getter, not clean post-getter startup
+  or the precise historical startupInterfaceOrientation caller. Earlier nil
+  getters and display r2's older-provider unsupported result remain history.
+- Bootstrap r47 passes two normal bounded six-job shutdown/relaunch windows with
+  all actual child waits and parent raw status 0 on retained composition 85fc6aad.
+  Evidence is `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md`.
+  Its third extended-hold diagnostic is separate. R46's genuine logd/parent
+  SIGKILL statuses and their unknown cause remain unresolved. Preserve the
+  passing lifecycle controls; no standalone shutdown assignment remains.
+
+## Historical reconciliation
+
+The r33 audit retains every progress note's input Status, ledger and hashes in
 `.cache/evidence/bootstrap-springboard-system-record-20261024-r33/inventory-inputs/`.
-Owner reports below retain their provider and original-process scope.
-
-## Current measured obstacles
-
-| Distinct obstacle | Owner and last measured evidence | Prerequisites | Can run independently now | Next measured action |
-| --- | --- | --- | --- | --- |
-| SpringBoard removes its nil cached system-application record before application enumeration. | Bootstrap. Original abort in r13, producer path authenticated in `.cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json`. Current producer capture is r33, reported below. | Original FBSApplicationLibrary lookup and genuine LaunchServices system-app record. Bundle metadata alone is not registration. | Yes, bootstrap r33. | Capture the original enumeration/identifier lookup and singular return, then the same removal site. Correct staging only if the original path proves it wrong. |
-| Preferences' mapdb request is accepted into a queue without a witnessed receiver or reply. | Kernel transport, bootstrap consumer. `.cache/evidence/bootstrap-mapdb-routing-20261024-r32/final-summary.json` and `kernel-handoff.md`. Request 2 sends 300 bytes and gets result 0. No receive/copyout or reply is witnessed. | A real receive actor and its right/port lifetime. The stopped oracle still fails its cleanup lifetime contract. | Independent of display/shutdown; no adoption or replay in r33. | Review the frozen diagnostic qualification and preserve the failed oracle before any separate receiving dispatch. This is not an established cause of SpringBoard's nil. |
-| lsd cannot obtain its genuine system container after the container service rejects client identity with error 98. | Kernel eligibility prerequisite. `.cache/evidence/bootstrap-v85-20261024-r21/report.md` and `kernel-handoff.md`; original `containermanagerd.system` reaches real requests after directory setup. | Genuine current-image/audit association and identity eligibility. | Held mechanisms stay stopped. Read-only staging checks remain possible. | Preserve the actual rejection and existing signing/validity stop records. Do not manufacture a record, registration store, identity or grant. No new count: this is a prerequisite diagnosis. |
-| Original daemons surviving launchd_sim unload, cleared on 2026-10-25. | Bootstrap. `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md`: two normal six-job lifecycles record all actual terminal waits, parent status 0 and retained-prefix relaunch. Original parent waits reap distnoted with raw status 15. | Retained composition 85fc6aad with real signal counts and call 7 termination. No controller cleanup signal reaches an original. | No current standalone shutdown assignment. | Preserve the passing controls. R46's logd/parent SIGKILL cause remains unresolved; capture the actual sender/request if it recurs. This is one historical clear, not a general startup or GUI acceptance result. |
-| SpringBoard's `_prepareBacklightServices` gets nil from `stateControl`. | Display and bootstrap consumer. Direct original getter evidence remains `.cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json`. | A real state-control object and shared backing from the current coherent provider composition. | Display can audit/qualify its own composition; a current-bootstrap getter measurement needs bootstrap ownership. | Use the current composition and capture the getter/backend/backing tuple. r13/r14/r20 do not prove this exact original getter passed. |
-
-Display r2's `.cache/evidence/display-state-control-20261024-r2/forced-observed-r2/render.stdout`
-measures a real six-byte memory-entry request returning 46 and a null
-`stateControl` on its older display provider. Its `backend-comparison.json`
-proves that provider differs from bootstrap's retained d3e03571 composition.
-The current bootstrap already inherits the later conversion/retry adapter.
-This component result assigns no current bootstrap failure. An earlier frozen
-component obtained genuine nonnil state control and shared bytes; that also
-does not prove SpringBoard's getter passed.
-
-Bootstrap r33 preserves three original windows, 64.402353, 557.317912 and
-0.761377 seconds. The substantive attachment arms four hardware sites, lasts
-500.077067 seconds, exits raw 124 and detaches cleanly with zero selected
-producer sites. Its original main return chain reaches FrontBoard's SQLite
-repository `allObjectsForKeys:` and `addPrefetchedKeys:` through a dispatch
-ownership wait. Same-stop worker/queue ownership and the actual pending
-SQLite/filesystem operation remain unmeasured. This pre-FBSApplicationLibrary
-wait is not joined to mapdb or signing. The third/final snapshot replay fails
-its registration-event controller race before attachment; no fourth replay
-occurs. No staging fix, returned system-app record or original clear is proved.
-See the r33 `report.md` and `attempt-2/selected-frame-symbols.json`.
+The earlier application-record abort and producer captures remain in
+`.cache/evidence/bootstrap-hid-touch-property-20261024-r13/final-summary.json` and
+`.cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json`.
+The tables below are historical classification, not fresh assignments. Ownership,
+held stops and exact uncertainties remain as recorded.
 
 ## Historical scopes that still lack an exact original clear
 
@@ -82,9 +106,8 @@ failure is assigned from that historical timing.
 
 ## Stale and duplicate Status lines
 
-This table classifies the input Status blocks captured at entry. Display's
-subsequent commit `fd654ed` replaces its stale display-list Status with the
-still-open original state-control getter gate.
+This historical table classifies the Status blocks captured by the r33 audit.
+Later current results are indexed above; these rows retain their earlier scope.
 
 | Progress notes | Reconciliation |
 | --- | --- |
@@ -109,11 +132,10 @@ them.
 
 ## Assignment order
 
-Keep the current original SpringBoard producer measurement, mapdb receiving and
-the display composition/state-control audit separate. R47 closes the bounded
-shutdown-survival assignment; preserve its controls for future original workloads.
-A slot can take the measured missing original service-staging question, with a
-bounded original consumer, or the isolated signal-isolation control. Mapdb receiving
-remains a separate explicit handoff.
-Do not spend another owner slot rewording historical statuses or replaying
-Settings to establish an already-passed display-list query.
+Ready permitted receiving or measurement takes the next appropriate owner slot
+before optional model evaluations. Bootstrap can receive the new frozen r3
+diagnostic under its own receiving instructions; a future current SpringBoard
+selection must be authenticated independently. The pre-selection carrier and
+forwarding-owner lifetime remain unmeasured. Preserve r47's lifecycle controls.
+Held identity, validity, signing and provider/filter stops remain binding.
+See [the coordinator workflow](../coordinator-workflow.md).

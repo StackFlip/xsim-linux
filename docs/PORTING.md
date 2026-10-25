@@ -5,6 +5,28 @@ with its screen and input connected to a Linux GUI. The user accepts any actual
 Apple Simulator version and prefers Qt or Rust for the display bridge. A macOS
 VM and a drawn imitation of the iOS screen do not satisfy the goal.
 
+The [current blocker index](metrics/current-blockers.md) is the authoritative
+short navigation for current dependencies, passed scopes and frozen receiving.
+SpringBoard r41 waits for a mapdb reply while holding its LaunchServices context
+lock. The separate new auxiliary r3 Preferences diagnostic observes an active
+unnamed in-transit receive right and backup forwarding during cleanup, with
+carrier/receiver/reply UNKNOWN and oracle exit2/inconclusive. Its frozen receiving
+README requires preserving the current call7/OFD base. No runtime gate clears.
+SQLite r38/r40 pass their WAL and cleanup-statement scopes; display r5 measures
+original stateControl nonnull on its own composition. Bootstrap r47 passes bounded
+six-job shutdown/relaunch; r46's SIGKILL cause remains unresolved. The ledger stays
+68 new, 58 cleared, 10 remaining; all four GUI acceptance checks remain false.
+
+The narratives below retain their original dates, evidence and ownership. Earlier
+SQLite waits, nil stateControl and forced-shutdown requirements describe their
+historical compositions, not the current assignment. Use the index before choosing
+a receiving or measurement slot and [the coordinator workflow](coordinator-workflow.md)
+when qualifying observers. The gate table and acceptance anchors remain below.
+
+## Historical measured narratives
+
+### Earlier r47/r36 navigation snapshot
+
 Current daemon-lifecycle measurement r47 passes the activated six-job shutdown and
 retained-prefix relaunch gate. Two normal windows record actual parent exit with raw
 status 0 and child statuses 15 for notifyd, RunningBoard and distnoted, and 0 for both cfprefsd
@@ -42,7 +64,7 @@ evidence. Evidence is `.cache/evidence/bootstrap-sqlite-lock-20261024-r36/report
 The parent integrated suite remains pending. No original gate, provider, metric
 or acceptance check advances; kernel validity r6, signing and mapdb stops stay held.
 
-## SpringBoard aborts while loading its application list
+## Earlier: SpringBoard aborts while loading its application list
 
 Frozen composition `a3ad1953` changes only the installed `display/sfb-listener` executable to `cd5ed9f7` over retained v83 `255d73dc`, using display handoff `b50f3f30` and new short prefix `bootstrap-v84-prefix`. One untraced window lasts 900.506 seconds after registration. First original backboardd 2334632/start 2314645, Darwin 61/generation 95, survives the whole observation. Its 292-byte SimulatorHID check-in, message 1/segment 14, receives segment 18 and an independent session UUID while CAWindowServer retains its rendering swapchain. The following display query is answered. Backboardd logs no throw and has no natural exit or SIGSEGV. This clears the measured connection assertion; the original GraphicsOrientation value and its actual application remain unobserved.
 
@@ -2222,7 +2244,13 @@ runtime files remain unchanged.
 
 ## Current blockers and ownership
 
-Bootstrap retains measured composition `2a9ad2c5` on `bootstrap-v7p-prefix`,
+Use the [current index](metrics/current-blockers.md) for current assignments and
+each owner's Status for its live prefix. The ownership snapshot below is
+historical and retains its original evidence and scope.
+
+### Historical ownership at the partial-rectangle replay
+
+At that time bootstrap retained composition `2a9ad2c5` on `bootstrap-v7p-prefix`,
 configuration `device26-bootstrap-v7p/ui/configuration-numeric`, overlay
 `bootstrap-v7p-overlay` and shared v42 data. It combines accepted `227055fc`,
 kernel memory-entry release `f9badbb4` and frozen partial-rectangle listener
@@ -2234,7 +2262,7 @@ bus `:1.4848` and its inhibitor reconnect. The accepted v75 prefix and stopped
 v76 prefix remain preserved. The latest evidence is
 `.cache/evidence/bootstrap-v76-partial-rect-20261023-r2/final-summary.json`.
 
-Current UI blocker: original SpringBoard loses its compatibility server during
+Historical UI blocker: original SpringBoard loses its compatibility server during
 data migration when darlingserver panics in `semaphore_block`. The original
 backboardd partial-update passage and filling progress bar are verified, but
 migration has not completed and the requested 1,600-second window is not met.
@@ -2243,7 +2271,7 @@ The earlier direct BacklightServicesHost assertion through
 The panic's actual wait result and original caller remain uncaptured; kernel
 receives the exact records in `kernel-panic-handoff.json` beside the evidence.
 
-Preference persistence is also unresolved. In the earlier preference round,
+At that time preference persistence was also unresolved. In the earlier preference round,
 cfprefsd's two captured writes receive raw -78 from
 `__sandbox_ms("Sandbox", 12, {fd, 0x102})`, delete the empty plists and reply
 `Path not accessible`. The newest passive record again has 74 cfprefsd

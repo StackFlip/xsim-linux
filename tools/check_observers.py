@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Check affected observer tests from the Git index, without stashing work.
+
+--install activates the tracked hook after review; existing hooks are preserved.
+"""
+import argparse
+import ast
+import io
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+BASE = Path('/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1')
+CORE = {'test_parent_startup_observer', 'test_bootstrap_shutdown_tail',
+        'test_qualified_observer_launcher', 'test_observer_readiness', 'test_observer_hook'}
+MAINTENANCE = {'tools/launch_qualified_observer.py', 'tools/observer_readiness.py',
+               'tools/check_observers.py', '.githooks/pre-commit'}
+
+
+def git(root, *args):
+    return subprocess.check_output(['git', '-C', str(root), *args])
+
+
+def changed_paths(data):
+    """Parse --name-status -z, including both sides of copies and renames."""
+    fields = data.split(b'\0')
+    if fields[-1] != b'':
+        raise ValueError('staged paths must be NUL-delimited')
+    fields.pop()
+    paths = set()
+    while fields:
+        status = fields.pop(0).decode('ascii')
+        count = 2 if status[:1] in ('R', 'C') else 1
+        if not re.fullmatch(r'(?:[AMDTUXB]|[RC][0-9]+)', status) or len(fields) < count:
+            raise ValueError('malformed staged path record')
+        for _ in range(count):
+            paths.add(os.fsdecode(fields.pop(0)))
+    return paths
+
+
+def dependencies(files):
+    """Local imports and literal source paths used by this repository's tests."""
+    modules = {Path(p).stem: p for p in files if p.endswith('.py')}
+    graph = {}
+    for path, content in files.items():
+        text = content.decode(errors='replace')
+        refs = set()
+        if path.endswith('.py'):
+            tree = ast.parse(text, filename=path)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    refs.update(modules[n.name.split('.')[-1]] for n in node.names if n.name.split('.')[-1] in modules)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    name = node.module.split('.')[-1]
+                    if name in modules:
+                        refs.add(modules[name])
+                    refs.update(modules[n.name] for n in node.names if n.name in modules)
+        # importlib paths, GDB templates and subprocess adapters are literal
+        # basenames here, even when their directories are assembled with Path.
+        refs.update(p for p in files if Path(p).name in text)
+        graph[path] = refs - {path}
+    return graph
+
+
+def select(paths, files):
+    # Documentation-only commits do not parse sources or start qualification.
+    if not any(p.startswith(('tools/', 'tests/')) or p in MAINTENANCE for p in paths):
+        return []
+    graph = dependencies(files)
+    observers = {p for p in files if p.startswith('tools/') and
+                 any(s in Path(p).name for s in ('observ', 'trace', 'parent_signal_route'))}
+    selected = set()
+    for path in files:
+        if not path.startswith('tests/test_') or not path.endswith('.py'):
+            continue
+        closure, pending = set(), [path]
+        while pending:
+            item = pending.pop()
+            if item not in closure:
+                closure.add(item)
+                pending.extend(graph.get(item, ()))
+        if closure & observers and closure & paths:
+            selected.add(Path(path).stem)
+    if paths & MAINTENANCE or any(Path(p).stem in CORE for p in paths):
+        selected.update(n for n in CORE if 'tests/' + n + '.py' in files)
+    return sorted(selected)
+
+
+def install(root):
+    active = subprocess.run(['git', '-C', str(root), 'config', '--get', 'core.hooksPath'], capture_output=True, text=True)
+    if active.returncode not in (0, 1):
+        raise ValueError('cannot inspect active hooks')
+    if active.returncode == 0:
+        path = Path(active.stdout.strip()).expanduser()
+        resolved = path if path.is_absolute() else root/path
+        if resolved.resolve() != (root/'.githooks').resolve():
+            raise ValueError('preserving other active core.hooksPath: ' + active.stdout.strip())
+    else:
+        hooks = Path(os.fsdecode(git(root, 'rev-parse', '--git-path', 'hooks')).strip())
+        if not hooks.is_absolute():
+            hooks = root/hooks
+        existing = [str(p) for p in hooks.glob('*') if not p.name.endswith('.sample') and p.is_file() and os.access(p, os.X_OK)]
+        if existing:
+            raise ValueError('preserving existing active hooks: ' + ', '.join(existing))
+    hook = root/'.githooks/pre-commit'
+    if not hook.is_file() or not os.access(hook, os.X_OK):
+        raise ValueError('tracked executable pre-commit hook required')
+    subprocess.run(['git', '-C', str(root), 'config', '--local', 'core.hooksPath', '.githooks'], check=True)
+    print('Activated checkout-local .githooks; observer tests use the staged tree.')
+
+
+def run_export(root, modules):
+    # This process lives inside the export. Child imports must stay there even
+    # when the caller has an unstaged checkout on PYTHONPATH.
+    sys.path[:0] = [str(root/'tests'), str(root/'tools'), str(root)]
+    suite = unittest.defaultTestLoader.loadTestsFromNames(modules)
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    return 0 if result.testsRun and result.wasSuccessful() and not result.skipped else 1
+
+
+def staged(root, base=BASE):
+    paths = changed_paths(git(root, 'diff', '--cached', '--name-status', '-z', '--find-renames'))
+    if not any(p.startswith(('tools/', 'tests/')) or p in MAINTENANCE for p in paths):
+        print('Observer check: documentation-only or unrelated staged paths; no tests.')
+        return 0
+    tree = git(root, 'write-tree').strip().decode()
+    archive = git(root, 'archive', '--format=tar', tree)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        files = {m.name: tar.extractfile(m).read() for m in tar.getmembers()
+                 if m.isfile() and m.name.startswith(('tools/', 'tests/')) and
+                 (m.name.endswith('.py') or '.gdb' in m.name)}
+    # A deleted/renamed observer still has consumers. Retain HEAD's dependency
+    # names for selection, then execute only tests present in the staged tree.
+    previous = {}
+    head = subprocess.run(['git', '-C', str(root), 'rev-parse', '--verify', 'HEAD'], capture_output=True)
+    if head.returncode == 0:
+        with tarfile.open(fileobj=io.BytesIO(git(root, 'archive', '--format=tar', head.stdout.strip().decode()))) as tar:
+            previous = {m.name: tar.extractfile(m).read() for m in tar.getmembers()
+                        if m.isfile() and m.name.startswith(('tools/', 'tests/')) and
+                        (m.name.endswith('.py') or '.gdb' in m.name)}
+    modules = [m for m in select(paths, previous | files) if 'tests/' + m + '.py' in files]
+    if not modules:
+        print('Observer check: no affected observer tests.')
+        return 0
+    base.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='staged-', dir=base) as temporary:
+        work = Path(temporary)
+        export = work/'tree'
+        export.mkdir()
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(export, filter='data')
+        (export/'.cache').mkdir(exist_ok=True)
+        (export/'.cache/large').symlink_to('/mnt/DATA/xsim-linux-cache')
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1',
+                   PYTHONPATH=os.pathsep.join(map(str, (export, export/'tests', export/'tools'))),
+                   XSIM_OBSERVER_TEST_CONTAINER='xsim-bootstrap', XSIM_DISPLAY_CA_TEST_CONTAINER='xsim-bootstrap')
+        for key in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX'):
+            env.pop(key, None)
+        # Existing tests sometimes use /workspace explicitly in their container
+        # argv. Point those authored fixtures at this export, never the live tree.
+        bindir = work/'bin'
+        bindir.mkdir()
+        # A few GDB sources insert /workspace themselves. Pin the namespace
+        # package before sourcing them, without rewriting observer bytes.
+        gdb_setup = ('python import sys, types; m = types.ModuleType("tools"); '
+                     'm.__path__ = [' + repr(str(export/'tools')) + ']; sys.modules["tools"] = m')
+        gdb = shutil.which('gdb')
+        if gdb:
+            (bindir/'gdb').write_text('#!' + sys.executable + '\nimport os, sys\n'
+                'os.execv(' + repr(gdb) + ', [' + repr(gdb) + ', "-iex", ' + repr(gdb_setup) + ', *sys.argv[1:]])\n')
+            (bindir/'gdb').chmod(0o755)
+        docker = shutil.which('docker')
+        if docker:
+            guard = '''#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+if not args or args[0] != 'exec':
+    raise SystemExit('observer check permits only synthetic docker exec')
+i = 1
+while i < len(args) and args[i].startswith('-'):
+    i += 1 if args[i] in ('-i', '--interactive') else 2
+if i >= len(args) or args[i] != 'xsim-bootstrap':
+    raise SystemExit('observer check requires xsim-bootstrap fixtures')
+args = [a.replace('/workspace', EXPORT) for a in args]
+for n in range(i+1, len(args)):
+    if os.path.basename(args[n]) == 'gdb':
+        args[n+1:n+1] = ['-iex', GDB_SETUP]
+        break
+args[1:1] = ['--workdir', EXPORT, '--env', 'PYTHONPATH=' + EXPORT + ':' + EXPORT + '/tools:' + EXPORT + '/tests']
+os.execv(DOCKER, [DOCKER, *args])
+'''
+            guard = guard.replace('EXPORT', repr(str(export))).replace('DOCKER', repr(docker)).replace('GDB_SETUP', repr(gdb_setup))
+            (bindir/'docker').write_text(guard)
+            (bindir/'docker').chmod(0o755)
+        env['PATH'] = str(bindir) + os.pathsep + env.get('PATH', '')
+        roots = {'XSIM_OBSERVER_FIXTURE_EVIDENCE': 'fixtures', 'XSIM_LS_QUALIFICATION_ROOT': 'store',
+                 'XSIM_SESSION_LOCK_TEST_ROOT': 'session-lock', 'XSIM_TRANSPORT_TEST_ROOT': 'transport',
+                 'XSIM_SYSTEM_RECORD_TEST_ROOT': 'system-record', 'XSIM_TASK_OBSERVER_TEST_ROOT': 'task',
+                 'XSIM_PARENT_UNLOAD_TEST_ROOT': 'parent-unload', 'XSIM_PARENT_STARTUP_TEST_ROOT': 'parent-startup',
+                 'XSIM_PARENT_SIGNAL_ROUTE_TEST_ROOT': 'parent-route', 'XSIM_BUSY_QUALIFICATION_ROOT': 'busy',
+                 'XSIM_INDIGO_MODEL_EVIDENCE': 'indigo', 'XSIM_SEMAPHORE_OBSERVER_EVIDENCE': 'semaphore',
+                 'XSIM_SESSION_LOCK_QUALIFICATION_OUTPUT': 'session-lock-retained'}
+        for key, directory in roots.items():
+            if key in env:
+                continue  # Retain explicitly qualified private-tmpfs fixtures.
+            target = work/directory
+            if key != 'XSIM_SEMAPHORE_OBSERVER_EVIDENCE':
+                target.mkdir()
+            env[key] = str(target)
+        print('Observer check: staged tree ' + tree + ': ' + ', '.join(modules), flush=True)
+        result = subprocess.run([sys.executable, '-B', str(export/'tools/check_observers.py'), '--run', *modules],
+                                cwd=export, env=env, check=False)
+    if git(root, 'write-tree').strip().decode() != tree:
+        raise ValueError('index changed during observer qualification')
+    return result.returncode
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--install', action='store_true')
+    group.add_argument('--staged', action='store_true')
+    group.add_argument('--run', nargs='+', metavar='MODULE')
+    args = parser.parse_args()
+    try:
+        if args.run:
+            return run_export(Path(__file__).resolve().parents[1], args.run)
+        root = Path(os.fsdecode(git(Path.cwd(), 'rev-parse', '--show-toplevel')).strip())
+        if args.install:
+            install(root)
+            return 0
+        return staged(root)
+    except (ValueError, OSError, subprocess.CalledProcessError, SyntaxError) as error:
+        print('observer check refused: ' + str(error), file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())
