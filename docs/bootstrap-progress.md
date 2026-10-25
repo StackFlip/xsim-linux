@@ -1,7 +1,20 @@
 ## Status
-Blocker: Original SpringBoard aborts in application-list loading because removeObject: receives its nil cached system-application record for com.apple.springboard.
-Evidence: .cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json
-Next: Preserve the exhausted r36 ledger with no fourth controller, and qualify a stable owned process list around the observed iokitd startup timing before a future bounded current-busy connection-to-FD and lock capture.
+Blocker: Original SpringBoard's cleanup DELETE from FrontBoard's applicationState.db returns SQLITE_BUSY after WAL initialization succeeds.
+Evidence: .cache/evidence/bootstrap-sqlite-wal-20261025-r38/wal-result.json
+Next: Capture the cleanup DELETE's shared-memory lock command, range and errno, including whether it requests an OFD timeout lock.
+
+## Original SpringBoard passes FrontBoard WAL initialization, 2026-10-25 (Sol r38)
+
+Two original windows run on xsim-bootstrap. The first reuses the qualified d51abb3f observer without requalification. It captures SpringBoard 206/start776168, worker 1673, queue com.apple.baseboard.sqlite.database, while FrontBoard prepares journal_mode=WAL. Its progressive bytes identify main Pager, FD 36 and actual xLock VM 0x4a5d0, dotlockLock. The observer's unixLock-only guard rejects that method. The old empty applicationState.db.lock directory remains unchanged. Original SQLite's autolock finder probes F_OFD_GETLK 92, receives the provider's unsupported EINVAL and selects dotlock without trying POSIX GETLK. The actual mkdir errno is unmeasured.
+
+The new native adapter sends Darwin OFD commands 90/91/92 to real Linux OFD SETLK/SETLKW/GETLK 37/38/36, with checked flock copies, actual conflicts and the retained errno converter. Other commands chain to the prior adapter. Host execution of the exact old and patched Darling images confirms the changed results; real Linux fixtures cover conflicts, GETLK, dup, last close, blocking, invalid pointers and forwarding, also inside xsim-bootstrap. XNU ownership and output references are /home/sal/repo/apple-oss-distributions/xnu/bsd/kern/kern_descrip.c:3093, :3142, :3239, :3255 and bsd/kern/kern_lockf.c:1162, :1297. No Apple file or other owner's live domain changes.
+
+Frozen snapshot e88b627cb5948a5c7463d71496c0fab802c0b557031d2aefe64267a38a61dd3b, host kernel fb330241, is installed only into new bootstrap-w38-prefix. Overlay v83, shared v42 data and the 72 bridge hashes remain retained. Original SpringBoard 83204/start866697, worker 992622, prepares authenticated FrontBoard SQL PRAGMA journal_mode=WAL; with result 0, then the same statement reaches ROW 100 and DONE 101. The result is read from R12D immediately before the original move into EAX at SQLite VM 0x10d98; sampled EAX is not the final return value. The database header changes1/1 to2/2, and real OFD locks plus -wal/-shm descriptors are recorded. The old dotlock inode and timestamps stay exact. Subsequent synchronous=NORMAL, cache and schema statements execute. Its cleanup DELETE from application_identifier_tab then returns SQLite 5 and logs database is locked; that lock request and errno are not captured. BEGIN TRANSACTION later returns DONE, so the DELETE is an observed query failure, not proof of a permanent main-thread stall.
+
+Original observation spans are 357.741819 and 369.053360 seconds; controller intervals last 419.472545 and 435.287853 seconds. Both original images authenticate as e16fd052, SQLite3934dcee and FrontBoard14faf5ae. The second common observer cleanly detaches at its 300-second bound with raw 124. Eight exact pidfd cleanup SIGKILLs are separate from any natural exit; the parent's terminal signal is unmeasured. Final provider/bridge checks retain the new sole server 1930/start842416 and the bootstrap power bridge. No original framebuffer or GUI acceptance is claimed; all four acceptance checks remain false. All 709 unit tests pass without failures, errors or skips in 393.128 seconds. Earlier fixture-runner failures remain preserved. Final evidence is in report.md and final-summary.json.
+
+Evidence: .cache/evidence/bootstrap-sqlite-wal-20261025-r38/. Executor and the single read-only XNU/source child are OpenAI gpt-6.1-sol, high/priority. One result commit on main, never pushed.
+
 
 
 ## R37 preparation parked on user-requested wrap, 2026-10-24

@@ -49,3 +49,14 @@ is rerun. Concurrent fcntl-related untracked files have unknown provenance and
 are left unstaged. Executor and read-only child are OpenAI gpt-6.1-sol.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap r38: original FrontBoard WAL pragma passes (OpenAI gpt-6.1-sol)
+
+Two original windows run in xsim-bootstrap. The first retained observer captures actual dotlockLock rather than unixLock and rejects that layout. Static original bytes show that unsupported OFD GETLK 92/EINVAL selects dotlock, with the old empty applicationState.db.lock directory still present. The narrow fix adds real Linux OFD locking for Darwin 90/91/92, preserving description ownership, conflicts, last-close release and errno. Frozen provider e88b627c, kernel fb330241 and new bootstrap-w38-prefix are retained; overlay v83, shared v42 data and all 72 bridge hashes remain unchanged.
+
+The second original SpringBoard 83204/start866697 prepares PRAGMA journal_mode=WAL with result 0. Its same statement reaches ROW 100 and DONE 101, and the database header changes from 1/1 to 2/2 with actual OFD locks and -wal/-shm descriptors. The stale dotlock directory remains unchanged. The next observed failure is the cleanup DELETE from application_identifier_tab, SQLite busy 5. BEGIN TRANSACTION later completes, so this is a query failure rather than proof of a permanent main-thread wait. Next measure that DELETE's actual shared-memory lock command/range/errno, including possible timeout command 93. No signing or validity stop resumes.
+
+Evidence is .cache/evidence/bootstrap-sqlite-wal-20261025-r38/report.md and wal-result.json. Qualified observer bytes are reused until the measured dotlock layout rejection; the post-change run uses the retained common hardware/signal observer engine. Original cleanup, wrapper exit codes, test-runner setup failures and the full-suite result remain separate in the receipts. No other owner's live domain or Apple file is changed. All four GUI acceptance checks remain false. All 709 unit tests pass without skips in 393.128 seconds. Only bootstrap-owned source/tests/notes and this append enter the one result commit; concurrent display edits remain unstaged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
