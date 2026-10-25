@@ -169,3 +169,15 @@ false. Next question is the LaunchServices context lock's owning thread and
 its actual wait. Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r40/report.md
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Round 4 dispatch: bootstrap r41 (coordinator, no measurement)
+
+Bootstrap r40 (d6ef685) cleared the cleanup DELETE gate with real timed OFD locks
+behind Darwin fcntl command 93; the day's row is now cleared 2, new 2, balance
+67/56/11. New measured stop: SpringBoard's main thread waits on the LaunchServices
+context lock in `_LSContextInitCommon`. r41 (Codex) measures the lock owner thread
+and its blocked operation in one all-thread window; it fixes an adapter defect in
+place or, if the owner waits on original lsd, reports that as the Blocker without
+reopening the held lsd identity brief. Evidence root
+`.cache/evidence/bootstrap-ls-context-lock-20261025-r41/`. Display r5 attempt 4
+continues on Claude Opus 5.5 at normal speed.

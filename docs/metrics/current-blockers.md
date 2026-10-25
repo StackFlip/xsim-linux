@@ -2,7 +2,7 @@
 
 Reconciled on 2026-10-24 by the bootstrap owner; balance updated 2026-10-25 by the
 coordinator after bootstrap r38 (see blocker-ledger.md). The historical balance is
-66 new minus 55 cleared, or 11. That arithmetic is not a count of the rows
+67 new minus 56 cleared, or 11. That arithmetic is not a count of the rows
 below. No historical count changes in this reconciliation. A component
 success, stale Status line or narrower diagnosis clears no original gate.
 All four GUI acceptance checks remain false.

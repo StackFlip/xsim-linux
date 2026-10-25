@@ -600,3 +600,18 @@ connects the bridge and remeasures. Evidence:
 The balance is 66 new, 55 cleared and 11 remaining. All four acceptance checks
 remain false. Recorded by the coordinator (Claude Fable 5.1) from the owners'
 measured reports; no measurement in this entry.
+
+### 2026-10-25, second clear (row becomes cleared 2, new 2)
+
+Cleared: original SpringBoard's FrontBoard cleanup DELETE SQLITE_BUSY. Bootstrap r40
+captured Darwin fcntl command 93 (timed OFD lock) on SHM byte 120 returning EINVAL
+with no holder; a real timed OFD acquisition in the adapter (commit d6ef685, frozen
+provider 664fe3ee, bootstrap-w40-prefix) lets both original DELETEs reach DONE.
+Evidence: `.cache/evidence/bootstrap-sqlite-delete-20261025-r40/report.md`.
+
+New: original SpringBoard's main thread waits on the LaunchServices context lock in
+`_LSContextInitCommon` during application-library load; owner thread and its blocked
+operation are unmeasured. Same evidence path, replay-2/symbolized-stops.json.
+
+The balance is 67 new, 56 cleared and 11 remaining. All four acceptance checks remain
+false. Recorded by the coordinator (Claude Fable 5.1) from the owner's report.
