@@ -800,3 +800,47 @@ The backup's pre-cleanup recipient is still UNKNOWN. Exact old addresses and
 identities above are evidence, never next-run selectors.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Codex bootstrap r48 carrier receive registration
+
+Implementation sub-agent OpenAI gpt-6.1-sol, no children, sole live owner
+xsim-bootstrap. Received frozen r4 SHA7d2c4fec after independent read-only preflight
+and current exhaustive verification. Complete composition729f9654 changes only
+diagnostic server82a7f8e over85fc6aad/c0639e7f, on bootstrap-r48-prefix. Real current
+carrier/backup/transport/call7 controls qualify before originals. The canonical
+startup selection/device/data and real power bridge remain preserved.
+
+Two pre-execution errors and three actual original windows are recorded separately.
+Startup tracing exhausts the first window; recorder-cap and detach failure end the
+second, with two explicit cleanup signals recorded. The third uses a newly qualified
+shorter-poll/cap-safe adapter. It runs471.136700s, selects at273.856902s, captures
+731,868 raw observer rows and detaches cleanly. Original Preferences140/right71
+joins carrier139/0x77303074 to authenticated launchd_sim530073/start4858586,
+task/epoch/full-audit and receive name0x3e8b. Actual construct/channel opens succeed;
+four immediate fd12 Mach-port polls return1, fflags0/data=name/ext[0,0], after
+input fflags0x8000 without MACH_RCV_MSG. Four lower DELETEs return0. Neither
+carrier nor mapdb receives/copies out before cleanup. This establishes lower
+readiness, with upper copyout/libdispatch consumption still unmeasured.
+
+Whole-input lifetime integrity passes on28,651 zero-drop server rows, not a runtime
+clear. Backup233/69's inactive formatter stays unqualified and receiver UNKNOWN.
+Final unload0 has no explicit cleanup signals or survivors. Exact writer shutdown,
+quiescence and paired rollback restore85fc6aad, bootstrap-r45-prefix/v83, server
+530450/start4919924, bridge and startup state; the diagnostic prefix stays stopped.
+Nine exact-source focused checks include cap-exhaustion detach and real signals,
+trap/fault/thread cases. All818 sequential tests pass with zero skips in339.695s;
+738 source/template hashes stay equal and all fixture Docker vectors target bootstrap.
+Private short-/tmp teardown and final owner checks pass. Receipts are recorded in
+`.cache/evidence/bootstrap-mapdb-carrier-receive-20261025-r48/report.md`.
+
+Next measure the upper kevent_id/kevent_qos input and output tuple and original
+libdispatch continuation for a fresh event, then any actual MACH_RCV_MSG request
+and its return. No failing lower kernel operation or kernel repair is assigned.
+All held scopes, the separate SpringBoard r41 Status, metrics and GUI checks stay
+unchanged. Frozen handoff and raw evidence retain every attempt and limit.
+Frozen38-file handoff SHA256 is
+`2beb138f6f4162f4cb78dedb2c6912e44746419af17fa782c78ae01314780eea`
+at `.cache/large/bootstrap-mapdb-carrier-receive-20261025-r48/receive-observation-handoff`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

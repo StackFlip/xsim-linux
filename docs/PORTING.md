@@ -8,10 +8,15 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 The [current blocker index](metrics/current-blockers.md) is the authoritative
 short navigation for current dependencies, passed scopes and frozen receiving.
 SpringBoard r41 waits for a mapdb reply while holding its LaunchServices context
-lock. The separate new auxiliary r3 Preferences diagnostic observes an active
-unnamed in-transit receive right and backup forwarding during cleanup, with
-carrier/receiver/reply UNKNOWN and oracle exit2/inconclusive. Its frozen receiving
-README requires preserving the current call7/OFD base. No runtime gate clears.
+lock. Bootstrap r48 receives the separate auxiliary r4 diagnostic and joins a
+fresh Preferences carrier to original launchd_sim's receive-right registration.
+Four ordinary Mach-port readiness polls return1 with the destination name and
+zero receive extents; input fflags0x8000 omits MACH_RCV_MSG. Carrier and mapdb stay
+queued until cleanup. Upper workloop copyout/libdispatch consumption remains
+unmeasured, and no failed kernel operation or repair is assigned. Complete-input
+carrier integrity passes only its lifetime/owner scope. Accepted85fc6aad is restored;
+no runtime gate clears. Evidence is
+`.cache/evidence/bootstrap-mapdb-carrier-receive-20261025-r48/report.md`.
 SQLite r38/r40 pass their WAL and cleanup-statement scopes; display r5 measures
 original stateControl nonnull on its own composition. Bootstrap r47 passes bounded
 six-job shutdown/relaunch; r46's SIGKILL cause remains unresolved. The ledger stays

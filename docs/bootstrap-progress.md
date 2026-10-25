@@ -3,6 +3,71 @@ Blocker: Original SpringBoard's FrontBoard application enumeration holds the Lau
 Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
 Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
 
+
+## Original mapdb carrier destination reports readiness, 2026-10-25 (Sol r48)
+
+The bootstrap owner receives frozen r4 capsule 7d2c4fec and qualifies its real
+carrier/backup/transport/call7 controls. Only diagnostic server82a7f8e replaces
+ab12ac16 over unchanged clientc0639e7f and companions. Complete receiving snapshot
+729f9654589b0e60eb74ed5b0f2dd91450778ddbfbc731391a79351cb70cc3a6 includes the
+72 unchanged bridge files; the changed provider set uses bootstrap-r48-prefix.
+The accepted startup configuration, actual device/data and real power bridge are
+preserved. No Apple image or backend behavior changes.
+
+Two pre-execution staging errors and three original windows are preserved.
+The first original window reaches mapped launchd_sim but its 240,317 startup
+syscall stops consume the bound before arming. The second hits the recorder cap;
+its detach also re-enters the full recorder. No clean-detach claim is made for
+that window, and its two explicit original cleanup signals stay separate.
+The final observer shortens host polling, increases finite capacity and skips
+recording while gathering threads for detach. Nine exact-source checks include
+real signals, trap, fault, cloned-thread coverage and cap-exhaustion clean detach.
+The committed suite-v1 launcher gates all new controller setup.
+
+The last 471.136700-second window selects original Preferences request140 at
+273.856902 seconds. Its receive right71 is held in carrier139/ID0x77303074,
+queued to lifetime73/name0x3e8b in authenticated original launchd_sim
+530073/start4858586, task139533354226896/epoch3/full audit19/version32.
+Original mapped-main hashes and backing device/inode, current copied 300-byte
+wire and process/task/epoch/audit joins are retained. These are historical
+identities after cleanup, never future selectors.
+
+Startup coverage precedes the parent's actual successful mach_port_construct.
+The first ordinary EVFILT_MACHPORT registration precedes the carrier by 8.045466 ms.
+Four channel opens on this name carry buffer0/size0/saved fflags0x8000 and return0.
+Descriptor12 receives the add changes with flags0x385/fflags0x8000/ext[0,0] and
+returns0; four subsequent immediate kevent64 polls return1 with ident/data0x3e8b,
+flags0x181, fflags0, same cycle's udata and ext[0,0]. Each is followed by a lower
+DELETE returning0. The input omits MACH_RCV_MSG=2, matching XNU's readiness-only
+contract. No matching membership or direct receive RPC is recorded at these
+hooks. Higher API inputs/early returns, channel READ/MODIFY protocol and upper
+workloop copyout/libdispatch continuation are outside coverage. No failed kernel
+operation or backend repair is assigned from these successful lower returns.
+
+The whole 28,651-row server trace has zero drops. Its complete-input carrier
+analyzer and CLI pass only the initial lifetime/owner join, runtime_clear=false.
+Neither carrier139 nor mapdb140 receives/copies out before cleanup. Backup233/69
+has a raw inactive destination; its formatter remains unqualified and recipient
+UNKNOWN. All old r4/r3/r32 evidence and held scopes remain unchanged.
+The final observer records731,868 rows and detaches cleanly with zero traced TIDs;
+ordinary unload returns0 with no explicit cleanup signal or survivor. Authenticated
+writer shutdown and two equal samples prove quiescence. Accepted85fc6aad,
+bootstrap-r45-prefix/v83 and all companions/bridge bytes restore on server530450/
+start4919924, with no recorder and passing owner checks. The diagnostic prefix
+stays stopped. The SpringBoard r41 Status, metrics and four GUI checks stay unchanged.
+
+All818 sequential tests pass with zero skips in339.695s after cleanup; all738
+source/template hashes remain stable, bootstrap-only fixtures and private-/tmp
+teardown verify, and final owner checks pass.
+
+Evidence: `.cache/evidence/bootstrap-mapdb-carrier-receive-20261025-r48/report.md`.
+Frozen 38-file receive handoff: `.cache/large/bootstrap-mapdb-carrier-receive-20261025-r48/receive-observation-handoff`,
+SHA256 `2beb138f6f4162f4cb78dedb2c6912e44746419af17fa782c78ae01314780eea`.
+Next measure the fresh readiness event through upper kevent_id/kevent_qos flags
+and returned copyout into original libdispatch, then any actual MACH_RCV_MSG
+request and return. The lower readiness/DELETE sequence does not establish where
+consumption is lost. No held lsd identity/signing/validity/admission brief reopens.
+
 ## Six activated core jobs shut down and relaunch, 2026-10-25 (Sol r47)
 
 The normal six-job lifecycle gate passes on unchanged composition 85fc6aad,

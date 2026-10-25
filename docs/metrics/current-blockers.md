@@ -11,31 +11,50 @@ This maintenance adds no runtime round or metric delta.
 
 | Dependency | Owner, evidence and next action |
 | --- | --- |
-| Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. Receive the current diagnostic below before another bounded original measurement. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
-| A fresh original Preferences mapdb send is queued while its receive-right carrier waits on original launchd_sim. | Kernel auxiliary r4, `.cache/evidence/native-mapdb-carrier-lifetime-20261025-r4/report.md`. One fresh original window joins right 66 to carrier 118/ID0x77303074 before mapdb request 119 translation, then to original launchd_sim's authenticated named receive right 0x49ab. Neither carrier nor mapdb receives/copies out/replies before cleanup. Cleanup backup 180/ID 69 has a raw receive_active=false destination sample; its inactive formatter remains unqualified and recipient UNKNOWN. New carrier diagnostic passes only that initial lifetime join; no runtime clear or count change. Frozen capsule `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301` at `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider` includes receiving/rollback and exact limits; accepted pt2 is restored. Next measure launchd_sim's actual receive/port-set/workloop registration for a fresh carrier destination. Prior r3/r32 oracles stay immutable; this remains separate from SpringBoard r41. |
+| Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
+| A fresh original Preferences mapdb send is queued while its receive-right carrier waits on original launchd_sim. | Kernel auxiliary r4, `.cache/evidence/native-mapdb-carrier-lifetime-20261025-r4/report.md`. One fresh original window joins right 66 to carrier 118/ID0x77303074 before mapdb request 119 translation, then to original launchd_sim's authenticated named receive right 0x49ab. Neither carrier nor mapdb receives/copies out/replies before cleanup. Cleanup backup 180/ID 69 has a raw receive_active=false destination sample; its inactive formatter remains unqualified and recipient UNKNOWN. New carrier diagnostic passes only that initial lifetime join; no runtime clear or count change. Frozen capsule `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301` at `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider` includes receiving/rollback and exact limits; accepted pt2 is restored. Bootstrap r48 now observes the fresh parent's ordinary receive-right registration and four readiness returns; the upper copyout/libdispatch consumption path remains unmeasured. See the received-r4 section below. Prior r3/r32 oracles stay immutable; this remains separate from SpringBoard r41. |
 | Original lsd's genuine system-container request is rejected with error 98. | Kernel/bootstrap identity prerequisite, `.cache/evidence/bootstrap-v85-20261024-r21/report.md`; display r5 independently sees rejection with lsd present. Identity, validity and signing mechanisms remain held. Preserve the rejection; read-only staging checks do not authorize a manufactured identity or record. |
 
-## Ready receiving
+## Received r4 diagnostic
 
-Current frozen r3 diagnostic is
-`/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/provider`,
-snapshot SHA256 `47d95c8cf6634d464c14d063b9e5527be0e76d8038f8fdbd9716d3c9fee219ff`.
-Read its `README.md` for exhaustive verification, server-only receiving, own-prefix
-controls and paired rollback. It preserves server base ab12ac16/client c0639e7f,
-including signal counts, deque repair, call 7 and timed OFD locks. Exact supported
-auxiliary base is 90b810d9; bootstrap base is 85fc6aad. Verify the receiver's full
-composition independently, change only the server and create a new owned short
-prefix for the changed provider set. No installation is performed by this maintenance.
-Accepted auxiliary pt2 is restored on server1829481/start3879916; these are not
-bootstrap process identities. R3's final sequential suite passes 769 tests/0 skips.
+Bootstrap r48 received `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider`,
+snapshot SHA256 `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301`.
+Its exhaustive read-only inventory, server-only tar82a7f8e, paired rollback
+ab12ac16/c0639e7f and complete bootstrap85fc6aad base verify. Real modern vectors,
+MOVE_RECEIVE, same-lifetime kernel backup69 delivery, cross-task acquisition,
+retained transport and actual public call7 signal/wait controls pass locally.
+Complete receiving composition is
+`729f9654589b0e60eb74ed5b0f2dd91450778ddbfbc731391a79351cb70cc3a6`,
+on new owned `bootstrap-r48-prefix`, with all other companions/bridge bytes equal.
 
-Older qualified diagnostic release97454e10 and its
-`.cache/evidence/native-mapdb-routing-contract-20261024-r2/report.md` and frozen
-`receiving.md` remain preserved. It differs from retained signal/call7 composition
-85fc6aad and must not replace that base. The immutable older r32 oracle remains
-exit1/fail; r3 neither repairs nor relabels it. The new diagnostic qualifies its
-measured branches, not original message delivery. See the new frozen README for
-synthetic-only branches and all observation limits.
+The bounded final original window joins fresh Preferences request140/right71 to
+carrier139/ID0x77303074 and original launchd_sim's current receive name0x3e8b.
+The parent's mach_port_construct and four channel registrations succeed.
+Four matching immediate ordinary Mach-port polls return1, fflags0, data=name,
+ext[0,0], after input fflags0x8000 without MACH_RCV_MSG. This is readiness;
+carrier and mapdb remain queued until cleanup. No exact missing kernel operation
+or backend patch follows. Higher kevent_id/qos inputs, upper copyout and original
+libdispatch continuation are the next measured question. Membership/direct receive
+absence is scoped to the observed client hooks, not all APIs. Backup233/69 has a
+raw inactive sample; its formatter is unqualified and recipient UNKNOWN.
+
+The whole 28,651-row diagnostic has zero drops; complete-input lifetime integrity
+passes only its carrier/owner scope, runtime_clear=false. Two pre-execution errors
+and three original windows remain separate, including startup timeout and recorder
+cap/detach failure. The final 731,868-row observer detaches cleanly; final unload0
+sends no explicit cleanup signals and leaves no original or tracer. Accepted
+bootstrap85fc6aad, bootstrap-r45-prefix/v83 and the real power bridge/startup state
+are restored; the diagnostic prefix stays stopped. See
+`.cache/evidence/bootstrap-mapdb-carrier-receive-20261025-r48/report.md` and its
+frozen handoff for exact arguments/results, coverage and limits. No runtime clear
+or count change is made. Current identities above are historical after closure.
+
+The older r3 capsule `/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/provider`,
+SHA256 `47d95c8cf6634d464c14d063b9e5527be0e76d8038f8fdbd9716d3c9fee219ff`,
+its oracle exit2/inconclusive and the older r32 exit1/fail stay immutable history.
+The older qualified release97454e10 and its r2 receiving instructions remain
+preserved and must not replace the retained call7/OFD composition. R4's source,
+formatting and finite-recorder limits remain those of its frozen README.
 
 ## Passed scopes and remaining limits
 
@@ -133,9 +152,10 @@ them.
 ## Assignment order
 
 Ready permitted receiving or measurement takes the next appropriate owner slot
-before optional model evaluations. Bootstrap can receive the new frozen r3
-diagnostic under its own receiving instructions; a future current SpringBoard
-selection must be authenticated independently. The pre-selection carrier and
-forwarding-owner lifetime remain unmeasured. Preserve r47's lifecycle controls.
+before optional model evaluations. Bootstrap has received r4 and measured its
+fresh carrier's lower registration/readiness in r48. Next measure upper copyout
+and the original libdispatch continuation before any consuming-kernel design.
+A future SpringBoard r41 selection must be authenticated independently. Preserve
+r47's lifecycle controls and the accepted composition restored after r48.
 Held identity, validity, signing and provider/filter stops remain binding.
 See [the coordinator workflow](../coordinator-workflow.md).
