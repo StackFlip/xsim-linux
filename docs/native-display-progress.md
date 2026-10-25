@@ -1,7 +1,56 @@
 ## Status
-Blocker: Original SpringBoard got nil from CADisplay stateControl during _prepareBacklightServices, and no later direct getter observation proves passage.
-Evidence: `.cache/evidence/display-state-control-20261024-r3/report.md`
-Next: Directly observe current original SpringBoard's mainDisplay/stateControl call sequence and join any separately qualified same-run backend/backing evidence before assigning its cause.
+Blocker: Original backboardd traps on its null system-power-connection assertion before SpringBoard reaches the CADisplay stateControl getter.
+Evidence: `.cache/evidence/display-state-control-20261025-r4/report.md`
+Next: Connect the existing real Linux power bridge before starting the same display prefix's server, then capture original SpringBoard's mainDisplay/stateControl sequence.
+
+## Original backboardd power assertion precedes the getter (2026-10-25)
+
+Three original windows run only on xsim-display, retaining the coherent
+8249ce4f provider, display-state-control-r3-prefix and its sibling overlay.
+The final driver exits 0 in 482.307705 seconds, with a 429.023515-second
+registered window. This is lifecycle completion, not getter passage.
+Original SpringBoard 1228/start 821800 and backboardd 1230/start 821840
+have authenticated mapped Apple images. The four required SpringBoard images
+also match x86_64 UUIDs and live Mach-O headers. CA_FORCE_LOCAL_SERVER is absent.
+Both existing qualified observers arm four hardware sites without requalification.
+
+Original backboardd starts its genuine CAWindowServer with LCD geometry
+1170x2532 and scale 3, then executes SystemWake's original int3 at VM 0x53d8.
+Its log names registerForSystemPowerOnQueue:withDelegate: and the failed
+_lock_systemPowerConnection != IO_OBJECT_NULL condition. Saved instruction
+bytes, canonical image hash and mapped inode match. The first generation exits
+SIGTRAP; its replacement also exits SIGTRAP. First SpringBoard exits 255.
+Neither getter nor server observer hits a target site. No current getter,
+40274/40374 transaction, memory-entry return or client mapping is measured.
+The historical nil stays unresolved, with no newly assigned kernel cause.
+
+The measured display server launch omits XSIM_IOKIT_POWER_BRIDGE. Existing
+provider startup source defines that omission as withholding the IOKit main
+port. This identifies a missing original-run prerequisite, without claiming a
+directly sampled IOKit return or the historical getter's cause. The existing
+real logind bridge must be connected before a later server start. No fourth
+replay, backend implementation, provider change or new prefix occurs here.
+
+The first two windows fail in collection/setup. The first requests image
+proof before QuartzCore is mapped; the second cannot load the getter script
+through its host-only path. Their original runs, errors and observer cleanup
+remain recorded. Both also inherit old job-log paths. Exactly 446 bytes from
+this round's authenticated backboardd are preserved and removed from one old
+stdout log, restoring its prior SHA. Final audit verifies all eighteen prior
+log hashes; prior metadata times are unproved. The final configuration audits
+all job output paths into display ownership. The evidence retains additional
+refused helper/recorder commands and all three windows as one exhausted budget.
+
+Final unregister/unload exit 0. Explicit survivor cleanup signals stay separate
+from natural exits. The unchanged server 60/start 762177 survives, all ten
+provider hashes match, no live original/managed process remains and all task
+tracers are zero. Eight live baseline and 21 defunct processes remain, including
+GDB helpers. Final explicit-prefix launchctl health exits 0. No production
+source or tests change and no test suite is rerun. All four acceptance checks,
+PORTING gates and metrics stay unchanged. This round does not meet its getter
+target. Full commands, timings, DMG/provider hashes and limitations are in the report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Current coherent state-control component qualifies; original getter stays open (2026-10-24)
 
