@@ -286,3 +286,20 @@ metrics row stays at cleared 3, new 3. Bootstrap idles with no live child until
 kernel-aux lsd r1 hands over a frozen snapshot; its next round adopts that snapshot
 into a new bootstrap prefix and measures SpringBoard's application enumeration with
 lsd present. 717 tests pass on the triage-fixed suite.
+
+## Kernel-aux lsd r1 attempt 1: Codex filter stop; attempt 2 on Claude (coordinator)
+
+Codex gpt-6.1-sol stopped the lsd brief with the verbatim cybersecurity flag after
+about 19 minutes, mid second window. Before the stop it built a candidate server
+with a load-time validity record for read-only-mount images plus a weak
+self-invalidation hook before writable mprotect/mach_vm_protect, installed
+snapshot 1b7af85c in new aux prefix lc1b, and ran window 1 (100 process samples,
+maps, server log). The exact check behind error 98 is not yet named in its
+records. Checkpoints 25e3a9c and c424d6b preserve the source edits and test,
+compiled but unmeasured. Brief SHA 6e0220a8, rejection and timing:
+`.cache/evidence/native-lsd-container-20261025-r1/filter-stop/`.
+
+Per provider order the byte-identical brief goes to Claude Opus 5.5 (effort
+high, normal speed) as attempt 2; GLM-5.3 remains at capacity until about
+23:40 UTC. If Claude also filters, the brief waits for GLM rather than being
+rewritten. Bootstrap and display stay idle on this stop.
