@@ -135,3 +135,11 @@ least 900 s, an offline host reproduction of SQLite's WAL write lock sequence
 through the OFD adapter run in parallel, then a fix and a measured second window.
 Evidence root `.cache/evidence/bootstrap-sqlite-delete-20261025-r40/`. Display r5
 attempt 3 continues on Claude Opus 5.5.
+
+## User steer: no fast mode on Claude, conserve Claude usage (coordinator)
+
+The user stopped display r5 attempt 3 (Claude Opus 5.5 with fast mode): never
+run a Claude model in fast mode, and conserve Claude usage, including this
+Fable coordinator's own. Codex usage is plentiful. Attempt 3 is cancelled at
+about 10:26 local; attempt 4 resends the byte-identical brief to Claude Opus 5.5
+at effort high, normal speed. Records in the r5 filter-stop directory.
