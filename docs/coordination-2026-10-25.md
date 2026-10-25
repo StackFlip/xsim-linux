@@ -124,3 +124,14 @@ not become a nonblocking lock. No held kernel or display brief is resumed.
 Executor and the independent read-only child are OpenAI gpt-6.1-sol.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Round 3 dispatch: bootstrap r40 (coordinator, no measurement)
+
+Bootstrap r39 (beb7d9d) is an ordinary failure: windows 1 and 2 lost to an
+observer provider-mapping suffix, window 3 armed correctly but its 300 s bound
+ended before SpringBoard reached SQL, which r36/r38 place near 300 s after
+registration. r40 goes to the same provider with the same observer, a bound of at
+least 900 s, an offline host reproduction of SQLite's WAL write lock sequence
+through the OFD adapter run in parallel, then a fix and a measured second window.
+Evidence root `.cache/evidence/bootstrap-sqlite-delete-20261025-r40/`. Display r5
+attempt 3 continues on Claude Opus 5.5.
