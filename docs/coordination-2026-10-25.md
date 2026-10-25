@@ -181,3 +181,22 @@ place or, if the owner waits on original lsd, reports that as the Blocker withou
 reopening the held lsd identity brief. Evidence root
 `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/`. Display r5 attempt 4
 continues on Claude Opus 5.5 at normal speed.
+
+## Display r5 attempt 4: getter nonnull (Claude Opus 5.5)
+
+Brief SHA `9d47a5cb` unchanged. Normal speed, effort high. Window 2 was left live by
+the cancelled attempt 3. It was cleaned up first: unload exit 0, nine recorded
+SIGKILLs, unregister exit 1 because its SFB endpoint was already gone. Windows 1
+and 2 show backboardd passing SystemWake once the power bridge is connected. Data
+migration then stalls on the LaunchServices plugin while original lsd crash-loops
+on container error 98.
+
+Window 3 omits only the generated lsd job. Migration completes, and original
+SpringBoard's stateControl returns nonnull `0x600002b0e030`, after reply 40374
+carries the memory-entry port. The window budget is exhausted. New display Blocker:
+lsd's container identity (a held signing topic, kernel/bootstrap-owned). Metrics
+are left to bootstrap reconciliation. The full suite is not green (717 tests; 3 failures and 1 error
+in bootstrap/kernel observer fixtures, one from missing host gdb; none in display code). Evidence is
+`.cache/evidence/display-state-control-20261025-r5/report.md`.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

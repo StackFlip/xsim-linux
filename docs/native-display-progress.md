@@ -1,7 +1,38 @@
 ## Status
-Blocker: Original backboardd traps on its null system-power-connection assertion before SpringBoard reaches the CADisplay stateControl getter.
-Evidence: `.cache/evidence/display-state-control-20261025-r4/report.md`
-Next: Connect the existing real Linux power bridge before starting the same display prefix's server, then capture original SpringBoard's mainDisplay/stateControl sequence.
+Blocker: Original lsd exits on every launch because containermanagerd refuses its system container path as not code-signed (error 98), so with lsd present data migration stalls and with lsd absent SpringBoard's application list has no LaunchServices.
+Evidence: `.cache/evidence/display-state-control-20261025-r5/report.md`
+Next: Hand the lsd container-identity failure to its kernel/bootstrap owner (held signing topic) and, on display, rerun the same prefix for a clean post-getter SpringBoard observation without teardown overlap.
+
+## Power bridge connected: original stateControl returns nonnull (2026-10-25)
+
+All three r5 windows run on xsim-display with the same prefix, provider 8249ce4f
+and server 3227/start 903320. The server was restarted with `--iokit-power-bridge`
+pointing at a display-owned copy of the logind bridge (PID 1307869, own unit,
+socket and inhibitor). Original backboardd logs "startup complete" in all three
+windows, and no SystemWake `_lock_systemPowerConnection` assertion appears. The
+bridge records backboardd's IOKit user clients.
+
+Windows 1 and 2 then stall in data migration. Datamigrator's first wrapper
+(00LaunchServicesMigrator) never finishes while original lsd respawns about every
+70 s. Each lsd generation gets container error 98 for its system container path.
+SpringBoard waits in BKSSystemShellService check-in. Window 2's driver died with
+a cancelled dispatch, so its originals were cleaned up afterwards with the same
+sequence (`attempt2/orphan-cleanup-exit.json`).
+
+Window 3 omits only the generated lsd job. Migration completes in 1755.23 s, and
+backboardd releases SpringBoard's check-in. The unchanged getter observer records
+mainDisplay 0x600000a1c090 and **stateControl 0x600002b0e030 (nonnull)**. The
+server observer folds in the steps before it: request 40274 for display 1, then
+mach_make_memory_entry_64 returning 0 with size 4096 and port 64299, then reply
+40374 carrying that port with length 6. SpringBoard later throws in
+`-[SBApplicationController _loadApplications:remove:]` after com.apple.lsd.mapdb
+lookups fail. That happens inside the unload interval, so it is not a clean
+post-getter result. The last Qt frame is black. Driver exit 0, unload exit 0, eight
+recorded cleanup SIGKILLs. The final owner audit passes with ten provider hashes,
+zero tracers and zero live originals. All four acceptance checks remain false.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original backboardd power assertion precedes the getter (2026-10-25)
 
