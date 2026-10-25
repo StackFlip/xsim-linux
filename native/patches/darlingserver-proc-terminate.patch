@@ -1,0 +1,164 @@
+--- a/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
++++ b/duct-tape/xnu/osfmk/mach/mach_eventlink.defs
+@@ -127,6 +127,12 @@
+         address          : uint64_t;
+         extra            : uint64_t;
+     out result           : int32_t;
+     out value            : uint32_t);
+ 
++/* Process-directed termination of an actual registered target. */
++routine xsim_proc_terminate(
++        task : task_t;
++        pid : int32_t;
++    out result : int32_t);
++
+  /* vim: set ft=c : */
+--- a/internal-include/darlingserver/process.hpp
++++ b/internal-include/darlingserver/process.hpp
+@@ -258,10 +258,11 @@
+             uint64_t output, uint64_t usersize, uint64_t audit, bool withAudit);
+         static void seedStartupRoot(pid_t pid, const char* loaderPath);
+         int commitMainImage(int fd, bool callerMain, uint64_t offset, uint64_t size,
+             uintptr_t header, uint64_t& epoch, uint32_t& auditPid, uint32_t& auditVersion);
+         static void seedSandboxRoot(pid_t pid);
++        static int terminateRegistered(void*, int32_t, const struct xsim_credential_subject*);
+ 
+ 		void logToStream(Log::Stream& stream) const;
+ 	};
+ };
+ 
+--- a/src/process.cpp
++++ b/src/process.cpp
+@@ -1140,5 +1140,82 @@
+ }
+ void DarlingServer::Process::_clearWatchTransactions() {
+  for (auto& [token, value] : _watchTransactions) _releaseWatchTransaction(value);
+  _watchTransactions.clear();
+ }
++
++
++#include <proc_terminate_backend.h>
++extern "C" int xsim_startup_audit(void*, uint32_t*, uint32_t*);
++#include <poll.h>
++extern "C" int xsim_terminate_task(dtape_task_t*, int (*)(void*), void*);
++namespace {
++int terminate_pidfd(void* context) {
++    int fd = *static_cast<int*>(context);
++    if (!syscall(SYS_pidfd_send_signal, fd, 15, nullptr, 0)) return 0;
++    switch (errno) {
++    case ESRCH: return -3;
++    case EPERM: case EACCES: return -1;
++    case ENOSYS: case EINVAL: return -45;
++    default: return -5;
++    }
++}
++}
++int DarlingServer::Process::terminateRegistered(void* context, int32_t pid,
++        const struct xsim_credential_subject* subject) {
++    if (pid <= 0) return -22;
++    auto caller = static_cast<Process*>(context);
++    if (!caller || !subject) return -3;
++    auto found = processRegistry().lookupEntryByNSID(pid);
++    if (!found) return -3;
++    auto target = *found;
++    if (target.get() == caller || pid == 1) return -1;
++    std::shared_lock callerLock(caller->_rwlock, std::defer_lock);
++    std::shared_lock targetLock(target->_rwlock, std::defer_lock);
++    std::lock(callerLock, targetLock);
++    if (caller->_dead || target->_dead || caller->_pendingReplacement ||
++        target->_pendingReplacement || !target->_dtapeTask || !caller->_dtapeTask)
++        return -3;
++    uint32_t actualPid=0, actualVersion=0;
++    if (xsim_startup_audit(caller->_dtapeTask, &actualPid, &actualVersion) ||
++        subject->pid != actualPid || subject->generation != actualVersion) return -3;
++    auto actualThread = Thread::currentThread();
++    if (!actualThread || actualThread->process().get() != caller ||
++        actualThread->nsid() != subject->thread_id) return -1;
++    struct xsim_credentials credentials{};
++    int result = dtape_task_credential_snapshot(target->_dtapeTask, &credentials);
++    if (result) return result;
++    result = xsim_terminate_permission(pid, false, caller->_sandboxNone && target->_sandboxNone,
++                                      &subject->subject, &credentials);
++    if (result) return result;
++    int lifetime = caller->_execWitness.checkLifetime();
++    if (!lifetime) lifetime = target->_execWitness.checkLifetime();
++    if (lifetime) return lifetime == ESRCH ? -3 : -45;
++    // Opening between two checks of the retained registration lifetime cannot
++    // select a recycled PID. Delivery itself uses this pidfd, never kill(pid).
++    int fd = syscall(SYS_pidfd_open, target->_pid, 0);
++    if (fd < 0) {
++        switch (errno) {
++        case ESRCH: return -3;
++        case EPERM: case EACCES: return -1;
++        case EMFILE: return -24;
++        case ENFILE: return -23;
++        case ENOMEM: return -12;
++        default: return -45;
++        }
++    }
++    lifetime = target->_execWitness.checkLifetime();
++    if (lifetime) { close(fd); return lifetime == ESRCH ? -3 : -45; }
++    result = xsim_terminate_task(target->_dtapeTask, terminate_pidfd, &fd);
++    close(fd);
++    static Log log("proc-terminate");
++    log.info() << "caller " << caller->_pid << "/" << caller->_nspid
++        << " target " << target->_pid << "/" << target->_nspid
++        << " birth " << target->_watchBirthSequence << " result " << result;
++    return result;
++}
++extern "C" int xsim_registered_proc_terminate(void* context, int32_t pid,
++        const struct xsim_credential_subject* subject) {
++    try { return DarlingServer::Process::terminateRegistered(context, pid, subject); }
++    catch (const std::bad_alloc&) { return -12; }
++    catch (...) { return -45; }
++}
+--- a/duct-tape/src/task.c
++++ b/duct-tape/src/task.c
+@@ -2489,5 +2489,47 @@
+  }
+  else code = -22;
+  task_unlock(&task->xnu_task);
+  return code;
+ }
++
++
++/* Only the existing uniform, unthrottled task-policy model is admitted.
++ * XNU task_policy.c:1119-1140 removes exit throttles and sets terminated.
++ * Dirty tracking is not installed by this provider: the untracked route
++ * selects SIGTERM (kern_memorystatus.c:3775-3806). Suspended targets and
++ * policy effects requiring missing scheduling/I/O backends stay unsupported.
++ */
++int xsim_terminate_task(dtape_task_t* dtask, int (*deliver)(void*), void* context) {
++    task_t task = &dtask->xnu_task;
++    task_lock(task);
++    int result = -45;
++    if (!task->active) result = -3;
++    else if (!task->suspend_count && !task->user_stop_count &&
++        !task->effective_policy.tep_darwinbg && !task->effective_policy.tep_lowpri_cpu &&
++        !task->effective_policy.tep_io_tier && !task->effective_policy.tep_tal_engaged &&
++        !task->effective_policy.tep_suppressed_cpu && !task->effective_policy.tep_qos_clamp &&
++        !task->effective_policy.tep_qos_ceiling) {
++        struct task_requested_policy old_requested = task->requested_policy;
++        struct task_effective_policy old_effective = task->effective_policy;
++        task->requested_policy.trp_terminated = 1;
++        task->effective_policy.tep_terminated = 1;
++        task->effective_policy.tep_role = TASK_UNSPECIFIED;
++        result = deliver(context);
++        if (result) {
++            task->requested_policy = old_requested;
++            task->effective_policy = old_effective;
++        } else result = 15;
++    }
++    task_unlock(task);
++    return result;
++}
++extern int xsim_registered_proc_terminate(void*, int32_t, const struct xsim_credential_subject*);
++kern_return_t xsim_proc_terminate(task_t task, int32_t pid, int32_t* result) {
++    if (!task || task != current_task()) return KERN_INVALID_ARGUMENT;
++    dtape_task_t* caller = dtape_task_for_xnu_task(task);
++    dtape_thread_t* thread = dtape_thread_for_xnu_thread(current_thread());
++    struct xsim_credential_subject subject = {0};
++    *result = xsim_credential_subject_capture(caller, thread, &subject);
++    if (!*result) *result = xsim_registered_proc_terminate(caller->context, pid, &subject);
++    return KERN_SUCCESS;
++}

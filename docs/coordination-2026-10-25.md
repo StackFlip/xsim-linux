@@ -541,3 +541,56 @@ frozen receiving replay that proves actual child delivery, exit/wait and a
 subsequent original launch. No other startup mechanism is dispatched here.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Kernel auxiliary proc_info termination r1, 2026-10-25
+
+Evidence: `.cache/evidence/native-proc-terminate-20261025-r1/report.md`.
+Codex implements the measured r44 call-7 route on sole live owner
+xsim-native-aux. The unchanged technical brief's held identity, validity,
+signing and other policy mechanisms remain held. No other provider is dispatched.
+
+Entry authenticates sc2/b34023a0, signal-count server a8e83400 and actual host
+client 8a2a96f9. The repair adds one appended MIG routine, registered-target
+identity checks, calling-thread Darwin credential permission, known no-profile
+and task-policy admission, and real process-directed pidfd SIGTERM. Unknown
+policy cases keep truthful errors. Failed delivery restores the task fields.
+Final server is ab12ac16; host client is c0639e7f. Signal-count source, all old
+RPC hashes and eleven generated MIG routines remain unchanged. All eight other
+auxiliary providers and the old OFD/fcntl, adapter/data and LINKEDIT bytes verify.
+
+Final live controls pass actual signal receipt, public handler exit 42 and
+public default-fatal wait status 15, stale/absent/invalid/self/init/permission
+errors with unchanged output, and caller/peer survival. The earlier authored
+startup timeout and its explicit cleanup are preserved separately.
+
+Exactly two original windows run on the same final server and pt2 prefix.
+First original parent 1159691/start 2760954 has original child 1159710/start 2766681,
+Darwin 56. Its actual proc_info(7,56,0,0,NULL,0) returns raw 15; public
+proc_terminate returns 0/output 15. Original waitpid pairs on that same child,
+returns 56 and reads status 15. Parent tracer wait is raw 0. No cleanup signal runs.
+Only after that lifecycle verdict passes, the subsequent original launch has
+parent 1159766/start 2776042, child 1159785/start 2781613, Darwin 99. It independently
+returns selected 15, waits 99/status 15, exits 0 and needs no cleanup signal. Both
+original images and VM sites authenticate afresh. Real NOTE_SIGNAL/data 1 and
+the selected callback reproduce in both. The third staged window is unused.
+
+Frozen paired capsule is
+`.cache/large/native-proc-terminate-20261025-r1/provider/snapshot.json`, SHA-256
+`7114ce7895d6a559fbb54467e18ef7a568543ceaa4ae7297205d8bd576970233`.
+Its 13 files/manifest are read-only. Its two-member deterministic install tar,
+exact supported a8e83400/8a2a96f9 bases, bootstrap ae95256f composition,
+receiving qualification and paired rollback are verified. Full auxiliary
+composition is 90b810d9. Retain prefix `/mnt/DATA/xsim-linux-cache/pt2`, unchanged
+signal-count overlay and server 1159596/start 2745233. Stopped sc2, pt1 and the
+unaccepted lc1b candidate remain preserved. Bootstrap is never entered.
+
+The exact frozen adapted observer qualifies before either original attachment;
+all 15 focused checks pass. The literal sequential `python3 -m unittest discover -s tests` passes 745 tests with zero skips in 384.344 seconds, exit 0. Its recorded outer wrapper returns 0 in 385.938700417 seconds. All 362 tools/tests Python source hashes remain unchanged. All 292 fixture Docker commands route only to aux. Private tmpfs fixtures are archived and their actual mounts removed; host mountinfo is identical afterward. Final live owner checks pass on server 1159596/start 2745233, final installed/overlay/frozen hashes, preserved stopped candidate, read-only runtime, no original/wrapper and zero tracers.
+
+This completes the minimal auxiliary parent/distnoted termination and relaunch
+dispatch. It leaves PORTING's full-daemon gate, metrics and all four GUI
+acceptance checks unchanged. Next question: does bootstrap's own receiving
+paired composition reproduce child termination, original wait and subsequent
+launch before widening to the full daemon graph?
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

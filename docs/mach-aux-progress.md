@@ -2,9 +2,74 @@
 
 ## Status
 
-Blocker: Original distnoted remains alive after launchd_sim reaches its service-stop entry, with no selected child-directed termination call observed before the parent exits 0.
-Evidence: .cache/evidence/native-parent-signal-count-20261025-r1/report.md
-Next: Have bootstrap receive the frozen server-only composition, then measure the original branch between distnoted service-stop entry and child-directed termination.
+Blocker: No failure remains in original launchd_sim's measured proc_info call 7 shutdown of distnoted and relaunch; bootstrap has not yet received the paired repair for its full daemon graph.
+Evidence: .cache/evidence/native-proc-terminate-20261025-r1/report.md
+Next: Bootstrap should receive the frozen paired server and host client, then measure its own original child termination, wait and relaunch before widening the daemon graph.
+
+## Original distnoted termination, wait and relaunch, 2026-10-25
+
+Evidence: `.cache/evidence/native-proc-terminate-20261025-r1/report.md`.
+
+The authenticated r44 handoff identifies actual host proc_info call 7 returning
+raw -45. The narrow repair adds registered-target termination to retained server
+a8e83400 and a checked call-7 adapter to retained host client 8a2a96f9. The other
+eight auxiliary companion providers, signal-count sources, old RPC protocol and all eleven
+existing MIG routines remain unchanged. The original fcntl and timed OFD segments,
+old adapter/data segments and relocated LINKEDIT bytes remain identical.
+
+The backend captures the calling thread's selected Darwin credential, resolves
+the actual registered target, checks self/init, UID permission, known no-profile
+state, process/task lifecycle and supported task policy. A retained registration
+lifetime and newly pinned Linux pidfd exclude PID reuse. The admitted untracked,
+unthrottled route selects SIGTERM, records the real task termination attribute,
+and sends a process-directed pidfd signal. Delivery failure restores the policy
+fields. Unsupported policy, suspended, unknown-profile and unresolved credential
+cases keep truthful errors. No dirty-tracking, signing or held identity work opens.
+
+Final public controls return the correct errors for invalid, absent, stale, self,
+init and credential-denied targets without overwriting output. Actual child signal
+receipt and public wait status 10752/exit 42 pass. A default-fatal child has public
+wait status 15. Caller and peer survive until the peer's separately labeled authored
+cleanup. The earlier 90-second authored control times out during child startup;
+its survivors receive recorded cleanup and are not natural-exit evidence.
+
+Exactly two original windows run on final server ab12ac16 and prefix
+`/mnt/DATA/xsim-linux-cache/pt2`; the staged third is unused. First parent is
+Linux 1159691/start 2760954, Darwin 39; child 1159710/start 2766681, Darwin 56.
+The subsequent original relaunch has parent 1159766/start 2776042, Darwin 82,
+and child 1159785/start 2781613, Darwin 99. Both freshly authenticate original
+mapped images and instruction sites. Real NOTE_SIGNAL/data 1 reaches copyout
+and the original callback in both windows. Alternate call VM 0x100019fdf reaches
+actual proc_info(7,child,0,0,NULL,0), raw 15 and public result 15. The public
+proc_terminate returns 0/output 15. Original launchd_sim's paired waitpid returns
+the exact child PID and reads raw status 15, proving actual child SIGTERM exit
+and reap. Both parent tracer waits are raw 0. Neither window sends a cleanup
+signal. Host unload lasts 8.935/9.734 seconds; the original wait result follows
+the operation return by 0.525/0.540 seconds. This proves the minimal graph's
+shutdown and subsequent original launch, without clearing the full-daemon gate.
+
+The exact adapted frozen r44 observer passes synthetic ordinary signals,
+breakpoint trap, fault and bounded detach before either original attachment.
+All 15 focused checks pass. The final sequential full suite passes 745 tests,
+zero skips, in 384.344 seconds after cleanup. All 362 tools/tests Python hashes
+remain unchanged; all 292 fixture Docker commands route only to aux. Fixture
+mounts are removed and host mountinfo matches. Final live owner checks pass
+on the same server, installed/overlay/frozen hashes and preserved stopped
+candidate, with no original/wrapper or tracer.
+
+Frozen paired receiving capsule:
+`.cache/large/native-proc-terminate-20261025-r1/provider/snapshot.json`, SHA-256
+`7114ce7895d6a559fbb54467e18ef7a568543ceaa4ae7297205d8bd576970233`.
+It pins supported a8e83400/8a2a96f9 installed bases, bootstrap composition
+ae95256f, exact receiving checks and two-file rollback. Its deterministic tar
+has only the server and host client. All thirteen payloads and the manifest
+are read-only. Full tested auxiliary composition is 90b810d9; overlay remains
+`/mnt/DATA/xsim-linux-cache/native-parent-signal-count-20261025-r1/overlay`.
+Retain server 1159596/start 2745233. Stopped sc2, pt1 and lc1b artifacts remain
+preserved. Only aux is entered; bootstrap receives separately. PORTING, metrics
+and all four GUI acceptance checks are unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original signal count reaches the shutdown callback, 2026-10-25
 
