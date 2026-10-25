@@ -1,0 +1,217 @@
+--- a/duct-tape/src/xsim-mapdb-bridges.inc
++++ b/duct-tape/src/xsim-mapdb-bridges.inc
+@@ -64,3 +64,22 @@
+     if (!xsim_mc_mapdb_enabled()) return;
+     xsim_mc_capability_retired((uintptr_t)opaque);
+ }
++
++/* Descriptor copyin owns both references. Sample each port separately. Never
++ * follow ip_destination or ip_pdrequest to dereference an unheld pointer. */
++void xsim_mc_carrier(void *opaque, void *right, void *destination, const char *site) {
++    if (!xsim_mc_mapdb_enabled()) return;
++    ipc_port_t port=right, dest=destination;
++    if (!IP_VALID(port) || !IP_VALID(dest)) return;
++    ip_lock(port);
++    xsim_mc_receive_observe(port,"carrier-carried");
++    ip_unlock(port);
++    ip_lock(dest);
++    xsim_mc_receive_observe(dest,"carrier-destination");
++    ip_unlock(dest);
++    struct xsim_mc_packet p=xsim_mc_packet_for(opaque);
++    ipc_kmsg_t kmsg=opaque;
++    p.id=kmsg->ikm_header->msgh_id;p.bits=kmsg->ikm_header->msgh_bits;
++    p.size=kmsg->ikm_header->msgh_size;p.destination=(uintptr_t)dest;
++    xsim_mc_carrier_record(&p,(uintptr_t)port,(uintptr_t)dest,site);
++}
+--- a/duct-tape/src/xsim-mapdb-receive-state.inc
++++ b/duct-tape/src/xsim-mapdb-receive-state.inc
+@@ -26,4 +26,9 @@
+     }
+     xsim_mc_receive_record((uintptr_t)port,site,active,name,kind,
+         space,task,destination,ip_kotype(port));
++    if (kind==5 && task) {
++        struct xsim_mc_packet p=xsim_mc_packet_for(NULL);
++        xsim_mc_actor(&p,(task_t)(uintptr_t)task,1);
++        xsim_mc_receive_identity_record(&p,(uintptr_t)port,space,name);
++    }
+ }
+--- a/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_kmsg.c
+@@ -3397,6 +3397,8 @@
+ 		    ip_object_to_port(dest))) {
+ 			kmsg->ikm_header->msgh_bits |= MACH_MSGH_BITS_CIRCULAR;
+ 		}
++		if (result_disp == MACH_MSG_TYPE_PORT_RECEIVE)
++			xsim_mc_carrier(kmsg, ip_object_to_port(object), ip_object_to_port(dest), "user-port-receive");
+ 		dsc->name = ip_object_to_port(object);
+ 	} else {
+ 		dsc->name = CAST_MACH_NAME_TO_PORT(name);
+@@ -3653,6 +3655,8 @@
+ 		    ip_object_to_port(dest))) {
+ 			kmsg->ikm_header->msgh_bits |= MACH_MSGH_BITS_CIRCULAR;
+ 		}
++		if (dsc->disposition == MACH_MSG_TYPE_PORT_RECEIVE)
++			xsim_mc_carrier(kmsg, ip_object_to_port(object), ip_object_to_port(dest), "user-ool-receive");
+ 
+ 		objects[i] = object;
+ 	}
+@@ -3713,6 +3717,8 @@
+ 		    ip_object_to_port(dest))) {
+ 			kmsg->ikm_header->msgh_bits |= MACH_MSGH_BITS_CIRCULAR;
+ 		}
++		if (result_disp == MACH_MSG_TYPE_PORT_RECEIVE)
++			xsim_mc_carrier(kmsg, ip_object_to_port(object), ip_object_to_port(dest), "user-guarded-receive");
+ 		dsc->name = ip_object_to_port(object);
+ 	} else {
+ 		dsc->name = CAST_MACH_NAME_TO_PORT(name);
+@@ -4261,6 +4267,8 @@
+ 						    MACH_MSGH_BITS_CIRCULAR;
+ 					}
+ 				}
++                if (dsc->disposition == MACH_MSG_TYPE_PORT_RECEIVE)
++                    xsim_mc_carrier(kmsg, ip_object_to_port(object), ip_object_to_port(remote), "kernel-port-receive");
+ 				break;
+ 			}
+ 			case MACH_MSG_OOL_VOLATILE_DESCRIPTOR:
+--- a/duct-tape/xnu/osfmk/ipc/ipc_port.c
++++ b/duct-tape/xnu/osfmk/ipc/ipc_port.c
+@@ -516,6 +516,8 @@
+ 
+ 	previous = port->ip_pdrequest;
+ 	port->ip_pdrequest = notify;
++    /* Existing port lock and notification reference. Opaque lifetime only. */
++    xsim_mc_backup_record((uintptr_t)port,(uintptr_t)notify);
+ 	ip_unlock(port);
+ 
+ 	*previousp = previous;
+--- a/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
++++ b/duct-tape/xnu/osfmk/ipc/xsim-mach-correlation.h
+@@ -14,6 +14,11 @@
+ 
+ /* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
+ int xsim_mc_mapdb_enabled(void);
++/* Server-local receive-transfer history. Referenced inputs, no recursive walk. */
++void xsim_mc_carrier(void *, void *, void *, const char *);
++void xsim_mc_carrier_record(const struct xsim_mc_packet *, uint64_t, uint64_t, const char *);
++void xsim_mc_backup_record(uint64_t, uint64_t);
++void xsim_mc_receive_identity_record(const struct xsim_mc_packet *, uint64_t, uint64_t, uint32_t);
+ /* Raw receive-state observation. Caller holds the port lock; no new owner proof. */
+ void xsim_mc_receive_observe(void *, const char *);
+ void xsim_mc_receive_record(uint64_t, const char *, uint32_t, uint32_t,
+--- a/src/xsim-mach-correlation.h
++++ b/src/xsim-mach-correlation.h
+@@ -14,6 +14,11 @@
+ 
+ /* mapdb-v1 diagnostic extension; not a Mach/provider wire interface. */
+ int xsim_mc_mapdb_enabled(void);
++/* Server-local receive-transfer history. Referenced inputs, no recursive walk. */
++void xsim_mc_carrier(void *, void *, void *, const char *);
++void xsim_mc_carrier_record(const struct xsim_mc_packet *, uint64_t, uint64_t, const char *);
++void xsim_mc_backup_record(uint64_t, uint64_t);
++void xsim_mc_receive_identity_record(const struct xsim_mc_packet *, uint64_t, uint64_t, uint32_t);
+ /* Raw receive-state observation. Caller holds the port lock; no new owner proof. */
+ void xsim_mc_receive_observe(void *, const char *);
+ void xsim_mc_receive_record(uint64_t, const char *, uint32_t, uint32_t,
+--- a/src/xsim-mapdb-receive-recorder.inc
++++ b/src/xsim-mapdb-receive-recorder.inc
+@@ -7,7 +7,9 @@
+     uint64_t task,uint64_t destination,uint32_t kotype) {
+     PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
+     std::lock_guard guard(s.mutex);
+-    auto port=mc_port(s,object,false);if(!port)return;
++    if(!s.accept())return;
++    bool transfer=std::strcmp(site,"translation-after-route") && std::strcmp(site,"posting-before-emit");
++    auto port=mc_port(s,object,transfer);if(!port)return;
+     static const char *kinds[]={"inactive","limbo","in-transit","kernel-space",
+         "reply-space","named-user-space","named-null-space"};
+     const char *classification=kind<7 ? kinds[kind] : "UNKNOWN";
+--- a/src/xsim-mapdb-recorder.inc
++++ b/src/xsim-mapdb-recorder.inc
+@@ -20,14 +20,14 @@
+     xsim_mc_packet p{};
+     std::array<unsigned char,MC_WIRE_MAX> bytes{};
+     uint32_t size=0;
+-    bool complete=false, selected=false, reply=false;
++    bool complete=false, selected=false, reply=false, carrier=false;
+     uint64_t token=0, destination=0, destination_object=0, reply_port=0, right=0;
+     std::array<uint64_t,32> candidates{};
+     unsigned count=0;
+     McEntryProof proof{};
+ };
+ struct McExtension {
+-    std::array<McPort,2048> ports{};
++    std::array<McPort,16384> ports{};
+     std::array<McProcess,4096> processes{};
+     std::array<McRoute,1024> routes{};
+     std::array<McWire,1024> wires{};
+@@ -114,8 +114,8 @@
+       ",\"options\":"+std::to_string(r?r->option:0)+",\"send_size\":"+std::to_string(r?r->send:0)+
+       ",\"receive_size\":"+std::to_string(r?r->receive:0)+",\"receive_name\":"+std::to_string(r?r->name:0)+
+       ",\"timeout\":"+std::to_string(r?r->timeout:0)+",\"priority\":"+std::to_string(r?r->priority:0)+
+-      ",\"selector\":\"mapdb-v1\",\"role\":\""+(w->reply?"reply-candidate":"request")+"\",\"request\":"+
+-      mc_nullable(w->reply?(w->count==1?w->candidates[0]:0):w->token)+",\"request_candidates\":"+candidates+
++      ",\"selector\":\"mapdb-v1\",\"role\":\""+(w->carrier?"receive-carrier":w->reply?"reply-candidate":"request")+"\",\"request\":"+
++      mc_nullable(w->carrier?0:w->reply?(w->count==1?w->candidates[0]:0):w->token)+",\"request_candidates\":"+candidates+
+       ",\"actor_task\":"+mc_nullable(p->actor_task)+",\"actor_epoch\":"+mc_nullable(mc_epoch(p->actor,p->actor_task,p->audit))+
+       ",\"receiver_task\":"+mc_nullable(p->receiver_task)+",\"receiver_epoch\":"+mc_nullable(mc_epoch(p->receiver,p->receiver_task,p->receiver_audit))+
+       ",\"destination_token\":"+mc_nullable(w->destination)+",\"reply_port_object\":"+mc_nullable(w->p.reply_object)+
+@@ -182,6 +182,10 @@
+           ",\"destroyed\":"+(p->result?"true":"false")+"}\n");return;
+     }
+     auto w=mc_wire(p->kmsg);if(!w)return;
++    if(w->carrier){
++        auto port=mc_port(s,p->destination,true);
++        w->destination=port?port->token:0;w->destination_object=p->destination;return;
++    }
+     if(!w->selected){
+         auto port=mc_port(s,p->destination,false);if(!port)return;
+         for(auto &route:e.routes)if(route.request && route.port==port->token){
+@@ -306,3 +310,48 @@
+ }
+ 
+ #include "xsim-mapdb-receive-recorder.inc"
++
++/* Finite receive-transfer history uses the existing record/deadline caps.
++ * Port slots retire at actual object release. Messages retire at kmsg_free.
++ * No raw object is dereferenced while holding the recorder mutex. */
++extern "C" void xsim_mc_carrier_record(const xsim_mc_packet *p,uint64_t right,uint64_t destination,const char *site) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);if(!s.accept())return;
++    auto carried=mc_port(s,right,true);auto dest=mc_port(s,destination,true);
++    if(!carried||!dest)return;
++    auto w=mc_wire(p->kmsg);
++    if(!w){
++        for(auto &slot:mc_extension().wires)if(!slot.p.kmsg){w=&slot;w->p=*p;break;}
++        if(!w){mc_fail(s);return;}
++    }
++    if(!w->selected){w->selected=true;w->carrier=true;w->token=mc_message(s,p->kmsg);}
++    if(!w->carrier){mc_fail(s);return;}
++    w->destination=dest->token;w->destination_object=destination;
++    mc_record(s,"{\"stage\":\"receive-carrier\",\"ns\":"+std::to_string(monotonic_ns())+
++      ",\"message\":"+std::to_string(w->token)+",\"kmsg_address\":"+std::to_string(p->kmsg)+
++      ",\"carried_token\":"+std::to_string(carried->token)+",\"destination_token\":"+std::to_string(dest->token)+
++      ",\"port_object\":"+std::to_string(right)+",\"destination_object\":"+std::to_string(destination)+
++      ",\"site\":\""+site+"\",\"id\":"+std::to_string(p->id)+
++      ",\"actor_process\":"+std::to_string(p->actor)+",\"actor_task\":"+mc_nullable(p->actor_task)+
++      ",\"actor_epoch\":"+mc_nullable(mc_epoch(p->actor,p->actor_task,p->audit))+",\"audit\":"+mc_audit(p->audit)+"}\n");
++}
++extern "C" void xsim_mc_backup_record(uint64_t object,uint64_t notify) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);if(!s.accept())return;
++    auto port=mc_port(s,object,true);auto dest=mc_port(s,notify,true);if(!port)return;
++    mc_record(s,"{\"stage\":\"backup-registration\",\"ns\":"+std::to_string(monotonic_ns())+
++      ",\"port_token\":"+std::to_string(port->token)+",\"port_object\":"+std::to_string(object)+
++      ",\"notification_token\":"+mc_nullable(dest?dest->token:0)+",\"notification_object\":"+mc_nullable(notify)+"}\n");
++}
++
++extern "C" void xsim_mc_receive_identity_record(const xsim_mc_packet *p,uint64_t object,uint64_t space,uint32_t name) {
++    PreserveErrno saved;auto &s=recorder();if(!s.state||!s.mapdb)return;
++    std::lock_guard guard(s.mutex);if(!s.accept())return;
++    auto port=mc_port(s,object,false);if(!port)return;
++    mc_record(s,"{\"stage\":\"receive-owner\",\"ns\":"+std::to_string(monotonic_ns())+
++      ",\"port_token\":"+std::to_string(port->token)+",\"port_object\":"+std::to_string(object)+
++      ",\"space\":"+std::to_string(space)+",\"name\":"+std::to_string(name)+
++      ",\"process\":"+std::to_string(p->receiver)+",\"task\":"+mc_nullable(p->receiver_task)+
++      ",\"epoch\":"+mc_nullable(mc_epoch(p->receiver,p->receiver_task,p->receiver_audit))+
++      ",\"audit\":"+mc_audit(p->receiver_audit)+"}\n");
++}

@@ -765,3 +765,38 @@ backup-notification receiver. Do not assign a service or design a backend from
 an opaque address or independent lsd exit.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Codex auxiliary carrier lifetime r4
+
+One original Preferences window on owned mcl4a freezes a fresh exact copied
+mapdb 119. Receive-right lifetime 66 is held in separate carrier 118/ID0x77303074,
+sent by that same authenticated Preferences task to a named right 0x49ab held
+by authenticated original launchd_sim. The initial carrier and mapdb request
+remain queued without selected receive/copyout/reply. Cleanup backup 180/ID69
+samples receive_active=false on its destination; the inactive formatter is
+unqualified on authored real controls and the recipient remains UNKNOWN.
+No runtime clear, count change or backend proposal is made.
+
+Evidence is `.cache/evidence/native-mapdb-carrier-lifetime-20261025-r4/report.md`.
+All 28728 raw rows, current selector, image/birth/task/epoch/full audit joins and
+writer closure remain whole. Prior r3/r32 results and frozen47d95c8c are unchanged.
+The r4 whole-input CLI passes only the initial carrier diagnostic; the unmodified
+r3 schema's literal invalid result on new rows stays separately retained.
+
+Frozen server-only capsule is `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider`,
+SHA256 `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301`, with exhaustive read-only manifest and paired rollback. Real
+MOVE_RECEIVE, kernel backup 69/delivery and cross-task branches qualify; other
+branches remain limited. All 46 focused and809 sequential full-suite tests pass,
+zero skips; source/short-/tmp teardown/aux-only routing verify. Accepted90b810d9,
+clientc0639e7f and pt2 are restored, server 4186713/start 4573687,
+with passing owner checks. mcl4a stays stopped; mr3a/lc1b and all held scopes
+remain preserved. The reviewed hook activation is retained. No children or
+other owner-domain operations occur; unrelated research stays unopened/unstaged.
+
+Next dispatch should observe original launchd_sim's real receive/port-set/workloop
+registration for a freshly selected carrier destination before any backend design.
+The backup's pre-cleanup recipient is still UNKNOWN. Exact old addresses and
+identities above are evidence, never next-run selectors.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -4767,3 +4767,68 @@ carrier or backup-notification recipient to an authenticated process/task before
 naming a service or proposing a backend.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Original mapdb receive-right carrier identifies launchd_sim, 2026-10-25 r4
+
+Evidence: `.cache/evidence/native-mapdb-carrier-lifetime-20261025-r4/report.md`.
+
+One bounded original Preferences window reaches its actual copied request after
+235.333 seconds and observes 355.435 seconds before ordinary cleanup. Current
+UID0 Preferences PID 4186359/start 4532995, process 16/task 125451834212032/epoch 2
+and full audit join the unmodified original main 3503b3e6 and selected mapdb 119.
+Its receive-right lifetime 66 was already in carrier 118, ID0x77303074, before
+first translation. The same Preferences task sent that separate carrier to
+lifetime 68, whose locked named receive right 0x49ab joins authenticated original
+launchd_sim PID 4186344/start 4530902, process 12/task 125451834181536/epoch 2,
+full audit and original mapped main 8ec3fd55. These are this capture's identities,
+not future selection keys. No service name is inferred from the carrier body.
+
+Carrier118 remains queued until cleanup, with no actual receive or copyout.
+Mapdb119 likewise has no selected receive/reply. Cleanup starts at
+ns45664573524297; first carrier removal is later at ns45665361698424. Kernel
+backup 180/ID69 carries the same right 66 to notification lifetime 67 during
+cleanup. Its raw sample reports receive_active=false; the inactive formatter
+has no authored real qualification, and no named-task prehistory/receipt exists.
+The backup recipient stays UNKNOWN. No queued/destruction event becomes delivery.
+
+All 28728 raw rows and state remain whole and unchanged, with zero drops and
+authenticated writer shutdown plus two equal separated hash/size samples.
+The new CLI passes only the scoped initial carrier-lifetime join. The unchanged
+r3 parser literally rejects r4's new stages/sites as invalid; its raw result is
+retained separately. Historical r3 exit2/inconclusive, r32 exit1/fail and all 79
+frozen r3 payloads remain immutable. No runtime clear, backend proposal, metric
+count or GUI acceptance follows from this diagnostic. Startup Status stays exact.
+
+Server-only 82a7f8e composes the receive-transfer history onto authenticated r3
+source with unchanged signal counts, deque repair, call7, c0639e7f client/timed
+OFD and generated ABI. Individually referenced ports are sampled under separate
+locks and joined offline; no recursive raw forwarding walk or policy change
+occurs. Finite history, retirement, address reuse, drops/deadline/overflow and
+missing prehistory have explicit limits. The 4257-row real trace qualifies
+pre-selection MOVE_RECEIVE carrier acquisition, the same right's kernel backup 69
+and actual delivery, and distinct cross-task acquisition. Baseline/disabled/enabled
+real payload/results agree. Other descriptor/formatter branches stay unqualified
+as listed in the capsule. Thirteen new lifetime/bounds/attribution adversaries
+and all 46 focused checks pass. Failed preparation/assertion attempts remain.
+
+The sequential literal full suite passes 809 tests, zero skips, exit0 in
+339.563206 seconds through the qualified private short-/tmp
+wrapper after original cleanup. All 292 fixture
+Docker commands route only to aux; source hashes and teardown verify. Accepted
+composition 90b810d9 is restored on pt2, server 4186713/start 4573687,
+with passing owner checks. Diagnostic mcl4a is stopped. Stopped mr3a/lc1b,
+held scopes and the unrelated untracked research document remain preserved.
+
+Frozen receiving capsule: `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider`,
+SHA256 `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301`, exhaustive read-only manifest and paired rollback/base identities.
+It contains the server-only delta, exact source/wrapper/ABI proof, current selector,
+complete raw trace/lifetime/image joins and qualification limits. No other owner
+is entered or receives an installation.
+
+Next measured question: which actual receive/port-set/workloop registration in
+original launchd_sim covers its freshly selected named carrier destination, and
+why is carrier 0x77303074 not selected there before cleanup? Observe that operation
+before proposing a backend change. The backup recipient remains a separate UNKNOWN.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
