@@ -303,3 +303,69 @@ Per provider order the byte-identical brief goes to Claude Opus 5.5 (effort
 high, normal speed) as attempt 2; GLM-5.3 remains at capacity until about
 23:40 UTC. If Claude also filters, the brief waits for GLM rather than being
 rewritten. Bootstrap and display stay idle on this stop.
+
+## Sol coordinator recovery of lsd r1
+
+Administrative recovery only, with `xsim-native-aux` as the sole live owner.
+Evidence is `.cache/evidence/native-lsd-container-20261025-r1/recovery-20261025/report.md`.
+Checkpoints `25e3a9c` and `c424d6b` remain source/test preservation checkpoints.
+Their incomplete descriptions are reconciled here without changing the held
+brief or promoting its candidate.
+
+Checked facts: window 2 completed its existing controller with exit 0 in
+293.653850 seconds, including a 240.374558-second observation and 119 samples.
+Its unload returned 0 after 20.705223 seconds; seven exact cleanup SIGKILLs
+are recorded. Explicit-prefix shutdown returned 0 at 10:08:28 UTC. Server
+249/start1790536 and host launchd 264/start1790551 were reaped with raw wait
+status 9. These cleanup exits do not establish natural lifecycle success.
+The preserved original logs show lsd's later system-container failure as
+error 97 INVALID_CODE_SIGNATURE at 10:06:39 UTC, after window 1 error 98.
+The manager says it failed to get the codesign hash for Darwin PID 37.
+No obtained system container is established. Existing focused-test receipts
+report one and two passing tests, while both public identity controls exit
+127 for a missing executable. No tests ran during recovery.
+
+The live aux census authenticates the same boot ID and PID namespace as the
+attempt's entry. Only sleep 1/start1698248 and read-only runtime mount helper
+38/start1705162 persist, apart from the recovery reader; every sampled thread
+has TracerPid 0. The old controller, originals, server, host launchd and live
+tracer are absent. Its existing cleanup procedure has already completed.
+Recovery sends no signals and performs no additional shutdown. Candidate
+hashes still match all eight installed paths. The stale lc1b PID marker and
+socket node remain preserved. Twenty unmatched host GDB zombies have unknown
+provenance and are untouched. No provider restore or install occurs.
+
+All outputs remain retained, with 259 entries in the recovery inventory and
+copies of the combined original logs, validator output and lifecycle receipts.
+Of 88 receipt stream hashes, 86 match; both startup stdout hashes differ from
+their original receipts. Both versions of each hash are retained; cause is
+UNKNOWN. No evidence is repaired. The standalone validator's ACCEPT has
+runtime_status_granted false. The exact failed syscall/Mach request and its
+arguments, validity coverage and cause of error 97 remain incomplete. No
+candidate acceptance or bootstrap handoff follows.
+
+Claude attempt 2's durable T3 child confirms provider `claudeAgent`, model
+`claude-opus-5-5`, failed from `2026-10-25T10:10:10.843Z` to
+`2026-10-25T10:10:25.733Z`, elapsed 14.890 seconds. Its verbatim refusal,
+including `Details: [cyber]`, is saved in the corrected
+`filter-stop/attempt-2-claude.json`, `recovery-20261025/claude-thread-read.json`
+and `recovery-20261025/claude-rejection.txt`. This was a filter rejection,
+not capacity. The unchanged brief hashes to
+`6e0220a88bf6a759c4b2b0566df4b685875a536333ca2a193d03e06e8df93e53`.
+Codex and Claude have filtered it. GLM-5.3 was recorded at capacity until
+about 23:40 UTC. No redispatch, rewrite or child is started.
+
+Next unblocked work is bootstrap clean shutdown, owned only by its separate
+sole live owner: measure job unload and shutdown on the retained provider,
+separate natural exits from explicit cleanup, preserve exact server/survivor
+identities, and establish whether a subsequent launch succeeds. This recovery
+does not enter bootstrap or authorize a replay here. The held lsd and r4-r6
+briefs stay stopped. This is not an advancing round; no production source,
+progress status, PORTING row, metric or acceptance check changes. Only this
+known owned note addition is committed. Final passive aux closure is recorded
+under `recovery-20261025/live-final.*` after the commit.
+Concurrent untracked `tools/bootstrap_parent_shutdown.py` and
+`tests/test_bootstrap_parent_shutdown.py` have unknown provenance here and
+remain untouched and unstaged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
