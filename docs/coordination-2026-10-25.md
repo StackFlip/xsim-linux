@@ -85,3 +85,13 @@ The brief relies on debugger observers attached to original processes, the class
 CLAUDE.md keeps off Claude, so attempt 2 goes to GLM-5.3 (opencode-go/glm-5.3,
 variant high) with the brief otherwise unchanged; one path typo in the resent
 copy is recorded in attempt-2-glm.json. Bootstrap r39 continues on Codex.
+
+## Display r5 attempt 2: GLM-5.3 capacity stop; attempt 3 on Claude (coordinator)
+
+GLM-5.3 (opencode-go/glm-5.3, high) returned "Go usage limit exceeded" with no reset
+time named. That is a capacity stop, not a filter, so the stop count for this brief
+stays at one filter. Claude Opus 5.5 (claude-opus-5-5, effort high, fast mode) is the
+remaining provider in order and takes the byte-identical brief (SHA 9d47a5cb) as
+attempt 3. Records: `.cache/evidence/display-state-control-20261025-r5/filter-stop/`.
+If Claude filters it too, the brief has one filter and one capacity stop, not three
+filters; it is retried on Codex or GLM when either is eligible again.
