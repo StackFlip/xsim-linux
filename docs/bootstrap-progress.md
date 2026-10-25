@@ -4,6 +4,61 @@ Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
 Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
 
 
+## Original carrier reaches upper copyout and source merge, 2026-10-25 (Sol r49)
+
+Three bounded original windows reuse the unchanged frozen receiving composition
+729f9654 and existing bootstrap-r48-prefix on the sole xsim-bootstrap owner.
+Each starts untraced and attaches only after a fresh queued carrier/right joins
+current mapped Preferences and parent identities. R48's frozen receiving controls
+remain inputs; no new build or receiving-provider byte change occurs.
+Apple files remain unmodified.
+Two pre-execution controller refusals remain separate from the three originals.
+The first observer stops at a helper return before drain; the second records the
+actual merge path but reaches its 8,192-row cap and reports censorship. Both
+limits and all streams remain. Exhaustion detaches cleanly. The final observer
+counts unrelated RPCs without retaining their payload, at the same finite cap.
+
+The last window joins request 119/right 66 to carrier 118 and original parent
+1769466/start5194397, task 124441040473824/epoch2/full audit 19/version 29, current
+name 0xa9bb. These are historical identities after cleanup, never selectors.
+An observed upper registration returns 0 with flags 0x385/fflags 0x8000. The actual
+lower readiness return is 1 with flags 0x181, fflags 0, data=name and zero extents.
+Public kevent_id then returns 1 at original libdispatch VM 0x24815, with call
+flags 0x20401, capacity 16 and an unchanged 32,768-byte arena. Its actual 72-byte
+event preserves ident/data, udata and QoS 0x840008ff, with fflags/xflags 0 and four
+zero extents. Stale Darwin errno 22 on success is not an error return.
+
+Original libdispatch executes drain 0x2459b, Mach branch 0x2460f, merge 0x24666 and
+an authenticated indirect call 0x26ad3 to _dispatch_source_merge_evt 0x1915c,
+then returns to 0x2442a. No unote owner/context is read. The final bounded
+follow-up retains 212 rows and counts 13,514 suppressed non-Mach RPC records.
+There are 45 paired Mach-message RPCs, 44 with receive bits for other names, zero
+unpaired requests, and no matching consuming receive recorded for 0xa9bb.
+That carrier's actual receive request/return and delivery remain UNKNOWN.
+Coverage is bounded by the recorded per-thread hardware intervals, image boundary,
+pre-arm/detached tail and unrecorded cleanup stops; no universal absence is claimed.
+The separate kevent-worker callback ABI is supported only in the final receive
+phase. Source scheduling and its original handler are the next measured operation,
+not a failed kernel request inferred from readiness or queued messages.
+
+Whole-input lifetime/owner analysis passes all three closed traces, with zero
+drops; the last has 25,755 rows and raw termination 0. All three unloads return 0
+without explicit original cleanup signals, no original survives and no tracer
+remains. Accepted 85fc6aad, bootstrap-r45-prefix/v83 and the same real power bridge
+restore and owner checks pass. Actual startup device/data and canonical selection
+compare unchanged. The diagnostic prefix stays stopped. The first power check's
+wrong container namespace is preserved; the host-namespace check passes.
+
+Final exact-source qualification and post-cleanup focused checks each pass 19
+checks. The sequential literal full suite passes 828 tests, zero skips, in
+348.505 seconds, with all 742 source/template hashes stable and retained
+bootstrap-only fixture routing. No runtime count, original SpringBoard r41 Status,
+held mechanism or GUI acceptance check changes.
+
+Evidence: `.cache/evidence/bootstrap-mapdb-carrier-consume-20261025-r49/report.md`.
+Frozen compact handoff: `.cache/large/bootstrap-mapdb-carrier-consume-20261025-r49/consume-observation-handoff`,
+SHA256 `a8250ba73276a3506f70d5b5e026387f37fadb515960d18cc1e64ecaae06427f`.
+
 ## Original mapdb carrier destination reports readiness, 2026-10-25 (Sol r48)
 
 The bootstrap owner receives frozen r4 capsule 7d2c4fec and qualifies its real

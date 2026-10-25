@@ -844,3 +844,28 @@ Frozen38-file handoff SHA256 is
 at `.cache/large/bootstrap-mapdb-carrier-receive-20261025-r48/receive-observation-handoff`.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap r49: original upper copyout and source merge
+
+Implementation sub-agent, sole xsim-bootstrap owner, no children. Three original
+windows and two pre-execution refusals are preserved. The final fresh carrier
+reaches public kevent_id return 1 and original libdispatch's actual
+_dispatch_source_merge_evt entry. No matching consuming receive is recorded
+within the bounded capture; source-handler receive and delivery stay open.
+No failing backend operation or repair is assigned. The capped second observer
+is a collector failure, not kernel evidence. Its exhaustion detaches cleanly;
+the filtered final observer records 212 rows without overflow. Every original
+unloads 0 without explicit cleanup signals. Accepted 85fc6aad,
+bootstrap-r45-prefix/v83, the real power bridge and original startup data restore
+with passing owner checks. Final focused 19 and sequential full-suite 828 tests
+pass, with 742 stable source/template hashes and bootstrap-only fixture routing.
+Status r41, held scopes, all counts and GUI checks stay unchanged.
+
+Evidence: `.cache/evidence/bootstrap-mapdb-carrier-consume-20261025-r49/report.md`.
+Frozen compact handoff: `.cache/large/bootstrap-mapdb-carrier-consume-20261025-r49/consume-observation-handoff`,
+SHA256 `a8250ba73276a3506f70d5b5e026387f37fadb515960d18cc1e64ecaae06427f`.
+Next measure source scheduling and the actual original handler after the captured
+merge entry, then its exact consuming request and return. Historical identities
+from these closed windows are never future selectors.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

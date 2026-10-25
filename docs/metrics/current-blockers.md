@@ -12,7 +12,7 @@ This maintenance adds no runtime round or metric delta.
 | Dependency | Owner, evidence and next action |
 | --- | --- |
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
-| A fresh original Preferences mapdb send is queued while its receive-right carrier waits on original launchd_sim. | Kernel auxiliary r4, `.cache/evidence/native-mapdb-carrier-lifetime-20261025-r4/report.md`. One fresh original window joins right 66 to carrier 118/ID0x77303074 before mapdb request 119 translation, then to original launchd_sim's authenticated named receive right 0x49ab. Neither carrier nor mapdb receives/copies out/replies before cleanup. Cleanup backup 180/ID 69 has a raw receive_active=false destination sample; its inactive formatter remains unqualified and recipient UNKNOWN. New carrier diagnostic passes only that initial lifetime join; no runtime clear or count change. Frozen capsule `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301` at `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider` includes receiving/rollback and exact limits; accepted pt2 is restored. Bootstrap r48 now observes the fresh parent's ordinary receive-right registration and four readiness returns; the upper copyout/libdispatch consumption path remains unmeasured. See the received-r4 section below. Prior r3/r32 oracles stay immutable; this remains separate from SpringBoard r41. |
+| A fresh original Preferences mapdb send is queued while its receive-right carrier waits on original launchd_sim. | Kernel auxiliary r4, `.cache/evidence/native-mapdb-carrier-lifetime-20261025-r4/report.md`. One fresh original window joins right 66 to carrier 118/ID0x77303074 before mapdb request 119 translation, then to original launchd_sim's authenticated named receive right 0x49ab. Neither carrier nor mapdb receives/copies out/replies before cleanup. Cleanup backup 180/ID 69 has a raw receive_active=false destination sample; its inactive formatter remains unqualified and recipient UNKNOWN. New carrier diagnostic passes only that initial lifetime join; no runtime clear or count change. Frozen capsule `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301` at `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider` includes receiving/rollback and exact limits; accepted pt2 is restored. Bootstrap r49 measures successful upper kevent_id copyout into original libdispatch's drain and _dispatch_source_merge_evt. No matching consuming receive is recorded within its bounded follow-up, so the actual source-handler receive request/return and delivery remain open. No failing kernel operation or backend repair is assigned. See the received-r4 section below. Prior r3/r32 oracles stay immutable; this remains separate from SpringBoard r41. |
 | Original lsd's genuine system-container request is rejected with error 98. | Kernel/bootstrap identity prerequisite, `.cache/evidence/bootstrap-v85-20261024-r21/report.md`; display r5 independently sees rejection with lsd present. Identity, validity and signing mechanisms remain held. Preserve the rejection; read-only staging checks do not authorize a manufactured identity or record. |
 
 ## Received r4 diagnostic
@@ -48,6 +48,26 @@ are restored; the diagnostic prefix stays stopped. See
 `.cache/evidence/bootstrap-mapdb-carrier-receive-20261025-r48/report.md` and its
 frozen handoff for exact arguments/results, coverage and limits. No runtime clear
 or count change is made. Current identities above are historical after closure.
+
+Bootstrap r49 now follows a new exact-name event through public kevent_id return 1,
+with raw 72-byte copyout, flags 0x181/fflags 0/ext[0,0,0,0] and the same udata/QoS.
+Original libdispatch executes its actual drain, Mach/merge branches and indirect
+callee _dispatch_source_merge_evt at VM 0x1915c. The final observer retains 212
+rows, counts 13,514 suppressed non-Mach RPC records and observes 44 receive-bit
+RPC pairs for other names. No consuming request for the selected carrier name
+is recorded; its actual receive request/return and delivery remain UNKNOWN.
+Per-thread intervals, image boundary, pre-arm/detached tail and unrecorded cleanup
+stops limit negative conclusions. Earlier helper-return and capped-window limits
+remain separate. All three whole-input lifetime/owner analyses pass with zero
+trace drops; ordinary unloads, authenticated restoration and final owner checks
+pass. Composition 729f9654 and existing bootstrap-r48-prefix are reused; accepted
+bootstrap-r45-prefix/v83 and the real power bridge are restored. No provider,
+backend, runtime count, SpringBoard r41 Status or GUI acceptance changes.
+Next measure the actual source/queue/handler route after the observed merge and
+any consuming receive it invokes, authenticating layout/lifetime before an
+owner/context read. Evidence is
+`.cache/evidence/bootstrap-mapdb-carrier-consume-20261025-r49/report.md`.
+Frozen compact handoff SHA256 is `a8250ba73276a3506f70d5b5e026387f37fadb515960d18cc1e64ecaae06427f`.
 
 The older r3 capsule `/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/provider`,
 SHA256 `47d95c8cf6634d464c14d063b9e5527be0e76d8038f8fdbd9716d3c9fee219ff`,

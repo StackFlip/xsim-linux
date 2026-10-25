@@ -8,15 +8,16 @@ VM and a drawn imitation of the iOS screen do not satisfy the goal.
 The [current blocker index](metrics/current-blockers.md) is the authoritative
 short navigation for current dependencies, passed scopes and frozen receiving.
 SpringBoard r41 waits for a mapdb reply while holding its LaunchServices context
-lock. Bootstrap r48 receives the separate auxiliary r4 diagnostic and joins a
-fresh Preferences carrier to original launchd_sim's receive-right registration.
-Four ordinary Mach-port readiness polls return1 with the destination name and
-zero receive extents; input fflags0x8000 omits MACH_RCV_MSG. Carrier and mapdb stay
-queued until cleanup. Upper workloop copyout/libdispatch consumption remains
-unmeasured, and no failed kernel operation or repair is assigned. Complete-input
-carrier integrity passes only its lifetime/owner scope. Accepted85fc6aad is restored;
-no runtime gate clears. Evidence is
-`.cache/evidence/bootstrap-mapdb-carrier-receive-20261025-r48/report.md`.
+lock. Bootstrap r49 follows the separate fresh Preferences carrier through actual
+lower readiness and public kevent_id copyout into original libdispatch. The upper
+call returns 1 with a 72-byte event, zero receive extents and fflags 0. Original
+libdispatch runs its Mach/merge branches and _dispatch_source_merge_evt. No
+matching consuming receive is recorded in the bounded follow-up; this carrier's
+receive request/return and delivery remain unproved. No failing backend operation
+or repair is assigned. All three closed whole-input lifetime/owner checks pass
+within their diagnostic scope. Accepted 85fc6aad and bootstrap-r45-prefix are
+restored. Evidence is
+`.cache/evidence/bootstrap-mapdb-carrier-consume-20261025-r49/report.md`.
 SQLite r38/r40 pass their WAL and cleanup-statement scopes; display r5 measures
 original stateControl nonnull on its own composition. Bootstrap r47 passes bounded
 six-job shutdown/relaunch; r46's SIGKILL cause remains unresolved. The ledger stays
