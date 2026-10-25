@@ -11592,3 +11592,57 @@ note after host SIGTERM, before assigning the unobserved callback to a backend.
 Evidence: .cache/evidence/bootstrap-parent-shutdown-20261025-r42/report.md
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Original SIGTERM registration succeeds; signal delivery is missing, 2026-10-25 (Sol r43)
+
+Three original windows on retained 664fe3ee/bootstrap-w40-prefix/v83 measure the
+boundary before the shutdown callback. The first reaches original activation
+and refuses provider authentication across mount namespaces; the next uses an
+explicit inode/hash-checked alias. Its controller's running task census races,
+so a separately authenticated same-window authorizer performs unload. The final
+window captures the raw channel reply and SIGTERM RPC. Every failure, original
+window and forced cleanup is retained. No fourth original window occurs.
+
+Final launchd_sim is Linux1283188/start2300474. Its real `kevent_id` registers
+handle15/filter-6/flags0x1a5, callflags0x403, on workloop140528174787120, equal to
+its fresh source target. Actual S=140527369475424, U=140527369475344; the command's
+udata is U and complemented owner is S. Signal-channel creation returns0 with
+knote descriptor14. The same-thread original provider return is0 with an exact
+stack/caller join and no error event. Activation is not used as success proof.
+
+That descriptor's real proc_read reply has24 bytes, command5, code0xdead,
+fflags0, data2962, then copyout returns0 with ident15/filter0/DROP/udataU. This
+pre-SIGTERM reply contains discarded lifecycle data, not a signal count. After
+host unload, actual SIGTERM is observed and the authenticated client sigprocess
+RPC returns0 with Linux15/selected BSD15. No subsequent signal copyout or callback
+appears before the actual parent raw9/SIGKILL,20.033264 seconds after SIGTERM.
+Original distnoted Linux1283207/start2304800, Darwin2962, survives until separately
+recorded forced cleanup. Original child shutdown and original wait/reap remain
+unknown. No positive signal event exists to follow into merge/invoke.
+
+The missing measured delivery lies after successful SIGTERM processing and
+before signal-event publication. Read-only mapping of the authenticated server
+f6a7f7d9 finds that its Thread::processSignal and process-channel code lack the
+client's NOTE_SIGNAL publication and per-subscription counting changes. This is
+a concrete frozen-composition mismatch. No server counter is directly sampled
+or claimed to be zero, and the pre-signal empty reply alone is not called a
+failed count. `kernel-diagnostic/snapshot.json` is a frozen diagnostic handoff
+for the kernel owner. No kernel patch, installation, restart or prefix change
+occurs here. Old component controls and unfinished aux r4 are not promoted.
+
+The new adapter and its exact runtime sources pass13 focused tests before first
+use and14 for the reply version before its original use. Qualification includes
+synthetic ordinary signals, breakpoint trap, real fault and bounded detach, plus
+raw command/result/reply and production-pin checks. After original cleanup, the sequential full suite passes729 tests with zero
+skips in321.156 seconds. All358 Python source hashes stay unchanged;292 fixture
+Docker commands route only to bootstrap. Actual fixture mounts are removed.
+Final owner checks pass with unchanged ten/72 hashes and server, no original or
+managed survivor and no tracer.
+
+Startup Status above, PORTING, metrics and all four acceptance checks remain
+unchanged. Next: the kernel owner preserves other accepted server changes while
+restoring the missing signal observation/count path in a frozen candidate, then
+hands it back for original registration/delivery/callback measurement.
+Evidence: .cache/evidence/bootstrap-parent-signal-note-20261025-r43/report.md
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

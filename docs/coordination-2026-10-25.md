@@ -369,3 +369,56 @@ Concurrent untracked `tools/bootstrap_parent_shutdown.py` and
 remain untouched and unstaged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap r42 reviewed: activation and child ownership, shutdown remains open
+
+Reviewed 4607ce8 against
+`.cache/evidence/bootstrap-parent-shutdown-20261025-r42/report.md` and facts.json.
+R42 measures source creation/context/callback installation, source activation
+return, queue activation return and dispatch_main. Its final original distnoted
+is owned by user/0, separate from the source's system context. Host unload
+produces parent SIGTERM followed by raw9/SIGKILL about20 seconds later; the child
+needs separately recorded cleanup. Actual signal-note registration/result and
+delivery are unmeasured in r42. No kernel failure or bootstrap staging defect is
+proved there. Its723-test suite passes. This review adds no original measurement,
+clear, metric or acceptance change, and does not qualify aux r4's draft observer.
+
+## Bootstrap r43 result: real registration succeeds, signal backend mismatch
+
+Evidence: `.cache/evidence/bootstrap-parent-signal-note-20261025-r43/report.md`.
+Exactly three original windows run on unchanged664fe3ee/bootstrap-w40-prefix/v83,
+server428192/start1240012. Window1 refuses provider backing authentication after
+original activation; window2 fixes only its namespace-local authenticated alias,
+measures registration and uses a separately checked same-window unload after a
+running-census race; window3 captures raw channel reply and actual SIGTERM RPC.
+Every attempt, error, command, terminal wait and explicit cleanup remains saved.
+
+Final original launchd_sim Linux1283188/start2300474 registers ident15/-6 through
+kevent_id, eventflags0x1a5/callflags0x403, actual queue/workloop and fresh S/U joined.
+Its signal subscription creates FD14 and the paired registration returns0 without
+an error event. That FD's proc_read returns24 bytes, code0xdead/fflags0/data2962,
+then selected copyout yields filter0/DROP. This occurs before SIGTERM and is
+lifecycle data, not a signal count. After host unload, actual sigprocess RPC
+returns0 and selects BSD15 for Linux15; no subsequent signal copyout/callback
+is observed before raw9/SIGKILL20.033264 seconds later. Distnoted Darwin2962
+survives until explicit cleanup. No original shutdown or child wait/reap clear.
+
+The measured missing delivery is after SIGTERM processing and before signal-event
+publication. The one permitted read-only Codex mapping independently authenticates
+the retained server and finds its processSignal/process-channel implementation
+lacks NOTE_SIGNAL publication and signal counting, despite the retained client
+using that protocol. No direct server counter is sampled. The frozen
+`kernel-diagnostic/snapshot.json` gives the kernel owner the original boundary,
+raw response, static map and exact hashes. No kernel code is edited or installed.
+The kernel owner must preserve other accepted changes while composing the missing
+signal backend, then return a frozen candidate for an original callback replay.
+
+After original cleanup, the sequential full suite passes729 tests with zero
+skips in321.156 seconds. All358 Python source hashes stay unchanged;292 fixture
+Docker commands route only to bootstrap. Actual fixture mounts are removed.
+Final owner checks pass with unchanged ten/72 hashes and server, no original or
+managed survivor and no tracer. No provider, prefix, original gate, PORTING row, metric,
+startup Status or acceptance check changes. Held signing, validity, identity and
+lsd work stays held. The parent callback-only captures are not repeated.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
