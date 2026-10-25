@@ -4714,3 +4714,56 @@ a descriptive comparison reference for a future exclusively owned dispatch,
 with unknown state retained; it does not reset the old gate or authorize
 a stopped brief. No source, provider, prefix, original-process Blocker,
 PORTING gate, metric or acceptance check changes.
+
+## Original mapdb receive right is in transit, 2026-10-25 r3
+
+Evidence: `.cache/evidence/native-mapdb-receive-route-20261025-r3/report.md`.
+
+OpenAI gpt-6.1-sol composes the qualified v2 diagnostic onto exact accepted
+server ab12ac16, retaining signal counts, the deque repair, call7 and paired
+client c0639e7f including timed OFD. Nineteen diagnostic files change; all three
+RPC products, call7 MIG code apart from its generated timestamp comment, other
+nine composition payloads and retained behavior verify. No kernel answer,
+admission, credential, identity, signing, validity or application record changes.
+
+Two actual original windows run on unchanged diagnostic prefix mr3a. The first
+ends after 300.110 seconds without a request during loader work. The second
+freshly authenticates original Preferences 1829147/start3830538, image3503b3e6,
+process16/task135585608211232/epoch2/full audit UID0, Darwin33/generation41.
+Current 300-byte selector wire bedea9ae selects message1/RPC18255. Both locked
+samples show active, unnamed, in-transit receive state, no receive space/task,
+and raw destination135585608420096. Enqueue, send0 and RPC0 are measured.
+After ordinary original cleanup starts, the same port takes backup destruction
+and the importance-enabled transit link changes its raw destination to
+111317745453536. No named acquisition, selected receive, copyout, reply or
+carrier/forwarding-owner lifetime join exists. Receiver and reply stay UNKNOWN.
+The unfiltered 1382-row trace has zero drops, termination0 and a stopped-writer
+closure. V2 oracle exits2/inconclusive, invalid[], failures[], 1051 recorded
+RPC finals and one retired selected message. This is no cleared runtime gate.
+
+Actual vector baseline/disabled/enabled, queue-lifetime, transfer/backup/kernel,
+cross-task space, host lifecycle adversaries, four narrow Mach/aux regressions
+and retained public call7 controls pass. Thirty-three focused tests pass.
+Failed preparation, first birth-only census, corrected nested-namespace analysis,
+transient exiting-writer checks and the no-match controller stop are preserved.
+Window2 actually ends normally after 390.998 seconds, 120 seconds after selection;
+the stop helper sends no signal. Both original cleanup signal lists are empty.
+The staged backboardd third configuration is never loaded. Historical r32's
+failed immutable oracle and old traces remain untouched; its resolved lifetime
+analysis is not repeated. Unqualified v2 branches retain their stated limits.
+
+Frozen release: `/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/provider`, snapshot SHA `47d95c8cf6634d464c14d063b9e5527be0e76d8038f8fdbd9716d3c9fee219ff`. It pins accepted aux
+90b810d9 and bootstrap85fc6aad's identical server/client base, includes raw state,
+current selection/image joins, whole traces/oracles, source/ABI proofs, receiving
+and paired rollback. Bootstrap receiving remains independent and unmeasured.
+After cleanup, all769 sequential tests pass with zero skips in338.410 seconds; all368 Python source hashes remain unchanged, all292 fixture Docker commands target aux and both private fixture teardowns complete. Accepted composition90b810d9 is restored on pt2,
+with the unchanged overlay and paired client, preserved stopped candidates and
+zero original/tracer survivors; final owner checks pass. Startup Status above,
+PORTING, metrics and held work remain unchanged. Nothing is pushed.
+
+Next measured question: identify the actual carrier-message/forwarding-port
+lifetime before the selected receive right's first translation, then join any
+carrier or backup-notification recipient to an authenticated process/task before
+naming a service or proposing a backend.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

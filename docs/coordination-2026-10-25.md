@@ -722,3 +722,46 @@ and four GUI acceptance checks are unchanged.
 Evidence: `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md`. Next
 question: capture an actual SIGKILL generation/caller/request if original logd status 9
 recurs in a normal workload; preserve these passing controls.
+
+
+## Codex auxiliary mapdb receive-route r3
+
+Evidence: `.cache/evidence/native-mapdb-receive-route-20261025-r3/report.md`.
+OpenAI gpt-6.1-sol, high, only xsim-native-aux; no child agent.
+
+Fresh original Preferences1829147/start3830538 sends selected message1/RPC18255.
+The actual destination receive right is active, unnamed and in transit at both
+locked translation/posting samples. Its forwarding address135585608420096 has
+no authenticated carrier/owner join. After ordinary cleanup begins, actual
+backup destruction and the compiled importance link forward it to111317745453536.
+There is no selected receive, named acquisition or reply. Whole1382-row trace,
+zero drops/termination0, exact current wire/image/process/task/epoch/audit joins
+and oracle exit2/inconclusive with no contradictions are preserved. No runtime
+gate clears and no held lsd identity/validity/signing work resumes.
+
+The qualified v2 diagnostic is composed onto exact current ab12ac16, retaining
+signal counts, deque repair, call7 and paired c0639e7f timed OFD client/protocol.
+Frozen79-file capsule `/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/provider` has snapshot SHA
+`47d95c8cf6634d464c14d063b9e5527be0e76d8038f8fdbd9716d3c9fee219ff`. It pins aux90b810d9 and
+bootstrap85fc6aad's identical server/client base and includes measured raw state,
+current selections/identity joins, full traces/oracles, ABI/source proof,
+receiving steps and paired rollback. No bootstrap operation occurs.
+
+Two original windows run; the staged third is unused. Both explicit original
+cleanup signal lists are empty, and the later controller-stop helper finds no
+controller and sends no signal. Every failed preparation/control remains.
+The first full suite preserves two AF_UNIX pathname-length fixture failures.
+An evidence-only short private /tmp bind of the same DATA tmpfs corrects the
+fixture placement. The complete unchanged suite then passes769 tests, zero skips,
+in338.410 seconds; all368 Python hashes are stable, all292 fixture Docker argv
+vectors target aux, and both tmpfs teardowns complete. Accepted90b810d9 is restored
+on pt2 with old overlay/client and passing owner checks; diagnostic mr3a stays
+stopped, and lc1b/all original releases remain preserved. Startup Status,
+PORTING and metrics are unchanged; nothing is pushed.
+
+Next unblocked measured question is the exact carrier-message/forwarding-port
+lifetime before first selected translation, then any authenticated carrier or
+backup-notification receiver. Do not assign a service or design a backend from
+an opaque address or independent lsd exit.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
