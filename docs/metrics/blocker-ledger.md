@@ -575,3 +575,28 @@ Review-only pass after 98fd74b. The row stays at 2 cleared and 1 new; the balanc
 - Kernel aux: the blocker is now lsd's system-container request rejected with error 98. Earlier notes named that rejection as a Next step, not a Status blocker. Counts zero.
 - Mach aux: the blocker is now distnoted surviving the parent unload for 45 seconds. It restates the earlier unload survival blocker for a different process. Counts zero.
 Bootstrap's Blocker line is unchanged. No acceptance check changed; all four stay false.
+
+## 2026-10-25 (cleared 1, new 1)
+
+Cleared: original SpringBoard's FrontBoard `PRAGMA journal_mode=WAL;` busy wait on
+applicationState.db. Unsupported Darwin OFD fcntl commands 90/91/92 returned EINVAL,
+so SQLite fell back to its dotlock VFS and reported busy on the stale empty lock
+directory. Backing those commands with Linux OFD locks (commit 0c1cf86, frozen
+provider e88b627c, bootstrap-w38-prefix) lets original SpringBoard 83204 prepare and
+step the pragma to ROW/DONE and switch the header to WAL. Evidence:
+`.cache/evidence/bootstrap-sqlite-wal-20261025-r38/wal-result.json`.
+
+New: original SpringBoard's following cleanup DELETE from application_identifier_tab
+returns SQLITE_BUSY (5); the lock command, range, errno and holder are unmeasured.
+Evidence: `next-failure.txt` beside the report above.
+
+Not counted: display r4 measured original backboardd trapping on SystemWake's null
+system-power-connection assertion before the stateControl getter. The display server
+had been launched without `XSIM_IOKIT_POWER_BRIDGE`; this is a launch prerequisite
+the bootstrap container already satisfies, not a new original obstacle. Display r5
+connects the bridge and remeasures. Evidence:
+`.cache/evidence/display-state-control-20261025-r4/report.md`.
+
+The balance is 66 new, 55 cleared and 11 remaining. All four acceptance checks
+remain false. Recorded by the coordinator (Claude Fable 5.1) from the owners'
+measured reports; no measurement in this entry.

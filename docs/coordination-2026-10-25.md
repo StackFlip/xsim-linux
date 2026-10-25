@@ -60,3 +60,14 @@ The second original SpringBoard 83204/start866697 prepares PRAGMA journal_mode=W
 Evidence is .cache/evidence/bootstrap-sqlite-wal-20261025-r38/report.md and wal-result.json. Qualified observer bytes are reused until the measured dotlock layout rejection; the post-change run uses the retained common hardware/signal observer engine. Original cleanup, wrapper exit codes, test-runner setup failures and the full-suite result remain separate in the receipts. No other owner's live domain or Apple file is changed. All four GUI acceptance checks remain false. All 709 unit tests pass without skips in 393.128 seconds. Only bootstrap-owned source/tests/notes and this append enter the one result commit; concurrent display edits remain unstaged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Round 2 dispatch (coordinator, no measurement)
+
+Bootstrap r38 cleared the WAL pragma gate; display r4 found the display server
+had been launched without the power bridge. Metrics row for today: cleared 1,
+new 1, balance 66/55/11 (`docs/metrics/blocker-ledger.md`). Kernel still idles.
+
+| Child | Container | Original process and call | Evidence root |
+| --- | --- | --- | --- |
+| bootstrap r39 | xsim-bootstrap | SpringBoard, FrontBoard cleanup DELETE returns SQLITE_BUSY after WAL | `.cache/evidence/bootstrap-sqlite-delete-20261025-r39/` |
+| display r5 | xsim-display | backboardd SystemWake power assertion, then SpringBoard `stateControl` getter, with a display-owned power bridge connected before server start | `.cache/evidence/display-state-control-20261025-r5/` |
