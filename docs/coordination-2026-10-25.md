@@ -641,3 +641,43 @@ universal ranking. Feyospace remains the user-designated session fallback.
 No filter/global stop occurred, no more trials are needed, and no runtime/GUI
 credit is added. Bootstrap/kernel implementation remains OpenAI gpt-6.1-sol;
 evaluated-code attribution is recorded only with its separate artifacts.
+
+## Bootstrap r46 activates six originals; shutdown/relaunch gate fails
+
+One original window on unchanged85fc6aad/bootstrap-r45-prefix/v83 and
+server3425339/start3007288 activates notifyd and distinct original user/0 and
+system/0 cfprefsd alongside RunningBoard, distnoted and logd. Parent service
+labels/domains, fresh mapped identities and qualified post-start stacks
+authenticate all six. Genuine original notifyutil post and the exact system
+cfprefsd kickstart return0; an original preferences consumer returns its real
+missing-domain result. Initial null-parent Task4 refusal, consumer timeouts and
+detailed launchctl print errors remain in the evidence. No service reply is
+manufactured and no provider changes.
+
+All six proc_info call7 requests return15; public proc_terminate returns0/output15.
+Original waits reap notifyd334, RunningBoard317 and distnoted318/status15,
+user/system cfprefsd397/431/status0, and logd319/status9. Independent passive
+kernel zombie statuses match. Actual cfprefsd signal-entry delivery and logd's
+SIGKILL sender remain unmeasured. Parent433325/start3168626/Darwin300 has raw
+zombie status9,20.010626 seconds after observed SIGTERM, with no proved natural
+exit0. Ten non-main tracer terminal waits record9; the main wait is missing.
+Observer exits1 after ProcessLookupError/stop-all timeout. The outer controller
+returns0, but the lifecycle verdict is false. No relaunch runs behind that gate.
+No controller cleanup signal reaches the six daemons or parent; all are absent.
+
+The narrow next question is the original parent's operation after its last
+child wait, together with the actual sender/request behind logd SIGKILL.
+Successful call7 results do not justify a backend change. Observer pause effects
+are not isolated. Preserve held lsd, identity, validity and signing work.
+Parent reconciliation owns metric arithmetic; this dispatch changes none.
+
+After live cleanup,24 focused tests pass with zero skips and bootstrap-only
+routing; all364 Python source/test hashes are unchanged. No source/test changes
+require another broad suite. Exact observers qualify before attachment. Final
+owner checks verify the unchanged ten/72 provider/bridge hashes, read-only
+runtime, canonical startup selection, real power bridge236333/start764868,
+same server and no original/managed/tracer survivor. SpringBoard's startup
+Status and all four acceptance checks remain unchanged.
+Evidence: `.cache/evidence/bootstrap-core-daemon-lifecycle-20261025-r46/report.md`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

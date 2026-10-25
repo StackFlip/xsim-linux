@@ -3,6 +3,50 @@ Blocker: Original SpringBoard's FrontBoard application enumeration holds the Lau
 Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
 Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
 
+## Six core originals activate; full shutdown fails, 2026-10-25 (Sol r46)
+
+One original window reuses composition `85fc6aad`, bootstrap-r45-prefix, v83
+and server3425339/start3007288 without installation or restart. Genuine runtime
+controls activate notifyd and both cfprefsd instances alongside RunningBoard,
+distnoted and logd. Original parent label/domain lists, fresh PID/start/NSpid,
+UID/GID0 and executable map_files hashes distinguish user/0 cfprefsd Darwin397
+from system/0 cfprefsd Darwin431. Both map the unchanged original image
+ab021660. Qualified snapshots place both mains in original
+`___CFXPreferencesDaemon_main` through `dispatch_main`; notifyd reaches its
+original dispatch loop. Original notifyutil post and system-label kickstart
+return0. A preferences read returns its real missing-domain result. Earlier
+consumer timeouts and detailed launchctl print errors remain separate evidence.
+
+Original parent433325/start3168626/Darwin300 receives SIGTERM. Each of six actual
+proc_info(7,child,0,0,NULL,0) calls returns15; public proc_terminate returns0/output15.
+Original waitpid reaps notifyd334, RunningBoard317 and distnoted318/status15,
+both cfprefsd instances397/431/status0, and logd319/status9. Passive zombie
+statuses independently match. The cfprefsd signal-entry handlers and logd's
+SIGKILL sender remain unobserved. No controller cleanup signal reaches the
+six daemons or parent. All exact original identities disappear.
+
+The parent supplies no proved exit0. Passive kernel status records raw9/SIGKILL
+20.010626 seconds after observed SIGTERM; ten non-main tracer terminal waits
+also record9. The main terminal wait is missing. The observer exits1 with
+ProcessLookupError and a stop-all timeout; its remaining-main-TID entry is stale,
+not a live survivor. The outer controller's exit0 does not pass the lifecycle.
+No relaunch runs because that verdict fails. All six termination requests and
+reaps are captured, but no new failing backend request/result is proved.
+The final parent operation, logd SIGKILL sender and observer pause contribution
+remain unknown. No backend fix is invented.
+
+Exact unchanged observers qualify before attachment. After cleanup,24 focused
+tests pass without skips in25.215s with bootstrap-only routing. All364 Python
+source/test hashes match; no source/test change requires another broad suite.
+Final owner checks pass with ten/72 provider/bridge hashes, the same server,
+real power bridge236333/start764868, unchanged canonical startup selection,
+read-only runtime and no original, managed or tracer survivor. SpringBoard's
+Status above, metrics, held work and four GUI acceptance checks stay unchanged.
+
+Evidence: `.cache/evidence/bootstrap-core-daemon-lifecycle-20261025-r46/report.md`.
+Next: capture what keeps original launchd_sim alive after all six child waits
+and the actual operation that sends logd SIGKILL before assigning a backend fix.
+
 ## Paired termination receiving and measured relaunch, 2026-10-25 (Sol r45)
 
 Bootstrap independently receives frozen paired capsule 7114ce78 and retains full
