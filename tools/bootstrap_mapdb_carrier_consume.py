@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Bounded upper-event decoding and fresh carrier selection for bootstrap r49."""
+"""Bounded upper-event decoding and fresh carrier selection for bootstrap r50."""
 import struct
+import re
 from tools.bootstrap_mapdb_carrier_receive import current_request
 
 HANDOFF_SHA = '2beb138f6f4162f4cb78dedb2c6912e44746419af17fa782c78ae01314780eea'
@@ -71,3 +72,37 @@ def fresh_join(rows, preferences, parent):
     return dict(request=request, selection=selection, carrier=carrier, carried_state=states[-1],
                 forwarding_state=state, owner=owner, parent_epoch=epoch_for(owner, parent)[-1],
                 name=owner['name'], live_prefix_only=True, writer_closure_required=True)
+
+
+# The table supplies instruction boundaries, not live object identities. Every
+# traversed byte is checked against the independently authenticated live image.
+def disassembly_table(text):
+    result = {}
+    for line in text.splitlines():
+        match = re.match(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2}\s+)+)(.*)$", line)
+        if match:
+            address, raw, assembly = match.groups()
+            result[int(address, 16)] = dict(raw_hex=''.join(raw.split()), assembly=assembly.strip())
+    return result
+
+
+def control(raw, pc):
+    """Decode only x86 direct control flow; never predict conditional outcomes."""
+    if raw[:1] in (b'\xe8', b'\xe9') and len(raw) == 5:
+        return ('call' if raw[0] == 0xe8 else 'jump', [pc + 5 + struct.unpack('<i', raw[1:])[0]])
+    if raw[:1] == b'\xeb' and len(raw) == 2:
+        return 'jump', [pc + 2 + struct.unpack('b', raw[1:])[0]]
+    if len(raw) == 2 and 0x70 <= raw[0] <= 0x7f:
+        return 'branch', [pc + 2, pc + 2 + struct.unpack('b', raw[1:])[0]]
+    if len(raw) == 6 and raw[0] == 0x0f and 0x80 <= raw[1] <= 0x8f:
+        return 'branch', [pc + 6, pc + 6 + struct.unpack('<i', raw[2:])[0]]
+    if raw in (b'\xc3', b'\xf3\xc3'):
+        return 'return', []
+    # FF /2 and /4, optionally with a REX prefix. The exact operand is resolved
+    # from the disassembly only after the complete bytes match original text.
+    start = 1 if raw and 0x40 <= raw[0] <= 0x4f else 0
+    if len(raw) > start + 1 and raw[start] == 0xff:
+        extension = (raw[start + 1] >> 3) & 7
+        if extension in (2, 4):
+            return ('indirect-call' if extension == 2 else 'indirect-jump'), []
+    return None, []

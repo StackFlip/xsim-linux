@@ -11,6 +11,7 @@ import ctypes
 import errno
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import struct
@@ -18,7 +19,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.bootstrap_mapdb_carrier_consume import SITES, DISPATCH_SHA, COMPOSITION_SHA, events_qos, selected
+from tools.bootstrap_mapdb_carrier_consume import SITES, DISPATCH_SHA, COMPOSITION_SHA, events_qos, selected, disassembly_table, control
 from tools import observe_mapdb_carrier_receive as lower
 startup = lower.startup
 save, sha256 = lower.save, lower.sha256
@@ -51,6 +52,14 @@ class Observer(lower.Observer):
         self.suppressed_rpcs = {}
         self.sites = config['phases'][0]['sites']
         self.entry_sites = list(self.sites)
+        self.routes, self.source = {}, None
+        self.route_tables = {}
+        self.selected_calls = set()
+        for name, item in config.get('route_tables', {}).items():
+            path = Path(item['path'])
+            if sha256(path) != item['sha256']:
+                raise ValueError('exact disassembly table hash mismatch')
+            self.route_tables[name] = disassembly_table(path.read_text())
         self.phase = -1
 
     def row(self, kind, **fields):
@@ -62,6 +71,14 @@ class Observer(lower.Observer):
 
     def append_capture(self, kind, **fields):
         self.row(kind, **fields)
+        if kind == 'rpc-send':
+            args = fields['request'].get('arguments', {})
+            if self.route_tables and fields['request']['number'] == 38 and args['option'] & 2 and args['rcv_name'] == self.config['receive_name']:
+                self.selected_calls.add(fields['call_id'])
+        elif kind == 'rpc-recv' and fields.get('call_id') in self.selected_calls:
+            self.row('selected-consuming-result', **fields)
+            self.record['outcome'] = 'selected-consuming-result-detach'
+            raise InterruptedError('decisive selected consuming request/result recorded')
 
     def program(self, tid, auths):
         super().program(tid, auths)
@@ -115,7 +132,7 @@ class Observer(lower.Observer):
         self.close_interval(tid, 'selected original continuation')
         self.program(tid, auths)
         self.row('focus', tid=tid, origin=origin, return_pc=return_pc, sites=auths)
-        self.focus_deadline = time.monotonic() + 8
+        self.focus_deadline = time.monotonic() + (20 if self.route_tables else 8)
         if not self.config.get('qualification_only') or self.config.get('qualification_followup'):
             self.switching = True
             self.stop_all()
@@ -131,10 +148,169 @@ class Observer(lower.Observer):
                 self.program(other, global_auths)
             self.census('selected-all-thread-receive', require_stopped=True)
             self.row('global-receive-arm', selected_tid=tid, sites=global_auths,
-                     pending_upper_calls_censored=list(self.upper), duration_seconds=8)
+                     pending_upper_calls_censored=list(self.upper), duration_seconds=20 if self.route_tables else 8)
             self.switching = False
             for other in list(self.stopped - {tid}):
                 self.resume(other, self.pending_signals.get(other, 0))
+
+    def route_arm(self, tid, pcs):
+        # Two route alternatives and two RPC sites fit the four hardware slots.
+        auths = [a for a in self.thread_sites[tid] if a['name'] in ('rpc-send', 'rpc-recv')]
+        auths += [self.pc_spec(pc, 'route-' + str(i)) for i, pc in enumerate(dict.fromkeys(pcs))]
+        if len(auths) > 4:
+            raise ValueError('route hardware slot budget')
+        self.close_interval(tid, 'selected authentic instruction route')
+        self.program(tid, auths)
+
+    def route_instruction(self, pc):
+        auth = self.pc_spec(pc, 'route-text')
+        instruction = self.route_tables.get(auth['image'], {}).get(auth['vm_address'])
+        if not instruction:
+            raise ValueError('instruction boundary absent from exact disassembly')
+        raw = bytes.fromhex(instruction['raw_hex'])
+        if not raw or self.memory(pc, len(raw)) != raw:
+            raise ValueError('route instruction differs from authenticated original')
+        return auth, instruction, raw
+
+    def begin_route(self, tid, regs, origin):
+        self.routes[tid] = dict(origin=origin, steps=0, calls=[], entry_rsp=regs['rsp'],
+                                outer_return=self.word(regs['rsp']))
+        self.row('route-entry', tid=tid, origin=origin, registers=regs,
+                 actual_return=self.word(regs['rsp']))
+        self.route_hit(tid, regs)
+
+    def source_snapshot(self, tid, regs, source, unote, provenance):
+        # These fields are operands of the pinned merge/wakeup/invoke code.
+        # A reciprocal live argument join is required on every separate invoke.
+        if self.word(unote + 8) ^ 0xffffffffffffffff != source or self.word(source + 0x58) != unote:
+            raise ValueError('current source/unote reciprocal argument join failed')
+        self.row('selected-source-state', tid=tid, provenance=provenance, source=source, unote=unote,
+                 source_vtable=self.word(source), target_queue=self.word(source + 0x18),
+                 queue_state=self.word(source + 0x38), state_flags=self.word(source + 0x50, 4),
+                 installed_flags=self.word(source + 0x74, 2), unote_state=self.word(unote + 0x10),
+                 unote_flags=self.word(unote + 0x1d, 1), registration_handler=self.word(unote + 0x38),
+                 pending_data=self.word(unote + 0x48), event_handler=self.word(unote + 0x28),
+                 registers=regs, lifetime_scope='current original argument and reciprocal operands only')
+
+    def selected_global(self, tid):
+        self.switching = True
+        self.stop_all()
+        specs = [dict(name='rpc-send', image='kernel', vm_address=0x6a830),
+                 dict(name='rpc-recv', image='kernel', vm_address=0x6a8dc),
+                 dict(name='source-invoke', image='dispatch', vm_address=0x18018),
+                 dict(name='source-dispose', image='dispatch', vm_address=0x17827)]
+        if self.config.get('qualification_only'):
+            specs = self.config['source_global_sites']
+        self.sites = specs
+        auths = [self.authentic(s) for s in specs]
+        for other in self.threads - {tid}:
+            self.close_interval(other, 'selected source invoke and disposal coverage')
+            self.program(other, auths)
+        self.census('selected-source-global', require_stopped=True)
+        self.row('selected-source-global-arm', selected_tid=tid, sites=auths)
+        self.switching = False
+        for other in list(self.stopped - {tid}):
+            self.resume(other, self.pending_signals.get(other, 0))
+
+    def route_operand(self, assembly, regs):
+        operand = assembly.split(None, 1)[1].split(' ##')[0].strip().lstrip('*')
+        if re.fullmatch(r'%[a-z0-9]+', operand):
+            return regs[operand[1:]], dict(register=operand[1:])
+        match = re.fullmatch(r'(-?0x[0-9a-f]+)?\(%([a-z0-9]+)\)', operand)
+        if match:
+            displacement, base = match.groups()
+            address = regs[base] + (int(displacement, 16) if displacement else 0)
+            return self.word(address), dict(base_register=base, operand_address=address)
+        raise ValueError('unqualified indirect route operand: ' + operand)
+
+    def route_hit(self, tid, regs):
+        state = self.routes[tid]
+        state['steps'] += 1
+        if state['steps'] > 512:
+            raise ValueError('finite selected route step bound')
+        pc = regs['rip']
+        expected = state.pop('expected_successors', None)
+        if expected is not None:
+            if pc not in expected:
+                raise ValueError('original branch hit outside armed alternatives')
+            self.row('route-branch-outcome', tid=tid, actual_pc=pc, alternatives=expected, registers=regs)
+        auth, ins, raw = self.route_instruction(pc)
+        vm, image = auth['vm_address'], auth['image']
+        self.row('route-site', tid=tid, origin=state['origin'], site=auth,
+                 assembly=ins['assembly'], registers=regs)
+        if state.get('paired_return'):
+            pair = state.pop('paired_return')
+            if pc != pair['pc'] or regs['rsp'] != pair['rsp']:
+                raise ValueError('selected route actual caller return stack mismatch')
+            self.row('route-call-return', tid=tid, entry=pair, registers=regs)
+        if image == 'dispatch' and vm == 0x19195:
+            source, unote = regs['rbx'], regs['r15']
+            self.source_snapshot(tid, regs, source, unote, 'original merge produced complemented owner')
+            self.source = dict(source=source, unote=unote)
+            self.selected_global(tid)
+        if image == 'dispatch' and vm in (0x191cd, 0x18d56, 0xc6cf, 0x183da, 0x183ef, 0x18404, 0x18825, 0x18854):
+            if self.source:
+                self.source_snapshot(tid, regs, self.source['source'], self.source['unote'], 'same selected executing call chain')
+        if state.pop('finish_pc', None) == pc:
+            self.row('route-completed', tid=tid, origin=state['origin'], registers=regs)
+            self.close_interval(tid, 'selected route returned; global invoke/RPC coverage continues')
+            self.program(tid, [self.authentic(s) for s in self.sites])
+            return
+        kind, targets = control(raw, pc)
+        next_pc = pc + len(raw)
+        if kind == 'branch':
+            state['expected_successors'] = targets
+            self.row('route-branch-arm', tid=tid, branch_pc=pc, alternatives=targets, registers=regs)
+            self.route_arm(tid, targets)
+            return
+        if kind and kind.startswith('indirect'):
+            target, operand = self.route_operand(ins['assembly'], regs)
+            targets = [target]
+            self.row('route-indirect-operand', tid=tid, site=auth, target=self.pc_spec(target, 'actual-operand-target'),
+                     operand=operand, registers=regs)
+        if kind in ('call', 'indirect-call'):
+            target_auth = self.pc_spec(targets[0], 'route-call-target')
+            # Follow the actual event continuation and callout. Other calls
+            # retain their actual caller stack/return and the all-thread RPCs.
+            follow = (target_auth['image'] == 'parent' or
+                      kind == 'indirect-call' and target_auth['image'] in self.route_tables or
+                      target_auth['vm_address'] in (0x1595, 0x5488, 0x1b3a3, 0x1b3ab, 0x1b3b3, 0x1b3bb))
+            pair = dict(pc=next_pc, rsp=regs['rsp'], call_pc=pc, target=target_auth, registers=regs)
+            if follow:
+                state['calls'].append(pair)
+                self.route_arm(tid, targets)
+            else:
+                state['paired_return'] = pair
+                self.route_arm(tid, [next_pc])
+            return
+        if kind == 'return':
+            actual = self.word(regs['rsp'])
+            if state['calls']:
+                pair = state['calls'].pop()
+                if actual != pair['pc'] or regs['rsp'] + 8 != pair['rsp']:
+                    raise ValueError('selected nested return operand mismatch')
+                state['paired_return'] = pair
+                self.route_arm(tid, [actual])
+                return
+            self.row('route-outer-return-operand', tid=tid, actual_return=actual, registers=regs)
+            self.route_arm(tid, [actual])
+            state['finish_pc'] = actual
+            return
+        if kind in ('jump', 'indirect-jump'):
+            self.route_arm(tid, targets)
+            return
+        # Stop at every branch/call/return and the narrow source operand sites.
+        milestones = {0x19195, 0x191cd, 0x18d56, 0xc6cf, 0x183da, 0x183ef, 0x18404, 0x18825, 0x18854}
+        for _ in range(256):
+            a, i, b = self.route_instruction(next_pc)
+            k, _ = control(b, next_pc)
+            if k or a['image'] == 'dispatch' and a['vm_address'] in milestones:
+                self.route_arm(tid, [next_pc])
+                return
+            if i['assembly'].split()[0] in ('ud2', 'int3', 'syscall'):
+                raise ValueError('selected route reached unqualified terminal instruction')
+            next_pc += len(b)
+        raise ValueError('finite linear route bound')
 
     def hit(self, name, tid, regs):
         target = self.config['receive_name']
@@ -221,7 +397,24 @@ class Observer(lower.Observer):
             self.replace(tid, name, auth)
         elif name == 'merge-target':
             self.row('dispatch-merge-target', tid=tid, registers=regs)
-            self.replace(tid, name, self.pc_spec(self.focus[tid]['drain_return'], 'drain-return'))
+            if self.route_tables:
+                self.begin_route(tid, regs, 'selected-merge')
+            else:
+                self.replace(tid, name, self.pc_spec(self.focus[tid]['drain_return'], 'drain-return'))
+        elif name == 'qualification-route':
+            if not self.config.get('qualification_only'):
+                raise ValueError('synthetic route cannot select production')
+            self.begin_route(tid, regs, 'synthetic-selected-route')
+        elif name.startswith('route-'):
+            self.route_hit(tid, regs)
+        elif name == 'source-invoke':
+            if self.source and regs['rdi'] == self.source['source']:
+                self.source_snapshot(tid, regs, regs['rdi'], self.source['unote'], 'current-invoke-argument')
+                self.begin_route(tid, regs, 'selected-source-invoke')
+        elif name == 'source-dispose':
+            if self.source and regs['rdi'] == self.source['source']:
+                self.row('selected-source-dispose', tid=tid, registers=regs)
+                self.source = None
         elif name == 'drain-return':
             self.row('dispatch-drain-return', tid=tid, registers=regs)
             spec = (self.config['focus_sites'][0] if self.config.get('qualification_only') else

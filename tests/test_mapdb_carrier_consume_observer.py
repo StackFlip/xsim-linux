@@ -37,6 +37,8 @@ __attribute__((noinline)) void drain(struct event *event){
  int reply[]={38,0x10004003};iov.iov_base=reply;iov.iov_len=sizeof(reply);recv(&msg,sizeof(reply));
 }
 __attribute__((noinline)) void callback(unsigned long *id,struct event **events,int *count){drain(*events);}
+__attribute__((noinline)) long route_leaf(long n){asm volatile("nop");return n+1;}
+__attribute__((noinline)) long route_path(long n){long v=0;while(n>0){v+=route_leaf(n--);}long (*volatile fn)(long)=route_leaf;return fn(v);}
 static void *run(void *p){struct event out;upper(1,0,0,&out,1,0,0,0x401);upper(1,0,0,0,0,0,0,0x403);drain(&out);return 0;}
 __attribute__((noinline)) void unused_site(void){asm volatile("nop");}
 int main(int n,char **v){
@@ -48,6 +50,7 @@ int main(int n,char **v){
  pthread_t t;pthread_create(&t,0,run,0);pthread_join(t,0);
  // In the fault test no selected callback runs. The fault is delivered while traced.
  if(v[5][0]=='s'){struct event out={333,-8,0x181,0,0x123,0,0,333,{0,0,0,0}},*ptr=&out;int count=1;unsigned long id=42;callback(&id,&ptr,&count);}
+ if(v[5][0]=='r'){route_path(3);route_path(0);}
  pthread_create(&t,0,run,0);pthread_join(t,0);usleep(100000);raise(SIGRTMIN+1);asm volatile("int3");
  f=fopen(v[4],"wx");fprintf(f,"%d",handled);fclose(f);
  *(volatile int*)0=1;return 0;
@@ -72,7 +75,7 @@ class ConsumeObserverTests(unittest.TestCase):
         self.assertEqual(obj.suppressed_rpcs,{'rpc-send:58':10000})
 
     def exercise(self, mode='fault', limit=8192):
-        root = Path('/mnt/DATA/xsim-linux-cache/bootstrap-mapdb-carrier-consume-20261025-r49/qualification')
+        root = Path('/mnt/DATA/xsim-linux-cache/bootstrap-mapdb-carrier-handler-20261025-r50/qualification')
         root.mkdir(parents=True, exist_ok=True)
         saved = Path(tempfile.mkdtemp(prefix='consume-', dir=root))
         commands=[]
@@ -109,6 +112,11 @@ class ConsumeObserverTests(unittest.TestCase):
             cfg['phases'][0]['sites'].append(dict(name='upper-qos',image='rpc',vm_address=ss['kevent_entry']))
             if mode=='selected-global':
                 cfg.update(qualification_followup=True, global_sites=[*cfg['focus_sites'][1:],dict(name='callback',image='fixture',vm_address=fs['callback'])])
+            if mode=='route':
+                disassembly=run(['objdump','-d','--insn-width=16',str(saved/'fixture')])
+                (saved/'disassembly').write_text(disassembly)
+                cfg['route_tables']={'fixture':dict(path=str(saved/'disassembly'),sha256=observer.sha256(saved/'disassembly'))}
+                cfg['phases'][0]['sites']=[dict(name='qualification-route',image='fixture',vm_address=fs['route_path']),*cfg['focus_sites'][1:]]
             observer.validate(cfg);(saved/'config.json').write_text(json.dumps(cfg))
             command=[sys.executable,'-B',str(Path(observer.__file__).resolve()),'--config',str(saved/'config.json'),'--output',str(saved/'capture'),'--seconds','8']
             with (saved/'stdout').open('w') as out,(saved/'stderr').open('w') as err:
@@ -130,7 +138,13 @@ class ConsumeObserverTests(unittest.TestCase):
             self.assertEqual(state['pre_mapping_syscall_stops'],0)
             self.assertTrue(any(e['kind']=='clone'for e in state['events']))
             rows=[json.loads(line)for line in (saved/'capture/consume.jsonl').read_text().splitlines()]
-            self.assertTrue(any(r['kind']=='upper-return' and r['result']==-45 for r in rows))
+            if mode=='route':
+                self.assertEqual(sum(r['kind']=='route-completed' for r in rows),2)
+                self.assertTrue(any(r['kind']=='route-branch-outcome' for r in rows))
+                self.assertTrue(any(r['kind']=='route-call-return' for r in rows))
+                self.assertTrue(any(r['kind']=='route-indirect-operand' for r in rows))
+            else:
+                self.assertTrue(any(r['kind']=='upper-return' and r['result']==-45 for r in rows))
             if mode=='selected-global':
                 self.assertEqual(state['outcome'],'fault-detach')
                 self.assertTrue(any(r['kind']=='global-receive-arm'for r in rows))
@@ -154,3 +168,17 @@ class ConsumeObserverTests(unittest.TestCase):
 
     def test_global_receive_threads_and_continuation_boundary(self):self.exercise(mode="selected-global")
     def test_global_arm_exhaustion_detaches(self):self.exercise(mode="selected-global",limit=6)
+
+    def test_original_instruction_routes_and_dynamic_returns_before_fault(self):self.exercise(mode='route')
+
+    def test_selected_request_result_ends_after_retaining_pair(self):
+        obj=observer.Observer.__new__(observer.Observer)
+        obj.config=dict(receive_name=333);obj.route_tables={'fixture':{}};obj.selected_calls=set();obj.record={}
+        rows=[];obj.row=lambda kind,**fields:rows.append(dict(kind=kind,**fields))
+        obj.append_capture('rpc-send',call_id=7,request=dict(number=38,arguments=dict(option=2,rcv_name=334)))
+        obj.append_capture('rpc-recv',call_id=7,code=0)
+        self.assertEqual(obj.selected_calls,set())
+        obj.append_capture('rpc-send',call_id=8,request=dict(number=38,arguments=dict(option=2,rcv_name=333)))
+        with self.assertRaises(InterruptedError):obj.append_capture('rpc-recv',call_id=8,code=0x10004003)
+        self.assertEqual([r['kind']for r in rows[-2:]],['rpc-recv','selected-consuming-result'])
+        self.assertEqual(obj.record['outcome'],'selected-consuming-result-detach')

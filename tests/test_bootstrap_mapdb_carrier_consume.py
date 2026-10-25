@@ -23,3 +23,14 @@ class ConsumeTests(unittest.TestCase):
     def test_fresh_join_refuses_historical_or_absent_requests(self):
         with self.assertRaisesRegex(ValueError, 'one current'):
             consume.fresh_join([], dict(pid=1, start_ticks=1), dict(pid=2, start_ticks=2))
+
+    def test_exact_control_decodes_both_branch_alternatives(self):
+        self.assertEqual(consume.control(bytes.fromhex('7508'), 0x100), ('branch', [0x102, 0x10a]))
+        self.assertEqual(consume.control(bytes.fromhex('0f84f0ffffff'), 0x100), ('branch', [0x106, 0xf6]))
+        self.assertEqual(consume.control(bytes.fromhex('e8fbffffff'), 0x100), ('call', [0x100]))
+        self.assertEqual(consume.control(bytes.fromhex('ffe0'), 0x100), ('indirect-jump', []))
+        self.assertEqual(consume.control(bytes.fromhex('498b4718'), 0x100), (None, []))
+
+    def test_table_preserves_original_bytes_and_independent_vm(self):
+        table=consume.disassembly_table('   191e3: ff e0  jmpq *%rax\n   191e5: 4c 89 fe  movq %r15, %rsi\n')
+        self.assertEqual(table[0x191e3], dict(raw_hex='ffe0',assembly='jmpq *%rax'))

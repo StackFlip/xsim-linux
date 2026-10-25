@@ -869,3 +869,12 @@ merge entry, then its exact consuming request and return. Historical identities
 from these closed windows are never future selectors.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap r50 paused for urgent user shutdown
+
+The user stopped r50 during its first original window. The observer detached all TIDs through finally; original unload, diagnostic writer closure and accepted-byte restoration completed. The briefly restarted accepted server was then shut down. Both prefixes are stopped. Bootstrap's authenticated real power bridge was stopped and its log confirms inhibitor release. The user subsequently requested an explicitly incomplete checkpoint of the four saved source/test edits and this stop entry, with the normal tracked pre-commit hook and commit lock. Runtime work remains paused; both bootstrap prefixes and the owned power bridge must stay stopped. The original r50 capture and continuation/consuming-request question remain incomplete. The 23 exact-source qualification tests passed before setup; the broad stable-source suite remains pending. No gate is cleared. Status, metrics and GUI checks are unchanged.
+
+Saved work and resume instructions: `.cache/evidence/bootstrap-mapdb-carrier-handler-20261025-r50/report.md`. Resume only when the user asks, first restoring the owned power bridge and checking the stopped accepted baseline.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
