@@ -14,6 +14,9 @@ version is acceptable; the working runtime is iOS 26.5 on Intel x86_64.
 4. XNU semantics: the user's read-only clone `/home/sal/repo/apple-oss-distributions/xnu`
    (tag `xnu-12377.1.9`, see `docs/PORTING.md` "Local XNU source reference").
    Cite file:line from it; never pull or modify it.
+5. `docs/host-tooling.md`: installed decompilers, Mach-O and dyld-cache
+   tools, tracers, the analysis venv, and read-only reference clones
+   (dyld, darling-cocotron, gnustep libs-quartzcore, xtool). Use them for read-only analysis of Apple binaries.
 
 When scheduling owner slots, qualifying observers, or reviewing hook activation,
 read [the coordinator workflow](docs/coordinator-workflow.md).

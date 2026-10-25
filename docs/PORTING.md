@@ -2580,6 +2580,11 @@ or proof that its version matches the running Simulator. Do not pull or
 modify it as part of provider builds; record the exact revision when using
 its semantics as evidence. The build inputs above retain their existing pins.
 
+Host decompilers (Ghidra, Hopper, IDA Free, Binary Ninja, rizin), dyld
+shared cache tools (ipsw, ktool, LIEF), tracers (gdb, bpftrace, perf, rr),
+the analysis venv and the darling-cocotron reference clone are listed with
+verified versions in `docs/host-tooling.md`.
+
 [The Apple Wiki](https://theapplewiki.com/wiki/Main_Page) is a community
 Apple-platform reference for devices and software. The read-only XNU checkout
 above remains our source for kernel semantics.
