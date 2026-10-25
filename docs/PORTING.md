@@ -17,14 +17,15 @@ total at least 7.794514 seconds; r46's SIGKILL sender and exact parent failure r
 unresolved because they do not recur. No failing backend request/result or backend
 change is claimed. Retain composition 85fc6aad, bootstrap-r45-prefix, v83, server
 3425339/start 3007288, real power bridge and startup device/data. After cleanup, 765
-sequential tests pass with zero skips and owner checks pass. Startup Status, metrics,
+sequential tests pass with zero skips and owner checks pass. Startup Status,
 held work and all four GUI acceptance checks remain unchanged. Evidence is
 `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md`.
 
 The reconciled [current blocker inventory](metrics/current-blockers.md) separates
 current measured dependencies, held work and stale historical Status lines. Its
-historical balance of 11 is 65 recorded new minus 54 cleared, not a count of
-current unique bugs. Bootstrap r36 consumes three controller slots with one actual
+historical balance is 68 recorded new minus 58 cleared, or 10, after one bounded
+original unload-survival clear in r47. This is not a count of current unique bugs.
+Bootstrap r36 consumes three controller slots with one actual
 original window and one attachment. SpringBoard is in a current busy callback
 while preparing authenticated `PRAGMA journal_mode=WAL;`, but an observer guard
 failure leaves intermediate Pager/UnixFile/inode reads unsaved. The separately authenticated open

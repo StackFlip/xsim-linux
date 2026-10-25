@@ -637,3 +637,27 @@ counted once here. Same evidence path; kernel-aux round
 
 The balance is 68 new, 57 cleared and 11 remaining. All four acceptance checks remain
 false. Recorded by the coordinator (Claude Fable 5.1) from the owner's report.
+
+### 2026-10-25, fourth clear (row becomes cleared 4, new 3)
+
+Cleared: original distnoted survives host unload of its original launchd_sim parent
+job. This is the single "imports unfinished / distnoted survives unload" obstacle
+counted on 2026-10-13. The logging deadlock cleared on 2026-10-18 was a separate
+count; the 2026-10-24 unload-survival restatement added no new count. The original
+unload and separate public-signal control are retained in
+`.cache/evidence/bootstrap-springboard-system-record-20261024-r33/unload-fanout-prep/report.md`.
+
+Bootstrap r47, commit `66d4759cae52b6a1874163ff1d5b5a3d41df4b50`, passes two normal
+activated-six-job lifecycles on the same prefix and provider set. The first records
+seven actual terminal waits. The retained relaunch joins each original child to
+the original parent's wait, including distnoted with raw status 15, and records
+parent terminal status 0. No controller cleanup signal reaches an original.
+Evidence: `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md` and
+`attempt-1/verdict.json`, `attempt-2/verdict.json` beside it.
+
+This clears bounded unload survival once, with zero new obstacles. R46's logd and
+parent SIGKILL cause remains unresolved; the third r47 diagnostic supplies no
+normal-lifecycle credit. General runtime startup and all four GUI acceptance
+checks remain unproved. The balance is 68 new, 58 cleared and 10 remaining.
+Recorded by the coordinator (OpenAI gpt-6.1-sol) after an independent read-only
+same-model audit; this reconciliation runs no new original process.

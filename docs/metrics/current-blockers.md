@@ -1,10 +1,11 @@
 # Current blocker inventory
 
 Reconciled on 2026-10-24 by the bootstrap owner; balance updated 2026-10-25 by the
-coordinator after bootstrap r38 (see blocker-ledger.md). The historical balance is
-68 new minus 57 cleared, or 11. That arithmetic is not a count of the rows
-below. No historical count changes in this reconciliation. A component
-success, stale Status line or narrower diagnosis clears no original gate.
+coordinator after bootstrap r47 (see blocker-ledger.md). The historical balance is
+68 new minus 58 cleared, or 10. That arithmetic is not a count of the rows
+below. This reconciliation adds one measured shutdown clear and changes no earlier
+daily counts. A component success, stale Status line or narrower diagnosis clears
+no original gate.
 All four GUI acceptance checks remain false.
 
 Inputs are every progress note's first Status block, the complete historical
@@ -19,7 +20,7 @@ Owner reports below retain their provider and original-process scope.
 | SpringBoard removes its nil cached system-application record before application enumeration. | Bootstrap. Original abort in r13, producer path authenticated in `.cache/evidence/bootstrap-springboard-app-load-nil-20261024-r14/final-summary.json`. Current producer capture is r33, reported below. | Original FBSApplicationLibrary lookup and genuine LaunchServices system-app record. Bundle metadata alone is not registration. | Yes, bootstrap r33. | Capture the original enumeration/identifier lookup and singular return, then the same removal site. Correct staging only if the original path proves it wrong. |
 | Preferences' mapdb request is accepted into a queue without a witnessed receiver or reply. | Kernel transport, bootstrap consumer. `.cache/evidence/bootstrap-mapdb-routing-20261024-r32/final-summary.json` and `kernel-handoff.md`. Request 2 sends 300 bytes and gets result 0. No receive/copyout or reply is witnessed. | A real receive actor and its right/port lifetime. The stopped oracle still fails its cleanup lifetime contract. | Independent of display/shutdown; no adoption or replay in r33. | Review the frozen diagnostic qualification and preserve the failed oracle before any separate receiving dispatch. This is not an established cause of SpringBoard's nil. |
 | lsd cannot obtain its genuine system container after the container service rejects client identity with error 98. | Kernel eligibility prerequisite. `.cache/evidence/bootstrap-v85-20261024-r21/report.md` and `kernel-handoff.md`; original `containermanagerd.system` reaches real requests after directory setup. | Genuine current-image/audit association and identity eligibility. | Held mechanisms stay stopped. Read-only staging checks remain possible. | Preserve the actual rejection and existing signing/validity stop records. Do not manufacture a record, registration store, identity or grant. No new count: this is a prerequisite diagnosis. |
-| Original daemons survive launchd_sim unload. | Kernel/auxiliary. `.cache/evidence/native-daemon-shutdown-20261024-r1/records/original-observation.json` authenticates original distnoted 3018436/start4004666 in CFRunLoopRun. Parent unload exits 0 in 20.56 s; daemon survives 45.05 s with no observed SIGTERM or pending signal. | Actual original-unload signal fanout. A separate public Darwin kill delivers SIGTERM and the original exits; default delivery works in that control. | Yes, independent kernel lifecycle work. | Trace the missing unload signal path. Preserve `runs/direct-public-sigterm.json`, `unload-original-parent.json` and pending samples. The counted shutdown obstacle stays open. |
+| Original daemons surviving launchd_sim unload, cleared on 2026-10-25. | Bootstrap. `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md`: two normal six-job lifecycles record all actual terminal waits, parent status 0 and retained-prefix relaunch. Original parent waits reap distnoted with raw status 15. | Retained composition 85fc6aad with real signal counts and call 7 termination. No controller cleanup signal reaches an original. | No current standalone shutdown assignment. | Preserve the passing controls. R46's logd/parent SIGKILL cause remains unresolved; capture the actual sender/request if it recurs. This is one historical clear, not a general startup or GUI acceptance result. |
 | SpringBoard's `_prepareBacklightServices` gets nil from `stateControl`. | Display and bootstrap consumer. Direct original getter evidence remains `.cache/evidence/bootstrap-springboard-getters-v70-r1-replay2/final-summary.json`. | A real state-control object and shared backing from the current coherent provider composition. | Display can audit/qualify its own composition; a current-bootstrap getter measurement needs bootstrap ownership. | Use the current composition and capture the getter/backend/backing tuple. r13/r14/r20 do not prove this exact original getter passed. |
 
 Display r2's `.cache/evidence/display-state-control-20261024-r2/forced-observed-r2/render.stdout`
@@ -56,7 +57,7 @@ stage or because old Status text disappeared.
 | Default-signal redelivery targets a process group. | `signal-redelivery-progress.md` proves the source defect; the reviewed candidate remains held and uninstalled. Shared HID/observer status 139 does not prove this branch executed. | Kernel auxiliary can measure child-only default SIGTERM and parent/sibling collateral counts in a shared group on the installed provider, with the actual child wait status. Candidate installation and stop/continue work stay separate. |
 | Backboardd receives a Mach-port kevent with zero unote owner. | v44's `original-udata-timeline.json` joins successful DELETE, a copied callback, 64 zero unote bytes and the address-7 fault. The corrected-provider original replay in `bootstrap-v44-mach-lifetime-replay-capture-v1/resumed-run/verification.json` survives 30/90/180 s and exits 0 after 349.253 s. That bounded survival does not join exact original DELETE/delivery/receive lifetime passage. | Bootstrap and kernel should capture the current original disabled DISPATCH2 DELETE, owner and terminal acknowledgment tuple in a justified backboardd window before another backend design. |
 | Early send-dead source callbacks. | Superseded isolated contract: identical probe SHA 1a17d979 fails on v12, then v17c records registration, real data 1, cancellation and exit 0 in `native-manager-priority-v17c/send-dead.json`. This is not a new Simulator clear. | No separate broad callback assignment. Reconcile historical count identity before arithmetic changes. |
-| Composite early core startup. | Duplicate scopes: original v7 crosses the null hook and completes imports; v5 already completes both imports with expected cross-session error 134. The null-hook label overlaps the separately counted prepare/fork clear. Later logging waits and distnoted survival belong to their existing scopes. | No broad core-startup dispatch. The live shutdown assignment should locate missing original-unload signal fanout. |
+| Composite early core startup. | Duplicate scopes: original v7 crosses the null hook and completes imports; v5 already completes both imports with expected cross-session error 134. The null-hook label overlaps the separately counted prepare/fork clear. Later logging waits retain their separate count; r47 clears the original distnoted unload-survival scope once. | No broad core-startup dispatch. Preserve r47's bounded lifecycle controls. |
 
 The private file-backed memory-entry demand, libunwind personality-target
 observations, unsupported service requests and partial startup waits that the
@@ -70,15 +71,14 @@ adjustment. The source-confirmed signal distinction follows the user's XNU
 `bsd/kern/kern_sig.c:1392`, `:1418` and `:3061`; disabled DISPATCH2 deferred
 deletion is at `bsd/kern/kern_event.c:4211`, tag `xnu-12377.1.9`.
 
-The separate `unload-fanout-prep/report.md` pins the completed shutdown command
-to host `/bin/launchctl unload` of the launchd_sim parent-job plist. It records
-no explicit unload of child `com.apple.distnoted.xpc.daemon`. Parent SIGTERM
-processing is observed; the original shutdown callback, runtime-domain/child
-selection, signal send and waiter remain unjoined. The next bootstrap-owned
-question is whether that host parent removal reaches the original shutdown
-callback and a child-targeted send before the parent disappears. The matching
-image's static callback candidates are preparation, not proof they executed.
-This assigns no signal-backend fault and requires no aux operation.
+The separate `unload-fanout-prep/report.md` pins the historical shutdown command
+to host `/bin/launchctl unload` of the launchd_sim parent-job plist, with no explicit
+unload of child `com.apple.distnoted.xpc.daemon`. R47 now passes this bounded original
+scope: its first normal window records seven actual terminal waits, and its retained
+relaunch joins all six original child waits before parent terminal status 0.
+The third r47 diagnostic is separate from that normal-gate proof. R46's genuine
+logd/parent status 9 and its unknown sender/cause remain preserved. No new backend
+failure is assigned from that historical timing.
 
 ## Stale and duplicate Status lines
 
@@ -96,7 +96,7 @@ still-open original state-control getter gate.
 | `fullpath`, `spawn-port-actions` | Their null Task4 check-in / ignored SETEXEC actions are historical. The original check-in and Task4 corrections already have counted clears on 2026-10-15 and 2026-10-16. |
 | `workloop`, `ui-spawn-state` | Their synchronous-IPC/parent-channel status is superseded by measured v37/v47 passages already counted. They do not describe current SpringBoard failure. |
 | `bootsessionuuid`, `spawnattr`, `memory-entry` | Old startup memory/fault symptoms are superseded by the original firehose, camera-model, memory-warning and later HID captures. Preserve private-backed unsupported scope and exact old fault uncertainties above. |
-| `checkin-lifetime`, `mach-aux` | The surviving-daemon issue belongs to the one shutdown scope above. Component signal correction does not establish an original shutdown clear. |
+| `checkin-lifetime`, `mach-aux` | The surviving-daemon issue belongs to the one shutdown scope above, cleared by r47's original lifecycles. Component signal correction alone did not establish that clear. |
 | `mach-timer`, `process-events`, `vanished` | Broad startup/GUI-acceptance limits following component success. These do not add distinct measured obstacles. |
 | `fresh-launch`, `message-receive`, `policy-admission`, `server-composition`, `spawn-policy`, `thread-policy` | Dormant source/integration gates, not newly measured runtime obstacles. Existing admission, identity, signing and provider-filter stops remain binding. |
 | `audit-generation`, `bank-voucher`, `bootargs`, `mach-msg2`, `mach-receive-right`, `proc-identity`, `thread-wait-timer`, `work-interval`, `xpc-shmem` | These nine historical notes have no first Status block. Their scoped component results and unsupported limits supply context, not nine current blockers. |
@@ -109,10 +109,11 @@ them.
 
 ## Assignment order
 
-Keep the current original SpringBoard producer measurement, the independent
-original shutdown lifecycle and the display composition/state-control audit
-separate. After those close, a slot can take the measured missing original
-service-staging question, with a bounded original consumer, or the isolated
-signal-isolation control. Mapdb receiving remains a separate explicit handoff.
+Keep the current original SpringBoard producer measurement, mapdb receiving and
+the display composition/state-control audit separate. R47 closes the bounded
+shutdown-survival assignment; preserve its controls for future original workloads.
+A slot can take the measured missing original service-staging question, with a
+bounded original consumer, or the isolated signal-isolation control. Mapdb receiving
+remains a separate explicit handoff.
 Do not spend another owner slot rewording historical statuses or replaying
 Settings to establish an already-passed display-list query.
