@@ -2,9 +2,68 @@
 
 ## Status
 
-Blocker: Original distnoted stays alive for 45 seconds after launchd_sim parent unload without an observed SIGTERM, although a separate public SIGTERM terminates it.
-Evidence: .cache/evidence/native-unload-setup-20261024-r3/summary.json
-Next: Observe the activated original launchd_sim SIGTERM source's real signal note and queue servicing between the measured signal and its unhit shutdown callback.
+Blocker: Original distnoted remains alive after launchd_sim reaches its service-stop entry, with no selected child-directed termination call observed before the parent exits 0.
+Evidence: .cache/evidence/native-parent-signal-count-20261025-r1/report.md
+Next: Have bootstrap receive the frozen server-only composition, then measure the original branch between distnoted service-stop entry and child-directed termination.
+
+## Original signal count reaches the shutdown callback, 2026-10-25
+
+Evidence: `.cache/evidence/native-parent-signal-count-20261025-r1/report.md`.
+
+Composed only process signal publication/counting over exact retained server
+f6a7f7d9, preserving its other accepted changes. The complete source comparison
+changes only thread.cpp and kqchan.cpp. The independent review also identifies
+a preexisting asynchronous readiness deque race. The composition adds the same
+mutex used by publication and read/clear. A concurrent test compiles the actual
+patched method; its unlocked mutation fails. Generated RPC hashes stay equal.
+SI_USER/SI_QUEUE remains the explicit scope, including the observed SIGTERM.
+SIGCHLD/CLD_EXITED and other kernel process-signal codes are not added.
+
+On final server a8e83400, live controls prove acknowledged observations while
+another subscription is disabled, count2 on re-enable, read-clear, independent
+delete/recreate, unchanged masks/dispositions, truthful subscription errors and
+ordinary process lifecycle coexistence. Original libdispatch receives count1;
+default-fatal controls on the first composition retain public wait status15.
+
+Five controller attempts contain exactly three original windows. Two preparation
+failures execute no original. Two originals fault before activation; the qualified
+fault reader identifies `could not create temporary state directory`. The direct
+round controller had skipped the existing generated fresh-prefix setup. Absence
+of /private/var/tmp is measured, and the generated mkdir/chmod1777 commands fix
+that prerequisite on the same server. The third original window advances.
+
+Original launchd_sim Linux915/start2472358, inner PID73, registers its actual
+SIGTERM source with return0. Descriptor14 returns command5/code0/NOTE_SIGNAL/data1;
+copyout has ident15/filter-6/data1 and the selected unote. Original merge, invoke
+and callback VM0x100028b8d all match the current source. Callback arrives 1.555541410 seconds
+after the collected SIGTERM stop. Original domain shutdown selects actual
+distnoted service PID89, Linux933/start2477533, and reaches its service-removal
+and service-stop entries in state4. The selected termination wrapper remains
+unhit. Main-parent tracer wait is raw0/exit0; the host parent's own wait is unknown.
+The child stays alive 25.198454061 seconds from unload start and receives the sole explicit
+original cleanup pidfd SIGKILL, separately recorded with its final raw9.
+No child-directed termination, natural child exit or original child reap is proved.
+
+Retain aux prefix `/mnt/DATA/xsim-linux-cache/sc2`, overlay
+`/mnt/DATA/xsim-linux-cache/native-parent-signal-count-20261025-r1/overlay`,
+server743/start2443498 and full composition b34023a0. The stopped lc1b candidate,
+overlay, prefix markers and socket inode remain unchanged; its installed bytes
+are preserved separately. No lc1b source is used. Only aux is entered.
+
+The frozen server-only handoff is
+`.cache/large/native-parent-signal-count-20261025-r1/server-provider-v2/snapshot.json`,
+SHA-256 `d9ec26a92c0f880deb9cad1df06ed8a3b3a3a334f00bcc284af3927ecfc9c1e6`.
+Its README pins supported server f6a7f7d9 and bootstrap composition 664fe3ee,
+receiving checks, fresh-prefix setup and rollback. Only darlingserver changes;
+bootstrap adoption belongs to its separate owner round. No PORTING row, metric,
+held brief or GUI acceptance check changes. After original cleanup, all5 focused
+checks and the sequential full suite pass734 tests with zero skips. All359 Python
+source hashes stay unchanged;292 fixture Docker commands route only to aux.
+Fixture mounts are removed and host mountinfo matches. Final live owner checks
+pass on the same server, installed/overlay hashes and preserved stopped artifacts,
+with no live original/wrapper or tracer.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Signal-route observer preparation stopped by user, 2026-10-24
 

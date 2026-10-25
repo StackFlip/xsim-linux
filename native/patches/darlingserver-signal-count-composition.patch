@@ -1,0 +1,313 @@
+--- a/src/kqchan.cpp
++++ b/src/kqchan.cpp
+@@ -421,31 +421,31 @@
+ };
+ 
+ std::function<void()> DarlingServer::Kqchan::MachPort::_checkForEventsAsyncFactory() {
+ 	return [weakSelf = weak_from_this()]() {
+ 		auto self = weakSelf.lock();
+ 		if (!self) {
+ 			return;
+ 		}
+ 		self->_checkForEventsAsync();
+ 	};
+ };
+ 
+ //
+ // process
+ //
+-// TODO: NOTE_REAP and NOTE_SIGNAL
++// TODO: NOTE_REAP
+ //
+ 
+ DarlingServer::Kqchan::Process::Process(std::shared_ptr<DarlingServer::Process> process, pid_t nspid, uint32_t flags):
+ 	Kqchan(process),
+ 	_nspid(nspid),
+ 	_flags(flags)
+ {
+ 	kqchanProcLog.debug() << *this << ": Constructing process kqchan" << kqchanProcLog.endLog;
+ };
+ 
+ DarlingServer::Kqchan::Process::~Process() {
+ 	kqchanProcLog.debug() << *this << ": Destroying process kqchan" << kqchanProcLog.endLog;
+ 
+ 	if (auto targetProcess = _targetProcess.lock()) {
+ 		targetProcess->unregisterListeningKqchan(_idForProcess());
+@@ -459,30 +459,42 @@
+ std::shared_ptr<DarlingServer::Kqchan> DarlingServer::Kqchan::Process::sharedFromRoot() {
+ 	return shared_from_this();
+ };
+ 
+ int DarlingServer::Kqchan::Process::setup() {
+ 	kqchanProcLog.debug() << *this << ": Setting up process kqchan" << kqchanProcLog.endLog;
+ 
+ 	auto maybeTargetProcess = processRegistry().lookupEntryByNSID(_nspid);
+ 	if (!maybeTargetProcess) {
+ 		kqchanProcLog.debug() << *this << ": Failed to create process kqchan for PID " << _nspid << kqchanProcLog.endLog;
+ 		throw std::system_error(ESRCH, std::generic_category());
+ 	}
+ 
+ 	auto targetProcess = *maybeTargetProcess;
+ 
++	// Signal subscriptions are in-process only. The low byte is the signal
++	// number in this internal channel mode, not EVFILT_PROC tracking flags.
++	if (_flags & NOTE_SIGNAL) {
++		if ((_flags & ~0x080000ffU) || !(_flags & 0xff) || (_flags & 0xff) >= 32) {
++			throw std::system_error(EINVAL, std::generic_category());
++		}
++		if (targetProcess != _process.lock()) {
++			throw std::system_error(EPERM, std::generic_category());
++		}
++	}
++
++
+ 	_targetProcess = targetProcess;
+ 
+ 	int fd = Kqchan::setup();
+ 
+ 	{
+ 		std::unique_lock lock(_mutex);
+ 		if (!_attached) {
+ 			targetProcess->registerListeningKqchan(shared_from_this());
+ 			_attached = true;
+ 		}
+ 		if (!_events.empty()) {
+ 			_sendNotification();
+ 		}
+ 	}
+ 
+@@ -515,38 +527,39 @@
+ 
+ 				auto read = reinterpret_cast<dserver_kqchan_call_proc_read_t*>(callhdr);
+ 
+ 				_read();
+ 			} break;
+ 
+ 			default:
+ 				throw std::invalid_argument("Unknown/invalid kqchan msgnum");
+ 		}
+ 	}
+ };
+ 
+ void DarlingServer::Kqchan::Process::_modify(uint32_t flags) {
+ 	std::unique_lock lock(_mutex);
+ 
+-	_flags = flags;
++	const bool invalidSignalChange = ((flags | _flags) & NOTE_SIGNAL) && flags != _flags;
++	if (!invalidSignalChange) _flags = flags;
+ 
+ 	Message msg(sizeof(dserver_kqchan_reply_proc_modify_t), 0, _checkForEventsAsyncFactory());
+ 
+ 	auto reply = reinterpret_cast<dserver_kqchan_reply_proc_modify_t*>(msg.data().data());
+ 
+ 	reply->header.number = dserver_kqchan_msgnum_proc_modify;
+-	reply->header.code = 0;
++	reply->header.code = invalidSignalChange ? -EINVAL : 0;
+ 
+ 	kqchanProcLog.debug() << *this << ": Sending modification reply/acknowledgement" << kqchanProcLog.endLog;
+ 
+ 	lock.unlock(); // the outbox has its own lock
+ 	_outbox.push(std::move(msg));
+ };
+ 
+ void DarlingServer::Kqchan::Process::_read() {
+ 	auto listeningProcess = _process.lock();
+ 
+ 	if (!listeningProcess) {
+ 		// if the listening process is dead, log it and ignore the request (no one's listening for the reply anyways)
+ 		kqchanProcLog.warning() << *this << ": received read request after listening process died" << kqchanProcLog.endLog;
+ 		return;
+ 	}
+@@ -590,30 +603,36 @@
+ 
+ 			auto savedFlags = _flags;
+ 
+ 			// drop the lock; we don't need it to set up the new kqchan or to discard it, nor to push the message to the outbox.
+ 			// additionally, we don't want to hold it if we decide to drop the new kqchan, since that takes its own set of locks
+ 			// when dying (and the fewer active locks we hold concurrently, the better)
+ 			lock.unlock();
+ 
+ 			reply->data = event.data;
+ 			reply->fflags = event.events & savedFlags;
+ 
+ 			if (reply->fflags == 0) {
+ 				// if this event contains no events that the user is interested in, drop it
+ 				kqchanProcLog.debug() << *this << ": event does not contain any events the user is interested in; dropping event" << kqchanProcLog.endLog;
+ 				continue;
++			}
++
++			if (savedFlags & NOTE_SIGNAL) {
++				// The signal branch already validated the signal number and stores
++				// the real number of observations in data. No child tracking.
++				break;
+ 			}
+ 
+ 			if (savedFlags & NOTE_TRACK) {
+ 				if (event.newKqchan) {
+ 					try {
+ 						FD newKqchanSocket(event.newKqchan->setup());
+ 
+ 						// no errors SHOULD be thrown from this point forward
+ 
+ 						// give the new kqchan the most recent flags we have
+ 						{
+ 							std::unique_lock lock(event.newKqchan->_mutex);
+ 							event.newKqchan->_flags = savedFlags;
+ 						}
+ 
+@@ -632,30 +651,50 @@
+ 			} else if (event.newKqchan) {
+ 				kqchanProcLog.info() << *this << ": event contains new kqchan, but user has not requested NOTE_TRACK; dropping new kqchan" << kqchanProcLog.endLog;
+ 			}
+ 
+ 			break;
+ 		}
+ 	}
+ 
+ 	_outbox.push(std::move(msg));
+ 
+ 	// now let's send any deferred notifications we might have
+ 	_sendDeferredNotification();
+ };
+ 
+ void DarlingServer::Kqchan::Process::_notify(uint32_t event, int64_t data) {
++	// Each channel has an independent counter, including disabled notes. This
++	// preserves XNU's process-wide broadcast without changing signal masks.
++	{
++		std::unique_lock lock(_mutex);
++		if (_flags & NOTE_SIGNAL) {
++			if (event != NOTE_SIGNAL || data != (_flags & 0xff)) return;
++			if (!_events.empty()) {
++				++_events.back().data;
++			} else {
++				Event signalEvent;
++				signalEvent.events = NOTE_SIGNAL;
++				signalEvent.data = 1;
++				signalEvent.newKqchan = nullptr;
++				_events.push_back(std::move(signalEvent));
++			}
++			if (_socket) _sendNotification();
++			return;
++		}
++		if (event == NOTE_SIGNAL) return;
++	}
+ 	Event newEvent;
+ 
+ 	kqchanProcLog.debug() << *this << ": notified with {event=" << event << ",data=" << data << "}" << kqchanProcLog.endLog;
+ 
+ 	newEvent.data = data;
+ 	newEvent.events = event;
+ 	newEvent.newKqchan = nullptr;
+ 
+ 	if (event == NOTE_FORK) {
+ 		// NOTE: we always setup a new kqchan regardless of whether or not the user has currently requested NOTE_TRACK or not,
+ 		//       in case the user does have NOTE_TRACK when reading the event.
+ 
+ 		auto listeningProcess = _process.lock();
+ 
+ 		if (!listeningProcess) {
+@@ -689,30 +728,32 @@
+ 	{
+ 		std::unique_lock lock(_mutex);
+ 		_events.push_back(std::move(newEvent));
+ 		if (_socket) {
+ 			_sendNotification();
+ 		}
+ 	}
+ };
+ 
+ void DarlingServer::Kqchan::Process::_checkForEventsAsync() {
+ 	Thread::kernelAsync([weakSelf = weak_from_this()]() {
+ 		auto self = weakSelf.lock();
+ 		if (!self) {
+ 			return;
+ 		}
++		// Serialize readiness with signal publication and read/clear.
++		std::unique_lock lock(self->_mutex);
+ 		// if we have more events ready, tell our peer
+ 		if (!self->_events.empty()) {
+ 			self->_sendNotification();
+ 		}
+ 	});
+ };
+ 
+ std::function<void()> DarlingServer::Kqchan::Process::_checkForEventsAsyncFactory() {
+ 	return [weakSelf = weak_from_this()]() {
+ 		auto self = weakSelf.lock();
+ 		if (!self) {
+ 			return;
+ 		}
+ 		self->_checkForEventsAsync();
+ 	};
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -8,30 +8,31 @@
+  * the Free Software Foundation, either version 3 of the License, or
+  * (at your option) any later version.
+  *
+  * Darling is distributed in the hope that it will be useful,
+  * but WITHOUT ANY WARRANTY; without even the implied warranty of
+  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  * GNU General Public License for more details.
+  *
+  * You should have received a copy of the GNU General Public License
+  * along with Darling.  If not, see <http://www.gnu.org/licenses/>.
+  */
+ 
+ #include "darlingserver/registry.hpp"
+ #include <darlingserver/thread.hpp>
+ #include <darlingserver/process.hpp>
++#include <darlingserver/kqchan.hpp>
+ #include <darlingserver/call.hpp>
+ #include <darlingserver/server.hpp>
+ #include <darlingserver/logging.hpp>
+ #include <filesystem>
+ #include <fstream>
+ 
+ #include <sys/mman.h>
+ #include <signal.h>
+ 
+ #include <darlingserver/duct-tape.h>
+ #include <atomic>
+ 
+ #include <sys/syscall.h>
+ 
+ #if DSERVER_ASAN
+@@ -944,30 +945,37 @@
+ 		throw std::runtime_error("Can't set pending signal with no active interrupts");
+ 	} else {
+ 		pendingSignal = _interrupts.top().signal;
+ 		_interrupts.top().signal = signal;
+ 	}
+ 	return pendingSignal;
+ };
+ 
+ void DarlingServer::Thread::processSignal(int bsdSignalNumber, int linuxSignalNumber, int code, uintptr_t signalAddress, uintptr_t threadStateAddress, uintptr_t floatStateAddress) {
+ 	loadStateFromUser(threadStateAddress, floatStateAddress);
+ 
+ 	{
+ 		std::unique_lock lock(_rwlock);
+ 		_interrupts.top().signal = 0;
+ 		_processingSignal = true;
++	}
++
++	// Notify process signal knotes before the client applies SIG_IGN. Unlike
++	// Linux signalfd, a Darwin signal knote does not consume a thread's signal.
++	// XNU excludes PSIG_THREAD, which corresponds to Linux SI_TKILL.
++	if ((code == SI_USER || code == SI_QUEUE) && bsdSignalNumber > 0 && bsdSignalNumber < 32) {
++		_process->_notifyListeningKqchannels(NOTE_SIGNAL, bsdSignalNumber);
+ 	}
+ 
+ 	dtape_thread_process_signal(_dtapeThread, bsdSignalNumber, linuxSignalNumber, code, signalAddress);
+ 
+ 	// LLDB commonly suspends the thread upon reception of an exception and assumes
+ 	// that the thread will stay suspended after replying to the exception message,
+ 	// until thread_resume() is called.
+ 	dtape_thread_wait_while_user_suspended(_dtapeThread);
+ 
+ 	{
+ 		std::unique_lock lock(_rwlock);
+ 		_processingSignal = false;
+ 	}
+ 
+ 	saveStateToUser(threadStateAddress, floatStateAddress);

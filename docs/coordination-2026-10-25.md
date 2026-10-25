@@ -422,3 +422,58 @@ startup Status or acceptance check changes. Held signing, validity, identity and
 lsd work stays held. The parent callback-only captures are not repeated.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Kernel auxiliary signal-count composition r1
+
+Evidence: `.cache/evidence/native-parent-signal-count-20261025-r1/report.md`.
+
+Original launchd_sim on aux now joins actual SIGTERM registration return0,
+descriptor14 channel reply NOTE_SIGNAL/count1, selected copyout, original source
+merge/invoke and shutdown callback VM0x100028b8d. Callback context matches the
+current source. Parent915/start2472358 exits with tracer wait raw0/exit0.
+Shutdown selects original distnoted933/start2477533, inner PID89, and reaches its
+service-removal/service-stop entries in state4. The selected termination wrapper
+remains unhit. The child survives25.198454061s from unload start until its sole,
+separately recorded pidfd SIGKILL cleanup. Natural child exit and original child
+wait/reap remain unobserved. This is auxiliary callback progress, not complete
+bootstrap shutdown or GUI acceptance.
+
+The exact retained f6a7f7d9 source receives only the existing process-directed
+signal publication/count path and the bounded same-mutex readiness correction
+identified in the independent read-only review. Full source comparison changes
+only thread.cpp/kqchan.cpp; generated RPC hashes remain equal. SI_USER/SI_QUEUE
+is explicit; SIGCHLD/CLD_EXITED and other kernel signals are not added. Live
+controls cover acknowledged independent counts while disabled, read-clear,
+re-enable, delete/recreate, process lifecycle coexistence, unchanged masks and
+dispositions, truthful errors and original libdispatch count1. A concurrent test
+compiles the actual readiness method and detects removal of its lock.
+
+Five controller attempts contain exactly three original windows. Two preparations
+execute no original. Two original parents fault before activation; qualified
+fault capture identifies the direct controller's omitted fresh-prefix /private/var/tmp
+setup. Existing generated mkdir/chmod1777 commands correct it on unchanged sc2
+providers before the final successful original window. No fourth original runs.
+
+Final server-only handoff is
+`.cache/large/native-parent-signal-count-20261025-r1/server-provider-v2/snapshot.json`,
+SHA-256 `d9ec26a92c0f880deb9cad1df06ed8a3b3a3a334f00bcc284af3927ecfc9c1e6`.
+It supports exact server f6a7f7d9 and bootstrap composition664fe3ee, changes only
+darlingserver, and includes frozen receiving/rollback instructions. Bootstrap
+adopts it in a separate owned round. Only aux is entered. Retain sc2, server743/
+start2443498, ELF a8e83400, full composition b34023a0 and the round's overlay.
+The stopped lc1b prefix, socket inode, overlay and candidate snapshot remain
+unchanged; its installed bytes are separately preserved and never used as base.
+All signing, validity, identity and lsd stops stay held.
+
+After original cleanup, five focused checks pass and the sequential full suite
+passes734 tests, zero skips, in311.851s. All359 Python hashes remain unchanged;
+292 fixture Docker commands route only to aux. Actual fixture mounts are removed;
+host mountinfo is identical. Final live owner checks pass with unchanged hashes,
+no live original/wrapper or tracer. No PORTING row, metric or GUI acceptance clear.
+
+Next question: which original branch after distnoted service-stop entry leaves
+the child alive without reaching the selected child-directed termination wrapper
+before launchd_sim exits0?
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
