@@ -275,3 +275,14 @@ No gate, PORTING row, metric or acceptance check changes. Next: Identify the act
 Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap r41 result: context lock owner waits on lsd (coordinator, no measurement)
+
+Bootstrap r41 (6498da2) measured the LaunchServices context lock owner: SpringBoard
+LWP 1996242, Mach name 0x9503, blocked in `_LSCopyServerStore` awaiting its
+`com.apple.lsd.mapdb` reply on port 0x7707 while same-window lsd was still loading
+dependencies. That is a narrowing of the lsd stop already counted today, so the
+metrics row stays at cleared 3, new 3. Bootstrap idles with no live child until
+kernel-aux lsd r1 hands over a frozen snapshot; its next round adopts that snapshot
+into a new bootstrap prefix and measures SpringBoard's application enumeration with
+lsd present. 717 tests pass on the triage-fixed suite.
