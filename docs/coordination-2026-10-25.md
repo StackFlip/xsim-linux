@@ -200,3 +200,22 @@ in bootstrap/kernel observer fixtures, one from missing host gdb; none in displa
 `.cache/evidence/display-state-control-20261025-r5/report.md`.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+## Round 5 dispatch: lsd convergence (coordinator, no measurement)
+
+Display r5 (06b4923) cleared the stateControl getter gate. Its window 3 omitted the
+generated lsd job to let data migration finish; with lsd present the migration's
+LaunchServicesMigrator never returns because original lsd crash-loops on
+containermanagerd error 98. Bootstrap's r40 stop (LaunchServices context lock) is
+likely the same wait. Day's row: cleared 3, new 3, balance 68/57/11.
+
+Dispatched now, all Codex gpt-6.1-sol:
+
+| Child | Container | Question |
+| --- | --- | --- |
+| kernel-aux lsd r1 | xsim-native-aux | Measure the exact check behind error 98, make the narrowest truthful change (real validator-backed CS_VALID scoped to read-only-mount images if that is the check), measured original lsd run. r4 to r6 seccomp latch series stays parked. Evidence `.cache/evidence/native-lsd-container-20261025-r1/`. |
+| test triage r1 | host only | Four observer-test failures from display's full run: cause per test, fix test defects only. Evidence `.cache/evidence/test-triage-20261025-r1/`. |
+| bootstrap r41 | xsim-bootstrap | continues: LaunchServices context lock owner. |
+
+Display idles until lsd moves; its next original call after the getter is behind
+SpringBoard's application-list load, which needs LaunchServices.

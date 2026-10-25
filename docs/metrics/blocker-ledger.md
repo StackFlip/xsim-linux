@@ -615,3 +615,25 @@ operation are unmeasured. Same evidence path, replay-2/symbolized-stops.json.
 
 The balance is 67 new, 56 cleared and 11 remaining. All four acceptance checks remain
 false. Recorded by the coordinator (Claude Fable 5.1) from the owner's report.
+
+### 2026-10-25, third clear (row becomes cleared 3, new 3)
+
+Cleared: original SpringBoard's `_prepareBacklightServices` getting nil from CADisplay
+`stateControl`. Display r5 (commit 06b4923, Claude Opus 5.5 with a Codex read-only
+child) started a display-owned logind power bridge before the server, original
+backboardd passed its SystemWake power-connection assertion, and original SpringBoard's
+getter returned nonnull `0x600002b0e030`; the server-side memory entry returned 0 and
+the reply carried the port. Evidence:
+`.cache/evidence/display-state-control-20261025-r5/report.md`. The backboardd power
+assertion found in r4 was a launch omission and is not counted either way.
+
+New: original lsd aborts in `-[_LSDefaults systemContainerURL]` because original
+containermanagerd_system rejects its system-container request with error 98 (logged
+as not code-signed). It was a kernel-aux Status line before but never counted; it is
+now the stop for bootstrap (data migration never completes while lsd crash-loops)
+and display (application list has no LaunchServices with lsd omitted), so it is
+counted once here. Same evidence path; kernel-aux round
+`.cache/evidence/native-lsd-container-20261025-r1/` is dispatched on it.
+
+The balance is 68 new, 57 cleared and 11 remaining. All four acceptance checks remain
+false. Recorded by the coordinator (Claude Fable 5.1) from the owner's report.
