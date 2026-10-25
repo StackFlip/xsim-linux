@@ -95,3 +95,32 @@ remaining provider in order and takes the byte-identical brief (SHA 9d47a5cb) as
 attempt 3. Records: `.cache/evidence/display-state-control-20261025-r5/filter-stop/`.
 If Claude filters it too, the brief has one filter and one capacity stop, not three
 filters; it is retried on Codex or GLM when either is eligible again.
+
+
+## Bootstrap r39: DELETE lock capture incomplete (OpenAI gpt-6.1-sol)
+
+Three original windows consume the dispatch limit without a lock result. Two
+observers refuse provider mapping resolution before continuing. The third
+waits for the host provider as well as original BaseBoard and SQLite, verifies
+SpringBoard 2563050/start1034009 and the provider jump, and arms qualified
+hardware fcntl entry/return capture. No SQL or lock event arrives during its
+299.698085-second attachment; no FrontBoard DB FD is present at detach.
+The r38 DELETE busy remains the last measured result. No provider fix, new
+prefix, gate clear, metric change or acceptance claim follows.
+
+Retain bootstrap-w38-prefix, e88b627c and server 1930/start842416. Original
+observation spans are 93.244807, 95.129536 and 405.552199 seconds. Cleanup records
+fifteen exact original SIGKILLs separately; final owner inventory has no live
+original, managed service or tracer and all ten/72 hashes match. The first
+integrated suite overlaps the third window and has six existing startup/signal
+fixture failures; the sequential rerun after cleanup passes all 710 tests in 283.905 seconds, with
+no failures, errors or skips. Observer preparation and
+all refusals remain in .cache/evidence/bootstrap-sqlite-delete-20261025-r39/.
+
+Next unblocked bootstrap question is a quiescent, longer original replay with
+the provider-ready observer, to capture the cleanup DELETE's real lock request.
+XNU confirms that zero timeout on command 93 means indefinite wait, so it must
+not become a nonblocking lock. No held kernel or display brief is resumed.
+Executor and the independent read-only child are OpenAI gpt-6.1-sol.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

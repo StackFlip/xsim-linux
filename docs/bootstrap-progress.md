@@ -1,7 +1,48 @@
 ## Status
 Blocker: Original SpringBoard's cleanup DELETE from FrontBoard's applicationState.db returns SQLITE_BUSY after WAL initialization succeeds.
-Evidence: .cache/evidence/bootstrap-sqlite-wal-20261025-r38/wal-result.json
-Next: Capture the cleanup DELETE's shared-memory lock command, range and errno, including whether it requests an OFD timeout lock.
+Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r39/report.md
+Next: Reuse the provider-ready hardware capture in a quiescent replay with a longer bound to reach the cleanup DELETE and record its actual lock command and return.
+
+## DELETE lock capture exhausts three windows without a lock result, 2026-10-25 (Sol r39)
+
+The DELETE is not proved to pass and its command, range, errno and causal holder
+remain unknown. The first two original attachments refuse provider resolution
+before continuing. One has the wrong mapping suffix; the next attaches before
+the host provider is mapped. A third controller waits for BaseBoard, SQLite and
+the host provider. It authenticates SpringBoard 2563050/start1034009 and the
+adapter jump, then arms the retained common hardware observer plus the qualified
+fcntl entry/return capture. No SQL or lock site executes during its 299.698085
+second attachment, and its final FD inventory has no FrontBoard database.
+The pre-SQL wait is unmeasured. It detaches cleanly at SIGINT with native timeout
+124. No fourth original window runs.
+
+Observation spans after registration are 93.244807, 95.129536 and 405.552199
+seconds. Controller spans are 162.775899, 161.703344 and 475.358381 seconds.
+All commands, observer refusals, the staging-only refusal and fifteen exact
+pidfd cleanup SIGKILLs are retained. Parent terminal signals remain unmeasured.
+The new synthetic observer test passes SIGRTMIN+1, int3, flocktimeout argument
+and negative return capture, fault and detach before original use. Its earlier
+GDB breakpoint-deletion crash is preserved; disabling/reusing the return
+breakpoint fixes it. No Apple file, provider or fcntl behavior changes.
+
+The read-only XNU check confirms that zero timeout means indefinite wait,
+with full flocktimeout copyin and OFD ownership. References are
+/home/sal/repo/apple-oss-distributions/xnu/bsd/kern/kern_descrip.c:3020, :3040,
+:3092, bsd/kern/kern_lockf.c:763, :815 and bsd/kern/kern_synch.c:205, :353.
+Do not substitute nonblocking SETLK for zero-timeout command 93.
+
+Retain snapshot e88b627c, bootstrap-w38-prefix, overlay v83, shared v42 data,
+server 1930/start842416, ten provider hashes and all 72 bridge hashes.
+Final owner inventory passes with no original, managed survivor or tracer.
+The first integrated suite overlaps the third original window; its influence
+is unisolated. Its six failures are in existing startup/signal-route fixtures.
+The sequential literal suite passes all 710 tests, with no failures, errors or
+skips, in 283.905 seconds. No gate, metric or acceptance check advances.
+
+Evidence: .cache/evidence/bootstrap-sqlite-delete-20261025-r39/attempts.json and
+report.md. Executor and the single independent read-only XNU child are OpenAI
+gpt-6.1-sol, high/priority. One owned result commit on main, never pushed.
+
 
 ## Original SpringBoard passes FrontBoard WAL initialization, 2026-10-25 (Sol r38)
 
