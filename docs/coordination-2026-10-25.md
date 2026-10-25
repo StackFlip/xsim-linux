@@ -681,3 +681,44 @@ Status and all four acceptance checks remain unchanged.
 Evidence: `.cache/evidence/bootstrap-core-daemon-lifecycle-20261025-r46/report.md`.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap r47 passes activated-six-job shutdown and retained relaunch
+
+Three original graph windows only, all on xsim-bootstrap with unchanged85fc6aad,
+bootstrap-r45-prefix, v83, server 3425339/start 3007288, real power bridge and startup
+data. Both normal windows pass before relaunch: all six jobs activate/authenticate,
+notifyd/RunningBoard/distnoted exit with raw status 15, both cfprefsd instances and logd
+exit with raw status 0, and parent has an actual terminal wait status 0. Original paired
+waits join each exact child in window2. Unload takes 1.617789 and 3.323432 seconds
+preserves the host deadline.
+
+The third graph is a separate diagnostic. A measured authored startup pause ledger
+inflates captures to23.48MB. The controller is held before unload and the observer uses
+SIGINT cleanup, with no original shutdown signal. Its legacy outer command times out
+while held. A qualified repaired collector rechecks original code, all identities and
+the live original signal-note topology on that same graph; no re-exec or fourth window
+occurs. The replacement executor performs normal-deadline unload. Six actual call 7
+returns 15, public wrappers return 0 with output 15, six original waits and parent exit
+with raw status 0 are captured. Unload takes 9.881139 seconds, parent exit 0.778351
+seconds after its last child wait. Observed shutdown-worker pauses total at least
+7.794514 seconds. All capture attempts, failures, handoff and exact commands remain in
+the evidence.
+
+Neither r46 failure recurs. Kernel generation records SIGTERM to selected leaders and
+identifies the retained server sender; no external SIGKILL caller is proved. SIGKILL
+delivery notes also occur with actual terminal statuses 0/15 and cannot establish r46's
+raw status 9 cause. Sender/final historical failure remain unresolved; no failing
+backend operation is available to hand over. Do not design a backend from timing.
+
+After original cleanup, 45 focused tests plus the ledger regression pass, then 765
+sequential tests pass with zero skips in 330.593 seconds. All 366 tools/tests hashes
+remain unchanged during the suite; every recorded Docker fixture targets only bootstrap.
+Diagnostic tracing mounts/instances are removed and owner checks pass with unchanged
+providers, startup selection and real power bridge, no originals, managed services or
+tracers. The main startup Status, held lsd/identity/validity/ signing work, all metrics
+and four GUI acceptance checks are unchanged.
+
+Evidence: `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md`. Next
+question: capture an actual SIGKILL generation/caller/request if original logd status 9
+recurs in a normal workload; preserve these passing controls.

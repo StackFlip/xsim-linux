@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT/'tools/observe_parent_startup.py'
@@ -155,6 +156,7 @@ int main(int argc,char **argv){
  f=fopen(result,"w");fprintf(f,"%d %d",handled,status);fclose(f);
  if(!strcmp(mode,"fault"))*(volatile int*)0=42;
  if(!strcmp(mode,"exit"))return 23;
+ if(!strcmp(mode,"killed"))raise(SIGKILL);
  while(1)pause();
 }
 '''
@@ -184,13 +186,37 @@ class ParentStartupObserverTests(unittest.TestCase):
     def test_same_parent_exit_status(self):
         self.qualify('exit')
 
+    def test_thread_group_sigkill_retains_main_terminal_wait(self):
+        self.qualify('killed')
+
+    def test_tracer_death_exposes_residual_hardware_traps(self):
+        self.qualify('fault', terminate_observer=True)
+
+    def test_disappearing_queued_stop_requires_actual_terminal_wait(self):
+        observer = OBSERVER.Observer.__new__(OBSERVER.Observer)
+        observer.pid = 100
+        observer.threads = {100}
+        observer.stopped = {100}
+        observer.current = {}
+        observer.record = {'events': []}
+        with patch.object(observer, 'flush'), patch.object(observer, 'event', side_effect=ProcessLookupError(3, 'No such process')):
+            observer.consume_event(100, (128 << 16) | (signal.SIGTRAP << 8) | 127)
+        self.assertEqual(observer.threads, {100})
+        self.assertEqual(observer.stopped, set())
+        self.assertNotIn('outcome', observer.record)
+        with patch.object(observer, 'flush'):
+            observer.consume_event(100, signal.SIGKILL)
+        self.assertEqual(observer.threads, set())
+        self.assertEqual(observer.record['events'][-1]['raw_status'], signal.SIGKILL)
+        self.assertEqual(observer.record['outcome'], 'parent-exited')
+
     def test_wrong_wrapper_image_refuses_release(self):
         self.qualify('bad-wrapper')
 
     def test_wrong_target_authentication_has_no_post_detach_prevention_claim(self):
         self.qualify('bad-target')
 
-    def qualify(self,mode,operation='kill'):
+    def qualify(self,mode,operation='kill',terminate_observer=False):
         root=Path(os.environ.get('XSIM_PARENT_STARTUP_TEST_ROOT',BASE));root.mkdir(parents=True,exist_ok=True)
         saved=Path(tempfile.mkdtemp(prefix=mode+'-'+operation+'-',dir=root))
         selected=Path(os.environ.get('XSIM_PARENT_STARTUP_SOURCE',SOURCE)).resolve()
@@ -272,6 +298,19 @@ class ParentStartupObserverTests(unittest.TestCase):
                 (saved/'child-config.json').write_text(json.dumps(child))
                 # Activation function is blocked before its return, so final unload phase is not armed yet.
                 wait_file(saved/'capture/phase-4-armed' if mode=='skip' else saved/'capture/phase-3-armed',driver)
+                if terminate_observer:
+                    before=json.loads((saved/'capture/observation.json').read_text())
+                    self.assertEqual([e['signal'] for e in before['events'] if e['kind']=='signal'],
+                                     [signal.SIGRTMIN+1,signal.SIGTRAP,signal.SIGTERM])
+                    driver.terminate()
+                    self.assertEqual(driver.wait(timeout=3),-signal.SIGTERM)
+                    (saved/'go').touch()
+                    self.assertEqual(parent.wait(timeout=5),-signal.SIGSEGV)
+                    self.assertEqual((saved/'result').read_text(),'5 15')
+                    record.update(passed=True,controlled_tracer_signal=signal.SIGTERM,
+                                  later_target_signal=signal.SIGSEGV,
+                                  proof='Tracer death leaves two hardware traps visible to the target; forced tracer death is unsafe for an original. Real child wait and later SIGSEGV are retained.')
+                    return
                 (saved/'go').touch()
                 wait_file(saved/'capture/unload-armed',driver)
             driver.wait(timeout=16)
@@ -325,7 +364,7 @@ class ParentStartupObserverTests(unittest.TestCase):
                     self.assertIn('TracerPid:\t0',Path('/proc',str(parent.pid),'status').read_text())
                     parent.send_signal(signal.SIGTERM);time.sleep(.02);self.assertIsNone(parent.poll())
                 else:
-                    self.assertEqual(parent.wait(timeout=3),-signal.SIGSEGV if mode=='fault' else 23)
+                    self.assertEqual(parent.wait(timeout=3),-signal.SIGSEGV if mode=='fault' else -signal.SIGKILL if mode=='killed' else 23)
                     self.assertEqual(state['outcome'],'fault-detach' if mode=='fault' else 'parent-exited')
             record['passed']=True
         finally:

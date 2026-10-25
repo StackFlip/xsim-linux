@@ -3,6 +3,47 @@ Blocker: Original SpringBoard's FrontBoard application enumeration holds the Lau
 Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
 Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
 
+## Six activated core jobs shut down and relaunch, 2026-10-25 (Sol r47)
+
+The normal six-job lifecycle gate passes on unchanged composition 85fc6aad,
+bootstrap-r45-prefix, v83 and server 3425339/start 3007288. A control detaches hardware
+before activation and records seven actual terminal waits. A retained relaunch then
+captures the original parent's six paired child waits. Both reap notifyd, RunningBoard
+and distnoted with raw status 15, both distinct cfprefsd instances with raw status 0 and
+logd with raw status 0; parent exits with raw status 0. Host unload takes 1.617789 and
+3.323432 seconds at the unchanged deadline. All six identities, original image hashes,
+labels/domains and qualified readiness are matched. No original cleanup signal is sent.
+
+A separately labeled third diagnostic corrects an authored startup-pause ledger
+amplification and hands off collectors before unload on the same parent/children. There
+is no fourth graph. The held legacy outer command times out; all captures and the
+takeover remain recorded. Fresh code/identity and live signal topology checks precede
+release. All six call 7 requests return 15; public wrappers return 0 with output 15;
+original waits reap the six jobs with the same statuses and parent exits with raw status
+0. Unload takes 9.881139 seconds; the parent exits 0.778351 seconds after its last child
+wait. The shutdown worker has at least 7.794514 seconds of measured observer pauses.
+This diagnostic does not replace the two normal passing lifecycles or establish r46's
+complete cause.
+
+R46's SIGKILL sender and exact final parent failure remain unresolved because neither
+recurs. Selected-leader kernel signal generation records SIGTERM, with zero trace drops;
+SIGKILL delivery notes alone do not establish an external SIGKILL request as the cause.
+No forced-kill helper executes, no failing backend result is found and no
+backend/provider/Apple file changes. The collector retains real terminal waits after
+ESRCH and bounds startup pause bookkeeping. Exact synthetic signals, traps, faults,
+group kills and handoff cases qualify before original use.
+
+After cleanup, 45 focused checks plus the ledger regression pass, followed by 765
+sequential tests with zero skips in 330.593 seconds. All 366 source hashes remain
+unchanged during that suite. Owner checks retain all 71 frozen payloads, ten
+installed/72 bridge hashes, server, real power bridge and startup selection; no
+original, managed or tracer survivor remains. Startup Status above, held work, metrics
+and four GUI acceptance checks are unchanged.
+
+Evidence: `.cache/evidence/bootstrap-shutdown-tail-20261025-r47/report.md`. Next:
+capture the actual signal generator/request if logd status 9 recurs under a normal
+workload; no current failing backend operation is identified.
+
 ## Six core originals activate; full shutdown fails, 2026-10-25 (Sol r46)
 
 One original window reuses composition `85fc6aad`, bootstrap-r45-prefix, v83

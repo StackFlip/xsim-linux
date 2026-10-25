@@ -258,6 +258,17 @@ class Observer:
         self.stopped.discard(tid)
         self.pending_signals.pop(tid, None)
 
+    def consume_event(self, tid, status, held=False):
+        """Retain a dying TID until its actual terminal wait is collected."""
+        try:
+            self.event(tid, status, held)
+        except ProcessLookupError:
+            # A queued clone/signal stop can lose its task before inspection.
+            # ESRCH is not an exit status, including for a dying group leader.
+            self.stopped.discard(tid)
+            self.emit('stop-lost-to-exit', tid=tid, raw_status=status,
+                      terminal_status='UNKNOWN until terminal waitpid')
+
     def stop_all(self):
         # One absolute budget for the entire rendezvous, including clone/signal stops.
         stop_deadline = time.monotonic()+3
@@ -273,7 +284,7 @@ class Observer:
                 raise TimeoutError('all-thread stop event bound')
             tid, status = self.wait(stop_deadline)
             stop_events += 1
-            self.event(tid, status, held=True)
+            self.consume_event(tid, status, held=True)
 
     def advance(self, target=None):
         self.stop_all()
@@ -527,7 +538,7 @@ class Observer:
                         self.record['outcome'] = 'bounded-detach' if self.phase >= 0 else 'startup-not-reached'
                         break
                     continue
-                self.event(tid,status)
+                self.consume_event(tid,status)
         except InterruptedError:
             pass
         except Exception as error:
