@@ -219,3 +219,25 @@ Dispatched now, all Codex gpt-6.1-sol:
 
 Display idles until lsd moves; its next original call after the getter is behind
 SpringBoard's application-list load, which needs LaunchServices.
+
+## Host-only four-module test triage r1, 2026-10-25
+
+Evidence: `.cache/evidence/test-triage-20261025-r1/report.md`. Clean-environment
+single-module runs preserve both selector configurations before and after fixes.
+No containers or full suite ran; a fail-closed process guard skips container
+commands before execution. Delete-lock now skips absent host GDB. Port and
+semaphore wait for a published numeric PID instead of an empty ready pathname;
+port also gives embedded host GDB Python the actual repo path. Private-VM's
+no-protect negative control requires at least one failed round, rather than
+all 200; the recorded display result was 198/200 with the expected exit 1.
+With r40's cached host GDB, delete 1/1, port 22/22 and semaphore 1/1 pass on
+synthetic host processes. Delayed-publication controls reproduce both readiness
+races before and pass after; the historical private output fails the old
+assertion and passes the new one. Container-dependent cases remain untested here.
+The named four commits change no relevant production dependency. beb7d9d
+introduced the delete test's host prerequisite defect; no production regression
+is identified. Unique fixture files, selector routing and differing PATH/PYTHONPATH
+explain these failures; no evidence indicates another live round edited their
+inputs. Package-style rerun imports also lacked tests/ on sys.path; discovery
+avoids that invocation defect. No gate, metric or acceptance check changes.
+Model: OpenAI gpt-6.1-sol.

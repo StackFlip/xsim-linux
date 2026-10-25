@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -40,6 +41,9 @@ def extend(script, spec):
 
 class DeleteLockObserverTests(unittest.TestCase):
     def test_signals_lock_return_and_fault(self):
+        gdb = os.environ.get('XSIM_BUSY_GDB', 'gdb')
+        if not shutil.which(gdb):
+            self.skipTest(f'host debugger unavailable: {gdb}')
         with tempfile.TemporaryDirectory(dir=ROOT/'.cache/large', prefix='r39-observer-') as tmp:
             d=Path(tmp).resolve(); src=d/'fixture.c'; binary=d/'fixture'; ready=d/'ready'; go=d/'go'; script=d/'observer.gdb'
             src.write_text(r'''
@@ -72,7 +76,6 @@ __asm__ volatile("movl $1,0");return 0;}
             try:
                 until=time.monotonic()+10
                 while not ready.exists() and time.monotonic()<until:time.sleep(.01)
-                gdb=os.environ.get('XSIM_BUSY_GDB','gdb')
                 result=subprocess.run([gdb,'-q','-nx','-batch','-p',ready.read_text(),'-ex','shell touch '+str(go),'-x',str(script)],capture_output=True,text=True,timeout=30)
                 out,err=p.communicate(timeout=10)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
@@ -92,3 +95,5 @@ __asm__ volatile("movl $1,0");return 0;}
                 self.assertIn('detached',record['detach'])
             finally:
                 if p.poll() is None:p.kill();p.wait()
+                p.stdout.close()
+                p.stderr.close()

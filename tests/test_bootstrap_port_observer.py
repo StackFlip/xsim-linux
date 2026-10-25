@@ -1147,15 +1147,26 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 target['bootstrap_ports']['properties_backend_caller']=dict(image_suffix=str(binary),
                     file_offset=offset,bytes_before_return=binary.read_bytes()[offset-32:offset+16].hex())
             render_script(observer,sites,{},target)
+            # Embedded host GDB Python does not add the repo cwd to sys.path.
+            observer.write_text(observer.read_text().replace(
+                "sys.path.insert(0, '/workspace')",
+                "sys.path.insert(0, '/workspace')\nsys.path.insert(0, %r)" % str(ROOT)))
             identity_script=directory/'client-identity.py';identity_script.write_text(CLIENT_IDENTITY_SCAN)
             identity_output=directory/'client-identity.json'
             process=subprocess.Popen(prefix+[str(binary),str(ready),str(go),'handled-fault-churn'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             try:
                 deadline=time.monotonic()+10
-                while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
-                self.assertTrue(ready.exists())
+                # fopen publishes the path before fprintf/fclose publishes the PID.
+                pid = ''
+                while time.monotonic() < deadline:
+                    if ready.exists():
+                        pid = ready.read_text().strip()
+                    if pid.isdecimal() and int(pid) > 0:
+                        break
+                    time.sleep(.01)
+                self.assertTrue(pid.isdecimal() and int(pid) > 0, 'fixture did not publish a PID')
                 expected_script = "import json,pathlib,sys; p=pathlib.Path('/proc')/sys.argv[1];s=(p/'stat').read_text();f=s[s.rindex(')')+2:].split();print(json.dumps(dict(pid=int(sys.argv[1]),starttime=f[19],ppid=int(f[1]),argv=[x.decode(errors='replace') for x in (p/'cmdline').read_bytes().split(b'\\0') if x],status=(p/'status').read_text())))"
-                expected_command = prefix+['python3','-B','-c',expected_script,ready.read_text()]
+                expected_command = prefix+['python3','-B','-c',expected_script,pid]
                 expected_result = subprocess.run(expected_command,capture_output=True,text=True,timeout=10)
                 self.assertEqual(expected_result.returncode,0,expected_result.stderr)
                 expected = json.loads(expected_result.stdout)
@@ -1171,7 +1182,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                     'pathlib.Path('+repr(str(details_output))+').write_text(subprocess.check_output(details_command,text=True))',
                 ])
                 identity_ex='python exec('+repr(identity_python)+')'
-                command=prefix+['gdb','-q','-nx','-batch','-p',ready.read_text(),'-ex','set logging file '+str(live),'-ex','set logging overwrite on','-ex','set logging enabled on','-ex',identity_ex,'-ex','shell touch '+str(go),'-x',str(observer)]
+                command=prefix+['gdb','-q','-nx','-batch','-p',pid,'-ex','set logging file '+str(live),'-ex','set logging overwrite on','-ex','set logging enabled on','-ex',identity_ex,'-ex','shell touch '+str(go),'-x',str(observer)]
                 start=time.monotonic();result=subprocess.run(command,capture_output=True,text=True,timeout=40)
                 identity_saved=preserve_identity_census(directory,expected,command,result,time.monotonic()-start)
                 output,error=process.communicate(timeout=10)
@@ -1186,7 +1197,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 details=json.loads(details_output.read_text())
                 self.assertEqual(details['selected_inferior_pid'],expected['pid'])
                 self.assertEqual(details['selected_inferior']['starttime_before'],expected['starttime'])
-                self.assertEqual(identities[0]['namespace_pid'],int(ready.read_text()))
+                self.assertEqual(identities[0]['namespace_pid'],int(pid))
                 self.assertGreater(identities[0]['tracer_pid'],0)
                 self.assertEqual(identities[0]['original_sha256'],digest)
                 records=[json.loads(line.removeprefix('XSIM_LOGGER_RESULT '))for line in result.stdout.splitlines()if line.startswith('XSIM_LOGGER_RESULT ')]

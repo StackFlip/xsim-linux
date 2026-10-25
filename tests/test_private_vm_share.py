@@ -1,5 +1,6 @@
 """Exercise the production conversion/fork code with concurrent RMW writers."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -34,5 +35,15 @@ class PrivateVmShareTests(unittest.TestCase):
                                              str(binary), '--' + mode], capture_output=True,
                                             text=True, timeout=40)
                     self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
-                    failures = 0 if expected == 0 else 200
-                    self.assertIn(f'rounds=200 failures={failures}', result.stdout)
+                    if mode == 'no-protect':
+                        # A racy copy must lose writes in some rounds, but scheduling
+                        # can let individual rounds copy without a concurrent write.
+                        summary = re.search(r'^private_vm_share_fixture mode=no-protect '
+                                            r'rounds=200 failures=(\d+) uid=\d+$',
+                                            result.stdout, re.MULTILINE)
+                        self.assertIsNotNone(summary, result.stdout)
+                        self.assertGreater(int(summary[1]), 0, result.stdout)
+                        self.assertLessEqual(int(summary[1]), 200, result.stdout)
+                    else:
+                        failures = 0 if expected == 0 else 200
+                        self.assertIn(f'rounds=200 failures={failures}', result.stdout)

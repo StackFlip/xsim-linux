@@ -47,12 +47,18 @@ int main(int argc, char **argv) {
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 5
-                while not ready.exists() and time.monotonic() < deadline:
+                # The ready path exists briefly before stdio flushes its PID.
+                pid = ''
+                while time.monotonic() < deadline:
+                    if ready.exists():
+                        pid = ready.read_text().strip()
+                    if pid.isdecimal() and int(pid) > 0:
+                        break
                     time.sleep(.01)
-                self.assertTrue(ready.exists())
+                self.assertTrue(pid.isdecimal() and int(pid) > 0, 'fixture did not publish a PID')
                 debug_prefix = observer_prefix('xsim-native-aux', {'XSIM_SEMAPHORE_INJECT_GO': str(go)})
                 environment = dict(os.environ, XSIM_SEMAPHORE_INJECT_GO=str(go))
-                result = subprocess.run([*debug_prefix, 'gdb', '-nx', '-q', '-batch', '-p', ready.read_text(),
+                result = subprocess.run([*debug_prefix, 'gdb', '-nx', '-q', '-batch', '-p', pid,
                     '-x', str(observer)],
                     env=environment, capture_output=True, text=True, timeout=20)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
