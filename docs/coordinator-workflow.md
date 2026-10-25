@@ -30,7 +30,13 @@ See `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md:107-124`.
 
 For new qualification use `--contract suite-v1 --qualify --receipt NEW.json`,
 plus repeated `--observer`, `--dependency` for adapters, and `--test` for exact
-unittest files. It loads those test files and runs unittest synchronously.
+unittest files. It compiles the captured, hashed source bytes of those test files
+and runs unittest synchronously. During the run a scoped import loader compiles
+declared Python observers and dependencies from their captured source bytes too,
+bypassing bytecode caches and previously loaded copies. It preserves import names
+and package metadata, then restores prior module and package bindings. This
+binding covers imports in the qualification process; subprocess interpreters and
+undeclared imports retain their own loading behavior.
 Only positive test count, zero failures/errors/skips/unexpected successes and
 unchanged hashes publish a receipt. Each declared input must be read, executed
 or passed to a subprocess during qualification; hashing alone does not count.
@@ -71,7 +77,9 @@ cause refusal and are preserved. Activation is pending for this checkout.
 
 The hook reads the checker from the index. It parses NUL-delimited staged paths,
 including both rename paths, and follows local imports and literal observer
-adapter/template paths to select tests. Launcher, readiness, checker and hook
+adapter/template paths to select tests. Selection unions results from the
+independent HEAD and staged dependency graphs, then runs
+only tests present in the staged tree. Launcher, readiness, checker and hook
 changes also select the existing parent terminal-wait/lost-main and shutdown
 pause-volume regressions. Documentation-only commits exit before source parsing,
 export or test launch. Tests run against a temporary export of the staged tree

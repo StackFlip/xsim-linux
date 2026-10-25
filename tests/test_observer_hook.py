@@ -135,6 +135,39 @@ class ObserverHookTests(unittest.TestCase):
         self.assertIn('test_tiny_observer', result.stdout)
         self.assertIn('ModuleNotFoundError', result.stderr)
 
+    def test_renamed_observer_updated_consumer_and_transitive_change_select_staged_test(self):
+        (self.repo/'tools/shared.py').write_text('VALUE = 7\n')
+        (self.repo/'tools/adapter.py').write_text('import shared\nVALUE = shared.VALUE\n')
+        (self.repo/'tools/tiny_observer.py').write_text('import adapter\nVALUE = adapter.VALUE\n')
+        self.git('add', 'tools')
+        self.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'fixture dependency chain')
+        self.git('mv', 'tools/tiny_observer.py', 'tools/tiny.py')
+        (self.repo/'tests/test_tiny_observer.py').write_text(
+            'import unittest, tiny\nclass Tiny(unittest.TestCase):\n'
+            ' def test_staged_value(self): self.assertEqual(tiny.VALUE, 7)\n')
+        (self.repo/'tools/shared.py').write_text('VALUE = 99\n')
+        self.git('add', 'tools/shared.py', 'tests/test_tiny_observer.py')
+        self.assertIn(b'R100\ttools/tiny_observer.py\ttools/tiny.py',
+                      self.git('diff', '--cached', '--name-status', '--find-renames'))
+        # A repaired worktree must not conceal the indexed bad transitive input.
+        (self.repo/'tools/shared.py').write_text('VALUE = 7\n# unstaged repair\n')
+        before = [self.git(*args) for args in [('ls-files', '--stage', '-z'),
+                                              ('diff', '--binary'), ('diff', '--cached', '--binary')]]
+        result = self.check()
+        self.assertEqual(result.returncode, 1, result.stdout+result.stderr)
+        self.assertIn('test_tiny_observer', result.stdout)
+        self.assertIn('99 != 7', result.stderr)
+        self.assertEqual(before, [self.git(*args) for args in [('ls-files', '--stage', '-z'),
+                                                             ('diff', '--binary'), ('diff', '--cached', '--binary')]])
+        # With the indexed helper repaired, conflicting unstaged bytes stay unused.
+        (self.repo/'tools/shared.py').write_text('VALUE = 7\n# staged repair\n')
+        self.git('add', 'tools/shared.py')
+        (self.repo/'tools/shared.py').write_text('VALUE = 99\n# unstaged failure\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('test_tiny_observer', result.stdout)
+        self.assertEqual((self.repo/'tools/shared.py').read_text(), 'VALUE = 99\n# unstaged failure\n')
+
     def test_gdb_imports_staged_adapter_despite_observer_inserting_live_workspace(self):
         # This authored GDB argv double executes Python setup and source only.
         # Existing observer tests provide the real signal/trap/fault coverage.

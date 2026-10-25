@@ -144,7 +144,8 @@ def staged(root, base=BASE):
             previous = {m.name: tar.extractfile(m).read() for m in tar.getmembers()
                         if m.isfile() and m.name.startswith(('tools/', 'tests/')) and
                         (m.name.endswith('.py') or '.gdb' in m.name)}
-    modules = [m for m in select(paths, previous | files) if 'tests/' + m + '.py' in files]
+    selected = set(select(paths, previous)) | set(select(paths, files))
+    modules = sorted(m for m in selected if 'tests/' + m + '.py' in files)
     if not modules:
         print('Observer check: no affected observer tests.')
         return 0

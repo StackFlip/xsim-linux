@@ -7,6 +7,8 @@ import argparse
 import contextlib
 import hashlib
 import importlib
+import importlib.abc
+import importlib.machinery
 import io
 import json
 import math
@@ -108,6 +110,77 @@ def validate(contract, receipt, observers, dependencies=(), tests=(), completion
     return record
 
 
+@contextlib.contextmanager
+def source_imports(sources):
+    """Bind declared imports to captured bytes, restoring module/package bindings."""
+    original_modules = sys.modules.copy()
+    saved = {}
+    bindings = {}
+    loaded = set()
+    missing = object()
+
+    def remember_binding(name):
+        parent, _, child = name.rpartition('.')
+        package = sys.modules.get(parent)
+        if package is not None:
+            key = (package, child)
+            bindings.setdefault(key, getattr(package, child, missing))
+
+    loader_type = importlib.machinery.SourceFileLoader
+    original_get_code = loader_type.get_code
+
+    def source_code(loader, fullname):
+        source = sources.get(str(Path(loader.path).resolve()))
+        if source is not None:
+            remember_binding(fullname)
+            loaded.add(fullname)
+            return compile(source, loader.path, 'exec', dont_inherit=True)
+        return original_get_code(loader, fullname)
+
+    class SourceFinder(importlib.abc.MetaPathFinder):
+        def find_spec(self, fullname, path=None, target=None):
+            spec = importlib.machinery.PathFinder.find_spec(fullname, path)
+            if spec is not None and spec.origin and str(Path(spec.origin).resolve()) in sources:
+                remember_binding(fullname)
+                loaded.add(fullname)
+                return spec
+            return None
+
+    finder = SourceFinder()
+    try:
+        for name, module in list(sys.modules.items()):
+            filename = getattr(module, '__file__', None)
+            if filename and str(Path(filename).resolve()) in sources:
+                saved[name] = module
+                remember_binding(name)
+        for name in saved:
+            sys.modules.pop(name)
+        # `from package import child` also consults the package attribute.
+        for package, child in bindings:
+            if hasattr(package, child):
+                delattr(package, child)
+        # Also cover spec_from_file_location(...).loader.exec_module(), used
+        # by existing observer tests without going through a meta-path finder.
+        loader_type.get_code = source_code
+        sys.meta_path.insert(0, finder)
+        yield
+    finally:
+        loader_type.get_code = original_get_code
+        if finder in sys.meta_path:
+            sys.meta_path.remove(finder)
+        for name in loaded | saved.keys():
+            if name in original_modules:
+                sys.modules[name] = original_modules[name]
+            else:
+                sys.modules.pop(name, None)
+        for (package, child), value in bindings.items():
+            if value is missing:
+                if hasattr(package, child):
+                    delattr(package, child)
+            else:
+                setattr(package, child, value)
+
+
 def qualify(receipt, observers, dependencies, tests):
     """Run explicit unittest files synchronously; publish only complete success.
 
@@ -121,6 +194,10 @@ def qualify(receipt, observers, dependencies, tests):
     receipt = Path(receipt).resolve()
     if any(p.exists() for p in (receipt, receipt.with_suffix('.stdout'), receipt.with_suffix('.stderr'))):
         raise ValueError('qualification output already exists')
+    sources = {p: Path(p).read_bytes() for p in declared if Path(p).suffix == '.py'}
+    if any(hashlib.sha256(source).hexdigest() != inputs[group][p]
+           for group in inputs for p, source in sources.items() if p in inputs[group]):
+        raise ValueError('source drift before qualification')
     used = set()
     active = True
 
@@ -147,7 +224,7 @@ def qualify(receipt, observers, dependencies, tests):
     try:
         sys.path[:0] = list(dict.fromkeys(str(Path(p).parent) for p in declared))
         suite = unittest.TestSuite()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr), source_imports(sources):
             for path in inputs['tests']:
                 module = importlib.import_module(Path(path).stem)
                 if Path(module.__file__).resolve() != Path(path):

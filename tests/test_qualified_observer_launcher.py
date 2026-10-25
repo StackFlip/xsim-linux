@@ -1,10 +1,14 @@
 """Receipt refusals must precede even the controller's first sentinel write."""
 import copy
+import importlib
 import json
+import os
 from pathlib import Path
+import py_compile
 import sys
 import tempfile
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -12,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools'))
 import launch_qualified_observer as launcher
 
-BASE = Path('/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1/tests')
+BASE = Path('/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r2/tests')
 
 
 class QualifiedObserverLauncherTests(unittest.TestCase):
@@ -154,3 +158,180 @@ class QualifiedObserverLauncherTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             launcher.qualify(self.work/'empty.json', [self.source], [], [test])
         self.assertFalse((self.work/'empty.json').exists())
+
+    def cached_source(self, path, source):
+        path.write_text(source)
+        original = path.stat()
+        cache = Path(py_compile.compile(str(path), doraise=True))
+        return original, cache, cache.read_bytes()
+
+    def replace_same_metadata(self, path, source, original):
+        self.assertEqual(len(source.encode()), original.st_size)
+        path.write_text(source)
+        os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+        self.assertEqual(path.stat().st_mtime_ns, original.st_mtime_ns)
+
+    def qualify_with_controller(self, label, test, dependencies=(), success=False):
+        self.inner = self.work/(label+'.json')
+        extra = ['--qualify', '--test', str(test)]
+        for path in dependencies:
+            extra += ['--dependency', str(path)]
+        self.assertEqual(self.launch('suite-v1', extra), 0 if success else 2)
+        self.assertEqual(self.inner.exists(), success)
+        self.assertEqual(self.sentinel.exists(), success)
+        if success:
+            proof = launcher.validate('suite-v1', self.inner, [self.source], dependencies, [test])
+            self.assertEqual(proof['tests_run'], 1)
+            self.sentinel.unlink()
+        else:
+            self.assertIn('FAIL:', self.inner.with_suffix('.stderr').read_text())
+
+    def test_current_test_bytes_override_stale_bytecode_and_loaded_tests(self):
+        for preloaded in (False, True):
+            with self.subTest(preloaded=preloaded):
+                name = 'test_cached_' + self.work.name + str(preloaded)
+                test = self.work/(name+'.py')
+                passing = ('import unittest\nfrom pathlib import Path\n'
+                           'class Fixture(unittest.TestCase):\n def test_current(self):\n'
+                           '  Path('+repr(str(self.source))+').read_bytes()\n'
+                           '  self.assertEqual(1, 1)\n')
+                failing = passing.replace('assertEqual(1, 1)', 'assertEqual(1, 2)')
+                original, cache, cached = self.cached_source(test, passing)
+                self.addCleanup(sys.modules.pop, name, None)
+                with patch.object(sys, 'path', [str(self.work), *sys.path]):
+                    old = importlib.import_module(name) if preloaded else None
+                    self.replace_same_metadata(test, failing, original)
+                    self.qualify_with_controller('test-fail-'+str(preloaded), test)
+                    self.assertEqual(cache.read_bytes(), cached)
+                    if old is not None:
+                        self.assertIs(sys.modules[name], old)
+                    else:
+                        self.assertNotIn(name, sys.modules)
+                    # A stale *failing* cache must not block current passing bytes.
+                    _, cache, cached = self.cached_source(test, failing)
+                    self.replace_same_metadata(test, passing, original)
+                    self.qualify_with_controller('test-pass-'+str(preloaded), test, success=True)
+                    self.assertEqual(cache.read_bytes(), cached)
+                    if old is not None:
+                        self.assertIs(sys.modules[name], old)
+
+    def test_declared_python_imports_override_caches_and_restore_package_identity(self):
+        for preloaded in (False, True):
+            for target in ('observer', 'dependency'):
+                with self.subTest(preloaded=preloaded, target=target):
+                    name = 'qualified_' + self.work.name + str(preloaded) + target
+                    package = self.work/name
+                    package.mkdir()
+                    (package/'__init__.py').write_text('')
+                    observer = package/'observer.py'
+                    dependency = package/'dependency.py'
+                    observer_body = 'from . import dependency\nVALUE = 1\n'
+                    dependency_body = 'VALUE = 1\n'
+                    observer.write_text(observer_body)
+                    dependency.write_text(dependency_body)
+                    self.source = observer
+                    test = self.work/('test_'+name+'.py')
+                    test.write_text('import sys, unittest\nfrom '+name+' import observer, dependency\n'
+                                    'class Fixture(unittest.TestCase):\n def test_imports(self):\n'
+                                    '  self.assertIs(observer, sys.modules[observer.__name__])\n'
+                                    '  self.assertEqual(observer.__package__, '+repr(name)+')\n'
+                                    '  self.assertIs(observer.dependency, dependency)\n'
+                                    '  self.assertEqual(observer.VALUE, 1)\n'
+                                    '  self.assertEqual(dependency.VALUE, 1)\n')
+                    changed = observer if target == 'observer' else dependency
+                    passing = observer_body if target == 'observer' else dependency_body
+                    original, cache, cached = self.cached_source(changed, passing)
+                    for module in (name, name+'.observer', name+'.dependency', test.stem):
+                        self.addCleanup(sys.modules.pop, module, None)
+                    with patch.object(sys, 'path', [str(self.work), *sys.path]):
+                        old = importlib.import_module(name+'.observer') if preloaded else None
+                        old_dependency = sys.modules.get(name+'.dependency')
+                        self.replace_same_metadata(changed, passing.replace('VALUE = 1', 'VALUE = 2'), original)
+                        label = str(preloaded)+'-'+target
+                        self.qualify_with_controller('input-fail-'+label, test, [dependency])
+                        self.assertEqual(cache.read_bytes(), cached)
+                        self.replace_same_metadata(changed, passing, original)
+                        self.qualify_with_controller('input-pass-'+label, test, [dependency], success=True)
+                        if old is not None:
+                            self.assertIs(sys.modules[name+'.observer'], old)
+                            self.assertIs(sys.modules[name].observer, old)
+                            self.assertIs(sys.modules[name+'.dependency'], old_dependency)
+                            self.assertIs(sys.modules[name].dependency, old_dependency)
+                        else:
+                            self.assertNotIn(name+'.observer', sys.modules)
+                            self.assertNotIn(name+'.dependency', sys.modules)
+                            self.assertFalse(hasattr(sys.modules[name], 'observer'))
+                            self.assertFalse(hasattr(sys.modules[name], 'dependency'))
+
+    def test_explicit_source_loaders_execute_declared_bytes_and_restore_loader(self):
+        dependency = self.work/'dependency.py'
+        self.source.write_text('VALUE = 1\n')
+        dependency.write_text('VALUE = 1\n')
+        test = self.work/('test_explicit_'+self.work.name+'.py')
+        test.write_text('import importlib.util, unittest\n'
+                        'class Fixture(unittest.TestCase):\n def test_sources(self):\n'
+                        '  for name, path in '+repr([('observer', str(self.source)), ('dependency', str(dependency))])+':\n'
+                        '   spec = importlib.util.spec_from_file_location(name, path)\n'
+                        '   module = importlib.util.module_from_spec(spec)\n'
+                        '   spec.loader.exec_module(module)\n'
+                        '   self.assertEqual(module.__name__, name)\n'
+                        '   self.assertEqual(module.VALUE, 1)\n')
+        original_loader = importlib.machinery.SourceFileLoader.get_code
+        for target in (self.source, dependency):
+            with self.subTest(target=target):
+                original, cache, cached = self.cached_source(target, 'VALUE = 1\n')
+                self.replace_same_metadata(target, 'VALUE = 2\n', original)
+                self.qualify_with_controller('explicit-fail-'+target.stem, test, [dependency])
+                self.assertIs(importlib.machinery.SourceFileLoader.get_code, original_loader)
+                self.assertEqual(cache.read_bytes(), cached)
+                self.replace_same_metadata(target, 'VALUE = 1\n', original)
+                self.qualify_with_controller('explicit-pass-'+target.stem, test, [dependency], success=True)
+                self.assertIs(importlib.machinery.SourceFileLoader.get_code, original_loader)
+
+    def test_registered_direct_and_explicit_loaders_restore_entry_module_state(self):
+        dependency = self.work/'registered_dependency.py'
+        self.source.write_text('VALUE = 1\n')
+        dependency.write_text('VALUE = 1\n')
+        for mode in ('direct', 'explicit'):
+            for preloaded in (False, True):
+                with self.subTest(mode=mode, preloaded=preloaded):
+                    label = mode+str(preloaded)
+                    names = ['registered_'+label+'_'+p.stem+'_'+self.work.name
+                             for p in (self.source, dependency)]
+                    originals = {}
+                    for name, path in zip(names, (self.source, dependency)):
+                        self.addCleanup(sys.modules.pop, name, None)
+                        if preloaded:
+                            original = types.ModuleType(name)
+                            original.__file__ = str(path)
+                            original.VALUE = 99
+                            sys.modules[name] = original
+                            originals[name] = original
+                    test = self.work/('test_registered_'+label+'_'+self.work.name+'.py')
+                    test.write_text('import importlib.util, importlib.machinery, sys, unittest\n'
+                                    'class Fixture(unittest.TestCase):\n def test_registered(self):\n'
+                                    '  for name, path in '+repr(list(zip(names, map(str, (self.source, dependency)))))+':\n'
+                                    '   if '+repr(mode)+' == "direct":\n'
+                                    '    module = importlib.machinery.SourceFileLoader(name, path).load_module()\n'
+                                    '   else:\n'
+                                    '    spec = importlib.util.spec_from_file_location(name, path)\n'
+                                    '    module = importlib.util.module_from_spec(spec)\n'
+                                    '    sys.modules[name] = module\n'
+                                    '    spec.loader.exec_module(module)\n'
+                                    '   self.assertIs(sys.modules[name], module)\n'
+                                    '   self.assertEqual(module.VALUE, 1)\n')
+                    before_loader = importlib.machinery.SourceFileLoader.get_code
+                    before_path, before_meta = sys.path[:], sys.meta_path[:]
+                    for phase, value in (('pass', 1), ('fail', 2), ('repeat', 1)):
+                        self.source.write_text('VALUE = '+str(value)+'\n')
+                        self.qualify_with_controller('registered-'+label+'-'+phase, test,
+                                                     [dependency], success=value == 1)
+                        for name in names:
+                            if preloaded:
+                                self.assertIs(sys.modules[name], originals[name])
+                                self.assertEqual(originals[name].VALUE, 99)
+                            else:
+                                self.assertNotIn(name, sys.modules)
+                        self.assertIs(importlib.machinery.SourceFileLoader.get_code, before_loader)
+                        self.assertEqual(sys.path, before_path)
+                        self.assertEqual(sys.meta_path, before_meta)
