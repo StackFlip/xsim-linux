@@ -1040,3 +1040,63 @@ request and argument/result behind this original volume-URL metadata failure.
 No background dispatch or original remains owned by r53.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Codex parallel acceleration and next filesystem capture
+
+The user supplied a Codex dashboard showing 74% weekly allowance left and asked
+for less waiting. At 17:18 UTC the coordinator assigned independent receiver
+qualification and filesystem analysis alongside the current bootstrap work.
+Exact briefs, returned model/options and user screenshot path are in
+`.cache/evidence/coordinator-resume-20261026/codex-parallel-acceleration.json`.
+Children use Codex gpt-6.1-sol, high reasoning, priority service. Parallelism is
+between owners/read-only tasks; local controls within one live prefix stay
+sequential so their process censuses remain interpretable.
+
+R53 commits 32df725 after two original windows. Independent review passes the
+bounded diagnostic: real registration -50 follows a false/null NSURLVolumeURLKey
+lookup and original Cocoa 256/underlying POSIX 22 conversion; lsd continues to
+ExtensionKit. The filesystem producer remains unmeasured. The reviewed frozen
+archives, 870-test receipt and lifecycle limits are in
+`r53-independent-result-review.json` under the resume evidence. Exactly one r53
+window remains. The same child prepares that final request/result capture using
+current-provider getattrlist/getattrlistat fields. Historical code rejecting
+volume bits is a candidate; a separate read-only audit now authenticates the
+exact frozen c0639e7f body. No native repair or new round budget is assigned.
+The mandatory exact-source synthetic gate remains before attachment. A new
+broad suite may follow closure and must pass before commit; an already-running
+suite is not discarded, and unchanged readers reuse the qualified receipt.
+
+Display r10 prepares frozen receiver 87938708 and rollback ba25b7fb, preserving
+four paired production changes, six identical companions, Indigo c14b8593 and
+687 retained assets. Eleven genuine jobs are staged with no original main loaded.
+Static/pairing/dependency review passes. Semaphore/interruption, workloop, SYNC,
+OFD/timed-OFD and standalone validator pass; power registration exits 0/21.051s.
+Paired transport exits 0/85.606s but its post-audit overlaps an owned diagnostic;
+a later passive census does not retroactively clear that lifecycle interval.
+Unsigned public-csops and display/HID positive controls remain failed.
+
+The csops audit establishes that fixture fc6b92ec has an ad-hoc/linker signature;
+its unsigned label proves no unsigned state. Expected 22 assumes binding/validity
+preconditions not joined in that invocation, while existing guards can return 45
+first. The separate baseline-mode control passes expected 45, proving unsupported
+public refusals only. The failed original control remains failed. The SFB probe
+supplies flags 8 and is refused 45 by the listener requiring 24. A compiled 24 variant
+is parked, unexecuted, pending capability/identity meaning. The SFB source-contract
+audit runs independently; no bit flip or provider rewrite is accepted as proof.
+
+Receiver lifecycle limitations remain explicit: the owner gdb/PID1 waitpid
+intervention reaps 6771/6786/7547 before the latest no-PID1 instruction. Its calls
+use null status pointers; raw 9/9/256 are earlier proc records, not returned wait
+statuses. Three later preparation tuples appear; current census retains 7604 and
+7619 while 7627 disappears without an established cause. New server 7918 is under
+owned subreaper 7910. Old process history cannot be restored. Exact reports,
+readiness review and updates are in display-r10-*.json under the resume evidence.
+Readiness remains held, attempts 0/3, no fresh at-load ACCEPT or original release.
+The owner handed back preparation while the source-contract work continues.
+
+The one-time host-tooling check is disabled and its updated review/report is
+complete in one-time-tooling-check-final-result.json. It establishes analysis
+use, not new-install causation for a runtime clear. Metrics and all four GUI
+checks remain unchanged. No other schedule or unrelated work is changed, and
+nothing is pushed.
