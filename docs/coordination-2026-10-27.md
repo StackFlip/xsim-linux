@@ -115,3 +115,45 @@ No new metric/GUI claim or other-owner window follows from this release.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Released invocation consumed before mutation; original counter stays1/3
+
+The single released c25 invocation closes at activation prepare with exit2
+"initial accepted server/census mismatch": len(live)==1 rejects the accepted
+server plus five pre-existing host mldr daemons. No journal/provider write,
+accepted stop/candidate start, original controller or Apple process occurs.
+Independently verified accepted-noop recovery returns0; full22inventory,
+ownercheck/rawcensus,10provider hashes/72assets/RO/no original/tracer pass.
+Exact record is r54/attempt-2-codex-correction/window-2-v3/
+closed-window-and-restoration.json under the existing evidence directory.
+This consumes the release invocation, not a second original window.
+Coordinator archives the issued release byte-for-byte and sets the live
+review-release.json accepted=false/consumed=true. No replay or third is allowed.
+
+Read-only baseline audit r54-baseline-census-audit-result.json under the resume
+evidence joins accepted server2859575/start1995288 to launchd2859590 and its
+four services2859595-2859598 by recorded parentage/start order. Loader hashes
+match acceptedmldr and historicalr45 documents these roles. This supports
+accepted-host ancestry, but service-image/root/prefix/current-server
+membership is not fully authenticated. Observer namespaces are not target
+daemon namespace proof. Do not loosen to count<=6 or kill to satisfy a count.
+Next narrow owner task must collect the missing lifetime-rechecked metadata
+and use identity-bound membership, preserving post-stop quiescence; current
+owner finishes verification/checkpoint first. Unintegrated census drafts are
+side evidence, not a qualified contract or runtime release.
+
+The authorized final full run fails892tests/384.196s, oneerror/no failure:
+the semaphore test correctly refuses a reused evidence directory. Both earlier
+context/backlight checks now pass. Preserve all failed runs and878unchanged
+source records. Coordinator authorizes one corrected whole run after isolated
+confirmation, using DIFFERENT unused output leaves for isolation and full run,
+and fresh mutable test-evidence roots where required. Fixed readonly inputs,
+PATH/SHELL/guard/source/assertions/deadlines remain unchanged; do not precreate
+a leaf that mkdir(exist_ok=False) owns. Exact mapping/streams/source closure
+must be recorded. No composite green or automatic retry loop. Final full green
+precedes known-scope main commit/no push/full attribution. No runtime replay,
+new Kimi/GLM, user/usage question, metric or GUI change follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
