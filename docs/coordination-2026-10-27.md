@@ -71,3 +71,47 @@ add no count; later-43 distinctness and r8 panic identity remain unassigned.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Window2 released after direct resolution of the final qualification witness
+
+Coordinator directly inspected the frozen supplementary test/launcher,
+command/receipt/streams and both controls. It invokes pinned restore.main,
+restores8synthetic files through real recovery functions, completes an owned
+Linux fixture startup and then runs the actual retained-inventory wrapper
+on private22-row/canonical data. Matching inventory returns0; a real canonical
+mismatch returns1 with the inventory-specific error. Independent ownercheck
+and census each return0 afterward, in asserted order. Native Darling is not
+started by this qualification. Supplementcb78ef68/8payloads, receipt2804d5b8,
+commandfb5f7f4f, current runtimec25/19payloads and coreffd/17payloads all
+authenticate; executed/frozen sources match and runtime/source hashes remain
+unchanged. This resolves exactly R5's missing restored-path witness.
+Direct review is
+`.cache/evidence/coordinator-resume-20261026/r54-restored-inventory-direct-review.json`.
+
+One bounded ORIGINAL WINDOW2 is explicitly released to the active Codex owner,
+using exact execution-capsule-v3 c25ca586 and coreffd4c87f, receiver6ae15b23/
+sender252b3db0 and existing b54p. Bound W/review-release.json is written;
+mirror/steer are r54-window2-release.json and r54-window2-release-delivery.json
+under the resume evidence directory. The reviewed --mode live entrypoint
+performs exact qualification/import/owner/budget checks before activation.
+Single invocation,<=600s,no retry or third window; budget is1/3 before load
+and will be2/3 only when the owner records the actual original attempt.
+
+The measured question is the same invocation's inner lookup/fileport/mmap/
+bridge result producing outer1, plus genuine child/PID/wait if observed.
+Pre-lookup attachment, startup success and the later registration-43 operation
+remain unknown until capture. On setup/capture failure retain evidence and
+close that invocation; never delete receipts to replay. Restore85fc6aad/r45,
+72assets/22entries/canonical state/real bridge and retain fresh owner census,
+including truthful command-versus-original wait and scoped ECHILD limits.
+
+After the released capture closes, the owner proceeds without waiting for
+morning input to ONE controlled evidence-retaining full-suite verification on
+final stable sources, then main result commit with both exact OpenAI/Kimi
+trailers and no push. The earlier failed892-test run remains failed and
+isolated2-test pass remains scoped; final green is still required before commit.
+No new metric/GUI claim or other-owner window follows from this release.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
