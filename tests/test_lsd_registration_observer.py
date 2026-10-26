@@ -45,6 +45,18 @@ int main(int argc,char**argv){
 
 
 class RegistrationObserverTests(unittest.TestCase):
+    def test_nested_attribute_calls_and_exact_return_buffers_across_images(self):
+        self.capture_attributes('normal')
+
+    def test_attribute_buffer_cap_is_explicit(self):
+        self.capture_attributes('capped')
+
+    def test_unreadable_attribute_pointer_is_not_fabricated(self):
+        self.capture_attributes('null-attributes')
+
+    def test_wrong_provider_image_refuses_before_attribute_observation(self):
+        self.capture_attributes('wrong-provider')
+
     def test_descriptor_mount_lookup_uses_exact_target_namespace(self):
         def read(path,*args,**kwargs):
             if str(path)=='/proc/self/mountinfo':return '1 0 0:10 / / rw - tmpfs x rw\n'
@@ -121,6 +133,127 @@ class RegistrationObserverTests(unittest.TestCase):
                     out,err=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')
                 self.assertIn('detached',record['detach'].lower())
             if child.poll() is None:self.assertIn('TracerPid:\t0',Path('/proc',str(child.pid),'status').read_text())
+        finally:
+            if child.poll() is None:child.kill()
+            out,err=child.communicate();(d/'fixture.stdout').write_text(out);(d/'fixture.stderr').write_text(err)
+            (d/'terminal.json').write_text(json.dumps(dict(returncode=child.returncode,mode=mode))+'\n')
+
+    def capture_attributes(self,mode):
+        base=Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT','/mnt/DATA/xsim-linux-cache/r53-fixtures')).resolve()
+        base.mkdir(parents=True,exist_ok=True)
+        d=Path(tempfile.mkdtemp(dir=base,prefix='attributes-'+mode+'-'))
+        provider=r'''
+#include <stdint.h>
+#include <string.h>
+struct attrs {uint16_t count,reserved;uint32_t common,volume,directory,file,fork;};
+long fixture_getattrlistat(int fd,const char *path,const struct attrs *a,void *b,unsigned long n,unsigned long options){
+ __asm__ volatile(".global fixture_body_check\nfixture_body_check:\nnop");
+ if(!a)return -14;
+ if(a->volume){__asm__ volatile(".global fixture_reject\nfixture_reject:\nnop");return -22;}
+ if(n<4)return -22;
+ __asm__ volatile(".global fixture_success\nfixture_success:\nnop");
+ memset(b,0x6d,n);*(uint32_t*)b=n;return 0;
+}
+long fixture_getattrlist(const char *path,const struct attrs *a,void *b,unsigned long n,unsigned long options){
+ return fixture_getattrlistat(-100,path,a,b,n,options);
+}
+'''
+        source=r'''
+#define _GNU_SOURCE
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/prctl.h>
+static volatile sig_atomic_t handled;
+static void handler(int s){handled++;}
+struct attrs {uint16_t count,reserved;uint32_t common,volume,directory,file,fork;};
+extern long fixture_getattrlist(const char*,const struct attrs*,void*,unsigned long,unsigned long);
+extern long fixture_getattrlistat(int,const char*,const struct attrs*,void*,unsigned long,unsigned long);
+int main(int argc,char**argv){
+ alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+ while(access(argv[2],F_OK))usleep(1000);
+ raise(SIGRTMIN+1);__asm__ volatile("int3");
+ unsigned char buffer[32];memset(buffer,0xa5,sizeof(buffer));
+ struct attrs a={5,0,0x4010,0x1000,0,0,0};
+ fixture_getattrlist("/outside/before",&a,buffer,sizeof(buffer),0x20);
+ __asm__ volatile(".global fixture_property\nfixture_property:\nnop");
+ fixture_getattrlist("/selected/bundle",argv[3][0]=='n'?0:&a,buffer,sizeof(buffer),0x20);
+ a.common=0x10;a.volume=0;a.directory=2;a.file=0x1000;
+ int fd=open("/",O_RDONLY);
+ fixture_getattrlistat(fd,"selected-relative",&a,buffer,sizeof(buffer),0x25);
+ close(fd);
+ __asm__ volatile("xor %%eax,%%eax\n.global fixture_resource_result\nfixture_resource_result:\nnop":::"rax");
+ fixture_getattrlist("/outside/after",&a,buffer,sizeof(buffer),0);
+ printf("handled=%d\n",handled);fflush(stdout);
+ *(volatile int*)0=1;
+}
+'''
+        (d/'provider.c').write_text(provider);(d/'fixture.c').write_text(source)
+        for argv in [['cc','-shared','-fPIC','-g','-O0','-o',str(d/'provider.so'),str(d/'provider.c')],
+                     ['cc','-g','-O0','-no-pie','-o',str(d/'fixture'),str(d/'fixture.c'),str(d/'provider.so')]]:
+            r=subprocess.run(argv,capture_output=True,text=True);self.assertEqual(r.returncode,0,r.stderr)
+        def symbols(path):
+            return {l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm','-n',str(path)],text=True).splitlines() if len(l.split())==3}
+        main_symbols=symbols(d/'fixture');provider_symbols=symbols(d/'provider.so')
+        def image(path,text_vm):return dict(image=str(path),sha256=hashlib.sha256(path.read_bytes()).hexdigest(),text_vm=text_vm,fat_offset=0)
+        config=dict(image(d/'fixture',0x400000),images=dict(provider=image(d/'provider.so',0)),initial=['property'],helper_directory=str(HELPER.parent),release_path=str(d/'go'))
+        stages=dict(property=dict(vm=main_symbols['fixture_property'],select_thread=True,scope=True,add=['getattr_entry','getattrat_entry','resource_result']),
+                    resource_result=dict(vm=main_symbols['fixture_resource_result'],once=False,capture=dict(result='rax'),remove=['getattr_entry','getattrat_entry','getattr_return','getattrat_return','body']))
+        for role,kind in [('getattr','getattrlist'),('getattrat','getattrlistat')]:
+            stages[role+'_entry']=dict(vm=provider_symbols['fixture_'+kind],image='provider',selected_only=True,remember=True,
+                capture=dict(request="attr_request('"+kind+"',r)"),next_address='word(rsp)',add=[role+'_return'])
+            stages[role+'_return']=dict(vm=0,selected_only=True,capture=dict(response="attr_result(saved['"+role+"_entry']['request'],rax)"),add=[role+'_entry'])
+        stages['getattrat_entry']['next_stage']="'body'"
+        stages['body']=dict(vm=provider_symbols['fixture_body_check'],image='provider',selected_only=True,
+                            capture=dict(attributes="attrlist(saved['getattrat_entry']['request']['attributes']['address'])"),
+                            next_stage="'reject' if saved['getattrat_entry']['request']['attributes'].get('volume',0) else 'success'")
+        for name in ['reject','success']:
+            stages[name]=dict(vm=provider_symbols['fixture_'+name],image='provider',selected_only=True)
+        stages['getattrat_return']['remove']=['reject','success']
+        stages['resource_result']['remove']+=['reject','success']
+        config['stages']=stages
+        if mode=='capped':config['max_attribute_bytes']=8
+        if mode=='wrong-provider':config['images']['provider']['sha256']='0'*64
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go'),'null' if mode=='null-attributes' else 'valid'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            end=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            r=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(r.stdout);(d/'gdb.stderr').write_text(r.stderr)
+            self.assertEqual(r.returncode,0,r.stderr)
+            rows=[json.loads(l.removeprefix('XSIM_REGISTRATION_RESULT ')) for l in r.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')]
+            self.assertEqual(len(rows),1,r.stdout+r.stderr);record=rows[0]
+            if mode=='wrong-provider':
+                self.assertEqual(record['outcome'],'observer-error');self.assertIn('verified mapped image',record['error'])
+                self.assertEqual([e['kind'] for e in record['events']],['property'])
+            else:
+                self.assertIsNone(record['error'],r.stdout+r.stderr);self.assertEqual(record['outcome'],'fault');self.assertEqual(len(record['traps']),1)
+                entries=[e['request'] for e in record['events'] if 'request' in e];returns=[e['response'] for e in record['events'] if 'response' in e]
+                self.assertEqual(len(entries),3);self.assertEqual(len(returns),3)
+                self.assertEqual([e['path'] for e in entries],['/selected/bundle','/selected/bundle','selected-relative'])
+                self.assertEqual([e['scope']['role'] for e in entries],['property']*3)
+                self.assertEqual([e['scope']['event_index'] for e in entries],[0]*3)
+                self.assertEqual(entries[1]['dirfd'],-100);self.assertGreaterEqual(entries[2]['dirfd'],0);self.assertEqual(entries[2]['dirfd_link']['path'],'/')
+                self.assertEqual(entries[0]['capacity'],32);self.assertEqual(entries[0]['options'],0x20)
+                if mode=='null-attributes':self.assertEqual(entries[0]['attributes']['unavailable'],'null attribute pointer')
+                else:
+                    a=entries[0]['attributes'];self.assertEqual([a[k] for k in ['count','reserved','common','volume','directory','file','fork']],[5,0,0x4010,0x1000,0,0,0])
+                self.assertEqual([e['raw_result_signed64'] for e in returns],[-14,-14,0] if mode=='null-attributes' else [-22,-22,0])
+                self.assertTrue(returns[0]['buffer_unchanged']);self.assertFalse(returns[2]['buffer_unchanged'])
+                after=returns[2]['buffer_after'];self.assertEqual(after['captured_length'],8 if mode=='capped' else 32);self.assertEqual(after['capped'],mode=='capped')
+                self.assertEqual(bytes.fromhex(after['bytes'])[:8],b'\x20\x00\x00\x00mmmm')
+                self.assertEqual(len([e for e in record['events'] if e['kind']=='resource_result']),1)
+                self.assertEqual(len([e for e in record['events'] if e['kind']=='reject']),0 if mode=='null-attributes' else 1)
+                self.assertEqual(len([e for e in record['events'] if e['kind']=='success']),1)
+            self.assertIn('detached',record['detach'].lower())
+            out,err=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')
         finally:
             if child.poll() is None:child.kill()
             out,err=child.communicate();(d/'fixture.stdout').write_text(out);(d/'fixture.stderr').write_text(err)

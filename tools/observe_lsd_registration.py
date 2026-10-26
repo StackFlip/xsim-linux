@@ -20,7 +20,7 @@ handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
 handle SIGINT stop print nopass'''
 
 BODY = r'''
-import gdb, json, pathlib, time, sys
+import gdb, json, pathlib, struct, time, sys
 sys.path.insert(0, SOURCE_ROOT)
 if CONFIG.get('helper_directory'):
     sys.path.insert(0, CONFIG['helper_directory'])
@@ -33,6 +33,8 @@ retired_sites = []
 connected = False
 pending_change = None
 selected_thread = None
+selected_scope = None
+saved = {}
 last_signal = None
 started = time.monotonic()
 def memory(a, n):
@@ -51,17 +53,74 @@ def opaque(a, n=128):
     if not a: return dict(address=0)
     try: return dict(address=a, bytes=memory(a,n).hex())
     except gdb.error as error: return dict(address=a, unavailable=str(error))
+def attrlist(address):
+    if not address: return dict(address=0, unavailable='null attribute pointer')
+    try:
+        raw=memory(address,24)
+        count,reserved,*words=struct.unpack('<HH5I',raw)
+        return dict(address=address,bytes=raw.hex(),count=count,reserved=reserved,
+                    **dict(zip(('common','volume','directory','file','fork'),words)))
+    except gdb.error as error: return dict(address=address, unavailable=str(error))
+def bounded_buffer(address,capacity):
+    if capacity<0: raise ValueError('negative buffer capacity')
+    length=min(capacity,CONFIG.get('max_attribute_bytes',65536))
+    value=opaque(address,length) if length else dict(address=address,bytes='')
+    return dict(value,capacity=capacity,captured_length=length,capped=length<capacity)
+def attr_request(kind,r):
+    at=kind=='getattrlistat'
+    directory=r['rdi'] & 0xffffffff if at else None
+    if directory is not None and directory & 0x80000000: directory-=0x100000000
+    path=r['rsi'] if at else r['rdi']
+    attributes=r['rdx'] if at else r['rsi']
+    buffer=r['rcx'] if at else r['rdx']
+    capacity=r['r8'] if at else r['rcx']
+    options=r['r9'] if at else r['r8']
+    def link(path):
+        try: return dict(path=str(path.readlink()))
+        except OSError as error: return dict(unavailable=str(error))
+    return dict(operation=kind,scope=selected_scope,path_address=path,path=string(path),dirfd=directory,
+                cwd=link(pathlib.Path('/proc/%d/cwd'%pid)),
+                dirfd_link=link(pathlib.Path('/proc/%d/fd/%d'%(pid,directory)))
+                    if directory is not None and directory>=0 else None,
+                attributes=attrlist(attributes),buffer_address=buffer,capacity=capacity,
+                options=options,buffer_before=bounded_buffer(buffer,capacity),
+                return_address=word(r['rsp']),entry_rsp=r['rsp'],
+                request_event_index=len(state['events']))
+def attr_result(request,value):
+    after=bounded_buffer(request['buffer_address'],request['capacity'])
+    raw=value & 0xffffffffffffffff
+    signed=raw-0x10000000000000000 if raw & 0x8000000000000000 else raw
+    return dict(request=request,raw_result_signed64=signed,buffer_after=after,
+                buffer_unchanged=after.get('bytes')==request['buffer_before'].get('bytes')
+                    if 'bytes' in after and 'bytes' in request['buffer_before'] else None,
+                returned_bytes_scope='captured buffer after return, including on error')
 def emit(kind, **values):
     row = dict(kind=kind, unix_time=time.time(), monotonic_ns=time.monotonic_ns(), **values)
     state['events'].append(row)
     print('XSIM_REGISTRATION_EVENT '+json.dumps(row), flush=True)
 def evaluate(expression, registers):
-    return eval(expression, {'__builtins__':{}}, dict(registers, word=word, string=string, opaque=opaque, slide=slide))
+    return eval(expression, {'__builtins__':{}}, dict(registers, r=registers, saved=saved,
+                word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,
+                attr_request=attr_request, attr_result=attr_result))
 def add(name, address=None):
     spec = CONFIG['stages'][name]
-    address = slide+spec['vm'] if address is None else address
     maps = pathlib.Path('/proc/%d/maps'%pid).read_text()
-    state['validations'].append(checked_image_site(pid,maps,CONFIG['image'],address,CONFIG['sha256'],memory))
+    if address is None:
+        image=CONFIG['images'][spec['image']] if 'image' in spec else CONFIG
+        row=next(line.split(maxsplit=5) for line in maps.splitlines()
+                 if 'r-x' in line and line.endswith(image['image']))
+        image_slide=int(row[0].split('-')[0],16)-(image['text_vm']+int(row[2],16)-image['fat_offset'])
+        address=image_slide+spec['vm']
+        validation=checked_image_site(pid,maps,image['image'],address,image['sha256'],memory)
+    else:
+        validation=None; errors=[]
+        for image in [CONFIG,*CONFIG.get('images',{}).values()]:
+            try:
+                validation=checked_image_site(pid,maps,image['image'],address,image['sha256'],memory)
+                break
+            except (ValueError,OSError) as error: errors.append(str(error))
+        if validation is None: raise ValueError('return site has no authenticated declared image: '+repr(errors))
+    state['validations'].append(dict(validation,role=name))
     if name in sites: raise ValueError('duplicate hardware role')
     if len(sites)>=4: raise ValueError('more than four hardware sites')
     sites[name] = Site(name,address)
@@ -70,7 +129,7 @@ class Site(gdb.Breakpoint):
         super().__init__('*%#x'%address,gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         self.role=name
     def stop(self):
-        global selected_thread, pending_change
+        global selected_thread, selected_scope, pending_change
         try:
             spec=CONFIG['stages'][self.role]
             tid=list(gdb.selected_thread().ptid)
@@ -79,10 +138,15 @@ class Site(gdb.Breakpoint):
                 state['outcome']='event-bound'; return True
             r={n:int(gdb.parse_and_eval('$'+n)) for n in ('rax','rbx','rcx','rdx','rsi','rdi','r8','r9','r12','r13','r14','r15','rbp','rsp','rip')}
             if spec.get('select_thread'): selected_thread=tid
+            if spec.get('scope'):
+                selected_scope=dict(role=self.role,event_index=len(state['events']),thread=tid,
+                                    rbp=r['rbp'],rsp=r['rsp'],pc=r['rip'])
             values={name:evaluate(expr,r) for name,expr in spec.get('capture',{}).items()}
+            if spec.get('remember'): saved[self.role]=dict(values,registers=r,thread=tid)
             emit(self.role,registers=r,thread=tid,**values)
             dynamic=evaluate(spec['next_address'],r) if 'next_address' in spec else None
-            pending_change=(self.role,spec,dynamic)
+            next_stage=evaluate(spec['next_stage'],r) if 'next_stage' in spec else None
+            pending_change=(self.role,spec,dynamic,next_stage)
             return True
         except Exception as error:
             state.update(error=repr(error),outcome='observer-error'); return True
@@ -114,11 +178,12 @@ try:
         last_signal=None
         command,resume=resume,'continue'; gdb.execute(command)
         if pending_change is not None:
-            role,spec,dynamic=pending_change; pending_change=None
+            role,spec,dynamic,next_stage=pending_change; pending_change=None
             for name in spec.get('remove',[])+([role] if spec.get('once',True) else []):
                 if name in sites:
                     old=sites.pop(name); retired_sites.append(old); old.delete()
             for name in spec.get('add',[]): add(name,dynamic)
+            if next_stage is not None: add(next_stage)
             if spec.get('finish'): state['outcome']='following-operation'
             continue
         if last_signal=='SIGTRAP':

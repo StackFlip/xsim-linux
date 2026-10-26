@@ -1143,3 +1143,62 @@ lsd authentication before pursuing positive identity/CDHASH and registration.
 This checkpoint preserves bootstrap's unrelated dirty observer/test files.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## R53 provider-stop preservation checkpoint, 2026-10-26
+
+Administrative preservation only after the recorded Codex filter stop. The
+canonical brief and exact continuation remain unchanged, with their SHA-256,
+verbatim rejection, provider/model and 1941.714-second attempt retained under
+`.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/preservation-codex/retained/filter-stop/`.
+All three original windows are consumed. No original, probe, technical observer
+or implementation run is added by this checkpoint. No delegation occurs.
+
+The actual third-window request/body/result remains in
+`attempt-3-measured-results.json` and `selected-getattrlistat-window3.json`.
+Original lsd's selected MobileCoreTypes.bundle getattrlistat request uses dirfd
+-2, count5, common0xd01f9e0d, volume0, directory5, file1, fork0x240, options0x25,
+capacity930. Current c0639e7f reaches the common-mask rejection and returns raw
+-22; the original resource error is POSIX22 and registration returns -50.
+lsd then continues into ExtensionKit. This preserves measured evidence without
+claiming registration success or changing the existing Status or gate table.
+
+Both owned source/test files exactly match frozen snapshot
+558c1e048337b331272786c018a91d5f380eda07763e4a4c36023e1000fa032b.
+The existing source qualification passes11 tests. The existing post-run full
+suite completed874 tests, zero skips, exit0 in366.877561 seconds, from
+17:49:33 to17:55:40 UTC. All870 captured source hashes match before/after and
+the preservation check. Receipts and stdout/stderr hashes authenticate; no
+broad rerun occurs. The earlier870-test suite failure remains retained.
+The static reader audit proves only its bounded preflight scope. Independent
+review/report of the actual third-window result remains a GLM obligation.
+
+`.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/preservation-codex/source-capture-closed.json` publishes the preserved source/suite closure,
+SHA-256 6ee5aed1f611ab31d5978f45bd73570d86092ad5e75672b68c58e3afa61a2a36.
+Existing owner closure authenticates accepted85fc6aad, bootstrap-r45-prefix/
+bootstrap-v83-overlay, server1598700/start1354967, ten hashes,72 assets,
+unchanged22-entry startup inventory and no original/tracer survivors.
+Candidate8388ea94/bootstrap-b52p remains stopped and retained with the real
+r52 power bridge/inhibitor. No fresh owner census was run for preservation.
+Three unreadable historical fixture files are explicitly marked in the
+optional original-evidence inventory; required copied receipts all verify.
+
+The unchanged canonical files and zero-window continuation instructions are
+listed in `.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/preservation-codex/glm-continuation-handoff.md`. The aux owner acknowledges
+source closure and prepares only its private evidence-local candidate.
+The required staged hook and commit outcome are recorded in
+`.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/preservation-codex/checkpoint-result.json` when complete. Unknown display documentation
+and the preexisting coordination append are preserved unstaged. Blocker lines,
+metrics, gates, held mechanisms and GUI checks are unchanged. Nothing is pushed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+Preservation provenance clarification: display independently committed its
+preexisting documentation as458a039 before the preservation entry snapshot.
+That snapshot therefore starts at458a039 with only the two owned r53 files
+dirty. Display documentation and its prior coordination section are byte-for-
+byte identical to that parent. This checkpoint stages no unknown work; the
+checkout is clean after its owned changes commit. The earlier wording about
+those documentation edits remaining unstaged describes the initial inspection,
+not the final repository state.
