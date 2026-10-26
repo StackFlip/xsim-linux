@@ -23,6 +23,7 @@ original advance per round" still applies. Balance 68 new, 58 cleared, 10 remain
 | bootstrap r51 | xsim-bootstrap | Codex gpt-6.1-sol | launchd_sim's source handler after `_dispatch_source_merge_evt` for the mapdb carrier: its consuming receive request/return and what it does with the carrier | `.cache/evidence/bootstrap-mapdb-carrier-handler-20261026-r51/` |
 | display r6 | xsim-display | Codex gpt-6.1-sol | SpringBoard's next display-path call after nonnull `stateControl` (lsd job omitted as in r5 window 3) | `.cache/evidence/display-post-getter-20261026-r6/` |
 | kernel-aux lsd r1 attempt 3 | xsim-native-aux | GLM-5.3, zai-coding-plan (GLM brief 1) | original lsd, containermanagerd system-container error 98; dispatched brief SHA `984368d6`, path erratum recorded below | `.cache/evidence/native-lsd-container-20261025-r1/` |
+| kernel-aux lsd r1 attempt 4 | xsim-native-aux | GLM-5.3, opencode-go, variant high (GLM brief 2) | same original lsd question; canonical unchanged brief SHA `6e0220a8`, following Z.ai capacity stop | `.cache/evidence/native-lsd-container-20261025-r1/` |
 
 Each child starts only its own container and bridge. Children append their own
 sections below.
@@ -31,13 +32,14 @@ sections below.
 
 | # | Date/time UTC | Route | Brief evidence path | Usage before | Usage after | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | pending completion | running at takeover; actual brief differs by evidence-path year and trailing newline |
+| 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
+| 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used | pending | running, variant high; capacity switch from Z.ai; canonical SHA 6e0220a8 |
 
 At takeover, T3 preview opens Z.ai but redirects to sign-in. Two Z.ai snapshots
 and one Go snapshot return `Preview automation snapshot timed out after 15000ms.`
 No browser usage value is captured. The user subsequently supplies the current
 screenshots recorded below. Before-dispatch readings remain unknown. The next
-new GLM brief uses `opencode-go/glm-5.3`, unless a documented capacity switch
+new GLM brief after number 2 uses `zai-coding-plan/glm-5.3`, unless a documented capacity switch
 is needed.
 
 ### Current usage supplied during GLM brief 1
@@ -84,3 +86,40 @@ Next review each child's measured original-process result and exact evidence,
 then reconcile only the gates that result proves. No runtime advance, metric
 delta or acceptance check is claimed by this takeover. Coordinator attribution:
 `Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>`.
+
+## GLM brief 1 capacity stop and Go Plus continuation
+
+Z.ai attempt 3 runs from 09:15:51.306 to 09:40:51.232 UTC, 1499.926 seconds.
+Its exact terminal message is:
+
+```text
+Usage limit reached for 5 hour. Your limit will reset at 2026-10-26 22:09:52
+```
+
+This is capacity and adds no filter rejection. The message gives no timezone
+for its reset. Durable task state has no pending child run or live agent.
+Its retained activity shows historical/source reading, an auxiliary container
+start and an idle census. No new original-process advance is established.
+No kernel source change appears in the shared diff; bootstrap's ongoing
+observer/test edits remain unstaged and untouched by the coordinator.
+
+The user's refreshed screenshots, received at 09:43:55 UTC, show Z.ai at 100%
+of its five-hour limit, `2.03K / 2K` used, with 0 credits remaining. Weekly
+usage is `2.03K / 10K`, displayed as 20%, leaving approximately 7,970 credits.
+The count is abbreviated, so the weekly remainder is approximate. Go Plus's
+before reading is unchanged from the earlier screenshot: GLM-5.3 model share
+98%, rolling 0%, weekly 0%, monthly 50%, 1,185 requests and 202.6M tokens.
+Z.ai's missing initial reading still prevents a total per-brief usage delta.
+
+Attempt 4 is GLM ledger brief 2 and takes the released auxiliary owner slot
+through `opencode-go/glm-5.3`, with returned `variant: high` verified. It
+receives the canonical brief bytes, SHA `6e0220a8`, and an administrative
+pointer to the preserved capacity handoff. Previous windows must be reconciled
+against the original budget before further measurement. Bootstrap r51 and
+display r6 continue independently. No gate or metric changes here.
+
+Stop metadata, raw activity excerpts with their truncation limits, exact task
+IDs, handoff, refreshed screenshot hashes and both usage readings are under
+`.cache/evidence/native-lsd-container-20261025-r1/capacity-20261026/`.
+The coordinator performs no live probe. The next useful result remains an
+original lsd container request and its measured next operation.
