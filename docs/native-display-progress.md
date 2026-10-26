@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original SpringBoard's latest main-thread snapshot waits in BackBoardServices _lock_enableObservation while constructing its root window; its later FrontBoard allObjectsForKeys: return is unmeasured.
-Evidence: `.cache/evidence/display-ofd-receiving-20261026-r7/report.md`
-Next: On the retained OFD provider, allow migration and the getter to finish before measuring the later allObjectsForKeys: return and first following original failure, keeping lsd omitted.
+Blocker: Original SpringBoard never reaches the stateControl getter in the measured window; its Darling server aborts during startup with a semaphore_block panic.
+Evidence: `.cache/evidence/display-frontboard-return-20261026-r8/report.md`
+Next: Capture the original request and server semaphore state behind the abort on the unchanged provider, checking server liveness during startup before resuming the late FrontBoard return measurement.
+
+## Original server aborts before the getter and late FrontBoard call (2026-10-26)
+
+Display r8 retains OFD capsule 425701eb, display-ofd-r7-prefix, its overlay and
+the real r6 power bridge. No provider is installed and no prefix is created.
+All ten hashes, 476 retained files, 211 symlinks, power unit/socket/inhibitor,
+read-only original mount and parent MachServices keys/values pass preflight.
+lsd stays omitted. The auxiliary lsd ticket remains separate.
+
+The final registered interval is 2400.397 seconds. Original SpringBoard
+3878591/start 2198101 reaches neither the authenticated stateControl hardware
+sites nor the later allObjectsForKeys: entry/return. The actual failure is
+Darling server 3203800/start 1923348 ending SIGABRT, raw Linux status 134, with
+`semaphore_block` panic at embedded sync_sema.c:635. Its log's last write is
+registration +420.591 seconds; that metadata is not an exact exit timestamp.
+The triggering thread/request/semaphore state is unmeasured. The controller
+misses the abort because it checks owner health only before/after its wait.
+No healthy-server startup passage is inferred from its later client snapshots.
+
+After the panic log, the final SpringBoard main snapshot waits in RBSConnection
+_connection during assertion acquisition in FBSystemShellInitialize. A worker
+waits for a synchronous XPC handshake reply. Queue ownership, payload, receiver
+and reply are unproved. Two backboardd snapshots 1643.430 seconds apart show
+identical HID-open request 70000 bytes at the same saved frame, ports 16139/5123,
+four descriptors and 152-byte properties payload. They are orphan-client states,
+not a new HID root cause or the separate LaunchServices/mapdb wait. No reply,
+return or continuous call identity is proved. No application-list exception,
+late FrontBoard result, original frame or GUI acceptance advances.
+
+Attempts 1 and 2 stop before observer attachment: an orderly interruption during
+registration after a generated escape error, then a QuartzCore readiness check
+before dyld finishes mapping it. Attempt 3 fixes readiness and runs the bound.
+All three attempts are preserved; no fourth runs. The new paired-return observer
+passes four signal/int3/fault/decoy-thread/bounded-detach/image-refusal synthetic
+cases before attachment. Existing stack/exception bytes stay unchanged; the
+exception observer's prerequisite late return is never reached.
+
+The original controller exits 0 in 2453.959 wrapper seconds, but unregister is 1
+and unload's 0 accompanies a missing mount-namespace error. Seven exact original
+SIGKILLs and later eight authenticated orphan-host SIGTERMs are cleanup, not
+natural results. The failed owner audit and panic log are retained. Existing
+start_display_native restores the same frozen provider/prefix, with no Apple
+replay. Retain server 3884898/start 2474546 and real power
+bridge 169321/start 1538949. Final audits prove zero originals, managed display
+services and tracers, with all production/assets hashes unchanged.
+
+The final literal suite passes 852 tests in 417.148 seconds,
+using the retained private-tmpfs wrapper, fresh display-only roots, explicit host
+GDB/SHELL and the coordinated kernel aux fixture fixes without editing/staging
+them. The first suite's three new containermanager failures are a symlink-versus-
+canonical fixture-root mismatch. Five focused tests pass with an explicit DATA
+root before the second complete suite. Exact hashes, all failed attempts and
+qualification provenance are retained. R7's WAL/cleanup component stays closed;
+PORTING gate outcomes, metrics and all four acceptance checks stay unchanged.
+
+Evidence: `.cache/evidence/display-frontboard-return-20261026-r8/report.md`.
+The next question is the real request/thread/semaphore state that triggers the
+server abort before the getter, with mid-run server-health checks in the next
+controller. No provider/backend rewrite is undertaken here.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Received OFD client passes original WAL and cleanup, later return unmeasured (2026-10-26)
 

@@ -415,3 +415,39 @@ digest regression. R8 is notified to preserve these edits and its exact
 qualification inputs. Fresh roots and explicit shell/GDB are validation
 prerequisites. Existing parked mechanism stops, historical counts and all GUI
 acceptance checks are unchanged.
+
+## Display r8 implementation result: pre-getter server abort
+
+OpenAI gpt-6.1-sol takes the released display slot, operates only xsim-display
+and creates no child. Retained capsule 425701eb/prefix display-ofd-r7-prefix,
+overlay and real r6 power bridge remain unchanged. All three original attempts
+are consumed; only the final one attaches. Its 2400.397-second interval records
+no getter or late allObjectsForKeys: entry/return. The retained server aborts
+SIGABRT with semaphore_block, raw status 134. Panic-log last write is registration
++420.591 seconds; precise exit/triggering request are unmeasured. Later RBS/HID
+waits are orphan-client evidence, not assigned root causes or LaunchServices
+context evidence. The controller's absent mid-run health check is explicit.
+
+Panic log, failed owner audit, actual unload namespace error and all cleanup
+signals are preserved. Same-provider baseline recovery, without an Apple replay,
+retains server 3884898/start 2474546 and power bridge
+169321/start 1538949. Final ten-hash/assets/power checks pass with zero originals,
+managed display services or tracers. No fourth window, provider rewrite, held-lsd
+retry, acceptance claim or metric change occurs. The next question is the actual
+request/thread/semaphore state triggering the pre-getter abort.
+
+Four new observer qualification cases pass before attachment. Final full suite
+passes 852 tests/417.148s sequentially through the retained
+private-tmpfs wrapper with display-only fixtures and explicit host GDB/SHELL.
+Kernel aux r3's fcntl and parent-startup fixture edits are preserved untouched and
+unstaged, with exact before/after hashes. Three new containermanager failures in
+the first suite are resolved by a canonical DATA fixture-root environment only;
+five focused cases then pass before the second full suite. No original attachment
+follows the coordinated fixture changes. Exact declared observer/test hashes
+remain retained. Source/test/progress changes in this result are display-owned;
+other work stays outside its index.
+
+Evidence: `.cache/evidence/display-frontboard-return-20261026-r8/report.md`.
+No PORTING gate outcome changes. No push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
