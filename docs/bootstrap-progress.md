@@ -1,7 +1,56 @@
 ## Status
-Blocker: Original lsd's user-container exchange yields a path, then startup logs error -50 registering MobileCoreTypes.bundle; the registration call and external userContainerURL return remain unmeasured.
-Evidence: .cache/evidence/coordinator-resume-20261026/r52-independent-review-result.json
-Next: Measure the actual original registration call producing -50 on the reviewed local candidate; keep Preferences carrier replay held.
+Blocker: Original lsd's MobileCoreTypes.bundle registration returns -50 after its volume-URL metadata lookup fails with underlying POSIX error 22; the filesystem operation producing that error is unmeasured.
+Evidence: .cache/evidence/bootstrap-lsd-registration-20261026-r53/report.md
+Next: Measure the original volume-URL lookup's filesystem request and result before assigning a kernel or staging repair; keep Preferences carrier replay held.
+
+
+## Original lsd registration fails on volume-URL metadata, 2026-10-26 (Sol r53)
+
+Two bounded original windows reuse frozen receiver `8388ea94` and the stopped
+bootstrap-b52p/bootstrap-r52-overlay candidate after independent r52 review,
+fresh qualification and preflight. Original lsd selects the actual rooted
+MobileCoreTypes.bundle and receives a nonnull FSNode. Its actual
+_LSFindOrRegisterBundleNode call at CoreServices VM0xabfdb receives
+flags0x11000001 and returns -50 at0xabfe0. The first window captures bundle
+class11, bundle lookup -9499 and container-registration false with a nonnull
+error. The second follows that failure to its volume metadata prerequisite.
+
+Original volumeNodeWithFlags:error: uses flags0. Its actual
+getResourceValue:forKey:options:error: call asks for NSURLVolumeURLKey with
+option1, returns false with a null value, and the volume-node method returns
+nil. Original error conversion reads NSCocoaErrorDomain/code256, then the
+actual underlying NSPOSIXErrorDomain/code22, and returns -50. This is a measured
+API failure and conversion, not a guessed meaning for the log's number. The
+underlying filesystem call is unmeasured. No malformed/missing authored input
+is proved, and no staging, kernel, signing or identity-policy repair is made.
+The actual getEXEnumeratorClass return is nonnull afterward in both windows;
+lsd continues into ExtensionKit. Registration success is not established.
+
+Both observers detach cleanly with no error/cap, retaining8 and17 events.
+Original windows last371.868609s and401.730111s. Natural startup and post-observer
+waits precede separately recorded unloads, both returning0. Explicit original
+cleanup lists are empty; no terminal wait or orderly lifecycle is claimed.
+Candidate server identities remain live through each window. Two of three r53
+slots are used; no third runs. All r52 windows remain closed.
+
+Seven exact-source synthetic checks pass before each observer use, including
+SIGRTMIN+1, real trap/fault, argument/error capture, bounds, refusal and detach.
+The sequential full suite passes870 tests, zero skips, in448.181s with all870
+captured source/tool hashes stable. An earlier full suite's existing transport
+interrupt failure and its unchanged passing recheck remain. No assertion or
+timeout is weakened. Both read-only observer/controller source archives verify.
+
+Accepted `85fc6aad` is restored on bootstrap-r45-prefix/bootstrap-v83-overlay,
+server1598151/start1153296. The unchanged candidate is stopped and retained.
+Real r52 bridge35539/start232788 and its inhibitor remain. Fresh final census
+finds no live original or tracer; all ten production hashes,72 retained assets,
+canonical selection and22 startup entries match. The r52 review correction
+below still holds: external userContainerURL caller return is uncaptured.
+All four GUI checks, metrics and held mechanisms remain unchanged.
+
+Evidence: `.cache/evidence/bootstrap-lsd-registration-20261026-r53/report.md`.
+Next owner: kernel compatibility measures the concrete request/arguments/result
+behind this original volume-URL lookup before proposing a repair.
 
 ## Independent r52 review and limited r53 reuse
 

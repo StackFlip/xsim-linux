@@ -1004,3 +1004,39 @@ receiving promotion remains held for reviewed registration evidence and local
 qualification. All r9/r52 closed budgets remain closed. This adds no original
 run or metric. The parallel read-only tasks have now completed; r53 retains the
 sole live assignment and has its reviewed local-reuse acceptance.
+
+
+## Bootstrap r53 measures the CoreTypes registration and volume-URL failure
+
+On unchanged frozen bootstrap receiver8388ea94 and reused bootstrap-b52p,
+original lsd's _LSFindOrRegisterBundleNode at CoreServices VM0xabfdb receives
+the actual rooted MobileCoreTypes.bundle FSNode/flags0x11000001 and returns-50.
+The narrower second window measures volumeNodeWithFlags:error: requesting
+NSURLVolumeURLKey through getResourceValue:forKey:options:error:, returning
+false/nil with Cocoa256 and underlying POSIX22. Original error conversion
+returns-50. Both originals then return nonnull from getEXEnumeratorClass and
+continue into ExtensionKit. The filesystem request producing22 remains
+unmeasured; no missing authored input, signing/policy cause or kernel repair
+is assigned. The external userContainerURL API caller return remains uncaptured.
+
+Two distinct r53 original windows close,371.868609s and401.730111s. Observers
+retain8/17 events and detach without errors/caps. Unloads return0; explicit
+cleanup lists are empty. No terminal wait/orderly lifetime claim. All r52
+windows stay closed; r53's third slot is unused. Source/provider bytes remain
+unchanged across the measured windows. No other owner's live domain is entered.
+
+Seven focused synthetic checks pass before each use; the final sequential suite
+passes870 tests, zero skips, with870 stable source hashes. The earlier existing
+transport interrupt failure and unchanged passing recheck remain evidence.
+Accepted85fc6aad is restored on bootstrap-r45-prefix/v83, live server1598151/
+start1153296. Candidateb52p/r52 overlay is stopped and retained. Real bridge35539/
+232788 and inhibitor survive; fresh census has no original/tracer, with all ten
+production hashes,72 assets,22 startup entries and canonical selection intact.
+Four GUI checks, metrics, display promotion and held mechanisms do not change.
+
+Evidence: `.cache/evidence/bootstrap-lsd-registration-20261026-r53/report.md`.
+The kernel compatibility owner's next diagnostic is the concrete filesystem
+request and argument/result behind this original volume-URL metadata failure.
+No background dispatch or original remains owned by r53.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
