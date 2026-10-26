@@ -34,8 +34,8 @@ sections below.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
 | 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
-| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | Interim screenshot recorded 14:16:01 UTC, after resume: Z.ai five-hour 2,000 and weekly approximately 7,970 left; Go share 98%, rolling 67%, weekly 27%, monthly 63%, 1,425 requests, 260.4M tokens. Final reading pending | Completed retained-window analysis, no new original window. Result 4f440e4 after attribution-only amendment of a379b50. Review accepts system-container return, limits causal/terminal claims and permits local receiving qualification. Final usage reading pending |
-| 4 | 2026-10-26T15:01:16.464Z | opencode-go/glm-5.3 | `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`, exact SHA d737425a | Exact before-dispatch reading UNKNOWN. Last screenshot recorded 14:16:01 UTC: Z.ai 2,000 five-hour and approximately 7,970 weekly left; Go 98% share, 67% rolling, 27% weekly, 63% monthly, 1,425 requests, 260.4M tokens. Fresh reading requested | Pending | Codex filtered after 2261.917s; Claude skipped by explicit class routing. Checkpoint f0831b2 closes window1 READY-only/inconclusive; two windows remain. Unchanged brief running on intended even route |
+| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | 14:16:01 UTC interim reading preserved. Exact brief3 completion reading unavailable; the later 16:06:12 account checkpoint follows brief4 too and is not assigned retrospectively to brief3 | Completed retained-window analysis with no new original window; 4f440e4. Review accepts system-container return, narrows later causal/terminal claims and permits local bootstrap qualification |
+| 4 | 2026-10-26T15:01:16.464Z | opencode-go/glm-5.3 | `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`, exact SHA d737425a | Exact before-dispatch reading UNKNOWN. Last screenshot recorded 14:16:01 UTC: Z.ai 2,000 five-hour and approximately 7,970 weekly left; Go 98% share, 67% rolling, 27% weekly, 63% monthly, 1,425 requests, 260.4M tokens. Fresh reading requested | 16:06:12 UTC recorded after closure: Go share 98%, rolling 16%, weekly 39%, monthly 69%, 1,577 requests, 283.5M tokens; Z.ai 2,000 five-hour and approximately 7,970 weekly credits left. Exact pre-dispatch reading remains unknown | Completed 7c268d7; all 3/3 r9 windows consumed. READY-only/censored-inconclusive leaves panic cause unresolved. Paired getter/late-call/nil-lookup evidence passes review; receipt/timing limits retained |
 
 ### Go Plus reading after brief 2
 
@@ -894,3 +894,113 @@ Final owner checks pass with no live original/tracer. Four GUI checks and metric
 remain unchanged. Evidence: `.cache/evidence/bootstrap-lsd-user-manager-20261026-r52/report.md`.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Usage checkpoint 16:06 and Z.ai off-peak rule
+
+Fresh user screenshots recorded 16:06:12 UTC show Go Plus GLM-5.3 share 98%,
+Flash 2%, rolling 16%, weekly 39%, monthly 69%, 1,577 requests and 283.5M tokens.
+Resets display 3h57m, 6d7h and 27d17h. Extra usage remains off with credit $0.00.
+Z.ai shows 0/2K five-hour usage, or 2,000 credits left, and 2.03K/10K weekly usage,
+or approximately 7,970 left. Its refresh string is 2026-10-26 18:05:11 with
+unstated timezone. Screenshots, hashes and transcription are preserved in
+`.cache/evidence/coordinator-resume-20261026/usage-1606-and-zai-rate-rule.json`.
+
+Since the 14:16:01 interim account reading, Go totals rise 152 requests and
+approximately 23.1M displayed tokens; weekly/monthly usage rises 12/6 percentage
+points. This interval includes later brief3 and brief4 activity, with no exclusive
+per-brief attribution. Rolling values span a reset and are not a consumption
+delta. There is no exact historical completion reading for brief3 or exact
+before-dispatch reading for brief4. Both gaps stay unknown; the new screenshot
+is a later after-closure checkpoint for brief4.
+
+The user explicitly attributes the pricing tip to Z.ai: eligible premium models
+consume 0.5 times credits off-peak, with peak hours Monday-Friday 14:00-18:00
+UTC+8. Converted peak hours are Monday-Friday 06:00-10:00 UTC; other times are
+off-peak under that stated rule. GLM brief1's 09:15-09:40 Monday UTC run was in
+the stated peak period. This 16:06 checkpoint is off-peak. Premium eligibility
+of GLM-5.3 is not independently established by the screenshot/tip, so no missing
+credit reading is reconstructed from this rate. The tip does not apply to Go
+Plus. Future Z.ai entries retain rate-period metadata; provider order and the
+odd/even comparison alternation stay as authorized. Next new GLM brief remains
+number 5, intended Z.ai unless a documented capacity stop requires a switch.
+
+## Display r9 closure review and next receiving prerequisite
+
+Independent review accepts local receiving c2044fa4 and the authenticated
+window3 paired stateControl, allObjectsForKeys: and nil application lookup.
+It does not establish returned-object contents or a lookup defect. All three
+READY-only sinks remain censored-inconclusive for the r8 semaphore panic.
+Composition/history differences prove no observer causation. All 3/3 r9 attempts
+are closed; there is no fourth capture. The full review is
+`.cache/evidence/coordinator-resume-20261026/next-display-review-result.json`.
+
+Correct timing scopes are window1 registration 900.043s, controller 956.873s,
+outer 959.481s; window2 fails at registration +83.729s and closes at 114.930s;
+window3 registration 900.004s, observer 416.237s, controller 954.459s. Window2
+overwrites three window1 teardown receipt families, whose earlier bytes survive
+only as inventory hashes. Window3's stale enabled2 cleanup fails; actual enabled3
+cleanup succeeds with 30 authenticated actions about 162s later, not immediately.
+These limits supersede stronger timing/completeness wording in the owner report.
+All server terminal waits are cleanup SIGTERM/raw15, not natural panic exits.
+
+Recorded rollback 425701eb, all ten production hashes, prefix/overlay, 687 assets,
+server 6771/563024 and real bridge 23335/90527 pass, with zero originals/tracers/
+zombies. Diagnostic capsule/prefix remain stopped. Because lsd was omitted,
+genuine LaunchServices registration/lookup is the next dependency. A read-only
+Codex receiving plan compares the bootstrap sender 8388ea94 to display's retained
+composition and job/runtime prerequisites. It performs no install or original run.
+
+## Bootstrap r52 review and r53 local reuse acceptance
+
+Independent review accepts the bounded original user-container exchange and
+limited local reuse of 8388ea94/bootstrap-b52p for r53. All 148 payloads, ten
+production files, generated protocol, exact dependencies, fresh readable ACCEPTs,
+genuine job fields, 863-test stable source receipt and 11 staged checks pass.
+Actual endpoint/request/sync reply/path, NULL token and directory creation are
+measured. Matching manager reply sends are recorded, but incoming manager receive
+and a complete receive join remain absent. The final lsd SIGKILL wait is after
+unload with sender unknown; observer/cap/cleanup limits stay explicit.
+
+The review rejects the stronger external API-caller-return claim: CoreServices
+VM 0xc15f5 records _LSLazyLoadObjectOnQueue returning nonnull inside userContainerURL,
+before retain/autorelease handling. The external caller return is uncaptured.
+This correction supersedes earlier report wording without altering raw evidence.
+All 3/3 r52 attempts stay closed. Accepted 85fc6aad, bridge, 72 assets and 22-entry
+startup inventory are restored with no original/tracer survivors. Review and
+coordinator acceptance are in r52-independent-review-result.json and
+r52-review-and-r53-dispatches.json under the resume evidence.
+
+The r53 owner received explicit acceptance to reuse the stopped candidate after
+fresh qualification/preflight and measure the distinct original registration
+call producing MobileCoreTypes.bundle error -50. At its last update, preparation
+selected _LSFindOrRegisterBundleNode from _LSDatabaseClean VM 0xabfdb, seven focused
+tests pass and the full suite is running; no r53 original was loaded then.
+A separate read-only display receiving plan uses the frozen metadata. The r52
+review has completed. The parallel allocation keeps one live owner and useful
+read-only work, rather than adding competing workers to a live container.
+No automatic display promotion, kernel assignment, metric or GUI clear follows.
+
+
+### Display sender/receiver preparation findings
+
+The completed read-only plan is
+`.cache/evidence/coordinator-resume-20261026/display-lsd-receiving-plan-result.json`.
+A coherent display receiving decision would change four production files:
+server f6a7f7d9 to b8940fae, host adapter 53375799 to c46809c5, simulator adapter
+9812f758 to 9a475058 and host kernel client 8a2a96f9 to c0639e7f. Six production
+companions and generated RPC files match, but that does not qualify a mixed set.
+Keep display's Indigo c14b8593, which differs from the sender 58441f0a, along
+with its display/HID assets and real bridge. Recreate display-specific manifest,
+loader provenance, installed paths and environment; source metadata includes
+historical composition paths and is not directly consumable by display tooling.
+
+Display already stages both genuine managers. Its missing job is lsd, so future
+staging must preserve original service/session fields while rebasing all roots,
+HOME/TMPDIR/logs/UDID/parent MachService/data paths coherently. Exact external
+proof/runtime paths, fresh at-load ACCEPT and local OFD/display/HID/power
+qualification remain required. The plan is ready for metadata preparation only;
+receiving promotion remains held for reviewed registration evidence and local
+qualification. All r9/r52 closed budgets remain closed. This adds no original
+run or metric. The parallel read-only tasks have now completed; r53 retains the
+sole live assignment and has its reviewed local-reuse acceptance.
