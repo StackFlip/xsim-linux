@@ -737,3 +737,43 @@ staging. Its own receiver composition and window budget remain separate from
 the two unused auxiliary windows. Auxiliary Status and the current blocker index
 are reconciled to this review; display r9 continues independently. No metric,
 GUI acceptance or new original round is added by the read-only review.
+
+## Display r9 filter-stop preservation checkpoint
+
+Codex gpt-6.1-sol performs administrative preservation only after the retained
+provider stop, without delegation or redispatch. The unchanged technical brief
+is `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`,
+SHA d737425ace027a3cd5e8735eabe41d1711529562fcfd61234b3af97630f3e471.
+The exact stop and coordinator records remain preserved with the verbatim
+rejection, 2261.917-second duration, identities and options. The stop record
+names pending GLM brief 4, opencode-go/glm-5.3, and skips Claude with no attempt.
+No next-provider task is launched here.
+
+The first original controller closes with exit 0 in 956.873076458 wrapper
+seconds after a 900.043419486-second registered interval, recording no server
+failure. Its READY-only sink parses as censored-inconclusive, exit 2. There is
+no measured fatal result or caller site. R9 has spent one original attempt out
+of three, leaving two; prepared second-window source has not executed.
+Unregister, unload and owned cleanup exit 0. The final supervisor reaps server
+282/start 183181 with raw status 15 during cleanup and then finishes.
+
+Read-only xsim-display authentication verifies all ten installed diagnostic
+hashes and zero original processes, servers, managed display services, tracers
+or zombies. Only sleep and read-only FUSE remain in that container. Controller,
+supervisor, recorder and viewer are closed. The real display power bridge stays
+live; its display inhibitor is released on disconnect. The diagnostic provider
+and display-sp9-prefix stay installed and stopped. Frozen rollback425701eb and
+display-ofd-r7-prefix are retained, with restoration pending. No new original
+window, probe, observer capture, implementation, install or restart occurs.
+
+The evidence inventory retains 1035 files/symlinks and 285 command receipts.
+Existing validation receipts, including the earlier 852-test suite, are reused.
+The bootstrap child's untracked tests/test_bootstrap_lsd_receiving.py remains
+unstaged. Only the two appended note sections enter this checkpoint. No
+Blocker, PORTING, metric or acceptance changes follow from incomplete evidence.
+The next-provider operational handoff, unchanged-brief identity, actual budget,
+pending rollback and commit/hook receipts are under
+`.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/handoff-next-provider.md`
+and its `preservation-codex/` sibling.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

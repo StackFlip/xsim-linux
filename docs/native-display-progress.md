@@ -6245,3 +6245,39 @@ The receiving directory is /mnt/DATA/xsim-linux-cache/display-hid-touch-property
 The final frozen-r1 run executes that exact frozen listener on xsim-display. The original touch property with a concurrent framebuffer connection returns 1 and exits 0 without the exception, freshly authenticated against mapped SimulatorHID bytes. The driver exits 0 in 28.728 seconds. Its exact commands, stdout/stderr, image and provider hashes, wire exchange, prior failures and regressions remain under .cache/evidence/display-hid-touch-property-20261024-sol-r1/. final-summary.json joins those records; proposed-porting-row.md is for bootstrap and no PORTING, README or metrics file was edited.
 
 The server was absent at dispatch entry. After measurement, explicit-DPREFIX darling shutdown returns 0 and restores the absence of any live server. Final read-only inventory matches the two original live processes, sleep PID 1 and read-only FUSE PID 25. Stopped server 162 and launchd 177 remain as two zombies under the container's non-reaping sleep PID 1; they are preserved and no clean-reaping result is claimed. All ten installed provider hashes remain unchanged and every TracerPid is zero. No other owner's domain was operated. Bootstrap still owes the original-process replay, and all four acceptance checks remain false. Model OpenAI gpt-6.1-sol.
+
+## Display r9 provider-stop preservation checkpoint (2026-10-26)
+
+Administrative preservation follows the Codex gpt-6.1-sol filter stop recorded
+under `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/`.
+The exact original brief and rejection remain unchanged. No continuation is
+dispatched. The first original controller has now closed with exit 0 in
+956.873076458 wrapper seconds, after a 900.043419486-second registered interval.
+Its result records no server failure. The 165-byte sink contains READY only;
+the retained parser exits 2, censored-inconclusive. No fatal result, caller site
+or panic-absence proof follows. One of three original attempts is used; two
+remain. The prepared second controller never runs.
+
+Existing unregister, unload and descendant cleanup all exit 0. The final
+supervisor records server 282/start 183181 raw wait 15 during cleanup and
+finishes; all exact cleanup signals remain preserved. Fresh read-only owner
+authentication verifies all ten installed diagnostic hashes and only sleep
+PID 1/start 90508 plus read-only FUSE PID 63/start 148018. There are no original
+processes, servers, managed display services, tracers or zombies. Recorder,
+supervisor, controller and viewer are closed. Real power bridge host
+23335/start 90527 and its socket remain live; its display inhibitor was released
+on server disconnect. Diagnostic capsule c2044fa4 and display-sp9-prefix remain
+installed and stopped. Rollback425701eb and display-ofd-r7-prefix remain retained,
+with restoration pending. Preservation installs or restarts nothing.
+
+Evidence inventories preserve 1035 existing files/symlinks and 285 command
+receipts, including failures. Existing parser, OFD, synthetic-observer and
+852-test suite receipts are reused; no new test suite or original operation
+runs. The live bootstrap child's untracked test remains unstaged. Status,
+PORTING, metrics and acceptance remain unchanged. Operational handoff for the
+unchanged next-provider continuation is
+`.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/handoff-next-provider.md`.
+Commit/hook and administrative retry receipts are in its
+`preservation-codex/` sibling.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
