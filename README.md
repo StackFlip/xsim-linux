@@ -13,7 +13,7 @@ The index links the frozen diagnostic's receiving README and its exact base and
 rollback requirements. SQLite WAL/cleanup waits have passed, display's original
 stateControl getter returns nonnull on its measured composition, and bootstrap's
 bounded six-job shutdown/relaunch passes. R46's SIGKILL cause remains unresolved.
-Historical totals remain 68 new, 58 cleared, 10 remaining.
+Recorded totals through October 26 are 69 new, 60 cleared, 9 remaining.
 
 The Simulator is not booting yet. No SpringBoard screen or iOS app has been
 rendered, and all four acceptance checks remain false. Original launchd_sim and

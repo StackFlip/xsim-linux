@@ -661,3 +661,48 @@ normal-lifecycle credit. General runtime startup and all four GUI acceptance
 checks remain unproved. The balance is 68 new, 58 cleared and 10 remaining.
 Recorded by the coordinator (OpenAI gpt-6.1-sol) after an independent read-only
 same-model audit; this reconciliation runs no new original process.
+
+## 2026-10-26 (cleared 2, new 1)
+
+Cleared: original lsd's system-container error 98, counted on October 25.
+Corrected r3 provider a4dd62c9 captures the actual system-container API path
+return and subsequent original lsd execution. Independent runtime review
+accepts this bounded return and the tolerated extension error 78. Rejected
+r2's wrong cdhash, unsupported lifetime claims and missing terminal wait earn
+no credit. Evidence: `.cache/evidence/coordinator-resume-20261026/lsd-runtime-review-result.json`,
+review checkpoint `ac5aa0d`.
+
+New and cleared: original lsd's MobileCoreTypes volume-resource lookup reaches
+the installed provider's common-attribute rejection and returns raw -22,
+which original code converts through Cocoa256/POSIX22 to registration -50.
+R53's third capture establishes this producer. The auxiliary implementation
+then returns 0 with 196 independently decoded bytes from the real Linux
+object, and original NSURLVolumeURLKey returns true/error0 with a nonnull
+volume node. Count this causal chain once, not each nested diagnosis.
+Evidence: `.cache/evidence/bootstrap-lsd-registration-20261026-r53/attempt-3-measured-results.json`
+and `.cache/evidence/native-getattrlist-common-20261026-r1/measurement-summary.json`;
+commits `71aa54c` and `01e0cf3`. Independent review accepts the selected original
+request. The separate short-buffer P2 correction, its static acceptance and
+882-test suite do not add another runtime count.
+
+Hold the later Cocoa260/POSIX2/registration -43 identity for a measured
+producer join. The preceding resource succeeds, but the later operation is
+not yet distinguished from continuing registration failure. Earlier tolerated
+inner ENOENT queries do not establish its cause. No new count is assigned yet.
+Likewise, display r8's semaphore panic is not established as distinct from
+the previously counted panic; READY-only r9 records clear neither scope.
+
+Missing user-manager job staging follows the existing launch-omission
+precedent and adds no count. R52's bounded path exchange does not establish
+the external userContainerURL caller return. Display r7 repeats existing OFD
+clears, and r9's nil lookup with lsd omitted proves no lookup defect. R10
+controller/lifecycle defects and the revised auxiliary explicit-start setup
+failure add no distinct runtime blocker or clear here. Aux slot2 measured
+spawn1/PID-1/helper78, with no launchctl child/wait or lsd resource execution.
+
+The confirmed balance is 69 new, 60 cleared and 9 remaining. All four GUI
+acceptance checks remain false. This entry changes no older date or count and
+adds no original run. The read-only audit and coordinator disposition are in
+`.cache/evidence/coordinator-resume-20261026/oct26-blocker-count-audit-result.json`.
+The held identities can revise this day's row when a distinct obstacle is
+actually established; they are not assumed absent.

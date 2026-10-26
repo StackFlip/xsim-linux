@@ -36,7 +36,12 @@ sections below.
 | 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
 | 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | 14:16:01 UTC interim reading preserved. Exact brief3 completion reading unavailable; the later 16:06:12 account checkpoint follows brief4 too and is not assigned retrospectively to brief3 | Completed retained-window analysis with no new original window; 4f440e4. Review accepts system-container return, narrows later causal/terminal claims and permits local bootstrap qualification |
 | 4 | 2026-10-26T15:01:16.464Z | opencode-go/glm-5.3 | `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`, exact SHA d737425a | Exact before-dispatch reading UNKNOWN. Last screenshot recorded 14:16:01 UTC: Z.ai 2,000 five-hour and approximately 7,970 weekly left; Go 98% share, 67% rolling, 27% weekly, 63% monthly, 1,425 requests, 260.4M tokens. Fresh reading requested | 16:06:12 UTC recorded after closure: Go share 98%, rolling 16%, weekly 39%, monthly 69%, 1,577 requests, 283.5M tokens; Z.ai 2,000 five-hour and approximately 7,970 weekly credits left. Exact pre-dispatch reading remains unknown | Completed 7c268d7; all 3/3 r9 windows consumed. READY-only/censored-inconclusive leaves panic cause unresolved. Paired getter/late-call/nil-lookup evidence passes review; receipt/timing limits retained |
-| 5 | 2026-10-26 18:24:18.049 | zai-coding-plan/glm-5.3, variant high | `.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/brief.md`, SHA ef284dac; exact continuation SHA e4e1d6af retained separately | Exact pre-dispatch reading UNKNOWN. Last historical 16:06 UTC reading: 2,000 five-hour and approximately 7,970 weekly credits left | Final after-closeout reading UNKNOWN, requested. Interim screenshot recorded 18:26:05 UTC after dispatch: 1,966 five-hour and approximately 7,930 weekly credits left; not assigned as before or final after | Completed retained third-window closeout, commit71aa54c, no new original window. Common-mask rejection raw-22 and original conversion to registration-50 reported. Codex filter preserved in ef5e3b9; Claude skipped under existing class routing |
+| 5 | 2026-10-26 18:24:18.049 | zai-coding-plan/glm-5.3, variant high | `.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/brief.md`, SHA ef284dac; exact continuation SHA e4e1d6af retained separately | Exact pre-dispatch reading UNKNOWN. Last historical 16:06 UTC reading: 2,000 five-hour and approximately 7,970 weekly credits left | Post-closeout account checkpoint19:16:59 UTC: 1,797 five-hour and approximately7,760 weekly credits left. Interim18:26:05 UTC:1,966/~7,930 remains interim, not before or final | Completed retained third-window closeout, commit71aa54c, no new original window. Common-mask rejection raw-22 and original conversion to registration-50 reported. Codex filter preserved in ef5e3b9; Claude skipped under existing class routing |
+
+Planned GLM brief6 was not dispatched: the user selected Kimi K3.1 Pro for
+the next OpenCode fallback before launch. Its actual r54 continuation and
+usage checkpoints are recorded below, outside the alternating GLM count.
+
 
 ### Go Plus reading after brief 2
 
@@ -1480,5 +1485,76 @@ was measured there. Kernel slot two and owner closeout are recorded in
 a separate read-only helper-contract audit is active. The next provider receives the
 unchanged canonical brief with the preserved receipts; no release follows
 from this checkpoint. Details are in filter-stop/next-provider-handoff.md.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Corrected sender accepted; R54 provider stop and user-selected Kimi continuation
+
+Independent review resolves the short-buffer P2 contract for sender252b3db0
+and receiver6ae15b23. The four XNU oracle statements and36 cases authenticate;
+red7tests/5failures and unchanged green7tests are retained. The completed
+882-test suite has zero skips,361.972s unittest time and951 unchanged sources,
+including the frozen r54 reader/test. Kernel9faec39 closes revised sources,
+all streams, ten installed hashes and stoppedgc2p. Same-round slot2 measures
+genuine spawn1/PID-1/helper78 with no child/wait/resource execution. Slot1's
+old4e946c65 original196-byte/resource-success proof remains valid, while no
+new-byte lsd resource passage is claimed. Aux2/3 is closed with no third release.
+
+The r54 Codex run ends in a filter rejection at19:10:10.797 UTC after1496.776s.
+Exact task promptSHA4a4324a1 and fileSHA45ed3b9c differ only by the documented
+terminal newline. Verbatim rejection, original brief and attempt metadata
+remain under r54/filter-stop. Claude is skipped under the documented class
+routing, not recorded as an attempted rejection. Administrative Codex
+checkpointdcf870a preserves the four known source/note files,153 historical
+evidence files and exact source closure; normal hook12 passes, no broad rerun
+or container operation. A separate read-only helper-contract review finds
+no proved ABI/argument/credential defect. It identifies defaultstdio versus
+FD3/4 and existing-helper versus proposed-child environment as distinctions,
+and missing actual lookup/fileport/bridge return joins. Numeric1 does not
+establish errno or cause. See r54-failed-start-contract-review-result.json
+under the resume evidence directory.
+
+The user replaces the NEXT planned OpenCode GLM dispatch with Kimi K3.1 Pro.
+No GLM brief6 is launched. The actual unchanged r54 prompt starts on
+opencode-go/kimi-k3.1-pro, variant high, at19:20:06.427 UTC. Its complete
+operational handoff is delivered as a steer to that same run; queue is empty.
+The early explicit-steer request was not sendable, then auto delivery succeeds
+as steering, with no second queued turn. Exact task and delivery records are
+bootstrap-r54-kimi-fallback-dispatch.json and r54-kimi-operational-steer-delivery.json.
+The historical GLM6-labelled preservation handoff remains unchanged.
+
+The corrected provider is released for bootstrap-local receiving qualification.
+One r54 original window is released only after exact owner receiving controls
+and qualification for the real startup/error capture, bounded to600s.
+Defaultstdio is a qualified diagnostic candidate, not a proved repair. Capture
+the actual original start return and, if lsd starts, its later operation/path
+and result; otherwise close the failed prerequisite without inventing a -43
+cause. Budgets remain r540/3 before load, r533/3 closed, aux2/3 closed and
+displayr101/3 with no new display release. All old provider/filter stops carry.
+
+Fresh user screenshots recorded19:16:59 UTC show Z.ai203/2000 used,1797left;
+weekly2.24K/10K used, approximately7760left. This is the post-GLM5 account
+checkpoint;18:26 remains interim and pre-GLM5 staysUNKNOWN. The displayed
+Z.ai refresh is21:16:36 with timezone unstated. Go recorded19:17:22 UTC,
+before the actual Kimi dispatch, shows GLM98%,Flash2%,Kimi<1%,rolling16%,
+weekly39%,monthly69%,1579requests and283.6Mtokens. It includes the small Kimi
+trial, so no GLM-only task consumption follows. Screenshots/transcriptions/
+hashes are in usage-after-glm5-before-kimi-fallback-1917.json.
+
+The user also explicitly authorizes a fresh T3 Code session if the coordinator
+receives a cybersecurity filter stop with no active subagents left. Preserve
+and checkpoint first, then carry the unchanged goal plus this note, exact
+briefs, source/provider identities, ownership, budgets and every held stop.
+This authorizes a future conditional top-level replacement, not an extra
+session now and not a reset of a three-provider stop. Exact user routing
+updates are recorded in user-kimi-and-fresh-session-routing-update.json.
+
+Independent blocker audit and coordinator disposition record October26's
+confirmed +1new/+2cleared: system-container98 clears once; common-attribute
+rejection is new and cleared once. Totals69new/60cleared/9remaining. Later
+registration-43 identity and r8 panic identity stay held, not assumed absent.
+Missing-job staging, repeated display OFD passage, P2/suites and authored
+controller defects add no count. Audit is oct26-blocker-count-audit-result.json.
+This administrative reconciliation runs no original and no GUI check passes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
