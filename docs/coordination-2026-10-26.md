@@ -1100,3 +1100,46 @@ complete in one-time-tooling-check-final-result.json. It establishes analysis
 use, not new-install causation for a runtime clear. Metrics and all four GUI
 checks remain unchanged. No other schedule or unrelated work is changed, and
 nothing is pushed.
+
+
+## Display r10 limited canary and rollback checkpoint
+
+Display owns this section. Frozen 87938708 preserves the full paired production
+set, receiver Indigo c14b8593 and 687 assets. The retained f00466f6 rectangle
+fixture freshly passes full/patch/refusal/session and three exact padded-pixel
+checks under the owned server subreaper. Serialized 24 is an authored protocol
+control, not callback completion or original Apple pixels. The older flags 8
+refusal and expected 22/actual 45 ad-hoc control remain failed. The bbc60de2 bit
+rationale is invalid because 0x10 requests a callback and Submit masks ~0x18; the
+variant remains unexecuted. No production/Apple/observer bytes change.
+
+The published six-job canary loads original launchd_sim plus notifyd, both
+cfprefsd jobs, both genuine managers and lsd; no UI job or debugger runs. It
+consumes attempt 1/3. An inherited broader rendezvous helper incorrectly waits
+for absent IOSurface.Remote, returning 137 for register and unregister. Load exit 0,
+unload exit 0 and exact 63.760 s observation/127.489s unload/132.038s wrapper remain
+separate. The stale raw stop_reason='not-loaded' does not override load evidence.
+Fresh readable original-lsd ACCEPT, bound FD/main receipt and scoped status
+reply 0/0x20000001 exist. Status completes during cleanup; live lsd map/Linux
+birth/opaque task and positive identity/CDHASH witnesses remain missing. Generic
+main join is 95. No external userContainerURL, registration repair, app record or
+SpringBoard lookup is claimed. Registration-50/POSIX22 stays unresolved.
+
+Direct timeout helpers outside the server subreaper ancestry add 8577/1445237
+and 8633/1451562 raw proc 9 zombies to prior 7604/7619. No resumed PID1 action
+occurs; irreversible history and 7627's unexplained disappearance survive.
+Candidate server 7918/raw 15 and host launchd 7933/raw 9 are actual owned rollback
+cleanup waits. Baseline 425701eb/report 0fe34c85/display-ofd-r7-prefix is restored
+under server 8752/1481349 and subreaper 8744/1481345, with ten hashes/687 assets,
+real bridge/inhibitor, zero originals/tracers and four zombies. Candidate 87938708
+and its prefix/overlay are stopped and retained. Inode/ctime/process history
+cannot be restored. No metric or acceptance check advances.
+
+Evidence: .cache/evidence/display-lsd-receiving-20261026-r10/report.md and
+canary-measured-summary.json. One-canary release is exhausted; no second canary
+or broader original UI run is authorized. Any future released qualification
+needs the finite rendezvous dependency removed, helper subreapers, and live
+lsd authentication before pursuing positive identity/CDHASH and registration.
+This checkpoint preserves bootstrap's unrelated dirty observer/test files.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

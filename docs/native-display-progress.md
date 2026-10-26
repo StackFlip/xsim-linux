@@ -1,7 +1,56 @@
 ## Status
-Blocker: Original SpringBoard's application lookup returns nil on the diagnostic composition without lsd, leaving genuine application registration and lookup unproved; the earlier server semaphore panic remains unresolved.
-Evidence: .cache/evidence/coordinator-resume-20261026/next-display-review-result.json
-Next: Prepare the reviewed lsd/user-manager receiving prerequisites and resolve bootstrap's registration failure before measuring a genuine application record; all three r9 capture attempts stay closed.
+Blocker: Original lsd loads and answers a signing-status request, but the canary controller stalls looking for an omitted display service; registration and SpringBoard's application lookup remain unproved.
+Evidence: .cache/evidence/display-lsd-receiving-20261026-r10/report.md
+Next: Review the closed finite canary and correct its UI-dependent rendezvous/helper lifecycle before any newly released qualification; preserve registration-50/POSIX22 and all closed budgets.
+
+## Limited original lsd canary and retained rollback (2026-10-26)
+
+Receiver 87938708 freezes the full paired r52 production set, retaining display
+Indigo c14b8593 and 687 assets. Independent static review, ten-hash/environment
+preflight and frozen f00466f6 rectangle/session controls pass. Three padded
+1170x2532 payloads match full/patch/refusal checks and fresh Qt paints. These
+manually serialized 24 authored pixels prove no original callback or Apple frame.
+The earlier flags 8/refusal 45 component and ad-hoc fixture's expected 22/actual 45
+control remain failed. Bit 0x10 requests a callback; the parked bbc60de2 input-bit
+rationale is invalid because Submit masks ~0x18, and it remains unexecuted.
+
+One finite original canary selects launchd_sim, notifyd, two cfprefsd jobs, both
+genuine managers and lsd, with no UI jobs or debugger. Load exit 0 is followed by
+register exit 137 in 63.052 s and unregister exit 137 in 63.083 s: my inherited rendezvous helper
+requires the omitted IOSurface.Remote service. Unload exits 0 in 0.644 s completes. The
+observation stops at +63.760s, unload at +127.489s, outer controller exits 1 in 132.038 s,
+all below 600 s. Its raw stop_reason='not-loaded' is a stale default; load and
+attempt receipts prove that original processes did run. Attempt 1/3 and the
+one-canary release are closed; remaining numerical slots are not authorized.
+
+Fresh original lsd ACCEPT and backend pid 8600/nspid 314/process 253/epoch 2/audit 550
+join a read-only FD/main receipt with error 0/bound and lsd-specific valid 1.
+Generic-main join remains 95, with no generic clear. Following operation 0 status copies
+four bytes and replies 0/flags 0x20000001 during unregister cleanup, not the clean
+observation interval. Positive identity/CDHASH and independent live lsd map/Linux
+birth/opaque task witnesses are missing. The passive capture authenticates only
+the original parent 8570 and an authored helper. No external userContainerURL,
+registration repair, application record or SpringBoard lookup is claimed.
+
+Two timeout helpers escape the server subreaper ancestry and add zombies 8577
+and 8633 to prior 7604/7619. All provenance and the earlier PID1 intervention
+remain explicit; waitpid used null status pointers and earlier proc 9/9/256 are
+not returned wait statuses. No resumed PID1 action occurs. Owned rollback waits
+server 7918/raw 15 and host launchd 7933/raw 9 as cleanup, restores 425701eb/report
+0fe34c85/display-ofd-r7-prefix and verifies ten hashes/687 assets. New retained
+server 8752/start 1481349 belongs to subreaper 8744/start 1481345. Stable census
+has zero originals/tracers and four zombies. Inode/ctime/process history is not
+restored. Candidate capsule/prefix remain retained and stopped. The real bridge
+and inhibitor survive. All four GUI checks and runtime metrics stay unchanged.
+
+Evidence includes report.md, canary-measured-summary.json, terminal rectangle
+verification, fresh ACCEPT, selected raw backend interval and final census in
+the Status evidence directory. Observer 4/4 and focused OFD 1/1 pass; no broad
+suite was run alongside bootstrap and old suite receipts do not qualify this
+live combination. Follow-up requires a new release and corrected finite
+controller/helper lifecycle before pursuing the missing original witnesses.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Independent r9 closure review
 
