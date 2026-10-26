@@ -609,3 +609,58 @@ reply or display semaphore panic. Their owners continue measurement; original
 client-return and panic-trigger conclusions remain unfinished. No GUI acceptance,
 provider promotion, metric or Blocker clear is added by this review. The new
 analysis tools are available for a measured question when their output is needed.
+
+## Kernel aux lsd r3 continuation: user-container failure measured, no window spent
+
+Round owner opencode-go/glm-5.3 (Go Plus, after checkpoint 9c57c33 and the
+host reboot), xsim-native-aux only, canonical brief unchanged. Per the
+operational handoff the 852-test green suite, corrected-candidate review
+(a4dd62c9), build and install were not repeated, and no new original window
+was spent; at most two r3 windows remain. Evidence:
+`.cache/evidence/native-lsd-user-container-20261026-r3/report.md` with every
+command, stream and hash under that directory.
+
+The retained window1 capture closes every open conclusion. The system-container
+grant completes end-to-end: launchd answers the com.apple.containermanagerd.system
+lookup with 0, spawns containermanagerd_system on demand (12:17:34), the manager
+provisions the container (tolerating fast-disk-stats 45, xattr 102 and
+sandbox_extension_issue_file 78 at 12:17:37.415) and its reply with the
+container path is accepted by lsd at 12:17:37.45/52; a cfprefsd exchange then
+completes. The next step is a persona-scoped 288-byte user-container request
+(PersonaUniqueString com.apple.containermanager.primary-persona) to the
+USER-instance service com.apple.containermanagerd. Original launchd_sim
+answers that bootstrap lookup with error 3 (staged services answer 0; unstaged
+diagnosticd and com.apple.containermanagerd answer 3), so all seven sends
+return XPC_ERROR_CONNECTION_INVALID, lsd logs six retries, XPC_INVALID_REPLY
+51, "Could not get user container URL! Must abort." and terminates with
+SIGABRT (measured observer outcome). The manager is never contacted; the
+darlingserver debug log shows no transport error in the failing window. The
+extension 78 is measured tolerated, not causal — it precedes the successful
+grant reply by 35 ms.
+
+A read-only image inspection (DMG rehashed e27aaecf..., remounted ro with the
+prior argv; runs/image-*) closes the cause: the image ships the user-instance
+manager (usr/libexec/containermanagerd, c45c5668, with job plist
+System/Library/LaunchDaemons/com.apple.containermanagerd.plist, 702a4503,
+MachServices com.apple.containermanagerd,
+/usr/libexec/containermanagerd --runmode=agent --user-container-mode=current
+--bundle-container-mode=proxy --system-container-mode=proxy, ProcessType
+Adaptive) but the staged job set contains only notifyd,
+cfprefsd.xpc.daemon(.system), containermanagerd.system and lsd. No kernel
+backend defect exists on this path, so no backend change was made; the
+truthful prerequisite is bootstrap staging the original user-instance job.
+The coordinator's current-blockers row for this work ("client system-container
+return and later user-container XPC failure remain incompletely measured")
+should be reconciled from the r3 report: client-return, causal and
+terminal-wait conclusions are now complete, and the blocker is the unstaged
+user-instance containermanagerd job.
+
+Retained state: corrected install re-verified (eight hashes in
+installed-corrected.json; server b8940fae), prefixes lu3p/lc1c stopped and
+retained, frozen provider a4dd62c9 untouched, overlay adapter 9a475058
+byte-identical, runtime DMG mounted read-only as the container's normal
+retained state after reboot recovery. Kernel-aux progress note Status/Next
+updated; no kernel gate or acceptance check changed. Next question (bootstrap
+owner): stage the original user-instance containermanagerd job beside the
+system one, then measure lsd's persona-scoped user-container query against a
+real original user manager in one of the two remaining aux windows.

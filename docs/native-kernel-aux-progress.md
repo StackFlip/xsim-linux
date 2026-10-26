@@ -1,7 +1,64 @@
 ## Status
-Blocker: Original lsd now obtains its system container (scoped at-load-verified csops identity, teamid and cdhash answers), but stops one step later: its user-container lookup over XPC to original containermanagerd_system never gets a reply (the connection invalidates, all six retries fail, XPC_INVALID_REPLY 51) and lsd aborts with "Could not get user container URL! Must abort."; the manager-side operation that drops the reply is unmeasured (its sandbox_extension_issue_file for the new container fails 78 just before).
-Evidence: .cache/evidence/native-lsd-container-20261025-r1/report-r2.md
-Next: Measure which original containermanagerd_system operation after the successful system-container grant fails to answer lsd's user-container query (the sandbox-extension failure 78 on the new container is the nearest observed candidate), then make the narrowest truthful backend change for that operation without reopening the scoped csops answers.
+Blocker: Original lsd's user-container lookup over XPC targets the user-instance manager service com.apple.containermanagerd, but the staged simulator session launches no job for it (the runtime image ships System/Library/LaunchDaemons/com.apple.containermanagerd.plist for /usr/libexec/containermanagerd --runmode=agent, which is not among the staged jobs), so original launchd_sim answers lsd's service lookup with error 3, every send returns connection-invalid, and lsd aborts with XPC_INVALID_REPLY 51 "Could not get user container URL! Must abort."; the request never reaches containermanagerd_system and no kernel backend operation drops it.
+Evidence: .cache/evidence/native-lsd-user-container-20261026-r3/report.md
+Next: Bootstrap stages the original user-instance containermanagerd job beside the system one, then one of the two remaining aux windows measures original lsd's persona-scoped user-container query against a real original user manager.
+
+## Original lsd user-container failure measured; missing user-instance manager job, 2026-10-26
+
+Round owner opencode-go/glm-5.3 (Go Plus continuation after checkpoint 9c57c33),
+xsim-native-aux only, canonical brief unchanged. Per the operational handoff,
+the 852-test green suite, corrected-candidate review (a4dd62c9), build and
+install were already complete and were not repeated; one r3 original window
+(window1) had already completed before the Codex filter. This continuation
+spent no new window: the retained window1 capture plus a read-only
+runtime-image inspection closed every open conclusion. Evidence is
+`.cache/evidence/native-lsd-user-container-20261026-r3/report.md` with every
+command, stream and hash under that directory.
+
+Measured from the authenticated gdb client capture (163 events, four armed
+sites in authenticated libxpc/libsystem_containermanager/lsd images,
+outcome fault/SIGABRT, zero unreturned requests): lsd's system-container
+query completes end-to-end — bootstrap lookup of com.apple.containermanagerd.system
+returns 0 (staged), launchd spawns containermanagerd_system on demand
+(12:17:34), the manager provisions the container (tolerated side failures
+45/102; sandbox_extension_issue_file 78 at 12:17:37.415) and the grant reply
+with the container path is accepted by lsd at 12:17:37.45/52 — then a cfprefsd
+exchange completes. The next step, the user-container query, is a
+persona-scoped 288-byte XPC request (PersonaUniqueString
+com.apple.containermanager.primary-persona) to the USER-instance service
+com.apple.containermanagerd. Original launchd_sim answers that bootstrap
+lookup with error 3 (differential: staged services answer 0, unstaged
+diagnosticd and com.apple.containermanagerd answer 3), so all seven sends
+return XPC_ERROR_CONNECTION_INVALID; lsd logs six retries, XPC_INVALID_REPLY
+51, "Could not get user container URL! Must abort." and terminates with
+SIGABRT. The manager is never contacted (its last line is the extension 78,
+47 s earlier); the darlingserver debug log over the failing window shows no
+transport error or dropped call. The extension 78 is therefore measured
+tolerated, not causal.
+
+The read-only image inspection (DMG rehashed e27aaecf..., remounted ro with
+the exact prior argv) closes the cause: the image ships a user-instance
+manager — usr/libexec/containermanagerd (c45c5668) with job plist
+System/Library/LaunchDaemons/com.apple.containermanagerd.plist (702a4503,
+MachServices com.apple.containermanagerd, /usr/libexec/containermanagerd
+--runmode=agent --user-container-mode=current --bundle-container-mode=proxy
+--system-container-mode=proxy, ProcessType Adaptive) — but the staged job set
+(bootstrap's xsim-linux-isolated-bootstrap-v1 staging, cloned r2→r3) contains
+only notifyd, cfprefsd.xpc.daemon(.system), containermanagerd.system and lsd.
+No kernel backend defect exists on this path (the same transport carried the
+.system lookup, spawn, request and reply seconds earlier), so no backend
+change was made: registering the service ourselves or proxying user queries
+to the system manager would fake a different session topology than the image
+defines. The truthful prerequisite is staging the original user-instance job,
+which belongs to the bootstrap workstream.
+
+State: no source, test, provider or installed byte changed; the corrected
+install was re-verified (all eight hashes in installed-corrected.json,
+overlay adapter 9a475058), prefixes lu3p/lc1c stopped and retained, frozen
+provider a4dd62c9 untouched, runtime DMG mounted read-only as the container's
+normal retained state after the reboot recovery. At most two r3 original
+windows remain. Blocker/Evidence/Next above now name the staging prerequisite;
+no kernel gate or acceptance check changed.
 
 ## Original lsd obtains its system container, 2026-10-26
 
