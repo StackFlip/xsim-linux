@@ -197,3 +197,32 @@ its already measured OFD-lock fixes for separate display receiving.
 Evidence: `.cache/evidence/display-post-getter-20261026-r6/report.md`.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Coordinator receiving decisions after r51 and r6
+
+Bootstrap r51 is complete with no pending child. Review of its report accepts
+the positive original handler-to-service-launch observation and the fresh lsd
+error 98 as measured. It does not establish carrier consumption, a failing
+receive return, a terminal wait or a runtime clear. Commit `546318b` preserves
+the observer changes and result; its 838-test suite and 109-test staged hook
+pass. Bootstrap retains its accepted server and bridge and awaits the existing
+auxiliary lsd result. The new evidence pointer is delivered to the already
+running Go Plus child without rewriting its brief or duplicating its owner slot.
+
+Display r6 has committed `a3906ae` and its report, while its delegated task is
+still closing at this review. Its current SQLite wait uses an older provider
+than bootstrap's measured OFD/timed-OFD fixes. The next display action is
+receiving those existing fixes before another display-path diagnosis. No new
+display live child starts while r6 is active.
+
+Read-only preparation task `display-ofd-frozen-receiving-readonly-20261026-r1`
+runs on Codex gpt-6.1-sol, high reasoning, priority service. It may edit no files
+and has no live owner slot. It checks existing frozen provider paths, manifest
+coverage, hashes, modes and ABI companions, plus receiving/rollback instructions
+against display's retained SFB/HID/power composition. It must name any missing
+prerequisite. It creates no provider and counts as no runtime round. After its
+result and r6's closure, dispatch one measured display receiving window for
+original SpringBoard's WAL initialization. The current blocker index still has
+pre-r51 carrier navigation; reconcile that navigation with the next bootstrap
+maintenance result without altering historical counts. All four acceptance
+checks and the 68/58/10 ledger remain unchanged.
