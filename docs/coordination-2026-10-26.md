@@ -258,3 +258,55 @@ to three windows total and qualified observers. Evidence belongs under
 `.cache/evidence/display-ofd-receiving-20261026-r7/`. Full brief, task IDs and
 verified model options are in the coordinator takeover evidence. No gate,
 metric or acceptance change is claimed by dispatch.
+
+## Display r7 OFD receiving result
+
+Display receives only bootstrap r40's frozen host kernel client 8a2a96f9 over
+98906c79. New capsule 425701eb has 23 fully hashed, read-only payloads,
+regenerated current artifact/composition metadata, unchanged loader provenance
+and explicit receiving/rollback instructions. All nine other installed hashes
+remain unchanged, including server f6a7f7d9 and both simulator adapters.
+Startup and each original preflight verify all ten hashes, the read-only mount,
+476 retained adapter/bridge files, 211 symlink targets and the real display-owned
+r6 power bridge. Only xsim-display is operated on. Retain new short prefix
+display-ofd-r7-prefix, the prior overlay and the old prefix/frozen rollback.
+
+The third and last allowed window captures original SpringBoard's FrontBoard
+connection preparing PRAGMA journal_mode=WAL;, then the same statement returning
+ROW 100 and DONE 101. Both exact cleanup DELETEs return DONE 101 on that same
+worker/connection. Both Darwin timed OFD command 93 calls acquire SHM byte 120
+and return 0. All 46 captured lock calls return 0. BEGIN TRANSACTION also
+completes. The actual header has versions 2/2, WAL and SHM descriptors exist,
+and fdinfo records real OFD database and DMS read locks. This is display receiving
+of an existing bootstrap fix, with no new backend implementation.
+
+A later allObjectsForKeys: return is not measured. The SQL observer's final
+main snapshot catches CoreTelephony _connect_sync doing an XPC endpoint lookup;
+2.7 seconds later an all-thread snapshot has advanced to BKSHIDEventObserver
+_lock_enableObservation, waiting for a synchronous BackBoardServices reply while
+constructing the root window in _prepareBacklightServices. The first wait is
+transient and the second is one pending-call snapshot, not a sustained failure
+or returned error. No new root cause is assigned. The early stop after cleanup
+SQL leaves startup/migration, getter and later FrontBoard return observation
+incomplete. Mapdb logs during unload remain separate teardown evidence.
+
+Two preparation mistakes consume the earlier windows. The first generated job
+rebases parent-service values but leaves a stale dictionary key, so registration
+fails. The second registers and loads original SpringBoard, but its GDB source
+uses an unavailable checkout path in the target namespace and detaches unarmed.
+The final controller fixes both issues, prechecks the canonical DATA path and
+uses unchanged qualified observers. It observes 513.864 seconds after registration,
+exits 0 in 579.635 seconds, and records no original fault. All SQL and stopped
+observations precede cleanup. Unregister and unload return 0; unload takes
+21.404 seconds. Seven exact pidfd SIGKILLs complete the final cleanup, separate
+from natural results. Parent terminal status remains unmeasured. No fourth
+window runs, no lsd job is restored and no held identity brief is retried.
+
+The full literal unittest suite passes 842 tests in
+417.626 seconds, through the existing private-tmpfs
+wrapper with display-only synthetic fixtures. Final owner checks pass with zero
+live originals, managed display services or tracers, unchanged retained assets
+and real power bridge/inhibitor. No frame, GUI acceptance or metric advance is
+claimed. Evidence: `.cache/evidence/display-ofd-receiving-20261026-r7/report.md`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
