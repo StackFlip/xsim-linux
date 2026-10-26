@@ -128,9 +128,28 @@ reason.
   for acceptance check 4 (building a real iOS app to open in the Simulator)
   and for how it unpacks Apple SDK tarballs on Linux; not a build input.
 
-## Not installed yet
+## REA (MCP front end for the decompilers)
 
-- REA (`rea-agents`, `https://github.com/morluto/rea`): MCP wrapper over
-  Ghidra, Hopper and IDA so delegated agents can request pseudocode with
-  evidence attached. Planned for 2026-10-26. Adds nothing without the
-  decompilers above.
+`rea` 6.8.0 (`~/.bun/bin/rea`, `https://github.com/morluto/rea`) is
+registered as an MCP server for Claude Code, Codex and OpenCode, with the
+`reverse-engineer-anything` skill installed. Each registration carries
+`GHIDRA_INSTALL_DIR=/opt/ghidra_12.1.4_PUBLIC`; without it REA reports no
+decompiler. `rea doctor` and `rea capabilities` show the current state.
+Hopper and IDA are not wired in (they would need `HOPPER_LAUNCHER_PATH` and
+`REA_IDA_MCP_CONFIG`).
+
+REA's Ghidra provider rejects universal Mach-O files. Give it the x86_64
+slice, extracted unmodified into the read-only analysis directory
+`/mnt/DATA/xsim-linux-cache/thin-x86_64/`:
+
+```sh
+ipsw macho lipo --arch x86_64 --output /mnt/DATA/xsim-linux-cache/thin-x86_64 \
+  "$RUNTIMEROOT/usr/libexec/logd"
+chmod 444 /mnt/DATA/xsim-linux-cache/thin-x86_64/logd
+rea decompile /mnt/DATA/xsim-linux-cache/thin-x86_64/logd 0x1000103c6 --provider ghidra
+```
+
+A slice is a byte-identical analysis copy, never an overlay or prefix input
+(rule 1). Record the slice SHA-256 alongside the original file's in
+evidence. Verified 2026-10-26: logd slice decompiled in 32 s, output
+identical to the direct Ghidra run.
