@@ -1,0 +1,42 @@
+#define _GNU_SOURCE
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <errno.h>
+#include <unistd.h>
+#include <sys/syscall.h>
+static int raw(int n,long a,long b,long c,long d,long e,long f) {
+    long r=syscall(n,a,b,c,d,e,f);return r==-1?-errno:(int)r;
+}
+#define __linux_syscall raw
+int *__error(void) {return &errno;}
+static int fixture_atfd(int n) {return n==-2?-100:n;}
+struct lookup {char path[4096];unsigned flags;int directory;};
+static const char *root;
+static int fixture_expand(struct lookup *p) {
+    if(root && !strncmp(p->path,"/fixture/",9)) {
+        char tmp[4096];int n=snprintf(tmp,sizeof(tmp),"%s/%s",root,p->path+9);
+        if(n<0 || n>=(int)sizeof(tmp))return -36;
+        memcpy(p->path,tmp,(size_t)n+1);
+    }
+    return 0;
+}
+static int fixture_unexpand(void *p) {(void)p;return 0;}
+static int fixture_translate(int n) {
+    switch(-n){case ENAMETOOLONG:return -63;case ELOOP:return -62;
+        case EOPNOTSUPP:return -45;case ENOSYS:return -78;default:return n;}
+}
+static int legacy_calls;
+static long fixture_original(void) {legacy_calls++;return -45;}
+#define XSIM_VCHROOT_POINTER_DELTA ((intptr_t)fixture_expand-(intptr_t)raw)
+#define XSIM_ATFD_POINTER_DELTA ((intptr_t)fixture_atfd-(intptr_t)raw)
+#define XSIM_UNEXPAND_POINTER_DELTA ((intptr_t)fixture_unexpand-(intptr_t)raw)
+#define XSIM_GETATTRLISTAT_POINTER_DELTA ((intptr_t)fixture_original-(intptr_t)raw)
+#define XSIM_ERRNO_POINTER_DELTA ((intptr_t)fixture_translate-(intptr_t)raw)
+#include "../native/filesystem.c"
+long fixture_call(int fd,const char *path,const struct xsim_attrs *a,void *b,size_t n,unsigned long opt) {
+    return xsim_sys_getattrlistat(fd,path,a,b,n,opt);
+}
+int fixture_legacy_calls(void){return legacy_calls;}
+void fixture_root(const char *value){root=value;}

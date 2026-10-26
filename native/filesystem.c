@@ -120,12 +120,195 @@ static int attr_path(char *destination,const char *source)
     }
     return 63;
 }
+/* Narrow modern common-attribute backend. XNU xnu-12377.1.9:
+ * bsd/sys/attr.h:415-478,529-593 defines masks and extended fork usage;
+ * bsd/vfs/vfs_attrlist.c:2868-2909 omits unsupported fields with RETURNED_ATTRS,
+ * :3029-3110 packs common, type-specific, then extended fields, at 4-byte
+ * alignment, and reports full required size only with REPORT_FULLSIZE.
+ * This uses Linux x86-64 syscall structs, independent of Darwin libc stat. */
+struct attr_linux_time {int64_t seconds; uint32_t nanoseconds; int32_t reserved;};
+struct attr_linux_statx {
+    uint32_t mask, blocksize;
+    uint64_t attributes;
+    uint32_t links, uid, gid;
+    uint16_t mode, spare;
+    uint64_t inode, size, blocks, attributes_mask;
+    struct attr_linux_time access, birth, change, modify;
+    uint32_t rdev_major, rdev_minor, dev_major, dev_minor;
+    uint64_t mount_id, rest[13];
+};
+_Static_assert(sizeof(struct attr_linux_statx)==256,"Linux statx ABI");
+struct attr_record {unsigned char bytes[4608]; size_t cursor;};
+static void attr_bytes(struct attr_record *r,const void *source,size_t size)
+{
+    const unsigned char *p=source;
+    for(size_t i=0;i<size;i++)r->bytes[r->cursor++]=p[i];
+}
+static void attr_u32(struct attr_record *r,uint32_t value) {attr_bytes(r,&value,4);}
+static void attr_time(struct attr_record *r,struct attr_linux_time value)
+{
+    int64_t nano=value.nanoseconds;
+    attr_bytes(r,&value.seconds,8);attr_bytes(r,&nano,8);
+}
+static long attr_modern(int directory,const char *path,struct xsim_attrs a,
+                        void *buffer,size_t capacity,unsigned long options)
+{
+    struct xsim_vchroot_args lookup;
+    int error=attr_path(lookup.path,path);
+    if(error)return -error;
+    if(!lookup.path[0])return -2;
+    int (*atfd)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ATFD_POINTER_DELTA);
+    int (*expand)(struct xsim_vchroot_args *)=(void *)((uintptr_t)&__linux_syscall+XSIM_VCHROOT_POINTER_DELTA);
+    int (*translate)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ERRNO_POINTER_DELTA);
+    lookup.directory=atfd(directory);
+    if(lookup.path[0]!='/' && lookup.directory!=-100 &&
+       __linux_syscall(72,lookup.directory,1,0,0,0,0)<0)return -9;
+    if(options&~0x2dUL)return -45;
+    lookup.flags=(options&1)?0:1;
+    error=expand(&lookup);
+    if(error<0)return translate(error);
+    int fd=__linux_syscall(257,lookup.directory,(long)lookup.path,
+                          0x200000|0x80000|((options&1)?0x20000:0),0,0,0);
+    if(fd<0)return translate(fd);
+    long result=0;
+    struct attr_linux_statx st={0};
+    error=__linux_syscall(332,fd,(long)"",0x1100,0xfff,(long)&st,0);
+    if(error<0){result=translate(error);goto out;}
+    if((st.mask&4) && !st.links){result=-2;goto out;}
+    if(capacity<4){result=-34;goto out;}
+    if(a.count!=5){result=-22;goto out;}
+    /* Never reinterpret legacy fork bits as extended common attributes.
+     * XNU vfs_attrlist.c:3338-3374 also requires extended mode for the
+     * recycled GEN_COUNT/DOCUMENT_ID bits and RETURNED_ATTRS for PACK_INVAL. */
+    if((a.common&0x180000 && !(options&0x20)) ||
+       (a.fork && !(options&0x20)) ||
+       ((options&0x20) && (a.fork&3)) ||
+       ((options&8) && !(a.common&0x80000000U))) {result=-22;goto out;}
+    if(a.volume || (a.common&~0xd01f9e0dU) || (a.directory&~5U) ||
+       (a.file&~1U) || (a.fork&~0x240U)) {result=-45;goto out;}
+    if(!(st.mask&1)){result=-45;goto out;}
+    unsigned type=(st.mode&0170000)==0100000?1:(st.mode&0170000)==0040000?2:
+                  (st.mode&0170000)==0060000?3:(st.mode&0170000)==0020000?4:
+                  (st.mode&0170000)==0120000?5:(st.mode&0170000)==0140000?6:
+                  (st.mode&0170000)==0010000?7:0;
+    if(!type){result=-45;goto out;}
+    uint32_t common=0x80000008U, dirs=0, files=0, extended=0;
+    char name[4096];size_t namelen=0;
+    if(a.common&1) {
+        char link[48]="/proc/self/fd/",digits[12];size_t pos=14,n=0;
+        unsigned value=(unsigned)fd;
+        do {digits[n++]=(char)('0'+value%10);value/=10;}while(value);
+        while(n)link[pos++]=digits[--n];
+        link[pos]=0;
+        int length=__linux_syscall(89,(long)link,(long)name,sizeof(name)-1,0,0,0);
+        if(length<0){result=translate(length);goto out;}
+        if(length==(int)sizeof(name)-1){result=-63;goto out;}
+        name[length]=0;
+        size_t first=0;
+        for(int i=0;i<length;i++)if(name[i]=='/' && i+1<length)first=(size_t)i+1;
+        namelen=(size_t)length-first+1;
+        for(size_t i=0;i<namelen;i++)name[i]=name[first+i];
+        common|=1;
+    }
+    uint64_t fs[15]={0}; /* Linux struct statfs, f_fsid at offset 56. */
+    if((a.common&4) || (a.fork&0x40)) {
+        error=__linux_syscall(138,fd,(long)fs,0,0,0,0);
+        if(error<0){result=translate(error);goto out;}
+        common|=4;extended|=0x40;
+    }
+    if(st.mask&0x800)common|=0x200;
+    if(st.mask&0x40)common|=0x400;
+    if(st.mask&0x80)common|=0x800;
+    if(st.mask&0x20)common|=0x1000;
+    if(st.mask&8)common|=0x8000;
+    if(st.mask&0x10)common|=0x10000;
+    if(st.mask&2)common|=0x20000;
+    /* Linux st_nlink includes '.' and child '..' references. It cannot be
+     * substituted for va_dirlinkcount (vnode.h:742). Omit it. Mount-root
+     * status is available only when statx explicitly supports that flag. */
+    if(type==2 && (st.attributes_mask&0x2000))dirs|=4;
+    if(type!=2 && (st.mask&4))files|=1;
+    common&=a.common;dirs&=a.directory;files&=a.file;extended&=a.fork;
+    /* No backend for flags, generation/document IDs, added time, protection
+     * class or extended flags. No validity bit or purported value for them.
+     * PACK_INVAL emits their specified zero placeholders with clear bits.
+     * Without RETURNED_ATTRS, XNU returns EINVAL for unavailable metadata. */
+    if(!(a.common&0x80000000U) &&
+       ((a.common&~common) || ((type==2?a.directory:a.file)&~(type==2?dirs:files)) ||
+        (a.fork&~extended))) {result=-22;goto out;}
+    struct attr_record r={{0},0};
+    attr_u32(&r,0);
+    if(a.common&0x80000000U) {
+        attr_u32(&r,common);attr_u32(&r,0);attr_u32(&r,dirs);
+        attr_u32(&r,files);attr_u32(&r,extended);
+    }
+    uint32_t pack=(options&8)?a.common:common;
+    size_t name_reference=0;
+    if(pack&1){name_reference=r.cursor;attr_u32(&r,0);attr_u32(&r,(uint32_t)namelen);}
+    if(pack&4)attr_bytes(&r,&fs[7],8);
+    if(pack&8)attr_u32(&r,type);
+    struct attr_linux_time zero={0};
+    if(pack&0x200)attr_time(&r,(common&0x200)?st.birth:zero);
+    if(pack&0x400)attr_time(&r,(common&0x400)?st.modify:zero);
+    if(pack&0x800)attr_time(&r,(common&0x800)?st.change:zero);
+    if(pack&0x1000)attr_time(&r,(common&0x1000)?st.access:zero);
+    if(pack&0x8000)attr_u32(&r,(common&0x8000)?st.uid:0);
+    if(pack&0x10000)attr_u32(&r,(common&0x10000)?st.gid:0);
+    if(pack&0x20000)attr_u32(&r,(common&0x20000)?st.mode:0);
+    if(pack&0x40000)attr_u32(&r,0);
+    if(pack&0x80000)attr_u32(&r,0);
+    if(pack&0x100000)attr_u32(&r,0);
+    if(pack&0x10000000)attr_time(&r,zero);
+    if(pack&0x40000000)attr_u32(&r,0);
+    if(type==2) {
+        uint32_t d=(options&8)?a.directory:dirs;
+        if(d&1)attr_u32(&r,0);
+        if(d&4)attr_u32(&r,(st.attributes&0x2000)?1:0);
+    } else if(((options&8)?a.file:files)&1)attr_u32(&r,(files&1)?st.links:0);
+    uint32_t e=(options&8)?a.fork:extended;
+    if(e&0x40)attr_u32(&r,(uint32_t)fs[7]);
+    if(e&0x200){uint64_t zero64=0;attr_bytes(&r,&zero64,8);}
+    /* XNU retains the original requested fixed-size reservation even after
+     * fixupattrs omits unsupported fields (vfs_attrlist.c:2899-2909,
+     * 2948,3040-3047). Compact valid fields precede zeroed unused space;
+     * variable data starts at that original boundary. */
+    static const struct {uint32_t bit;unsigned size;} widths[]={
+        {1,8},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},
+        {0x8000,4},{0x10000,4},{0x20000,4},{0x40000,4},{0x80000,4},
+        {0x100000,4},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
+    size_t fixed=4;
+    for(size_t i=0;i<sizeof(widths)/sizeof(widths[0]);i++)
+        if(a.common&widths[i].bit)fixed+=widths[i].size;
+    if(type==2) {if(a.directory&1)fixed+=4;if(a.directory&4)fixed+=4;}
+    else if(a.file&1)fixed+=4;
+    if(a.fork&0x40)fixed+=4;
+    if(a.fork&0x200)fixed+=8;
+    r.cursor=fixed;
+    if(name_reference) {
+        uint32_t offset=(uint32_t)(r.cursor-name_reference);
+        for(size_t i=0;i<4;i++)r.bytes[name_reference+i]=((unsigned char *)&offset)[i];
+        attr_bytes(&r,name,namelen);
+        while(r.cursor&3)r.bytes[r.cursor++]=0;
+    }
+    size_t size=r.cursor;
+    uint32_t length=(uint32_t)((options&4)||capacity>size?size:capacity);
+    for(size_t i=0;i<4;i++)r.bytes[i]=((unsigned char *)&length)[i];
+    if(capacity>size)capacity=size;
+    result=attr_copy(buffer,r.bytes,capacity,1)?-14:0;
+out:
+    __linux_syscall(3,fd,0,0,0,0,0);
+    return result;
+}
+
 long xsim_sys_getattrlistat(int directory,const char *path,const struct xsim_attrs *attributes,
                            void *buffer,size_t capacity,unsigned long options)
 {
     struct xsim_attrs a;
     if(attr_copy(&a,attributes,sizeof(a),0))return -14;
     if(!(a.common&0x08000000)) {
+        if((a.common&~0x4010U) || (a.directory&~2U) ||
+           (a.file&~0x1000U) || a.fork)
+            return attr_modern(directory,path,a,buffer,capacity,options);
         long (*original)(int,const char *,const struct xsim_attrs *,void *,size_t,unsigned long)=
             (void *)((uintptr_t)&__linux_syscall+XSIM_GETATTRLISTAT_POINTER_DELTA);
         return original(directory,path,attributes,buffer,capacity,options);

@@ -1,7 +1,70 @@
 ## Status
-Blocker: Original lsd accepts its system-container path, then its user-container endpoint lookup returns 3 and seven XPC requests return connection-invalid; the omitted user-manager job and failed Mach receives are not yet causally joined.
-Evidence: .cache/evidence/coordinator-resume-20261026/lsd-runtime-review-result.json
-Next: Bootstrap qualifies the corrected provider and stages the genuine user manager in its own container, then captures the actual lookup reply or pipe failure, client return and terminal wait.
+Blocker: Original lsd now obtains the MobileCoreTypes.bundle volume URL, but converting that URL into a filesystem record reports file-not-found and registration returns -43.
+Evidence: .cache/evidence/native-getattrlist-common-20261026-r1/measurement-summary.json
+Next: Measure the later file-not-found operation and its volume path before changing mount or volume handling.
+
+## Modern common attributes advance original lsd's volume URL, 2026-10-26
+
+OpenAI gpt-6.1-sol, xsim-native-aux only. Evidence and exact commands are in
+`.cache/evidence/native-getattrlist-common-20261026-r1/report.md`. Source
+preservation closed before the private candidate was promoted. Bootstrap and
+display were neither operated nor installed into. Historical r53's three
+windows remain exhausted; this changed-provider question used one new window.
+
+The captured count 5/common 0xd01f9e0d/volume 0/dir 5/file 1/extended 0x240/options 0x25
+request now has a real descriptor-pinned Linux statx/fstatfs backend. Local
+XNU attr.h:56,572-593 identifies the fork word as extended-common REALDEVID
+and EXT_FLAGS. Supported fields come from the selected object and its mount.
+Unsupported flags, generation/document IDs, added time, protection class and
+extended flags are omitted under RETURNED_ATTRS. Missing birth time is
+omitted too. Linux st_nlink is not XNU va_dirlinkcount, which excludes '.'
+and '..' references at vnode.h:742, so directory link count is omitted.
+PACK_INVAL writes only zero placeholders with validity bits clear. Without
+RETURNED_ATTRS, unavailable metadata returns EINVAL. XNU vfs_attrlist.c:
+2868-2909,2948,3040-3110 supplies omission, original fixed reservation,
+variable offsets and size-reporting rules. Existing FULLPATH, legacy simple
+requests, namespace helpers, errno and protocol remain unchanged.
+
+Original lsd c80519c2 makes the same request against the aux-rooted original
+MobileCoreTypes.bundle. Raw return is 0 and the actual 196-byte result has
+common 0x80039c0d/volume 0/dir 4/file 0/extended 0x40, name offset 148/length 23,
+mode 040755, mount status 0 and no birth time. The actual FUSE statfs fsid is
+all zero; those bytes and REALDEVID 0 are copied from the real backend. An
+independent Linux-object capture verifies every returned field, sixty bytes
+of unused zero reservation, padding and the unchanged tail. Original
+NSURLVolumeURLKey returns true with no error, then volume-node creation
+returns a nonnull node with no error. Later error accessors report Cocoa 260
+and underlying POSIX 2; conversion and registration now return -43, followed
+by the original next operation. Observer outcome following-operation has no
+error or unhandled trap and clean detach. The exact later failing call is
+not captured. Two inner volume getattrlistat calls on the unrooted mount
+path return ENOENT but are tolerated by the resource's true return; they
+are not established as the later error's cause.
+
+Only filesystem.o was rebuilt against the authenticated unchanged adapter
+objects. The frozen 200-payload full paired provider is
+`/mnt/DATA/xsim-linux-cache/native-getattrlist-common-20261026-r1/provider`,
+snapshot SHA256 `4e946c6573e867a09968443b9539db5d0cff272129e092876e3849dc3ad3dba3`.
+Host/sim adapters are bc4e08a2/18d7b4ad; server b8940fae, client c0639e7f,
+loader, protocol, runtime and validity scope are unchanged. Corrected aux
+a4dd62c9, paired r52 receiver 8388ea94 and exact proof 98ea8269/toolchain 69d8458f
+dependencies were exhaustively authenticated read-only. Rollback is the
+148-payload sibling `rollback`, snapshot 774d0313, with the prepared
+`rollback-aux.py` and captured installed metadata. It was not invoked.
+
+The six new real-filesystem fixtures independently verify captured masks,
+values and layout, unsupported fields, type-specific behavior, symlinks,
+dirfd/namespace translation, buffers and errors. The literal full suite
+passed 880 tests with no skips on 951 stable captured files in 358.585 s,
+using private short tmpfs and aux-only synthetic routing. Eleven observer
+qualification tests passed before setup/attachment. Six original job plists
+were staged with frozen r52 wrapper/adapter provenance; managers and lsd
+remain original, with no proxy answers. Final measured state is stopped
+prefix `/mnt/DATA/xsim-linux-cache/gc1p`, its bridge, evidence-local overlay
+and data; no live original or tracer survives. Old lu3p/lc1c and their
+unchanged overlay are retained stopped. Two new-question windows are
+unspent; no existing gate/metric or GUI acceptance check changed. The
+r4-r6 mechanisms remain held.
 
 ## Independent runtime review narrows the completed owner report
 

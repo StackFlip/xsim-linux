@@ -1251,3 +1251,36 @@ original MobileCoreTypes registration on a fresh frozen receiver.
 
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary modern common-attribute result, OpenAI gpt-6.1-sol
+
+Source closure and checkpoint ef5e3b9 preceded promotion from an evidence-local
+candidate. Only native/filesystem.c, the two new getattrlist_common fixture
+files, the aux note and this appended section belong to this result. No
+bootstrap/display operation or delegation occurred.
+
+Evidence `.cache/evidence/native-getattrlist-common-20261026-r1/report.md`
+and `measurement-summary.json` records one changed-provider original window.
+The exact r53 common 0xd01f9e0d/volume 0/dir 5/file 1/extended 0x240/options 0x25
+request now returns raw 0 and a verified 196-byte real statx/fstatfs record,
+common 0x80039c0d/dir 4/extended 0x40. Unsupported metadata is omitted with clear
+returned bits; Linux's actual zero fsid is preserved, not invented. Original
+NSURLVolumeURLKey returns true and volume-node creation succeeds. A later
+Cocoa 260/POSIX 2 conversion/registration failure returns -43. Two inner volume
+queries return ENOENT on the unrooted mount path but the resource tolerates
+them; their causal relation to that later error is unproved. Next question:
+capture the later failing volume-path operation and its Darwin namespace.
+
+Frozen auxiliary paired snapshot 4e946c65 has 200 read-only payloads; only
+filesystem.o and host/sim adapters bc4e08a2/18d7b4ad changed. Corrected aux
+a4dd62c9, r52 receiver 8388ea94, server b8940fae, client c0639e7f and exact
+proof 98ea8269/toolchain 69d8458f scope are authenticated and unchanged.
+Rollback 774d0313 has 148 payloads and a prepared stopped-aux rollback script.
+Prefix gc1p, its bridge, evidence-local overlay and data are retained stopped;
+all ten hashes reverified, no live original or tracer, old lu3p/lc1c and their
+overlay unchanged. Full suite 880 passed with no skips on 951 stable files;
+observer qualification 11 passed before setup. R53 remains 3/3 exhausted,
+this question used 1/3 and is closed with two unspent. No gate table, metric,
+held r4-r6 mechanism or GUI acceptance check changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

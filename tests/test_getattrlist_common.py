@@ -1,0 +1,211 @@
+"""Decode the production packer independently against real Linux objects."""
+import ctypes as C
+import errno
+import os
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+RETURNED = 0x80000000
+CAPTURED = 0xd01f9e0d
+
+class Attrs(C.Structure):
+    _fields_ = [('count', C.c_uint16), ('reserved', C.c_uint16),
+                ('common', C.c_uint32), ('volume', C.c_uint32),
+                ('directory', C.c_uint32), ('file', C.c_uint32), ('fork', C.c_uint32)]
+
+class GetattrlistCommonTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.work = tempfile.TemporaryDirectory(dir=ROOT/'.cache/large')
+        cls.base = Path(cls.work.name).resolve()
+        binary = cls.base/'fixture.so'
+        p = subprocess.run(['cc', '-shared', '-fPIC', '-std=c11', '-O2', '-Wall',
+                            '-Wextra', '-Werror', str(ROOT/'tests/getattrlist_common_fixture.c'),
+                            '-o', str(binary)], capture_output=True, text=True)
+        if p.returncode:
+            raise RuntimeError(p.stdout+p.stderr)
+        cls.lib = C.CDLL(str(binary), use_errno=True)
+        cls.lib.fixture_call.argtypes = [C.c_int, C.c_char_p, C.c_void_p, C.c_void_p,
+                                        C.c_size_t, C.c_ulong]
+        cls.lib.fixture_call.restype = C.c_long
+        cls.lib.fixture_root.argtypes = [C.c_char_p]
+        cls.libc = C.CDLL(None, use_errno=True)
+        cls.rootbytes = os.fsencode(cls.base)
+        cls.lib.fixture_root(cls.rootbytes)
+        (cls.base/'directory').mkdir()
+        (cls.base/'file').write_bytes(b'filesystem fixture\n')
+        (cls.base/'symlink').symlink_to('file')
+        (cls.base/'dangling').symlink_to('missing')
+        os.link(cls.base/'file', cls.base/'hardlink')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.work.cleanup()
+
+    def call(self, path, attrs=None, options=0x25, size=930, fd=-2, output=None):
+        if attrs is None:
+            attrs = Attrs(5, 0, CAPTURED, 0, 5, 1, 0x240)
+        buf = output if output is not None else C.create_string_buffer(b'\xa5'*1024)
+        result = self.lib.fixture_call(fd, os.fsencode(path) if path is not None else None,
+                                       C.byref(attrs), buf, size, options)
+        return result, bytes(buf)
+
+    def linux(self, path, follow=False):
+        raw = C.create_string_buffer(256)
+        rc = self.libc.syscall(C.c_long(332), C.c_int(-100), C.c_char_p(os.fsencode(path)),
+                               C.c_int(0 if follow else 0x100), C.c_uint(0xfff), C.byref(raw))
+        self.assertEqual(rc, 0)
+        return raw.raw
+
+    def check_record(self, path, follow=False):
+        options = 0x24 if follow else 0x25
+        rc, out = self.call(path, options=options)
+        self.assertEqual(rc, 0)
+        actual = struct.unpack_from('<5I', out, 4)
+        sx = self.linux(path, follow)
+        mask = struct.unpack_from('<I', sx)[0]
+        st = os.stat(path, follow_symlinks=follow)
+        common = RETURNED | 1 | 4 | 8
+        for linuxbit, applebit in [(0x800,0x200),(0x40,0x400),(0x80,0x800),
+                                    (0x20,0x1000),(8,0x8000),(0x10,0x10000),(2,0x20000)]:
+            if mask & linuxbit:
+                common |= applebit
+        directory = st.st_mode & 0o170000 == 0o040000
+        flagsmask = struct.unpack_from('<Q', sx, 56)[0]
+        dirmask = 4 if directory and flagsmask & 0x2000 else 0
+        filemask = 1 if not directory and mask & 4 else 0
+        self.assertEqual(actual, (common, 0, dirmask, filemask, 0x40))
+        self.assertEqual(common & 0x501c0000, 0)
+        cursor = 24
+        relative, length = struct.unpack_from('<iI', out, cursor)
+        name_at = cursor+relative
+        self.assertEqual(out[name_at:name_at+length], os.fsencode(Path(path).name or '/')+b'\0')
+        cursor += 8
+        fs = C.create_string_buffer(120)
+        self.assertEqual(self.libc.statfs(C.c_char_p(os.fsencode(path)), C.byref(fs)), 0)
+        self.assertEqual(out[cursor:cursor+8], fs.raw[56:64])
+        cursor += 8
+        expected_type = {0o100000:1,0o040000:2,0o060000:3,0o020000:4,
+                         0o120000:5,0o140000:6,0o010000:7}[st.st_mode & 0o170000]
+        self.assertEqual(struct.unpack_from('<I', out, cursor)[0], expected_type)
+        cursor += 4
+        for applebit, off in [(0x200,80),(0x400,112),(0x800,96),(0x1000,64)]:
+            if common & applebit:
+                sec, nano = struct.unpack_from('<qI', sx, off)
+                self.assertEqual(struct.unpack_from('<qq', out, cursor), (sec,nano))
+                cursor += 16
+        for bit, value in [(0x8000,st.st_uid),(0x10000,st.st_gid),(0x20000,st.st_mode)]:
+            if common & bit:
+                self.assertEqual(struct.unpack_from('<I', out, cursor)[0], value)
+                cursor += 4
+        if dirmask:
+            flags = struct.unpack_from('<Q', sx, 8)[0]
+            self.assertEqual(struct.unpack_from('<I',out,cursor)[0], bool(flags & 0x2000))
+            cursor += 4
+        if filemask:
+            self.assertEqual(struct.unpack_from('<I',out,cursor)[0], st.st_nlink)
+            cursor += 4
+        self.assertEqual(out[cursor:cursor+4], fs.raw[56:60])
+        cursor += 4
+        self.assertEqual(name_at, 172 if directory else 168)
+        self.assertEqual(out[cursor:name_at],bytes(name_at-cursor))
+        total = (name_at+length+3)&~3
+        self.assertEqual(struct.unpack_from('<I',out)[0], total)
+        self.assertEqual(out[total:930], b'\xa5'*(930-total))
+        return out, total
+
+    def test_captured_request_directory_and_mount(self):
+        self.check_record(self.base/'directory')
+        self.check_record('/')
+        self.check_record('/proc')
+
+    def test_file_hardlink_and_symlink_selection(self):
+        for name in ['file','hardlink','symlink']:
+            self.check_record(self.base/name)
+        # The followed symlink identifies the selected target's name.
+        rc, out = self.call(self.base/'symlink', options=0x24)
+        self.assertEqual(rc,0)
+        rel,n = struct.unpack_from('<iI',out,24)
+        self.assertEqual(out[24+rel:24+rel+n],b'file\0')
+        self.assertEqual(self.call(self.base/'dangling')[0],0)
+        self.assertEqual(self.call(self.base/'dangling', options=0x24)[0],-2)
+
+    def test_relative_dirfd_namespace_and_absolute_ignore_invalid_fd(self):
+        fd = os.open(self.base, os.O_RDONLY|os.O_DIRECTORY)
+        try:
+            rc, out = self.call('file',fd=fd)
+            self.assertEqual(rc,0)
+            self.assertEqual(out,self.call(self.base/'file')[1])
+            self.assertEqual(self.call('file',fd=99999)[0],-9)
+            self.assertEqual(self.call(self.base/'file',fd=99999)[0],0)
+            self.assertEqual(self.call('/fixture/file')[1],out)
+        finally:
+            os.close(fd)
+        fd = os.open(self.base/'file',os.O_RDONLY)
+        try:
+            self.assertEqual(self.call('child',fd=fd)[0],-20)
+        finally:
+            os.close(fd)
+
+    def test_unsupported_omission_and_pack_invalid_layout(self):
+        attrs = Attrs(5,0,RETURNED|0x501c0000,0,1,0,0x200)
+        rc,out = self.call(self.base/'directory',attrs)
+        self.assertEqual(rc,0)
+        self.assertEqual(struct.unpack_from('<6I',out), (68,RETURNED,0,0,0,0))
+        rc,out = self.call(self.base/'directory',attrs,options=0x2d)
+        self.assertEqual(rc,0)
+        self.assertEqual(struct.unpack_from('<6I',out),(68,RETURNED,0,0,0,0))
+        self.assertEqual(out[24:68],bytes(44))
+        attrs.common &= ~RETURNED
+        self.assertEqual(self.call(self.base/'directory',attrs)[0],-22)
+        self.assertEqual(self.call(self.base/'directory',attrs,options=0x2d)[0],-22)
+
+    def test_buffers_errors_and_no_output_on_error(self):
+        path=self.base/'file'
+        _,full = self.call(path)
+        needed=struct.unpack_from('<I',full)[0]
+        for size in [0,1,3]:
+            rc,out=self.call(path,size=size)
+            self.assertEqual(rc,-34)
+            self.assertEqual(out[:1024],b'\xa5'*1024)
+        for size in [4,23,24,25,needed-1,needed,needed+1]:
+            rc,out=self.call(path,size=size)
+            self.assertEqual(rc,0)
+            self.assertEqual(out[:min(size,needed)],full[:min(size,needed)])
+            self.assertEqual(out[min(size,needed):1024],b'\xa5'*(1024-min(size,needed)))
+            rc,out=self.call(path,size=size,options=0x21)
+            self.assertEqual(rc,0)
+            self.assertEqual(struct.unpack_from('<I',out)[0],min(size,needed))
+        for value, expected in [(None,-14),('',-2),(self.base/'missing',-2),('x'*4096,-63)]:
+            rc,out=self.call(value)
+            self.assertEqual(rc,expected)
+            self.assertEqual(out[:1024],b'\xa5'*1024)
+        self.assertEqual(self.call(path,output=C.c_void_p(1))[0],-14)
+        a=Attrs(5,0,CAPTURED,0,5,1,0x240)
+        for option in [2,0x800,0x1000,0x200,0x40]:
+            self.assertEqual(self.call(path,a,options=option)[0],-45)
+        for count in [0,4,6]:
+            a.count=count
+            self.assertEqual(self.call(path,a)[0],-22)
+        a.count=5
+        self.assertEqual(self.call(path,a,options=5)[0],-22)
+        a.fork=1
+        self.assertEqual(self.call(path,a)[0],-22)
+        a.fork=0x80000000
+        self.assertEqual(self.call(path,a)[0],-45)
+
+    def test_legacy_route_and_fullpath_are_preserved(self):
+        before=self.lib.fixture_legacy_calls()
+        self.assertEqual(self.call(self.base/'file',Attrs(5,0,0x4010,0,0,0,0))[0],-45)
+        self.assertEqual(self.lib.fixture_legacy_calls(),before+1)
+        rc,out=self.call(self.base/'file',Attrs(5,0,0x08000000,0,0,0,0))
+        self.assertEqual(rc,0)
+        offset,n=struct.unpack_from('<iI',out,4)
+        self.assertEqual(out[4+offset:4+offset+n],os.fsencode(self.base/'file')+b'\0')
+
+if __name__=='__main__':
+    unittest.main()
