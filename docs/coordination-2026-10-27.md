@@ -72,7 +72,6 @@ add no count; later-43 distinctness and r8 panic identity remain unassigned.
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
 
-
 ## Window2 released after direct resolution of the final qualification witness
 
 Coordinator directly inspected the frozen supplementary test/launcher,
@@ -154,6 +153,71 @@ a leaf that mkdir(exist_ok=False) owns. Exact mapping/streams/source closure
 must be recorded. No composite green or automatic retry loop. Final full green
 precedes known-scope main commit/no push/full attribution. No runtime replay,
 new Kimi/GLM, user/usage question, metric or GUI change follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+## Coordinator handoff after the completed green checkpoint
+
+This section supersedes the live-owner and pending-verification descriptions
+above. All delegated briefs have completed and their owner slots are free.
+Checkpoint ffea91a457f3d58f65f304c7b8f74ee8015eee71 is on main, unpushed,
+with a clean worktree at owner return. The complete full suite passes 892 tests,
+zero skips, in 376.338 seconds; the wrapper exits 0 in 377.535 seconds.
+All 878 captured source entries remain unchanged. Earlier failed suites and
+the concrete reused-evidence-directory failure remain preserved.
+
+The checkpoint receipt is
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-codex-correction/final-checkpoint/checkpoint-result.json`,
+SHA256 bee4cda9b8bec088bc73c55b159b9e70c7c675ac0a23080d0347e1e536fce740.
+It binds the unchanged core ffd4c87f, qualification 4c42b0f5 and execution
+capsule c25ca586. Post-suite read-only owner, raw census and full retained
+inventory commands each exit 0. Their service-membership limits remain explicit.
+The source closure is d44e076179640273fb67918f1e7dcf1eaaa151ef237ac53e21e4990acad1671b.
+
+The previous coordinator ends this turn because no live briefs remain and the
+user's overnight orders require a replacement coordinator. This is neither a
+provider filter nor a capacity stop. The goal remains active. No container,
+prefix, schedule, provider, metric or acceptance state changes during handoff.
+R54 remains 1/3. The pre-journal setup invocation consumed its release without
+starting an original process; no replay or third window is authorized.
+Every earlier provider/mechanism stop and closed budget carries unchanged.
+
+The next unblocked question is whether the current accepted bootstrap server's
+five host daemons can be authenticated as members of its prefix and lifetime.
+The completed census audit supports their ancestry but lacks mapped service
+image, root and prefix/current-server joins. The next bootstrap child first
+collects that evidence read-only, then qualifies the smallest admission and
+final-owner-check correction. It must preserve post-stop quiescence, existing
+journal/marker/recovery/inventory obligations and the accepted observer core.
+Counting six processes, trusting names or killing processes to satisfy a count
+does not resolve the contract. Actual original return capture requires a new
+frozen capsule, delta review and explicit single-invocation release afterward.
+
+The pending, unlaunched brief and full handoff state are in
+`.cache/evidence/coordinator-handoff-20261027-r1/next-baseline-contract-brief.md`
+and `handoff-state.json` in that directory. The exact original first user message
+is retained there as `original-first-message.txt`. Launch one ordinary successor
+coordinator on the project root with that message unchanged plus one line
+pointing here. Inherit Codex gpt-6.1-sol, xhigh/default service tier. Children
+remain Codex high/priority. The predecessor records the launch result only in
+`handoff-result.json` there and makes no further tracked edits after launch.
+The successor should dispatch the pending bootstrap task after its initial
+read, without waiting for a usage reading or morning clarification.
+
+The latest overnight orders override the original first message where they
+differ. No new Kimi turn is allowed. GLM readings are before: UNKNOWN,
+after: UNKNOWN; next actual GLM brief remains 6. Record nominal parity, actual
+route and peak/off-peak reason. The final time rule prefers refreshed Z.ai
+off-peak and Go on weekdays 06:00 through 10:00 UTC. The last known actual
+Z.ai stop was 2026-10-26 09:40:51.232 UTC; eligibility under the user's five-hour
+rule began at 14:40:51.232 UTC unless a later capacity stop is found. Preserve
+its verbatim reset message and unstated timezone in the overnight-order record.
+
+All GUI checks remain false and the confirmed balance stays 69/60/9.
+Display and auxiliary owners retain their recorded states; no display release
+or old carrier replay follows. The successor inherits the exact owner budgets,
+frozen inputs, attribution and stops rather than beginning a new round by name.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>

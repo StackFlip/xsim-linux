@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
 Evidence: .cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md
-Next: Correct the evidence-local helper authentication to use its mapped executable rather than mldr `/proc/PID/exe`, then obtain a new one-window release to capture the original lookup/fileport/bridge spawn returns; keep Preferences carrier replay held.
+Next: Authenticate the accepted bootstrap server's host-daemon membership and qualify the evidence-local census guard before a new single-invocation release to capture the original spawn returns; keep Preferences carrier replay held.
 
 ## R54 default-stdio genuine start still fails, 2026-10-26 (Kimi)
 
