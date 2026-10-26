@@ -1,8 +1,54 @@
 ## Status
-Blocker: Original lsd's MobileCoreTypes.bundle registration returns -50 after its volume-URL metadata lookup fails with underlying POSIX error 22; the filesystem operation producing that error is unmeasured.
+Blocker: Original lsd's MobileCoreTypes.bundle volume-URL lookup issues one actual getattrlistat (common mask 0xd01f9e0d, volume 0) and the installed provider's common-mask check rejects it with raw -22, which original code converts to registration error -50; a truthful provider-side common-attributes backend is the missing prerequisite.
 Evidence: .cache/evidence/bootstrap-lsd-registration-20261026-r53/report.md
-Next: Measure the original volume-URL lookup's filesystem request and result before assigning a kernel or staging repair; keep Preferences carrier replay held.
+Next: Kernel compatibility completes its truthful common-attributes getattrlist backend, then bootstrap remeasures original registration on a fresh frozen receiver; keep Preferences carrier replay held.
 
+
+## Original lsd registration's filesystem producer measured, 2026-10-26 (GLM r53 closeout)
+
+The reviewed continuation spent r53's third and final window on the distinct
+filesystem-producer question; all three r53 attempts are now closed and zero
+remain. Original lsd Linux1598483/start1327720 repeats the same rooted
+MobileCoreTypes.bundle selection and NSURLVolumeURLKey/options1 resource call.
+Inside that call the observer records one actual getattrlistat entry at current
+provider VM0x67810 (authenticated `c0639e7f`): dirfd-2, bitmap count5/reserved0,
+common0xd01f9e0d, volume0, directory5, file1, fork0x240, options0x25,
+capacity930. The provider body translates the same path to the read-only
+mounted RuntimeRoot bundle, then executes its common-mask rejection at VM0x6794a
+(allowed common mask0x4010; requested volume word0, so the earlier static
+volume-bit candidate does not describe this request). The epilogue carries raw
+two's-complement-22 and the paired return is-22 at authenticated adapter
+`9a475058` VM0x2404. Both 930-byte buffers stay all-zero and byte-identical:
+raw error bytes, not returned attributes. Original code then returns
+false/null for the resource lookup, nil for the volume node, converts
+NSCocoaErrorDomain/code256 with underlying NSPOSIXErrorDomain/code22 to-50, and
+the registration returns-50 before nonnull getEXEnumeratorClass and continued
+ExtensionKit startup. lsd advanced; registration did not succeed.
+
+Twenty-one events, no observer error/cap/trap, clean detach after293.687520s.
+Unload returns0 in10.717s; explicit cleanup signals are empty; no terminal wait
+or orderly lifetime is claimed. Candidate server1598414/start1323642 stays live
+through the window. Accepted `85fc6aad` is restored on
+bootstrap-r45-prefix/bootstrap-v83-overlay, server1598700/start1354967, with
+ten production hashes, 72 assets, the 22-entry startup inventory, zero
+original/tracer survivors, the real r52 bridge35539/start232788 and inhibitor;
+candidate b52p/r52-overlay stays stopped and retained. The final reader passed
+11 exact-source synthetic checks before attachment; the post-run sequential
+full suite completed874 tests, zero skips, exit0 in366.877561s with all870
+source hashes stable against frozen snapshot558c1e04. The earlier870-test
+run's single transport failure stays retained. GLM's closeout review
+(glm-closeout-review.json) verified the joins read-only; the kernel owner's
+in-progress native/filesystem.c and tests/getattrlist_common* work stays
+unstaged and unused. No missing or malformed authored staging input is
+established, so no staging, kernel, signing, transport or identity-policy
+change is made here; the concrete prerequisite is a truthful provider-side
+common-attributes backend, assigned to kernel compatibility. Four GUI checks,
+metrics and held mechanisms remain unchanged.
+
+Evidence: `.cache/evidence/bootstrap-lsd-registration-20261026-r53/report.md`
+and `final-window-report.md`. Next question: kernel compatibility delivers the
+truthful common-attributes getattrlist backend, then bootstrap remeasures
+original registration on a fresh frozen receiver.
 
 ## Original lsd registration fails on volume-URL metadata, 2026-10-26 (Sol r53)
 
@@ -31,7 +77,8 @@ Original windows last371.868609s and401.730111s. Natural startup and post-observ
 waits precede separately recorded unloads, both returning0. Explicit original
 cleanup lists are empty; no terminal wait or orderly lifecycle is claimed.
 Candidate server identities remain live through each window. Two of three r53
-slots are used; no third runs. All r52 windows remain closed.
+slots were used at this point; the reviewed continuation later spent the third
+(see the closeout section above). All r52 windows remain closed.
 
 Seven exact-source synthetic checks pass before each observer use, including
 SIGRTMIN+1, real trap/fault, argument/error capture, bounds, refusal and detach.

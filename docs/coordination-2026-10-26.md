@@ -1202,3 +1202,52 @@ byte identical to that parent. This checkpoint stages no unknown work; the
 checkout is clean after its owned changes commit. The earlier wording about
 those documentation edits remaining unstaged describes the initial inspection,
 not the final repository state.
+
+
+## R53 GLM closeout review: filesystem producer reported, budget exhausted
+
+GLM continuation5 (zai-coding-plan/glm-5.3) performs the retained closeout
+obligation from the r53 preservation handoff. No original, probe, observer,
+production/source/test change, container operation or broad-suite rerun
+occurred; existing closed receipts are reused. The review walks
+`attempt-3-measured-results.json` and `selected-getattrlistat-window3.json`
+read-only and records the verification in `glm-closeout-review.json` beside
+this round's report.
+
+Finding: the third window's evidence is sufficient and internally consistent.
+Original lsd1598483/start1327720 issues one actual `getattrlistat` inside its
+selected NSURLVolumeURLKey/options1 call for the rooted MobileCoreTypes.bundle:
+dirfd-2, bitmap count5/reserved0, common0xd01f9e0d, volume0, directory5,
+file1, fork0x240, options0x25, capacity930. The authenticated `c0639e7f`
+provider body translates the same path to the read-only RuntimeRoot bundle,
+recaptures all five bitmap words at its common-mask check VM0x6792b, then
+rejects at VM0x6794a (allowed common mask0x4010; volume word0, so the earlier
+static volume-bit candidate is not this request). The epilogue and paired
+adapter return (`9a475058` VM0x2404) carry raw-22; both 930-byte buffers stay
+unchanged zeros. Original code then returns false/null, converts
+Cocoa256/underlying POSIX22 to-50, registration returns-50, getEXEnumeratorClass
+returns nonnull and lsd continues into ExtensionKit. Registration did not
+succeed; no authored staging input defect is established, so no bootstrap
+correction or provider/trust change is made. The concrete prerequisite is a
+truthful provider-side common-attributes backend, already with the kernel
+compatibility owner, whose in-progress native/filesystem.c and
+tests/getattrlist_common* work stays unstaged and unused here.
+
+Budget and state: `window-budget.json` records 3/3 r53 attempts closed, zero
+remaining; all r52 windows stay closed. Tracked observer/tests match frozen
+snapshot558c1e04 (2fe145f2/9eb2bd3a). Qualification11 and the post-run suite
+874 tests/zero skips/366.877561s remain the green validation on the closed
+870-source scope; the earlier 870-test transport failure stays retained.
+Restored accepted85fc6aad on bootstrap-r45-prefix/bootstrap-v83-overlay,
+server1598700/start1354967, ten hashes, 72 assets, 22-entry inventory, zero
+original/tracer survivors, real r52 bridge and inhibitor; candidate
+8388ea94/b52p/r52-overlay stopped and retained. Blocker line, gate row,
+metrics and all four GUI acceptance checks are updated only for this measured
+registration finding. Nothing is pushed.
+
+Next question: kernel compatibility completes the truthful common-attributes
+getattrlist backend under reviewed XNU semantics, then bootstrap remeasures
+original MobileCoreTypes registration on a fresh frozen receiver.
+
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
