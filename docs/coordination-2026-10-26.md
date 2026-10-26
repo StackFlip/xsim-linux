@@ -579,3 +579,33 @@ The current blocker index is reconciled to corrected auxiliary r3 and display
 r8. This coordination changes no runtime gate, metric or GUI acceptance result.
 Bootstrap awaits measured reviewed lsd evidence; its container has no live owner
 assignment. Nothing is pushed.
+
+
+## Deferred host-tooling impact report
+
+The read-only Codex review completed after resume. Its full result and exact
+model attribution are retained in
+`.cache/evidence/coordinator-resume-20261026/host-tooling-impact-review.json`.
+The requested three-hour check was disabled during the user pause. This report
+fulfills the deferred assessment; it creates no recurring timer or original round.
+
+The installed Ghidra, Hopper and IDA through REA decompiled logd's known
+failure site and recovered its mach_vm_map call. IDA also recovered the
+allocation-failure string. New ipsw and rizin parsed original slices/metadata
+and disassembled logd's ud2. These results corroborate an existing diagnosis;
+they do not establish new runtime passage. Exact commands and tool results
+are in `.cache/evidence/host-tooling-20261026/report.md`.
+
+The new host GDB supported display r8's synthetic qualification and full suite,
+but original captures also used older container and retained host GDB copies.
+Bootstrap r51's positive original service-launch result used retained LLVM
+analysis and qualified observation. Display r7's actual WAL and cleanup passage
+followed receiving the existing OFD client fix, with no demonstrated dependency
+on the new decompilers. Auxiliary r3's observer and fixture work used older
+LLVM/GDB/strace. Their report and command receipts retain the distinctions.
+
+No reviewed evidence shows the new installs clearing the current lsd user-container
+reply or display semaphore panic. Their owners continue measurement; original
+client-return and panic-trigger conclusions remain unfinished. No GUI acceptance,
+provider promotion, metric or Blocker clear is added by this review. The new
+analysis tools are available for a measured question when their output is needed.
