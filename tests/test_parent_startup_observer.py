@@ -35,7 +35,9 @@ __attribute__((noinline)) void wrapper_site(void){__asm__ volatile("nop");}
 int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[1],"--relay")){execv(argv[2],argv+2);return 81;}
  prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
- FILE *f=fopen(argv[1],"wx");fprintf(f,"%d",getpid());fclose(f);
+ char ready[4096];snprintf(ready,sizeof(ready),"%s.pending",argv[1]);
+ FILE *f=fopen(ready,"wx");fprintf(f,"%d",getpid());fclose(f);
+ if(rename(ready,argv[1]))return 82;
  wrapper_site();int fd=open(argv[2],O_RDONLY);char value[22]={0};
  int count=0,n;while(count<21&&(n=read(fd,value+count,21-count))>0)count+=n;
  close(fd);if(strcmp(value,"XSIM_STARTUP_RELEASE\n"))return 79;
@@ -114,10 +116,12 @@ LOADER = r'''
 #include <sys/wait.h>
 #include <unistd.h>
 static int handled;
+static volatile sig_atomic_t child_handled;
 static char *stage,*go,*result,*mode;
 static atomic_int worker_ready;
 static void (*worker_probe)(void);
 static void handler(int n){handled++;}
+static void child_handler(int n){child_handled=1;}
 static void *worker(void *p){worker_probe();atomic_store(&worker_ready,1);while(1)usleep(1000);return 0;}
 static void signals(void){
  pthread_t thread;pthread_create(&thread,0,worker,0);
@@ -135,6 +139,7 @@ int main(int argc,char **argv){
  prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
  mode=argv[2];stage=argv[3];go=argv[4];result=argv[5];
  signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);signal(SIGTERM,handler);
+ signal(SIGCHLD,child_handler);
  int pid=fork();if(!pid){signal(SIGTERM,SIG_DFL);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);while(1)pause();}
  FILE*f=fopen(argv[6],"w");fprintf(f,"%d",pid);fclose(f);
  int fd=open(argv[1],O_RDONLY);Elf64_Ehdr h;pread(fd,&h,sizeof(h),0);
@@ -153,6 +158,8 @@ int main(int argc,char **argv){
  struct context ctx={signals,!strcmp(mode,"skip")?0:0x88776655,fake_signal,fake_create,activate,!strcmp(argv[9],"service_proc_terminate")?(int(*)(int,int))service_terminate:kill,(unsigned long)pid,-999};
  ((void(*)(struct context*))((char*)address+entry-p.p_vaddr))(&ctx);
  int status=-1;waitpid(pid,&status,0);
+ /* Publish/exit only after the required real SIGCHLD was delivered. */
+ while(!child_handled)usleep(1000);
  f=fopen(result,"w");fprintf(f,"%d %d",handled,status);fclose(f);
  if(!strcmp(mode,"fault"))*(volatile int*)0=42;
  if(!strcmp(mode,"exit"))return 23;

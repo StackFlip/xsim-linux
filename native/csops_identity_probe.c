@@ -12,7 +12,7 @@ extern int dladdr(const void *,struct image_info *);
 /* Pinned scoped answers for the verified original lsd image (frozen v2
  * proof): CodeDirectory identifier and teamOffset 0, cdhash = first 20 bytes
  * of SHA-256 over the CodeDirectory's declared extent (XNU ubc_subr.c:4062-4070). */
-static const unsigned char scoped_cdhash[20]={0xba,0x38,0xa5,0x2b,0xfa,0xdf,0x13,0x63,0xae,0x19,0x88,0x11,0x0c,0xa9,0x71,0xad,0xae,0x34,0x53,0xf3};
+static const unsigned char scoped_cdhash[20]={0xba,0x38,0xa5,0x2b,0xfa,0xdf,0x13,0x63,0xae,0x19,0x88,0x11,0x0c,0xa9,0xa7,0x1a,0xda,0xe3,0x45,0xf3};
 static int memcmp_(const void *a,const void *b,unsigned long n){const unsigned char*x=a,*y=b;for(unsigned long i=0;i<n;i++)if(x[i]!=y[i])return 1;return 0;}
 static unsigned failures;
 static void query(const char *label,int pid,uint32_t *token,int audited,size_t size,int expected) {

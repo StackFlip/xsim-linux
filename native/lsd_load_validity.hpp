@@ -2,6 +2,8 @@
  * The caller joins the actual preguest mapping to the frozen v2 crypto proof.
  * VALID is sticky process state; covered writes retire it before they happen.
  * Raw host writes and raw Linux protection changes are outside this backend.
+ * Public MAP_FIXED replacement, unmap and remap also do not retire this state.
+ * This bounded state is not a general statement of ongoing code integrity.
  */
 #ifndef XSIM_LSD_LOAD_VALIDITY_HPP
 #define XSIM_LSD_LOAD_VALIDITY_HPP
@@ -30,7 +32,7 @@ constexpr char lsdIdentifier[] = "com.apple.lsd";
 constexpr const char* const lsdTeamId = nullptr;
 constexpr unsigned char lsdCdhash[20] = {
     0xba,0x38,0xa5,0x2b,0xfa,0xdf,0x13,0x63,0xae,0x19,
-    0x88,0x11,0x0c,0xa9,0x71,0xad,0xae,0x34,0x53,0xf3,
+    0x88,0x11,0x0c,0xa9,0xa7,0x1a,0xda,0xe3,0x45,0xf3,
 };
 class SignedMainValidity {
     mutable std::mutex mutex_;

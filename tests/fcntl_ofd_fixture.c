@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <signal.h>
+#include <poll.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -53,10 +54,26 @@ static void timed_cases(int owner, int other)
     CHECK(munmap(memory, 2 * page) == 0);
     struct sigaction action = { .sa_handler = interrupted };
     CHECK(sigaction(SIGUSR1, &action, NULL) == 0);
+    /* A one-shot signal may arrive between polling syscalls. Keep sending
+     * real signals until the interrupted call acknowledges completion. */
+    int finished[2]; CHECK(pipe(finished) == 0);
     int child = fork(); CHECK(child >= 0);
-    if (!child) { usleep(20000); CHECK(kill(getppid(), SIGUSR1) == 0); _exit(0); }
+    if (!child) {
+        close(finished[1]);
+        struct pollfd done = { .fd = finished[0], .events = POLLIN };
+        for (;;) {
+            int ready = poll(&done, 1, 20); CHECK(ready >= 0);
+            if (ready) break;
+            CHECK(kill(getppid(), SIGUSR1) == 0);
+        }
+        close(finished[0]); _exit(0);
+    }
+    close(finished[0]);
     CHECK(timed_at(other, 1000, 0) == -EINTR);
-    int status; CHECK(waitpid(child, &status, 0) == child && status == 0);
+    CHECK(write(finished[1], "x", 1) == 1); close(finished[1]);
+    int status, waited;
+    do { waited = waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == child && status == 0);
     struct darwin_lock unlock = { 120, 1, 0, 2, SEEK_SET };
     CHECK(xsim_fcntl_ofd(owner, 90, (long)&unlock) == 0);
     CHECK(timed_at(other, 0, 0) == 0);

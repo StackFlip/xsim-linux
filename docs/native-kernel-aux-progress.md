@@ -4904,3 +4904,71 @@ why is carrier 0x77303074 not selected there before cleanup? Observe that operat
 before proposing a backend change. The backup recipient remains a separate UNKNOWN.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Incomplete original lsd r3 gate preserved after filter, 2026-10-26
+
+This is an administrative checkpoint for
+`.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`,
+SHA-256 `c1351727652a1691c4a91d6888111f508aee62d1da88e464cc2e1e3176c03a4b`.
+The technical brief remains stopped. Codex model `gpt-6.1-sol` was filtered at
+2026-10-26T12:19:17.277Z after 2657.909 seconds. Its exact rejection was:
+
+> This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you’re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.
+
+The failed task has no pending child. The completed corrected static review
+passes snapshot `a4dd62c9c14c14d9a85d422209b33d8c53f50c6957024b53400b1f06c56c3388`.
+All 33 payload hashes match. The corrected independent digest regression,
+source/build provenance and five synthetic observer checks are retained.
+Runtime promotion remains blocked. The qualified literal full-suite receipt
+is reused without rerunning it: 852 tests, zero skips, plain OK, 417.769 unittest
+seconds, command exit 0. All 946 stable capture files under
+`/mnt/DATA/xsim-linux-cache/lu3s` match scope SHA-256
+`ba72e5375ce15563dcdd54c19d61e55f5aef25386f9410e1bfdf0ac524e56e84`.
+Current executable and test sources match that capture. The two pre-checkpoint
+scope differences are already committed coordination and display progress notes.
+
+The seven preserved owned source/test paths are recorded with current, capture
+and declared snapshot hashes in `filter-stop/preservation-codex/owned-hashes.json`.
+They contain the digest/probe/oracle correction, the two approved fixture
+synchronization fixes, and the containermanager reply observer with its tests.
+Their bytes are unchanged in this preservation task. Raw per-file diffs and
+source copies are retained there. Only those paths and these two note additions
+are included in the checkpoint; additional or unknown work stays unstaged.
+
+Window1's qualified original controller exited 0 at
+2026-10-26T12:18:43.600922Z, before the filter. Unload and shutdown receipts both
+return 0. `records/window1-final.json` has no errors; its after-census contains
+baseline sleep and apfs-fuse, two existing zombies, and the then-exiting
+controller. No live server, original or tracer remains in that retained census.
+Its separate recorded SIGKILL cleanup and raw waits remain cleanup evidence,
+not proof of a natural lsd terminal result. No fresh census, container entry,
+original run, runtime debugger attachment, signal or installed-byte change occurs
+in this preservation task. The required staged hook qualifies authored fixtures.
+
+Retain auxiliary prefix `/mnt/DATA/xsim-linux-cache/lu3p`, installed server
+`b8940fae0ffc5d261b76994967769cb6a342d1286ddbc139faeac158a73ee406`,
+all eight installed hashes in `installed-corrected.json`, old stopped prefix
+`lc1c`, and overlay `native-lsd-container-20261025-r1/overlay` with adapter
+`9a475058e95639dd5cb34b23f1e64f5976354c9c7b656186071fe3eec7c91572`.
+This describes retained receipts, not a new installed-state measurement.
+One r3 original window is consumed and at most two remain; the old
+`window-budget.json` zero-start preparation field is stale and stays preserved.
+
+The earlier rejected candidate and `review-reconciliation/` stay intact.
+Directory creation does not establish successful client system-container
+return/grant; the historical process lifetime and unknown terminal status retain
+the corrected limits. Window1 is closed, but its client-return, failure,
+terminal-wait and causal-drop conclusions are unfinished. No original
+client-return success is inferred. Blocker, PORTING and metrics are unchanged.
+
+Next continuation checkpoint: review the retained window1 raw capture and publish
+what it establishes about the original client return, failure and terminal wait
+before any separately routed continuation. Can those records establish the
+actual failing operation, or is one of the remaining two windows needed?
+No redispatch or delegation occurs in this administrative task.
+
+Preservation evidence and the new commit/hook receipts:
+`.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/preservation-codex/`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

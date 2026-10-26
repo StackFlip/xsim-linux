@@ -1,3 +1,5 @@
+import json
+import re
 import pathlib
 import subprocess
 import tempfile
@@ -7,6 +9,37 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class LsdLoadValidityTest(unittest.TestCase):
+    def test_cdhash_matches_independently_authenticated_codedirectory_digest(self):
+        # Frozen v2 CMS-authenticated CodeDirectory SHA-256, independently
+        # recomputed over its declared 486-byte extent. XNU ubc_subr.c:4062-4070
+        # truncates that digest to CS_CDHASH_LEN. Do not use lsdCdhash as oracle.
+        digest = bytes.fromhex(
+            "ba38a52bfadf1363ae1988110ca9a71adae345f3137364bba634ae1e93dbfe44")
+        proof = json.loads((ROOT / ".cache/large/native-lsd-container-20261025-r1/records/lsd-codedirectory.json").read_text())
+        self.assertEqual(proof["codedirectory"]["sha256"], digest.hex())
+        expected = digest[:20]
+        source = r'''
+#include "lsd_load_validity.hpp"
+#include <cstdio>
+int main() {
+    std::vector<unsigned char> bytes;
+    if (Xsim::cdhashBytes(true,20,bytes)) return 1;
+    for (unsigned char byte: bytes) std::printf("%02x",byte);
+    std::puts("");
+}
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory)
+            (path / "control.cpp").write_text(source)
+            subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                            "-pthread", "-I", str(ROOT / "native"),
+                            str(path / "control.cpp"), "-o", str(path / "control")], check=True)
+            result = subprocess.run([str(path / "control")], check=True, capture_output=True, text=True, timeout=10)
+            self.assertEqual(bytes.fromhex(result.stdout.strip()), expected)
+        probe = (ROOT / "native/csops_identity_probe.c").read_text()
+        array = re.search(r"scoped_cdhash\[20\]\s*=\s*\{([^}]+)\}", probe).group(1)
+        self.assertEqual(bytes(int(value,16) for value in array.split(",") if value.strip()), expected)
+
     def test_public_protection_paths_invalidate_before_the_real_transition(self):
         source = r'''
 #define _GNU_SOURCE
