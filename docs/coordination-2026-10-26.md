@@ -1752,3 +1752,37 @@ All historical filter records, budgets and69/60/9 counts remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Original liblaunch ABI review adds exact PID and early-return witnesses
+
+The independent Codex ABI result is preserved in
+`.cache/evidence/coordinator-resume-20261026/r54-liblaunch-abi-review-result.json`.
+Against exact originalfc04f193 disassembly and frozen551a config, bridge return
+VM0x110c's proposed PID expression reads a packing cursor at rbp-0x2c.
+The actual output pointer is r15, also saved at rbp+0x30, and successful reply
+validation alone writes it. The correction owner must use that real pointer
+and a distinct cursor sentinel in its synthetic fixture, preserving PID-1
+through failures. The other lookup/fileport/port/FD field layouts match the
+original saves after exact4byte conversion.
+
+The review also identifies a missed mmap failure-return path at0x1086.
+Coordinator decision: add that actual return and an authenticated dynamic
+outer-caller return to the finite capture, scheduling at most4 hardware sites
+in phases and skipping fileport sites forFD-1. This closes the known path
+that could otherwise escape before bridge and leave another window
+inconclusive. It grants no extra window or original release. Capture raw
+failure buffers as contents, not successful outputs; bridge0xc001-to-outer1
+and raw1-to-outer-1 are static mappings, not observations of the prior run.
+
+Original liblaunch slice0x4000/__TEXTvm0 and loader ELF RX0x401000 authenticate;
+the old pinned-library slice constant happens to match that image. The helper
+is thin x86_64 PIE with __TEXT0x100000000, so production authentication must
+derive image metadata/slide instead of assuming zero relocation. Active
+Codex correction is already deriving layouts; the newly found PID/config
+and early-return requirements were steered into that same running turn.
+R54 remains1/3, source qualification/review pending, no new Kimi or GLM
+dispatch, no user question or usage request, and no metric/GUI change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
