@@ -34,7 +34,7 @@ sections below.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
 | 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
-| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | Interim screenshot recorded 14:16:01 UTC, after resume: Z.ai five-hour 2,000 and weekly approximately 7,970 left; Go share 98%, rolling 67%, weekly 27%, monthly 63%, 1,425 requests, 260.4M tokens. Final reading pending | Interrupted 12:49:39 at user stop after retained-capture analysis only; resumed the same child and unchanged brief after reboot. Corrected candidate checkpoint 9c57c33 is static-reviewed; original client-return/failure conclusions remain incomplete |
+| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | Interim screenshot recorded 14:16:01 UTC, after resume: Z.ai five-hour 2,000 and weekly approximately 7,970 left; Go share 98%, rolling 67%, weekly 27%, monthly 63%, 1,425 requests, 260.4M tokens. Final reading pending | Completed retained-window analysis, no new original window. Result commit 4f440e4 after attribution-only amendment of a379b50. Independent runtime evidence review pending; final usage reading requested |
 
 ### Go Plus reading after brief 2
 
@@ -664,3 +664,43 @@ updated; no kernel gate or acceptance check changed. Next question (bootstrap
 owner): stage the original user-instance containermanagerd job beside the
 system one, then measure lsd's persona-scoped user-container query against a
 real original user manager in one of the two remaining aux windows.
+
+
+## Auxiliary r3 completion and bootstrap r52 receiving preparation
+
+GLM brief3's resumed child completes its analysis of the already captured first
+r3 window. It spends no additional original window, rebuild or full suite.
+The owner reports direct successful system-container client return, followed
+by a persona-scoped user-container lookup of com.apple.containermanagerd that
+original launchd_sim answers with error 3. The image ships that original
+user-instance manager, but the retained staged job set omits it. The seven
+connection-invalid results, extension78's relation to the earlier successful
+system grant, and the SIGABRT/terminal distinction are being independently
+reviewed from raw evidence before receiving. No kernel repair is assigned.
+
+The result is `.cache/evidence/native-lsd-user-container-20261026-r3/report.md`.
+The completed task receipt is `lsd-r3-completed-result.json` under the resume
+evidence. Commit a379b50 is amended to 4f440e4 only to replace an inexact model
+trailer with the runtime's OpenCode opencode-go/glm-5.3 attribution. Its tree is
+unchanged, and both hashes plus the exact final trailers are retained in
+`lsd-r3-attribution-correction.json`. Existing OpenAI gpt-6.1-sol attribution
+is preserved exactly once. Nothing is pushed. A fresh final usage reading is
+requested; the 14:16:01 screenshot remains interim, not a completion reading.
+
+Codex gpt-6.1-sol with high reasoning and priority service independently reviews
+the original brief, earlier objections, corrected static review and completed
+runtime claims. Its exact brief is `lsd-runtime-review-brief.md` in the resume
+evidence. Bootstrap r52, also first dispatched to Codex high/priority, prepares
+receiving on xsim-bootstrap only. It waits for that review before changed
+production installation. The task will qualify a complete frozen composition
+on bootstrap's actual 85fc6aad dependencies, retain OFD/display assets and its
+real bridge, then measure lsd's next user-container operation with the original
+user-manager job staged. Its exact scope is `bootstrap-r52-brief.md`.
+
+This assigns launchd staging to its owner rather than operating auxiliary's
+container from bootstrap. The two remaining auxiliary r3 windows stay with aux.
+Bootstrap r52 has its own maximum three attempts for this different receiving
+composition and measured question. Display r9 continues independently. These
+preparations and read-only reviews add no metric, runtime round or GUI result.
+Provider promotion remains pending. Task IDs and model selections are retained
+in `lsd-completion-and-bootstrap-r52.json` under the resume evidence.
