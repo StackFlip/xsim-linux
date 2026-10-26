@@ -1819,3 +1819,35 @@ usage request, new Kimi dispatch or GLM brief is made.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Round3 accepts execution binding; rollback phase defect is being corrected
+
+Round3 preserves coreffd/qualification4c42 acceptance and verifies the nine-file
+c2df execution capsule plus actual ca02 binding1test/11cases. Exact imports,
+environment and selected current controller are now bound. Result:
+`.cache/evidence/coordinator-resume-20261026/r54-window2-execution-review-r3-result.json`.
+
+Window2 stays held for restore behavior after early/partial activation:
+rollback may require a journal not yet created and rejects already-accepted
+files in a mixed installation, then skips final owner census. Coordinator
+requires a NEW immutable capsule revision with journal/phase before any owner
+mutation, baseline verification for pre-journal recovery, per-file old/candidate
+handling from authenticated backups, and final owner check even on recovery
+failure. Unknown third values are preserved rather than silently overwritten.
+Synthetic failure injection exercises those actual recovery paths before
+delta-only round4. No accepted observer/core code redesign or original
+activation is authorized by this correction.
+
+The full-suite892/616.231s failure remains retained; both existing failing
+checks passed isolated replay2/19.602s. Independent diagnostic confirms
+Docker130 is the Docker CLI result, not raw fixture signal status; timeout
+phase and some fixture liveness evidence were not retained. No load or
+cross-test cause is established. One sequential final rerun after the released
+closed capture will retain that missing evidence, with assertions/deadlines
+unchanged. This is final-commit verification, not a duplicate broad gate.
+R54 remains1/3, no third;69/60/9 and all GUI checks stay unchanged. No usage
+requests, new Kimi dispatch or new GLM brief occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
