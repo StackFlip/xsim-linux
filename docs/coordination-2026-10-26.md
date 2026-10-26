@@ -865,3 +865,32 @@ with OpenCode opencode-go/glm-5.3 and preserved OpenAI gpt-6.1-sol attribution.
 
 Co-Authored-By: OpenCode opencode-go/glm-5.3 <noreply@opencode.ai>
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap r52 user-container result, OpenAI gpt-6.1-sol
+
+Original lsd accepts its user-container URL on frozen bootstrap receiver `8388ea94`
+with the image's genuine user-instance containermanagerd job. All three endpoint
+lookups return 0; later windows capture the actual nonnull caller return. The
+manager's matching path-bearing reply and send-RPC return 0 are recorded. Incoming
+manager receive remains uncaptured. The next observed failure is lsd error -50
+registering MobileCoreTypes.bundle; its actual producer is the next measured
+question. No kernel production edit, Preferences replay or automatic promotion.
+
+All three controller slots are spent. Observer caps/errors and the first cleanup
+ESRCH gap remain. The final qualified wait wrapper captures the lsd leader's
+SIGKILL terminal wait after unload begins, with unknown sender and no explicit
+controller cleanup signals. No orderly lsd lifecycle or whole-window proof.
+The seven window-two MACH_RCV_PORT_CHANGED results occur after unload begins;
+no port or cause is assigned. Auxiliary's two windows remain exclusively aux-owned.
+
+Final qualification passes 11 checks; the sequential suite passes 863 tests with
+zero skips and 871 stable captured source/tool hashes. Accepted composition `85fc6aad` is restored
+on bootstrap-r45-prefix/bootstrap-v83-overlay, server PID 273243/start 689379. Candidate
+bootstrap-b52p is stopped and retained. Real bootstrap bridge PID 35539/start 232788
+and its inhibitor remain live; fresh owner identity is in the round's
+recovered-state.json. Canonical selection and 22 startup entries are unchanged.
+Final owner checks pass with no live original/tracer. Four GUI checks and metrics
+remain unchanged. Evidence: `.cache/evidence/bootstrap-lsd-user-manager-20261026-r52/report.md`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

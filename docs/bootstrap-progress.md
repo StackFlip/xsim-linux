@@ -1,7 +1,56 @@
 ## Status
-Blocker: Original lsd launched by launchd_sim's Preferences mapdb readiness handler fails its system-container path request with error 98 while the carrier remains queued.
-Evidence: .cache/evidence/bootstrap-mapdb-carrier-handler-20261026-r51/report.md
-Next: Await the existing lsd identity workstream's measured result before retrying Preferences carrier delivery.
+Blocker: Original lsd accepts its user-container URL on the measured bootstrap receiver, then logs error -50 while registering MobileCoreTypes.bundle; the call producing that error is unmeasured.
+Evidence: .cache/evidence/bootstrap-lsd-user-manager-20261026-r52/report.md
+Next: Measure the original registration call behind MobileCoreTypes.bundle error -50; keep Preferences carrier replay held pending coordinator review.
+
+
+## Original lsd accepts its user-container URL, 2026-10-26 (Sol r52)
+
+Frozen bootstrap receiver `8388ea94` composes corrected lsd provider `a4dd62c9`
+over accepted `85fc6aad`, with all ten production companions and generated RPC
+files checked. The retained OFD client, loader, display/HID assets and real power
+bridge remain. Existing staging adds the image's genuine user-instance
+containermanagerd job with its original arguments and service. No Apple image,
+credential semantics or kernel source changes. Fresh readable at-load ACCEPT
+records accompany all three original lsd generations.
+
+All three user-service endpoint lookups return 0. The decoded user path is
+`Containers/Data/InternalDaemon/326BF98A-3911-4172-959C-781A6D687D4B` under this
+round's device data. Later windows capture the actual nonnull caller return at
+CoreServices VM 0xc15f5. After decoding the path, lsd receives a NULL sandbox
+token, creates the directory successfully with no error, and returns the URL. Both later
+windows then log error -50 registering the rooted MobileCoreTypes.bundle. Its
+producer and cause are not captured. This clears the bounded user-container
+client-return question on the measured receiver, without promoting it or
+establishing a GUI acceptance check.
+
+Three controller slots are consumed. The first manager observer refuses before
+arming and the client hits its cap; cleanup has an unclosed ESRCH signal-log gap.
+The second records the manager's path-bearing reply but reaches a cap, and the
+client loses register state during unload. The final targeted observer records
+the manager's matching reply and RPC return 0, but no incoming-manager event.
+Its GDB callbacks also fail. A separately qualified wait wrapper records the final
+lsd leader's actual SIGKILL terminal wait after unload begins. The sender remains
+unknown; there is no orderly lsd exit or complete manager terminal/lifetime proof.
+Final two explicit cleanup lists are empty. No fourth original runs.
+Seven lsd MACH_RCV_PORT_CHANGED returns recur in window two after unload begins,
+following the successful user return. Their exact rows remain, with no port/cause
+assignment or kernel repair. Earlier missing-job sole-cause and launchd error3
+dictionary claims remain unproved.
+
+Eleven final synthetic qualification checks pass. The final sequential full suite
+passes 863 tests, zero skips, in 360.642 seconds, with all 871 captured source/tool
+hashes stable. Historical failures remain recorded. Accepted composition `85fc6aad` is restored
+on bootstrap-r45-prefix/bootstrap-v83-overlay; server PID 273243/start 689379 is live.
+The candidate bootstrap-b52p/bootstrap-r52-overlay is stopped and retained.
+The real host bridge PID 35539/start 232788 runs under xsim-bootstrap-r52-power with
+its sleep inhibitor. The fresh local owner state is recovered-state.json in the
+round's evidence. Canonical selection and all 22 retained startup entries compare
+unchanged. Final owner/bridge checks pass with no live original or tracer survivor.
+All four GUI checks, metrics and the held Preferences carrier work remain unchanged.
+
+Evidence: `.cache/evidence/bootstrap-lsd-user-manager-20261026-r52/report.md`.
+
 
 
 ## Original carrier handler launches lsd, 2026-10-26 (Sol r51)
