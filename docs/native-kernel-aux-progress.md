@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original lsd's user-container lookup over XPC targets the user-instance manager service com.apple.containermanagerd, but the staged simulator session launches no job for it (the runtime image ships System/Library/LaunchDaemons/com.apple.containermanagerd.plist for /usr/libexec/containermanagerd --runmode=agent, which is not among the staged jobs), so original launchd_sim answers lsd's service lookup with error 3, every send returns connection-invalid, and lsd aborts with XPC_INVALID_REPLY 51 "Could not get user container URL! Must abort."; the request never reaches containermanagerd_system and no kernel backend operation drops it.
-Evidence: .cache/evidence/native-lsd-user-container-20261026-r3/report.md
-Next: Bootstrap stages the original user-instance containermanagerd job beside the system one, then one of the two remaining aux windows measures original lsd's persona-scoped user-container query against a real original user manager.
+Blocker: Original lsd accepts its system-container path, then its user-container endpoint lookup returns 3 and seven XPC requests return connection-invalid; the omitted user-manager job and failed Mach receives are not yet causally joined.
+Evidence: .cache/evidence/coordinator-resume-20261026/lsd-runtime-review-result.json
+Next: Bootstrap qualifies the corrected provider and stages the genuine user manager in its own container, then captures the actual lookup reply or pipe failure, client return and terminal wait.
+
+## Independent runtime review narrows the completed owner report
+
+The review accepts the original system-container API return with com.apple.lsd's
+path and subsequent lsd execution. Extension78 is tolerated for that return.
+Seven persona-scoped user requests return the authenticated connection-invalid
+object after the combined endpoint lookup returns 3. The original user-manager
+plist and its absence from the staged job directory are verified.
+
+The capture does not establish that launchd itself returned the error. The
+combined lookup return can contain a pipe failure or decoded reply error, and
+the actual error dictionary is uncaptured. Missing-job causation remains an
+inference. Seven raw Mach-message returns 268451846 appear before the invalid
+results. Their causal role is unknown, so the owner's broad negative transport
+claims below are not accepted. XNU names numeric 0x10004006 MACH_RCV_PORT_CHANGED
+at osfmk/mach/message.h:1383; that name does not identify a changed port here.
+SIGABRT delivery and death before unload are observed, but no lsd terminal wait
+is retained and whole-window lifetime is not proved.
+
+The corrected candidate a4dd62c9 is eligible for bootstrap-local receiving
+qualification with these limits. Automatic promotion remains blocked. Bootstrap
+r52 owns its container and separate receiving window budget; the two unused
+auxiliary r3 windows stay with aux. No kernel repair, new original round or metric
+clear is added. The full review and accepted receiving prerequisites are in
+`.cache/evidence/coordinator-resume-20261026/lsd-runtime-review-result.json`.
+The companion `lsd-runtime-review-corrections.md` preserves this reconciliation.
+The earlier owner report is retained below as history and does not override
+these causal, negative-evidence and terminal-wait limits.
+
 
 ## Original lsd user-container failure measured; missing user-instance manager job, 2026-10-26
 

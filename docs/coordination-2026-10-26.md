@@ -34,7 +34,7 @@ sections below.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
 | 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
-| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | Interim screenshot recorded 14:16:01 UTC, after resume: Z.ai five-hour 2,000 and weekly approximately 7,970 left; Go share 98%, rolling 67%, weekly 27%, monthly 63%, 1,425 requests, 260.4M tokens. Final reading pending | Completed retained-window analysis, no new original window. Result commit 4f440e4 after attribution-only amendment of a379b50. Independent runtime evidence review pending; final usage reading requested |
+| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | Interim screenshot recorded 14:16:01 UTC, after resume: Z.ai five-hour 2,000 and weekly approximately 7,970 left; Go share 98%, rolling 67%, weekly 27%, monthly 63%, 1,425 requests, 260.4M tokens. Final reading pending | Completed retained-window analysis, no new original window. Result 4f440e4 after attribution-only amendment of a379b50. Review accepts system-container return, limits causal/terminal claims and permits local receiving qualification. Final usage reading pending |
 
 ### Go Plus reading after brief 2
 
@@ -704,3 +704,36 @@ composition and measured question. Display r9 continues independently. These
 preparations and read-only reviews add no metric, runtime round or GUI result.
 Provider promotion remains pending. Task IDs and model selections are retained
 in `lsd-completion-and-bootstrap-r52.json` under the resume evidence.
+
+
+## Independent lsd runtime review and limited receiving decision
+
+The independent Codex review accepts the actual system-container path return,
+subsequent lsd execution and tolerated extension78. It verifies seven persona-scoped
+connection-invalid results after combined endpoint lookup result 3, the original
+user-manager plist and its absence from the staged directory. These positive
+results replace the earlier incomplete-client-return status. Exact findings are
+`.cache/evidence/coordinator-resume-20261026/lsd-runtime-review-result.json`.
+
+The review rejects three stronger conclusions in the owner report. The hook's
+combined bootstrap return can contain a pipe failure or decoded reply error;
+without the actual error dictionary it does not prove launchd itself answered 3.
+Missing-job causation remains an inference. The raw log contains seven lsd
+Mach-message returns 268451846 before the invalid results, so no blanket absence
+of failed backend calls or dropped transport is established. XNU labels numeric
+0x10004006 MACH_RCV_PORT_CHANGED at osfmk/mach/message.h:1383, without proving a
+changed-port identity or causal join in this capture. Finally, SIGABRT delivery
+and pre-unload death do not supply the missing terminal wait or whole-window
+lifetime proof. Original evidence remains preserved; the companion
+`lsd-runtime-review-corrections.md` records the narrower accepted conclusions.
+
+The review permits limited bootstrap-local qualification of a4dd62c9 with exact
+paired production files, generated protocol, proof/toolchain/certificate/runtime
+paths, fresh validation directory and readable ACCEPT evidence. This is not
+provider promotion. The result is delivered to the running bootstrap r52 child
+before installation. It must measure actual endpoint success or reply/pipe failure,
+the real manager exchange, client result and terminal wait after original job
+staging. Its own receiver composition and window budget remain separate from
+the two unused auxiliary windows. Auxiliary Status and the current blocker index
+are reconciled to this review; display r9 continues independently. No metric,
+GUI acceptance or new original round is added by the read-only review.
