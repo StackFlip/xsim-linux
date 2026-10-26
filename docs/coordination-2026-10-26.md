@@ -1786,3 +1786,36 @@ dispatch, no user question or usage request, and no metric/GUI change.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Exact capture source accepted; window2 launcher binding remains
+
+Independent round2 authenticates frozenffd4c87f, all17payloads/modes/exact
+coverage and unchanged prior551a, plus qualification4c42b0f5 and26 passing
+checks. Prior production-metadata, PID-pointer, exact-width/boundary,
+independent refusal, hardware-count and fault-order objections are resolved.
+The full result is
+`.cache/evidence/coordinator-resume-20261026/r54-codex-frozen-review-r2-result.json`.
+This source/qualification PASS is not an original runtime or metric clear.
+
+Window2 remains held for one concrete execution-binding defect: the controller
+imports helper_auth/tools before adding/workspace; qualification supplies
+PYTHONPATH but production argv is unspecified. The existing run-window.py
+still names the old window1 controller/receipt. Coordinator decision: keep
+accepted17core bytes unchanged if possible and add a NEW narrow frozen
+entrypoint/environment capsule explicitly selecting current controller,
+qualification/config/dependencies and rollback. Execute a non-activating
+import/binding or synthetic proof under the actual intended paths/CWD/env,
+including refusal of stale source/receipt/owner selections. Preserve the old
+runner and all frozen predecessors.
+
+The owner continues its already-running stable full suite without cancellation.
+No duplicate broad-suite pre-attachment gate is introduced; final tracked
+source still needs green verification before commit. Fresh round3 will focus
+on the launcher delta and reuse exact round2 core-source acceptance. Actual
+pre-lookup attachment and same-invocation return joins remain future runtime
+witnesses. R54 stays1/3 with no third or display/aux release. No user question,
+usage request, new Kimi dispatch or GLM brief is made.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
