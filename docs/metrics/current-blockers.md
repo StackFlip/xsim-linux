@@ -1,6 +1,6 @@
 # Current blocker index
 
-This is the authoritative short index of current work as of 2026-10-25. Read
+This is the authoritative short index of current work as of 2026-10-26. Read
 [PORTING](../PORTING.md) for gate history, ownership and the
 [four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
 All four GUI acceptance checks remain false. The historical ledger balance stays
@@ -12,8 +12,9 @@ This maintenance adds no runtime round or metric delta.
 | Dependency | Owner, evidence and next action |
 | --- | --- |
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
-| A fresh original Preferences mapdb send is queued while its receive-right carrier waits on original launchd_sim. | Kernel auxiliary r4, `.cache/evidence/native-mapdb-carrier-lifetime-20261025-r4/report.md`. One fresh original window joins right 66 to carrier 118/ID0x77303074 before mapdb request 119 translation, then to original launchd_sim's authenticated named receive right 0x49ab. Neither carrier nor mapdb receives/copies out/replies before cleanup. Cleanup backup 180/ID 69 has a raw receive_active=false destination sample; its inactive formatter remains unqualified and recipient UNKNOWN. New carrier diagnostic passes only that initial lifetime join; no runtime clear or count change. Frozen capsule `7d2c4fec2bf2034ff74cc488f52925a3104b0f3a4ae01baf8c85b92fa913e301` at `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider` includes receiving/rollback and exact limits; accepted pt2 is restored. Bootstrap r49 measures successful upper kevent_id copyout into original libdispatch's drain and _dispatch_source_merge_evt. No matching consuming receive is recorded within its bounded follow-up, so the actual source-handler receive request/return and delivery remain open. No failing kernel operation or backend repair is assigned. See the received-r4 section below. Prior r3/r32 oracles stay immutable; this remains separate from SpringBoard r41. |
-| Original lsd's genuine system-container request is rejected with error 98. | Kernel/bootstrap identity prerequisite, `.cache/evidence/bootstrap-v85-20261024-r21/report.md`; display r5 independently sees rejection with lsd present. Identity, validity and signing mechanisms remain held. Preserve the rejection; read-only staging checks do not authorize a manufactured identity or record. |
+| Original Preferences mapdb remains queued after its readiness handler launches lsd, which fails its system-container request. | Bootstrap r51, `.cache/evidence/bootstrap-mapdb-carrier-handler-20261026-r51/report.md`, commit `546318b`. The authenticated original launchd_sim handler calls service launch for com.apple.lsd, returns 0 and acquires a new original lsd lifetime. That lsd logs error 98 and throws. The carrier and mapdb request remain queued, with no selected consuming receive or server receive return recorded. This establishes the service launch, not carrier delivery or a backend defect. Await the existing auxiliary lsd result. R4/r48/r49 lifetime and upper-copyout evidence remains below; SpringBoard r41 is a separate scope. |
+| Original lsd's genuine system-container request is rejected with error 98. | Kernel auxiliary's existing lsd r1 brief owns this prerequisite. Original rejection is in `.cache/evidence/bootstrap-v85-20261024-r21/report.md`, independently repeated by display r5 and bootstrap r51. Codex and Claude filtered the brief on 2026-10-25; Z.ai GLM hit capacity on 2026-10-26, so its Go Plus continuation is active. The canonical brief, exact stops and usage evidence are under `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/` and `capacity-20261026/`. No candidate is accepted here. The separate r4-r6 validity mechanism series stays stopped. |
+| Display's later FrontBoard application-enumeration return remains unmeasured after received SQLite support. | Display r7, `.cache/evidence/display-ofd-receiving-20261026-r7/report.md`, commit `544d728`. Original WAL execution reaches ROW/DONE and both cleanup DELETEs reach DONE, with actual timed OFD locks returning 0. Retain capsule `425701eb` and display-ofd-r7-prefix. Its final HID-reply snapshot precedes the getter and does not establish a sustained failure. Display r8 now measures startup/getter and the later allObjectsForKeys: return on that retained provider, keeping lsd omitted. This is receiving of bootstrap's existing fix, with no extra metric clear. |
 
 ## Received r4 diagnostic
 
@@ -63,11 +64,22 @@ trace drops; ordinary unloads, authenticated restoration and final owner checks
 pass. Composition 729f9654 and existing bootstrap-r48-prefix are reused; accepted
 bootstrap-r45-prefix/v83 and the real power bridge are restored. No provider,
 backend, runtime count, SpringBoard r41 Status or GUI acceptance changes.
-Next measure the actual source/queue/handler route after the observed merge and
-any consuming receive it invokes, authenticating layout/lifetime before an
-owner/context read. Evidence is
+R49 left the actual source/queue/handler route after the observed merge for
+later measurement. R51's positive service-launch result is summarized below;
+the selected consuming receive remains unmeasured. R49 evidence is
 `.cache/evidence/bootstrap-mapdb-carrier-consume-20261025-r49/report.md`.
 Frozen compact handoff SHA256 is `a8250ba73276a3506f70d5b5e026387f37fadb515960d18cc1e64ecaae06427f`.
+
+Bootstrap r51 follows a fresh original event through source wakeup, source invoke,
+the original parent block/endpoint callback and service launch for com.apple.lsd.
+Its paired call returns 0 and the service PID changes from 0 to a new authenticated
+original lsd. That lifetime logs container error 98, throws and disappears before
+cleanup; terminal wait status is not captured. The closed 17,106-row trace has
+zero drops and passes its lifetime scope, with the exact carrier and mapdb still
+queued. No selected consuming receive or failed backend return is recorded.
+All three r51 windows and their observer limits are retained. Accepted bootstrap
+85fc6aad/bootstrap-r45-prefix and its real bridge are restored. Evidence is
+`.cache/evidence/bootstrap-mapdb-carrier-handler-20261026-r51/report.md`.
 
 The older r3 capsule `/mnt/DATA/xsim-linux-cache/native-mapdb-receive-route-20261025-r3/provider`,
 SHA256 `47d95c8cf6634d464c14d063b9e5527be0e76d8038f8fdbd9716d3c9fee219ff`,
@@ -96,6 +108,12 @@ formatting and finite-recorder limits remain those of its frozen README.
   Its third extended-hold diagnostic is separate. R46's genuine logd/parent
   SIGKILL statuses and their unknown cause remain unresolved. Preserve the
   passing lifecycle controls; no standalone shutdown assignment remains.
+- Display r7 receives ordinary/timed OFD support and measures original WAL
+  ROW/DONE, both cleanup DELETE DONE results and two successful timed locks.
+  Evidence is `.cache/evidence/display-ofd-receiving-20261026-r7/report.md`.
+  This is the already implemented bootstrap scope received on display, not an
+  additional historical blocker clear. Its later getter/FrontBoard return and
+  first sustained following failure remain unmeasured; r8 owns that next target.
 
 ## Historical reconciliation
 
@@ -172,10 +190,12 @@ them.
 ## Assignment order
 
 Ready permitted receiving or measurement takes the next appropriate owner slot
-before optional model evaluations. Bootstrap has received r4 and measured its
-fresh carrier's lower registration/readiness in r48. Next measure upper copyout
-and the original libdispatch continuation before any consuming-kernel design.
-A future SpringBoard r41 selection must be authenticated independently. Preserve
-r47's lifecycle controls and the accepted composition restored after r48.
-Held identity, validity, signing and provider/filter stops remain binding.
+before optional model evaluations. Display r7 has received the frozen OFD client;
+r8 uses the same prefix/provider for the later post-getter FrontBoard call/return.
+Bootstrap r51 positively observes original service launch and awaits the existing
+auxiliary lsd result before another carrier replay. No consuming-kernel design is
+assigned from its queued-message observation. A future SpringBoard r41 selection
+must be authenticated independently. Preserve r47's lifecycle controls and the
+accepted bootstrap composition. Existing lsd provider routing and all separate
+validity/signing/filter stops remain binding.
 See [the coordinator workflow](../coordinator-workflow.md).

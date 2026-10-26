@@ -310,3 +310,37 @@ and real power bridge/inhibitor. No frame, GUI acceptance or metric advance is
 claimed. Evidence: `.cache/evidence/display-ofd-receiving-20261026-r7/report.md`.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Coordinator r7 review and next late-startup target
+
+Review accepts `544d728` as display's measured receiving result: original WAL
+statement execution reaches ROW/DONE, both cleanup DELETEs reach DONE, and
+the actual timed OFD lock requests return 0. No new backend implementation or
+additional historical blocker clear is counted. The 842-test full suite and
+post-commit owner audit pass. Retain capsule `425701eb`, display-ofd-r7-prefix,
+the old overlay and unchanged real display bridge.
+
+The later allObjectsForKeys: return remains unmeasured. R7 closed after its
+three attempts; the SQL-completion controller stopped before getter observation.
+Its transient CoreTelephony lookup and single earlier HID-reply snapshot do
+not establish the next sustained blocker. No fourth r7 window is authorized.
+
+New task `display-r8-frontboard-return-20261026-a1` runs on Codex gpt-6.1-sol,
+high reasoning, priority service. It takes the released display slot for the
+next late-startup target after the received SQL result. It must reuse the same
+provider/prefix, allow startup/getter, measure the later FrontBoard call/return
+and the next actual original operation, and avoid r7's early SQL stop condition.
+It preflights rebased service keys and canonical observer paths before original
+load. Its evidence root is
+`.cache/evidence/display-frontboard-return-20261026-r8/`; the exact brief,
+task IDs and options are preserved in coordinator takeover evidence.
+
+The current blocker index is reconciled with r51's positive service launch,
+the active existing auxiliary lsd continuation and r7's received SQL passage.
+This navigation update changes no ledger arithmetic or GUI acceptance check.
+The auxiliary child remains active, and bootstrap awaits its measured result.
+
+The user's routing clarification applies to future OpenCode dispatches: verify
+the prior Codex/Claude attempts first and briefly state their outcomes and the
+fallback reason, including inherited attempts. New work continues on Codex by
+default; this instruction does not restart any rejected brief.
