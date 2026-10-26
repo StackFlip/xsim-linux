@@ -1388,3 +1388,36 @@ job-start request/result, integrate actual task/epoch/audit evidence, and obtain
 an explicit coordinator release. No remaining numerical slot is authorized.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary common-attribute P2 correction closeout, OpenAI gpt-6.1-sol
+
+Corrected sender 252b3db0 has 212 exhaustive read-only payloads; rollback is
+the preserved prior sender 4e946c65/200. Only filesystem.o changed. XNU's
+nonbulk length uses allocation/needed, never caller capacity; copy_size
+alone is capped. Independent extracted-XNU oracle 36 and frozen red five-failure/
+green seven-test proof resolve the P2 discrepancy. Qualified stable full suite 882
+passed, zero skips, 361.972 s, with all 951 source hashes unchanged, including
+bootstrap's frozen dirty reader/test e7fd0f6b/25bcd81b. Those owner files
+are not included in this auxiliary commit. Independent static re-review
+passes; later suite completion is recorded separately, not retrofitted.
+
+Historical first-window RunAtLoad=true is labeled an authored selection
+override; the original lsd plist omits it and NEW staging does too. Slot two
+uses authenticated original launchd_sim and liblaunch_sim for a genuine
+original launchctl start request. Actual spawn result 1/pid -1/helper 78 means
+no wait invocation, no launchctl child and no lsd resource remeasurement.
+No errno or CHECK_IN ordering/cause is inferred. It is the current measured
+setup result, not a metadata regression. Old selected0x25 original proof
+remains valid and preserved. No third window; same-round budget 2/3 used.
+
+Evidence `.cache/evidence/native-getattrlist-common-20261026-r1/revision-2/`
+contains report.md, source-capture-closed.json, final-streams.json,
+measurement-summary.json and attempt-2/trigger-request.json, trigger-result.json,
+trigger-client-authentication.json and exact streams. Fresh final aux state
+has all ten hashes matching sender 252b3db0, prefix gc2p stopped and no live
+original/tracer; gc1p/lu3p/lc1c overlays remain unchanged. Receiving owner
+compares the failed request/helper contract before its first window. No
+other owner was installed into; no later -43 diagnosis or gate/metric/GUI
+claim is added. All first-window historical evidence remains byte-identical.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

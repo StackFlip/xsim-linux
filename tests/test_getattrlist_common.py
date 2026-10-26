@@ -179,7 +179,7 @@ class GetattrlistCommonTests(unittest.TestCase):
             self.assertEqual(out[min(size,needed):1024],b'\xa5'*(1024-min(size,needed)))
             rc,out=self.call(path,size=size,options=0x21)
             self.assertEqual(rc,0)
-            self.assertEqual(struct.unpack_from('<I',out)[0],min(size,needed))
+            self.assertEqual(struct.unpack_from('<I',out)[0],needed)
         for value, expected in [(None,-14),('',-2),(self.base/'missing',-2),('x'*4096,-63)]:
             rc,out=self.call(value)
             self.assertEqual(rc,expected)
@@ -197,6 +197,29 @@ class GetattrlistCommonTests(unittest.TestCase):
         self.assertEqual(self.call(path,a)[0],-22)
         a.fork=0x80000000
         self.assertEqual(self.call(path,a)[0],-45)
+
+    def test_truncated_header_reports_xnu_allocation_not_copy_size(self):
+        # Independent worked XNU LP64 examples, not a full-reply-derived oracle.
+        # vfs_attrlist.c:2948 allocated=fixedsize+varsize; :3051 needed=allocated;
+        # :3094 length=min(allocated,needed) without REPORT_FULLSIZE;
+        # :3108 only copy_size=min(caller capacity,allocated).
+        # Header4+RETURNED_ATTRS20+OBJTYPE4=28. Adding NAME8 plus its
+        # rounded "file\0" variable bytes8 gives fixed36+variable8=44.
+        cases = [(RETURNED|8, 28), (RETURNED|9, 44)]
+        for common, allocated in cases:
+            attrs = Attrs(5,0,common,0,0,0,0)
+            for options in [0x20,0x24,0x28,0x2c]:
+                with self.subTest(common=hex(common),options=hex(options)):
+                    rc,full = self.call(self.base/'file',attrs,options=options)
+                    self.assertEqual(rc,0)
+                    self.assertEqual(struct.unpack_from('<I',full)[0],allocated)
+                    for capacity in [4,23,24,allocated-1,allocated,allocated+1]:
+                        rc,out = self.call(self.base/'file',attrs,options=options,size=capacity)
+                        self.assertEqual(rc,0)
+                        self.assertEqual(struct.unpack_from('<I',out)[0],allocated)
+                        copied = min(capacity,allocated)
+                        self.assertEqual(out[:copied],full[:copied])
+                        self.assertEqual(out[copied:1024],b'\xa5'*(1024-copied))
 
     def test_legacy_route_and_fullpath_are_preserved(self):
         before=self.lib.fixture_legacy_calls()

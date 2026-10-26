@@ -291,7 +291,9 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         while(r.cursor&3)r.bytes[r.cursor++]=0;
     }
     size_t size=r.cursor;
-    uint32_t length=(uint32_t)((options&4)||capacity>size?size:capacity);
+    /* XNU nonbulk allocated==needed here (vfs_attrlist.c:2948,3051).
+     * Its length word uses allocation/needed, not copy_size (:3094,3108). */
+    uint32_t length=(uint32_t)size;
     for(size_t i=0;i<4;i++)r.bytes[i]=((unsigned char *)&length)[i];
     if(capacity>size)capacity=size;
     result=attr_copy(buffer,r.bytes,capacity,1)?-14:0;

@@ -1,7 +1,55 @@
 ## Status
-Blocker: Original lsd now obtains the MobileCoreTypes.bundle volume URL, but converting that URL into a filesystem record reports file-not-found and registration returns -43.
-Evidence: .cache/evidence/native-getattrlist-common-20261026-r1/measurement-summary.json
-Next: Measure the later file-not-found operation and its volume path before changing mount or volume handling.
+Blocker: Original launchd_sim ran, but the original liblaunch_sim spawn request for launchctl start returned 1 with no child, so lsd did not run with the corrected sender.
+Evidence: .cache/evidence/native-getattrlist-common-20261026-r1/revision-2/measurement-summary.json
+Next: The receiving owner compares the exact failed start request with the genuine helper contract before its first original window.
+
+## Correct nonbulk length reporting; genuine-start setup measured, 2026-10-26
+
+OpenAI gpt-6.1-sol, same auxiliary implementation round. Independent review
+correctly blocked the first sender's truncated length without REPORT_FULLSIZE.
+XNU vfs_attrlist.c:2948,3051 makes allocation equal needed; :3094 writes
+allocation/needed into the length word and :3108 independently caps copy_size
+by caller capacity. The production correction changes only that expression
+and its explanatory comment. A standalone oracle executes those four exact
+XNU assignments, with 36 cases. Fixed-only and named records independently
+require lengths 28 and 44 even for capacity 4. Frozen red source fails five
+assertions; the same seven real-filesystem tests pass after correction.
+
+Evidence is `.cache/evidence/native-getattrlist-common-20261026-r1/revision-2/report.md`.
+The new exhaustive read-only sender has 212 payloads and snapshot SHA256
+`252b3db0759f1df9747014d0e942d255d38ef1700a98c84dc0c3d3d1e7e487c8`.
+Only filesystem.o was rebuilt. Host/sim adapters are 7c5938c5/42ce1ad6;
+server b8940fae, client c0639e7f, loader, protocol and exact proof/toolchain
+scope are unchanged. Newly frozen rollback is the prior sender 4e946c65,
+200 payloads. Original first-window evidence/config/provider and all 145
+historical closed evidence hashes remain unchanged.
+
+The literal full suite passed 882 tests with no skips in 361.972 s on 951
+unchanged privately captured sources. It includes bootstrap's exact frozen
+dirty reader/test e7fd0f6b/25bcd81b; aux neither edits nor stages them.
+Twelve observer tests qualified exact private source before setup/load.
+The separate corrected-sender static review passes P2/provenance/payloads;
+the coordinator records later suite completion separately.
+
+Historical generated lsd RunAtLoad=true was an authored selection override,
+not an original plist field. Historical bytes are preserved. New generated
+lsd staging omits RunAtLoad, matching the read-only original, with original
+job/service/session/argument semantics. Slot two authenticates original
+launchd_sim and original liblaunch_sim and requests original launchctl start
+through frozen bootstrap-runtime-launch. Actual launch_sim_spawn returns 1,
+actual_child_pid=-1; helper exits 78 and does not call launch_sim_waitpid.
+No original launchctl child or lsd resource remeasurement follows. No errno,
+server-origin or CHECK_IN ordering/cause is inferred for result 1. It is a
+current measured setup failure, not a metadata regression. The selected0x25
+first-window proof remains valid, with unchanged semantics.
+
+New prefix gc2p and its overlay are retained stopped; all ten hashes and
+read-only sender/rollback reverified, no live original or tracer. Old gc1p,
+lu3p/lc1c and their overlays remain unchanged and stopped. Source closure,
+final streams, trigger request/result, original authentication and cleanup
+are retained in revision-2. The same budget is 2/3 used, one unspent; no
+third window was opened. No later -43 diagnosis, held mechanism, metrics,
+other-owner installation or GUI acceptance change occurs.
 
 ## Modern common attributes advance original lsd's volume URL, 2026-10-26
 
