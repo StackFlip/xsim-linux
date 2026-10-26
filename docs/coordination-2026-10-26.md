@@ -33,7 +33,20 @@ sections below.
 | # | Date/time UTC | Route | Brief evidence path | Usage before | Usage after | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
-| 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used | requested after completion; pending | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
+| 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:01:54 UTC receipt: rolling 65%, weekly 26%, monthly 63% used; model share and request/token totals cropped, follow-up requested | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
+
+### Go Plus reading after brief 2
+
+The user's screenshot recorded at 12:01:54 UTC shows 65% rolling usage,
+26% weekly and 63% monthly. These rise by 65, 26 and 13 percentage points
+from the 09:43:55 baseline. Displayed reset intervals are 2h44m, 6d11h and
+27d21h respectively. Its Models card is cropped before the GLM-5.3 percentage,
+Requests total and Tokens total, so those values remain unknown and a text
+follow-up is requested. The previous 98%, 1,185 and 202.6M values are not
+carried forward as current readings. These are account-level changes over
+the reading interval; exclusive per-task consumption is not established.
+The exact screenshot, SHA-256 and transcription are preserved in
+`.cache/evidence/coordinator-takeover-20261026/go-brief2-usage-after.json`.
 
 At takeover, T3 preview opens Z.ai but redirects to sign-in. Two Z.ai snapshots
 and one Go snapshot return `Preview automation snapshot timed out after 15000ms.`
