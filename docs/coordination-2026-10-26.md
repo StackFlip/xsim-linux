@@ -1877,3 +1877,56 @@ Kimi/GLM dispatch, user question, usage request or metric/GUI change occurs.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## R54 implementation checkpoint: complete suite green, original setup refused
+
+Recorded on local October27 under the unchanged20261026 task/evidence names.
+Owned correction evidence is
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-codex-correction/`.
+Accepted coreffd4c87f (17 sources), qualification4c42b0f5 (26 checks), execution
+capsulec25ca586 (19 payloads),17 phase tests/12binding cases and directly
+reviewed supplementcb78ef68 remain unchanged. The correction covers actual
+metadata-derived authentication, exact-width original ABI expressions,
+output-PID pointer, phased mmap/outer capture and exact fault/trap/detach modes.
+
+The single released bound invocation stopped at `initial accepted server/census
+mismatch` before journal creation or owner mutation. No candidate installation,
+server stop, original controller, new inner/outer return or child/wait occurred.
+`window-2-v3/closed-window-and-restoration.json` records accepted no-op recovery;
+rollback, independent owner check, raw census and22-entry/canonical inventory
+all returned0. Accepted85fc6aad/r45/v83 server2859575/start1995288 and ten hashes/
+72assets remain the recorded closure state. Release is consumed; actual original
+counter remains1/3; no replay/third is authorized. Prior last original outer1/
+PID-1/helper78 remains unexplained; no errno or later resource operation is
+inferred. The old count predicate refused accepted warm host-daemon loaders.
+Mapped service image/root/prefix/server-connection membership is not proven by
+these checks and belongs to the separate next census contract. The unintegrated
+offline census draft and negative namespace test are retained, unqualified and
+unstaged; no daemon killing/reaping or count relaxation was performed.
+
+The authorized corrected full run passed all892 tests without skips in376.338s,
+wrapper377.535s, on stable878-entry source manifests. `full-suite-green.exit`
+SHA-256 is9676d9d5db7548dd04214b2fb9c324945327c0dfaf2be67633171599f0aae879;
+before/after manifest SHA-256 is
+fa1f2f25a9cf34e6a2d266547f2b91575d5868f1b41db777126f7949830ffde1.
+Explicit17-variable mutable-output mapping and unchanged wrapper/toolchain/
+owner/assertion/deadline scope are in `green-suite-output-environment.json`,
+SHA-256c828510f94d87cad2623e68854b7429275eaf14e0f0b9d9b249e5ad649fe607f.
+Fresh semaphore isolation passed first; the full run used a different unused,
+non-precreated exclusive leaf. Preserve both failed broad receipts892/616.231s
+and892/384.196s and their streams/source closure. No composite green or load
+explanation is claimed. No automatic additional broad run is planned.
+
+Final read-only checks after the suite passed owner/census/inventory separately.
+`final-checkpoint/source-closure.json` SHA-256 is
+d44e076179640273fb67918f1e7dcf1eaaa151ef237ac53e21e4990acad1671b;
+it verifies current17core pins and19runtime payloads. The owned main checkpoint
+includes only the three new fixture/test files and these two documentation
+appends; no generic/provider/Apple source change. Bootstrap status/gates,
+metrics and all original stops/budgets are unchanged. Return the slot for the
+separate narrow census correction; no activation is authorized. No push,
+new Kimi dispatch, usage reading or user question.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>

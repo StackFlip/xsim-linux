@@ -12305,3 +12305,72 @@ unchanged canonical brief with the preserved receipts; no release follows
 from this checkpoint. Details are in filter-stop/next-provider-handoff.md.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## R54 observer qualified; released invocation refused before activation, 2026-10-27
+
+This result continues the 20261026 r54 task and evidence names. The corrected
+helper authentication derives ELF/Mach-O mapping metadata and checks distinct
+loader/helper identity, lifetime and namespaces. Exact original capture reads
+use u32/s32 widths and the real output-PID pointer; hardware scheduling covers
+lookup, selected fileports, mmap return/error, bridge and authenticated outer
+return. Synthetic qualification preserves ordinary signals, the single trap,
+precise event order, attached-fault handling and prompt successful detach.
+
+Evidence root:
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-codex-correction/`.
+Its 17-source `source-snapshot/snapshot.json` is SHA-256
+ffd4c87fec263286e33682b975ed1d3781c77cfcc3f621c76da54a33cd59ace7;
+`qualification-final.json` is
+4c42b0f5a4abfb5322c39b4dd84d4ea59af756665dfc388423556482493e6999
+(26 passing checks). The accepted 19-payload execution capsule v3 snapshot is
+c25ca586446e485d9161a08bc4de9c9afbd2a62b542d4144959d26a1dc8c3485.
+Its 17 phase tests, 12 binding cases and supplementary restored-path inventory
+failure/control proof were independently accepted. Predecessor snapshots and
+failed preparation receipts remain intact.
+
+The coordinator released one bound window2 invocation. It refused during
+activation preparation with `initial accepted server/census mismatch`, before
+creating the ownership journal, stopping the accepted server, installing any
+candidate files or starting the original controller. The census predicate
+required one server-or-loader entry, but accepted startup retained five host
+daemon loaders. No new inner/outer return or child/wait witness exists.
+`window-2-v3/closed-window-and-restoration.json` records the consumed release,
+verified accepted no-op recovery and separate successful owner/census/inventory
+checks. The original capture counter stays 1/3; no replay or third is released.
+
+Accepted provider85fc6aad, bootstrap-r45-prefix/v83, server2859575/start1995288,
+ten installed hashes,72 bridge assets and22 retained startup entries/canonical
+state passed the recorded closure checks. Corrected sender252b3db0 and
+receiver6ae15b23 remain frozen inputs; b54p was not activated by this invocation.
+Final read-only owner check, raw census and retained inventory each returned0.
+These checks do not authenticate every mapped service image/root/prefix/server
+connection or establish complete membership/cleanup. The separate census task
+owns that missing contract; the unintegrated offline draft and its namespace
+refusal remain unqualified side evidence.
+
+`full-suite-green.exit` records the complete 892-test run passing without skips
+in376.338s (wrapper377.535s), SHA-256
+9676d9d5db7548dd04214b2fb9c324945327c0dfaf2be67633171599f0aae879.
+The identical before/after878-entry source manifests hash to
+fa1f2f25a9cf34e6a2d266547f2b91575d5868f1b41db777126f7949830ffde1.
+`green-suite-output-environment.json` records17 mutable output variables moved
+to a new run tree; the semaphore test's exclusive leaf was never precreated
+and differs from its passing isolated replay. Fixed inputs, wrappers, owner
+guards, assertions and deadlines stayed unchanged. The earlier892/616.231s
+and892/384.196s failed suites are preserved separately, with no composite-green
+claim. The latter failed on reused evidence output; its isolated fresh-leaf
+check passed before the authorized corrected full run. Timeout/fixture stream
+retention remains evidence-only.
+
+`final-checkpoint/source-closure.json`, SHA-256
+d44e076179640273fb67918f1e7dcf1eaaa151ef237ac53e21e4990acad1671b,
+verifies all17 current core pins and19 capsule payloads unchanged and retains
+the final read-only receipts. This is an observer qualification and failed-setup
+checkpoint, with no original advance, blocker/gate/metric or GUI claim. The
+next measured question remains which original inner return produces outer1
+and whether a genuine child/wait follows, after a separately qualified census
+contract and a fresh release. Nothing is pushed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
