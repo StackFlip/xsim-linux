@@ -1,7 +1,79 @@
 ## Status
-Blocker: Original lsd's genuine system-container request is rejected by containermanagerd.system with error 98 because successful identity eligibility remains unresolved.
-Evidence: .cache/evidence/bootstrap-v85-20261024-r21/report.md
-Next: Preserve the original rejection and later diagnostic current-image association limits while identity and validity mechanisms stay stopped; measure signal isolation separately on authored auxiliary fixtures without claiming original unload or GUI passage.
+Blocker: Original lsd now obtains its system container (scoped at-load-verified csops identity, teamid and cdhash answers), but stops one step later: its user-container lookup over XPC to original containermanagerd_system never gets a reply (the connection invalidates, all six retries fail, XPC_INVALID_REPLY 51) and lsd aborts with "Could not get user container URL! Must abort."; the manager-side operation that drops the reply is unmeasured (its sandbox_extension_issue_file for the new container fails 78 just before).
+Evidence: .cache/evidence/native-lsd-container-20261025-r1/report-r2.md
+Next: Measure which original containermanagerd_system operation after the successful system-container grant fails to answer lsd's user-container query (the sandbox-extension failure 78 on the new container is the nearest observed candidate), then make the narrowest truthful backend change for that operation without reopening the scoped csops answers.
+
+## Original lsd obtains its system container, 2026-10-26
+
+Round owner opencode-go/glm-5.3 (GLM ledger brief 2) on xsim-native-aux, the
+same canonical brief as the filtered Codex and Claude attempts. Windows 1
+and 2 from that preserved attempt are reconciled against the three-window
+budget in `records/window-budget-reconciliation.json`; this round used the
+third. Evidence is `.cache/evidence/native-lsd-container-20261025-r1/report-r2.md`
+with every command, exit, timing and hash under that directory.
+
+The exact checks behind the two rejections are now measured, not assumed:
+error 98 was csops_audittoken operation 11 CS_OPS_IDENTITY about lsd answered
+-45 (window 1), and error 97 was operation 5 CS_OPS_CDHASH answered -45 after
+the r1 candidate had answered identity (window 2). XNU gates IDENTITY/TEAMID
+on CS_VALID or CS_DEBUGGED (kern_proc.c:3954-3957), answers an absent team id
+with ENOENT (:3966-3969), and requires an exact 20-byte CS_OPS_CDHASH buffer
+(:3706-3722) whose bytes are the CodeDirectory's own hash truncated to
+CS_CDHASH_LEN (ubc_subr.c:4062-4070, cs_blobs.h:142).
+
+The r2 candidate composes the scoped answers onto the accepted ab12ac16
+lineage (aux composition 90b810d9), never on the stopped lc1b candidate. At
+the successful preguest commit the server joins the mapped main image to the
+frozen lsd v2 verdict, requires the loader path to resolve to the explicit
+read-only runtime root, and runs the frozen v2 validator on the mapped image
+(ACCEPT pinned in load-checks-window3); only then does it record the signed
+interval as load-valid and answer op 11 with `com.apple.lsd`, op 14 with
+ENOENT (teamOffset 0 in the verified CodeDirectory, parsed offline in
+records/lsd-codedirectory.json), op 5 with the pinned 20-byte cdhash, and op 0
+with CS_SIGNED|CS_VALID (0x20000001; no new PLATFORM claim — the CodeDirectory
+platform byte is 0 and the production platform policy for classified mains is
+unchanged). Every other target keeps the existing truthful answers. The
+pinned bytes come from the same verified CodeDirectory whose full SHA-256
+equals the frozen proof's codedirectory hash.
+
+Invalidation is recorded precisely: covered are adapter-mediated
+mprotect/mach_vm_protect new writable transitions (the server retires
+validity before the real transition), the server's own process_vm_writev
+writes, self CS_OPS_MARKINVALID, and startup replacement, witnessed exec and
+death. NOT covered, stated in the snapshot manifest and the report: raw Linux
+mprotect/mmap/mremap outside the adapter, external ptrace POKE, external
+process_vm_writev or /proc/pid/mem writes, ordinary CPU stores and signed
+dependencies beyond the main. No XSIM_LSD_INVALIDATE fired in the measured
+window. No seccomp broker and no general security architecture.
+
+Window 3 (prefix lc1c, new provider) measured the original flow: one lsd
+generation (Darwin 37) lived the whole window with no NOT_CODESIGNED and no
+INVALID_CODE_SIGNATURE; the authored control probe passed all six scoped
+cases; the original manager asked identity twice and cdhash once (all result
+0) and created lsd's system container directory. lsd's next stop is the new
+blocker above: the user-container XPC reply never arrives.
+
+Frozen handoff for bootstrap is the snapshot directory
+`/mnt/DATA/xsim-linux-cache/native-lsd-container-20261025-r1/provider-r2`
+(snapshot.json SHA-256
+3b3a6ed76a16c84e7773d666ec60d97a93cb874a4954c6a3764ffca1a608ed1c, 24 payloads,
+files 0444), composed on 90b810d9 with only the server (cabcfa8c) and the
+adapter (c46809c5 host / 9a475058 sim) changed. Installed on xsim-native-aux
+only; stopped prefix lc1c is retained; rollback is the recorded paired
+install of the 90b810d9 payloads. Prior r1 evidence (windows 1/2, provider
+1b7af85c, stopped lc1b, recovery records) is preserved unchanged. The
+r4-r6 seccomp latch series stays parked.
+
+Former Status (superseded by this round): Blocker: Original lsd's genuine
+system-container request is rejected by containermanagerd.system with error
+98 because successful identity eligibility remains unresolved. Evidence:
+.cache/evidence/bootstrap-v85-20261024-r21/report.md. Next: Preserve the
+original rejection and later diagnostic current-image association limits
+while identity and validity mechanisms stay stopped; measure signal
+isolation separately on authored auxiliary fixtures without claiming
+original unload or GUI passage.
+
+
 
 ## Bounded semaphore panic recorder qualifies, 2026-10-24
 

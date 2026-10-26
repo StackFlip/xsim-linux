@@ -15,6 +15,23 @@
 
 namespace Xsim {
 constexpr uint32_t signingPrepareWritable = 0x58535752U;
+// Pinned from the verified CodeDirectory of the frozen v2 lsd proof (image
+// c80519c2, CodeDirectory sha256 ba38a52b...). The at-load validator ACCEPT
+// re-authenticates that exact image, so these are the real values for the
+// verified mapping, not invented runtime state:
+// - identifier "com.apple.lsd" (CodeDirectory identOffset string);
+// - teamOffset 0, i.e. no team id. XNU kern_proc.c:3966-3969 answers
+//   CS_OPS_TEAMID with ENOENT for an absent string;
+// - cdhash: SHA-256 over the CodeDirectory's declared length extent (486
+//   bytes), truncated to CS_CDHASH_LEN=20 (XNU bsd/kern/ubc_subr.c:4062-4070,
+//   osfmk/kern/cs_blobs.h:142). Computed offline read-only from the canonical
+//   image; its full digest equals the frozen proof's codedirectory sha256.
+constexpr char lsdIdentifier[] = "com.apple.lsd";
+constexpr const char* const lsdTeamId = nullptr;
+constexpr unsigned char lsdCdhash[20] = {
+    0xba,0x38,0xa5,0x2b,0xfa,0xdf,0x13,0x63,0xae,0x19,
+    0x88,0x11,0x0c,0xa9,0x71,0xad,0xae,0x34,0x53,0xf3,
+};
 class SignedMainValidity {
     mutable std::mutex mutex_;
     bool valid_ = false;
@@ -73,6 +90,20 @@ inline int identityBytes(bool valid, const char* identifier, uint64_t size,
     bytes[4]=total>>24; bytes[5]=total>>16; bytes[6]=total>>8; bytes[7]=total;
     if (size<total) return 34;
     bytes.insert(bytes.end(),identifier,identifier+std::strlen(identifier)+1);
+    return 0;
+}
+
+// XNU bsd/kern/kern_proc.c:3712-3715: CS_OPS_CDHASH requires a buffer of
+// exactly CS_CDHASH_LEN (20) bytes, else EINVAL. The answered bytes are the
+// cdhash of the verified CodeDirectory (see lsdCdhash above). No verified
+// mapping exists for an unscoped target, so it keeps the truthful
+// unsupported answer instead of a fabricated hash.
+inline int cdhashBytes(bool valid, uint64_t size,
+        std::vector<unsigned char>& bytes) {
+    bytes.clear();
+    if (size != 20) return 22;
+    if (!valid) return 45;
+    bytes.assign(lsdCdhash, lsdCdhash + sizeof(lsdCdhash));
     return 0;
 }
 

@@ -878,3 +878,34 @@ The user stopped r50 during its first original window. The observer detached all
 Saved work and resume instructions: `.cache/evidence/bootstrap-mapdb-carrier-handler-20261025-r50/report.md`. Resume only when the user asks, first restoring the owned power bridge and checking the stopped accepted baseline.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Kernel-aux lsd r2: original lsd obtains its system container (opencode-go/glm-5.3)
+
+Same canonical brief (SHA 6e0220a8) after the Codex and Claude filter stops,
+the Z.ai capacity stop and the coordinator recovery; windows 1/2 from the
+preserved filtered attempt are reconciled against the three-window budget and
+window 3 completed this round. The measured checks: error 98 was csops op 11
+CS_OPS_IDENTITY about lsd answered -45; error 97 was csops op 5 CS_OPS_CDHASH
+answered -45 after identity succeeded. The r2 candidate, composed on the
+accepted ab12ac16 lineage, backs scoped answers (op 11 identifier
+com.apple.lsd, op 14 ENOENT for the absent team id, op 5 the pinned 20-byte
+CodeDirectory hash, op 0 CS_SIGNED|CS_VALID) with the frozen v2 validator's
+ACCEPT of the mapped read-only lsd image at load. Measured window 3 on new
+prefix lc1c: the original manager answered identity and cdhash and created
+lsd's system container; the error-98 crash loop is gone (one lsd generation
+lived the whole window). New blocker: lsd's user-container XPC lookup never
+receives a reply (connection invalidates, six retries, XPC_INVALID_REPLY 51),
+and lsd aborts with "Could not get user container URL! Must abort."; the
+manager's sandbox_extension_issue_file (78) on the new container is the
+nearest observed manager-side failure. Frozen handoff for bootstrap:
+provider-r2 snapshot 3b3a6ed76a16c84e7773d666ec60d97a93cb874a4954c6a3764ffca1a608ed1c
+(composed on 90b810d9, only server cabcfa8c and adapter c46809c5/9a475058
+changed, snapshot.json manifest with covered/uncovered invalidation).
+Evidence: .cache/evidence/native-lsd-container-20261025-r1/report-r2.md.
+Bootstrap's own r51 (546318b) measured the same error-98 stop independently
+before this round; with this provider its next replay can measure
+SpringBoard's application enumeration with lsd present. Prior r1 evidence,
+stopped lc1b and provider 1b7af85c are preserved; the r4-r6 seccomp series
+stays parked. PORTING acceptance checks stay false; no gate row changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

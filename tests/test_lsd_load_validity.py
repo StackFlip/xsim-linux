@@ -104,6 +104,19 @@ int main() {
     assert(identityBytes(true,"com.apple.lsd",21,bytes)==34 && bytes.size()==8);
     assert(identityBytes(true,"com.apple.lsd",22,bytes)==0 && bytes.size()==22);
     assert(!memcmp(bytes.data()+8,"com.apple.lsd",14));
+    // Scoped TEAMID: the verified CodeDirectory has teamOffset 0, so XNU
+    // kern_proc.c:3966-3969 answers ENOENT rather than an invented team id.
+    assert(identityBytes(true,lsdTeamId,1032,bytes)==2 && bytes.empty());
+    assert(identityBytes(true,lsdIdentifier,1032,bytes)==0 && bytes.size()==22);
+    assert(!memcmp(bytes.data()+8,lsdIdentifier,sizeof(lsdIdentifier)));
+    // Scoped CDHASH: exactly 20 pinned bytes of the verified CodeDirectory;
+    // any other size is XNU kern_proc.c:3712-3715 EINVAL, and an unscoped
+    // target keeps the truthful unsupported answer.
+    assert(cdhashBytes(true,20,bytes)==0 && bytes.size()==20);
+    assert(!memcmp(bytes.data(),lsdCdhash,sizeof(lsdCdhash)));
+    assert(cdhashBytes(true,8,bytes)==22 && bytes.empty());
+    assert(cdhashBytes(true,1032,bytes)==22 && bytes.empty());
+    assert(cdhashBytes(false,20,bytes)==45 && bytes.empty());
     assert(!munmap(memory,8192));
 }
 '''
