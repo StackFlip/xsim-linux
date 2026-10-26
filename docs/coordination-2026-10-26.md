@@ -35,6 +35,7 @@ sections below.
 | 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
 | 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
 | 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | Interim screenshot recorded 14:16:01 UTC, after resume: Z.ai five-hour 2,000 and weekly approximately 7,970 left; Go share 98%, rolling 67%, weekly 27%, monthly 63%, 1,425 requests, 260.4M tokens. Final reading pending | Completed retained-window analysis, no new original window. Result 4f440e4 after attribution-only amendment of a379b50. Review accepts system-container return, limits causal/terminal claims and permits local receiving qualification. Final usage reading pending |
+| 4 | 2026-10-26T15:01:16.464Z | opencode-go/glm-5.3 | `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`, exact SHA d737425a | Exact before-dispatch reading UNKNOWN. Last screenshot recorded 14:16:01 UTC: Z.ai 2,000 five-hour and approximately 7,970 weekly left; Go 98% share, 67% rolling, 27% weekly, 63% monthly, 1,425 requests, 260.4M tokens. Fresh reading requested | Pending | Codex filtered after 2261.917s; Claude skipped by explicit class routing. Checkpoint f0831b2 closes window1 READY-only/inconclusive; two windows remain. Unchanged brief running on intended even route |
 
 ### Go Plus reading after brief 2
 
@@ -777,3 +778,44 @@ pending rollback and commit/hook receipts are under
 and its `preservation-codex/` sibling.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display r9 filter preservation and GLM brief4 continuation
+
+Codex gpt-6.1-sol high/priority filters the display r9 brief at 14:52:53.399 UTC,
+after 2261.917 seconds. Exact rejection, runtime identities and timestamps are in
+`.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/attempt-1-codex.json`.
+The exact dispatch string has SHA d737425ace027a3cd5e8735eabe41d1711529562fcfd61234b3af97630f3e471.
+Its filter-stop/brief.md preserves the original bytes without a final newline;
+the earlier coordination copy has one added newline and is not used to redispatch.
+
+The administrative Codex task preserves 1035 existing evidence entries and all
+frozen manifests, with no new original or implementation work. Checkpoint
+f0831b2 appends only the display and coordination preservation notes. Window1
+closes after 900.043 seconds registered, with 165-byte READY-only recorder output.
+The parser's exit 2/censored-inconclusive result proves no fatal value/site and
+no absence of panic. Controller, server, recorder and viewer are closed; the
+real power bridge remains live without a retained display sleep inhibitor.
+The diagnostic c2044fa4/display-sp9-prefix remains installed and stopped, with
+rollback 425701eb pending. Only one of the three original windows is used.
+The exact retained state and unexecuted-source review requirements are in
+filter-stop/handoff-next-provider.md. Bootstrap's untracked receiving test is
+preserved unstaged. The current Blocker, metrics and GUI checks do not change.
+
+GLM brief4 takes the same released display owner slot on its intended even route,
+opencode-go/glm-5.3 with variant high. The preceding technical attempt was Codex's
+filter; Claude is skipped under CLAUDE.md90-94 and did not attempt this brief.
+The task receives the exact canonical string, plus a separate operational steer
+to read the handoff before live work. An initially queued duplicate operational
+message is cancelled after the live steer succeeds, leaving no extra follow-up.
+The dispatch IDs, returned model/options and steering receipt are in
+`.cache/evidence/coordinator-resume-20261026/display-glm4-dispatch.json`.
+The current catalog exposes the OpenCode provider without model descriptors;
+the requested route/options match accepted prior runtime metadata and the new
+dispatch returns exactly that selection. No replacement coordinator is launched.
+
+Fresh usage readings remain requested. The 14:16:01 user screenshots are retained
+as historical interim readings, never treated as exact before-dispatch values
+for GLM4 or final after-brief values for GLM3. Before is unknown and after pending
+in the ledger. The next new GLM brief is number 5, intended Z.ai unless a new
+capacity stop requires a documented switch. Bootstrap r52 continues independently.
