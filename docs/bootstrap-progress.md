@@ -32,6 +32,25 @@ authentication to capture original liblaunch_sim 0xe0b/0xf16/0xf2b/0x110c.
 
 Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md`.
 
+## R54 attempt-2 helper authentication prepared, 2026-10-26 (Kimi)
+
+Preparation only; no candidate activation, original/helper request or window2
+release. New attempt-2-preparation sources separately authenticate proc-exe
+mldr, the unique mapped helper and original liblaunch sites with existing
+parent-observer offset/backing checks plus PID/start, PID/mount namespace and
+lifetime joins. Four-byte `u32`/`s32` reads replace the first copy's overreading
+port/FD expressions without changing pointer-sized `word()` or first-run bytes.
+Twenty-one declared synchronous tests pass, including a real loader mapping a
+different executable, wrong-hash/copied-inode/ambiguous/stale refusals,
+adjacent sentinels, signed-1 values, a guard-page boundary, early failures and
+signal/trap/fault/detach. Frozen source SHA is551a12be; qualification-v2 is the
+complete receipt. Window1 defaultstdio spawn1/PID-1/helper78 and its unmeasured
+lookup/fileport/bridge cause remain unchanged. ECHILD does not prove the
+shellspawn-owned helper's terminal wait. Window2 requires fresh re-review and
+release. No Blocker, gate, metric or GUI change.
+
+Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-preparation/report.md`.
+
 ## R54 receiver prepared and held for kernel review, 2026-10-26
 
 Independent common-attributes review blocks installation of sender4e946c65

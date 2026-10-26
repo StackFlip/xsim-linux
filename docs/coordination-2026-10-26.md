@@ -1583,6 +1583,32 @@ No gate, metric or GUI acceptance change.
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
+## R54 attempt-2 correction proof frozen; window remains held
+
+The existing Kimi preparation turn finishes without activation or any original
+helper request. Attempt-2-local sources now separate frozen mldr/proc-exe,
+unique mapped helper and original liblaunch authentication, with PID/start,
+PID/mount namespace, backing inode/device/hash/offset/live-byte and lifetime
+joins. Exact four-byte signed/unsigned reads correct the second P1 without
+changing generic pointer-sized `word()` or first-window sources. The successful
+suite-v1 declaration executes21 tests/zero skips, covering a genuine loader,
+wrong hashes, copied inodes, ambiguity, stale lifetime, adjacent sentinels,
+signed-1/output PID, guard-page boundary and early lookup/fileport/bridge paths
+with signal/trap/fault/detach. Frozen source snapshot is551a12be9399; complete
+receipt is attempt-2-preparation/qualification-v2.json. Earlier failed synthetic
+iterations and one declaration-only refusal remain retained, not hidden.
+
+R54 stays1/3 and window2 is unreleased pending Codex re-review of both findings
+and the finite600s plan. Defaultstdio1/FD-1 spawn1/PID-1/helper78/no-wait is
+still the only original result; lookup/fileport/bridge cause and post-resource
+registration remain unmeasured. ECHILD proves no shellspawn-owned helper wait,
+and standalone-file ACCEPT was not lsd at-load. No tracked source/test changed,
+so no broad rerun was required; Blocker, metrics and GUI checks stay unchanged.
+Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-preparation/review-handoff.json`.
+
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Kimi r54 first technical result and authentication correction preparation
 
