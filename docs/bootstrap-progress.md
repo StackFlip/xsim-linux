@@ -1,7 +1,29 @@
 ## Status
-Blocker: Original lsd accepts its user-container URL on the measured bootstrap receiver, then logs error -50 while registering MobileCoreTypes.bundle; the call producing that error is unmeasured.
-Evidence: .cache/evidence/bootstrap-lsd-user-manager-20261026-r52/report.md
-Next: Measure the original registration call behind MobileCoreTypes.bundle error -50; keep Preferences carrier replay held pending coordinator review.
+Blocker: Original lsd's user-container exchange yields a path, then startup logs error -50 registering MobileCoreTypes.bundle; the registration call and external userContainerURL return remain unmeasured.
+Evidence: .cache/evidence/coordinator-resume-20261026/r52-independent-review-result.json
+Next: Measure the actual original registration call producing -50 on the reviewed local candidate; keep Preferences carrier replay held.
+
+## Independent r52 review and limited r53 reuse
+
+The review accepts bounded client endpoint/request/sync reply/path evidence and
+local reuse of frozen 8388ea94/bootstrap-b52p for the distinct registration
+question. It verifies all 148 payloads, ten production companions, generated
+protocol, exact external dependencies, fresh readable ACCEPTs and genuine job
+fields. Qualification/staged checks pass 11; the sequential suite passes 863
+with 871 stable source hashes. All three r52 attempts are closed and accepted
+85fc6aad, its real bridge, 72 assets and 22-entry inventory are restored.
+
+The stronger caller-return claim in the owner report below is corrected:
+CoreServices VM 0xc15f5 captures _LSLazyLoadObjectOnQueue returning nonnull inside
+userContainerURL, before retain/autorelease handling. The external API caller
+return is uncaptured. Matching manager reply sends do not prove incoming manager
+receive or the complete receive join. The actual lsd SIGKILL wait follows unload;
+its sender is unknown. Observer/cap/cleanup limits and post-unload failed Mach
+returns remain explicit. This review authorizes local r53 qualification and
+measurement, not display promotion or a kernel/trust-policy change.
+Full findings are in the Evidence path above. Earlier owner wording is preserved
+as history and does not supersede this narrower accepted scope.
+
 
 
 ## Original lsd accepts its user-container URL, 2026-10-26 (Sol r52)
