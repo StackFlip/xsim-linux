@@ -221,3 +221,70 @@ frozen inputs, attribution and stops rather than beginning a new round by name.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Bootstrap baseline preparation returned for delta review
+
+The implementation dispatch from checkpoint 7ef1c2c is preparation only and owns
+xsim-bootstrap exclusively. No delegation or runtime release occurred. The
+accepted 85fc6aad/r45 composition, ten providers, 72 assets, 22 startup entries,
+canonical state and bridge pass the new nonactivating owner/inventory proof.
+Original r54 remains 1/3; the previous pre-journal invocation remains consumed.
+Every other owner's state, closed budget and provider/mechanism stop carries.
+
+Read-only target metadata authenticates the accepted server and five host
+daemons through their births, ancestry, credentials, namespaces, roots, loader
+and actual mapped service images. The prefix overlay's lower/upper/work dirs
+and mapping descriptor mount IDs establish backing. Four real XML plists bind
+service labels and programs; host launchd is the direct server init executable.
+No observer namespace substitutes for a target namespace and no process count
+or loader hash substitutes for the service/prefix join.
+
+Capsule d78f94d3d1f4a95adc9ff430208d5872f25d1d402cbab1a82e73540f282c1661 is frozen
+and readonly. Runtime admission and final-owner checks use the new baseline
+module. The entrypoint adds a nonactivating admission mode and pins the delta
+qualification before live mode. Candidate-start and binding-test output paths
+move into the new evidence root. Recovery, markers, inventory and the accepted
+core ffd4c87f/26-test receipt 4c42b0f5 remain byte-identical. Delta and exact
+command/status/stream/time receipts are under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/`.
+
+Actual frozen live admission, final owner and full retained inventory each exit
+0. Candidate PID 2859437 is observed as zombie at start 1989896. No signal or
+reap follows. Ten focused tests include five Linux fixture cases on the owned
+container; the binding test and 17 preserved phase/marker/inventory tests pass.
+Earlier failed preparation streams remain. The required sequential full suite
+runs with the copied qualified private-tmpfs wrapper, bootstrap-only guard,
+fresh output roots and an uncreated semaphore evidence leaf. Only the guard's
+owned evidence-sink constant moves; negative controls still refuse foreign
+owners and lifecycle commands. The final result records its full receipt.
+
+
+Final sequential verification passes 902 tests, zero skips, in 372.366 seconds.
+The wrapper exits 0 in 373.578 seconds and all 902 captured source entries stay
+unchanged. Post-suite frozen admission, final owner and 22-entry retained
+inventory each exit 0. The accepted server and five host daemons retain their
+authenticated births; ten provider hashes, 72 assets, canonical state and bridge
+pass. The exact result and source closure are in result.json under the new
+evidence directory. No original activation occurred.
+
+
+An additional post-commit read-only admission and final-owner check refused an
+unknown or ambiguous host program; inventory still exited 0. The following raw
+census selected PID 3448763 but it disappeared before maps could be read, so its
+role and its relation to that refusal remain unknown. No signal, cleanup or
+membership relaxation followed. The next quiet-baseline admission, final owner
+and full inventory each exit 0 with the same six authenticated births. All
+failed and successful receipts are retained under post-commit-* and
+final-quiet-* in this dispatch's evidence. This demonstrates a refusal boundary,
+not uninterrupted quiescence or an identified cause for the transient process.
+
+Coordinator should review the exact delta and source/qualification closure,
+then separately release one invocation naming this exact capsule if accepted.
+The old review-release.json stays false and consumed; this task grants no new
+original attempt. The next measured question remains which inner lookup,
+fileport, mmap or bridge return produces outer 1, and whether a genuine child
+PID/wait is observed. No count, gate, PORTING row or GUI claim changes here.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>

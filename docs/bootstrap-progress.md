@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
 Evidence: .cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md
-Next: Authenticate the accepted bootstrap server's host-daemon membership and qualify the evidence-local census guard before a new single-invocation release to capture the original spawn returns; keep Preferences carrier replay held.
+Next: Review the frozen nonactivating bootstrap baseline correction and its qualification evidence before any separately released invocation to capture the original spawn returns; keep Preferences carrier replay held.
 
 ## R54 default-stdio genuine start still fails, 2026-10-26 (Kimi)
 
@@ -12374,3 +12374,62 @@ contract and a fresh release. Nothing is pushed.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+## R54 accepted host membership authenticated without activation, 2026-10-27
+
+Preparation owns only xsim-bootstrap. The original spawn blocker and all four
+GUI checks remain unchanged. No server was stopped, signalled or restarted; no
+provider, prefix, startup job, Apple process or original-attempt budget changed.
+The consumed prior release remains false and the original counter remains 1/3.
+
+The read-only target census joins accepted server PID 2859575, start 1995288,
+to namespace-init host launchd and its four services by actual PID/start/PPid,
+credentials, target PID/mount namespaces, root device/inode and mapped service
+backing. The target overlay has lowerdir /usr/libexec/darling and upperdir equal
+to bootstrap-r45-prefix. Each executable mapping joins its open descriptor's
+mount ID/device/inode/hash to that overlay. Descriptor mount identity resolves
+the difference between the filesystem device in maps and the subvolume device
+from stat. Service label/program/hash comes from the four actual XML plists in
+the target overlay. Host launchd is the server's init executable, not a plist
+job. Its mapped hash matches the accepted host-launchd provider.
+
+The new evidence-local runtime admits only the identity-bound cold server or
+complete documented warm tree. It refuses foreign, unknown, traced, RuntimeRoot,
+ambiguous or changing membership. Admission checks the accepted startup receipt,
+actual server birth and current log descriptors. Final-owner verification uses
+the current restoration startup receipt after a stop request and checks actual
+candidate absence or zombie state. The former constant stopped claim is gone.
+Post-stop quiescence, journal-before-stop, file recovery, stale-marker archive,
+22-entry/canonical inventory and separate final owner/census checks remain.
+
+Frozen execution capsule d78f94d3d1f4a95adc9ff430208d5872f25d1d402cbab1a82e73540f282c1661
+passes read-only admission, final owner and full retained inventory on the live
+accepted owner. The accepted core ffd4c87f and its 26-test receipt 4c42b0f5 remain
+unchanged. Ten new focused tests, including five real Linux fixture cases in
+the owned container, the actual binding/refusal test and 17 preserved recovery
+checks pass. Initial test path, host permission, container compiler and copied
+fixture-mode failures are preserved with their corrected runs. The sequential
+full-suite receipt and final source closure are recorded in the result below.
+
+Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/`.
+Coordinator delta review is next. A separate explicit release must name the new
+capsule before any activation. No broad observer/ABI re-review or metric clear
+is claimed by this preparation.
+
+Final sequential verification passes 902 tests, zero skips, in 372.366 seconds.
+The wrapper exits 0 in 373.578 seconds and all 902 captured source entries stay
+unchanged. Post-suite frozen admission, final owner and 22-entry retained
+inventory each exit 0. The accepted server and five host daemons retain their
+authenticated births; ten provider hashes, 72 assets, canonical state and bridge
+pass. The exact result and source closure are in result.json under the new
+evidence directory. No original activation occurred.
+
+An additional post-commit read-only admission and final-owner check refused an
+unknown or ambiguous host program; inventory still exited 0. The following raw
+census selected PID 3448763 but it disappeared before maps could be read, so its
+role and its relation to that refusal remain unknown. No signal, cleanup or
+membership relaxation followed. The next quiet-baseline admission, final owner
+and full inventory each exit 0 with the same six authenticated births. All
+failed and successful receipts are retained under post-commit-* and
+final-quiet-* in this dispatch's evidence. This demonstrates a refusal boundary,
+not uninterrupted quiescence or an identified cause for the transient process.
