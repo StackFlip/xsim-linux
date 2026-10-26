@@ -1709,3 +1709,46 @@ ownership, evidence, model attribution and all budgets/stops; it does not reset
 them. A live preparation task still exists, so no replacement is started now.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Frozen Kimi preparation retained; Codex owns concrete remaining corrections
+
+The already-running Kimi preparation ends at commitb60142e, with no candidate
+activation or original/helper request. R54 stays1/3. It freezes15-source
+snapshot551a12be and a21-test receipt; no new Kimi turn is started under the
+overnight orders. Exact completed task/result is retained in
+`.cache/evidence/coordinator-resume-20261026/r54-kimi-auth-preparation-completed-result.json`.
+
+Independent Codex source diagnosis accepts current exact4byte reads and
+exercise of the existing config but identifies remaining proof gaps. Root
+checks the final frozen551a bytes: helper_auth still defaults helper/loader
+VMs to live addresses and hardcodes library slice/slide arithmetic; tests
+override those production paths. Fault events are filtered before order
+comparison, the boundary case substitutes a simpler expression with a
+PROT_NONE next page, copied-image mode hits canonical ambiguity first, and
+only initial stale lifetime is tested. Thus21passing checks do not clear
+both P1s or authorize an original attachment. Preserve all earlier passing
+and failed streams; none is relabeled as original startup success.
+
+Codex gpt-6.1-sol high/priority now owns the narrow correction from frozen551a
+in a NEW attempt-2-codex-correction directory. It derives actual ELF/Mach-O
+VMs/slice/slide, tests production defaults/nonzero relocation, exact original
+capture expressions and independent refusal/boundary/lifetime guards while
+retaining ordinary signals/trap/fault/detach. Only named test files and
+evidence-local code are authorized; Apple/native/provider bytes stay fixed.
+Fresh exact-source qualification and independent review precede any window2
+release. Final full-suite verification can follow a released closed capture
+before commit if tracked tests/source change.
+
+A separate read-only Codex task checks original liblaunch's four return sites,
+register/stack/output widths and signedness against pinned disassembly; it
+does not edit the owner's code or run a probe. Exact task/briefs are in
+r54-codex-production-auth-correction-dispatch.json and
+r54-liblaunch-abi-review-dispatch.json under the resume evidence directory.
+Source-only diagnostic findings are in r54-preparation-source-diagnostic-result.json.
+No new GLM dispatch or usage request occurs; next actual GLM stays6 and
+overnight time-based route preference applies if a fallback is required.
+All historical filter records, budgets and69/60/9 counts remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
