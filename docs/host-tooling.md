@@ -9,11 +9,53 @@ Every path below was verified by running the binary on 2026-10-25.
 `~/.nix-profile/bin` must be on `PATH` for the Nix-installed tools; the
 T3/Claude shell already has it.
 
+## Host mount of the runtime image
+
+The containers mount the DMG with apfs-fuse at `/ios-mount`. For host-side
+analysis mount the same read-only copy as your own user; no `allow_other`,
+because `/etc/fuse.conf` does not enable it:
+
+```sh
+mkdir -p /mnt/DATA/xsim-linux-cache/host-runtime-mount
+.cache/large/apfs-fuse/build/apfs-fuse -o ro \
+  /mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg \
+  /mnt/DATA/xsim-linux-cache/host-runtime-mount
+# unmount: fusermount3 -u /mnt/DATA/xsim-linux-cache/host-runtime-mount
+```
+
+RuntimeRoot is then
+`host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot`.
+The mount does not survive a reboot.
+
+Facts verified on 2026-10-26 (evidence:
+`.cache/evidence/host-tooling-20261026/report.md`):
+
+- **There is no dyld shared cache in this image.** `dyld_sim` names
+  `dyld_sim_shared_cache_x86_64`, but `System/Library/Caches/com.apple.dyld`
+  does not exist; Xcode builds that cache at install time on a Mac. libxpc,
+  libdispatch, CoreFoundation and every other library are loose files under
+  `usr/lib/system/` and the frameworks directories. No extraction step is
+  needed.
+- **Every binary is a universal file** with x86_64 and arm64 slices. Pass
+  `--arch x86_64` to ipsw, `-a x86 -b 64` to rizin, and
+  `-processor x86:LE:64:default -loader MachoLoader` to Ghidra headless.
+  Without it ipsw refuses in a non-interactive shell.
+- **`dyld_sim` is `PROJECT:dyld-1378`**, so the dyld clone below matches the
+  runtime exactly.
+- **The Simulator kernel shim is `libsystem_sim_kernel.dylib`** plus
+  `libsystem_sim_kernel_host.dylib`; there is no `libsystem_kernel.dylib` in
+  the image. The host-side syscalls those two make are what darlingserver
+  answers.
+
+Ghidra projects live in `/mnt/DATA/xsim-linux-cache/ghidra-projects/`
+(project `xsim-runtime26`).
+
 ## Decompilers and disassemblers
 
 | Tool | Version | Command | Notes |
 | --- | --- | --- | --- |
-| Ghidra | 12.1.4 | `ghidra` (GUI), `ghidra-analyzeHeadless` | JDK 21 bundled by Nix. Keep Ghidra projects under `.cache/large/ghidra/`, never on the root disk. Has Mach-O and dyld shared cache loaders. |
+| Ghidra (upstream) | 12.1.4 | `/mnt/DATA/xsim-linux-cache/ghidra-upstream/ghidra_12.1.4_PUBLIC/support/analyzeHeadless`, `.../ghidraRun` | **Use this one.** Needs `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64`. Projects under `.cache/large/ghidra-projects/` (project `xsim-runtime26`), scripts under `.cache/large/ghidra-scripts/` (`DecompileAt.java ADDR` prints C for the function containing ADDR). Verified: logd import plus decompile in 32 s. |
+| Ghidra (Nix `ghidra-bin`) | 12.1.4 | `ghidra`, `ghidra-analyzeHeadless` | Disassembly and analysis work, but its `decompile` and `sleigh` binaries segfault in the Nix glibc loader on this host, so every decompile fails with "Decompiler process died". Do not use for decompilation. Ghidra 12.2 needs JDK 25, which the host lacks. |
 | Hopper | 5.19.4 | `hopper` | Evaluation build, time-limited sessions until licensed. Best Objective-C awareness. |
 | IDA Free | 9.3 | `ida` | Free edition; cloud decompiler for x86_64. Dyld cache loading in the Free edition is unverified. |
 | Binary Ninja Free | 6.0.10601 | `binaryninja` | Shared cache loading needs the cache extracted to a flat directory. |
@@ -23,7 +65,7 @@ T3/Claude shell already has it.
 
 | Tool | Version | Command | Notes |
 | --- | --- | --- | --- |
-| ipsw (blacktop) | 3.1.736 | `ipsw dyld info/extract/symaddr/objc`, `ipsw macho info` | Extracts single dylibs from the Simulator's `dyld_sim_shared_cache_x86_64`; dumps load commands, entitlements, ObjC classes. Parses Apple `.ips` crash logs. |
+| ipsw (blacktop) | 3.1.736 | `ipsw macho info --arch x86_64 [-d] FILE`, `ipsw macho objc`, `ipsw dyld ...` | Load commands, entitlements, dependencies and ObjC classes of any runtime binary. The `dyld` subcommands are unused here because the image has no shared cache. Parses Apple `.ips` crash logs. |
 | ktool (`k2l`) | 2.0.0 | `ktool dump/list/symbols/cs` | class-dump and otool replacement in Python. Lives in the venv below. |
 | LIEF | 1.0.0 | `import lief`, `lief.dsc` | Python library for Mach-O and dyld cache parsing; use it in `tools/` inventory scripts. |
 | llvm-otool, llvm-objdump, llvm-nm | LLVM 19 | `/usr/lib/llvm-19/bin/` | Already in use across the docs; otool-compatible output. |
@@ -60,10 +102,9 @@ reason.
 - dyld: `/home/sal/repo/apple-oss-distributions/dyld`, clean clone of
   `https://github.com/apple-oss-distributions/dyld` at tag `dyld-1378`
   (commit `fd8d0c4`, 2026-06-15), the newest tag and the nearest to iOS
-  26.5. Read-only like the XNU clone; never pull or modify it. The match
-  to the runtime is unverified until someone reads the version string in
-  the runtime's `dyld_sim` with `strings dyld_sim | grep -m1 'dyld-'`.
-  Use it for the shared-cache format, `dyld_sim` start-up, and the
+  26.5. Read-only like the XNU clone; never pull or modify it. Verified
+  on 2026-10-26: the runtime's `dyld_sim` carries
+  `@(#)PROGRAM:dyld_sim  PROJECT:dyld-1378`, an exact match. Use it for the shared-cache format, `dyld_sim` start-up, and the
   `__dyld` syscall and `shared_region` contracts the server must answer.
 - darling-cocotron: `/home/sal/repo/darlinghq/darling-cocotron`, clean
   clone of `https://github.com/darlinghq/darling-cocotron.git` at
