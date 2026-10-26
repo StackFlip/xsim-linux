@@ -288,3 +288,48 @@ PID/wait is observed. No count, gate, PORTING row or GUI claim changes here.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+## R54 released baseline invocation measured, 2026-10-27 (Codex)
+
+One newly authorized frozen d78f94d3 invocation exits 1 in 76.028 seconds.
+The prior evidence tree and consumed release are archived readonly before
+canonical release replacement; the exact PASS_DELTA_REVIEW_NO_ACTIVATION
+review is retained. The new canonical release is consumed and accepted=false.
+An actual second original capture begins, so r54 advances from 1/3 to 2/3,
+closed and held. No replay or third release is authorized.
+
+Accepted-owner admission and full inventory pass before journal/stop/install.
+The reviewed receiver starts on retained b54p. Original launchd_sim maps the
+pinned image and checks in; genuine launch_sim_spawn again prints result 1 and
+child PID -1 with default stdio. Numeric 1 is not assigned an errno. The helper
+command returns 78 after 21.325 seconds. The controller returns 2 after 28.508
+seconds with "target and observer pid namespaces differ" before qualified
+observer attachment. Inner lookup/fileport/mmap/bridge, genuine child wait,
+lsd execution and post-resource results remain unmeasured. ECHILD is scoped to
+controller orphan descendants, not the shellspawn-owned helper or original
+job terminal waits. Original load/unload exit 0; explicit cleanup is empty.
+
+Recovery restores accepted 85fc6aad/r45 bytes and starts a new authenticated
+server. Ten provider hashes, 72 assets, complete 22-entry/canonical/overlay
+inventory and the real power bridge match; candidate is a retained zombie.
+The recovery command exits 1 because strict owner checks refuse an extra
+host `/bin/launchctl bootstrap -S System` process. Independent final owner
+also exits 1; raw and lifetime-bracketed censuses and the full inventory exit
+0. The stable census retains PID 3449149/start 3321205/parent 3449145 for that
+program. No signal, reap, membership relaxation or further lifecycle action
+follows. This process is not joined to the earlier unexplained transient.
+Restored bytes/start/inventory do not establish a passing strict owner check.
+
+All source/capsule/state pins and all 902 full-suite source entries match
+before and after. The existing green 902-test/zero-skip receipt applies to
+these identical sources; no new suite or source change occurs. The Blocker
+line, gate table, metrics, other owners and four GUI checks stay unchanged.
+Evidence and exact limits:
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/release-execution/closed-result.json`
+and report.md there. Next measured question is authentication of the helper's
+nested PID namespace before lookup and the observed host startup launchctl
+process at final ownership. Coordinator review is required before another
+original release.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
