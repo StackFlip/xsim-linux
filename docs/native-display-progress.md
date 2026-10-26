@@ -6408,3 +6408,57 @@ Commit/hook and administrative retry receipts are in its
 `preservation-codex/` sibling.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display r10 finite-controller synthetic preparation (2026-10-26)
+
+Preparation only. No candidate activation, original load/retry, PID1 action or
+attempt consumption occurred. Canary1 stays a failed-scope-controller attempt,
+r10 remains 1/3 used, and every earlier failed/limited control and process-history
+receipt remains. Status, gate table, metrics and GUI acceptance do not change.
+
+Frozen controller bundle 96c3a86e at
+`.cache/evidence/display-lsd-receiving-20261026-r10/finite-controller-r2/qualified-sources-v5/`
+uses r53's no-rendezvous load/unload route for six jobs. It changes no numeric
+parent/session credential, Apple image or production byte. Every helper starts
+under a container-side ancestor subreaper, including exec failures and setsid
+grandchildren. All consuming waits are retained through ECHILD; the old server
+stop-drain discarded wait is corrected evidence-locally. Passive main/birth/map,
+FD/hash/UUID/live-byte/loader/thread authentication arms before load and remains
+independent of helper completion. Opaque task/epoch/audit still require actual
+backend witnesses. Fresh completed status/identity/CDHASH request-result joins
+and the authenticated following operation must precede cleanup. A lone status
+or diagnostic, stale/library-only map, future or cleanup-period result refuses.
+
+The exact frozen sources pass 32 local synthetic checks, exit 0 in 3.810215 s,
+with 20 owner reports, 38 distinct raw waits, all ECHILD and no new orphan/zombie.
+Initial compile/assertion/timing failures and superseded bundles remain. No
+broad suite runs; these tests prove authored controller components only.
+
+Historical canary1's RunAtLoad=true was an authored lsd selection override,
+not an original job declaration. Its original-semantic comparison fails and is
+preserved. NEW staging snapshot 25cebdb4 at `staging-original-semantics/` omits
+that forced field, preserves all six original service/session/nonpath declarations
+and argument suffixes, and rebases fresh display data/HOME/TMPDIR/logs/UDID/parent
+paths with retained framebuffer/HID settings. Static generation exits 0 and
+never runs Darling. The no-rendezvous finite route currently has no authenticated
+simulator child-manager on-demand/explicit-start request/result. Source StartJob
+support alone does not prove the correct namespace or live result. That concrete
+prerequisite stays open; no RunAtLoad substitute or host-manager start runs.
+
+Baseline 425701eb/report 0fe34c85/display-ofd-r7-prefix remains live, with ten
+hashes and 687 assets intact. Server 8752/start 1481349 remains owned by subreaper
+8744/start 1481345; zero originals/tracers and zombies 7604/1225512,
+7619/1225513, 8577/1445237 and 8633/1451562 remain. Read-only hashing changes mldr
+atime only; inode/mode/ctime/bytes remain unchanged. Candidate 87938708 stays
+stopped with receiver Indigo c14b8593. All 508 prior evidence hashes match.
+Rollback cannot restore process history. No owner other than display is touched.
+
+Evidence: `finite-controller-r2/report.md`, `result.json`, frozen source hashes,
+`lifecycle-summary.json`, `new-staging-result.json`, `job-start-prerequisite.json`
+and `finite-stop-auth-cleanup-plan.json` under the r10 evidence directory.
+Next: receive/review the new frozen kernel metadata backend, qualify its paired
+display composition/rollback and fresh original-semantic staging plus a genuine
+job-start request/result, integrate actual task/epoch/audit evidence, and obtain
+an explicit coordinator release. No remaining numerical slot is authorized.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
