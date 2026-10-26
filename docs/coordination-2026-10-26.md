@@ -160,3 +160,40 @@ real bridge is host PID168185/start1535494, unit xsim-bootstrap-r51-power. No
 metrics, PORTING gate or GUI acceptance change is made.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display r6: post-getter SQLite wait (OpenAI gpt-6.1-sol)
+
+One original xsim-display window retains 8249ce4f, display-state-control-r3-prefix,
+its overlay and omitted lsd, after starting only this container and its own real
+power bridge. Original SpringBoard PID 290/start 1556728, Darwin PID 69, returns
+stateControl 0x600001063f20. Clean snapshots place its main thread in FrontBoard
+allObjectsForKeys: during SBApplicationController initialization. Hardware capture
+on worker 1804 authenticates PRAGMA journal_mode=WAL;, connection 0x7f8398f056c0,
+retry count 530 and the SQLite database queue. Its active xLock is original
+dotlockLock at VM 0x4a5d0. The unixLock-specific observer refuses FD/layout
+attribution. Directory path, requested lock, result/errno, backend and holder
+remain unproved. This matches bootstrap r38's pre-fix scope on the same canonical
+provider/host kernel. R38/r40 already measure OFD and timed-OFD fixes on bootstrap;
+display has not received them. No new kernel repair is assigned and no held lsd
+work is reopened.
+
+Observation continues 601.643 seconds past the getter with no cleanup overlap.
+The exception observer sees zero throws for 217.478 seconds; no original exception
+is logged later. No CAContext registration, transaction transfer, original frame,
+provider change, gate clear or metric delta is claimed. Three SQLite attempts and
+a stack-receipt basename collision remain recorded. Controller exits 0 in
+1266.118 seconds; unregister/unload exit 0, with unload taking 28.809 seconds.
+Seven exact cleanup SIGKILLs remain separate. The suite runs 838 tests in
+390.906 seconds, verdict `OK`, with display-only synthetic exec. Earlier attempts
+retain a pre-test refusal, a fanotify-fixture failure, and a reused-directory
+error plus two timing failures. The six preference observer tests and 29 tests
+in the other affected modules pass in isolation before the final run with fresh
+evidence roots. Unrelated edits remain unstaged.
+
+Leave display server 107/start 1539722 and its power bridge 169321/start
+1538949 running. Final ten hashes and 16 prior logs match, with no live
+original or tracer. Next request a coherent frozen bootstrap provider containing
+its already measured OFD-lock fixes for separate display receiving.
+Evidence: `.cache/evidence/display-post-getter-20261026-r6/report.md`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

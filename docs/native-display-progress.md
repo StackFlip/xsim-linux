@@ -1,7 +1,60 @@
 ## Status
-Blocker: Original lsd exits on every launch because containermanagerd refuses its system container path as not code-signed (error 98), so with lsd present data migration stalls and with lsd absent SpringBoard's application list has no LaunchServices.
-Evidence: `.cache/evidence/display-state-control-20261025-r5/report.md`
-Next: Hand the lsd container-identity failure to its kernel/bootstrap owner (held signing topic) and, on display, rerun the same prefix for a clean post-getter SpringBoard observation without teardown overlap.
+Blocker: Original SpringBoard waits in FrontBoard's allObjectsForKeys: while its SQLite queue retries PRAGMA journal_mode=WAL; using the directory-locking dotlockLock method, whose lock request/result and holder remain unmeasured.
+Evidence: `.cache/evidence/display-post-getter-20261026-r6/report.md`
+Next: Request a coherent frozen bootstrap provider with its already measured OFD-lock fixes for display receiving before the next original replay, keeping lsd omitted.
+
+## Original SpringBoard waits on SQLite after nonnull stateControl (2026-10-26)
+
+One original window starts only xsim-display and its display-owned real power
+bridge. It retains provider 8249ce4f, display-state-control-r3-prefix, its overlay
+and the generated lsd omission. Original SpringBoard PID 290/start 1556728,
+Darwin PID 69, returns stateControl 0x600001063f20 on its main thread. Original
+backboardd replies to request 40274 with memory-entry port 125703 and length 6,
+after entry creation returns 0 with size 4096. This repeats the bounded getter
+result and establishes no frame.
+
+At getter +219.101 and +255.002 seconds, all-thread snapshots place the main
+thread in FrontBoard allObjectsForKeys:, waiting through dispatch_sync and
+kevent_id during SBApplicationController initialization. Worker 1804 is in
+SQLite's busy handler. At +525.800 seconds, hardware capture authenticates SQL
+PRAGMA journal_mode=WAL;, connection 0x7f8398f056c0, retry count 530 and queue
+com.apple.baseboard.sqlite.database. Its Pager's xLock pointer is original
+SQLite dotlockLock at VM 0x4a5d0. The reused unixLock observer refuses its
+UnixFile/FD interpretation. Directory path, requested lock, result/errno,
+backend and holder remain unproved. This matches bootstrap r38's pre-fix
+WAL/dotlock scope on the same canonical provider and host kernel. R38/r40 already measure OFD and timed-OFD
+fixes on bootstrap; those fixes are not installed here. Request a coherent frozen
+provider for separate display receiving. No new kernel repair or display
+host-service defect is assigned.
+
+The window lasts 1165.261 seconds, including 601.643 seconds after the getter,
+with all measured tuples preceding cleanup. The exception observer sees zero
+throws for 217.478 seconds; no original exception is logged later. The r5
+teardown-overlapped exception does not recur. CAContext registration, transaction
+transfer and original pixels remain unmeasured. Three SQLite attempts preserve
+two pre-arm alias/namespace refusals and the partial capture's layout refusal.
+The first stack snapshot survives a command-receipt basename collision; a
+separately named second capture exits 0. Qualified observer sources are unchanged.
+
+Controller exits 0 in 1266.118 seconds. Unregister and unload exit 0; unload takes
+28.809 seconds. Seven exact cleanup SIGKILLs remain separate from natural outcomes.
+The final full suite runs 838 tests in 390.906 seconds, verdict `OK`, with
+private tmpfs and display-only synthetic exec. Earlier attempts retain a pre-test
+refusal, a fanotify-fixture failure, and a reused-directory error plus two timing
+failures. The six preference observer tests and 29 tests in the other affected
+modules pass in isolation before the final run with fresh evidence roots.
+No production/test source is changed here; unrelated edits remain unstaged.
+Final audit verifies ten hashes and 16 inherited log hashes,
+with zero live originals or tracers. No second window, provider change, PORTING
+gate, metric or acceptance check advances.
+
+Leave xsim-display running with server 107/start 1539722, read-only mount helper
+93 and power bridge 169321/start 1538949, unit
+xsim-display-post-getter-r6-power, its power/power.sock and logind inhibitor.
+The prefix and overlay remain unchanged. Full commands, hashes, failed attempts
+and the static analysis of later CA calls are in the evidence report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Power bridge connected: original stateControl returns nonnull (2026-10-25)
 
