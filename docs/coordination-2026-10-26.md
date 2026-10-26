@@ -30,13 +30,13 @@ sections below.
 
 ## GLM ledger (comparison week)
 
-| # | Date/time UTC | Route | Brief evidence path | Usage before | Usage after | Outcome |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
-| 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
-| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | 14:16:01 UTC interim reading preserved. Exact brief3 completion reading unavailable; the later 16:06:12 account checkpoint follows brief4 too and is not assigned retrospectively to brief3 | Completed retained-window analysis with no new original window; 4f440e4. Review accepts system-container return, narrows later causal/terminal claims and permits local bootstrap qualification |
-| 4 | 2026-10-26T15:01:16.464Z | opencode-go/glm-5.3 | `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`, exact SHA d737425a | Exact before-dispatch reading UNKNOWN. Last screenshot recorded 14:16:01 UTC: Z.ai 2,000 five-hour and approximately 7,970 weekly left; Go 98% share, 67% rolling, 27% weekly, 63% monthly, 1,425 requests, 260.4M tokens. Fresh reading requested | 16:06:12 UTC recorded after closure: Go share 98%, rolling 16%, weekly 39%, monthly 69%, 1,577 requests, 283.5M tokens; Z.ai 2,000 five-hour and approximately 7,970 weekly credits left. Exact pre-dispatch reading remains unknown | Completed 7c268d7; all 3/3 r9 windows consumed. READY-only/censored-inconclusive leaves panic cause unresolved. Paired getter/late-call/nil-lookup evidence passes review; receipt/timing limits retained |
-| 5 | 2026-10-26 18:24:18.049 | zai-coding-plan/glm-5.3, variant high | `.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/brief.md`, SHA ef284dac; exact continuation SHA e4e1d6af retained separately | Exact pre-dispatch reading UNKNOWN. Last historical 16:06 UTC reading: 2,000 five-hour and approximately 7,970 weekly credits left | Post-closeout account checkpoint19:16:59 UTC: 1,797 five-hour and approximately7,760 weekly credits left. Interim18:26:05 UTC:1,966/~7,930 remains interim, not before or final | Completed retained third-window closeout, commit71aa54c, no new original window. Common-mask rejection raw-22 and original conversion to registration-50 reported. Codex filter preserved in ef5e3b9; Claude skipped under existing class routing |
+| # | Date/time UTC | Period | Route | Brief evidence path | Usage before | Usage after | Outcome |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2026-10-26 09:15:51 | peak | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
+| 2 | 2026-10-26 09:44:38 | peak | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
+| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | off-peak | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | 14:16:01 UTC interim reading preserved. Exact brief3 completion reading unavailable; the later 16:06:12 account checkpoint follows brief4 too and is not assigned retrospectively to brief3 | Completed retained-window analysis with no new original window; 4f440e4. Review accepts system-container return, narrows later causal/terminal claims and permits local bootstrap qualification |
+| 4 | 2026-10-26T15:01:16.464Z | off-peak | opencode-go/glm-5.3 | `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`, exact SHA d737425a | Exact before-dispatch reading UNKNOWN. Last screenshot recorded 14:16:01 UTC: Z.ai 2,000 five-hour and approximately 7,970 weekly left; Go 98% share, 67% rolling, 27% weekly, 63% monthly, 1,425 requests, 260.4M tokens. Fresh reading requested | 16:06:12 UTC recorded after closure: Go share 98%, rolling 16%, weekly 39%, monthly 69%, 1,577 requests, 283.5M tokens; Z.ai 2,000 five-hour and approximately 7,970 weekly credits left. Exact pre-dispatch reading remains unknown | Completed 7c268d7; all 3/3 r9 windows consumed. READY-only/censored-inconclusive leaves panic cause unresolved. Paired getter/late-call/nil-lookup evidence passes review; receipt/timing limits retained |
+| 5 | 2026-10-26 18:24:18.049 | off-peak | zai-coding-plan/glm-5.3, variant high | `.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/brief.md`, SHA ef284dac; exact continuation SHA e4e1d6af retained separately | Exact pre-dispatch reading UNKNOWN. Last historical 16:06 UTC reading: 2,000 five-hour and approximately 7,970 weekly credits left | Post-closeout account checkpoint19:16:59 UTC: 1,797 five-hour and approximately7,760 weekly credits left. Interim18:26:05 UTC:1,966/~7,930 remains interim, not before or final | Completed retained third-window closeout, commit71aa54c, no new original window. Common-mask rejection raw-22 and original conversion to registration-50 reported. Codex filter preserved in ef5e3b9; Claude skipped under existing class routing |
 
 Planned GLM brief6 was not dispatched: the user selected Kimi K3.1 Pro for
 the next OpenCode fallback before launch. Its actual r54 continuation and
@@ -1633,3 +1633,53 @@ No other owner's runtime, budget, metric or GUI check changes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+## Overnight standing orders, latest user instructions
+
+The exact user's October26 standing orders and coordinator decisions are
+preserved in `.cache/evidence/coordinator-resume-20261026/overnight-standing-orders-20261026.json`.
+No usage screenshots/readings or routine morning clarification will be requested.
+Future GLM ledger cells say "before: UNKNOWN" and "after: UNKNOWN"; existing
+timestamped historical readings stay intact. Capacity is established by actual
+provider messages, retained verbatim with the stated reset time/timezone scope,
+not dashboard guesses. Z.ai quota-with-reset, Go "usage limit exceeded" and
+Codex/Claude session-limit text are capacity, distinct from filters.
+
+Assumption resolving the user's two route clauses: the LAST specific time rule
+takes precedence where it conflicts with nominal odd/even alternation. Continue
+numbering actual GLM briefs and record nominal route, actual route and the
+reason for any switch. Weekday06:00<=UTC<10:00 is peak and prefers Go; every
+other time is off-peak and prefers Z.ai only after its five-hour pool refresh.
+Each GLM ledger row is marked peak/off-peak. The next actual GLM remains6,
+nominal evenGo; current off-peak preference is eligibleZai, not a Kimi dispatch.
+Latest known actual Z.ai capacity stop is09:40:51.232 UTC, making14:40:51.232
+eligible under the user's five-hours-after-stop rule. Its verbatim reset text
+is2026-10-26 22:09:52 with timezone unstated; preserve that text, do not invent
+UTC. Any later actual stop supersedes this calculation.
+
+Keep GLM to one narrow measured question inside the available pool. If the
+preferred route is at capacity, switch to the other eligible route and record
+it. If both are at capacity, hold until the earlier reset while Codex children
+continue permitted work. Codex remains the default dispatch high/priority;
+existing documented filter-class routing, preservation/checkpoint/unchanged
+fallback and every three-provider stop persist. No new Kimi dispatch or
+follow-up turn is authorized without another user request. The already-running
+Kimi preparation turn can finish its authorized proof/freeze/handoff; it gets
+no new original window. Codex source-only diagnosis of its retained synthetic
+failures runs in parallel without writes or owner operations.
+
+Do not stop for morning questions. Decide within CLAUDE.md and the authorized
+scope, record the decision and assumption here, then continue. Destructive
+actions, Apple-file edits and identical-brief all-three-provider filter stops
+retain their existing stop conditions. Each technical round still needs its
+measured owner-container result and full-attribution commit; source-only
+preparation changes no blocker/metric. Current r54 remains1/3 with window2 held.
+
+If all live briefs run out, checkpoint, record exact stops and next unblocked
+work, and use t3_thread_launch for the replacement coordinator with the original
+first message unchanged plus this note pointer. The user explicitly authorizes
+this conditional top-level handoff. It preserves the latest overnight rules,
+ownership, evidence, model attribution and all budgets/stops; it does not reset
+them. A live preparation task still exists, so no replacement is started now.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
