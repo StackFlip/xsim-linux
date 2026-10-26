@@ -63,7 +63,7 @@ Ghidra projects live in `/mnt/DATA/xsim-linux-cache/ghidra-projects/`
 | Ghidra (Nix `ghidra-bin`) | removed | | Removed from the Nix profile on 2026-10-26: its `decompile` and `sleigh` binaries segfaulted in the Nix glibc loader on this host, so every decompile failed with "Decompiler process died". Do not reinstall it. Ghidra 12.2 needs JDK 25, which the host lacks. |
 | Hopper (official) | 6.6.0 demo | via REA only: `rea decompile FILE ADDR --provider hopper` | Official signed Linux package, installed system-wide with `apt install` from the verified package to `/opt/hopper/` (launcher SHA-256 matches the publisher feed; package, signature and key kept in `~/.local/opt/hopper-pkg/`). REA runs it in demo mode under a private display; demo sessions are 30 minutes, no saving, which REA does not need. Needs the x86_64 slice like Ghidra. Verified: logd decompile in 23 s. |
 | Hopper (Nix) | removed | | Removed 2026-10-26; REA rejected it because Nix patches the binary. The official package provides the `hopper` menu entry. |
-| IDA Free | not installed | | Nix `ida-free` 9.3 crashed at launch (`malloc(): unaligned tcache chunk detected`) and was removed. IDA Free has no IDAPython or idalib, so the only REA route is the native-bridge plugin in a running IDA GUI. Prepared and waiting for the official installer: plugin `~/.local/opt/ida-free-mcp/ida_mcp-linux-x64.so` (copy into IDA's `plugins/`), REA config `~/.config/rea/ida-mcp.json`; then set `REA_IDA_MCP_CONFIG` to that file in the three MCP registrations. The installer is a Hex-Rays account download. |
+| IDA Free | 9.3 | `ida` (wrapper in `~/.local/bin` forcing `QT_QPA_PLATFORM=xcb`; install at `/opt/ida-free-9.3`); via REA: `rea decompile FILE ADDR --provider ida` | Bundled Qt crashes in its Wayland decoration loader on this host, hence the X11 wrapper. Free license file lives in `~/.idapro/`. No IDAPython or idalib in the Free edition, so REA talks to the `ida_mcp.so` bridge plugin in `~/.idapro/plugins/` inside a running IDA GUI: open the x86_64 slice in IDA, press Ctrl+Alt+M to start the bridge on port 13337, then call REA. Its cloud decompiler needs network. Best output of the three on logd: it recovered the "BUG IN LIBTRACE" crash string. Verified: 60 s. |
 | Binary Ninja Free | 6.0.10601 | `binaryninja` | Shared cache loading needs the cache extracted to a flat directory. |
 | rizin | 0.9.1 | `rizin`, `rz-bin -I/-s/-i`, `rz-asm`, `rz-diff` | Scriptable; first choice inside a delegated brief for symbols and xrefs. |
 
@@ -137,9 +137,13 @@ registered as an MCP server for Claude Code, Codex and OpenCode, with the
 `GHIDRA_INSTALL_DIR=/opt/ghidra_12.1.4_PUBLIC` and
 `HOPPER_LAUNCHER_PATH=/opt/hopper/bin/Hopper`;
 without them REA reports no decompiler. `rea doctor` and `rea capabilities`
-show the current state. Pick the engine with `--provider ghidra` or
-`--provider hopper`; Hopper's pseudocode kept the full `mach_vm_map`
-argument list where Ghidra's did not. IDA is not wired in (see the table).
+and `REA_IDA_MCP_CONFIG=~/.config/rea/ida-mcp.json`; without them REA
+reports no decompiler. `rea doctor` and `rea capabilities` show the
+current state. Pick the engine with `--provider ghidra`, `--provider
+hopper` or `--provider ida`. Ghidra and Hopper run headless on demand; IDA
+needs its GUI open on the file with the bridge started (see the table). On
+logd, Hopper kept the full `mach_vm_map` argument list that Ghidra lost,
+and IDA additionally recovered the crash string.
 
 REA's Ghidra provider rejects universal Mach-O files. Give it the x86_64
 slice, extracted unmodified into the read-only analysis directory
