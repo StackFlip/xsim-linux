@@ -1,7 +1,59 @@
 ## Status
-Blocker: Original SpringBoard never reaches the stateControl getter in the measured window; its Darling server aborts during startup with a semaphore_block panic.
-Evidence: `.cache/evidence/display-frontboard-return-20261026-r8/report.md`
-Next: Capture the original request and server semaphore state behind the abort on the unchanged provider, checking server liveness during startup before resuming the late FrontBoard return measurement.
+Blocker: The Darling server's r8 startup semaphore_block abort never recurred in three recorded original SpringBoard startups, leaving its signed wait result and immediate source site unmeasured, while the diagnostic composition's startup reaches the stateControl getter and completes the later FrontBoard application lookup with no installed application.
+Evidence: `.cache/evidence/display-semaphore-panic-20261026-r9/report.md`
+Next: Decide between one separately authorized recorder window on the r8 composition (used display-ofd-r7-prefix startup history) to reproduce the abort, and resuming the post-getter display path after the nil installedApplicationWithBundleIdentifier: lookup.
+
+## Recorded startups never abort; late FrontBoard chain measured (2026-10-26)
+
+Display r9 receives the frozen semaphore-panic diagnostic (server 59fdac2e on
+the OFD composition, capsule c2044fa4, installed report 4ae3b9fa, new short
+prefix display-sp9-prefix) after the handoff review verified all 534 diagnostic
+payloads and the 23 rollback payloads. Three bounded original SpringBoard
+startup windows run with the recorder sink bound to each live server and
+mid-run liveness checks. The r8 abort never recurs: window 1 (900.003 s, no
+debugger, 12 births) and window 3 (900.004 s, 11 births) both end with healthy
+servers and readiness-only sinks; every parse is censored-inconclusive. No
+signed wait result, source site or caller PC exists, request/thread/semaphore
+owner remain UNKNOWN, and no panic absence is claimed. Window 2 closes early at
++115 s because the prepared controller's gdb argv names a host-repository
+observer path invisible inside SpringBoard's mount namespace; the observer
+attaches but never arms, detaches cleanly, the server stays healthy, and the
+attempt is consumed. All three server terminal waits are owned-cleanup
+SIGTERMs (raw 15), not natural results.
+
+Window 3 finally measures the complete r8 late target on genuine startup: the
+qualified observer (r8-retained DATA-visible bytes, c6bcfcd1) arms four
+authenticated hardware sites on SpringBoard 4173 and records the stateControl
+getter call at +417.371 s returning nonnull RAX 0x60000009c820,
+allObjectsForKeys: entry at +483.060 s and return at +484.163 s with result
+0x76ec4ac765e8, and installedApplicationWithBundleIdentifier: returning nil at
++490.593 s, then self-detaching with outcome following-returned. No frame,
+application render or acceptance result follows; returned-object contents stay
+unclaimed.
+
+Two controller defects are recorded: window 2's teardown reuses window 1's
+receipt names, overwriting those three receipts (window 1's versions survive
+only as preservation-inventory hashes), and window 3's finally-block cleanup
+keeps a stale enabled2 label and fails silently; the authenticated enabled3
+cleanup (30 SIGTERM/SIGKILL actions on this round's own subreaper descendants)
+completes it immediately. Three green suite-v1 observer qualifications (four
+tests each), fresh prelaunch/preflight audits and the 19/19 parser tests
+validate the round; no tracked implementation changes, so the existing 852-test
+receipt stands. Rollback restores the prior composition in place: server bytes
+f6a7f7d9 from capsule 425701eb with inode retained, installed report 0fe34c85,
+retained server 6771/start 563024 on display-ofd-r7-prefix, 687 retained
+assets, real power bridge 23335/90527, and a final census with zero originals,
+tracers and zombies. All 3 of 3 windows are consumed, all four acceptance
+checks remain false, and no PORTING gate or metric changes.
+
+Evidence: `.cache/evidence/display-semaphore-panic-20261026-r9/report.md`.
+The open question is whether the r8 abort correlates with the r8 composition
+(used display-ofd-r7-prefix startup history, f6 server bytes); reproducing it
+needs a separately authorized recorder window under its own qualification.
+
+Co-Authored-By: OpenCode opencode-go/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Original server aborts before the getter and late FrontBoard call (2026-10-26)
 

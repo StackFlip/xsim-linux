@@ -819,3 +819,49 @@ as historical interim readings, never treated as exact before-dispatch values
 for GLM4 or final after-brief values for GLM3. Before is unknown and after pending
 in the ledger. The next new GLM brief is number 5, intended Z.ai unless a new
 capacity stop requires a documented switch. Bootstrap r52 continues independently.
+
+## Display r9 GLM brief4 result: abort never recurs; late FrontBoard chain measured
+
+OpenCode opencode-go/glm-5.3 (variant high) completes the unchanged canonical
+brief after the Codex filter. Windows 2 and 3 run only on xsim-display on the
+retained diagnostic composition; the handoff and preserved preparation are
+reviewed first, and one stale staging-metadata field is corrected before launch.
+The r8 semaphore_block abort never recurs: window 1 (900.003 s, no debugger) and
+window 3 (900.004 s, qualified observer armed on genuine SpringBoard) both end
+with healthy servers and readiness-only recorder sinks, every parse
+censored-inconclusive. No signed wait result, source site, caller PC or owner
+identity is established, and no panic absence is claimed. Window 2 closes early
+at +115 s because the prepared controller's gdb argv names a host-repository
+observer path invisible inside SpringBoard's mount namespace; the observer
+never arms, detaches cleanly, the server stays healthy, and the attempt is
+consumed. All three server terminal waits are owned-cleanup SIGTERMs, not
+natural results.
+
+Window 3 additionally measures the complete r8 late target: the stateControl
+getter call at +417.371 s returns nonnull RAX 0x60000009c820,
+allObjectsForKeys: entry/return at +483.060/+484.163 s returns 0x76ec4ac765e8,
+and installedApplicationWithBundleIdentifier: returns nil at +490.593 s; the
+observer self-detaches with outcome following-returned. No frame or acceptance
+result follows. Two controller defects are recorded honestly: window 2's
+teardown overwrites window 1's three shared-name receipts, and window 3's
+finally-block cleanup keeps a stale enabled2 label and fails silently; the
+authenticated enabled3 cleanup (30 SIGTERM/SIGKILL actions on this round's own
+subreaper descendants) completes it immediately. Three green suite-v1 observer
+qualifications, fresh prelaunch/preflight audits and 19/19 parser tests
+validate the round; no tracked implementation changes, so the existing
+852-test receipt stands. The rollback restores the prior composition in place
+(server f6a7f7d9 from capsule 425701eb, inode retained, installed report
+0fe34c85, retained server 6771/start 563024 on display-ofd-r7-prefix, 687
+retained assets, real power bridge 23335/90527) with a final census of zero
+originals, tracers and zombies. All 3 of 3 windows are consumed; no fourth runs.
+No PORTING gate, metric or acceptance check changes; nothing is pushed.
+
+Evidence: `.cache/evidence/display-semaphore-panic-20261026-r9/report.md`.
+The next decision is between one separately authorized recorder window on the
+r8 composition (used display-ofd-r7-prefix startup history, under its own
+qualification) to chase the unmeasured abort, and resuming the post-getter
+display path after the nil application lookup. Result commit follows on main
+with OpenCode opencode-go/glm-5.3 and preserved OpenAI gpt-6.1-sol attribution.
+
+Co-Authored-By: OpenCode opencode-go/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
