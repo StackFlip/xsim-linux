@@ -36,6 +36,7 @@ sections below.
 | 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
 | 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | 14:16:01 UTC interim reading preserved. Exact brief3 completion reading unavailable; the later 16:06:12 account checkpoint follows brief4 too and is not assigned retrospectively to brief3 | Completed retained-window analysis with no new original window; 4f440e4. Review accepts system-container return, narrows later causal/terminal claims and permits local bootstrap qualification |
 | 4 | 2026-10-26T15:01:16.464Z | opencode-go/glm-5.3 | `.cache/evidence/display-semaphore-panic-20261026-r9/filter-stop/brief.md`, exact SHA d737425a | Exact before-dispatch reading UNKNOWN. Last screenshot recorded 14:16:01 UTC: Z.ai 2,000 five-hour and approximately 7,970 weekly left; Go 98% share, 67% rolling, 27% weekly, 63% monthly, 1,425 requests, 260.4M tokens. Fresh reading requested | 16:06:12 UTC recorded after closure: Go share 98%, rolling 16%, weekly 39%, monthly 69%, 1,577 requests, 283.5M tokens; Z.ai 2,000 five-hour and approximately 7,970 weekly credits left. Exact pre-dispatch reading remains unknown | Completed 7c268d7; all 3/3 r9 windows consumed. READY-only/censored-inconclusive leaves panic cause unresolved. Paired getter/late-call/nil-lookup evidence passes review; receipt/timing limits retained |
+| 5 | 2026-10-26 18:24:18.049 | zai-coding-plan/glm-5.3, variant high | `.cache/evidence/bootstrap-lsd-registration-20261026-r53/filter-stop/brief.md`, SHA ef284dac; exact continuation SHA e4e1d6af retained separately | Exact pre-dispatch reading UNKNOWN. Last historical 16:06 UTC reading: 2,000 five-hour and approximately 7,970 weekly credits left | Final after-closeout reading UNKNOWN, requested. Interim screenshot recorded 18:26:05 UTC after dispatch: 1,966 five-hour and approximately 7,930 weekly credits left; not assigned as before or final after | Completed retained third-window closeout, commit71aa54c, no new original window. Common-mask rejection raw-22 and original conversion to registration-50 reported. Codex filter preserved in ef5e3b9; Claude skipped under existing class routing |
 
 ### Go Plus reading after brief 2
 
@@ -1284,3 +1285,52 @@ this question used 1/3 and is closed with two unspent. No gate table, metric,
 held r4-r6 mechanism or GUI acceptance check changes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Coordinator receiving hold, usage closeout and small model trial
+
+At 18:59 UTC, the common-attributes sender4e946c65 has a bounded independent
+PASS for the measured original request. It returns196 independently decoded
+bytes and the original volume resource succeeds. The later Cocoa260/POSIX2
+and registration-43 producer remains unjoined; the tolerated inner ENOENT
+queries do not establish that cause. Receiving is held for the independent
+P2 truncated-length finding in filesystem.c:294. The auxiliary owner has now
+preserved an XNU-derived red/green oracle and made the narrow correction;
+the stable private full suite and a newly frozen sender remain pending.
+The original implementation round has used1/3; r53 stays3/3 closed.
+Review and actual correction dispatch are retained in
+`.cache/evidence/coordinator-resume-20261026/kernel-getattrlist-common-review-r1-result.json`
+and `kernel-getattrlist-common-p2-correction-dispatch.json`.
+
+Three Codex gpt-6.1-sol high/priority children have separate assignments.
+Kernel owns the correction and next broad-suite slot. Bootstrap r54 prepares
+the later-error reader and has no installed candidate or original window.
+Its frozen reader/test hashes are e7fd0f6b and25bcd81b, with12 synthetic checks.
+Display's finite controller and original-semantics staging are preparation
+only. It retains425701eb, four historical zombies and the closed first canary;
+no second canary or broader original release is granted. New generated lsd
+staging must omit the forced RunAtLoad field absent from the original plist.
+Historical generated fields remain documented authored selection overrides.
+A genuine supported demand or explicit job-start request/result is required;
+Apple files remain unchanged. No measured gate or GUI check changes here.
+
+GLM brief5 used its intended odd Z.ai route and the unchanged brief after
+Codex preservation. The ledger above preserves missing before/final readings
+as UNKNOWN. The18:26 screenshot is interim. Off-peak timing follows the user's
+Z.ai rule; premium eligibility and missing credits are not reconstructed.
+The next GLM brief is6, intended Go Plus subject to capacity. The completed
+result and interim usage are in glm5-completed-result.json and
+glm5-zai-interim-usage-1826.json under the resume evidence directory.
+
+The user-requested small Kimi trial used opencode-go/kimi-k3.1-pro, variant high,
+for one read of the local XNU attribute header. It answered all four checks
+correctly in50.771 seconds, with one tool call and no runtime or file edits.
+Its factual result establishes this bounded source lookup, not reliability
+on long implementation work. The returned attribution spelling was normalized
+to the exact runtime model ID. The result is in kimi-small-test-result.json
+under the same evidence directory. This trial shares Go Plus account usage,
+so later account totals cannot be assigned exclusively to GLM. It is outside
+the alternating GLM brief count.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
