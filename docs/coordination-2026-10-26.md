@@ -34,6 +34,7 @@ sections below.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
 | 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used; 1,185 requests, 202.6M tokens | 12:08:25 UTC receipt: GLM-5.3 model share 98%; rolling 65%, weekly 26%, monthly 63% used; 1,400 requests, 258.9M tokens | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
+| 3 | 2026-10-26 12:46:58; resumed 14:13:56 | opencode-go/glm-5.3; intended odd route Z.ai, switched because its five-hour pool was exhausted | `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/brief.md`, SHA c1351727 | 12:37:03 UTC reading: Z.ai five-hour 0 and weekly approximately 7,970 left; Go share 98%, rolling 65%, weekly 26%, monthly 63%, 1,400 requests, 258.9M tokens. Exact pre-resume reading UNKNOWN | Interim screenshot recorded 14:16:01 UTC, after resume: Z.ai five-hour 2,000 and weekly approximately 7,970 left; Go share 98%, rolling 67%, weekly 27%, monthly 63%, 1,425 requests, 260.4M tokens. Final reading pending | Interrupted 12:49:39 at user stop after retained-capture analysis only; resumed the same child and unchanged brief after reboot. Corrected candidate checkpoint 9c57c33 is static-reviewed; original client-return/failure conclusions remain incomplete |
 
 ### Go Plus reading after brief 2
 
@@ -519,3 +520,62 @@ Preservation evidence and the new commit/hook receipts:
 `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/preservation-codex/`.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## User pause, drive removal and explicit resume after reboot
+
+The user stopped work before the pending three-hour tooling check. The only live
+Go Plus continuation was interrupted, with no second r3 original window started.
+All xsim containers and both owned power bridges were stopped, and the runtime
+USB filesystem was unmounted before removal. The original pause and shutdown
+receipts remain under `.cache/evidence/coordinator-takeover-20261026/`.
+
+The user explicitly resumed after restarting the host. At recovery, main was
+clean at `9c57c33`, DATA was mounted from /dev/sda1 and the runtime filesystem
+from /dev/sdb2 at its original UUID path. All xsim containers were stopped.
+Boot ID is de5d8589-b9b0-432f-bd32-c478eb3a27b8; all earlier process tuples are
+historical. Fresh owner recovery is delegated to the owners, with no coordinator
+probe. `.cache/evidence/coordinator-resume-20261026/resume.json` retains the
+message, mount facts, task IDs and selections.
+
+GLM brief3 originally started 12:46:58.312 UTC and was interrupted 12:49:39.895.
+It follows the new r3 Codex filter; Claude was skipped under CLAUDE.md90-94 and
+did not attempt this brief. The odd brief intended Z.ai, but the 12:37:03 user
+screenshot showed its five-hour pool exhausted, so Go Plus took the brief.
+The same implementation child resumed 14:13:56.541 UTC with model
+opencode-go/glm-5.3 and variant high. Its canonical brief remains byte-identical.
+It first analyzes the retained corrected window1; at most two original windows
+remain. Reboot adds no window budget. Static-reviewed a4dd62c9 and the 852-test
+receipt stand, and cross-owner promotion remains blocked by incomplete original
+evidence. No fresh full suite or rebuild is assigned without a new reason.
+
+New user screenshots recorded 14:16:01 UTC arrived after that continuation
+started. Z.ai now shows 0/2K five-hour usage and 2.03K/10K weekly usage, or 2,000
+and approximately 7,970 credits left. Its refresh string is 2026-10-26 16:14:03,
+with timezone unstated. Go Plus shows GLM-5.3 share 98%, Flash 2%, rolling 67%,
+weekly 27%, monthly 63%, 1,425 requests and 260.4M tokens. The rolling reset is 31m;
+weekly 6d9h and monthly 27d19h. Extra usage is off with credit $0.00. The account
+interval since 12:37:03 rises 25 requests and approximately 1.5M tokens; exclusive
+child attribution is not established. Exact pre-resume readings remain unknown.
+Screenshots, hashes and transcription are in `usage-at-resume.json` under the
+resume evidence. The existing Go child continues rather than switching a live
+owner when Z.ai recovery is learned. The next new GLM brief is number 4, intended
+Go Plus; these interim readings are not a final after-brief reading.
+
+Display r9 is dispatched first to Codex gpt-6.1-sol with high reasoning and
+priority service. Its exact brief is `display-r9-brief.md` in the resume evidence.
+It receives the existing frozen semaphore recorder on display's OFD composition
+and measures the original startup panic. Independent read-only review passes
+all 534 diagnostic and 23 retained payloads plus RPC identities; only the OFD host
+client differs from the diagnostic's old qualified base. This establishes static
+compatibility. The owner must publish a complete frozen receiving capsule,
+fresh installed audit and local recorder/semaphore/workloop/OFD qualification
+before original startup. The review is `display-r9-receiving-review.json`.
+No speculative backend repair is assigned. A separate read-only child reviews
+existing evidence for the user's deferred host-tooling impact report. The old
+timer remains disabled rather than becoming recurring work after reboot.
+
+The current blocker index is reconciled to corrected auxiliary r3 and display
+r8. This coordination changes no runtime gate, metric or GUI acceptance result.
+Bootstrap awaits measured reviewed lsd evidence; its container has no live owner
+assignment. Nothing is pushed.
