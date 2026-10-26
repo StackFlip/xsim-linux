@@ -25,6 +25,15 @@ startup = lower.startup
 save, sha256 = lower.save, lower.sha256
 
 
+def follow_call(target, kind, tables):
+    """Trace table-backed handlers; pair imported and service-launch calls."""
+    if target['image'] == 'parent' and target['vm_address'] == 0x1000199d6:
+        return False
+    return (target['vm_address'] in tables.get(target['image'], {}) and
+            (target['image'] == 'parent' or kind == 'indirect-call' or
+             target['vm_address'] in (0x1595, 0x5488, 0x1b3a3, 0x1b3ab, 0x1b3b3, 0x1b3bb)))
+
+
 def validate(config):
     startup.validate(dict(config, qualification_only=True, wrapper_images={}))
     if config.get('qualification_only'):
@@ -132,7 +141,7 @@ class Observer(lower.Observer):
         self.close_interval(tid, 'selected original continuation')
         self.program(tid, auths)
         self.row('focus', tid=tid, origin=origin, return_pc=return_pc, sites=auths)
-        self.focus_deadline = time.monotonic() + (20 if self.route_tables else 8)
+        self.focus_deadline = time.monotonic() + (300 if self.route_tables else 8)
         if not self.config.get('qualification_only') or self.config.get('qualification_followup'):
             self.switching = True
             self.stop_all()
@@ -148,7 +157,7 @@ class Observer(lower.Observer):
                 self.program(other, global_auths)
             self.census('selected-all-thread-receive', require_stopped=True)
             self.row('global-receive-arm', selected_tid=tid, sites=global_auths,
-                     pending_upper_calls_censored=list(self.upper), duration_seconds=20 if self.route_tables else 8)
+                     pending_upper_calls_censored=list(self.upper), duration_seconds=300 if self.route_tables else 8)
             self.switching = False
             for other in list(self.stopped - {tid}):
                 self.resume(other, self.pending_signals.get(other, 0))
@@ -223,6 +232,31 @@ class Observer(lower.Observer):
             return self.word(address), dict(base_register=base, operand_address=address)
         raise ValueError('unqualified indirect route operand: ' + operand)
 
+    def service_state(self, service):
+        label = bytearray()
+        for offset in range(256):
+            value = self.capture.read(service + 0x480 + offset, 1)
+            if value == b'\0':
+                break
+            label.extend(value)
+        else:
+            raise ValueError('service label exceeds bounded original layout')
+        return dict(service=service, label_hex=label.hex(), label=label.decode(errors='replace'),
+                    pid_128=self.word(service + 0x128, 4), pid_3a0=self.word(service + 0x3a0, 4))
+
+    def route_return(self, tid, regs):
+        state = self.routes[tid]
+        actual = self.word(regs['rsp'])
+        if state['calls']:
+            pair = state['calls'].pop()
+            if actual != pair['pc'] or regs['rsp'] + 8 != pair['rsp']:
+                raise ValueError('selected nested return operand mismatch')
+            state['paired_return'] = pair
+        else:
+            self.row('route-outer-return-operand', tid=tid, actual_return=actual, registers=regs)
+            state['finish_pc'] = actual
+        self.route_arm(tid, [actual])
+
     def route_hit(self, tid, regs):
         state = self.routes[tid]
         state['steps'] += 1
@@ -243,6 +277,10 @@ class Observer(lower.Observer):
             if pc != pair['pc'] or regs['rsp'] != pair['rsp']:
                 raise ValueError('selected route actual caller return stack mismatch')
             self.row('route-call-return', tid=tid, entry=pair, registers=regs)
+            if pair.get('service'):
+                self.row('selected-service-launch-return', tid=tid, entry=pair,
+                         result=lower.signed32(regs['rax']), service_state=self.service_state(pair['service']),
+                         registers=regs)
         if image == 'dispatch' and vm == 0x19195:
             source, unote = regs['rbx'], regs['r15']
             self.source_snapshot(tid, regs, source, unote, 'original merge produced complemented owner')
@@ -251,6 +289,24 @@ class Observer(lower.Observer):
         if image == 'dispatch' and vm in (0x191cd, 0x18d56, 0xc6cf, 0x183da, 0x183ef, 0x18404, 0x18825, 0x18854):
             if self.source:
                 self.source_snapshot(tid, regs, self.source['source'], self.source['unote'], 'same selected executing call chain')
+        if image == 'dispatch' and vm == 0x18854:
+            continuation = regs['rdi']
+            self.row('selected-event-continuation', tid=tid, continuation=continuation,
+                     raw_hex=self.capture.read(continuation, 0x30).hex(), registers=regs)
+        if image == 'parent' and vm == 0x10003c8b8:
+            block = regs['rdi']
+            captured_source = self.word(block + 0x20)
+            if not self.source or captured_source != self.source['source']:
+                raise ValueError('selected handler block does not capture current source')
+            self.row('selected-parent-handler', tid=tid, block=block, captured_source=captured_source,
+                     raw_hex=self.capture.read(block, 0x28).hex(), registers=regs)
+        if image == 'parent' and vm == 0x10003c8c5:
+            endpoint = regs['rax']
+            if not self.source or self.word(endpoint + 0x80) != self.source['source']:
+                raise ValueError('selected handler context does not reference current source')
+            self.row('selected-parent-endpoint', tid=tid, endpoint=endpoint,
+                     callback=self.word(endpoint + 0x90), context=self.word(endpoint + 0x98),
+                     raw_hex=self.capture.read(endpoint + 0x68, 0x38).hex(), registers=regs)
         if state.pop('finish_pc', None) == pc:
             self.row('route-completed', tid=tid, origin=state['origin'], registers=regs)
             self.close_interval(tid, 'selected route returned; global invoke/RPC coverage continues')
@@ -272,10 +328,14 @@ class Observer(lower.Observer):
             target_auth = self.pc_spec(targets[0], 'route-call-target')
             # Follow the actual event continuation and callout. Other calls
             # retain their actual caller stack/return and the all-thread RPCs.
-            follow = (target_auth['image'] == 'parent' or
-                      kind == 'indirect-call' and target_auth['image'] in self.route_tables or
-                      target_auth['vm_address'] in (0x1595, 0x5488, 0x1b3a3, 0x1b3ab, 0x1b3b3, 0x1b3bb))
+            # Imported parent calls have authenticated stubs but no instruction
+            # table. Pair their actual return while retaining both RPC sites.
+            follow = follow_call(target_auth, kind, self.route_tables)
             pair = dict(pc=next_pc, rsp=regs['rsp'], call_pc=pc, target=target_auth, registers=regs)
+            if target_auth['image'] == 'parent' and target_auth['vm_address'] == 0x1000199d6:
+                pair['service'] = regs['rdi']
+                self.row('selected-service-launch-call', tid=tid, service_state=self.service_state(regs['rdi']),
+                         reason=regs['rsi'] & 0xffffffff, actual_return=next_pc, registers=regs)
             if follow:
                 state['calls'].append(pair)
                 self.route_arm(tid, targets)
@@ -284,19 +344,14 @@ class Observer(lower.Observer):
                 self.route_arm(tid, [next_pc])
             return
         if kind == 'return':
-            actual = self.word(regs['rsp'])
-            if state['calls']:
-                pair = state['calls'].pop()
-                if actual != pair['pc'] or regs['rsp'] + 8 != pair['rsp']:
-                    raise ValueError('selected nested return operand mismatch')
-                state['paired_return'] = pair
-                self.route_arm(tid, [actual])
-                return
-            self.row('route-outer-return-operand', tid=tid, actual_return=actual, registers=regs)
-            self.route_arm(tid, [actual])
-            state['finish_pc'] = actual
+            self.route_return(tid, regs)
             return
         if kind in ('jump', 'indirect-jump'):
+            target_auth = self.pc_spec(targets[0], 'route-jump-target')
+            if target_auth['vm_address'] not in self.route_tables.get(target_auth['image'], {}):
+                self.row('route-imported-tail-call', tid=tid, target=target_auth, registers=regs)
+                self.route_return(tid, regs)
+                return
             self.route_arm(tid, targets)
             return
         # Stop at every branch/call/return and the narrow source operand sites.

@@ -1,8 +1,60 @@
 ## Status
-Blocker: Original SpringBoard's FrontBoard application enumeration holds the LaunchServices context lock while _LSCopyServerStore waits for the reply to its com.apple.lsd.mapdb request.
-Evidence: .cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md
-Next: Identify the actual receiver and reply route for the captured mapdb request without reopening the held lsd identity brief.
+Blocker: Original lsd launched by launchd_sim's Preferences mapdb readiness handler fails its system-container path request with error 98 while the carrier remains queued.
+Evidence: .cache/evidence/bootstrap-mapdb-carrier-handler-20261026-r51/report.md
+Next: Await the existing lsd identity workstream's measured result before retrying Preferences carrier delivery.
 
+
+## Original carrier handler launches lsd, 2026-10-26 (Sol r51)
+
+The resumed bootstrap owner starts only xsim-bootstrap and its own real power
+bridge. Three original windows reuse diagnostic composition 729f9654 on existing
+bootstrap-r48-prefix, each with a 900-second outer bound. The unchanged r50
+observer reuses its 23-test receipt. Its first measured authentication failure
+justifies requalification and an exact descriptor mount-ID lookup in the target
+namespace, retaining mapped inode, hash and live bytes. Window two captures the
+handler but stops at an imported tail-call table gap. Both failures detach
+cleanly and remain evidence. The final revision pairs imported calls/tail calls
+and the actual service-launch return; 29 exact-source tests pass before use.
+No kernel or adapter return behavior changes.
+
+Final fresh Preferences request143/right72, carrier142 and original parent's
+current name0xa56f join current mapped images, process/task/epoch and full audit.
+These are historical identities after closure, never future selectors.
+The original upper return1 reaches libdispatch merge0x1915c, source/queue wakeup
+and later source invoke0x18018. Its current continuation and block capture lead
+to original launchd_sim handler0x10003c8b8, endpoint callback0x100023647 and a
+reason1 call to service-launch0x1000199d6. The same current service label is
+com.apple.lsd. Its actual call returns0 and PID field changes0 to237. Server
+epochs and mapped-main proofs join that new lsd to namespace PID1558/start1727512.
+It logs system-container path error98 NOT_CODESIGNED and throws in
+_LSDefaults systemContainerURL, then disappears before cleanup. A terminal wait
+is not captured. The earlier lsd lifetime in this window stays distinct.
+
+The complete final 17,106-row server trace has zero drops and passes its whole-input
+carrier/owner check. The exact carrier and mapdb request remain queued before
+cleanup, with no receive selection, copyout or forwarding recorded. The observer
+pairs 1,258 Mach RPCs, 1,141 with receive bits for other names, zero matching
+receives and zero unpaired recorded Mach requests. It retains 3,373 rows and
+counts 173,676 suppressed non-Mach RPC records. One transition-skipped rpc-recv
+stop is censored; per-thread intervals, opaque service-launch internals,
+pre-arm/detached tails and finite bounds limit negative claims. There is no
+selected consuming API request or server receive return to quote or repair.
+The final observer exits0 and detaches every thread. All three original unloads
+return0 without explicit cleanup signals, and all three closed lifetime analyses
+pass. No fourth window runs.
+
+Accepted composition 85fc6aad on bootstrap-r45-prefix/v83 is restored; diagnostic
+bootstrap-r48-prefix is stopped. The bootstrap-owned real power bridge remains
+running as host PID168185/start1535494 under user unit xsim-bootstrap-r51-power
+at the r51 power.sock. Accepted server namespace PID1823/start1757784 remains live.
+All 838 tests pass with zero skips in 406.230 seconds; all 743 source/template
+hashes stay stable. Final owner/bridge checks and the unchanged 22-entry startup
+inventory pass. Exact receipts are in the evidence report. The held lsd identity brief stays with its
+existing owner. Earlier SpringBoard r41's reply/lock scope remains open at
+.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md. No runtime gate,
+metric, PORTING row or GUI acceptance check changes.
+
+Evidence: `.cache/evidence/bootstrap-mapdb-carrier-handler-20261026-r51/report.md`.
 
 ## Original carrier reaches upper copyout and source merge, 2026-10-25 (Sol r49)
 

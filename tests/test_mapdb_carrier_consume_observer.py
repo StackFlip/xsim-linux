@@ -59,6 +59,41 @@ int main(int n,char **v){
 
 
 class ConsumeObserverTests(unittest.TestCase):
+    def test_import_stub_and_service_launch_keep_actual_return_pair(self):
+        tables = {'parent': {0x1000199d6: {}, 0x10003c8b8: {}}}
+        self.assertFalse(observer.follow_call(dict(image='parent', vm_address=0x100042d3c), 'call', tables))
+        self.assertFalse(observer.follow_call(dict(image='parent', vm_address=0x1000199d6), 'call', tables))
+        self.assertTrue(observer.follow_call(dict(image='parent', vm_address=0x10003c8b8), 'indirect-call', tables))
+
+    def test_imported_tail_call_pairs_original_caller_stack(self):
+        obj = observer.Observer.__new__(observer.Observer)
+        pair = dict(pc=0x1234, rsp=0x2010)
+        obj.routes = {7: dict(calls=[pair])}
+        obj.word = lambda address: 0x1234
+        armed = []
+        obj.route_arm = lambda tid, pcs: armed.append((tid, pcs))
+        obj.route_return(7, dict(rsp=0x2008))
+        self.assertEqual(obj.routes[7]['paired_return'], pair)
+        self.assertEqual(armed, [(7, [0x1234])])
+        obj.routes[7]['calls'] = [pair]
+        with self.assertRaisesRegex(ValueError, 'return operand mismatch'):
+            obj.route_return(7, dict(rsp=0x2000))
+
+    def test_service_label_and_pid_witness_are_bounded(self):
+        obj = observer.Observer.__new__(observer.Observer)
+        raw = b'com.apple.lsd\0'
+        class Capture:
+            def read(self, address, size):
+                self.assert_size = size
+                return raw[address - 0x1480:address - 0x1480 + size]
+        obj.capture = Capture()
+        obj.word = lambda address, size: {0x1128: 0, 0x13a0: 193}[address]
+        self.assertEqual(obj.service_state(0x1000), dict(service=0x1000, label='com.apple.lsd',
+                         label_hex=b'com.apple.lsd'.hex(), pid_128=0, pid_3a0=193))
+        raw = b'x' * 257
+        with self.assertRaisesRegex(ValueError, 'bounded original layout'):
+            obj.service_state(0x1000)
+
     def test_production_refuses_missing_fresh_join(self):
         with self.assertRaises((KeyError, ValueError)):
             observer.validate(dict(pid=1, start_ticks=1, association_evidence='x', exec_argv=['x'],

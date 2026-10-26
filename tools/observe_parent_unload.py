@@ -124,8 +124,14 @@ def authenticate(pid, start_ticks, spec, images, read_memory):
                     # the open descriptor's mount ID, not a guessed path alias.
                     info = Path('/proc/self/fdinfo', str(stream.fileno())).read_text()
                     mount_id = next(l.split()[1] for l in info.splitlines() if l.startswith('mnt_id:'))
-                    mount = next(l.split() for l in Path('/proc/self/mountinfo').read_text().splitlines()
-                                 if l.split()[0] == mount_id)
+                    # A map_files/root descriptor can belong to the target's
+                    # mount namespace. Resolve its exact mount ID there too.
+                    mounts = [l.split() for namespace in ('self', str(pid))
+                              for l in Path('/proc', namespace, 'mountinfo').read_text().splitlines()
+                              if l.split()[0] == mount_id]
+                    if not mounts or len({m[2] for m in mounts}) != 1:
+                        raise ValueError('backing descriptor mount absent or inconsistent across namespaces')
+                    mount = mounts[0]
                     device = tuple(map(int, mount[2].split(':')))
                 if device != map_device or stat.st_ino != int(row[4]):
                     raise ValueError('mapped backing device/inode mismatch')

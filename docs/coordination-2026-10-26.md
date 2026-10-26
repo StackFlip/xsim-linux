@@ -123,3 +123,40 @@ IDs, handoff, refreshed screenshot hashes and both usage readings are under
 `.cache/evidence/native-lsd-container-20261025-r1/capacity-20261026/`.
 The coordinator performs no live probe. The next useful result remains an
 original lsd container request and its measured next operation.
+
+
+## Bootstrap r51: mapdb readiness launches original lsd
+
+Three original windows ran only on xsim-bootstrap after restoring the owned real
+power bridge and accepted baseline. Diagnostic 729f9654 reuses bootstrap-r48-prefix;
+accepted 85fc6aad/bootstrap-r45-prefix/v83 is restored after every window. The
+first original proves a descriptor mount-namespace authentication failure before
+arming. The second captures the handler then reaches an imported tail-call table
+gap. Both failures detach cleanly. The final observer revision passes 29 exact-source
+signal/trap/fault and route tests before the third original. No fourth window runs.
+
+The final original follows current Preferences carrier readiness through source
+scheduling, launchd_sim's actual block/endpoint callback and a reason1 service
+launch for com.apple.lsd. The actual call returns0 and its PID changes0 to237;
+server epochs and mapped-main identity authenticate the new original lifetime.
+That lsd logs system-container error98 NOT_CODESIGNED, throws and disappears
+before cleanup. A terminal wait remains uncaptured. The exact carrier and mapdb
+request remain queued. No selected consuming receive request/result or wrong
+backend return is observed; no backend repair is made. The lsd identity brief
+stays held with its existing owner. Bootstrap's Blocker now names this observed
+lsd failure. SpringBoard r41's separate reply/lock scope stays open.
+
+The final closed trace has 17,106 rows, zero drops and a passing whole-input
+lifetime analysis. All three closed traces pass and all unloads return0 without
+explicit cleanup signals. Final observer exit0 has no remaining tracer. One
+transition-skipped RPC-return stop and the finite interval boundaries remain
+explicit coverage limits. The full suite and final owner state are documented
+in `.cache/evidence/bootstrap-mapdb-carrier-handler-20261026-r51/report.md`.
+The accepted server and bootstrap bridge remain running; the diagnostic prefix
+is stopped. All 838 tests pass with zero skips in 406.230 seconds, with all 743
+source/template hashes stable. Final owner/bridge and unchanged 22-entry startup
+inventory checks pass. Retained accepted server is namespace PID1823/start1757784;
+real bridge is host PID168185/start1535494, unit xsim-bootstrap-r51-power. No
+metrics, PORTING gate or GUI acceptance change is made.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
