@@ -226,3 +226,35 @@ original SpringBoard's WAL initialization. The current blocker index still has
 pre-r51 carrier navigation; reconcile that navigation with the next bootstrap
 maintenance result without altering historical counts. All four acceptance
 checks and the 68/58/10 ledger remain unchanged.
+
+## Display r7 dispatch after frozen OFD audit
+
+Display r6 and the read-only audit are complete with no pending child. The audit
+selects `/mnt/DATA/xsim-linux-cache/bootstrap-ofd-timeout-provider-r40`, snapshot
+SHA `664fe3ee7d6be939b38bbca1629aa5b2868bb5d23cce5e93131e44d3ea959b07`.
+It reports all 71 payload hashes, exhaustive coverage, read-only modes and seven
+tar archives checked. Receiving only its top-level host kernel changes display
+`98906c79` to `8a2a96f9`; all nine other installed hashes match. The broader
+accepted bootstrap server/client pair and diagnostic composition are unnecessary.
+The exact returned audit and attribution are preserved in
+`.cache/evidence/coordinator-takeover-20261026/ofd-receiving-audit.json`.
+
+The concrete missing prerequisite is display packaging: r40 lacks the manifest
+and loader-provenance metadata consumed by display preparation, a matching
+installed report and display-specific receiving/rollback instructions. The new
+display owner will compose a verified frozen capsule from r40 and display's
+existing frozen `8249ce4f` mirror, retaining source provenance and all unchanged
+SFB/HID/overlay/power assets. It may not bypass startup guards or install the
+older bundled tar payloads. A changed provider authorizes one new short owned
+prefix, retaining the previous prefix and frozen rollback.
+
+Task `display-r7-ofd-receiving-20261026-a1` runs on Codex gpt-6.1-sol, high
+reasoning, priority service, as the only live display owner. Its target is
+original SpringBoard's WAL initialization, the cleanup statements and the next
+actual original operation after receiving ordinary/timed OFD support. Keep lsd
+omitted and leave the independent auxiliary lsd brief untouched. Packaging is
+preparation; the task must end with its own measured original window, with up
+to three windows total and qualified observers. Evidence belongs under
+`.cache/evidence/display-ofd-receiving-20261026-r7/`. Full brief, task IDs and
+verified model options are in the coordinator takeover evidence. No gate,
+metric or acceptance change is claimed by dispatch.
