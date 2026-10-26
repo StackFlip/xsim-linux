@@ -1,7 +1,33 @@
 ## Status
-Blocker: The Darling server's r8 startup semaphore_block abort never recurred in three recorded original SpringBoard startups, leaving its signed wait result and immediate source site unmeasured, while the diagnostic composition's startup reaches the stateControl getter and completes the later FrontBoard application lookup with no installed application.
-Evidence: `.cache/evidence/display-semaphore-panic-20261026-r9/report.md`
-Next: Decide between one separately authorized recorder window on the r8 composition (used display-ofd-r7-prefix startup history) to reproduce the abort, and resuming the post-getter display path after the nil installedApplicationWithBundleIdentifier: lookup.
+Blocker: Original SpringBoard's application lookup returns nil on the diagnostic composition without lsd, leaving genuine application registration and lookup unproved; the earlier server semaphore panic remains unresolved.
+Evidence: .cache/evidence/coordinator-resume-20261026/next-display-review-result.json
+Next: Prepare the reviewed lsd/user-manager receiving prerequisites and resolve bootstrap's registration failure before measuring a genuine application record; all three r9 capture attempts stay closed.
+
+## Independent r9 closure review
+
+The review accepts exact receiving/observer identities and the paired stateControl,
+allObjectsForKeys: and nil installedApplicationWithBundleIdentifier: results on
+c2044fa4. Returned-object contents and a lookup defect remain unproved. All three
+READY-only sinks are censored-inconclusive for the r8 panic; no source site,
+signed fatal result, panic absence or observer causation is established.
+All 3/3 r9 attempts are closed, including the unarmed second attempt.
+
+Correct timing scopes are W1 registration 900.043s/controller 956.873s/outer
+959.481s; W2 failure at registration +83.729s/controller closure 114.930s; W3
+registration 900.004s/observer 416.237s/controller 954.459s. W2 overwrote three
+W1 teardown receipt families; earlier versions survive as hashes only. W3's
+stale enabled2 cleanup failed; actual enabled3 cleanup succeeded about 162s later
+with 30 actions, not immediately. These limits supersede earlier report wording.
+All server terminal waits are cleanup SIGTERM/raw15, not natural panic exits.
+
+Recorded rollback 425701eb verifies ten production hashes, server inode, retained
+prefix/overlay and 687 assets, with zero originals/tracers/zombies and the real
+bridge retained. Diagnostic capsule/prefix are stopped. Because lsd was omitted,
+the next measured dependency is genuine LaunchServices registration and lookup,
+after independent receiving and bootstrap's registration question. No additional
+r9 capture, provider rewrite, metric or GUI acceptance is added by this review.
+Full findings and evidence pointers are in the Evidence path above.
+
 
 ## Recorded startups never abort; late FrontBoard chain measured (2026-10-26)
 
