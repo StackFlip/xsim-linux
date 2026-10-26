@@ -1582,3 +1582,54 @@ No gate, metric or GUI acceptance change.
 
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Kimi r54 first technical result and authentication correction preparation
+
+Kimi K3.1 Pro, opencode-go route/variant high, completes its first r54 task
+from19:20:06.427 to19:40:54.455 UTC,1248.028s wall time. Commit778e837 preserves
+the measured result and exact OpenCode/OpenAI trailers. Defaultstdio1 with
+stdin/stdout/stderr-1 still gives original launch_sim_spawn1/PID-1/helper78,
+with no launchctl wait/child or original lsd/resource execution. This does not
+establish a stdio cause, errno interpretation or later registration-43 producer.
+
+The new return-site observer never attaches: controller authentication compares
+proc-exe mldr against the intended mapped helper and refuses. Eighteen passing
+synthetic checks did not prevent that authored controller defect. The reported
+validation scope and standalone verifier ACCEPT do not prove lsd at-load
+validation. R54 consumes1/3, with no retry released. Accepted85fc6aad/r45/v83
+is freshly restored with server2859575/start1995288, ten hashes/72assets/
+22startup entries/real bridge and inhibitor. Candidateb54p stays stopped.
+Unload0, empty explicit cleanup and ECHILD are retained; no natural original
+terminal-wait conclusion follows.
+
+The bounded model assessment is mixed: Kimi records a truthful failed result,
+honors one-window scope, restores state and supplies exact attribution, but
+fails the planned internal-return capture because of an incorrect loader/main
+authentication assumption. This single task establishes neither a runtime
+clear nor a general model ranking. Metadata and result are in
+`.cache/evidence/coordinator-resume-20261026/r54-kimi-first-technical-result.json`.
+
+Fresh Go screenshot recorded19:48:08 UTC after task completion, before the
+next continuation, shows Kimi4%,GLM94%,Flash2%,rolling39%,weekly48%,monthly74%,
+1641requests and293.5Mtokens. Versus19:17:22, the account interval rises62
+requests and approximately9.9Mrounded tokens, plus23/9/5percentage points.
+These are account changes, not independently isolated task billing.
+Screenshot/hash/transcription are in kimi-first-technical-go-usage-after-1948.json.
+
+The same Kimi owner starts a new PREPARATION turn for this ordinary controller
+failure, preserving window1/frozen sources. It may add only new evidence-local
+attempt-2-preparation code and explicitly named synthetic authentication tests;
+no original or candidate activation is released. It must independently join
+the frozen loader and mapped helper with same-lifetime PID/maps/backing/image
+identity and prove both valid and refusal cases against a synthetic loader
+process. Existing signal/trap/fault/detach qualification stays mandatory.
+Codex gpt-6.1-sol high/priority independently reviews the closed first window
+and its qualification/authentication/rollback scope. Both tasks and exact briefs
+are in r54-kimi-helper-auth-preparation-dispatch.json and
+r54-kimi-window1-review-dispatch.json. A concrete corrected snapshot,
+qualification and finite window2 plan must precede any further release.
+No other owner's runtime, budget, metric or GUI check changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
