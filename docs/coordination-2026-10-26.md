@@ -33,7 +33,7 @@ sections below.
 | # | Date/time UTC | Route | Brief evidence path | Usage before | Usage after | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-10-26 09:15:51 | zai-coding-plan/glm-5.3 | `.cache/evidence/coordinator-takeover-20261026/dispatched-glm-brief.md` | 5-hour and weekly credits left UNKNOWN; no reading captured before dispatch | 09:43:55 UTC receipt: 5-hour 0 left, weekly approximately 7,970 left; screenshot refresh 11:42:15, timezone unstated | capacity at 09:40:51 UTC; reset string 2026-10-26 22:09:52; no new advancing original result recovered |
-| 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used | pending | running, variant high; capacity switch from Z.ai; canonical SHA 6e0220a8 |
+| 2 | 2026-10-26 09:44:38 | opencode-go/glm-5.3 | `.cache/evidence/native-lsd-container-20261025-r1/filter-stop/brief.md` | 09:43:55 UTC receipt: GLM-5.3 model share 98%; rolling 0%, weekly 0%, monthly 50% used | requested after completion; pending | completed 11:28:00 UTC after 6202.414 seconds, commit820e3ba; independent review blocks receiving for wrong cdhash and missing green full suite |
 
 At takeover, T3 preview opens Z.ai but redirects to sign-in. Two Z.ai snapshots
 and one Go snapshot return `Preview automation snapshot timed out after 15000ms.`
@@ -344,3 +344,57 @@ The user's routing clarification applies to future OpenCode dispatches: verify
 the prior Codex/Claude attempts first and briefly state their outcomes and the
 fallback reason, including inherited attempts. New work continues on Codex by
 default; this instruction does not restart any rejected brief.
+
+## GLM completion reviewed; auxiliary r3 owns corrections and next request
+
+Go Plus ledger brief 2 completes at 11:28:00.581 UTC, 6202.414 seconds after
+its 09:44:38.167 start, with commit `820e3ba`. Its new frozen candidate is
+`3b3a6ed7`, retained only on auxiliary; prefix lc1c is stopped, no server is
+live and the control tmpfs is unmounted. The three-window original brief is
+closed. The user's after-usage reading has been requested; before values stay
+timestamped in the ledger. This is an ordinary completed task, not a capacity
+or filter stop.
+
+Independent Codex review verifies the snapshot's 24 payload hashes/read-only
+modes and base/protocol compatibility, but blocks receiving for a concrete
+semantic defect. `native/lsd_load_validity.hpp:31` returns cdhash
+`ba38a52bfadf1363ae1988110ca971adae3453f3`, whereas the frozen CodeDirectory
+requires `ba38a52bfadf1363ae1988110ca9a71adae345f3`. The authored probe repeats
+the typo and the unit test compares against the implementation constant.
+The original server log confirms the wrong returned bytes. No owner may receive
+this candidate as correct. Required correction includes an independent expected
+digest, corrected probe, rebuilt/frozen candidate and a new short auxiliary
+prefix because installed server bytes change. Preserve the old snapshot.
+
+The review also narrows the original runtime claim: identity/hash calls return
+0 and the manager creates a directory, then lsd's user-container request sees
+six invalidations and error51. Successful client system-container return/grant
+is not directly captured. The claim that lsd lived the entire window is false:
+it is absent from samples after 10:31:17.454. An abort log is not a terminal
+wait result. Readable provenance-preserving load-proof copies, reconciliation
+of a stale controller snapshot field and explicit uncovered public
+MAP_FIXED/unmap/remap paths are also required before receiving. Full review:
+`.cache/evidence/coordinator-takeover-20261026/lsd-r2-independent-review.json`.
+
+Neither qualified 846-test full suite passes. The first has one real OFD
+fixture SIGALRM; the second has five observer failures and two errors. These
+are not assumed to be host-load effects. The old brief's reference to another
+triage child is stale. New Codex task
+`native-lsd-user-container-20261026-r3-codex-a1`, high reasoning/priority service,
+takes the released auxiliary owner slot. It corrects the candidate and recovers
+green validation before a new original window, then measures the actual manager
+or transport operation behind the next user-container query. Syscall78 remains
+proximity, not a demonstrated cause. No cross-owner install is authorized.
+
+R3 reproduces two fixture defects before using any original window. Retained
+strace places one-shot SIGUSR1 between OFD polling syscalls, missing the intended
+EINTR. The startup fixture can exit before its required SIGCHLD is delivered,
+and its PID-ready file becomes visible before its content is complete. Review
+of `fixture-corrections.patch` approves only signal/ack synchronization,
+SIGCHLD ordering and atomic ready publication in tests/fcntl_ofd_fixture.c and
+tests/test_parent_startup_observer.py, keeping assertions and deadlines.
+tests/test_lsd_load_validity.py is added to r3's allowlist for the independent
+digest regression. R8 is notified to preserve these edits and its exact
+qualification inputs. Fresh roots and explicit shell/GDB are validation
+prerequisites. Existing parked mechanism stops, historical counts and all GUI
+acceptance checks are unchanged.
