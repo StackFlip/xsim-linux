@@ -1851,3 +1851,29 @@ requests, new Kimi dispatch or new GLM brief occurs.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Round4 recovery proof accepted; two predecessor behaviours must be restored
+
+Round4 verifies8dcbc8b6's13payloads,556dea9b receipt,10phase tests and12binding
+cases; journal-before-mutation and mixed-file restoration objections are
+resolved. Exact result:
+`.cache/evidence/coordinator-resume-20261026/r54-window2-rollback-v2-review-r4-result.json`.
+Coreffd/4c42 acceptance and all earlier immutable predecessors stand.
+
+Two dropped behaviours still block window2: authenticated stale .init.pid
+handling before startup, and retained-inventory invocation comparing22startup
+entries/canonical state after restore. The current startup guard refuses
+retained markers even for stopped/zombie servers; final owner checks alone
+do not supply the startup-state comparison. Coordinator assigns a NEW v3
+minimal delta restoring those actual paths, marker provenance/lifetime
+refusals, inventory failure propagation and final census on every failure.
+No PID1 manipulation, broad guard bypass, unknown ownership overwrite or
+accepted core/provider change is authorized. Focused actual-path proof and
+delta round5 precede release; this restores existing obligations rather than
+adding a fresh runtime question. R54 remains1/3, no third; final full-suite
+evidence-retaining rerun still follows the released closed capture. No new
+Kimi/GLM dispatch, user question, usage request or metric/GUI change occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
