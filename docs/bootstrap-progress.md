@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
 Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/release-execution/closed-result.json`.
-Next: Review the measured helper PID-namespace refusal and final owner refusal of the host launchctl bootstrap process before any further original release; r54 is closed at 2/3.
+Next: Review the retained helper target/observer nested PID-namespace refusal before any future original release; fresh restored strict owner, census and full inventory checks pass, and r54 remains closed at 2/3.
 
 ## R54 default-stdio genuine start still fails, 2026-10-26 (Kimi)
 
@@ -12478,3 +12478,37 @@ original release.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## R54 current restored owner passes unchanged strict guard, 2026-10-27 (Codex)
+
+Read-only samples on xsim-bootstrap from 2026-10-26 23:21:20.819 to
+23:22:17.557 UTC authenticate accepted server 3449130/start 3321153 and the
+same five host services, mapped images, roots, prefix backing, namespaces,
+ancestry and restored startup receipt. Both frozen final-owner checks exit 0;
+fresh raw and lifetime-bracketed target censuses pass. Full retained inventory
+passes all 22 entries, canonical state and overlay; ten providers and 72 assets
+match accepted 85fc6aad/r45/v83. No live RuntimeRoot survivor or task tracer is
+observed. Samples do not prove uninterrupted quiescence.
+
+Historical launchctl 3449149/start 3321205/parent 3449145 is absent. Explicit
+/proc/3449149/stat reads return ENOENT at all four absence boundaries; no
+current launchctl program appears in the selected census. Its historical
+wait, exit time/cause, terminal status and startup membership remain unknown.
+No current policy exception is needed, no guard changes, and no future
+allowance is qualified. The earlier strict-owner refusals remain retained.
+
+Candidate b54p remains zombie 3448959/start 3315844; real bridge 35539/start 232788
+retains its listener and inhibitor. All 20 frozen capsule payloads and 27
+captured capsule/state/startup pins authenticate unchanged. No lifecycle,
+signal, attachment, installation, test, original launch/replay or source,
+provider or capsule change occurs. R54 remains 2/3 closed, all releases consumed;
+Blocker, Status Evidence, PORTING, metrics and GUI checks are unchanged.
+
+Evidence:
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/postrestore-owner-auth-20261027-r1/result.json`
+and report.md there. Next question is the helper target/observer's actual
+nested PID-namespace relationship from retained evidence, before any future
+separately reviewed authentication change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

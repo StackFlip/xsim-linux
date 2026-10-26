@@ -333,3 +333,46 @@ original release.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Current restored bootstrap owner authenticated read-only
+
+The exclusive bootstrap research task measures current state from
+2026-10-26 23:21:20.819 to 23:22:17.557 UTC. Historical host launchctl
+PID 3449149/start 3321205/PPid 3449145 has ended: each explicit
+/proc/3449149/stat read at four absence boundaries returns ENOENT, and the
+selected census has no current launchctl program. Its former operation,
+terminal wait, exit time/cause and startup membership are not recovered or
+inferred. This process is not joined to the earlier unexplained transient.
+
+Unchanged frozen final-owner checks now exit 0, with the same accepted
+server 3449130/start 3321153 and five authenticated host services. Fresh raw
+censuses and lifetime-bracketed complete target censuses pass. The actual
+mapped service images, loader, root, prefix overlay backing, credentials,
+namespace/ancestry and restored startup-receipt/log joins authenticate.
+The server PID namespace is 4026533867, host-service PID namespace 4026533226,
+and shared target mount namespace 4026533224; observer mount namespace is
+not substituted. Full 22-entry retained inventory, canonical state and overlay
+pass, along with ten accepted 85fc6aad providers and 72 bridge assets.
+Samples establish current state, not continuous quiescence between reads.
+
+Candidate b54p remains zombie 3448959/start 3315844. Real bridge 35539/start 232788
+retains its listener and bootstrap sleep inhibitor. Capsule d78f94d3's 20
+payloads are read-only and authenticate; 27 captured capsule/state/startup pins
+match before/after the final interval. No lifecycle commands, signals,
+debugger/strace attachments, installs, source/provider/capsule edits, tests,
+original launch/replay or delegation occur. Only the named docs are committed;
+no push. No guard bypass or modification occurs. A current policy exception
+is unnecessary; this absence result does not qualify a future launchctl
+allowance. Earlier owner-check failures remain in their original evidence.
+
+Exact commands, exit codes, streams, elapsed times, image/snapshot hashes,
+current identities and limits are in
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/postrestore-owner-auth-20261027-r1/result.json`
+and report.md there. The next question is what nested PID-namespace relation
+the retained helper target/observer evidence establishes before a future
+separately reviewed authentication change. The separate namespace reviewer
+has no live-owner authority. R54 remains 2/3 closed and all releases consumed;
+no replay, third release, Blocker, PORTING, metric or acceptance change follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
