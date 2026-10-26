@@ -59,7 +59,7 @@ Ghidra projects live in `/mnt/DATA/xsim-linux-cache/ghidra-projects/`
 
 | Tool | Version | Command | Notes |
 | --- | --- | --- | --- |
-| Ghidra (upstream) | 12.1.4 | `ghidra-analyzeHeadless`, `ghidraRun` (wrappers in `~/.local/bin` that set `JAVA_HOME` to the host JDK 21 and exec `/mnt/DATA/xsim-linux-cache/ghidra-upstream/ghidra_12.1.4_PUBLIC`) | Projects under `.cache/large/ghidra-projects/` (project `xsim-runtime26`), scripts under `.cache/large/ghidra-scripts/` (`DecompileAt.java ADDR` prints C for the function containing ADDR). Verified: logd import plus decompile in 32 s. |
+| Ghidra (upstream) | 12.1.4 | `ghidra-analyzeHeadless`, `ghidraRun` (wrappers in `~/.local/bin` that set `JAVA_HOME` to the host JDK 21 and exec `~/.local/opt/ghidra (symlink to ghidra_12.1.4_PUBLIC)`) | Projects under `.cache/large/ghidra-projects/` (project `xsim-runtime26`), scripts under `.cache/large/ghidra-scripts/` (`DecompileAt.java ADDR` prints C for the function containing ADDR). Verified: logd import plus decompile in 32 s. |
 | Ghidra (Nix `ghidra-bin`) | removed | | Removed from the Nix profile on 2026-10-26: its `decompile` and `sleigh` binaries segfaulted in the Nix glibc loader on this host, so every decompile failed with "Decompiler process died". Do not reinstall it. Ghidra 12.2 needs JDK 25, which the host lacks. |
 | Hopper | 5.19.4 | `hopper` | Evaluation build, time-limited sessions until licensed. Best Objective-C awareness. |
 | IDA Free | 9.3 | `ida` | Free edition; cloud decompiler for x86_64. Dyld cache loading in the Free edition is unverified. |
