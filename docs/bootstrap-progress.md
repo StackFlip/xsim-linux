@@ -4,6 +4,39 @@ Evidence: .cache/evidence/bootstrap-lsd-registration-20261026-r53/report.md
 Next: Kernel compatibility completes its truthful common-attributes getattrlist backend, then bootstrap remeasures original registration on a fresh frozen receiver; keep Preferences carrier replay held.
 
 
+
+## R54 receiver prepared and held for kernel review, 2026-10-26
+
+Independent common-attributes review blocks installation of sender4e946c65
+pending its truncated non-REPORT_FULLSIZE record-length discrepancy. Local XNU
+bsd/vfs/vfs_attrlist.c:2948/3051/3094/3108 confirms that the reported record
+length and caller copy size are separate. Kernel ownership must correct the
+backend and oracle fixture and publish a newly reviewed frozen paired sender.
+R54 makes no native production or shared staging edit. No changed production
+bytes are installed and no original lsd runs; zero of three r54 windows are
+used, and all three r53 windows remain closed. The later Cocoa260/POSIX2/-43
+producer on bootstrap paths remains unmeasured.
+
+Frozen bootstrap capsule052bf107 composes complete base8388ea94 with only the
+sender's host/sim adapters changed. All ten companions, generated RPC/protocol,
+proof98ea8269 and toolchain69d8458f authenticate. Original libraries/loader,
+OFD/display assets and genuine six-job staging remain. Reserved short prefix
+b54p is not created; the new configuration and current adapter sites are static
+preparation and need final synthetic qualification before attachment. Fresh
+unchanged-source qualification passes11; prior880-test suite reuse is limited
+to matched current tools/native/tests/xsim hashes. No new broad suite runs.
+
+Fresh accepted owner census passes on85fc6aad, bootstrap-r45-prefix/v83,
+server1598700/start1354967, matching ten hashes/72 assets, unchanged22-entry
+startup inventory and canonical selection, no original/tracer survivors, and
+real bridge35539/start232788 with inhibitor. Candidateb52p stays stopped.
+No blocker, gate-table row, metric or GUI check changes from preparation.
+
+Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md`.
+Next prerequisite: kernel owner corrects and republishes the reviewed sender;
+then bootstrap qualifies and measures the same narrow post-resource question.
+
+
 ## Original lsd registration's filesystem producer measured, 2026-10-26 (GLM r53 closeout)
 
 The reviewed continuation spent r53's third and final window on the distinct
@@ -12196,3 +12229,33 @@ byte identical to that parent. This checkpoint stages no unknown work; the
 checkout is clean after its owned changes commit. The earlier wording about
 those documentation edits remaining unstaged describes the initial inspection,
 not the final repository state.
+
+
+## Bootstrap r54 administrative checkpoint after filter stop, 2026-10-26
+
+Preparation only. Runtime behavior on the revised receiver is unknown. This
+checkpoint preserves prior bootstrap preparation verbatim and adds no
+installation, original window, runtime measurement, gate or metric change.
+Zero r54 original windows were used; r53 remains closed at three of three.
+The recorded retained owner state is 85fc6aad, bootstrap-r45-prefix/v83,
+server1598700/start1354967 and real bridge35539/start232788. This administrative
+pass does not reauthenticate live state or create b54p.
+
+The canonical stopped brief and exact rejection remain under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/filter-stop/`.
+Its source-capture-closed.json authenticates the observer/test and prior note
+bytes against the captured suite source and parent dispatch, and limits the
+coordination change to bootstrap's exact append. The completed matching
+882-test suite and 12-test synthetic qualification are reused within their
+recorded source scope. The normal staged hook is the only new check.
+
+The operational handoff preserves revised frozen sender252b3db0 and
+receiver6ae15b23, plus the actual auxiliary trigger failure: spawn returned1,
+child PID-1 and helper exit78. No launchctl wait/child or lsd resource result
+was measured there. Kernel slot two and owner closeout are recorded in
+9faec39. Bootstrap receiving remains held for concrete trigger disposition;
+a separate read-only helper-contract audit is active. The next provider receives the
+unchanged canonical brief with the preserved receipts; no release follows
+from this checkpoint. Details are in filter-stop/next-provider-handoff.md.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

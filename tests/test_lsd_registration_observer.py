@@ -45,6 +45,90 @@ int main(int argc,char**argv){
 
 
 class RegistrationObserverTests(unittest.TestCase):
+    def test_later_resource_error_is_separate_from_tolerated_inner_errors(self):
+        self.capture_resource_sequence()
+
+    def capture_resource_sequence(self):
+        base=Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT','/mnt/DATA/xsim-linux-cache/r53-fixtures')).resolve()
+        base.mkdir(parents=True,exist_ok=True)
+        d=Path(tempfile.mkdtemp(dir=base,prefix='later-resource-'))
+        source=r'''
+#define _GNU_SOURCE
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static volatile sig_atomic_t handled;
+static void handler(int s){handled++;}
+struct attrs {uint16_t count,reserved;uint32_t common,volume,directory,file,fork;};
+static struct attrs a={5,0,0x80000200,0xc0062000,0,0,0};
+static long error_object=260;
+__attribute__((noinline)) long backend(int fd,const char *path,const struct attrs *attrs,void *buf,unsigned long size,unsigned long options){return -2;}
+__attribute__((noinline)) long resource(long node,const char *selector,long *value,const char *key,long options,long **error){
+ char buffer[32]={0};
+ if(node==1){backend(-2,"/tolerated/first",&a,buffer,32,9);backend(-2,"/tolerated/second",&a,buffer,32,9);*value=42;return 1;}
+ backend(-2,"/later/missing",&a,buffer,32,9);*error=&error_object;return 0;
+}
+__attribute__((noinline)) long convert(long *error){return error==&error_object?-43:-999;}
+int main(int argc,char **argv){
+ alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ FILE *f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+ while(access(argv[2],F_OK))usleep(1000);
+ raise(SIGRTMIN+1);__asm__ volatile("int3");
+ long value=0;long *error=0;
+ resource(1,"getResourceValue",&value,"volume URL",1,&error);
+ resource(2,"getResourceValue",&value,"volume ID",1,&error);
+ long status=convert(error);
+ __asm__ volatile(".global fixture_registration_result\nfixture_registration_result:\nnop"::"a"(status));
+ printf("handled=%d\n",handled);fflush(stdout);
+ *(volatile int*)0=1;
+}
+'''
+        (d/'fixture.c').write_text(source)
+        built=subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],capture_output=True,text=True)
+        self.assertEqual(built.returncode,0,built.stderr)
+        symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        signed='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff'
+        stages=dict(
+            resource_entry=dict(vm=symbols['resource'],select_thread=True,remember=True,scope=True,capture=dict(node='rdi',key='string(rcx)',value_out='rdx',error_out='r9'),next_address='word(rsp)',add=['resource_return'],static_add=['backend_entry']),
+            resource_return=dict(vm=0,selected_only=True,remember=True,capture=dict(result_bool='rax & 0xff',error_object="word(saved['resource_entry']['error_out'])",resource="saved['resource_entry']"),remove=['backend_entry','backend_return'],next_stage="'resource_entry' if rax & 0xff else 'conversion_entry'"),
+            backend_entry=dict(vm=symbols['backend'],selected_only=True,remember=True,capture=dict(request="attr_request('getattrlistat',r)"),next_address='word(rsp)',add=['backend_return']),
+            backend_return=dict(vm=0,selected_only=True,capture=dict(response="attr_result(saved['backend_entry']['request'],rax)"),add=['backend_entry']),
+            conversion_entry=dict(vm=symbols['convert'],selected_only=True,capture=dict(error_object='rdi',same_failed_resource_error="rdi==saved['resource_return']['error_object']"),next_address='word(rsp)',add=['conversion_return']),
+            conversion_return=dict(vm=0,selected_only=True,capture=dict(status=signed)),
+            registration_result=dict(vm=symbols['fixture_registration_result'],selected_only=True,capture=dict(status=signed),finish=True))
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['resource_entry','registration_result'],stages=stages,release_path=str(d/'go'),helper_directory=str(HELPER.parent))
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            end=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            result=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(result.stdout);(d/'gdb.stderr').write_text(result.stderr)
+            self.assertEqual(result.returncode,0,result.stderr)
+            records=[json.loads(l.removeprefix('XSIM_REGISTRATION_RESULT ')) for l in result.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')]
+            self.assertEqual(len(records),1,result.stdout+result.stderr);record=records[0]
+            self.assertIsNone(record['error'],result.stdout+result.stderr);self.assertEqual(record['outcome'],'following-operation');self.assertEqual(len(record['traps']),1)
+            events=record['events'];requests=[e['request'] for e in events if 'request' in e];responses=[e['response'] for e in events if 'response' in e]
+            resources=[e for e in events if e['kind']=='resource_return']
+            self.assertEqual([r['path'] for r in requests],['/tolerated/first','/tolerated/second','/later/missing'])
+            self.assertEqual([r['raw_result_signed64'] for r in responses],[-2,-2,-2])
+            self.assertTrue(all(r['buffer_unchanged'] for r in responses))
+            self.assertEqual(requests[0]['scope'],requests[1]['scope']);self.assertNotEqual(requests[1]['scope'],requests[2]['scope'])
+            self.assertEqual([r['result_bool'] for r in resources],[1,0]);self.assertEqual(resources[0]['error_object'],0);self.assertNotEqual(resources[1]['error_object'],0)
+            conversion=next(e for e in events if e['kind']=='conversion_entry');self.assertTrue(conversion['same_failed_resource_error'])
+            self.assertEqual(conversion['error_object'],resources[1]['error_object'])
+            self.assertEqual([e['status'] for e in events if e['kind'] in ('conversion_return','registration_result')],[-43,-43])
+            self.assertIn('detached',record['detach'].lower())
+            out,err=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')
+        finally:
+            if child.poll() is None:child.kill()
+            out,err=child.communicate();(d/'fixture.stdout').write_text(out);(d/'fixture.stderr').write_text(err)
+            (d/'terminal.json').write_text(json.dumps(dict(returncode=child.returncode))+'\n')
+
     def test_nested_attribute_calls_and_exact_return_buffers_across_images(self):
         self.capture_attributes('normal')
 

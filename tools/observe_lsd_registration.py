@@ -183,6 +183,7 @@ try:
                 if name in sites:
                     old=sites.pop(name); retired_sites.append(old); old.delete()
             for name in spec.get('add',[]): add(name,dynamic)
+            for name in spec.get('static_add',[]): add(name)
             if next_stage is not None: add(next_stage)
             if spec.get('finish'): state['outcome']='following-operation'
             continue

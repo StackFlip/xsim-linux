@@ -1335,6 +1335,37 @@ Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
 
+
+## Bootstrap r54 receiving held after independent kernel review
+
+Prepared complete frozen bootstrap capsule052bf107 over8388ea94, replacing
+only host/sim adapters from sender4e946c65. Exhaustive manifests, all ten
+companions, protocol, proof98ea8269 and toolchain69d8458f authenticate; OFD,
+display, original loader/libraries and real bridge are retained. Genuine six-job
+staging and preliminary current-adapter/static observation are evidence-local.
+No changed production bytes were installed; reserved prefixb54p was not created.
+
+Independent review blocks installation for the non-REPORT_FULLSIZE truncated
+record length. Read-only local XNU vfs_attrlist.c:2948/3051/3094/3108 confirms
+the discrepancy in native/filesystem.c:294 and its fixture assertion. Additional
+scope belongs to kernel: correct that branch and oracle, publish a complete
+new read-only paired sender and obtain independent review. The selected0x25/
+196-byte resource advance passed review; it does not waive the receiving hold.
+The later bootstrap Cocoa260/POSIX2/registration-43 producer remains unmeasured.
+Zero of three r54 original windows were used. R53 remains3/3 closed.
+
+Fresh unchanged-reader qualification passes11. Prior880-test suite reuse covers
+only exact matched tools/native/tests/xsim hashes, not the new preliminary
+configuration. Fresh accepted owner census passes on85fc6aad/r45/v83,
+server1598700/start1354967, ten hashes/72 assets, unchanged22 retained entries
+and canonical selection, no originals/tracers, real bridge35539/start232788
+and inhibitor. No gate, blocker, metric or GUI claim changes. No background run.
+Evidence `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md`
+and `final-result.json`. Next: reviewed corrected sender, then final synthetic
+qualification and one bounded no-rendezvous original window for the same question.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Display r10 controller preparation checkpoint, Codex gpt-6.1-sol
 
 Preparation only. No candidate activation, original load/retry, PID1 action or
@@ -1419,5 +1450,35 @@ original/tracer; gc1p/lu3p/lc1c overlays remain unchanged. Receiving owner
 compares the failed request/helper contract before its first window. No
 other owner was installed into; no later -43 diagnosis or gate/metric/GUI
 claim is added. All first-window historical evidence remains byte-identical.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap r54 administrative checkpoint after filter stop, 2026-10-26
+
+Preparation only. Runtime behavior on the revised receiver is unknown. This
+checkpoint preserves prior bootstrap preparation verbatim and adds no
+installation, original window, runtime measurement, gate or metric change.
+Zero r54 original windows were used; r53 remains closed at three of three.
+The recorded retained owner state is 85fc6aad, bootstrap-r45-prefix/v83,
+server1598700/start1354967 and real bridge35539/start232788. This administrative
+pass does not reauthenticate live state or create b54p.
+
+The canonical stopped brief and exact rejection remain under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/filter-stop/`.
+Its source-capture-closed.json authenticates the observer/test and prior note
+bytes against the captured suite source and parent dispatch, and limits the
+coordination change to bootstrap's exact append. The completed matching
+882-test suite and 12-test synthetic qualification are reused within their
+recorded source scope. The normal staged hook is the only new check.
+
+The operational handoff preserves revised frozen sender252b3db0 and
+receiver6ae15b23, plus the actual auxiliary trigger failure: spawn returned1,
+child PID-1 and helper exit78. No launchctl wait/child or lsd resource result
+was measured there. Kernel slot two and owner closeout are recorded in
+9faec39. Bootstrap receiving remains held for concrete trigger disposition;
+a separate read-only helper-contract audit is active. The next provider receives the
+unchanged canonical brief with the preserved receipts; no release follows
+from this checkpoint. Details are in filter-stop/next-provider-handoff.md.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
