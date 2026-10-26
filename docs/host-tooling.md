@@ -61,8 +61,8 @@ Ghidra projects live in `/mnt/DATA/xsim-linux-cache/ghidra-projects/`
 | --- | --- | --- | --- |
 | Ghidra (upstream) | 12.1.4 | `ghidra-analyzeHeadless`, `ghidraRun` (wrappers in `~/.local/bin` that set `JAVA_HOME` to the host JDK 21 and exec `~/.local/opt/ghidra (symlink to ghidra_12.1.4_PUBLIC)`) | Projects under `.cache/large/ghidra-projects/` (project `xsim-runtime26`), scripts under `.cache/large/ghidra-scripts/` (`DecompileAt.java ADDR` prints C for the function containing ADDR). Verified: logd import plus decompile in 32 s. |
 | Ghidra (Nix `ghidra-bin`) | removed | | Removed from the Nix profile on 2026-10-26: its `decompile` and `sleigh` binaries segfaulted in the Nix glibc loader on this host, so every decompile failed with "Decompiler process died". Do not reinstall it. Ghidra 12.2 needs JDK 25, which the host lacks. |
-| Hopper (official) | 6.6.0 demo | via REA only: `rea decompile FILE ADDR --provider hopper` | Official signed Linux package, extracted without root to `~/.local/opt/hopper-root/opt/hopper/` (launcher SHA-256 matches the publisher feed; package and key in `~/.local/opt/hopper-pkg/`). REA runs it in demo mode under a private display; demo sessions are 30 minutes, no saving, which REA does not need. Needs the x86_64 slice like Ghidra. Verified: logd decompile in 23 s. |
-| Hopper (Nix) | 5.19.4 | `hopper` (GUI) | Launches for interactive use. REA rejects it because Nix patches the binary. |
+| Hopper (official) | 6.6.0 demo | via REA only: `rea decompile FILE ADDR --provider hopper` | Official signed Linux package, installed system-wide with `apt install` from the verified package to `/opt/hopper/` (launcher SHA-256 matches the publisher feed; package, signature and key kept in `~/.local/opt/hopper-pkg/`). REA runs it in demo mode under a private display; demo sessions are 30 minutes, no saving, which REA does not need. Needs the x86_64 slice like Ghidra. Verified: logd decompile in 23 s. |
+| Hopper (Nix) | removed | | Removed 2026-10-26; REA rejected it because Nix patches the binary. The official package provides the `hopper` menu entry. |
 | IDA Free | not installed | | Nix `ida-free` 9.3 crashed at launch (`malloc(): unaligned tcache chunk detected`) and was removed. IDA Free has no IDAPython or idalib, so the only REA route is the native-bridge plugin in a running IDA GUI. Prepared and waiting for the official installer: plugin `~/.local/opt/ida-free-mcp/ida_mcp-linux-x64.so` (copy into IDA's `plugins/`), REA config `~/.config/rea/ida-mcp.json`; then set `REA_IDA_MCP_CONFIG` to that file in the three MCP registrations. The installer is a Hex-Rays account download. |
 | Binary Ninja Free | 6.0.10601 | `binaryninja` | Shared cache loading needs the cache extracted to a flat directory. |
 | rizin | 0.9.1 | `rizin`, `rz-bin -I/-s/-i`, `rz-asm`, `rz-diff` | Scriptable; first choice inside a delegated brief for symbols and xrefs. |
@@ -135,7 +135,7 @@ reason.
 registered as an MCP server for Claude Code, Codex and OpenCode, with the
 `reverse-engineer-anything` skill installed. Each registration carries
 `GHIDRA_INSTALL_DIR=/opt/ghidra_12.1.4_PUBLIC` and
-`HOPPER_LAUNCHER_PATH=/home/sal/.local/opt/hopper-root/opt/hopper/bin/Hopper`;
+`HOPPER_LAUNCHER_PATH=/opt/hopper/bin/Hopper`;
 without them REA reports no decompiler. `rea doctor` and `rea capabilities`
 show the current state. Pick the engine with `--provider ghidra` or
 `--provider hopper`; Hopper's pseudocode kept the full `mach_vm_map`
