@@ -1,9 +1,36 @@
 ## Status
-Blocker: Original lsd's MobileCoreTypes.bundle volume-URL lookup issues one actual getattrlistat (common mask 0xd01f9e0d, volume 0) and the installed provider's common-mask check rejects it with raw -22, which original code converts to registration error -50; a truthful provider-side common-attributes backend is the missing prerequisite.
-Evidence: .cache/evidence/bootstrap-lsd-registration-20261026-r53/report.md
-Next: Kernel compatibility completes its truthful common-attributes getattrlist backend, then bootstrap remeasures original registration on a fresh frozen receiver; keep Preferences carrier replay held.
+Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
+Evidence: .cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md
+Next: Correct the evidence-local helper authentication to use its mapped executable rather than mldr `/proc/PID/exe`, then obtain a new one-window release to capture the original lookup/fileport/bridge spawn returns; keep Preferences carrier replay held.
 
+## R54 default-stdio genuine start still fails, 2026-10-26 (Kimi)
 
+One released window installs only the reviewed corrected adapters from sender
+252b3db0 in complete receiver6ae15b23, using new b54p and retaining original
+libraries/loader, OFD/display assets, real bridge and fresh validation paths.
+All ten companions/protocol, read-only payloads, candidate server and fresh
+original-lsd ACCEPT authenticate. Eighteen exact synthetic checks pass before
+setup; the unchanged-source 882-test receipt is reused only in scope.
+
+The original generated lsd plist has no RunAtLoad override. After authenticated
+original launchd_sim checks in, the changed diagnostic helper request selects
+stdin/stdout/stderr -1 with XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1 while preserving
+the child environment. Original launch_sim_spawn still returns1/PID-1 and the
+helper exits78. No launchctl child, wait, lsd or resource/registration operation
+runs; numeric1 is not assigned EPERM or another cause. The later -43 producer is
+therefore unmeasured, and no historical tolerated ENOENT is joined to it.
+
+The qualified return observer does not attach: the evidence-local controller
+wrongly requires `/proc/PID/exe` to equal the helper file although it is mldr.
+The internal lookup/fileport/bridge returns remain unmeasured. This authored
+assertion exits the controller1; it does not alter the actual spawn result and
+earns no retry. Unload0, empty explicit cleanup, subreaper ECHILD, accepted
+85fc6aad restoration, fresh ten/72/22-entry census and real bridge/inhibitor
+checks all pass. Candidate b54p stays stopped. No gate row, metric or GUI check
+changes. Next scope need: one newly released window with mapped-image helper
+authentication to capture original liblaunch_sim 0xe0b/0xf16/0xf2b/0x110c.
+
+Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md`.
 
 ## R54 receiver prepared and held for kernel review, 2026-10-26
 

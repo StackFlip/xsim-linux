@@ -1558,3 +1558,27 @@ controller defects add no count. Audit is oct26-blocker-count-audit-result.json.
 This administrative reconciliation runs no original and no GUI check passes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap R54 measured start prerequisite, Kimi closeout
+
+The user-selected opencode-go/kimi-k3.1-pro continuation consumed its one
+released r54 window on corrected receiver6ae15b23/sender252b3db0 and new b54p.
+Fresh exhaustive receiving checks, candidate ACCEPT and18 synthetic tests pass;
+the unchanged-source882-test receipt is scoped, not rerun. With genuine original
+job/session/argument fields and no RunAtLoad override, the reviewed defaultstdio
+diagnostic keeps the child environment unchanged but original launch_sim_spawn
+again returns1/PID-1 and helper78. No launchctl child/wait or lsd starts, so the
+post-resource operation and later registration-43 producer remain unmeasured.
+
+The original return observer did not attach because the authored controller
+compared mldr `/proc/PID/exe` with the helper file. Lookup/fileport/bridge cause
+is therefore still unknown; numeric1 is not called EPERM. No retry was taken.
+Unload0, subreaper ECHILD, empty explicit cleanup, accepted85fc6aad restoration,
+fresh ten-provider/72-asset/22-entry census and real bridge/inhibitor checks pass;
+b54p is stopped and no background run remains. Next concrete release prerequisite
+is mapped-executable helper authentication before the same four return-site reads.
+Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/report.md`.
+No gate, metric or GUI acceptance change.
+
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
