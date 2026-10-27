@@ -1819,3 +1819,34 @@ delegate or top-level thread is started while that choice is pending.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## User selects Codex for the unused host-only transaction
+
+The user answers the structured model-choice question with "Use Codex for
+host-only test (Recommended)". This authorizes the available Codex provider
+for GLM11's already-built authored client. It opens no original Apple window.
+The existing limits are one client transaction, 60 seconds for the whole
+lookup and 600 seconds for the live component. No repeated transaction is
+authorized. All prior original counters remain closed and byte-preserved.
+
+Capabilities resolve Codex gpt-6.1-sol with high reasoning and priority service,
+the user's requested fast setting. One live child will own xsim-bootstrap.
+New handoff/evidence is
+`.cache/evidence/bootstrap-host-lookup-codex-20261027-r1/`, including the
+exact user selection, task body and hash. GLM11 source/binary/analysis remain
+unchanged. Codex will validate those inputs, authenticate the accepted owner,
+run the component and verify cleanup, without repeating static preparation.
+
+The control uses a unique unregistered authored service label so it cannot
+activate an original demand job. That name difference is recorded as a
+comparator limit. The source's per-user redirect precedes service-name lookup.
+The outer deadline covers all calls because the client's own alarm bounds
+only its third step. Its root unload mode is allowed only for a newly created,
+authenticated test context; existing contexts are preserved.
+
+Go and Z.ai capacity stops and their reset readings remain in effect. No
+GLM route is retried and the next GLM brief remains 12. Blocker/Evidence,
+metrics 69/60/9 and all four GUI checks remain unchanged. The coordinator
+commits this user selection before dispatch and integrates the measured
+result afterwards.

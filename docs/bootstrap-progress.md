@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: The authored host client is built but unmeasured; both GLM routes are limited, so an available executor must be selected before its one host-only transaction.
+Next: The user selected Codex gpt-6.1-sol to run the existing authored client's one bounded host-only transaction on the accepted owner; original Apple windows remain closed.
 
 ## GLM11 builds the host client, then reaches Z.ai capacity, 2026-10-27
 
