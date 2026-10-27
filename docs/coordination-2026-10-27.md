@@ -1850,3 +1850,64 @@ GLM route is retried and the next GLM brief remains 12. Blocker/Evidence,
 metrics 69/60/9 and all four GUI checks remain unchanged. The coordinator
 commits this user selection before dispatch and integrates the measured
 result afterwards.
+
+
+## Codex host transaction reproduces the wait; per-user job exits 3
+
+Codex gpt-6.1-sol, high reasoning with priority service, completed the one
+authored host-only lookup. Darwin UID/EUID/GID/EGID 1000 verification joins
+to client host621886/start9625599, Darwin517. The unregistered control name
+never requests an original service. Step1 returns1099/port0 and step2
+returns0/context port2307. Step3 and the client end record are absent before
+external timeout exit124 after61.383803 seconds including launcher overhead.
+The whole live component lasts216.810424 seconds within its600-second cap.
+No transaction replay occurred; that single component is now closed.
+
+Root host launchctl records newly created com.apple.launchd.peruser.1000
+with Program=/sbin/launchd and raw LastExitStatus768, normal exit3. The child
+PID, exact exit site, last failing call and pre-exec lifetime are unproved.
+The client's raw elapsed_us values are implausible and remain uninterpreted;
+external recorder time is used. Printed MIG IDs are static source labels.
+
+The new per-user label was absent before the transaction. Stable host
+launchd/server lifetimes, exact job details and creation join authenticate
+cleanup. Only that new label is removed, unload kr0/exit0. Server621153/start
+9090800 is unchanged on85fc6aad/r45/v83. Strict owner,10providers,72assets,
+all22equal inventory entries and bridge35539/start232788 pass. No original,
+tracer or client survives. The bridge socket is verified with stat.S_ISSOCK;
+the older false flag's predicate typo is retained, not rewritten.
+
+Exact commands, streams, hashes, terminal result, cleanup and proof limits
+are under `.cache/evidence/bootstrap-host-lookup-codex-20261027-r1/` in
+`report.md`, `measurement-summary.json` and the individual receipts. The
+coordinator checked the transaction, cleanup and final receipt stream hashes.
+GLM11 inputs, old budgets and Kimi authority/counter remain unchanged. The
+943-test zero-skip proof is reused for unchanged tracked source. No Apple
+image executed, so this component changes no Blocker/Evidence or metric count.
+
+
+## Next distinct host dependency measurement: getpwuid(1000)
+
+Continue the authorized Codex host-only diagnosis with an authored account
+API query, not another bootstrap transaction. Installed host source
+`vibedarling/src/launchd/src/core.c:5041-5049` can exit ESRCH on getpwnam or
+getpwuid failure; `:5083-5087` can do so for getgrnam. Local XNU
+`bsd/sys/errno.h:92` defines ESRCH3. The observed exit3 does not identify
+any of these branches. The per-user job sets mach_uid at core.c:8832.
+
+One authored process will query UID1000 first in the actual root Darwin
+context, then UID0 as a control, recording real return/errno and account
+fields using verified headers. It uses an outer60-second deadline and
+600-second component cap. No per-user job, bootstrap lookup, original
+image, provider/configuration patch or new original authority is assigned.
+Only new evidence/probe files under
+`.cache/evidence/bootstrap-host-pwlookup-codex-20261027-r1/` are assigned.
+The prior MIG transaction stays closed. The coordinator commits the measured
+result before dispatching this separate question to Codex high/priority.
+
+Go and Z.ai capacity records remain unchanged. No GLM route is retried;
+next GLM stays12. Display/kernel-aux and downstream registration remain
+parked. Metrics69/60/9 and all four GUI checks remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

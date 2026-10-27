@@ -56,8 +56,16 @@ GLM11 built an authored host-only client but reached Z.ai's five-hour capacity
 before its live transaction. The provider names reset time 2026-10-28 02:32:10
 without a timezone. Go is also exhausted. The client and static reconstruction
 are preserved under `.cache/evidence/bootstrap-glm11-host-lookup-20261027-r1/`;
-the host transaction is still unmeasured and needs an available executor.
-No original window is opened. No metric or GUI acceptance clear follows.
+Codex then ran that single authored transaction on the accepted host. It
+measures lookup1099, context0/port2307, and no final lookup return before
+timeout exit124 after61.384 seconds. The new per-user launchd job reports
+exit3; its exact exit site and pre-exec lifetime remain unproved. Cleanup
+passes on unchanged server621153/start9090800 with10providers/72assets,
+all22inventory entries and the bridge. See
+`.cache/evidence/bootstrap-host-lookup-codex-20261027-r1/report.md`.
+Next is a distinct authored getpwuid(1000) query in the root Darwin context,
+not a repeated bootstrap lookup. No original window is opened. No metric
+or GUI acceptance clear follows.
 
 ## Previous council bootstrap validation, 2026-10-27
 

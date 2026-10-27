@@ -1,7 +1,38 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: The user selected Codex gpt-6.1-sol to run the existing authored client's one bounded host-only transaction on the accepted owner; original Apple windows remain closed.
+Next: Codex will measure host getpwuid(1000) in a root Darwin authored client to test an exit-3 dependency; the completed bootstrap lookup and all original Apple windows remain closed.
+
+## Codex reproduces the host wait and records per-user job exit 3, 2026-10-27
+
+The authored host-only transaction reproduced the wait on accepted snapshot
+85fc6aad. Darwin UID/GID 1000 verification joins to the client. The first
+lookup returned 1099/port 0, per-user context lookup returned 0/port 2307,
+and the final lookup printed no return before the outer timeout. Command
+exit was 124 after 61.384 seconds including launcher overhead, within the
+216.810-second live component. The one transaction is closed with no replay.
+
+Root host launchctl records the newly created per-user launchd job with
+LastExitStatus 768, a normal exit with code 3. The exact child exit site,
+PID and pre-exec lifetime were not captured. Client elapsed_us values are
+unreliable and retained raw; the external recorder supplies the duration.
+Printed MIG IDs remain static labels. No original Apple image executed.
+
+The transient job was absent before the lookup, authenticated to this
+transaction, and removed with unload kr0. The accepted server is unchanged,
+621153/start 9090800. Strict owner checks, ten providers, 72 assets, full
+22-entry inventory and bridge 35539/start 232788 pass; no original or tracer
+survives. A corrected stat.S_ISSOCK predicate verifies the bridge while
+preserving the earlier receipt's typo. Old inputs and budgets match.
+
+Evidence is `.cache/evidence/bootstrap-host-lookup-codex-20261027-r1/report.md`
+and its measurement summary/receipts. Tracked source is unchanged, and the
+943-test zero-skip proof is reused. Blocker/Evidence and metrics stay fixed.
+
+Host source can exit ESRCH3 for getpwuid, getpwnam or getgrnam failure; exit3
+does not identify a branch. The next distinct authored API test queries
+getpwuid(1000) in the root Darwin context, with a UID0 control. It repeats
+no bootstrap transaction, loads no Apple image and creates no per-user job.
 
 ## GLM11 builds the host client, then reaches Z.ai capacity, 2026-10-27
 
