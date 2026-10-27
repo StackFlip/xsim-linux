@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: Request one new original lsd-start validation using the proven account-data correction; the exact request/configuration proposal is ready and all earlier original windows remain closed.
+Next: The user authorized one new original lsd-start window using the tested account data; Codex will run that exact proposal and restore the accepted owner, with all earlier windows closed.
 
 ## Changed-state host lookup returns normally, 2026-10-27
 

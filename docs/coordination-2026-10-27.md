@@ -2107,3 +2107,34 @@ next GLM stays12. Display/kernel-aux and all four GUI checks remain parked.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## User authorizes one original account-data validation window
+
+The user answers the structured exact-proposal question with "Authorize one
+original window (Recommended)". This authorizes Codex gpt-6.1-sol on
+xsim-bootstrap for one window capped600seconds, one genuine Darwin1000
+launchctl start com.apple.lsd, no replay, and accepted-owner restoration.
+No renewed question is needed for this specific window.
+
+The parent grant is
+`.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/user-authorization.json`.
+It records the exact question/answer, approved proposal/request/account-recipe
+hashes, executor high/priority and all ten prior original authority/budget
+file hashes. Those prior records remain closed. The approved proposal is
+preserved as the historical proposal; this new user grant is its authority.
+
+Codex alone will bind fresh execution paths/current owner receipts and one
+counter to the grant, using the existing tested direct runner. Dispatch and
+read-only preparation do not consume the live window. Consumption occurs
+once before the first mutating candidate-window step with an independent
+deadline. No whole preparation closure, new observer or qualification project
+is assigned. Optional observation cannot block the single genuine request.
+
+The candidate receives only the proved real account-data recipe, then the
+original request runs with unchanged helper/wrapper/image/provider pins.
+Accepted owner/account state is restored and checked after the measurement.
+The exact brief and dispatch state are in the same new evidence root.
+Blocker/Evidence and metrics remain unchanged until the actual original
+result returns. Both GLM capacity stops remain; next GLM stays12. The
+coordinator commits this explicit grant before dispatch, with no push.
