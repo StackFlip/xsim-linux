@@ -2,6 +2,7 @@
  * Private ABI inferred from the pinned Intel export disassembly. Flag bit1
  * remains unused until its meaning is proved. No bootstrap replacement. */
 #include "display/apple_image.h"
+#include "bootstrap_runtime_launch_gate.h"
 extern int getuid(void), geteuid(void), printf(const char *, ...), fflush(void *);
 extern int open(const char *, int, ...), close(int), strcmp(const char *, const char *);
 extern int *__error(void);
@@ -26,6 +27,7 @@ int main(int argc, char **argv)
         !xsim_apple_image_uuid(spawn, "fe19548732943c048c3286d3b8ea3735") ||
         (uintptr_t)spawn - (uintptr_t)image.base != 0xdc5 ||
         (uintptr_t)wait - (uintptr_t)image.base != 0x1148) return 78;
+    if (xsim_prelookup_gate(argc, argv)) return 78;
     const char *default_stdio = getenv("XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO");
     int use_default_stdio = default_stdio && !strcmp(default_stdio, "1");
     int output = use_default_stdio ? -1 : open(argv[4], 1 | 0x200 | 0x400, 0600);

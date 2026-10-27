@@ -14,8 +14,12 @@
 #include <sched.h>
 #include <errno.h>
 #include <unistd.h>
+#include "../native/bootstrap_runtime_launch_gate.h"
 
 static volatile sig_atomic_t handled;
+static char **request_argv;
+static void change_request(int signal) { (void)signal; request_argv[1][0] = '!'; }
+static void replace_target(int signal) { (void)signal; execl("/bin/sleep", "sleep", "20", (char *)0); _exit(75); }
 static void handler(int signal) { handled++; }
 static void map_executable(const char *path);
 
@@ -29,7 +33,7 @@ static void map_role(const char *directory, const char *role) {
 static int owner_tree(int argc, char **argv) {
     char path[4096], options[12288];
     if (argc != 9) return 64;
-    alarm(45);
+    alarm(120);
     if (unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL)) {
         perror("synthetic private mount namespace"); return 70;
     }
@@ -79,7 +83,7 @@ static int owner_tree(int argc, char **argv) {
     if (!f) { kill(init, SIGKILL); waitpid(init, NULL, 0); return 74; }
     fprintf(f, "%d\n", init); fclose(f);
     snprintf(path, sizeof(path), "%s/stop", argv[2]);
-    for (int n = 0; n < 3000 && access(path, F_OK); ++n) usleep(10000);
+    for (int n = 0; n < 10000 && access(path, F_OK); ++n) usleep(10000);
     kill(init, SIGKILL);
     waitpid(init, NULL, 0);
     return 0;
@@ -96,8 +100,11 @@ static void map_executable(const char *path) {
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--owner-tree")) return owner_tree(argc, argv);
     if (argc != 7) return 64;
-    alarm(30);
+    alarm(getenv("XSIM_BOOTSTRAP_PRELOOKUP_DIR") ? 90 : 30);
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
+    request_argv = argv;
+    signal(SIGUSR1, change_request);
+    signal(SIGUSR2, replace_target);
     signal(SIGRTMIN + 1, handler);
     signal(SIGTRAP, handler);
     map_executable(argv[3]);
@@ -110,7 +117,9 @@ int main(int argc, char **argv) {
         FILE *ready = fopen(argv[1], "w");
         if (!ready) return 67;
         fprintf(ready, "%d", getpid()); fclose(ready);
-        while (access(argv[2], F_OK)) usleep(1000);
+        if (getenv("XSIM_BOOTSTRAP_PRELOOKUP_DIR")) {
+            if (xsim_prelookup_gate(argc, argv)) return 78;
+        } else while (access(argv[2], F_OK)) usleep(1000);
         return 0;
     }
     void *library = dlopen(argv[4], RTLD_NOW | RTLD_LOCAL);
@@ -122,9 +131,12 @@ int main(int argc, char **argv) {
     if (!ready) return 65;
     fprintf(ready, "%d", getpid());
     fclose(ready);
-    while (access(argv[2], F_OK)) usleep(1000);
+    if (getenv("XSIM_BOOTSTRAP_PRELOOKUP_DIR")) {
+        if (xsim_prelookup_gate(argc, argv)) return 78;
+    } else while (access(argv[2], F_OK)) usleep(1000);
     raise(SIGRTMIN + 1);
     __asm__ volatile("int3");
+    if (!strcmp(argv[5], "bounded")) usleep(3000000);
     if (!strcmp(argv[5], "boundary")) {
         long page = sysconf(_SC_PAGESIZE);
         char *pages = mmap(NULL, page * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

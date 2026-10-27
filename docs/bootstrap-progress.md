@@ -1,7 +1,59 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
 Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/release-execution/closed-result.json`.
-Next: Prepare the held nested helper debugger/lifetime/binding and prelookup qualification from the contract and boundary audit briefs; resolver correction preparation passes independent review and unchanged 45/98/907-test closure, with r54 closed at 2/3 and all releases consumed.
+Next: Preserve the filtered partial helper preparation and reuse its exact original brief/source/77-test qualification/21 child controls/927-test receipt for an unchanged-brief continuation and independent review; no GLM dispatched, r54 remains 2/3 closed with the final slot held.
+
+## R54 partial preparation preserved after Codex filter stop, 2026-10-27
+
+Administrative checkpoint only. The preparation child ended with an actual
+Codex filter rejection after 3822.828 seconds, from 00:19:08.942 to
+01:22:51.770 UTC. Exact task text, full role envelope, rejection, parent
+terminal task_status, options, run identities, complete child timeline,
+source provenance and all discovered streams are retained under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/owned-nested-prelookup-preparation-20261027-r1/filter-stop/preservation-codex-r1/`.
+The unchanged brief SHA-256 is
+`154231d268d9d8479a150d6fd2a98dc908985140e5dca143b2c2e8f37b25f5fa`.
+The sibling task_status request refused access; the parent's exact successful
+terminal task_status response was recovered through T3 thread activity.
+
+All six dirty allowlisted source/test paths are the failed child's known
+OpenAI gpt-6.1-sol work from clean base 4c8098af. Their bytes are preserved
+without fixes. Existing final qualification passes 77 tests with zero skips,
+separate child-interpreter controls pass all 21 cases, and the literal sequential
+full suite passes 927 tests with zero skips in 452.605 seconds, wrapper
+453.875 seconds. All 925 final before/after source hashes and current source
+hashes match, as do qualification inputs and completion streams. These
+receipts are reused without another broad test run. No matching synthetic
+wrapper remains running at the host process sample. Required staged hook
+checks remain enabled for the source checkpoint; their result is recorded
+separately in the preservation directory.
+
+Preparation remains incomplete and has no independent final review. The
+post-suite authored-control script and final technical report were written
+but not run or completed. The new capsule manifest matches its payloads,
+but payloads remain writable, so it is not a frozen handoff. Administrative
+read-only strict-owner, raw/target census and full 22-entry inventory checks
+pass on the same accepted server and five services, ten providers and 72
+assets. Bridge and current-absence samples pass. Those samples establish
+current state only. They do not establish continuous quiescence, historical
+waits or acceptance of the new technical capsule.
+
+`continuation-state.json` and `README.md` in the existing preparation root
+point to the exact original brief and final source/receipt state. A later
+unchanged-brief continuation must reuse that root and attempt without resetting
+its historical counter or overwriting exclusive receipts. Codex actually
+rejected; Claude is skipped under CLAUDE.md's diagnostic-class rule and was
+not attempted. Pending GLM number 6 has nominal opencode-go/glm-5.3 routing;
+Tuesday 01:23 UTC is off-peak and selects zai-coding-plan/glm-5.3 under the
+standing time rule. The last known actual capacity stop is
+2026-10-26T09:40:51.232Z, refreshed after five hours; no later actual stop was
+found in the retained coordination/parent records. Before: UNKNOWN, after:
+UNKNOWN. No GLM dispatch, technical continuation, original/candidate/server
+lifecycle, release, installation, source fix, push or delegation occurs here.
+R54 remains 2/3 closed, all releases consumed and the final slot held. Blocker,
+Status Evidence, PORTING gates, numerical metrics and four GUI checks stay fixed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Resolver correction preparation passes independent review, 2026-10-27
 

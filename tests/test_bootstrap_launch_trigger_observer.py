@@ -5,6 +5,27 @@ import shutil
 import signal
 import subprocess
 import launch_observer
+from pathlib import Path
+import importlib.util
+from test_bootstrap_helper_authentication import PRELOOKUP
+
+
+class PreparedEntryContractTests(__import__('unittest').TestCase):
+    def test_entry_site_and_invocation_join_precede_existing_phases(self):
+        path=PRELOOKUP.resolve()/'launch_observer.py'
+        spec=importlib.util.spec_from_file_location('prepared_launch_renderer',path)
+        renderer=importlib.util.module_from_spec(spec);spec.loader.exec_module(renderer)
+        config=json.loads(path.with_name('launch-trigger-config.json').read_text())
+        self.assertEqual(config['initial'],['spawn_entry'])
+        self.assertEqual(config['stages']['spawn_entry']['vm'],0xdc5)
+        self.assertEqual({config['stages'][n]['vm'] for n in config['stages'] if n not in ('spawn_entry','outer_spawn_return')},
+                         {0xe0b,0xf16,0xf2b,0xfbe,0x108b,0x110c})
+        config['request']={}
+        script=renderer.render(config,source_root='/workspace')
+        self.assertLess(script.index("prearm_guard(CONFIG,pid)"),script.index("for name in CONFIG['initial']: add(name)"))
+        self.assertLess(script.index("for name in CONFIG['initial']: add(name)"),script.index("'armed.json'"))
+        self.assertIn("saved['spawn_entry']['output_pid_address']",script)
+        self.assertNotIn('gdb.BP_BREAKPOINT,',script)
 
 
 class LaunchTriggerObserverTests(AuthenticationFixture):

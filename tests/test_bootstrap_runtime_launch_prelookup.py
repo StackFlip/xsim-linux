@@ -1,0 +1,214 @@
+"""Execute our actual helper on a Linux ABI shim, never an Apple library."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT', '/mnt/DATA/xsim-linux-cache/r54-prelookup-fixtures'))
+DARWIN_GATE_MAIN = r'''
+#include "bootstrap_runtime_launch_gate.h"
+extern int printf(const char *, ...), fflush(void *);
+int main(int argc, char **argv) {
+    int r=xsim_prelookup_gate(argc,argv);
+    printf("AUTHORED_GATE_CONTROL result=%d errno=%d\n",r,*__error());fflush(0);
+    return r ? 78 : 0;
+}
+'''
+SHIM = r'''
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+#include "bootstrap_runtime_launch_gate.h"
+static void *base;
+static int shim_uid(void) { return 0; }
+static int shim_flush(void *stream) { return fflush(stream); }
+static int *shim_errno(void) { return &errno; }
+static int shim_open(const char *p, int flags, ...) {
+    (void)flags; return open(p, O_WRONLY|O_CREAT|O_TRUNC, 0600);
+}
+static int shim_spawn(const char *label,const char *path,char *const *args,char *const *env,
+ const char *dir,int input,int output,int error,int cpu,uint64_t flags,int *pid) {
+    printf("SHIM label=%s path=%s dir=%s fds=%d,%d,%d cpu=%x flags=%llu initial_pid=%d errno=%d\\n",
+     label,path,dir,input,output,error,cpu,(unsigned long long)flags,*pid,errno);
+    for (int i=0;args[i];i++) printf("SHIM argv[%d]=%s\\n",i,args[i]);
+    for (int i=0;env[i];i++) printf("SHIM env[%d]=%s\\n",i,env[i]);
+    for (int i=3;i<64;i++) if(fcntl(i,F_GETFD)>=0) printf("SHIM fd=%d\\n",i);
+    if (getenv("SHIM_FAIL")) return 1;
+    *pid=fork(); if(!*pid) _exit(0); return *pid<0?1:0;
+}
+static int shim_wait(const char *label,int pid,int *status) {
+    (void)label; return waitpid(pid,status,0)==pid?0:1;
+}
+static void trampoline(unsigned char *p,void *target) {
+    p[0]=0x48;p[1]=0xb8;memcpy(p+2,&target,8);p[10]=0xff;p[11]=0xe0;
+}
+static void *shim_dlopen(const char *p,int flags) {
+    prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+    (void)p;(void)flags; base=mmap(NULL,8192,PROT_READ|PROT_WRITE|PROT_EXEC,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+    if(base==MAP_FAILED) return NULL;
+    uint32_t *h=base; h[0]=0xfeedfacf;h[1]=0x01000007;h[4]=1;h[5]=24;h[8]=0x1b;h[9]=24;
+    const unsigned char uuid[]={0xfe,0x19,0x54,0x87,0x32,0x94,0x3c,0x04,0x8c,0x32,0x86,0xd3,0xb8,0xea,0x37,0x35};
+    memcpy(h+10,uuid,16);trampoline((unsigned char*)base+0xdc5,shim_spawn);
+    trampoline((unsigned char*)base+0x1148,shim_wait);return base;
+}
+static void *shim_dlsym(void *h,const char *n) {return (unsigned char*)h+(!strcmp(n,"launch_sim_spawn")?0xdc5:0x1148);}
+static int shim_close(void *h) {return munmap(h,8192);}
+#define dladdr shim_dladdr
+#include "display/apple_image.h"
+int shim_dladdr(const void *s,struct xsim_dl_info *i) {
+    (void)s;i->path="synthetic-host-ABI";i->base=base;errno=37;return 1;
+}
+#define getuid shim_uid
+#define geteuid shim_uid
+#define __error shim_errno
+#define fflush shim_flush
+#define open shim_open
+#define dlopen shim_dlopen
+#define dlsym shim_dlsym
+#define dlclose shim_close
+#include "bootstrap_runtime_launch.c"
+'''.replace('\\n', '\n')
+
+
+class PrelookupGateTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        BASE.mkdir(parents=True, exist_ok=True)
+        cls.build = Path(tempfile.mkdtemp(dir=BASE, prefix='actual-gate-'))
+        source = cls.build / 'host_abi_shim.c'
+        source.write_text(SHIM.replace('#include "bootstrap_runtime_launch.c"', ''))
+        cls.binary = cls.build / 'helper'
+        command = ['cc', '-std=c11', '-O0', '-g', '-Wall', '-Wextra', '-I'+str(ROOT/'native'), '-include', str(source), str(ROOT/'native/bootstrap_runtime_launch.c'), '-o', str(cls.binary)]
+        start = time.time()
+        r = subprocess.run(command, capture_output=True, text=True)
+        (cls.build/'build.json').write_text(json.dumps(dict(command=command,exit_code=r.returncode,stdout=r.stdout,stderr=r.stderr,elapsed_seconds=time.time()-start,
+            source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),mode='synthetic Linux ABI shim; actual helper/gate source'),indent=2))
+        if r.returncode: raise RuntimeError(r.stderr)
+
+    def start(self, controls=None, default=True, fail=False, before_start=None):
+        d=Path(tempfile.mkdtemp(dir=self.build,prefix='case-'));gate=d/'gate';gate.mkdir(mode=0o700)
+        env=dict(os.environ);env.pop('XSIM_BOOTSTRAP_PRELOOKUP_DIR',None);env.pop('XSIM_BOOTSTRAP_PRELOOKUP_NONCE',None)
+        if default:env['XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO']='1'
+        else:env.pop('XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO',None)
+        if fail:env['SHIM_FAIL']='1'
+        if controls is not None:
+            env.update(XSIM_BOOTSTRAP_PRELOOKUP_DIR=str(gate),XSIM_BOOTSTRAP_PRELOOKUP_NONCE='a'*64)
+            env.update(controls)
+            env={k:v for k,v in env.items() if v is not None}
+        argv=[str(self.binary),'synthetic-library','service','/data',str(d/'out'),str(d/'err'),'/original/launchctl','start','com.apple.lsd','--','HOME=/data','XPC=service']
+        if before_start:before_start(gate,env)
+        start=time.time();p=subprocess.Popen(argv,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        p.evidence=(d,argv,start);return p,gate
+
+    def finish(self,p,expected):
+        out,err=p.communicate(timeout=35);d,argv,start=p.evidence
+        (d/'stdout').write_text(out);(d/'stderr').write_text(err)
+        (d/'run.json').write_text(json.dumps(dict(command=argv,exit_code=p.returncode,elapsed_seconds=time.time()-start),indent=2))
+        self.assertEqual(p.returncode,expected,out+err);return out
+
+    def ready(self,p,g):
+        end=time.monotonic()+3
+        while not (g/'ready').exists() and p.poll() is None and time.monotonic()<end:time.sleep(.005)
+        self.assertTrue((g/'ready').exists());record=(g/'ready').read_text()
+        self.assertTrue(record.startswith('xsim-prelookup-v1 '+'a'*64+' '+str(p.pid)+' '));return record
+
+    def publish(self,g,name,text):
+        fd=os.open(g/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,'w') as f:f.write(text)
+
+    def test_ungated_actual_tuple_and_stdio(self):
+        for default in (True,False):
+            p,g=self.start(default=default);out=self.finish(p,0)
+            self.assertEqual(list(g.iterdir()),[])
+            self.assertIn('initial_pid=-1',out);self.assertIn('cpu=1000007 flags=0',out)
+            self.assertIn('errno=37',out)
+            self.assertIn('SHIM argv[2]=com.apple.lsd',out);self.assertIn('SHIM env[0]=HOME=/data',out)
+            self.assertNotIn('XSIM_BOOTSTRAP_PRELOOKUP',out)
+            self.assertEqual(out.count('SHIM fd='),0 if default else 2)
+
+    def test_opt_in_gate_holds_actual_call_and_releases_once(self):
+        p,g=self.start({});r=self.ready(p,g);self.assertIsNone(p.poll())
+        self.assertFalse((g.parent/'out').exists())
+        self.publish(g,'go',r.replace('before-launch_sim_spawn','go'))
+        out=self.finish(p,0);self.assertNotIn('SHIM fd=',out);self.assertNotIn('XSIM_BOOTSTRAP_PRELOOKUP',out)
+        self.assertIn('errno=37',out)
+        self.assertTrue((g/'consumed').exists())
+        with self.assertRaises(FileExistsError):self.publish(g,'go','duplicate')
+
+    def test_partial_empty_and_malformed_controls_refuse(self):
+        for controls in ({'XSIM_BOOTSTRAP_PRELOOKUP_NONCE':None},{'XSIM_BOOTSTRAP_PRELOOKUP_DIR':None},
+                         {'XSIM_BOOTSTRAP_PRELOOKUP_NONCE':''},{'XSIM_BOOTSTRAP_PRELOOKUP_NONCE':'z'*64},
+                         {'XSIM_BOOTSTRAP_PRELOOKUP_DIR':'relative'}):
+            p,g=self.start(controls);self.assertNotIn('Original launch_sim_spawn',self.finish(p,78))
+
+    def test_abort_wins_and_wrong_record_refuses_without_spawn(self):
+        for kind in ('abort','wrong-nonce','wrong-pid','wrong-request','symlink','directory','both'):
+            p,g=self.start({});r=self.ready(p,g)
+            if kind in ('abort','both'):self.publish(g,'abort',r.replace('before-launch_sim_spawn','abort'))
+            if kind=='symlink':(g/'go').symlink_to(g/'ready')
+            elif kind=='directory':(g/'go').mkdir()
+            elif kind!='abort':
+                value=r.replace('before-launch_sim_spawn','go')
+                if kind=='wrong-nonce':value=value.replace('a'*64,'b'*64)
+                if kind=='wrong-pid':value=value.replace(' '+str(p.pid)+' ',' 1 ')
+                if kind=='wrong-request':value=value.replace(r.split()[3],'0'*16)
+                self.publish(g,'go',value)
+            self.assertNotIn('SHIM label=',self.finish(p,78))
+
+    def test_actual_failure_one_negative_pid_is_not_errno(self):
+        p,g=self.start(fail=True);out=self.finish(p,78)
+        self.assertIn('result=1 actual_child_pid=-1',out);self.assertNotIn('launch_sim_waitpid result=',out)
+
+    def test_preexisting_replay_records_and_directory_permissions_refuse(self):
+        for name in ('ready','go','abort','consumed','.publishing'):
+            p,g=self.start({},before_start=lambda g,e:(g/name).write_text('old-run'))
+            self.assertNotIn('SHIM label=',self.finish(p,78))
+        p,g=self.start({},before_start=lambda g,e:g.chmod(0o755))
+        self.assertNotIn('SHIM label=',self.finish(p,78))
+
+    def test_replaced_directory_and_nonregular_release_refuse(self):
+        p,g=self.start({});r=self.ready(p,g);old=g.with_name('old-gate');g.rename(old);g.mkdir(mode=0o700)
+        self.publish(old,'go',r.replace('before-launch_sim_spawn','go'))
+        self.assertNotIn('SHIM label=',self.finish(p,78))
+        p,g=self.start({});r=self.ready(p,g);os.mkfifo(g/'go',0o600)
+        self.assertNotIn('SHIM label=',self.finish(p,78))
+
+    def test_deadline_still_expires_during_actual_pinned_debugger_stop(self):
+        p,g=self.start({});r=self.ready(p,g);d=g.parent;marker=d/'ptrace-stopped.json';script=d/'deadline.gdb'
+        script.write_text('set pagination off\nset confirm off\npython\nimport gdb,json,pathlib,time,os\n'
+            +"assert gdb.selected_inferior().pid=="+str(p.pid)+'\n'
+            +"pathlib.Path("+repr(str(marker))+").write_text(json.dumps(dict(inferior=gdb.selected_inferior().pid,debugger=os.getpid(),started=time.monotonic())))\n"
+            +'time.sleep(30.1)\nend\ndetach\n')
+        debugger='/mnt/DATA/xsim-linux-cache/bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
+        command=['env','SHELL=/bin/sh','timeout','--signal=INT','--kill-after=10','580',debugger,'-q','-nx','-batch','-p',str(p.pid),'-x',str(script)]
+        start=time.time();observer=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        end=time.monotonic()+4
+        while not marker.exists() and observer.poll() is None and time.monotonic()<end:time.sleep(.01)
+        self.assertTrue(marker.exists(),'actual pinned debugger did not stop the helper')
+        self.publish(g,'go',r.replace('before-launch_sim_spawn','go'))
+        out,err=observer.communicate(timeout=35)
+        (d/'debugger.stdout').write_text(out);(d/'debugger.stderr').write_text(err)
+        (d/'debugger.json').write_text(json.dumps(dict(command=command,exit_code=observer.returncode,elapsed_seconds=time.time()-start),indent=2))
+        self.assertEqual(observer.returncode,0,out+err);self.assertIn('detached',out)
+        self.assertNotIn('SHIM label=',self.finish(p,78));self.assertGreaterEqual(time.time()-start,30)
+
+    def test_unreleased_signal_never_enters_spawn(self):
+        p,g=self.start({});self.ready(p,g);os.kill(p.pid,signal.SIGTERM)
+        self.assertNotIn('SHIM label=',self.finish(p,-signal.SIGTERM))
+
+
+if __name__=='__main__':unittest.main()

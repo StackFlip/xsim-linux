@@ -140,6 +140,372 @@ class NestedNamespacePrerequisiteTests(unittest.TestCase):
         self.run_nested(qualified=True)
 
 
+PRELOOKUP = Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/owned-nested-prelookup-preparation-20261027-r1'
+
+
+def prelookup_nested_worker(build, output, case):
+    """Real outer-observer/nested-owner fixture, including the production callable."""
+    import copy
+    import plistlib
+    import types
+    w=PRELOOKUP.resolve();d=Path(output);d.mkdir()
+    # This worker's test module imported the retained baseline deliberately.
+    # Remove only that test setup before exercising the exact child loader.
+    for name in ('helper_auth','controller','launch_observer','mapped_image','tools.observe_parent_unload','tools.observe_lsd_registration'):
+        sys.modules.pop(name,None)
+    spec=importlib.util.spec_from_file_location('prelookup_entrypoint',w/'execution-capsule/entrypoint.py')
+    entry=importlib.util.module_from_spec(spec);spec.loader.exec_module(entry)
+    bindings=json.loads((w/'execution-capsule/binding.json').read_text())['source_bindings']
+    modules=entry.bind_sources(bindings);caller=modules['controller'];auth=modules['helper_auth']
+    (d/'child-module-binding.json').write_text(json.dumps(entry.module_proof(modules),indent=2)+'\n')
+    gate=caller.new_gate(d)
+    root=d/'tree';root.mkdir()
+    for name in ('lower','prefix','work','view','proc'):(root/name).mkdir()
+    build=Path(build);loader=build/'loader';helper=build/'helper';library=build/'liblaunch_sim.so'
+    for role in ('init','service','session'):shutil.copyfile(helper,root/'lower'/(role+'-image'))
+    ready=root/'ready';go=root/'legacy-go'
+    mode='bounded' if case=='bound' else 'macho' if case=='macho-layout' else 'full'
+    if case=='macho-layout':
+        image=bytearray(0xa000)
+        struct.pack_into('>II',image,0,0xcafebabe,1)
+        struct.pack_into('>IIIII',image,8,0x01000007,3,0x8000,0x2000,12)
+        struct.pack_into('<8I',image,0x8000,0xfeedfacf,0x01000007,3,6,1,72,0,0)
+        struct.pack_into('<II16sQQQQIIII',image,0x8020,0x19,72,b'__TEXT',0,0x2000,0,0x2000,5,5,0,0)
+        library=root/'liblaunch_sim.macho';library.write_bytes(image)
+        image=bytearray(4096)
+        struct.pack_into('<8I',image,0,0xfeedfacf,0x01000007,3,2,1,72,0,0)
+        struct.pack_into('<II16sQQQQIIII',image,32,0x19,72,b'__TEXT',0x100000000,4096,0,4096,5,5,0,0)
+        helper=root/'thin-helper.macho';helper.write_bytes(image)
+    argv=[str(loader),str(ready),str(go),str(helper),str(library),mode,str(build/'copied-helper')]
+    command=[str(loader),'--owner-tree',str(root),*argv[1:]]
+    env=dict(os.environ,XSIM_BOOTSTRAP_PRELOOKUP_DIR=gate['target_path'],XSIM_BOOTSTRAP_PRELOOKUP_NONCE=gate['nonce'])
+    start=time.time();server=subprocess.Popen(command,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    chain=None;request=None;result=None
+    def capture(pid):
+        p=Path('/proc')/str(pid);raw=(p/'stat').read_text();f=raw[raw.rindex(')')+2:].split();st=(p/'root').stat()
+        return dict(pid=pid,start=f[19],ppid=int(f[1]),raw_stat=raw,status=(p/'status').read_text(),
+                    argv=[a.decode() for a in (p/'cmdline').read_bytes().split(b'\0') if a],
+                    namespaces={n:os.readlink(p/'ns'/n) for n in ('pid','mnt')},
+                    namespace_inodes={n:(p/'ns'/n).stat().st_ino for n in ('pid','mnt')},
+                    root=dict(device=st.st_dev,inode=st.st_ino),maps=(p/'maps').read_text(),mountinfo=(p/'mountinfo').read_text())
+    try:
+        end=time.monotonic()+6
+        while not (Path(gate['path'])/'ready').exists() and server.poll() is None and time.monotonic()<end:time.sleep(.01)
+        if not (Path(gate['path'])/'ready').exists():raise AssertionError('real nested prelookup gate unavailable; no fallback')
+        matches=[]
+        for p in Path('/proc').iterdir():
+            if not p.name.isdigit():continue
+            try:
+                if (p/'cmdline').read_bytes().split(b'\0')[:-1]==[a.encode() for a in argv]:matches.append(int(p.name))
+            except FileNotFoundError:pass
+        if len(matches)!=1:raise AssertionError('exact target request ambiguous: '+repr(matches))
+        pid=matches[0];chain=[capture(pid)]
+        for _ in range(4):chain.append(capture(chain[-1]['ppid']))
+        if chain[-1]['pid']!=server.pid:raise AssertionError('wrong actual owner tree')
+        observer=capture(os.getpid());roles={}
+        for name,row in zip(('target','session','service','init','server'),chain):
+            roles[name]=dict(pid=row['pid'],start=row['start'],ppid=row['ppid'],argv=row['argv'],exe_sha256=sha('/proc/%d/exe'%row['pid']))
+            if name in ('init','service','session'):roles[name].update(image=str(root/'view'/(name+'-image')),image_sha256=sha(build/'helper'))
+        definition=root/'lower/service.plist';definition.write_bytes(plistlib.dumps(dict(Label='synthetic.shellspawn',ProgramArguments=roles['service']['argv'])))
+        startup=root/'startup.json';startup.write_text(json.dumps(dict(owner='xsim-bootstrap',provider_snapshot_sha256='synthetic-only',
+            prefix=str(root/'prefix'),server=roles['server'],root=chain[-1]['root'],namespaces=chain[-1]['namespaces']),indent=2))
+        (root/'prefix/.init.pid').write_text(str(server.pid)+'\n')
+        context=dict(schema='nested-helper-owner-v1',owner='xsim-bootstrap',startup=str(startup),startup_sha256=sha(startup),provider_snapshot_sha256='synthetic-only',
+            observer=dict(pid=observer['pid'],start=observer['start'],namespaces=observer['namespaces']),roles=roles,root=chain[-1]['root'],prefix=str(root/'prefix'),
+            overlay=dict(mountpoint=str(root/'view'),lowerdir=str(root/'lower'),upperdir=str(root/'prefix'),workdir=str(root/'work')),
+            service=dict(path=str(root/'view/service.plist'),sha256=sha(definition),label='synthetic.shellspawn'),
+            debugger=dict(path=caller.DEBUGGER_EXEC,sha256=caller.DEBUGGER_EXEC_SHA,wrapper=caller.DEBUGGER,wrapper_sha256=caller.DEBUGGER_SHA))
+        path=d/'owner.json';path.write_text(json.dumps(context,indent=2))
+        symbols=json.loads((build/'symbols.json').read_text())
+        config=json.loads((w/'launch-trigger-config.json').read_text());stages=copy.deepcopy(config['stages'])
+        for role,symbol in [('spawn_entry','exercise'),('bootstrap_lookup_return','fixture_lookup'),('fileport_stdout_return','fixture_stdout'),
+                            ('fileport_stderr_return','fixture_stderr'),('mmap_return','fixture_mmap'),('mmap_error_return','fixture_mmap_error'),('bridge_spawn_return','fixture_bridge')]:
+            stages[role]['vm']=symbols[symbol]
+        stages['spawn_entry']['capture']={k:v for k,v in stages['spawn_entry']['capture'].items() if k not in ('label','executable','directory')}
+        stages['spawn_entry']['capture']['synthetic_mode']='rdi'
+        if case=='fault':stages['outer_spawn_return']['finish']=False
+        if case=='bound':stages['spawn_entry']['vm']=symbols['boundary']
+        return_vms=[0xdc5,0xe0b,0xf16,0xf2b,0xfbe,0x108b,0x110c] if case=='macho-layout' else [symbols[n] for n in ('exercise','fixture_lookup','fixture_stdout','fixture_stderr','fixture_mmap','fixture_mmap_error','fixture_bridge')]
+        request=dict(p=dict(pid=pid,start=chain[0]['start']),argv=argv,window_deadline_monotonic=time.monotonic()+970,owner_context=dict(path=str(path),sha256=sha(path)),
+            authentication=dict(helper_file=str(helper),loader_file=str(loader),loader_sha=sha(loader),launch_file=str(library),launch_sha=sha(library),
+                argv0=str(loader),argv1=str(ready),return_vms=return_vms),
+            gate=gate,config=str(w/'launch-trigger-config.json'),config_sha256=sha(w/'launch-trigger-config.json'),output=str(d/'observer'),
+            source_root='/workspace',source_bindings=bindings,synthetic_only=True,synthetic_stages=stages)
+        (d/'before.json').write_text(json.dumps(dict(observer=observer,chain=chain),indent=2))
+        (d/'request.json').write_text(json.dumps(request,indent=2))
+        proof=caller.authenticate_request(request)
+        if proof['namespace_links']['pid']==observer['namespaces']['pid']:raise AssertionError('positive fixture is not nested')
+        if not proof['liblaunch_sim']['slide']:raise AssertionError('missing relocation')
+        (d/'pre-attach-proof.json').write_text(json.dumps(proof,indent=2))
+        if case=='macho-layout':
+            if proof['liblaunch_sim']['layout']['slice_offset']!=0x8000 or proof['helper_layout']['mapping_vm']!=0x100000000:raise AssertionError('Mach-O slice/VM translation lost')
+            if len(proof['liblaunch_sim']['return_sites'])!=7:raise AssertionError('entry and six return sites not authenticated')
+            caller.publish(request,'go',caller.message(request,'go'))
+            end=time.monotonic()+3
+            while not (root/'wait-status').exists() and time.monotonic()<end:time.sleep(.01)
+            if int((root/'wait-status').read_text())!=0:raise AssertionError('synthetic metadata target exit differs')
+            (d/'mach-o-scope.json').write_text(json.dumps(dict(metadata_only=True,original_images_executed=[],debugger_attached=False,
+                scope='real nested Linux mapping of synthetic universal Mach-O metadata, not Mach-O execution through Darling'),indent=2))
+        elif case=='refusals':
+            refusals=[]
+            for name,mutation,reason in [
+                ('missing-owner',lambda r:r.update(owner_context={}), 'missing owner context'),
+                ('stale-birth',lambda r:r['p'].update(start='1'),'target lifetime differs'),
+                ('wrong-request',lambda r:r['argv'].append('foreign'),'exact selected request argv differs'),
+                ('wrong-ready',lambda r:r['gate'].update(nonce='0'*64),'gate nonce/request/lifetime'),
+                ('wrong-view',lambda r:r['gate'].update(target_path='/missing'),'No such file'),
+                ('late-original-window',lambda r:r.update(window_deadline_monotonic=time.monotonic()+1),'insufficient original window remaining'),
+                ('malformed-original-window',lambda r:r.update(window_deadline_monotonic=True),'original window deadline missing or malformed'),
+            ]:
+                bad=copy.deepcopy(request);mutation(bad);bad['output']=str(d/('refusal-'+name))
+                with patch.object(subprocess,'Popen',side_effect=AssertionError('debugger launched before refusal')):
+                    try:caller.prepare_observer(bad)
+                    except (ValueError,OSError) as e:
+                        if reason not in str(e):raise AssertionError((name,str(e),reason))
+                        refusals.append(dict(name=name,error=str(e),debugger_launched=False))
+                    else:raise AssertionError(name+' did not refuse')
+            (d/'refusals.json').write_text(json.dumps(refusals,indent=2))
+            for name,mutation,reason in [
+                ('wrong-startup',lambda c:c.update(startup_sha256='0'*64),'stale server startup'),
+                ('wrong-server',lambda c:c['roles']['server'].update(pid=os.getpid()),'wrong server/startup'),
+                ('missing-parent',lambda c:c['roles'].pop('session'),'missing or ambiguous owner parent'),
+                ('wrong-root',lambda c:c['root'].update(inode=0),'foreign target root'),
+                ('wrong-overlay',lambda c:c['overlay'].update(workdir='/foreign'),'foreign prefix overlay backing'),
+                ('wrong-service',lambda c:c['service'].update(sha256='0'*64),'service definition hash changed'),
+                ('inner-pid',lambda c:c['roles']['target'].update(pid=int((Path(gate['path'])/'ready').read_text().split()[2])),'target lifetime differs'),
+            ]:
+                bad_context=copy.deepcopy(context);mutation(bad_context);cp=d/(name+'-context.json');cp.write_text(json.dumps(bad_context))
+                bad=copy.deepcopy(request);bad['owner_context']=dict(path=str(cp),sha256=sha(cp));bad['output']=str(d/('refusal-'+name))
+                with patch.object(subprocess,'Popen',side_effect=AssertionError('debugger launched before refusal')):
+                    try:caller.prepare_observer(bad)
+                    except (ValueError,OSError) as e:
+                        if reason not in str(e):raise AssertionError((name,str(e),reason))
+                        refusals.append(dict(name=name,error=str(e),debugger_launched=False))
+                    else:raise AssertionError(name+' did not refuse')
+            # Real foreign tracer, not manufactured /proc status.
+            import ctypes
+            libc=ctypes.CDLL(None,use_errno=True)
+            if libc.ptrace(16,pid,None,None):raise OSError(ctypes.get_errno(),'synthetic PTRACE_ATTACH')
+            os.waitpid(pid,os.WUNTRACED)
+            try:
+                with patch.object(subprocess,'Popen',side_effect=AssertionError('debugger launched with foreign tracer')):
+                    try:caller.authenticate_request(request)
+                    except ValueError as e:
+                        if 'foreign task tracer' not in str(e):raise
+                        refusals.append(dict(name='actual-foreign-tracer',error=str(e),debugger_launched=False))
+                    else:raise AssertionError('foreign tracer admitted')
+            finally:
+                if libc.ptrace(17,pid,None,None):raise OSError(ctypes.get_errno(),'synthetic PTRACE_DETACH')
+            (d/'refusals.json').write_text(json.dumps(refusals,indent=2))
+            os.kill(pid,signal.SIGSTOP)
+            end=time.monotonic()+1
+            while auth.process_identity(pid,chain[0]['start'])['state']!='T':
+                if time.monotonic()>=end:raise AssertionError('synthetic helper did not stop for ownership test')
+                time.sleep(.001)
+            os.chown(gate['path'],123,0)
+            try:
+                with patch.object(subprocess,'Popen',side_effect=AssertionError('debugger launched after gate ownership change')):
+                    try:caller.authenticate_request(request)
+                    except ValueError as e:
+                        if 'gate directory identity/ownership changed' not in str(e):raise
+                        refusals.append(dict(name='actual-gate-ownership-change',error=str(e),debugger_launched=False))
+                    else:raise AssertionError('changed gate owner admitted')
+            finally:os.chown(gate['path'],0,0);os.kill(pid,signal.SIGCONT)
+            (d/'refusals.json').write_text(json.dumps(refusals,indent=2))
+            caller.publish(request,'abort',caller.message(request,'abort'))
+        elif case=='foreign':
+            foreign=d/'foreign-tree';foreign.mkdir()
+            for name in ('lower','prefix','work','view','proc'):(foreign/name).mkdir()
+            for role in ('init','service','session'):shutil.copyfile(helper,foreign/'lower'/(role+'-image'))
+            foreign_gate=caller.new_gate(foreign)
+            foreign_env=dict(env,XSIM_BOOTSTRAP_PRELOOKUP_DIR=foreign_gate['path'],XSIM_BOOTSTRAP_PRELOOKUP_NONCE=foreign_gate['nonce'])
+            foreign_command=[str(loader),'--owner-tree',str(foreign),*argv[1:]]
+            other=subprocess.Popen(foreign_command,env=foreign_env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            try:
+                end=time.monotonic()+4
+                while not Path(foreign_gate['path'],'ready').exists() and time.monotonic()<end:time.sleep(.01)
+                if not Path(foreign_gate['path'],'ready').exists():raise AssertionError('real unrelated nested tree unavailable')
+                matches=[]
+                for p in Path('/proc').iterdir():
+                    if not p.name.isdigit() or int(p.name)==pid:continue
+                    try:
+                        if (p/'cmdline').read_bytes().split(b'\0')[:-1]==[a.encode() for a in argv]:matches.append(int(p.name))
+                    except FileNotFoundError:pass
+                if len(matches)!=1:raise AssertionError(matches)
+                foreign_pid=matches[0];foreign_row=capture(foreign_pid)
+                if foreign_row['namespaces']['pid']==chain[0]['namespaces']['pid']:raise AssertionError('unrelated namespace is shared')
+                (d/'foreign-before.json').write_text(json.dumps(dict(target=foreign_row,server=capture(other.pid),command=foreign_command,prefix=str(foreign/'prefix')),indent=2))
+                with patch.object(subprocess,'Popen',side_effect=AssertionError('debugger launched for foreign/duplicate tree')):
+                    for label,bad,reason in [('duplicate',request,'missing or duplicate exact helper request'),
+                        ('foreign-target',dict(request,p=dict(pid=foreign_pid,start=foreign_row['start'])),'target lifetime differs')]:
+                        try:caller.authenticate_request(bad)
+                        except ValueError as e:
+                            if reason not in str(e):raise
+                            (d/(label+'-refusal.json')).write_text(json.dumps(dict(reason=str(e),debugger_launched=False),indent=2))
+                        else:raise AssertionError(label+' admitted')
+            finally:
+                (foreign/'stop').touch();fo,fe=other.communicate(timeout=7)
+                (d/'foreign.stdout').write_text(fo);(d/'foreign.stderr').write_text(fe)
+            caller.publish(request,'abort',caller.message(request,'abort'))
+        elif case in ('death','exec','argv','owner-change','window-change'):
+            def gap():
+                if case=='owner-change':path.write_text(path.read_text()+' ')
+                elif case=='window-change':request['window_deadline_monotonic']=time.monotonic()+1
+                else:
+                    os.kill(pid,{'death':signal.SIGTERM,'exec':signal.SIGUSR2,'argv':signal.SIGUSR1}[case]);time.sleep(.08)
+            with patch.object(subprocess,'Popen',side_effect=AssertionError('debugger launched after stale authentication')):
+                try:caller.launch_observer(request,before_launch=gap)
+                except (ValueError,OSError) as e:
+                    if case=='window-change' and 'insufficient original window remaining' not in str(e):raise
+                    (d/'gap-refusal.json').write_text(json.dumps(dict(reason=str(e),debugger_launched=False),indent=2))
+                else:raise AssertionError('authentication-to-launch change was accepted')
+        elif case in ('source-failure','arm-failure','attach-death','debugger-death','controller-crash','pre-go-owner-change'):
+            if case=='source-failure':request['source_bindings']=copy.deepcopy(bindings);request['source_bindings']['helper_auth']['sha256']='0'*64
+            if case=='arm-failure':request['synthetic_stages']['spawn_entry']['vm']=0x1000000000;request['expect_prearm_refusal']=True
+            real_popen=subprocess.Popen;real_verify=caller.verify_arm
+            if case=='attach-death':
+                def dead_attach(*args,**kwargs):os.kill(pid,signal.SIGKILL);time.sleep(.03);return real_popen(*args,**kwargs)
+                caller.subprocess.Popen=dead_attach
+            elif case=='debugger-death':
+                def dead_debugger(*args):
+                    real_verify(*args);os.kill(args[1]['debugger']['pid'],signal.SIGKILL);raise ValueError('synthetic debugger death before go')
+                caller.verify_arm=dead_debugger
+            elif case=='pre-go-owner-change':
+                def changed_owner(*args):path.write_text(path.read_text()+' ');return real_verify(*args)
+                caller.verify_arm=changed_owner
+            elif case=='controller-crash':
+                import ctypes
+                if ctypes.CDLL(None,use_errno=True).prctl(36,1,0,0,0):raise OSError('synthetic subreaper unavailable')
+                def crash(*args):
+                    real_verify(*args)
+                    (d/'crash-debugger.json').write_text(json.dumps(args[1]['debugger'],indent=2))
+                    os._exit(99)
+                child_controller=os.fork()
+                if not child_controller:
+                    caller.verify_arm=crash;caller.launch_observer(request);os._exit(98)
+                waited,status=os.waitpid(child_controller,0)
+                if waited!=child_controller or not os.WIFEXITED(status) or os.WEXITSTATUS(status)!=99:raise AssertionError('controller crash control failed')
+                (d/'controller-wait.json').write_text(json.dumps(dict(pid=waited,raw_status=status),indent=2))
+            try:
+                if case!='controller-crash':
+                    try:record=caller.launch_observer(request)
+                    except ValueError as error:(d/'expected-observer-refusal.json').write_text(json.dumps(dict(reason=str(error)),indent=2))
+                    else:
+                        if case!='arm-failure' or not record['error'] or record['validations'] or record['hardware_sites_before_final_detach']!=0:raise AssertionError('expected observer failure missing')
+                        (d/'expected-arm-refusal.json').write_text(json.dumps(record,indent=2))
+            finally:caller.subprocess.Popen=real_popen;caller.verify_arm=real_verify
+            if Path(gate['path'],'go').exists():raise AssertionError('failure released the gate')
+            end=time.monotonic()+(33 if case=='controller-crash' else 4)
+            while not (root/'wait-status').exists() and time.monotonic()<end:time.sleep(.01)
+            if not (root/'wait-status').exists():raise AssertionError('failed helper has no actual terminal wait')
+            status=int((root/'wait-status').read_text())
+            if case=='attach-death':
+                if not os.WIFSIGNALED(status) or os.WTERMSIG(status)!=signal.SIGKILL:raise AssertionError(status)
+            elif not os.WIFEXITED(status) or os.WEXITSTATUS(status)!=78:raise AssertionError(status)
+            if case=='controller-crash':
+                debugger=json.loads((d/'crash-debugger.json').read_text());orphan=debugger['ppid'];end=time.monotonic()+5
+                while True:
+                    wp,ws=os.waitpid(orphan,os.WNOHANG)
+                    if wp:break
+                    if time.monotonic()>=end:raise AssertionError('orphan debugger timeout not reaped')
+                    time.sleep(.01)
+                (d/'orphan-wrapper-wait.json').write_text(json.dumps(dict(pid=wp,raw_status=ws,scope='actual synthetic subreaper wait of owned debugger timeout'),indent=2))
+            (d/'failure-target-wait.json').write_text(json.dumps(dict(raw_status=status,parent=roles['session'],scope='actual synthetic target parent terminal wait'),indent=2))
+        else:
+            after_attach=None
+            if case=='postattach-owner-change':
+                request.update(synthetic_prearm_barrier=True,expect_prearm_refusal=True)
+                def after_attach():path.write_text(path.read_text()+' ')
+            if case=='entrypoint-path':
+                m=json.loads((w/'execution-capsule/binding.json').read_text())
+                rp=d/'entrypoint-request.json';rp.write_text(json.dumps(request,indent=2))
+                command=['env','-i',*[k+'='+v for k,v in m['environment'].items()],m['python'],'-B',str(w/'execution-capsule/entrypoint.py'),
+                    '--mode','synthetic','--manifest',str(w/'execution-capsule/binding.json'),'--manifest-sha256',sha(w/'execution-capsule/binding.json')]
+                for key in ('owner','controller','qualification','observer','config','rollback'):command+=['--'+key,m[key]]
+                command+=['--request',str(rp)]
+                started=time.time();r=subprocess.run(command,cwd='/workspace',capture_output=True,text=True,timeout=40)
+                (d/'entrypoint.stdout').write_text(r.stdout);(d/'entrypoint.stderr').write_text(r.stderr)
+                (d/'entrypoint.json').write_text(json.dumps(dict(command=command,exit_code=r.returncode,elapsed_seconds=time.time()-started),indent=2))
+                if r.returncode:raise AssertionError(r.stdout+r.stderr)
+                bound=json.loads(r.stdout)
+                if not bound['callable_binding'] or not bound['renderer_binding']:raise AssertionError('full entrypoint callable binding differs')
+                result=bound['synthetic']
+            else:result=caller.launch_observer(request,total_bound=2 if case=='bound' else 25,after_attach=after_attach)
+            (d/'observer-result.json').write_text(json.dumps(result,indent=2))
+            if case=='postattach-owner-change':
+                if 'owner context changed' not in result['error'] or result['validations'] or result['hardware_sites_before_final_detach']!=0:raise AssertionError('failed prearm guard armed hardware')
+                if Path(gate['path'],'go').exists():raise AssertionError('released failed guard')
+            elif result['error'] is not None:raise AssertionError(result['error'])
+            if case!='postattach-owner-change' and result['pid']!=pid:raise AssertionError('inner PID was followed')
+            if case=='bound':
+                if result['outcome']!='bounded':raise AssertionError(result['outcome'])
+            elif case!='postattach-owner-change':
+                kinds=[e['kind'] for e in result['events']]
+                expected=['spawn_entry','bootstrap_lookup_return','fileport_stdout_return','fileport_stderr_return','mmap_return','bridge_spawn_return','outer_spawn_return']
+                if case=='fault':expected+=['fault_delivery']
+                if kinds!=expected:raise AssertionError((kinds,expected))
+                if len(result['traps'])!=1:raise AssertionError('ordinary int3 lost or duplicated')
+                if case=='fault' and (result['hardware_site_counts'][-1]!=0 or result['events'][-1]['signal']!='SIGSEGV'):raise AssertionError('fault transition')
+                if max(result['hardware_site_counts'])>4:raise AssertionError('hardware bound')
+            end=time.monotonic()+3
+            while not (root/'wait-status').exists() and time.monotonic()<end:time.sleep(.01)
+            if not (root/'wait-status').exists():raise AssertionError('no actual parent terminal wait')
+            status=int((root/'wait-status').read_text())
+            if case=='postattach-owner-change':
+                if not os.WIFEXITED(status) or os.WEXITSTATUS(status)!=78:raise AssertionError('unreleased helper did not abort')
+            elif not os.WIFSIGNALED(status) or os.WTERMSIG(status)!=signal.SIGSEGV:raise AssertionError('synthetic terminal signal differs')
+            (d/'actual-target-wait.json').write_text(json.dumps(dict(raw_status=status,parent=roles['session'],scope='synthetic target actual parent wait only'),indent=2))
+        # No remaining target tracer; the target may already have been reaped.
+        try:
+            for task in Path('/proc/%d/task'%pid).iterdir():
+                if auth._fields((task/'status').read_text())['TracerPid']!=['0']:raise AssertionError('remaining tracer')
+        except FileNotFoundError:pass
+    finally:
+        (root/'stop').touch();out,err=server.communicate(timeout=7)
+        (d/'server.stdout').write_text(out);(d/'server.stderr').write_text(err)
+        (d/'invocation.json').write_text(json.dumps(dict(command=command,exit_code=server.returncode,elapsed_seconds=time.time()-start,
+            case=case,original_images_executed=[],synthetic_only=True),indent=2))
+        if chain:
+            remaining=[]
+            for row in chain:
+                try:
+                    current=auth.process_identity(row['pid'],row['start'])
+                    if current['state'] not in ('Z','X'):remaining.append(current)
+                except (OSError,ValueError):pass
+            (d/'descendant-absence.json').write_text(json.dumps(dict(remaining_live=remaining),indent=2))
+            if remaining:raise AssertionError('synthetic descendants remain: '+repr(remaining))
+    print('PRELOOKUP_NESTED_EVIDENCE '+str(d),flush=True)
+
+
+class OwnedNestedPrelookupTests(unittest.TestCase):
+    def run_case(self,case):
+        AuthenticationFixture.setUpClass()
+        output=Path(tempfile.mkdtemp(dir=BASE,prefix='owned-nested-command-'))
+        command=['docker','exec','--user','root','--workdir','/workspace','xsim-bootstrap','env','PYTHONDONTWRITEBYTECODE=1',
+            'PYTHONPATH=/workspace:/workspace/tests','/usr/bin/python3','-B','-c',
+            'from test_bootstrap_helper_authentication import prelookup_nested_worker;import sys;prelookup_nested_worker(*sys.argv[1:])',
+            str(AuthenticationFixture.root),str(output/'capture'),case]
+        start=time.time();r=subprocess.run(command,capture_output=True,text=True,timeout=65)
+        (output/'stdout').write_text(r.stdout);(output/'stderr').write_text(r.stderr)
+        (output/'run.json').write_text(json.dumps(dict(command=command,exit_code=r.returncode,elapsed_seconds=time.time()-start),indent=2))
+        self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+
+    def test_real_nested_pinned_debugger_fault_path(self):self.run_case('fault')
+    def test_real_nested_pinned_debugger_outer_return_detach(self):self.run_case('normal')
+    def test_real_nested_request_refusals_before_debugger(self):self.run_case('refusals')
+    def test_real_authentication_to_launch_lifetime_barriers(self):
+        for case in ('death','exec','argv','owner-change','window-change'):
+            with self.subTest(case=case):self.run_case(case)
+    def test_real_nested_bound_and_interrupt_detach(self):self.run_case('bound')
+    def test_real_unrelated_namespace_and_foreign_prefix_refuse(self):self.run_case('foreign')
+    def test_failed_postattach_owner_guard_detaches_without_arming(self):self.run_case('postattach-owner-change')
+    def test_actual_debugger_source_arm_and_lifetime_failures_never_release(self):
+        for case in ('source-failure','arm-failure','attach-death','debugger-death','pre-go-owner-change'):
+            with self.subTest(case=case):self.run_case(case)
+    def test_controller_crash_after_arm_leaves_gate_to_expire(self):self.run_case('controller-crash')
+    def test_real_nested_universal_macho_entry_and_six_sites(self):self.run_case('macho-layout')
+
+
 def nested_contract_cases(fixture, directory, chain, capture):
     import plistlib
     n = Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/helper-namespace-preparation-20261027-r1'
