@@ -795,3 +795,61 @@ package import. This result grants no source fix or original replay.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+
+## R54 host startup import prerequisite, synthetic preparation, 2026-10-27
+
+At checkpoint `23450454`, the exact outer file launch has the frozen capsule
+as its script import directory; repository cwd does not expose the parent
+`tools` namespace. The binding table names six `tools.*` sources but no
+`tools` parent. Python must find that parent before the authenticated finder
+can supply a submodule. In-container inspect's explicit PYTHONPATH and the
+qualification process's loader do not propagate to this outer interpreter.
+The historical outer environment was not recorded in full; a controlled fresh
+interpreter reproduces the exact missing-tools exception at unchanged
+`run_window3.py:91` / `capsule_imports.py:59` in 0.135 seconds, repeated in
+0.134 seconds. Missing or changed source bytes and a required cache collision
+are excluded by independent hashes and the clean reproduction.
+
+Evidence is `.cache/evidence/bootstrap-host-startup-import-20261027-r1/report.md`,
+with `result.json`, exact commands/streams/status/times/hashes, the authoritative
+brief and live model metadata. Fourteen focused synthetic controls pass with
+their expected outcomes in 2.55 seconds; nine deliberately exit nonzero.
+A separate tools-leaf-only path control also reproduces the error. Setting
+only outer `PYTHONPATH=/home/sal/dev/xsim-linux` makes the unchanged host block
+authenticate all 12 startup sources and construct every runtime command before
+the guarded output mkdir. A separate fresh synthetic driver executes the
+unchanged generated accepted-startup program through its manifest/loader/source
+binding, real argument parsing and output ownership checks, then stops before
+the first mkdir. No runner.main, original runner live invocation, container
+command, lifecycle or original Apple process runs. Original file and -c
+path behavior are modeled explicitly in these drivers.
+
+The smallest proposed correction preserves frozen argv and uses a fresh host
+environment with exactly that absolute repository PYTHONPATH, without an
+inherited suffix. `proposed-launch.json` retains the complete review-only argv
+and environment. Declared modules ignore synthetic file/bytecode shadows,
+unbound cached modules refuse, and startup rebinding replaces poisoned cached
+callables with captured source. The parent `tools` namespace, standard library,
+site processing and undeclared imports remain outside the binding table. A
+concrete shadow `tools/__init__.py` executes in the retained negative control;
+the proposal requires the recorded trusted namespace environment. Inherited
+qualification and child binding checks cover their scoped graphs and injected
+paths, not this previously untested outer file launch. The initial expanded
+matrix's fixture-selector error and corrected attempt are preserved separately;
+no additional normal corrected startup failure appears before the boundaries.
+
+Next prerequisite is independent review of this environment-only preparation
+and its import limits, followed by a separate explicit coordinator decision
+before any new invocation. The prior sole authorization remains exhausted;
+the runner's read-only release validation does not consult external NO-REPLAY
+and cannot replenish authority. Release accepted/unconsumed bytes, NO-REPLAY,
+adapter, frozen capsule/binding/snapshot and budget bytes remain unchanged.
+R54 stays 2/3 closed, installation held, with bound output and attempt-3 absent.
+All 941 source entries and frozen copies match. Reuse clean 933-test/zero-skip
+receipt `9b05bbec`; no broad rerun. This is preparation only, with no counted
+runtime round, Apple advancement, Status/Blocker/PORTING/metric change or GUI
+acceptance advance. The eventual separately authorized measured question stays
+the complete joined original 0xdc5 entry/lookup/applicable-return capture and
+bounded journal-present recovery of the accepted owner.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
