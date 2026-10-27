@@ -1,7 +1,42 @@
 ## Status
-Blocker: Original launchd_sim's operation-4 domain policy callback returns EPERM (1) for the genuine `launchctl start com.apple.lsd` request — its audit-token EUID word 0 differs from the receiver's getuid() 1000 — so the MIG704 handler encodes 0xc001 and replies directly without spawning lsd.
-Evidence: `.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
-Next: Seek fresh structured authority for one direct Darwin-1000 lsd-start window using the existing ungated helper path prepared in `.cache/evidence/bootstrap-direct-matching-caller-20261027-r1/`; retain the optional gated filesystem gap and all closed r54/r56/r57 budgets.
+Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 122.524 seconds, and original lsd startup is not established.
+Evidence: `.cache/evidence/council-lsd-start-20261027-r1/sol/measurement-summary.json`.
+Next: Fresh Kimi K3.1 Pro will independently diagnose the retained council result and use the user's already approved additional direct window; the accepted owner is restored and all earlier windows stay closed.
+
+## Council Sol direct request, 2026-10-27
+
+One genuine direct request ran through the numeric wrapper, which recorded
+Darwin UID/EUID/GID/EGID 1000 and denied root regain while Linux credentials
+remained root. The helper printed its original liblaunch_sim spawn call, but
+the command exited 1 after 122.524 seconds without a spawn result, child PID
+or wait result. No authenticated original lsd lifetime or first failure was
+captured. This does not prove operation-4 passage or the receiver's getuid
+binding, and it does not prove that the earlier EPERM remains the cause.
+
+Receiver target authentication refused before any attachment. The recorded
+observer/target mount-namespace values differ, but the generic AssertionError
+does not identify an exact first failed assertion. No identity predicate was
+weakened. The controller used the required unobserved direct fallback.
+The complete 66,781,168-byte retained server segment is available to the next
+model; it is evidence, not a preselected diagnosis.
+
+The window ran 13:33:50.611080 to 13:38:04.601140 UTC, 253.990 seconds,
+one request and 1/1 closed with no replay. Unload exited 0. Immediate recovery
+strict checks refused a transient host launchctl bootstrap member; later
+unchanged strict owner/census checks pass separately. Accepted snapshot
+85fc6aad/bootstrap-r45-prefix/v83 is restored on server 620265/start 8498100,
+with ten provider hashes, 72 bridge assets, equal 22-entry inventory and
+bridge 35539/start 232788. No original or tracer survives. Earlier failures
+and all closed r54/r56/r57 budgets remain intact. The unchanged 943-test
+zero-skip proof is reused; this round created no qualification or full-suite
+project and Sol changed no tracked file.
+
+Evidence: `.cache/evidence/council-lsd-start-20261027-r1/sol/measurement-summary.json` and the adjacent report.
+Metrics remain 69/60/9 and all four acceptance checks remain false.
+The user has conditionally approved ONE additional direct <=600-second,
+no-replay window for fresh Kimi because this Sol round did not start lsd.
+That condition is met and accepted restoration is proved before handoff.
+Only the next measured original result may change this Blocker again.
 
 
 ## Direct matching-caller component and future window, 2026-10-27

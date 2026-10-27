@@ -1535,3 +1535,56 @@ historical, not these brief readings. Next GLM is 9 for Fable's unchanged
 read-only brief, on the eligible off-peak Z.ai route; no new original window
 or scope is authorized by that routing. All previous model/mechanism stops
 and closed budgets remain intact. Only Sol's run may change Blocker or gates.
+
+
+## Council Sol outcome recorded before fresh Kimi handoff
+
+Sol's measured window is complete. The direct numeric-wrapper request printed
+the original spawn call but exited1 after122.524s without spawn/wait returns.
+Original lsd did not acquire an authenticated lifetime. Receiver authentication
+refused before attachment; policy passage and getuid provider are unknown.
+No current cause is promoted from the earlier r56 theory. The one window is
+1/1 closed after253.990s, and no replay follows.
+
+Accepted restoration is independently recorded by Sol's final unchanged strict
+checks: server620265/start8498100, accepted85fc6aad/r45/v83, ten hashes,72assets,
+equal22inventory, bridge35539 and no originals/tracers. Immediate recovery and
+strict refusals for transient hostlaunchctl remain separate, without invented
+terminal waits. Existing943-test proof is reused, no tracked source changed.
+Measured evidence is `.cache/evidence/council-lsd-start-20261027-r1/sol/measurement-summary.json`.
+
+GLM8's read-only verdict is that the historical UID0 caller context was wrong
+for the intended per-user domain; token construction and receiver UID1000 should
+remain unchanged. This is a model assessment of r56, not proof that the latest
+unobserved call passed policy. Kimi's read-only audit finds repeated preparation
+dominates elapsed time and recommends reusing unchanged proofs, optional
+observation and a concise pre/post owner/evidence/cleanup checklist. It does
+not remove required tests for changed source or qualification for an attachment.
+Both agree that the direct request is the useful next action. Sol's cause is
+unknown, and no disagreement is resolved by guessing a backend result.
+
+Fable's exact read-only task hit its [cyber] filter, preserved at checkpoint
+2849763. It delivered no technical verdict or trailer to integrate. The unchanged
+task is on GLM9, still pending automatic completion; its post-resource prediction
+will be recorded as such and cannot block the startup handoff. GLM8 completed on
+zai-coding-plan/glm-5.3 off-peak, nominal evenGo overridden by the standing rule;
+GLM9 uses the same eligible off-peak route. Before: UNKNOWN, after: UNKNOWN for
+each. The next GLM number is10. All supplied earlier readings remain historical.
+
+The latest user order conditions the next live round on Sol failing to start
+original lsd, including this unexplained no-return result. The condition is met.
+Fresh Kimi K3.1 Pro is available as opencode-go/kimi-k3.1-pro. The user approves
+ONE additional direct <=600-second window with no replay. Accepted restoration
+is confirmed BEFORE that delegate starts. It will receive project rules,
+current Status, r56 raw evidence, Sol's raw result and all available council
+verdicts with their uncertainty labels, rather than inheriting Sol's theory.
+No replacement Codex original attempt or renewed permission question is needed.
+
+Blocker/Evidence and the corresponding PORTING/index rows change only to describe
+Sol's measured symptom. Counts remain69/60/9; all four GUI checks stay false.
+The single next original-process step is fresh Kimi's narrow correction and
+one measured direct lsd-start window, with accepted-owner restoration afterward.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
