@@ -1979,3 +1979,67 @@ and all four GUI checks remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Real host account files fix the measured account API
+
+Codex gpt-6.1-sol, high/priority, created only the three assigned account
+files in the authenticated accepted prefix's private/etc mount view. They
+were absent before. Records derive from the real container's root and
+first numeric UID/GID1000 ubuntu entries; the existing xsim alias remains
+untouched. Password markers are locked, with no secret hash copies.
+Master mode0600 and public passwd/group0644 are root-owned. /etc and
+/private/etc resolve to the same new bytes, including owner backing paths.
+
+The unchanged compiled probe ran once, exit0 after1.027012 seconds, and
+returned ubuntu with UID/GID1000, home /home/ubuntu and shell /bin/bash.
+The control returned root with UID/GID0, home /root and shell /bin/bash.
+Both immediate errno values are0.
+The correction is retained with explicit diff/config hashes. This establishes
+the account API benefit, not the old launchd child's exact exit site.
+Final/settled owner checks pass on server621153/start9090800, accepted85fc6aad,
+ten providers,72assets,22equal inventory entries and bridge35539/start232788.
+No original/tracer/probe/test-job survives. The live component is118.997215s.
+
+Evidence is `.cache/evidence/bootstrap-host-account-data-codex-20261027-r1/`:
+account-data.diff, account-data-applied.json, report, measurement summary and
+the exact live receipts. The coordinator checked probe/final stream hashes.
+No provider/code/backend/prefix/server change occurred. Old evidence and
+budgets match; original windows remain closed. Tracked code is unchanged
+and the943-test zero-skip proof is reused. Blocker/Evidence and metrics stay
+fixed because this is authored host compatibility work.
+
+The changed-state lookup was NOT issued. Its one transaction and reserved
+control name remain unused, recorded in lookup-not-issued.json. The child
+correctly preserved that fact under its scope's autoload condition.
+
+
+## Bounded host autoload origin resolves the unissued validation boundary
+
+Background plists name secd/trustd. Coordinator read-only comparison finds
+their captured live hashes match the retained Darling package exactly:
+secd f34425f5 and trustd5af5e3eb. Both contain Darling CI build paths under
+src/external/security; .gitmodules names darling-security and the current
+local gitlink is d3165e9744fd566433ce5a09912eab2d388b62f2. These are Darling
+source builds, not untouched Simulator runtime binaries. This is not a
+bitwise rebuild claim for a particular source revision. Exact hashes/markers
+and limits are in coordinator-host-agent-provenance.json under that topic.
+
+The next Codex child completes the still-unused changed-state host lookup
+after checking those live hashes and keeping the existing host-only empty
+environment/path selection. No recursive library/activation closure, new
+observer project or account API rerun is required. A concrete unexpected
+RuntimeRoot/Apple path would still stop its activation. The original-Apple
+restriction is not waived and no original window is released.
+
+New evidence/brief is
+`.cache/evidence/bootstrap-host-account-validation-codex-20261027-r1/`.
+Its scope adopts the exact prior unissued lookup receipt/hash, allows one
+60-second client within a600-second component and preserves the accepted
+account correction. The earlier failed unchanged-state transaction remains
+closed. Codex must record the real per-user/lookup outcome and remove only
+its authenticated new test context, then verify the base owner. Both GLM
+capacity stops remain; next GLM stays12. Display/kernel-aux remain parked.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

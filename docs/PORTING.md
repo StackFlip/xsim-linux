@@ -68,8 +68,14 @@ control both returning NULL/ENOENT. Installed root file lookup selects
 /etc/master.passwd, absent in the actual host mount view. The earlier child
 exit site remains unproved. See
 `.cache/evidence/bootstrap-host-pwlookup-codex-20261027-r1/report.md`.
-Next is a reversible authored account-file correction and changed-state host
-validation. No original window is opened. No metric or GUI clear follows.
+The real master.passwd/passwd/group correction now passes the unchanged
+probe for UID1000 and UID0; the files are retained. Its host lookup was
+skipped pending autoload origin evidence. The coordinator matched secd/trustd
+to retained Darling package builds and source paths, so Codex will complete
+the still-unused host validation without a recursive closure project. See
+`.cache/evidence/bootstrap-host-account-data-codex-20261027-r1/report.md` and
+its `coordinator-host-agent-provenance.json`. No original window is opened.
+No metric or GUI clear follows.
 
 ## Previous council bootstrap validation, 2026-10-27
 

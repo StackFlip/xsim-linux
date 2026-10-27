@@ -1,7 +1,38 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: Codex will supply the missing host account files using Darling's real formats, reuse the account probe, and validate the changed host configuration if it passes; no Apple window is authorized.
+Next: Codex will run the still-unused changed-state host lookup using the retained account correction and identified Darling autoload builds; no original Apple window is authorized.
+
+## Account-data correction passes the unchanged probe, 2026-10-27
+
+The three real account files now exist in the accepted prefix's private/etc,
+visible through both /etc and /private/etc in host launchd's mount view.
+Root-owned master.passwd is 0600; passwd/group are 0644. Their records use
+the real container's root and UID/GID1000 first-match ubuntu data with locked
+password markers. No secret hashes, credential answers or providers changed.
+The unchanged compiled probe returns ubuntu/UID1000/GID1000 and root/UID0/GID0,
+both with immediate errno0, in one 1.027-second run. This fixes the measured
+account API prerequisite; it does not prove the old child exit branch.
+
+The account correction is retained with exact diff/hashes in
+`.cache/evidence/bootstrap-host-account-data-codex-20261027-r1/`.
+Server621153/start9090800, ten providers,72assets,22equal inventory entries
+and bridge pass final/settled checks. No original/tracer/probe/test-job
+survives. The changed-state host lookup was not issued because its brief
+had not identified the existing Background secd/trustd executable origin.
+
+The coordinator compared their captured live hashes with the retained
+Darling package and found exact matches plus Darling CI/security-source
+build paths. This classifies them as Darling host builds, with no claim of
+a bitwise source rebuild. Evidence and limits are in
+`coordinator-host-agent-provenance.json` in that topic. The next Codex
+measurement uses that bounded provenance check and the existing host-only
+environment, without a recursive dependency/activation review project.
+
+The original Blocker/Evidence and metrics remain unchanged. Original
+windows stay closed, prior inputs remain pinned, and the unchanged
+943-test zero-skip proof is reused. The still-unused changed-state host
+transaction retains its one-client/60-second bound and 600-second cap.
 
 ## Root account API returns NULL/ENOENT for target and control, 2026-10-27
 
