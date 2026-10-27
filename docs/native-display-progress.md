@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd loads and answers a signing-status request, but the canary controller stalls looking for an omitted display service; registration and SpringBoard's application lookup remain unproved.
 Evidence: .cache/evidence/display-lsd-receiving-20261026-r10/report.md
-Next: Review the closed finite canary and correct its UI-dependent rendezvous/helper lifecycle before any newly released qualification; preserve registration-50/POSIX22 and all closed budgets.
+Next: Run the corrected finite lsd canary on xsim-display without the UI rendezvous helper, measure registration/application lookup, then continue the original-library CA component if settled; no release step is needed.
 
 ## Limited original lsd canary and retained rollback (2026-10-26)
 

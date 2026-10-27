@@ -2476,3 +2476,32 @@ Codex owner work continues. No GLM brief or after-usage reading is invented.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Display resumes alongside the unchanged bootstrap notifyd investigation
+
+The user explicitly un-parks display. One Codex gpt-6.1-sol high/priority child
+is assigned xsim-display while the existing Codex notifyd proxy task continues
+on xsim-bootstrap unchanged. These are separate owner containers/prefixes and
+disjoint write scopes. No bootstrap dependency or release step gates display.
+
+Display first removes the finite canary's inherited register-parent helper,
+which looked up the omitted IOSurface.Remote service and stopped at63seconds.
+The retained finite-controller-r2 no_rendezvous_plan and qualified-sources-v5
+already prepare a load/unload route without that helper. The child reuses it,
+runs genuine lsd, and measures registration/application lookup. After a clear
+finite outcome it proceeds to the original-library CA flags8/refusal45 component.
+No old exhausted-canary limit is reinstated. Current Blocker evidence changes
+only after the measured run; display Next now reflects this user scope.
+
+New display work is
+`.cache/evidence/display-finite-lsd-rendezvous-20261027-r1/`;
+archived brief SHA256 043ddca54cb82e086662790cc608767ec1ededaeec9ffd79eb771746807de0d0. The child may edit only
+its new evidence/controller/component files and docs/native-display-progress.md,
+plus the explicitly named observer/test pair if needed. Bootstrap's two new
+notify-proxy source/test files remain unrelated and unstaged. Coordinator alone
+updates PORTING and commits display's measured result. No broad suite runs
+alongside bootstrap source edits. The current bootstrap task is neither stopped,
+replaced nor given display work.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
