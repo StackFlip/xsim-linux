@@ -1,7 +1,26 @@
 ## Status
 Blocker: Original launchctl `start com.apple.lsd` remains in a receive wait after a successful spawn, with no recorded launch_sim_waitpid return or proved lsd startup.
 Evidence: `.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/measurement-summary.json`.
-Next: Codex will prepare a bounded read-and-detach capture of the pending message header and caller, checking it on a synthetic signal/fault fixture only; no new original execution or attach is authorized.
+Next: Obtain authority for one bounded original request with the prepared pending-header/caller capture; the previous window is closed and no new original execution or attach is authorized.
+
+## Pending-header capture passes synthetic checks, 2026-10-27
+
+The new capture reads exactly 24 bytes at the same-run log pointer, records
+the stopped caller/registers/raw stack and detaches within a bounded deadline.
+Five focused tests pass, including signal/trap/fault handling and debugger
+timeout cleanup. Coordinator review removes a dependency on the requester's
+continued lifetime. The live server/init/launchd_sim/launchctl ancestry remains
+authenticated. A contract fixture checks that change; original integration
+and Mach-O unwinding remain untested. The historical 943-test receipt does
+not cover these new files, and no enlarged full-suite result is claimed.
+
+Final qualification and corrections are in
+`.cache/evidence/bootstrap-launchctl-mach-header-preparation-20261027-r1/coordinator-review-r1/`.
+The initial coordinator import-path failure is preserved. The proposal at
+`.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r1/proposed-original-window.json`
+requests one 600-second window, one genuine request and optional bounded
+capture, followed by accepted-owner restoration. It grants no authority.
+This preparation changes no measured Blocker or metric.
 
 ## Retained launchctl wait joins a header-only send to launchd_sim, 2026-10-27
 

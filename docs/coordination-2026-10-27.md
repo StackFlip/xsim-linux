@@ -2261,3 +2261,39 @@ remain in force; next GLM stays12. This preparation counts no Apple round.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Pending-header observer integrated; new original authority pending
+
+Codex's capture preparation passes its synthetic checks. Coordinator review
+finds that requiring the helper tree throughout capture can lose the target:
+the retained child send precedes helper wait interruption by 0.898121 seconds.
+The corrected observer authenticates the live server/init/launchd_sim/launchctl
+chain without requiring the retired requester. No readiness gate is added.
+
+Final suite-v1 qualification passes five tests, zero skips, in 9.902277 seconds.
+The capture/detach and timeout cases run real synthetic signal/trap/fault
+fixtures. The added owner-contract fixture mocks the retained mapped-member
+reader; original integration remains unproved. The first coordinator command
+missed PYTHONPATH and failed before test loading; that failure is preserved.
+The historical 943-test baseline was not rerun for the enlarged tree.
+
+Evidence and final pins are under
+`.cache/evidence/bootstrap-launchctl-mach-header-preparation-20261027-r1/coordinator-review-r1/`.
+Source SHA256 dce52817689446d8a8fb2f53df898d8f6a19405574cadb089ee4c6db9b319fe3
+supersedes the submitted qualification's source pin. The new proposal is
+`.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r1/proposed-original-window.json`,
+SHA256 294dfcf2a7c2706eb83301937af69b7d421b2d1f6c901e238a7599d22923bfc5.
+It requests one 600-second original window and one genuine Darwin1000 lsd-start
+request, with one optional eight-second stopped capture and accepted restoration.
+All process/thread/pointer selectors must come from that run. The helper's
+ordinary alarm and existing controller deadlines stay intact.
+
+No live container check, original attach or original execution occurred.
+The prior window remains 1/1 closed at 275.228143 seconds; no new counter or
+authority exists. Blocker and metrics are unchanged. Both GLM capacity stops
+persist, and the next GLM brief remains 12. The coordinator asks through the
+structured input tool after committing the concrete proposal and source.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
