@@ -1,7 +1,48 @@
 ## Status
 Blocker: Original launchd_sim's operation-4 domain policy callback returns EPERM (1) for the genuine `launchctl start com.apple.lsd` request — its audit-token EUID word 0 differs from the receiver's getuid() 1000 — so the MIG704 handler encodes 0xc001 and replies directly without spawning lsd.
 Evidence: `.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
-Next: Investigate the accepted filesystem backend's no-op fchown and credential-substituted fstat64 under separate scope, then require a passing real Darwin-1000/Linux-root gate-only handshake before seeking fresh original authority; r57, r56 and r54 remain closed.
+Next: Seek fresh structured authority for one direct Darwin-1000 lsd-start window using the existing ungated helper path prepared in `.cache/evidence/bootstrap-direct-matching-caller-20261027-r1/`; retain the optional gated filesystem gap and all closed r54/r56/r57 budgets.
+
+
+## Direct matching-caller component and future window, 2026-10-27
+
+The coordinator parks backend implementation for the OPTIONAL diagnostic
+rendezvous and preserves its exact failed fchown/fstat evidence. The existing
+helper returns 0 when both PRELOOKUP getenv calls return NULL, before touching
+that protocol. This normal authored ungated path changes no owner predicate,
+UID or policy answer. The prior child-generated gate-handshake prerequisite
+applied to the gated design and is superseded for this distinct direct design.
+The gated fchown checks remain in source. No original budget is reopened.
+
+An authored GATE-BYPASS-ONLY Mach-O runs through unchanged numeric_exec on
+accepted 85fc6aad/bootstrap-r45-prefix/v83. It verifies actual Darwin UID/GID
+1000, both proc/audit phases, NSpid and denied root regain, while Linux /proc
+credentials remain root. Both getenv calls at the actual header boundary return
+NULL, the header returns 0 and all gate filesystem call counters remain zero.
+It calls no original library/main and creates no gate artifact. Evidence is
+`.cache/evidence/bootstrap-direct-matching-caller-20261027-r1/report.md`.
+
+Five focused tests execute the actual new direct request runner against real
+authored subprocess transports, proving exactly one request and zero gate
+operations, including receiver-refusal fallback. The receiver-only observer
+passes suite-v1 with two tests and three ordinary-signal/trap/fault paths,
+retaining getuid slot/provider reads. Strict receiver lifetime/image/namespace
+checks precede any attach. It arms before the helper exists; there is no
+helper attach or helper-gate prerequisite. Qualification/arm refusal chooses
+the direct unobserved request, whose raw facts imply no policy/provider result.
+Preparation import/PATH and synthetic watchdog timing failures are retained.
+
+The complete pinned future runner/spec preserves the genuine eleven-argument
+request, default stdio, argv/envp/cwd and image authentication, with both gate
+variables omitted by env -i. It retains candidate/accepted lifecycle,
+independent deadline, unload and recovery in the same future <=600-second
+window. No authority, counter, release or original window is created now.
+Tracked source/tests/providers are unchanged; the exact 943-test zero-skip
+full-suite receipt is reused. Strict owner/census, ten hashes, 72 assets,
+full equal 22-entry inventory and bridge pass on server 3809632/start 7769871.
+No restart/install/new prefix/other-owner action occurs. R54 3/3, r56 1/1
+and r57 1/1 remain unchanged. Measured Blocker/Evidence, PORTING, metrics,
+filter/GLM7 history, next GLM8, Fable reserve and downstream holds remain.
 
 
 ## Gate publication ownership correction and real backend refusal, 2026-10-27

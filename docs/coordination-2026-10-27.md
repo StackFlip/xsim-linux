@@ -1456,3 +1456,53 @@ Existing Codex filter/GLM7 history, next GLM8, reserved Fable and display,
 kernel-aux and downstream lsd holds remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Direct matching-caller preparation uses the existing ungated path
+
+The coordinator decision is that the proven fchown/fstat gap affects our
+OPTIONAL diagnostic rendezvous. Park backend implementation and retain its
+exact failed component evidence. With neither PRELOOKUP variable set,
+`xsim_prelookup_gate` returns 0 before the protocol. This normal authored
+helper mode changes no owner check, UID or policy answer. The child-generated
+"gate-only handshake must pass before any original" prerequisite applied to
+its gated design and is superseded for this distinct direct design. All
+actual original budgets remain closed; the gated fchown checks stay in source.
+
+OpenAI gpt-6.1-sol, high reasoning, prepares the complete direct runner,
+receiver-only observer and future exact spec under
+`.cache/evidence/bootstrap-direct-matching-caller-20261027-r1/`. The one real
+authored GATE-BYPASS-ONLY component exits 0 through unchanged numeric_exec
+on the existing accepted server/prefix. Both actual getenv boundary calls
+return NULL, zero gate filesystem calls occur and no gate artifact exists.
+Actual Darwin credentials/proc/audit/NSpid/root-regain verification join to
+Linux-root /proc proof. No original library/main/job or request runs.
+
+Five focused assembly/lifecycle tests pass, including actual direct runner
+transports with exactly one request and zero gate protocol operations, and
+receiver-refusal fallback. Two suite-v1 observer tests pass, with all three
+ordinary-signal/trap/fault paths and both slot/provider reads. A future
+observer must strictly authenticate the fresh receiver before attaching,
+then arm before the helper launches. It has no helper/gate prerequisite.
+Qualification or arm refusal selects the one unobserved direct request;
+raw unobserved facts imply no policy/provider answer. Same-window binding
+reads remain optional observation, never a prerequisite for the first request.
+No separate authority/counter/release/window is created during preparation.
+All preparation failures remain recorded. No whole closure re-review occurs.
+
+Accepted 85fc6aad/bootstrap-r45-prefix/v83 remains server 3809632/start
+7769871. Strict owner/census, ten hashes, 72 assets, full equal 22-entry
+inventory and bridge 35539/start 232788 pass. No restart, provider install,
+new prefix, other-owner action, delegation or push occurs. Tracked code/tests
+are unchanged; the exact 943-test zero-skip full-suite receipt is reused.
+Only bootstrap history/Next and this note change. Measured Blocker/Evidence,
+PORTING and metrics remain unchanged. R54 3/3, r56 1/1 and r57 1/1 remain
+closed and byte-identical. Preserve all earlier Codex filter/GLM7 history,
+next GLM8, reserved Fable and display/kernel-aux/downstream holds.
+
+The remaining original question needs fresh structured authority: does the
+genuine Darwin-1000 direct request pass operation 4 and start original lsd;
+when receiver observation is available, which mapped getuid provider answers
+and what original operation follows? The optional gated backend gap stays held.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
