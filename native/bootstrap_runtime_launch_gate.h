@@ -20,6 +20,7 @@ extern int unlinkat(int, const char *, int), close(int), getpid(void), geteuid(v
 extern long read(int, void *, size_t), write(int, const void *, size_t);
 extern int clock_gettime(int, struct xsim_gate_timespec *), nanosleep(const struct xsim_gate_timespec *, void *);
 extern int open(const char *, int, ...), fsync(int), snprintf(char *, size_t, const char *, ...);
+extern int fchown(int, unsigned, unsigned);
 extern int strcmp(const char *, const char *), *__error(void);
 extern char *getenv(const char *);
 #define XG_STAT struct xsim_gate_stat
@@ -113,13 +114,22 @@ static int xsim_gate_record(int dir, const char *name, const char *expected)
 
 static int xsim_gate_publish(int dir, const char *name, const char *text)
 {
+    XG_STAT owner;
+    if (!xsim_gate_stat_ok(dir, 1, &owner)) return -1;
     int fd = openat(dir, ".publishing", XG_WRITE | XG_CREATE | XG_EXCL | XG_NOFOLLOW | XG_CLOEXEC, 0600);
     if (fd < 0) return -1;
     size_t n = 0; while (text[n]) ++n;
-    int ok = write(fd, text, n) == (long)n && !fsync(fd);
+    /* Darwin credentials can differ from the host filesystem credentials.
+     * Assign and verify the exclusive inode before exposing either record. */
+    XG_STAT s;
+    int ok = !fchown(fd, owner.st_uid, owner.st_gid) &&
+        xsim_gate_stat_ok(fd, 0, &s) && s.st_gid == owner.st_gid &&
+        write(fd, text, n) == (long)n && !fsync(fd);
+    int failure_errno = ok ? 0 : XG_ERRNO;
     if (close(fd)) ok = 0;
     if (ok && linkat(dir, ".publishing", dir, name, 0)) ok = 0;
     if (unlinkat(dir, ".publishing", 0)) ok = 0;
+    if (!ok && failure_errno) XG_ERRNO = failure_errno;
     return ok ? 0 : -1;
 }
 

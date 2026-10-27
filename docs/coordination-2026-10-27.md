@@ -1417,3 +1417,42 @@ all four GUI acceptance checks stay false. No broad closure review,
 original replay, native/backend/provider change or Apple edit follows.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Gate publication ownership preparation stops at the real filesystem backend
+
+The implementation child, OpenAI gpt-6.1-sol with high reasoning, changes
+only the allowed C gate and its focused prelookup regressions, plus these
+notes. It assigns and checks staging ownership before exclusive publication.
+Five exact-split regressions use Linux-root filesystem calls and gate-facing
+UID 1000, including real ready/consumed ownership, the former publisher's
+strict refusal, failed/ineffective assignment and unchanged refusal controls.
+The first two fixture setup failures and every subsequent receipt are kept.
+
+The real authored Mach-O component is incomplete, with two preserved
+attempts on accepted 85fc6aad/bootstrap-r45-prefix/v83. Unchanged numeric_exec
+verifies actual Darwin 1000 while /proc proves Linux root. The installed
+fchown returns 0 without changing real ownership; fstat64 reports Darwin
+identity as file ownership. Host stat still finds ready owner 0:0 in a real
+owner-1000:1000 gate. Strict authentication refuses before GO, and the gate
+exits 78 at its ordinary deadline. No GO/consumed success is claimed.
+Installed-provider disassembly corroborates the no-op ownership operation
+and credential-substituted stat fields. No replacement answers or backend
+implementation are supplied under this task's explicit backend stop.
+
+Evidence, helper/component frozen snapshots, focused/full-suite receipts,
+strict owner/census and full 22-entry inventory receipts are under
+`.cache/evidence/bootstrap-gate-publication-owner-20261027-r1/`. Its new exact
+future spec pins the new helper and preserves the genuine request and prior
+authentication, but is blocked pending a truthful filesystem backend and a
+passing real gate-only handshake. The existing original Blocker/Evidence,
+PORTING and metrics remain unchanged. No original Apple window, request,
+observer, lifecycle, release or counter is created; no restart, provider
+install, new prefix, delegation or push occurs.
+
+R57 stays 1/1 closed, r56 1/1 closed and r54 3/3 closed. Any original
+revalidation requires fresh explicit authority after component proof.
+Existing Codex filter/GLM7 history, next GLM8, reserved Fable and display,
+kernel-aux and downstream lsd holds remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

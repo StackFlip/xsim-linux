@@ -1,7 +1,61 @@
 ## Status
 Blocker: Original launchd_sim's operation-4 domain policy callback returns EPERM (1) for the genuine `launchctl start com.apple.lsd` request — its audit-token EUID word 0 differs from the receiver's getuid() 1000 — so the MIG704 handler encodes 0xc001 and replies directly without spawning lsd.
 Evidence: `.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
-Next: Prepare a component-tested correction for the helper's real Linux gate-record ownership under Darwin UID 1000, retaining strict owner checks; the r57 window is closed before GO, so any original validation needs fresh explicit authority.
+Next: Investigate the accepted filesystem backend's no-op fchown and credential-substituted fstat64 under separate scope, then require a passing real Darwin-1000/Linux-root gate-only handshake before seeking fresh original authority; r57, r56 and r54 remain closed.
+
+
+## Gate publication ownership correction and real backend refusal, 2026-10-27
+
+The C gate now reads its protected directory descriptor, assigns that
+owner/group to the exclusive staging descriptor with fchown, and checks
+fstat ownership, group, mode and link count before writing and linking.
+Initial assignment/write/fsync failure errno survives cleanup. The helper
+ABI, expected owner comparisons, identity answers, nonce/checksum, lifetime,
+deadline and exclusive/no-follow/inode/link controls remain unchanged.
+A new frozen helper and blocked future spec are under
+`.cache/evidence/bootstrap-gate-publication-owner-20261027-r1/`.
+
+Five focused regressions execute real host filesystem operations as Linux
+root while only the gate-facing effective UID is 1000 and the real gate
+owner is 1000. They prove owner-1000 ready and consumed publication on the
+host backend, old-publisher strict refusal, assignment failure/false success,
+wrong directory owner, root support and strict release refusals. The first
+two fixture attempts failed on container import routing and the retained
+controller publish argument shape; every attempt remains in evidence.
+The corrected prelookup module passes all 16 tests. Further focused and
+literal full-suite outcomes, with stable tracked-file hashes and the retained
+private wrapper/bootstrap-only guard, are recorded in that directory.
+
+Two authored Mach-O gate-only attempts use unchanged numeric_exec on the
+already accepted server/prefix, without an original Apple image/job,
+observer, restart, install or new prefix. The real seam does NOT pass.
+The diagnostic component verifies actual Darwin UID/EUID/GID/EGID 1000;
+its authenticated Linux /proc credentials remain all root. Existing
+fchown returns 0 and leaves the seeded errno 37 unchanged. Existing fstat64
+reports owner/group 1000 before and after, but real host stat finds both
+the diagnostic inode and ready owned by 0:0, mode 0600, in owner-1000:1000
+mode-0700 gate. The unchanged strict controller refuses before GO.
+Both components time out at the gate's ordinary deadline and exit 78;
+there is no GO, consumed record or clean successful handshake.
+
+The installed accepted kernel provider's own disassembly confirms that
+sys_fchown returns zero without a filesystem operation and stat conversion
+calls credential getters for ownership. No unsupported errno is invented,
+no backend answer is replaced, and no kernel implementation is added.
+The C correction is preparation only on this accepted backend, not a
+verified runtime fix. The new exact future spec pins the new helper while
+remaining explicitly blocked on a real ownership/handshake proof and fresh
+original authority. Measured Blocker/Evidence, PORTING, metrics and every
+old original budget/artifact remain unchanged. No lsd policy passage or
+startup is established. Final owner/census/22-entry inventory receipts
+remain separate from this failed component result.
+
+R57 remains 1/1 closed, r56 1/1 closed and r54 3/3 closed. Preserve the
+Codex filter and GLM7 history, next GLM8, reserved Fable and all downstream
+holds. No delegation or push occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 ## R57 corrected-caller window refuses helper record ownership before GO, 2026-10-27

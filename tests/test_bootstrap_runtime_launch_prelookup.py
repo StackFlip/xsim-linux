@@ -239,4 +239,164 @@ class PrelookupGateTests(unittest.TestCase):
         self.assertNotIn('SHIM label=',self.finish(p,-signal.SIGTERM))
 
 
+# Only geteuid is substituted. All filesystem calls and Linux credentials are real.
+SPLIT_GATE_MAIN = r"""
+#define _GNU_SOURCE
+#include <errno.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <unistd.h>
+static unsigned darwin_euid(void) { return (unsigned)atoi(getenv("FIXTURE_DARWIN_EUID")); }
+static int assignments;
+static int assign_owner(int fd, unsigned uid, unsigned gid) {
+    ++assignments;
+    const char *mode = getenv("FIXTURE_ASSIGNMENT");
+    if (mode && (!strcmp(mode, "fail") || (!strcmp(mode, "fail-consumed") && assignments == 2))) {
+        errno = EPERM; return -1;
+    }
+    if (mode && !strcmp(mode, "noop")) return 0;
+    return fchown(fd, uid, gid);
+}
+#define geteuid darwin_euid
+#define fchown assign_owner
+#include "bootstrap_runtime_launch_gate.h"
+int main(int argc, char **argv) {
+    if (getuid() != 0) return 77;
+    printf("host_uid=%u darwin_euid=%u\n", getuid(), geteuid()); fflush(stdout);
+    errno = 37;
+    int result = xsim_prelookup_gate(argc, argv);
+    printf("result=%d errno=%d assignments=%d\n", result, errno, assignments);
+    return result ? 78 : 0;
+}
+""".replace('#include <stdio.h>', '#include <stdio.h>\n#include <string.h>')
+
+FORMER_PUBLISHER = r"""static int xsim_gate_publish(int dir, const char *name, const char *text)
+{
+    int fd = openat(dir, ".publishing", XG_WRITE | XG_CREATE | XG_EXCL | XG_NOFOLLOW | XG_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    size_t n = 0; while (text[n]) ++n;
+    int ok = write(fd, text, n) == (long)n && !fsync(fd);
+    if (close(fd)) ok = 0;
+    if (ok && linkat(dir, ".publishing", dir, name, 0)) ok = 0;
+    if (unlinkat(dir, ".publishing", 0)) ok = 0;
+    return ok ? 0 : -1;
+}
+"""
+
+
+def split_gate_worker(directory, case):
+    """Run only authored host fixtures, as Linux root in xsim-bootstrap."""
+    import sys
+    sys.path.insert(0, '/mnt/DATA/xsim-linux-cache/bootstrap-matching-caller-20261027-r1/sources')
+    import controller as strict
+    d = Path(directory)
+    uid = 0 if case == 'root' else 1000
+    gate = strict.new_gate(d, owner_uid=0 if case == 'wrong-gate-owner' else uid)
+    g = Path(gate['path'])
+    env = dict(os.environ, FIXTURE_DARWIN_EUID=str(uid),
+               XSIM_BOOTSTRAP_PRELOOKUP_DIR=str(g), XSIM_BOOTSTRAP_PRELOOKUP_NONCE=gate['nonce'])
+    if case in ('fail', 'fail-consumed', 'noop'): env['FIXTURE_ASSIGNMENT'] = case
+    argv = [str(d / ('former' if case == 'former' else 'fixed')), 'authored-only']
+    expected = 'xsim-prelookup-v1 %s %%d %s before-launch_sim_spawn\n' % (gate['nonce'], strict.request_checksum(argv))
+    p = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    facts = dict(case=case, gate=gate)
+    try:
+        end = time.monotonic() + 4
+        while not (g/'ready').exists() and p.poll() is None and time.monotonic() < end: time.sleep(.005)
+        status = Path('/proc', str(p.pid), 'status')
+        if status.exists():
+            facts['linux_status'] = status.read_text()
+            assert 'Uid:\t0\t0\t0\t0' in facts['linux_status']
+        if case in ('fail', 'noop', 'wrong-gate-owner'):
+            out, err = p.communicate(timeout=4)
+            assert p.returncode == 78 and not (g/'ready').exists() and not (g/'.publishing').exists(), (out, err)
+            if case == 'fail': assert 'errno=1 ' in out
+        elif case == 'former':
+            assert (g/'ready').stat().st_uid == 0
+            try: strict.exact_record(gate, 'ready', expected % p.pid)
+            except ValueError as e: assert str(e) == 'nonregular or incomplete gate record'
+            else: raise AssertionError('former root-owned publication passed strict authentication')
+            strict.publish({'gate': gate}, 'abort', (expected % p.pid).replace('before-launch_sim_spawn', 'abort'))
+            out, err = p.communicate(timeout=4)
+            assert p.returncode == 78
+        else:
+            ready = strict.exact_record(gate, 'ready', expected % p.pid)
+            facts['ready'] = dict(uid=(g/'ready').stat().st_uid, gid=(g/'ready').stat().st_gid,
+                                  mode=oct((g/'ready').stat().st_mode & 0o7777), text=ready)
+            assert facts['ready']['uid'] == uid and facts['ready']['gid'] == uid and facts['ready']['mode'] == '0o600'
+            go = ready.replace('before-launch_sim_spawn', 'go')
+            controlled = case in ('wrong-go-owner', 'wrong-go-mode', 'linked-go', 'symlink-go')
+            target = g/('held' if controlled else 'go')
+            strict.publish({'gate': gate}, target.name, go if case != 'wrong-nonce' else go.replace(gate['nonce'], 'b'*64))
+            if case == 'wrong-go-owner': os.chown(target, 0, 0)
+            if case == 'wrong-go-mode': target.chmod(0o644)
+            if case == 'linked-go': os.link(target, g/'extra-link')
+            if case == 'symlink-go': (g/'go').symlink_to(target)
+            elif controlled: target.rename(g/'go')
+            out, err = p.communicate(timeout=4)
+            refused = case not in ('fixed', 'root')
+            assert p.returncode == (78 if refused else 0), (out, err)
+            assert (g/'consumed').exists() != refused
+            if not refused:
+                assert strict.exact_record(gate, 'consumed', go) == go
+                st = (g/'consumed').stat()
+                facts['consumed'] = dict(uid=st.st_uid, gid=st.st_gid, mode=oct(st.st_mode & 0o7777))
+                assert (st.st_uid, st.st_gid, st.st_mode & 0o7777) == (uid, uid, 0o600)
+                assert 'errno=37 ' in out
+            if case == 'fail-consumed': assert 'errno=1 ' in out and not (g/'.publishing').exists()
+        facts.update(stdout=out, stderr=err, exit_code=p.returncode)
+    finally:
+        if p.poll() is None: p.kill(); p.communicate()
+        (d/'facts.json').write_text(json.dumps(facts, indent=2)+'\n')
+
+
+class SplitCredentialPublicationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        BASE.mkdir(parents=True, exist_ok=True)
+        cls.build = Path(tempfile.mkdtemp(dir=BASE, prefix='split-publication-'))
+        cls.build.chmod(0o755)
+        (cls.build/Path(__file__).name).write_bytes(Path(__file__).read_bytes())
+        header = (ROOT/'native/bootstrap_runtime_launch_gate.h').read_text()
+        for variant in ('fixed', 'former'):
+            d = cls.build/variant; d.mkdir()
+            source = d/'fixture.c'; source.write_text(SPLIT_GATE_MAIN)
+            content = header
+            if variant == 'former':
+                start = content.index('static int xsim_gate_publish(')
+                end = content.index('\nstatic int xsim_prelookup_gate(', start)
+                content = content[:start]+FORMER_PUBLISHER+content[end:]
+            (d/'bootstrap_runtime_launch_gate.h').write_text(content)
+            command = ['cc', '-std=c11', '-O0', '-Wall', '-Wextra', str(source), '-o', str(d/'fixture')]
+            t = time.monotonic(); r = subprocess.run(command, capture_output=True, text=True)
+            (d/'build.json').write_text(json.dumps(dict(command=command, exit_code=r.returncode,
+                stdout=r.stdout, stderr=r.stderr, elapsed_seconds=time.monotonic()-t,
+                header_sha256=hashlib.sha256(content.encode()).hexdigest()), indent=2)+'\n')
+            if r.returncode: raise RuntimeError(r.stderr)
+
+    def run_case(self, case):
+        import shutil
+        d = Path(tempfile.mkdtemp(dir=self.build, prefix=case+'-')); d.chmod(0o755)
+        for variant in ('fixed', 'former'): shutil.copyfile(self.build/variant/'fixture', d/variant); (d/variant).chmod(0o755)
+        program = 'import sys;sys.path.insert(0,sys.argv[1]);from test_bootstrap_runtime_launch_prelookup import split_gate_worker;split_gate_worker(sys.argv[2],sys.argv[3])'
+        command = ['docker', 'exec', '--user', 'root', 'xsim-bootstrap', '/usr/bin/python3', '-B', '-c',
+                   program, str(self.build), str(d), case]
+        t = time.monotonic(); r = subprocess.run(command, capture_output=True, text=True, timeout=15)
+        (d/'worker.json').write_text(json.dumps(dict(command=command, exit_code=r.returncode,
+            stdout=r.stdout, stderr=r.stderr, elapsed_seconds=time.monotonic()-t), indent=2)+'\n')
+        self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+
+    def test_linux_root_darwin_1000_real_ready_and_consumed_ownership(self): self.run_case('fixed')
+    def test_former_publisher_fails_unchanged_strict_owner_check(self): self.run_case('former')
+    def test_assignment_failure_and_false_success_never_publish(self):
+        for case in ('fail', 'noop', 'fail-consumed'):
+            with self.subTest(case=case): self.run_case(case)
+    def test_wrong_gate_owner_refuses_and_root_still_works(self):
+        for case in ('wrong-gate-owner', 'root'):
+            with self.subTest(case=case): self.run_case(case)
+    def test_strict_release_owner_mode_nonce_link_and_symlink_refusals(self):
+        for case in ('wrong-go-owner', 'wrong-go-mode', 'wrong-nonce', 'linked-go', 'symlink-go'):
+            with self.subTest(case=case): self.run_case(case)
+
+
 if __name__=='__main__':unittest.main()
