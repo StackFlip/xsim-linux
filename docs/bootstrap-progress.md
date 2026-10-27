@@ -12965,3 +12965,34 @@ and applicable-return capture, and bounded live journal-present recovery
 restores the accepted owner.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## R54 frozen-closure prerequisite repair, 2026-10-27
+
+Preparation evidence is
+`.cache/evidence/bootstrap-frozen-cache-preservation-20261027-r1/report.md`.
+Preserved complete original bytes/stat/modes/inventory outside frozen roots,
+then removed only the unlisted 8,598-byte capsule_imports.cpython-312.pyc,
+SHA-256 31798ab84c7cc8cfe58083659776fc78204bcd350461f502d905f49d88e9894d,
+and its empty __pycache__. Exact enumeration and payload digests match all
+four affected snapshots across three roots: 35 declared files, 0444 files,
+0555 directories. All declared pins and 6,084 other historical evidence files
+are unchanged. Existing receipts are reused without tests or a broad rerun.
+
+The retained final-owner diagnostic omitted -B and explicit Docker bytecode
+suppression before an ordinary capsule_imports import. Its timing is consistent
+with cache creation but does not prove the writer. Frozen nested runtime Docker
+commands have the same explicit-suppression gap. Effective suppression at each
+future interpreter boundary remains a scoped prerequisite; no frozen commands,
+reviewed environment/schema or import binding changed.
+
+Existing read-only strict owner/census/full inventory/target-census/closing
+owner diagnostics all exit 0 with recorded diagnostic-only -B and Docker env
+suppression. Server 44622/start5745290, ten provider hashes, 72 bridge assets,
+22 equal inventory entries and zombie candidate 44502/start5743397 remain.
+Final cache-free closure follows that bracket. Independent closure recheck is
+next; the prior independent FAIL is retained and this confers no live release.
+Original 2/3 held/attempt-3 absent, prior authority/failure evidence, GLM next7,
+reserved Fable, Blocker/Evidence/PORTING and metrics remain unchanged. No
+original, signal, lifecycle, installation, live runner or other owner action.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

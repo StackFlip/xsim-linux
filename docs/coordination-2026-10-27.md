@@ -1060,3 +1060,51 @@ and applicable-return capture, and bounded live journal-present recovery
 restores the accepted owner.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## R54 frozen-closure prerequisite repair, 2026-10-27
+
+At main 175d3941557140b285bb8ce005a5716b607576c9, independent review
+2ad7b17975efe5d8d9833258cc5854b55d315d219afcaa75afc4f74ce2476434
+found an unlisted writable bytecode cache. Evidence is
+`.cache/evidence/bootstrap-frozen-cache-preservation-20261027-r1/report.md`.
+Before deletion, complete source/cache bytes, SHA-256, stat, modes and directory
+inventory were preserved outside all frozen roots. The cache is 8,598 bytes,
+SHA-256 31798ab84c7cc8cfe58083659776fc78204bcd350461f502d905f49d88e9894d,
+original root-owned 0644 with root-owned 0755 directory and mtime
+2026-10-27T06:30:44.487940Z. Only that file and its empty directory were removed.
+A sudo transport refused before Python started; its failure is retained. The
+xsim-bootstrap root transport performed the two authorized removals, exit 0.
+
+Exact enumeration now matches all four affected snapshots and all three final
+pin roots: 35 matching declared files, 0444 files and 0555 directories, no cache
+or other anomaly. All declared source/manifest/snapshot/qualification pins and
+6,084 other correction/finalization/review files retain their bytes. Existing
+32-test/39-input/47-case and clean 933-test receipts are reused. No tests or
+broad rerun occurred; the independent review remains FAIL, approved=false.
+
+The existing retained owner-check subprocess omitted -B and explicit Docker
+bytecode suppression, and imports capsule_imports normally. Its start precedes
+the cache mtime by 39.582 ms. This establishes a capable writer, not historical
+writer identity. Historical container variable inheritance is unrecorded.
+Frozen runtime.py:9-18 also emits nested Docker owner/inventory/runtime commands
+without either suppression mechanism. The binding environment's suppression
+does not explicitly cross those Docker boundaries. Effective suppression for
+each future interpreter is a scoped prerequisite for diagnostics and separate
+release review; no frozen source, environment or schema was edited.
+
+The existing read-only strict owner/census/full inventory/target-census/closing
+strict owner bracket exits 0 throughout. Diagnostic-only argv deltas and exact
+original argv are retained: add -B and docker --env PYTHONDONTWRITEBYTECODE=1,
+plus the new inventory output. Accepted server remains 44622/start5745290 on
+bootstrap-r45-prefix with ten providers, 72 bridge assets and 22 equal entries;
+candidate 44502/start5743397 remains a zombie with marker. No originals or
+tracers. The final cache-free closure check follows the bracket.
+
+This repairs the artifact prerequisite only. Next is independent closure
+recheck against the unchanged graph, with the regeneration risk carried
+forward. No independent PASS, release, live runner, original process, signal,
+lifecycle, installation, provider or other-owner action occurs. Original r54
+remains 2/3 closed and held, attempt-3 absent; old authority and failures,
+Blocker/Evidence/PORTING/metrics, GLM next7 and reserved Fable stay unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
