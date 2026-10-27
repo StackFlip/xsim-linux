@@ -29,7 +29,29 @@ historical compositions, not the current assignment. Use the index before choosi
 a receiving or measurement slot and [the coordinator workflow](coordinator-workflow.md)
 when qualifying observers. The gate table and acceptance anchors remain below.
 
-## Latest bootstrap startup measurement, 2026-10-27
+## Latest bootstrap validation, 2026-10-27
+
+R57 spends the user's separately authorized corrected-caller window and
+closes after 9.533 seconds, 1/1 used with no replay. The unchanged numeric
+wrapper verifies actual Darwin UID/GID 1000, with Linux root unchanged.
+The helper's gate directory is real Linux owner 1000, but its published
+`ready` record is owner 0. The strict controller refuses before GO; no
+corrected original start request, policy result, getuid binding or lsd
+startup is measured. The original r56 policy blocker below is not cleared.
+
+Four focused suite-v1 tests pass on exact new evidence-local controls;
+the synthetic fixture missed the dual-credential publication ownership.
+Tracked source is unchanged and the exact 938-test zero-skip receipt is
+reused. Accepted 85fc6aad/r45/v83 is restored on server 3809632/start
+7769871. Later strict checks pass after separately preserved transient
+host launchctl refusals, with ten hashes, 72 assets, full 22-entry
+inventory and no originals/tracers. R54 3/3 and r56 1/1 budgets remain
+byte-identical. Metrics stay 69/60/9; all four acceptance checks stay false.
+See `.cache/evidence/bootstrap-matching-caller-live-20261027-r57/report.md`.
+Next is separately scoped helper publication/component proof; another
+original window requires new explicit authority. Downstream holds remain.
+
+## Previous bootstrap receiver measurement, 2026-10-27
 
 Bootstrap r56 spends the user's explicitly authorized single additional
 receiver window (<=600 seconds; r54 stays closed at 3/3 with its budget

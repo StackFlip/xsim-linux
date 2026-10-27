@@ -1365,3 +1365,55 @@ lsd holds remain unchanged. GLM7 is cited context only; no GLM-authored new
 work is integrated into this diagnosis.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## R57 authorized corrected-caller window closes before GO
+
+Parent `mcp:73d7ab75-4136-48aa-9b39-f36347b54ee5`, OpenAI gpt-6.1-sol,
+received the actual structured user answer "Authorize one window" at
+2026-10-27T11:30:11.667Z. The sole live bootstrap implementation child,
+OpenAI gpt-6.1-sol with high reasoning, materialized new authority,
+counter, exact brief/hash and parent provenance under
+`.cache/evidence/bootstrap-matching-caller-live-20261027-r57/`.
+No further delegation or model comparison occurred.
+
+The one <=600-second original window lasted 9.53273654 seconds and is
+closed at 1/1, with no replay. Numeric exec genuinely verified Darwin
+UID/GID 1000 for helper inner PID 23, with Linux root unchanged. The gate
+is real Linux owner 1000, but the helper's `ready` record is owner 0.
+The strict owner predicate refused before GO, so zero original corrected
+start requests were issued. The helper command exited 78. Receiver
+operation-4 policy, audit-token comparison, getuid provider and lsd startup
+remain unmeasured. This ordinary failure is not a filter/capacity stop.
+The old original r56 Blocker/Evidence remains; no metric delta follows.
+
+The exact changed evidence-local observer/config/controllers pass four
+suite-v1 tests, covering three ordinary-signal/trap/fault paths and a real
+stalled-controller deadline. Two preparation failures are retained. The
+synthetic tests missed Linux-root/Darwin-1000 publication ownership.
+Tracked source is unchanged, so the exact 938-test/zero-skip receipt and
+11 helper/four assembly/24 hook/component receipts are reused. The next
+causal work is a separately scoped native-helper publication correction
+with a genuine dual-credential component test, keeping owner authentication
+strict. That native change is outside this dispatch allowlist. Any new
+original validation needs fresh explicit user authority.
+
+Unload 0, clean receiver detach/exit 0 and all raw streams are retained.
+Accepted 85fc6aad/bootstrap-r45-prefix/v83 is restored, server
+3809632/start 7769871. Initial strict-owner failures record transient host
+launchctl PID 3809651/start 7769951; later strict checks pass independently,
+without a recovered terminal wait. Ten hashes, 72 assets, full 22-entry
+inventory and bridge 35539/start 232788 pass; no originals/tracers survive.
+Candidate b54p zombie 3809462/start 7766336 is preserved. Original/helper
+raw terminal waits are not invented. See `report.md`,
+`measurement-summary.json` and `analyze.exit.json` under r57.
+
+R54 remains 3/3 closed, r56 1/1 closed, with budget/authority hashes and all
+prepared retained-context pins unchanged. The earlier Codex filter and
+GLM7's actual credit, Go route and UNKNOWN readings remain historical
+records. Next GLM stays 8; reserved Fable is unchanged. Display r10 and
+kernel-aux lsd stay parked. Metrics remain 69 new / 60 cleared / 9 remaining;
+all four GUI acceptance checks stay false. No broad closure review,
+original replay, native/backend/provider change or Apple edit follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

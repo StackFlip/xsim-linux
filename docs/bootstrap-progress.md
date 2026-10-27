@@ -1,7 +1,53 @@
 ## Status
 Blocker: Original launchd_sim's operation-4 domain policy callback returns EPERM (1) for the genuine `launchctl start com.apple.lsd` request — its audit-token EUID word 0 differs from the receiver's getuid() 1000 — so the MIG704 handler encodes 0xc001 and replies directly without spawning lsd.
 Evidence: `.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
-Next: With new explicit original authority, measure one request from the verified Darwin-1000 caller using the prepared matching-caller spec and capture the receiver getuid binding in that same window; r56 remains 1/1 closed and r54 3/3 closed.
+Next: Prepare a component-tested correction for the helper's real Linux gate-record ownership under Darwin UID 1000, retaining strict owner checks; the r57 window is closed before GO, so any original validation needs fresh explicit authority.
+
+
+## R57 corrected-caller window refuses helper record ownership before GO, 2026-10-27
+
+The user's structured answer "Authorize one window" and the parent release
+are materialized in a fresh authority/counter under
+`.cache/evidence/bootstrap-matching-caller-live-20261027-r57/`. One original
+load window closes after 9.533 seconds, 1/1 used, no replay. The unchanged
+numeric wrapper genuinely verifies Darwin UID/EUID/GID/EGID 1000 for helper
+inner PID 23 and denied root regain, while Linux credentials remain root.
+The fresh gate and logs have real owner 1000. However, the helper publishes
+`ready` with Linux owner 0, mode 0600, one link and 127 complete bytes. The
+strict controller refuses that owner mismatch before GO. It publishes
+owner-1000 `abort`; the helper command exits 78. No corrected original
+start request, policy return, wire audit, getuid binding, spawn/wait or lsd
+startup is captured. The prior original policy Blocker/Evidence stays.
+
+The receiver observer authenticates the fresh parent/helper chain, arms,
+records zero events and detaches cleanly after SIGINT, exit 0. The original
+unload returns 0. Four focused suite-v1 tests qualify the final observer,
+configuration, controllers and independent deadline guard against authored
+SIGRTMIN+1, trap and fault fixtures; two preparation failures are preserved.
+The synthetic fixture shared the publisher's OS UID and missed the actual
+Darwin-1000/Linux-root publication ownership case. Tracked tests/source are
+unchanged; reuse the exact 938-test zero-skip, 11 helper, four assembly,
+24 hook and numeric component receipts. The evidence-local getuid binding
+capture remains synthetic proof only.
+
+Accepted 85fc6aad/r45/v83 is restored on server 3809632/start 7769871.
+Immediate strict refusals retain host `launchctl bootstrap -S System`
+PID 3809651/start 7769951. Later unchanged strict checks pass separately;
+no terminal wait or exit cause is inferred. All ten provider hashes,
+72 bridge assets, the full equal 22-entry inventory and real bridge
+35539/start 232788 pass, with no original survivors or tracers. Candidate
+b54p remains zombie 3809462/start 7766336. R54 3/3 and r56 1/1 authority
+and counter hashes remain byte-identical, as do prepared context pins.
+Metrics stay 69/60/9 and all four GUI checks remain false. Display r10 and
+kernel-aux lsd stay parked; no automatic promotion follows.
+
+Evidence: `.cache/evidence/bootstrap-matching-caller-live-20261027-r57/report.md`
+and `measurement-summary.json`. Native helper publication needs a separately
+scoped correction and component proof; this task changes no native helper,
+backend, providers, UID answer, token or Apple file. Codex filter history,
+GLM7 actual credit/route/readings, next GLM8 and reserved Fable remain intact.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Prepared matching caller and numeric component proof, 2026-10-27
 
