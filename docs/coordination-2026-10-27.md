@@ -1232,3 +1232,58 @@ remain unchanged. Display r10 and kernel-aux lsd stay parked. No other AI provid
 or further delegation occur.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## GLM7 fallback dispatch for the retained r56 result
+
+At 2026-10-27 09:50:59 UTC, the coordinator selects OpenCode
+`opencode-go/glm-5.3`, variant `high`, for the unchanged brief at
+`.cache/evidence/bootstrap-spawn-receiver-20261027-r56/brief.txt`, SHA-256
+`3fed05bef855f6fc8c1283253c94164fe5ad2abb3841a4d634ecd73dbfde7bb0`.
+Nominal odd route is Z.ai; the current weekday peak window overrides it to Go
+under the user's latest routing order. Before: UNKNOWN, after: UNKNOWN.
+The supplied morning screenshots remain historical readings, not new readings
+for this brief. Route and outcome receipt is `glm7-fallback-route.json` under
+the same evidence topic. Outcome is pending; the next GLM number is 8 once
+this dispatch is accepted.
+
+Codex's exact filter and completed work are checkpointed at `c2c73d1`.
+Claude is skipped under the documented diagnostic-class rule, not rejected.
+R56's capture already ran for 29.251 seconds and is 1/1 closed with no replay;
+r54 remains 3/3 closed. The fallback finalizes existing evidence and accounts
+for failed strict owner checks. It grants no additional original execution,
+provider/backend change or budget reset. No new measured advance is claimed
+by this dispatch, and all downstream holds remain.
+
+## GLM7 fallback outcome, 2026-10-27
+
+The unchanged brief was finalized by GLM7 on `opencode-go/glm-5.3` (variant
+high) with no replay and no new capture. The retained r56 receiver capture is
+complete and self-authenticating: for the genuine MIG704 launchctl-start
+request, original launchd_sim's operation-4 domain policy callback returns 1
+(EPERM) — captured with domain `0x7fc80181b600`, vtable `0x10005e8b8`, audit
+words euid0/uid0/pid23, capability-probe result 0, receiver getuid 1000 and
+domain uid 1000 — and handler site 0x100027090 stores the out-error, skips the
+spawn/import path and ORs the value with 0xC000, sending the 36-byte direct
+error reply id 804 retcode 0xc001 with output PID null. Import 0x100027241
+and dispatch 0x100027279 were not reached; no lsd started (helper exit 78,
+outer 1/PID -1). `analyze.py`'s full join assertions pass and the measurement
+summary is published at
+`.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
+
+The three final strict-owner refusals (`unknown or ambiguous host program`)
+are accounted: the transient host `launchctl bootstrap -S System` startup
+member was still running at check time; after it exited, the unchanged
+read-only strict owner check passes on the restored accepted server
+2603670/start 7080333 with ten hashes, 72 assets, the full equal 22-entry
+inventory, no originals/tracers and candidate b54p retained. Fresh
+census/target-census/inventory and passing focused-observer receipts are
+under `glm7-finalization-20261027-r1/`; the 935-test zero-skip full suite
+and qualification-r2 are reused unchanged. R56 stays 1/1 closed and r54
+3/3; metrics remain 69/60/9 and all four GUI checks false. Next: offline
+same-image verification that the setne result is the returned errno; any
+live remeasure needs new explicit authorization, which is asked through T3
+Code's structured question tool per the stored preference.
+
+Co-Authored-By: OpenCode opencode-go/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

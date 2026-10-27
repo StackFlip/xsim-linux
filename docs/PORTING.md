@@ -31,23 +31,35 @@ when qualifying observers. The gate table and acceptance anchors remain below.
 
 ## Latest bootstrap startup measurement, 2026-10-27
 
-Bootstrap r55 consumes r54 actual attempt-3 and closes it at 3/3. Original
-launchd_sim runs, but no original lsd execution is observed. A qualified
-same-invocation capture records bootstrap lookup 0, successful mmap, original
-launch_mig_bridge_spawn raw 0xc001 and launch_sim_spawn outer 1/PID -1 for the
-genuine `launchctl start com.apple.lsd` request. The encoded result's receiving
-operation remains unknown; no errno or post-resource registration-43 cause is
-inferred. Nested PID authentication and clean detach pass. The primary
-controller's readiness/finalizer failures remain recorded separately.
+Bootstrap r56 spends the user's explicitly authorized single additional
+receiver window (<=600 seconds; r54 stays closed at 3/3 with its budget
+hash unchanged) and identifies the receiving operation behind 0xc001.
+Original launchd_sim's operation-4 domain policy callback returns 1 (EPERM)
+at handler result site 0x100027090, whose retained bytes store the
+out-error, skip the spawn/import path at 0x100027241 and OR the value with
+0xC000, sending the 36-byte direct error reply (id 804, retcode 0xc001,
+output PID null). The captured distinguishing values are audit-token euid
+word 0, uid word 0, pid word 23 (the helper's NSpid), capability-probe
+result 0, receiver getuid() 1000 and domain uid 1000; the getuid return
+site encodes `cmp [audit+4],eax; setne`, so the inequality between the
+request's audit EUID word 0 and the receiver's getuid 1000 is the last
+comparison before the callback returns. Dispatch at 0x100027279 is never
+reached and no original lsd starts (helper exit 78, outer 1/PID -1). No
+entitlement, signing, ABI or backend cause is inferred; the
+setne-to-return micro-step awaits offline same-image verification.
 
-The load-to-unload interval is 316.972 seconds. Accepted 85fc6aad/r45/v83 is
-restored on server 1351516/start6347782; settled strict owner, ten provider
-hashes, 72 assets and all 22 inventory entries pass with no original/tracer
-survivors. All 934 required unit tests pass with zero skips. Display and
-kernel-aux lsd stay parked. Metrics remain 69/60/9 and all four acceptance
-checks remain false. Evidence is
-`.cache/evidence/bootstrap-lsd-live-start-20261027-r55/measurement-summary.json`.
-No fourth window or replay is authorized.
+The window is closed at 1/1 with no replay. Accepted 85fc6aad/r45/v83 is
+restored on server 2603670/start 7080333; the three in-round strict-owner
+refusals were the transient host `launchctl bootstrap -S System` startup
+member, and the unchanged strict check now passes, with ten provider
+hashes, 72 assets, all 22 inventory entries, no original/tracer survivors
+and candidate b54p retained as a zombie. The focused observer test passes;
+the 935-test zero-skip full suite and qualification receipts are reused on
+unchanged tracked source. Display and kernel-aux lsd stay parked. Metrics
+remain 69/60/9 and all four acceptance checks remain false. Evidence is
+`.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`
+with `glm7-finalization-20261027-r1/` receipts. No further window or replay
+is authorized.
 
 ## Historical measured narratives
 

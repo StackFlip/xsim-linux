@@ -1,7 +1,59 @@
 ## Status
-Blocker: Original liblaunch_sim launch_mig_bridge_spawn returns 0xc001 for `launchctl start com.apple.lsd`, which launch_sim_spawn converts to 1 with child PID -1, so no original lsd execution is observed.
-Evidence: `.cache/evidence/bootstrap-lsd-live-start-20261027-r55/measurement-summary.json`.
-Next: After the preservation checkpoint, eligible GLM-5.3 fallback must finalize retained r56 evidence and account for failed strict owner checks before any technical status change; r56 is closed at 1/1 with no replay, and r54 remains closed at 3/3.
+Blocker: Original launchd_sim's operation-4 domain policy callback returns EPERM (1) for the genuine `launchctl start com.apple.lsd` request — its audit-token EUID word 0 differs from the receiver's getuid() 1000 — so the MIG704 handler encodes 0xc001 and replies directly without spawning lsd.
+Evidence: `.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
+Next: Offline same-image verification that the captured setne result is the callback's returned errno; any live remeasure needs new explicit authorization, requested through T3 Code's structured question tool, with r56 closed at 1/1 and r54 at 3/3.
+
+## R56 identifies the EPERM-producing receiver branch, 2026-10-27 (GLM7 fallback)
+
+The user's explicitly authorized single additional receiver window
+(<=600 seconds, exact question/answer/provenance in `authority.json`; the
+question-tool preference is stored in CLAUDE.md, commit `82aaa77`) ran the
+unchanged brief before the Codex filter and is closed at 1/1 with no
+replay; r54 stays 3/3 with its budget hash unchanged. Original launchd_sim
+`8ec3fd55` (2603535/start 7077264, `DPREFIX` b54p, receiver snapshot
+`6ae15b23`) received the genuine MIG704 launchctl-start request (92 wire
+bytes plus a 2976-byte OOL containing the helper's exact argv/envp and
+directory). Its operation-4 domain policy callback (entry `0x100020af7`,
+vtable `0x10005e8b8`, called from `0x100027089`) returns 1 at handler
+result site `0x100027090`, whose retained bytes are
+`mov r15d,eax; mov [rbp-0x40],eax; test eax,eax; jz +0x2d; or r15d,0xC000`:
+the out-error slot receives 1, the spawn/import path `0x100027241` is not
+taken, dispatch `0x100027279` is never reached, and the handler sends the
+36-byte direct error reply (id 804, retcode `0xc001`, output PID null).
+Distinguishing captured values: audit words euid(+4)=0, uid(+12)=0,
+pid(+20)=23 (the helper's NSpid), capability probe `0x1000295be` returns 0,
+receiver getuid() returns 1000, domain_uid 1000, and the getuid return
+site bytes encode `cmp [audit+4],eax; setne r15d` — the inequality between
+the request's audit-token EUID word 0 and the receiver's getuid 1000 is
+the last comparison before the callback returns. Raw 1 is EPERM and
+`0xc001` is `0xC000|errno`; the setne-to-return micro-step remains for
+offline same-image verification, and no entitlement, signing, ABI or
+backend cause is inferred. No lsd started: helper exit 78, outer 1/PID -1,
+no import/dispatch events; the join covers request, thread,
+output-pointer and the direct 36-byte reply on both sides.
+
+GLM7 finalization (`opencode-go/glm-5.3`, dispatched 09:50:59 UTC) ran no
+replay: `analyze.py`'s full join assertions pass and
+`measurement-summary.json` is published. The three in-round strict-owner
+refusals (`unknown or ambiguous host program`) are accounted as the
+transient host `launchctl bootstrap -S System` startup member; after it
+exited, the unchanged read-only strict check passes on the restored
+accepted `85fc6aad` server 2603670/start 7080333 with ten hashes, 72
+assets, the full equal 22-entry inventory, no originals/tracers and
+candidate b54p zombie retained. Fresh census/target-census/inventory
+receipts and the passing focused observer test are recorded under
+`glm7-finalization-20261027-r1/`; the 935-test zero-skip full suite and
+qualification-r2 are reused on unchanged tracked source. Bridge 35539
+stays retained. Metrics remain 69/60/9 and all four GUI checks false;
+this is a narrower diagnosis of the existing blocker, not a new one.
+Next: offline same-image verification that the setne result is the
+returned errno; any live remeasure needs new explicit authorization,
+requested through T3 Code's structured question tool. Evidence:
+`.cache/evidence/bootstrap-spawn-receiver-20261027-r56/`
+(`measurement-summary.json`, `glm7-finalization-20261027-r1/`).
+
+Co-Authored-By: OpenCode opencode-go/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R56 Codex filter preservation, 2026-10-27
 
