@@ -1,7 +1,48 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
 Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/release-execution/closed-result.json`.
-Next: Final Fable review closes F5/F6 within preparation; hold r54 at 2/3 closed with all releases consumed until a separate explicit reviewed coordinator release for the original default-stdio 0xdc5 capture and journal-present recovery; GLM next 7 and one reserved Fable call remain unchanged.
+Next: The sole final-slot runner invocation failed before consumption on host startup import of the tools package; no replay is authorized, and the next narrow question is an offline fresh-interpreter check of that import, with r54 still 2/3 closed and installation held.
+
+## R54 final slot refused during host startup binding, 2026-10-27
+
+The successor coordinator explicitly authorized one frozen `run_window3.py`
+live invocation through a separate adapter referencing the unchanged independent
+Fable preparation review. All handoff pins and 941 source/frozen copies match.
+The exact invocation exited 1 in 0.336 seconds after qualification validation
+and successful in-container inspect. Host `bind_startup` raised
+`ModuleNotFoundError: No module named 'tools'` at `capsule_imports.py:59`, called
+by `run_window3.py:91`, before output creation, release consumption, budget
+mutation or activation. No original Apple process started or advanced; no new
+numeric original result, joined 0xdc5 capture or journal-present recovery exists.
+Evidence is `.cache/evidence/coordinator-final-slot-20261027-r1/result.json`,
+with full outer command/exit/streams, exact brief, adapter/release hashes and
+pre-consumption bytes. The first host-only verifier's schema error is retained;
+corrected schema handling passed before authorization was materialized.
+
+The sole authorized invocation is exhausted and receives no replay. The release
+file remains literally accepted/unconsumed because its runner write was never
+reached; `NO-REPLAY.json` records zero remaining authorized invocations.
+Historical budget bytes retain SHA-256
+`01ae6280a257f3b5f98ac2985196ad71a3c2c00032f5589a09542643f5235aed`,
+2/3 closed with installation held; bound output and actual attempt-3 are absent.
+No manual budget or release-consumption mutation occurred.
+
+The existing read-only final owner, census, inventory and target census each
+exit 0, with inventory output redirected only to the administrative directory.
+Accepted 85fc6aad/r45/v83 retains server 3449130/start 3321153, ten providers,
+72 bridge assets, 22 equal inventory entries, no originals and no tracers.
+Candidate b54p remains zombie 3448959/start 3315844 with marker present.
+No recovery was needed or entered; these are bracketed owner samples only.
+Exact clean 933-test/zero-skip full-suite, six-test qualification and 29-test
+hook receipts are reused, with no broad rerun or source changes.
+Blocker and original Status Evidence, PORTING gates, metrics 69/60/9 and all
+four false GUI checks remain fixed. All previous provider/mechanism stops,
+other-owner budgets, GLM next 7 and the reserved Fable call remain unchanged.
+Next narrow question is offline fresh-interpreter resolution of the host tools
+package import. This result grants no source fix or original replay.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
 
 ## R54 final reviewed preparation checkpoint, 2026-10-27
 
