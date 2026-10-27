@@ -1151,3 +1151,39 @@ opencode-go/glm-5.3, with a switch logged only if an eligible fallback occurs.
 Reserved Fable and all previous provider/mechanism stops remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Retained genuine spawn-bridge producer diagnosis
+
+The research-only dispatch independently joins actual r54 attempt-3's five raw
+helper events, four sampled output pointers, original instruction bytes and
+helper streams. Original liblaunch_sim sends MIG 704, complex 92 with 2976 OOL
+bytes, to original launchd_sim's receiver 0x10003dfb5/handler 0x100027010. The
+matching successful Mach transport carries a 36-byte direct error reply. Original
+decoding plus XNU error.h proves 0xc001 is unix_err(EPERM), without selecting
+the internal denial statement or reading an errno variable. The 40-byte
+asynchronous child-completion producer is excluded by the overlapping-copyin
+size calculation, checked against ipc_kmsg_get and actual addresses.
+
+Receiver csops_audittoken operation 7 targets owned helper 58 and returns-45.
+Retained server ELF 0xcd527 proves that unsupported branch; matching source is
+native/patches/darlingserver-lsd-load-validity.patch:102. This does not prove
+that missing entitlement data caused code 1. The operation 4 policy return,
+selected domain/audit UID/EUID/receiver UID, spawn-import out-error and synchronous
+dispatch result are absent. No helper ABI or backend fix is justified. The next
+causal prerequisite is the receiver return at 0x100027090; only if zero, follow
+import/out-error at 0x100027241 and dispatch at 0x100027279. Any original capture
+requires distinct explicit live authority, which this task does not grant.
+
+Evidence is `.cache/evidence/bootstrap-spawn-bridge-producer-20261027-r1/report.md`,
+with fresh matching Apple image hashes, raw input hashes, byte-identical Intel
+analysis copies, REA/Ghidra12.1.4 output, exact analysis command receipts and
+a passing host-only artifact/decoder/layout verifier. The host read-only analysis
+mount is unmounted and REA closed. No container read/command, Apple execution,
+observer, 934-suite rerun, source/provider/frozen edit, original counter or replay
+occurs. R54 remains 3/3 closed. Status, PORTING, metrics and GUI evidence do not
+change. User-supplied GLM records, peak routing, GLM next7 and reserved Fable
+remain unchanged. Display r10 and kernel-aux lsd stay parked. No other AI provider calls
+or further delegation occur.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

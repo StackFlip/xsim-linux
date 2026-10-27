@@ -3,6 +3,36 @@ Blocker: Original liblaunch_sim launch_mig_bridge_spawn returns 0xc001 for `laun
 Evidence: `.cache/evidence/bootstrap-lsd-live-start-20261027-r55/measurement-summary.json`.
 Next: Identify the receiving operation that produces bridge result 0xc001 for this genuine request; r54 is closed at 3/3 and requires new explicit authority before any further original window.
 
+## R55 retained spawn receiver diagnosis, 2026-10-27
+
+Read-only analysis independently joins the five raw helper events, output pointer,
+image bytes and streams. Original liblaunch_sim's local bridge stub sends MIG
+request 704, complex 92 with 2976 OOL bytes, to original launchd_sim. Its receiver
+is VM 0x10003dfb5 calling 0x100027010. The matching transport succeeds and the
+receiver sends a 36-byte direct error reply. Original decoding and XNU error.h
+prove 0xc001 is unix_err(EPERM), without proving any errno variable or denial
+branch. It is not the 40-byte asynchronous child-completion reply. The overlapping
+28-byte header/body reads are checked against ipc_kmsg_get before deriving size.
+
+The receiver requests csops_audittoken operation 7 for owned helper 58 and receives
+-45. Retained server ELF 0xcd527 and matching source show that operation is
+unsupported. Its causal role in code 1 remains unproved: the first operation 4
+domain callback, spawn import and synchronous dispatcher have separate direct
+error paths. Selected callback/domain, audit UID/EUID, receiver Darwin UID and
+import/dispatch results were not captured. No helper ABI or backend change is
+justified. The narrow prerequisite is a receiver branch result at 0x100027090,
+or, if zero, import/out-error at 0x100027241 and dispatch at 0x100027279. Any new
+original measurement requires distinct explicit live authority; none is used.
+
+Fresh byte-identical Intel analysis copies match the captured full Apple image
+hashes. REA/Ghidra12.1.4 outputs and 268137 matching launchd instruction bytes are
+retained with the passing host-only artifact/decoder/layout verifier. No 934
+suite, observer qualification, container access, original execution or replay
+occurs. All budgets, Status lines, providers and parked work remain unchanged.
+Evidence: `.cache/evidence/bootstrap-spawn-bridge-producer-20261027-r1/report.md`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## R55 measures the original spawn bridge failure, 2026-10-27
 
 The latest explicit user order replaces preparation/review sequencing for one
