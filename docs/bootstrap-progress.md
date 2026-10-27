@@ -1,7 +1,36 @@
 ## Status
 Blocker: Original launchctl `start com.apple.lsd` remains in a receive wait after a successful spawn, with no recorded launch_sim_waitpid return or proved lsd startup.
-Evidence: `.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r1/measurement-summary.json`.
-Next: Codex runs the user-approved corrected-capture original window with one genuine lsd-start request, then restores the accepted owner; header/caller and lsd startup remain unproved.
+Evidence: `.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r2/measurement-summary.json`.
+Next: Identify the Apple caller and receiver contract for captured message 1023, then measure the next step on xsim-bootstrap with the smallest needed capture or compatibility correction.
+
+## Original pending-header capture succeeds, 2026-10-27
+
+The genuine Darwin1000 request spawns original launchctl, return0/PID42,
+Linux624589/start10735453. Its pending call38 sends24+0 bytes to original
+launchd_sim19/KQ57. The corrected observer authenticates the live owner chain,
+reads the stopped header/registers/stack and detaches in0.838523seconds, with
+no remaining tracers. Header bytes decode ID1023, bits0x1513, size0,
+remote0x1203/local0x1303/voucher0. They are stopped-buffer bytes after entry;
+the separately logged24-byte server read is not an entry-header size proof.
+
+Frame-pointer symbolication reaches our __darling_mach_syscall. The1024-byte
+stack stops before its next frame, so the Apple caller and start semantics
+remain unproved. A raw __launch_report_service_lookup word is only a static
+candidate. No launch_sim_waitpid return or lsd lifetime is captured. The later
+MACH_RCV_INTERRUPTED is cleanup, not an application reply or natural exit.
+
+Accepted85fc6aad/r45/v83 is restored on server624722/start10747965 after
+257.139268seconds. Strict provider/72asset/full22inventory/account/census and
+bridge35539/start232788 checks pass, with no originals/tracers. Initial strict
+refusals settle after startup launchctl disappears without intervention.
+The exact ten-test receipt was reused; no fresh full-suite result is claimed.
+
+The latest user correction in CLAUDE.md supersedes all earlier approval,
+window-budget and release language in this history. Ordinary original runs
+on the owned container continue without requesting approval. Retain prior
+records as historical evidence. The next task joins ID1023 to its Apple caller
+and receiver using retained sources first, then a focused original measurement.
+No metrics or GUI gate clears from this capture alone.
 
 ## Original launchctl spawns; pending capture refuses before attach, 2026-10-27
 

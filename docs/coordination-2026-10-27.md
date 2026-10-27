@@ -2377,3 +2377,47 @@ Historical windows remain closed. Blocker and metrics are unchanged by this
 authority record. GLM capacity records and next12 remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Corrected capture records ID1023; approval machinery superseded
+
+Codex gpt-6.1-sol high/priority records original launchctl spawn0/PID42 and
+captures its pending24-byte buffer while the same-run send joins original
+launchd_sim19/KQ57. The observer succeeds and detaches in0.838523seconds,
+with no tracers. Bytes decode ID1023/bits0x1513/size0/remote0x1203/local0x1303.
+They are after-entry bytes; size0 does not replace the logged24-byte read or
+prove the entry message. Registers and1024 stack bytes reach our transport
+frame chain, but the next frame lies outside the retained range. The Apple
+caller and start semantics remain unproved. A raw launch_report_service_lookup
+word is only a static candidate. No wait return or lsd lifetime is captured.
+
+Accepted85fc6aad/r45/v83 is restored on server624722/start10747965 after
+257.139268seconds. Strict provider/72asset/full22inventory/account/census and
+bridge35539/start232788 checks pass; no originals/tracers remain. The32initial
+refusals settle when startup launchctl disappears without intervention.
+The exact ten-test receipt is reused. The943-test receipt remains historical,
+not a fresh enlarged-suite result. Coordinator verification covers retained
+snapshot/header and capture/recovery stream hashes, not a fresh live check.
+Evidence is `.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r2/`.
+
+The latest user correction and commit ec9f310 supersede the preceding standing
+10-run message and all earlier approval/window/budget/release constraints.
+Ordinary original execution on the owned container continues without asking.
+Historical records stay unchanged as evidence, not future execution gates.
+The two concurrent user/Claude rule commits and exact tracked-file deltas are
+retained in known-user-tracked-deltas.json. Do not reinstate the old machinery.
+Ask through structured input only for real decisions such as failed recovery,
+a server panic or another owner's container.
+
+The next Codex dispatch joins ID1023 to its Apple caller and receiver contract,
+using retained data first, then the smallest useful original measurement.
+New evidence is `.cache/evidence/bootstrap-launchctl-id1023-caller-20261027-r1/`;
+its technical brief SHA256 is 536b4734babe1aa36de2314e3c0905ca1ce438de58a7b976b541c9e145ee6eed.
+Only capture_launchctl_mach_header.py and its test may change if needed.
+The new controller reuses measured lifecycle/cleanup without approval checks.
+No numeric metric or GUI gate clears. Display/kernel-aux remain parked.
+Both GLM capacity records remain, next12. Coordinator commits this result before
+the next delegate starts editing the named source files.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
