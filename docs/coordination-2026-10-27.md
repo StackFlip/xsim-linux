@@ -1773,3 +1773,49 @@ closed; this component counts no Apple advance and changes no Blocker line.
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## GLM11 Z.ai capacity stop; both comparison routes limited
+
+OpenCode zai-coding-plan/glm-5.3, high, ran from 15:50:28.537 to
+16:17:40.340 UTC, 1,631.803 seconds, then failed with the exact provider text:
+
+> Usage limit reached for 5 hour. Your limit will reset at 2026-10-28 02:32:10
+
+No reset timezone was supplied. This is capacity, not a filter. The exact
+model/run/event, task hash and retained-file manifest are in
+`.cache/evidence/bootstrap-glm11-host-lookup-20261027-r1/coordinator-preservation/`.
+The brief evidence is that topic's `brief-exact.txt`, SHA-256
+60826c89db296e93a0ea415e6cd5425f77162ed30eb6096e52f1019e8fb2ced8.
+Actual and nominal route are Z.ai. Before five-hour/weekly dashboard credits:
+UNKNOWN. After: UNKNOWN; the provider event establishes five-hour capacity,
+not an exact dashboard credit count. Go is already at 100% monthly/weekly
+per the supplied screenshot; that capacity record remains in GLM10's topic.
+Neither GLM route is retried. Next GLM number remains 12.
+
+GLM11 built an authored client against Darling host libSystem and retained
+its commands, source and binary hashes. Both match the manifest. It completed
+static reconstruction identifying host stub constants 404 for look_up2 and
+418 for lookup_per_user_context. Those constants do not decode the missing
+runtime header. The related child's exit status/path remains unknown.
+The thread stopped after build/reconstruction; `live/` is empty, so no
+live transaction result or final delegate verdict is claimed.
+
+All nine retained files are hashed without changing child-owned bytes.
+All eight earlier authority/budget hashes, plus Kimi's authority/counter,
+match. No original window was created and the single host-only transaction
+remains unused. GLM10's accepted server621153/start9090800 verification is
+the last live owner receipt; the coordinator runs no new probe. Blocker,
+Evidence, metric balance69/60/9 and the four GUI checks stay unchanged.
+Tracked source is unchanged; the943-test zero-skip proof is reused.
+
+The latest user model choice is GLM. Both permitted routes are now limited,
+so an available executor must be selected before changing models again.
+The concrete remaining action is to validate the already-built client inputs,
+run its one bounded host-only transaction, and verify owner cleanup. It
+does not require another Apple window. The coordinator checkpoints this
+partial result before asking through the structured input tool. No replacement
+delegate or top-level thread is started while that choice is pending.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

@@ -1,7 +1,33 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: GLM will test the unresolved host lookup with one bounded authored client on the restored accepted owner; no Apple image or original window is authorized by this component test.
+Next: The authored host client is built but unmeasured; both GLM routes are limited, so an available executor must be selected before its one host-only transaction.
+
+## GLM11 builds the host client, then reaches Z.ai capacity, 2026-10-27
+
+GLM11 stopped before its live component transaction. It retained the source,
+compiled Mach-O, build commands/hashes and static lookup reconstruction under
+`.cache/evidence/bootstrap-glm11-host-lookup-20261027-r1/`. The source and
+binary match the build manifest. No runtime receipt exists in `live/`, and
+the thread stops after build/reconstruction. The single host transaction is
+still unused. This is preparation, not an original-process advance.
+
+At 16:17:40.340 UTC the provider reports: "Usage limit reached for 5 hour.
+Your limit will reset at 2026-10-28 02:32:10". The reset timezone was not
+supplied. Go is also exhausted. The capacity event and partial work are
+preserved in `coordinator-preservation/`; neither route is retried.
+
+The host stub constants are statically identified as 404 for look_up2 and
+418 for lookup_per_user_context. The original retained header was not read,
+so its exact identity and the related child's exit cause remain unmeasured.
+No Blocker/Evidence change, metric clear or new original window follows.
+All earlier authority/budget hashes match. GLM10's owner verification remains
+the latest live receipt; the coordinator did not run a new check.
+
+The next concrete action is to run the existing authored client once on the
+accepted host, with its bounded timeout and owner cleanup. Model choice is
+pending because both authorized GLM routes are limited. Tracked source is
+unchanged and the 943-test zero-skip receipt is reused.
 
 ## GLM10 restores the accepted owner and narrows the retained wait, 2026-10-27
 

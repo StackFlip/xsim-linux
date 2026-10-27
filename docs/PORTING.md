@@ -52,8 +52,12 @@ the simulator spawn message; a related host child dies before exec, with
 its exit reason unknown. The per-user MIG identity remains an inference.
 The receive ends with MACH_RCV_INTERRUPTED, not a timeout error. See
 `.cache/evidence/bootstrap-glm10-kimi-recovery-20261027-r1/coordinator-addendum.md`.
-GLM11 will attempt an authored host-only reproduction on the accepted setup;
-no original window is opened. No metric or GUI acceptance clear follows.
+GLM11 built an authored host-only client but reached Z.ai's five-hour capacity
+before its live transaction. The provider names reset time 2026-10-28 02:32:10
+without a timezone. Go is also exhausted. The client and static reconstruction
+are preserved under `.cache/evidence/bootstrap-glm11-host-lookup-20261027-r1/`;
+the host transaction is still unmeasured and needs an available executor.
+No original window is opened. No metric or GUI acceptance clear follows.
 
 ## Previous council bootstrap validation, 2026-10-27
 
