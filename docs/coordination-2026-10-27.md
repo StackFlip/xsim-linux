@@ -1506,3 +1506,32 @@ when receiver observation is available, which mapped getuid provider answers
 and what original operation follows? The optional gated backend gap stays held.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Council dispatch and Fable filter stop, 2026-10-27
+
+The user explicitly authorized one direct Darwin-1000 original window on
+xsim-bootstrap and a four-model parallel council. Exact task bodies, returned
+models/options and dispatch receipts are under
+`.cache/evidence/council-lsd-start-20261027-r1/`. Only Sol may touch a container;
+the other roles are read-only and edit no files. Fable used high effort with
+no fastMode setting. No whole-preparation closure gate was assigned.
+
+Fable claude-fable-5-1 stopped on its actual [cyber] provider filter after
+10.059 seconds, 13:32:01.199 to 13:32:11.258 UTC. Request ID is
+req_011CgSpr4qhzC33MtfoDm8Ab. Exact terminal and assistant rejection text,
+model/options, run identity and task-body SHA are retained in
+`fable-filter-stop.json` and `exact-brief-hashes.json`. It read existing notes
+and evidence but delivered no technical verdict, changed no files and entered
+no container. This is a filter, not capacity; no rephrasing or permission
+change follows. GLM8 and Kimi have returned read-only verdicts for later
+integration. Their technical findings are not yet integrated by this stop
+checkpoint; Sol's measured result remains pending.
+
+GLM8 ran on zai-coding-plan/glm-5.3, high, at off-peak time. Nominal even route
+was Go; the standing off-peak rule selected refreshed Z.ai. Outcome completed
+read-only. Before: UNKNOWN, after: UNKNOWN. Morning user screenshots remain
+historical, not these brief readings. Next GLM is 9 for Fable's unchanged
+read-only brief, on the eligible off-peak Z.ai route; no new original window
+or scope is authorized by that routing. All previous model/mechanism stops
+and closed budgets remain intact. Only Sol's run may change Blocker or gates.
