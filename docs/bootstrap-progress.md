@@ -1,7 +1,36 @@
 ## Status
 Blocker: Original launchd_sim's operation-4 domain policy callback returns EPERM (1) for the genuine `launchctl start com.apple.lsd` request — its audit-token EUID word 0 differs from the receiver's getuid() 1000 — so the MIG704 handler encodes 0xc001 and replies directly without spawning lsd.
 Evidence: `.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
-Next: Offline same-image verification that the captured setne result is the callback's returned errno; any live remeasure needs new explicit authorization, requested through T3 Code's structured question tool, with r56 closed at 1/1 and r54 at 3/3.
+Next: Resolve the receiver getuid import slot at 0x1000574d0 to its actual mapped provider before choosing a UID launch-context correction; any original measurement needs new explicit authority through T3 Code's structured question tool, with r56 closed at 1/1 and r54 at 3/3.
+
+## Offline callback-return and UID provenance diagnosis, 2026-10-27
+
+Retained original bytes and raw r56 frames prove that selected callback
+`0x100020af7` tail-jumps to `0x1000208d0`. Its audit-EUID/getuid comparison
+at `0x10002093f` sets r15b to 1; `0x1000209b4` copies that exact value to
+eax before restoring r15 and returning to the handler, which encodes 0xc001.
+This completes the missing return micro-step without another original run.
+
+Our numeric receiver launcher selects Darwin UID/EUID 1000, corroborated by
+retained process/token verification; the separately launched root-only helper
+has captured audit EUID/real UID 0. The actual installed provider bytes query
+selected credential state and synchronize task credentials into audit tokens.
+However, r56 captures the receiver's getuid stub and return, not the bound
+pointer at `0x1000574d0` or an exact credential-RPC payload join. Installed
+hashes and source expectations do not establish that runtime resolution.
+No identity answer, launch correction or draft diff is asserted while this
+specific provenance fact remains missing. The next original question is only
+which mapped provider the slot resolves to and whether that route returns the
+selected Darwin real UID; it needs new explicit live authority.
+
+Evidence: `.cache/evidence/bootstrap-spawn-uid-provenance-20261027-r1/report.md`,
+`facts.json`, and passing `verify-r1.json`. No live action, full-suite rerun,
+closure review, Apple edit or source/test/provider change occurred. Existing
+935-test zero-skip proof, measured Blocker/Evidence, PORTING, metrics and GUI
+checks remain unchanged. Codex filter history, GLM7 outcome/route/readings,
+next GLM8, reserved Fable and downstream holds remain intact.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R56 identifies the EPERM-producing receiver branch, 2026-10-27 (GLM7 fallback)
 

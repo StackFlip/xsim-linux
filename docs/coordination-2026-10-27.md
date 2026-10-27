@@ -1287,3 +1287,44 @@ Code's structured question tool per the stored preference.
 
 Co-Authored-By: OpenCode opencode-go/glm-5.3 <noreply@opencode.ai>
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Offline UID provenance after GLM7
+
+At main `9cb9a0d6f0a2b425534b7ef50bf69db2339fdc7a`, the research-only
+Codex dispatch independently checks retained original bytes and r56 raw
+captures. The selected callback tail-delegates to `0x1000208d0`; its
+`cmp`/`setne r15b` at `0x10002093f`/`0x100020942` returns the exact errno 1
+through `0x1000209b4`, and handler `0x100027090` encodes 0xc001. The
+callback/handler stack and saved-register arithmetic agree with the capture.
+
+Our numeric receiver launch selects Darwin UID/EUID 1000, with retained
+process/token verification. The separate root-only helper path has audit
+EUID/real UID 0. Actual installed kernel/adapter/server bytes show the
+expected selected-credential getter and credential-to-token synchronization.
+R56 did not retain the receiver's bound getuid pointer at `0x1000574d0`
+or an exact credential-RPC payload join. That missing runtime provenance
+prevents assigning an owned UID-answer fault or choosing which identity
+must change. No draft correction is supplied under the brief's explicit
+unresolved-resolution condition. The smallest next measured question is
+which mapped provider this slot resolves to and whether that exact route
+returns selected Darwin real UID. It requires new explicit live authority
+through T3 Code's structured question tool; none is requested or used here.
+
+Evidence is `.cache/evidence/bootstrap-spawn-uid-provenance-20261027-r1/`
+with `report.md`, hash-bound `facts.json`, exact offline command receipts
+and passing `verify-r1.json`. The finalization directory has no `analyze.py`;
+the actual retained script is r56's top-level `analyze.py`, read without
+execution or modification. No container command, process read, attach,
+Apple execution, original replay, install, current-owner sampling,
+full-suite rerun or closure review occurred. The 935-test zero-skip proof
+is unchanged tracked-code evidence. Measured Blocker/Evidence, PORTING,
+metrics, frozen files and source/tests/providers remain unchanged.
+
+R56 remains 1/1 closed and r54 remains 3/3 closed. Preserve the Codex filter
+record and the GLM7 outcome, actual Go route and UNKNOWN before/after readings
+above. Next GLM remains 8; reserved Fable and display/kernel-aux/downstream
+lsd holds remain unchanged. GLM7 is cited context only; no GLM-authored new
+work is integrated into this diagnosis.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
