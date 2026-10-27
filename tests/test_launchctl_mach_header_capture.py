@@ -216,8 +216,12 @@ class LaunchctlMachHeaderCaptureTests(unittest.TestCase):
         specs['child'].update(image='/fixture/RuntimeRoot/bin/launchctl',argv=['launchctl','start','com.apple.lsd'])
         members={name:dict(spec,namespaces=view if name=='server' else nested,root=root,
                           nspid=[str(spec['pid'])]+([] if name=='server' else [str(spec['pid']-101)]),
-                          image=dict(mapping='1000-2000 r-xp 0 00:01 1 /fixture/image'))
+                          image=dict(mapping='1000-2000 r-xp 0 00:9e 1 /fixture/image'))
                  for name,spec in specs.items()}
+        # Actual retained layout: our init is on the prefix overlay (0:158),
+        # while original Apple images resolve through symlinks to FUSE (0:142).
+        for name in ('parent','child'):
+            members[name]['image']['mapping']='1000-2000 r-xp 0 00:8e 2 '+specs[name]['image']
         owner=dict(schema='nested-helper-owner-v1',owner='xsim-bootstrap',prefix=str(prefix),root=root,
                    roles=dict(server=specs['server'],init=specs['init'],target=dict(pid=99999999)),
                    observer=dict(pid=100,start='100',namespaces=view),provider_snapshot_sha256='fixture-snapshot',
@@ -239,7 +243,7 @@ class LaunchctlMachHeaderCaptureTests(unittest.TestCase):
                              _namespace_links=lambda pid,proc:view)
         spec=SimpleNamespace(loader=SimpleNamespace(exec_module=lambda module:None))
         read_text=Path.read_text
-        mount=f'10 9 0:1 / /fixture rw - overlay overlay rw,lowerdir=/lower,upperdir={prefix},workdir=/work\n'
+        mount=f'10 9 0:158 / /fixture rw - overlay overlay rw,lowerdir=/lower,upperdir={prefix},workdir=/work\n'
         def text(path,*args,**kwargs):
             if str(path).startswith('/proc/') and path.name=='mountinfo':return mount
             return read_text(path,*args,**kwargs)
@@ -255,5 +259,9 @@ class LaunchctlMachHeaderCaptureTests(unittest.TestCase):
             members['parent']['namespaces']=view
             with self.assertRaisesRegex(ValueError,'foreign nested target view'):capture.authenticate(config)
             members['parent']['namespaces']=nested
+            mapping=members['init']['image']['mapping']
+            members['init']['image']['mapping']=mapping.replace('00:9e','00:8e')
+            with self.assertRaisesRegex(ValueError,'mapped image outside prefix mount'):capture.authenticate(config)
+            members['init']['image']['mapping']=mapping
             (prefix/'.init.pid').write_text('999\n')
             with self.assertRaisesRegex(ValueError,'wrong server/startup'):capture.authenticate(config)

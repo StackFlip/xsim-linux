@@ -159,7 +159,10 @@ def authenticate(config, tracer=0):
         if row[i+1] != 'overlay' or owner['overlay']['upperdir'] != owner['prefix'] or any(opts.get(k) != owner['overlay'][k]
                                       for k in ('lowerdir', 'upperdir', 'workdir')):
             raise ValueError('foreign prefix backing')
-        if member is not server and member['image']['mapping'].split(maxsplit=5)[3] != '%02x:%02x' % tuple(map(int, row[2].split(':'))):
+        # Our init belongs to the prefix. Apple images resolve to the separate
+        # read-only runtime; _stable_member already checks their mapped backing
+        # inode, image hash and live bytes through checked_image_site.
+        if member is init and member['image']['mapping'].split(maxsplit=5)[3] != '%02x:%02x' % tuple(map(int, row[2].split(':'))):
             raise ValueError('mapped image outside prefix mount')
     if target['nspid'] != [str(child['pid']), str(config['darwin_pid'])] or parent['nspid'] != [str(parent['pid']), str(config['receiver_darwin_pid'])]:
         raise ValueError('nested PID translation changed')

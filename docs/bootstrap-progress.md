@@ -1,7 +1,32 @@
 ## Status
 Blocker: Original launchctl `start com.apple.lsd` remains in a receive wait after a successful spawn, with no recorded launch_sim_waitpid return or proved lsd startup.
-Evidence: `.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/measurement-summary.json`.
-Next: Codex runs the user-approved single 600-second original window with one genuine lsd-start request and optional pending-header capture, then restores the accepted owner.
+Evidence: `.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r1/measurement-summary.json`.
+Next: Obtain a new original window for the corrected pending-header capture; the measured window is closed and the message ID/caller remain unknown.
+
+## Original launchctl spawns; pending capture refuses before attach, 2026-10-27
+
+The single genuine Darwin1000 request returns spawn0/PID41, joined to original
+launchctl Linux623816/start10525666. It remains in a24+0-byte Mach send to
+launchd_sim19/KQ57, with no wait return or lsd lifetime captured. The optional
+observer refuses before gdb starts: mapped image outside prefix mount.
+No header, caller or semantic start-handler receipt is obtained. The later
+MACH_RCV_INTERRUPTED is during unload, not an application reply or natural exit.
+
+The window/request is1/1 closed at264.006437/600seconds, no replay. Accepted
+85fc6aad/r45/v83 is restored on server623928/start10537995. Strict checks pass
+ten providers,72assets, full22 equal inventory entries and bridge35539/start
+232788, with no originals/tracers. Initial startup-launchctl refusals remain
+recorded; they settle without intervention inside the original deadline.
+
+Coordinator integration had incorrectly required Apple images to share the
+prefix device. RuntimeRoot images resolve onto the separate read-only runtime.
+The small correction applies that condition only to our init, retaining the
+existing mapped inode/hash/live-byte checks for originals. The regression
+reproduces the refusal before the correction. Ten focused capture/backing-image
+tests pass afterwards, zero skips. Original observer use remains untested.
+Evidence is the Status summary and coordinator-mount-correction-r1 beneath it.
+A new proposal under bootstrap-launchctl-mach-header-live-20261027-r2 grants
+no authority. No metrics or GUI gate clears.
 
 ## Pending-header capture passes synthetic checks, 2026-10-27
 

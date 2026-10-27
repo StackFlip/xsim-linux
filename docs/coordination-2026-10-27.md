@@ -2317,3 +2317,45 @@ No original result or current owner check is claimed by this authority record.
 Blocker and metrics are unchanged. GLM remains stopped at capacity, next12.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Authorized header window closes; observer mount condition corrected
+
+Codex gpt-6.1-sol high/priority sends one genuine Darwin1000 request. Original
+launchctl spawns0/PID41, Linux623816/start10525666, then waits on the same-run
+24+0-byte call38 to launchd_sim19/KQ57. No wait return, header/caller or lsd
+lifetime is captured. The optional observer exits before attachment with
+"mapped image outside prefix mount". No capture or request replay follows.
+The call is interrupted during unload, not by an application error reply.
+
+The window is1/1 closed at264.006437/600seconds, request1/1. Accepted85fc6aad/
+r45/v83 is restored on server623928/start10537995, with ten providers,72assets,
+full22 equal inventory entries and bridge35539/start232788. Initial recovery
+and29 settled refusals remain; startup launchctl disappears without intervention
+and strict checks pass within the original deadline. No originals/tracers remain.
+Evidence is `.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r1/`.
+The coordinator checks retained command/capture/recovery stream hashes only.
+
+The failed device condition came from coordinator integration. It incorrectly
+applied the prefix device to original RuntimeRoot images on the read-only mount.
+The correction limits that condition to our init; original mapped backing
+inode/hash/live-byte checks remain. A fixture using distinct prefix0:158 and
+runtime0:142 devices reproduces the old refusal and passes after correction.
+Ten focused capture/backing-image tests pass, zero skips. Original observer
+integration is still untested. Evidence is coordinator-mount-correction-r1/;
+source SHA256 a57db50e25b26c636a77d69f7f17bf2d1dcbbb8cfd8dcb21e09809384a3207bb.
+The prior943-test receipt remains historical, not a fresh enlarged-suite pass.
+
+The new proposal is
+`.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r2/proposed-original-window.json`,
+SHA256 2bded03d33817a4a5ab4d833cf5ad60a564d5cd7a9b29d7f6a8a2366c031daa7.
+It changes only the corrected observer and fresh evidence/controller bindings;
+one original request,600seconds, optional bounded capture and accepted recovery.
+No new authority or counter is issued. All consumed history remains unchanged.
+Blocker wording and ledger69/60/9 stay unchanged; current Evidence/Next and
+PORTING/index now reflect this measured run. Display/kernel-aux stay parked.
+Both GLM capacity stops persist, next12. Coordinator requests new structured
+authority only after committing this concrete correction and result.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
