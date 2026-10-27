@@ -2359,3 +2359,21 @@ authority only after committing this concrete correction and result.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## User authorizes the corrected-capture original window
+
+The structured answer is "Authorize one corrected-capture window (Recommended)".
+The grant binds proposal2bded03d and is recorded verbatim at
+`.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r2/user-authorization.json`,
+SHA256 130370fef53d493d52a8465614da11f6dfd69a408d164a951dcc2f146e4be098.
+Codex gpt-6.1-sol high/priority receives one <=600-second window, one genuine
+Darwin1000 lsd-start request, optional corrected capture and accepted restoration.
+The archived technical-brief.md SHA256 is 73840c1c844659cab5664076423b66f2fb92e6f36c74ce7a5dd0da0878703ec0.
+It names the final ten-test receipt and both declared test files, replacing
+the five-test validation inputs. Only the new evidence files and approved
+owned lifecycle are writable; coordinator integrates the measured result.
+Historical windows remain closed. Blocker and metrics are unchanged by this
+authority record. GLM capacity records and next12 remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
