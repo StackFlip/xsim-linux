@@ -1,7 +1,72 @@
 ## Status
-Blocker: Original liblaunch_sim records a spawn request to launchd_sim without a returned result before its helper exits, so original lsd registration and application lookup remain unmeasured.
-Evidence: .cache/evidence/display-finite-lsd-rendezvous-20261027-r1/report.md
-Next: Measure the original liblaunch_sim spawn request's actual receiver and reply on display, then repeat genuine lsd registration and lookup; the CA component callback completion remains separate.
+Blocker: Original launchd_sim now returns a successful client spawn, but the client disappears without its first logging witness, so original lsd registration and application lookup remain unproved.
+Evidence: .cache/evidence/display-liblaunch-spawn-contract-20261027-r1/report.md
+Next: Test the logged non-UI LaunchServices client with its injected UI initializer disabled only in the caller environment, then measure original lsd registration and applicationProxyForIdentifier.
+
+## Display account correction and original client spawn (2026-10-27)
+
+Display's actual root host getpwuid(1000) returns NULL with immediate errno0;
+UID0 resolves. Existing master.passwd/passwd contain duplicate root records but
+no UID1000. This differs from bootstrap's absent-file/ENOENT baseline. The numeric
+account probe does not return before30-second cleanup. The authored host lookup
+returns1099, context0/port5123, then no repeated service-lookup return before
+cleanup; the per-user job reports LastExitStatus768, not an independent wait.
+
+The minimal retained candidate-prefix correction appends real display Linux
+ubuntu/UID1000/GID1000 account and primary-group records. Existing entries,
+permissions0644, root ownership and unrelated bytes remain; Linux sources and
+accepted prefix are untouched. The unchanged root and numeric probes now resolve
+both records. The unchanged host lookup completes1099, context0/port2563, then
+1102 for the same unregistered control. Source contracts, exact commands,
+before/after bytes and hashes are in account-result.md and account-applied.stdout.
+
+Frozen87938708, the existing candidate prefix/overlay, true Darwin1000 caller,
+corrected finite no-rendezvous controller and real Preferences staging are reused.
+All three load/unload pairs return0. The unchanged original liblaunch_sim request
+now returns0/child79. Its payload first targets tank60; authenticated original
+launchd_sim19662/start11354119/NSpid56 later replies to helper59, with48-byte
+copyout and transport0. Child79 joins Linux19746/start11358869, original xpcproxy
+and then the authored LS client with original Foundation/CoreServices mappings.
+The helper exits1/125.019s without an original wait return. The child continues
+past that alarm, then dies before finite cleanup. No terminal status is supplied.
+
+Explicit-stdio diagnostic request2 instead returns45/PID-1, helper78/90.894s;
+both ends' fileport conversions succeed, but the exact original failure site
+remains unknown. Request3 keeps default stdio and adds logging inside the authored
+client main. It returns0/child192, Linux19971/start11398166. That child also
+continues beyond helper1/124.582s, then disappears without creating its log.
+Its last196-byte-body message targets original launchd_sim169 and receives160
+bytes with transport0; semantic reply and exit site remain unproved. A later
+original wait returns3/status-1, without a cached terminal status. The three
+controllers last215.788s,149.291s and241.215s; all direct waits reach ECHILD.
+No original lsd main, registration or applicationProxyForIdentifier result is
+proved. Exact raw backend intervals and authenticated snapshots are retained.
+
+Frozen injected XsimRuntimeHostInitSim requires host-bootstrap and framebuffer
+endpoints before main, while this finite setup omits those UI services. Its
+source and binary hashes match the retained snapshot. This is a concrete lead,
+not proof of the failed phase or exit78; the first log open could also fail.
+Next is the non-UI client's XSIM_RUNTIME_HOST_INIT=0 comparison only in its own
+environment. No such fourth original attempt or provider change runs here.
+
+Accepted425701eb/report0fe34c85/display-ofd-r7-prefix/original overlay is restored,
+with ten hashes,687 assets and real bridge23335/start90527/socket/inhibitor.
+Fresh server20081/start11418177 belongs to persistent subreaper20074/start11418163.
+Earlier19245/19238 are historical after freshly authenticated owned cleanup.
+There are no live originals/tracers or new zombies; the same six historical
+zombies remain. No PID1 action or restored process-history claim is made.
+The candidate account correction is retained stopped. Final accepted Mach
+control and post-control census are recorded separately under this evidence root.
+
+The unchanged focused controller suite passes32 tests, zero skips. No broad
+suite, debugger framework, delegation or commit runs. This note is the sole
+tracked edit by this work; concurrent owner source/test changes are preserved.
+The prior CA flags24/Qt pixels remain component-only, with callback completion
+and pointer-up unproved. No metric or GUI acceptance clears.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
 
 ## Corrected finite canary and original-library CA component (2026-10-27)
 

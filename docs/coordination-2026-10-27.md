@@ -2608,3 +2608,40 @@ verification. Bootstrap follows its system container-manager independently.
 Ledger counts and four GUI acceptance checks are unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display host lookup and original client spawn advance
+
+Display measures its own missing UID1000 record, while UID0 already resolves.
+Appending the real Linux identity/group only on the candidate preserves existing
+entries and makes unchanged account probes and host lookup1099/context0/1102
+complete. This differs from bootstrap's missing-file/ENOENT case. Accepted
+prefix configuration remains unchanged; the candidate correction is retained.
+
+Original liblaunch_sim now returns spawn0/child79; the logged variant returns
+0/child192. Both continue beyond the helper alarm, then disappear without an
+API/main witness. Explicit stdio instead returns45/PID-1; its exact failure
+site is unproved. Later wait3/status-1 supplies no cached child terminal status.
+No lsd main, registration or application lookup is authenticated. The frozen
+injected UI constructor requires omitted finite endpoints, a concrete lead,
+not proof of the observed exit phase. Evidence is
+`.cache/evidence/display-liblaunch-spawn-contract-20261027-r1/`.
+
+Accepted425701eb/report0fe34c85/display-ofd-r7-prefix is restored on
+server20081/start11418177 under persistent subreaper20074/start11418163.
+Ten hashes/687assets/real bridge and the same six zombies pass, with no live
+originals/tracers/new zombies. Controller32/32 passes; no broad suite or new
+debugger runs. Prior CA flags24/matching Qt pixels are unchanged component
+results; callback completion and pointer-up remain unproved.
+
+Next Codex tests only the non-UI caller's XSIM_RUNTIME_HOST_INIT=0, keeping
+service/helper environments unchanged and checking log-path validity before
+interpreting a missing witness. New evidence is
+`.cache/evidence/display-ls-client-init-scope-20261027-r1/`, brief SHA256
+d781f10c9cc0085d47a04786f38641d95d3a81071dc90c7bae1e837d29f10f03. The child writes its progress note and new evidence
+only. Bootstrap's current container-manager/full-suite work and source files
+are untouched; coordinator commits only the display result here. No ledger
+or GUI acceptance clear is assigned from this configuration prerequisite.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
