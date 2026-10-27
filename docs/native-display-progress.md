@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original lsd loads and answers a signing-status request, but the canary controller stalls looking for an omitted display service; registration and SpringBoard's application lookup remain unproved.
-Evidence: .cache/evidence/display-lsd-receiving-20261026-r10/report.md
-Next: Run the corrected finite lsd canary on xsim-display without the UI rendezvous helper, measure registration/application lookup, then continue the original-library CA component if settled; no release step is needed.
+Blocker: Original liblaunch_sim records a spawn request to launchd_sim without a returned result before its helper exits, so original lsd registration and application lookup remain unmeasured.
+Evidence: .cache/evidence/display-finite-lsd-rendezvous-20261027-r1/report.md
+Next: Measure the original liblaunch_sim spawn request's actual receiver and reply on display, then repeat genuine lsd registration and lookup; the CA component callback completion remains separate.
+
+## Corrected finite canary and original-library CA component (2026-10-27)
+
+Frozen receiving 87938708 is activated on the existing display-l10-prefix and
+its overlay. The prepared finite no-rendezvous controller is reused with
+register=None/unregister=None, original on-demand job declarations and exactly
+notifyd, both cfprefsd jobs, both container managers and lsd. Historical release
+metadata supplies no new execution gate. No approval or budget artifact is made.
+A copied payload's executable-mode failure and an authored plist ownership
+refusal are corrected and retained before the measured original load.
+
+The actual finite load returns 0 in 1.041 seconds. Original liblaunch_sim records
+its client spawn call with verified Darwin UID 1000, but no spawn/PID/wait return
+before helper command exit 1 after 123.949 seconds. Unload returns 0 in 1.304
+seconds; the controller lasts 141.338 seconds within its 240-second bound.
+Independent live authentication verifies original launchd_sim 18627/start11162617/
+NSpid23, main hash 8ec3fd55, UUID, map FD/live header, read-only mount and task
+births. No lsd main, lsd status/identity/CDHASH, registration or app lookup is
+authenticated. Those missing witnesses never become readiness gates. The actual
+read-only Preferences app is staged for an authored caller of original
+LaunchServices APIs; those calls are not reached in the retained output.
+Prior registration -50/POSIX22 remains unproved here. The next operation to
+measure is the pending original spawn's receiver and paired reply.
+
+The same original-library CA baseline measures listener126/caller audit131,
+generation189, flags8 and refusal45 on a real 16x16 IOSurface, with no Qt frame.
+The disproved bbc60de2 AddSurface input-bit rationale remains failed. Read-only
+original SFB disassembly identifies the real SFBSwapchainSwapSetCallback API.
+An evidence-local caller invokes it after Begin, while AddSurface flags stay0.
+Original Submit then generates flags24. Probe6b830573 exits0 with presented1 and
+reuse_fence1. Listener194/caller audit200/generation280 exports actual surface
+12320769/seed1, payload5e446768, and real Qt paints matching RGBA81f61f2b twice.
+The SFB callback invocation is still missing. The broader verifier stays false
+because original HID callbacks stop at mask7, without pointer-up, despite four
+Qt sends. This is a CALayer component result, not a Simulator GUI acceptance.
+
+Direct finite helper waits reach ECHILD; the server-launched helper's transient
+proc exit_code14 zombie is retained separately from returned waits and is absent
+at the end. The corrected CA run's eight command trees also reach ECHILD.
+The historical accepted subreaper had expired before entry, leaving server8752
+parented by PID1. Normal shutdown adds adopted dead lifetimes8752/start1481349
+and8767/start1481350 to the four historical7604/7619/8577/8633. No PID1 operation,
+zero-zombie claim or natural original terminal wait is made. Candidate server
+wait15 and host launchd wait9 are explicit owned cleanup.
+
+Accepted425701eb/report0fe34c85/display-ofd-r7-prefix and its original overlay
+are restored. Settled checks verify ten hashes,687 assets, real bridge23335/
+start90527/socket/inhibitor, no live originals/tracers and those six zombies.
+New accepted server19245/start11202280 belongs to persistent owned subreaper
+19238/start11202264. No new helper zombie survives. A final accepted-owner Mach
+control and post-control census pass. Bytes/reversible metadata return;
+inode/ctime/process history do not. Candidate receiving remains retained/stopped.
+
+Focused controller qualification passes32 tests with zero skips; streaming
+wrapper checks pass2. No debugger is attached and no broad suite runs beside
+bootstrap. Only this tracked note changes; all authored controls/evidence are
+under the Status evidence root. Bootstrap and shared providers' source remain
+untouched. No commit, further delegation, runtime metric or GUI clear follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Limited original lsd canary and retained rollback (2026-10-26)
 

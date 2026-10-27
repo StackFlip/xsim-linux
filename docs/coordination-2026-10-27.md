@@ -2570,3 +2570,41 @@ Neither side update replaces the active owner work.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Display finite scope runs; real SetCallback advances the CA component
+
+The display child reuses the prepared no-rendezvous finite controller. Load and
+unload return0, but original liblaunch_sim has no recorded spawn/PID/wait return
+before helper exit1/123.949seconds. Original launchd_sim is authenticated; lsd,
+registration and real Preferences lookup remain unproved. Candidate master.passwd
+lacks UID1000, a lead to test against the exact host/account/spawn sequence.
+Original API client calls are not inferred from the staged application data.
+
+The CA baseline repeats flags8/refusal45. The authored caller then invokes
+original SFBSwapchainSwapSetCallback after Begin, with AddSurface flags0.
+Original Submit generates flags24; probe exits0, presented/reuse_fence1 and
+real Qt paints match the16x16 original CALayer component pixels. No original
+or listener/backend bytes change. Callback invocation and original pointer-up
+are still missing, so the broader verifier is false and no GUI acceptance clears.
+
+Accepted425701eb/report0fe34c85/display-ofd-r7-prefix is restored on
+server19245/start11202280 under persistent subreaper19238/start11202264.
+Ten hashes/687assets, real bridge23335/start90527/socket/inhibitor, no live
+originals/tracers and six explicit zombies are verified. Two dead lifetimes
+came from the inherited expired ancestor; no new helper survives and no PID1
+operation occurs. Process/inode history is not claimed restored. The32controller
+and2streaming checks pass; no broad suite or new debugger attachment runs.
+Evidence is `.cache/evidence/display-finite-lsd-rendezvous-20261027-r1/`.
+
+Coordinator commits display's note and measured PORTING/index update separately
+from bootstrap startup commit83c9baf. Next display work measures the actual
+spawn receiver/reply, testing the account-data lead against display's own
+backend and reusing bootstrap's proved method only if that failure is reproduced.
+New evidence is `.cache/evidence/display-liblaunch-spawn-contract-20261027-r1/`,
+brief SHA256 6fa2d07c9b094d67a809781fbfdf90bfbb3f97de1471ecb6e725a375d4cdf19f. This child edits evidence and its progress
+note only, leaving tracked source/tests stable for bootstrap's complete-suite
+verification. Bootstrap follows its system container-manager independently.
+Ledger counts and four GUI acceptance checks are unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
