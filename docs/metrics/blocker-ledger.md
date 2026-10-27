@@ -706,3 +706,16 @@ adds no original run. The read-only audit and coordinator disposition are in
 `.cache/evidence/coordinator-resume-20261026/oct26-blocker-count-audit-result.json`.
 The held identities can revise this day's row when a distinct obstacle is
 actually established; they are not assumed absent.
+
+
+## 2026-10-27 startup progress, no numerical ledger change
+
+Original notifyd consumes/replies to the notification-center check-in and original
+lsd executes on bootstrap. The earlier explicit-start setup was excluded from the
+October26 count, and the later notification wait proves progressing loader work,
+not a newly identified unsupported runtime obstacle. This measured startup passage
+updates the current work dependency without adding a second numeric clear.
+The new lsd Mach wait is unclassified; container errors occur during cleanup.
+No distinct new obstacle is assigned until its operation and result are measured.
+Evidence: `.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/measurement-summary.json`.
+The recorded balance remains69new/60cleared/9; four GUI checks remain false.

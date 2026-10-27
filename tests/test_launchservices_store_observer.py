@@ -129,7 +129,9 @@ class LaunchServicesObserverTests(unittest.TestCase):
             while not ready.exists() and time.monotonic() < deadline:
                 time.sleep(.01)
             self.assertTrue(ready.exists())
-            bound = ['timeout', '--signal=INT', '--kill-after=3', '2'] if mode == 'stall' else []
+            # Include GDB startup and arming under load before the fixture stalls.
+            # The interrupt/kill bounds and detach assertions remain exercised.
+            bound = ['timeout', '--signal=INT', '--kill-after=3', '5'] if mode == 'stall' else []
             command = bound + [gdb, '-q', '-nx', '-batch', '-iex', 'set non-stop off',
                               '-p', ready.read_text(), '-ex', 'shell touch ' + str(go), '-x', str(script)]
             result = run('gdb', command, env=env, timeout=15)

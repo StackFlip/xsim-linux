@@ -2505,3 +2505,68 @@ alongside bootstrap source edits. The current bootstrap task is neither stopped,
 replaced nor given display work.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Original lsd executes after notification check-in completes
+
+Two Codex runs authenticate the proxy, follow exec to notifyd, and join the
+pending ID1023 queue to a consuming service channel, reply sender and original
+launchctl call return0 before cleanup. Raw reply payload fields are unretained.
+The proxy was progressing through loader reads/hash work, not permanently stuck
+at task_self_trap. No compatibility patch is justified by that wait.
+
+The second run independently authenticates original lsd626794/start10974511/
+NSpid82, imagec80519c2, with mapped inode/full hash/live bytes. It executes startup,
+continues past setiopolicy_np45, and has six threads/runtime IPC. Its later main
+Mach wait's caller/options/ID remain unknown. The system container-manager proxy
+is present but exec/check-in are not authenticated. Container errors/exception
+occur after unload termination, so no natural container or registration cause
+is assigned. Evidence is
+`.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/`.
+
+A watchdog signals the controller at294seconds during unload and interrupts
+finalization. Candidate logs and failed finalizers are preserved. Outer recovery
+restores accepted85fc6aad/r45/v83 on server626936/start10985660; strict provider/
+72asset/full22inventory/account/census/bridge checks, including post-suite checks,
+pass. The next controller corrects that early fractional timer.
+
+Ten focused tests pass for the new notify-proxy observer/test. The full953-test
+run retains one timed observer assertion failure and one precreated semaphore
+evidence-directory error; all4tests in both affected modules pass unchanged
+after the harness setup correction. No complete green953-test result is claimed.
+The coordinator gives that existing timed fixture5seconds for GDB startup/arming
+instead of2, retaining its interrupt/detach assertions. Staged checks cover that
+change. A complete green suite remains pending; the next bootstrap task runs it
+after its measured run and final source edits, with a fresh absent semaphore
+evidence path and no concurrent display source edits. The coordinator stages only this bootstrap
+result and its two new source/test files, leaving display's work untouched.
+
+The next Codex measured question is the system container-manager exec/check-in
+and lsd container-path exchange before cleanup, with the lsd wait classified.
+New evidence is `.cache/evidence/bootstrap-container-manager-startup-20261027-r1/`,
+brief SHA256 a10e395aef9930be63546f736ebc21b7a9a14c111fc1bd5e90847e0b67a9eeeb. Display remains active independently.
+The ledger annotation keeps69/60/9: this startup dependency was not a separately
+counted obstacle, and the new wait is unclassified. No GUI acceptance clear.
+
+## Z.AI time zones clarified and a late historical cleanup recorded
+
+The user confirms reset displays useUTC+8, while last-refresh timestamps are
+local. The screenshot's09:43 reset corresponds toOct28 03:43UTC+2/01:43UTC,
+4h58after the statedOct27 22:45local. Current displayed use is1% and credits1/2K,
+kept as separate labels; calculated remaining credits are approximately1999.
+Weekly47%/4.79Kof10K leaves approximately5.21K. ItsNov2 16:32UTC+8 reset is
+10:32local/08:32UTC. Applying the confirmed zone to the old capacity timestamp
+places it atOct27 20:32:10local/18:32:10UTC, already passed. No provider request
+or per-brief usage delta is implied. Source image/hash and calculations are in
+`.cache/evidence/coordinator-zai-timezone-20261027-r1/reading.json`.
+Next GLM remains12; Go's last monthly exhaustion reading is unchanged.
+
+A late completed continuation for the historical matching-caller task reports
+its old rg-L search hit /proc symlink loops and was terminated bySIGTERM,
+exit143. Historical result6484547 is unchanged; this is not a new original run.
+The notification is retained at
+`.cache/evidence/coordinator-late-r57-search-cleanup-20261027-r1/notification.json`.
+Neither side update replaces the active owner work.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

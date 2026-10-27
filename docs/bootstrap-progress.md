@@ -1,7 +1,40 @@
 ## Status
-Blocker: Original launchctl waits for libnotify's notification-center check-in reply before handling `start com.apple.lsd`, so lsd startup remains unproved.
-Evidence: `.cache/evidence/bootstrap-launchctl-id1023-caller-20261027-r1/measurement-summary.json`.
-Next: Authenticate and follow `xpcproxy_sim com.apple.notifyd` through exec, service check-in and receipt of the pending request.
+Blocker: Original lsd reaches startup and waits in an unidentified Mach message call; container-path completion and application registration remain unproved before cleanup.
+Evidence: `.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/measurement-summary.json`.
+Next: Follow com.apple.containermanagerd.system through authenticated exec/check-in and join its container-path exchange with live lsd before cleanup, correcting the watchdog timing.
+
+## Notification prerequisite completes and original lsd starts, 2026-10-27
+
+Two runs authenticate original xpcproxy_sim and follow its same lifetime through
+exec to notifyd. The proxy was progressing through loader reads and image hashing,
+not stuck at its previously logged task_self_trap. Notifyd consumes from the
+pending notification-center queue and replies to the still-waiting launchctl;
+the original call returns0 before cleanup. The reply payload fields were not
+retained, so static ID1123/version/status bytes are not claimed as measured.
+
+The second run authenticates original lsd at Linux626794/start10974511/NSpid82,
+image SHA256 c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1,
+with mapped inode, full image hash and live bytes. Original startup code runs,
+continues past setiopolicy_np45, and develops six threads/runtime IPC. Its main
+thread later waits in mach_msg_overwrite; caller, message ID and options remain
+unmeasured. A container-manager system proxy is present but its exec/check-in
+is not authenticated. Lsd's container errors and exception occur after unload
+terminations, so they do not establish a natural failure or registration result.
+
+An inherited watchdog signals the controller at70% of420seconds, during unload,
+and interrupts evidence finalization. Outer recovery restores the owner; the
+candidate logs and failed finalizer remain preserved. Correct that fractional
+timer before extending observation. Accepted85fc6aad/r45/v83 is restored on
+server626936/start10985660, with provider/72asset/full22inventory/account/census
+and bridge35539/start232788 checks passing, including post-suite checks.
+
+The new proxy observer passes ten focused tests. The full953-test invocation
+fails one timed observer assertion and one precreated-evidence-directory setup;
+all four affected-module tests pass unchanged after the harness path correction.
+The failed full run remains failed. The coordinator changes the timed fixture
+from2to5seconds to allow GDB startup/arming under load while retaining the
+interrupt/detach assertions. The next bootstrap task verifies a complete green
+suite with stable final source and the corrected semaphore evidence setup. No Simulator or GUI acceptance is claimed.
 
 ## Pending message is libnotify check-in before start dispatch, 2026-10-27
 
