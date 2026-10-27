@@ -623,3 +623,134 @@ restores the accepted owner within the bounded window.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+
+## Final coordinator handoff r2 after explicit new-thread request, 2026-10-27
+
+The latest user request was "okay new thread". This is an administrative
+handoff from clean main 0405a315f5402e41ac095cd5d6393fafe00a77a4. The user
+reports that all prior delegated tasks have finished and no owner slot is
+active. The parent launches the successor after this implementation child
+returns. This child launches no task or thread and runs no technical brief,
+test, probe, container command, process census, lifecycle operation or signal.
+Only this final section is a tracked edit. The docs-only commit hook runs
+normally, with no bypass and no push.
+
+The coordinator announced an intended release in commentary, but NO final live
+task or release JSON was issued, and no invocation began. Fresh host file reads
+confirm that the real bound release, released output and original attempt-3
+are absent. R54 remains 2/3 closed, installation held, all historical releases
+consumed. This handoff grants no release or activation. The original budget
+still hashes to
+`01ae6280a257f3b5f98ac2985196ad71a3c2c00032f5589a09542643f5235aed`.
+
+The concrete successor handoff is
+`.cache/evidence/coordinator-handoff-20261027-r2/handoff-state.json`.
+Its pending task is `next-final-slot-brief.md` in that directory. The copied
+`original-first-message.txt` is byte-for-byte identical to r1, SHA-256
+`9af6e4f33010514d61cf0e8d1c93de58899192a4010c0740bd4ee8f9bf519d12`.
+The parent sends that original message unchanged plus one line pointing to
+this final section. `result.json` and `current-checkpoint.json` record the
+handoff commit, clean state, hook receipt and exact handoff/brief hashes after
+commit. `host-file-read-verification.json` and its command/stream receipt
+retain the new host-only absence and pin checks. Retained owner receipts are
+read as files, without resampling containers or processes.
+
+The successor must separately issue ONE explicit reviewed window-3 release
+for an original window of at most 600 seconds, using this exact frozen capsule:
+`/mnt/DATA/xsim-linux-cache/evidence/owned-prelookup-finalization-corrections-20261027-r2/execution-capsule`.
+The external future mutable root is
+`/mnt/DATA/xsim-linux-cache/evidence-bootstrap-prelookup-finalization-r2`.
+The required capsule snapshot SHA-256 is
+`6ff4b047d4be4c1034a546efb368dd46b01340af5ee2ad0788e4aa864da00611`,
+binding is
+`0407d69993cc46ed2c54e38f295b6ff0ec2ee5dc450b7e787ef35cb08e752609`,
+qualification is
+`45b5dea9c36c979850c2da951805a4df5999f9f88c9df11ac577199f96f1608b`,
+final clean full-suite receipt is
+`9b05bbecd0d0f2471d991aa4d2ec1b1472823c03623c1ff21f12bae8958b67dd`,
+source closure is
+`a8d969a06ea1e5b031d75002d02fcee56ae241be870e3e57cf35a3c73f7adaa0`,
+and helper snapshot is
+`67f76cd7f6e4ffa27032199c682b8d2cfc286b1c18b0930799dac8db82a5385b`.
+No code, frozen input or Apple-file change and no replay belongs to that task.
+
+The independent Fable review remains unmodified at
+`fable51-finalization-rereview-20261027-r2/review.json` under the r54 evidence
+root, SHA-256
+`2bf1545703e565a8f49961541921c231accc0312a1a3308044c6a142eb1080ce`.
+Its report SHA-256 is
+`8736a34373a0f069929903b8b05cb3234455f58dcf1a24ab094130aefa4d87a4`.
+It has approved_preparation/status fields, grants no release, and lacks the
+runner's literal approved field and required scope. The successor must create
+its OWN explicit coordinator approval/release adapter record that references
+those exact unmodified review/report bytes and records the actual coordinator
+decision. The adapter must contain approved true, the exact execution snapshot
+SHA and scope `bounded helper preparation; separately explicit window3 release`.
+The separate release pins that adapter's exact path/hash and all required
+inputs. Do not edit or mislabel the Fable review as that adapter. No adapter or
+release is created by this handoff.
+
+Use binding.json's exact budget and actual attempt-3 under
+`/mnt/DATA/xsim-linux-cache/bootstrap-lsd-post-getattrlist-20261026-r54/evidence/`.
+The bound future release is `NEW-reviewed-window3-release.json` and output is
+`released-window3` under the external future mutable root. Actual original
+capture increments to 3/3; a setup-only release consumption is a separate
+accounting event. Maximum three, then no renamed replay. Preserve the runner's
+fail-closed qualification/inspect gate, 970-second controller deadline and
+435-second GO reserve.
+
+The required clean 933-test full suite, zero skips, 941 stable source entries
+and 29-test source-checkpoint hook, zero skips, already PASS on exact unchanged
+bytes. Host file reads reconfirm all 941 source entries and frozen copies.
+Reuse those receipts without a broad rerun unless new bytes or a new failure
+requires one. The canonical full-suite-final-r3 receipt symlink resolves to
+the genuine clean r4 receipt; the failed archived Timeshift run remains failed.
+Every release must explicitly pin clean 9b05bbec, not the failed archive.
+
+Final qualification remains six tests, 32 inputs and 45 synthetic cases, nine
+complete and 36 intended nonzero, with zero skips. Inherited child binding is
+only three successes and 18 refusals. F5/F6 close within preparation; the other
+findings inherit only unchanged-proof-scope.json. A separate registration
+observer failure can conservatively make a helper capture incomplete. The
+generic fault event lacks a thread, so an original fault remains incomplete.
+Private predecessor gate originals remain independently unverified. No full
+original run_original lifecycle is proved. Original helper lifetime, inner
+producer, errno, genuine child/wait, lsd startup and registration-43 cause
+remain unknown. Retained owner samples establish bracketed membership only,
+without continuous quiescence or historical terminal-wait proof.
+
+Retain accepted 85fc6aad/r45/v83, its ten providers, 72 bridge assets and
+22-entry inventory. Latest owner receipt has server 3449130/start 3321153;
+retained b54p candidate 3448959/start 3315844 is a zombie with marker present.
+Receiver 6ae15b23 and sender 252b3db0 remain held as recorded. Bridge
+35539/start 232788 retains its listener and inhibitor. These are historical
+receipt identities, not fresh process observations. Other owners stay as in
+the r1 handoff/current receipts: auxiliary gc2p stopped, common-attributes 2/3
+closed/no third; display 425701eb/display-ofd-r7-prefix, 687 assets, Indigo
+c14b8593, stopped candidate 87938708, four historical zombies, r10 1/3 with
+two unreleased. R52/r53/display r9 stay 3/3 closed. Every earlier provider,
+mechanism, signing/validity and r4-r6 hold survives, including identical-brief
+stops and the actual Codex filter. No new GLM/Codex technical stop occurs here.
+
+All technical work remains children via delegate_task, default Codex
+gpt-6.1-sol high/priority. One live child per owner, extra parallel work
+read-only, and the coordinator runs no probes. Fable is the explicit limited
+exception for exact model claude-fable-5-1: three total, two consumed at high
+within the medium-high preference, ONE reserved at high. It does not authorize
+unrestricted Claude children. This handoff launches no further Fable task.
+GLM next remains 7, nominal Z.ai. The standing weekday 06:00<=UTC<10:00 rule
+prefers Go; otherwise refreshed Z.ai. Preserve last actual capacity stop
+2026-10-26T09:40:51.232Z and five-hour eligibility at 14:40:51.232Z, unless
+a later actual stop is found. Preserve its verbatim reset message and unstated
+timezone in the overnight-order record. Before: UNKNOWN, after: UNKNOWN.
+No usage question or new Kimi turn follows. Prior GLM attribution stays with
+its actual earlier work; this handoff includes no new GLM delta.
+
+The pending measured question is whether that separately released original
+default-stdio helper yields a complete joined 0xdc5 entry/lookup/applicable
+return capture and live journal-present recovery restores the accepted owner
+within the bound. Ledger remains 69/60/9; all four GUI checks remain false.
+Blocker, Status Evidence, PORTING gates and metrics receive no edits.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
