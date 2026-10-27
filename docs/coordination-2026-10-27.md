@@ -1,5 +1,50 @@
 # Coordination 2026-10-27
 
+## R56 Codex filter stop and administrative checkpoint
+
+Preservation evidence is
+`.cache/evidence/bootstrap-spawn-receiver-20261027-r56/filter-preservation-20261027-r1/`.
+The archived unchanged brief has SHA-256
+`3fed05bef855f6fc8c1283253c94164fe5ad2abb3841a4d634ecd73dbfde7bb0`.
+`attempt.json` records the supplied exact Codex gpt-6.1-sol high/priority task
+and thread identifiers, start 2026-10-27T09:10:19.703Z, completion
+2026-10-27T09:42:13.219Z, verbatim rejection and provider elapsed 1913.516 seconds.
+That elapsed time covers the whole filtered provider run.
+
+Known completed work is question-tool preference commit
+`82aaa77629581386013a95068d3cdfaa79914399` and the owned new test
+`tests/test_bootstrap_spawn_receiver_observer.py`. The exact filename appears
+in the hashed brief's allowlist. Hash-bound dispatch metadata, retained finalizer
+metadata, source pins, both full-suite source lists and qualification-r2 bind
+its SHA-256 `3f4acdb2935fd6214287978db57e74bfeb0b9856f0814219350e653898ae735b`.
+Verified retained stream hashes support reuse of the 935-test, zero-skip,
+exit-0 full suite and the one-test qualification with all failure/error/skip
+and unexpected-success counters zero. No broad rerun is needed. The staged
+hook runs normally; its exact result and checkpoint metadata belong in the
+preservation directory. No hook or source repair is authorized here.
+
+Technical output remains unfinished. Existing originals and recovery ran before
+the filter. R56 counter.json proves used 1/maximum 1, closed true, no_replay true,
+and original load-to-close 29.250532150268555 seconds. New authority remaining
+is zero. R54 remains 3/3 closed and hash-unchanged. Existing closed-result.json
+records final strict owner immediate/settled/closing checks exit 1 while census,
+target census and inventory exit 0. Strict owner restoration is not established.
+Failure and capture artifacts remain untouched, including one unreadable
+historical fixture recorded by the preservation inventory. No blocker, metric,
+PORTING gate or GUI acceptance claim changes.
+
+This is a Codex filter. Claude is SKIPPED by CLAUDE.md diagnostic-class routing,
+not attempted or rejected. GLM fallback is pending after this checkpoint as
+brief 7, nominal `zai-coding-plan/glm-5.3`, or `opencode-go/glm-5.3` if peak
+routing applies, with before/after UNKNOWN. No GLM delta or attribution exists.
+Next prerequisite is finalizing retained r56 evidence with the unchanged brief,
+existing test/source receipt binding, consumed authority and failed strict owner
+checks accounted for before any technical status claim. That fallback authorizes
+no new original capture or replay. This preservation task performs no technical
+continuation, live action, probe or child dispatch.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 Local date Asia/Beirut. This continuation begins at2026-10-26 22:04UTC.
 The active evidence directories retain20261026 names; date rollover resets
 neither providers, ownership, windows nor filter stops.

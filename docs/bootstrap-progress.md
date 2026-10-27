@@ -1,7 +1,49 @@
 ## Status
 Blocker: Original liblaunch_sim launch_mig_bridge_spawn returns 0xc001 for `launchctl start com.apple.lsd`, which launch_sim_spawn converts to 1 with child PID -1, so no original lsd execution is observed.
 Evidence: `.cache/evidence/bootstrap-lsd-live-start-20261027-r55/measurement-summary.json`.
-Next: Identify the receiving operation that produces bridge result 0xc001 for this genuine request; r54 is closed at 3/3 and requires new explicit authority before any further original window.
+Next: After the preservation checkpoint, eligible GLM-5.3 fallback must finalize retained r56 evidence and account for failed strict owner checks before any technical status change; r56 is closed at 1/1 with no replay, and r54 remains closed at 3/3.
+
+## R56 Codex filter preservation, 2026-10-27
+
+This is an administrative checkpoint of unfinished technical work. Evidence is
+`.cache/evidence/bootstrap-spawn-receiver-20261027-r56/filter-preservation-20261027-r1/`.
+The exact brief is archived with SHA-256
+`3fed05bef855f6fc8c1283253c94164fe5ad2abb3841a4d634ecd73dbfde7bb0`.
+`attempt.json` retains the exact Codex gpt-6.1-sol high/priority attempt,
+identifiers, timestamps and verbatim filter rejection. Its 1913.516 seconds
+measure the whole provider run, not the original capture.
+
+The question-tool preference is already committed as
+`82aaa77629581386013a95068d3cdfaa79914399`. The known owned untracked test
+`tests/test_bootstrap_spawn_receiver_observer.py` is explicitly allowed by the
+hashed brief. Its SHA-256 is
+`3f4acdb2935fd6214287978db57e74bfeb0b9856f0814219350e653898ae735b`,
+matching retained source pins, both full-suite source lists and qualification-r2.
+Hash-bound dispatch metadata and retained finalizer metadata bind that work to
+the filtered task. Existing full-suite streams verify 935 tests, zero skips,
+exit 0; qualification-r2 verifies one test with zero failures, errors, skips
+or unexpected successes. These receipts are reused without a broad rerun.
+The existing staged hook must run normally before the owned checkpoint.
+
+Original execution and recovery already ran before the filter. The retained
+counter records used 1/maximum 1, closed true, no_replay true and load-to-close
+29.250532150268555 seconds. No authorization remains. R54 remains 3/3 closed
+with its recorded hash unchanged. The three final strict owner checks exit 1;
+census, target census and inventory exit 0. Strict owner restoration is not
+established. All failures and captures remain historical evidence. No technical
+conclusion, blocker change, metric or acceptance gate follows this checkpoint.
+
+Claude is SKIPPED under CLAUDE.md diagnostic-class routing, with no attempted
+Claude rejection. GLM brief 7 remains pending after the checkpoint, nominally
+`zai-coding-plan/glm-5.3`, or `opencode-go/glm-5.3` if peak routing applies;
+actual before/after readings remain UNKNOWN. The prerequisite is retained-evidence
+finalization that binds the existing receipts and accounts for original/recovery
+execution and the failed strict owner checks before any technical status claim.
+Fallback grants no new capture or replay. This preservation task executes no
+technical brief, live action, probe or child dispatch. Blocker, Status Evidence,
+PORTING and metrics remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R55 retained spawn receiver diagnosis, 2026-10-27
 
