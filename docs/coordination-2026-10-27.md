@@ -1588,3 +1588,87 @@ one measured direct lsd-start window, with accepted-owner restoration afterward.
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Council post-resource fallback result and actual attribution
+
+GLM9 completed Fable's unchanged read-only brief on
+zai-coding-plan/glm-5.3, high, from 13:37:00.247 to 13:50:23.155 UTC.
+Before: UNKNOWN, after: UNKNOWN. The standing off-peak route applies;
+no capacity switch occurred. Next GLM remains 10. Exact result and routing
+are in `.cache/evidence/council-lsd-start-20261027-r1/glm9-outcome.json`.
+The raw reply copied Fable's name and trailer from the unchanged prompt.
+Runtime metadata identifies OpenCode zai-coding-plan/glm-5.3. Preserve the
+verbatim reply, but attribute this technical finding to that actual model.
+Fable's earlier filter remains recorded and supplied no technical verdict.
+
+The static prediction is that CoreServices `_LSContainerAddWithNode`, called
+at VM 0xa1a5b, supplies the later Cocoa260/POSIX2 error after the measured
+volume-resource success. Confidence is high for that outer call and medium
+for the IO-queue versus XPC branch. A return-site observation at 0xa1a60
+could join the BOOL and byref NSError to its later conversion at 0x159228.
+This is a future measurement hint, not a current original-process result.
+It was delivered as context to the same fresh Kimi round, without a new
+task, observer prerequisite or original window.
+
+The council agrees to preserve truthful audit/UID answers and put the
+genuine start request ahead of optional observation. GLM8 identifies the
+historical caller context mismatch; Kimi's audit identifies repeated
+preparation cost. Neither proves that the corrected request reaches the
+receiver. No factual disagreement is resolved by guessing. The post-resource
+prediction remains downstream of an authenticated original lsd lifetime.
+
+
+## Fresh Kimi window consumed, then Go capacity stop
+
+The fresh live delegate was OpenCode opencode-go/kimi-k3.1-pro, high, on
+xsim-bootstrap only. Its provider run lasted 2,615.525 seconds, from
+13:52:01.576 to 14:35:37.101 UTC, and ended with the exact capacity message
+`Go usage limit exceeded`. No reset time was given. The provider continuation
+completed without an assistant result. It is not an additional original
+window and supplied no final technical verdict.
+
+The retained original counter is 1/1 closed, no replay, after 251.070393
+seconds. One ungated Darwin-1000 request printed the original liblaunch_sim
+spawn call, then the helper command exited 1 after 121.654275 seconds with
+no spawn/PID/wait returns. Numeric proof joins. Receiver observation was
+unavailable; operation 4, getuid's provider, original lsd startup and its
+first exit remain unmeasured. Command exit 1 is not a returned spawn errno.
+Candidate-only account/home configuration did not establish startup.
+Kimi's retained host per-user lookup explanation remains a hypothesis.
+
+Recovery is unfinished. Unload exited 0; the eight recorded accepted binaries
+were restored. Accepted startup then failed with `ValueError: Bootstrap
+startup output must remain in its owned large cache`. The existing launcher
+requires a first cache directory beginning `bootstrap-` or `evidence-bootstrap-`;
+the fresh evidence root began `kimi-`. Final and later settled strict owner
+checks both exited 1 because the current restoration receipt is absent.
+The last retained Darling census and target census are empty. The full
+22-entry inventory matches. No running accepted owner is certified.
+
+The coordinator preserved 251 retained files without modifying them and
+assembled evidence under
+`.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/`.
+It contains exact task bytes/hash, provider/run/continuation stop records,
+the file manifest, measurement summary and report. All eight old budget and
+authority pins match. Of 46 source pins, the evidence-local capsule binding
+differs from its declared hash. Both values remain recorded; technical
+finalization and full input attestation remain incomplete. No tracked source
+changed, so the existing 943-test, zero-skip passing receipt remains the code
+baseline. No new whole-closure review, test project or live probe is run.
+
+The user's later explicit instruction, "If Kimi isn't available, report that
+and stop; don't substitute another model," controls this capacity stop.
+No provider fallback, replacement coordinator, new original window or replay
+is dispatched. This supersedes the general capacity/handoff workflow for
+this round. The first resume action is already-required accepted-owner
+restoration using a bootstrap-owned output/log path and live verification.
+After that, any future original-process step should measure the unresolved
+lookup/reply before the spawn receiver. No authority for that future window
+is created here. Display r10, kernel-aux and downstream registration remain
+parked. Blocker/Evidence changes only to the measured 121.654-second result;
+metrics remain 69/60/9 and all four GUI checks remain false.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>

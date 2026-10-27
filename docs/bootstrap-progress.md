@@ -1,7 +1,43 @@
 ## Status
-Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 122.524 seconds, and original lsd startup is not established.
-Evidence: `.cache/evidence/council-lsd-start-20261027-r1/sol/measurement-summary.json`.
-Next: Fresh Kimi K3.1 Pro will independently diagnose the retained council result and use the user's already approved additional direct window; the accepted owner is restored and all earlier windows stay closed.
+Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
+Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
+Next: Stop at Kimi's Go capacity limit as instructed; accepted-owner startup recovery must finish before further work, and the consumed original window has no replay.
+
+## Fresh Kimi measured request and capacity stop, 2026-10-27
+
+Fresh OpenCode opencode-go/kimi-k3.1-pro used the user's additional window.
+One ungated numeric-wrapper request verified Darwin UID/GID 1000 and printed
+the original liblaunch_sim spawn call. Its command exited 1 after 121.654
+seconds without spawn/PID/wait returns. Receiver observation was unavailable.
+Operation 4, getuid's provider and original lsd startup remain unproved.
+The original window closed 1/1 after 251.070 seconds, with no replay.
+
+Kimi added authored account/home configuration to candidate b54p and retained
+a host per-user bootstrap lookup hypothesis. The run did not establish that
+missing account data was the cause. No tracked source changed. The original
+server segment and exact image/provider/request evidence are retained.
+
+Recovery is incomplete. Unload exited 0 and eight accepted binaries were
+restored, but the accepted startup tool rejected this round's output path.
+Both final and settled strict ownership checks exited 1 because the current
+restoration receipt is absent. The last retained Darling census and target
+census are empty; the 22-entry inventory matches. This is not a verified
+running accepted owner. Its next recovery must use an existing bootstrap-owned
+output/log directory before verifying startup. No new original request follows.
+
+At 14:35:37.101 UTC, Go stopped Kimi with `Go usage limit exceeded`, without
+a reset time. The automatic continuation returned no assistant result.
+The coordinator preserved 251 files and reconstructed the measured facts;
+no final Kimi verdict is claimed. All eight older authority/budget hashes
+match. One of 46 retained source pins, the evidence-local capsule binding,
+differs from its declared pin and remains recorded rather than repaired.
+The unchanged tracked source retains its 943-test, zero-skip passing receipt.
+
+The user's instruction to stop if Kimi is unavailable takes effect. No model
+is substituted, no new live probe is run by the coordinator, and no new
+window is released. See the adjacent preservation report and provider stop.
+Metrics stay 69/60/9, all four GUI checks remain false, and display/kernel-aux
+work stays parked.
 
 ## Council Sol direct request, 2026-10-27
 
