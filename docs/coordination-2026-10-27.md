@@ -2138,3 +2138,67 @@ The exact brief and dispatch state are in the same new evidence root.
 Blocker/Evidence and metrics remain unchanged until the actual original
 result returns. Both GLM capacity stops remain; next GLM stays12. The
 coordinator commits this explicit grant before dispatch, with no push.
+
+
+## Original spawn now succeeds; original launchctl waits after startup
+
+Codex gpt-6.1-sol high/priority completed the explicit user-authorized window.
+Original launch_sim_spawn returns0 and actual child PID43. A passive NSpid
+join identifies Linux622988/start10097259, whose live map_files image hash
+matches original bin/launchctl def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48.
+Its argv is launchctl start com.apple.lsd. This is measured original-process
+progress beyond the previous missing spawn return, not lsd startup proof.
+
+The child is sampled in Linux recvmsg47/fd1023/__skb_wait_for_more_packets.
+No exact Darwin request, source wait site or backend error is established.
+Original launch_sim_waitpid has no recorded return/status. Helper command
+exit1 after121.930728 seconds is not errno1. No lsd image/lifetime or first
+fault/exit is captured; passive absence is not continuous-lifetime proof.
+
+The one window/request is1/1 closed after275.228143/600seconds, no replay,
+deadline reset or overrun. The parent user grant alone authorizes it; the
+legacy schema binding creates no extra allowance. Candidate b54p/frozen6ae15b23
+receives the real account data. Its unrelated wheel group is retained, so
+the group hash differs from the recipe-only hash for that documented reason.
+No Apple file, helper ABI, provider, backend or credential policy changes.
+
+Load/unload exit0; unload takes1.367096 seconds. Accepted85fc6aad/r45/v83
+is restored on server623111/start10109361 with bootstrap-owned output paths.
+Strict checks initially refuse the authenticated startup launchctl bootstrap
+-S System member. All failures remain; it later disappears without signals
+or weakened assertions. settled-checks3 passes10providers/72assets/full22
+inventory/bridge35539-start232788 and no original/tracer survivor. Account
+data remains retained. Old ten authority/budget pins and962 tracked hashes
+match. The943-test zero-skip proof is reused for unchanged tracked code.
+
+Evidence is `.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/`:
+report, measurement-summary.json, passive returned-child identity/image,
+counter/window-complete records and settled3 receipts. The coordinator
+verified child-image and final owner/inventory/bridge/target receipt stream
+hashes. The retained server segment is39,539,548bytes, SHA256
+7e9fc4b2c0917db494b96fc6d758a38b41d9481d4a5a8a63d672d53b0b9fb4c6.
+
+Blocker/Evidence and the PORTING/index rows now name the measured post-spawn
+launchctl receive wait. No numeric metric clear is assigned while lsd startup
+and the precise next failure remain unproved. Ledger69/60/9 and all four GUI
+checks stay unchanged; display/kernel-aux remain parked.
+
+
+## Next unblocked work is the retained launchctl request join
+
+Codex high/priority receives one narrow offline question under
+`.cache/evidence/bootstrap-launchctl-post-spawn-20261027-r1/`: join the
+successful helper spawn/wait with original launchctl's final outstanding
+Darwin/server request and any receiver/reply. Use the retained log first,
+then only the small same-image/source slice needed to name the operation.
+No live container command, tracer, signal, original request, patch, new
+qualification or whole-binary reconstruction is assigned. Only new analysis
+evidence files are writable. If the exact operation is absent, report the
+missing datum and one minimal future measurement instead of guessing.
+
+The original window is closed and no new authority is issued by this
+analysis dispatch. Both GLM capacity stops persist and next GLM stays12.
+The coordinator commits the measured original result before that handoff.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

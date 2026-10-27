@@ -1,7 +1,43 @@
 ## Status
-Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
-Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: The user authorized one new original lsd-start window using the tested account data; Codex will run that exact proposal and restore the accepted owner, with all earlier windows closed.
+Blocker: Original launchctl `start com.apple.lsd` remains in a receive wait after a successful spawn, with no recorded launch_sim_waitpid return or proved lsd startup.
+Evidence: `.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/measurement-summary.json`.
+Next: Codex will join the retained helper, launchctl and receiver requests to identify the outstanding Darwin operation; the original window is closed and no new live execution is authorized.
+
+## Original launchctl starts after the account-data correction, 2026-10-27
+
+The genuine Darwin-1000 request records original launch_sim_spawn returning
+0 with actual child PID43. That PID joins Linux622988/start10097259 and a
+live original bin/launchctl mapping, SHA256 def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48.
+Its argv is launchctl start com.apple.lsd. This is measured original-process
+progress beyond the earlier missing spawn return; it does not prove the
+old wait's sole cause or original lsd startup.
+
+The child is sampled in Linux recvmsg47/fd1023 with __skb_wait_for_more_packets.
+No exact Darwin request/header or backend cause is established by that wait.
+The helper's launch_sim_waitpid return/status is absent. Command exit1 after
+121.931 seconds is a separate command result, not errno1. No lsd image,
+continuous lifetime, first fault or exit is captured. Sampling absence does
+not prove that a transient process could never have been missed.
+
+The one window/request is1/1 closed, no replay, after275.228143/600seconds.
+Candidate b54p uses frozen6ae15b23 with the real account recipe. Its unrelated
+wheel group is preserved, explaining its different group-file hash. Accepted
+account files and candidate changes are retained. No original file, helper
+ABI, provider/backend or credential policy changed.
+
+Load/unload exit0; accepted85fc6aad/r45/v83 is restored on server623111/start
+10109361. Initial strict refusals for the authenticated startup launchctl
+are retained. It disappears without intervention, and settled3 checks pass
+ten providers,72assets, full22equal inventory entries and bridge35539/start
+232788, with no original/tracer survivor. No deadline reset or overrun occurred.
+All older budget/pin/tracked-byte checks match. The943-test zero-skip proof
+is reused for unchanged tracked code.
+
+Evidence is the current Status summary and adjacent report/receipts. The
+39,539,548-byte server segment is retained for the next offline request join.
+No new original authority is issued. Ledger69/60/9 and GUI checks remain
+unchanged because lsd startup and the exact next backend failure are unproved.
+Display and kernel-aux remain parked.
 
 ## Changed-state host lookup returns normally, 2026-10-27
 
