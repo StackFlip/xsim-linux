@@ -2202,3 +2202,62 @@ The coordinator commits the measured original result before that handoff.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Retained join identifies the child's last transport, not its semantic operation
+
+Codex gpt-6.1-sol high/priority completes the offline analysis. Child43's
+final server call38 is mach_msg_overwrite at raw log205653, with a24-byte
+header and zero body. The send joins launchd_sim task19/KQ58 and its mqueue.
+The channel reports an event processed, but no consuming Mach receive,
+user handler or application reply is captured. Raw header bytes, message ID,
+port names, trap options and caller stack are absent.
+
+The child call later returns0x10004005/MACH_RCV_INTERRUPTED after recorded
+cleanup termination. It is not an application error reply or natural exit.
+The helper's distinct wait-shaped call joins task19/KQ38 and is interrupted
+around its alarm; no library wait return/status follows. A static705 stub
+comparison applies only to that helper shape, not the child's24-byte message.
+Historical r56 MIG704/EPERM is not carried into this selected operation.
+
+The analysis proves child sends to launchd_sim, so claiming it has sent
+nothing to that task would be false. Whether the semantic start command
+reached a handler remains unproved. Peer-channel closure has no established
+cause. Earlier returned errors cannot replace the final pending call's result.
+
+Evidence is `.cache/evidence/bootstrap-launchctl-post-spawn-20261027-r1/`:
+report, numbered extracts, per-PID/TID call/reply joins and source references.
+The offline verifier exits0 with26 retained-byte/join checks. Two verifier
+construction failures remain, corrected for old evidence path and thin-slice
+versus universal hash. No data mismatch, original replay, runtime check,
+source patch or current owner claim is introduced. The original window remains
+1/1 closed at275.228143seconds; its prior restoration is cited. Blocker/Evidence,
+ledger69/60/9 and all four GUI results remain unchanged by offline work.
+
+
+## Minimal header/caller capture preparation, synthetic work only
+
+The missing datum is a caller-identified record of the child's final24-byte
+send. Prefer bounded attach/read/detach while that call is already waiting,
+using the header pointer from the same future run's log. Capture exact24
+bytes, stack/registers and mapped context under the authenticated target
+identity. This avoids adding a pre-spawn helper gate or a whole entry/fork
+observer project. Observation after entry must be labeled as such.
+
+Codex high/priority receives this preparation under
+`.cache/evidence/bootstrap-launchctl-mach-header-preparation-20261027-r1/`.
+Reuse existing observer code first. Only if needed, new files
+tools/capture_launchctl_mach_header.py and
+tests/test_launchctl_mach_header_capture.py are assigned. The focused synthetic
+fixture must verify bounded header/caller capture and ordinary signal/trap/
+fault handling before any future original attachment. No shared runtime,
+provider/helper change, original execution, attach, server/prefix mutation,
+whole closure review or new original authority is assigned. The future exact
+capture plan must be concrete before asking for another original window.
+
+The coordinator commits the retained join first and leaves tracked sources
+stable while the child runs its focused checks. Both GLM capacity stops
+remain in force; next GLM stays12. This preparation counts no Apple round.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

@@ -47,10 +47,15 @@ survivor. Earlier startup-member refusals remain separate and unchanged.
 Account configuration is retained. See
 `.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/measurement-summary.json`.
 
-The next work is an offline join of the retained helper/launchctl/receiver
-requests, with no new live authority. This is original launchctl progress,
-not proof that lsd runs. Metrics remain69/60/9 and all four GUI checks stay
-false; display and kernel-aux remain parked.
+The retained join identifies the child's final mach_msg_overwrite as a
+24-byte header-only send to launchd_sim/task19/KQ58. Cleanup later interrupts
+the receive. Its message ID and caller are unknown; event-channel processing
+does not prove a start handler or reply. See
+`.cache/evidence/bootstrap-launchctl-post-spawn-20261027-r1/report.md`.
+Next is minimal bounded header/caller capture preparation with a synthetic
+signal/fault check, no original attach or new live authority. This is original
+launchctl progress, not proof that lsd runs. Metrics remain69/60/9 and all
+four GUI checks stay false; display and kernel-aux remain parked.
 
 ## Earlier council and host prerequisites, 2026-10-27
 

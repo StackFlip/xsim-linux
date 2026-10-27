@@ -1,7 +1,34 @@
 ## Status
 Blocker: Original launchctl `start com.apple.lsd` remains in a receive wait after a successful spawn, with no recorded launch_sim_waitpid return or proved lsd startup.
 Evidence: `.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/measurement-summary.json`.
-Next: Codex will join the retained helper, launchctl and receiver requests to identify the outstanding Darwin operation; the original window is closed and no new live execution is authorized.
+Next: Codex will prepare a bounded read-and-detach capture of the pending message header and caller, checking it on a synthetic signal/fault fixture only; no new original execution or attach is authorized.
+
+## Retained launchctl wait joins a header-only send to launchd_sim, 2026-10-27
+
+Offline correlation identifies the child's sampled wait as server call38,
+mach_msg_overwrite, beginning at retained log205653. It reads24 header bytes
+and zero body bytes, then sends to launchd_sim task19/KQ58. The queue/channel
+reports an event processed. That does not prove a consuming receive, start
+handler or reply. Raw header bytes, message ID and caller are absent.
+
+The call returns MACH_RCV_INTERRUPTED during original unload after a recorded
+termination signal. This is a cleanup interruption, not an application reply
+or natural child exit. The helper has a distinct wait-shaped call to task19/
+KQ38, interrupted around its alarm, with no library wait return. Static stub
+shape supports a helper wait comparison but does not decode the child's
+different24-byte message. Earlier r56 MIG704 EPERM is not the current cause.
+
+The offline verifier passes26 retained-byte/join checks. Two verifier setup
+failures are retained. No runtime, source patch or fresh owner check ran.
+Evidence is `.cache/evidence/bootstrap-launchctl-post-spawn-20261027-r1/report.md`.
+The original Status Blocker/Evidence and metrics stay unchanged.
+
+Next is the smallest bounded capture of header/caller from the already-waiting
+child, using the same future run's actual address and identity. Existing
+observer code is reused where possible, with only the required synthetic
+signal/trap/fault check. No helper gate, original attach, new window or whole
+preparation review is assigned. Any future original run needs separate
+authority after this concrete capture is ready.
 
 ## Original launchctl starts after the account-data correction, 2026-10-27
 
