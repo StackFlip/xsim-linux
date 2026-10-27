@@ -1672,3 +1672,35 @@ metrics remain 69/60/9 and all four GUI checks remain false.
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>
+
+
+## Go monthly capacity recorded; user authorizes GLM10 switch
+
+The user now says "record usage limit and switch to GLM 5.3". This supersedes
+the earlier no-substitution stop for Kimi. It grants no new original window.
+All consumed counters and no-replay conditions remain in force.
+
+The supplied Go screenshot records weekly usage 100%, resetting in 5d 8h,
+and monthly usage 100%, resetting in 26d 18h. Its notice says "Monthly limit
+reached. Go resumes in 26d 18h." Renewal is shown as Nov 23. Rolling usage
+is 0%, extra usage is off, and available credit is $0.00. The displayed
+GLM-5.3 percentage is 85%, Kimi 13% and GLM Flash 1%; these are model usage
+shares, not remaining quota. Requests are 1,871 and tokens 357.2M. The relative
+reset readings are preserved without inventing a precise UTC reset time.
+
+The screenshot copy, SHA-256, reading and GLM10 routing record are under
+`.cache/evidence/bootstrap-glm10-kimi-recovery-20261027-r1/`. GLM10 nominally
+belongs to Go as an even brief. Exhausted Go capacity selects the other
+comparison route, zai-coding-plan/glm-5.3, high. Current Z.ai credits before
+the brief are UNKNOWN for both the five-hour and weekly pools; the morning
+reading remains historical. After readings are PENDING. Outcome is prepared
+for dispatch, with exact brief evidence at `brief-exact.txt` in that directory.
+Next GLM is 11 after dispatch. No Go brief is attempted against the known limit.
+
+GLM10 alone may use xsim-bootstrap to finish the already-required accepted-owner
+recovery, using a bootstrap-owned output path, and finalize retained Kimi
+evidence. It will identify the narrow next original measurement from existing
+logs. No new original request, whole preparation review or qualification
+project is assigned. Blocker/Evidence and metrics stay unchanged until a
+new measured original result exists. The coordinator records this routing
+checkpoint before the delegate begins.

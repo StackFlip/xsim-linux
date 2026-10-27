@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: Stop at Kimi's Go capacity limit as instructed; accepted-owner startup recovery must finish before further work, and the consumed original window has no replay.
+Next: The user authorizes switching to GLM 5.3 on Z.ai to finish accepted-owner recovery and analyze Kimi's retained result; all original windows remain closed with no replay.
 
 ## Fresh Kimi measured request and capacity stop, 2026-10-27
 

@@ -37,8 +37,10 @@ liblaunch_sim spawn call; the command exited 1 after 121.654 seconds without
 spawn/PID/wait returns. Original lsd startup, operation-4 passage and getuid's
 provider remain unproved. The candidate account/home configuration did not
 establish startup. Kimi then hit `Go usage limit exceeded` and returned no
-final verdict. The coordinator preserves the retained facts and stops under
-the user's explicit no-substitution instruction.
+final verdict. The coordinator preserved the retained facts and stopped under
+the user's no-substitution instruction. The user now authorizes GLM 5.3 to
+finish recovery and retained-result analysis on Z.ai because Go is exhausted;
+all original windows remain closed.
 
 Accepted binaries were restored, but accepted-server startup failed because
 the recovery output path was outside the launcher's bootstrap-owned naming
