@@ -1,7 +1,35 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
 Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/release-execution/closed-result.json`.
-Next: Preserve the filtered partial helper preparation and reuse its exact original brief/source/77-test qualification/21 child controls/927-test receipt for an unchanged-brief continuation and independent review; no GLM dispatched, r54 remains 2/3 closed with the final slot held.
+Next: Await the active independent final review of GLM6's reported prepared/frozen helper evidence; next actual GLM is 7, r54 remains 2/3 closed with all releases consumed and the final slot held, and any activation needs a new explicit reviewed release.
+
+## R54 GLM6 prepared/frozen outcome recorded, final review pending
+
+GLM6 completed the unchanged brief on opencode / zai-coding-plan/glm-5.3,
+variant high, at 2026-10-27 01:55:49.794 UTC after 1489.351 seconds.
+Nominal even Go switched to actual Z.ai under the final off-peak time rule;
+the last known capacity stop still permits eligibility, with no new quota
+event. Before: UNKNOWN, after: UNKNOWN. Next actual GLM number is 7.
+Actual Codex filtering and the documented Claude skip remain distinct.
+
+The outcome is GLM-reported prepared/frozen PASS for evidence only, with
+independent final review active elsewhere and pending. Source/helper/capsule
+snapshot hashes, timing, route and fresh read-only accepted-owner/census/full
+22-entry inventory/bridge/candidate samples are retained under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/glm6-route-outcome-20261027-r1/`.
+All 925 source hashes match the retained 927-test, zero-skip receipt; no tests
+are rerun and the required docs-only hook runs normally. See the appended
+GLM6 section in [current coordination](coordination-2026-10-27.md).
+
+R54 remains 2/3 closed, all releases consumed and the final slot held. No
+runtime advance, activation or original release follows. Samples prove current
+state only; historical waits and continuous quiescence remain unproved.
+No source or frozen-root bytes change. The next measured question after review
+and a new explicit reviewed release is whether the frozen helper can hold the
+original before lookup, capture the 0xdc5 entry tuple and preserve phased returns.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: zai-coding-plan glm-5.3 <noreply@zhipuai.com>
 
 ## R54 partial preparation preserved after Codex filter stop, 2026-10-27
 

@@ -465,3 +465,67 @@ R54 remains 2/3 closed, all releases consumed and the final slot held. Blocker,
 Status Evidence, PORTING gates, numerical metrics and four GUI checks stay fixed.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## R54 GLM6 route and evidence-only preparation outcome, 2026-10-27
+
+Administrative integration only. GLM6 completed the unchanged brief SHA-256
+`154231d268d9d8479a150d6fd2a98dc908985140e5dca143b2c2e8f37b25f5fa`.
+Its exact taskId is
+`node:delegated-task:command%3Amcp%3Aed52c162-bd7d-4d0a-8800-024bf7e2a77a%3Adelegate-task%3Abootstrap-r54-owned-nested-prelookup-glm6-zai-20261027-cos-r1`;
+the backing thread has the same suffix with `thread:delegated-task:`.
+T3 metadata records provider `opencode`, model `zai-coding-plan/glm-5.3`,
+start `2026-10-27T01:31:00.443Z`, end `2026-10-27T01:55:49.794Z`, elapsed
+1489.351 seconds. The supplied variant is high. Request-to-end is 1491.308
+seconds, from `2026-10-27T01:30:58.486Z`.
+
+Nominal even routing is Go; actual routing is Z.ai. Tuesday off-peak selects
+refreshed Z.ai under the final standing time rule, which prefers Go only on
+weekdays 06:00<=UTC<10:00. The last known actual capacity stop remains
+`2026-10-26T09:40:51.232Z`; five-hour eligibility began at
+`2026-10-26T14:40:51.232Z`. No new quota event is reported and no quota query
+is made. Before: UNKNOWN, after: UNKNOWN. Next actual GLM number is 7.
+The actual Codex filter stop remains preserved. Claude was skipped under the
+documented diagnostic-class rule; there was no Claude attempt or rejection.
+
+The outcome is GLM-reported prepared/frozen PASS, evidence-only. Independent
+final review is active elsewhere and pending; this administrative record does
+not duplicate it or authorize activation. GLM retained the failed authored
+control rounds and reports the corrected r4 control passed. The six source
+files remain at checkpoint e4dba7a. All 925 current source hashes match the
+retained before/after closure, so the 927-test, zero-skip full-suite receipt
+is reused. No new tests run; the docs-only required hook runs normally.
+
+Exact retained SHA-256 values are source-closure manifest
+`3be427000e9931eeb3f5b8b696cd1618c0aafc3e7f438345eaf3f9e290ff11de`,
+helper snapshot `144f73048d508c6e8aa689ffee4de13ef9379dd7163688ac60563bdd433b6032`,
+helper binary `e6af56e634fe0e4915ffe67c7986f40fa9677df380c5c6c3694d2a66c282b46d`,
+capsule snapshot `8ff3fa19131b17464ac6629b5537eaa954b6218d004a529f4a3c1b0a6d8ed6cd`,
+and preparation-root snapshot
+`54d95715082b3c6aa548863f64b1f8dc0796b822e44a68f0eed790459cf084ef`.
+Per-file source/helper/capsule hashes, original model result, timing metadata,
+route and fresh end-of-record read-only owner/census/full 22-entry inventory,
+bridge/candidate samples and commit receipts are under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/glm6-route-outcome-20261027-r1/`.
+Fresh read-only commands all exit 0 from 2026-10-27T01:59:07.092728+00:00 to
+2026-10-27T01:59:08.528435+00:00. Strict owner retains server 3449130/start 3321153,
+five authenticated services, ten providers and 72 assets. Target census is
+stable at its bracketed reads; all 22 inventory entries match. Candidate
+3448959/start 3315844 remains a zombie. Bridge 35539/start 232788 retains its
+listener and bootstrap inhibitor; historical launchctl is absent. Budget and
+snapshot pins match before/after. These are sampled results only.
+The frozen root is unchanged; its manifest still says activation unauthorized
+and complete_execution_capsule false. The earlier continuation-state file is
+a retained historical checkpoint, not the final outcome.
+
+R54 remains 2/3 closed, all releases consumed and the final slot held. These
+samples establish current state only, not continuous quiescence or a historical
+terminal wait. No runtime advance, activation, original/release, lifecycle,
+signal, install, source or frozen-root change, push or delegation occurs.
+Blocker, Status Evidence, PORTING gates, numerical metrics and GUI checks stay
+fixed. The next question, after independent review and a new explicit reviewed
+release, is whether the frozen helper can hold the original before the lookup,
+capture the authenticated 0xdc5 entry tuple and preserve phased returns.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: zai-coding-plan glm-5.3 <noreply@zhipuai.com>
