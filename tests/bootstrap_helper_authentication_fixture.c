@@ -136,7 +136,8 @@ int main(int argc, char **argv) {
     } else while (access(argv[2], F_OK)) usleep(1000);
     raise(SIGRTMIN + 1);
     __asm__ volatile("int3");
-    if (!strcmp(argv[5], "bounded")) usleep(3000000);
+    /* The bounded observer must detach before this authored target proceeds. */
+    if (!strcmp(argv[5], "bounded")) while (access(argv[2], F_OK)) usleep(1000);
     if (!strcmp(argv[5], "boundary")) {
         long page = sysconf(_SC_PAGESIZE);
         char *pages = mmap(NULL, page * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

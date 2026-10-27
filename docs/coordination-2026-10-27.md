@@ -529,3 +529,97 @@ capture the authenticated 0xdc5 entry tuple and preserve phased returns.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: zai-coding-plan glm-5.3 <noreply@zhipuai.com>
+
+
+## R54 final reviewed preparation checkpoint, 2026-10-27
+
+The final correction is
+`/mnt/DATA/xsim-linux-cache/evidence/owned-prelookup-finalization-corrections-20261027-r2/`.
+Independent Fable 5.1 re-review PASS is
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/fable51-finalization-rereview-20261027-r2/`.
+Its review.json SHA-256 is
+`2bf1545703e565a8f49961541921c231accc0312a1a3308044c6a142eb1080ce`;
+report.md is
+`8736a34373a0f069929903b8b05cb3234455f58dcf1a24ab094130aefa4d87a4`.
+F5 capture collection/classification and F6 journal-present restoration close
+within preparation. F1/F2/F3/F4/F7/F8 inherit only the unchanged proof scopes in
+`unchanged-proof-scope.json`. Prior blocked capsules remain blocked history.
+
+The reviewed source closure is
+`a8d969a06ea1e5b031d75002d02fcee56ae241be870e3e57cf35a3c73f7adaa0`,
+execution capsule is
+`6ff4b047d4be4c1034a546efb368dd46b01340af5ee2ad0788e4aa864da00611`,
+binding.json is
+`0407d69993cc46ed2c54e38f295b6ff0ec2ee5dc450b7e787ef35cb08e752609`,
+qualification is
+`45b5dea9c36c979850c2da951805a4df5999f9f88c9df11ac577199f96f1608b`,
+final clean full-suite receipt is
+`9b05bbecd0d0f2471d991aa4d2ec1b1472823c03623c1ff21f12bae8958b67dd`,
+and helper snapshot is
+`67f76cd7f6e4ffa27032199c682b8d2cfc286b1c18b0930799dac8db82a5385b`.
+All 941 reviewed source hashes and frozen copies match. The four inherited
+tracked files and the new finalization test retain their exact reviewed bytes.
+The six-test inner suite-v1 qualification uses all 32 declared inputs, with
+zero skips. Its 45 admitted synthetic controls include nine complete captures
+and 36 intended nonzero results. The inherited child-binding component scope
+remains three successes and 18 refusals. None is an original hit or blocker clear.
+
+The final clean sequential full suite passes 933 tests with zero skips in
+1375.354 wrapper seconds. Its receipt is reused after the exact 941-source
+closure check, without a duplicate broad suite. The qualification wrapper's
+Timeshift mount-change failure and the third full run's Timeshift postcheck
+failure remain failures. The initial unchanged bounded-detach failure, which
+passed in isolation with its cause unresolved, and the second run's corrected
+new-test import failure also remain history. The canonical
+`full-suite-final-r3.exit.json` symlink resolves to the genuine clean fourth-run
+`full-suite-final-r4.exit.json`. `final-suite-receipt-binding.json` preserves
+the failed third receipt and binds the clean receipt without changing
+binding.json or any source bytes.
+
+Fable records two conservative capture limitations. A nonzero separate lsd
+registration observer can mark a complete helper capture incomplete. The generic
+observer's fault_delivery lacks a thread, so a genuine fault remains incomplete.
+The synthetic terminated control supplies that thread explicitly. No full
+original run_original lifecycle executes in preparation. Synthetic process,
+filesystem, provider and qualification metadata remain fixture data. Private
+predecessor gate originals remain independently unverified. Original helper
+lifetime, inner-return producer, errno, genuine child/wait, lsd startup and the
+registration-43 cause remain unknown.
+
+The latest user allowance is one initial Fable call plus two additional calls
+when needed, three total. Call 1 advisory and call 2 independent re-review are
+consumed at high effort within the medium-high preference. ONE additional call
+remains reserved. This checkpoint authorizes no further Fable task. The explicit
+model allowance does not erase existing general provider or mechanism stops.
+The actual Codex filter remains preserved. GLM next 7, its recorded route,
+capacity eligibility and before/after UNKNOWN readings remain unchanged.
+No new GLM delta is integrated in this correction.
+
+Fresh checkpoint receipts are under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/final-reviewed-preparation-checkpoint-20261027-r1/`.
+Strict-owner, raw and target census, full 22-entry inventory, bridge and candidate
+checks are read-only bracketed samples on exclusively owned xsim-bootstrap.
+They establish current state only, not continuous quiescence or a historical
+terminal wait. Required staged-hook checks use the retained qualified private
+tmpfs environment and bootstrap-only guard with fresh exclusive output paths.
+R54 stays 2/3 closed, all releases consumed and the final slot held pending a
+separate coordinator release. No original release, lifecycle, activation,
+receiving, owner signals or technical continuation occurs. Blocker, Status
+Evidence, PORTING gates, numerical metrics and all four GUI checks stay fixed.
+
+The first required hook attempt is retained at
+`final-reviewed-preparation-checkpoint-20261027-r1/commit-with-required-hook.exit.json`.
+It ran 29 tests and failed 20 nested fixture subcases because the transient
+export linked frozen evidence through a host-only path, causing helper_auth
+import errors inside the container. No commit was created. Its wrapper cleanup
+passed with identical host mountinfo. The fresh `hook-retry-r2/` attempt changes
+only evidence visibility in the temporary export to the existing DATA path.
+Source, test, hook and checker bytes remain unchanged; no check is bypassed.
+
+The next measured question, only after a separate explicit reviewed release, is
+whether the original default-stdio helper produces a complete joined 0xdc5
+entry, lookup and applicable-return capture, and live journal-present recovery
+restores the accepted owner within the bounded window.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>

@@ -156,13 +156,15 @@ class PrelookupGateTests(unittest.TestCase):
             p,g=self.start(controls);self.assertNotIn('Original launch_sim_spawn',self.finish(p,78))
 
     def test_abort_wins_and_wrong_record_refuses_without_spawn(self):
-        for kind in ('abort','wrong-nonce','wrong-pid','wrong-request','symlink','directory','both'):
+        for kind in ('abort','wrong-nonce','wrong-pid','wrong-request','symlink','directory','both','embedded-nul','trailing-bytes'):
             p,g=self.start({});r=self.ready(p,g)
             if kind in ('abort','both'):self.publish(g,'abort',r.replace('before-launch_sim_spawn','abort'))
             if kind=='symlink':(g/'go').symlink_to(g/'ready')
             elif kind=='directory':(g/'go').mkdir()
             elif kind!='abort':
                 value=r.replace('before-launch_sim_spawn','go')
+                if kind=='embedded-nul':value+='\0suffix'
+                if kind=='trailing-bytes':value+='suffix'
                 if kind=='wrong-nonce':value=value.replace('a'*64,'b'*64)
                 if kind=='wrong-pid':value=value.replace(' '+str(p.pid)+' ',' 1 ')
                 if kind=='wrong-request':value=value.replace(r.split()[3],'0'*16)

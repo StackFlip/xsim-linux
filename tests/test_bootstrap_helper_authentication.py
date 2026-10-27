@@ -140,7 +140,7 @@ class NestedNamespacePrerequisiteTests(unittest.TestCase):
         self.run_nested(qualified=True)
 
 
-PRELOOKUP = Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/owned-nested-prelookup-preparation-20261027-r1'
+PRELOOKUP = Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/owned-nested-prelookup-corrections-20261027-r1'
 
 
 def prelookup_nested_worker(build, output, case):
@@ -253,7 +253,7 @@ def prelookup_nested_worker(build, output, case):
                 ('stale-birth',lambda r:r['p'].update(start='1'),'target lifetime differs'),
                 ('wrong-request',lambda r:r['argv'].append('foreign'),'exact selected request argv differs'),
                 ('wrong-ready',lambda r:r['gate'].update(nonce='0'*64),'gate nonce/request/lifetime'),
-                ('wrong-view',lambda r:r['gate'].update(target_path='/missing'),'No such file'),
+                ('wrong-view',lambda r:r['gate'].update(target_path='/missing'),'gate target/observer path differs'),
                 ('late-original-window',lambda r:r.update(window_deadline_monotonic=time.monotonic()+1),'insufficient original window remaining'),
                 ('malformed-original-window',lambda r:r.update(window_deadline_monotonic=True),'original window deadline missing or malformed'),
             ]:
@@ -439,6 +439,9 @@ def prelookup_nested_worker(build, output, case):
             if case!='postattach-owner-change' and result['pid']!=pid:raise AssertionError('inner PID was followed')
             if case=='bound':
                 if result['outcome']!='bounded':raise AssertionError(result['outcome'])
+                for task in Path('/proc/%d/task'%pid).iterdir():
+                    if auth._fields((task/'status').read_text())['TracerPid']!=['0']:raise AssertionError('bounded fixture still traced before continuation')
+                go.touch()
             elif case!='postattach-owner-change':
                 kinds=[e['kind'] for e in result['events']]
                 expected=['spawn_entry','bootstrap_lookup_return','fileport_stdout_return','fileport_stderr_return','mmap_return','bridge_spawn_return','outer_spawn_return']

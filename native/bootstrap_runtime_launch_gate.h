@@ -105,7 +105,10 @@ static int xsim_gate_record(int dir, const char *name, const char *expected)
     if (!ok) return -1;
     data[n] = 0;
     if (!expected) return -1;
-    return strcmp(data, expected) ? -1 : 1;
+    size_t length = 0; while (expected[length]) ++length;
+    if ((size_t)n != length) return -1;
+    for (size_t i = 0; i < length; ++i) if (data[i] != expected[i]) return -1;
+    return 1;
 }
 
 static int xsim_gate_publish(int dir, const char *name, const char *text)
