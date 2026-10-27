@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original launchctl `start com.apple.lsd` remains in a receive wait after a successful spawn, with no recorded launch_sim_waitpid return or proved lsd startup.
 Evidence: `.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/measurement-summary.json`.
-Next: Obtain authority for one bounded original request with the prepared pending-header/caller capture; the previous window is closed and no new original execution or attach is authorized.
+Next: Codex runs the user-approved single 600-second original window with one genuine lsd-start request and optional pending-header capture, then restores the accepted owner.
 
 ## Pending-header capture passes synthetic checks, 2026-10-27
 

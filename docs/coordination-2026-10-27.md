@@ -2297,3 +2297,23 @@ structured input tool after committing the concrete proposal and source.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## User authorizes the pending-header original window
+
+The structured answer is "Authorize one original window (Recommended)".
+The grant binds proposal294dfcf2 and is recorded verbatim at
+`.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r1/user-authorization.json`,
+SHA256 f6ff2f3c44d23caf5ad9155801ec9d88c50564e835db358872139c734066170e.
+Codex gpt-6.1-sol high/priority receives one <=600-second window on
+xsim-bootstrap, one genuine Darwin1000 lsd-start request, optional qualified
+pending-header capture, and accepted-owner restoration. No replay is granted.
+
+The archived brief is technical-brief.md in that directory, SHA256
+321d18282c0ec07ee0d39eb60acdefcbbcecf7ba1652783084f60d3df5f16693.
+Only that live delegate is assigned the owner. It writes new execution evidence;
+the coordinator integrates the result. Historical counters remain closed.
+No original result or current owner check is claimed by this authority record.
+Blocker and metrics are unchanged. GLM remains stopped at capacity, next12.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
