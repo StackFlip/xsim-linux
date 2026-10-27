@@ -6,6 +6,25 @@ from pathlib import Path
 
 def checked_image_site(pid, maps_text, suffix, address, expected_sha256,
                        read_memory, aliases=()):
+    def descriptor_mount_device(mount_id, pid):
+        # A descriptor opened through map_files/root can belong to the target's
+        # mount namespace. Mount IDs alone do not identify a device across views.
+        devices = set()
+        for namespace in ('self', str(pid)):
+            text = (Path('/proc') / namespace / 'mountinfo').read_text()
+            for line in text.splitlines():
+                row = line.split()
+                if row and row[0] == str(mount_id):
+                    if len(row) < 3:
+                        raise ValueError('backing descriptor mount row malformed')
+                    major, minor = map(int, row[2].split(':'))
+                    devices.add((major, minor))
+        if not devices:
+            raise ValueError('backing descriptor mount absent from namespace')
+        if len(devices) != 1:
+            raise ValueError('backing descriptor mount device inconsistent across namespaces')
+        return devices.pop()
+
     rows = [line.split(maxsplit=5) for line in maps_text.splitlines()]
     row = next((row for row in rows if len(row) == 6 and
                 row[5].endswith(suffix) and 'x' in row[1] and
@@ -35,11 +54,7 @@ def checked_image_site(pid, maps_text, suffix, address, expected_sha256,
                                      if line.startswith('mnt_id:')), None)
                     if mount_id is None:
                         raise ValueError('backing descriptor mount ID unavailable')
-                    mount = next((line.split() for line in Path('/proc/self/mountinfo').read_text().splitlines()
-                                  if line.split()[0] == mount_id), None)
-                    if mount is None:
-                        raise ValueError('backing descriptor mount absent from namespace')
-                    device = tuple(map(int, mount[2].split(':')))
+                    device = descriptor_mount_device(mount_id, pid)
                 if device != (major, minor) or stat.st_ino != inode:
                     raise ValueError('backing device/inode mismatch')
                 data = stream.read()

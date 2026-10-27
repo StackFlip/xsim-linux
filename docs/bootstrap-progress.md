@@ -1,7 +1,39 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
 Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/release-execution/closed-result.json`.
-Next: Review the retained helper target/observer nested PID-namespace refusal before any future original release; fresh restored strict owner, census and full inventory checks pass, and r54 remains closed at 2/3.
+Next: Prepare the held nested helper debugger/lifetime/binding and prelookup qualification from the contract and boundary audit briefs; resolver correction preparation passes independent review and unchanged 45/98/907-test closure, with r54 closed at 2/3 and all releases consumed.
+
+## Resolver correction preparation passes independent review, 2026-10-27
+
+The five reviewed source/test files match the complete prepared diff on main
+215039b and the independently reviewed 896-entry source closure. Resolver
+839f75bd compares every matching descriptor mount ID across both mountinfo
+views and refuses conflicting device identities. The helper remains nested
+inside checked_image_site so extracted-function consumers retain their binding.
+The inherited helper test/fixture delta is OpenAI gpt-6.1-sol work; no new Kimi
+work is included. The source/test files are integrated without edits.
+
+Retained exact-source qualification passes 45 tests, affected consumers pass
+98, and the sequential full suite passes 907 with zero skips in 375.129 seconds.
+All 896 source hashes and retained receipt/stream hashes match before reuse;
+no broad suite is repeated. The staged hook checks run for this checkpoint.
+Fresh unchanged strict-owner, census and full 22-entry inventory receipts are
+collected under
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/mount-resolver-correction-20261027-r1/checkpoint-r1/`.
+Those samples establish current ownership and retained state, not continuous
+quiescence or a historical terminal wait. The independent review also retains
+the earlier transient census-membership change.
+
+Independent review passes only resolver correction preparation. Nested pinned
+outer-PID debugger execution, changing lifetimes, child-interpreter/production
+binding and prelookup barrier qualification remain unfinished. The next scope is
+`helper-prelookup-boundary-audit-20261027-r1/next-scope.md` together with
+`helper-namespace-contract-audit-20261027-r1/next-preparation-brief.md` under r54.
+No original/candidate activation, owner lifecycle action, owner signal or installation
+is performed. R54 remains 2/3 closed with consumed releases. Blocker, PORTING
+gates, numerical metrics and all four GUI checks remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R54 default-stdio genuine start still fails, 2026-10-26 (Kimi)
 

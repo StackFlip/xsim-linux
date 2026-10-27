@@ -376,3 +376,39 @@ has no live-owner authority. R54 remains 2/3 closed and all releases consumed;
 no replay, third release, Blocker, PORTING, metric or acceptance change follows.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Resolver preparation checkpoint on main
+
+OpenAI gpt-6.1-sol integrates exactly the five reviewed source/test paths from
+`mount-resolver-correction-20261027-r1/source-receipt.json`, without editing
+their bytes. Independent review is PASS for resolver correction preparation
+only. The complete prepared diff and all 896 source entries match the review;
+retained 45-test qualification, 98 affected-consumer tests and 907 sequential
+full-suite tests have matching receipts/streams and zero skips. The broad suite
+is reused on those unchanged bytes. Required staged hook checks remain enabled.
+The inherited partial helper test/fixture work is OpenAI gpt-6.1-sol; no new
+Kimi work or other prior-model delta is integrated by this checkpoint.
+
+The end-of-checkpoint owner is solely xsim-bootstrap, for fresh read-only strict
+owner, raw/target census, current launchctl absence, bridge and complete 22-entry
+inventory verification. Commands, streams, statuses, timing, source/pin closure
+and commit receipts are retained only in
+`.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/mount-resolver-correction-20261027-r1/checkpoint-r1/`.
+The accepted restored owner has already passed; these fresh checks must match
+its retained lifetimes/providers/assets and full inventory. Sampled membership
+is reported as sampled, with no continuous quiescence or historical wait claim.
+
+R54 remains closed at 2/3 with all releases consumed. Resolver preparation
+supplies no original advance, activation release or complete helper acceptance.
+The next preparation scope is
+`helper-prelookup-boundary-audit-20261027-r1/next-scope.md` plus the unfinished
+`helper-namespace-contract-audit-20261027-r1/next-preparation-brief.md` under r54.
+The next measured question is whether the exact nested synthetic helper can be
+held before library entry and released for one authenticated armed request,
+while pinned outer-PID debugger/lifetime/import binding, unchanged spawn tuple
+and bounded failure cleanup all qualify. No such implementation occurs here.
+No original/candidate/server lifecycle, owner signal, installation, push or delegation
+occurs. Blocker, PORTING gates, numerical metrics and four GUI checks stay fixed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

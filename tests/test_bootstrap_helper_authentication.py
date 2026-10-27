@@ -31,6 +31,307 @@ def start_ticks(pid):
     return raw[raw.rindex(')') + 2:].split()[19]
 
 
+def nested_baseline_worker(build, qualified=False):
+    """A real namespace prerequisite, executed only in our bootstrap container."""
+    AuthenticationFixture.root = Path(build)
+    for name, leaf in [('loader', 'loader'), ('helper', 'helper'), ('launch', 'liblaunch_sim.so'), ('copied', 'copied-helper')]:
+        setattr(AuthenticationFixture, name, Path(build) / leaf)
+    AuthenticationFixture.symbols = json.loads((Path(build) / 'symbols.json').read_text())
+    fixture = AuthenticationFixture()
+    directory = fixture.root / 'nested-owner'
+    directory.mkdir()
+    for name in ('lower', 'prefix', 'work', 'view', 'proc'):
+        (directory / name).mkdir()
+    for name in ('init-image', 'service-image', 'session-image'):
+        shutil.copyfile(fixture.helper, directory / 'lower' / name)
+    ready, go = directory / 'ready', directory / 'go'
+    command = [str(fixture.loader), '--owner-tree', str(directory), str(ready),
+               str(go), str(fixture.helper), str(fixture.launch), 'full', str(fixture.copied)]
+    started = time.time()
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    before = None
+    try:
+        deadline = time.monotonic() + 5
+        while not ready.exists() and child.poll() is None and time.monotonic() < deadline:
+            time.sleep(.01)
+        if not ready.exists():
+            raise AssertionError('real nested fixture unavailable; no skip or same-namespace fallback')
+        rows = {}
+        for p in Path('/proc').iterdir():
+            if not p.name.isdigit():
+                continue
+            try:
+                args = [x.decode() for x in (p / 'cmdline').read_bytes().split(b'\0') if x]
+                if len(args) > 1 and args[1] == str(ready):
+                    rows[int(p.name)] = args
+            except FileNotFoundError:
+                pass
+        fixture.assertEqual(len(rows), 1, rows)
+        pid = next(iter(rows))
+        def capture(pid):
+            p = Path('/proc') / str(pid)
+            raw = (p / 'stat').read_text()
+            fields = raw[raw.rindex(')') + 2:].split()
+            root = (p / 'root').stat()
+            return dict(pid=pid, start=fields[19], ppid=int(fields[1]), raw_stat=raw,
+                        status=(p / 'status').read_text(), argv=(p / 'cmdline').read_bytes().decode().split('\0'),
+                        namespaces={n:os.readlink(p / 'ns' / n) for n in ('pid', 'mnt')},
+                        namespace_inodes={n:(p / 'ns' / n).stat().st_ino for n in ('pid', 'mnt')},
+                        root=dict(device=root.st_dev, inode=root.st_ino),
+                        maps=(p / 'maps').read_text(), mountinfo=(p / 'mountinfo').read_text())
+        chain = [capture(pid)]
+        for _ in range(4):
+            chain.append(capture(chain[-1]['ppid']))
+        before = dict(observer=capture(os.getpid()), chain=chain)
+        (directory / 'before.json').write_text(json.dumps(before, indent=2) + '\n')
+        fixture.assertEqual(chain[-1]['pid'], child.pid)
+        fixture.assertNotEqual(chain[0]['namespaces']['pid'], before['observer']['namespaces']['pid'])
+        fixture.assertNotEqual(chain[0]['namespaces']['mnt'], before['observer']['namespaces']['mnt'])
+        fixture.assertEqual(chain[-1]['namespaces']['pid'], before['observer']['namespaces']['pid'])
+        # No namespace mock. This invokes the exact retained callable and must
+        # fail at equality before any debugger subprocess can be selected.
+        with fixture.assertRaisesRegex(ValueError, 'target and observer pid namespaces differ'):
+            fixture.auth(type('Target', (), {'pid':pid})(), directory)
+        (directory / 'baseline-refusal.json').write_text(json.dumps(dict(
+            refusal='target and observer pid namespaces differ', debugger_launched=False,
+            helper_auth_file=helper_auth.__file__, helper_auth_sha256=sha(helper_auth.__file__),
+            controller_file=controller.__file__, controller_sha256=sha(controller.__file__)), indent=2) + '\n')
+        (directory / 'after.json').write_text(json.dumps(dict(observer=capture(os.getpid()),
+            chain=[capture(p['pid']) for p in chain]), indent=2) + '\n')
+        if qualified:
+            nested_contract_cases(fixture, directory, chain, capture)
+    finally:
+        if before is not None:
+            (directory / 'final-process-context.json').write_text(json.dumps(dict(
+                observer=capture(os.getpid()), chain=[capture(p['pid']) for p in before['chain']]), indent=2) + '\n')
+        (directory / 'stop').touch()
+        out, err = child.communicate(timeout=7)
+        (directory / 'server.stdout').write_text(out)
+        (directory / 'server.stderr').write_text(err)
+        (directory / 'invocation.json').write_text(json.dumps(dict(command=command,
+            exit_code=child.returncode, elapsed_seconds=time.time()-started,
+            fixture_source_sha256=sha(Path(__file__).with_name('bootstrap_helper_authentication_fixture.c'))), indent=2) + '\n')
+        print('NESTED_FIXTURE_EVIDENCE ' + str(directory), flush=True)
+
+
+class NestedNamespacePrerequisiteTests(unittest.TestCase):
+    def run_nested(self, qualified=False):
+        AuthenticationFixture.setUpClass()
+        directory = Path(tempfile.mkdtemp(dir=BASE, prefix='nested-command-'))
+        command = ['docker', 'exec', '--user', 'root', '--workdir', '/workspace',
+                   'xsim-bootstrap', 'env', 'PYTHONDONTWRITEBYTECODE=1',
+                   'PYTHONPATH=/workspace:/workspace/tests',
+                   'XSIM_CONTAINER_REPLY_FIXTURE_ROOT=' + str(directory),
+                   '/usr/bin/python3', '-B', '-c',
+                   'from test_bootstrap_helper_authentication import nested_baseline_worker; import sys; nested_baseline_worker(sys.argv[1],sys.argv[2]=="1")',
+                   str(AuthenticationFixture.root), '1' if qualified else '0']
+        started = time.time()
+        result = subprocess.run(command, capture_output=True, text=True, timeout=25)
+        (directory / 'command.stdout').write_text(result.stdout)
+        (directory / 'command.stderr').write_text(result.stderr)
+        (directory / 'command.json').write_text(json.dumps(dict(command=command,
+            exit_code=result.returncode, elapsed_seconds=time.time()-started), indent=2) + '\n')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_real_nested_owner_reproduces_baseline_equality_refusal(self):
+        self.run_nested()
+
+    def test_nested_contract_requires_ambiguous_mount_refusal(self):
+        self.run_nested(qualified=True)
+
+
+def nested_contract_cases(fixture, directory, chain, capture):
+    import plistlib
+    n = Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/helper-namespace-preparation-20261027-r1'
+    n = n.resolve()
+    correction = n.parent / 'mount-resolver-correction-20261027-r1'
+    modules = {}
+    for name in ('helper_auth', 'launch_observer', 'controller'):
+        path = (correction if name == 'controller' else n) / (name + '.py')
+        sys.modules.pop(name, None)
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        modules[name] = dict(path=str(path), sha256=sha(path))
+    auth = sys.modules['helper_auth']
+    caller = sys.modules['controller']
+    renderer = sys.modules['launch_observer']
+    fixture.assertIs(caller.authenticate_helper, auth.authenticate_helper)
+    (directory / 'modules.json').write_text(json.dumps(modules, indent=2) + '\n')
+    observer = capture(os.getpid())
+    roles = {}
+    for name, row in zip(('target', 'session', 'service', 'init', 'server'), chain):
+        roles[name] = dict(pid=row['pid'], start=row['start'], ppid=row['ppid'],
+            argv=[a for a in row['argv'] if a], exe_sha256=sha('/proc/%d/exe' % row['pid']))
+        if name in ('init', 'service', 'session'):
+            roles[name]['image'] = str(directory / 'view' / (name + '-image'))
+            roles[name]['image_sha256'] = sha(fixture.helper)
+    # The XML belongs to the actual target prefix, not an observer path alias.
+    definition = directory / 'lower/service.plist'
+    definition.write_bytes(plistlib.dumps(dict(Label='synthetic.shellspawn',
+        ProgramArguments=roles['service']['argv'])))
+    debugger = Path('/mnt/DATA/xsim-linux-cache/bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb')
+    startup = directory / 'startup.json'
+    startup.write_text(json.dumps(dict(owner='xsim-bootstrap', provider_snapshot_sha256='synthetic-only',
+        prefix=str(directory / 'prefix'), server=roles['server'], root=chain[-1]['root'],
+        namespaces=chain[-1]['namespaces']), indent=2) + '\n')
+    marker = directory / 'prefix/.init.pid'
+    marker.write_text(str(roles['server']['pid']) + '\n')
+    context = dict(schema='nested-helper-owner-v1', owner='xsim-bootstrap',
+        startup=str(startup), startup_sha256=sha(startup), provider_snapshot_sha256='synthetic-only',
+        observer=dict(pid=observer['pid'], start=observer['start'], namespaces=observer['namespaces']),
+        roles=roles, root=chain[-1]['root'], prefix=str(directory / 'prefix'),
+        overlay=dict(mountpoint=str(directory / 'view'), lowerdir=str(directory / 'lower'),
+                     upperdir=str(directory / 'prefix'), workdir=str(directory / 'work')),
+        service=dict(path=str(directory / 'view/service.plist'), sha256=sha(definition), label='synthetic.shellspawn'),
+        debugger=dict(path=str(debugger), sha256=sha(debugger)), modules=modules)
+    context_path = directory / 'owner-context.json'
+    context_path.write_text(json.dumps(context, indent=2) + '\n')
+    owner = dict(path=str(context_path), sha256=sha(context_path))
+    options = dict(return_vms=tuple(fixture.symbols[name] for name in
+        ('fixture_lookup','fixture_stdout','fixture_stderr','fixture_bridge','fixture_mmap','fixture_mmap_error')),
+        owner_context=owner)
+    args = (dict(pid=chain[0]['pid'], start=chain[0]['start']), fixture.helper,
+            fixture.loader, sha(fixture.loader), fixture.launch, sha(fixture.launch),
+            str(fixture.loader), str(directory / 'ready'))
+    proof = caller.authenticate_trigger(*args, **options)
+    fixture.assertNotEqual(proof['liblaunch_sim']['slide'], 0)
+    fixture.assertEqual(len(proof['liblaunch_sim']['return_sites']), 6)
+    (directory / 'corrected-proof.json').write_text(json.dumps(proof, indent=2) + '\n')
+    refusals = []
+    def refuse(label, message, replacement=None, changes=None):
+        import copy
+        bad = copy.deepcopy(context)
+        if changes:
+            changes(bad)
+        path = directory / (label + '-context.json')
+        path.write_text(json.dumps(bad, indent=2) + '\n')
+        selected = replacement if replacement is not None else dict(path=str(path), sha256=sha(path))
+        with patch.object(subprocess, 'run', side_effect=AssertionError('debugger launched before refusal')):
+            with fixture.assertRaisesRegex((ValueError, FileNotFoundError), message) as failure:
+                caller.authenticate_trigger(*args, **dict(options, owner_context=selected))
+        refusals.append(dict(label=label, reason=str(failure.exception), debugger_launched=False))
+        (directory / 'refusals.json').write_text(json.dumps(refusals, indent=2) + '\n')
+    refuse('missing-context', 'missing owner context', replacement={})
+    refuse('wrong-startup', 'stale server startup receipt', changes=lambda c:c.update(startup_sha256='0'*64))
+    refuse('wrong-server', 'wrong server/startup', changes=lambda c:c['roles']['server'].update(pid=os.getpid()))
+    refuse('missing-parent', 'missing or ambiguous owner parent', changes=lambda c:c['roles'].pop('session'))
+    refuse('stale-target', 'target lifetime differs', changes=lambda c:c['roles']['target'].update(start='1'))
+    refuse('wrong-root', 'foreign target root', changes=lambda c:c['root'].update(inode=0))
+    refuse('wrong-mount', 'missing or ambiguous prefix overlay', changes=lambda c:c['overlay'].update(mountpoint='/missing'))
+    refuse('wrong-prefix', 'foreign prefix overlay backing', changes=lambda c:c['overlay'].update(workdir='/missing'))
+    refuse('wrong-definition', 'service definition hash changed', changes=lambda c:c['service'].update(sha256='0'*64))
+    refuse('request-identity', 'exact request/member argv changed', changes=lambda c:c['roles']['target']['argv'].append('foreign-request'))
+    # Exercise the real downstream generic adapter against this nested target.
+    adapter = caller.mapped_image
+    fixture.assertIs(caller.checked_image_site, adapter.checked_image_site)
+    fixture.assertEqual(Path(adapter.__file__), correction / 'mapped_image.py')
+    fixture.assertEqual(sha(adapter.__file__), sha(Path(__file__).resolve().parents[1] / 'tools/observer_mapped_image.py'))
+    fixture.assertEqual(adapter.checked_image_site.__code__.co_filename, str(correction / 'mapped_image.py'))
+    (directory / 'adapter-binding.json').write_text(json.dumps(dict(
+        controller_path=caller.__file__, controller_sha256=sha(caller.__file__),
+        adapter_path=adapter.__file__, adapter_sha256=sha(adapter.__file__),
+        callable_file=adapter.checked_image_site.__code__.co_filename,
+        controller_callable_is_adapter=True), indent=2) + '\n')
+    site = next(iter(proof['liblaunch_sim']['return_sites'].values()))
+    fd = os.open('/proc/%d/mem' % chain[0]['pid'], os.O_RDONLY)
+    try:
+        original_open = Path.open
+        positives = []
+        for blocked, expected_path in [
+                ((), '/proc/%d/map_files/' % chain[0]['pid']),
+                (('map_files',), '/proc/%d/root/' % chain[0]['pid']),
+                (('map_files', 'root'), str(fixture.launch))]:
+            def open_backing(path, *a, **kw):
+                if any(part in path.parts for part in blocked):
+                    raise PermissionError('synthetic fallback test')
+                return original_open(path, *a, **kw)
+            with patch.object(Path, 'open', open_backing):
+                live = caller.checked_image_site(chain[0]['pid'], chain[0]['maps'], str(fixture.launch),
+                    site['address'], sha(fixture.launch), lambda a,n:os.pread(fd,n,a), [fixture.launch])
+            fixture.assertTrue(live['path'].startswith(expected_path), live)
+            positives.append(live)
+        live = positives[0]
+        fixture.assertNotEqual(live['stat_device'], live['device'])
+        (directory / 'nested-fallback-proofs.json').write_text(json.dumps(positives, indent=2) + '\n')
+    finally:
+        os.close(fd)
+    (directory / 'generic-nested-live-proof.json').write_text(json.dumps(live, indent=2) + '\n')
+    # Mount IDs have namespace scope. An injected collision must not select the
+    # observer's first row while discarding a contradictory target row.
+    with open('/proc/%d/map_files/%s' % (chain[0]['pid'], site['mapping'].split()[0]), 'rb') as backing:
+        info = Path('/proc/self/fdinfo/%d' % backing.fileno()).read_text()
+    mount_id = next(l.split()[1] for l in info.splitlines() if l.startswith('mnt_id:'))
+    mount_ids = {}
+    for positive in positives:
+        with open(positive['path'], 'rb') as backing:
+            info = Path('/proc/self/fdinfo/%d' % backing.fileno()).read_text()
+        mount_ids[positive['path']] = next(l.split()[1] for l in info.splitlines() if l.startswith('mnt_id:'))
+    real_read = Path.read_text
+    def collision(path, *a, ids=(mount_id,), **kw):
+        value = real_read(path, *a, **kw)
+        if str(path) == '/proc/self/mountinfo':
+            rows = [l for l in value.splitlines() if l.split()[0] not in ids]
+            device = ':'.join(str(int(p,16)) for p in live['device'].split(':'))
+            rows.extend(mid + ' 1 ' + device + ' / /synthetic-observer-collision rw - btrfs synthetic rw' for mid in ids)
+            return '\n'.join(rows) + '\n'
+        if str(path) == '/proc/%d/mountinfo' % chain[0]['pid']:
+            rows = value.splitlines()
+            rows = [l for l in rows if l.split()[0] not in ids]
+            rows.extend(mid + ' 1 0:987 / /synthetic-collision rw - tmpfs tmpfs rw' for mid in ids)
+            return '\n'.join(rows) + '\n'
+        return value
+    historical_spec = importlib.util.spec_from_file_location('historical_first_match', W.parent / 'mapped_image.py')
+    historical = importlib.util.module_from_spec(historical_spec)
+    historical_spec.loader.exec_module(historical)
+    with patch.object(Path, 'read_text', collision):
+        selected_device = historical.descriptor_mount_device(mount_id, chain[0]['pid'])
+        fd = os.open('/proc/%d/mem' % chain[0]['pid'], os.O_RDONLY)
+        try:
+            accepted = historical.checked_image_site(chain[0]['pid'], chain[0]['maps'], str(fixture.launch),
+                site['address'], sha(fixture.launch), lambda a,n:os.pread(fd,n,a))
+            with fixture.assertRaisesRegex(ValueError, 'inconsistent across namespaces') as corrected_failure:
+                caller.checked_image_site(chain[0]['pid'], chain[0]['maps'], str(fixture.launch),
+                    site['address'], sha(fixture.launch), lambda a,n:os.pread(fd,n,a))
+            for path in ('map_files', 'root'):
+                fixture.assertIn(path, str(corrected_failure.exception))
+            alias_fallback = caller.checked_image_site(chain[0]['pid'], chain[0]['maps'], str(fixture.launch),
+                site['address'], sha(fixture.launch), lambda a,n:os.pread(fd,n,a), [fixture.launch])
+            fixture.assertEqual(alias_fallback['path'], str(fixture.launch))
+            fixture.assertNotEqual(mount_ids[str(fixture.launch)], mount_id)
+            with patch.object(Path, 'read_text', lambda path, *a, **kw: collision(path, *a, ids=set(mount_ids.values()), **kw)):
+                with fixture.assertRaisesRegex(ValueError, 'inconsistent across namespaces') as all_failure:
+                    caller.checked_image_site(chain[0]['pid'], chain[0]['maps'], str(fixture.launch),
+                        site['address'], sha(fixture.launch), lambda a,n:os.pread(fd,n,a), [fixture.launch])
+                for path in ('map_files', 'root', str(fixture.launch)):
+                    fixture.assertIn(path, str(all_failure.exception))
+            from tools.observe_parent_unload import authenticate
+            with fixture.assertRaisesRegex(ValueError, 'inconsistent across namespaces') as parent_failure:
+                authenticate(chain[0]['pid'], chain[0]['start'],
+                    dict(image='launch', address=site['address'], vm_address=site['vm_address']),
+                    dict(launch=dict(suffix=str(fixture.launch), sha256=sha(fixture.launch))),
+                    lambda a,n:os.pread(fd,n,a))
+        finally:
+            os.close(fd)
+        (directory / 'mount-collision-counterexample.json').write_text(json.dumps(dict(
+            synthetic_only=True, deterministic_injection='observer/target conflicting rows for real open descriptor mount ID; no naturally occurring collision claimed',
+            observer_mountinfo=real_read(Path('/proc/self/mountinfo')),
+            observer_mountinfo_injected=collision(Path('/proc/self/mountinfo')),
+            target_mountinfo_before=real_read(Path('/proc/%d/mountinfo' % chain[0]['pid'])),
+            target_mountinfo_injected=collision(Path('/proc/%d/mountinfo' % chain[0]['pid'])),
+            mount_id=mount_id, selected_device=selected_device, target_device=[0,987],
+            actual_stat_device=live['stat_device'], actual_maps_device=live['device'],
+            generic_accepted=accepted, parent_refused=str(parent_failure.exception),
+            adapter_path=str(Path(historical.__file__).resolve()), adapter_sha256=sha(historical.__file__),
+            corrected_adapter_path=adapter.__file__, corrected_adapter_sha256=sha(adapter.__file__),
+            corrected_refused=str(corrected_failure.exception),
+            candidate_descriptor_mount_ids=mount_ids, valid_distinct_alias_fallback=alias_fallback,
+            all_candidates_conflicting_refused=str(all_failure.exception),
+            parent_path=authenticate.__code__.co_filename, parent_sha256=sha(authenticate.__code__.co_filename),
+            debugger_launched=False), indent=2) + '\n')
+
+
 class AuthenticationFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -60,6 +361,7 @@ class AuthenticationFixture(unittest.TestCase):
             if len(fields) == 3:
                 symbols[fields[2]] = int(fields[0], 16)
         cls.symbols = symbols
+        (cls.root / 'symbols.json').write_text(json.dumps(symbols, indent=2) + '\n')
 
     def start(self, mode, library=None, helper=None):
         directory = Path(tempfile.mkdtemp(dir=self.root, prefix=mode + '-'))
@@ -212,9 +514,14 @@ class HelperAuthenticationTests(AuthenticationFixture):
         self.assertGreater(result['elapsed_seconds'], 0)
 
     def test_controller_mapped_image_dependency_executes_live_byte_proof(self):
-        spec = importlib.util.spec_from_file_location('r54_controller_mapped', W.parent / 'mapped_image.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        correction = W.parent / 'mount-resolver-correction-20261027-r1'
+        spec = importlib.util.spec_from_file_location('r54_corrected_controller', correction / 'controller.py')
+        bound = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bound)
+        module = bound.mapped_image
+        self.assertIs(bound.checked_image_site, module.checked_image_site)
+        self.assertEqual(Path(module.__file__), correction / 'mapped_image.py')
+        self.assertEqual(sha(module.__file__), sha(Path(__file__).resolve().parents[1] / 'tools/observer_mapped_image.py'))
         child, directory = self.start('default')
         try:
             proof = self.auth(child, directory)
@@ -226,5 +533,10 @@ class HelperAuthenticationTests(AuthenticationFixture):
             finally:
                 os.close(fd)
             self.assertEqual(result['file_offset'], site['file_offset'])
+            (directory / 'adapter-binding.json').write_text(json.dumps(dict(
+                controller_path=bound.__file__, controller_sha256=sha(bound.__file__),
+                adapter_path=module.__file__, adapter_sha256=sha(module.__file__),
+                callable_file=module.checked_image_site.__code__.co_filename,
+                controller_callable_is_adapter=True), indent=2) + '\n')
         finally:
             self.stop(child, directory)

@@ -9,10 +9,81 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
+#include <sys/mount.h>
+#include <sys/wait.h>
+#include <sched.h>
+#include <errno.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t handled;
 static void handler(int signal) { handled++; }
+static void map_executable(const char *path);
+
+static void map_role(const char *directory, const char *role) {
+    char path[4096];
+    snprintf(path, sizeof(path), "%s/view/%s", directory, role);
+    map_executable(path);
+}
+
+/* Synthetic processes only. The parent retains the observer's PID coordinates. */
+static int owner_tree(int argc, char **argv) {
+    char path[4096], options[12288];
+    if (argc != 9) return 64;
+    alarm(45);
+    if (unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL)) {
+        perror("synthetic private mount namespace"); return 70;
+    }
+    snprintf(path, sizeof(path), "%s/view", argv[2]);
+    snprintf(options, sizeof(options), "lowerdir=%s/lower,upperdir=%s/prefix,workdir=%s/work", argv[2], argv[2], argv[2]);
+    if (mount("overlay", path, "overlay", 0, options)) {
+        perror("synthetic prefix overlay"); return 70;
+    }
+    if (unshare(CLONE_NEWPID)) { perror("synthetic child PID namespace"); return 70; }
+    pid_t init = fork();
+    if (init < 0) { perror("synthetic namespace init fork"); return 70; }
+    if (!init) {
+        snprintf(path, sizeof(path), "%s/proc", argv[2]);
+        if (mount("proc", path, "proc", 0, NULL)) { perror("synthetic nested procfs"); _exit(70); }
+        prctl(PR_SET_NAME, "fixture-init", 0, 0, 0);
+        map_role(argv[2], "init-image");
+        pid_t service = fork();
+        if (service < 0) _exit(71);
+        if (!service) {
+            prctl(PR_SET_NAME, "fixture-service", 0, 0, 0);
+            map_role(argv[2], "service-image");
+            pid_t session = fork();
+            if (session < 0) _exit(71);
+            if (!session) {
+                prctl(PR_SET_NAME, "fixture-session", 0, 0, 0);
+                map_role(argv[2], "session-image");
+                pid_t target = fork();
+                if (target < 0) _exit(71);
+                if (!target) {
+                    char *args[] = {argv[0], argv[3], argv[4], argv[5], argv[6], argv[7], argv[8], NULL};
+                    execv(argv[0], args); perror("synthetic target exec"); _exit(72);
+                }
+                int status;
+                if (waitpid(target, &status, 0) != target) _exit(73);
+                snprintf(path, sizeof(path), "%s/wait-status", argv[2]);
+                FILE *f = fopen(path, "wx");
+                if (!f) _exit(73);
+                fprintf(f, "%d\n", status); fclose(f);
+                for (;;) pause();
+            }
+            for (;;) pause();
+        }
+        for (;;) pause();
+    }
+    snprintf(path, sizeof(path), "%s/init-outer-pid", argv[2]);
+    FILE *f = fopen(path, "wx");
+    if (!f) { kill(init, SIGKILL); waitpid(init, NULL, 0); return 74; }
+    fprintf(f, "%d\n", init); fclose(f);
+    snprintf(path, sizeof(path), "%s/stop", argv[2]);
+    for (int n = 0; n < 3000 && access(path, F_OK); ++n) usleep(10000);
+    kill(init, SIGKILL);
+    waitpid(init, NULL, 0);
+    return 0;
+}
 
 static void map_executable(const char *path) {
     int fd = open(path, O_RDONLY);
@@ -23,6 +94,7 @@ static void map_executable(const char *path) {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "--owner-tree")) return owner_tree(argc, argv);
     if (argc != 7) return 64;
     alarm(30);
     prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
