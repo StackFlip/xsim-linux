@@ -1704,3 +1704,72 @@ logs. No new original request, whole preparation review or qualification
 project is assigned. Blocker/Evidence and metrics stay unchanged until a
 new measured original result exists. The coordinator records this routing
 checkpoint before the delegate begins.
+
+
+## GLM10 restores accepted ownership and resolves the retained wait's scope
+
+GLM10 completed on OpenCode zai-coding-plan/glm-5.3, high, from
+15:11:46.970 to 15:41:15.570 UTC. Route, exact brief and outcome evidence are
+`.cache/evidence/bootstrap-glm10-kimi-recovery-20261027-r1/route.json`,
+`brief-exact.txt`, `completed-result.json` and `coordinator-addendum.md`.
+Nominal even Go switched to Z.ai because Go is exhausted. Z.ai five-hour
+and weekly credits before: UNKNOWN; after: UNKNOWN. No genuine reading was
+available. The prior user screenshot records Go, not Z.ai. No filter or
+capacity stop occurred on this GLM brief.
+
+Recovery completed using a fresh capsule copy whose output and owner-check
+paths point under the valid bootstrap-owned evidence root. Kimi's journal
+was copied for stop/receipt provenance; its old binding, stale pin and failed
+receipts were preserved. Existing accepted startup exits 0 after 17.497
+seconds. Server621153/start9090800 runs85fc6aad/bootstrap-r45-prefix/v83.
+Final, settled and post-analysis strict checks all exit 0; the coordinator
+checked their stored stream hashes. Ten providers, 72 assets, five warm
+host roles, all 22 equal inventory entries and bridge35539/start232788 pass.
+No original or tracer survives. Candidate b54p zombie620862 remains preserved.
+
+GLM re-derived the retained request scope from Kimi's actual log. Helper620930
+sends a 28+164-byte request to host Darling launchd at log7717-7720; no
+simulator spawn wire message follows. Host launchd sends a 28+12-byte message
+to itself, and related child620931 dies before exec. The exact MIG ID and
+child exit path remain unrecorded. The per-user-manager identity is inferred
+from the source path and message shape. Account/home data was present during
+the failed run, so supplying those files did not resolve it. This does not
+prove successful getpwuid or make pthread_canceled's ENOSYS causal.
+
+Coordinator correction: 268451845/0x10004005 is MACH_RCV_INTERRUPTED per local
+XNU `osfmk/mach/message.h:1381`, not MACH_RCV_TIMED_OUT, which is0x10004003
+at1377. The helper logs SIGALRM at Kimi log285630; the parent logs it later
+at286015. The helper-send to launchd-self-send interval is398 microseconds,
+not36. The delegate report/summary remain verbatim, with these corrections
+in `coordinator-addendum.md`. No cause is invented from the signal boundary.
+
+All eight earlier authority/budget hashes and Kimi's own authority/counter
+match. Kimi's binding/journal match their preservation manifest too. No
+original request ran in GLM10; Blocker/Evidence and69/60/9 stay unchanged.
+Tracked source is unchanged and the943-test zero-skip receipt is reused.
+Display and kernel-aux remain parked.
+
+
+## GLM11 assigned a bounded authored host-only comparator
+
+The unresolved wait is in our host launch path, before an original spawn
+message. An authored Darwin-1000 client can test that path on the restored
+accepted composition without executing Apple code. GLM11 will try one
+transaction, limited to60 seconds within a600-second live component, and
+record the actual lookup result plus related child exit information if it
+reproduces. Accepted-host success would be a comparator, not a candidate fix.
+No original library/image/job, candidate activation, provider change or
+new original window is assigned. No preparation closure or observer project
+is added. Only new evidence and transient authored test state are assigned.
+
+GLM11's nominal odd route and actual route are zai-coding-plan/glm-5.3, high.
+Go remains exhausted. Evidence is
+`.cache/evidence/bootstrap-glm11-host-lookup-20261027-r1/brief-exact.txt`
+and `route.json`. Z.ai five-hour/weekly credits before: UNKNOWN; after:
+PENDING. Outcome is prepared before dispatch; next GLM is12 after dispatch.
+The coordinator integrates and commits. All closed original windows stay
+closed; this component counts no Apple advance and changes no Blocker line.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+Co-Authored-By: OpenCode opencode-go/kimi-k3.1-pro <noreply@opencode.ai>

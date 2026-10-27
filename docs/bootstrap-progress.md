@@ -1,7 +1,40 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: The user authorizes switching to GLM 5.3 on Z.ai to finish accepted-owner recovery and analyze Kimi's retained result; all original windows remain closed with no replay.
+Next: GLM will test the unresolved host lookup with one bounded authored client on the restored accepted owner; no Apple image or original window is authorized by this component test.
+
+## GLM10 restores the accepted owner and narrows the retained wait, 2026-10-27
+
+Accepted-owner recovery is complete. GLM10 used fresh bootstrap-owned output
+paths with the existing startup tool. Server 621153/start 9090800 runs the
+accepted 85fc6aad/bootstrap-r45-prefix/v83 composition. Startup exits 0 in
+17.497 seconds. Final, settled and post-analysis strict checks pass, with
+ten providers, 72 assets, equal 22-entry inventory and live bridge
+35539/start 232788. No original or tracer survives. Kimi's failed receipts,
+binding, journal and consumed counter remain unchanged.
+
+Retained Kimi logs show the helper sending a 28+164-byte request to host
+Darling launchd at line 7717 and receiving no reply before interruption.
+The actual simulator spawn wire request is absent. A related host child,
+620931, dies before exec, but its exit status/path is not recorded. The
+per-user-context MIG identity is inferred from source and message shape;
+the header's message ID was not captured. Account/home data was present
+in this failed run, so supplying it alone did not resolve the wait.
+
+The coordinator corrects the delegate's error name: decimal 268451845 is
+MACH_RCV_INTERRUPTED, 0x10004005, per local XNU `osfmk/mach/message.h:1381`.
+It is not MACH_RCV_TIMED_OUT. Helper SIGALRM appears at log line 285630;
+the parent's signal record follows later. The report's self-message delay
+is also corrected to 398 microseconds. See
+`.cache/evidence/bootstrap-glm10-kimi-recovery-20261027-r1/coordinator-addendum.md`
+alongside the preserved delegate report and actual recovery receipts.
+
+No new original process ran in GLM10, so Blocker/Evidence and metric counts
+remain unchanged. The existing 943-test proof is reused for unchanged source.
+Next GLM11 will test this host path with an authored client on the accepted
+composition. This component grants no original window and counts no Apple
+advance. A successful accepted-host comparator would not itself fix the
+candidate. Display and kernel-aux remain parked.
 
 ## Fresh Kimi measured request and capacity stop, 2026-10-27
 
