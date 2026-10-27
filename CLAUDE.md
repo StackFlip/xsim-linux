@@ -73,6 +73,15 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
 
 Use T3 Code's structured question/input tools for user questions and authorization requests.
 
+Original-process windows on an owner's own container need no per-window user
+approval. Each coordinator has a standing budget of 10 windows per owner per
+day, each capped at 600 seconds; the user may raise it. After every window,
+restore and verify the accepted owner, record evidence and commit. A corrected
+observer or capture setup uses the next window without new approval. Stop and
+ask only when the owner cannot be restored, darlingserver panics, two
+consecutive windows yield the same result with no new information, the budget
+is spent, or the work would touch another owner's container.
+
 darlingserver, launchd_sim and the Apple simulator processes run inside
 containers this project owns, on the user's own machine, for compatibility
 work. Attaching gdb or strace to them, reading `/proc/<pid>/task/*`,
