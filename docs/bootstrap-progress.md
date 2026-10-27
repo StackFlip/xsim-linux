@@ -12803,3 +12803,64 @@ nested PID-namespace relationship from retained evidence, before any future
 separately reviewed authentication change.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## R54 candidate scan preparation and read-only owner sample, 2026-10-27
+
+At checkpoint 24f196ce, the exact unchanged candidate identity python3 -c
+payload reproduces IndentationError at line 2 offline, exit 1 in 0.098510
+seconds. A new DRAFT successor adds textwrap.dedent around only the existing
+raw scan, with the standard-library import. Scan logic and all caller
+assertions are unchanged. No Apple file is copied or edited.
+
+Evidence is `.cache/evidence/bootstrap-candidate-scan-correction-20261027-r1/`,
+with report.md, result.json, exact brief/live model metadata, red/green command
+streams/status/times/hashes, minimal source patch and DRAFT manifest.
+Twenty-one focused tests pass through the real start_candidate assembly and
+assertions, executing its exact emitted -c scan against synthetic /proc.
+Controls cover correct identity, wrong hash/prefix, multiple live servers,
+zombies, fd/log paths and inode ground truth, and incomplete/missing data.
+Six Python emitters with five unique payloads and three shell payloads cover
+all nine -c command sites in the runner/restore/runtime startup graph.
+Ten literal-script controls and two synthetic proc-reader tests pass.
+The failed fixture attempts and their source bytes remain evidence.
+
+DRAFT execution snapshot is
+`76f980ee7acd0a274cb71327360dd18bc92fed9fb0c3f541f4f9de8413be7e61`,
+binding is `5d3055b82f7445d025c43dcdf45be192a9e13d19aef89b448ae5dcdfe7a9e3c3`,
+runner is `1d2ba069a5b72865bdd222328b2781e043d05d13250174b7d7d2080b15aff1b9`,
+and focused qualification is
+`87827a98d1d7785000f9f48dcc3134bcb7131c12450e3309ed5ac9917e6689b2`.
+Separate proposed release/output and derived journal paths preserve consumed
+history. They are absent; no release or activation occurs. Original r54
+budget and actual attempt-3 paths remain identical. Relocated commands and
+the changed scan invalidate whole-invocation F5/F6 inheritance. Fresh complete
+source closure, freeze, changed-command/full-capsule qualification, independent
+review and a separate explicit release decision remain prerequisites.
+
+Initial and final existing strict owner, census, full inventory and target
+census all exit 0 with new output destinations. The final live command is the
+unchanged strict owner checker. Accepted 85fc6aad/r45/v83 retains server
+44622/start 5745290, ten provider hashes, 72 bridge assets and 22 equal
+inventory entries. Candidate b54p retains zombie 44502/start 5743397 and
+its marker. Bridge 35539/start 232788 retains its image, descriptors and
+listener. Fresh bootstrap-only proc reads retain ancestry, exe hashes and
+filtered DPREFIX observations. Host launchctl 44641/start 5745344 is absent
+in both final brackets. The historical refused argv was outside the five
+exact admitted host-service roles. Current absence establishes no historical
+terminal wait, exit status or continuity. No membership exception, lifecycle,
+installation, signal, new prefix or original advance occurs.
+
+Tracked source/test/hook bytes remain unchanged, so the exact clean 933-test
+zero-skip receipt is reused without a broad rerun. Preservation checks retain
+940 current source entries, the expected runner-owned budget metadata change,
+all 941 frozen copies and all 123 old output artifacts. R54 remains 2/3 closed
+and held, attempt-3 absent, with exhausted administrative authority and all
+prior NO-REPLAY artifacts intact. Original Blocker/Status Evidence/PORTING and
+metrics remain unchanged; reserved Fable and GLM next7 remain. This is a
+component/preparation result only. After the unresolved prerequisites and a
+separate explicit release, the next original measured question remains the
+complete joined 0xdc5 entry/lookup/applicable-return capture and bounded
+journal-present restoration of the accepted owner.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
