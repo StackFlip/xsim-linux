@@ -1,7 +1,39 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: Codex will run the still-unused changed-state host lookup using the retained account correction and identified Darling autoload builds; no original Apple window is authorized.
+Next: Request one new original lsd-start validation using the proven account-data correction; the exact request/configuration proposal is ready and all earlier original windows remain closed.
+
+## Changed-state host lookup returns normally, 2026-10-27
+
+The single changed-state host transaction passes in 3.400431 externally
+measured seconds. The unchanged Darwin-1000 client records lookup1099/port0,
+context0/port2563, and final1102 BOOTSTRAP_UNKNOWN_SERVICE/port0 for the
+deliberately unregistered name. This establishes host transport progress
+after the real account-file correction. It proves no lsd startup or original
+spawn/receiver result. The host component closes without replay.
+
+Launchctl showed the new per-user job with Darwin PID864, then no PID and
+LastExitStatus0. Its Linux lifetime, mapped images and exact exit site are
+unproved. Failed passive captures on an old zombie are retained. Client
+internal timing/MIG labels supply no latency or header proof. No observer
+project or client replay followed those diagnostic failures.
+
+Authenticated unload returns0 and final/settled checks pass on unchanged
+server621153/start9090800,85fc6aad/r45/v83, ten providers,72assets,22equal
+inventory entries and bridge35539/start232788. No original/tracer/probe/
+test-job survives. Account hashes/modes remain correct. All old evidence
+and26 retained pins match. The unchanged943-test zero-skip proof is reused.
+Evidence is
+`.cache/evidence/bootstrap-host-account-validation-codex-20261027-r1/report.md`.
+
+The next original validation is a proposal only under
+`.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/`.
+It binds the existing genuine request, helper/wrapper/image/provider pins,
+the exact candidate account-data recipe, one request/600seconds/no replay,
+and accepted-owner restoration. No new authority/counter is issued. The
+recent user approval was host-only, and prior original authorizations are
+exhausted. Blocker/Evidence and metrics remain unchanged pending an original
+measurement; display and kernel-aux remain parked.
 
 ## Account-data correction passes the unchanged probe, 2026-10-27
 

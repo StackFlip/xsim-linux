@@ -2043,3 +2043,67 @@ capacity stops remain; next GLM stays12. Display/kernel-aux remain parked.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Changed-state host lookup passes after the real account-data correction
+
+Codex gpt-6.1-sol high/priority completed the one changed-state transaction
+without replay. The command exits0 in3.400431 seconds. Verified Darwin1000
+client records step1 kr1099/port0, context kr0/port2563, then final kr1102
+BOOTSTRAP_UNKNOWN_SERVICE/port0 for the unregistered control name. The end
+record is present. This is the expected negative service result after
+working host transport, not original lsd startup or receiver policy proof.
+
+The new per-user job was observed with Darwin PID864, then without a PID
+and with LastExitStatus0. Its Linux identity/lifetime, mapped images and
+exact exit site remain unproved. Failed passive snapshots on an old zombie
+are retained; the corrected later snapshot sees only accepted host processes.
+No observer project or client replay was added. Internal elapsed fields and
+printed MIG labels supply no timing/header proof.
+
+Authenticated unload kr0 removes only the new context. Final/settled owner
+checks pass on unchanged server621153/start9090800,85fc6aad/r45/v83, ten
+providers,72assets,22equal inventory entries and bridge35539/start232788.
+All account-file hashes/modes are retained. No test/original/tracer/probe
+survivor remains. Live component136.097001 seconds is within600. All271
+older evidence files and26 retained pins match. The943-test zero-skip proof
+is reused for unchanged tracked source. Original counters remain closed.
+
+Evidence is
+`.cache/evidence/bootstrap-host-account-validation-codex-20261027-r1/`:
+report, measurement summary, command/stream receipts and preserved diagnostic
+failures. The coordinator checked transaction, cleanup, final/settled owner,
+inventory, bridge and data-provenance receipt hashes. Blocker/Evidence and
+metrics69/60/9 remain unchanged because this is not an original Apple run.
+
+
+## Concrete next original validation proposal; authority pending
+
+The real account-data correction now has both a passing account API and a
+completed host-lookup comparator. The next useful step is the genuine
+Darwin1000 request for launchctl start com.apple.lsd on the frozen candidate,
+using this account-data recipe in candidate b54p. That original result is
+still unmeasured. The recent user approval selected Codex for a host-only
+test; it does not reopen any earlier one-use original window.
+
+The complete reviewable proposal is under
+`.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/`:
+`proposed-original-window.json`, `proposed-request-command.json` and
+`proposed-account-recipe.json`. It binds the existing helper/wrapper/image/
+provider pins, exact genuine request ABI and runtime environment, desired
+real account bytes/modes, the already prepared direct runner reference and
+accepted-owner restoration. Execution paths are bootstrap-owned to avoid
+the earlier recovery naming failure. A new record/counter may be issued
+only after the user approves; none is created by this proposal.
+
+Proposed scope is Codex gpt-6.1-sol high/priority, xsim-bootstrap only, one
+window capped600seconds, one genuine start request, no replay. It records
+spawn/PID/wait and original lsd's first failure/exit if reached. Existing
+qualified observation is optional; no new observer or whole preparation
+closure project is a prerequisite. All previous windows remain consumed
+and byte-preserved. The coordinator commits this prerequisite pass and then
+asks through the structured input tool. Both GLM capacity stops remain;
+next GLM stays12. Display/kernel-aux and all four GUI checks remain parked.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

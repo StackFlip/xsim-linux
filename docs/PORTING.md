@@ -68,13 +68,16 @@ control both returning NULL/ENOENT. Installed root file lookup selects
 /etc/master.passwd, absent in the actual host mount view. The earlier child
 exit site remains unproved. See
 `.cache/evidence/bootstrap-host-pwlookup-codex-20261027-r1/report.md`.
-The real master.passwd/passwd/group correction now passes the unchanged
-probe for UID1000 and UID0; the files are retained. Its host lookup was
-skipped pending autoload origin evidence. The coordinator matched secd/trustd
-to retained Darling package builds and source paths, so Codex will complete
-the still-unused host validation without a recursive closure project. See
-`.cache/evidence/bootstrap-host-account-data-codex-20261027-r1/report.md` and
-its `coordinator-host-agent-provenance.json`. No original window is opened.
+The real master.passwd/passwd/group correction passes the unchanged account
+probe and is retained. After the bounded Darling package-origin check, the
+host lookup now completes in3.400431 seconds:1099, context0/port2563, then
+1102 UNKNOWN_SERVICE for the unregistered control. Cleanup passes on the
+unchanged accepted owner. Per-user Linux lifetime/images and exact exit site
+remain unproved. See
+`.cache/evidence/bootstrap-host-account-validation-codex-20261027-r1/report.md`.
+A concrete one-request/600-second original lsd-start proposal is ready under
+`.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/`; it has
+no authority or counter yet. All earlier original windows remain closed.
 No metric or GUI clear follows.
 
 ## Previous council bootstrap validation, 2026-10-27
