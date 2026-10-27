@@ -1911,3 +1911,71 @@ parked. Metrics69/60/9 and all four GUI checks remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Authored root account lookup fails for UID1000 and UID0
+
+Codex gpt-6.1-sol, high/priority, ran the one authored root API process.
+getpwuid(1000) first and getpwuid(0) control both return NULL with immediate
+errno2/ENOENT and no account fields. Actual Darwin root credentials, audit
+token and Linux root/NSpid join are retained. The client uses pinned actual
+Darling passwd headers and compiler layout. It exits0 after1.082532 seconds
+external time; live component153.593348 seconds includes the retained initial
+read-only path-context failure and final settled checks. No invocation replay
+or MIG lookup occurred.
+
+Installed host libsystem_info d81e0be9 matches the mapped/sysroot image.
+Its root file branch selects /etc/master.passwd. The authenticated launchd
+mount view has neither master.passwd nor passwd. No runtime file/backend
+trace identifies the complete selected path, and the old child exit site
+remains unproved. The missing-data conclusion is a narrow prerequisite,
+not a fabricated errno or credential correction.
+
+Final/settled strict checks pass on unchanged server621153/start9090800,
+85fc6aad/r45/v83, ten providers,72assets, all22equal inventory entries and
+bridge35539/start232788. No original/tracer/probe survives and no per-user
+job exists. Previous evidence and all old budget/authority hashes match.
+No source, backend, configuration or credential policy changed. The943-test
+zero-skip proof is reused for unchanged tracked code. Blocker/Evidence and
+metrics remain fixed because no new original process ran.
+
+Evidence is `.cache/evidence/bootstrap-host-pwlookup-codex-20261027-r1/`
+in report, measurement summary, exact command/stream receipts and retained
+source/header provenance. The coordinator verified API/final receipt stream
+hashes and compared the pinned Libinfo contract before assigning a correction.
+
+
+## Account-data correction follows the existing Libinfo contract
+
+The coordinator's source comparison is retained in that topic's
+`coordinator-account-contract.json`. file_module.c parses ten master.passwd
+fields and seven public passwd fields, selects the master file for effective
+UID0 and the public file otherwise. Group data uses four fields. libinfo.c
+tries the file module first for system UIDs; normal search includes file for
+UID1000. search_module.c reads sysinfo.conf only when SYSINFO_CONF_ENABLE=1.
+No generated database or sysinfo override is necessary for the assigned
+flat-file configuration. This comparison itself is read-only preparation.
+
+Codex's next scope is a reversible correction of only master.passwd, passwd
+and group in the accepted owner's real account-file view, preserving any
+existing entries and deriving legitimate root/UID1000 data from authenticated
+identity sources. It reuses the compiled account probe. If that passes,
+one NEW host-only lookup validation against the changed configuration may
+run with a new unregistered control label, after ensuring host autoload
+cannot start Apple jobs. The earlier unchanged-state component stays closed;
+no record is reset or replayed and no Apple window is released.
+
+The new evidence/brief is
+`.cache/evidence/bootstrap-host-account-data-codex-20261027-r1/`. Only the
+named account files and new evidence are assigned; no provider/kernel/source
+patch, server restart or new prefix is assigned. Beneficial configuration
+may remain with explicit hashes if owner verification passes; otherwise
+restore previous bytes/metadata. Use actual backend results, never invented
+UID answers. The coordinator commits the measured prerequisite first.
+
+Both GLM capacity stops remain, next GLM stays12, and Codex continues with
+high reasoning/priority. Display/kernel-aux remain parked; metrics69/60/9
+and all four GUI checks remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

@@ -63,9 +63,13 @@ exit3; its exact exit site and pre-exec lifetime remain unproved. Cleanup
 passes on unchanged server621153/start9090800 with10providers/72assets,
 all22inventory entries and the bridge. See
 `.cache/evidence/bootstrap-host-lookup-codex-20261027-r1/report.md`.
-Next is a distinct authored getpwuid(1000) query in the root Darwin context,
-not a repeated bootstrap lookup. No original window is opened. No metric
-or GUI acceptance clear follows.
+The distinct root account probe now measures getpwuid(1000) and its UID0
+control both returning NULL/ENOENT. Installed root file lookup selects
+/etc/master.passwd, absent in the actual host mount view. The earlier child
+exit site remains unproved. See
+`.cache/evidence/bootstrap-host-pwlookup-codex-20261027-r1/report.md`.
+Next is a reversible authored account-file correction and changed-state host
+validation. No original window is opened. No metric or GUI clear follows.
 
 ## Previous council bootstrap validation, 2026-10-27
 

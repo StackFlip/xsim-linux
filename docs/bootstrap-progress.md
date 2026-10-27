@@ -1,7 +1,38 @@
 ## Status
 Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` has no recorded return before the helper command exits 1 after 121.654 seconds, and original lsd startup is not established.
 Evidence: `.cache/evidence/kimi-lsd-start-20261027-r1/coordinator-preservation-20261027-r1/measurement-summary.json`.
-Next: Codex will measure host getpwuid(1000) in a root Darwin authored client to test an exit-3 dependency; the completed bootstrap lookup and all original Apple windows remain closed.
+Next: Codex will supply the missing host account files using Darling's real formats, reuse the account probe, and validate the changed host configuration if it passes; no Apple window is authorized.
+
+## Root account API returns NULL/ENOENT for target and control, 2026-10-27
+
+The authored root process measures getpwuid(1000) first and getpwuid(0)
+second. Both return NULL with immediate errno 2, ENOENT, and no account
+fields. Darwin UID/EUID/GID/EGID and Linux credentials are genuinely root;
+the audit token and NSpid join. One invocation exits 0 after 1.083 seconds,
+within the 153.593-second live component. Correct passwd ABI comes from
+pinned Darling headers. Its result does not identify the earlier child's
+exit-3 branch.
+
+Installed host code selects /etc/master.passwd in its root flat-file path.
+That file and /etc/passwd are absent in the authenticated host launchd mount
+view. Static source and disassembly support an account-data prerequisite;
+no runtime backend/open trace proves the full selected sequence. Server
+621153/start 9090800, ten providers, 72 assets, equal 22-entry inventory and
+bridge pass final/settled checks. No original, tracer or probe survives.
+No file, provider or credential policy changed in this measurement.
+
+Evidence is `.cache/evidence/bootstrap-host-pwlookup-codex-20261027-r1/report.md`
+and its receipts. The prior MIG transaction is unrepeated. Old budgets
+remain closed and byte-identical. Tracked source is unchanged; the 943-test
+zero-skip receipt is reused. Blocker/Evidence and metrics remain unchanged.
+
+The coordinator checked the retained backend contract: master.passwd needs
+10 fields, public passwd seven, group four; search includes the file module.
+No generated database or sysinfo override is assigned. The next reversible
+configuration correction supplies legitimate root/UID1000 data in these
+existing owner paths, then reuses the compiled probe. One changed-state
+host lookup may follow only after the account API passes and host autoload
+inputs are shown not to start Apple jobs. This grants no original window.
 
 ## Codex reproduces the host wait and records per-user job exit 3, 2026-10-27
 
