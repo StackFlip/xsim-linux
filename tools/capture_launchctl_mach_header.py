@@ -22,6 +22,7 @@ from tools.observe_parent_unload import identity
 from tools.observer_mapped_image import checked_image_site
 
 MAX_LOG_BYTES = 8 << 20
+MAX_STACK_BYTES = 4096
 
 
 def sha(path):
@@ -222,7 +223,7 @@ def observe(config):
         stack = state['register_values']['rsp']
         end = next(int(l.split()[0].split('-')[1], 16) for l in state['maps'].splitlines()
                    if int(l.split()[0].split('-')[0], 16) <= stack < int(l.split()[0].split('-')[1], 16) and 'r' in l.split()[1])
-        size = min(1024, end - stack)
+        size = min(MAX_STACK_BYTES, end - stack)
         state['stack'] = dict(address=stack, length=size, hex=bytes(inferior.read_memory(stack, size)).hex())
         after = pending(config)
         if any(before[k] != after[k] for k in ('address', 'call_sha256', 'log_identity', 'destination_pid', 'channel')):

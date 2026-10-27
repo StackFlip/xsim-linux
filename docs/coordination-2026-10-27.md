@@ -2421,3 +2421,58 @@ the next delegate starts editing the named source files.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## ID1023 is notification check-in before launchctl command dispatch
+
+Codex gpt-6.1-sol high/priority extends the stopped stack read to4096 bytes.
+The measured frame chain, pinned images and exact callsite0x1c4e prove original
+libnotify check-in during logging initialization before launchctl start dispatch.
+Saved argument frames independently record send_size24/options0x314003/receive56.
+The stopped size0 field is not the send-size argument or a backend fault proof.
+Original notifyd's static contract accepts ID1023 with24-byte request/audit
+trailer and returns48-byte success. Consuming receipt/reply remain unproved.
+
+The genuine caller spawns original launchctl0/PID41. A same-run census samples
+xpcproxy_sim com.apple.notifyd, Linux625359/start10827064/NSpid58, just after the
+pending send. Its exact image is not yet authenticated, and notifyd exec/check-in
+are unproved. The last main-thread task_self_trap returns0; it does not identify
+the following operation. No lsd lifetime or wait return is measured.
+
+Capture detaches successfully; accepted85fc6aad/r45/v83 is restored on
+server625477/start10830288 after246.013672seconds. Ten providers,72assets,
+full22inventory/accounts/census and bridge35539/start232788 pass, with no
+originals/tracers. Initial startup-launchctl refusals settle without intervention.
+Ten focused tests pass for the4096-byte map-clipped capture; historical943-test
+full-suite coverage is not restated as fresh proof. Only the two assigned capture
+source/test files changed. Evidence is
+`.cache/evidence/bootstrap-launchctl-id1023-caller-20261027-r1/`.
+
+The coordinator integrates that small change and measured caller proof before
+Codex follows the proxy exec/check-in and queued notification request. New
+work is `.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/`, archived
+brief SHA256 82621027ada8e37b8e39d3d943147e73812ff3e672bb08e7ea1d9f8e8a97076a. The new observer/test names are
+explicitly scoped if passive evidence is insufficient. No speculative backend
+change is assigned. Blocker now names the measured libnotify prerequisite;
+ledger69/60/9 and four GUI checks remain unchanged. Display/kernel-aux stay parked.
+
+## Z.AI dashboard reading supplied during the caller trace
+
+The user screenshot displays refresh2026-10-27 21:57:44, timezone not shown.
+Five-hour usage is0%, credits0/2K used, so2K remain. Weekly usage is displayed47%,
+credits4.79K/10K used, so approximately5.21K remain from rounded labels. Weekly
+reset is2026-11-02 16:32, timezone not shown. This is a point-in-time reading,
+not a before/after delta for an individual GLM brief. Earlier missing readings
+remain unknown. Screenshot SHA256 is
+46c96f41f59d2cd8bfba8a935f02b93d18d0125d453f9defa8678ef17593ccb2.
+Source and reading are
+`.cache/evidence/coordinator-zai-usage-20261027-evening-r1/`.
+
+The new Z.AI reading suggests capacity available for a future GLM dispatch;
+no provider request has tested it. Go's last monthly exhaustion reading has
+no newer replacement. Next GLM remains12, nominally Go; use Z.AI and record
+the route switch if Go remains exhausted when that brief is sent. Current
+Codex owner work continues. No GLM brief or after-usage reading is invented.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

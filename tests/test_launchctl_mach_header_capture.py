@@ -134,7 +134,12 @@ class LaunchctlMachHeaderCaptureTests(unittest.TestCase):
         self.assertIn('wait_for_capture',snapshot['backtrace'])
         self.assertTrue(snapshot['registers']);self.assertTrue(snapshot['register_values']['rip'])
         self.assertEqual(len(bytes.fromhex(snapshot['stack']['hex'])),snapshot['stack']['length'])
-        self.assertLessEqual(snapshot['stack']['length'],1024)
+        stack_map_end = next(int(l.split()[0].split('-')[1],16)
+            for l in snapshot['maps'].splitlines()
+            if int(l.split()[0].split('-')[0],16) <= snapshot['stack']['address']
+            < int(l.split()[0].split('-')[1],16))
+        self.assertEqual(snapshot['stack']['length'],
+                         min(4096,stack_map_end-snapshot['stack']['address']))
         self.assertIn('detached',snapshot['detach'].lower())
         self.assertFalse(snapshot['entry_bytes_captured'])
         self.assertIsNone(process.poll())

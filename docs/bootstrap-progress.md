@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original launchctl `start com.apple.lsd` remains in a receive wait after a successful spawn, with no recorded launch_sim_waitpid return or proved lsd startup.
-Evidence: `.cache/evidence/bootstrap-launchctl-mach-header-live-20261027-r2/measurement-summary.json`.
-Next: Identify the Apple caller and receiver contract for captured message 1023, then measure the next step on xsim-bootstrap with the smallest needed capture or compatibility correction.
+Blocker: Original launchctl waits for libnotify's notification-center check-in reply before handling `start com.apple.lsd`, so lsd startup remains unproved.
+Evidence: `.cache/evidence/bootstrap-launchctl-id1023-caller-20261027-r1/measurement-summary.json`.
+Next: Authenticate and follow `xpcproxy_sim com.apple.notifyd` through exec, service check-in and receipt of the pending request.
+
+## Pending message is libnotify check-in before start dispatch, 2026-10-27
+
+The expanded4096-byte stopped stack joins original libsystem_notify's mach_msg
+call at0x1c4e to ID1023, through logging preference registration and os_log_create
+in launchctl initialization. The call precedes option and command dispatch.
+Pinned notifyd disassembly maps this ID to __notify_server_checkin, requiring
+a24-byte noncomplex request/audit trailer and a48-byte success reply. No consuming
+receive or reply is measured. Launchd holding a dormant service port does not
+prove misrouting. Stopped msgh_size0 is separate from saved send_size24;
+local XNU semantics use the send_size argument for the kernel header.
+
+The genuine request spawns original launchctl0/PID41. A same-run census samples
+xpcproxy_sim com.apple.notifyd, Linux625359/start10827064, after the pending send.
+Its exact image is not yet authenticated and no notifyd exec/check-in is proved.
+Its last logged main-thread task_self_trap returns0; the following operation is
+unknown. No wait return, lsd lifetime or backend cause is established.
+
+The capture detaches successfully. Accepted85fc6aad/r45/v83 is restored on
+server625477/start10830288 after246.013672seconds, with ten providers,72assets,
+full22inventory/account/census and bridge35539/start232788 checks passing.
+The only source change extends the map-clipped stack read from1024 to4096;
+ten focused tests pass, zero skips. No full-suite rerun or GUI metric clear
+is claimed. Evidence is the current Status path and adjacent report/contracts.
 
 ## Original pending-header capture succeeds, 2026-10-27
 
