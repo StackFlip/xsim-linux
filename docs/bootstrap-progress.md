@@ -1,7 +1,62 @@
 ## Status
 Blocker: Original launchd_sim's operation-4 domain policy callback returns EPERM (1) for the genuine `launchctl start com.apple.lsd` request — its audit-token EUID word 0 differs from the receiver's getuid() 1000 — so the MIG704 handler encodes 0xc001 and replies directly without spawning lsd.
 Evidence: `.cache/evidence/bootstrap-spawn-receiver-20261027-r56/measurement-summary.json`.
-Next: Resolve the receiver getuid import slot at 0x1000574d0 to its actual mapped provider before choosing a UID launch-context correction; any original measurement needs new explicit authority through T3 Code's structured question tool, with r56 closed at 1/1 and r54 at 3/3.
+Next: With new explicit original authority, measure one request from the verified Darwin-1000 caller using the prepared matching-caller spec and capture the receiver getuid binding in that same window; r56 remains 1/1 closed and r54 3/3 closed.
+
+## Prepared matching caller and numeric component proof, 2026-10-27
+
+On main `a66574dd1d81c69b6e368ed7f23ca04a4d75c953`, the only native
+change removes our helper's root-only entry refusal. Argument validation,
+original image/UUID/site checks, the eleven-argument spawn/wait ABI and
+result handling remain intact. A new evidence-local trigger inserts the
+same frozen numeric wrapper used by the receiver before our helper. The
+wrapper source and binary are unchanged: real Darwin setgid/setuid 1000,
+proc/token/real/effective/saved/group verification and denied root regain
+remain required. No UID answer, task token, backend or Apple policy changes.
+
+The copied controller creates fresh caller/gate/log paths with real owner
+1000:1000 and preserves 0700/0600, exclusive publication and actual-geteuid
+ownership checks. Controller records receive the gate's real owner before
+publication. The existing Linux root checks remain strict because numeric
+exec does not change Linux credentials. Its five-role lifetime, NSpid,
+loader/image, prefix and service checks remain; an added check joins both
+numeric credential-verification phases and the denied-regain control to
+the live helper NSpid and pinned wrapper command. The legacy root path
+remains supported with root-owned paths.
+
+Authored synthetic tests show the former nonroot refusal (64), corrected
+entry/call/wait, unchanged argument/image/error behavior, wrong ownership
+and identity refusals, exact numeric-wrapper assembly and the real wrapper
+source executing Linux-only fixture transitions. These tests prove no
+original Apple policy passage. Focused helper tests pass 11/11; the new
+assembly test executes four passing controls inside xsim-bootstrap. The
+literal full suite runs once on stable final tracked bytes through the
+retained private wrapper and bootstrap-only guard; exact command, streams,
+count, status and source-byte comparison are in `full-suite.exit.json` and
+`suite-sources-{before,after}.json` in the evidence below.
+
+The permitted COMPONENT measurement runs only the existing authored
+numeric_exec `--verify` fixture on accepted 85fc6aad/r45/v83, server
+2603670/start 7080333. It exits 0 in 0.765 seconds, verifies Darwin UID/GID
+1000, denies root regain with EPERM and verifies fork/exec inheritance.
+The unchanged read-only strict checker passes before and after. This is
+numeric component proof, not lsd startup. No server restart, installation,
+original helper spawn/load/replay or observer attach occurred.
+
+Evidence: `.cache/evidence/bootstrap-matching-caller-20261027-r1/report.md`.
+`helper-frozen/snapshot.json` freezes the authored helper;
+`sources/` holds the separate controller/trigger copy. `future-run-spec.json`
+contains the exact future command, identity/ownership setup and same-window
+getuid slot/target/mapped-file capture contract. It creates no authority,
+controller budget or release. The receiver's actual getuid binding, original
+policy result for the corrected caller and downstream operation remain
+unmeasured. The missing binding prevents a backend-fault claim; it does not
+prevent preparing this caller-context experiment. Measured Blocker/Evidence,
+PORTING, metrics and GUI checks remain unchanged. R56 stays 1/1 closed;
+r54 stays 3/3 closed. Preserve Codex filter history and GLM7's measured and
+finalization credit; next GLM8 and reserved Fable remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Offline callback-return and UID provenance diagnosis, 2026-10-27
 

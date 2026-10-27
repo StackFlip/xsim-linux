@@ -98,6 +98,17 @@ static void map_executable(const char *path) {
 }
 
 int main(int argc, char **argv) {
+    /* Ordinary authored host-identity fixture; no Apple image or observer. */
+    if (argc == 4 && !strcmp(argv[1], "--identity-hold")) {
+        unsigned uid = (unsigned)strtoul(argv[2], NULL, 10);
+        if (setgid(uid) || setuid(uid)) return 77;
+        prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
+        FILE *ready = fopen(argv[3], "wx");
+        if (!ready) return 78;
+        fprintf(ready, "%d\n", getpid()); fclose(ready);
+        alarm(10);
+        for (;;) pause();
+    }
     if (argc > 1 && !strcmp(argv[1], "--owner-tree")) return owner_tree(argc, argv);
     if (argc != 7) return 64;
     alarm(getenv("XSIM_BOOTSTRAP_PRELOOKUP_DIR") ? 90 : 30);

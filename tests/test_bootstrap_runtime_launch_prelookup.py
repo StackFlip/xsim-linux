@@ -34,7 +34,8 @@ SHIM = r'''
 #include <unistd.h>
 #include "bootstrap_runtime_launch_gate.h"
 static void *base;
-static int shim_uid(void) { return 0; }
+static int shim_uid(void) { return getuid(); }
+static int shim_euid(void) { return geteuid(); }
 static int shim_flush(void *stream) { return fflush(stream); }
 static int *shim_errno(void) { return &errno; }
 static int shim_open(const char *p, int flags, ...) {
@@ -47,11 +48,13 @@ static int shim_spawn(const char *label,const char *path,char *const *args,char 
     for (int i=0;args[i];i++) printf("SHIM argv[%d]=%s\\n",i,args[i]);
     for (int i=0;env[i];i++) printf("SHIM env[%d]=%s\\n",i,env[i]);
     for (int i=3;i<64;i++) if(fcntl(i,F_GETFD)>=0) printf("SHIM fd=%d\\n",i);
-    if (getenv("SHIM_FAIL")) return 1;
-    *pid=fork(); if(!*pid) _exit(0); return *pid<0?1:0;
+    if (getenv("SHIM_FAIL")) return atoi(getenv("SHIM_FAIL"));
+    if (getenv("SHIM_NULL_PID")) return 0;
+    *pid=fork(); if(!*pid) _exit(getenv("SHIM_CHILD_EXIT") ? atoi(getenv("SHIM_CHILD_EXIT")) : 0); return *pid<0?1:0;
 }
 static int shim_wait(const char *label,int pid,int *status) {
-    (void)label; return waitpid(pid,status,0)==pid?0:1;
+    (void)label; int r=waitpid(pid,status,0)==pid?0:1;
+    if(getenv("SHIM_WAIT_FAIL")) return atoi(getenv("SHIM_WAIT_FAIL")); return r;
 }
 static void trampoline(unsigned char *p,void *target) {
     p[0]=0x48;p[1]=0xb8;memcpy(p+2,&target,8);p[10]=0xff;p[11]=0xe0;
@@ -62,10 +65,10 @@ static void *shim_dlopen(const char *p,int flags) {
     if(base==MAP_FAILED) return NULL;
     uint32_t *h=base; h[0]=0xfeedfacf;h[1]=0x01000007;h[4]=1;h[5]=24;h[8]=0x1b;h[9]=24;
     const unsigned char uuid[]={0xfe,0x19,0x54,0x87,0x32,0x94,0x3c,0x04,0x8c,0x32,0x86,0xd3,0xb8,0xea,0x37,0x35};
-    memcpy(h+10,uuid,16);trampoline((unsigned char*)base+0xdc5,shim_spawn);
+    memcpy(h+10,uuid,16);if(getenv("SHIM_BAD_UUID")) ((char*)(h+10))[0]^=1;trampoline((unsigned char*)base+0xdc5,shim_spawn);
     trampoline((unsigned char*)base+0x1148,shim_wait);return base;
 }
-static void *shim_dlsym(void *h,const char *n) {return (unsigned char*)h+(!strcmp(n,"launch_sim_spawn")?0xdc5:0x1148);}
+static void *shim_dlsym(void *h,const char *n) {return (unsigned char*)h+(!strcmp(n,"launch_sim_spawn")?0xdc5:(getenv("SHIM_BAD_WAIT_SITE")?0x1149:0x1148));}
 static int shim_close(void *h) {return munmap(h,8192);}
 #define dladdr shim_dladdr
 #include "display/apple_image.h"
@@ -73,7 +76,7 @@ int shim_dladdr(const void *s,struct xsim_dl_info *i) {
     (void)s;i->path="synthetic-host-ABI";i->base=base;errno=37;return 1;
 }
 #define getuid shim_uid
-#define geteuid shim_uid
+#define geteuid shim_euid
 #define __error shim_errno
 #define fflush shim_flush
 #define open shim_open
@@ -98,18 +101,26 @@ class PrelookupGateTests(unittest.TestCase):
         (cls.build/'build.json').write_text(json.dumps(dict(command=command,exit_code=r.returncode,stdout=r.stdout,stderr=r.stderr,elapsed_seconds=time.time()-start,
             source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),mode='synthetic Linux ABI shim; actual helper/gate source'),indent=2))
         if r.returncode: raise RuntimeError(r.stderr)
+        # Compile the exact former guard as a negative control on the same shim.
+        old = cls.build/'former.c'
+        old.write_text((ROOT/'native/bootstrap_runtime_launch.c').read_text().replace(
+            'if (argc < 9) return 64;', 'if (argc < 9 || getuid() || geteuid()) return 64;'))
+        cls.former = cls.build/'former-helper'
+        subprocess.run([*command[:command.index(str(ROOT/'native/bootstrap_runtime_launch.c'))],str(old),'-o',str(cls.former)],check=True,capture_output=True)
 
-    def start(self, controls=None, default=True, fail=False, before_start=None):
+    def start(self, controls=None, default=True, fail=False, before_start=None, binary=None, extra_env=None, argv_edit=None):
         d=Path(tempfile.mkdtemp(dir=self.build,prefix='case-'));gate=d/'gate';gate.mkdir(mode=0o700)
         env=dict(os.environ);env.pop('XSIM_BOOTSTRAP_PRELOOKUP_DIR',None);env.pop('XSIM_BOOTSTRAP_PRELOOKUP_NONCE',None)
         if default:env['XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO']='1'
         else:env.pop('XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO',None)
         if fail:env['SHIM_FAIL']='1'
+        if extra_env:env.update(extra_env)
         if controls is not None:
             env.update(XSIM_BOOTSTRAP_PRELOOKUP_DIR=str(gate),XSIM_BOOTSTRAP_PRELOOKUP_NONCE='a'*64)
             env.update(controls)
             env={k:v for k,v in env.items() if v is not None}
-        argv=[str(self.binary),'synthetic-library','service','/data',str(d/'out'),str(d/'err'),'/original/launchctl','start','com.apple.lsd','--','HOME=/data','XPC=service']
+        argv=[str(binary or self.binary),'synthetic-library','service','/data',str(d/'out'),str(d/'err'),'/original/launchctl','start','com.apple.lsd','--','HOME=/data','XPC=service']
+        if argv_edit:argv=argv_edit(argv)
         if before_start:before_start(gate,env)
         start=time.time();p=subprocess.Popen(argv,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         p.evidence=(d,argv,start);return p,gate
@@ -139,6 +150,21 @@ class PrelookupGateTests(unittest.TestCase):
             self.assertIn('SHIM argv[2]=com.apple.lsd',out);self.assertIn('SHIM env[0]=HOME=/data',out)
             self.assertNotIn('XSIM_BOOTSTRAP_PRELOOKUP',out)
             self.assertEqual(out.count('SHIM fd='),0 if default else 2)
+
+    def test_nonroot_entry_old_refusal_and_corrected_identical_tuple(self):
+        self.assertNotEqual(os.geteuid(),0,'run this host fixture as the ordinary user')
+        p,g=self.start(binary=self.former);self.assertEqual(self.finish(p,64),'')
+        p,g=self.start();self.assertIn('SHIM label=service',self.finish(p,0))
+
+    def test_argument_image_site_and_result_contracts(self):
+        for edit in (lambda a:a[:8],lambda a:[v for v in a if v!='--']):
+            p,g=self.start(argv_edit=edit);self.assertEqual(self.finish(p,64),'')
+        for key in ('SHIM_BAD_UUID','SHIM_BAD_WAIT_SITE'):
+            p,g=self.start(extra_env={key:'1'});self.assertNotIn('SHIM label=',self.finish(p,78))
+        for key,value,exit_code in (('SHIM_FAIL','13',78),('SHIM_NULL_PID','1',78),('SHIM_CHILD_EXIT','42',42),('SHIM_WAIT_FAIL','5',78)):
+            p,g=self.start(extra_env={key:value});out=self.finish(p,exit_code)
+            if key=='SHIM_FAIL':self.assertIn('result=13 actual_child_pid=-1',out)
+            if key in ('SHIM_FAIL','SHIM_NULL_PID'):self.assertNotIn('launch_sim_waitpid result=',out)
 
     def test_opt_in_gate_holds_actual_call_and_releases_once(self):
         p,g=self.start({});r=self.ready(p,g);self.assertIsNone(p.poll())

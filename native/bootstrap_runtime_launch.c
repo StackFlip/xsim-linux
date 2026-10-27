@@ -13,7 +13,7 @@ extern unsigned alarm(unsigned);
 
 int main(int argc, char **argv)
 {
-    if (argc < 9 || getuid() || geteuid()) return 64;
+    if (argc < 9) return 64;
     int split = 7;
     while (split < argc && strcmp(argv[split], "--")) ++split;
     if (split == argc) return 64;

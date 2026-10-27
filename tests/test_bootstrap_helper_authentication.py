@@ -909,3 +909,22 @@ class HelperAuthenticationTests(AuthenticationFixture):
                 controller_callable_is_adapter=True), indent=2) + '\n')
         finally:
             self.stop(child, directory)
+
+
+class MatchingCallerAssemblyTests(unittest.TestCase):
+    def test_real_numeric_helper_gate_ownership_and_controller_seams(self):
+        evidence=Path('/mnt/DATA/xsim-linux-cache/bootstrap-matching-caller-20261027-r1')
+        BASE.mkdir(parents=True,exist_ok=True)
+        directory=Path(tempfile.mkdtemp(dir=BASE,prefix='matching-caller-'))
+        directory.chmod(0o755)
+        build_command=[sys.executable,'-B',str(evidence/'test_controls.py'),'--build',str(directory)]
+        build=subprocess.run(build_command,env=dict(os.environ,XSIM_MATCHING_SOURCE_ROOT=str(Path(__file__).resolve().parents[1])),capture_output=True,text=True,timeout=30)
+        (directory/'build.stdout').write_text(build.stdout);(directory/'build.stderr').write_text(build.stderr)
+        self.assertEqual(build.returncode,0,build.stdout+build.stderr)
+        command=['docker','exec','--user','root','--workdir','/workspace','xsim-bootstrap',
+                 '/usr/bin/python3','-B',str(evidence/'test_controls.py'),str(directory)]
+        started=time.monotonic();r=subprocess.run(command,capture_output=True,text=True,timeout=45)
+        (directory/'controls.stdout').write_text(r.stdout);(directory/'controls.stderr').write_text(r.stderr)
+        (directory/'controls.json').write_text(json.dumps(dict(command=command,exit_code=r.returncode,
+            elapsed_seconds=time.monotonic()-started,scope='authored Linux fixtures; no original Apple or Darwin runtime proof'),indent=2)+'\n')
+        self.assertEqual(r.returncode,0,r.stdout+r.stderr)

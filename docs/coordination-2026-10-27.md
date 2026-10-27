@@ -1,5 +1,42 @@
 # Coordination 2026-10-27
 
+## Matching-caller preparation and component scope
+
+OpenAI `gpt-6.1-sol` prepared the narrow caller-context experiment at
+`.cache/evidence/bootstrap-matching-caller-20261027-r1/` without delegation.
+The helper's only source change removes its root-only entry restriction.
+The separate controller/trigger copy uses the receiver's unchanged frozen
+numeric wrapper, real owner-1000 gate/log paths and records, and binds its
+credential verification and denied root regain to the live helper NSpid.
+Existing Linux-root, lifetime, namespace, loader/image/site, prefix/service
+and gate checks remain; the root launch option remains supported.
+
+Focused authored helper regressions pass 11 tests, and the new assembly
+regression runs four passing synthetic controls in xsim-bootstrap. The
+full literal suite runs once through the established private wrapper on
+stable final tracked bytes; its authoritative status/count/streams and
+source comparison are retained in `full-suite.exit.json` and the two
+suite source manifests. The accepted 85fc6aad/r45/v83 server remains
+2603670/start 7080333. Only the already established numeric_exec `--verify`
+COMPONENT fixture runs there (exit 0, 0.765 seconds), with the existing
+read-only strict checker passing before and after. No original Apple main,
+original helper spawn, observer attach, job/load/replay, restart or provider
+installation occurs. Synthetic tests and this component proof do not
+establish lsd startup or original policy passage.
+
+The exact future request and same-window receiver getuid slot/provider
+capture contract are in `future-run-spec.json`. No original authority,
+controller budget or release exists for it. Next original question, only
+with new explicit authority: does the genuine Darwin-1000 caller pass the
+observed operation-4 comparison, what mapped provider supplies getuid, and
+what original operation follows? R56 remains 1/1 closed and r54 remains
+3/3 closed. Measured Blocker/Evidence, PORTING and metrics stay unchanged.
+Retain Codex filter stops and GLM7's capture/finalization credit and routing;
+next GLM8 and reserved Fable are unchanged. This result does not consume a
+new original window or change the existing provider sequence.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## R56 Codex filter stop and administrative checkpoint
 
 Preservation evidence is
