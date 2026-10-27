@@ -71,6 +71,8 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
 
 ## Debugging authorization
 
+Use T3 Code's structured question/input tools for user questions and authorization requests.
+
 darlingserver, launchd_sim and the Apple simulator processes run inside
 containers this project owns, on the user's own machine, for compatibility
 work. Attaching gdb or strace to them, reading `/proc/<pid>/task/*`,
