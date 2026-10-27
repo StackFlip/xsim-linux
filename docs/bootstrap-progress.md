@@ -1,7 +1,68 @@
 ## Status
-Blocker: Original liblaunch_sim launch_sim_spawn for `launchctl start com.apple.lsd` returns 1 with child PID -1 on the corrected receiver, so original lsd does not start and its post-resource registration operation remains unmeasured.
-Evidence: `.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-baseline-correction/release-execution/closed-result.json`.
-Next: Offline, check the frozen candidate identity scan that failed with IndentationError before attempt-3; the reviewed-environment invocation is exhausted, r54 remains 2/3 held, and strict restored-owner checks refuse an extra host launchctl process.
+Blocker: Original liblaunch_sim launch_mig_bridge_spawn returns 0xc001 for `launchctl start com.apple.lsd`, which launch_sim_spawn converts to 1 with child PID -1, so no original lsd execution is observed.
+Evidence: `.cache/evidence/bootstrap-lsd-live-start-20261027-r55/measurement-summary.json`.
+Next: Identify the receiving operation that produces bridge result 0xc001 for this genuine request; r54 is closed at 3/3 and requires new explicit authority before any further original window.
+
+## R55 measures the original spawn bridge failure, 2026-10-27
+
+The latest explicit user order replaces preparation/review sequencing for one
+owner round. The unchanged r54 budget consumes its actual third window, from
+2/3 to 3/3. Original launchd_sim 1351322/start6315360 authenticates by its
+original image and live mapped bytes. The window reaches unload after
+316.972 seconds; its original controller takes 322.457 seconds. No original
+lsd execution is observed, and no post-resource operation is measured.
+
+An unobserved request records raw outer 1/PID -1/helper-command78. A necessary
+second request inside that same window uses the qualified nested observer on
+helper 1351391/start6337919/NSpid 58. It joins entry 0xdc5, bootstrap lookup 0 with
+endpoint 4867, successful mmap, bridge return 49153/0xc001, and outer 1/PID -1 on
+the same thread, invocation and output pointer. All five mapped validations
+pass. The exact candidate server/init/shellspawn/session/helper lifetimes,
+NSpid and namespace/mount/image checks pass before attachment and again in
+GDB before arming. GDB warns about differing PID namespaces; the full outer
+proc authentication passes and detach is clean. The separately collected
+real request passes the existing completeness classifier. No errno, handler
+operation, child wait, lsd exit or later Cocoa260/POSIX2 cause is inferred.
+Original instructions 0x1110-0x113b mask this encoded result to1.
+
+The helper's eleven-argument ABI and exact request match the same-image
+Intel export, so native helper bytes remain unchanged. The concrete scan fix
+is retained textwrap.dedent, with one new tracked regression executing the
+real emitted scan and command assembly. A stale historical check-in accepted
+by the previous readiness predicate is demonstrated, without asserting it
+caused outer 1. Current-parent sink authentication then finds Linux fd2 is an
+eventpoll descriptor; the direct descriptor scan finds no matching log file.
+Those controller limitations are preserved. The user-authorized direct
+unobserved request and the qualified helper observation advance measurement
+inside the same window without relaxing debugger identity checks. The primary
+controller's empty-helper-argv IndexError during collection remains a failure;
+the external complete joined capture does not make that controller successful.
+
+One setup stops before lifecycle on a stale marker baseline. Its sources,
+outputs and unchanged 2/3 original counter remain preserved. The continuation
+uses the retained measured candidate 44502/start5743397 identity and fresh
+same-birth zombie marker through the existing marker mechanism. No old frozen
+source, consumed release, failure or NO-REPLAY record is rewritten. Interrupted
+bytecode work contributes only its completed retained receipts. The required
+literal unit suite passes 934 tests with zero skips in 1435.473 seconds on
+unchanged final tracked bytes; the initial incomplete-environment run is
+preserved as interrupted. Two narrow current-source qualification cases pass,
+including the existing tests/ ordinary-signal/trap/fault/natural-wait worker.
+
+Recovery restores accepted 85fc6aad/r45/v83 and starts server 1351516/start6347782.
+The immediate strict final checks refuse a transient host launchctl bootstrap
+process. After passive settling, the unchanged strict check passes. Ten
+provider hashes, 72 assets and all 22 inventory records match; there are no
+original or tracer survivors and no explicit original cleanup signals.
+Candidate 1351262/start6313194 remains a zombie with its marker. No other
+owner is changed. Display r10 and kernel-aux lsd remain parked. Metrics remain
+69 new/60 cleared/9 remaining and all four GUI acceptance checks remain false.
+The next measured question is which receiving operation produces 0xc001.
+No fourth window or replay is authorized. Evidence is
+`.cache/evidence/bootstrap-lsd-live-start-20261027-r55/` and actual r54 `attempt-3/`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## R54 reviewed environment invocation fails candidate identity setup, 2026-10-27
 

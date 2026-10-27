@@ -1108,3 +1108,46 @@ remains 2/3 closed and held, attempt-3 absent; old authority and failures,
 Blocker/Evidence/PORTING/metrics, GLM next7 and reserved Fable stay unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap r55 actual third window: bridge return0xc001
+
+The explicitly authorized owner round consumes the same r54 actual attempt-3,
+2/3 to 3/3 closed. Original launchd_sim runs; no original lsd execution is
+observed. The genuine default-stdio request still returns outer 1/PID -1 with
+helper-command78 after the current parent check-in. A qualified same-window
+observation joins entry, lookup 0, successful mmap, bridge raw 0xc001 and outer 1
+with the same thread/output pointer. Nested owner/NSpid/lifetime/image/mount
+checks pass and GDB detaches cleanly. Raw0xc001 is not called errno1; its
+receiving operation and the post-resource registration-43 producer remain
+unknown. Display r10 and kernel-aux lsd stay parked.
+
+Evidence is `.cache/evidence/bootstrap-lsd-live-start-20261027-r55/measurement-summary.json`.
+Exact brief and authority, the interrupted suite, stale-marker setup failure,
+fresh marker provenance, actual sources/commands, readiness fd2/eventpoll and
+missing-sink refusals, direct unobserved request, complete helper capture and
+primary controller finalizer IndexError all remain recorded. The old frozen
+roots and exhausted historical authority are preserved. This is a measured
+startup-failure result, not another preparation clearance. The required 934-test
+zero-skip suite passes on stable tracked bytes; two narrow qualification tests
+pass. No kernel/backend/Apple-file or native helper ABI change was made.
+
+Unload begins 316.972 seconds after load. Accepted 85fc6aad/r45/v83 is restored
+with server 1351516/start6347782. Immediate strict ownership refuses transient
+host launchctl bootstrap; the unchanged settled strict owner check then passes,
+along with ten provider hashes, 72 assets and all 22 inventory records. No
+original/tracer survivors or explicit original cleanup signals remain.
+No fourth window, replay, downstream promotion or metric delta follows.
+
+User-supplied GLM readings received2026-10-27 06:51:44 UTC are preserved with
+both screenshots and hashes in r55 glm-readings.json. Go monthly 82% used,
+weekly 64%, rolling 0%; GLM5.3 91% is model usage share. Z.ai 0/2K five-hour used
+leaves 2K; weekly 2.79K/10K used leaves about 7.21K, displayed 27%. Screenshot
+refresh 2026-10-27 08:49:40 and weekly reset 2026-11-02 16:32 have unstated timezone.
+These are user readings, not actual GLM brief before/after; historic UNKNOWN
+rows remain unchanged. No capacity event or GLM dispatch follows. Next GLM7
+nominal odd Z.ai stays pending; weekday 06:00<=UTC<10:00 prefers
+opencode-go/glm-5.3, with a switch logged only if an eligible fallback occurs.
+Reserved Fable and all previous provider/mechanism stops remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
