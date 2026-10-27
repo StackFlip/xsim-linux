@@ -959,3 +959,104 @@ complete joined 0xdc5 entry/lookup/applicable-return capture and bounded
 journal-present restoration of the accepted owner.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## R54 corrected-capsule qualification gate, frozen preparation, 2026-10-27
+
+At main f807c65d, the candidate-scan successor passes fresh suite-v1
+qualification at its final source paths and is frozen for independent review.
+Evidence is `.cache/evidence/bootstrap-candidate-scan-finalization-20261027-r1/`:
+report.md, result.json, final-frozen-pins.json, exact brief/model metadata,
+manifest-delta.json, source-delta.json, source-graph and qualification-sources.
+The source root remains the correction task's successor-preparation directory.
+Only run_window3.py differs among executable predecessor/successor sources,
+with the already measured textwrap import/dedent and unchanged assertions.
+
+Final root snapshot is
+`9df71f9b2c854855d923c25c60b6411a300bba21ee94900bb3dd1ccd6846bc35`;
+execution snapshot is
+`7a9c83f3ac65b5ad25b761b020f2a45184582475e39241d44b90f9e7b080cc05`;
+binding is
+`c361d2f0c77aa3dfb4ea4196d254cd4a3a8e1b9b8bc38c3ee0410fdfbeddedf9`;
+runner remains
+`1d2ba069a5b72865bdd222328b2781e043d05d13250174b7d7d2080b15aff1b9`;
+qualification at final-suite-v2.json is
+`e85a2fd5f97b92ffba78548800d92e06bffd0a7430244fe77b87049c20b16a40`.
+The helper snapshot remains
+`67f76cd7f6e4ffa27032199c682b8d2cfc286b1c18b0930799dac8db82a5385b`.
+All source files are 0444 and finalized source directories 0555.
+Each frozen root has snapshot.json listing its file hashes. Receipt/streams,
+archives and future mutable state stay outside these roots.
+
+Manifest-only changes bind the fresh source graph, exact qualification paths
+and count, frozen roots and current accepted startup receipt. The new output
+is absent, so it cannot select the consumed predecessor journal. Its stale
+initial receipt named server 3449130/start 3321153. The manifest now pins the
+existing consumed-output startup receipt for server 44622/start 5745290,
+SHA-256 280ac3a328ad571f24cb42b97d1c9bc4f87f9b1133bf0bfcd1a2b48699de0e8f,
+including its initial-server/log fields. Exact JSON diff and reason are retained.
+No membership/roles, namespace, root, provider, observer, identity, assertion,
+classifier, deadline or recovery semantics change. Old receipt/output/journal
+bytes remain intact.
+
+The final suite runs 32 tests with zero failures, errors, skips or unexpected
+successes. All 39 declared inputs are used and unchanged. The whole synthetic
+controller and final entrypoint validation run through suite-v1 under the
+retained private tmpfs wrapper, exit 0 with identical host mountinfo and full
+cleanup. Twenty-one scan controls execute exact emitted Python in fresh
+interpreters. Six fresh-host controls cover the actual missing-PYTHONPATH
+regression and cache/hash refusals before the first output mkdir. All nine
+-c sites compile, with six Python emitters, five unique payloads and three
+shell programs. Both post-freeze entrypoint validations pass against the
+actual final binding and successful qualification.
+
+Forty-seven archived synthetic controller cases include nine complete captures
+and 38 conservative nonzero results. Production callables execute from final
+source paths, including the full collector and journal-present provider
+restoration/marker/accepted-startup graph. Synthetic metadata redirects only
+binding/snapshot reads, provider/process/OS inputs and the private startup
+cache root. Actual candidate identity Python executes. Accepted scan/start,
+installed-hash/verifier/runtime-ready and Docker lifecycle replies remain
+modeled boundaries. Actual final destination command assembly is retained
+separately; synthetic mutable state never writes production destinations.
+Three exclusive full-22-entry inventory finals, restoration/startup failures,
+existing-final preservation and strict unknown host-launchctl refusal are
+covered. Full original run_original never executes. Original fault-thread
+and separate-registration-observer conservative limitations remain.
+
+The socket-length and self-snapshot fixture failures, cancelled wrong child-path
+suite and 32-test/18-error tmpfs inode-exhaustion suite remain failed history.
+Per-case archive/reclamation fixes new fixture storage only. The clean 933-test
+zero-skip full-suite receipt 9b05bbec is reused for unchanged tracked code only,
+not as successor proof; no broad rerun occurs. Scoped predecessor helper/gate
+source/ABI evidence is pinned, with no whole-invocation F5/F6 inheritance.
+
+The first read-only strict owner sample refuses membership changed at its
+final boundary, exit 1, and remains evidence. No intervention follows. The next
+full bracket and closing strict owner sample pass using the final successor
+checker. Server remains 44622/start 5745290 with ten provider hashes, 72 bridge
+assets and 22 equal inventory entries. Candidate 44502/start 5743397 remains a
+zombie with marker; bridge 35539/start 232788 retains its image/fds/listener.
+Host launchctl 44641 is absent in both passing brackets. Neither absence nor
+startup success establishes historical terminal wait or continuous membership.
+
+Preservation retains all 941 historical frozen copies, 940 unchanged current
+historical entries, expected runner-owned budget metadata, all 123 old output
+artifacts and prior release/decision/NO-REPLAY/provider/helper hashes. Original
+r54 accounting remains 2/3 closed and held with the same absent actual attempt-3.
+New release/output/journal remain absent. No release/adapter, live runner,
+original capture, lifecycle, installation, owner signal or original observer
+attachment occurs. This is preparation only and no counted round. Blocker,
+Status Evidence, PORTING, metrics and GUI checks remain unchanged; reserved
+Fable and GLM next 7 remain untouched.
+
+Next is genuinely independent review of this exact frozen graph, manifest
+rebind, qualification/streams, 47 case archives, final host environment and
+synthetic/inherited limits. The older Fable approval does not approve this
+successor. A separate coordinator decision/new release follows that review.
+No existing invocation can be retried. The original measured question remains
+whether the default-stdio helper supplies a complete joined 0xdc5 entry, lookup
+and applicable-return capture, and bounded live journal-present recovery
+restores the accepted owner.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
