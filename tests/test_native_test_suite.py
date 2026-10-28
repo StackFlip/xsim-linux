@@ -57,7 +57,7 @@ class NativeSuiteTests(unittest.TestCase):
                 suite.verify_committed(root, expected)
 
     def test_scope_is_explicit_corrected_commit(self):
-        self.assertEqual(suite.BASE, '6d54399e8336e15ac135b79bcbab22658a1b0e74')
+        self.assertEqual(suite.BASE, '44acdea0a27b0c8adb9f8797fb2b1cec2ae897cf')
 
     def test_committed_symlink_uses_git_link_bytes(self):
         import hashlib

@@ -336,3 +336,69 @@ claimed here. Exact historical syscall and ready-before-try fixture cleanup are
 separate unresolved questions, not required crash-durability assumptions.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Immutable validation after gate publication correction, 2026-10-28
+
+The complete committed export at `44acdea0a27b0c8adb9f8797fb2b1cec2ae897cf`
+plus the two pinned validation wrapper/test overrides completes **1160 tests,
+1156 pass, four failures, zero errors/skips, exit 1**. Unittest reports
+1390.870 seconds; discovery subprocess duration is 1392.878693 seconds.
+Evidence is `.cache/evidence/native-stable-full-suite-20261028-r3/report.md`,
+with exact commands, configuration, namespace, raw streams and receipts under
+`artifacts/attempt-1-receipts/`. This is a failed full-suite result.
+
+The formerly failing numeric-proof case runs first on that exact export and
+aux route, passing one test in 2.418 seconds. The remaining preflight passes
+33 tests in 24.609 seconds. Nine wrapper tests pass separately. Full discovery
+also passes the nested four matching-caller controls in 17.584 seconds. None
+of those narrower passes replaces the full-suite result.
+
+The four failures are retained verbatim in
+`artifacts/attempt-1-receipts/failure-tracebacks.txt`, with immutable input
+scope in `failure-scope.json` and copied raw output indexed by
+`artifacts/failure-raw-index.json`:
+
+- `NestedNamespacePrerequisiteTests.test_nested_contract_requires_ambiguous_mount_refusal`
+  fails at helper authentication lines 140/134; its worker line 108 times out
+  in `child.communicate(timeout=7)` during loader cleanup.
+- `OwnedNestedPrelookupTests.test_failed_postattach_owner_guard_detaches_without_arming`
+  fails at lines 504/494/436. The exact assertion says
+  `failed prearm guard armed hardware`, but the retained observer result
+  reports `ValueError('synthetic prearm barrier deadline')`, zero hardware
+  sites and zero validations. The assertion text does not prove arming.
+- `FrozenGetterHostTests.test_bound_detaches_live_process` fails through
+  getter observer line 49 and backlight getter line 110 on `0 != 4` armed
+  breakpoints. Its existing TemporaryDirectory cleanup deletes private raw
+  logs before the outer result. Its traceback survives; raw cause is unproved.
+- `ServerSignalCountTests.test_exact_composed_observer_bounded_detach` fails
+  through signal-count lines 72/66 and parent-startup lines 307/251 because
+  `capture/phase-3-armed` is absent. Raw driver/GDB files remain in the
+  matching startup fixture and the copied failure evidence.
+
+No product change, weaker assertion, skip, deadline extension or full-loop
+retry follows. The next diagnostic question is what prevented cleanup and
+prearm/getter/phase arming within their unchanged bounds. Sampled filesystem
+waits during preparation and finalization are observations, not a proved cause
+of these four failures. The historical blocking syscall remains unrecorded.
+
+The fresh short work root is `/mnt/DATA/xsim-linux-cache/nr3s`; `nr2s` and
+all prior attempts are preserved. All 1049 committed files verify against Git
+objects, with only the two named overrides. All 4321 pinned exported inputs,
+274 external inputs, 442 frozen provider-origin inputs and protected native/
+frozen bytes match before and after. The wrapper/test hashes also remain
+unchanged through execution. Export includes committed fixture inputs and
+retained historical inputs; concurrent bootstrap/display WIP is excluded.
+Git symlink checks, short socket guard and outer-summary parsing remain.
+
+All 385 real fixture Docker commands route solely to xsim-native-aux, with
+zero refusals, plus six lifecycle/authentication commands. Ten gc2p providers
+and retained metadata authenticate unchanged against snapshot
+`252b3db0759f1df9747014d0e942d255d38ef1700a98c84dc0c3d3d1e7e487c8`.
+Before/after censuses contain only baseline sleep and authentication Python;
+aux returns to exited. No original Apple execution, Darling launch, runtime
+mount, provider install, other-owner operation, frozen runtime helper change
+or production-stop change occurs. No shared coordination/index/Status/ledger
+edit, delegation or commit occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -1391,3 +1391,38 @@ Queue text, counts and GUI gates stay unchanged; display manager comparison and
 corrected-scope full validation continue independently.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Corrected immutable scope:1156 pass, four failures
+
+Complete44acdea plus two pinned validation overrides runs1160 tests:1156 pass,
+four failures, zero errors/skips, exit1,1390.870 unittest seconds/1392.878693
+subprocess seconds. Numeric-proof passes first on that export and again in
+complete discovery. Remaining preflight33 and wrapper9 pass separately.
+The full run remains failed; later live WIP is excluded.
+
+Failures are NestedNamespacePrerequisiteTests ambiguous-mount-refusal worker
+cleanup communicate7s; OwnedNestedPrelookupTests postattach owner guard with
+prearm barrier deadline; FrozenGetterHostTests bounded detach with armed0!=4;
+and ServerSignalCountTests bounded detach with phase-3-armed absent. The prearm
+assertion text does not prove hardware was armed: retained result has zero
+hardware sites/validations. Getter TemporaryDirectory cleanup deleted its raw
+logs; its outer traceback alone does not establish cause. Other nested/GDB/
+phase streams remain indexed by failure-raw-index.json. No attribution to
+storage, timing load or product regression is made without the missing events.
+
+Coordinator verifies4321 export pins stable before/after and final wrapper/test
+hashes.1049 committed files/two overrides,274 external and442 frozen-origin
+inputs match, as do protected native/frozen bytes.385 real aux-only fixture
+commands have zero refusals. Ten providers, retained metadata and quiet state
+match; aux restores exited. No original Apple/Darling/provider/runtime-mount or
+other-owner operation occurs. Evidence:
+`.cache/evidence/native-stable-full-suite-20261028-r3/report.md`.
+
+Next targeted diagnosis preserves getter logs before cleanup and captures exact
+cleanup/prearm/phase producer/return evidence under unchanged bounds. No full-loop
+retry, weaker assertion or skip. Prior failed scopes and the old1040 green scope
+remain historical. Bootstrap lower-return/errno and display manager comparison
+continue independently. Counts, owner queues and GUI gates stay unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -14,7 +14,7 @@ from tools import run_bootstrap_test_suite as suite
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path('/mnt/DATA/xsim-linux-cache')
-BASE = '6d54399e8336e15ac135b79bcbab22658a1b0e74'
+BASE = '44acdea0a27b0c8adb9f8797fb2b1cec2ae897cf'
 PYTHON = str(DATA/'python/cpython-3.12.13-linux-x86_64-gnu/bin/python3')
 OWN = ('tools/run_native_test_suite.py', 'tests/test_native_test_suite.py')
 
@@ -179,6 +179,11 @@ def inside(work, receipt):
     caps = suite.drop_caps()
     suite.save(receipt/'namespace.json', dict(capabilities=caps, mountinfo=Path('/proc/self/mountinfo').read_text()))
     env = json.loads((receipt/'configuration.json').read_text())
+    numeric = suite.record(receipt, 'numeric-proof-preflight',
+        ['python3', '-B', '-m', 'unittest',
+         'test_bootstrap_helper_authentication.MatchingCallerAssemblyTests.test_real_numeric_helper_gate_ownership_and_controller_seams'], env)
+    if numeric['exit_code']:
+        return numeric['exit_code']
     preflight = suite.record(receipt, 'export-preflight',
         ['python3', '-B', '-m', 'unittest', 'test_bootstrap_baseline_census',
          'test_bootstrap_prelookup_production_finalization.CorrectionTests',

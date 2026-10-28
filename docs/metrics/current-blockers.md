@@ -9,31 +9,23 @@ October 26 records one new obstacle and two measured clears; the later -43
 producer and r8 panic identity remain uncounted pending distinctness. This
 administrative reconciliation adds no original runtime round.
 
-Latest completed discovery on immutable `6d54399` plus its executed validation
-wrapper/test runs1122 tests:1121 pass, one failure, zero errors/skips, exit1,
-953.346seconds. The matching-caller numeric-proof fixture misses its ready marker
-within the unchanged three-second deadline. Passive diagnosis strongly implicates
-pre-publication fsync latency; the exact historical syscall remains unrecorded.
-All4316 exported inputs are stable, with1044 committed files and two explicit
-validation overrides. Ten providers and retained auxiliary owner state match;
-aux is restored stopped. A later reporting-only parser correction passes nine
-wrapper tests and is not a full-suite replay. See
-[validation scope](../observer-suite-diagnosis-20261028.md#committed-6d54399-synthetic-full-validation-after-cdb4944)
-and `.cache/evidence/native-stable-full-suite-20261028-r2/report.md`.
-The passing narrow replays do not change that full-run failure. Readiness evidence
-and the completed durability-contract review are in
-`.cache/evidence/numeric-proof-readiness-20261028-r1/report.md`.
-The live-rendezvous contract supports removing only the helper's publication
-fsync;20 affected tests pass, with all current identity/atomic-publication checks
-and deadlines preserved. No frozen runtime helper is replaced or held stop lifted.
-See [publication correction](../observer-suite-diagnosis-20261028.md#live-gate-publication-correction).
-A complete new immutable-source validation is still required.
+Latest completed discovery on immutable `44acdea` plus two pinned validation
+overrides runs1160 tests:1156 pass, four failures, zero errors/skips, exit1,
+1390.870seconds. Numeric-proof passes first and during discovery after the live
+publication correction. Remaining failures concern nested cleanup timeout,
+prearm barrier deadline, getter armed-count0 and absent signal phase marker;
+causes remain unproved. Getter cleanup deleted its private raw logs. All4321
+export inputs,274 external inputs,442 frozen-origin inputs and protected native/
+frozen bytes are stable. Ten providers/metadata match; aux is restored stopped.
+See [complete scope](../observer-suite-diagnosis-20261028.md#immutable-validation-after-gate-publication-correction-2026-10-28)
+and `.cache/evidence/native-stable-full-suite-20261028-r3/report.md`.
 
-The earlier1040-pass `6f13efe` export remains its separate historical scope.
-Interrupted mutable-tree discoveries remain incomplete. Read-only diagnosis of
-the nine host signal-status failures led to cdb4944's explicit host/container
-status correction, whose29 affected checks pass. Later live owner changes have
-separate affected checks and are excluded from the complete `6d54399` scope.
+Older1040-pass `6f13efe`,1122-test/one-failure `6d54399` and interrupted mutable
+runs remain separate scopes. The publication fix preserves current identity and
+atomic-publication checks/deadlines, without replacing frozen runtime helpers or
+lifting held stops. Later owner WIP has affected checks and is excluded from the
+completed `44acdea` scope. Next validation work diagnoses those four failures
+with raw evidence preserved, before another complete run.
 
 ## Current measured dependencies
 
