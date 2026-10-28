@@ -47,3 +47,30 @@ consistent API mapping, while auxiliary owns full discovery and display keeps
 its sole original domain/registration child. The02:00 Beirut user cutoff holds.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Actual display user-domain lookup miss
+
+Bootstrap mount identity commits as423c212 with57 staged checks; the child also
+records51 observer and11 receipt/receiver checks in their exact scopes.
+Discovery remains pinned to abf0726 and its two permitted harness overrides.
+
+Root verifies five display source pins,85 qualification inputs and seven raw
+original domain events. Receiving entry/current/resolved/table domain agree,
+user descriptor handle1000, redirect0, bucket14 empty. Actual accessor/helper
+return record0/status3 before dynamic/public1102/output0. Matching wire bodies
+join the request and reply. The descriptor is read at domain+0x68; an initial
+coordinator offset0 assertion is corrected on unchanged raw bytes and retained
+in the verification evidence. Genuine host-root authority, registrar policy
+and701 insertion remain unproved. Evidence is
+`.cache/evidence/display-bootstrap-domain-registration-20261028-r1/report.md`;
+verification is `.cache/evidence/coordinator-display-domain-integration-20261029-r1/verification.json`.
+Accepted425701eb supervisor4155/birth5640298/server4163/birth5640310 restores
+with independent owner/Mach/bridge checks and a quiet census.
+
+The next display round first authenticates the real host-root context/right and
+eligible registrar, then measures701 selection/policy/transfer/insertion and a
+consuming207 result before claiming a correction. Kernel contract review is
+read-only while auxiliary owns full discovery. The02:00 Beirut cutoff holds;
+no metric or acceptance clear follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

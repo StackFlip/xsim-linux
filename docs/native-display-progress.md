@@ -1,7 +1,40 @@
 ## Status
-Blocker: Original cfprefsd's host-bootstrap lookup reaches launchd_sim but returns 1102 with no port and exits 78 before check-in; lsd waits on the unchanged preferences request.
-Evidence: .cache/evidence/display-bootstrap-manager-20261028-r1/report.md
-Next: Measure the actual type7 lookup domain/table and bridge registration domain, then authenticate the genuine host-root right before a supported registration correction.
+Blocker: Original cfprefsd's host-bootstrap lookup reads an empty endpoint bucket in launchd_sim's user domain and returns 1102 before service check-in; lsd's preferences reply remains unproved.
+Evidence: .cache/evidence/display-bootstrap-domain-registration-20261028-r1/report.md
+Next: Authenticate the genuine host-root right and eligible registrar, then join bridge701 policy/insertion to this user-domain table and the consuming207 result.
+
+## Actual bootstrap domain and endpoint table, 2026-10-29
+
+Original cfprefsd3961/birth5619970 and launchd_sim3771/birth5566076 join
+through actual receiving right8451 and matching196-byte request/84-byte reply
+bodies. The receiving entry's domain, current global, type7 resolver and actual
+table domain all equal0x73d4bf809a00, distinct from root0x73d4c501a600.
+The live descriptor is launchd+0x5e8b8, domain handle1000, redirect0.
+Bucket14 at0x73d4bf809d28 is0. Actual table and outer helper return record0/
+internal3, followed by transport0/dynamic1102/public1102/output0 and natural
+cfprefsd exit before check-in. Type7 handle0 is not UID0; dictionary0,
+interface2 and derived lookup1 remain distinct flags.
+
+Seven domain events and288 backend events close without observer error.
+Original lsd3885/birth5603555's retained object contains the3428-byte serialized
+preferences message at offset88; all3404 body bytes at112 match the prior request.
+No matching consumption/reply, initializer continuation or service check-in is
+proved. Bridge701 selection/policy/insertion and genuine host-root authority
+remain unmeasured, so no registration correction runs.
+
+Two original attachment rounds run. First refuses all sites after an address-base
+mistake; qualified correction captures the join. Preparation copy/permission
+failures, one synthetic ready-file failure, two offline summary offset assertions,
+helper exit1 and both deliberate incomplete controller summaries remain retained.
+Each used generation passes85 exact checks before attachment; source pins verify.
+All five transactions reverse, generated data is retained, and final accepted
+supervisor4155/birth5640298/server4163/birth5640310 passes independent owner,
+ten-provider/687-asset/input, host-bridge and natural Mach checks. Final census
+has no originals, tracers or zombies. No shared gate/index/metric change.
+Full discovery and commit remain coordinator work.
+
+Evidence: `.cache/evidence/display-bootstrap-domain-registration-20261028-r1/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Bootstrap receiving task and matching reply, 2026-10-28
 

@@ -16,6 +16,9 @@ def render(config):
     if config.get("bootstrap_owner"):
         from tools.observe_display_bootstrap_owner import extend
         script = extend(script)
+    if config.get("bootstrap_domain"):
+        from tools.observe_display_bootstrap_domain import extend
+        script = extend(script)
     # Capture pending callers before debugger detach, including bounded waits.
     snapshot = r"""    if gdb.selected_inferior().pid:
         print('XSIM_PENDING_THREADS\n'+gdb.execute('thread apply all bt 24',to_string=True),flush=True)
@@ -41,6 +44,9 @@ ROOT = Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runti
 def config(service, root=ROOT):
     def image(rel):
         return dict(image='/RuntimeRoot/'+rel, sha256=hashlib.sha256((root/rel).read_bytes()).hexdigest(), text_vm=0, fat_offset=16384)
+    if service == 'bootstrap-domain':
+        from tools.observe_display_bootstrap_domain import config as domain_config
+        return domain_config(os.environ['XSIM_DISPLAY_DOMAIN_TRIGGER'])
     if service == 'cfprefsd':
         c=image('usr/lib/system/libxpc.dylib')
         init=Path('/mnt/DATA/xsim-linux-cache/display-host-bridge-installable-v3/bridge/XsimRuntimeHostInitSim.dylib')

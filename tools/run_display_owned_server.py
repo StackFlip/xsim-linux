@@ -485,7 +485,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
     D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
-    observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=cfprefsd_observer=watch=None
+    observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=cfprefsd_observer=domain_observer=watch=None
     log=None; offset=None
     try:
         if os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND"):
@@ -493,6 +493,9 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
             server=json.loads((OUTPUT/"candidate-identity.json").read_text())
             backend_observer=subprocess.Popen(D+(["env","XSIM_DISPLAY_BOOTSTRAP_OWNER=1"] if os.environ.get("XSIM_DISPLAY_BOOTSTRAP_OWNER") else [])+["python3","-B",str(SOURCE_ROOT/"tools/observe_display_identity_backend.py"),"--pid",str(server["pid"]),"--birth",server["starttime"],"--output",str(OUTPUT/"identity-backend")],stdout=(OUTPUT/"backend-launch.stdout").open("wb"),stderr=(OUTPUT/"backend-launch.stderr").open("wb"))
             wait_passive_ready(backend_observer,OUTPUT/"identity-backend/ready.json")
+        if os.environ.get("XSIM_DISPLAY_BOOTSTRAP_DOMAIN"):
+            domain_observer=subprocess.Popen(D+['env','XSIM_DISPLAY_DOMAIN_TRIGGER='+str(OUTPUT/'cfprefsd-observer'),'python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','bootstrap-domain','--container-error','--output',str(OUTPUT/'domain-observer')],stdout=(OUTPUT/'domain-launch.stdout').open('wb'),stderr=(OUTPUT/'domain-launch.stderr').open('wb'))
+            wait_passive_ready(domain_observer, OUTPUT/'domain-observer/ready.json')
         if container:
             cfprefsd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','cfprefsd','--container-error','--output',str(OUTPUT/'cfprefsd-observer')],stdout=(OUTPUT/'cfprefsd-launch.stdout').open('wb'),stderr=(OUTPUT/'cfprefsd-launch.stderr').open('wb'))
             wait_passive_ready(cfprefsd_observer, OUTPUT/'cfprefsd-observer/ready.json')
@@ -536,7 +539,8 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     finally:
         # Signal every started controller before waiting. A failed readiness check
         # must not strand earlier observers, and one failed wait must not skip others.
-        stops = [(cfprefsd_observer, OUTPUT/'cfprefsd-observer/stop', 120),
+        stops = [(domain_observer, OUTPUT/'domain-observer/stop', 120),
+                 (cfprefsd_observer, OUTPUT/'cfprefsd-observer/stop', 120),
                  (backend_observer, OUTPUT/'stop', 120),
                  (handshake_observer, OUTPUT/'handshake-observer/stop', 25),
                  (watch, OUTPUT/'watch-mainlog-stop', 15),

@@ -119,11 +119,13 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--output',required=True)
     p.add_argument('--auth-records')
     p.add_argument('--container-error',action='store_true')
-    p.add_argument('--service', choices=('notifyd','lsd','lsd-job','container-system','cfprefsd'), default='notifyd')
+    p.add_argument('--service', choices=('notifyd','lsd','lsd-job','container-system','cfprefsd','bootstrap-domain'), default='notifyd')
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=False)
     rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
     target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-lsd-r10-overlay/usr/sbin/notifyd'
     spec=MainSpec(str(rt/'usr/sbin/notifyd'),'156e4931f7bf05d45f7292e44d1a7dfebfefdd3eadbc280c15dde9a5cde87734','505f1cc86007315ea096a9538c3e7a09',(target,),digest_file('/usr/libexec/darling/usr/libexec/darling/mldr'))
+    if a.service == 'bootstrap-domain':
+        spec=container_spec(rt,spec.loader_sha256,'sbin/launchd_sim'); target=spec.argv0[0]
     if a.service == 'cfprefsd':
         spec=container_spec(rt,spec.loader_sha256,'usr/sbin/cfprefsd'); target=spec.argv0[0]
     if a.service == 'container-system':
