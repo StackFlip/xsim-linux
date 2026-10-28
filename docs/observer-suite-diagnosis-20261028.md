@@ -593,4 +593,17 @@ checked kill/wait and terminal receipts while preserving the existing bounds
 and authentication assertions. It runs only the failing case after the active
 original round. No namespace, backing-store or deadline repair is justified yet.
 
+The auxiliary predecessor checkpoint then fails its ordinary hook on immutable
+tree2092defab91e4e2097452abcb7bfd3d8dfd4670b. The export at
+/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1/staged-sbudelaw
+retains the exact command, environment and streams. It runs 346 tests in
+553.851 seconds with nine failures: two prelookup cleanup timeouts, a bounded
+observer returning exited, two missing SIGCHLD observations, two missing armed
+markers and two parent-signal-route durations exceeding twelve seconds.
+This broader result supplies no common cause or auxiliary source attribution.
+The baseline teardown review does not explain these additional failures.
+No hook is bypassed and no broad retry is queued without new evidence. The
+single-case bootstrap-owner diagnostic remains the next measured maintenance
+step. Exact source checkpoints remain pending; earlier exports stay retained.
+
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -21,24 +21,6 @@ metadata. No inherited GLM report trailer is attributed to this implementation.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
-## Baseline teardown review and pending source checkpoints
-
-Read-only review confirms a late baseline loader exit wait, with authentication
-receipts already present. It does not prove successful owned cleanup or a
-kernel cause. The report is
-`.cache/evidence/coordinator-baseline-teardown-review-20261028-r1/report.md`.
-A single-case instrumented synthetic replay is queued for the bootstrap owner
-after its active original CSI capture. The seven-second cleanup bound and
-authentication assertions stay unchanged. Display continues its active lookup
-capture; no second child enters either container.
-
-The auxiliary predecessor result receives its own ordinary staged-tree commit
-check before the later partial port-observer checkpoint. The failed retention
-change remains separate and uncommitted. No full discovery pass, receiver join
-or new original-process result follows from these integration checks.
-
-Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
-
 ## Bootstrap measured result
 
 Original lsd923/start552965 and agent containermanagerd1072/start574549 are
@@ -2342,5 +2324,34 @@ controller and partial port-observer work preserved separately. After this
 retention integration, pending code and complete immutable discovery still need
 their appropriate checks. Original owner work resumes independently from each
 measured blocker; no approval or unrelated global attachment gate is added.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Baseline teardown review and pending source checkpoints
+
+Read-only review confirms a late baseline loader exit wait, with authentication
+receipts already present. It does not prove successful owned cleanup or a
+kernel cause. The report is
+`.cache/evidence/coordinator-baseline-teardown-review-20261028-r1/report.md`.
+A single-case instrumented synthetic replay is queued for the bootstrap owner
+after its active original CSI capture. The seven-second cleanup bound and
+authentication assertions stay unchanged. Display continues its active lookup
+capture; no second child enters either container.
+
+The auxiliary predecessor result receives its own ordinary staged-tree commit
+check before the later partial port-observer checkpoint. The failed retention
+change remains separate and uncommitted. No full discovery pass, receiver join
+or new original-process result follows from these integration checks.
+
+That predecessor commit is refused by its hook on tree
+2092defab91e4e2097452abcb7bfd3d8dfd4670b: 346 tests in 553.851 seconds,
+nine failures across cleanup, bounded outcome, SIGCHLD, arming and duration
+checks. Raw export is
+/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1/staged-sbudelaw.
+The six returned partial port-capture source/test files still match their
+reviewed final hashes; coordinator-source-verification.json is retained with
+the port-review evidence. The five predecessor index entries remain fixed.
+The diagnostic queue is preserved. Another broad retry waits for new evidence;
+bootstrap and display keep their current original runs and sole live children.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
