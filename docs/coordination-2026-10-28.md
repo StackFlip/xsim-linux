@@ -2113,3 +2113,21 @@ Auxiliary's five staged files are excluded from this display-only commit;
 bootstrap's focused fixture replay and volume receiving continue separately.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## User-provided GNUstep Base reference queued
+
+The user points out `/home/sal/repo/gnustep/libs-base` as an NSURL reference
+and authorizes a read-only subagent assessment. Metadata verifies clean master
+at 9acebf6e1962aa7a5dccac3ce2a65baf84273b91 and locates the NSURL implementation,
+Foundation header and GNUstep additions. The host-tooling catalog records the
+clone with coverage review explicitly pending.
+
+Three owner children remain live. The next completion frees a slot for this
+read-only review before that owner is replaced. Exact brief and queue state are
+under `.cache/evidence/coordinator-gnustep-base-review-20261028-r1/`. The review
+may edit only host-tooling.md and gnustep-base-reference-20261028.md, with exact
+file:line findings, implemented/stubbed scope and limits on Apple equivalence.
+It runs no build, probe or container operation. This reference work changes no
+blocker, metric or runtime gate; current original owner work continues.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
