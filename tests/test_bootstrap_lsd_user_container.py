@@ -183,3 +183,22 @@ class CandidateMarkerTests(unittest.TestCase):
             self.assertEqual(candidate_marker_lifetime(root/'round/run3',prepared,str(prefix))['pid'],22)
             (prefix/'.init.pid').write_text('33')
             with self.assertRaisesRegex(AssertionError,'unique measured'):candidate_marker_lifetime(root/'round/run3',prepared,str(prefix))
+
+
+class ClientIdentityControlTests(unittest.TestCase):
+    def test_passive_mode_propagates(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with patch.object(c,'CLIENT_IDENTITY_OBSERVATION',True):
+            self.assertIn('--client-identity-observation',c.control_options())
+
+    def test_prior_round_receipt_reauthenticates_marker(self):
+        import json
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('22')
+            old=root/'bootstrap-receiving-parent-start-20261028-r1/run4';old.mkdir(parents=True)
+            (old/'candidate-owner.stdout').write_text(json.dumps({'server':[dict(pid=22,start='55',argv=['darlingserver',str(prefix)])]}))
+            with patch.object(c,'LARGE',root):
+                self.assertEqual(c.candidate_marker_lifetime(root/'new/run2',root/'prepared',str(prefix))['start'],'55')

@@ -1,7 +1,7 @@
 ## Status
-Blocker: On the corrected provider, original lsd's system-container request returns NOT_CODESIGNED after containermanagerd_system reports an unsupported platform lookup for its client.
-Evidence: `.cache/evidence/bootstrap-receiving-parent-start-20261028-r1/report.md`.
-Next: Measure lsd's validator execution and join the platform and audited identifier request returns to the same authenticated client lifetime.
+Blocker: Original lsd's earlier load validator timed out, while containermanagerd_system's raw platform syscall return for its authenticated client remains unmeasured.
+Evidence: `.cache/evidence/bootstrap-client-identity-20261028-r1/report.md`.
+Next: Obtain a tested frozen kernel-owned diagnostic handoff for the raw platform return and validator child launch/wait history, preserving the successful scoped identifier behavior.
 
 ## Queued after current work
 
@@ -12,6 +12,38 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Validator and audited identifier capture, 2026-10-28
+
+The root-owned historical validator files are confirmed empty by authorized
+root reads. The exact isolated validator accepts unchanged original lsd in
+1.81seconds. One fresh genuine original request also obtains ACCEPT and
+crypto_error0/valid1 without changing staging, signing semantics or timeout.
+Child3862178/start2071480 has measured argv/environment/loader/output paths;
+its actual server wait syscall is not captured. The earlier timeout cause
+remains unexplained, and no execution prerequisite fix is justified.
+
+Preserved historical server replies now join both manager thread130 audited
+operation11 requests to raw-22. Fresh manager3862198/start2074045/epoch2/audit120
+obtains two raw0 replies and22-byte com.apple.lsd copyouts for authenticated
+lsd3862171/start2069189/process49/epoch2/Darwin91/audit109. Platform errno45
+persists. Its raw syscall/public return, token words and numeric fallback are
+unmeasured. Original consumer bytes identify static call sites in
+libsystem_containermanager; those instructions are kept distinct from live
+arguments. Exact outer system-container return remains unmeasured; later
+manager xattr102/sandbox-extension78 and lsd enumeration POSIX45 are retained.
+
+Run1 stops before originals on historical marker lookup; the narrow tested
+lookup correction preserves PID/start/zombie checks. Run2 original controller
+exits0; its outer controller exits1 on immediate restoration membership before
+final-settled0. Accepted server3862419/start2095088 passes final provider/assets/
+inventory/accounts/five-role/census and Mach checks. Both runtime binds and
+all211 authored links reverse exactly; bridge598907/start528859 is reauthenticated.
+Final33 focused tests pass, zero skips. No full suite, debugger attach, provider
+rebuild, new prefix, native edit, delegation, commit or shared metric edit.
+Commit and shared gate integration remain coordinator-owned. Evidence and the
+exact remaining frozen kernel handoff request are in the report above.
+
 
 ## Receiving parent recovered, system-container refusal measured, 2026-10-28
 

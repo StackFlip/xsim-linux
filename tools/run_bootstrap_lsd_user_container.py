@@ -22,6 +22,7 @@ LIVE_RUNTIME = False
 CANDIDATE_STATE = None
 POST_HELPER_SECONDS = 660
 PARENT_START_OBSERVATION = False
+CLIENT_IDENTITY_OBSERVATION = False
 
 OLD = LARGE / 'bootstrap-container-manager-startup-20261027-r1'
 STATE = LARGE / 'bootstrap-lsd-post-getattrlist-20261026-r54/evidence'
@@ -203,7 +204,9 @@ def candidate_marker_lifetime(output, prepared, prefix):
     marker=Path(prefix)/'.init.pid'
     if not marker.exists():return None
     pid=int(marker.read_text().strip())
-    receipts=[prepared/'candidate-owner.stdout',*output.parent.glob('run*/candidate-owner.stdout')]
+    receipts=[prepared/'candidate-owner.stdout',*output.parent.glob('run*/candidate-owner.stdout'),
+              * (LARGE/'bootstrap-receiving-parent-start-20261028-r1').glob('run*/candidate-owner.stdout')]
+    receipts=list(dict.fromkeys(receipts))
     matches=[]
     for path in receipts:
         if not path.exists():continue
@@ -326,7 +329,7 @@ def container_action(action, role):
 
 
 def control_options():
-    return (['--parent-start-observation'] if PARENT_START_OBSERVATION else []) + ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else []) + (['--candidate-state',str(CANDIDATE_STATE),'--post-helper-seconds',str(POST_HELPER_SECONDS)] if CANDIDATE_STATE else [])
+    return (['--client-identity-observation'] if CLIENT_IDENTITY_OBSERVATION else []) + (['--parent-start-observation'] if PARENT_START_OBSERVATION else []) + ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else []) + (['--candidate-state',str(CANDIDATE_STATE),'--post-helper-seconds',str(POST_HELPER_SECONDS)] if CANDIDATE_STATE else [])
 
 
 def inner(action, role='accepted'):
@@ -465,6 +468,12 @@ def original_run():
         run('parent-list-before',caller+['list',label],90,False)
     stop=threading.Event();watch=threading.Thread(target=observe_originals,args=(stop,log,offset),daemon=True)
     watch.start();loaded=time.time()
+    validator_watch=None
+    if CLIENT_IDENTITY_OBSERVATION:
+        from tools.observe_bootstrap_client_identity import watch as watch_validator
+        server=json.loads((OUT/'candidate-owner.stdout').read_text())['server'][0]
+        validator_watch=threading.Thread(target=watch_validator,args=(stop,OUT/'validator-samples.jsonl',server['pid']),daemon=True)
+        validator_watch.start()
     try:
         run('load-original',caller+['load','/Volumes/SystemRoot'+str(config/'parent-job.plist')])
         if PARENT_START_OBSERVATION:
@@ -515,6 +524,7 @@ def original_run():
             except (OSError,ValueError) as error:
                 save(OUT/'parent-current-logs-refusal.json',dict(error=repr(error)))
         stop.set();watch.join(20)
+        if validator_watch:validator_watch.join(20)
         save(OUT/'unload-boundary.json',dict(unix_time=time.time(),load_unix=loaded))
         run('unload-original',caller+['unload','/Volumes/SystemRoot'+str(config/'parent-job.plist')],100,False)
         if (OUT/'overlay-link-repair.json').exists():
@@ -672,11 +682,12 @@ def registration():
 
 
 def main():
-    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME, CANDIDATE_STATE, POST_HELPER_SECONDS, PARENT_START_OBSERVATION
+    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME, CANDIDATE_STATE, POST_HELPER_SECONDS, PARENT_START_OBSERVATION, CLIENT_IDENTITY_OBSERVATION
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped','stage-runtime','reverse-runtime','live-runtime','reverse-live-runtime'])
     parser.add_argument('--role',default='accepted',choices=['accepted','candidate'])
     parser.add_argument('--parent-start-observation',action='store_true')
+    parser.add_argument('--client-identity-observation',action='store_true')
     parser.add_argument('--recover',action='store_true')
     parser.add_argument('--restore',action='store_true')
     parser.add_argument('--verify-restored',action='store_true')
@@ -693,6 +704,7 @@ def main():
     parser.add_argument('--post-helper-seconds',type=int,default=660)
     args=parser.parse_args()
     PARENT_START_OBSERVATION=args.parent_start_observation
+    CLIENT_IDENTITY_OBSERVATION=args.client_identity_observation
     CANDIDATE_STATE=args.candidate_state
     POST_HELPER_SECONDS=args.post_helper_seconds
     OUT=args.output

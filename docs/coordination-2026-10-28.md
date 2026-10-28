@@ -617,3 +617,40 @@ work can reuse its frozen candidate/prefix to diagnose the genuine launchctl
 wait while bootstrap and display continue on their own containers.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap audited identity returns and successful fresh validation
+
+The exact isolated validator accepts original lsd in1.8107seconds, and unchanged
+composition28610be8's live validator ACCEPTs with crypto_error0/valid1. Two fresh
+audited IDENTITY requests return0 and copy22 bytes of com.apple.lsd; historical
+server logs now join the earlier two raw replies to-22. Actual live validator
+argv/environment/child lifetime/output paths are observed, while its server
+wait syscall/status and the old timed-out child's history remain missing.
+No prerequisite repair, signing-policy change or timeout extension is justified.
+Evidence: `.cache/evidence/bootstrap-client-identity-20261028-r1/report.md`.
+
+Platform errno45 persists. Exported pinned original libsystem_containermanager
+shows a public-result4 test and retained active-platform fallback; that static
+flow does not measure raw arguments/return or dynamic fallback value. Manager
+continues into xattr102/sandbox-extension78; outer container/resource/registration
+remain unmeasured. The next raw platform/validator diagnostic needs a tested
+frozen kernel-owned handoff. The earlier NOT_CODESIGNED result is historical,
+not assigned to the successful fresh IDENTITY replies.
+
+One genuine helper records spawn0/wait0/status0. The original controller0 runs
+400.0279seconds; outer1 retains immediate restoration refusal and settled0 pass.
+Both binds/211links reverse, config pins match, candidate stops and fresh accepted
+3862419/start2095088 passes ten providers/72assets/22inventory/accounts/five roles/
+Mach/census with real bridge598907/start528859. Final33 tests pass. All six child
+source pins match after excluding the coordinator's durable queue insertion.
+No debugger, native edit or competing full suite occurs. The completed result
+arrived during the docs-only queue fix and is integrated separately now.
+
+Durable queues frombb19491 remain in all owner notes and the index. Display's
+new result had overwritten its queue; integration restores the exact committed
+section before staging that result. With bootstrap's raw-diagnostic dependency
+awaiting a kernel handoff, its queued unote lifetime is eligible for the next
+owned measured round; display retains its ready registration advance. Counts,
+priorities and GUI checks are unchanged by this integration.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
