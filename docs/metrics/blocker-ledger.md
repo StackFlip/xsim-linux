@@ -744,3 +744,27 @@ cross-session error134 at lines17-18 and completes bootstrap import at lines19
 and38. It proves completed dual-domain imports, not disappearance of rejection
 messages, daemon main, full lifecycle or GUI acceptance. This annotation adds
 no second clear for the already counted spawn-hook repair.
+
+### HID runloop wake / notification-port SIGSEGV
+
+Counted 2026-10-15, display, `d69f97f` through `2152253`. **Unverified** as the
+compound item. The runloop part passes later, but the faulting Close operation
+does not. Linkage is `4dd5f03` public-stop wake, `47a38ec`/`02fc0aa` NULL-port
+diagnosis, `2837b72` skipped Close, then `4ff961c` timed-wait passage.
+`.cache/evidence/native-aux-dispatch-timer-20261017/summary.json:35` records
+`timed_runloop_result=3`, line38 records `hid_probe_exit_code=0`, and line39 says
+`public_stop_called=false`.
+
+The unresolved call is explicit in
+`.cache/evidence/display-hid-close-field-v1/result.json:51` and `:52`:
+`close_entered=true`, `close_returned=false`; line48 captures SIGSEGV with
+RDI0/address0x18. The later natural teardown is an original-library component
+result that skips Close, not passage through it:
+`.cache/evidence/display-hid-natural-teardown-v1/runtime-v1b/client.stdout:205`,
+`:207` and `:216` record skipped Close, release return and exit0. No later
+counted blocker establishes supersession.
+
+Queued question for display, after current work on `xsim-display`: does original
+backboardd's natural teardown execute this same Close call, or use another
+release path? Capture the caller, argument and return without injecting the
+invalid NULL operation. This review starts no live task.

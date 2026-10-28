@@ -140,3 +140,22 @@ completed imports. No daemon-lifecycle or extra-clear claim follows. No queued
 measurement is needed for that duplicate counted item.
 
 Audit model: OpenAI gpt-6.1-sol.
+
+Display result: the counted HID runloop-wake/notification-port SIGSEGV item is
+**Unverified** as a compound item. Timed runloop passage is measured later;
+the NULL-port Close remains faulting, and successful natural teardown skips it.
+Exact fields/lines and commit linkage are in the ledger annotation. This is
+original-library component evidence, not proof of original backboardd teardown.
+
+## Owner queues after current rounds
+
+These stale-review questions are deferred until the receiving owner's current
+work finishes. They do not replace its existing Next priority and authorize no
+new live child as part of this review.
+
+### Display
+
+- HID teardown: does original backboardd naturally call the diagnosed Close
+  operation, or another release path? In a later owned `xsim-display` round,
+  capture caller/argument/return without injecting the invalid NULL call.
+  Origin: ledger2026-10-15 HID runloop-wake/notification-port item.
