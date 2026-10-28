@@ -341,3 +341,25 @@ without changing providers. Kernel's attribute correction and read-only bootstra
 capture preparation continue independently. Counts and GUI acceptance stay fixed.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap corrected-provider observation preparation
+
+The [read-only CSI capture plan](bootstrap-csi-observation-plan-20261028.md)
+specifies per-image authentication, original raw return, decoder fields, root
+branches, actual16-byte CFData and outer CoreServices result. Its data-only
+candidate transitions peak at four hardware sites; they are not executable
+capture code or qualification. Historical maps do not supply a same-lifetime CSI
+mapped-backing hash/live-byte receipt. Internal volume table-slot selection lacks
+an authenticated exposing site and remains separate. Evidence is
+`.cache/evidence/bootstrap-csi-observer-plan-20261028-r1/`.
+
+Kernel owns the live partial-attribute implementation/auxiliary measurement.
+Bootstrap receives only its completed frozen provider, then implements and
+qualifies the narrowest useful part of this capture. Exact signal/trap delivery,
+frame lifetime, transition cleanup and helper ownership need validation before
+attachment; static addresses and data are insufficient. No original ran in this
+plan study, and no Blocker/count/acceptance changes follow. Display's corrected
+registration-fault result is committed as2637dae; its integration hook passes13
+checks. Its next round targets the exact file open and authored staging producer.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
