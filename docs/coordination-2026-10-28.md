@@ -2011,3 +2011,72 @@ Next display round measures the actual following user-container or check-in
 operation on the same validated composition. Bootstrap and auxiliary continue.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary public spawn returns once; replay waits before its return
+
+Reviewed `.cache/evidence/native-lsd-start-boundary-20261028-r1/report.md`.
+Root verifies all six owned source/note hashes and all 546 final closure files.
+Two exact qualifications pass 31 checks each; 36 regressions pass. Verification
+is `.cache/evidence/coordinator-native-start-integration-20261028-r1/verification.json`.
+Attempt 1 prints original launch_sim_spawn return 0 and child 41, then original
+launchctl waits after retained request 1023 to launchd_sim. Attempt 2 retains
+helper66/birth4643416 waiting in recvmsg, joined to server call38 and matching
+buffer/OOL reads for header704/options3/send92/receive48/port1543, sent to Darwin19.
+These are retained post-processing bytes. Entry, trampoline handling and reply
+remain unmeasured; no backend cause or staging defect is assigned.
+
+Both commands exit 1 near 121 seconds. The authenticated helper's alarm120
+source does not prove dynamic signal delivery or an API errno. Both controllers
+now exit 0 with finite observer completion. Selected-mount exposure is retained;
+lsd/CoreServices and original volume/FSID consumption remain unreached. Both
+attempts reverse exposure/device/provider transactions and finish with aux
+verified stopped. Installed inode equality remains unmeasured. The Status,
+PORTING row and dependency index now name the measured earlier startup boundary.
+Next captures the trampoline's handling/reply, then request1023 if spawn returns.
+No ledger arithmetic or GUI acceptance change follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Completed owner results and refused auxiliary integration
+
+Bootstrap's recovered unote observer is committed separately as 7f2e779, with
+six staged qualification checks passing. Root verifies its three final pins,
+host/container qualification inputs and unchanged capture dependencies in
+`.cache/evidence/coordinator-bootstrap-unote-integration-20261028-r3/verification.json`.
+Three attempts remain recorded. The final original backboardd capture has 189
+events and 20 receives, but no qualifying disabled-DISPATCH2 deletion. The
+earlier flags0x196 case includes EV_ENABLE and is excluded; the read-only XNU
+condition at bsd/kern/kern_event.c:4211-4216 supports that distinction. The final
+240-second timeout command exits 124 with recorded clean detach, not a natural
+process-exit claim. Owner survival/kernel generations stay unproved. All three
+attempts restore accepted state; Status and the unote queue stay unchanged.
+
+The auxiliary code commit is refused by the ordinary hook. Immutable tree
+17ce994571d8875ac873696a7cd2975933282d13 runs 278 tests in 376.376 seconds,
+with three failures. The completed receipt takes 381.584862 seconds. Two
+OwnedNestedPrelookupTests fail at server.communicate(timeout=7); the bounded
+case instead observes exited, with raw exit78 and no issued go marker. These
+are distinct symptoms. No hook, deadline or assertion is bypassed. The five
+auxiliary source/test changes remain staged, with their exact measured source
+closures and diff preserved. This documentation checkpoint commits the measured
+Status/table/index and integration stop while explicitly leaving code pending.
+
+Read-only triage is retained at
+`.cache/evidence/coordinator-staged-suite-triage-20261028-r1/report.md`.
+The fixture/module pins match the earlier 153-pass scope, but complete binary/
+environment equivalence and a shared historical cause remain unproved. The
+older 126-case cleanup failures were different cases; their filesystem-wait
+attribution cannot be transferred. Raw export stdout/stderr/receipt hashes are
+in completed-hook.json beside the triage. The next focused replay adds retention
+for partial streams, pipe holders, thread waits and gate/deadline transitions,
+with existing bounds and assertions retained.
+
+Next bootstrap work pairs that focused maintenance with receiving the already
+frozen volume provider and measuring its own selected lsd request. The handoff
+explicitly permits independent bootstrap receiving; no auxiliary success is
+invented. The unote question stays queued for a justified current natural
+deletion. Auxiliary instead captures trampoline handling/reply for request704,
+then request1023 if spawn returns. Display continues its existing original lsd
+follow-up. Metrics and four GUI acceptance checks remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

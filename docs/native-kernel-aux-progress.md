@@ -1,7 +1,55 @@
 ## Status
-Blocker: Original lsd's selected runtime mount getattrlist fails Linux openat with ENOENT before volume packing, leaving CSI preparation false and VolumeID null.
-Evidence: .cache/evidence/native-lsd-volume-attributes-20261028-r1/report.md
-Next: Expose the exact selected read-only host-runtime-mount row in the owned candidate namespace, then measure its volume packing and actual FSID getter/store.
+Blocker: Original launch_sim_spawn can wait without a reply to simulator trampoline Mach request 704; one successful spawn still leaves original launchctl waiting on launchd_sim before lsd starts.
+Evidence: .cache/evidence/native-lsd-start-boundary-20261028-r1/report.md
+Next: Capture simulator trampoline handling and reply for the helper's joined request 704, then original launchctl's request 1023 if spawn returns.
+
+## Auxiliary original startup boundary, 2026-10-28
+
+OpenAI gpt-6.1-sol measures two runs on unchanged va1p, provider snapshot
+65425a4d and the existing staged device. No authored staging defect is proved.
+Attempt1 actually prints launch_sim_spawn result0/child41. Its helper later
+waits with retained message705; authenticated original launchctl99/Darwin41
+sends a24-byte request with retained ID1023 to launchd_sim/Darwin18 and waits.
+There is no sampled launch_sim_waitpid return. Command exit1 after121.215113
+seconds is separate from every original API result and from the helper's
+source-level alarm120; dynamic alarm delivery is not established.
+
+Attempt2 helper66/birth4643416/Darwin21 is sampled in Linux recvmsg on fd1023.
+The server's outstanding call38 reads its matching buffer, including a3039-byte
+out-of-line extent, and sends a Mach request to Darwin19. Repeated current stack
+frames join PID/TID and buffer address to that call: options3, send92/receive48,
+receive port1543, retained header704. These are retained bytes after server
+processing, not captured entry bytes. No matching call38 reply or public spawn
+return is observed before command exit1 after121.312441 seconds. Original
+launchd_sim and the simulator trampoline remain distinct process identities.
+Linux wait-channel names and mapped images do not establish a cause.
+
+Both runs authenticate original pins, helper contract/current argv, process
+births and namespace identities. The retained successful volume command differs
+only in output paths; helper contract and original hashes agree. Historical
+staging-content equality and functional service readiness are not established.
+The selected-row/exposure ordering is checked in each live server namespace.
+Both binds fail access13, unwind and use the same pinned read-only allow_other
+DMG transaction. No provider, namespace design or Apple file changes.
+
+Finite observer readiness and cleanup replace the unbounded post-helper wait.
+Successful spawn allows at most60 seconds of continuation on the next run;
+failed/no-result startup stops readiness observation immediately. Neither run
+reaches the qualified lsd/CoreServices attach condition, so exact selected-volume
+packing and FSID getter/store remain unmeasured. The volume renderer passes31
+synthetic signal/trap/fault/detach checks before each run;36 focused controller
+and passive-observer regressions pass. Full discovery remains for integration.
+The passive extension uses proc reads only, with no ptrace or signals.
+
+Both helper outcomes and controller exit0 are retained. Both mount exposures
+and created directories reverse, device baselines return by rename and ten
+providers pass quiet checks. Final read-only verification passes on aux and the
+container is stopped. Installed mode/UID/GID/mtime match the retained metadata;
+original inode equality remains unmeasured. Preparation source-copy/import
+failures are retained separately; no original ran during them. Shared source
+dependencies are frozen; r2 evidence is preserved. Commit pending coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Selected volume mount exposure and unreached continuation, 2026-10-28
 
