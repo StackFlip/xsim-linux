@@ -298,7 +298,7 @@ def record(name, argv, timeout=90):
     if r.returncode: raise RuntimeError((name,r.returncode,r.stderr[-2000:]))
     return r.stdout
 
-def host_prepare():
+def host_prepare(reuse=False):
     import hashlib,shutil
     D=['docker','exec','--user','root','xsim-display']
     entry=json.loads(record('entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
@@ -308,6 +308,19 @@ def host_prepare():
     for name,dest in {'darlingserver':'/usr/bin/darlingserver','libsystem_kernel.dylib':'/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib','libxsim_kernel.dylib':'/usr/libexec/darling/usr/lib/system/libxsim_kernel.dylib'}.items():
         record('install-'+name,['docker','cp',BASE/'display-lsd-r10/capsule'/name,'xsim-display:'+dest])
         mode=entry['files'][dest]['mode'];record('mode-'+name,D+['chmod',oct(mode)[2:],dest])
+    if not reuse:
+        host_start_bridge()
+    record('start-candidate',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B','/workspace/tools/run_display_owned_server.py','serve',OUTPUT,'candidate',BASE/'display-l10-prefix'])
+    for _ in range(550):
+        if (OUTPUT/'candidate/startup-completed').exists():break
+        time.sleep(.1)
+    a=json.loads(record('candidate-live',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-lsd-r10/provider/snapshot.json']))
+    assert len(a['server'])==1 and not a['originals'];(OUTPUT/'candidate-identity.json').write_text(json.dumps(a['server'][0],indent=2))
+    if reuse: return
+    host_build_clients()
+    host_witness()
+
+def host_start_bridge():
     bridge=BASE/'evidence/display-post-getter-20261026-r6/power/iokit_power_bridge'
     proc=subprocess.Popen([str(bridge),'--socket',str(OUTPUT/'power.sock'),'--log',str(OUTPUT/'bridge.jsonl'),'--owner','display'],stdout=(OUTPUT/'bridge.stdout').open('wb'),stderr=(OUTPUT/'bridge.stderr').open('wb'),start_new_session=True)
     (OUTPUT/'bridge-identity.json').write_text(json.dumps(identity(proc.pid),indent=2))
@@ -315,12 +328,8 @@ def host_prepare():
         if (OUTPUT/'power.sock').is_socket():break
         time.sleep(.1)
     assert (OUTPUT/'power.sock').is_socket()
-    record('start-candidate',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B','/workspace/tools/run_display_owned_server.py','serve',OUTPUT,'candidate',BASE/'display-l10-prefix'])
-    for _ in range(550):
-        if (OUTPUT/'candidate/startup-completed').exists():break
-        time.sleep(.1)
-    a=json.loads(record('candidate-live',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-lsd-r10/provider/snapshot.json']))
-    assert len(a['server'])==1 and not a['originals'];(OUTPUT/'candidate-identity.json').write_text(json.dumps(a['server'][0],indent=2))
+
+def host_build_clients():
     # Framework calls and Preferences remain the retained original inputs.
     tbd=(PRIOR/'client-libSystem.tbd').read_text().replace('_getpid,','_getpid, _getuid, _geteuid,')
     (OUTPUT/'client-libSystem.tbd').write_text(tbd)
@@ -331,7 +340,6 @@ def host_prepare():
         record(name+'-compile',args+['-c','/home/sal/dev/xsim-linux/tools/display_ls_client.c','-o',OUTPUT/(name+'.o')])
         record(name+'-link',['ld64.lld','-arch','x86_64','-platform_version','ios-simulator','26.5','26.5','-o',OUTPUT/name,OUTPUT/(name+'.o'),OUTPUT/'client-libSystem.tbd'])
         (OUTPUT/name).chmod(0o555)
-    host_witness()
 
 def host_witness():
     D=['docker','exec','--user','root','xsim-display']
@@ -433,8 +441,11 @@ def bridge_auth():
     assert '--owner display' in bytes.fromhex(row['argv_hex']).replace(b'\0',b' ').decode()
     print(json.dumps(dict(identity=row,fds=fds,exe_sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),socket=str(OUTPUT/'power.sock')),indent=2))
 
-def host_measure():
+def host_measure(observe=False):
     D=['docker','exec','--user','root','xsim-display']
+    observer=None
+    if observe:
+        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/launch_qualified_observer.py','--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer','/workspace/tools/observe_display_client_exit.py','--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B','/workspace/tools/observe_display_client_exit.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
     watch=subprocess.Popen(D+['python3','-B','/workspace/tools/run_display_ls_client.py','watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
     log=BASE/'display-l10-prefix/private/var/log/dserver.log'
     offset=log.stat().st_size
@@ -442,14 +453,65 @@ def host_measure():
         record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','run',OUTPUT],430)
     finally:
         (OUTPUT/'watch-mainlog-stop').touch();watch.wait(timeout=15)
+        if observer is not None: observer.wait(timeout=20)
         with log.open('rb') as f:
             import shutil
             f.seek(offset)
             with (OUTPUT/'backend-raw.log').open('wb') as out: shutil.copyfileobj(f,out,1024*1024)
         (OUTPUT/'backend-index.json').write_text(json.dumps(dict(path=str(log),offset=offset,end=log.stat().st_size)))
+        from run_display_ls_client import compare_executed_environment
+        summary=json.loads((OUTPUT/'passive-mainlog/summary.json').read_text())
+        request=json.loads((OUTPUT/'mainlog-request.json').read_text())
+        target='/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim')
+        rows=[compare_executed_environment(request,row) for row in summary['known'].values()
+              if bytes.fromhex(row['argv_hex']).split(b'\0')[0].decode()==target]
+        (OUTPUT/'executed-environment.json').write_text(json.dumps(rows,indent=2)+'\n')
+
+
+
+def recover_observer_orphans():
+    """Recover only display after a debugger namespace helper escaped its parent."""
+    D=['docker','exec','--user','root','xsim-display']
+    record('before-orphan-recovery',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json'])
+    record('accepted-stop-for-recovery',D+['touch',OUTPUT/'accepted-restored/stop'])
+    for _ in range(600):
+        if (OUTPUT/'accepted-restored/final.json').exists():break
+        time.sleep(.1)
+    assert json.loads((OUTPUT/'accepted-restored/final.json').read_text())['echild']
+    record('restart-owned-display',['docker','restart','xsim-display'],90)
+    record('remount-original-readonly',['docker','exec','--user','root','-d','xsim-display','env','LD_LIBRARY_PATH='+str(BASE/'display-root-runtime-environment-v5/fuse-lib'),BASE/'apfs-fuse/build/apfs-fuse','-o','ro,allow_other','/runtime-image.dmg','/ios-mount-root'])
+    record('accepted-stale-init-after-restart',D+['python3','-c',"from pathlib import Path;import sys;p=Path(sys.argv[1]);p.rename(sys.argv[2]) if p.exists() else None",BASE/'display-ofd-r7-prefix/.init.pid',OUTPUT/'accepted-stale-init-after-restart'])
+    record('start-recovered-accepted',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B','/workspace/tools/run_display_owned_server.py','serve',OUTPUT,'accepted-recovered',BASE/'display-ofd-r7-prefix'])
+    for _ in range(550):
+        if (OUTPUT/'accepted-recovered/startup-completed').exists():break
+        time.sleep(.1)
+    record('recovered-input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
+    record('recovered-census',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json'])
+
+
+def exit78_prepare():
+    import shutil
+    old=BASE/'display-ls-client-init-scope-20261028-r1'
+    D=['docker','exec','--user','root','xsim-display']
+    a=json.loads(record('accepted-entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+    owner=json.loads((old/'accepted-restored/supervisor.json').read_text())
+    assert len(a['server'])==1 and a['server'][0]['ppid']==owner['pid'] and not a['originals']
+    record('accepted-stop',D+['touch',old/'accepted-restored/stop'])
+    for _ in range(600):
+        if (old/'accepted-restored/final.json').exists():break
+        time.sleep(.1)
+    assert json.loads((old/'accepted-restored/final.json').read_text())['echild']
+    for name in ['bridge-identity.json','original-images.json','ls-client-logged-sim']:
+        shutil.copy2(old/name,OUTPUT/name)
+    (OUTPUT/'power.sock').symlink_to(old/'power.sock')
+    host_prepare(reuse=True)
+    record('input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
 
 if __name__ == '__main__':
-    if sys.argv[1] == 'bridge-auth': bridge_auth()
+    if '--output' in sys.argv:
+        at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
+    if sys.argv[1] == 'exit78-prepare': exit78_prepare()
+    elif sys.argv[1] == 'bridge-auth': bridge_auth()
     elif sys.argv[1] == 'stop-controller': stop_controller()
     elif sys.argv[1] == 'input-auth': input_auth()
     elif sys.argv[1] == 'command': owned_command(sys.argv[2],sys.argv[3],sys.argv[4:])
@@ -457,7 +519,9 @@ if __name__ == '__main__':
     elif sys.argv[1] == 'prepare': host_prepare()
     elif sys.argv[1] == 'witness': host_witness()
     elif sys.argv[1] == 'measure': host_measure()
+    elif sys.argv[1] == 'observe': host_measure(observe=True)
     elif sys.argv[1] == 'restore': host_restore()
+    elif sys.argv[1] == 'recover-observer-orphans': recover_observer_orphans()
     elif sys.argv[1] == '--relay':
         program, arguments = sys.argv[2], json.loads(sys.argv[3])
         try: os.execvpe(program, arguments, os.environ)

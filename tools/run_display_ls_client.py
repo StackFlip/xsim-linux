@@ -485,6 +485,29 @@ class FiniteController:
 
 
 
+def executed_environment(pid):
+    raw = (Path('/proc')/str(pid)/'environ').read_bytes()
+    return dict(environment_hex=raw.hex(),
+                environment=[entry.decode(errors='replace') for entry in raw.split(b'\0')])
+
+
+def compare_executed_environment(request, process):
+    """A serialized request is not evidence of the environment selected at exec."""
+    args = request['command']
+    requested = dict(entry.split('=', 1) for entry in args[args.index('--')+1:])
+    actual = {}
+    for entry in process['environment']:
+        if '=' in entry:
+            key, value = entry.split('=', 1)
+            actual.setdefault(key, []).append(value)
+    differences = {key: dict(requested=value, executed=actual.get(key, []))
+                   for key, value in requested.items() if actual.get(key) != [value]}
+    return dict(pid=process['pid'], birth=process['birth'], observed_unix=process['unix'],
+                requested=requested, executed=actual, differences=differences,
+                requested_environment_reached_exec=not differences,
+                environment_hex=process['environment_hex'])
+
+
 def caller_environment(source):
     result = dict(source)
     result['XSIM_RUNTIME_HOST_INIT'] = '0'
@@ -554,7 +577,7 @@ def watch(output):
        if '/RuntimeRoot/' in maps or b'host-lookup' in argv or b'host-pwlookup' in argv or b'/sbin/launchd' in argv or b'bootstrap-runtime-launch' in argv or b'ls-client-sim' in argv:
         rows.append(row);key=f'{pid}-{birth}'
         if key not in known or known[key]['argv_hex']!=argv.hex():
-         known[key]=row;(out/(key+'-'+str(time.time_ns())+'-proc.json')).write_text(json.dumps(dict(**row,status=(p/'status').read_text(),maps=maps,fds={q.name:os.readlink(q)for q in(p/'fd').iterdir()},syscall=(p/'syscall').read_text(),mountinfo=(p/'mountinfo').read_text()),indent=2))
+         row.update(executed_environment(pid));known[key]=row;(out/(key+'-'+str(time.time_ns())+'-proc.json')).write_text(json.dumps(dict(**row,status=(p/'status').read_text(),maps=maps,fds={q.name:os.readlink(q)for q in(p/'fd').iterdir()},syscall=(p/'syscall').read_text(),mountinfo=(p/'mountinfo').read_text()),indent=2))
         for rel,spec in specs.items():
          if argv.split(b'\0')[0].decode(errors='replace') not in spec.argv0 or key in auth:continue
          try:auth[key]=dict(relative_image=rel,**authenticate(pid,spec,birth));(out/(key+'-auth.json')).write_text(json.dumps(auth[key],indent=2))

@@ -1,7 +1,45 @@
 ## Status
-Blocker: Original launchd_sim spawns the LaunchServices client, but caller-only initializer flag zero still yields natural exit 78 before its first-main witness or original lsd registration and lookup.
-Evidence: .cache/evidence/display-ls-client-init-scope-20261028-r1/report.md
-Next: Measure the executed client's actual environment and exact pre-main operation producing exit 78 with default stdio and the frozen service composition.
+Blocker: The LaunchServices client executes with initializer flag one and its project constructor exits 78 after initialization returns 1102, before its main witness or original lsd calls.
+Evidence: .cache/evidence/display-client-exit78-20261028-r1/report.md
+Next: Measure why the original spawn route selects initializer flag one over the caller request for zero, then apply a client-scoped correction at the executed environment.
+
+## Executed client exit decision (2026-10-28)
+
+Three original replays retain the same candidate prefix/accounts, frozen receiving
+composition, default stdio, original APIs and real Preferences. Passive capture
+finds exactly one requested/executed mismatch: XSIM_RUNTIME_HOST_INIT=0 in the
+request becomes exactly one =1 in the actual client environment. The first
+replay returns original spawn0/child40 and wait0/status19968 naturally.
+
+The third replay binds Linux1014/birth751543 to Darwin179 and the mapped frozen
+XsimRuntimeHostInitSim binary400bbfd7. At image offset0xea0 the actual getenv
+result points to "1". At0xf20 initialization has returned1102 in eax/esi. At0xf35
+the executed constructor reaches mov edi,78 followed by its jump to _exit.
+Original wait returns0/status19968 before explicit cleanup. This identifies the
+project exit decision with high confidence. The exact failed lookup within the
+initializer and the environment precedence inside the original manager remain
+unjoined. No main witness or original lsd/API result is claimed.
+
+The syscall observer replay slows loading until the unchanged helper alarm
+expires, without an exit-site observation. Its failure is retained. The final
+breakpoint observer passes real host and container signal/trap/fault tests before
+attachment. Earlier qualification failures, including repeated software traps
+and the container's absent compiler, remain in receipts. The synthetic fixture
+is compiled on the host and source/binary-hash verified in the container.
+The observer now owns debugger helpers as a subreaper. The two existing orphan
+GDB namespace helpers require recovery of only display's container. The final
+report verifies accepted425701eb/report0fe34c85, ten provider hashes,687 assets,
+server27/birth780196 under owner19, the real bridge/socket/inhibitor and a passing
+Mach control. The final census has no originals, tracers or zombies. Ten focused
+tests pass with zero skips; broad discovery is not rerun.
+
+The narrow implemented correction is evidentiary: the controller compares the
+executed environment to the serialized request and reports a mismatch rather
+than asserting caller scope took effect. No provider/backend or service
+configuration changes, commit, delegation, broad discovery or other-owner edits
+occur. Coordinator integration is pending. This round's contributor is:
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Caller-only initializer comparison after recovery (2026-10-28)
 
