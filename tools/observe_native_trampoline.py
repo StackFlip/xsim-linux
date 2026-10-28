@@ -32,8 +32,8 @@ def packet(read,address,capacity):
 def render(config,source_root=None):
     script=base_render(config,source_root)
     script=script.replace('def memory(a, n):','from tools.observe_native_trampoline import packet\ndef memory(a, n):')
-    script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist))',
-        "word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, packet=lambda a,n:packet(memory,a,n), len_events=lambda:len(state['events'])))")
+    script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
+        "word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, packet=lambda a,n:packet(memory,a,n), len_events=lambda:len(state['events']),")
     return script.replace("emit('fault_delivery',signal=last_signal)","emit('fault_delivery',signal=last_signal,backtrace=gdb.execute('bt 24',to_string=True))")
 
 
@@ -45,8 +45,13 @@ def configure(main,kernel):
                     fat_offset=raw.find(m.data[:32])),m
     config,m=image(main);k,km=image(kernel)
     config.update(images=dict(kernel=k),initial=['transport','handler','operation'],max_events=2000)
-    config['stages']=dict(
-        transport=dict(vm=km.symbols['_mach_msg_overwrite_trap'],image='kernel',remember=True,
+    config['stages']=capture_stages(km.symbols['_mach_msg_overwrite_trap'])
+    return config
+
+
+def capture_stages(transport_vm):
+    return dict(
+        transport=dict(vm=transport_vm,image='kernel',remember=True,
             capture=dict(generation='len_events()',options='rsi',send_size='rdx',receive_size='rcx',receive_port='r8',
                 entry="packet(rdi,rdx) if rsi & 1 else None",receive_address='word(rsp+16) or rdi'),
             next_address='word(rsp)',add=['transport_return']),
@@ -59,8 +64,6 @@ def configure(main,kernel):
             entry="saved['handler']",reply="packet(saved['handler']['output'],48)",result='rax'),static_add=['handler']),
         handler_reject=dict(vm=0x10000161a,selected_only=True,remove=['handler_return'],capture=dict(entry="saved['handler']",reply="packet(saved['handler']['output'],48)"),static_add=['handler']),
         operation=dict(vm=0x1000006c2,once=False,capture=dict(caller='word(rsp)',args='opaque(rsp,64)',arg1='rdi',arg2='rsi',arg3='rdx')))
-    return config
-
 
 def capture(controller,stop,ready):
     r=controller;out=r.OUT/'trampoline';out.mkdir();seen=set();children=[]
@@ -77,10 +80,24 @@ def capture(controller,stop,ready):
             record=controlled_debugger([str(debugger),'-q','-nx','-batch','-p',str(p['pid']),'-ex','thread apply all bt 24','-ex','info registers','-x',str(script)],out/'stop',180,out/'stdout',out/'stderr')
             (out/'receipt.json').write_text(json.dumps(record))
         except BaseException as error:(out/'error.json').write_text(json.dumps(repr(error)))
+    def server_trace(p):
+        try:
+            from tools.observe_native_port_join import configure as server_config,render as server_render,SERVER_SHA
+            image=Path('/usr/bin/darlingserver')
+            if r.sha(image)!=SERVER_SHA:raise ValueError('installed server pin mismatch')
+            config=server_config(image);config.update(pid=p['pid'],start_ticks=p['start'],release_path=str(out/'server-armed'))
+            script=out/'server.gdb';script.write_text(server_render(config,r.ROOT))
+            debugger=r.DATA/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
+            record=controlled_debugger([str(debugger),'-q','-nx','-batch',str(image),'-p',str(p['pid']),'-x',str(script)],out/'stop',180,out/'server.stdout',out/'server.stderr')
+            (out/'server-receipt.json').write_text(json.dumps(record))
+        except BaseException as error:(out/'server-error.json').write_text(json.dumps(repr(error)))
+    server_seen=False
     ready.set()
     try:
         while not stop.is_set():
             for p in r.processes():
+                if p['comm']=='darlingserver' and not server_seen:
+                    server_seen=True;worker=threading.Thread(target=server_trace,args=(p,));worker.start();children.append(worker)
                 if p['comm']!='mldr' or p['argv'].strip()!='launchd_sim_trampoline_tank' or seen:continue
                 try:
                     maps=Path('/proc',str(p['pid']),'maps').read_text()

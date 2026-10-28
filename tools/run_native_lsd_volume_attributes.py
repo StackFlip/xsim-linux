@@ -319,8 +319,19 @@ def boundary_capture(controller, stop):
         try:observe(controller.OUT/'passive',controller.PREFIX/'private/var/log/dserver.log',stop,ready)
         except BaseException as error:errors.append(repr(error));ready.set()
     worker=threading.Thread(target=passive)
-    worker.start()
+    trampoline=None
     try:
+        worker.start()
+        if '--trampoline-request' in sys.argv:
+            from tools.observe_native_trampoline import capture as trace
+            trace_ready=threading.Event()
+            trampoline=threading.Thread(target=trace,args=(controller,stop,trace_ready))
+            trampoline.start()
+            if not trace_ready.wait(10):raise RuntimeError('trampoline readiness deadline')
+            deadline=time.monotonic()+6
+            while not all((controller.OUT/('trampoline/'+name)).exists() for name in ['armed','server-armed']) and time.monotonic()<deadline:time.sleep(.05)
+            if not all((controller.OUT/('trampoline/'+name)).exists() for name in ['armed','server-armed']):
+                raise RuntimeError('trampoline not armed before helper')
         if not ready.wait(10):raise RuntimeError('passive readiness deadline')
         if errors:raise RuntimeError(errors)
         controller.save('passive-ready',dict(unix=time.time()))
@@ -330,8 +341,9 @@ def boundary_capture(controller, stop):
             if not stop.is_set():raise
     finally:
         stop.set();worker.join(10)
+        if trampoline:trampoline.join(25)
         controller.save('passive-completion',dict(alive=worker.is_alive(),errors=errors))
-        if worker.is_alive() or errors:raise RuntimeError('passive completion failed: '+repr(errors))
+        if worker.is_alive() or (trampoline and trampoline.is_alive()) or errors:raise RuntimeError('observer completion failed: '+repr(errors))
 
 
 def main():
@@ -339,11 +351,12 @@ def main():
         return access_check(sys.argv[sys.argv.index('--access-check')+1])
     global OUT
     boundary='--start-boundary' in sys.argv
-    if boundary:OUT=D/'native-lsd-start-boundary-20261028-r1'
+    if boundary:OUT=D/('native-trampoline-port-join-20261028-r1' if '--trampoline-request' in sys.argv else 'native-lsd-start-boundary-20261028-r1')
     verify_candidate_provider(BUILD/'provider',PROVIDER_PIN)
     forwarded=[flag for flag in ['--attempt5','--attempt4','--attempt3','--attempt2'] if flag in sys.argv]
     attempt=forwarded[0][2:] if forwarded else 'attempt1'
     if boundary:forwarded.append('--start-boundary')
+    if '--trampoline-request' in sys.argv:forwarded.append('--trampoline-request')
     r.OUT=OUT/attempt;r.OUT.mkdir(parents=True,exist_ok=True)
     r.PREFIX=PREFIX;r.PREPARED=STAGE;r.FROZEN=BUILD;r.PIN=PIN;r.PREPARED_PROVIDER_PIN=PROVIDER_PIN
     if '--summarize' in sys.argv:

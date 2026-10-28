@@ -258,3 +258,32 @@ class RecoveryRegressionTests(unittest.TestCase):
     def test_failed_bind_unmount_prevents_second_connection(self):
         with self.assertRaisesRegex(RuntimeError,'unmount failed'):
             ExposureTests().run_expose(13,[dict(mount_point=c.SELECTED,root='/',options=['ro'],filesystem='fuse',source=c.DMG,super_options=['ro'])],unmount_exit=1)
+
+class BoundaryCleanupTests(unittest.TestCase):
+    def refusal(self, readiness):
+        import threading
+        from types import SimpleNamespace
+        stop=threading.Event();threads=[]
+        real_thread=threading.Thread;real_event=threading.Event
+        def thread(*args,**kwargs):
+            t=real_thread(*args,**kwargs);threads.append(t);return t
+        def passive(out,log,stop,ready):
+            ready.set();stop.wait(2)
+        def trace(controller,stop,ready):
+            if readiness:ready.set()
+            stop.wait(2)
+        class Event:
+            def __init__(self):self.event=real_event()
+            def set(self):self.event.set()
+            def wait(self,timeout):return self.event.wait(.03)
+        with tempfile.TemporaryDirectory() as d:
+            controller=SimpleNamespace(OUT=Path(d),PREFIX=Path(d),save=lambda *a:None)
+            with patch.object(c.sys,'argv',['test','--trampoline-request']),patch.object(c,'threading',SimpleNamespace(Thread=thread,Event=Event)),patch('tools.observe_native_launchctl_request.observe',passive),patch('tools.observe_native_trampoline.capture',trace),patch.object(c,'capture') as capture,patch.object(c.time,'monotonic',side_effect=[0,7]):
+                with self.assertRaisesRegex(RuntimeError,'not armed' if readiness else 'readiness deadline'):
+                    c.boundary_capture(controller,stop)
+                capture.assert_not_called()
+        self.assertEqual(len(threads),2)
+        self.assertTrue(stop.is_set())
+        self.assertTrue(all(not t.is_alive() for t in threads))
+    def test_readiness_deadline_joins_both_threads(self):self.refusal(False)
+    def test_arming_refusal_joins_both_threads(self):self.refusal(True)

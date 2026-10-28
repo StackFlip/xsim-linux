@@ -2490,3 +2490,32 @@ Then release the queued original mount capture and auxiliary immutable full
 discovery from the actual committed base. No acceptance or metric changes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Fixed predecessor and partial auxiliary source checkpoints
+
+Fixture repair7bc034a passes128 staged checks. Auxiliary predecessor78974e3
+passes360 checks in311.985 seconds and commits exactly the five previously
+staged entries. Display receiving-task/result7f62150 passes75 staged checks,
+including the integration-only partial-header retention fix. These affected
+scopes do not replace complete discovery.
+
+The six later auxiliary source/test files still match their returned final
+hashes and now receive their separate checkpoint. Their evidence remains
+`.cache/evidence/native-trampoline-port-join-20261028-r1/report.md` and
+`.cache/evidence/coordinator-native-port-review-20261028-r1/report.md`.
+Sender slot10/object0x624567ac0d70 is a partial table sample. Generations33/34
+remain distinct; receiver/queue/lock/lifetime/routing proof is absent. The final
+null-link guard is offline-only. Snapshot field loss and receiver-union/table
+validity blockers remain. The complex --trampoline-request path stays outside
+the next original route until those blockers are fixed and qualified. The
+passive --start-boundary route pursues fresh request1023 and the demonstrated
+lsd observer image-match failure after full discovery releases auxiliary.
+
+The read-only display bootstrap routing review is running independently to
+prepare the actual manager/table/bridge-register701 join. No further live owner
+is created by that static work. After the final source checkpoint, freeze the
+actual committed base for auxiliary full discovery and release bootstrap's
+queued original mount-identity capture. No original gate or metric changes
+follow from these preservation checks.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
