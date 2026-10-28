@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-filesystem-lifetime-routing-20261029-r1/report.md`.
-Next: Qualify authored public interposition on the measured getmntinfo/getfsstat route and required aliases before implementing a shared descriptor-backed filesystem identity registry.
+Evidence: `.cache/evidence/bootstrap-filesystem-interposition-20261029-r1/report.md`.
+Next: Measure which original stat or extended-stat entry supplies st_dev for the same selected URL before implementing the shared descriptor-backed filesystem identity registry.
 
 ## Queued after current work
 
@@ -12,6 +12,42 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original public filesystem interposition, 2026-10-29
+
+Evidence is `.cache/evidence/bootstrap-filesystem-interposition-20261029-r1/report.md`.
+An authored forwarding/counting library covers21 host public imports using14
+distinct-address tuples. The actual Simulator variant imports only its seven
+canonical entry names. Fixture missing-path and invalid-fd cases preserve errors;
+a direct private getfsstat64 count returns47 with counter delta0. Extended stat,
+__mac_getfsstat and statfs_ext/fstatfs_ext remain uncovered. These fixtures are
+preparation, separate from original execution.
+
+Qualified original lsd3956567/birth5988642 records979 events, actual detach and
+TracerPid0. Original libsystem_c getmntinfo_internal enters the authored wrapper
+six times from0x26d74/0x26df5, with captured caller bytes matching its mapped image.
+Each forwards through unchanged c0639e7f public0x42ebc/syscall347/private0x620a0;
+private and wrapper returns agree49/48. The selected row40 joins converter186-189,
+fd14/device126/inode1/attachment1712 and successful preparation244. Its140-byte
+record retains hash6fb3b25e. Allocation140373077812992 still reaches the zero getter
+and store, AL1/null VolumeID result and registration-10813. No FSID, registry,
+provider/server or Apple-file edit. Other original aliases remain unproved.
+
+All original/unload/shutdown and bind reversals pass. Immediate accepted membership
+fails and is retained; settled31 and independent owner/Mach/bridge/closing checks
+pass on accepted3956805/birth6023796. Bridge598907/birth528859 and protected FUSE
+connections125/126 retain their identities. Temporary child selections are removed,
+frozen history retained, and no original/tracer survives. The completed lifetime
+samples remain bounded measurements; terminal Z is not a reaping claim. The74-test
+qualification passes before attachment. Complete-buffer fixture follow-up preserves
+all42 public returns/errno and demonstrates the private bypass again. Full discovery
+times out at900 seconds after failure markers. Corrected shared signal controls
+run16 tests and fail3 map_files-only hash-source assertions, outside the allowed edits.
+Final17 focused tests and a repeated independent owner bracket pass. No full-suite
+pass is claimed. Commit remains with coordinator; shared gates
+and metrics are unchanged. Next is the same URL's actual stat/extended-stat route.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Disposable filesystem lifetime and original dispatch, 2026-10-29
 

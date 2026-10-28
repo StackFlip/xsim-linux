@@ -58,7 +58,7 @@ class ReceivingTests(unittest.TestCase):
         import tempfile,json
         from pathlib import Path
         from unittest.mock import patch
-        for topic in ('bootstrap-runtime-mount-identity-20261028-r1','bootstrap-filesystem-lifetime-routing-20261029-r1'):
+        for topic in ('bootstrap-runtime-mount-identity-20261028-r1','bootstrap-filesystem-lifetime-routing-20261029-r1','bootstrap-filesystem-interposition-20261029-r1'):
             with self.subTest(topic=topic),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
                 root=Path(directory);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('123')
                 old=root/topic/'artifacts/run1';old.mkdir(parents=True)
@@ -69,3 +69,24 @@ class ReceivingTests(unittest.TestCase):
                     duplicate=root/'prepared';duplicate.mkdir();(duplicate/'candidate-owner.stdout').write_text(json.dumps(dict(server=[process])))
                     with self.assertRaisesRegex(AssertionError,'unique measured lifetime'):
                         r.candidate_marker_lifetime(root/'new/run1',duplicate,str(prefix))
+
+class InterposeReceivingTests(unittest.TestCase):
+    def test_staged_selection_checks_hash_prefix_and_provider(self):
+        import tempfile,json
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
+            root=Path(directory);prepared=root/'prepared';prepared.mkdir()
+            base=prepared/'candidate-state.json';base.write_text('{}')
+            staged=root/'bootstrap-filesystem-interposition-20261029-r1';(staged/'staging5').mkdir(parents=True)
+            path=staged/'staging5/candidate-state.json'
+            state=dict(names=dict(prefix=str(r.PREFIX)),source_snapshot_sha256=r.PROVIDER,source_snapshot='/provider',providers=r.ADAPTERS)
+            path.write_text(json.dumps(state))
+            selection=dict(base_state_sha256=r.c.sha(base),staged_state_sha256=r.c.sha(path))
+            (staged/'loader-selection.json').write_text(json.dumps(selection))
+            with patch.object(r,'DATA',root),patch.object(r,'PREPARED',prepared),patch.object(r.c,'CANDIDATE_STATE',path),patch.object(r.base,'complete'):
+                self.assertTrue(r.guard(state))
+                wrong=dict(state,names=dict(prefix='/other'))
+                with self.assertRaises(AssertionError):r.guard(wrong)
+                path.write_text('{}')
+                with self.assertRaises(AssertionError):r.guard(state)

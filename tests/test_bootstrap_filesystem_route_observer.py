@@ -57,17 +57,22 @@ int main(int argc,char**argv){
  printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;
 }
 '''
+        if getattr(self,'interposed',False):
+            source=source.replace('extern void public_stub(void*,void*,long);','extern void public_stub(void*,void*,long); extern void wrapper(void*,void*,long);')
+            source=source.replace('public_stub(lower,upper,2168);','wrapper(lower,upper,2168);')
+            source += '\n__asm__(".text\\n.global wrapper\\nwrapper:\\npush %rbp\\nmov %rsp,%rbp\\ncall public_stub\\npop %rbp\\nret\\n");\n'
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
         symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
         import copy
         stages=copy.deepcopy(self.config['stages'])
         names=dict(route_public='public_stub',route_dispatch='dispatch',route_private='private_impl',route_convert='converter',route_load='load',route_store='store',route_stored='stored')
-        selected={k:stages[k] for k in [*names,'route_private_return']}
+        if getattr(self,'interposed',False):names['route_wrapper']='wrapper'
+        selected={k:stages[k] for k in [*names,'route_private_return',*(['route_wrapper_return'] if getattr(self,'interposed',False) else [])]}
         for name,spec in selected.items():
             spec.pop('image',None);spec['selected_only']=False
             if name in names:spec['vm']=symbols[names[name]]
-        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['route_public','route_private'],stages=selected,release_path=str(d/'go'),helper_directory=str(HELPER.parent))
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['route_wrapper' if getattr(self,'interposed',False) else 'route_public','route_private'],stages=selected,release_path=str(d/'go'),helper_directory=str(HELPER.parent))
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:
@@ -79,7 +84,7 @@ int main(int argc,char**argv){
             self.assertEqual(p.returncode,0,p.stderr)
             r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
             self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault');self.assertEqual(len(r['traps']),1)
-            events=r['events'];self.assertEqual([e['kind'] for e in events][:4],['route_public','route_dispatch','route_private','route_convert'])
+            events=r['events'];self.assertEqual([e['kind'] for e in events][:5] if getattr(self,'interposed',False) else [e['kind'] for e in events][:4],(['route_wrapper'] if getattr(self,'interposed',False) else [])+['route_public','route_dispatch','route_private','route_convert'])
             self.assertEqual(next(e for e in events if e['kind']=='route_dispatch')['number'],347)
             store=next(e for e in events if e['kind']=='route_stored');self.assertEqual(store['after']['bytes'],'7856341200000000')
             self.assertTrue(r['detach']);self.assertIn('handled=2',child.communicate(timeout=5)[0])

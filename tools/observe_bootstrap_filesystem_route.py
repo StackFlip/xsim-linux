@@ -33,8 +33,42 @@ def configure(original,prepared):
     return config
 
 
+def interpose_config(config, image, sha256, vm, text_vm=0):
+    """Observe wrapper entry/return without exceeding four hardware sites."""
+    s=config['stages']
+    config['images']['libc']=dict(image='/usr/lib/system/libsystem_c.dylib',sha256='a9c74bab7c339a1b7402366d89c4632d677151a4938c868595ba4f9085787928',text_vm=0,fat_offset=16384)
+    config['images']['counter']=dict(image=str(image),sha256=sha256,text_vm=text_vm,fat_offset=0)
+    s['preparation_table']['static_add']=['route_wrapper' if x=='route_public' else x for x in s['preparation_table']['static_add']]
+    s['route_wrapper']=dict(vm=vm,image='counter',selected_only=True,remember=True,
+        capture=dict(args='[rdi,rsi,rdx]',caller='word(rsp)',caller_bytes='opaque(word(rsp)-8,24)',instructions='opaque(rip,32)'),
+        next_address='word(rsp)',add=['route_wrapper_return'],static_add=['route_public'])
+    s['route_wrapper_return']=dict(vm=0,selected_only=True,
+        capture=dict(result='rax',entry="saved['route_wrapper']",instructions='opaque(rip,32)'),
+        static_add=['route_wrapper'])
+    s['route_private_return']['static_add']=['route_private']
+    s['preparation_table_return']['remove']+=['route_wrapper','route_wrapper_return']
+    return config
+
+
 def capture(output):
-    volume.configure=configure
+    if '--interpose' in sys.argv:
+        import json
+        metadata=json.loads((Path(output).parent.parent/'loader-selection.json').read_text())
+        def selected(original,prepared):
+            output_path=Path(output)
+            identity=json.loads(next(output_path.glob('identity-*-lsd.json')).read_text())['process']
+            proc=Path('/proc')/str(identity['pid'])
+            maps=(proc/'maps').read_text()
+            environment=(proc/'environ').read_bytes().split(b'\0')
+            receipt=dict(process=identity,library=metadata, maps=maps,
+                loader_environment=[x.decode(errors='replace') for x in environment if x.startswith((b'DYLD_',b'IPHONE_SIMULATOR_ROOT=',b'SIMULATOR_ROOT='))],
+                mapped=metadata['library'] in maps)
+            (output_path/'interpose-loader-observation.json').write_text(json.dumps(receipt,indent=2)+'\n')
+            base=configure(original,prepared)
+            if receipt['mapped']:return interpose_config(base,metadata['library'],metadata['sha256'],metadata['wrapper_vm'])
+            return base
+        volume.configure=selected
+    else:volume.configure=configure
     return volume.capture(output)
 
 if __name__=='__main__':capture(sys.argv[1])

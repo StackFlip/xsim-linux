@@ -88,7 +88,14 @@ def prepare():
     c.save(PREPARED/'receiving.json',dict(outer=OUTER,provider=PROVIDER,rollback=ROLLBACK,prefix=str(PREFIX),dependencies=c.sha(source/'snapshot.json')))
 
 def guard(state):
-    assert Path(c.CANDIDATE_STATE)==PREPARED/'candidate-state.json'
+    if Path(c.CANDIDATE_STATE)==DATA/'bootstrap-filesystem-interposition-20261029-r1/staging5/candidate-state.json':
+        staged=DATA/'bootstrap-filesystem-interposition-20261029-r1'
+        selection=json.loads((staged/'loader-selection.json').read_text())
+        assert c.sha(PREPARED/'candidate-state.json')==selection['base_state_sha256']
+        assert Path(c.CANDIDATE_STATE)==staged/'staging5/candidate-state.json'
+        assert c.sha(c.CANDIDATE_STATE)==selection['staged_state_sha256']
+        assert state==json.loads(Path(c.CANDIDATE_STATE).read_text())
+    else:assert Path(c.CANDIDATE_STATE)==PREPARED/'candidate-state.json'
     assert state['names']['prefix']==str(PREFIX)
     assert state['source_snapshot_sha256']==PROVIDER
     base.complete(Path(state['source_snapshot']),PROVIDER)
@@ -104,7 +111,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
            *(DATA/'bootstrap-volume-attributes-receiving-20261028-r1/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts').glob('run*/candidate-owner.stdout'),
            *(DATA/'bootstrap-runtime-mount-identity-20261028-r1/artifacts').glob('run*/candidate-owner.stdout'),
-           *(DATA/'bootstrap-filesystem-lifetime-routing-20261029-r1/artifacts').glob('run*/candidate-owner.stdout')]
+           *(DATA/'bootstrap-filesystem-lifetime-routing-20261029-r1/artifacts').glob('run*/candidate-owner.stdout'),
+           *(DATA/'bootstrap-filesystem-interposition-20261029-r1/artifacts').glob('run*/candidate-owner.stdout')]
     matches=[]
     for path in dict.fromkeys(paths):
         if not path.exists():continue
@@ -141,12 +149,12 @@ def execute():
         assert lifetime[-1]['mountinfo_equal'] and lifetime[-2]['keeper_wait'][1]==0,'disposable cleanup incomplete'
     attempt=next((flag[2:].replace('attempt','run') for flag in sys.argv if flag in ('--attempt2','--attempt3','--attempt4','--attempt5')), 'run1')
     c.OUT=OUT/attempt;c.OUT.mkdir(exist_ok=False)
-    c.CANDIDATE_STATE=PREPARED/'candidate-state.json'
+    c.CANDIDATE_STATE=(DATA/'bootstrap-filesystem-interposition-20261029-r1/staging5/candidate-state.json' if '--filesystem-interpose' in sys.argv else PREPARED/'candidate-state.json')
     c.POWER=DATA/'bootstrap-lsd-user-container-20261028-r1/power.sock'
     c.PARENT_START_OBSERVATION=True;c.CONTAINER_RESULT=True;c.LIVE_RUNTIME=True
     c.POST_HELPER_SECONDS=660;c.RESOURCE_IDENTIFIER=True
     source=c.OUT/'executed-source';source.mkdir()
-    for name in (['tools/observe_bootstrap_filesystem_route.py','tests/test_bootstrap_filesystem_route_observer.py'] if '--filesystem-route' in sys.argv else [])+(['tools/inspect_runtime_mount_identity.py','tests/test_runtime_mount_identity_receipts.py'] if '--mount-identity' in sys.argv else [])+(['tools/observe_bootstrap_zero_fsid.py','tests/test_bootstrap_zero_fsid_observer.py'] if '--zero-fsid' in sys.argv else [])+['tools/receive_bootstrap_volume_attributes.py','tools/observe_bootstrap_volume_attributes.py','tests/test_bootstrap_volume_attributes_receiving.py','tests/test_bootstrap_volume_attributes_observer.py']:
+    for name in (['tools/qualify_bootstrap_filesystem_interpose.py','tools/filesystem_interpose_counter.c','tools/filesystem_interpose_fixture.c','tests/test_bootstrap_filesystem_interpose.py','tests/test_filesystem_interpose_routing.py'] if '--filesystem-interpose' in sys.argv else [])+(['tools/observe_bootstrap_filesystem_route.py','tests/test_bootstrap_filesystem_route_observer.py'] if '--filesystem-route' in sys.argv or '--filesystem-interpose' in sys.argv else [])+(['tools/inspect_runtime_mount_identity.py','tests/test_runtime_mount_identity_receipts.py'] if '--mount-identity' in sys.argv else [])+(['tools/observe_bootstrap_zero_fsid.py','tests/test_bootstrap_zero_fsid_observer.py'] if '--zero-fsid' in sys.argv else [])+['tools/receive_bootstrap_volume_attributes.py','tools/observe_bootstrap_volume_attributes.py','tests/test_bootstrap_volume_attributes_receiving.py','tests/test_bootstrap_volume_attributes_observer.py']:
         destination=source/name;destination.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(c.ROOT/name,destination)
     base.freeze(source,dict(kind='Exact owned volume execution sources'))
     c.run('entry-owner',c.inner('inspect'))
@@ -154,7 +162,7 @@ def execute():
     errors=[]
     def observe():
         try:
-            c.run('volume-observation',c.DOCKER+['python3','-B',('/workspace/tools/observe_bootstrap_filesystem_route.py' if '--filesystem-route' in sys.argv else '/workspace/tools/observe_bootstrap_zero_fsid.py' if '--zero-fsid' in sys.argv else '/workspace/tools/observe_bootstrap_volume_attributes.py'),str(c.OUT)],900)
+            c.run('volume-observation',c.DOCKER+['python3','-B',('/workspace/tools/observe_bootstrap_filesystem_route.py' if '--filesystem-route' in sys.argv or '--filesystem-interpose' in sys.argv else '/workspace/tools/observe_bootstrap_zero_fsid.py' if '--zero-fsid' in sys.argv else '/workspace/tools/observe_bootstrap_volume_attributes.py'),str(c.OUT)]+(['--interpose'] if '--filesystem-interpose' in sys.argv else []),900)
             publish_completion(c.OUT)
         except BaseException as error:errors.append(repr(error))
     worker=threading.Thread(target=observe)
@@ -210,7 +218,8 @@ def independent():
 
 def main():
     global OUT
-    if '--filesystem-route' in sys.argv:OUT=DATA/'bootstrap-filesystem-lifetime-routing-20261029-r1/artifacts'
+    if '--filesystem-interpose' in sys.argv:OUT=DATA/'bootstrap-filesystem-interposition-20261029-r1/artifacts'
+    elif '--filesystem-route' in sys.argv:OUT=DATA/'bootstrap-filesystem-lifetime-routing-20261029-r1/artifacts'
     elif '--mount-identity' in sys.argv:OUT=DATA/'bootstrap-runtime-mount-identity-20261028-r1/artifacts'
     elif '--zero-fsid' in sys.argv:OUT=DATA/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts'
     if '--prepare' in sys.argv:return prepare()
@@ -218,6 +227,6 @@ def main():
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route')]
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity','--filesystem-route','--filesystem-interpose')]
     return c.main()
 if __name__=='__main__':main()

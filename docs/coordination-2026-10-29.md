@@ -367,3 +367,17 @@ restoration target01:45 and the user's02:00 Beirut stop/checkpoint/power-off
 remain binding.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Final bootstrap interposition checkpoint
+
+Root verifies ten owned file hashes,74 pre-capture checks, frozen execution
+sources and979 original events. Six wrapper/public/347/private chains preserve
+arguments and returns. Selected row40 still has zero FSID. Host21-name fixture
+coverage does not cover direct private calls or original extended-stat routes.
+Independent accepted3956805/birth6023796 restores; injected staging is removed.
+Evidence: `.cache/evidence/bootstrap-filesystem-interposition-20261029-r1/report.md`.
+Broad discovery times out124 and three narrowed signal assertions fail; no green
+current-suite claim. Next original stat/st_dev question is queued after the
+user cutoff. No new long capture is dispatched before shutdown.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
