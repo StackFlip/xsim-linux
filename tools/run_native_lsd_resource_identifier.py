@@ -19,6 +19,8 @@ OUT=DATA/'native-lsd-resource-identifier-20261028-r1'
 DMG_PIN=None
 CAPTURE=None
 AFTER_START=None
+AFTER_MOUNT=None
+BEFORE_RESTORE=None
 PREPARED_PROVIDER_PIN='b5b08f266d2accbef088c7ceca2b8b9e18d702996b45266e31d213b9a70cf8f8'
 PREPARED=None
 FROZEN=None
@@ -84,6 +86,7 @@ def inner():
             time.sleep(.1)
     assert RT.exists()
     assert any(' '+str(mount)+' ' in l and 'ro' in l.split()[5].split(',') for l in Path('/proc/self/mountinfo').read_text().splitlines())
+    if AFTER_MOUNT:AFTER_MOUNT()
     pins={n:sha(RT/n) for n in ['sbin/launchd_sim','usr/libexec/lsd','usr/lib/system/host/liblaunch_sim.dylib']}
     assert pins['usr/libexec/lsd']=='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'
     save('original-pins',dict(images=pins,dmg_sha256=DMG_PIN or sha('/mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg'),dmg_hash_origin='inherited immutable input pin' if DMG_PIN else 'fresh full hash',provider_snapshot_sha256=sha(provider/'snapshot.json')))
@@ -162,10 +165,11 @@ def inner():
                 if not [r for r in processes() if r['comm'] in ['darlingserver','mldr']]:break
                 time.sleep(.1)
             assert not [r for r in processes() if r['comm'] in ['darlingserver','mldr']],'owner not quiet; refuse live overwrite'
+            if BEFORE_RESTORE:BEFORE_RESTORE()
             target.write_bytes(backup);os.chmod(target,metadata.st_mode);os.chown(target,metadata.st_uid,metadata.st_gid);os.utime(target,ns=(metadata.st_atime_ns,metadata.st_mtime_ns))
             if log.exists():
-                with log.open('rb') as f:
-                    f.seek(log_offset);(OUT/'whole-current-dserver.log').write_bytes(f.read())
+                from tools.run_bootstrap_lsd_user_container import preserve_log_windows
+                save('dserver-windows',preserve_log_windows(log,OUT/'dserver.log',log_offset))
             if PREPARED:
                 (stage/'device').rename(OUT/'measured-device')
                 (OUT/'baseline-device').rename(stage/'device')

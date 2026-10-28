@@ -19,6 +19,17 @@ def configure(original, prepared):
     # A successful raw return never enters cerror. Keep only the public return.
     s['lower_raw']['static_add']=[]
     s['lower_linux_return']['capture']['fd_identity']="fd_identity(pid,saved['lower_linux']['args'][0]) if saved['lower_linux']['number']==332 else None"
+    # Joined fd association immediately after the original openat itself, from
+    # observer-owned proc reads only (never an inferior call).
+    s['lower_linux_return']['capture']['openat_identity']="fd_identity(pid,rax) if saved['lower_linux']['number']==257 and (rax & 0xffffffff)<0x80000000 else None"
+    # The actual FSID getter: MountInfoGetMountID loads f_fsid.val[0] from the
+    # matched row's statfs copy at +0x30 and the mount name at +0x58. Its return
+    # value is captured by preparation_mount_return at the 0x1cf50 store site.
+    s['volume_getter']=dict(vm=0x26a4f,image='csi',selected_only=True,remember=True,
+        capture=dict(statfs_fsid="opaque(rdi+0x30,8)",statfs_prefix="opaque(rdi,96)",
+                     selected_mount="string(rdi+0x58)"))
+    s['preparation_mount']['static_add']=['volume_getter','preparation_mount_return']
+    s['preparation_mount_return']['capture']['field_before']="word(rbx+0x70) & 0xffffffff"
     return config
 
 

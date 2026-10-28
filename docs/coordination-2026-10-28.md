@@ -1880,3 +1880,26 @@ the same preservation dispatch once the Codex connection is restored, followed
 by the existing owner briefs. No live round, ledger or acceptance change.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary partial preservation checkpoint after dispatch recovery
+
+Codex child creation succeeds on the third preservation attempt with the
+requested gpt-6.1-sol/high/priority settings. The child verifies all six archived
+files and provenance, corrects the missing getter fixture and incomplete-row
+identity comparison, and retains the five auxiliary partial source/test files.
+Root verifies all seven final source/test hashes against the child's compile
+receipt. Evidence is
+`.cache/evidence/coordinator-resume-preservation-20261028-r1/report.md`.
+The combined preservation checks pass 57 focused tests, compilation and diff
+checks; the initial four fixture errors remain recorded. No full discovery or
+original process runs in this preservation task.
+
+The auxiliary code remains unfinished. Its next owner must move mount exposure
+inside the restoration transaction, retain receipts after failed unmount,
+preserve preexisting directories and replace the whole-image access copy with
+an errno-specific bounded check before choosing any fallback. Final staged
+observer qualification and original packing/preparation/FSID consumption are
+still required. This checkpoint changes no Status, queue, metric or GUI gate.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

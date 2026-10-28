@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Reversible aux-only paired volume provider measurement. Never enters bootstrap."""
+import hashlib
 import json
 import os
 from pathlib import Path
 import plistlib
 import shutil
+import struct
 import sys
 import threading
+import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools import run_native_lsd_resource_identifier as r
 from tools.observe_native_volume_attributes import capture
@@ -18,6 +21,13 @@ STAGE=OUT/'prepared'
 PREFIX=D/'va1p'
 PIN='800519f41d4518ce59237187e47c9b6b52e1530a6235a98aef82e7d9630c5e9a'
 PROVIDER_PIN='65425a4d23c7bcc2255bdfab0426b8f5ba32c003f27e59810b4915099df43f18'
+DMG='/mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg'
+SELECTED='/mnt/DATA/xsim-linux-cache/host-runtime-mount'
+# The exact path the original expansion opened last round (Linux openat -2).
+TARGET=PREFIX/'mnt/DATA/xsim-linux-cache/host-runtime-mount'
+RUNTIME_ROOT='root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
+APFS=str(D/'apfs-fuse/build/apfs-fuse')
+PRIOR_ROW=str(Path(__file__).resolve().parents[1]/'.cache/evidence/native-lsd-volume-attributes-20261028-r1/artifacts/measured-summary.json')
 
 def verify_candidate_provider(provider, expected):
     """Bind the candidate to the caller's expected snapshot, before lifecycle work."""
@@ -59,33 +69,242 @@ def prepare():
         target.unlink();shutil.copyfile(BUILD/'provider'/source,target)
     for p in (STAGE/'configuration').rglob('*.plist'):
         p.write_bytes(plistlib.dumps(relocate(plistlib.loads(p.read_bytes())),sort_keys=False))
-    manifest=relocate(json.loads((BASE/'configuration/manifest.json').read_text()))
+    manifest=relocate(json.loads((BASE/'configuration/manifest.json').read_bytes()))
     (STAGE/'generated-staging.json').write_text(json.dumps(manifest))
     (STAGE/'provider').symlink_to(BUILD/'provider')
 
 
-def mount_runtime():
-    # getfsstat exposes the genuine host FUSE mount path. Bind that same object
-    # in the candidate's live mount namespace for its selected getattrlist path.
+def mount_rows(mountinfo):
+    """Parse mountinfo rows into identity fields; never guess an object by label."""
+    rows=[]
+    for line in mountinfo.splitlines():
+        parts=line.split()
+        if len(parts)<6 or '-' not in parts:continue
+        options=parts[5].lstrip('(').rstrip(')').split(',')
+        tail=parts[parts.index('-')+1:]
+        if len(tail)<2:continue
+        rows.append(dict(mount_point=parts[4],root=parts[3],options=options,
+                         filesystem=tail[0],source=tail[1],
+                         super_options=tail[2].lstrip('(').rstrip(')').split(',') if len(tail)>2 else []))
+    return rows
+
+def selected_row(rows, mount_point=SELECTED):
+    matching=[row for row in rows if row['mount_point']==mount_point]
+    assert len(matching)==1,'expected exactly one %s row, found %d'%(mount_point,len(matching))
+    row=matching[0]
+    assert row['filesystem']=='fuse' and row['source']==DMG,'row is not the pinned read-only FUSE object: %r'%row
+    assert 'ro' in row['options'],'row is not read-only: %r'%row
+    return row
+
+def stat_source():
+    st=os.stat(DMG)
+    return dict(path=DMG,size=st.st_size,inode=st.st_ino,device=st.st_dev,mode=oct(st.st_mode),
+                mtime_ns=st.st_mtime_ns,dmg_sha256=r.DMG_PIN or r.sha(DMG),
+                pin_origin='inherited full hash from attempt2 original-pins' if r.DMG_PIN else 'fresh full hash')
+
+def image_digest(path):
+    digest=hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda:stream.read(1<<20),b''):digest.update(block)
+    return digest.hexdigest()
+
+def expose_selected_mount():
+    """Expose the exact selected read-only FUSE object where the real expansion looks.
+
+    Layer 1 binds the selected mount itself at the expanded path. Only if that
+    object's own FUSE connection denies this container's processes (measured,
+    never assumed) is layer 2 mounted: the same pinned DMG source, read-only
+    with allow_other, at the same expanded path. No other row or path is chosen.
+    """
+    rows=mount_rows(Path('/proc/self/mountinfo').read_text())
+    row=selected_row(rows)
+    r.save('selected-source',dict(row=row,source_stat=stat_source()))
+    created=[]
+    if not TARGET.exists():
+        TARGET.mkdir(parents=True,exist_ok=True)
+        created.append(str(TARGET))
+    record=dict(target=str(TARGET),selected=SELECTED,created_directories=created)
+    r.save('live-staging',record)
+    try:
+        r.run('selected-bind',['mount','--bind',SELECTED,str(TARGET)],60,False)
+        r.run('selected-bind-readonly',['mount','-o','remount,bind,ro',str(TARGET)],60,False)
+        bind_row=selected_row(mount_rows(Path('/proc/self/mountinfo').read_text()),str(TARGET))
+        assert 'ro' in bind_row['options'],'bind layer not read-only'
+        probe=r.run('selected-bind-access',['cat',str(TARGET)+'/'+RUNTIME_ROOT+'/usr/libexec/lsd'],60,False)
+        record.update(layer='bind',bind_row=bind_row,bind_access_exit=probe)
+        r.save('live-staging',record)
+        if probe==0:
+            r.save('selected-exposure',record);return
+        record.update(bind_access_refused=True,
+                      note='bind layer kept the exact FUSE object but its connection denied this container; unwound')
+        r.run('selected-bind-unwind',['umount',str(TARGET)],60,False)
+        if created:
+            TARGET.rmdir();record['created_directories']=[]
+        r.save('live-staging',record)
+        # Layer 2: same pinned DMG source, read-only, traversable, same path.
+        TARGET.mkdir(parents=True,exist_ok=True)
+        record['created_directories']=[str(TARGET)]
+        r.run('selected-exposure-mount',['sh','-c','exec '+APFS+' -o ro,allow_other '+DMG+' '+str(TARGET)+' > '+str(r.OUT/'selected-exposure-fuse.log')+' 2>&1 &'],60,False)
+        mounted=False
+        for _ in range(300):
+            rows=mount_rows(Path('/proc/self/mountinfo').read_text())
+            if any(item['mount_point']==str(TARGET) for item in rows):mounted=True;break
+            time.sleep(.1)
+        assert mounted,'exposure mount did not appear'
+        exposed=selected_row(rows,str(TARGET))
+        assert 'ro' in exposed['options'] and 'allow_other' in exposed['super_options'],'exposure is not read-only allow_other'
+        prior=json.loads((OUT/'attempt2/original-pins.json').read_text())['images']
+        served={name:image_digest(TARGET/RUNTIME_ROOT/name) for name in prior}
+        assert all(served[name]==prior[name] for name in prior),'exposure does not serve the pinned originals: %r'%served
+        record.update(layer='fuse',exposure_row=exposed,exposure_images_match_prior_pins=True,
+                      served_image_sha256=served)
+        r.save('live-staging',record);r.save('selected-exposure',record)
+    except BaseException as error:
+        record['failure']=repr(error)
+        r.save('live-staging-failure',record)
+        unwind_layers()
+        raise
+
+def daemon_pids():
+    return [row['pid'] for row in r.processes() if 'apfs-fuse' in row['argv'] and str(TARGET) in row['argv']]
+
+def unwind_layers():
+    """Explicitly unwind every transaction layer and directory before restoration."""
+    if not (r.OUT/'live-staging.json').exists():return
+    record=json.loads((r.OUT/'live-staging.json').read_text())
+    target=Path(record['target'])
+    result=dict(layer=record.get('layer'),unmounted=False,directory_removed=False,daemons=[])
+    result['unmount_exit']=r.run('exposure-unmount',['umount',str(target)],60,False)
+    result['unmounted']=not any(row['mount_point']==str(target) for row in mount_rows(Path('/proc/self/mountinfo').read_text()))
+    if not result['unmounted']:
+        result['lazy_exit']=r.run('exposure-unmount-lazy',['umount','-l',str(target)],60,False)
+        result['unmounted']=not any(row['mount_point']==str(target) for row in mount_rows(Path('/proc/self/mountinfo').read_text()))
+    for pid in daemon_pids():
+        result['daemons'].append(dict(pid=pid,signal='SIGTERM'))
+        r.run('exposure-daemon-terminate',['kill','-TERM',str(pid)],30,False)
+    if target.exists():
+        try:target.rmdir();result['directory_removed']=True
+        except OSError as error:result['directory_error']=repr(error)
+    else:result['directory_removed']=True
+    r.save('live-unwind',result)
+    (r.OUT/'live-staging.json').unlink()
+
+def authenticate_selected_table():
+    """Authenticate the selected row and the exposure inside the live server namespace."""
     server=next(p for p in r.processes() if p['comm']=='darlingserver')
-    source=D/'native-credentials-runtime-mount'
-    target=PREFIX/str(source).lstrip('/')
-    target.mkdir(parents=True,exist_ok=True)
-    r.run('live-runtime-directory',['nsenter','-t',str(server['pid']),'-m','mkdir','-p',str(target)])
-    r.run('live-runtime-bind',['nsenter','-t',str(server['pid']),'-m','mount','--bind',str(source),str(target)])
-    r.run('live-runtime-readonly',['nsenter','-t',str(server['pid']),'-m','mount','-o','remount,bind,ro',str(target)])
-    r.save('live-runtime',dict(server=server,source=str(source),target=str(target)))
+    rows=mount_rows(Path('/proc',str(server['pid']),'mountinfo').read_text())
+    selected=selected_row(rows)
+    indices={row['mount_point']:i for i,row in enumerate(rows)}
+    assert str(TARGET) in indices,'exposure row absent from the server mount table'
+    assert indices[SELECTED] < indices[str(TARGET)],'exposure row precedes the selected row; selection order would change'
+    earlier_fuse=[i for i,row in enumerate(rows[:indices[SELECTED]]) if row['filesystem']=='fuse']
+    assert not earlier_fuse,'earlier fuse rows %r would displace the selected row'%earlier_fuse
+    r.save('server-selected-table',dict(server=server,selected=selected,selected_index=indices[SELECTED],
+        exposure_index=indices[str(TARGET)],row_count=len(rows),prior_row_count=46,
+        exposure=selected_row(rows,str(TARGET))))
+
+
+def row_identity(prior_hex, new_hex):
+    """Compare complete selected rows on identity fields; index/stat words may move."""
+    prior=bytes.fromhex(prior_hex);new=bytes.fromhex(new_hex)
+    fields={'fsid':(48,56),'fstypename':(72,88),'mntonname':(88,1112),'mntfromname':(1112,2136)}
+    equal={name:prior[a:b]==new[a:b] for name,(a,b) in fields.items()}
+    changed=[offset for offset in range(min(len(prior),len(new))) if prior[offset]!=new[offset]]
+    return dict(identity_equal=len(prior)==len(new)==2168 and all(equal.values()),fields=equal,changed_byte_offsets=changed,
+                length_prior=len(prior),length_new=len(new),
+                scope='fsid/fstype/mount/source identity; capacity and free-space words may differ between runs')
+
+def expected_record():
+    """The conservative packed record for the exact request: fixed136/full140."""
+    record=bytearray(140)
+    struct.pack_into('<6I',record,0,140,0x80000000,0x20000,0,0,0)
+    struct.pack_into('<iI',record,40,96,1)
+    return bytes(record)
+
+def summarize(attempt):
+    """Decode the captured original run; a successful syscall alone is insufficient."""
+    directory=OUT/attempt
+    text=(directory/'volume.stdout').read_text()
+    events=[json.loads(line.split('XSIM_REGISTRATION_EVENT ',1)[1]) for line in text.splitlines() if line.startswith('XSIM_REGISTRATION_EVENT ')]
+    def last(kind):
+        for event in reversed(events):
+            if event.get('kind')==kind:return event
+    summary=dict(pid=last('user_entry')['thread'][0],events=len(events),outcome='captured')
+    table_event=last('preparation_table_return')
+    table=bytes.fromhex(table_event['table']['bytes'])
+    summary['table_rows']=len(table)//2168
+    decision=last('preparation_table_decision')
+    matched=bytes.fromhex(decision['matched_entry']['bytes']) if decision.get('matched_entry',{}).get('bytes') else b''
+    summary['matched_length']=len(matched)
+    if matched:
+        summary['selected_row']=dict(index=table.find(matched)//2168,
+                                     fsid=list(struct.unpack_from('<ii',matched,48)),
+                                     mount=matched[88:1112].split(b'\0')[0].decode(),
+                                     source=matched[1112:2136].split(b'\0')[0].decode())
+        prior=json.loads(Path(PRIOR_ROW).read_text())['selected_rows'][0]
+        summary['selected_row']['identity']=row_identity(prior['bytes'],matched.hex())
+    starts=[i for i,event in enumerate(events) if event.get('kind')=='preparation_mount_attributes']
+    nested=[]
+    for position,start in enumerate(starts):
+        end=starts[position+1] if position+1<len(starts) else len(events)
+        window=events[start:end]
+        response=next((e for e in window if e.get('kind')=='preparation_mount_attributes_return'),None)
+        openat=next((e for e in window if e.get('kind')=='lower_linux' and e.get('number')==257),None)
+        identity=next((e.get('openat_identity') or e.get('fd_identity') for e in window
+                       if e.get('kind')=='lower_linux_return' and (e.get('openat_identity') or e.get('fd_identity'))),None)
+        entry=dict(path=window[0]['request']['path'],options=window[0]['request']['options'],
+                   capacity=window[0]['request']['capacity'],
+                   linux_openat=None,joined_fd_identity=identity,packed_exact=None,packed=None)
+        if openat:entry['linux_openat']=dict(path=openat.get('path'),descriptor=openat.get('descriptor'))
+        if response:
+            buffer_after=bytes.fromhex(response['response']['buffer_after'].get('bytes','') or '')
+            entry['raw']=response['response']['raw_result_signed64']
+            if len(buffer_after)>=140:
+                entry['packed_exact']=buffer_after[:140]==expected_record()
+                entry['packed']=dict(words=struct.unpack_from('<6I',buffer_after,0),
+                                     name_reference=struct.unpack_from('<iI',buffer_after,40),
+                                     capabilities_all_zero=not any(buffer_after[48:80]),
+                                     unknown_capabilities='individual capability validity bits are the zeros at 48..80')
+        nested.append(entry)
+    summary['nested']=nested
+    summary['nested_count']=len(nested)
+    summary['preparation_results']=[event['result_bool'] for event in events if event.get('kind')=='preparation_prepare_return']
+    getter=last('volume_getter')
+    mount_return=last('preparation_mount_return')
+    if getter:
+        summary['FSID_getter']=dict(site='0x26a4f statfs+0x30',statfs_fsid=getter.get('statfs_fsid'),
+            selected_mount=getter.get('selected_mount'),
+            return_value=mount_return['mount_id_result'] if mount_return else None,
+            query_owner='observer memory reads only; no inferior call')
+    stored=last('preparation_mount_written')
+    if stored:summary['FSID_store']=dict(site='0x1cf50 attributes+0x70',field_after=stored.get('field_after'))
+    producer=last('volume_producer')
+    if producer:
+        returned=last('volume_producer_return')
+        summary['VolumeID']=dict(device_word=producer.get('device_word'),
+            result_bool=returned.get('result_bool') if returned else None,
+            value=returned.get('value') if returned else None)
+    error=last('missing_value_error_return')
+    if error:summary['error_object']=error.get('error')
+    summary['returned']=last('returned')
+    (directory/'measured-summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+    return summary
 
 
 def main():
     verify_candidate_provider(BUILD/'provider',PROVIDER_PIN)
-    r.OUT=OUT/('attempt4' if '--attempt4' in sys.argv else 'attempt3' if '--attempt3' in sys.argv else 'attempt2' if '--attempt2' in sys.argv else 'attempt1');r.OUT.mkdir(parents=True,exist_ok=True)
+    forwarded=[flag for flag in ['--attempt5','--attempt4','--attempt3','--attempt2'] if flag in sys.argv]
+    attempt=forwarded[0][2:] if forwarded else 'attempt1'
+    r.OUT=OUT/attempt;r.OUT.mkdir(parents=True,exist_ok=True)
     r.PREFIX=PREFIX;r.PREPARED=STAGE;r.FROZEN=BUILD;r.PIN=PIN;r.PREPARED_PROVIDER_PIN=PROVIDER_PIN
-    if '--attempt3' in sys.argv or '--attempt4' in sys.argv:
+    if '--summarize' in sys.argv:
+        r.save('summarize-receipt',summarize(attempt));return 0
+    if attempt in ('attempt3','attempt4','attempt5'):
         prior=json.loads((OUT/'attempt2/original-pins.json').read_text())
         r.DMG_PIN=prior['dmg_sha256']
         r.save('inherited-dmg-pin',dict(source=str(OUT/'attempt2/original-pins.json'),source_sha256=r.sha(OUT/'attempt2/original-pins.json'),dmg_sha256=r.DMG_PIN))
-    r.CAPTURE=capture;r.AFTER_START=mount_runtime
+    r.CAPTURE=capture;r.AFTER_START=authenticate_selected_table
+    r.AFTER_MOUNT=expose_selected_mount;r.BEFORE_RESTORE=unwind_layers
     if '--repair-overlay' in sys.argv:
         r.save('overlay-relocation-correction',relocate_overlay(D/'native-lsd-resource-identifier-20261028-r1/overlay',STAGE/'overlay'));return 0
     if '--inner' in sys.argv:
@@ -93,7 +312,7 @@ def main():
         return r.inner()
     r.run('container-start',['docker','start','xsim-native-aux'])
     try:
-        return r.run('measurement',['docker','exec','--user','root','xsim-native-aux',r.PYTHON,'-B',str(Path(__file__).resolve()),'--inner',*(['--attempt4'] if '--attempt4' in sys.argv else ['--attempt3'] if '--attempt3' in sys.argv else ['--attempt2'] if '--attempt2' in sys.argv else [])],800,False)
+        return r.run('measurement',['docker','exec','--user','root','xsim-native-aux',r.PYTHON,'-B',str(Path(__file__).resolve()),'--inner',*forwarded],800,False)
     finally:
         r.run('container-stop',['docker','stop','xsim-native-aux'],120,False)
         r.run('container-final',['docker','inspect','-f','{{.State.Status}}','xsim-native-aux'])
