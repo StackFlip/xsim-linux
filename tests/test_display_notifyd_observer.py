@@ -124,3 +124,15 @@ class ContainerSelection(unittest.TestCase):
    spec=container_spec(rt,'loader')
    self.assertEqual(spec.sha256,hashlib.sha256(data).hexdigest());self.assertEqual(spec.uuid,bytes(range(16)).hex())
    self.assertEqual(spec.loader_sha256,'loader');self.assertTrue(spec.argv0[0].endswith('/containermanagerd_system'))
+
+ def test_exact_original_preferences_spec(self):
+  import struct
+  from observe_display_notifyd import container_spec
+  with tempfile.TemporaryDirectory() as tmp:
+   rt=Path(tmp);p=rt/'usr/sbin/cfprefsd';p.parent.mkdir(parents=True)
+   data=bytearray(16440);struct.pack_into('<I',data,16400,1);struct.pack_into('<II',data,16416,27,24);data[16424:16440]=bytes(range(16));p.write_bytes(data)
+   spec=container_spec(rt,'loader','usr/sbin/cfprefsd')
+   self.assertEqual(spec.sha256,hashlib.sha256(data).hexdigest())
+   self.assertEqual(spec.uuid,bytes(range(16)).hex())
+   self.assertTrue(spec.argv0[0].endswith('/usr/sbin/cfprefsd'))
+   self.assertIn('cfprefsd',spec.argv0)

@@ -59,13 +59,48 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
         with tempfile.TemporaryDirectory() as tmp:
             image=Path(tmp)/'System/Library/Frameworks/CoreServices.framework/CoreServices'
             image.parent.mkdir(parents=True);image.write_bytes(b'fixture')
+            xpc=Path(tmp)/'usr/lib/system/libxpc.dylib';xpc.parent.mkdir(parents=True);xpc.write_bytes(b'xpc')
+            cf=Path(tmp)/'System/Library/Frameworks/CoreFoundation.framework/CoreFoundation';cf.parent.mkdir(parents=True);cf.write_bytes(b'cf')
             c=observer.config('lsd',Path(tmp))
         active=set(c['initial'])
-        for role in ['result','url_constructed','system_caller','user_entry','user_query','query_result','user_path','user_return','user_consumed']:
+        for role in ['result','url_constructed','system_caller','prefs_create','prefs_sync','prefs_serialized','prefs_lookup','prefs_lookup_return','prefs_return']:
             spec=c['stages'][role]
             self.assertIn(role,active)
-            active.difference_update(spec.get('remove',[]));active.discard(role)
+            active.difference_update(spec.get('remove',[]));
+            if spec.get('once',True): active.discard(role)
             active.update(spec.get('static_add',[])+spec.get('add',[]))
             self.assertLessEqual(len(active),4)
         self.assertEqual(c['stages']['result']['vm'],0xc0f9e)
         self.assertEqual(c['stages']['user_query']['vm'],0xc166b)
+
+    def test_retained_reads_are_bounded_and_labelled(self):
+        with self.assertRaises(ValueError):
+            observer.render(dict(retained_reads=[['bad',1,4097]]))
+        text=observer.render(dict(retained_reads=[['connection',1,320]]))
+        self.assertIn('observer-owned read of retained memory; not original request entry',text)
+
+    def test_missed_interrupt_fallback_is_bounded_and_retained(self):
+        import json,os,signal,subprocess,tempfile
+        from pathlib import Path
+        from unittest.mock import Mock,call
+        child=Mock(pid=4321)
+        child.poll.return_value=None
+        child.wait.side_effect=[subprocess.TimeoutExpired('gdb',20),
+                                subprocess.TimeoutExpired('gdb',20)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);out=root/'capture';out.mkdir();(root/'stop').touch()
+            with patch('tools.run_display_owned_server.identity',return_value=dict(birth='life')), \
+                 patch('tools.run_display_owned_server.enable_subreaper'), \
+                 patch('tools.observe_display_send.tracers',return_value={}), \
+                 patch.object(observer,'dependencies_mapped',return_value=True), \
+                 patch.object(observer,'render',return_value=''), \
+                 patch.object(observer.subprocess,'Popen',return_value=child), \
+                 patch.object(observer.os,'kill') as kill:
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    observer.attach(os.getpid(),out,expected_birth='life',config_override={})
+            self.assertEqual(child.wait.call_args_list,[call(timeout=20),call(timeout=20)])
+            self.assertEqual(kill.call_args_list,[call(os.getpid(),signal.SIGSTOP),call(4321,signal.SIGINT)])
+            receipt=json.loads((out/'interrupt-timeout.json').read_text())
+            self.assertFalse(receipt['echild'])
+            self.assertEqual(receipt['wait_owner'],os.getpid())
+            self.assertEqual(len(receipt['observer_signals']),2)

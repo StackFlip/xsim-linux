@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd waits in CoreFoundation's synchronous user-preferences call after consuming its System container URL; the request endpoint and receiver remain unobserved.
-Evidence: .cache/evidence/display-lsd-after-system-20261028-r1/report.md
-Next: Capture lsd's actual user-preferences request endpoint and body, authenticate its receiver or unresolved lookup, and join any actual reply and consumed return.
+Blocker: Original lsd waits for a preferences reply; an authenticated cfprefsd daemon candidate exits with code 78 after its host initializer reports parent-endpoint lookup 1102, and matching request consumption remains unproved.
+Evidence: .cache/evidence/display-user-preferences-request-20261028-r1/report.md
+Next: Capture cfprefsd's exact parent-bootstrap lookup and namespace, then its service check-in and consumption/reply for lsd's retained3428-byte request.
 
 ## Queued after current work
 
@@ -15,6 +15,53 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Preferences request and daemon initialization boundary (2026-10-28)
+
+One original run, no replay, on frozen202ba975/display-l10-prefix reauthenticates
+lsd4029/birth4852820, validator spawn0/child4047/wait4047/status0,
+crypto_error0/valid1, two audited IDENTITY0 results, native com.apple.lsd and a
+nonnull client. The System caller consumes the same constructed NSURL.
+Raw error slots1 remain separate from nonnull results.
+
+Original sync entry captures connection140638216540832 and dictionary140638753409584.
+Later observer-owned retained reads join its dispatch channel label to
+com.apple.cfprefsd.daemon and preserve a3428-byte serialized request,
+destination0x5403/reply0xa03/ID0x40000000. It decodes as operation5 with13
+message entries, requesting operation1 for lsd/any-application domains.
+No explicit preferences key occurs. The original caller remains
+__CFBundleCopyUserLanguages. Retained bytes do not prove send entry or delivery;
+the unrelated diagnosticd lookup3 is not the preferences lookup.
+
+Authenticated original cfprefsd4361/birth4917764, argv daemon, naturally exits78
+before cleanup. Its syscall trace captures the authored runtime host initializer's
+parent endpoint lookup diagnostic child1799/result1102/parent0/ready_mask0.
+Read-only source names com.apple.CoreSimulator.host.bootstrap_port; dynamic
+lookup arguments/return and the namespace defect remain unmeasured. A matching
+preferences consume/reply, own service check-in and ownership of lsd's destination
+right are unproved. No provider or staging repair is assigned.
+
+The initial observer refuses an undeclared CoreFoundation return site and detaches.
+Qualified same-lifetime raw snapshot2 misses its interrupt deadline; recovery
+retains its output and two debugger zombies. Qualified snapshot3 records fallback
+signals and reaches ECHILD with its wait owner retained. All failed preparations,
+import refusal, prior unwind limits and earlier failed modes remain. Initial62,
+snapshot19, receiver8 and final immutable64 affected checks pass; four changed
+Python files compile into DATA. Shared read inputs are frozen. No broad mutable
+suite, shared gate, metric or GUI acceptance change is claimed.
+
+The controller reaches its unchanged900-second boundary and ECHILD. All five
+transactions and generated data restore. Candidate cleanup misses its deadline,
+then reaches ECHILD. Accepted bytes restore; the display-only recovery restart
+clears the debugger leftovers. Independent supervisor20/birth4990545 and
+server28/birth4990554 checks pass with ten providers,687 assets, accounts,
+staging metadata, bridge and natural Mach probe; final census is quiet. The missed deadline and temporary zombies remain failures,
+separate from the earlier preferences wait. Coordinator integrates and commits.
+
+Evidence: `.cache/evidence/display-user-preferences-request-20261028-r1/report.md`,
+`artifacts/selected-baseline-preferences-join.json`, `retained-request-decoded.json`,
+`receiver/4361-4917764/`, `pending/`, `pending3/` and restoration receipts.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Lsd waits for user preferences after consuming System URL (2026-10-28)
 

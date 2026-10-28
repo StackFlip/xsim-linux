@@ -102,16 +102,16 @@ def passive_records(payload):
     return payload['records'] if 'records' in payload else payload.get('authenticated', {}).values()
 
 
-def container_spec(rt, loader):
+def container_spec(rt, loader, relative="usr/libexec/containermanagerd_system"):
     from run_display_ls_client import MainSpec, digest_file
     import struct
-    image=rt/'usr/libexec/containermanagerd_system'; data=image.read_bytes(); at=16384+32; uuid=None
+    image=rt/relative; data=image.read_bytes(); at=16384+32; uuid=None
     for _ in range(struct.unpack_from('<I',data,16384+16)[0]):
         command,size=struct.unpack_from('<II',data,at)
         if command == 27: uuid=data[at+8:at+24].hex()
         at+=size
-    target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-lsd-r10-overlay/usr/libexec/containermanagerd_system'
-    return MainSpec(str(image),digest_file(image),uuid,(target,str(image),'/usr/libexec/containermanagerd_system','containermanagerd_system'),loader)
+    target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-lsd-r10-overlay/'+relative
+    return MainSpec(str(image),digest_file(image),uuid,(target,str(image),'/'+relative,Path(relative).name),loader)
 
 
 def main():
@@ -119,11 +119,13 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--output',required=True)
     p.add_argument('--auth-records')
     p.add_argument('--container-error',action='store_true')
-    p.add_argument('--service', choices=('notifyd','lsd','lsd-job','container-system'), default='notifyd')
+    p.add_argument('--service', choices=('notifyd','lsd','lsd-job','container-system','cfprefsd'), default='notifyd')
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=False)
     rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
     target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-lsd-r10-overlay/usr/sbin/notifyd'
     spec=MainSpec(str(rt/'usr/sbin/notifyd'),'156e4931f7bf05d45f7292e44d1a7dfebfefdd3eadbc280c15dde9a5cde87734','505f1cc86007315ea096a9538c3e7a09',(target,),digest_file('/usr/libexec/darling/usr/libexec/darling/mldr'))
+    if a.service == 'cfprefsd':
+        spec=container_spec(rt,spec.loader_sha256,'usr/sbin/cfprefsd'); target=spec.argv0[0]
     if a.service == 'container-system':
         spec=container_spec(rt,spec.loader_sha256); target=spec.argv0[0]
     if a.service in ('lsd','lsd-job'):

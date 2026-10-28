@@ -9,10 +9,15 @@ import time
 from tools.observe_lsd_registration import render as registration_render
 
 def render(config):
+    for name, address, size in config.get("retained_reads", []):
+        if not isinstance(address, int) or address < 0 or not 0 < size <= 4096:
+            raise ValueError("retained read extent exceeds bound")
     script = registration_render(config)
     # Capture pending callers before debugger detach, including bounded waits.
     snapshot = r"""    if gdb.selected_inferior().pid:
         print('XSIM_PENDING_THREADS\n'+gdb.execute('thread apply all bt 24',to_string=True),flush=True)
+        for name, address, size in CONFIG.get('retained_reads', []):
+            print('XSIM_RETAINED_READ '+json.dumps(dict(name=name,unix_time=time.time(),scope='observer-owned read of retained memory; not original request entry',value=opaque(address,size))),flush=True)
         for thread in gdb.selected_inferior().threads():
             thread.switch()
             registers={n:int(gdb.parse_and_eval('$'+n)) for n in ('rip','rsp','rbp','rax','rdi','rsi','rdx','rcx','r8','r9')}
@@ -62,6 +67,22 @@ def config(service, root=ROOT):
             user_return=dict(vm=0xc15fd,capture=dict(value='rax',caller='word(rbp+8)',frames='opaque(rbp,256)'),
                              next_address='word(rbp+8)',add=['user_consumed']),
             user_consumed=dict(capture=dict(value='rax',frames='opaque(rbp,256)')))
+    if service == 'lsd':
+        c['images'] = dict(xpc=image('usr/lib/system/libxpc.dylib'), cf=image('System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'))
+        stages['system_caller'].update(remove=['user_entry'], static_add=['prefs_sync','prefs_create','prefs_lookup'])
+        stages.update(
+            prefs_create=dict(image='xpc',vm=0xd558,once=False,
+                capture=dict(name='string(rdi)',flags='rdx',caller='word(rsp)',frames='opaque(rbp,384)')),
+            prefs_sync=dict(image='xpc',vm=0xdd31,remember=True,
+                capture=dict(connection='rdi',dictionary='rsi',connection_bytes='opaque(rdi,320)',entry_dictionary='opaque(rsi,512)',caller='word(rsp)',frames='opaque(rbp,512)'),
+                next_address='word(rsp)',add=['prefs_return'],static_add=['prefs_serialized']),
+            prefs_serialized=dict(image='xpc',vm=0xde04,
+                capture=dict(connection='r15',dictionary='word(rbp-0x38)',dispatch_message='r14',message='r13',request_bytes='opaque(r13,4096)',connection_bytes='opaque(r15,320)',frames='opaque(rbp,512)'),remove=['prefs_create']),
+            prefs_lookup=dict(image='xpc',vm=0x3862,remember=True,
+                capture=dict(name='string(rdi)',bootstrap='rsi',lookup_type='rdx',handle='rcx',flags='r9',output='word(rsp+8)',caller='word(rsp)',frames='opaque(rbp,512)'),
+                remove=['prefs_create'],next_address='word(rsp)',add=['prefs_lookup_return']),
+            prefs_lookup_return=dict(capture=dict(result='rax',output='opaque(saved["prefs_lookup"]["output"],64)',frames='opaque(rbp,512)')),
+            prefs_return=dict(capture=dict(reply='rax',reply_bytes='opaque(rax,512)',frames='opaque(rbp,512)')))
     c.update(max_events=128)
     return c
 
@@ -83,7 +104,7 @@ def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config
     (out/'error-config.json').write_text(json.dumps(c,indent=2))
     script=out/'error.gdb';script.write_text(render(c))
     argv=['gdb','-q','-nx','-batch','-p',str(pid),'-x',str(script)]
-    started=time.time();reason='completed'
+    started=time.time();reason='completed'; observer_signals=[]
     with (out/'gdb.stdout').open('w') as stdout,(out/'gdb.stderr').open('w') as stderr:
         child=subprocess.Popen(argv,stdout=stdout,stderr=stderr)
         while child.poll() is None:
@@ -92,7 +113,24 @@ def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config
             if (out.parent/'stop').exists() or time.time()-started>timeout:
                 reason='cleanup' if (out.parent/'stop').exists() else 'deadline'
                 child.send_signal(signal.SIGINT)
-                child.wait(timeout=20)
+                try:
+                    child.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    # Retain the wait owner when GDB misses its interrupt.
+                    # SIGSTOP forces a ptrace stop; SIGINT requests the snapshot.
+                    assert identity(pid)['birth'] == expected_birth
+                    for target, sig in ((pid, signal.SIGSTOP), (child.pid, signal.SIGINT)):
+                        os.kill(target, sig)
+                        observer_signals.append(dict(pid=target,signal=int(sig),unix=time.time()))
+                    try:
+                        child.wait(timeout=20)
+                    except subprocess.TimeoutExpired:
+                        (out/'interrupt-timeout.json').write_text(json.dumps(dict(
+                            command=argv,target=before,observer_pid=child.pid,
+                            wait_owner=os.getpid(),observer_signals=observer_signals,
+                            elapsed_seconds=time.time()-started,echild=False,
+                            reason='fallback interrupt deadline exceeded'),indent=2))
+                        raise
                 break
             time.sleep(.02)
         code=child.wait()
@@ -109,7 +147,7 @@ def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config
         after=identity(pid)
         if after['birth']==expected_birth and any(tracers(pid).values()):raise RuntimeError('debugger did not detach')
     except FileNotFoundError:pass
-    (out/'command.json').write_text(json.dumps(dict(command=argv,exit_code=code,target=before,after=after,started_unix=started,finished_unix=time.time(),elapsed_seconds=time.time()-started,reason=reason,echild=True,reaped=reaped),indent=2))
+    (out/'command.json').write_text(json.dumps(dict(command=argv,exit_code=code,target=before,after=after,started_unix=started,finished_unix=time.time(),elapsed_seconds=time.time()-started,reason=reason,observer_signals=observer_signals,echild=True,reaped=reaped),indent=2))
     rows=[json.loads(line.split(' ',1)[1]) for line in (out/'gdb.stdout').read_text().splitlines() if line.startswith('XSIM_REGISTRATION_RESULT ')]
     if code or len(rows)!=1 or rows[0].get('error') is not None:raise RuntimeError('container error debugger failed')
     return code

@@ -2188,3 +2188,37 @@ pending the affected-suite integration; bootstrap's focused fixture replay and
 volume receiving continue, as does display's actual preferences request.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display retained preferences batch and daemon candidate lookup failure
+
+Reviewed `.cache/evidence/display-user-preferences-request-20261028-r1/report.md`.
+Root verifies four captured source/test hashes and all final64 qualification
+inputs before integration edits. Verification is
+`.cache/evidence/coordinator-display-preferences-integration-20261028-r1/captured-verification.json`.
+Authenticated sync entry and retained memory identify com.apple.cfprefsd.daemon
+and a 3428-byte operation5 batch with 13 entries. No explicit preferences key
+or matching send/consume/reply is captured. Authenticated original daemon4361/
+birth4917764 exits 78 before cleanup after its authored initializer reports
+parent lookup1102/parent0/ready_mask0. The fixed source lookup name is not a
+dynamic entry/return or namespace proof; no repair or receiver ownership is
+assigned. Fresh validator/validity/IDENTITY/System-NSURL passage remains joined.
+
+All capture refusals, the missed interrupt, temporary debugger zombies and
+cleanup deadline miss stay recorded. Five transactions/generated data restore;
+display-only recovery yields independently checked supervisor20/birth4990545
+and server28/birth4990554 with quiet provider/assets/accounts/bridge/Mach checks.
+Review finds an unbounded second wait in the added missed-interrupt fallback.
+Integration uses the existing 20-second wait bound, writes an explicit failure
+receipt with ECHILD false on another timeout, and adds a mocked failure-path
+regression. This is post-capture preparation; executed frozen source pins and
+original receipts are unchanged. The next original run requalifies its exact
+source. Shared gate/index and Status name the initializer lookup boundary;
+no backend, ledger arithmetic or GUI acceptance clear follows.
+
+Next display round captures the actual parent-bootstrap lookup arguments,
+return and namespace before choosing a narrow authored staging correction,
+then follows real service check-in and the matching preferences request/reply.
+Bootstrap volume receiving and auxiliary port-state results have also landed
+and are awaiting their separate coordinator integrations.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
