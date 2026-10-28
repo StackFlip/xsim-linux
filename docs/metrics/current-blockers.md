@@ -9,22 +9,22 @@ October 26 records one new obstacle and two measured clears; the later -43
 producer and r8 panic identity remain uncounted pending distinctness. This
 administrative reconciliation adds no original runtime round.
 
-Latest complete validation passes1040 tests, zero skips, on the immutable
-`6f13efe` export plus the validation wrapper/test. All3837 pinned inputs are
-stable. Later bootstrap/display work has separate affected checks. See
-[validation scope](../observer-suite-diagnosis-20261028.md#auxiliary-stable-source-validation-2026-10-28)
-and `.cache/evidence/native-stable-full-suite-20261028-r1/attempt-12/`.
+Latest completed discovery on immutable `6d54399` plus its executed validation
+wrapper/test runs1122 tests:1121 pass, one failure, zero errors/skips, exit1,
+953.346seconds. The matching-caller numeric-proof fixture misses its ready marker
+within the unchanged three-second deadline; the cause remains unmeasured.
+All4316 exported inputs are stable, with1044 committed files and two explicit
+validation overrides. Ten providers and retained auxiliary owner state match;
+aux is restored stopped. A later reporting-only parser correction passes nine
+wrapper tests and is not a full-suite replay. See
+[validation scope](../observer-suite-diagnosis-20261028.md#committed-6d54399-synthetic-full-validation-after-cdb4944)
+and `.cache/evidence/native-stable-full-suite-20261028-r2/report.md`.
 
-A later discovery run against the working tree is interrupted130 after visible
-failures, without final failure details or a stable input manifest. It does not
-supersede that immutable validation scope or qualify current work as green.
-Evidence: `.cache/evidence/native-watchports-wait-20261028-r1/artifacts/validation/`.
-Read-only diagnosis reproduces all nine failures in bootstrap-port signal
-fixtures: a nonempty host env prefix was mistaken for Docker status routing.
-The affected test now uses the existing signal_status helper; no observer or
-runtime behavior changes. See
-[host correction](../observer-suite-diagnosis-20261028.md#host-bootstrap-port-signal-status-correction)
-and `.cache/evidence/host-suite-failure-diagnosis-20261028-r1/report.md`.
+The earlier1040-pass `6f13efe` export remains its separate historical scope.
+Interrupted mutable-tree discoveries remain incomplete. Read-only diagnosis of
+the nine host signal-status failures led to cdb4944's explicit host/container
+status correction, whose29 affected checks pass. Later live owner changes have
+separate affected checks and are excluded from the complete `6d54399` scope.
 
 ## Current measured dependencies
 

@@ -1169,3 +1169,37 @@ Bootstrap preparer/error conversion and auxiliary immutable validation continue
 in parallel. Counts and GUI acceptance remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Immutable full discovery:1121 pass, one numeric-proof failure
+
+The complete6d54399 export plus executed validation wrapper/test runs1122 tests,
+1121 pass/one failure/zero errors or skips, exit1,953.346 unittest seconds and
+954.351974 subprocess seconds. Raw traceback identifies
+MatchingCallerAssemblyTests.test_real_numeric_helper_gate_ownership_and_controller_seams:
+its nested Controls numeric-proof case finds no ready marker within the unchanged
+three-second deadline. The cause is unknown; no product/test or timeout is changed.
+
+Coordinator verifies4316 pinned exported inputs match source-before/after and
+current final validation-file hashes match invariants.1044 committed files have
+two explicit validation overrides;232 external inputs and442 frozen-origin files
+remain inventoried.384 real aux-only fixture calls and six lifecycle checks have
+zero refusals. Ten providers, retained owner metadata and protected source/frozen
+bytes match. Aux restores stopped with a quiet scoped census; no original runtime
+or other-owner operation occurs. Evidence and exact traceback:
+`.cache/evidence/native-stable-full-suite-20261028-r2/report.md`.
+
+Attempt1 export/symlink prerequisite interruption and attempt2 long-socket-path
+failures remain history. Short private DATA path corrects the validation export
+without changing product/fixture bytes or expectations. A post-discovery summary
+parser correction selects the outer1122-test result after the nested failed
+four-test summary; nine focused wrapper tests pass. It does not turn the failed
+full run green or qualify later live WIP. Older1040-pass6f13efe remains separate.
+
+Next independent validation task diagnoses the exact numeric-proof helper startup
+under its unchanged deadline and identity policy. It must retain failed/passing
+controls and actual wait/exit evidence instead of assuming resource pressure.
+Bootstrap preparer/conversion and display container/check-in rounds continue
+in parallel. Ledger/CSV counts, owner queues and GUI gates stay unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

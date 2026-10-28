@@ -14,10 +14,38 @@ from tools import run_bootstrap_test_suite as suite
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path('/mnt/DATA/xsim-linux-cache')
-BASE = '6f13efe4902160b0c5480e5242573c90403b831f'
+BASE = '6d54399e8336e15ac135b79bcbab22658a1b0e74'
 PYTHON = str(DATA/'python/cpython-3.12.13-linux-x86_64-gnu/bin/python3')
 OWN = ('tools/run_native_test_suite.py', 'tests/test_native_test_suite.py')
 
+
+
+def committed_pins():
+    """Hash Git objects, never the changing checkout."""
+    import hashlib
+    rows = subprocess.check_output(['git', 'ls-tree', '-rz', BASE], cwd=ROOT).split(b'\0')
+    result = {}
+    for row in rows:
+        if row:
+            metadata, name = row.split(b'\t', 1)
+            if metadata.split()[1] == b'blob':
+                data = subprocess.check_output(['git', 'cat-file', 'blob', metadata.split()[2]], cwd=ROOT)
+                result[name.decode()] = hashlib.sha256(data).hexdigest()
+    return result
+
+
+def verify_committed(source, expected):
+    import hashlib
+    def digest(path):
+        if path.is_symlink():
+            return hashlib.sha256(os.readlink(path).encode()).hexdigest()
+        return suite.sha(path)
+    mismatches = [name for name, expected_digest in expected.items()
+                  if name not in OWN and digest(source/name) != expected_digest]
+    if mismatches:
+        raise ValueError('committed export mismatch: ' + repr(mismatches))
+    return dict(base=BASE, committed_files=len(expected), mismatches=mismatches,
+                committed=expected, validation_overrides={name: suite.sha(source/name) for name in OWN})
 
 def manifest(root):
     paths = list(root.rglob('*'))
@@ -109,8 +137,13 @@ def export(source):
         target = large/relative
         target.parent.mkdir(parents=True, exist_ok=True)
         copy_input(DATA/relative, target)
+    # The committed platform trace test authenticates both frozen providers.
+    for relative in ('native-lsd-resource-identifier-20261028-r1/frozen-receiving/provider',
+                     'native-proc-platform-trace-20261028-r1/frozen-receiving/provider'):
+        shutil.copytree(DATA/relative, large/relative, copy_function=copy_input)
     # Relocate retained bindings, keeping every program byte unchanged.
     derived = {}
+    suite.save(source.parent/'fixture-inputs.json', manifest(source))
     for path in evidence.rglob('*.json'):
         original = path.read_text()
         relocated = original
@@ -133,6 +166,12 @@ def export(source):
     return derived
 
 
+
+def discovery_match(text):
+    # Failed fixture assertions can embed a child unittest summary first.
+    matches = list(re.finditer(r'Ran (\d+) tests? in ([\d.]+)s', text))
+    return matches[-1] if matches else None
+
 def inside(work, receipt):
     source = ROOT
     subprocess.run(['/usr/bin/mount', '-t', 'tmpfs', '-o', 'size=64M,nosuid,nodev,mode=1777',
@@ -150,12 +189,14 @@ def inside(work, receipt):
     if preflight['exit_code']:
         return preflight['exit_code']
     before = manifest(source)
+    pinned = json.loads((receipt/'export-manifest.json').read_text())
+    assert all(before.get(p) == h for p, h in pinned.items()), 'export changed before discovery'
     suite.save(receipt/'source-before.json', before)
     result = suite.record(receipt, 'full-suite', suite.COMMAND, env)
     after = manifest(source)
     suite.save(receipt/'source-after.json', after)
     text = Path(result['stderr']).read_text(errors='replace')
-    match = re.search(r'Ran (\d+) tests? in ([\d.]+)s', text)
+    match = discovery_match(text)
     skips = int(re.search(r'skipped=(\d+)', text)[1]) if 'skipped=' in text else 0
     # Temporary fixture artifacts are outside the exported byte manifest.
     pinned = json.loads((receipt/'export-manifest.json').read_text())
@@ -165,6 +206,12 @@ def inside(work, receipt):
                unittest_seconds=float(match[2]) if match else None, skips=skips, source_stable=stable))
     return 0 if passed else 1
 
+
+
+def validate_work_path(work):
+    # Real D-Bus/bridge fixtures append two random leaves and a socket name.
+    if len(os.fsencode(work/'source/.cache/large')) > 60:
+        raise ValueError('use a short private DATA work path for Unix fixture sockets')
 
 def main():
     name = Path(sys.argv[0]).name
@@ -191,6 +238,7 @@ def main():
     assert work.is_relative_to(DATA)
     if args.inside:
         return inside(work, receipt)
+    validate_work_path(work)
     work.mkdir(); receipt.mkdir(parents=True)
     source = work/'source'
     source.mkdir()
@@ -202,6 +250,7 @@ def main():
         suite.save(receipt/'preparation-error.json', dict(exit_code=1, command=sys.argv,
                    elapsed_seconds=time.monotonic()-started_export, stderr=traceback.format_exc()))
         raise
+    suite.save(receipt/'committed-export-proof.json', verify_committed(source, committed_pins()))
     suite.save(receipt/'derived-bindings.json', derived)
     suite.save(receipt/'export-manifest.json', manifest(source))
     for path in source.rglob('*'):
@@ -247,6 +296,8 @@ def main():
         final = suite.record(receipt, 'final-state', state_command)
         after = dict(native=manifest(protected), candidate=manifest(candidate))
         suite.save(receipt/'protected-after.json', after)
+        assert json.loads((receipt/'owner-before.stdout').read_text())['providers'] == json.loads((receipt/'owner-after.stdout').read_text())['providers']
+        assert json.loads((receipt/'owner-before.stdout').read_text())['retained_state'] == json.loads((receipt/'owner-after.stdout').read_text())['retained_state']
         assert before == after, 'production or frozen candidate bytes changed'
         assert owner['exit_code'] == stopped['exit_code'] == final['exit_code'] == 0
         assert Path(final['stdout']).read_text().strip() == 'exited'

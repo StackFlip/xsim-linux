@@ -217,3 +217,62 @@ not these nine failures; no production finalizer was executed in the diagnosis.
 No container or original process was touched by that read-only task.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Committed 6d54399 synthetic full validation after cdb4944
+
+Evidence: `.cache/evidence/native-stable-full-suite-20261028-r2/report.md`.
+The literal `python3 -m unittest discover -s tests` completes 1122 tests:
+1121 pass, one failure, zero errors/skips, exit 1, 953.346 seconds
+(954.351974 seconds subprocess). This is synthetic validation preparation,
+not a runtime blocker clear or qualification of later live owner work.
+
+The sole failure is
+`test_bootstrap_helper_authentication.MatchingCallerAssemblyTests.test_real_numeric_helper_gate_ownership_and_controller_seams`
+at line 930. Its real four-test aux subprocess fails
+`Controls.test_host_identity_stays_strict_and_numeric_output_is_bound_to_live_nspid`:
+`test_controls.py:102` calls `ready`, whose line 59 finds no ready marker
+within the unchanged three-second deadline. The nested four-test run takes
+5.333 seconds. This existing fixture failure is retained without repair.
+Exact traceback, build/control commands, streams, pins and authored fixture
+inputs are linked in the report and `artifacts/attempt-3-receipts/failure-scope.json`.
+
+The export pins commit `6d54399e8336e15ac135b79bcbab22658a1b0e74`
+with only the validation wrapper/test copied from this dispatch. All 1044
+committed files are inventoried with two explicit validation overrides;
+4316 exported inputs match before/after. Both frozen provider trees needed
+by the committed platform trace test are included. All 442 frozen provider
+origin inputs still match, and 232 additionally inventoried external fixture
+inputs are unchanged. Attempts 2/3 have identical product and fixture input
+hashes. The three pre-existing live display edits were excluded.
+
+Attempt 1 is an interrupted export, before aux lifecycle or discovery;
+the wrapper's new Git comparison needed symlink text rather than target bytes.
+Attempt 2 completes 1121 tests in 1200.945 seconds (1202.095499 subprocess),
+with seven failures/five errors, zero skips, exit 1. Its D-Bus Unix socket
+names exceed the kernel path limit. Other display/observer assertion and timing
+failures are also retained verbatim. A validation-only path-length guard
+requires the short private DATA work path used by attempt 3. The latter's
+real 32-test preflight passes in 23.239 seconds, zero skips. No existing
+expectation, signal behavior, observer or timeout was changed.
+
+Each completed attempt records 384 real fixture Docker calls solely on
+xsim-native-aux, zero refusals, plus six lifecycle/authentication calls.
+The ten installed gc2p providers match retained snapshot 252b3db0 before/after;
+owner metadata, protected native sources and frozen candidate bytes match.
+Final census contains only baseline sleep and authentication Python, and aux
+returns to exited. No other-owner operation, original Apple execution, Darling
+server launch, provider install or runtime mount occurs.
+
+A reporting-only change after discovery makes the wrapper select the outer
+unittest summary after an embedded failed child summary. All nine final
+wrapper tests pass in 0.006 seconds, exit 0. The original generated summary
+that incorrectly selects the nested four-test count is preserved alongside
+`corrected-summary.json`; executed and final validation-file hashes are in
+`artifacts/invariants.json`. No complete-discovery claim covers that later
+reporting-only correction. The original 1040-pass 6f13efe export, interrupted
+mutable discoveries, nine host signal-status failures and prior scopes remain
+unchanged. No progress Status, queue, shared ledger, gate/count, commit or
+delegation changes. Remaining question: why did numeric-proof not publish ready?
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

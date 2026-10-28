@@ -41,3 +41,42 @@ class NativeSuiteTests(unittest.TestCase):
             before = suite.manifest(root)
             (root/'new.json').write_text('changed')
             self.assertNotEqual(before, suite.manifest(root))
+
+    def test_committed_export_rejects_changed_product_byte_and_allows_only_named_overrides(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in suite.OWN:
+                (root/name).parent.mkdir(parents=True, exist_ok=True)
+                (root/name).write_text('validation wrapper')
+            product = root/'product.py'
+            product.write_text('committed')
+            expected = {'product.py': suite.suite.sha(product)}
+            self.assertEqual(suite.verify_committed(root, expected)['mismatches'], [])
+            product.write_text('live WIP')
+            with self.assertRaisesRegex(ValueError, 'committed export mismatch'):
+                suite.verify_committed(root, expected)
+
+    def test_scope_is_explicit_corrected_commit(self):
+        self.assertEqual(suite.BASE, '6d54399e8336e15ac135b79bcbab22658a1b0e74')
+
+    def test_committed_symlink_uses_git_link_bytes(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in suite.OWN:
+                (root/name).parent.mkdir(parents=True, exist_ok=True)
+                (root/name).write_text('wrapper')
+            (root/'CLAUDE.md').write_text('instructions')
+            (root/'AGENTS.md').symlink_to('CLAUDE.md')
+            expected = {'AGENTS.md': hashlib.sha256(b'CLAUDE.md').hexdigest()}
+            self.assertEqual(suite.verify_committed(root, expected)['mismatches'], [])
+
+    def test_work_path_reserves_space_for_real_unix_fixture_sockets(self):
+        suite.validate_work_path(Path('/mnt/DATA/xsim-linux-cache/nr2s'))
+        with self.assertRaisesRegex(ValueError, 'short private DATA'):
+            suite.validate_work_path(Path('/mnt/DATA/xsim-linux-cache/native-stable-full-suite-20261028-r2/attempt-2'))
+
+    def test_discovery_summary_uses_outer_result_after_nested_fixture_failure(self):
+        match = suite.discovery_match('Ran 4 tests in 5.333s\nFAILED (failures=1)\nRan 1122 tests in 953.346s\nFAILED (failures=1)')
+        self.assertEqual((int(match[1]), float(match[2])), (1122, 953.346))
+        self.assertIsNone(suite.discovery_match('interrupted'))
