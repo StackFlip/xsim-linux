@@ -106,3 +106,19 @@ attributes this original resource identifier requires and can truthfully obtain.
 Final owner verification after reversal passes on server7117/start1084543 with
 ten providers,72assets,all22 inventory entries,accounts,five expected roles and
 no originals/tracers. Bridge598907/start528859 remains authenticated.
+
+## Bootstrap checkpoint and stable-source validation
+
+Commit707732a preserves the original mount-path advance and fixture repairs.
+The integration also corrects the extended lsd fixture root and disables bytecode
+writes in the guarded container export. The first hook150/5failures and cleanup
+refusal remain distinct from the corrected190-test zero-skip pass. Evidence is
+`.cache/evidence/coordinator-bootstrap-integration-20261028-r1/`. Full discovery
+is the next bootstrap-owned validation; display source remains fixed.
+
+[Kernel field analysis](kernel-lsd-resource-fields-20261028.md) decodes the
+newly rejected fields and preserves the missing branch/statx/volume-identity
+join. No backend implementation is authorized by that research result alone;
+the coordinator will assign the next measured correction from its evidence.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

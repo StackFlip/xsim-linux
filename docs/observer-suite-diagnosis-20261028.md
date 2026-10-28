@@ -91,3 +91,8 @@ A synthetic Docker environment test checks that imports create no staged-tree
 bytecode. The failed hook is retained in the coordinator transcript and staged
 artifacts under `.cache/large/pacing-improvements-20261025-r1/staged-3qgp1lhz/`.
 No assertion or hook is bypassed; the corrected staged check remains pending.
+
+The corrected staged tree passes190 tests, zero skips, in183.444seconds and
+commits as707732a. The complete merged command stream, staged tree and command
+receipt are in `.cache/evidence/coordinator-bootstrap-integration-20261028-r1/`.
+This is the affected-hook result; stable-source full discovery remains pending.
