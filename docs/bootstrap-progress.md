@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
 Evidence: `.cache/evidence/bootstrap-zero-fsid-consumer-20261028-r1/report.md`.
-Next: Determine why the authenticated runtime mount exposes zero FSID and which real filesystem identity can satisfy the original consumer, without inventing one.
+Next: Authenticate the runtime FUSE mount's daemon and mount lifetime, then establish one real filesystem identity consistently across Darling's filesystem APIs.
 
 ## Queued after current work
 
@@ -12,6 +12,28 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Read-only filesystem identity source review, 2026-10-28
+
+Evidence is `.cache/evidence/runtime-fsid-source-review-20261028-r1/report.md`.
+The retained original mount already returns Linux FSID zero, and the measured
+Darling producer copies its eight bytes into the Darwin mount record. The
+conservative record and CSI do not introduce this zero. Local APFS-FUSE sets
+statvfs.f_fsid to zero, but the FUSE statfs wire structure has no FSID field.
+Changing that callback field alone has no demonstrated effect on Linux FSID.
+
+The mount command and local APFS-FUSE binary/build files are retained, but the
+daemon, loaded libfuse and running kernel source are not authenticated to this
+captured mount lifetime. The proposed owner brief first closes those joins and
+checks the actual filesystem identity contract. Device126, attachment1640 and
+a volume UUID are distinct identities, not interchangeable replacement values.
+XNU's read-only vfs_subr.c:1980-2010 provides a collision-checked mounted-
+filesystem ID contract; a real Darling backend must preserve consistent API
+and lifetime semantics. No backend repair, original replay or Blocker clear
+follows from this review. The single-case fixture diagnosis remains active;
+the original mount-identity capture is queued after that bootstrap-owned work.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Executed zero filesystem ID and consumer error, 2026-10-28
 

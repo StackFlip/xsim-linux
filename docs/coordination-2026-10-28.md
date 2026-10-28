@@ -2382,3 +2382,25 @@ round. Auxiliary predecessor and partial capture sources stay preserved pending
 ordinary integration checks; none of the previous hook failures is cleared.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Runtime mount FSID source review
+
+Read-only evidence in
+`.cache/evidence/runtime-fsid-source-review-20261028-r1/report.md` traces the
+selected FUSE mount's Linux zero FSID through the retained Darling binary's
+unchanged eight-byte conversion. The APFS-FUSE callback field is absent from
+the FUSE statfs wire structure, so changing that field alone is unsupported.
+Root samples the cited local source/protocol hashes and XNU allocator contract.
+The current APFS-FUSE build ID and volume-selection source match the review;
+this does not authenticate a daemon, libfuse or kernel to the measured mount.
+
+The next bootstrap owner capture joins that lifetime and tests cross-API mount
+identity before choosing a real backend mapping. The original zero-branch
+result remains the live blocker. Device numbers, attachment IDs and volume
+UUIDs are not substituted for one another. This review runs no original process
+and clears no gate or metric. Bootstrap's fixture diagnosis and display's
+manager/endpoint round continue; the next mount capture waits for the sole
+bootstrap child to finish and be checkpointed. Pending auxiliary sources and
+all refused hook exports remain preserved.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
