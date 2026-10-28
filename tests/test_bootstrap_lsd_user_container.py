@@ -215,3 +215,15 @@ class PlatformGuardTests(unittest.TestCase):
         state={'platform_guard':{'prefix':str(c.LARGE/'bprp'),'base_sha256':'wrong'},'names':{'prefix':str(c.LARGE/'bprp')}}
         with patch.object(c,'CANDIDATE_STATE',c.LARGE/'bootstrap-platform-return-20261028-r1/prepared/candidate-state.json'):
             with self.assertRaises(AssertionError):c.pinned_platform_state(state)
+
+class PlatformMarkerContinuationTests(unittest.TestCase):
+    def test_previous_platform_round_is_authenticated_by_exact_marker(self):
+        import json
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);prefix=root/'bprp';prefix.mkdir();(prefix/'.init.pid').write_text('22')
+            old=root/'bootstrap-platform-return-20261028-r1/run1';old.mkdir(parents=True)
+            (old/'candidate-owner.stdout').write_text(json.dumps({'server':[dict(pid=22,start='55',argv=['darlingserver',str(prefix)])]}))
+            with patch.object(c,'LARGE',root):
+                self.assertEqual(c.candidate_marker_lifetime(root/'new/run2',root/'prepared',str(prefix))['start'],'55')

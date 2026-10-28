@@ -23,6 +23,7 @@ CANDIDATE_STATE = None
 POST_HELPER_SECONDS = 660
 PARENT_START_OBSERVATION = False
 CLIENT_IDENTITY_OBSERVATION = False
+CONTAINER_RESULT = False
 
 OLD = LARGE / 'bootstrap-container-manager-startup-20261027-r1'
 STATE = LARGE / 'bootstrap-lsd-post-getattrlist-20261026-r54/evidence'
@@ -205,7 +206,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
     if not marker.exists():return None
     pid=int(marker.read_text().strip())
     receipts=[prepared/'candidate-owner.stdout',*output.parent.glob('run*/candidate-owner.stdout'),
-              * (LARGE/'bootstrap-receiving-parent-start-20261028-r1').glob('run*/candidate-owner.stdout')]
+              * (LARGE/'bootstrap-receiving-parent-start-20261028-r1').glob('run*/candidate-owner.stdout'),
+              * (LARGE/'bootstrap-platform-return-20261028-r1').glob('run*/candidate-owner.stdout')]
     receipts=list(dict.fromkeys(receipts))
     matches=[]
     for path in receipts:
@@ -341,7 +343,7 @@ def container_action(action, role):
 
 
 def control_options():
-    return (['--client-identity-observation'] if CLIENT_IDENTITY_OBSERVATION else []) + (['--parent-start-observation'] if PARENT_START_OBSERVATION else []) + ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else []) + (['--candidate-state',str(CANDIDATE_STATE),'--post-helper-seconds',str(POST_HELPER_SECONDS)] if CANDIDATE_STATE else [])
+    return (['--container-result'] if CONTAINER_RESULT else []) + (['--client-identity-observation'] if CLIENT_IDENTITY_OBSERVATION else []) + (['--parent-start-observation'] if PARENT_START_OBSERVATION else []) + ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else []) + (['--candidate-state',str(CANDIDATE_STATE),'--post-helper-seconds',str(POST_HELPER_SECONDS)] if CANDIDATE_STATE else [])
 
 
 def inner(action, role='accepted'):
@@ -391,7 +393,7 @@ def observe_originals(stop, log, offset):
           'usr/libexec/xpcproxy_sim':'196575f63b6e79d56228f93f795c1b2e351d59de29625faefa044ec351fb8d36',
           'usr/libexec/containermanagerd_system':'70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4',
           'usr/libexec/containermanagerd':'c45c56688f8a39cd15e652cade157c0e90cc04284e65d80c6e6155d60a114584'}
-    auth={};calls={};tail=b'';last_sample=0;errors=set()
+    auth={};calls={};generations={};tail=b'';last_sample=0;errors=set()
     with (OUT/'ipc-samples.jsonl').open('x') as ipc, (OUT/'wait-samples.jsonl').open('x') as waits:
         while not stop.is_set():
             for p in census():
@@ -433,14 +435,16 @@ def observe_originals(stop, log, offset):
                     errors.add(repr(error))
             last_sample=time.monotonic() if time.monotonic()-last_sample>1 else last_sample
             with log.open('rb') as stream:
-                stream.seek(offset);chunk=stream.read();offset+=len(chunk)
+                stream.seek(offset);chunk=stream.read(8*1024*1024);offset+=len(chunk)
             lines=(tail+chunk).splitlines(keepends=True);tail=b''
             if lines and not lines[-1].endswith(b'\n'):tail=lines.pop()
             for raw in lines:
                 line=raw.decode(errors='replace')
                 match=re.search(r'Received call #(\d+) \(([^)]*)\) from PID (\d+) \((\d+)\), TID (\d+) \((\d+)\)',line)
                 if match:
-                    num,name,pid,dpid,tid,dtid=match.groups();calls[(int(pid),int(tid))]=dict(number=int(num),name=name,entry=line)
+                    num,name,pid,dpid,tid,dtid=match.groups();key=(int(pid),int(tid))
+                    generations[key]=generations.get(key,0)+1
+                    calls[key]=dict(number=int(num),name=name,entry=line,generation=generations[key])
                 match=re.search(r'\[P:(\d+)\((\d+)\)\]\[T:(\d+)\((\d+)\)\].*(Successfully read|Successfully wrote) (\d+) byte\(s\) at (0x[0-9a-fA-F]+)',line)
                 if not match:continue
                 pid,dpid,tid,dtid=map(int,match.groups()[:4]);size=int(match[6]);address=int(match[7],16)
@@ -477,7 +481,7 @@ def original_run():
         parent_inputs=inputs(config,prefix)
         save(OUT/'parent-inputs.json',parent_inputs)
         label=parent_inputs['job']['Label']
-        logs=[log,*sorted((config.parent/'device/data/Library/Logs').rglob('*'))]
+        logs=([log] if not CONTAINER_RESULT else [])+[*sorted((config.parent/'device/data/Library/Logs').rglob('*'))]
         cursors=[cursor(p) for p in logs if not p.is_dir()]
         save(OUT/'parent-log-cursors.json',cursors)
         run('parent-list-before',caller+['list',label],90,False)
@@ -538,8 +542,13 @@ def original_run():
                 save(OUT/'parent-current-logs.json',[delta(r) for r in cursors])
             except (OSError,ValueError) as error:
                 save(OUT/'parent-current-logs-refusal.json',dict(error=repr(error)))
+        if CONTAINER_RESULT:
+            from tools.observe_bootstrap_container_result import join_samples
+            save(OUT/'container-result-before-cleanup.json',join_samples(OUT))
         stop.set();watch.join(20)
         if validator_watch:validator_watch.join(20)
+        assert not watch.is_alive(), 'passive sampler did not join before cleanup'
+        assert not validator_watch or not validator_watch.is_alive()
         save(OUT/'unload-boundary.json',dict(unix_time=time.time(),load_unix=loaded))
         run('unload-original',caller+['unload','/Volumes/SystemRoot'+str(config/'parent-job.plist')],100,False)
         if (OUT/'overlay-link-repair.json').exists():
@@ -548,7 +557,8 @@ def original_run():
             save(OUT/'overlay-link-reversed.json',dict(passed=True,unix_time=time.time()))
         with log.open('rb') as src,(OUT/'dserver.log').open('xb') as dst:
             src.seek(offset);shutil.copyfileobj(src,dst)
-        shutil.copytree(config.parent/'device/data/Library/Logs',OUT/'original-logs')
+        if not CONTAINER_RESULT:
+            shutil.copytree(config.parent/'device/data/Library/Logs',OUT/'original-logs')
         save(OUT/'original-complete.json',dict(unix_time=time.time(),log_sha256=sha(OUT/'dserver.log')))
 
 
@@ -697,12 +707,13 @@ def registration():
 
 
 def main():
-    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME, CANDIDATE_STATE, POST_HELPER_SECONDS, PARENT_START_OBSERVATION, CLIENT_IDENTITY_OBSERVATION
+    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME, CANDIDATE_STATE, POST_HELPER_SECONDS, PARENT_START_OBSERVATION, CLIENT_IDENTITY_OBSERVATION, CONTAINER_RESULT
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped','stage-runtime','reverse-runtime','live-runtime','reverse-live-runtime'])
     parser.add_argument('--role',default='accepted',choices=['accepted','candidate'])
     parser.add_argument('--parent-start-observation',action='store_true')
     parser.add_argument('--client-identity-observation',action='store_true')
+    parser.add_argument('--container-result',action='store_true')
     parser.add_argument('--recover',action='store_true')
     parser.add_argument('--restore',action='store_true')
     parser.add_argument('--verify-restored',action='store_true')
@@ -718,6 +729,7 @@ def main():
     parser.add_argument('--candidate-state',type=Path)
     parser.add_argument('--post-helper-seconds',type=int,default=660)
     args=parser.parse_args()
+    CONTAINER_RESULT=args.container_result
     PARENT_START_OBSERVATION=args.parent_start_observation
     CLIENT_IDENTITY_OBSERVATION=args.client_identity_observation
     CANDIDATE_STATE=args.candidate_state

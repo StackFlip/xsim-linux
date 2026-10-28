@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's outer container reply and resource registration remain unmeasured after its managers receive raw platform -45 and continue into container filesystem operations.
-Evidence: `.cache/evidence/bootstrap-platform-return-20261028-r1/report.md`.
-Next: Decode the matching original container reply and resource result while retaining the successful scoped identity and measured platform fallback continuation.
+Blocker: Original lsd logs error -10813 registering MobileCoreTypes.bundle after receiving its user-container payload, while the resource API and decoded user return remain unsampled.
+Evidence: `.cache/evidence/bootstrap-container-result-20261028-r1/report.md`.
+Next: Capture the decoded user-container return and first resource API result in the same original lsd lifetime, with the observer active through the matching reply.
 
 ## Queued after current work
 
@@ -12,6 +12,46 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Container result and registration diagnostic, 2026-10-28
+
+One fresh original run reuses frozen800519f4, bprp, relative overlay links and
+both read-only bind layers. Both original managers again return raw platform-45
+and continue through xattr102/sandbox78. Qualified observation records original
+lsd3866082/start2755233 returning the System container path ending
+B7037FE9-CCA8-45C9-A4E1-75B7712FA774 for com.apple.lsd. Its frame cell is raw1,
+not a decoded error code. The system receive payload is not byte-matched.
+
+The user manager3866203/start2780268 sends4260body bytes; all match original
+lsd's4352-byte receive sample at1793197159.130925, followed by Mach call38 result0.
+The payload names the InternalDaemon container ending
+656D91CF-3BD8-4E42-8F52-9B8C5286387D. Request/reply generations, header samples and
+bounded routing intervals are retained, with incomplete port/queue joins stated.
+Post-entry memory samples are not atomic send snapshots or decoded API returns.
+At14:19:22.656133UTC, before cleanup, original lsd logs error-10813 registering
+MobileCoreTypes.bundle. The API return register, resource key/value/error, mapped
+CSI decoder and CFData payload remain unmeasured. No fatal cause is assigned.
+
+Preparation1 refuses the prior candidate marker before originals; its restoration
+and failed immediate membership check remain evidence. A tested receipt lookup
+fix allows preparation2. The first qualification launch refuses import setup;
+the second passes but its controller times out before libraries load, with no
+attach. The third passes the pinned debugger's signal/trap/fault fixtures and
+attaches the unchanged four-site renderer. It detaches bounded without error,
+eight seconds before the user reply. Both passive samplers join before unload;
+the byte join is written before cleanup. Helper exit1 lacks a wait result and
+is kept separate from the registration diagnostic. Original controller exits0.
+
+Immediate restoration membership again fails, then settled and independent
+owner/Mach checks pass on accepted server3866341/start2793324. Both bind layers
+reverse, candidate stops, and bridge598907/start528859 is unchanged. Final39
+focused tests pass. The broad suite reports failures and is interrupted through
+its own parent PID; no full-suite success is claimed and concurrent owner work
+is untouched. Exact commands/streams/exits/times, provider/image authentication,
+source pins and proof limits are in the report. No provider change, new prefix,
+Apple edit, delegation, commit or shared-document change occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original platform return and fallback continuation, 2026-10-28
 

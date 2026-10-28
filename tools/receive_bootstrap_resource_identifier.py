@@ -219,6 +219,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--prepare',action='store_true')
     parser.add_argument('--prepare-platform',action='store_true')
+    parser.add_argument('--container-result',action='store_true')
     parser.add_argument('--client-identity-observation',action='store_true')
     parser.add_argument('--prepared-root',type=Path,default=OUT)
     parser.add_argument('--output',type=Path)
@@ -232,7 +233,8 @@ def main():
     c.OUT=output;c.POWER=DATA/'bootstrap-lsd-user-container-20261028-r1/power.sock'
     c.PARENT_START_OBSERVATION=True
     c.CLIENT_IDENTITY_OBSERVATION=args.client_identity_observation
-    c.CANDIDATE_STATE=state;c.POST_HELPER_SECONDS=180;c.LIVE_RUNTIME=True
+    c.CONTAINER_RESULT=args.container_result
+    c.CANDIDATE_STATE=state;c.POST_HELPER_SECONDS=360 if args.container_result else 180;c.LIVE_RUNTIME=True
     c.run('owner-before-staging',c.inner('inspect'))
     c.run('stage-runtime',c.inner('stage-runtime','candidate'))
     try:c.measure()

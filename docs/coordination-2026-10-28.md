@@ -992,3 +992,36 @@ new full-suite result. Bootstrap's container-result and display's new handshake
 copyout rounds continue in parallel. Counts, owner queues and GUI gates stay.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## System path, matched user payload and registration diagnostic
+
+One fresh original run reuses800519f4/bprp. Original lsd and both managers
+authenticate; fresh platform pairs again return raw-45 and continue. The qualified
+four-site observer captures com.apple.lsd's System path at VM0x23a2c. Raw frame
+cell1 is untyped, and complete system sender/receiver equality is missing.
+The user manager's4260-byte body matches lsd's4352-byte receive at offset24,
+SHA6cb71a8f378b657d092cf63c023d8fcba799b4ee680908c7f3c9d9df95e4221b,
+followed by Mach0. These are post-entry samples; full port/queue translation and
+decoded user return remain unmeasured.
+
+The pinned debugger's exact-source qualification passes five synthetic tests.
+One launch import refusal and one no-attach library wait timeout remain separate.
+The attaching observer ends bounded/error-null with clean detach, eight seconds
+before the user reply. Lsd later logs registration-10813 for MobileCoreTypes.bundle
+before unload. There is no sampled registration return or resource key/value/error,
+CSI/FILEID/CFData consumption. Next keeps observation active through the actual
+user return and following resource operation; no backend cause is guessed.
+
+Delivered source pins match and the4260-byte equality is present in the
+pre-cleanup receipt. Preparation's stale-marker refusal is corrected by tested
+lookup of the exact prior candidate lifetime. Both binds reverse and candidate
+stops. Immediate accepted membership fails, then settled/independent owner/Mach
+checks pass on3866341/start2793324 with ten providers/72assets/inventory/accounts/
+five roles, unchanged bridge and quiet census. Final39 focused tests pass.
+The child's interrupted broad discovery remains failed/incomplete evidence;
+cdb4944's separate29-check host status correction does not qualify that old run.
+Evidence: `.cache/evidence/bootstrap-container-result-20261028-r1/report.md`.
+Queue text, ledger/CSV counts, and all GUI acceptance checks remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
