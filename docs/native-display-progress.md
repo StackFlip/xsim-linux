@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's next operation after its successful system-container lookup remains unmeasured, so its own LaunchServices check-in is still unproved.
-Evidence: .cache/evidence/display-validation-directory-20261028-r2/report.md
-Next: Follow authenticated lsd from its decoded system-container path through the next user-container operation or check-in on the unchanged validated composition.
+Blocker: Original lsd waits in CoreFoundation's synchronous user-preferences call after consuming its System container URL; the request endpoint and receiver remain unobserved.
+Evidence: .cache/evidence/display-lsd-after-system-20261028-r1/report.md
+Next: Capture lsd's actual user-preferences request endpoint and body, authenticate its receiver or unresolved lookup, and join any actual reply and consumed return.
 
 ## Queued after current work
 
@@ -15,6 +15,40 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Lsd waits for user preferences after consuming System URL (2026-10-28)
+
+One original run, no replay, on unchanged frozen202ba975/display-l10-prefix
+reverifies validator ACCEPT/spawn0/child3258/wait3258/status0, genuine scoped
+validity1, two audited IDENTITY0 replies and native com.apple.lsd/nonnull client.
+Lsd3244/birth4703502 receives its concrete System path, constructs a nonnull
+NSURL and returns the same object to systemContainerURL's caller at0xc149e.
+Raw error slots1 remain distinct from nonnull results.
+
+Before cleanup, qualified raw frame capture finds the main thread in
+_CFPREFERENCES_IS_WAITING_FOR_USER_CFPREFSD, synchronous libxpc reply wait,
+and __CFBundleCopyUserLanguages. User-container entry is unobserved. This
+pending user-preferences call has no captured endpoint/body/receiver/reply;
+no backend is assigned. Ordinary GDB unwinding was insufficient, so a tested
+bounded raw-frame correction samples the same lifetime. No replay or provider
+change. Original mapped-file inode/device/SHA joins support symbolization;
+per-frame live instruction authentication is not claimed.
+
+Initial qualification62 passes after a retained synthetic timeout; corrected
+snapshot18 and final62 pass, as does DATA compilation. Shared inputs are frozen.
+Both snapshots detach/ECHILD before cleanup. Helper's natural exit1 remains
+separate. All five transactions and generated-data preservation restore, and
+accepted supervisor3555/server3563/birth4753387 passes ten providers,687assets,
+independent census, original/account inputs, exact staging metadata and natural
+Mach probe, with no originals/tracers/zombies. This candidate reaches ECHILD
+without missing its deadline; the previous missed deadline remains preserved.
+All failed preparation modes and prior evidence remain. No shared gate, metric,
+API witness, own check-in, mapdb or GUI result changes. Coordinator commits.
+
+Evidence: `.cache/evidence/display-lsd-after-system-20261028-r1/report.md`,
+`artifacts/selected-baseline-continuation-join.json`, `pending-main-symbolization.json`,
+`pending2/3244-4703502/` and restoration receipts.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Validation directory permits genuine identity and system-container result (2026-10-28)
 

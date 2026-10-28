@@ -48,3 +48,24 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
         c=dict(image='/main',images=dict(native=dict(image='/native')))
         self.assertFalse(observer.dependencies_mapped(c,'/main'))
         self.assertTrue(observer.dependencies_mapped(c,'/main\n/native'))
+
+    def test_pending_callers_are_captured_before_detach(self):
+        script=observer.render({})
+        self.assertLess(script.index('thread apply all bt 24'),script.index("gdb.execute('detach'"))
+
+    def test_successful_system_result_arms_continuation_with_four_sites(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            image=Path(tmp)/'System/Library/Frameworks/CoreServices.framework/CoreServices'
+            image.parent.mkdir(parents=True);image.write_bytes(b'fixture')
+            c=observer.config('lsd',Path(tmp))
+        active=set(c['initial'])
+        for role in ['result','url_constructed','system_caller','user_entry','user_query','query_result','user_path','user_return','user_consumed']:
+            spec=c['stages'][role]
+            self.assertIn(role,active)
+            active.difference_update(spec.get('remove',[]));active.discard(role)
+            active.update(spec.get('static_add',[])+spec.get('add',[]))
+            self.assertLessEqual(len(active),4)
+        self.assertEqual(c['stages']['result']['vm'],0xc0f9e)
+        self.assertEqual(c['stages']['user_query']['vm'],0xc166b)

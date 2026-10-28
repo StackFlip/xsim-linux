@@ -2080,3 +2080,36 @@ then request1023 if spawn returns. Display continues its existing original lsd
 follow-up. Metrics and four GUI acceptance checks remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display consumes System URL and waits in user preferences
+
+Reviewed `.cache/evidence/display-lsd-after-system-20261028-r1/report.md`.
+Root verifies both changed source/test hashes, all 482 final frozen files and
+the initial62/corrected18/final62 qualification inputs. Raw joins confirm the
+constructed System NSURL equals the object consumed at the saved caller and
+that both the caller and pending snapshot precede cleanup. Verification is at
+`.cache/evidence/coordinator-display-after-system-integration-20261028-r1/verification.json`.
+
+One original run, no replay, authenticates lsd3244/birth4703502 on unchanged
+202ba975/display-l10-prefix. Fresh validator ACCEPT, actual spawn/wait status0,
+genuine validity1, two audited IDENTITY0 results and a native nonnull identifier/
+client precede System NSURL construction and consumption. Ordinary debugger
+unwinding is insufficient, so a qualified bounded raw-frame snapshot reattaches
+to that same lifetime. Mapped original file/device/inode/SHA joins support the
+CoreFoundation user-cfprefsd waiting function, synchronous XPC/dispatch reply
+wait and __CFBundleCopyUserLanguages caller. Per-frame live instruction checks
+are not claimed. The actual endpoint, body, key, receiver and reply are absent;
+no backend cause or successful user-container exchange is assigned.
+
+Both debugger controllers detach/ECHILD before cleanup. This candidate meets
+its cleanup deadline; earlier misses remain historical. All five transactions,
+generated-data preservation and exact staging metadata restore. Accepted
+supervisor3555/server3563/birth4753387 passes ten providers, 687 assets, accounts,
+real bridge, natural Mach and quiet census. The helper's natural exit1 and
+preparation/qualification refusals remain separate. Display Status, gate table
+and dependency index now name this measured preferences wait; no ledger or GUI
+acceptance clear follows. Next captures the actual request and receiver/lookup.
+Auxiliary's five staged files are excluded from this display-only commit;
+bootstrap's focused fixture replay and volume receiving continue separately.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

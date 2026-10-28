@@ -6,7 +6,27 @@ from pathlib import Path
 import signal
 import subprocess
 import time
-from tools.observe_lsd_registration import render
+from tools.observe_lsd_registration import render as registration_render
+
+def render(config):
+    script = registration_render(config)
+    # Capture pending callers before debugger detach, including bounded waits.
+    snapshot = r"""    if gdb.selected_inferior().pid:
+        print('XSIM_PENDING_THREADS\n'+gdb.execute('thread apply all bt 24',to_string=True),flush=True)
+        for thread in gdb.selected_inferior().threads():
+            thread.switch()
+            registers={n:int(gdb.parse_and_eval('$'+n)) for n in ('rip','rsp','rbp','rax','rdi','rsi','rdx','rcx','r8','r9')}
+            frames=[]; address=registers['rbp']
+            for index in range(24):
+                frame=opaque(address,32); frames.append(frame)
+                if not address or 'bytes' not in frame: break
+                parent=word(address)
+                if parent<=address or parent-address>1048576: break
+                address=parent
+            print('XSIM_PENDING_RAW '+json.dumps(dict(thread=list(thread.ptid),registers=registers,frames=frames,stack=opaque(registers['rsp'],512))),flush=True)
+        if last_signal"""
+    return script.replace("    if gdb.selected_inferior().pid:\n        if last_signal", snapshot)
+
 
 ROOT = Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
 
@@ -26,6 +46,22 @@ def config(service, root=ROOT):
             'result':dict(vm=0xc0f9e,capture=dict(path='string(rax)',path_address='rax',error='word(rbp-0x448)',caller='word(rbp+8)',frames='opaque(rbp,256)')),
             'description':dict(vm=0xc102b,capture=dict(description='string(rax)',error='word(rbp-0x448)')),
             'throw':dict(vm=0xc1153,capture=dict(exception='opaque(rdi,128)',name='opaque(r12)',error='word(rbp-0x448)',caller='word(rbp+8)',frames='opaque(rbp,256)'),finish=True)})
+    if service == 'lsd':
+        stages = c['stages']
+        stages['result'].update(remove=['description','throw'],
+                                static_add=['url_constructed','user_entry'])
+        stages.update(
+            url_constructed=dict(vm=0xc0ff1, capture=dict(url='rax',caller='word(rbp+8)',frames='opaque(rbp,256)'),
+                                 next_address='word(rbp+8)',add=['system_caller']),
+            system_caller=dict(capture=dict(value='rax',frames='opaque(rbp,256)')),
+            user_entry=dict(vm=0xc15b0,remember=True,capture=dict(caller='word(rbp+8)',frames='opaque(rbp,256)'),
+                            remove=['system_caller'],static_add=['user_query','user_return']),
+            user_query=dict(vm=0xc166b,capture=dict(query='rbx',frames='opaque(rbp,256)'),static_add=['query_result']),
+            query_result=dict(vm=0xc1673,capture=dict(result='rax',frames='opaque(rbp,256)'),static_add=['user_path']),
+            user_path=dict(vm=0xc1687,capture=dict(path='string(rax)',path_address='rax')),
+            user_return=dict(vm=0xc15fd,capture=dict(value='rax',caller='word(rbp+8)',frames='opaque(rbp,256)'),
+                             next_address='word(rbp+8)',add=['user_consumed']),
+            user_consumed=dict(capture=dict(value='rax',frames='opaque(rbp,256)')))
     c.update(max_events=128)
     return c
 
