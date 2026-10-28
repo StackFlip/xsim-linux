@@ -44,3 +44,29 @@ class AuxControllerTests(unittest.TestCase):
             self.assertEqual([c.args[0] for c in calls],['container-start','measurement','container-stop','container-final-state'])
             self.assertIn('--prepared-input',calls[1].args[1])
             self.assertIn('/tmp/prepared',calls[1].args[1])
+
+    def test_exposure_exception_reaches_finally_before_installation(self):
+        import ast
+        tree=ast.parse(Path(r.__file__).read_text())
+        inner=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='inner')
+        transaction=next(n for n in inner.body if isinstance(n,ast.Try))
+        self.assertIn('AFTER_MOUNT()',ast.unparse(transaction.body[0]))
+        self.assertIn('BEFORE_RESTORE()',ast.unparse(transaction.finalbody))
+        # Execute the actual finally with installed=False, as on exposure failure.
+        from unittest.mock import Mock
+        restore=Mock()
+        node=ast.Try(body=[ast.Raise(exc=ast.Call(func=ast.Name(id='RuntimeError',ctx=ast.Load()),args=[],keywords=[]))],handlers=[],orelse=[],finalbody=transaction.finalbody)
+        with self.assertRaises(RuntimeError):exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),'actual-finally','exec'),dict(installed=False,BEFORE_RESTORE=restore))
+        restore.assert_called_once()
+
+    def test_failed_unwind_blocks_installed_provider_restoration(self):
+        import ast
+        from unittest.mock import Mock
+        tree=ast.parse(Path(r.__file__).read_text())
+        inner=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='inner')
+        transaction=next(n for n in inner.body if isinstance(n,ast.Try))
+        target=Mock()
+        node=ast.Module(body=transaction.finalbody,type_ignores=[])
+        env=dict(installed=True,run=Mock(),caller=[],stage=Path('/stage'),PREFIX=Path('/prefix'),processes=lambda:[],BEFORE_RESTORE=Mock(side_effect=RuntimeError('unmount failed')),target=target)
+        with self.assertRaisesRegex(RuntimeError,'unmount failed'):exec(compile(ast.fix_missing_locations(node),'actual-restoration','exec'),env)
+        target.write_bytes.assert_not_called()

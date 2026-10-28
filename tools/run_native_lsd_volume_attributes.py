@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reversible aux-only paired volume provider measurement. Never enters bootstrap."""
+import errno
 import hashlib
 import json
 import os
@@ -14,10 +15,11 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from tools import run_native_lsd_resource_identifier as r
 from tools.observe_native_volume_attributes import capture
 D=r.DATA
-OUT=D/'native-lsd-volume-attributes-20261028-r1'
-BUILD=OUT/'build-attempt1'
+PREVIOUS=D/'native-lsd-volume-attributes-20261028-r1'
+OUT=D/'native-lsd-volume-mount-20261028-r2'
+BUILD=PREVIOUS/'build-attempt1'
 BASE=D/'bootstrap-platform-return-20261028-r1/prepared'
-STAGE=OUT/'prepared'
+STAGE=PREVIOUS/'prepared'
 PREFIX=D/'va1p'
 PIN='800519f41d4518ce59237187e47c9b6b52e1530a6235a98aef82e7d9630c5e9a'
 PROVIDER_PIN='65425a4d23c7bcc2255bdfab0426b8f5ba32c003f27e59810b4915099df43f18'
@@ -119,31 +121,34 @@ def expose_selected_mount():
     rows=mount_rows(Path('/proc/self/mountinfo').read_text())
     row=selected_row(rows)
     r.save('selected-source',dict(row=row,source_stat=stat_source()))
+    if (r.OUT/'live-staging.json').exists():
+        raise RuntimeError('pending exposure recovery; refuse new transaction')
     created=[]
-    if not TARGET.exists():
-        TARGET.mkdir(parents=True,exist_ok=True)
-        created.append(str(TARGET))
+    missing=TARGET
+    while not missing.exists():
+        created.append(str(missing));missing=missing.parent
     record=dict(target=str(TARGET),selected=SELECTED,created_directories=created)
     r.save('live-staging',record)
     try:
-        r.run('selected-bind',['mount','--bind',SELECTED,str(TARGET)],60,False)
-        r.run('selected-bind-readonly',['mount','-o','remount,bind,ro',str(TARGET)],60,False)
+        TARGET.mkdir(parents=True,exist_ok=True)
+        r.run('selected-bind',['mount','--bind',SELECTED,str(TARGET)],60)
+        r.run('selected-bind-readonly',['mount','-o','remount,bind,ro',str(TARGET)],60)
         bind_row=selected_row(mount_rows(Path('/proc/self/mountinfo').read_text()),str(TARGET))
         assert 'ro' in bind_row['options'],'bind layer not read-only'
-        probe=r.run('selected-bind-access',['cat',str(TARGET)+'/'+RUNTIME_ROOT+'/usr/libexec/lsd'],60,False)
+        probe=r.run('selected-bind-access',[r.PYTHON,'-B',str(Path(__file__).resolve()),'--access-check',str(TARGET/RUNTIME_ROOT/'usr/libexec/lsd')],10,False)
         record.update(layer='bind',bind_row=bind_row,bind_access_exit=probe)
         r.save('live-staging',record)
         if probe==0:
             r.save('selected-exposure',record);return
+        if probe not in (errno.EACCES,errno.EPERM):
+            raise RuntimeError('bind access unrelated failure: %s'%probe)
         record.update(bind_access_refused=True,
                       note='bind layer kept the exact FUSE object but its connection denied this container; unwound')
-        r.run('selected-bind-unwind',['umount',str(TARGET)],60,False)
-        if created:
-            TARGET.rmdir();record['created_directories']=[]
+        r.run('selected-bind-unwind',['umount',str(TARGET)],60)
+        if any(row['mount_point']==str(TARGET) for row in mount_rows(Path('/proc/self/mountinfo').read_text())):
+            raise RuntimeError('bind remains mounted; refuse second connection')
         r.save('live-staging',record)
         # Layer 2: same pinned DMG source, read-only, traversable, same path.
-        TARGET.mkdir(parents=True,exist_ok=True)
-        record['created_directories']=[str(TARGET)]
         r.run('selected-exposure-mount',['sh','-c','exec '+APFS+' -o ro,allow_other '+DMG+' '+str(TARGET)+' > '+str(r.OUT/'selected-exposure-fuse.log')+' 2>&1 &'],60,False)
         mounted=False
         for _ in range(300):
@@ -153,7 +158,7 @@ def expose_selected_mount():
         assert mounted,'exposure mount did not appear'
         exposed=selected_row(rows,str(TARGET))
         assert 'ro' in exposed['options'] and 'allow_other' in exposed['super_options'],'exposure is not read-only allow_other'
-        prior=json.loads((OUT/'attempt2/original-pins.json').read_text())['images']
+        prior=json.loads((PREVIOUS/'attempt2/original-pins.json').read_text())['images']
         served={name:image_digest(TARGET/RUNTIME_ROOT/name) for name in prior}
         assert all(served[name]==prior[name] for name in prior),'exposure does not serve the pinned originals: %r'%served
         record.update(layer='fuse',exposure_row=exposed,exposure_images_match_prior_pins=True,
@@ -162,7 +167,6 @@ def expose_selected_mount():
     except BaseException as error:
         record['failure']=repr(error)
         r.save('live-staging-failure',record)
-        unwind_layers()
         raise
 
 def daemon_pids():
@@ -179,15 +183,30 @@ def unwind_layers():
     if not result['unmounted']:
         result['lazy_exit']=r.run('exposure-unmount-lazy',['umount','-l',str(target)],60,False)
         result['unmounted']=not any(row['mount_point']==str(target) for row in mount_rows(Path('/proc/self/mountinfo').read_text()))
+    r.save('live-unwind',result)
+    if not result['unmounted']:
+        raise RuntimeError('exposure remains mounted; recovery retained; restoration blocked')
     for pid in daemon_pids():
         result['daemons'].append(dict(pid=pid,signal='SIGTERM'))
         r.run('exposure-daemon-terminate',['kill','-TERM',str(pid)],30,False)
-    if target.exists():
-        try:target.rmdir();result['directory_removed']=True
-        except OSError as error:result['directory_error']=repr(error)
-    else:result['directory_removed']=True
+    for directory in record['created_directories']:
+        path=Path(directory)
+        if path.exists():path.rmdir()
+    result['directory_removed']=str(target) in record['created_directories']
     r.save('live-unwind',result)
     (r.OUT/'live-staging.json').unlink()
+
+
+def access_check(path):
+    """Read at most one byte; exit with the actual errno, never dump the image."""
+    try:
+        with open(path,'rb') as stream:stream.read(1)
+    except OSError as error:
+        print(json.dumps(dict(errno=error.errno,error=str(error))))
+        return error.errno if error.errno and error.errno<124 else 125
+    print(json.dumps(dict(errno=0,bytes_read_at_most=1)))
+    return 0
+
 
 def authenticate_selected_table():
     """Authenticate the selected row and the exposure inside the live server namespace."""
@@ -292,6 +311,8 @@ def summarize(attempt):
 
 
 def main():
+    if '--access-check' in sys.argv:
+        return access_check(sys.argv[sys.argv.index('--access-check')+1])
     verify_candidate_provider(BUILD/'provider',PROVIDER_PIN)
     forwarded=[flag for flag in ['--attempt5','--attempt4','--attempt3','--attempt2'] if flag in sys.argv]
     attempt=forwarded[0][2:] if forwarded else 'attempt1'
@@ -299,10 +320,10 @@ def main():
     r.PREFIX=PREFIX;r.PREPARED=STAGE;r.FROZEN=BUILD;r.PIN=PIN;r.PREPARED_PROVIDER_PIN=PROVIDER_PIN
     if '--summarize' in sys.argv:
         r.save('summarize-receipt',summarize(attempt));return 0
-    if attempt in ('attempt3','attempt4','attempt5'):
-        prior=json.loads((OUT/'attempt2/original-pins.json').read_text())
+    if attempt:
+        prior=json.loads((PREVIOUS/'attempt2/original-pins.json').read_text())
         r.DMG_PIN=prior['dmg_sha256']
-        r.save('inherited-dmg-pin',dict(source=str(OUT/'attempt2/original-pins.json'),source_sha256=r.sha(OUT/'attempt2/original-pins.json'),dmg_sha256=r.DMG_PIN))
+        r.save('inherited-dmg-pin',dict(source=str(PREVIOUS/'attempt2/original-pins.json'),source_sha256=r.sha(PREVIOUS/'attempt2/original-pins.json'),dmg_sha256=r.DMG_PIN))
     r.CAPTURE=capture;r.AFTER_START=authenticate_selected_table
     r.AFTER_MOUNT=expose_selected_mount;r.BEFORE_RESTORE=unwind_layers
     if '--repair-overlay' in sys.argv:

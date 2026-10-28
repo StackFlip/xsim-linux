@@ -30,6 +30,8 @@ def configure(original, prepared):
                      selected_mount="string(rdi+0x58)"))
     s['preparation_mount']['static_add']=['volume_getter','preparation_mount_return']
     s['preparation_mount_return']['capture']['field_before']="word(rbx+0x70) & 0xffffffff"
+    for name in ('preparation_prepare_return','resource_return','url_return'):
+        s[name].setdefault('remove',[]).append('volume_getter')
     return config
 
 

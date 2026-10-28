@@ -86,39 +86,39 @@ def inner():
             time.sleep(.1)
     assert RT.exists()
     assert any(' '+str(mount)+' ' in l and 'ro' in l.split()[5].split(',') for l in Path('/proc/self/mountinfo').read_text().splitlines())
-    if AFTER_MOUNT:AFTER_MOUNT()
-    pins={n:sha(RT/n) for n in ['sbin/launchd_sim','usr/libexec/lsd','usr/lib/system/host/liblaunch_sim.dylib']}
-    assert pins['usr/libexec/lsd']=='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'
-    save('original-pins',dict(images=pins,dmg_sha256=DMG_PIN or sha('/mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg'),dmg_hash_origin='inherited immutable input pin' if DMG_PIN else 'fresh full hash',provider_snapshot_sha256=sha(provider/'snapshot.json')))
-    if not PREPARED:
-        assert not PREFIX.exists()
-        run('clone-prefix',['cp','-a','--reflink=always',str(DATA/'gc2p'),str(PREFIX)])
-        marker=PREFIX/'.init.pid'
-        if marker.exists():marker.rename(PREFIX/'.init.pid.retained-copy')
-        run('clone-bridge',['cp','-a','--reflink=always',str(provider/'retained-bridge'),str(PREFIX)+'-bridge'])
-        from tools.prepare_native_overlay import prepare
-        prepare(RT,OUT/'overlay',RT,provider/'libxsim_kernel_sim.dylib',provider/'libsystem_sim_kernel.dylib')
-        shutil.copytree(OLD/'configuration',OUT/'configuration')
-        run('clone-device',['cp','-a','--reflink=always',str(OLD/'device'),str(OUT/'device')])
-        for p in (OUT/'configuration').rglob('*.plist'):
-            p.write_bytes(plistlib.dumps(replace(plistlib.loads(p.read_bytes())),sort_keys=False))
-        manifest=replace(json.loads((OLD/'configuration/manifest.json').read_text()));save('generated-staging',manifest)
-        recipe=json.loads((DATA/'bootstrap-container-manager-startup-20261027-r1/account-recipe.json').read_text())
-        for name,value in recipe['files'].items():
-            p=PREFIX/'private/etc'/name;p.write_text(value['after_text']);p.chmod(int(value['mode'],8));os.chown(p,0,0)
-    else:
-        manifest=json.loads((stage/'generated-staging.json').read_text())
-    spec=json.loads((DATA/'bootstrap-container-manager-startup-20261027-r1/future-run-spec.json').read_text())
-    assert sha(spec['helper'])==spec['helper_sha256'] and sha(spec['numeric_wrapper'])==spec['numeric_wrapper_sha256']
-    save('helper-contract',spec)
-    caller=['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
-    log=PREFIX/'private/var/log/dserver.log'
-    log_offset=log.stat().st_size if log.exists() else 0
-    if PREPARED:
-        (stage/'device').rename(OUT/'baseline-device')
-        shutil.copytree(OUT/'baseline-device',stage/'device',symlinks=True,copy_function=shutil.copy2)
     installed=False
     try:
+        if AFTER_MOUNT:AFTER_MOUNT()
+        pins={n:sha(RT/n) for n in ['sbin/launchd_sim','usr/libexec/lsd','usr/lib/system/host/liblaunch_sim.dylib']}
+        assert pins['usr/libexec/lsd']=='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'
+        save('original-pins',dict(images=pins,dmg_sha256=DMG_PIN or sha('/mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg'),dmg_hash_origin='inherited immutable input pin' if DMG_PIN else 'fresh full hash',provider_snapshot_sha256=sha(provider/'snapshot.json')))
+        if not PREPARED:
+            assert not PREFIX.exists()
+            run('clone-prefix',['cp','-a','--reflink=always',str(DATA/'gc2p'),str(PREFIX)])
+            marker=PREFIX/'.init.pid'
+            if marker.exists():marker.rename(PREFIX/'.init.pid.retained-copy')
+            run('clone-bridge',['cp','-a','--reflink=always',str(provider/'retained-bridge'),str(PREFIX)+'-bridge'])
+            from tools.prepare_native_overlay import prepare
+            prepare(RT,OUT/'overlay',RT,provider/'libxsim_kernel_sim.dylib',provider/'libsystem_sim_kernel.dylib')
+            shutil.copytree(OLD/'configuration',OUT/'configuration')
+            run('clone-device',['cp','-a','--reflink=always',str(OLD/'device'),str(OUT/'device')])
+            for p in (OUT/'configuration').rglob('*.plist'):
+                p.write_bytes(plistlib.dumps(replace(plistlib.loads(p.read_bytes())),sort_keys=False))
+            manifest=replace(json.loads((OLD/'configuration/manifest.json').read_text()));save('generated-staging',manifest)
+            recipe=json.loads((DATA/'bootstrap-container-manager-startup-20261027-r1/account-recipe.json').read_text())
+            for name,value in recipe['files'].items():
+                p=PREFIX/'private/etc'/name;p.write_text(value['after_text']);p.chmod(int(value['mode'],8));os.chown(p,0,0)
+        else:
+            manifest=json.loads((stage/'generated-staging.json').read_text())
+        spec=json.loads((DATA/'bootstrap-container-manager-startup-20261027-r1/future-run-spec.json').read_text())
+        assert sha(spec['helper'])==spec['helper_sha256'] and sha(spec['numeric_wrapper'])==spec['numeric_wrapper_sha256']
+        save('helper-contract',spec)
+        caller=['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
+        log=PREFIX/'private/var/log/dserver.log'
+        log_offset=log.stat().st_size if log.exists() else 0
+        if PREPARED:
+            (stage/'device').rename(OUT/'baseline-device')
+            shutil.copytree(OUT/'baseline-device',stage/'device',symlinks=True,copy_function=shutil.copy2)
         target.write_bytes((provider/'libxsim_kernel.dylib').read_bytes());installed=True
         validation=OUT/'validation';validation.mkdir()
         env=['env','DPREFIX='+str(PREFIX),'DSERVER_LOG_LEVEL=debug','XSIM_LSD_RUNTIME_ROOT='+str(RT),'XSIM_LSD_VALIDATION_DIRECTORY='+str(validation)]
@@ -165,7 +165,8 @@ def inner():
                 if not [r for r in processes() if r['comm'] in ['darlingserver','mldr']]:break
                 time.sleep(.1)
             assert not [r for r in processes() if r['comm'] in ['darlingserver','mldr']],'owner not quiet; refuse live overwrite'
-            if BEFORE_RESTORE:BEFORE_RESTORE()
+        if BEFORE_RESTORE:BEFORE_RESTORE()
+        if installed:
             target.write_bytes(backup);os.chmod(target,metadata.st_mode);os.chown(target,metadata.st_uid,metadata.st_gid);os.utime(target,ns=(metadata.st_atime_ns,metadata.st_mtime_ns))
             if log.exists():
                 from tools.run_bootstrap_lsd_user_container import preserve_log_windows

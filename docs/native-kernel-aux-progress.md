@@ -3,6 +3,40 @@ Blocker: Original lsd's selected runtime mount getattrlist fails Linux openat wi
 Evidence: .cache/evidence/native-lsd-volume-attributes-20261028-r1/report.md
 Next: Expose the exact selected read-only host-runtime-mount row in the owned candidate namespace, then measure its volume packing and actual FSID getter/store.
 
+## Selected volume mount exposure and unreached continuation, 2026-10-28
+
+Evidence: `.cache/evidence/native-lsd-volume-mount-20261028-r2/report.md`.
+OpenAI gpt-6.1-sol repairs the auxiliary transaction guard, failed-unmount
+recovery retention, directory ownership and bounded errno-specific access check.
+Final 25 controller checks and 31 observer qualification checks pass. Exact staged
+getter/openat/statx expressions run on a synthetic signal/trap/fault program;
+strict transition tests cover the full packed-success-to-registration sequence.
+Frozen source closures retain shared dependencies. One earlier focused run has
+a post-detach timeout; its sequential 54-check rerun passes. No full-suite claim.
+
+Both live attempts bind the selected host-runtime-mount at its exact va1p
+expansion, measure EACCES13, unwind, and expose the same pinned DMG read-only
+with allow_other. All three served original hashes match. Server mount tables
+preserve selected-row order. The unchanged helper commands end with exit1 after
+123.042387 and 123.216240 seconds, without an observed lsd/CoreServices attach.
+Their identical output ends at the original launch_sim_spawn entry. SIGINT
+cancels each subsequent observer wait. No nested packing, CSI preparation,
+actual FSID getter/store, VolumeID or registration result is measured.
+Bounded source-indexed logs preserve their gaps and establish no launch cause.
+
+Both attempts remove their exposure and created leaf directory, restore ten
+providers and device baselines by rename, and pass quiet checks. A final
+read-only verification confirms providers and installed mode/UID/GID/mtime;
+aux is stopped. Original installed-inode equality remains unmeasured. Initial
+non-root diagnostic permission failures remain in evidence. No Apple edit,
+provider rebuild, other-owner entry, delegation, commit or shared gate edit.
+The existing Status and queued question stay unchanged because the original
+volume operation has not been remeasured. Coordinator commit pending.
+
+Next: measure why original launch_sim_spawn does not reach lsd/CoreServices on
+va1p before replaying the selected volume operation.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Queued after current work
 
 After the current round, take the next queued question unless a higher-priority

@@ -1944,3 +1944,33 @@ Dispatch receipts record actual starts or failures separately. Preparation alone
 changes no blocker, count or GUI acceptance check.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary mount exposure passes; original volume continuation unreached
+
+Reviewed `.cache/evidence/native-lsd-volume-mount-20261028-r2/report.md`.
+Root verifies six final owned source/test hashes and all 546 frozen source
+closure files. The final suite-v1 receipt succeeds; 25 controller and 31 observer
+checks pass, including exact staged expressions and complete success-path site
+transitions. The earlier timeout and sequential 54-check pass remain separate.
+
+Both owned attempts measure EACCES 13 on the exact selected bind, unwind it,
+then serve the same pinned DMG through a read-only allow_other connection at
+the expanded va1p path. Three original image hashes match and server mount-row
+ordering is retained. The helper commands exit 1 after 123.042387 and 123.216240
+seconds without reporting a launch_sim_spawn return or reaching lsd/CoreServices
+observation. That command exit is not a measured public spawn error. Each later
+controller wait is cancelled by SIGINT and exits 130. No original packing,
+preparation, FSID getter/store, VolumeID or registration result is captured.
+
+Both attempts remove exposure and created directories, restore providers/device
+baselines and verify quiet state. Final verification passes with aux stopped;
+installed inode equality remains unmeasured. Read-only integration encounters
+permission refusals in measured-device directories; those are not closure hash
+failures or a global census claim. Integration verification is at
+`.cache/evidence/coordinator-native-volume-mount-integration-20261028-r2/verification.json`.
+Status, queued questions, metrics and GUI gates remain unchanged. Next measures
+the earlier helper/original launch boundary and its actual blocking operation,
+then returns to the volume continuation if startup advances. Bootstrap and
+display children continue in their own files and containers.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -101,11 +101,14 @@ class MountRowTests(unittest.TestCase):
 
 
 class ExposureTests(unittest.TestCase):
-    def run_expose(self,probe_exit,rows):
+    def run_expose(self,probe_exit,rows,unmount_exit=0):
         receipts={}
         def fake_run(name,command,timeout=120,check=True):
             receipts.setdefault(name,[]).append(command)
-            return probe_exit if name=='selected-bind-access' else 0
+            code=probe_exit if name=='selected-bind-access' else unmount_exit if name=='selected-bind-unwind' else 0
+            if check and code:raise RuntimeError('unmount failed')
+            if name=='selected-exposure-mount' and unmount_exit:raise AssertionError('second connection after failed unmount')
+            return code
         with tempfile.TemporaryDirectory() as d:
             target=Path(d)/'host-runtime-mount'
             fuse_row=dict(mount_point=str(target),root='/',options=['ro','nosuid'],
@@ -114,7 +117,7 @@ class ExposureTests(unittest.TestCase):
                 if any(name.startswith('exposure-unmount') for name in receipts):return rows
                 if any('selected-exposure-mount' in name for name in receipts):
                     return rows+[fuse_row]
-                if any(name.startswith('selected-bind') for name in receipts):
+                if any(name.startswith('selected-bind') for name in receipts) and 'selected-bind-unwind' not in receipts:
                     return rows+[dict(mount_point=str(target),root='/',options=['ro','nosuid','relatime'],
                                       filesystem='fuse',source=c.DMG,super_options=['ro'])]
                 return rows
@@ -127,7 +130,7 @@ class ExposureTests(unittest.TestCase):
             with patch.object(c.r,'run',side_effect=fake_run),\
                  patch.object(c.r,'save',side_effect=fake_save),\
                  patch.object(c.r,'OUT',Path(d)),\
-                 patch.object(c,'OUT',Path(d)),\
+                 patch.object(c,'OUT',Path(d)),patch.object(c,'PREVIOUS',Path(d)),\
                  patch.object(c,'mount_rows',side_effect=fake_mount_rows),\
                  patch.object(c,'selected_row',side_effect=lambda all_rows,mount_point=c.SELECTED:
                      next(row for row in all_rows if row['mount_point']==mount_point)),\
@@ -175,7 +178,7 @@ class ExposureTests(unittest.TestCase):
                         c.expose_selected_mount()
         with patch.object(c,'unwind_layers') as unwind:
             with self.assertRaises(RuntimeError):failing_expose()
-            unwind.assert_called_once()
+            unwind.assert_not_called()
 
 
 class SummarizeTests(unittest.TestCase):
@@ -217,3 +220,41 @@ class SummarizeTests(unittest.TestCase):
         self.assertEqual(summary['VolumeID']['value'],dict(address=0))
         self.assertTrue(summary['selected_row']['identity']['identity_equal'])
         self.assertEqual(summary['selected_row']['index'],1)
+
+class RecoveryRegressionTests(unittest.TestCase):
+    def test_unmount_failure_keeps_receipt_and_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);target=root/'target';target.mkdir()
+            receipt=root/'live-staging.json'
+            receipt.write_text(json.dumps(dict(target=str(target),created_directories=[str(target)])))
+            with patch.object(c.r,'OUT',root),patch.object(c.r,'run',return_value=1),patch.object(c.r,'save'),patch.object(c,'mount_rows',return_value=[dict(mount_point=str(target))]),patch.object(c,'daemon_pids') as daemons:
+                with self.assertRaisesRegex(RuntimeError,'restoration blocked'):c.unwind_layers()
+                daemons.assert_not_called()
+            self.assertTrue(receipt.exists());self.assertTrue(target.is_dir())
+
+    def test_unwind_preserves_preexisting_empty_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);target=root/'target';target.mkdir()
+            (root/'live-staging.json').write_text(json.dumps(dict(target=str(target),created_directories=[])))
+            with patch.object(c.r,'OUT',root),patch.object(c.r,'run',return_value=0),patch.object(c.r,'save'),patch.object(c,'mount_rows',return_value=[]),patch.object(c,'daemon_pids',return_value=[]):c.unwind_layers()
+            self.assertTrue(target.is_dir());self.assertFalse((root/'live-staging.json').exists())
+
+    def test_unrelated_access_failures_do_not_start_fuse(self):
+        for code in (2,5,124):
+            with self.assertRaisesRegex(RuntimeError,'unrelated failure'):
+                ExposureTests().run_expose(code,[dict(mount_point=c.SELECTED,root='/',options=['ro'],filesystem='fuse',source=c.DMG,super_options=['ro'])])
+
+    def test_access_check_is_bounded_and_reports_permission_errno(self):
+        import io
+        from contextlib import redirect_stdout
+        stream=__import__('unittest.mock',fromlist=['mock_open']).mock_open(read_data=b'x'*100)
+        with patch('builtins.open',stream),redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(c.access_check('/test'),0)
+            stream().read.assert_called_once_with(1)
+        self.assertLess(len(out.getvalue()),100)
+        for code in (1,13,2,5):
+            with patch('builtins.open',side_effect=OSError(code,'failure')),redirect_stdout(io.StringIO()):self.assertEqual(c.access_check('/test'),code)
+
+    def test_failed_bind_unmount_prevents_second_connection(self):
+        with self.assertRaisesRegex(RuntimeError,'unmount failed'):
+            ExposureTests().run_expose(13,[dict(mount_point=c.SELECTED,root='/',options=['ro'],filesystem='fuse',source=c.DMG,super_options=['ro'])],unmount_exit=1)
