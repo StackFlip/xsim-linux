@@ -318,3 +318,30 @@ debugger/credential class. The user’s01:00 reset has passed. No provider switc
 changes bootstrap or auxiliary Codex settings; the02:00 stop/power-off holds.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Stopped display result recovered: consuming host lookup succeeds
+
+Preservation finishes original1 cleanup without replay. Root verifies18 owned
+files,17 unchanged tools/tests, five frozen generations and97 original capture
+checks. Seven dynamic joins pass: real managed authority, original701 policy0/
+insertion and cfprefsd1346/birth5984754 consuming207 in the same domain/record,
+matching196-byte request and76-byte reply bodies, receiver validation and
+public0/output2819. Initializer/check-in and matching preferences reply remain
+unproved; nonnull prefs_return is not a proved reply. Root corrects its complex
+reply descriptor offsets and hexadecimal-summary decoding on unchanged bytes.
+
+The interrupted controller remains incomplete. Source5 cleanup reverses five
+staging transactions and unregisters the parent endpoint; partial392167424-byte
+backend copy, event caps, exit254, managed removal errors and verification
+setup failures stay. Independent accepted425701eb restoration passes on
+supervisor1675/birth6032705 and server1683/birth6032716 with ten providers/687
+assets and quiet census. Evidence and root verification are under
+`.cache/evidence/coordinator-display-filter-preservation-20261029-r1/`.
+
+Known owned implementation is checkpointed before the unchanged technical
+brief goes to GLM-5.3 under the recorded provider route. Its unproved scope is
+cfprefsd continuation/check-in and matching preferences consumption/reply.
+No ledger/GUI clear. The02:00 Beirut stop/power-off overrides successors;
+01:45 return/restoration target remains.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

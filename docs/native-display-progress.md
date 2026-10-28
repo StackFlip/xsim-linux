@@ -1,7 +1,46 @@
 ## Status
-Blocker: Original cfprefsd's host-bootstrap lookup reads an empty endpoint bucket in launchd_sim's user domain and returns 1102 before service check-in; lsd's preferences reply remains unproved.
-Evidence: .cache/evidence/display-host-root-registration-20261029-r1/report.md
-Next: Establish actual managed host services through the acquired UID0 context, then authenticate registrar policy and join bridge701 insertion to the consuming207 table.
+Blocker: Original cfprefsd's host-bootstrap lookup now returns success, but its initializer continuation and service check-in are not captured, and lsd's matching preferences consumption/reply remains unproved.
+Evidence: .cache/evidence/coordinator-display-filter-preservation-20261029-r1/integration-report.md
+Next: Measure cfprefsd's continuation after the successful host-context lookup and its check-in, then join the matching preferences request/reply without inferring it from a nonnull return object.
+
+## Preserved managed registration and consuming lookup, 2026-10-29
+
+The stopped child's existing original1 capture is closed without replay. Actual
+UID0 managed-service authority passes for IOSurface.Remote, SimFramebufferServer
+and IndigoHIDRegistrationPort. Original endpoint registration passes operation4
+policy0 with registrar audit euid1000/ruid0 and actual getuid1000. The genuine
+host-context right enters the original user-domain endpoint table. Cfprefsd's
+later routine207 finds the inserted record and returns0/output2819. All196
+request body bytes and76reply body bytes match the server capture; its reply
+transfers the same registered host-context object. The partial join remains
+unchanged; registration-join.final-preservation.json records the later proof.
+
+Both server observers reach their2048-event caps. Cfprefsd's initializer
+continuation and service check-in remain unobserved. Lsd records a nonnull
+prefs_return object; matching server consumption and reply content remain
+unproved. Original spawn0/child61 is followed by wrapper exit1 without a
+captured wait result. No Simulator boot, GUI, app frame or input acceptance.
+
+Validated SIGTERM requests the original controller's existing cleanup. It
+finishes with ECHILD and incomplete witnesses after753.907324seconds of
+observation. Validated outer SIGINT exits a slow backend-log copy through its
+existing finally path. The partial log, exit254, three managed-job removal
+failures, all earlier readiness failures and provisional receipts remain.
+All five staging changes reverse; candidate shutdown reaches ECHILD.
+
+Accepted425701eb/display-ofd-r7-prefix is restored on supervisor1675/birth6032705
+and server1683/birth6032716. Independent source5 provider/input/Mach/bridge
+checks pass, with687assets verified by restoration and a quiet terminal census.
+Two independent-check setup failures remain separate, including the41-link
+socket limit; the final check references the same resolved socket and passes.
+All five frozen source manifests, all28inputs per successful qualification,
+and qualification log hashes verify. Counts are93/94/95/97 by generation.
+All17named tools/tests match both stranded-source and source5; this preservation
+changes no source or test. Full discovery, staging and commit remain coordinator
+work. No shared gate, metric or acceptance change.
+
+Evidence: `.cache/evidence/coordinator-display-filter-preservation-20261029-r1/integration-report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Host-root acquisition and missing managed services, 2026-10-29
 

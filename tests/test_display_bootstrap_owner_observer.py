@@ -88,3 +88,10 @@ class OwnerLiveTests(unittest.TestCase):
             finally:
                 if child.poll() is None:child.kill()
                 child.communicate()
+
+class TransferTests(unittest.TestCase):
+    def test_only_actual_kernel_complex_send_descriptor_is_decoded(self):
+        raw=bytearray(52);raw[:4]=(0x80000012).to_bytes(4,'little');raw[28:32]=(504).to_bytes(4,'little');raw[32:36]=(1).to_bytes(4,'little');raw[36:44]=(0x1234567890).to_bytes(8,'little');raw[46]=17
+        self.assertEqual(owner.transferred_port(raw.hex()),0x1234567890)
+        raw[46]=19;self.assertIsNone(owner.transferred_port(raw.hex()))
+        self.assertIsNone(owner.transferred_port('00'))

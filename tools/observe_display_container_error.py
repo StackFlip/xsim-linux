@@ -19,6 +19,9 @@ def render(config):
     if config.get("bootstrap_domain"):
         from tools.observe_display_bootstrap_domain import extend
         script = extend(script)
+    # Publish validated readiness inside GDB before a fast fixture can finish.
+    # The polling parent can otherwise miss the complete armed lifetime.
+    script = script.replace("    print('XSIM_REGISTRATION_ARMED '", "    if CONFIG.get('observer_ready_path'): pathlib.Path(CONFIG['observer_ready_path']).write_text(json.dumps(dict(target=CONFIG['observer_ready_target'],unix=time.time())))\n    print('XSIM_REGISTRATION_ARMED '")
     # Capture pending callers before debugger detach, including bounded waits.
     snapshot = r"""    if gdb.selected_inferior().pid:
         print('XSIM_PENDING_THREADS\n'+gdb.execute('thread apply all bt 24',to_string=True),flush=True)
@@ -45,7 +48,8 @@ def config(service, root=ROOT):
     def image(rel):
         return dict(image='/RuntimeRoot/'+rel, sha256=hashlib.sha256((root/rel).read_bytes()).hexdigest(), text_vm=0, fat_offset=16384)
     if service == 'bootstrap-domain':
-        from tools.observe_display_bootstrap_domain import config as domain_config
+        from tools.observe_display_bootstrap_domain import config, registration_config
+        domain_config=registration_config if os.environ.get('XSIM_DISPLAY_REGISTER_HOST') else config
         return domain_config(os.environ['XSIM_DISPLAY_DOMAIN_TRIGGER'])
     if service == 'cfprefsd':
         c=image('usr/lib/system/libxpc.dylib')
@@ -122,7 +126,7 @@ def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config
     out=Path(output); before=identity(pid)
     if before['birth']!=expected_birth or any(tracers(pid).values()):
         raise ValueError('target lifetime changed or target already traced')
-    c=config_override if config_override is not None else config(service); c.update(pid=pid,start_ticks=expected_birth)
+    c=config_override if config_override is not None else config(service); c.update(pid=pid,start_ticks=expected_birth,observer_ready_path=str(out/"ready.json"),observer_ready_target=before)
     # Loaded image must be present before debugger attachment; no loader ancestor tracing.
     maps=Path('/proc',str(pid),'maps').read_text()
     if not dependencies_mapped(c,maps):
@@ -134,8 +138,6 @@ def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config
     with (out/'gdb.stdout').open('w') as stdout,(out/'gdb.stderr').open('w') as stderr:
         child=subprocess.Popen(argv,stdout=stdout,stderr=stderr)
         while child.poll() is None:
-            if 'XSIM_REGISTRATION_ARMED ' in (out/'gdb.stdout').read_text() and not (out/'ready.json').exists():
-                (out/'ready.json').write_text(json.dumps(dict(target=before,unix=time.time())))
             if (out.parent/'stop').exists() or time.time()-started>timeout:
                 reason='cleanup' if (out.parent/'stop').exists() else 'deadline'
                 child.send_signal(signal.SIGINT)

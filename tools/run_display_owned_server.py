@@ -370,14 +370,21 @@ def host_witness():
 def host_restore():
     import hashlib,base64
     D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
-    record('candidate-stop',D+['touch',OUTPUT/'candidate/stop'])
-    deadline=time.monotonic()+60
-    while not (OUTPUT/'candidate/final.json').exists():
-        if time.monotonic()>deadline and not (OUTPUT/'candidate-stop-deadline-missed.json').exists():
-            (OUTPUT/'candidate-stop-deadline-missed.json').write_text(json.dumps(dict(unix=time.time(),deadline_seconds=60)))
-        time.sleep(.1)
-    final=json.loads((OUTPUT/'candidate/final.json').read_text());assert final['echild']
-    a=json.loads(record('candidate-stopped',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-lsd-r10/provider/snapshot.json']));assert not a['server'] and not a['originals']
+    if not (OUTPUT/'accepted-stop.json').exists() and not (OUTPUT/'entry.stdout').exists():
+        # Preparation refused before the accepted owner was asked to stop.
+        return
+    if (OUTPUT/'candidate').exists():
+        record('candidate-stop',D+['touch',OUTPUT/'candidate/stop'])
+        deadline=time.monotonic()+60
+        while not (OUTPUT/'candidate/final.json').exists():
+            if time.monotonic()>deadline and not (OUTPUT/'candidate-stop-deadline-missed.json').exists():
+                (OUTPUT/'candidate-stop-deadline-missed.json').write_text(json.dumps(dict(unix=time.time(),deadline_seconds=60)))
+            time.sleep(.1)
+        final=json.loads((OUTPUT/'candidate/final.json').read_text());assert final['echild']
+        a=json.loads(record('candidate-stopped',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-lsd-r10/provider/snapshot.json']));assert not a['server'] and not a['originals']
+    elif not (OUTPUT/'entry.stdout').exists():
+        import shutil
+        shutil.copy2(OUTPUT/'accepted-entry.stdout',OUTPUT/'entry.stdout')
     record('restore-bytes',D+['python3','-c',"""from pathlib import Path
 import json,os,base64,hashlib,sys
 E=Path(sys.argv[1]);B=Path('/mnt/DATA/xsim-linux-cache');a=json.loads((E/'entry.stdout').read_text())
@@ -485,6 +492,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
     D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
+    if os.environ.get('XSIM_DISPLAY_REGISTER_HOST'): D[2:2]=['--env','XSIM_DISPLAY_REGISTER_HOST=1']
     observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=cfprefsd_observer=domain_observer=watch=None
     log=None; offset=None
     try:
@@ -535,7 +543,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         wait_passive_ready(watch, OUTPUT/'watch-ready.json')
         log=BASE/'display-l10-prefix/private/var/log/dserver.log'
         offset=log.stat().st_size
-        record('original-run',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'container-startup' if container else 'startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],2050 if container else 800 if startup else 550 if copyout else 430)
+        record('original-run',D+(['env','XSIM_DISPLAY_REGISTER_HOST=1','python3','-B',str(SOURCE_ROOT/'tools/stage_display_host_endpoint.py'),'--container-original'] if os.environ.get('XSIM_DISPLAY_REGISTER_HOST') else ['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'container-startup' if container else 'startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run'])+[OUTPUT],2050 if container else 800 if startup else 550 if copyout else 430)
     finally:
         # Signal every started controller before waiting. A failed readiness check
         # must not strand earlier observers, and one failed wait must not skip others.
@@ -608,14 +616,14 @@ def environment_prepare(previous=None):
     fresh=json.loads(record('accepted-owner',D+['python3','-c',"import sys,json;sys.path.insert(0,'"+str(SOURCE_ROOT/'tools')+"');from run_display_owned_server import identity;print(json.dumps(identity(int(sys.argv[1]))))",str(owner['pid'])]))
     assert (fresh['pid'],fresh['birth'],fresh['argv_hex'])==(owner['pid'],owner['birth'],owner['argv_hex'])
     assert len(a['server'])==1 and a['server'][0]['ppid']==owner['pid'] and not a['originals'] and not a['zombies']
+    for name in ['bridge-identity.json','original-images.json']:
+        shutil.copy2(old/name,OUTPUT/name)
+    (OUTPUT/'power.sock').symlink_to(old/'power.sock')
     record('accepted-stop',D+['touch',old/accepted/'stop'])
     for _ in range(600):
         if (old/accepted/'final.json').exists():break
         time.sleep(.1)
     assert json.loads((old/accepted/'final.json').read_text())['echild']
-    for name in ['bridge-identity.json','original-images.json']:
-        shutil.copy2(old/name,OUTPUT/name)
-    (OUTPUT/'power.sock').symlink_to(old/'power.sock')
     host_prepare(reuse=True)
     host_build_clients()
     record('input-auth',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'--output',OUTPUT,'input-auth'])

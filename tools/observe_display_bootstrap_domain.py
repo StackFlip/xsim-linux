@@ -43,3 +43,19 @@ def config(trigger):
     stages['lookup_result']=dict(vm=0x2fed4,selected_only=True,capture=dict(record='rax',status='rdx & 0xffffffff',record_bytes='opaque(rax,256)'),finish=True)
     return dict(image='/sbin/launchd_sim',sha256=SHA,text_vm=0,fat_offset=16384,
                 bootstrap_domain=True,initial=ingress+['resolved'],stages=stages,max_events=2048)
+
+
+def registration_config(trigger):
+    c=config(trigger);stages=c['stages'];lookup_initial=list(c['initial'])
+    stages['lookup_result'].pop('finish',None)
+    stages['lookup_result']['static_add']=lookup_initial
+    stages.update(
+        register_entry=dict(vm=0x26bfb,accept='string(rsi) == %r' % NAME,select_thread=True,remember=True,capture=dict(name='string(rsi)',right='rdx & 0xffffffff',current='word(slide+0x5f970)',root='word(slide+0x5f850)'),next_address='word(rsp)',add=['register_result'],static_add=['selector_probe','register_policy']),
+        selector_probe=dict(vm=0x37181,selected_only=True,capture=dict(selector_override='rax & 0xffffffff'),static_add=['server_uid']),
+        server_uid=dict(vm=0x3718a,selected_only=True,capture=dict(actual_getuid='rax & 0xffffffff')),
+        register_policy=dict(vm=0x26c5d,selected_only=True,remember=True,capture=dict(domain='rdi',operation='rsi',flags='rdx',handle='rcx',audit='opaque(r8,32)',policy='word(rax+0x68)',redirect='word(rdi+0x3c8)',domain_bytes='opaque(rdi,1024)'),static_add=['policy_result']),
+        policy_result=dict(vm=0x26c60,selected_only=True,capture=dict(result='rax & 0xffffffff'),static_add=['inserted']),
+        inserted=dict(vm=0x29c10,selected_only=True,capture=dict(domain='r12',record='rbx',bucket_address='rax',bucket='word(rax)',redirect='word(r12+0x3c8)',record_bytes='opaque(rbx,256)',name='string(rbx+0xa8)')),
+        register_result=dict(selected_only=True,capture=dict(result='rax & 0xffffffff'),remove=['selector_probe','server_uid','register_policy','policy_result','inserted'],static_add=lookup_initial))
+    c['initial']=['register_entry']
+    return c

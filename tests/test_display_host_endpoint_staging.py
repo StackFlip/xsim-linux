@@ -31,3 +31,18 @@ class HostContextTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'detach deadline'):
                     stage_display_host_endpoint.finish_acquisition(observer,pathlib.Path(tmp),[],pathlib.Path(tmp))
                 restore.assert_called_once_with()
+
+class RegistrarOrderTests(unittest.TestCase):
+    def test_real_registration_precedes_request_and_removal_precedes_unload(self):
+        from tools.run_display_owned_server import Command
+        class Base:
+            def __init__(self):self.state={};self.calls=[]
+            def helper(self,command,cleanup=False):
+                self.calls.append((command.name,cleanup));return dict(successful=True)
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+            out=pathlib.Path(tmp);(out/'domain-observer/1').mkdir(parents=True);(out/'domain-observer/1/ready.json').touch()
+            controller=stage_display_host_endpoint.registrar_controller(Base,out)()
+            controller.helper(Command('original-api-client',('true',)))
+            controller.helper(Command('unload',('true',)),cleanup=True)
+            self.assertEqual(controller.calls,[('host-register-parent',False),('original-api-client',False),('host-unregister-parent',True),('unload',True)])
+            self.assertTrue(controller.state['managed_registration_completed'])

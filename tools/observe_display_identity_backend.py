@@ -33,6 +33,12 @@ def main():
     if os.environ.get("XSIM_DISPLAY_HOST_CONTEXT"):
         from tools.observe_display_bootstrap_owner import host_context_config
         c=host_context_config()
+    if os.environ.get('XSIM_DISPLAY_REGISTER_HOST'):
+        from tools.observe_display_bootstrap_owner import host_context_config
+        c=host_context_config()
+        for kind,stage in c['stages'].items():
+            stage['capture']['owner']='owner_snapshot(%r,rdi,rsi,None,(418,518,404,504,701,801,702,802,0x400000cf,0x20000000))' % kind
+        c['max_events']=2048
     attach(a.pid,a.output,1800,a.birth,config_override=c)
 
 if __name__=='__main__':main()

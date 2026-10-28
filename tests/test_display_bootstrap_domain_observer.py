@@ -33,3 +33,14 @@ class DomainTests(fixture.RegistrationObserverTests):
         self.assertIn("spec=spec['otherwise']",script)
         self.assertIn('BP_HARDWARE_BREAKPOINT',script)
         self.assertNotIn('gdb.execute("call ',script)
+
+class RegistrationStageTests(unittest.TestCase):
+    def test_policy_insertion_and_repeated_consumption_keep_four_sites(self):
+        c=domain.registration_config('/tmp/auth');active=set(c['initial'])
+        for role in ['register_entry','selector_probe','server_uid','register_policy','policy_result','inserted','register_result','resolved','lookup_call','table','table_result','lookup_result']:
+            self.assertIn(role,active)
+            s=c['stages'][role];active.discard(role);active.difference_update(s.get('remove',[]));active.update(s.get('static_add',[])+s.get('add',[]));self.assertLessEqual(len(active),4)
+        self.assertEqual(active,{'ingress_mig','ingress_dispatched','ingress_mach','resolved'})
+        self.assertNotIn('finish',c['stages']['lookup_result'])
+        self.assertEqual(c['stages']['register_policy']['vm'],0x26c5d)
+        self.assertEqual(c['stages']['inserted']['vm'],0x29c10)

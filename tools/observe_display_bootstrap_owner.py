@@ -30,6 +30,29 @@ def snapshot(kind, first, second, trigger=None, message_ids=None):
         return result
 
 
+def transferred_port(raw):
+    data=bytes.fromhex(raw)
+    if len(data)!=52 or not int.from_bytes(data[:4],'little') & 0x80000000: return None
+    if int.from_bytes(data[28:32],'little') not in (518,504): return None
+    if int.from_bytes(data[32:36],'little')!=1 or data[46]!=17 or data[47]!=0: return None
+    return int.from_bytes(data[36:44],'little')
+
+
+def transferred_receiver(address, ptr):
+    port=ptr(address,'struct ipc_port')
+    bits=int(port['ip_object']['io_bits'])
+    name=int(port['ip_messages']['data']['port']['receiver_name'])
+    row=dict(port=address,bits=bits,name=name,receiver_valid=False)
+    if not bits & 0x80000000 or not name: return row
+    space=port['data']['receiver']
+    sb=int(space['is_bits']);size=int(space['is_table_size'])
+    if sb & 0x40000000 or not 0 < name >> 8 < size: return row
+    entry=space['is_table'][name >> 8]
+    row['receiver_valid']=receive_valid(bits,name,sb,size,int(entry['ie_bits']),int(entry['ie_object']),address)
+    if row['receiver_valid']:
+        row.update(receiver_task=int(space['is_task']),receiver_audit=str(space['is_task']['audit_token']))
+    return row
+
 def collect(kind, first, second, result, field, ptr, gdb, message_ids=None):
     k = field('kmsg_pointer', lambda: ptr(first if kind == 'copyin' else second, 'struct ipc_kmsg'))
     if k is None: return result
@@ -48,6 +71,9 @@ def collect(kind, first, second, result, field, ptr, gdb, message_ids=None):
         field('sender_audit', lambda: str(space['is_task']['audit_token']))
         field('name', lambda: int(header['msgh_remote_port']))
         return result
+    transferred=transferred_port(result.get('header_bytes',''))
+    if transferred:
+        field('transferred_receiver',lambda: transferred_receiver(transferred,ptr))
     address = field('port', lambda: int(header['msgh_remote_port']))
     if address is None: return result
     port = ptr(address, 'struct ipc_port')

@@ -80,7 +80,8 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
         self.assertIn('observer-owned read of retained memory; not original request entry',text)
 
     def test_missed_interrupt_fallback_is_bounded_and_retained(self):
-        import json,os,signal,subprocess,tempfile
+        import json,os,signal,subprocess,tempfile,importlib
+        send=importlib.import_module("tools.observe_display_send")
         from pathlib import Path
         from unittest.mock import Mock,call
         child=Mock(pid=4321)
@@ -91,7 +92,7 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
             root=Path(tmp);out=root/'capture';out.mkdir();(root/'stop').touch()
             with patch('tools.run_display_owned_server.identity',return_value=dict(birth='life')), \
                  patch('tools.run_display_owned_server.enable_subreaper'), \
-                 patch('tools.observe_display_send.tracers',return_value={}), \
+                 patch.object(send,'tracers',return_value={}), \
                  patch.object(observer,'dependencies_mapped',return_value=True), \
                  patch.object(observer,'render',return_value=''), \
                  patch.object(observer.subprocess,'Popen',return_value=child), \
@@ -126,3 +127,10 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
         self.assertEqual(c['stages']['lookup_send']['remove'],['namespace_return'])
         self.assertIn('pipe_bytes',c['stages']['lookup_routine']['capture'])
         self.assertEqual(c['stages']['namespace_return']['vm'],0x32e0)
+
+class SynchronousReadyTests(unittest.TestCase):
+    def test_validated_ready_precedes_fixture_release(self):
+        from tools.observe_display_container_error import render
+        script=render(dict(image='/fixture',sha256='0'*64,text_vm=0,fat_offset=0,initial=[],stages={}))
+        self.assertLess(script.index("for name in CONFIG['initial']: add(name)"),script.index("if CONFIG.get('observer_ready_path')"))
+        self.assertLess(script.index("if CONFIG.get('observer_ready_path')"),script.index("if CONFIG.get('release_path')"))
