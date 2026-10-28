@@ -149,3 +149,22 @@ class LiveRuntimeTests(unittest.TestCase):
                 c.measure()
         self.assertIn('stage-live-runtime-command',labels)
         self.assertNotIn('live-runtime-stage',labels)
+
+
+class ReceivingStateTests(unittest.TestCase):
+    def test_candidate_override_never_changes_accepted_state(self):
+        import json
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);override=root/'new.json';override.write_text('{"new": true}')
+            (root/'recovered-state.json').write_text('{"accepted": true}')
+            with patch.object(c,'CANDIDATE_STATE',override),patch.object(c,'STATE',root):
+                self.assertEqual(c.owned_state('candidate'),{'new':True})
+                self.assertEqual(c.owned_state('accepted'),{'accepted':True})
+    def test_receiving_options_propagate_to_original_controller(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with patch.object(c,'CANDIDATE_STATE',Path('/owned/new.json')),patch.object(c,'POST_HELPER_SECONDS',180):
+            command=c.inner('inspect','candidate')
+            self.assertEqual(command[-4:],['--candidate-state','/owned/new.json','--post-helper-seconds','180'])

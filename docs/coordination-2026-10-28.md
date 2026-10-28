@@ -427,3 +427,33 @@ receiver. Bootstrap's corrected-attribute receiving and auxiliary full-suite
 validation continue on their separate owners; no stale-review live task starts.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap receiving composition and missing authenticated parent
+
+The received candidate is complete readonly composition28610be8d9decf86aef759c4d65337bedde5613918e654c723abdd05a7419e82,
+with complete senderb5b08f26/source/build provenance, exact accepted85fc6aad
+rollback, matching unchanged server/client/providers and verified adapter ABI/
+link dependencies. Only the corrected host/sim adapters change. New brip/overlay
+and copied authored configuration/device/account/bridge data are retained stopped.
+Evidence: `.cache/evidence/bootstrap-lsd-resource-consumer-20261028-r1/report.md`.
+
+One trace-free receiving controller exits1 after128.646seconds: load0 precedes a
+90-second wait with no authenticated original parent. No helper is invoked and
+no original lsd request, return bytes, CSI/CFData or registration result is
+measured. This does not prove no brief original execution occurred. The copied
+historical logs and shutdown-racing diagnostic are not new execution evidence.
+The full consumer renderer remains unimplemented/unqualified and refuses attach.
+Last measured original Blocker and all counts stay unchanged. Next is to measure
+the fresh-prefix parent job's actual load/enable/launch/exec/exit path, correct a
+proven authored producer if needed, then resume the same receiving question.
+
+Both mount layers and created directories reverse. Fresh accepted server3859300/
+start1767865 passes ten providers,72assets,22inventory,accounts,five roles,
+bridge598907/start528859 and Mach list/census. Helper ownership/ECHILD is
+unexercised. Initial incomplete composition and immediate membership refusals
+remain retained. Final22 focused checks pass; all five submitted source pins
+match. Final controller-only simplification/regressions are distinguished from
+the measured frozen source. No competing full suite or debugger attach occurs.
+Display and auxiliary validation continue independently.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

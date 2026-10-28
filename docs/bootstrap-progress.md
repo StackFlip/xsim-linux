@@ -1,7 +1,30 @@
 ## Status
 Blocker: Original lsd opens the staged FUSE runtime root but rejects common attribute mask 0x06000000, returning resource false/null and registration -10813.
 Evidence: `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md`.
-Next: Authenticate mapped CoreServicesInternal and join truthful partial attribute bytes to its decoder and resource-identifier constructor.
+Next: Restore the corrected candidate's fresh-prefix parent job, then measure lsd's returned attributes and authenticated resource-identifier consumption.
+
+## Corrected-provider receiving startup limit, 2026-10-28
+
+The complete corrected sender is received into bootstrap composition28610be8,
+with matching unchanged server/client, exact accepted85fc6aad rollback and
+separately frozen source. New brip/overlay repeats both runtime namespace binds.
+One trace-free controller run exits1 after128.646seconds because no authenticated
+original launchd_sim appears within90seconds of load0. No genuine helper request
+is issued. The corrected lsd resource response, CSI/CFData/outer result and
+registration remain unmeasured. The prior original-process Blocker above is
+unchanged. The unimplemented consumer renderer is refused before attachment.
+
+Both binds and created directories are reversed, candidate stopped, and fresh
+accepted server3859300/start1767865 passes settled provider/72asset/22inventory/
+account/five-role/census checks with no originals or tracers. Accepted launchctl
+Mach list exits0; helper/ECHILD is unexercised. Bridge598907/start528859 is freshly
+authenticated. Focused22 tests pass, zero skips; no competing full suite.
+Initial incomplete-manifest preparation and immediate restoration membership
+refusals remain preserved. Evidence and exact limitations are in
+`.cache/evidence/bootstrap-lsd-resource-consumer-20261028-r1/report.md`.
+Next is the fresh-prefix parent-job producer before any attribute-consumption
+inference. Commit pending coordinator; no delegation or shared-note edit.
+
 
 ## Resource attribute branch and namespace correction, 2026-10-28
 

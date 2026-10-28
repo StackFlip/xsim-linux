@@ -19,6 +19,8 @@ OUT = LARGE / 'bootstrap-lsd-user-container-20261028-r1'
 POWER = OUT / 'power.sock'
 RESOURCE_IDENTIFIER = False
 LIVE_RUNTIME = False
+CANDIDATE_STATE = None
+POST_HELPER_SECONDS = 660
 
 OLD = LARGE / 'bootstrap-container-manager-startup-20261027-r1'
 STATE = LARGE / 'bootstrap-lsd-post-getattrlist-20261026-r54/evidence'
@@ -97,7 +99,8 @@ def clear_marker(prefix, destination, processes, expected=None):
 
 
 def owned_state(role):
-    return json.loads((STATE/('recovered-state.json' if role=='accepted' else 'candidate-owned-state.json')).read_text())
+    path = CANDIDATE_STATE if role=='candidate' and CANDIDATE_STATE else STATE/('recovered-state.json' if role=='accepted' else 'candidate-owned-state.json')
+    return json.loads(Path(path).read_text())
 
 
 def inspect(role, quiet=False):
@@ -199,7 +202,7 @@ def stage_runtime(reverse=False):
     """Expose the genuine read-only mount at its measured candidate namespace."""
     source = LARGE/'runtime26-mount'
     prefix = Path(owned_state('candidate')['names']['prefix'])
-    assert prefix == LARGE/'b54p'
+    assert prefix == LARGE/'b54p' or (CANDIDATE_STATE and prefix == LARGE/'brip')
     target = prefix/str(source).lstrip('/')
     receipt = OUT/'runtime-stage.json'
     if reverse:
@@ -239,7 +242,8 @@ def live_runtime(reverse=False):
     current=next(p for p in census() if p['pid']==expected['pid'])
     prefix=owned_state('candidate')['names']['prefix']
     assert current['start']==expected['start'] and current['state']!='Z'
-    assert current['argv'][1]==prefix==str(LARGE/'b54p')
+    assert current['argv'][1]==prefix
+    assert prefix==str(LARGE/'b54p') or (CANDIDATE_STATE and prefix==str(LARGE/'brip'))
     proc=Path('/proc')/str(current['pid'])
     assert sha(proc/'exe')==owned_state('candidate')['providers']['darlingserver']
     source=LARGE/'runtime26-mount';target=Path(prefix)/str(source).lstrip('/')
@@ -284,9 +288,10 @@ def container_action(action, role):
         wait_quiet()
         expected=None
         if role=='candidate':
-            retained = retained_candidate_receipt(OUT, LARGE)
-            expected=json.loads(retained.read_text())['server'][0]
-            assert expected['argv'][1]==s['names']['prefix']
+            if not CANDIDATE_STATE:
+                retained = retained_candidate_receipt(OUT, LARGE)
+                expected=json.loads(retained.read_text())['server'][0]
+                assert expected['argv'][1]==s['names']['prefix']
         print(json.dumps(clear_marker(s['names']['prefix'], OUT/(role+'-init.pid'), census(),expected)))
     elif action=='install':
         wait_quiet()
@@ -304,7 +309,7 @@ def container_action(action, role):
 
 
 def control_options():
-    return ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else [])
+    return ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else []) + (['--candidate-state',str(CANDIDATE_STATE),'--post-helper-seconds',str(POST_HELPER_SECONDS)] if CANDIDATE_STATE else [])
 
 
 def inner(action, role='accepted'):
@@ -373,7 +378,7 @@ def observe_originals(stop, log, offset):
                             while chain[-1]['ppid'] in lookup and len(chain)<12:
                                 chain.append(lookup[chain[-1]['ppid']])
                             server=next(r for r in chain if r['comm']=='darlingserver')
-                            assert server['argv'][1]==str(LARGE/'b54p')
+                            assert server['argv'][1]==owned_state('candidate')['names']['prefix']
                             assert sha(Path('/proc',str(server['pid']),'exe'))==owned_state('candidate')['providers']['darlingserver']
                             receipt=dict(process=p,maps=maps,image_sha256=pin,authentication=proof,ancestry=chain,unix_time=time.time())
                             save(OUT/('identity-%d-%s-%s.json'%(p['pid'],p['start'],Path(image).name)),receipt)
@@ -428,7 +433,7 @@ def original_run():
     log=Path(prefix)/'private/var/log/dserver.log';offset=log.stat().st_size
     save(OUT/'original-pins.json',dict(provider=s['source_snapshot_sha256'],runtime_dmg=sha('/runtime-image.dmg'),
                                      lsd=sha(RT/'usr/libexec/lsd'),agent=sha(RT/'usr/libexec/containermanagerd')))
-    spec=json.loads((OLD/'future-run-spec.json').read_text())
+    spec=json.loads(Path(s.get('run_spec',OLD/'future-run-spec.json')).read_text())
     assert sha(spec['helper'])==spec['helper_sha256'] and sha(spec['numeric_wrapper'])==spec['numeric_wrapper_sha256']
     assert sha(config/'manifest.json')==spec['manifest_sha256'] and sha(config/'jobs/com.apple.lsd.plist')==spec['job_sha256']
     caller=['env','DPREFIX='+prefix,'timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
@@ -449,8 +454,8 @@ def original_run():
         run('genuine-request',command,150,False)
         # Allow the loose-image loader and later agent exchange to progress.
         # The helper's alarm is not the observation deadline.
-        save(OUT/'post-helper.json',dict(unix_time=time.time(),seconds=660))
-        deadline=time.monotonic()+660
+        save(OUT/'post-helper.json',dict(unix_time=time.time(),seconds=POST_HELPER_SECONDS))
+        deadline=time.monotonic()+POST_HELPER_SECONDS
         while time.monotonic()<deadline:
             observation=OUT/'registration-observer.stdout'
             if RESOURCE_IDENTIFIER and observation.exists():
@@ -614,7 +619,7 @@ def registration():
 
 
 def main():
-    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME
+    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME, CANDIDATE_STATE, POST_HELPER_SECONDS
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped','stage-runtime','reverse-runtime','live-runtime','reverse-live-runtime'])
     parser.add_argument('--role',default='accepted',choices=['accepted','candidate'])
@@ -630,7 +635,11 @@ def main():
     parser.add_argument('--power-socket',type=Path)
     parser.add_argument('--resource-identifier',action='store_true')
     parser.add_argument('--live-runtime',action='store_true')
+    parser.add_argument('--candidate-state',type=Path)
+    parser.add_argument('--post-helper-seconds',type=int,default=660)
     args=parser.parse_args()
+    CANDIDATE_STATE=args.candidate_state
+    POST_HELPER_SECONDS=args.post_helper_seconds
     OUT=args.output
     POWER=args.power_socket or OUT/'power.sock'
     RESOURCE_IDENTIFIER=args.resource_identifier
