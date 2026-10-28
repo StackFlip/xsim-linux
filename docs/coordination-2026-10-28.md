@@ -192,3 +192,21 @@ new live child as part of this review.
   delete/delivery/receive sequence in a later owned `xsim-bootstrap` round;
   kernel receives any measured backend defect. Origin: ledger2026-10-17
   capturee02afc17 attempt3 and the later original-udata timeline.
+
+## Full-suite result and resumed original work
+
+The stable-source run passes1009 tests, zero skips, exit0 in714.190seconds with
+all907 program/test/configuration pins unchanged. Evidence is
+`.cache/evidence/bootstrap-full-suite-20261028-r1/attempt-2/`. The interrupted
+first attempt remains failed history. The coordinator then isolates the runner
+source-inventory test from the checkout's Git metadata for staged-hook execution;
+that test-only adjustment is outside the full-run pins and receives its own
+affected hook check. Production runner bytes remain unchanged.
+
+Accepted bootstrap85fc6aad/r45/v83 and the real bridge pass before/after checks.
+Display's strict trap observer is still unqualified. Next original rounds remain
+bootstrap's same-request namespace/statx/rejection join and display's finite
+Child-selector staging correction. Stale-review questions stay deferred in the
+owner queues above; no live task is started for those questions.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

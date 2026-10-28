@@ -2,8 +2,53 @@
 
 The original report and all diagnostic receipts are retained under
 `.cache/evidence/coordinator-suite-failures-20261028-r1/`. This committed copy
-preserves the findings while the live capture children finish. Fixture repairs
-and complete-suite validation remain pending.
+preserves the original findings. The stable-source full-suite result below
+supersedes the earlier pending validation status.
+
+## Stable-source full validation after 707732a and 70f4727
+
+The literal `python3 -m unittest discover -s tests` passes1009 tests in
+714.190seconds, exit0, zero skips. The measured subprocess duration is
+714.740100seconds. Evidence is
+`.cache/evidence/bootstrap-full-suite-20261028-r1/attempt-2/`: full-suite.json,
+full-suite.stdout/stderr, configuration.json, namespace.json, summary.json and
+source-before/after.json. All907 pinned program/configuration/test files,
+including the two new runner/test sources, are byte-identical before and after
+the final run.
+
+The reusable tools/run_bootstrap_test_suite.py supplies canonical fresh DATA
+fixture roots, repository/tests imports, explicit xsim-bootstrap routing, pinned
+container Python PATH and bytecode suppression. Its private mount namespace
+provides short /tmp fixture paths and drops capabilities before discovery.
+The semaphore evidence leaf is absent at entry. Five focused runner tests and
+22 bootstrap-port fixture tests pass before the final full run.
+
+Attempt1 is an interrupted failed attempt, not a full-suite result. Its initial
+Docker guard rejected saved Docker argv inside GDB Python diagnostic data.
+Raw fixture GDB stderr, interruption identity/SIGINT receipt, terminal streams,
+exit receipts and unchanged source pins are retained. The correction distinguishes
+GDB diagnostic data from explicit GDB shell execution; the focused regression
+also proves runtime commands remain refused. No production observer or existing
+test assertion changes. Earlier150-test/five-failure integration and cleanup
+denial remain failed history; the separate corrected190-test integration pass
+remains unchanged.
+
+Fresh accepted-owner checks before and after both attempts pass using the current
+tested controller, with server7117/start1084543, ten providers,72assets, all22
+inventory entries, account data and five expected roles, with no originals or
+tracers. Bridge598907/start528859 is freshly authenticated by argv, executable
+hash and socket. Accepted85fc6aad/r45/v83 remains intact. No original replay,
+provider/staging change, Blocker change, metric advance, commit or delegation.
+The guarded display environment observer remains unqualified under its strict
+contract; this broad pass does not qualify it. No capacity or filter stop occurred.
+The ordinary runner failure and its correction stay on Codex; CLAUDE.md provider
+order and all prior stops remain in force. Commit is pending the coordinator.
+
+The coordinator makes one integration-only test correction after that full run:
+the source-inventory test creates its own Git index so it also works inside the
+hook's metadata-free archive. The production runner bytes are unchanged. The
+1009-test receipt predates this test-fixture adjustment; the staged hook checks
+the final five runner tests separately. Historical source pins remain verbatim.
 
 High confidence that the broad failure contains several shared fixture-environment defects. No evidence supports a single GDB defect or a display source regression explaining all 54 results. Full qualification has NOT been restored. Two parent-signal timeouts remain unresolved. This is read-only research, no runtime round, original Apple execution, Darling command, container command, delegation or commit.
 
