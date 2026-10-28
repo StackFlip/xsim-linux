@@ -1,7 +1,57 @@
 ## Status
-Blocker: The LaunchServices client reaches original registration, then libdispatch traps at UD2 while opening its simulator memory-warning file; registration completion and original lsd remain unproved.
-Evidence: .cache/evidence/display-client-sigill-20261028-r1/report.md
-Next: Measure the exact memory-warning open pathname and return, then validate the narrow authored device-data staging producer without changing providers.
+Blocker: With reversible memory-warning staging, the LaunchServices client opens and stats the file successfully, then waits in mach_msg_overwrite during original registration without a return; original lsd main remains unproved.
+Evidence: .cache/evidence/display-memory-warning-staging-20261028-r1/report.md
+Next: Reapply the qualified reversible staging and measure the pending original registration request and its receiving service.
+
+## Memory-warning producer staging measured (2026-10-28)
+
+The third pre-fix attempt directly records client775/birth1675628 opening the
+translated device-data memory_warning_simulation path with Linux O_RDONLY,
+returning -1/ENOENT2 and naturally dying at libdispatch VM0x39119. Original
+spawn0/wait0/status132 and witness status0 are distinct. Both original main and
+registration entry are logged, retaining the correction to the earlier pre-main
+attribution. Darwin O_EVTONLY0x8000 is pinned original disassembly, not a newly
+sampled argument register. The executed environment supplies the full Darwin
+pathname; the syscall directly samples its translated Linux pathname.
+
+The existing CoreSimulator producer contract in prepare_simulator_bootstrap.py
+is implemented as a narrow reversible transaction for var, var/run and an empty
+0644 memory_warning_simulation. Post-staging client913/birth1707722 opens fd4,
+whose live /proc FD stat matches created device88/inode163379981 exactly; original
+fstat(fd4) returns0. Feature-flag file lookups follow, without the former SIGILL.
+Original registration then remains in main-thread mach_msg_overwrite call38,
+received at1793186419.289395, until cleanup starts1793186666.152266 and interrupts
+it at1793186666.791822. Its message/options/receiver are unsampled. The original
+helper records spawn0 but no wait return and exits1; this is not an original
+client status. Registration return, lookup and original lsd main remain unproved.
+No receipt116/csops-45 causality, provider repair or GUI acceptance follows.
+
+A new strace observer avoids the old GDB namespace-helper limitation; that old
+observer and the guarded failed environment observer remain unchanged. Four
+attempts comprise the initial capture plus three replays, all retained. The first
+traces loader reads and detaches before the target open; the second narrow trace
+still slows Foundation loading and cleanup terminates its client. The third waits
+for the Foundation log before attach and captures ENOENT; the fourth measures
+staging. Host/container qualifications of each code version precede attachment;
+the final version passes four tests including readiness, four-thread real SIG35,
+raised/instruction SIGTRAP counts, normal/natural UD2, detach and clean ECHILD.
+Two initial host qualification failures are retained separately. No instruction
+breakpoint or signal suppression occurs. Passive readiness precedes every load.
+
+All three created device entries are removed only after original unload, and the
+existing data directory's inode/owner/mode/atime/mtime are restored exactly.
+The two-file selector transaction is restored exactly, with six explicit service
+selectors1 and environment.json1 retained. Both measured client selectors are0;
+executed-environment receipts retain the comparisons. Accepted425701eb/report0fe34c85,
+display-ofd-r7-prefix/display-state-control-r3-overlay is restored on fresh
+owner1054/birth1739622/server1062/birth1739631 under this round's accepted-restored.
+Settled checks pass ten providers,687 assets, real host bridge and Mach control,
+no originals/tracers/zombies, stopped owners/controller ECHILD and no orphan helper.
+Final focused validation passes17 tests, zero skips, and compilation. The1009-test
+suite remains a prior baseline. Exact commands, timing, outputs, hashes and limits
+are in the evidence report. Coordinator owns commit and shared-doc integration.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Registration memory-pressure fault measured (2026-10-28)
 

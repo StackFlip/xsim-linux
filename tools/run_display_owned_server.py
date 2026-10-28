@@ -462,7 +462,7 @@ def wait_passive_ready(process, receipt, timeout=15):
     raise RuntimeError('passive watcher did not arm before load')
 
 
-def host_measure(observe=False, environment=False, sequential=False, fault=False):
+def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False):
     if environment:
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
@@ -473,6 +473,9 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     if fault:
         observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_client_fault.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'fault-observer/ready.json')
+    if memory:
+        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_memory_warning.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'memory-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        wait_passive_ready(observer, OUTPUT/'memory-observer/ready.json')
     watch=subprocess.Popen(D+['python3','-B','/workspace/tools/run_display_ls_client.py','watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
     try:
         wait_passive_ready(watch, OUTPUT/'watch-ready.json')
@@ -527,15 +530,16 @@ def environment_prepare(previous=None):
     old=Path(previous) if previous else BASE/'display-client-environment-20261028-r1'
     D=['docker','exec','--user','root','xsim-display']
     a=json.loads(record('accepted-entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
-    owner=json.loads((old/'accepted-restored/supervisor.json').read_text())
+    accepted = 'accepted-recovered' if (old/'accepted-recovered/supervisor.json').exists() else 'accepted-restored'
+    owner=json.loads((old/accepted/'supervisor.json').read_text())
     fresh=json.loads(record('accepted-owner',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from run_display_owned_server import identity;print(json.dumps(identity(int(sys.argv[1]))))",str(owner['pid'])]))
     assert (fresh['pid'],fresh['birth'],fresh['argv_hex'])==(owner['pid'],owner['birth'],owner['argv_hex'])
     assert len(a['server'])==1 and a['server'][0]['ppid']==owner['pid'] and not a['originals'] and not a['zombies']
-    record('accepted-stop',D+['touch',old/'accepted-restored/stop'])
+    record('accepted-stop',D+['touch',old/accepted/'stop'])
     for _ in range(600):
-        if (old/'accepted-restored/final.json').exists():break
+        if (old/accepted/'final.json').exists():break
         time.sleep(.1)
-    assert json.loads((old/'accepted-restored/final.json').read_text())['echild']
+    assert json.loads((old/accepted/'final.json').read_text())['echild']
     for name in ['bridge-identity.json','original-images.json']:
         shutil.copy2(old/name,OUTPUT/name)
     (OUTPUT/'power.sock').symlink_to(old/'power.sock')
@@ -565,7 +569,9 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'fault-prepare': environment_prepare(BASE/'display-child-selector-live-20261028-r1')
+    if sys.argv[1] == 'memory-prepare': environment_prepare(BASE/'display-client-sigill-20261028-r1')
+    elif sys.argv[1] == 'memory-measure': host_measure(sequential=True, memory=True)
+    elif sys.argv[1] == 'fault-prepare': environment_prepare(BASE/'display-child-selector-live-20261028-r1')
     elif sys.argv[1] == 'fault-measure': host_measure(sequential=True, fault=True)
     elif sys.argv[1] == 'child-prepare': environment_prepare(BASE/'display-client-environment-20261028-r2')
     elif sys.argv[1] == 'child-measure': host_measure(sequential=True)

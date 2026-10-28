@@ -396,3 +396,34 @@ auxiliary's startup wait before trying the receiving owner. Display continues
 its file-open/staging round. No ledger counts or acceptance checks change.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display memory-warning producer passes; registration reply remains pending
+
+Direct syscall evidence measures the translated memory-warning path returning
+ENOENT, then fd4/fstat0 after creating only authored var,var/run and an empty0644
+leaf. A live fd/object join matches the transaction's created inode. Darwin
+flags remain derived from pinned original instructions; Linux path/flags/return
+and identity are measured. The listener advances to original registration's
+main-thread call38/mach_msg_overwrite, pending until cleanup. Its message ID,
+options, requested service and receiver are unmeasured. Cleanup result268451845
+is an interruption, not pre-cleanup failure; helperexit1 supplies no client exit
+or completed wait. Registration return/lookup/original lsd main remain unproved.
+Evidence: `.cache/evidence/display-memory-warning-staging-20261028-r1/report.md`.
+
+Four attempts are the initial capture plus three replays. Two early ptrace
+captures detach or unload during slow library loading; neither claims a pathname
+result. The final tested readiness gate attaches after Foundation load. Exact
+host/container signal/trap/fault/detach and ECHILD qualifications precede the
+measured comparison. Seventeen focused checks and compilation pass. Submitted
+owned source and provider manifest pins match. The strace observer creates no
+GDB helper; the old fault observer limitation and environment guard remain.
+
+Data bytes/metadata and both selector files restore exactly. Accepted425701eb/
+report0fe34c85 restores under owner1054/server1062; ten providers,687assets,
+bridge,Mach,census/ECHILD pass without container restart. Six explicit service
+coverage remains unproved. No ledger or GUI clear is claimed. Next display round
+reapplies these tested transactions and joins the pending request to its actual
+receiver. Bootstrap's corrected-attribute receiving and auxiliary full-suite
+validation continue on their separate owners; no stale-review live task starts.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -571,6 +571,54 @@ def finite_child_candidate(configuration, output, restore=False):
         raise
 
 
+def memory_warning_transaction(data, output, restore=False):
+    """Create only CoreSimulator's warning producer; retain existing entries exactly."""
+    import stat
+    data, output = Path(data), Path(output)
+    receipt = output/'memory-staging.json'
+    paths = [data, data/'var', data/'var/run', data/'var/run/memory_warning_simulation']
+    if restore:
+        state = json.loads(receipt.read_text())
+        assert state['data'] == str(data)
+        for name in reversed(state['created']):
+            path = Path(name)
+            row = state['created'][name]
+            st = path.lstat()
+            assert (st.st_dev, st.st_ino) == (row['dev'], row['ino'])
+            if stat.S_ISDIR(st.st_mode): path.rmdir()
+            else:
+                assert st.st_size == 0 and path.read_bytes() == b''
+                path.unlink()
+        for name, row in state['baseline'].items():
+            path = Path(name); st = path.lstat()
+            assert (st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid) == tuple(row[k] for k in ('dev','ino','mode','uid','gid'))
+            os.utime(path, ns=(row['atime_ns'],row['mtime_ns']), follow_symlinks=False)
+        (output/'memory-restored.json').write_text(json.dumps(dict(restored=True, baseline=state['baseline']),indent=2))
+        return
+    assert not receipt.exists()
+    state = dict(data=str(data),baseline={},created={})
+    for path in paths:
+        if path.is_symlink(): raise ValueError('symlink in producer path')
+        try: st = path.lstat()
+        except FileNotFoundError: continue
+        assert stat.S_ISREG(st.st_mode) if path == paths[-1] else stat.S_ISDIR(st.st_mode)
+        state['baseline'][str(path)] = dict(dev=st.st_dev,ino=st.st_ino,mode=st.st_mode,uid=st.st_uid,gid=st.st_gid,atime_ns=st.st_atime_ns,mtime_ns=st.st_mtime_ns)
+    assert str(data) in state['baseline']
+    receipt.write_text(json.dumps(state,indent=2))
+    try:
+        for path in paths[1:]:
+            if str(path) in state['baseline']: continue
+            if path == paths[-1]:
+                fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o644)
+                os.fchmod(fd,0o644);os.close(fd)
+            else: path.mkdir()
+            st=path.lstat();state['created'][str(path)]=dict(dev=st.st_dev,ino=st.st_ino,mode=st.st_mode,uid=st.st_uid,gid=st.st_gid,size=st.st_size)
+            receipt.write_text(json.dumps(state,indent=2))
+    except BaseException:
+        memory_warning_transaction(data,output,restore=True)
+        raise
+
+
 def run(output, control=False, sequential=False):
     from pathlib import Path
     import json,os,hashlib,struct,time,sys
