@@ -2404,3 +2404,38 @@ bootstrap child to finish and be checkpointed. Pending auxiliary sources and
 all refused hook exports remain preserved.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Checked baseline teardown source integration
+
+The bootstrap maintenance child returns three passing focused replays and a
+measured overlay/Btrfs release stack. Root verifies all four source pins,
+body-success phases, actual init status9, loader raw exit0 and the same-identity
+release stacks. Evidence and verification are under
+`.cache/evidence/baseline-namespace-teardown-replay-20261028-r1/`.
+No timeout or behavioral repair is demonstrated. Earlier broad failures stay
+failed. The diagnostic source and inherited retention receive ordinary hook
+checks before auxiliary source checkpoints resume. This is not an original
+round or a Blocker change.
+
+After this checkpoint, bootstrap takes the queued original mount-identity
+capture in runtime-fsid-source-review-20261028-r1/queued-bootstrap-mount-identity.md.
+Display retains its sole receiving-manager child. Auxiliary predecessor and
+partial port-capture source scopes remain separate and preserve their measured
+limits. No provider, identity, acceptance or metric substitution follows.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Timeout now joined to post-reap overlay writeback
+
+The diagnostic source commit is refused on its128-test hook with two baseline
+cleanup timeouts. New retained phase/lifecycle/stack receipts prove body success
+and init reaping, then a same-lifetime loader blocked in overlay backing writeback
+during exit. Exact export and verified joins are recorded in
+`.cache/evidence/coordinator-baseline-writeback-timeout-20261028-r1/verified-timeouts.json`.
+This permits a narrow synthetic overlay backing/release correction to be tested
+without extending deadlines or relaxing cleanup/authentication assertions. The
+four diagnostic source files stay frozen and known, pending that ordinary checked
+integration. Bootstrap takes this maintenance fix before its queued original
+mount-identity capture. Display's live manager/endpoint child continues.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

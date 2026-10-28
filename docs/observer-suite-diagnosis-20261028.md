@@ -607,3 +607,52 @@ single-case bootstrap-owner diagnostic remains the next measured maintenance
 step. Exact source checkpoints remain pending; earlier exports stay retained.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Checked baseline teardown replay
+
+Evidence is
+`.cache/evidence/baseline-namespace-teardown-replay-20261028-r1/report.md`.
+Three focused baseline replays pass in 2.864, 2.608 and 3.466 seconds. Each
+records body success, kill-init0, actual init wait/status9, loader raw exit0 and
+a final absent census for the original recorded process lifetimes. All original
+pipe identities and phase timestamps are retained. The original seven-second
+cleanup and outer25-second bounds and authentication assertions remain intact.
+
+Actual same-PID/start kernel stacks during these successful exits show
+write_all_supers calling barrier_all_devices under Btrfs synchronization,
+ovl_sync_fs and deferred mount cleanup in do_exit. This measures a real release
+path. No timeout recurs, so its historical duration, every historical frame and
+a safe backing or lifecycle repair remain unproved. Two sampler tests pass;
+there is no broader suite or original-process pass in this maintenance.
+
+The four returned files match the frozen replay pins. Inherited prelookup
+retention keeps its prior provenance. Source routing preserves executed frozen
+bytes through both interpreters. Independent accepted85fc6aad/r45/v83 owner,
+Mach and real bridge checks pass without provider/prefix change. The previous
+346-test/nine-failure export remains unresolved; new integration checks use
+these diagnostics without reclassifying those failures.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Instrumented integration reproduces post-reap writeback wait
+
+The diagnostic checkpoint hook runs128 tests in287.943 seconds with two
+baseline namespace cleanup timeouts. Exact export is
+/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1/staged-mh44w0vo,
+tree287d8b8781347c6ddd17858c2a49f11c8e6cece2. Both cases record body-success
+and kill-init0/wait-init status9 before the seven-second timeout. Loaders
+3950408/start5323729 and3950421/start5324534 are still in exit_group at timeout,
+with actual wb_wait_for_completion, __writeback_inodes_sb_nr, sync_filesystem,
+ovl_sync_fs and deferred mount-release frames. Original descendant lookups
+return ENOENT; sampled pipe holders are the worker's own read ends.
+
+This is new timeout-time evidence, distinct from the three successful replays'
+barrier_all_devices stacks. Verification and exact output pointers are in
+`.cache/evidence/coordinator-baseline-writeback-timeout-20261028-r1/verified-timeouts.json`.
+The next bootstrap maintenance task removes the synthetic fixture's unnecessary
+dependency on backing-filesystem writeback during overlay teardown, with real
+namespaces, authentication assertions, init reaping, loader joining and deadlines
+preserved. It must demonstrate actual cleanup and the changed release behavior;
+recording body success alone remains insufficient. No original-runtime mount,
+provider or accepted prefix is changed by that fixture repair. Other historical
+suite failures remain separate until their own checks pass.
