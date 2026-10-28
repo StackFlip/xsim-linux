@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original registration callers wait in notifyd's ID1023 exchange before reproducing the mapdb handshake, leaving launchd_sim's connection handler and moved receive-right transfer unmeasured.
-Evidence: .cache/evidence/display-handshake-receive-20261028-r1/report.md
-Next: Trace the fresh notifyd service launch and reply, then reproduce mapdb readiness and follow the original connection handler.
+Blocker: Original launchd_sim reads the mapdb handshake queue after notifyd replies, but its consuming message copyout and moved receive-right acquisition remain unmeasured.
+Evidence: .cache/evidence/display-notifyd-reply-20261028-r1/report.md
+Next: Select a fresh mapdb handshake and trace launchd_sim's queue read response through actual message copyout and connection handler.
 
 ## Queued after current work
 
@@ -15,6 +15,40 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Fresh notifyd reply reproduces mapdb handshake (2026-10-28)
+
+One original run, no replay, reuses frozen202ba975/display-l10-prefix with the
+same three reversible transactions. Passive identity/environment witnesses arm
+before load and preserve xpcproxy2998/birth2746209 for com.apple.notifyd, then
+fresh original notifyd of the same lifetime with executed selector0. Original
+SHA156e4931, UUID, backing/live bytes, loader and read-only mount authenticate.
+No parent tracer attaches. Framework loading precedes the reply; no particular
+loader operation or causal tracing explanation is established.
+
+Fresh notifyd KQ81 receives92 bytes containing caller2980/Darwin40's ID1023.
+Actual reply ID1123/48 bytes carries post-NDR words0,3,58,0. Caller receives56
+bytes and first matching Mach return0 at1793196958.644965 before cleanup.
+Instruction handler entry and own bootstrap check-in registers remain unsampled.
+Notifyd's later SIGTERM and caller268451845 are cleanup, not natural failures.
+
+Caller looks up com.apple.lsd.mapdb and gets endpoint0x1603, then sends52-byte
+handshake with moved receive0x1703/made send0x2903 and300-byte XPC request.
+Fresh parent2959/Darwin20 owns KQ85, which posts, reads and later closes without
+a matched handshake copyout in captured paths. Original lsd presence does not
+prove consumption. Earlier right names/queues are not reused as identities.
+
+Container qualification before attachment passes9 tests; fresh host qualification
+passes9, client/controller9 and owned-server6 pass, compilation passes. The
+qualification wrapper pathname collision and first overwritten host receipt
+limitation are retained. No broad-suite claim. All staging/data/manifests restore;
+accepted425701eb/report0fe34c85 owner3159/server3167/start2778724 passes
+ten providers,687assets, bridge, natural Mach, census and ECHILD. Candidate ends
+stopped, no originals/tracers/helpers/zombies. No commit/delegation/provider or
+Apple change/shared gate edit. The queue above remains verbatim. Evidence is the
+Status report, with exact commands and bytes in its artifacts link.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Handshake replay stops at earlier notification exchange (2026-10-28)
 

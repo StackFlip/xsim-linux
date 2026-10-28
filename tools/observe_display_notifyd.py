@@ -22,8 +22,8 @@ def attach(pid, output, timeout=120, expected_birth=None):
     proc = Path('/proc') / str(pid)
     for name in ('stat', 'cmdline', 'environ', 'maps', 'mountinfo'):
         (out / ('before-' + name)).write_bytes((proc / name).read_bytes())
-    argv = ['strace', '-f', '-i', '-yy', '-ttt', '-s', '4096', '-e',
-            'trace=execve,exit,exit_group,open,openat,fstat,newfstatat,kill,tgkill,rt_sigqueueinfo,rt_tgsigqueueinfo',
+    argv = ['strace', '-f', '-i', '-yy', '-ttt', '-xx', '-s', '65536', '-e',
+            'trace=execve,exit,exit_group,open,openat,fstat,newfstatat,kill,tgkill,rt_sigqueueinfo,rt_tgsigqueueinfo,sendmsg,recvmsg,recvmmsg,read,write,sendto,recvfrom',
             '-o', str(out / 'syscalls.log'), '-p', str(pid)]
     started = time.time(); fds = {}; detached = False
     with (out/'stdout').open('wb') as stdout, (out/'stderr').open('wb') as stderr:
@@ -71,7 +71,7 @@ def mach_startup_ready(raw, pid):
 
 
 def main():
-    from run_display_ls_client import MainSpec, authenticate, digest_file, PendingMain
+    from run_display_ls_client import MainSpec, authenticate, digest_file, PendingMain, mapped_main_spec, executed_environment
     p=argparse.ArgumentParser();p.add_argument('--output',required=True)
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=False)
     rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
@@ -84,26 +84,14 @@ def main():
         for proc in Path('/proc').iterdir():
             if not proc.name.isdigit():continue
             try:
-                if (proc/'cmdline').read_bytes().split(b'\0')[0]!=os.fsencode(target):continue
                 row=identity(int(proc.name));key=(row['pid'],row['birth'])
                 if key in seen:continue
-                auth=authenticate(row['pid'],spec,row['birth'])
+                selected=mapped_main_spec(row['pid'],spec)
+                auth=authenticate(row['pid'],selected,row['birth'])
                 dest=out/(str(row['pid'])+'-'+row['birth']);dest.mkdir()
                 (dest/'authentication.json').write_text(json.dumps(auth,indent=2))
                 seen.add(key)
-                offset=log.stat().st_size;carry=b''
-                while not(out/'stop').exists() and time.monotonic()<deadline:
-                    if identity(row['pid'])['birth']!=row['birth']:raise ValueError('startup lifetime changed')
-                    with log.open('rb') as f:
-                        f.seek(offset);raw=f.read(4*1024*1024);offset=f.tell()
-                    text=(carry+raw).decode(errors='replace');carry=raw[-256:] if raw else carry
-                    if mach_startup_ready(text,row['pid']):
-                        (dest/'startup-gate.json').write_text(json.dumps(dict(unix=time.time(),offset=offset,scope='first observed post-auth Mach call, not main or service check-in')))
-                        auth=authenticate(row['pid'],spec,row['birth'])
-                        (dest/'attach-authentication.json').write_text(json.dumps(auth,indent=2))
-                        break
-                    time.sleep(.005)
-                else:continue
+                (dest/'executed-environment.json').write_text(json.dumps(executed_environment(row['pid']),indent=2))
                 attach(row['pid'],dest,240,row['birth'])
             except (OSError,ValueError,RuntimeError,PendingMain) as error:
                 with (out/'refusals.jsonl').open('a') as f:f.write(json.dumps(dict(unix=time.time(),pid=proc.name,error=repr(error)))+'\n')

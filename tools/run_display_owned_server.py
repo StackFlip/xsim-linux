@@ -469,6 +469,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     D=['docker','exec','--user','root','xsim-display']
     observer=None
     send_observer=None
+    notifyd_observer=None
     handshake_observer=None
     if handshake:
         handshake_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_handshake.py',
@@ -488,8 +489,8 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_client_fault.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'fault-observer/ready.json')
     if notifyd:
-        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--output',str(OUTPUT/'notifyd-observer')],stdout=(OUTPUT/'notifyd-launch.stdout').open('wb'),stderr=(OUTPUT/'notifyd-launch.stderr').open('wb'))
-        wait_passive_ready(observer, OUTPUT/'notifyd-observer/ready.json')
+        notifyd_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--output',str(OUTPUT/'notifyd-observer')],stdout=(OUTPUT/'notifyd-launch.stdout').open('wb'),stderr=(OUTPUT/'notifyd-launch.stderr').open('wb'))
+        wait_passive_ready(notifyd_observer, OUTPUT/'notifyd-observer/ready.json')
     if registration:
         observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_registration_request.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'request-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'request-observer/ready.json')
@@ -514,7 +515,8 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         (OUTPUT/'watch-mainlog-stop').touch();watch.wait(timeout=15)
         if registration: subprocess.run(D+['touch',str(OUTPUT/'request-observer/stop')],check=True)
         if notifyd: subprocess.run(D+['touch',str(OUTPUT/'notifyd-observer/stop')],check=True)
-        if observer is not None: observer.wait(timeout=120 if notifyd else 20)
+        if observer is not None: observer.wait(timeout=20)
+        if notifyd_observer is not None: notifyd_observer.wait(timeout=120)
         if send_observer is not None:
             subprocess.run(D+['touch',str(OUTPUT/'send-observer/stop')],check=True)
             if send_observer.wait(timeout=25): raise RuntimeError('send observer failed')
@@ -597,7 +599,9 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'handshake-prepare': environment_prepare(BASE/'display-registration-send-20261028-r1')
+    if sys.argv[1] == 'notifyd-reply-prepare': environment_prepare(BASE/'display-handshake-receive-20261028-r1')
+    elif sys.argv[1] == 'notifyd-reply-measure': host_measure(registration=True, notifyd=True, send=True)
+    elif sys.argv[1] == 'handshake-prepare': environment_prepare(BASE/'display-registration-send-20261028-r1')
     elif sys.argv[1] == 'handshake-measure': host_measure(registration=True, send=True, handshake=True)
     elif sys.argv[1] == 'send-prepare': environment_prepare(BASE/'display-registration-next-request-20261028-r1')
     elif sys.argv[1] == 'send-measure': host_measure(registration=True, send=True)

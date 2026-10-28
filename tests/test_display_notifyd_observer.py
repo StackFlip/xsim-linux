@@ -50,7 +50,7 @@ class NotifydObserver(unittest.TestCase):
      if observed:
       self.assertEqual(observer.wait(timeout=10),0);receipt=json.loads((out/'command.json').read_text());self.assertTrue(receipt['echild']);self.assertEqual(receipt['reaped'],[])
       if not detach:
-       self.assertIn('memory_warning_simulation',(out/'syscalls.log').read_text());self.assertIn('exited with 0' if not fault else 'SIGILL',(out/'syscalls.log').read_text())
+       self.assertIn(''.join('\\x%02x'%b for b in b'memory_warning_simulation'),(out/'syscalls.log').read_text());self.assertIn('exited with 0' if not fault else 'SIGILL',(out/'syscalls.log').read_text())
 
 class StartupGate(unittest.TestCase):
  def test_exact_actor_and_operation(self):
@@ -58,3 +58,13 @@ class StartupGate(unittest.TestCase):
   self.assertTrue(mach_startup_ready('Received call #38 (dserver_callnum_mach_msg_overwrite) from PID 123 (81), TID 123 (81)',123))
   self.assertFalse(mach_startup_ready('Received call #38 (dserver_callnum_mach_msg_overwrite) from PID 1234 (81)',123))
   self.assertFalse(mach_startup_ready('Received call #39 (dserver_callnum_mach_port_deallocate) from PID 123 (81)',123))
+
+class MappedSelection(unittest.TestCase):
+ def test_rewritten_argv_requires_canonical_executable_mapping(self):
+  from run_display_ls_client import MainSpec, mapped_main_spec, PendingMain
+  from dataclasses import replace
+  canonical=Path('/proc/self/exe').resolve()
+  executable=[l.split() for l in Path('/proc/self/maps').read_text().splitlines() if 'x' in l.split()[1] and l.split()[-1]==str(canonical)][0]
+  spec=MainSpec(str(canonical),'unused','unused',('deliberately-wrong',),'unused',file_offset=int(executable[2],16))
+  self.assertEqual(mapped_main_spec(os.getpid(),spec).argv0,(os.fsdecode(Path('/proc/self/cmdline').read_bytes().split(b'\0')[0]),))
+  with self.assertRaises(PendingMain):mapped_main_spec(os.getpid(),replace(spec,path='/dev/null'))

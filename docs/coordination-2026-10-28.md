@@ -940,3 +940,35 @@ bootstrap/container and display/notifyd original rounds continue in parallel.
 Ledger/CSV counts remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Fresh notifyd request/reply and reproduced mapdb generation
+
+One original run on unchanged202ba975/display-l10-prefix authenticates original
+notifyd2998/birth2746209 after the same-lifetime xpcproxy exec. Its executed
+environment contains exactly one selector0. Original notifyd receives ID1023
+in92-byte copyout, then sends the reconstructed48-byte ID1123 reply. Overlapping
+server reads are reconstructed using24 header bytes plus24 body bytes. Caller2980
+receives56bytes and its first matching Mach return0 at1793196958.644965 before
+cleanup. Post-NDR words0,3,58,0 are retained; no instruction handler entry or own
+bootstrap check-in register is inferred. Later process signals/returns are cleanup.
+
+Caller2980 looks up com.apple.lsd.mapdb, then sends a fresh52-byte handshake with
+MOVE_RECEIVE0x1703 and MAKE_SEND0x2903, followed by the300-byte store request.
+Fresh parent2959 owns KQ85, which posts/reads/closes without a selected handshake
+copyout in observed paths. Neither receive-right acquisition nor actual consuming
+handler is proved. Identical numeric names across runs are separate generations.
+The next original measurement joins the fresh queue read response to copyout and
+right acquisition; no speculative backend change follows readiness alone.
+
+Final source pins match. Container pre-attachment and fresh host qualifications
+pass9 tests each; client/controller9 and owned-server6 pass. The wrapper-path
+collision and overwritten first host receipt limitation remain documented.
+Staging/data/manifests restore exactly; accepted425701eb/report0fe34c85 owner3159/
+server3167/start2778724 passes ten providers/687 assets/bridge/natural Mach/census/
+ECHILD, candidate stopped. Queued HID/SFB text remains verbatim. Evidence:
+`.cache/evidence/display-notifyd-reply-20261028-r1/report.md`.
+Bootstrap's outer container result and read-only host-suite diagnosis continue
+independently. Ledger/CSV counts and GUI acceptance remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

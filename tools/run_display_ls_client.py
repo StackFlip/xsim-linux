@@ -27,6 +27,26 @@ class MainSpec:
     require_readonly_mount: bool = True
 
 
+def mapped_main_spec(pid, spec):
+    """Allow rewritten argv only with the canonical executable slice mapping.
+
+    authenticate still proves the mapped FD, image hash, live header and loader.
+    """
+    from dataclasses import replace
+    root = Path('/proc')/str(pid)
+    canonical = Path(spec.path).resolve()
+    matches = []
+    for line in (root/'maps').read_text().splitlines():
+        fields = line.split(maxsplit=5)
+        if len(fields) == 6 and 'x' in fields[1] and int(fields[2],16) == spec.file_offset:
+            if Path(fields[5]).resolve() == canonical:
+                matches.append(line)
+    if len(matches) != 1:
+        raise PendingMain('canonical main executable mapping absent or ambiguous')
+    argv0 = os.fsdecode((root/'cmdline').read_bytes().split(b'\0')[0])
+    return replace(spec, argv0=(argv0,))
+
+
 class PendingMain(Exception):
     pass
 
@@ -767,8 +787,14 @@ def watch(output):
             at+=size
            specs[rel]=MainSpec(str(target),hashlib.sha256(image).hexdigest(),uuid,(os.fsdecode(argv.split(b'\0')[0]),),loader)
         for rel,spec in specs.items():
-         if argv.split(b'\0')[0].decode(errors='replace') not in spec.argv0 or not authentication_needed(auth,key,argv.hex()):continue
-         try:auth[key]=dict(relative_image=rel,**authenticate(pid,spec,birth));(out/(key+'-'+hashlib.sha256(argv).hexdigest()+'-auth.json')).write_text(json.dumps(auth[key],indent=2))
+         if rel == 'usr/sbin/notifyd':
+          try: selected=mapped_main_spec(pid,spec)
+          except PendingMain: continue
+         else:
+          if argv.split(b'\0')[0].decode(errors='replace') not in spec.argv0:continue
+          selected=spec
+         if not authentication_needed(auth,key,argv.hex()) and auth[key]['relative_image']==rel:continue
+         try:auth[key]=dict(relative_image=rel,**authenticate(pid,selected,birth));(out/(key+'-'+hashlib.sha256(argv).hexdigest()+'-auth.json')).write_text(json.dumps(auth[key],indent=2))
          except Exception as ex:(out/(key+'-auth-errors.log')).open('a').write(repr(ex)+'\n')
       except (OSError,ValueError):continue
      with (out/'samples.jsonl').open('a')as f:f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n')
