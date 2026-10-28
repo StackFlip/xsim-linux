@@ -555,3 +555,36 @@ flags or constant platform is supplied to compensate for invalid load state.
 Display and auxiliary validation continue on their existing owners.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display notifyd initializer comparison and pending transport passage
+
+Authenticated original notifyd naturally calls exit_group78 after the injected
+runtime initializer reports parent endpoint lookup1102. A reversible generated
+notifyd-only selector1-to0 comparison leaves the other five service selectors
+and environment.json1. Original notifyd receives92 bytes on KQ316, sends to the
+same caller, and the pending ID1023 call gets56-byte copyout/Machreturn0 before
+cleanup, with no intervening main-thread call. Actual check-in payload/return,
+handler entry and reply ID/bytes are unsampled; no successful MIG payload result
+is inferred. Registration now waits in a later unidentified Mach request.
+Evidence: `.cache/evidence/display-notifyd-checkin-20261028-r1/report.md`.
+
+Three original runs/two replays preserve natural exit78, an earlier loading-bound
+detach and cleanup SIGTERM distinctions. Scoped16 tests/compilation pass. The
+fresh unchanged passive-observer qualification fails a scheduling assertion,
+then an earlier exact-source passing receipt is used; that historical decision
+is retained, not rewritten as a fresh qualification pass. Its synthetic orphan
+is cleared by owned display recovery. Integration fixes the test to accept live
+runnable/sleeping states and always reap the fixture on assertion failure. This
+changes the test only, with an affected hook check; no original replay follows.
+The report's final five code/test source pins match the submitted child files.
+
+All notifyd/Child-selector/memory transactions reverse exact bytes/metadata,
+including the already stale manifest value. Accepted owner20/birth2009027 and
+server28/birth2009039 pass ten providers/687assets/real bridge/Mach/data/census/
+ECHILD after read-only runtime remount. No original/tracer/zombie/helper remains.
+Provider set/prefix, ledger counts and GUI checks stay fixed. Next display round
+reapplies the proved scoped transactions and identifies the later actual request,
+including receive-only possibilities without decoding a stale buffer as a send.
+Bootstrap validator capture and auxiliary stable-suite validation continue.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

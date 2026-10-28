@@ -1,7 +1,64 @@
 ## Status
-Blocker: The original registration client waits for notifyd check-in request ID1023; its message reaches a launchd-owned service queue, but no consuming notifyd receive or reply is proved before unload.
-Evidence: .cache/evidence/display-registration-request-20261028-r1/report.md
-Next: Measure why original notifyd exits before a service check-in and consuming receive can be joined to this pending request.
+Blocker: The original registration client completes notifyd's ID1023 transport exchange after a scoped initializer comparison, then waits in a later Mach request whose identity and receiver remain unmeasured.
+Evidence: .cache/evidence/display-notifyd-checkin-20261028-r1/report.md
+Next: Identify the original registration client's later pending Mach request after notifyd's transport return0.
+
+## Notifyd lifecycle and pending response measured (2026-10-28)
+
+Original notifyd2366/birth1933821/Darwin193 naturally calls exit_group(78)
+at1793188816.199270 before cleanup. Its stdout identifies the authored injected
+runtime initializer's original parent endpoint lookup returning1102, followed
+by _exit(78). This is an initializer failure before original notifyd main is
+measured, not a failure of its own bootstrap service check-in.
+
+A reversible comparison changes only generated notifyd's selector1 to0 and
+its manifest entry. Original notifyd2615/birth1980173/Darwin312 advances through
+notification shared-memory creation and original notify.conf startup. The other
+five service selectors and environment.json remain1. Both executed caller
+selectors remain exactly one0. All baseline files and metadata are restored.
+
+Caller2597/birth1975576/Darwin294's sampled pending ID1023/call38 receives its
+first Mach return0 at1793189272.462931, with56-byte copyout. Original notifyd-owned
+KQ316 receives92 bytes just before notifyd sends to Darwin294. Zero intervening
+main-thread calls join the pending operation to that response, before cleanup
+1793189328.822801. The actual own bootstrap_check_in payload/return, handler entry,
+received message and reply bytes remain unsampled. The client's MIG server
+check-in and notifyd's own service bootstrap check-in remain distinct. No
+registration completion, lookup, original lsd main or GUI acceptance is claimed.
+The client later waits in another call; its cleanup interruption is separate.
+
+Three original runs include two replays. The first trace detaches at100 seconds
+while loading frameworks, missing its later natural exit. Its second authenticated
+lifetime records cleanup SIGTERM. The qualified replay captures exit78; the final
+run measures the scoped comparison. No simultaneous ptracers, signal suppression,
+Apple edits, new provider semantics or prefix occur. Host/container qualification
+covers real SIG35, raised/int3 traps, four-thread counts, natural faults/exit,
+detach and ECHILD. Final focused suites pass16 tests and compilation passes.
+A fresh unchanged request-observer qualification fails its existing R/S assertion;
+its failure is retained and an earlier successful exact-source receipt is used.
+The late passive request watcher arms before the request, after parent load;
+notifyd and identity watchers arm before load. No entry-time byte claim follows.
+No full-suite claim is made; prior broad49 failures and auxiliary scope stay separate.
+
+Coordinator integration corrects the passive fixture's scheduling assertion to
+accept a live runnable or sleeping target and registers unconditional child
+reaping. The observer source is unchanged; the later test generation receives
+the mandatory affected hook check, without an original replay.
+
+Restoration reverses notifyd, Child-selector and memory-warning transactions.
+An owned display-container recovery clears the failed synthetic qualification
+orphan and remounts the original image read-only. Final accepted425701eb/
+report0fe34c85, display-ofd-r7-prefix/state-control-r3-overlay run under owner20/
+birth2009027, server28/birth2009039. Ten providers,687 assets, bridge/inhibitor,
+natural Mach control/ECHILD, baseline data and clean process census pass.
+No original, tracer, zombie or helper remains. Bootstrap's live domain is untouched.
+
+Only tools/run_display_owned_server.py, tools/run_display_ls_client.py,
+tools/observe_display_notifyd.py, tests/test_display_notifyd_observer.py,
+tests/test_display_ls_client.py and this note are edited. No commit or delegation;
+coordinator owns commit and shared-document integration.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Registration request identified (2026-10-28)
 

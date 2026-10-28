@@ -571,6 +571,52 @@ def finite_child_candidate(configuration, output, restore=False):
         raise
 
 
+def notifyd_selector_transaction(configuration, output, restore=False):
+    """Compare only the generated notifyd initializer selector, preserving other jobs."""
+    import base64
+    configuration, output = Path(configuration), Path(output)
+    receipt = output/'notifyd-staging-baseline.json'
+    names = ('jobs/com.apple.notifyd.plist', 'manifest.json')
+    if restore:
+        saved=json.loads(receipt.read_text())
+        for name,row in saved['files'].items():
+            p=configuration/name
+            p.write_bytes(base64.b64decode(row['bytes']))
+            os.chown(p,row['uid'],row['gid']);os.chmod(p,row['mode'])
+            os.utime(p,ns=(row['atime_ns'],row['mtime_ns']))
+            assert digest_file(p)==row['sha256']
+        (output/'notifyd-staging-restored.json').write_text(json.dumps(saved,indent=2))
+        return
+    assert not receipt.exists()
+    manifest=json.loads((configuration/'manifest.json').read_text())
+    hashes={n:digest_file(configuration/n) for n in manifest['generated_files']}
+    files={}
+    for name in names:
+        p=configuration/name
+        assert p.is_file() and not p.is_symlink() and p.stat().st_nlink==1
+        st=p.stat();raw=p.read_bytes()
+        files[name]=dict(bytes=base64.b64encode(raw).decode(),sha256=hashlib.sha256(raw).hexdigest(),
+            uid=st.st_uid,gid=st.st_gid,mode=st.st_mode&0o7777,atime_ns=st.st_atime_ns,mtime_ns=st.st_mtime_ns)
+    raw=base64.b64decode(files[names[0]]['bytes'])
+    marker=b'\t\t<key>XSIM_RUNTIME_HOST_INIT</key>\n\t\t<string>1</string>'
+    assert raw.count(marker)==1
+    new=raw.replace(marker,marker.replace(b'<string>1',b'<string>0'))
+    old_hash=files[names[0]]['sha256'];new_hash=hashlib.sha256(new).hexdigest()
+    assert hashes[names[0]]==old_hash
+    manifest_old=manifest['generated_files'][names[0]]
+    manifest_raw=base64.b64decode(files[names[1]]['bytes']);assert manifest_raw.count(manifest_old.encode())==1
+    receipt.write_text(json.dumps(dict(files=files,generated_hashes=hashes),indent=2))
+    try:
+        (configuration/names[0]).write_bytes(new)
+        (configuration/names[1]).write_bytes(manifest_raw.replace(manifest_old.encode(),new_hash.encode()))
+        after={n:digest_file(configuration/n) for n in hashes}
+        assert [n for n in hashes if hashes[n]!=after[n]]==[names[0]]
+        (output/'notifyd-staging-candidate.json').write_text(json.dumps(dict(generated_hashes=after,old_sha256=old_hash,new_sha256=new_hash,prior_manifest_sha256=manifest_old),indent=2))
+    except BaseException:
+        notifyd_selector_transaction(configuration,output,restore=True)
+        raise
+
+
 def memory_warning_transaction(data, output, restore=False):
     """Create only CoreSimulator's warning producer; retain existing entries exactly."""
     import stat

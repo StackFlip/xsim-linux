@@ -9,3 +9,22 @@ class Client(unittest.TestCase):
     result=subprocess.run(command,capture_output=True)
     self.assertEqual(result.returncode,0,result.stderr.decode())
     self.assertTrue((Path(d)/'client.o').stat().st_size)
+
+class NotifydStaging(unittest.TestCase):
+ def test_only_notifyd_selector_changes_and_roundtrips(self):
+  import sys,json,plistlib,hashlib
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+  from run_display_ls_client import notifyd_selector_transaction
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-notifyd-checkin-20261028-r1') as tmp:
+   d=Path(tmp);c=d/'configuration';(c/'jobs').mkdir(parents=True);out=d/'out';out.mkdir()
+   for n in ['notifyd','other']:
+    (c/'jobs'/('com.apple.'+n+'.plist')).write_bytes(plistlib.dumps(dict(Label=n,EnvironmentVariables=dict(XSIM_RUNTIME_HOST_INIT='1')),sort_keys=False))
+   hashes={str(p.relative_to(c)):hashlib.sha256(p.read_bytes()).hexdigest() for p in (c/'jobs').iterdir()}
+   hashes['jobs/com.apple.notifyd.plist']='0'*64
+   (c/'manifest.json').write_text(json.dumps(dict(generated_files=hashes)))
+   before={str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()}
+   notifyd_selector_transaction(c,out)
+   self.assertEqual(plistlib.loads((c/'jobs/com.apple.notifyd.plist').read_bytes())['EnvironmentVariables']['XSIM_RUNTIME_HOST_INIT'],'0')
+   self.assertEqual((c/'jobs/com.apple.other.plist').read_bytes(),before['jobs/com.apple.other.plist'])
+   notifyd_selector_transaction(c,out,restore=True)
+   self.assertEqual({str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()},before)

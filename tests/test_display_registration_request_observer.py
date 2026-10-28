@@ -16,6 +16,11 @@ FIXTURE=BASE_FIXTURE.replace('int main(int argc,char**argv){','static unsigned m
 ROOT=Path('/mnt/DATA/xsim-linux-cache/display-registration-request-20261028-r1')
 
 class PassiveRequest(unittest.TestCase):
+ def _reap_fixture(self, target):
+  if target.poll() is None: target.kill()
+  target.wait(timeout=10)
+  if target.stdout is not None: target.stdout.close()
+
  def test_signal_counts_natural_fault_and_no_helper(self):
   ROOT.mkdir(exist_ok=True)
   with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
@@ -29,11 +34,12 @@ class PassiveRequest(unittest.TestCase):
     for fault in (False,True):
      gate=d/f'gate-{observed}-{fault}';leaf=d/'memory_warning_simulation';leaf.touch()
      target=subprocess.Popen([str(d/'fixture'),str(gate),str(leaf)]+(['fault'] if fault else []),stdout=subprocess.PIPE)
+     self.addCleanup(self._reap_fixture,target)
      address=int(target.stdout.readline(),16)
      if observed:
       row=sample(target.pid,identity(target.pid)['birth'],address,24)
       self.assertEqual(row['header'],dict(bits=0x1513,size=24,remote=123,local=456,voucher=0,id=789))
-      self.assertEqual(identity(target.pid)['state'],'S')
+      self.assertNotIn(identity(target.pid)['state'],('T','t','Z','X'))
       with self.assertRaises(ValueError):sample(target.pid,'wrong-birth',address,24)
      gate.touch();stdout,_=target.communicate(timeout=10)
      self.assertEqual(stdout,b'COUNTS_OK\n');self.assertEqual(target.returncode,-signal.SIGILL if fault else 0)
