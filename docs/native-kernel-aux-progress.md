@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd waits in a receive-only Mach call after launchctl completes, with its preceding request and resource result unmeasured.
-Evidence: .cache/evidence/native-launchctl-wait-20261028-r1/report.md
-Next: Capture original lsd's preceding request and actual receiver, then independently measure its corrected attribute return and resource result.
+Blocker: Original lsd's selected runtime mount getattrlist fails Linux openat with ENOENT before volume packing, leaving CSI preparation false and VolumeID null.
+Evidence: .cache/evidence/native-lsd-volume-attributes-20261028-r1/report.md
+Next: Expose the exact selected read-only host-runtime-mount row in the owned candidate namespace, then measure its volume packing and actual FSID getter/store.
 
 ## Queued after current work
 
@@ -5363,3 +5363,65 @@ Coordinator integration restores the durable WATCHPORTS queue frombb19491.
 The frame decoder now includes a complete56-byte record at the read boundary,
 with a minimum-record regression assertion. This is after the four measured
 replay source pins and receives affected hook checks, without original replay.
+
+## Truthful partial volume attributes, 2026-10-28
+
+Evidence: `.cache/evidence/native-lsd-volume-attributes-20261028-r1/report.md`.
+OpenAI gpt-6.1-sol implements volume-specific four-byte packing and an unknown
+capability descriptor. Unsupported volume metadata remains invalid; PACK_INVAL
+keeps zero placeholders and an empty name reference. The pinned request has
+fixed136/full140 bytes, returned common RETURNED_ATTRS and volume CAPABILITIES,
+with no MOUNTFLAGS slot or natural alignment. XNU read-only reference is
+bsd/vfs/vfs_attrlist.c:370-432,1157-1178,1665-1691. Nonvolume behavior stays covered.
+Forty-two focused tests and final25 observer qualification tests pass. Full
+stable discovery is deferred to coordinator integration, as requested.
+
+Aux alone runs three original windows after one pre-original namespace failure.
+Attempt2 ends on a loader census race before attach; attempt3 records an actual
+SIGSEGV before selected sites, detaches, and fails completion. It does not prove
+an unhandled crash or its cause. Attempt4 records294 events and clean detach.
+Original lsd116/start3985301 returns a nonnull user container. Seven exact nested
+requests select row39 of46, FSID(0,0), host-runtime-mount, whose source string names the pinned DMG.
+This differs from bootstrap's pinned row40. Linux openat of its candidate-prefix
+path returns-2; raw-2/public-1 leaves all seven preparations false/null. No fd,
+statx, volume packer execution, actual fd fstatfs, getter or store is reached.
+VolumeID is actually AL1/null; registration returns-43. Seven outer common calls
+return0 and seven return-1. See measured-summary.json for the full selected row.
+The first commentary interpretation of the tail missed the earlier nested
+requests; the complete-event analysis above supersedes it.
+
+Final paired provider94d5b800 preserves all diagnostic objects and unrelated
+payloads over complete800519f4; only filesystem.o changes. Its adapters equal
+the measured65425a4d pair byte-for-byte. Source/test/provenance differences are
+explicit in final-composition-diff.json. No successful original140-byte response,
+CSI true/non-null result or nonzero identity is claimed. No UUID/hash/device/
+inode/mount-ID substitute or registry exists. Bootstrap installation is absent.
+
+All attempts restore accepted ten-provider hashes and retained metadata, preserve
+the device baseline by rename, and stop aux. Installed inode equality was not
+separately measured; write-in-place restoration and metadata receipts are retained.
+Candidate va1p is retained stopped; ri1p/pt1p and old snapshots remain untouched.
+The successful live namespace bind ends with candidate server/container shutdown;
+no surviving mount, original or tracer is claimed from an unrecorded live census.
+DMG is freshly hashed in attempts1/2 and explicitly inherited in3/4; original
+executable hashes are fresh. Captures use separate read-only source exports.
+Final read-only owner census verifies ten providers and host adapter mode/UID/GID/mtime; aux is stopped. Frozen complete handoff and receiving limitations are under artifacts/handoff.
+Commit pending coordinator; no delegation, commit, push, shared gate or metric edit.
+
+Next narrow question: can the exact selected read-only host-runtime-mount object
+be exposed in aux's candidate namespace so its real open succeeds, allowing the
+conservative descriptor and independent zero-FSID getter/store to be measured?
+The three-original round is closed. Bootstrap can independently receive the
+candidate and measure its previously staged runtime row; component tests alone
+do not qualify original CSI consumption.
+
+Coordinator review keeps the measured/frozen runner generation intact and adds
+an explicit expected candidate snapshot check before container lifecycle work.
+The generalized inner runner retains its prior prepared-provider default pin;
+the volume controller supplies the measured65425a4d pin explicitly. Two new
+regressions reject a different self-consistent snapshot and prevent lifecycle
+calls after failed authentication. These are post-capture controller/test edits,
+not a new original run or rebuilt provider. Frozen handoff source hashes stay
+historical; the adapters and all2472 payloads verify unchanged/read-only.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

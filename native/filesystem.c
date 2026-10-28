@@ -150,6 +150,62 @@ static void attr_time(struct attr_record *r,struct attr_linux_time value)
     int64_t nano=value.nanoseconds;
     attr_bytes(r,&value.seconds,8);attr_bytes(r,&nano,8);
 }
+/* Volume records follow XNU bsd/vfs/vfs_attrlist.c:370-432,1157-1178,
+ * 1665-1691. Unknown mounted-volume metadata is never taken from file statx.
+ * Descriptor presence does not assert any individual filesystem capability. */
+static long attr_volume(struct xsim_attrs a,void *buffer,size_t capacity,unsigned long options)
+{
+    static const struct {uint32_t bit;unsigned width,string;} common[]={
+        {0x20000000,4,0},{1,8,1},{2,4,0},{4,8,0},{8,4,0},{16,4,0},
+        {32,8,0},{64,8,0},{128,8,0},{256,4,0},{512,16,0},
+        {1024,16,0},{2048,16,0},{4096,16,0},{8192,16,0},
+        {16384,32,0},{32768,4,0},{65536,4,0},{131072,4,0},
+        {262144,4,0},{0x200000,4,0}};
+    static const struct {uint32_t bit;unsigned width,string;} volume[]={
+        {1,4,0},{0x100000,8,1},{0x200000,4,0},{0x400000,4,0},
+        {2,4,0},{4,8,0},{8,8,0},{16,8,0},{32,8,0},{64,8,0},
+        {128,4,0},{256,4,0},{512,4,0},{1024,4,0},{2048,4,0},
+        {4096,8,1},{8192,8,1},{16384,4,0},{32768,8,1},
+        {65536,8,0},{131072,32,0},{262144,16,0},{524288,4,0},
+        {0x800000,8,0},{0x10000000,8,0},{0x20000000,8,0},{0x40000000,40,0}};
+    uint32_t recognized=0x80000000U;
+    for(size_t i=0;i<sizeof(common)/sizeof(common[0]);i++)recognized|=common[i].bit;
+    if((a.common&~recognized) || (a.volume&~0xf0ffffffU) ||
+       a.directory || a.file || a.fork)return -22;
+    uint32_t actual=a.volume&0x20000U;
+    if(!(a.common&0x80000000U) &&
+       (a.common || (a.volume&~(actual|0x80000000U))))return -22;
+    struct attr_record r={{0},4};
+    if(a.common&0x80000000U){
+        attr_u32(&r,0x80000000U);attr_u32(&r,actual);
+        attr_u32(&r,0);attr_u32(&r,0);attr_u32(&r,0);
+    }
+    size_t references[6],count=0;
+    for(unsigned group=0;group<2;group++) {
+        size_t n=group?sizeof(volume)/sizeof(volume[0]):sizeof(common)/sizeof(common[0]);
+        uint32_t mask=group?((options&8)?a.volume:actual):((options&8)?a.common:0);
+        for(size_t i=0;i<n;i++) {
+            uint32_t bit=group?volume[i].bit:common[i].bit;
+            unsigned width=group?volume[i].width:common[i].width;
+            unsigned string=group?volume[i].string:common[i].string;
+            if(!(mask&bit))continue;
+            if(string)references[count++]=r.cursor;
+            r.cursor+=width;
+        }
+    }
+    for(size_t i=0;i<count;i++) {
+        size_t ref=references[i];uint32_t delta=(uint32_t)(r.cursor-ref),length=1;
+        for(size_t j=0;j<4;j++) {
+            r.bytes[ref+j]=((unsigned char *)&delta)[j];
+            r.bytes[ref+4+j]=((unsigned char *)&length)[j];
+        }
+        r.cursor+=4; /* Empty, NUL-inclusive string rounded to four bytes. */
+    }
+    size_t copied=capacity<r.cursor?capacity:r.cursor;
+    uint32_t length=(uint32_t)((options&4)?r.cursor:copied);
+    for(size_t i=0;i<4;i++)r.bytes[i]=((unsigned char *)&length)[i];
+    return attr_copy(buffer,r.bytes,copied,1)?-14:0;
+}
 static long attr_modern(int directory,const char *path,struct xsim_attrs a,
                         void *buffer,size_t capacity,unsigned long options)
 {
@@ -184,7 +240,8 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
        (a.fork && !(options&0x20)) ||
        ((options&0x20) && (a.fork&3)) ||
        ((options&8) && !(a.common&0x80000000U))) {result=-22;goto out;}
-    if(a.volume || (a.common&~0xd61f9e0dU) || (a.directory&~5U) ||
+    if(a.volume){result=attr_volume(a,buffer,capacity,options);goto out;}
+    if((a.common&~0xd61f9e0dU) || (a.directory&~5U) ||
        (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}
     if(!(st.mask&1)){result=-45;goto out;}
     unsigned type=(st.mode&0170000)==0100000?1:(st.mode&0170000)==0040000?2:
@@ -322,7 +379,7 @@ long xsim_sys_getattrlistat(int directory,const char *path,const struct xsim_att
     struct xsim_attrs a;
     if(attr_copy(&a,attributes,sizeof(a),0))return -14;
     if(!(a.common&0x08000000)) {
-        if((a.common&~0x4010U) || (a.directory&~2U) ||
+        if(a.volume || (a.common&~0x4010U) || (a.directory&~2U) ||
            (a.file&~0x1000U) || a.fork)
             return attr_modern(directory,path,a,buffer,capacity,options);
         long (*original)(int,const char *,const struct xsim_attrs *,void *,size_t,unsigned long)=

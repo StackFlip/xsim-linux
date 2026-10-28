@@ -16,3 +16,9 @@ class BuildTests(unittest.TestCase):
             with self.assertRaises(AssertionError):b.verify(p,pin)
             (p/'extra').unlink();(p/'value').chmod(0o644);(p/'value').write_bytes(b'changed')
             with self.assertRaises(AssertionError):b.verify(p,pin)
+
+    def test_authenticated_base_parameters_and_escape_refusal(self):
+        from inspect import signature
+        self.assertEqual(list(signature(b.build).parameters),['out','base_root','pin','build_subdir'])
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(AssertionError):b.build(Path(d)/'out',Path(d),'invalid','../outside')

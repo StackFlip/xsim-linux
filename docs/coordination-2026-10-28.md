@@ -1621,3 +1621,41 @@ display measurement joins the exact installed backend-22 branch and the genuine
 validity state consulted, preserving this authenticated request lifetime.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Kernel volume packing frozen; original blocked before consumption
+
+Reviewed `.cache/evidence/native-lsd-volume-attributes-20261028-r1/report.md`.
+The C backend now packs general volume subsets with truthful unknown capability
+validity and invalid optional metadata. The exact synthetic request has136 fixed/
+140 total bytes and returned RETURNED_ATTRS/CAPABILITIES only.42 focused checks
+and25 final signal/trap/fault/detach qualifications pass; no full discovery.
+
+Original lsd116/start3985301 returns a nonnull user container, then makes seven
+exact nested requests selecting complete row39/46, host-runtime-mount/FSID(0,0).
+Expanded Linux openat returns-2 before any statx or volume packing. Preparation
+stays false/null, VolumeID AL1/null and registration-43. This is not the original
+consumption pass sought by the round. Bootstrap's row40 is a different scope.
+Three original windows and all namespace/overlay/census/fault/capture failures
+remain preserved, with actual final detach. No fourth original run occurred.
+
+Root verifies all2472 handoff payload hashes/read-only modes and snapshot
+fc6f5c0cb7379399d61276ec4766343539f987758ca0aba623781f2d4fa5c3d3.
+Final provider94d5b800c54b1e0211f74940300cbc2e047310d6501f89185fb64557d055368b
+preserves diagnostics over800519f4; only filesystem.o differs, and both adapters
+match measured65425a4d bytes. Device baseline restores by rename; ten providers/
+retained metadata verify, aux quiet/stopped. Installed inode equality remains
+unmeasured. No bootstrap install, FSID substitute, registry or count clear.
+
+Coordinator review restores an explicit expected snapshot pin before lifecycle
+work, retaining the old prepared-provider default and supplying the volume pin.
+Regressions reject a different self-consistent snapshot and block lifecycle on
+failed authentication. This guard/test delta follows the captured source and
+does not rewrite frozen source pins or rebuild the measured provider.
+
+Next aux round exposes the exact selected read-only host-runtime-mount object
+in its candidate namespace before measuring packed bytes/preparation and actual
+FSID getter/store. Bootstrap qualification/unote and display identity tracing
+continue independently. Queues, historical suite failures and GUI gates remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

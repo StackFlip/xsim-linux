@@ -16,6 +16,10 @@ sys.path.insert(0,str(ROOT))
 from tools.build_getattrlist_resource_identifier import sha,verify,PIN
 DATA=Path('/mnt/DATA/xsim-linux-cache')
 OUT=DATA/'native-lsd-resource-identifier-20261028-r1'
+DMG_PIN=None
+CAPTURE=None
+AFTER_START=None
+PREPARED_PROVIDER_PIN='b5b08f266d2accbef088c7ceca2b8b9e18d702996b45266e31d213b9a70cf8f8'
 PREPARED=None
 FROZEN=None
 OLD=DATA/'native-getattrlist-common-20261026-r1/revision-2'
@@ -67,7 +71,7 @@ def inner():
     stage=PREPARED or OUT
     provider=FROZEN/'provider' if FROZEN else OUT/'provider';m=verify(provider,sha(provider/'snapshot.json'));verify(FROZEN/'rollback' if FROZEN else OUT/'rollback',PIN)
     if PREPARED:
-        assert sha(provider/'snapshot.json')=='b5b08f266d2accbef088c7ceca2b8b9e18d702996b45266e31d213b9a70cf8f8'
+        assert sha(provider/'snapshot.json')==PREPARED_PROVIDER_PIN
         assert PREFIX.is_dir() and (stage/'overlay').is_dir()
     target=Path(PATHS['libxsim_kernel.dylib']);metadata=target.stat();backup=target.read_bytes()
     save('rollback-installed-metadata',dict(sha256=sha(target),mode=metadata.st_mode,uid=metadata.st_uid,gid=metadata.st_gid,atime_ns=metadata.st_atime_ns,mtime_ns=metadata.st_mtime_ns))
@@ -82,7 +86,7 @@ def inner():
     assert any(' '+str(mount)+' ' in l and 'ro' in l.split()[5].split(',') for l in Path('/proc/self/mountinfo').read_text().splitlines())
     pins={n:sha(RT/n) for n in ['sbin/launchd_sim','usr/libexec/lsd','usr/lib/system/host/liblaunch_sim.dylib']}
     assert pins['usr/libexec/lsd']=='c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'
-    save('original-pins',dict(images=pins,dmg_sha256=sha('/mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg'),provider_snapshot_sha256=sha(provider/'snapshot.json')))
+    save('original-pins',dict(images=pins,dmg_sha256=DMG_PIN or sha('/mnt/DATA/xsim-linux-cache/runtime26-original-readonly.dmg'),dmg_hash_origin='inherited immutable input pin' if DMG_PIN else 'fresh full hash',provider_snapshot_sha256=sha(provider/'snapshot.json')))
     if not PREPARED:
         assert not PREFIX.exists()
         run('clone-prefix',['cp','-a','--reflink=always',str(DATA/'gc2p'),str(PREFIX)])
@@ -107,7 +111,9 @@ def inner():
     caller=['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
     log=PREFIX/'private/var/log/dserver.log'
     log_offset=log.stat().st_size if log.exists() else 0
-    if PREPARED:run('baseline-device',['cp','-a','--reflink=always',str(stage/'device'),str(OUT/'baseline-device')])
+    if PREPARED:
+        (stage/'device').rename(OUT/'baseline-device')
+        shutil.copytree(OUT/'baseline-device',stage/'device',symlinks=True,copy_function=shutil.copy2)
     installed=False
     try:
         target.write_bytes((provider/'libxsim_kernel.dylib').read_bytes());installed=True
@@ -115,6 +121,7 @@ def inner():
         env=['env','DPREFIX='+str(PREFIX),'DSERVER_LOG_LEVEL=debug','XSIM_LSD_RUNTIME_ROOT='+str(RT),'XSIM_LSD_VALIDATION_DIRECTORY='+str(validation)]
         run('candidate-start',env+['timeout','--kill-after=3','80','darling','shell','/usr/bin/id'],100)
         save('server-before-original',processes())
+        if AFTER_START:AFTER_START()
         run('load-original',caller+['load','/Volumes/SystemRoot'+str(stage/'configuration/parent-job.plist')])
         time.sleep(2)
         rows=processes();identities=[]
@@ -131,14 +138,21 @@ def inner():
         command=['env','DPREFIX='+str(PREFIX),'timeout','--kill-after=3','130','darling','shell','env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1','/Volumes/SystemRoot'+spec['numeric_wrapper'],'/Volumes/SystemRoot'+spec['helper'],darwin+'/overlay/usr/lib/system/host/liblaunch_sim.dylib',manifest['parent_service'],darwin+'/device/data',fresh+'/job-start.stdout.log',fresh+'/job-start.stderr.log',darwin+'/overlay/bin/launchctl','start','com.apple.lsd','--',*[k+'='+v for k,v in sorted(child.items())]]
         from tools.observe_native_launchctl_request import observe
         stop=threading.Event()
-        observer=threading.Thread(target=observe,args=(OUT/'passive',PREFIX/'private/var/log/dserver.log',stop))
+        errors=[]
+        def capture():
+            try:CAPTURE(sys.modules[__name__],stop)
+            except BaseException as error:
+                errors.append(repr(error));save('observer-error',errors)
+        observer=threading.Thread(target=capture if CAPTURE else observe,args=() if CAPTURE else (OUT/'passive',PREFIX/'private/var/log/dserver.log',stop))
         observer.start()
         try:
             run('genuine-start',command,150,False)
             save('natural-command-return',dict(unix=time.time(),processes=processes()))
-            time.sleep(60)
+            if CAPTURE:observer.join(400)
+            else:time.sleep(60)
         finally:
             stop.set();observer.join()
+        if errors:raise RuntimeError(errors)
         save('after-genuine-start',processes())
     finally:
         if installed:
@@ -153,8 +167,8 @@ def inner():
                 with log.open('rb') as f:
                     f.seek(log_offset);(OUT/'whole-current-dserver.log').write_bytes(f.read())
             if PREPARED:
-                run('measured-device',['cp','-a','--reflink=always',str(stage/'device'),str(OUT/'measured-device')])
-                shutil.rmtree(stage/'device');shutil.copytree(OUT/'baseline-device',stage/'device',symlinks=True,copy_function=shutil.copy2)
+                (stage/'device').rename(OUT/'measured-device')
+                (OUT/'baseline-device').rename(stage/'device')
             save('restored-owner',retained())
 
 def suite_mode():
