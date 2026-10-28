@@ -1837,3 +1837,31 @@ Codex child dispatch has recovered.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+## Resume dispatch unavailable; partial preservation verified
+
+The replacement coordinator starts with status.py and coordinator-workflow.md,
+then reads the capacity handoff. All six current partial files match both their
+archived SHA-256 values and the archived bytes. This authenticates preservation;
+it does not qualify the unfinished code. The five auxiliary files remain
+modified and the bootstrap observer remains untracked without its matching test.
+No source file is staged or executed during this review.
+
+The requested preservation child targets Codex gpt-6.1-sol, high reasoning and
+priority service. After a tool-reported 20.1 seconds, delegate_task returns
+provider_unavailable with the exact message: `Provider codex cannot run a child
+task: Timed out while checking Codex app-server provider status.` No child or
+task ID is created. Capability refresh confirms the same unavailable state.
+This is an availability failure, not a technical content-filter rejection or
+an original-process round.
+
+Evidence is `.cache/evidence/coordinator-resume-preservation-20261028-r1/`.
+It contains the exact preservation brief, dispatch error/settings and six-file
+archive comparison. GLM's recorded reset remains 2026-10-29 06:56:55 with no
+timezone. No GLM retry, Claude debugger dispatch, native child fallback, container
+probe, shared gate update or new top-level thread occurs. The structured input
+card asks for Codex restoration or an explicit alternate route. Once dispatch is
+available, finish the preservation checkpoint before resuming the three owner
+briefs already linked above. Ledger and GUI acceptance remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
