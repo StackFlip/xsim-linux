@@ -154,3 +154,31 @@ All three use Codex gpt-6.1-sol/high/priority and aim to restore/return by01:45
 Beirut before the user's02:00 checkpoint/power-off. No metric changes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## UID0 host context acquired; real managed services absent
+
+Display returns one qualified host-context acquisition capture. Root verifies
+560 captured and560 final source pins, five current owned pins,88 capture
+checks and four final controller checks. Raw MIG518's transferred port object
+joins all three managed-service404 requests with matching164-byte bodies and
+valid receive entries; all public lookups return1102/output0. The returned
+context moves from host task1 to its starting UID0 per-user manager.
+
+No original Apple image executes,701 registration runs or consuming207 replay
+occurs; this is a prerequisite component result and counts no original round.
+The prior cfprefsd empty-table blocker stays. The controller's pre-detach audit
+refusal and recovered backend-log tail remain; final detach/order repair is
+offline-only. Accepted425701eb supervisor4570/birth5811913 and
+server4578/birth5811923 restore with independent owner/Mach/bridge/input checks
+and a quiet census. Evidence is
+`.cache/evidence/display-host-root-registration-20261029-r1/report.md`; root
+verification is
+`.cache/evidence/coordinator-display-host-root-integration-20261029-r1/verification.json`.
+
+Next display establishes the existing real authored host services in this
+context, authenticates registrar selection/policy and measures701 insertion
+and original consuming207/initializer continuation. No substituted endpoint
+or invented kernel answer follows from context acquisition. The02:00 Beirut
+cutoff remains.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

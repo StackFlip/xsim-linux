@@ -9,7 +9,7 @@ def receive_valid(bits, name, space_bits, table_size, entry_bits, entry_object, 
                 and entry_bits & 0x20000 and entry_object == port)
 
 
-def snapshot(kind, first, second, trigger=None):
+def snapshot(kind, first, second, trigger=None, message_ids=None):
     import gdb
     if trigger and not list(Path(trigger).glob('*/authentication.json')):
         return None
@@ -24,13 +24,13 @@ def snapshot(kind, first, second, trigger=None):
     def ptr(address, name):
         return gdb.Value(address).cast(gdb.lookup_type(name).pointer())
     try:
-        return collect(kind, first, second, result, field, ptr, gdb)
+        return collect(kind, first, second, result, field, ptr, gdb, message_ids)
     except Exception as error:
         result["errors"]["dependent_read"] = repr(error)
         return result
 
 
-def collect(kind, first, second, result, field, ptr, gdb):
+def collect(kind, first, second, result, field, ptr, gdb, message_ids=None):
     k = field('kmsg_pointer', lambda: ptr(first if kind == 'copyin' else second, 'struct ipc_kmsg'))
     if k is None: return result
     # GDB values are not JSON data. Keep the numeric address in the receipt.
@@ -40,7 +40,7 @@ def collect(kind, first, second, result, field, ptr, gdb):
     header = k['ikm_header']
     mid = field('message_id', lambda: int(header['msgh_id']))
     if mid is None: return result
-    if mid not in (0x400000cf, 0x20000000): return None
+    if mid not in (message_ids if message_ids is not None else (0x400000cf, 0x20000000)): return None
     field('header', lambda: str(header.dereference()))
     field('header_bytes', lambda: bytes(gdb.selected_inferior().read_memory(h, min(int(header['msgh_size']),4096))).hex())
     if kind == 'copyin':
@@ -91,3 +91,11 @@ def config(trigger):
               for kind,address in [('copyin',0x188fa0),('send',0x18d620)]}
     return dict(image='/usr/bin/darlingserver',sha256=SERVER_SHA,text_vm=0,fat_offset=0,
                 bootstrap_owner=True,initial=list(stages),stages=stages,max_events=512)
+
+
+def host_context_config():
+    """Retain real host context RPC and subsequent bootstrap lookups."""
+    c = config(None)
+    for kind, stage in c['stages'].items():
+        stage['capture']['owner'] = 'owner_snapshot(%r,rdi,rsi,None,(418,518,404,504))' % kind
+    return c

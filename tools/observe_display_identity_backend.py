@@ -30,6 +30,9 @@ def main():
     if os.environ.get("XSIM_DISPLAY_BOOTSTRAP_OWNER"):
         from tools.observe_display_bootstrap_owner import config as owner_config
         c=owner_config(Path(a.output).parent/"cfprefsd-observer")
+    if os.environ.get("XSIM_DISPLAY_HOST_CONTEXT"):
+        from tools.observe_display_bootstrap_owner import host_context_config
+        c=host_context_config()
     attach(a.pid,a.output,1800,a.birth,config_override=c)
 
 if __name__=='__main__':main()

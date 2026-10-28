@@ -1,7 +1,33 @@
 ## Status
 Blocker: Original cfprefsd's host-bootstrap lookup reads an empty endpoint bucket in launchd_sim's user domain and returns 1102 before service check-in; lsd's preferences reply remains unproved.
-Evidence: .cache/evidence/display-bootstrap-domain-registration-20261028-r1/report.md
-Next: Authenticate the genuine host-root right and eligible registrar, then join bridge701 policy/insertion to this user-domain table and the consuming207 result.
+Evidence: .cache/evidence/display-host-root-registration-20261029-r1/report.md
+Next: Establish actual managed host services through the acquired UID0 context, then authenticate registrar policy and join bridge701 insertion to the consuming207 table.
+
+## Host-root acquisition and missing managed services, 2026-10-29
+
+The existing host-context API accepts UID0 and returns a send right. Qualified
+backend capture joins its actual MIG518 transferred port object to all three
+managed-service requests through right5123. Each returns1102/output0. The same
+port object's receive ownership moves from host task1 to the starting UID0
+per-user launchd task18, independently joined to Linux4543/birth5811713.
+Actual managed authority is absent for IOSurface.Remote, SimFramebufferServer
+and IndigoHIDRegistrationPort. No original701 registration, policy, insertion,
+consuming207 replay, initializer continuation, check-in or preferences reply is
+measured. The prior original cfprefsd blocker remains unchanged.
+
+One acquisition capture follows88 exact qualification checks. Fixture cache-link
+errors and the historical backend ready-file failure remain retained. A
+trace-free inventory audit mistakenly runs before observer detach and refuses;
+finally cleanup detaches and restores accepted bytes. Final controller ordering
+and restoration-on-detach-failure are corrected and pass four focused checks,
+without another capture. Captured and final source generations stay separate.
+Independent supervisor4570/birth5811913 and accepted server4578/birth5811923,
+ten providers,687 assets, original/account inputs, host bridge and natural Mach
+checks pass. Final census has no originals, tracers or zombies. No shared gate
+or metric changes; full discovery and commit remain coordinator work.
+
+Evidence: `.cache/evidence/display-host-root-registration-20261029-r1/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Actual bootstrap domain and endpoint table, 2026-10-29
 
