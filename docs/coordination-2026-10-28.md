@@ -1060,3 +1060,38 @@ Bootstrap's user/resource original capture and auxiliary stable validation conti
 in parallel. Ledger/CSV and all GUI acceptance checks remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## User caller return and first failed volume property measured
+
+One original run after a preparation refusal reuses800519f4/bprp. Original
+lsd3934144/start2923056 captures userContainerURL entry, decoded InternalDaemon
+path, and actual external caller return with matching PC/RSP and a nonnull object.
+No separate user error-out or directory-creation success is inferred. First
+registration resource NSURLIsDirectoryKey gives AL1/non-null at CF and FSNode.
+First failed FSNode request _NSURLVolumeIDKey gives CF AL1/null with no error-out
+argument, followed by FSNode AL0/null and a nonnull object in its caller error slot.
+The missing CF value producer and FSNode error domain/code construction remain
+unknown. Later file-identifier outcomes vary and prove no CSI/FILEID/CFData path.
+Actual _LSFindOrRegisterBundleNode EAX-10813 and separate log agree before cleanup.
+
+The qualified observer spans the actual user return,26 resource calls and
+registration return, exits0/error-null with explicit detach and owner-confirmed
+completion before unload. The old eight-second coverage gap does not recur.
+Fresh system4260-byte equality passes; fresh user equality is missing because the
+body sample lags the return. Historical6cb71a8f equality is not reused. Final
+source pins match;50 focused tests pass, no mutable-tree discovery is run.
+Evidence: `.cache/evidence/bootstrap-user-resource-result-20261028-r1/report.md`.
+
+Both binds reverse. Accepted3934447/start2962481 passes settled/independent
+providers/assets/inventory/accounts/five-role/Mach/original-tracer checks, with
+bridge598907/start528859 unchanged. Immediate membership refusals remain failures.
+A later iokitd membership refusal and unchanged next settled pass both remain;
+continuous membership/exit cause are not inferred. Candidate3933980/start2895464
+remains a zombie. The next bootstrap owner must verify/reconcile that retained
+candidate lifetime before another run, then capture the volume-value producer
+and FSNode error. No signal, weakened census, provider or backend change follows
+from this result. Queue text, ledger/CSV counts and GUI checks stay unchanged.
+Display lsd startup and auxiliary immutable validation continue in parallel.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

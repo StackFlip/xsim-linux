@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd logs error -10813 registering MobileCoreTypes.bundle after receiving its user-container payload, while the resource API and decoded user return remain unsampled.
-Evidence: `.cache/evidence/bootstrap-container-result-20261028-r1/report.md`.
-Next: Capture the decoded user-container return and first resource API result in the same original lsd lifetime, with the observer active through the matching reply.
+Blocker: Original lsd's CF resource call for _NSURLVolumeIDKey returns no value, its FSNode wrapper returns an error, and MobileCoreTypes.bundle registration returns -10813; the missing-value producer remains unsampled.
+Evidence: `.cache/evidence/bootstrap-user-resource-result-20261028-r1/report.md`.
+Next: Capture the original _NSURLVolumeIDKey producer and the following FSNode error construction in the same lsd request.
 
 ## Queued after current work
 
@@ -12,6 +12,62 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Actual user caller return and first resource result, 2026-10-28
+
+One original run after a preparation refusal reuses frozen800519f4, prepared
+bprp, relative links and both read-only binds. Original lsd3934144/start2923056
+captures userContainerURL entry at CoreServices0xc15ac, decoded InternalDaemon
+path ending656D91CF-3BD8-4E42-8F52-9B8C5286387D at0xc1687, then its actual external
+caller return with a nonnull object. Return PC and RSP match the saved caller
+and entry RSP+8. This closes the historical internal-lazy-load sampling gap.
+No separate user error-out or directory-creation result is sampled.
+
+The first selected-registration resource is NSURLIsDirectoryKey. Its actual
+CF call/return at0xf857/0xf863 and FSNode dynamic return both give AL1 with
+the same nonnull value; raw object bytes are retained without a Boolean type
+inference. Both error-out arguments are null. The first failed FSNode request
+is _NSURLVolumeIDKey: CF gives AL1/null value, then FSNode gives AL0/null value
+and a nonnull caller error object. Later FileResourceIdentifier calls have
+mixed outcomes, without mapped CSI/attribute/FILEID/CFData consumption proof.
+Actual registration EAX is-10813 at0xabfe0, followed by a separate fresh log
+of-10813 for MobileCoreTypes.bundle. Enumeration POSIX45, filesystem saving
+errors and historical signing timeout/raw-22 remain separate diagnostics.
+
+The unchanged staged renderer and new controller pass pinned-fe31575e
+signal/trap/fault/refusal/detach qualification. Initial unused-dependency
+qualification refusal is preserved. Observation exits0 after178.560seconds,
+109events, error null and explicit detach. It spans the actual user send-entry,
+decoded path, caller return,26resource calls and registration return. Owner
+confirms completion before cleanup, about139seconds after detach. Passive
+samplers join before unload. No early-detach user-reply gap recurs.
+
+All4260system reply body bytes match lsd's4352-byte receive at offset24,
+SHA78fac952a8fdce48ea422d1e6b6ca46b9411afb8f241e591ae8129dc25d2c62b.
+Full port/queue/header equality remains missing. The fresh user send body is
+sampled late, after the decoded return, so fresh user receive equality remains
+unproved. Historical6cb71a8f equality is not substituted. Fresh platform pairs
+for both original managers again give raw-45 before xattr102/sandbox78;
+no numeric fallback or public platform return is sampled.
+
+Preparation1 refuses quiescence before any original; the accepted service
+later disappears naturally. Both immediate restoration membership failures
+remain failures. Settled and independent final owner/Mach checks pass on
+accepted85fc6aad/r45/v83 server3934447/start2962481 with ten hashes,72assets,
+22inventory entries, five roles and no originals/tracers. Both bind layers
+reverse, candidate3933980/start2895464 is a zombie, and bridge598907/start528859
+is unchanged. Final50focused tests pass; no mutable-tree discovery runs.
+A later handoff check refuses additional iokitd3934745/start2986520. Without
+intervention, the next unchanged settled checker passes on the same accepted
+server. Both receipts remain; continuous membership and exit cause are unknown.
+Only the two controller files, their two tests and this note change. Queued
+after current work is preserved verbatim. No provider, prefix, Apple edit,
+backend patch, shared-document change, delegation or commit occurs.
+Exact commands, source/image/provider pins, raw boundaries and limits are in
+the linked evidence report. Next is the missing _NSURLVolumeIDKey producer
+and FSNode error construction, without assuming a corrected-ID decoder path.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Container result and registration diagnostic, 2026-10-28
 

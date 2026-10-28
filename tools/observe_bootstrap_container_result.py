@@ -75,6 +75,99 @@ def capture(output, attempt="outer"):
     c.run(attempt+'-observer',['timeout','--signal=INT','--kill-after=10',str(remaining),str(debugger),'-q','-nx','-batch','-p',str(p['pid']),'-x',str(script)],remaining+20,False)
 
 
+
+
+def user_resource_config(original):
+    """Phased user caller return, decoded path and native resource boundaries."""
+    from copy import deepcopy
+    config=deepcopy(original)
+    config.pop('helper_directory',None)
+    old=config['stages']
+    config['initial']=['user_entry','user_path','call']
+    stages={}
+    stages['user_entry']=dict(vm=0xc15ac,remember=True,select_thread=True,
+        capture=dict(object='opaque(rdi)',caller='word(rsp)',entry_rsp='rsp'),
+        next_address='word(rsp)',add=['user_outer_return'])
+    stages['user_path']=dict(vm=0xc1687,capture=dict(path='string(rax)',path_address='rax'))
+    stages['user_outer_return']=dict(vm=0,selected_only=True,
+        capture=dict(value='opaque(rax)',entry="saved['user_entry']"),remove=['user_path'])
+    stages['call']=deepcopy(old['call'])
+    stages['call']['static_add']=['resource_entry','returned']
+    stages['call']['remove']=['user_entry','user_path']
+    stages['resource_entry']=deepcopy(old['resource_entry'])
+    stages['resource_entry'].update(remove=['returned'],static_add=['url_entry'])
+    stages['resource_return']=deepcopy(old['resource_return'])
+    stages['resource_return'].pop('next_stage',None)
+    stages['resource_return'].update(remove=['url_entry','url_return'],static_add=['returned','resource_entry'])
+    stages['url_entry']=dict(vm=0xf857,selected_only=True,remember=True,
+        capture=dict(url='opaque(rdi)',key='opaque(rsi)',key_text='opaque(word(rsi+16),128)',
+                     value_out='rdx',error_out='rcx',frame='rbp'),static_add=['url_return'])
+    stages['url_return']=dict(vm=0xf863,selected_only=True,
+        capture=dict(result_bool='rax & 0xff',entry="saved['url_entry']",
+          value="opaque(word(saved['url_entry']['value_out'])) if saved['url_entry']['value_out'] else opaque(0)",
+          error="opaque(word(saved['url_entry']['error_out'])) if saved['url_entry']['error_out'] else opaque(0)",
+          local_value='opaque(word(rbp-0x58))',local_error='opaque(word(rbp-0x60))'))
+    stages['returned']=deepcopy(old['returned'])
+    stages['returned'].update(remove=['resource_entry','resource_return','url_entry','url_return'],add=[],finish=True)
+    config['stages']=stages
+    return config
+
+
+def controlled_debugger(command, stop_path, timeout_seconds, stdout, stderr):
+    """Signal only our own debugger child, then require completed detach output."""
+    import subprocess
+    import signal
+    from pathlib import Path
+    started=time.time()
+    with Path(stdout).open('x') as out, Path(stderr).open('x') as err:
+        child=subprocess.Popen(command,stdout=out,stderr=err)
+        deadline=time.monotonic()+timeout_seconds
+        reason='completed'
+        while child.poll() is None:
+            if Path(stop_path).exists() or time.monotonic()>=deadline:
+                reason='owner-cleanup' if Path(stop_path).exists() else 'deadline'
+                child.send_signal(signal.SIGINT)
+                try:child.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    child.kill();child.wait();reason+='-forced-kill'
+                break
+            time.sleep(.1)
+    return dict(command=command,exit_code=child.returncode,started_unix=started,
+                elapsed_seconds=time.time()-started,end_reason=reason,finished_unix=time.time())
+
+
+def capture_user_resource(output):
+    from pathlib import Path
+    from tools import run_bootstrap_lsd_user_container as c
+    from tools.observe_lsd_registration import render
+    c.OUT=Path(output)
+    c.save(c.OUT/'observer-required.json',dict(unix_time=time.time()))
+    try:
+        deadline=time.monotonic()+600
+        while time.monotonic()<deadline:
+            if (c.OUT/'observer-stop-request.json').exists():raise RuntimeError('cleanup before attach')
+            receipts=list(c.OUT.glob('identity-*-lsd.json'))
+            if receipts:
+                identity=json.loads(receipts[0].read_text());p=identity['process']
+                maps=Path('/proc',str(p['pid']),'maps').read_text()
+                if '/CoreServices.framework/CoreServices' in maps:break
+            time.sleep(.2)
+        else:raise RuntimeError('current CoreServices unavailable')
+        c.authenticate_original(p,maps,'/RuntimeRoot/usr/libexec/lsd',identity['image_sha256'])
+        original=json.loads((c.OLD/'capture/registration-config.json').read_text())
+        config=user_resource_config(original)
+        config.update(pid=p['pid'],start_ticks=p['start'])
+        c.save(c.OUT/'user-resource-config.json',config)
+        script=c.OUT/'user-resource.gdb';script.write_text(render(config,c.ROOT))
+        debugger=c.LARGE/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
+        assert c.sha(debugger)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
+        record=controlled_debugger([str(debugger),'-q','-nx','-batch','-p',str(p['pid']),'-x',str(script)],
+            c.OUT/'observer-stop-request.json',480,c.OUT/'user-resource.stdout',c.OUT/'user-resource.stderr')
+        for name in ('stdout','stderr'):record[name+'_sha256']=c.sha(c.OUT/('user-resource.'+name))
+        c.save(c.OUT/'user-resource-observer.json',record)
+    finally:c.save(c.OUT/'observer-finished.json',dict(unix_time=time.time()))
+
+
 if __name__=='__main__':
     import argparse
     import sys
@@ -83,5 +176,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--capture',type=Path,required=True)
     parser.add_argument('--attempt',default='outer')
+    parser.add_argument('--user-resource',action='store_true')
     args=parser.parse_args()
-    capture(args.capture,args.attempt)
+    if args.user_resource:capture_user_resource(args.capture)
+    else:capture(args.capture,args.attempt)

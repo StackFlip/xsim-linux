@@ -207,7 +207,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
     pid=int(marker.read_text().strip())
     receipts=[prepared/'candidate-owner.stdout',*output.parent.glob('run*/candidate-owner.stdout'),
               * (LARGE/'bootstrap-receiving-parent-start-20261028-r1').glob('run*/candidate-owner.stdout'),
-              * (LARGE/'bootstrap-platform-return-20261028-r1').glob('run*/candidate-owner.stdout')]
+              * (LARGE/'bootstrap-platform-return-20261028-r1').glob('run*/candidate-owner.stdout'),
+              * (LARGE/'bootstrap-container-result-20261028-r1').glob('run*/candidate-owner.stdout')]
     receipts=list(dict.fromkeys(receipts))
     matches=[]
     for path in receipts:
@@ -536,6 +537,11 @@ def original_run():
                     break
             time.sleep(1)
     finally:
+        if (OUT/'observer-required.json').exists():
+            save(OUT/'observer-stop-request.json',dict(unix_time=time.time()))
+            end=time.monotonic()+30
+            while not (OUT/'observer-finished.json').exists() and time.monotonic()<end:time.sleep(.1)
+            save(OUT/'observer-pre-cleanup.json',dict(unix_time=time.time(),finished=(OUT/'observer-finished.json').exists()))
         if PARENT_START_OBSERVATION:
             run('parent-list-before-cleanup',caller+['list',label],90,False)
             try:
