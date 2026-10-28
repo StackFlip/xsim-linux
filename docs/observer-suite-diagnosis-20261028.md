@@ -438,3 +438,58 @@ between `signal_call` and its missing return. Preserve cleanup pipe ownership on
 failure. Passing reruns and file timestamps alone cannot assign a cause.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Instrumented arming intervals, 2026-10-28
+
+No historical failure reproduces, and no behavioral correction is demonstrated.
+The failed1160-test discovery remains failed. Evidence:
+`.cache/evidence/fixture-arming-intervals-20261028-r1/report.md` and
+`delivery.json`; operation-level joins are retained in each measured attempt.
+
+Final prearm callback takes0.426ms; publication takes35.362ms, including
+30.398ms inside fsync. The prior replay measures0.318ms/32.118ms/28.632ms.
+Those passing timelines do not explain the historical5.199321343-second gap.
+Final bounded signal-count resumes56.984ms after signal_call and reaches
+signal_return after79.509ms; the fault control takes82.135ms. Both reach the
+return/create/phase3 sequence with unchanged deadlines and assertions.
+Observer emit/flush/JSON replacement stays synchronous; one replay measures a
+306.196ms replacement. This does not identify a historical blocking operation.
+
+The opt-in recorder buffers Python/C call boundaries until close or normal
+exit, and the passive sampler now includes per-thread syscall context. Nested
+cleanup retains a timeout census and partial streams before re-raising. Frozen
+controllers remain unchanged. Final qualification passes three tests, and both
+measured exports pass host fault/bound and auxiliary cleanup/prearm pairs.
+The initial setup failure from a missing import path remains, with its precise
+elapsed time unavailable. No broad discovery or original Apple run occurs.
+
+Root verifies all six delivered/executed source hashes. Final4325 derived inputs,
+parent4323 inputs and retained historical raw copies verify unchanged. Both
+attempts restore ten auxiliary provider hashes and retained metadata, finishing
+quiet/stopped. Instrumentation changes scheduling and samples can miss short
+syscalls. The next unchanged failure must distinguish time spent in publication,
+JSON replacement, authentication and target execution; current passes cannot.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+Integration's first staged hook runs125 tests with20 failures in175.174seconds.
+All failures shown are nested child imports of helper_auth: the hook's evidence
+symlink names a host-only checkout path. The test now passes its canonical DATA
+retained-source root and baseline module path explicitly into both container
+worker routes, including the namespace/prelookup source selection. Frozen source
+bytes, deadlines and assertions are unchanged. This is a fixture-path correction;
+it does not explain or clear the four historical full-suite failures. The child's
+six delivered/executed hashes were verified before this separate review edit.
+
+
+The second hook uses canonical sources and passes the nested import cases,
+but fails three of125 tests in232.757seconds: BootstrapServiceStop bounded
+phase3, BootstrapServiceStop fault stage, and BootstrapShutdownLifecycle bounded
+phase3. No failure is relabeled as a pass. The hook removes its temporary raw
+export at exit, so the tracebacks survive only in the tool transcript. Code
+integration remains pending; this documentation checkpoint records the verified
+diagnosis, child source pins and later path correction separately. Bootstrap's
+next child must retain a failing export and determine the overdue operation
+before claiming corrected qualification, then take its queued unote measurement.
