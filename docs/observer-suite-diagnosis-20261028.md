@@ -686,3 +686,30 @@ remain pending. This fixes the demonstrated synthetic teardown dependency, not
 all earlier timing or numeric-proof failures.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Preserved-base full discovery passes with one closure limit
+
+The literal discovery command passes1381 tests with zero skips and exit0 on
+committed base abf07269df092ffd7ece9d6930ae0e079067d463, tree
+4903f2daa0834f819bcd386ac0dca06d7cbe9fd9, plus two explicit harness overrides.
+The runner now requires a full commit ID and routes synthetic Python imports
+to frozen source; genuine historical external inputs are copied and routed
+explicitly. Root verifies1078 Git blob hashes, both override hashes, raw result
+streams,4350 recorded stable export inputs and274 recorded stable external
+inputs. The child runs one complete discovery and no tests after its pass.
+
+A historical registration-config.json read by the auxiliary volume test was
+found only during execution. Its supplementary pin proves sample-to-end
+stability, not launch-to-end immutability. Complete immutable dependency
+closure remains unqualified. Future exports must add that genuine config to
+the launch-time frozen external map. This pass covers the named base and
+overrides, not later HEAD. No historical failure receives a new inferred cause.
+
+Aux returns stopped with all ten providers, retained metadata and protected
+bytes unchanged. All385 fixture routes target auxiliary. Evidence is
+`.cache/evidence/coordinator-current-immutable-discovery-20261028-r1/report.txt`;
+root verification is
+`.cache/evidence/coordinator-immutable-discovery-integration-20261029-r1/verification.json`.
+This maintenance changes no original-process Blocker or metric.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

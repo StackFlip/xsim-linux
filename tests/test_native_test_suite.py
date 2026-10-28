@@ -15,6 +15,7 @@ class NativeSuiteTests(unittest.TestCase):
         self.assertIn('PYTHONPATH=/frozen/source:/frozen/source/tests', command)
         self.assertEqual(command[-1], '/frozen/source/tools/fixture.py')
         self.assertIn(suite.PYTHON, command)
+        self.assertIn('XSIM_MATCHING_SOURCE_ROOT=/frozen/source', command)
 
     def test_real_pid_namespace_fixture_is_permitted_without_mounts(self):
         result = suite.route(['exec', 'xsim-bootstrap', 'unshare', '--pid', '--fork', 'python3', '-c', 'pass'], Path('/frozen'))
@@ -51,13 +52,20 @@ class NativeSuiteTests(unittest.TestCase):
             product = root/'product.py'
             product.write_text('committed')
             expected = {'product.py': suite.suite.sha(product)}
-            self.assertEqual(suite.verify_committed(root, expected)['mismatches'], [])
+            self.assertEqual(suite.verify_committed(root, expected, 'abf07269df092ffd7ece9d6930ae0e079067d463')['mismatches'], [])
             product.write_text('live WIP')
             with self.assertRaisesRegex(ValueError, 'committed export mismatch'):
-                suite.verify_committed(root, expected)
+                suite.verify_committed(root, expected, 'abf07269df092ffd7ece9d6930ae0e079067d463')
 
-    def test_scope_is_explicit_corrected_commit(self):
-        self.assertEqual(suite.BASE, '44acdea0a27b0c8adb9f8797fb2b1cec2ae897cf')
+    def test_scope_requires_explicit_full_commit(self):
+        from unittest.mock import patch
+        base = 'abf07269df092ffd7ece9d6930ae0e079067d463'
+        with patch.object(suite.subprocess, 'check_output', return_value=(base+'\n').encode()) as call:
+            self.assertEqual(suite.resolve_base(base), base)
+            self.assertEqual(call.call_args.args[0], ['git', 'rev-parse', '--verify', base+'^{commit}'])
+        for value in ('HEAD', '44acdea0', '', base+'^{tree}'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                suite.resolve_base(value)
 
     def test_committed_symlink_uses_git_link_bytes(self):
         import hashlib
@@ -69,7 +77,7 @@ class NativeSuiteTests(unittest.TestCase):
             (root/'CLAUDE.md').write_text('instructions')
             (root/'AGENTS.md').symlink_to('CLAUDE.md')
             expected = {'AGENTS.md': hashlib.sha256(b'CLAUDE.md').hexdigest()}
-            self.assertEqual(suite.verify_committed(root, expected)['mismatches'], [])
+            self.assertEqual(suite.verify_committed(root, expected, 'abf07269df092ffd7ece9d6930ae0e079067d463')['mismatches'], [])
 
     def test_work_path_reserves_space_for_real_unix_fixture_sockets(self):
         suite.validate_work_path(Path('/mnt/DATA/xsim-linux-cache/nr2s'))

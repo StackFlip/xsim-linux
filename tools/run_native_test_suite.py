@@ -14,16 +14,25 @@ from tools import run_bootstrap_test_suite as suite
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path('/mnt/DATA/xsim-linux-cache')
-BASE = '44acdea0a27b0c8adb9f8797fb2b1cec2ae897cf'
 PYTHON = str(DATA/'python/cpython-3.12.13-linux-x86_64-gnu/bin/python3')
 OWN = ('tools/run_native_test_suite.py', 'tests/test_native_test_suite.py')
 
 
 
-def committed_pins():
+def resolve_base(base):
+    """Require a full immutable commit object, never HEAD or an abbreviation."""
+    if not re.fullmatch(r'[0-9a-f]{40}', base):
+        raise ValueError('base must be a full committed object ID')
+    actual = subprocess.check_output(['git', 'rev-parse', '--verify', base+'^{commit}'], cwd=ROOT).decode().strip()
+    if actual != base:
+        raise ValueError('base must name the commit itself')
+    return actual
+
+
+def committed_pins(base):
     """Hash Git objects, never the changing checkout."""
     import hashlib
-    rows = subprocess.check_output(['git', 'ls-tree', '-rz', BASE], cwd=ROOT).split(b'\0')
+    rows = subprocess.check_output(['git', 'ls-tree', '-rz', base], cwd=ROOT).split(b'\0')
     result = {}
     for row in rows:
         if row:
@@ -34,7 +43,7 @@ def committed_pins():
     return result
 
 
-def verify_committed(source, expected):
+def verify_committed(source, expected, base):
     import hashlib
     def digest(path):
         if path.is_symlink():
@@ -44,7 +53,7 @@ def verify_committed(source, expected):
                   if name not in OWN and digest(source/name) != expected_digest]
     if mismatches:
         raise ValueError('committed export mismatch: ' + repr(mismatches))
-    return dict(base=BASE, committed_files=len(expected), mismatches=mismatches,
+    return dict(base=base, committed_files=len(expected), mismatches=mismatches,
                 committed=expected, validation_overrides={name: suite.sha(source/name) for name in OWN})
 
 def manifest(root):
@@ -67,10 +76,14 @@ def route(requested, source):
         index = args.index('unshare')
         if args[index+1:index+3] != ['--pid', '--fork'] or any(x in args for x in ('--mount', '-m')):
             raise ValueError('only synthetic PID namespace fixtures permitted')
-    args = ['exec', '--workdir', str(source), *args[1:]]
+    args = ['exec', '--workdir', str(source), '--env', 'XSIM_MATCHING_SOURCE_ROOT='+str(source),
+            '--env', 'PYTHONPATH='+str(source)+':'+str(source/'tests'), *args[1:]]
     for value in args:
         if any(word in value for word in ('/usr/libexec/darling/', '/gc2p', '/ri1p', 'runtime26', 'runtime-mount')):
             raise ValueError('original or provider path forbidden')
+    external = json.loads(os.environ.get('XSIM_SUITE_EXTERNAL_MAP', '{}'))
+    for old, new in sorted(external.items(), key=lambda row: -len(row[0])):
+        args = [value.replace(old, new) for value in args]
     return ['xsim-native-aux' if x == 'xsim-bootstrap' else PYTHON if x == '/usr/bin/python3'
             else x.replace('/workspace', str(source)).replace('/home/sal/dev/xsim-linux', str(source)) for x in args]
 
@@ -80,8 +93,8 @@ def copy_input(old, new):
     return str(new)
 
 
-def export(source):
-    archive = subprocess.check_output(['git', 'archive', BASE], cwd=ROOT)
+def export(source, base):
+    archive = subprocess.check_output(['git', 'archive', base], cwd=ROOT)
     with tarfile.open(fileobj=io.BytesIO(archive)) as stream:
         stream.extractall(source, filter='data')
     for name in OWN:
@@ -176,6 +189,10 @@ def inside(work, receipt):
     source = ROOT
     subprocess.run(['/usr/bin/mount', '-t', 'tmpfs', '-o', 'size=64M,nosuid,nodev,mode=1777',
                     'xsim-authored-suite', '/tmp'], check=True)
+    # Bind individual frozen historical inputs in this private namespace only.
+    for old, new in json.loads((receipt/'external-map.json').read_text()).items():
+        subprocess.run(['/usr/bin/mount', '--bind', new, old], check=True)
+        subprocess.run(['/usr/bin/mount', '-o', 'remount,bind,ro', old], check=True)
     caps = suite.drop_caps()
     suite.save(receipt/'namespace.json', dict(capabilities=caps, mountinfo=Path('/proc/self/mountinfo').read_text()))
     env = json.loads((receipt/'configuration.json').read_text())
@@ -238,11 +255,13 @@ def main():
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--receipt', type=Path, required=True)
     parser.add_argument('--inside', action='store_true')
+    parser.add_argument('--base', required=True)
     args = parser.parse_args()
     work, receipt = args.work.resolve(), args.receipt.resolve()
     assert work.is_relative_to(DATA)
     if args.inside:
         return inside(work, receipt)
+    base = resolve_base(args.base)
     validate_work_path(work)
     work.mkdir(); receipt.mkdir(parents=True)
     source = work/'source'
@@ -250,12 +269,14 @@ def main():
     import time, traceback
     started_export = time.monotonic()
     try:
-        derived = export(source)
+        derived = export(source, base)
     except Exception:
         suite.save(receipt/'preparation-error.json', dict(exit_code=1, command=sys.argv,
                    elapsed_seconds=time.monotonic()-started_export, stderr=traceback.format_exc()))
         raise
-    suite.save(receipt/'committed-export-proof.json', verify_committed(source, committed_pins()))
+    proof = verify_committed(source, committed_pins(base), base)
+    proof['tree'] = subprocess.check_output(['git', 'rev-parse', base+'^{tree}'], cwd=ROOT).decode().strip()
+    suite.save(receipt/'committed-export-proof.json', proof)
     suite.save(receipt/'derived-bindings.json', derived)
     suite.save(receipt/'export-manifest.json', manifest(source))
     for path in source.rglob('*'):
@@ -271,10 +292,32 @@ def main():
     suite.ROOT = source
     env = suite.fixture_environment(work)
     env['XSIM_DISPLAY_CA_TEST_CONTAINER'] = 'xsim-native-aux'
+    external = {}
+    historical = ROOT/'.cache/evidence/native-stable-full-suite-20261028-r3/artifacts/external-inputs-before.json'
+    inputs = json.loads(historical.read_text())
+    for name in inputs:
+        old = Path(name)
+        if old.is_relative_to(DATA):
+            target = work/'external'/old.relative_to(DATA)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            copy_input(old, target)
+            target.chmod(0o555 if os.access(old, os.X_OK) else 0o444)
+            external[name] = str(target)
+    suite.save(receipt/'external-map.json', external)
+    suite.save(receipt/'external-before.json', {name: suite.sha(name) for name in inputs})
+    suite.save(receipt/'external-frozen.json', {name: suite.sha(target) for name, target in external.items()})
+    env['XSIM_SUITE_EXTERNAL_MAP'] = json.dumps(external)
     suite.save(receipt/'configuration.json', env)
+    identity = dict(kernel=os.uname()._asdict() if hasattr(os.uname(), '_asdict') else list(os.uname()),
+                    interpreter=sys.executable, interpreter_sha256=suite.sha(Path(sys.executable).resolve()),
+                    version=sys.version, tools={})
+    for tool in ('python3', 'gdb', 'strace', 'cc', 'docker', 'unshare'):
+        path = shutil.which(tool)
+        identity['tools'][tool] = dict(path=path, sha256=suite.sha(Path(path).resolve()) if path else None)
+    suite.save(receipt/'identity.json', identity)
     command = ['/usr/bin/unshare', '--user', '--map-current-user', '--keep-caps', '--mount',
                '--propagation', 'private', sys.executable, '-B', str(source/OWN[0]), '--inside',
-               '--work', str(work), '--receipt', str(receipt)]
+               '--work', str(work), '--receipt', str(receipt), '--base', base]
     # Synthetic-only lifecycle. Owner authentication imports retained() without
     # calling the original-run controller or writing its historical receipts.
     owner_command = ['/usr/bin/docker', 'exec', '--user', 'root', 'xsim-native-aux',
@@ -299,6 +342,10 @@ def main():
         owner = suite.record(receipt, 'owner-after', owner_command)
         stopped = suite.record(receipt, 'aux-stop', ['/usr/bin/docker', 'stop', 'xsim-native-aux'])
         final = suite.record(receipt, 'final-state', state_command)
+        external_after = {name: suite.sha(name) for name in inputs}
+        suite.save(receipt/'external-after.json', external_after)
+        assert external_after == json.loads((receipt/'external-before.json').read_text()), 'external inputs changed'
+        assert {name: suite.sha(target) for name, target in external.items()} == json.loads((receipt/'external-frozen.json').read_text()), 'frozen external inputs changed'
         after = dict(native=manifest(protected), candidate=manifest(candidate))
         suite.save(receipt/'protected-after.json', after)
         assert json.loads((receipt/'owner-before.stdout').read_text())['providers'] == json.loads((receipt/'owner-after.stdout').read_text())['providers']
