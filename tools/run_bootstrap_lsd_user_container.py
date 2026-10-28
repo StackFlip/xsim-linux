@@ -216,11 +216,23 @@ def candidate_marker_lifetime(output, prepared, prefix):
     return matches[0]
 
 
+def pinned_platform_state(state):
+    """Authorize this one frozen composition, retaining all provider checks."""
+    guard=state.get('platform_guard',{})
+    assert CANDIDATE_STATE and Path(CANDIDATE_STATE)==LARGE/'bootstrap-platform-return-20261028-r1/prepared/candidate-state.json'
+    assert guard['prefix']==state['names']['prefix']==str(LARGE/'bprp')
+    assert guard['base_sha256']=='28610be8d9decf86aef759c4d65337bedde5613918e654c723abdd05a7419e82'
+    assert guard['provider_sha256']==state['source_snapshot_sha256']=='800519f41d4518ce59237187e47c9b6b52e1530a6235a98aef82e7d9630c5e9a'==sha(Path(state['source_snapshot'])/'snapshot.json')
+    assert guard['adapters']=={'libxsim_kernel.dylib':'135aed08443e00fea68c45b8fa2be0caf4122fb3e9746f1602602d70b60a295f','libxsim_kernel_sim.dylib':'255174a7fba3b3961e7ca307812afdc9bc9732b44bd588aa69cc12f99d8876fe'}
+    assert all(state['providers'][n]==h for n,h in guard['adapters'].items())
+    return True
+
+
 def stage_runtime(reverse=False):
     """Expose the genuine read-only mount at its measured candidate namespace."""
     source = LARGE/'runtime26-mount'
     prefix = Path(owned_state('candidate')['names']['prefix'])
-    assert prefix == LARGE/'b54p' or (CANDIDATE_STATE and prefix == LARGE/'brip')
+    assert prefix == LARGE/'b54p' or (CANDIDATE_STATE and prefix == LARGE/'brip') or pinned_platform_state(owned_state('candidate'))
     target = prefix/str(source).lstrip('/')
     receipt = OUT/'runtime-stage.json'
     if reverse:
@@ -261,7 +273,7 @@ def live_runtime(reverse=False):
     prefix=owned_state('candidate')['names']['prefix']
     assert current['start']==expected['start'] and current['state']!='Z'
     assert current['argv'][1]==prefix
-    assert prefix==str(LARGE/'b54p') or (CANDIDATE_STATE and prefix==str(LARGE/'brip'))
+    assert prefix==str(LARGE/'b54p') or (CANDIDATE_STATE and prefix==str(LARGE/'brip')) or pinned_platform_state(owned_state('candidate'))
     proc=Path('/proc')/str(current['pid'])
     assert sha(proc/'exe')==owned_state('candidate')['providers']['darlingserver']
     source=LARGE/'runtime26-mount';target=Path(prefix)/str(source).lstrip('/')
@@ -401,6 +413,9 @@ def observe_originals(stop, log, offset):
                             assert server['argv'][1]==owned_state('candidate')['names']['prefix']
                             assert sha(Path('/proc',str(server['pid']),'exe'))==owned_state('candidate')['providers']['darlingserver']
                             receipt=dict(process=p,maps=maps,image_sha256=pin,authentication=proof,ancestry=chain,unix_time=time.time())
+                            if CANDIDATE_STATE and owned_state('candidate').get('platform_guard'):
+                                from tools.observe_bootstrap_platform_return import mapped_proofs
+                                receipt['platform_maps']=mapped_proofs(p,maps,owned_state('candidate'),authenticate_original)
                             save(OUT/('identity-%d-%s-%s.json'%(p['pid'],p['start'],Path(image).name)),receipt)
                             auth[key]=receipt
                     if time.monotonic()-last_sample>1 and any(k[0]==p['pid'] for k in auth):

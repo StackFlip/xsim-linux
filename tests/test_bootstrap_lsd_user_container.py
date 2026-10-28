@@ -202,3 +202,16 @@ class ClientIdentityControlTests(unittest.TestCase):
             (old/'candidate-owner.stdout').write_text(json.dumps({'server':[dict(pid=22,start='55',argv=['darlingserver',str(prefix)])]}))
             with patch.object(c,'LARGE',root):
                 self.assertEqual(c.candidate_marker_lifetime(root/'new/run2',root/'prepared',str(prefix))['start'],'55')
+
+class PlatformGuardTests(unittest.TestCase):
+    def test_unpinned_candidate_cannot_gain_runtime_bind(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with patch.object(c,'CANDIDATE_STATE',Path('/tmp/arbitrary')):
+            with self.assertRaises(AssertionError):c.pinned_platform_state({})
+    def test_wrong_composition_refuses_even_at_named_path(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        state={'platform_guard':{'prefix':str(c.LARGE/'bprp'),'base_sha256':'wrong'},'names':{'prefix':str(c.LARGE/'bprp')}}
+        with patch.object(c,'CANDIDATE_STATE',c.LARGE/'bootstrap-platform-return-20261028-r1/prepared/candidate-state.json'):
+            with self.assertRaises(AssertionError):c.pinned_platform_state(state)

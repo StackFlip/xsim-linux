@@ -846,3 +846,32 @@ another unobserved timeout. Bootstrap's raw-platform receiving and display's
 original ready-connection trace continue independently on their own containers.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap raw platform return and continued container work
+
+One original run on diagnostic composition800519f4/new bprp measures both
+original managers returning raw-45 from call2/flavor30/target82/arg0/size4.
+Their PID/TID/sequence/time and mapped caller join the pairs; both continue on
+the request threads into filesystem operations. This is no longer an unmeasured
+raw platform call. Public return registers, numeric fallback and the outer
+system/user container replies remain unmeasured. The next original step decodes
+those replies and lsd's resource result before considering any backend change.
+
+The complete frozen diagnostic replaces only two adapters over28610be8; retained
+sections, filesystem/server/client and dependencies match. Validator ACCEPT and
+four audited IDENTITY0 replies preserve scoped signing success. Old timeout/-22
+remain unexplained. Helper spawn0/child47/wait0/status0 precedes explicit cleanup;
+slow final log capture extends the actual unload boundary. No wait/deadline or
+signing/platform behavior changes. Final source pins match the delivered files.
+
+Both binds reverse and candidate stops. Immediate accepted-membership assertion
+fails and is retained; final-settled and independent owner/Mach verification pass
+on3864016/start2674499. Ten providers/72 assets/inventory/accounts/five roles,
+bridge598907/start528859 and quiet original/tracer census verify. Final42 focused
+tests pass; no full-suite or GUI clear follows. The durable unote queue stays
+verbatim. Evidence: `.cache/evidence/bootstrap-platform-return-20261028-r1/report.md`.
+Display's handshake round and kernel's blocked-call round continue independently.
+Ledger/CSV counts and priorities remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

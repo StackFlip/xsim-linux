@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's earlier load validator timed out, while containermanagerd_system's raw platform syscall return for its authenticated client remains unmeasured.
-Evidence: `.cache/evidence/bootstrap-client-identity-20261028-r1/report.md`.
-Next: Obtain a tested frozen kernel-owned diagnostic handoff for the raw platform return and validator child launch/wait history, preserving the successful scoped identifier behavior.
+Blocker: Original lsd's outer container reply and resource registration remain unmeasured after its managers receive raw platform -45 and continue into container filesystem operations.
+Evidence: `.cache/evidence/bootstrap-platform-return-20261028-r1/report.md`.
+Next: Decode the matching original container reply and resource result while retaining the successful scoped identity and measured platform fallback continuation.
 
 ## Queued after current work
 
@@ -12,6 +12,40 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original platform return and fallback continuation, 2026-10-28
+
+One original attempt on the complete diagnostic composition800519f4/new bprp
+preserves corrected base28610be8 and replaces only the two diagnostic adapters.
+Original lsd3863609/start2602775 and system manager3863651/start2613798
+authenticate against original images, mapped library bytes and server ancestry.
+System manager namespace105/thread125 calls call2/flavor30/target82/arg0/
+buffer0x7fe1c34f6adc/size4, sequence1, at monotonic26202.719059067–
+26202.719079079 and returns raw-45. CallerPC0x7fe1f9db005e maps to unchanged
+kernel client c0639e7f offset0x5005e. Manager logs errno45 and continues on that
+thread into xattr102 and sandbox-extension78. User manager3863723/start2626775,
+namespace163/thread181 independently repeats raw-45 and continues. Static
+translation implies internal-1/errno45/public0; public return registers and the
+numeric active-platform fallback value are not dynamically sampled.
+
+The pinned validator ACCEPTs, server logs crypto_error0/valid1, and four audited
+IDENTITY copyouts return0 with22-byte com.apple.lsd for target82/audit97.
+Historical timeout and raw-22 replies remain historical evidence, with no claimed
+cause or policy/deadline change. Genuine helper spawn0/child47/wait0/status0
+precedes cleanup. Slow final log capture extends the actual unload boundary;
+original wait and unload remain separate receipts. No debugger or failed observer
+mode is reused. Passive map refreshes retain obsolete exec-argv refusals.
+
+Exact outer container return, resource registration and decoded CSI consumption
+remain unproved. Four preparation failures and the successful fifth preparation,
+one original attempt, raw pairs, map/provider proofs, tests and final restoration
+are retained in `.cache/evidence/bootstrap-platform-return-20261028-r1/report.md`.
+Final focused42 tests pass. Both binds reverse, candidate stops, and accepted
+85fc6aad/r45/v83 restores on server3864016/start2674499. The immediate owner
+assertion fails and remains evidence; final-settled0/50.2922seconds and final
+Mach-list/owner checks pass providers/assets/inventory/accounts/five roles and
+quiet original/tracer census. No commit, delegation, shared-doc/ledger edit or GUI
+acceptance claim. The coordinator owns integration and the next outer-reply scope.
 
 ## Deferred backboardd unote measurement, 2026-10-28
 
