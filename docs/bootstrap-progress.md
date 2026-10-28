@@ -1,7 +1,67 @@
 ## Status
-Blocker: Original lsd reaches startup and waits in an unidentified Mach message call; container-path completion and application registration remain unproved before cleanup.
-Evidence: `.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/measurement-summary.json`.
-Next: Follow com.apple.containermanagerd.system through authenticated exec/check-in and join its container-path exchange with live lsd before cleanup, correcting the watchdog timing.
+Blocker: Original lsd completes its system-container-path IPC, then waits in a later Mach call whose options, message ID and caller are unmeasured; its user-container exchange and application registration remain unproved.
+Evidence: `.cache/evidence/bootstrap-container-manager-startup-20261027-r1/measurement-summary.json`.
+Next: Authenticate original agent containermanagerd and join the later live lsd user-container request through its reply before cleanup, then measure registration.
+
+## System container-manager reply reaches original lsd, measured 2026-10-27
+
+Preservation on 2026-10-28 independently verifies the retained request/reply
+join without a new original run. System proxy Linux 826498/start11384374,
+Darwin 109, execs original containermanagerd_system with image SHA256
+70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4.
+Original lsd Linux 826441/start11375055, Darwin 86, has image SHA256
+c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1.
+Lsd's 292-byte request for com.apple.lsd queues on waitq 0x62889b6304e8;
+manager KQ117 consumes that queue and receives 360 bytes. Its worker replies
+to lsd's pending buffer, with 4352-byte copyout and Mach return 0. The 4072
+sampled overlapping payload bytes match and contain ReplyContainerSet and a
+system-container path for com.apple.lsd. The reply arrives 105.621 seconds
+after send and 179.031 seconds before unload. Functional service ownership
+and consumption are proved; the bootstrap_check_in return register and full
+container API return pointer are unsampled. Samples are post-entry reads,
+capped at 4096 bytes, rather than atomic snapshots of the complete message.
+
+The initial wait is synchronous container IPC through systemContainerURL,
+with receive-only options 0x700420e, receive size16384/name0x1303/timeout0.
+The manager's later CFRunLoop receive is ordinary service work. Lsd continues
+and logs Cocoa256/POSIX45 directory enumeration of var/db/lsd before cleanup;
+the concrete failing filesystem call is uncaptured. Its later call38 at
+1793137371.594301 has no sampled options/ID/caller. Agent containermanagerd's
+argv is seen, but its original image/exec/check-in are unauthenticated. The
+later user-container error follows unload and remains a cleanup interruption.
+The unchanged registration observer arms all three sites for300seconds and
+detaches before unload with zero events/errors. No fresh volume-resource
+lookup, registration result, backend cause or repair is established. Historical
+registration-43/Cocoa260/POSIX2 is not a result of this run.
+
+One original run, no replay, exits0 in628.954seconds. Unload starts607.007seconds
+after load; the corrected watchdog sends no signals and finalization completes.
+Retain candidate b54p and frozen snapshot6ae15b23, real account data, and all
+prior closed windows and stops. Accepted85fc6aad/bootstrap-r45-prefix/v83 is
+restored on historical server826794/start11415300 after transient startup
+membership refusals. Post-suite receipts pass ten providers,72assets, all22
+inventory entries, accounts, bridge35539/start232788 and no originals/tracers.
+These are retained restoration facts, not a new live-owner check.
+
+The observer and test edits remain byte-identical to suite-v1 qualification
+and the historical full suite:11 focused tests and954 full-suite tests pass,
+zero skips. Program/test bytes were stable during that suite. Its raw whole-tree
+stability check remains false because four documentation files changed. Current
+committed hook/launcher/test/documentation changes postdate that receipt, so it
+is not a full-suite certification of today's tree. Recovery reruns only the11
+focused offline tests, all passing. The source diff adds exact service/argv/image
+pins while retaining notifyd. No source defect requiring an edit was found.
+
+Recovery receipts and review are in
+`.cache/evidence/coordinator-recovery-bootstrap-20261028-r1/report.md`.
+Readable manifest entries match;55 permission-denied entries remain unverified
+and the noninteractive privileged read is unavailable. No evidence controller,
+container or probe runs during recovery. The GLM trailer in the original report
+is inherited attribution explicitly retained by its brief; retained dispatch
+metadata identifies Codex gpt-6.1-sol as this result's implementer. No fresh GLM
+contribution to these observer edits is established. Metrics stay69/60/9;
+all four Simulator/GUI acceptance checks remain false. Preservation adds no new
+original runtime round.
 
 ## Notification prerequisite completes and original lsd starts, 2026-10-27
 

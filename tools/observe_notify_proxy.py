@@ -22,6 +22,26 @@ def sha(path):
     with Path(path).open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
+def expected_target(child):
+    """Only the measured notification/container startup targets are admissible."""
+    overlay = '/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-lsd-post-getattrlist-20261026-r54/overlay'
+    targets = [
+        (['xpcproxy_sim', 'com.apple.notifyd'], '/usr/libexec/xpcproxy_sim',
+         '196575f63b6e79d56228f93f795c1b2e351d59de29625faefa044ec351fb8d36'),
+        (['xpcproxy_sim', 'com.apple.containermanagerd.system'], '/usr/libexec/xpcproxy_sim',
+         '196575f63b6e79d56228f93f795c1b2e351d59de29625faefa044ec351fb8d36'),
+        ([overlay+'/usr/libexec/containermanagerd_system', '--runmode=privileged',
+          '--user-container-mode=none', '--bundle-container-mode=per-user',
+          '--bundle-container-owner=-', '--system-container-mode=per-user',
+          '--system-container-owner=-'], '/usr/libexec/containermanagerd_system',
+         '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'),
+        ([overlay+'/usr/libexec/lsd'], '/usr/libexec/lsd',
+         'c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'),
+    ]
+    if not any(child['argv'] == argv and child['image'].endswith('/RuntimeRoot'+suffix)
+               and child['image_sha256'] == pin for argv, suffix, pin in targets):
+        raise ValueError('expected an exact pinned startup service/argv/image')
+
 def authenticate(config, tracer=0):
     """Reuse the nested owner contract and its mapped-inode/mount resolution."""
     child = config['child']
@@ -48,10 +68,9 @@ def authenticate(config, tracer=0):
     if sha(context['path']) != context['sha256']:
         raise ValueError('owner context changed')
     owner = json.loads(Path(context['path']).read_text())
-    if (not child['image'].endswith('/RuntimeRoot/usr/libexec/xpcproxy_sim') or
-            not config['parent']['image'].endswith('/RuntimeRoot/sbin/launchd_sim') or
-            child['argv'] != ['xpcproxy_sim', 'com.apple.notifyd']):
-        raise ValueError('expected the notification proxy and launchd_sim parent')
+    expected_target(child)
+    if not config['parent']['image'].endswith('/RuntimeRoot/sbin/launchd_sim'):
+        raise ValueError('expected the launchd_sim parent')
     # The requester may exit while its spawned launchctl remains blocked.
     # Authenticate the live server/init ancestry, not that retired helper tree.
     if owner['schema'] != 'nested-helper-owner-v1' or owner['owner'] != 'xsim-bootstrap':

@@ -52,6 +52,31 @@ int main(int argc,char **argv) {
 
 
 class NotifyProxyObserverTests(unittest.TestCase):
+    def test_exact_service_argv_and_image_pins(self):
+        overlay = '/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/bootstrap-lsd-post-getattrlist-20261026-r54/overlay'
+        targets = [
+            (['xpcproxy_sim', 'com.apple.notifyd'], 'xpcproxy_sim',
+             '196575f63b6e79d56228f93f795c1b2e351d59de29625faefa044ec351fb8d36'),
+            (['xpcproxy_sim', 'com.apple.containermanagerd.system'], 'xpcproxy_sim',
+             '196575f63b6e79d56228f93f795c1b2e351d59de29625faefa044ec351fb8d36'),
+            ([overlay+'/usr/libexec/containermanagerd_system', '--runmode=privileged',
+              '--user-container-mode=none', '--bundle-container-mode=per-user',
+              '--bundle-container-owner=-', '--system-container-mode=per-user',
+              '--system-container-owner=-'], 'containermanagerd_system',
+             '70b2d4aca8aa41e43ccbfe04ae149ed4323a82af7331f649288d335965a9eed4'),
+            ([overlay+'/usr/libexec/lsd'], 'lsd',
+             'c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1'),
+        ]
+        for argv, name, pin in targets:
+            child = dict(argv=argv, image='/fixture/RuntimeRoot/usr/libexec/'+name,
+                         image_sha256=pin)
+            with self.subTest(argv=argv):
+                capture.expected_target(child)
+                for change in [dict(argv=argv+['extra']), dict(image=child['image']+'.other'),
+                               dict(image_sha256='0'*64)]:
+                    with self.assertRaisesRegex(ValueError, 'exact pinned'):
+                        capture.expected_target(dict(child, **change))
+
     @classmethod
     def setUpClass(cls):
         # These fixtures run on the host, including during guarded discovery.
@@ -184,7 +209,8 @@ class NotifyProxyObserverTests(unittest.TestCase):
         specs={name:dict(pid=pid,start=str(pid),ppid=ppid,argv=[name])
                for name,pid,ppid in [('server',101,1),('init',102,101),('parent',103,102),('child',104,103)]}
         specs['parent']['image']='/fixture/RuntimeRoot/sbin/launchd_sim'
-        specs['child'].update(image='/fixture/RuntimeRoot/usr/libexec/xpcproxy_sim',argv=['xpcproxy_sim','com.apple.notifyd'])
+        specs['child'].update(image='/fixture/RuntimeRoot/usr/libexec/xpcproxy_sim',argv=['xpcproxy_sim','com.apple.notifyd'],
+                              image_sha256='196575f63b6e79d56228f93f795c1b2e351d59de29625faefa044ec351fb8d36')
         members={name:dict(spec,namespaces=view if name=='server' else nested,root=root,
                           nspid=[str(spec['pid'])]+([] if name=='server' else [str(spec['pid']-101)]),
                           image=dict(mapping='1000-2000 r-xp 0 00:9e 1 /fixture/image'))
