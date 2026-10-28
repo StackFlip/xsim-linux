@@ -972,3 +972,23 @@ Bootstrap's outer container result and read-only host-suite diagnosis continue
 independently. Ledger/CSV counts and GUI acceptance remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Nine host signal-status failures isolated and corrected
+
+The read-only diagnosis on frozen18d9851 reproduces all nine bootstrap-port
+signal fixture failures at line1213, each -11 !=139. The nonempty host env prefix
+was mistaken for container routing. The coordinator applies the reported two-line
+correction: import signal_status and use signal_status(SIGSEGV). Production
+observer bytes/signals and all held qualification stops remain unchanged.
+
+Stable diagnosis inputs,28-test19-pass/nine-failure scope and nine individual
+tracebacks are in
+`.cache/evidence/host-suite-failure-diagnosis-20261028-r1/report.md`.
+The production-finalization stack was the interrupted later method, not the
+source of those failures. No container or original process ran in diagnosis.
+Affected commit checks validate the remaining capture assertions; this is not a
+new full-suite result. Bootstrap's container-result and display's new handshake
+copyout rounds continue in parallel. Counts, owner queues and GUI gates stay.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

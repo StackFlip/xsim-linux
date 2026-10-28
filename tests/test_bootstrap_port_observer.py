@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 
 from test_startup_trap_observer import SOURCE as SIGNAL_SOURCE, stop_fixture
 
@@ -1210,7 +1210,7 @@ class BootstrapPortObserverTests(unittest.TestCase):
                 self.assertEqual(len(record['trap_observations']),1);self.assertIn('after-trap handled=3',output)
                 self.assertIn('handler receive=101'if handler else'peer receive=101'if peer else'bootstrap receive=101 send=202',output)
                 self.assertIn('detached',record['detach'].lower())
-                self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                self.assertEqual(process.returncode,signal_status(signal.SIGSEGV))
                 captures=record['sites'];self.assertFalse([r for r in captures if any(k.startswith('capture_error')for k in r)])
                 if assert_capture is not None:
                     assert_capture(record, output)

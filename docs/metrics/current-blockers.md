@@ -19,7 +19,12 @@ A later discovery run against the working tree is interrupted130 after visible
 failures, without final failure details or a stable input manifest. It does not
 supersede that immutable validation scope or qualify current work as green.
 Evidence: `.cache/evidence/native-watchports-wait-20261028-r1/artifacts/validation/`.
-The missing failure identities and causes need targeted host-fixture diagnosis.
+Read-only diagnosis reproduces all nine failures in bootstrap-port signal
+fixtures: a nonempty host env prefix was mistaken for Docker status routing.
+The affected test now uses the existing signal_status helper; no observer or
+runtime behavior changes. See
+[host correction](../observer-suite-diagnosis-20261028.md#host-bootstrap-port-signal-status-correction)
+and `.cache/evidence/host-suite-failure-diagnosis-20261028-r1/report.md`.
 
 ## Current measured dependencies
 

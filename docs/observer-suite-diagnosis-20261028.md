@@ -190,3 +190,30 @@ guard remains unqualified under its strict contract. The original launchctl
 wait question remains open; this suite does not measure it.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Host bootstrap-port signal status correction
+
+Read-only diagnosis reproduces all nine failures from the interrupted host
+working-tree discovery. Each fails at tests/test_bootstrap_port_observer.py:1213
+with -11 !=139: cancel, checkin-handler, internal-method, listener-callback,
+lower-cache, modern-bootstrap, original-process-lookup, peer-activation and
+resolver. The frozen18d9851 inputs remain unchanged. The28-test diagnosis gives
+19 passes/nine failures with separate verbose tracebacks and receipts. Evidence:
+`.cache/evidence/host-suite-failure-diagnosis-20261028-r1/report.md`.
+
+The host observer_prefix returns a nonempty env command to carry imports.
+Its truthiness therefore does not indicate Docker routing. The test now uses
+observer_fixture.signal_status(SIGSEGV), which explicitly chooses host -11 or
+container139. This changes two test lines and no observer behavior or signal
+handling. Existing helper contract tests cover both routes. Commit-time checks
+exercise the remaining bootstrap-port capture assertions after this correction;
+the earlier1040-pass immutable container export remains a separate full-suite
+scope. No new full-suite, original runtime gate or failed observer-mode
+qualification follows from the correction.
+
+The interrupted production-finalization stack identifies the later active test,
+not these nine failures; no production finalizer was executed in the diagnosis.
+No container or original process was touched by that read-only task.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
