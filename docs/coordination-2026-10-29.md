@@ -182,3 +182,21 @@ or invented kernel answer follows from context acquisition. The02:00 Beirut
 cutoff remains.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Context checkpoint committed; managed-service original round dispatched
+
+Display host-context prerequisite commits as6dbbcc3 with93 staged checks in
+61.234seconds. Capture qualification88 and the four final controller checks
+remain their separate evidence scopes. No original-process advance is claimed.
+
+The successor display child starts real owned IOSurface/framebuffer/HID
+services in the acquired context, then measures original701 insertion and
+consuming207/initializer continuation. It keeps the unchanged202ba975 prefix
+and restores accepted425701eb independently. Its brief and dispatch receipt
+are `display-managed-brief.md` and `display-managed-dispatch.json` under
+`.cache/evidence/coordinator-prerequisites-dispatch-20261029-r1/`.
+Bootstrap lifetime/routing and auxiliary original launchctl/lsd children remain
+assigned to their owners; no extra child or probe runs in those containers.
+Return/cleanup target01:45 and the user's02:00 Beirut power-off remain binding.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
