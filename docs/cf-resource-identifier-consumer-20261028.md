@@ -1,5 +1,10 @@
 # CoreFoundation resource identifier consumer preparation
 
+The later [pinned consumer decoding](cf-resource-identifier-decoder-20261028.md)
+resolves the offline-image gap below. These earlier availability checks remain
+historical. The static constructor consumes FILEID and mount ID/FSID; the live
+mapped consumer and its actual decoded output still need authentication.
+
 Original availability checks, retained disassembly excerpts and input hashes are
 under `.cache/evidence/cf-resource-identifier-consumer-20261028-r1/`. A later
 background-search notification reports exit2/read errors and no additional

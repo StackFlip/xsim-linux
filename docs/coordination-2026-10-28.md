@@ -239,3 +239,24 @@ will capture the actual pre-main fault instruction, preserving the guarded
 environment-observer mode. No ledger count or GUI acceptance changes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Pinned resource identifier decoder
+
+The [consumer decoding](cf-resource-identifier-decoder-20261028.md) resolves the
+offline CoreFoundation input gap and pins its direct CoreServicesInternal
+consumer. Static instructions construct a 16-byte value from FILEID plus mount
+ID/FSID. Internal flag4 depends on requested masks; missing returned FILEID is
+zero-filled, and this constructor does not read PARENTID/LINKID/CLONEID.
+This does not prove a useful unique identifier or live API success. The freshly
+pinned CSI image still needs authentication against bootstrap's actual mapping.
+Evidence is `.cache/evidence/cf-resource-identifier-consumer-20261028-r2/report.md`.
+
+The report pointer and bounded findings were sent as context to the running
+bootstrap attribute/mount capture. Its scope and provider bytes are unchanged;
+no new sites are required in an in-flight capture. After the boundary is known,
+validate decoded fields, root normalization, constructor output and outer result
+with truthful partial masks. No original process ran in this source study and
+no gate or metric changes. Display's committed selector result is ec69a8e; its
+next live question is the actual pre-main SIGILL instruction.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
