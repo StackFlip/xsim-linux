@@ -1,7 +1,62 @@
 ## Status
-Blocker: With reversible memory-warning staging, the LaunchServices client opens and stats the file successfully, then waits in mach_msg_overwrite during original registration without a return; original lsd main remains unproved.
-Evidence: .cache/evidence/display-memory-warning-staging-20261028-r1/report.md
-Next: Reapply the qualified reversible staging and measure the pending original registration request and its receiving service.
+Blocker: The original registration client waits for notifyd check-in request ID1023; its message reaches a launchd-owned service queue, but no consuming notifyd receive or reply is proved before unload.
+Evidence: .cache/evidence/display-registration-request-20261028-r1/report.md
+Next: Measure why original notifyd exits before a service check-in and consuming receive can be joined to this pending request.
+
+## Registration request identified (2026-10-28)
+
+One original run retains client1397/birth1798263/Darwin60 entering main-thread
+call38 at1793187328.513108. A qualified passive observer reads its live pending
+buffer0x7fffffdff660 and one matching retained transport record. Header ID1023,
+bits0x1513, size0, remote0x1007/local0xb03/voucher0, send_size24, receive_size56
+and options0x314003 identify the libnotify server check-in contract. The provider
+reads24+0 bytes and sends kmsg0x7e56340087f0 to original launchd_sim1354/
+birth1791274/Darwin19, KQ77, waitq0x56c4498d7a18. These are pending-buffer and
+retained transport bytes, not entry-time snapshots. The preceding exchange's
+168-byte copyout/result0 is distinct; its unsampled payload does not prove a
+service-name lookup reply. No later LaunchServices RPC is inferred.
+
+Original notifyd1473/birth1807754 is authenticated through mapped backing,
+full SHA/UUID and live header/load commands, then dies before unload. An earlier
+notifyd authentication misses its already-retired lifetime and remains a refusal.
+Queue readiness, channel read requests and notifyd's own RPC returns do not join
+this exact request to a consuming receive, bootstrap check-in or service reply.
+The client remains pending until cleanup1793187570.798522; result268451845 at
+1793187571.594215 is cleanup interruption. Helper exit1 has no completed original
+client wait and is not an original client exit. Registration, lookup and original
+lsd main remain unproved. No provider/backend or service-job fix is made.
+
+The observer never attaches, signals or modifies targets and creates no helper.
+Initial and replacement qualifications pass on host/container with four threads'
+real SIG35 and raised/int3 trap counts, natural exit/fault and clean child waits.
+The initial passive observer captures0 calls and is replaced after qualifying
+zero-size header handling; the second captures the caller in the same original
+run. A separately qualified passive receiver observer captures0 calls. All attempts
+are retained. Finalizer initially fails touching a root-owned stop file from the
+host; its failure is retained, existing logs/environment are recovered, and the
+controller now uses the root container command for that write. No original replay.
+Scoped tests pass17 and compilation; a broad49-test display selection fails7
+historical getter/hardware-site assertions, preserved without a full-suite claim.
+
+Both selector and memory-warning transactions restore the exact baseline.
+Created var/var/run/empty0644 leaf are removed, existing data device88/inode162563506,
+UID/GID1000, mode and nanosecond atime/mtime match the transaction receipt.
+Both executed callers retain exactly one selector0; the unchanged six explicit
+service selectors1 and environment.json1 are preserved by the two-file transaction.
+Accepted425701eb/report0fe34c85, display-ofd-r7-prefix and
+state-control-r3-overlay are restored on owner1603/birth1830920,
+server1611/birth1830950.
+Settled-assets/host-bridge/Mach/data/census and final-assertions verify ten providers,
+687 assets, real bridge/socket/inhibitor, successful natural Mach control/ECHILD,
+no originals/tracers/zombies/debugger helpers, candidate/controller ECHILD.
+All GUI acceptance checks remain false. No other owner's runtime is operated.
+
+
+Only tools/run_display_owned_server.py, tools/observe_display_registration_request.py,
+tests/test_display_registration_request_observer.py and this note are edited.
+Commit and shared-document integration remain with the coordinator. No delegation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Memory-warning producer staging measured (2026-10-28)
 

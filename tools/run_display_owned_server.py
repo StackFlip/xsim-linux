@@ -462,7 +462,7 @@ def wait_passive_ready(process, receipt, timeout=15):
     raise RuntimeError('passive watcher did not arm before load')
 
 
-def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False):
+def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False):
     if environment:
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
@@ -473,6 +473,9 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     if fault:
         observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_client_fault.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'fault-observer/ready.json')
+    if registration:
+        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_registration_request.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'request-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        wait_passive_ready(observer, OUTPUT/'request-observer/ready.json')
     if memory:
         observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_memory_warning.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'memory-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'memory-observer/ready.json')
@@ -489,6 +492,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','sequential' if sequential else 'run',OUTPUT],430)
     finally:
         (OUTPUT/'watch-mainlog-stop').touch();watch.wait(timeout=15)
+        if registration: subprocess.run(D+['touch',str(OUTPUT/'request-observer/stop')],check=True)
         if observer is not None: observer.wait(timeout=20)
         with log.open('rb') as f:
             import shutil
@@ -569,7 +573,9 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'memory-prepare': environment_prepare(BASE/'display-client-sigill-20261028-r1')
+    if sys.argv[1] == 'registration-prepare': environment_prepare(BASE/'display-memory-warning-staging-20261028-r1')
+    elif sys.argv[1] == 'registration-measure': host_measure(sequential=True, registration=True)
+    elif sys.argv[1] == 'memory-prepare': environment_prepare(BASE/'display-client-sigill-20261028-r1')
     elif sys.argv[1] == 'memory-measure': host_measure(sequential=True, memory=True)
     elif sys.argv[1] == 'fault-prepare': environment_prepare(BASE/'display-child-selector-live-20261028-r1')
     elif sys.argv[1] == 'fault-measure': host_measure(sequential=True, fault=True)

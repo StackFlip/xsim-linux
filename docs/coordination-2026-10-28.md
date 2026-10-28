@@ -457,3 +457,36 @@ the measured frozen source. No competing full suite or debugger attach occurs.
 Display and auxiliary validation continue independently.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display pending libnotify request and authenticated notifyd exit
+
+Qualified passive sampling reads pending ID1023 and a matching retained
+call38 record: send24/receive56/options0x314003. It joins the caller to original
+launchd_sim's KQ77-owned queue. These are live pending bytes, not an entry-time
+header. The same-image notifyd contract names server check-in ID1023; preceding
+lookup payload/response is unsampled. Notifyd1473/birth1807754 is authenticated
+by mapped backing/full SHA/UUID/live header and dies before unload. Its own
+bootstrap service check-in, consuming receive and reply to this exact request
+remain unproved. Queue readiness/read requests do not establish that join.
+Evidence: `.cache/evidence/display-registration-request-20261028-r1/report.md`.
+
+The client remains pending until cleanup interruption268451845. Helperexit1
+has no completed original wait. Registration completion, lookup and original
+lsd main remain unproved. The observer never ptraces/signals/writes targets.
+Zero-size header handling is requalified before replacement within the same
+original run; the separate passive receiver observer captures0 pending calls.
+Scoped17 tests and compilation pass. Broad49 selection retains7 failures:
+three host/launcher SIGSEGV-status assertions and four getter-site arm-count
+assertions. They are not hidden by the scoped pass; no clean broad claim follows.
+Auxiliary's stable-source full suite remains an independent pending validation.
+
+The host finalizer's root-owned stop-file refusal is preserved. Its corrected
+root-container stop command is tested/qualified as a later source generation,
+without original replay. All four submitted source pins match. Exact selector/
+data bytes and metadata restore, and accepted owner1603/server1611 passes ten
+providers/687assets/bridge/Mach/census/ECHILD. No provider or ledger/acceptance
+change. Next display work measures original notifyd's startup/exit path and
+joins actual service check-in/consumption rather than inferring it from exec.
+Bootstrap's parent recovery and auxiliary validation continue independently.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
