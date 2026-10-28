@@ -1681,3 +1681,33 @@ Codex remains the default for future dispatches when available. Existing held
 mechanisms, queued questions and provider stops are unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap publication improvement; unote remains unmeasured
+
+Reviewed `.cache/evidence/bootstrap-unote-qualified-20261028-r1/report.md`.
+Root verifies six final source/test hashes and preserved staged/parent/derived
+pins. One failing service-stop trace spends5442.882ms in40 saves versus21.750ms
+ptrace. Missing-stage samples show rename/blk_mq_get_tag while target is stopped,
+without operands/continuous-stall proof or historical-cause attribution.
+
+Intermediate events now buffer until authenticated release checkpoints and final
+detach. A before/after regression preserves all40 events before marker creation
+and refuses the marker if publication fails; profiled fixed captures use10 saves.
+Startup12/profiled service-stop12/other25 controls pass. Failed hook exports now
+retain raw streams and receipts, and line tracing is explicitly opt-in.
+
+Baseline125 passes; interrupted invalid profiling and corrected125/22fail are
+retained. Final affected126/2fail/241.063seconds still fails helper cleanup.
+Both communicate(timeout7) receipts contain only the exiting server, empty
+cmdline, exit_group231 and blk_mq_get_tag or wait_for_commit. This is narrower
+current evidence, not a proved kernel teardown cause or historical clear.
+
+No original backboardd attach was attempted. The unote tuple, Status and queue
+stay unchanged; no counted original round follows this synthetic work. Accepted
+3939881/start3743529/providers/assets/inventory/accounts/roles/bridge/Mach pass.
+Global264 zombies have no birth attribution, so scoped checks are not a global
+cleanliness claim. Original-specific unote qualification remains necessary;
+helper timeout diagnosis and full-suite failures remain separate work.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

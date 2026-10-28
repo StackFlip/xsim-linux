@@ -493,3 +493,46 @@ integration remains pending; this documentation checkpoint records the verified
 diagnosis, child source pins and later path correction separately. Bootstrap's
 next child must retain a failing export and determine the overdue operation
 before claiming corrected qualification, then take its queued unote measurement.
+
+
+## Observer publication checkpoints and remaining helper exit waits, 2026-10-28
+
+Evidence: `.cache/evidence/bootstrap-unote-qualified-20261028-r1/report.md`.
+A profiled failing service-stop capture spends5442.882ms in40 saves versus
+21.750ms in ptrace calls. Another missing-stage capture samples rename82 and
+blk_mq_get_tag across two intervals spanning7.883/8.286seconds while the target
+is ptrace-stopped; operands and continuous blocking are unproved. This measures
+publication overhead, without attributing the earlier125/three-failure run.
+
+The observer now buffers intermediate events and saves at authenticated release
+markers and final detach. The regression fails before the change and passes
+afterward: all40 ordered events persist before a marker; failed publication
+prevents the marker. Fixed profiled captures use10 saves. Twelve startup and
+12 profiled service-stop/shutdown controls pass, plus25 other controls. Failed
+hook exports now retain commands, streams and receipts instead of disappearing.
+Profiler line tracing is explicitly opt-in to reduce diagnostic perturbation.
+
+The baseline125-case run passes in262.397seconds. An invalid profiling attempt
+is interrupted after a permission error; the corrected profiled125-case run has
+22 failures in590.930seconds. Final affected126-case run has two helper cleanup
+timeouts in241.063seconds. No bound, assertion or skip changes, retry-to-green
+claim, full discovery or original backboardd attachment occurs. The exact queued
+unote tuple stays Unverified. Root verifies six final source/test hashes and the
+unchanged parent/derived inputs and staged provenance.
+
+Both final failures are nested_baseline_worker communicate(timeout=7). Retained
+cleanup-timeout.json records only the server, no remaining descendant pipe
+holder, with empty cmdline and exit_group231 in progress. One samples
+blk_mq_get_tag, the other wait_for_commit. This narrows current cleanup diagnosis;
+it does not independently identify the kernel teardown operation or explain
+earlier historical failures. Keep the helper waits separate from observer event
+publication and from the original unote measurement.
+
+Accepted server3939881/start3743529, ten providers/72assets/22inventory/accounts,
+five roles, bridge and Mach checks pass.264 global zombies are retained without
+birth attribution; these scoped accepted checks do not prove global cleanliness.
+The wrong-container bridge lookup remains exit1 before host verification passes.
+A fresh exact unote observer still needs its own passing signal/trap/fault/detach
+qualification; unrelated historical suite failures grant no original result.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

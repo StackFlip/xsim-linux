@@ -22,3 +22,6 @@ class SyntheticProgressTests(unittest.TestCase):
             self.assertEqual(receipt['exit_code'], -signal.SIGSEGV)
             rows = [p for line in (output/'processes.jsonl').read_text().splitlines() for p in json.loads(line)['processes']]
             self.assertTrue(any(any(fd.get('target','').startswith('pipe:') for fd in p['fds'].values()) for p in rows))
+
+            self.assertTrue(any(p.get('tasks') for p in rows))
+            self.assertTrue(any('syscall' in t for p in rows for t in p.get('tasks', {}).values()))

@@ -6,6 +6,9 @@
 import argparse
 import ast
 import io
+import json
+from contextlib import contextmanager
+import time
 import os
 from pathlib import Path
 import re
@@ -125,6 +128,19 @@ def run_export(root, modules):
     return 0 if result.testsRun and result.wasSuccessful() and not result.skipped else 1
 
 
+@contextmanager
+def export_directory(base):
+    work = Path(tempfile.mkdtemp(prefix='staged-', dir=base))
+    outcome = {}
+    try:
+        yield work, outcome
+    finally:
+        if outcome.get('exit_code') == 0:
+            shutil.rmtree(work)
+        else:
+            print('Observer check: retained export ' + str(work), flush=True)
+
+
 def staged(root, base=BASE):
     paths = changed_paths(git(root, 'diff', '--cached', '--name-status', '-z', '--find-renames'))
     if not any(p.startswith(('tools/', 'tests/')) or p in MAINTENANCE for p in paths):
@@ -151,8 +167,7 @@ def staged(root, base=BASE):
         print('Observer check: no affected observer tests.')
         return 0
     base.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='staged-', dir=base) as temporary:
-        work = Path(temporary)
+    with export_directory(base) as (work, outcome):
         export = work/'tree'
         export.mkdir()
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
@@ -219,8 +234,15 @@ os.execv(DOCKER, [DOCKER, *args])
                 target.mkdir()
             env[key] = str(target)
         print('Observer check: staged tree ' + tree + ': ' + ', '.join(modules), flush=True)
-        result = subprocess.run([sys.executable, '-B', str(export/'tools/check_observers.py'), '--run', *modules],
-                                cwd=export, env=env, check=False)
+        command = [sys.executable, '-B', str(export/'tools/check_observers.py'), '--run', *modules]
+        started = time.monotonic()
+        with (work/'stdout').open('wb') as out, (work/'stderr').open('wb') as err:
+            result = subprocess.run(command, cwd=export, env=env, check=False, stdout=out, stderr=err)
+        outcome.update(exit_code=result.returncode, command=command, environment=env,
+                       elapsed_seconds=time.monotonic()-started, tree=tree, modules=modules)
+        (work/'receipt.json').write_text(json.dumps(outcome, indent=2)+'\n')
+        sys.stdout.write((work/'stdout').read_text())
+        sys.stderr.write((work/'stderr').read_text())
     if git(root, 'write-tree').strip().decode() != tree:
         raise ValueError('index changed during observer qualification')
     return result.returncode

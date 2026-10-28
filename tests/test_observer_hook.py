@@ -1,5 +1,6 @@
 """Path selection, preserved hooks and real staged/unstaged divergence."""
 import os
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,20 @@ import check_observers as checker
 
 
 class ObserverHookTests(unittest.TestCase):
+    def test_export_retains_failure_and_exception_but_removes_success(self):
+        with tempfile.TemporaryDirectory() as base:
+            with checker.export_directory(Path(base)) as (failed, outcome):
+                (failed/'raw').write_text('failure stream')
+                outcome['exit_code'] = 1
+            self.assertEqual((failed/'raw').read_text(), 'failure stream')
+            with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+                with checker.export_directory(Path(base)) as (interrupted, outcome):
+                    raise RuntimeError('interrupted')
+            self.assertTrue(interrupted.exists())
+            with checker.export_directory(Path(base)) as (passed, outcome):
+                outcome['exit_code'] = 0
+            self.assertFalse(passed.exists())
+
     def test_nul_paths_include_both_rename_names_and_newlines(self):
         self.assertEqual(checker.changed_paths(b'R100\0tools/old observer.py\0tools/new\nobserver.py\0M\0docs/a.md\0'),
                          {'tools/old observer.py', 'tools/new\nobserver.py', 'docs/a.md'})
@@ -79,6 +94,14 @@ class ObserverHookTests(unittest.TestCase):
         result = self.check()
         self.assertEqual(result.returncode, 1, result.stdout+result.stderr)
         self.assertIn('99 != 7', result.stderr)
+        retained = Path(next(line.removeprefix('Observer check: retained export ')
+                             for line in result.stdout.splitlines()
+                             if line.startswith('Observer check: retained export ')))
+        self.assertEqual((retained/'stderr').read_text(), result.stderr)
+        receipt = json.loads((retained/'receipt.json').read_text())
+        self.assertEqual(receipt['exit_code'], 1)
+        self.assertEqual(receipt['tree'], self.git('write-tree').strip().decode())
+        self.assertEqual((retained/'tree/tools/tiny_observer.py').read_text(), 'VALUE = 99\n# unrelated unstaged change\n')
         self.assertEqual(source.read_text(), 'VALUE = 7\n# worktree fixed but index still broken\n')
 
     def test_c_source_and_header_select_real_staged_compilation(self):

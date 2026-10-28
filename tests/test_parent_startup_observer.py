@@ -170,6 +170,30 @@ int main(int argc,char **argv){
 
 
 class ParentStartupObserverTests(unittest.TestCase):
+    def test_events_buffer_until_checkpoint_and_checkpoint_precedes_release_marker(self):
+        # A slow atomic replacement must not run once for every nested event.
+        with tempfile.TemporaryDirectory() as tmp:
+            observer = OBSERVER.Observer.__new__(OBSERVER.Observer)
+            observer.output = Path(tmp)
+            observer.record = dict(events=[])
+            writes = []
+            def save(path, record):
+                self.assertFalse((observer.output/'phase-3-armed').exists())
+                writes.append(json.loads(json.dumps(record)))
+            with patch.object(OBSERVER, 'save', side_effect=save):
+                for i in range(40):
+                    observer.emit('hardware', sequence=i)
+                self.assertEqual(writes, [])
+                observer.publish_marker('phase-3-armed')
+            self.assertEqual(len(writes), 1)
+            self.assertEqual([e['sequence'] for e in writes[0]['events']], list(range(40)))
+            self.assertTrue(all(e['monotonic_ns'] for e in writes[0]['events']))
+            self.assertTrue((observer.output/'phase-3-armed').exists())
+            with patch.object(OBSERVER, 'save', side_effect=OSError('publication failed')):
+                with self.assertRaisesRegex(OSError, 'publication failed'):
+                    observer.publish_marker('unload-armed')
+            self.assertFalse((observer.output/'unload-armed').exists())
+
     def test_hardware_slots_and_write_restrictions(self):
         with self.assertRaisesRegex(ValueError,'debug-register'):
             OBSERVER.ptrace(OBSERVER.POKEUSER,os.getpid(),0,1)

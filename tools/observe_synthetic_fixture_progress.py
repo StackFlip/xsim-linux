@@ -20,6 +20,17 @@ def context(pid):
             row[name] = (root / name).read_text().replace('\0', ' ')
         except OSError as error:
             row[name] = {'error': str(error)}
+    row['tasks'] = {}
+    try:
+        for task in (root / 'task').iterdir():
+            detail = row['tasks'][task.name] = {}
+            for name in ('stat', 'status', 'wchan', 'syscall'):
+                try:
+                    detail[name] = (task / name).read_text()
+                except OSError as error:
+                    detail[name] = {'error': str(error)}
+    except OSError as error:
+        row['task_error'] = str(error)
     row['fds'] = {}
     try:
         for fd in (root / 'fd').iterdir():

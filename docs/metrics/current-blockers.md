@@ -43,6 +43,15 @@ three failing affected hook checks. Full discovery still
 has four failures. See [instrumented intervals](../observer-suite-diagnosis-20261028.md#instrumented-arming-intervals-2026-10-28)
 and `.cache/evidence/fixture-arming-intervals-20261028-r1/report.md`.
 
+Later bootstrap maintenance reduces startup event publication from40 saves to10,
+with ordered-event/release-marker/failure controls and12 profiled startup cases
+passing. Final affected126-case run still has two nested-helper cleanup timeouts;
+retained samples show server exit_group with filesystem wait channels, without
+a joined kernel teardown cause. No original backboardd attachment occurred.
+See [publication and exit waits](../observer-suite-diagnosis-20261028.md#observer-publication-checkpoints-and-remaining-helper-exit-waits-2026-10-28)
+and `.cache/evidence/bootstrap-unote-qualified-20261028-r1/report.md`. Full
+discovery's four failures remain a separate unresolved scope.
+
 ## Current measured dependencies
 
 | Dependency | Owner, evidence and next action |

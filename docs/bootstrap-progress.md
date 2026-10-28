@@ -13,6 +13,41 @@ original-process advance remains.
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
 
+## Startup publication measurement and remaining qualification, 2026-10-28
+
+Evidence is `.cache/evidence/bootstrap-unote-qualified-20261028-r1/report.md`.
+The missing-stage diagnostic samples observer3718480 in rename82 at
+blk_mq_get_tag across two intervals spanning7.883/8.286seconds while target3718477
+is ptrace-stopped. Operands are not decoded; sample continuity is unproved.
+A separate failing service-stop capture spends5442.882ms across40 saves,
+including measured replacement calls417/397/344ms; ptrace totals21.750ms.
+These are current diagnostic results, not attribution of the historical125/3 run.
+
+The authored observer now buffers events and publishes the complete timestamped
+record before each release marker and at final detach. A regression fails before
+and passes after, retaining event order and refusing release after publication
+failure. Startup12 and profiled service-stop/shutdown12 checks pass with unchanged
+bounds and assertions; measured fixed captures make10 saves each. Other25 controls
+and retained-export integration pass. Final affected126 runs in241.063seconds
+with two nested-helper seven-second timeouts. Full qualification remains failed.
+Earlier unchanged125 pass/262.397seconds, interrupted profiler permission failure,
+and corrected diagnostic125/22fail/590.930seconds remain separate. All exported
+program pins remain intact. No original backboardd attach or lifetime measurement
+occurs; the requested request/right/knote/unote/delete/delivery/ack/receive tuple
+remains Unverified. Held multithread modes remain held.
+
+No authored original staging or managed hosts are changed. Accepted3939881/
+start3743529 passes ten providers,72assets,22inventory/account entries,five roles,
+Mach and quiet original/tracer census. Host bridge598907/start528859 authenticates
+by executable and socket; the initial wrong-container bridge lookup fails and is
+retained separately. Final census retains264 zombies without birth attribution.
+The six staged fixture blobs and original delivery pins/provenance remain intact.
+No index change, commit, delegation, native/provider repair, shared-doc change or
+acceptance advance occurs. Coordinator integration is pending; next resolve the
+two helper timeouts, then qualify the exact current unote observer before attach.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Selected mount lower return and thread errno, 2026-10-28
 
 Fresh original lsd3939442/start3705217 reuses frozen800519f4 and prepared bprp.

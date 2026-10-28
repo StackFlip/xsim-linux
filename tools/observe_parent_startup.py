@@ -24,6 +24,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from observe_parent_unload import authenticate, identity, number, save, sha256, image_offset, PARENT_SHA
 from parent_signal_route import SignalRoute, validate_route
 
+# Synthetic diagnostics are explicitly opt-in and retain frozen controller bytes.
+if os.environ.get('XSIM_FIXTURE_ARMING_DIAGNOSTICS'):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    from diagnose_fixture_arming import install_from_environment
+    install_from_environment()
+
 LIBC = ctypes.CDLL(None, use_errno=True)
 LIBC.ptrace.restype = ctypes.c_long
 LIBC.ptrace.argtypes = (ctypes.c_uint, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
@@ -139,10 +145,15 @@ class Observer:
 
     def emit(self, kind, **fields):
         self.record['events'].append(dict(kind=kind, monotonic_ns=time.monotonic_ns(), unix_ns=time.time_ns(), **fields))
-        self.flush()
 
     def flush(self):
         save(self.output/'observation.json', self.record)
+
+    def publish_marker(self, name):
+        # Persist every buffered event before the controller can release a target.
+        # Intermediate nested events need no separate filesystem replacement.
+        self.flush()
+        (self.output/name).touch()
 
     def memory(self, address, size):
         with open('/proc/%d/mem' % self.pid, 'rb', buffering=0) as stream:
@@ -301,7 +312,7 @@ class Observer:
         self.emit('phase-armed', phase=self.phase, name=self.config['phases'][self.phase]['name'],
                   authentication=auths, threads=sorted(self.threads),
                   callback_send_coverage='ONLY sites listed in per-thread intervals; no continuity across phases')
-        (self.output/('startup-armed' if self.phase == 0 else 'phase-%d-armed' % self.phase)).touch()
+        self.publish_marker('startup-armed' if self.phase == 0 else 'phase-%d-armed' % self.phase)
         self.child_check()
         for tid in list(self.stopped):
             self.resume(tid, self.pending_signals.get(tid,0))
@@ -338,7 +349,7 @@ class Observer:
                 self.route.capture('recheck', {}, self.pid, slide)
             self.census('before-unload', require_stopped=True)
             self.emit('unload-ready', phase=self.phase, child_authentication=self.child_auth)
-            (self.output/'unload-armed').touch()
+            self.publish_marker('unload-armed')
             for tid in list(self.stopped):
                 self.resume(tid, self.pending_signals.get(tid,0))
 
@@ -518,6 +529,7 @@ class Observer:
                 raise ValueError('preexisting hardware debugger state')
             self.emit('wrapper-authenticated', identity=state, exec_argv=self.config['exec_argv'],
                       association_evidence=self.config['association_evidence'])
+            self.flush()
             self.resume(self.pid)
             # Opening/writing only the authored FIFO releases the owned wrapper.
             self.release_fd = os.open(gate,os.O_RDWR|os.O_NONBLOCK)

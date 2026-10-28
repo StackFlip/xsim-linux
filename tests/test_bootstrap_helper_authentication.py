@@ -14,16 +14,33 @@ import struct
 from unittest.mock import patch
 import sys
 
-W = Path(os.environ.get('XSIM_R54_CORRECTION_SOURCE', str(Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/attempt-2-codex-correction'))).resolve()
+RETAINED = Path(os.environ.get('XSIM_HELPER_AUTH_EVIDENCE_ROOT', str(Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54'))).resolve()
+W = Path(os.environ.get('XSIM_R54_CORRECTION_SOURCE', str(RETAINED / 'attempt-2-codex-correction'))).resolve()
 sys.path.insert(0, str(W))
 import helper_auth
 import launch_observer
 import controller
 BASE = Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT', '/mnt/DATA/xsim-linux-cache/r54-helper-auth-fixtures'))
 
+# Synthetic diagnostics are explicitly opt-in and retain frozen controller bytes.
+if os.environ.get('XSIM_FIXTURE_ARMING_DIAGNOSTICS'):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+    from diagnose_fixture_arming import install_from_environment
+    install_from_environment()
+
 
 def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def nested_source_environment():
+    # The hook export's evidence symlink can name a host-only checkout path.
+    # DATA's canonical paths select the same retained bytes in the container.
+    result = ['XSIM_HELPER_AUTH_EVIDENCE_ROOT='+str(RETAINED),
+              'XSIM_R54_CORRECTION_SOURCE='+str(W)]
+    if os.environ.get('XSIM_FIXTURE_ARMING_DIAGNOSTICS'):
+        result.append('XSIM_FIXTURE_ARMING_DIAGNOSTICS='+os.environ['XSIM_FIXTURE_ARMING_DIAGNOSTICS'])
+    return result
 
 
 def start_ticks(pid):
@@ -105,7 +122,15 @@ def nested_baseline_worker(build, qualified=False):
             (directory / 'final-process-context.json').write_text(json.dumps(dict(
                 observer=capture(os.getpid()), chain=[capture(p['pid']) for p in before['chain']]), indent=2) + '\n')
         (directory / 'stop').touch()
-        out, err = child.communicate(timeout=7)
+        try:
+            out, err = child.communicate(timeout=7)
+        except subprocess.TimeoutExpired as error:
+            from tools.observe_synthetic_fixture_progress import sample
+            (directory/'cleanup-timeout.json').write_text(json.dumps(dict(
+                child_pid=child.pid, child_poll=child.poll(),
+                stdout=repr(error.stdout), stderr=repr(error.stderr),
+                processes=sample(child.pid,str(directory))),indent=2)+'\n')
+            raise
         (directory / 'server.stdout').write_text(out)
         (directory / 'server.stderr').write_text(err)
         (directory / 'invocation.json').write_text(json.dumps(dict(command=command,
@@ -125,6 +150,7 @@ class NestedNamespacePrerequisiteTests(unittest.TestCase):
                    '/usr/bin/python3', '-B', '-c',
                    'from test_bootstrap_helper_authentication import nested_baseline_worker; import sys; nested_baseline_worker(sys.argv[1],sys.argv[2]=="1")',
                    str(AuthenticationFixture.root), '1' if qualified else '0']
+        command[command.index('env')+1:command.index('env')+1] = nested_source_environment()
         started = time.time()
         result = subprocess.run(command, capture_output=True, text=True, timeout=25)
         (directory / 'command.stdout').write_text(result.stdout)
@@ -140,7 +166,7 @@ class NestedNamespacePrerequisiteTests(unittest.TestCase):
         self.run_nested(qualified=True)
 
 
-PRELOOKUP = Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/owned-nested-prelookup-corrections-20261027-r1'
+PRELOOKUP = RETAINED / 'owned-nested-prelookup-corrections-20261027-r1'
 
 
 def prelookup_nested_worker(build, output, case):
@@ -488,6 +514,7 @@ class OwnedNestedPrelookupTests(unittest.TestCase):
             'PYTHONPATH=/workspace:/workspace/tests','/usr/bin/python3','-B','-c',
             'from test_bootstrap_helper_authentication import prelookup_nested_worker;import sys;prelookup_nested_worker(*sys.argv[1:])',
             str(AuthenticationFixture.root),str(output/'capture'),case]
+        command[command.index('env')+1:command.index('env')+1] = nested_source_environment()
         start=time.time();r=subprocess.run(command,capture_output=True,text=True,timeout=65)
         (output/'stdout').write_text(r.stdout);(output/'stderr').write_text(r.stderr)
         (output/'run.json').write_text(json.dumps(dict(command=command,exit_code=r.returncode,elapsed_seconds=time.time()-start),indent=2))
@@ -511,7 +538,7 @@ class OwnedNestedPrelookupTests(unittest.TestCase):
 
 def nested_contract_cases(fixture, directory, chain, capture):
     import plistlib
-    n = Path(__file__).resolve().parents[1] / '.cache/evidence/bootstrap-lsd-post-getattrlist-20261026-r54/helper-namespace-preparation-20261027-r1'
+    n = RETAINED / 'helper-namespace-preparation-20261027-r1'
     n = n.resolve()
     correction = n.parent / 'mount-resolver-correction-20261027-r1'
     modules = {}
