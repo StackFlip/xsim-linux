@@ -1903,3 +1903,23 @@ still required. This checkpoint changes no Status, queue, metric or GUI gate.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+## Bootstrap partial observer preservation checkpoint
+
+The same preservation result retains the recovered backboardd observer with
+five new preservation tests. Both live entry points now refuse execution before
+side effects, and populated event joins can report at most Partial. These tests
+do not qualify signal delivery, debugger detach or event identity/order. The
+missing stop-event signal recording and mismatched output paths remain explicit
+in `.cache/evidence/coordinator-resume-preservation-20261028-r1/report.md`.
+Root's seven-file hash comparison includes both new bootstrap files.
+
+The next bootstrap owner repairs and qualifies the exact observer before an
+original attach, then measures the queued unote lifetime. Auxiliary checkpoint
+879d414 passes 47 staged-index checks. The combined preservation child passes
+57 offline tests; neither scope replaces the historical full-suite failures.
+No new original process runs, Status or queue changes, metric clears or GUI
+acceptance claims follow either preservation checkpoint.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
