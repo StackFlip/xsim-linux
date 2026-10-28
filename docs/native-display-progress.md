@@ -1,7 +1,46 @@
 ## Status
 Blocker: Original launchd_sim now returns a successful client spawn, but the client disappears without its first logging witness, so original lsd registration and application lookup remain unproved.
-Evidence: .cache/evidence/display-liblaunch-spawn-contract-20261027-r1/report.md
-Next: Test the logged non-UI LaunchServices client with its injected UI initializer disabled only in the caller environment, then measure original lsd registration and applicationProxyForIdentifier.
+Evidence: .cache/evidence/coordinator-recovery-display-20261028-r1/report.md
+Next: After coordinator integration and display resumption, validate the log path under the same Darwin identity, then measure whether disabling the UI initializer only in the non-UI caller reaches main and original LaunchServices registration and lookup.
+
+## Display preservation verifies no initializer comparison ran (2026-10-28)
+
+The retained display-ls-client-init-scope-20261027-r1 directory contains only
+technical-brief.md and brief-record.json. Its brief SHA-256 matches
+d781f10c9cc0085d47a04786f38641d95d3a81071dc90c7bae1e837d29f10f03.
+There is no comparison report, command receipt, same-identity log-write control
+or flag-zero result. The interrupted coordinator records the user's display
+pause and says it will not start that task, followed by the user's immediate
+stop. This was a user stop, with no capacity or filter rejection found. The
+metadata naming Codex gpt-6.1-sol is preparation, not proof of execution.
+
+Offline checks against the preceding report, summary and original receipts
+retain the result already committed as 9ef3943. All three actual client
+requests contain exactly one XSIM_RUNTIME_HOST_INIT=1. Original spawn returns
+0/child79, explicit stdio separately returns45/PID-1, and the logged client
+returns0/child192. Authenticated original launchd_sim, the first client's
+original Foundation/CoreServices mappings and the logged client's backend
+exec expansion establish that limited advance.
+Neither a first-main witness nor original lsd execution, registration or
+applicationProxyForIdentifier is proved. Later wait3/status-1 supplies no
+natural terminal status. The constructor remains a lead; its failure phase
+and exit78 are not measured. The missing log also lacks a same-identity
+write/open control. No initializer comparison benefit can be claimed.
+
+Historical restoration receipts agree on accepted425701eb/report0fe34c85,
+display-ofd-r7-prefix and display-state-control-r3-overlay, ten provider hashes,
+687 assets, server20081/start11418177 under subreaper20074/start11418163,
+bridge23335/start90527/socket/inhibitor, no originals or tracers, and the same
+six zombies. These describe the prior run, not present liveness after shutdown.
+The 32-test controller receipt passes with zero skips, exit0, 5.770 seconds
+inside a 6.245-second wrapper. Image/provider pins and selected raw-receipt
+hashes are retained in the recovery verification.json. No new test or live
+operation runs. This preservation changes only this tracked note; source/test
+changes belonging to bootstrap remain untouched. No gate or acceptance result
+changes, and the coordinator owns the pending integration commit.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 
 ## Display account correction and original client spawn (2026-10-27)
 
