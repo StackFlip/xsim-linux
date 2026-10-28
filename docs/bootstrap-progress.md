@@ -13,6 +13,54 @@ original-process advance remains.
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
 
+## Deferred backboardd unote measurement, 2026-10-28
+
+Unverified. The accepted 85fc6aad composition and existing bootstrap-r45-prefix
+run the retained original UI recipe with relocated authored configuration.
+Attempt1 loads original launchd_sim but its registrar fails because the managed
+bridge hosts were omitted. Its commands, failure and passing owner restoration
+remain evidence. Attempt2 starts the existing three bridge hosts and registers
+the parent successfully. Original backboardd3863155/start2408745 and its parent
+3863132/start2403740 authenticate through mapped image device/inode, original
+SHA-256 and live instruction bytes. Independent post-exec passive sampling
+matches libdispatch receive entry0x26b63 and historical fault site0x26b9b.
+Those mapped bytes do not prove execution at either site.
+
+The108 startup samples show one backboardd thread, including Linux pread64 and
+openat file-loading waits. Their paths and Apple callers are not decoded.
+Original main/consuming-receive entry, request/right/knote/unote generation,
+disabled state, delete flags/result, terminal event/ack and owner before
+consumption remain unobserved. Accepted server logging yields an empty interval.
+No survival or later cleanup is treated as passage of DELETE341/delivery343/
+receive348 from the historical capture. The remaining condition is a qualified
+observation of that exact current original lifetime tuple. No backend repair,
+ledger clear or acceptance claim follows.
+
+Explicit unregister0 and unload0 precede the cleanup samples; no explicit
+SIGKILL is sent. Natural cancellation, terminal wait status and acknowledgement
+are not inferred. Attempt2's immediate final host-membership assertion fails and
+remains a failed controller result. The separate settled checker passes on the
+same accepted server3862419/start2095088: ten provider hashes,72 assets,22 retained
+inventory entries, accounts, five host roles, Mach list and original/tracer-free
+census. Power bridge598907/start528859, its executable and socket identity match
+before/after; Qt diagnostic is reaped. Configuration sources are unchanged.
+No provider install, new prefix, Apple edit, native change, debugger attachment,
+broad suite, delegation or commit occurs. All inherited stops and multithread
+observer qualification failures remain binding.
+
+Evidence is `.cache/evidence/bootstrap-backboardd-unote-20261028-r1/report.json`,
+with every attempt's commands/streams/exits/times, original image and composition
+pins, passive samples, mapped ABI proofs, restoration and source hashes.
+Seven focused tests pass with zero skips. The new passive reader invokes the
+existing process/mapped-image sampler without ptrace or breakpoints. Its first
+snapshot precedes SETEXEC; the separate post-exec snapshot authenticates the
+actual backboardd image. Historical generated-file hashes in the relocated
+manifest are not treated as target validation. Commit remains coordinator-owned.
+Status and the queued question above are preserved verbatim for this side round.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Validator and audited identifier capture, 2026-10-28
 
 The root-owned historical validator files are confirmed empty by authorized

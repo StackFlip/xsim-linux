@@ -829,3 +829,11 @@ Queued question for bootstrap on `xsim-bootstrap`, after current work: does
 original backboardd retain the owner through disabled-DISPATCH2 deletion and
 terminal acknowledgement? Capture that same delete/delivery/receive lifetime;
 kernel owns any backend defect demonstrated by it. No new live task starts here.
+
+The queued bootstrap replay on 2026-10-28 authenticates original backboardd
+3863155/start2408745 and its mapped libdispatch sites, but samples only file
+loading. The delete/acknowledgement/owner tuple remains unobserved, so this item
+stays **Unverified** and queued. Both failed controller attempts are retained;
+the separate settled restoration passes. See
+`.cache/evidence/bootstrap-backboardd-unote-20261028-r1/report.json`.
+No count changes or original-operation passage follow from this replay.

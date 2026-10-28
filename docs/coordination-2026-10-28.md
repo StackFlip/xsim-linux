@@ -760,3 +760,29 @@ and the earlier qualification sources remain unchanged. This is coordinator
 hook maintenance under the workflow, with no original run or runtime clear.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Queued backboardd unote replay remains unverified
+
+The bootstrap-owned replay authenticates original backboardd3863155/start2408745
+and its libdispatch backing/live bytes. Its108 passive startup samples show file
+loading, without original main, consuming receive or the requested disabled-
+DISPATCH2 delete/terminal acknowledgement/owner lifetime. The stale item remains
+Unverified and its durable queue is unchanged; no count or Status line changes.
+
+Attempt1 fails registration with managed hosts omitted. Attempt2 registers with
+those hosts, but its immediate final membership check fails. Both failures remain
+recorded. The separate settled owner check passes on accepted3862419/start2095088,
+with ten providers,72 assets, inventory/accounts, five host roles, Mach and clean
+original/tracer census. Power bridge598907/start528859 is identical. Explicit
+unregister/unload both return0; no explicit SIGKILL occurs. Cleanup is not proof
+of the missing terminal acknowledgement. Seven focused tests pass; source pins
+match the four delivered tools/tests. Evidence:
+`.cache/evidence/bootstrap-backboardd-unote-20261028-r1/report.json`.
+
+A qualified observation of the exact lifetime tuple remains queued. Bootstrap's
+next higher-priority original step receives the now-frozen raw-platform trace
+for lsd's successful IDENTITY/platform boundary; the side replay supplies no
+reason to change signing behavior or the primary blocker.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
