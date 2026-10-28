@@ -719,3 +719,28 @@ The new lsd Mach wait is unclassified; container errors occur during cleanup.
 No distinct new obstacle is assigned until its operation and result are measured.
 Evidence: `.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/measurement-summary.json`.
 The recorded balance remains69new/60cleared/9; four GUI checks remain false.
+
+## Stale review
+
+Review date: 2026-10-28. These six annotations reconcile retained evidence only.
+Historical daily counts and all CSV values stay unchanged. "Passed later" cites
+an existing owner measurement and adds no new clear. Unverified questions are
+queued after current work in the day's coordination note; no live task is started
+for this review.
+
+### Core startup null worker / iOSUser domain rejects
+
+Counted 2026-10-13, bootstrap. **Superseded** by the separately counted null
+prepare hook on 2026-10-13, cleared there as null prepare/fork hook by `db713d7`.
+`af1d8a0` records the compound symptom; `148ceab` identifies the null spawn-hook
+call and demonstrates dual-domain import. Evidence is
+`.cache/evidence/bootstrap-v5-callback-capture/verification.json:8`, the null
+`_sys_posix_spawn` table call at offset0x70. The later original spawn is in
+`.cache/evidence/bootstrap-v7-runningboard/warm/launchd.log:25` and `:26`:
+original xpcproxy is spawned and reports `SPAWNED, code = 0`.
+
+The domain wording needs its original scope. That same log still records
+cross-session error134 at lines17-18 and completes bootstrap import at lines19
+and38. It proves completed dual-domain imports, not disappearance of rejection
+messages, daemon main, full lifecycle or GUI acceptance. This annotation adds
+no second clear for the already counted spawn-hook repair.

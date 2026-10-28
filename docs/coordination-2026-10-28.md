@@ -122,3 +122,21 @@ join. No backend implementation is authorized by that research result alone;
 the coordinator will assign the next measured correction from its evidence.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Stale review
+
+The user requested three read-only owner audits of six historical counted items.
+Codex gpt-6.1-sol/high performed bootstrap, kernel and display audits without
+container access, original runs or source changes. Results are annotated under
+[stale review](metrics/blocker-ledger.md#stale-review); counts remain unchanged.
+Any unverified question goes into the owner queue below, after current work.
+The current full-suite and original-runtime priorities stay intact.
+
+Bootstrap result: core startup null worker / iOSUser rejects is **Superseded**
+by the separately counted null prepare/fork hook, ledger2026-10-13, `db713d7`.
+Original passage is `bootstrap-v7-runningboard/warm/launchd.log:25-26` under
+`.cache/evidence/`; the same log retains expected cross-session errors and
+completed imports. No daemon-lifecycle or extra-clear claim follows. No queued
+measurement is needed for that duplicate counted item.
+
+Audit model: OpenAI gpt-6.1-sol.
