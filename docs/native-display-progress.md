@@ -1,7 +1,35 @@
 ## Status
-Blocker: The LaunchServices client executes with initializer flag one and its project constructor exits 78 after initialization returns 1102, before its main witness or original lsd calls.
-Evidence: .cache/evidence/display-client-environment-20261028-r2/report.md
-Next: Finish the finite staging consumer inventory and stable-source test validation, then measure a candidate that lets the non-UI caller select initializer zero while preserving explicit service settings.
+Blocker: The LaunchServices client executes with initializer zero but terminates with SIGILL and original wait status132 before its main witness or original lsd API calls.
+Evidence: .cache/evidence/display-child-selector-live-20261028-r1/report.md
+Next: Identify the client pre-main SIGILL instruction and whether the preceding header-mapping116 and csops status-45 failure causes it, while preserving the original observer guard.
+
+## Finite Child selector correction measured (2026-10-28)
+
+One sequential load/unload session after checkpoint7100049 measures exactly one
+executed selector0 for both simulator witness1848 and LS client1877. The witness
+reaches main as UID/eUID1000 with natural original spawn0/child41/wait0/status0.
+The client reaches original spawn0/child63/wait0/status132 and helper exit78,
+before its main witness. Foundation/CoreServices, registration, lookup and
+original lsd remain unobserved. Header-mapping receipt116 and csops status-45
+precede SIGILL; its instruction and causal connection are unresolved.
+
+The controller omits only the Child key through a reversible two-file generated
+staging delta. Environment.json, six explicit service selectors1, libraries,
+accounts, stdio, helpers/providers and real Preferences remain. Both observed
+xpcproxy one-shots and target exec environments are retained. No explicit
+service target or additional dependency is authenticated. The passive watcher
+initially fails on the wrong xpcproxy filename, then captures within the same
+session; missing pre-load coverage remains a limit. A tested ready gate now
+prevents that startup failure from silently permitting another load.
+
+Exact staging bytes/metadata and accepted425701eb/report0fe34c85 are restored
+under fresh owner1981/server1989. Ten providers/687 assets, real bridge and Mach
+control pass, both owners reach ECHILD, and no originals/tracers/zombies remain.
+Thirteen focused tests pass, zero skips. The1009-test checkpoint is not later
+certification. No replay, debugger, provider rebuild, new prefix, shared change,
+commit or delegation. Coordinator integration and shared gate update are pending.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Read-only staging and trap follow-ups (2026-10-28)
 

@@ -33,3 +33,21 @@ class ExecutedEnvironment(unittest.TestCase):
   from run_display_ls_client import executed_environment
   result=executed_environment(os.getpid())
   self.assertEqual(bytes.fromhex(result['environment_hex']),Path('/proc/self/environ').read_bytes())
+
+class FiniteStaging(unittest.TestCase):
+ def test_two_file_delta_and_exact_restoration(self):
+  import tempfile,plistlib,json,hashlib,os
+  from run_display_ls_client import finite_child_candidate,JOBS
+  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-child-selector-live-20261028-r1') as tmp:
+   root=Path(tmp);c=root/'configuration';c.mkdir();(c/'jobs').mkdir();out=root/'out';out.mkdir()
+   for name in JOBS:(c/'jobs'/(name+'.plist')).write_bytes(plistlib.dumps({'EnvironmentVariables':{'XSIM_RUNTIME_HOST_INIT':'1'}}))
+   (c/'environment.json').write_text(json.dumps({'XSIM_RUNTIME_HOST_INIT':'1'}))
+   (c/'launchd_bootstrap.plist').write_bytes(plistlib.dumps({'Bootstrap':{'Child':{'XSIM_RUNTIME_HOST_INIT':'1','KEEP':'yes'}}},sort_keys=False))
+   hashes={str(p.relative_to(c)):hashlib.sha256(p.read_bytes()).hexdigest() for p in c.rglob('*') if p.is_file()}
+   (c/'manifest.json').write_text(json.dumps({'generated_files':hashes}))
+   before={str(p.relative_to(c)):(p.read_bytes(),p.stat().st_mode,p.stat().st_uid,p.stat().st_gid) for p in c.rglob('*') if p.is_file()}
+   finite_child_candidate(c,out)
+   self.assertNotIn('XSIM_RUNTIME_HOST_INIT',plistlib.loads((c/'launchd_bootstrap.plist').read_bytes())['Bootstrap']['Child'])
+   self.assertEqual({n for n,v in before.items() if (c/n).read_bytes()!=v[0]}, {'launchd_bootstrap.plist','manifest.json'})
+   finite_child_candidate(c,out,restore=True)
+   self.assertEqual(before,{n:((c/n).read_bytes(),(c/n).stat().st_mode,(c/n).stat().st_uid,(c/n).stat().st_gid) for n in before})

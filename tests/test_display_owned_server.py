@@ -4,19 +4,19 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from run_display_owned_server import OwnedTree,Command
 class Ownership(unittest.TestCase):
  def test_natural_fault_and_cleanup_are_distinct(self):
-  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-client-environment-20261028-r2') as d:
+  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-child-selector-live-20261028-r1') as d:
    tree=OwnedTree(Path(d)/'owner')
    r=tree.run(Command('fault',(sys.executable,'-c','import os,signal; signal.signal(signal.SIGRTMIN+1,lambda *a:None); signal.signal(signal.SIGTRAP,lambda *a:None); os.kill(os.getpid(),signal.SIGRTMIN+1); os.kill(os.getpid(),signal.SIGTRAP); os.kill(os.getpid(),signal.SIGSEGV)'),3))
    self.assertEqual(r['primary_exit'],-signal.SIGSEGV);self.assertTrue(r['echild']);self.assertEqual(r['raw_waits'][0]['cleanup_signals'],[])
 
  def test_timeout_cleanup_is_recorded(self):
-  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-client-environment-20261028-r2') as d:
+  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-child-selector-live-20261028-r1') as d:
    tree=OwnedTree(Path(d)/'owner')
    r=tree.run(Command('timeout',(sys.executable,'-c','import time;time.sleep(30)'),.1))
    self.assertFalse(r['successful']);self.assertEqual(r['reason'],'timeout');self.assertTrue(r['echild'])
    self.assertTrue(r['raw_waits'][0]['cleanup_signals'])
  def test_failed_exec_is_consumed(self):
-  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-client-environment-20261028-r2') as d:
+  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-child-selector-live-20261028-r1') as d:
    tree=OwnedTree(Path(d)/'owner')
    r=tree.run(Command('missing',('/definitely-absent-xsim-display-command',),2))
    self.assertEqual(r['primary_exit'],127);self.assertTrue(r['echild']);self.assertEqual(r['raw_waits'][0]['cleanup_signals'],[])
@@ -28,3 +28,18 @@ class Ownership(unittest.TestCase):
    with self.assertRaisesRegex(RuntimeError,'three attempts exhausted'):
     module.host_measure(observe=True,environment=True)
    launch.assert_not_called()
+
+ def test_sequential_helpers_keep_one_owner_and_natural_waits(self):
+  with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]/'.cache/large/display-child-selector-live-20261028-r1') as d:
+   tree=OwnedTree(Path(d)/'owner');owner=tree.owner
+   first=tree.run(Command('witness',(sys.executable,'-c','raise SystemExit(0)'),2))
+   second=tree.run(Command('client',(sys.executable,'-c','raise SystemExit(78)'),2))
+   self.assertEqual(tree.owner,owner);self.assertEqual(first['primary_exit'],0);self.assertEqual(second['primary_exit'],78)
+   self.assertTrue(tree.finish()['echild']);self.assertTrue(all(not w['cleanup_signals'] for w in tree.waits))
+
+ def test_failed_passive_watcher_refuses_before_load(self):
+  from unittest.mock import Mock
+  from run_display_owned_server import wait_passive_ready
+  process=Mock();process.poll.return_value=1
+  with self.assertRaisesRegex(RuntimeError,'exited before load'):
+   wait_passive_ready(process,Path('/does-not-exist'))

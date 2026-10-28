@@ -222,3 +222,20 @@ inspect that pinned copy. No prefix, server, process attachment or original
 execution is part of that source analysis. Both live owner rounds continue.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display finite selector result after full validation
+
+The reversible two-file authored staging correction makes simulator witness and
+LS client both execute exactly one selector0. Witness main/UID/eUID1000 and
+natural original wait0 pass. The LS client takes natural SIGILL/status132 before
+main. Receipt116/header mapping and csops-45 are correlated, not causal proof.
+All six explicit service targets remain unobserved and the watcher missed the
+pre-load interval; the tested final readiness gate was added after the run.
+Evidence is `.cache/evidence/display-child-selector-live-20261028-r1/report.md`.
+Exact staging and accepted425701eb/report0fe34c85 restore on server1989/owner1981
+with provider/assets/bridge/Mach/ECHILD and clean census checks. Thirteen focused
+tests pass; the1009-test full run remains the baseline. The next display round
+will capture the actual pre-main fault instruction, preserving the guarded
+environment-observer mode. No ledger count or GUI acceptance changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

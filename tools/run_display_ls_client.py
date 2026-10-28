@@ -513,7 +513,65 @@ def caller_environment(source):
     result['XSIM_RUNTIME_HOST_INIT'] = '0'
     return result
 
-def run(output, control=False):
+def finite_child_candidate(configuration, output, restore=False):
+    """Reversible two-file delta in the display owner's live generated staging."""
+    import base64, plistlib, stat
+    configuration, output = Path(configuration), Path(output)
+    receipt = output / 'staging-baseline.json'
+    names = ('launchd_bootstrap.plist', 'manifest.json')
+    if restore:
+        saved = json.loads(receipt.read_text())
+        for name, row in saved['files'].items():
+            p = configuration / name
+            p.write_bytes(base64.b64decode(row['bytes']))
+            os.chown(p, row['uid'], row['gid']); os.chmod(p, row['mode'])
+            os.utime(p, ns=(row['atime_ns'], row['mtime_ns']))
+            assert digest_file(p) == row['sha256']
+            st = p.stat()
+            assert (stat.S_IMODE(st.st_mode), st.st_uid, st.st_gid) == (row['mode'], row['uid'], row['gid'])
+        (output / 'staging-restored.json').write_text(json.dumps(saved, indent=2))
+        return
+    assert not receipt.exists()
+    files = {}
+    for name in names:
+        p = configuration / name
+        assert p.is_file() and not p.is_symlink() and p.stat().st_nlink == 1
+        st = p.stat(); data = p.read_bytes()
+        files[name] = dict(bytes=base64.b64encode(data).decode(), sha256=hashlib.sha256(data).hexdigest(),
+                           uid=st.st_uid, gid=st.st_gid, mode=stat.S_IMODE(st.st_mode),
+                           atime_ns=st.st_atime_ns, mtime_ns=st.st_mtime_ns)
+    manifest = json.loads((configuration / 'manifest.json').read_text())
+    hashes = {n:digest_file(configuration/n) for n in manifest['generated_files']}
+    assert json.loads((configuration/'environment.json').read_text())['XSIM_RUNTIME_HOST_INIT'] == '1'
+    for name in JOBS:
+        assert plistlib.loads((configuration/'jobs'/(name+'.plist')).read_bytes())['EnvironmentVariables']['XSIM_RUNTIME_HOST_INIT'] == '1'
+    raw = (configuration/names[0]).read_bytes(); parsed = plistlib.loads(raw)
+    assert parsed['Bootstrap']['Child'].pop('XSIM_RUNTIME_HOST_INIT') == '1'
+    candidate = plistlib.dumps(parsed, sort_keys=False)
+    # Refuse serialization changes beyond the demonstrated two XML lines.
+    marker = b'\t\t\t<key>XSIM_RUNTIME_HOST_INIT</key>\n\t\t\t<string>1</string>\n'
+    assert candidate == raw.replace(marker, b'', 1)
+    receipt.write_text(json.dumps(dict(files=files, generated_hashes=hashes), indent=2))
+    old = manifest['generated_files'][names[0]]
+    new = hashlib.sha256(candidate).hexdigest()
+    manifest_raw = (configuration/names[1]).read_bytes()
+    assert manifest_raw.count(old.encode()) == 1
+    try:
+        (configuration/names[0]).write_bytes(candidate)
+        (configuration/names[1]).write_bytes(manifest_raw.replace(old.encode(), new.encode()))
+        after = {n:digest_file(configuration/n) for n in hashes}
+        assert [n for n in hashes if hashes[n] != after[n]] == [names[0]]
+        (output/'staging-candidate.json').write_text(json.dumps(dict(
+            generated_hashes=after, files={n:dict(sha256=digest_file(configuration/n),
+            bytes=base64.b64encode((configuration/n).read_bytes()).decode(),
+            mode=stat.S_IMODE((configuration/n).stat().st_mode),uid=(configuration/n).stat().st_uid,
+            gid=(configuration/n).stat().st_gid) for n in names}), indent=2))
+    except BaseException:
+        finite_child_candidate(configuration, output, restore=True)
+        raise
+
+
+def run(output, control=False, sequential=False):
     from pathlib import Path
     import json,os,hashlib,struct,time,sys
     E=Path(output);C=Path('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1');B=Path('/mnt/DATA/xsim-linux-cache');P=str(B/'display-l10-prefix');O=str(B/'display-lsd-r10-overlay');d='/Volumes/SystemRoot';rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');main=rt/'usr/libexec/lsd'
@@ -539,6 +597,11 @@ def run(output, control=False):
     assert hashlib.sha256(helper.read_bytes()).hexdigest()==expected
     client=d+str((E.parent/'witness-control') if control else (E/'ls-client-logged-sim'));request=base+('env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',d+str(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-numeric-exec'),d+str(helper),d+O+'/usr/lib/system/host/liblaunch_sim.dylib',env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],d+str(E/'client.stdout'),d+str(E/'client.stderr'),client,d+str(C/'device/data/Applications/Preferences.app'),'com.apple.Preferences','--')+tuple(k+'='+v for k,v in sorted(env.items()))
     (E/'mainlog-request.json').write_text(json.dumps(dict(command=request,original_liblaunch_sha256=hashlib.sha256((Path(O)/'usr/lib/system/host/liblaunch_sim.dylib').read_bytes()).hexdigest(),helper_sha256=expected,client_sha256=hashlib.sha256(Path(client[len(d):]).read_bytes()).hexdigest(),original_lsd_spec=spec.__dict__),indent=2)+'\n')
+    requests=[('original-api-client',request)]
+    if sequential:
+     witness=list(request);witness[witness.index(client)]=d+str(E/'witness-control')
+     requests.insert(0,('simulator-witness',tuple(witness)))
+    (E/'sequential-requests.json').write_text(json.dumps(requests,indent=2))
     started=False;client_end=None
     ledger=WitnessLedger(None,None,None)
     def collect(capture,ledger):
@@ -551,7 +614,15 @@ def run(output, control=False):
         if ready.exists() and 'XSIM_ATTACHED' in ready.read_text():break
         time.sleep(.02)
        else:raise RuntimeError('environment observer did not attach before client request')
-      started=True;result=ctl.helper(Command('original-api-client',request,140));(E/'mainlog-command-result.json').write_text(json.dumps(result,indent=2)+'\n');client_end=time.time()
+      started=True
+      for name,argv in requests:
+       if ctl.should_stop():break
+       result=ctl.helper(Command(name,argv,140));(E/(name+'-result.json')).write_text(json.dumps(result,indent=2)+'\n')
+       log=E/'client-main.log'
+       if log.exists():log.rename(E/(name+'-main.log'))
+       if name=='original-api-client':(E/'mainlog-command-result.json').write_text(json.dumps(result,indent=2)+'\n')
+       if result['reason'] is not None:break
+      client_end=time.time()
      if client_end is not None and time.time()-client_end>(15 if control else 180):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
      # Passive witnesses are captured regardless of whether backend correlation exists.
      for row in capture.records.values():
@@ -566,33 +637,45 @@ def watch(output):
     from pathlib import Path
     import json,os,time,sys,struct,hashlib
     E=Path(output);B=Path('/mnt/DATA/xsim-linux-cache');rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');old=B/'display-finite-lsd-rendezvous-20261027-r1';images=json.loads((E/'original-images.json').read_text());loader=hashlib.sha256(Path('/usr/libexec/darling/usr/libexec/darling/mldr').read_bytes()).hexdigest();specs={}
+    images['usr/libexec/xpcproxy_sim']=digest_file(rt/'usr/libexec/xpcproxy_sim')
     for rel,h in images.items():
-     if rel not in ['sbin/launchd_sim','usr/libexec/lsd','usr/libexec/containermanagerd','usr/libexec/containermanagerd_system','usr/sbin/cfprefsd','usr/sbin/notifyd']:continue
+     if rel not in ['usr/libexec/xpcproxy_sim','sbin/launchd_sim','usr/libexec/lsd','usr/libexec/containermanagerd','usr/libexec/containermanagerd_system','usr/sbin/cfprefsd','usr/sbin/notifyd']:continue
      p=rt/rel;a=p.read_bytes();at=16384+32;uuid=None
      for _ in range(struct.unpack_from('<I',a,16384+16)[0]):
       cmd,size=struct.unpack_from('<II',a,at)
       if cmd==27:uuid=a[at+8:at+24].hex()
       at+=size
      specs[rel]=MainSpec(str(p),h,uuid,('/Volumes/SystemRoot'+str(B/'display-lsd-r10-overlay'/rel),'/'+rel,str(p),Path(rel).name),loader)
-    out=E/'passive-mainlog';out.mkdir();known={};auth={};start=time.time()
+    out=E/'passive-mainlog';out.mkdir();known={};auth={};versions={};domain=set();start=time.time();(E/'watch-ready.json').write_text(json.dumps(dict(unix=start,pid=os.getpid(),images={k:v.sha256 for k,v in specs.items()})))
     while not(E/'watch-mainlog-stop').exists() and time.time()-start<500:
      rows=[]
      for p in Path('/proc').iterdir():
       if not p.name.isdigit():continue
       try:
        s=(p/'stat').read_text().rsplit(')',1)[1].split();argv=(p/'cmdline').read_bytes();maps=(p/'maps').read_text();pid=int(p.name);birth=s[19];row=dict(pid=pid,birth=birth,ppid=int(s[1]),state=s[0],exit_code=int(s[49]),argv_hex=argv.hex(),argv=argv.replace(b'\0',b' ').decode(errors='replace'),wchan=(p/'wchan').read_text(),unix=time.time())
-       if '/RuntimeRoot/' in maps or b'host-lookup' in argv or b'host-pwlookup' in argv or b'/sbin/launchd' in argv or b'bootstrap-runtime-launch' in argv or b'ls-client-sim' in argv:
-        rows.append(row);key=f'{pid}-{birth}'
+       if '/RuntimeRoot/' in maps or int(s[1]) in domain or b'host-lookup' in argv or b'host-pwlookup' in argv or b'/sbin/launchd' in argv or b'bootstrap-runtime-launch' in argv or b'ls-client-sim' in argv:
+        rows.append(row);key=f'{pid}-{birth}';domain.add(pid)
         if key not in known or known[key]['argv_hex']!=argv.hex():
-         row.update(executed_environment(pid));known[key]=row;(out/(key+'-'+str(time.time_ns())+'-proc.json')).write_text(json.dumps(dict(**row,status=(p/'status').read_text(),maps=maps,fds={q.name:os.readlink(q)for q in(p/'fd').iterdir()},syscall=(p/'syscall').read_text(),mountinfo=(p/'mountinfo').read_text()),indent=2))
+         row.update(executed_environment(pid));(out/(key+'-'+str(time.time_ns())+'-environ.raw')).write_bytes(bytes.fromhex(row['environment_hex']));known[key]=row;versions[key+'-'+hashlib.sha256(argv).hexdigest()]=row;(out/(key+'-'+str(time.time_ns())+'-proc.json')).write_text(json.dumps(dict(**row,status=(p/'status').read_text(),maps=maps,fds={q.name:os.readlink(q)for q in(p/'fd').iterdir()},syscall=(p/'syscall').read_text(),mountinfo=(p/'mountinfo').read_text()),indent=2))
+        target=Path(os.fsdecode(argv.split(b'\0')[0])).resolve()
+        if target.is_relative_to(rt) and target.is_file():
+         rel=str(target.relative_to(rt))
+         if rel not in specs:
+          image=target.read_bytes();at=16384+32;uuid=None
+          if image[16384:16388]==b'\xcf\xfa\xed\xfe':
+           for _ in range(struct.unpack_from('<I',image,16384+16)[0]):
+            cmd,size=struct.unpack_from('<II',image,at)
+            if cmd==27:uuid=image[at+8:at+24].hex()
+            at+=size
+           specs[rel]=MainSpec(str(target),hashlib.sha256(image).hexdigest(),uuid,(os.fsdecode(argv.split(b'\0')[0]),),loader)
         for rel,spec in specs.items():
          if argv.split(b'\0')[0].decode(errors='replace') not in spec.argv0 or key in auth:continue
          try:auth[key]=dict(relative_image=rel,**authenticate(pid,spec,birth));(out/(key+'-auth.json')).write_text(json.dumps(auth[key],indent=2))
          except Exception as ex:(out/(key+'-auth-errors.log')).open('a').write(repr(ex)+'\n')
       except (OSError,ValueError):continue
      with (out/'samples.jsonl').open('a')as f:f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n')
-     (out/'summary.json').write_text(json.dumps(dict(known=known,authenticated=auth,unix=time.time()),indent=2));time.sleep(.5)
+     (out/'summary.tmp').write_text(json.dumps(dict(known=known,exec_versions=versions,authenticated=auth,unix=time.time()),indent=2));(out/'summary.tmp').replace(out/'summary.json');time.sleep(.5)
 
 if __name__ == '__main__':
     import sys
-    {'run': run, 'control': lambda output: run(output, True), 'watch': watch}[sys.argv[1]](sys.argv[2])
+    {'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])
