@@ -1461,3 +1461,26 @@ Bootstrap lower-return/errno and four-fixture diagnosis continue independently.
 Counts and GUI gates stay unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Four-fixture diagnosis checkpoint
+
+Reviewed `.cache/evidence/four-fixture-failures-20261028-r1/report.md` and
+its exact-case diagnosis. Two host cases pass once; two aux cases pass three
+times. None proves a fix for the failed1160-test discovery. Nested cleanup's
+pipe owners/blocking syscall remain absent. Prearm publishes guard-go5.199321343
+seconds after attachment, without the intervening operation. Signal-count
+reaches signal_call but no signal_return/phase3. Getter's old raw refusal was
+deleted; retention-only changes now save context and cleanup streams.
+
+The passive sampler's signal/trap/fault qualification passes. All4323 derived
+inputs and retained raw hashes verify unchanged; delivered sampler/test/getter
+hashes match their derived execution copies. Monitor startup failures1/2 remain;
+attempt3 has148 samples/16 PIDs/19 PID-argument combinations. All three aux
+restorations match ten providers/metadata and finish quiet/stopped. No original
+Apple execution, behavioral correction, count change or new discovery follows.
+
+Next auxiliary diagnostic work instruments callback/publication and the
+signal-call interval, retaining cleanup ownership on failure. Bootstrap's lower
+mount request and display's container-error producer proceed in parallel.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

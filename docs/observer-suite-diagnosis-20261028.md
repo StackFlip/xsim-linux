@@ -402,3 +402,39 @@ or production-stop change occurs. No shared coordination/index/Status/ledger
 edit, delegation or commit occurs.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Four-fixture diagnosis with retained inputs, 2026-10-28
+
+The targeted diagnosis preserves the failed1160-test result. Two host cases
+pass once, and two auxiliary cases pass in each of three attempts; these reruns
+establish no fix. Evidence:
+`.cache/evidence/four-fixture-failures-20261028-r1/report.md`, with exact case
+identities and remaining gaps in `artifacts/diagnosis.json`.
+
+- Nested cleanup reaches its refusal artifacts before `communicate(timeout=7)`
+  expires. Historical pipe ownership and the blocking syscall are absent, so
+  the underlying cleanup cause remains unknown.
+- Prearm records zero hardware sites and validations. Publication of `guard-go`
+  follows `attached.json` by5.199321343seconds; the controller eventually
+  publishes it. The intervening callback/publication operation was not captured.
+- Getter's historical refusal reason was deleted. Its passing replay arms four
+  sites. Retention-only changes now save fixture context and cleanup streams
+  before temporary-directory deletion; bounds and assertions are unchanged.
+- Signal-count authenticates phase1 and reaches `signal_call`, then detaches at
+  its bound without `signal_return` or phase3. The intervening per-thread
+  operation remains uncaptured; no image refusal was recorded.
+
+A new passive `/proc` sampler preserves the synthetic command's signals and
+fault in its qualification test. The first two auxiliary monitor startup
+failures are retained; the third records148 samples across16 PIDs and19
+PID/argument combinations. All4323 derived input hashes and retained historical
+raw hashes match. The three delivered source/test hashes match the executed
+derived copies. Ten auxiliary providers and retained metadata match the prior
+baseline after every attempt, with a quiet census and stopped container.
+There is no original Apple execution or new full discovery.
+
+Next, measure callback entry/exit and publication separately, plus the operation
+between `signal_call` and its missing return. Preserve cleanup pipe ownership on
+failure. Passing reruns and file timestamps alone cannot assign a cause.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

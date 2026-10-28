@@ -27,6 +27,14 @@ lifting held stops. Later owner WIP has affected checks and is excluded from the
 completed `44acdea` scope. Next validation work diagnoses those four failures
 with raw evidence preserved, before another complete run.
 
+Targeted diagnosis retains the failed full result: two host cases pass once and
+two auxiliary cases pass three times, with no behavioral fix. Prearm publication
+follows attachment by5.199seconds; signal-count stops after `signal_call` without
+its return. The intervening operations and historical cleanup cause remain
+unknown. Getter now retains fixture context and cleanup streams. See
+[targeted diagnosis](../observer-suite-diagnosis-20261028.md#four-fixture-diagnosis-with-retained-inputs-2026-10-28)
+and `.cache/evidence/four-fixture-failures-20261028-r1/report.md`.
+
 ## Current measured dependencies
 
 | Dependency | Owner, evidence and next action |

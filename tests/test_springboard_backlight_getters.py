@@ -134,4 +134,10 @@ class SpringBoardBacklightGetterTests(unittest.TestCase):
                 if mode in ('chain','mapped-only','bad-image'):self.assertIn('values=1,1\nhandled=2',out)
                 if mode!='stall':self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
             finally:
-                stop_fixture(process,ready,binary,prefix);process.communicate()
+                if saved:
+                    from tools.observe_synthetic_fixture_progress import context
+                    (saved/'fixture-before-cleanup.json').write_text(json.dumps(context(process.pid),indent=2)+'\n')
+                stop_fixture(process,ready,binary,prefix);cleanup_out,cleanup_err=process.communicate()
+                if saved:
+                    (saved/'cleanup.stdout').write_text(cleanup_out);(saved/'cleanup.stderr').write_text(cleanup_err)
+                    (saved/'cleanup-exit.json').write_text(json.dumps(dict(exit_code=process.returncode))+'\n')
