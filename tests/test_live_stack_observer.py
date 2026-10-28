@@ -2,13 +2,14 @@
 import hashlib
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, observer_path, signal_status
 
 
 class LiveStackObserverTests(unittest.TestCase):
@@ -55,7 +56,7 @@ int main(int argc, char **argv) {
                 "from pathlib import Path;s=Path('/proc/%s/stat').read_text();print(s[s.rindex(')')+2:].split()[19])" % pid], text=True).strip()
             config = dict(starttime=start, output=str(output), fixture_go=str(go))
             observe = observer_prefix(environment={'XSIM_STACK_CONFIG': json.dumps(config)}) + [
-                'gdb', '-q', '-nx', '-batch', '-p', pid, '-x', '/workspace/tools/live_stack_observer.py']
+                'gdb', '-q', '-nx', '-batch', '-p', pid, '-x', observer_path('tools/live_stack_observer.py')]
             tick = time.monotonic()
             result = subprocess.run(observe, capture_output=True, text=True, timeout=25)
             (saved / 'gdb.stdout').write_text(result.stdout)
@@ -75,7 +76,7 @@ int main(int argc, char **argv) {
             self.assertTrue(any('fault' in row['backtrace'] for row in snapshot['threads']))
             self.assertIn('detached', snapshot['detach'].lower())
             process.wait(timeout=5)
-            self.assertEqual(process.returncode, 139)
+            self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
             self.assertIn('handled=2', (saved/'fixture.stdout').read_text())
             (saved/'qualification.json').write_text(json.dumps(dict(passed=True, **record), indent=2)+'\n')
             print('STACK_QUALIFICATION ' + str(saved), flush=True)

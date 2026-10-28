@@ -91,3 +91,38 @@ class OutputBindingTests(unittest.TestCase):
         with patch.object(c,'OUT',Path('/new/evidence')), patch.object(c,'POWER',Path('/retained/power.sock')), patch.object(c,'RESOURCE_IDENTIFIER',True):
             command=c.inner('inspect')
             self.assertEqual(command[-5:],['--output','/new/evidence','--power-socket','/retained/power.sock','--resource-identifier'])
+
+
+class RetainedLifetimeTests(unittest.TestCase):
+    def test_prior_resource_run_precedes_old_user_container_lifetime(self):
+        from tools.run_bootstrap_lsd_user_container import retained_candidate_receipt
+        with tempfile.TemporaryDirectory() as directory:
+            large=Path(directory)
+            paths=[large/'bootstrap-lsd-resource-identifier-20261028-r1/run3/candidate-owner.stdout',
+                   large/'bootstrap-lsd-user-container-20261028-r1/candidate-owner.stdout']
+            for path in paths:
+                path.parent.mkdir(parents=True,exist_ok=True);path.write_text('{}')
+            self.assertEqual(retained_candidate_receipt(large/'new/run1',large),paths[0])
+            latest=large/'new/run5/candidate-owner.stdout'
+            latest.parent.mkdir(parents=True);latest.write_text('{}')
+            self.assertEqual(retained_candidate_receipt(large/'new/run6',large),latest)
+
+
+class RuntimeStagingTests(unittest.TestCase):
+    def test_foreign_prefix_refuses_before_any_mount(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with patch.object(c,'owned_state',return_value={'names':{'prefix':'/foreign'}}), patch.object(c.subprocess,'run') as run:
+            with self.assertRaises(AssertionError): c.stage_runtime()
+            run.assert_not_called()
+
+    def test_writable_source_refuses_before_creating_target(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as directory:
+            large=Path(directory)
+            mounts='1 0 0:1 / '+str(large/'runtime26-mount')+' rw - fuse test rw'
+            with patch.object(c,'LARGE',large), patch.object(c,'owned_state',return_value={'names':{'prefix':str(large/'b54p')}}), patch.object(Path,'read_text',return_value=mounts), patch.object(c.subprocess,'run') as run:
+                with self.assertRaises(AssertionError): c.stage_runtime()
+                self.assertFalse((large/'b54p').exists())
+                run.assert_not_called()

@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, observer_path, signal_status
 from tools.bootstrap_signal_target import targets
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,7 +85,7 @@ int main(int argc, char **argv) {
             config = dict(starttime=start)
             observe = observer_prefix(environment={'XSIM_SIGNAL_CONFIG':json.dumps(config)}) + [
                 'gdb', '-q', '-nx', '-batch', '-p', pid, '-ex', 'shell touch ' + str(go),
-                '-x', '/workspace/tools/bootstrap_signal_observer.py']
+                '-x', observer_path('tools/bootstrap_signal_observer.py')]
             tick = time.monotonic()
             result = subprocess.run(observe, capture_output=True, text=True, timeout=25)
             (saved / 'gdb.stdout').write_text(result.stdout)
@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
                 self.assertIn('map_files', snapshot['image']['hash_source'])
                 self.assertIn('#0', snapshot['backtrace'])
             process.wait(timeout=5)
-            self.assertEqual(process.returncode, 128 + (signal.SIGTRAP if case == 'trap' else signal.SIGSEGV))
+            self.assertEqual(process.returncode, signal_status(signal.SIGTRAP if case == 'trap' else signal.SIGSEGV))
             if case != 'trap':
                 self.assertIn('handled=3', (saved/'fixture.stdout').read_text())
             (saved/'qualification.json').write_text(json.dumps(dict(passed=True,**record),indent=2)+'\n')

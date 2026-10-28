@@ -196,7 +196,7 @@ for n in range(i+1, len(args)):
     if os.path.basename(args[n]) == 'gdb':
         args[n+1:n+1] = ['-iex', GDB_SETUP]
         break
-args[1:1] = ['--workdir', EXPORT, '--env', 'PYTHONPATH=' + EXPORT + ':' + EXPORT + '/tools:' + EXPORT + '/tests']
+args[1:1] = ['--workdir', EXPORT, '--env', 'PYTHONDONTWRITEBYTECODE=1', '--env', 'PYTHONPATH=' + EXPORT + ':' + EXPORT + '/tools:' + EXPORT + '/tests']
 os.execv(DOCKER, [DOCKER, *args])
 '''
             guard = guard.replace('EXPORT', repr(str(export))).replace('DOCKER', repr(docker)).replace('GDB_SETUP', repr(gdb_setup))

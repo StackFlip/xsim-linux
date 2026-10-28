@@ -1,14 +1,31 @@
-"""Select the owner container for synthetic debugger qualification."""
+"""Explicit command, path and wait-status contract for synthetic observers."""
 import os
+from pathlib import Path
 import shutil
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def uses_container():
+    return bool(os.environ.get('XSIM_OBSERVER_TEST_CONTAINER') or not shutil.which('gdb'))
+
+
+def observer_path(relative):
+    return str((Path('/workspace') if uses_container() else ROOT) / relative)
+
+
+def signal_status(signum):
+    return 128 + signum if uses_container() else -signum
 
 
 def observer_prefix(default_container='xsim-bootstrap', environment=None):
-    """An explicit owner wins over host GDB; otherwise retain the local fallback."""
-    container = os.environ.get('XSIM_OBSERVER_TEST_CONTAINER')
-    if not container and shutil.which('gdb'):
-        return []
+    """Carry configuration and GDB imports through either execution backend."""
+    root = Path('/workspace') if uses_container() else ROOT
+    imports = os.pathsep.join([str(root), str(root / 'tests'), os.environ.get('PYTHONPATH', '')])
+    settings = {'PYTHONPATH': imports, **(environment or {})}
+    if not uses_container():
+        return ['env', *[key + '=' + value for key, value in settings.items()]]
     prefix = ['docker', 'exec', '--user', 'root']
-    for key, value in (environment or {}).items():
+    for key, value in settings.items():
         prefix += ['--env', key + '=' + value]
-    return prefix + [container or default_container]
+    return prefix + [os.environ.get('XSIM_OBSERVER_TEST_CONTAINER') or default_container]

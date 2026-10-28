@@ -9,7 +9,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, observer_path, signal_status
 
 
 class DaemonShutdownObserverTests(unittest.TestCase):
@@ -63,7 +63,7 @@ int main(int argc, char **argv) {
             config = dict(start_ticks=raw[raw.rindex(')') + 2:].split()[19],
                           output=str(work / 'observation.json'), ready=str(ready))
             command = observer_prefix(environment={'XSIM_DAEMON_OBSERVER': json.dumps(config)}) + [
-                'gdb', '-nx', '-q', '-batch', '-p', pid, '-x', '/workspace/tools/observe_daemon_shutdown.py']
+                'gdb', '-nx', '-q', '-batch', '-p', pid, '-x', observer_path('tools/observe_daemon_shutdown.py')]
             tick = time.monotonic()
             observed = subprocess.run(command, capture_output=True, text=True, timeout=20)
             receipt = dict(command=command, exit_code=observed.returncode,
@@ -81,7 +81,7 @@ int main(int argc, char **argv) {
                              ['SIGTRAP', 'SIGTERM', 'SIGINT' if bounded else 'SIGSEGV'])
             self.assertIn('detached', record['detach'].lower())
             process.wait(timeout=5)
-            self.assertEqual(process.returncode, 128 + signal.SIGSEGV)
+            self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
             self.assertIn('handled=3', (work / 'fixture.stdout').read_text())
             print('DAEMON_OBSERVER_QUALIFIED ' + str(work), flush=True)
         finally:

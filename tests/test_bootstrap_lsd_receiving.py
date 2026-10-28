@@ -57,7 +57,7 @@ class BootstrapLsdExtendedTests(unittest.TestCase):
         self.capture('rpc')
 
     def capture(self,mode,verify_wait=False):
-        base=Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT',str(ROOT/'.cache/large')))
+        base=Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT',str(ROOT/'.cache/large'))).resolve()
         base.mkdir(parents=True,exist_ok=True)
         d=Path(tempfile.mkdtemp(dir=base,prefix='r52-'+mode+'-'))
         source=original.SOURCE.replace('#include <sys/prctl.h>','#include <sys/prctl.h>\n#include <sys/socket.h>')

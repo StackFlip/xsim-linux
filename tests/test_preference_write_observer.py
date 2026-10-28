@@ -13,7 +13,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, observer_path, signal_status
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = 'com.apple.example.plist'
@@ -74,7 +74,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
         events_file, stop = saved / 'fanotify.jsonl', saved / 'fanotify.stop'
         watch = None
         if case == 'fault':
-            watch_command = prefix + ['python3', '-I', '-B', '/workspace/tools/preference_fanotify_watch.py', str(parent),
+            watch_command = prefix + ['python3', '-I', '-B', observer_path('tools/preference_fanotify_watch.py'), str(parent),
                                       str(events_file), str(stop), '30']
             with (saved / 'fanotify.stdout').open('w') as out, (saved / 'fanotify.stderr').open('w') as err:
                 watch = subprocess.Popen(watch_command, stdout=out, stderr=err)
@@ -116,7 +116,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
             bound = '4' if case == 'timeout' else '25'
             command = observer_prefix(environment=dict(XSIM_PREFWRITE_CONFIG=json.dumps(config))) + [
                 'timeout', '--signal=INT', '--kill-after=8', bound, 'gdb', '-q', '-nx', '-batch', '-p', str(pid),
-                '-ex', 'shell touch ' + str(go), '-x', '/workspace/tools/preference_write_observer.py']
+                '-ex', 'shell touch ' + str(go), '-x', observer_path('tools/preference_write_observer.py')]
             tick = time.monotonic()
             observed = subprocess.run(command, capture_output=True, text=True, timeout=45)
             (saved / 'gdb.stdout').write_text(observed.stdout)
@@ -159,7 +159,7 @@ class PreferenceWriteObserverTests(unittest.TestCase):
                         dict(source=result['cycles'][0]['source'], for_writing=events['select']['cache_call_arguments']['for_writing'], euid=501, egid=20))
                     self.assertEqual([events['post_cache'][k] for k in ('euid', 'egid', 'fileUID', 'mode')], [501, 20, 501, 384])
             process.wait(timeout=15)
-            self.assertEqual(process.returncode, 128 + signal.SIGSEGV)
+            self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
             output = (saved / 'fixture.stdout').read_text()
             self.assertIn('handled=2 actual=%s/%s reply=No write access to parent directory (fixture) exists=%d'
                           % (parent, NAME, int(case == 'persist')), output)

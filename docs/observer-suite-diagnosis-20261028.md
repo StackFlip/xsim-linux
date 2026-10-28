@@ -51,3 +51,43 @@ Before any whole-suite rerun, the next discriminating check is the two existing 
 Commit not applicable. No tracked files were written by this research.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap fixture recovery, 2026-10-28
+
+Evidence is `.cache/evidence/bootstrap-lsd-mount-path-20261028-r1/report.md`.
+The shared selector now carries configuration and repository/tests PYTHONPATH
+through explicit host or container commands, resolves script paths for that
+backend, and distinguishes host negative signal status from Docker status.
+Container-reply roots are canonicalized before mapping authentication. The
+workloop fixture grants ptrace only on its synthetic process before publishing
+readiness; attach stderr is checked for permission failure. Authentication and
+signal observations remain unchanged.
+
+The first host run records 30 tests with three signal failures and one missing
+signal import in the edited live-stack test. That import is corrected. The
+three host signal cases authenticate through /proc/PID/root while requiring
+map_files in their assertions; those assertions remain intact. Explicit bootstrap
+container qualification passes all 11 signal/preference-write/live-stack tests.
+The final host affected-module run passes 36 tests with zero skips. Subsequent
+controller/staging tests pass 13 tests. The parent-signal groups pass two tests
+with all existing modes and unchanged deadlines in 33.277 seconds; event timing
+and per-command receipts are retained. This does not establish the cause of the
+historical timeouts. The initial parent invocation's wrong class name is retained
+separately as a loader error.
+
+CA/startup modules outside the allowed scope still need repository/tests imports
+at their GDB launch boundaries; private_vm_share still needs explicit approved
+container routing. Their source was not edited. No complete-suite run or new
+whole-tree qualification is claimed. Display's concurrent edits are excluded.
+
+## Staged-hook integration correction
+
+The first integration hook runs150 tests in146.391seconds and fails five extended
+lsd cases with StopIteration. Their override still embeds a lexical fixture
+path, separate from the repaired inherited base class. The coordinator resolves
+that root too. Hook cleanup also fails on root-owned container bytecode in the
+staged export; the Docker guard now explicitly carries PYTHONDONTWRITEBYTECODE.
+A synthetic Docker environment test checks that imports create no staged-tree
+bytecode. The failed hook is retained in the coordinator transcript and staged
+artifacts under `.cache/large/pacing-improvements-20261025-r1/staged-3qgp1lhz/`.
+No assertion or hook is bypassed; the corrected staged check remains pending.

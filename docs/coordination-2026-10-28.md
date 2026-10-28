@@ -86,3 +86,23 @@ mount-path staging check; display files stay disjoint. No diagnostic or offline
 preparation is counted as an original runtime advance.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap mount-path staging and fixture recovery
+
+The implementation dispatch from6b23ae9/ecd05fb uses only xsim-bootstrap,
+retained b54p/frozen6ae15b23 and the existing accounts/bridge/lifecycle.
+The measured missing path is repaired temporarily by exposing the actual mounted
+runtime read-only, with matching root identity and original image SHA256.
+Original lsd6899 opens fd14 and stats successfully, then adapter-45 leads to
+resource false/null and registration-10813. No attribute/backend edit is made.
+Three original runs include one observer evaluator failure, preserved verbatim;
+the final15-test qualification and46-event capture pass. Staging is reversed.
+Fixture recovery and exact code/document handoff are in
+`.cache/evidence/bootstrap-lsd-mount-path-20261028-r1/report.md`. Complete stable-tree discovery remains reserved for the coordinator.
+No commit or delegation. Commit pending coordinator with the full model trailer
+in the report. Next measured question is which unsupported common/extended
+attributes this original resource identifier requires and can truthfully obtain.
+
+Final owner verification after reversal passes on server7117/start1084543 with
+ten providers,72assets,all22 inventory entries,accounts,five expected roles and
+no originals/tracers. Bridge598907/start528859 remains authenticated.

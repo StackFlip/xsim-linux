@@ -30,4 +30,20 @@ def configure(original):
         next_address='word(rsp)', add=['linux_return'])
     stages['linux_return'] = dict(vm=0, selected_only=True,
         capture=dict(raw_result=SIGNED, signed32='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff', request="saved['linux_entry']"), add=['linux_entry'])
+    # During volume selection use the two filesystem-stat producers instead of
+    # attribute probes; the resource phase retains its existing open observer.
+    if 'volume_property_call' in stages:
+        stages['volume_property_call']['add'] = ['statfs_entry', 'getfsstat_entry', 'volume_property_result']
+        stages['volume_property_result']['remove'] += ['statfs_entry', 'statfs_return', 'getfsstat_entry', 'getfsstat_return']
+        for role, vm in [('statfs', 0x62d30), ('getfsstat', 0x620a0)]:
+            stages[role+'_entry'] = dict(vm=vm, image='provider', selected_only=True,
+                remember=True, capture=dict(arg1='rdi', arg2='rsi', arg3='rdx',
+                    path='string(rdi)' if role=='statfs' else 'None', caller='word(rsp)'),
+                next_address='word(rsp)', add=[role+'_return'],
+                remove=['statfs_entry', 'getfsstat_entry'])
+            pointer = "saved['statfs_entry']['arg2']" if role=='statfs' else "saved['getfsstat_entry']['arg1']"
+            length = '2168' if role=='statfs' else "(saved['getfsstat_entry']['arg2'] if saved['getfsstat_entry']['arg2'] <= 131072 else 131072)"
+            stages[role+'_return'] = dict(vm=0, selected_only=True,
+                capture=dict(result=SIGNED, buffer='opaque('+pointer+','+length+') if '+pointer+' else opaque(0)'),
+                add=['statfs_entry','getfsstat_entry'])
     return config

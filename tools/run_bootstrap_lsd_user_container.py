@@ -47,7 +47,8 @@ def run(label, command, timeout=120, check=True):
         except subprocess.TimeoutExpired:
             code = 124
     receipt = dict(command=command, exit_code=code, started_unix=started,
-                   elapsed_seconds=time.time()-started)
+                   elapsed_seconds=time.time()-started,
+                   environment={key:os.environ.get(key) for key in ('PATH','PYTHONPATH','TMPDIR','XSIM_OBSERVER_TEST_CONTAINER','XSIM_OBSERVER_FIXTURE_EVIDENCE','XSIM_CONTAINER_REPLY_FIXTURE_ROOT','XSIM_PARENT_SIGNAL_ROUTE_TEST_ROOT')})
     for name in ('stdout','stderr'):
         path = OUT/(label+'.'+name)
         receipt[name] = str(path)
@@ -166,8 +167,8 @@ def inspect(role, quiet=False):
             rows[str(path.relative_to(device))]=row
         inventory=dict(device=str(device),rows=rows,canonical_sha256=sha(LARGE/'bootstrap-ui-replay-owned-state.json'),
                        accepted_overlay_sha256=sha(Path(entry['names']['overlay'])/'usr/lib/system/libxsim_kernel.dylib'))
-        expected=json.loads((STATE/'retained-before.json').read_text())
-        assert len(rows)==22 and inventory==expected
+        inventory_expected=json.loads((STATE/'retained-before.json').read_text())
+        assert len(rows)==22 and inventory==inventory_expected
     mounts = [l for l in Path('/proc/self/mountinfo').read_text().splitlines() if ' /ios-mount-root ' in l]
     assert mounts and all('ro' in l.split()[5].split(',') for l in mounts)
     print(json.dumps(dict(passed=True, role=role, server=servers, providers=expected, assets=len(assets),
@@ -182,7 +183,57 @@ def wait_quiet(timeout=30):
         time.sleep(.1)
 
 
+def retained_candidate_receipt(output, large):
+    """Prefer the last measured lifetime; clear_marker still requires its zombie."""
+    measured = [path for path in output.parent.glob('run*/candidate-owner.stdout')
+                if path.parent.name[3:].isdigit()]
+    candidates = sorted(measured, key=lambda path:int(path.parent.name[3:]), reverse=True)
+    candidates += [large/'bootstrap-lsd-resource-identifier-20261028-r1/run3/candidate-owner.stdout',
+                   large/'bootstrap-lsd-user-container-20261028-r1/candidate-owner.stdout']
+    return next(path for path in candidates if path.exists())
+
+
+def stage_runtime(reverse=False):
+    """Expose the genuine read-only mount at its measured candidate namespace."""
+    source = LARGE/'runtime26-mount'
+    prefix = Path(owned_state('candidate')['names']['prefix'])
+    assert prefix == LARGE/'b54p'
+    target = prefix/str(source).lstrip('/')
+    receipt = OUT/'runtime-stage.json'
+    if reverse:
+        record = json.loads(receipt.read_text())
+        assert record['target'] == str(target)
+        subprocess.run(['umount',str(target)],check=True)
+        for directory in reversed(record['created']):
+            Path(directory).rmdir()
+        save(OUT/'runtime-reversed.json',dict(target=str(target),absent=not target.exists(),
+             prefix_mnt_absent=not (prefix/'mnt').exists(),unix_time=time.time()))
+        return
+    mounts = [line for line in Path('/proc/self/mountinfo').read_text().splitlines()
+              if line.split()[4] == str(source)]
+    assert len(mounts)==1 and 'ro' in mounts[0].split()[5].split(',')
+    assert not target.exists() and not target.is_symlink()
+    created=[]; parent=target
+    while not parent.exists():
+        created.append(str(parent)); parent=parent.parent
+    created.reverse()
+    for directory in created: Path(directory).mkdir()
+    save(receipt,dict(source=str(source),target=str(target),created=created,mount_before=mounts,
+                      unix_time=time.time()))
+    subprocess.run(['mount','--bind',str(source),str(target)],check=True)
+    subprocess.run(['mount','-o','remount,bind,ro',str(target)],check=True)
+    src=source.stat(); dst=target.stat()
+    assert (src.st_dev,src.st_ino)==(dst.st_dev,dst.st_ino)
+    after=[line for line in Path('/proc/self/mountinfo').read_text().splitlines() if line.split()[4]==str(target)]
+    assert len(after)==1 and 'ro' in after[0].split()[5].split(',')
+    record=json.loads(receipt.read_text())
+    record.update(mount_after=after,device=src.st_dev,inode=src.st_ino,same_object=True)
+    save(receipt,record)
+
+
 def container_action(action, role):
+    if action in ('stage-runtime','reverse-runtime'):
+        return stage_runtime(action=='reverse-runtime')
     s = owned_state(role)
     if action=='inspect': return inspect(role)
     if action=='archive-accepted-stopped':
@@ -194,7 +245,7 @@ def container_action(action, role):
         wait_quiet()
         expected=None
         if role=='candidate':
-            retained=(OUT.parent/'run2/candidate-owner.stdout') if (OUT.parent/'run2/candidate-owner.stdout').exists() else LARGE/'bootstrap-lsd-user-container-20261028-r1/candidate-owner.stdout'
+            retained = retained_candidate_receipt(OUT, LARGE)
             expected=json.loads(retained.read_text())['server'][0]
             assert expected['argv'][1]==s['names']['prefix']
         print(json.dumps(clear_marker(s['names']['prefix'], OUT/(role+'-init.pid'), census(),expected)))
@@ -523,7 +574,7 @@ def registration():
 def main():
     global OUT, POWER, RESOURCE_IDENTIFIER
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped'])
+    parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped','stage-runtime','reverse-runtime'])
     parser.add_argument('--role',default='accepted',choices=['accepted','candidate'])
     parser.add_argument('--recover',action='store_true')
     parser.add_argument('--restore',action='store_true')

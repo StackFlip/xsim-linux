@@ -205,3 +205,33 @@ class ObserverHookTests(unittest.TestCase):
         result = self.check(env)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertEqual((self.repo/'tools/shared.py').read_text(), 'VALUE = 99\n')
+
+    def test_container_python_does_not_write_bytecode_into_staged_export(self):
+        fakebin = self.repo/'fake-bin'
+        fakebin.mkdir()
+        fake = fakebin/'docker'
+        fake.write_text('#!' + sys.executable + '\nimport os, subprocess, sys\n'
+                        'args = sys.argv[1:]; assert args[0] == "exec"\n'
+                        'env = {"PATH": os.environ["PATH"]}; cwd = None; i = 1\n'
+                        'while args[i].startswith("-"):\n'
+                        ' option, value = args[i:i+2]; i += 2\n'
+                        ' if option == "--env":\n'
+                        '  key, text = value.split("=", 1); env[key] = text\n'
+                        ' elif option == "--workdir": cwd = value\n'
+                        ' else: assert option == "--user", option\n'
+                        'assert args[i] == "xsim-bootstrap"\n'
+                        'raise SystemExit(subprocess.run(args[i+1:], cwd=cwd, env=env).returncode)\n')
+        fake.chmod(0o755)
+        (self.repo/'tests/test_tiny_observer.py').write_text(
+            'from pathlib import Path\nimport subprocess, sys, unittest\n'
+            'class Tiny(unittest.TestCase):\n'
+            ' def test_staged_value(self):\n'
+            '  result = subprocess.run(["docker", "exec", "--user", "root", "xsim-bootstrap",\n'
+            '   sys.executable, "-c", "from tools import tiny_observer; assert tiny_observer.VALUE == 7"],\n'
+            '   capture_output=True, text=True)\n'
+            '  self.assertEqual(result.returncode, 0, result.stdout+result.stderr)\n'
+            '  self.assertFalse((Path(__file__).resolve().parents[1]/"tools/__pycache__").exists())\n')
+        self.git('add', 'tests/test_tiny_observer.py')
+        env = dict(os.environ, PATH=str(fakebin)+os.pathsep+os.environ['PATH'])
+        result = self.check(env)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)

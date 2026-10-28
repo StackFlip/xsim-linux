@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original lsd's volume-node file-resource-identifier request opens a missing path under the Darling prefix and gets ENOENT before resource false/null and registration -43.
-Evidence: `.cache/evidence/bootstrap-lsd-resource-identifier-20261028-r1/report.md`.
-Next: Measure how the original volume lookup selects the host mount path and test the narrow staging correction before assessing later attribute masks.
+Blocker: Original lsd's volume-node resource identifier request opens and stats the real runtime but its attribute adapter returns ENOTSUP, followed by resource false/null and registration -10813.
+Evidence: `.cache/evidence/bootstrap-lsd-mount-path-20261028-r1/report.md`.
+Next: Measure the required unsupported common and extended attributes behind this same resource request before assigning a truthful backend correction.
+
+## Runtime mount staging and next attribute result, 2026-10-28
+
+Original lsd6899/start1060742 receives host mount names from getfsstat during
+NSURLVolumeURLKey. Three returned tables contain47 entries, including the host
+runtime mount and the candidate exposure, both naming /runtime-image.dmg.
+The internal CoreFoundation instruction choosing one entry remains unsampled.
+The same volume-node resource request uses the host runtime pathname; expansion
+returns0, openat returns fd14, statx returns0, close returns0, then adapter-45,
+resource false/null, NSOSStatusErrorDomain-10813 and original registration-10813.
+The null resource error-out prevents a direct NSError continuity claim. Unsupported
+common0x06000000 and extended0x110 bits are source-supported candidates at the
+existing mask check; its branch and individual field requirements are not sampled.
+No provider or attribute semantics are changed.
+
+A read-only bind mount exposes the genuine runtime inside retained b54p, with
+matching device/inode and original lsd hash. Before/after/reversal receipts retain
+the exact change; reversal removes the mount and all four created directories.
+Three original executions are retained: the first reproduces ENOENT, the second
+stops observation on a missing min evaluator name, and the final corrected,
+qualified observer captures46 events and detaches cleanly. Earlier marker and
+startup-membership refusals execute no originals. See the report for qualification,
+fixture recovery, restoration and exact owned file handoff. No full-suite green
+claim, GUI acceptance or metric delta. No commit or delegation; coordinator owns
+commit review.
+
+Final owner verification after reversal passes on server7117/start1084543 with
+ten providers,72assets,all22 inventory entries,accounts,five expected roles and
+no originals/tracers. Bridge598907/start528859 remains authenticated.
+
 
 ## Resource identifier filesystem producer, 2026-10-28
 

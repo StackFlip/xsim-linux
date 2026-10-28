@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, observer_path, signal_status
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -164,7 +164,7 @@ int main(int argc, char **argv) {
                           backtrace_frames=16, max_throws=16, max_seconds=20)
             observe = observer_prefix(environment={'XSIM_EXCEPTION_CONFIG': json.dumps(config)}) + [
                 'gdb', '-q', '-nx', '-batch', '-p', pid, '-ex', 'shell touch ' + str(go),
-                '-x', '/workspace/tools/bootstrap_exception_observer.py']
+                '-x', observer_path('tools/bootstrap_exception_observer.py')]
             tick = time.monotonic()
             result = subprocess.run(observe, capture_output=True, text=True, timeout=40)
             (saved / 'gdb.stdout').write_text(result.stdout)
@@ -209,7 +209,7 @@ int main(int argc, char **argv) {
             snapshot = row['signals'][0]
             self.assertEqual(snapshot['site']['authenticated']['sha256'], record['binary_sha256'])
             process.wait(timeout=5)
-            self.assertEqual(process.returncode, 128 + signal.SIGSEGV)
+            self.assertEqual(process.returncode, signal_status(signal.SIGSEGV))
             self.assertIn('handled=3', (saved / 'fixture.stdout').read_text())
             self.assertIn('caught xsim cxx reason', (saved / 'fixture.stdout').read_text())
             self.assertIn('modeled throw object=', (saved / 'fixture.stdout').read_text())

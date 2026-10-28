@@ -67,7 +67,7 @@ class ContainermanagerReplyObserverTests(unittest.TestCase):
 
     def qualify(self,mode):
         gdb=shutil.which('gdb');self.assertIsNotNone(gdb,'qualified host GDB required')
-        base=Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT',str(ROOT/'.cache/large')))
+        base=Path(os.environ.get('XSIM_CONTAINER_REPLY_FIXTURE_ROOT',str(ROOT/'.cache/large'))).resolve()
         base.mkdir(parents=True,exist_ok=True)
         d=Path(tempfile.mkdtemp(dir=base,prefix='container-reply-'+mode+'-'))
         source,binary,script,ready,go=[d/n for n in ('fixture.c','fixture','observer.gdb','ready','go')]
