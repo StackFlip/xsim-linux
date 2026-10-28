@@ -41,3 +41,15 @@ class ReceivingTests(unittest.TestCase):
                 (prefix/'.init.pid').write_text('124')
                 with self.assertRaisesRegex(AssertionError,'unique measured lifetime'):
                     r.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix))
+
+    def test_preceding_zero_fsid_marker_scope(self):
+        import tempfile,json
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
+            root=Path(directory);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('123')
+            old=root/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts/run3';old.mkdir(parents=True)
+            process=dict(pid=123,start='456',state='Z',argv=['darlingserver',str(prefix)])
+            (old/'candidate-owner.stdout').write_text(json.dumps(dict(server=[process])))
+            with patch.object(r,'DATA',root):
+                self.assertEqual(r.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix)),process)

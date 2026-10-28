@@ -101,7 +101,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
     if not marker.exists():return None
     pid=int(marker.read_text().strip())
     paths=[prepared/'candidate-owner.stdout', *output.parent.glob('run*/candidate-owner.stdout'),
-           *(DATA/'bootstrap-volume-attributes-receiving-20261028-r1/artifacts').glob('run*/candidate-owner.stdout')]
+           *(DATA/'bootstrap-volume-attributes-receiving-20261028-r1/artifacts').glob('run*/candidate-owner.stdout'),
+           *(DATA/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts').glob('run*/candidate-owner.stdout')]
     matches=[]
     for path in dict.fromkeys(paths):
         if not path.exists():continue
@@ -140,7 +141,7 @@ def execute():
     c.PARENT_START_OBSERVATION=True;c.CONTAINER_RESULT=True;c.LIVE_RUNTIME=True
     c.POST_HELPER_SECONDS=660;c.RESOURCE_IDENTIFIER=True
     source=c.OUT/'executed-source';source.mkdir()
-    for name in (['tools/observe_bootstrap_zero_fsid.py','tests/test_bootstrap_zero_fsid_observer.py'] if '--zero-fsid' in sys.argv else [])+['tools/receive_bootstrap_volume_attributes.py','tools/observe_bootstrap_volume_attributes.py','tests/test_bootstrap_volume_attributes_receiving.py','tests/test_bootstrap_volume_attributes_observer.py']:
+    for name in (['tools/inspect_runtime_mount_identity.py','tests/test_runtime_mount_identity_receipts.py'] if '--mount-identity' in sys.argv else [])+(['tools/observe_bootstrap_zero_fsid.py','tests/test_bootstrap_zero_fsid_observer.py'] if '--zero-fsid' in sys.argv else [])+['tools/receive_bootstrap_volume_attributes.py','tools/observe_bootstrap_volume_attributes.py','tests/test_bootstrap_volume_attributes_receiving.py','tests/test_bootstrap_volume_attributes_observer.py']:
         destination=source/name;destination.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(c.ROOT/name,destination)
     base.freeze(source,dict(kind='Exact owned volume execution sources'))
     c.run('entry-owner',c.inner('inspect'))
@@ -204,12 +205,13 @@ def independent():
 
 def main():
     global OUT
-    if '--zero-fsid' in sys.argv:OUT=DATA/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts'
+    if '--mount-identity' in sys.argv:OUT=DATA/'bootstrap-runtime-mount-identity-20261028-r1/artifacts'
+    elif '--zero-fsid' in sys.argv:OUT=DATA/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts'
     if '--prepare' in sys.argv:return prepare()
     if '--independent' in sys.argv:return independent()
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
-    sys.argv=[v for v in sys.argv if v!='--zero-fsid']
+    sys.argv=[v for v in sys.argv if v not in ('--zero-fsid','--mount-identity')]
     return c.main()
 if __name__=='__main__':main()

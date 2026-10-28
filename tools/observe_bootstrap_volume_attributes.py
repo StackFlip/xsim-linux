@@ -70,6 +70,13 @@ def capture(output):
             time.sleep(.2)
         else:raise RuntimeError('current CoreServices unavailable')
         c.authenticate_original(p,maps,'/RuntimeRoot/usr/libexec/lsd',identity['image_sha256'])
+        if 'bootstrap-runtime-mount-identity-' in str(c.OUT):
+            probe=c.OUT.parent/'probe/mount-probe'
+            paths=['/Volumes/SystemRoot'+str(c.LARGE/'runtime26-mount'),
+                   '/Volumes/SystemRoot/ios-mount-root','/','/dev','/no-such-runtime-identity']
+            for attempt in (1,2):
+                c.run('darwin-api-'+str(attempt),['env','DPREFIX='+str(c.LARGE/'bv1p'),
+                    'timeout','60','darling','shell','/Volumes/SystemRoot'+str(probe),*paths],90)
         original=json.loads((c.OLD/'capture/registration-config.json').read_text())
         config=configure(original,PREPARED)
         config.update(pid=p['pid'],start_ticks=p['start'])

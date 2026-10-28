@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-zero-fsid-consumer-20261028-r1/report.md`.
-Next: Authenticate the runtime FUSE mount's daemon and mount lifetime, then establish one real filesystem identity consistently across Darling's filesystem APIs.
+Evidence: `.cache/evidence/bootstrap-runtime-mount-identity-20261028-r1/report.md`.
+Next: Kernel should define a real shared filesystem identity mapping for the authenticated FUSE connections, with alias consistency, collision handling and explicit lifetime/reuse semantics.
 
 ## Queued after current work
 
@@ -12,6 +12,39 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Authenticated runtime mount identity measurement, 2026-10-29
+
+Evidence is `.cache/evidence/bootstrap-runtime-mount-identity-20261028-r1/report.md`.
+Selected daemon38/birth525755 authenticates by executable inode/SHA and loaded
+libfuse map-file SHA. Its actual /dev/fuse fd reports connection126, joined to
+fresh original lsd3953573/birth5566050's selected fd19/device126/inode1 and
+read-only bind attachment2133. Source1606 and bind1634 are separate attachments
+to that filesystem. Actual daemon globals select volume0/snapshot0, with an
+APSB/index0 volume-object header. Exact kernel, daemon and Darling producer
+source-to-build lineage remains limited; mutable build paths do not close it.
+
+Linux and two Darling processes agree on zero FSID for this filesystem and
+separate connection125. Direct bind-alias probes agree; common DEVID/FSID via
+the host provider returns truthful ENOTSUP45. No mapping/backend or callback
+experiment is implemented. Kernel handoff requires real shared lifetime keys,
+alias/cross-process consistency, collision handling including the consumer's
+low word, and explicit teardown/reuse/cache semantics.
+
+The sole original capture completes385 events with actual detach/TracerPid0.
+Fresh URL140547795733824 and allocation140549406354176 join successful primary
+140-byte record, table row40, zero getter/store and executed zero constructor.
+The record SHA matches the prior success. Separate bv1p failures and distinct
+NSError objects remain separate; first-error flow to final-10813 stays unproved.
+Qualification passes51 tests after an unused-input launcher refusal before
+activation; receipt/receiver tests pass11. Full discovery belongs to auxiliary.
+Original unload/shutdown, accepted files and bind reversals pass; immediate
+restoration/outer dispatch retain failure on transient launchctl membership.
+Settled23 and fresh independent owner/Mach/bridge/closing checks pass on accepted
+3953852/birth5616544; daemon38 retains birth525755/connection126 after restoration.
+Frozen source pins match; prior captures/index stay intact. Coordinator integrates.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Read-only filesystem identity source review, 2026-10-28
 
