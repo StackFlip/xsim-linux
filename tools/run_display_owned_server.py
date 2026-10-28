@@ -515,7 +515,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     log=BASE/'display-l10-prefix/private/var/log/dserver.log'
     offset=log.stat().st_size
     try:
-        record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],800 if startup else 550 if copyout else 430)
+        record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','container-startup' if container else 'startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],2050 if container else 800 if startup else 550 if copyout else 430)
     finally:
         if handshake_observer is not None:
             subprocess.run(D+['touch',str(OUTPUT/'handshake-observer/stop')],check=True)
@@ -597,7 +597,7 @@ def host_container_round():
     """Reuse the owned prefix and reverse scoped transactions even on capture failure."""
     D=['docker','exec','--user','root','xsim-display']
     configuration=BASE/'display-liblaunch-spawn-contract-20261027-r1/configuration'
-    previous=BASE/'display-lsd-startup-20261028-r1/attempt4-lsd-selector0'
+    previous=BASE/'display-lsd-container-20261028-r1'
     if (OUTPUT/'accepted-stop.json').exists():
         import shutil
         assert json.loads((previous/'accepted-restored/final.json').read_text())['echild']

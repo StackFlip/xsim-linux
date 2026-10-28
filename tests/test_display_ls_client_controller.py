@@ -72,3 +72,12 @@ class StartupTiming(unittest.TestCase):
   self.assertTrue(f.expired([dict(row,observed_monotonic=620)],630))
   self.assertEqual(f.boundary['observed_monotonic'],510)
   self.assertFalse(f.boundary['result_measured'])
+
+class ManagerObservationBound(unittest.TestCase):
+ def test_finite_ceiling_preserves_helper_deadlines(self):
+  from run_display_owned_server import Command
+  load=Command('load',('true',),20);unload=Command('unload',('true',),25)
+  p=Plan((),load,unload,bound_seconds=1800)
+  self.assertEqual((p.load.timeout,p.unload.timeout),(20,25))
+  for bound in (0,1801):
+   with self.assertRaises(ValueError):Plan((),load,unload,bound_seconds=bound)

@@ -383,8 +383,8 @@ class Plan:
     synthetic: bool = False
     # The actual finite no-rendezvous plan cannot gain a host-registration stage.
     def __post_init__(self):
-        if self.bound_seconds <= 0 or self.bound_seconds > 600:
-            raise ValueError('finite observation must be <=600 seconds')
+        if self.bound_seconds <= 0 or self.bound_seconds > 1800:
+            raise ValueError('finite observation must be <=1800 seconds')
         if not self.synthetic and (self.register or self.unregister):
             raise ValueError('finite runtime plan uses the frozen no-rendezvous route')
 
@@ -703,7 +703,7 @@ class StartupFollowup:
         return self.boundary is not None and now >= self.boundary['observed_monotonic'] + self.seconds
 
 
-def run(output, control=False, sequential=False, post_helper_seconds=180, startup=False):
+def run(output, control=False, sequential=False, post_helper_seconds=180, startup=False, manager=False):
     from pathlib import Path
     import json,os,hashlib,struct,time,sys
     E=Path(output);C=Path('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1');B=Path('/mnt/DATA/xsim-linux-cache');P=str(B/'display-l10-prefix');O=str(B/'display-lsd-r10-overlay');d='/Volumes/SystemRoot';rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');main=rt/'usr/libexec/lsd'
@@ -718,7 +718,7 @@ def run(output, control=False, sequential=False, post_helper_seconds=180, startu
     cap=PassiveCapture(spec,E/'mainlog-live-auth',interval=.01)
     base=('env','DPREFIX='+P,'darling','shell')
     parent=d+str(C/'configuration/parent-job.plist');p=no_rendezvous_plan(P,parent)
-    plan=Plan(setup=(),load=Command('load',tuple(p['load']),20),unload=Command('unload',tuple(p['unload']),25),bound_seconds=600 if startup else max(360,post_helper_seconds+180))
+    plan=Plan(setup=(),load=Command('load',tuple(p['load']),20),unload=Command('unload',tuple(p['unload']),25),bound_seconds=1800 if manager else 600 if startup else max(360,post_helper_seconds+180))
     server=json.loads((E/'candidate-identity.json').read_text());server_pid=server['pid'];birth=server['starttime']
     def alive():
      try:return Path('/proc',str(server_pid),'stat').read_text().rsplit(')',1)[1].split()[19]==birth
@@ -735,7 +735,7 @@ def run(output, control=False, sequential=False, post_helper_seconds=180, startu
      requests.insert(0,('simulator-witness',tuple(witness)))
     (E/'sequential-requests.json').write_text(json.dumps(requests,indent=2))
     started=False;client_end=None
-    followup=StartupFollowup(300) if startup else None
+    followup=StartupFollowup(900 if manager else 300) if startup else None
     ledger=WitnessLedger(None,None,None)
     def collect(capture,ledger):
      nonlocal started,client_end
@@ -757,10 +757,15 @@ def run(output, control=False, sequential=False, post_helper_seconds=180, startu
        if result['reason'] is not None:break
       client_end=time.time()
      if followup is not None:
-      expired=followup.expired(list(capture.records.values()),time.monotonic())
+      records=list(capture.records.values())
+      if manager:
+       try:
+        records=[json.loads(p.read_text()) for p in (E/'container-observer').glob('*/authentication.json')]
+       except (OSError,ValueError):records=[]
+      expired=followup.expired(records,time.monotonic())
       (E/'startup-followup.json').write_text(json.dumps(dict(boundary=followup.boundary,seconds=followup.seconds,unix=time.time(),expired=expired),indent=2))
-      if expired:ctl.stop_reason='authenticated-lsd-observation-interval-complete'
-      elif followup.boundary is None and client_end is not None and time.time()-client_end>post_helper_seconds:ctl.stop_reason='lsd-exec-not-authenticated-before-observation-deadline'
+      if expired:ctl.stop_reason='authenticated-manager-observation-interval-complete' if manager else 'authenticated-lsd-observation-interval-complete'
+      elif not manager and followup.boundary is None and client_end is not None and time.time()-client_end>post_helper_seconds:ctl.stop_reason='lsd-exec-not-authenticated-before-observation-deadline'
      elif client_end is not None and time.time()-client_end>(15 if control else post_helper_seconds):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
      # Passive witnesses are captured regardless of whether backend correlation exists.
      for row in capture.records.values():
@@ -790,7 +795,7 @@ def watch(output):
       at+=size
      specs[rel]=MainSpec(str(p),h,uuid,('/Volumes/SystemRoot'+str(B/'display-lsd-r10-overlay'/rel),'/'+rel,str(p),Path(rel).name),loader)
     out=E/'passive-mainlog';out.mkdir();known={};auth={};versions={};map_versions={};domain=set();start=time.time();(E/'watch-ready.json').write_text(json.dumps(dict(unix=start,pid=os.getpid(),images={k:v.sha256 for k,v in specs.items()})))
-    while not(E/'watch-mainlog-stop').exists() and time.time()-start<900:
+    while not(E/'watch-mainlog-stop').exists() and time.time()-start<2100:
      rows=[]
      for p in Path('/proc').iterdir():
       if not p.name.isdigit():continue
@@ -830,4 +835,4 @@ def watch(output):
 
 if __name__ == '__main__':
     import sys
-    {'startup': lambda output: run(output,post_helper_seconds=300,startup=True), 'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])
+    {'container-startup': lambda output: run(output,post_helper_seconds=300,startup=True,manager=True), 'startup': lambda output: run(output,post_helper_seconds=300,startup=True), 'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])

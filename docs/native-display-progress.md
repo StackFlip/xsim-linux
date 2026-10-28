@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd sends its system-container request and waits for a reply through cleanup; its own service check-in and mapdb receive-right acquisition remain unmeasured.
-Evidence: .cache/evidence/display-lsd-container-20261028-r1/report.md
-Next: Measure the authenticated original system-container manager's initializer or service receive and its reply to lsd before following lsd's own check-in.
+Blocker: Original system-container manager exits 78 after its injected initializer returns 1102; lsd remains waiting for its container reply before its own service check-in.
+Evidence: .cache/evidence/display-container-manager-startup-20261028-r1/report.md
+Next: Test only the proved failing system-manager job with selector0, reverse that nested transaction exactly, and measure its selected reply before lsd's check-in.
 
 ## Queued after current work
 
@@ -15,6 +15,44 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## System manager naturally exits in injected initialization (2026-10-28)
+
+Original system manager7951/birth3452108/Darwin113 authenticates before narrow
+attachment and executes exactly selector1. Its runtime-host initializer records
+original_parent_endpoint_lookup result1102/ready_mask0, prints required
+initialization failure and naturally calls exit_group78 at1793204014.454526.
+No cleanup precedes this outcome. A distinct subsequent manager7978 loads;
+its cleanup-overlapped termination does not alter the first result. Service
+check-in, selected consuming receive, Apple main and a container reply remain
+unmeasured. The manager-only selector comparison is now justified but not run.
+
+Lsd7917/birth3430836 sends the268-byte system request at1793203819.625220,
+gets Mach0 and enters its separate receive-only wait on0x1203 at.627981.
+That wait remains pending through cleanup1793204100.7558267, over86 seconds
+after the manager's natural exit. Own check-in and fresh mapdb acquisition
+remain unmeasured; cleanup-period retries are excluded. Fresh client7868 is a
+distinct lifetime and no equal-ID or port-name namespace join is inferred.
+
+Only observation limits extend: controller1800, manager-authenticated follow-up900,
+passive2100 and attachment1800. Original helper deadlines stay20/140/25.
+The client helper hits its timeout and returns1; it is not a natural completion.
+The controller receives explicit SIGTERM after measuring the manager result and
+following lsd wait, and unload/ownership reach ECHILD. Server copy tracing covers
+the selected request and natural result. Nineteen qualification checks pass;
+owned-server6, client3, controller9 and extended observer8 pass. No discovery.
+
+All four scoped transactions reverse exactly. Candidate stop misses its initial
+cleanup deadline but retains ownership through ECHILD. Accepted425701eb/report
+0fe34c85 restores owner8099/server8107/start3486008, ten providers,687 assets,
+original/accounts, real bridge, exact data, natural Mach control and quiet census.
+No originals, tracers or zombies remain. Prior DATA-writeback owner-stop failure
+and later same-owner completion remain preserved in the earlier round.
+
+Evidence: `.cache/evidence/display-container-manager-startup-20261028-r1/report.md`.
+No Apple/provider/backend/new-prefix edit, delegation, commit or GUI gate change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original system-container request remains pending (2026-10-28)
 

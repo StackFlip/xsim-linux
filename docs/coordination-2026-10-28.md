@@ -1324,3 +1324,34 @@ separate questions. Bootstrap MountInfoPrepare and display manager startup/reply
 continue independently. Counts, queues and GUI gates stay unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Original display manager initializer failure now proved
+
+One original load authenticates containermanagerd_system7951/birth3452108 with
+exactly selector1. It logs injected original-parent endpoint lookup1102/ready_mask0,
+required failure and actual exit_group78 before cleanup, without an intervening
+cleanup signal. A later manager7978 is a separate lifetime. No main/check-in/
+selected service consumption or container reply is proved. Lsd7917 sends the
+268-byte request with Mach0 and then waits receive-only on0x1203 through cleanup,
+including more than86seconds after the first manager's natural exit. The existing
+conditional one-job manager0 comparison is now justified; it has not run yet.
+
+Captured source hashes match and queue text is unchanged. Observation-controller
+limits extend to cover the manager-authenticated phase; original helper deadlines
+stay20/140/25. Current client helper1 is timeout, correcting this round's earlier
+commentary, and is separate from the natural manager result. Controller receives
+an explicit recorded stop after that result and lsd follow-up. Qualification19,
+owned/client/controller18 and extended observer8 pass; no discovery.
+
+All four transactions reverse. Candidate cleanup_deadline_missed=true remains
+recorded; ownership continues to ECHILD rather than a timely-stop claim.
+Accepted8099/server8107/start3486008 verifies ten providers/687assets/accounts/
+bridge/data/natural Mach/quiet census with no originals/tracers/zombies. Prior
+owner-stop DATA-writeback failure stays in its earlier scope. Evidence:
+`.cache/evidence/display-container-manager-startup-20261028-r1/report.md`.
+Next measures the exact manager selector0 comparison and actual selected reply,
+then lsd check-in and fresh mapdb acquisition. Bootstrap MountInfoPrepare and
+corrected-scope full validation continue independently. Counts/GUI gates stay.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

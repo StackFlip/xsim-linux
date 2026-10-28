@@ -35,16 +35,19 @@ class NotifydObserver(unittest.TestCase):
    else:
     frozen=Path('/mnt/DATA/xsim-linux-cache/display-memory-warning-staging-20261028-r1/fixture-frozen');self.assertEqual((frozen/'fixture.c').read_text(),FIXTURE)
     self.assertEqual(hashlib.sha256((frozen/'fixture').read_bytes()).hexdigest(),json.loads((frozen/'manifest.json').read_text())['sha256']);shutil.copy2(frozen/'fixture',d/'fixture')
-   for observed,detach in ((False,False),(True,False),(True,True)):
+   for observed,detach in ((False,False),(True,False),(True,True),(True,'timeout')):
     for fault in (False,True):
      gate=d/f'gate-{observed}-{detach}-{fault}';out=d/(gate.name+'-out');leaf=d/'memory_warning_simulation';leaf.touch()
      target=subprocess.Popen([str(d/'fixture'),str(gate),str(leaf)]+(['fault'] if fault else []),stdout=subprocess.PIPE)
      if observed:
-      observer=subprocess.Popen([sys.executable,'-B','-c', 'import sys;sys.path.insert(0,sys.argv[1]);from observe_display_notifyd import attach;raise SystemExit(attach(int(sys.argv[2]),sys.argv[3],float(sys.argv[4])))',str(Path(__file__).resolve().parents[1]/'tools'),str(target.pid),str(out),'.2' if detach else '10'])
+      observer=subprocess.Popen([sys.executable,'-B','-c', 'import sys;sys.path.insert(0,sys.argv[1]);from observe_display_notifyd import attach;raise SystemExit(attach(int(sys.argv[2]),sys.argv[3],float(sys.argv[4])))',str(Path(__file__).resolve().parents[1]/'tools'),str(target.pid),str(out),'.2' if detach=='timeout' else '10'])
       deadline=time.monotonic()+5
       while not(out/'attached.json').exists() and time.monotonic()<deadline:time.sleep(.01)
       self.assertTrue((out/'attached.json').exists())
-      if detach:self.assertEqual(observer.wait(timeout=5),0)
+      if detach:
+       if detach!='timeout':(out.parent/'stop').touch()
+       self.assertEqual(observer.wait(timeout=5),0)
+       if detach!='timeout':(out.parent/'stop').unlink()
      gate.touch();stdout,_=target.communicate(timeout=10)
      self.assertEqual(target.returncode,-signal.SIGILL if fault else 0);self.assertEqual(stdout,b'COUNTS_OK\n')
      if observed:

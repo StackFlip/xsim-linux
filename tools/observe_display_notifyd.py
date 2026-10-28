@@ -46,7 +46,7 @@ def attach(pid, output, timeout=120, expected_birth=None):
                         (out/'opened-objects.json').write_text(json.dumps(fds, indent=2))
             except (FileNotFoundError, ProcessLookupError):
                 pass
-            if time.time()-started > timeout and not detached:
+            if (time.time()-started > timeout or (out.parent/'stop').exists()) and not detached:
                 tracer.send_signal(signal.SIGINT); detached = True
             time.sleep(.005)
         code = tracer.wait()
@@ -128,7 +128,7 @@ def main():
     if a.service in ('lsd','lsd-job'):
         spec=lsd_spec(rt,spec.loader_sha256,proxy=a.service=='lsd-job'); target=spec.argv0[0]
     (out/'ready.json').write_text(json.dumps(dict(unix=time.time(),target=target,scope=a.service+' only; no loader ancestor ptrace')))
-    seen=set();deadline=time.monotonic()+900
+    seen=set();deadline=time.monotonic()+2100
     log=Path('/mnt/DATA/xsim-linux-cache/display-l10-prefix/private/var/log/dserver.log')
     while time.monotonic()<deadline and not(out/'stop').exists():
         for proc in Path('/proc').iterdir():
@@ -144,7 +144,7 @@ def main():
                 (dest/'authentication.json').write_text(json.dumps(auth,indent=2))
                 seen.add(key)
                 (dest/'executed-environment.json').write_text(json.dumps(executed_environment(row['pid']),indent=2))
-                attach(row['pid'],dest,600,row['birth'])
+                attach(row['pid'],dest,1800,row['birth'])
             except (OSError,ValueError,RuntimeError,PendingMain) as error:
                 with (out/'refusals.jsonl').open('a') as f:f.write(json.dumps(dict(unix=time.time(),pid=proc.name,error=repr(error)))+'\n')
         time.sleep(.01)
