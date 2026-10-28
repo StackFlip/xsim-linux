@@ -276,3 +276,33 @@ unchanged. No progress Status, queue, shared ledger, gate/count, commit or
 delegation changes. Remaining question: why did numeric-proof not publish ready?
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Numeric-proof ready publication diagnosis
+
+Two unchanged passive replays pass all four controls within the existing bounds.
+They measure helpers blocked in Linux fsync(fd4), stateD, with a complete
+.publishing inode and no ready name. The same inode later becomes ready. Their
+write-to-publication inode intervals are25.876567ms and26.078129ms. Historical
+failure timestamps show a3.239958711-second interval from written data to
+publication, exceeding the fixture's unchanged three-second ready bound. This
+strongly implicates pre-publication durability latency; the historical blocking
+syscall was not recorded, so the entire interval is not proved to be fsync.
+Evidence: `.cache/evidence/numeric-proof-readiness-20261028-r1/report.md`.
+
+Attempt1's strace triggers the existing strict foreign-task-tracer refusal and
+is not a numeric-proof reproduction. Passive attempts2/3 leave identity and
+ownership checks intact, capture real namespace/PID/start and marker inode
+transitions, and retain all commands/streams/exits.962 relevant input hashes,
+ten providers and retained auxiliary metadata are unchanged; aux restores stopped.
+Three passive observer tests pass and final source pins match. No product or
+historical fixture file changes, no full replay and no original Apple execution.
+The completed1122-test/one-failure result remains failed.
+
+Next review native/bootstrap_runtime_launch_gate.h:127 against the actual live
+rendezvous/crash-durability contract before changing publication. Preserve the
+exclusive inode/full write/link, ownership, nonce/lifetime and timeout checks.
+Historical controls call ready before their cleanup try/finally; lost historical
+stdout/exit and that maintenance issue remain documented without editing evidence.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

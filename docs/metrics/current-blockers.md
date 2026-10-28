@@ -12,13 +12,17 @@ administrative reconciliation adds no original runtime round.
 Latest completed discovery on immutable `6d54399` plus its executed validation
 wrapper/test runs1122 tests:1121 pass, one failure, zero errors/skips, exit1,
 953.346seconds. The matching-caller numeric-proof fixture misses its ready marker
-within the unchanged three-second deadline; the cause remains unmeasured.
+within the unchanged three-second deadline. Passive diagnosis strongly implicates
+pre-publication fsync latency; the exact historical syscall remains unrecorded.
 All4316 exported inputs are stable, with1044 committed files and two explicit
 validation overrides. Ten providers and retained auxiliary owner state match;
 aux is restored stopped. A later reporting-only parser correction passes nine
 wrapper tests and is not a full-suite replay. See
 [validation scope](../observer-suite-diagnosis-20261028.md#committed-6d54399-synthetic-full-validation-after-cdb4944)
 and `.cache/evidence/native-stable-full-suite-20261028-r2/report.md`.
+The passing narrow replays do not change that full-run failure. Readiness evidence
+and the pending durability-contract review are in
+`.cache/evidence/numeric-proof-readiness-20261028-r1/report.md`.
 
 The earlier1040-pass `6f13efe` export remains its separate historical scope.
 Interrupted mutable-tree discoveries remain incomplete. Read-only diagnosis of

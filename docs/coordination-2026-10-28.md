@@ -1238,3 +1238,29 @@ zombie, without a live candidate. Queue text, counts and GUI gates stay unchange
 Display container/check-in and numeric-proof failure diagnosis continue in parallel.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Numeric-proof publication latency measured in passive replays
+
+Two unchanged four-control replays pass. They capture real helpers blocked in
+fsync(fd4), stateD, with complete.publishing and absent ready, then same-inode
+publication. Historical mtime-to-publication ctime spans3.239958711seconds,
+while the passive replays span25.876567ms/26.078129ms. Pre-publication fsync is
+a high-confidence explanation of the old missed three-second bound, not a proven
+historical syscall trace. No storage-pressure, immediate-rejection or wrong-path
+cause is assigned. The historical helper's stdout/stderr/final wait were lost by
+its test's ready-before-try cleanup structure. Attempt1's strace hits the strict
+foreign-task guard and is not a numeric-proof reproduction; it stays distinct.
+
+Coordinator verifies the new passive observer/test hashes against invariants.
+Three observer tests pass;962 inputs, ten providers and retained metadata match.
+Aux stops with quiet scoped census. No product/historical edits, original Apple
+execution, full discovery, runtime count or failed-mode reset occurs. Evidence:
+`.cache/evidence/numeric-proof-readiness-20261028-r1/report.md`.
+Next reviews the rendezvous crash-durability contract before a narrow correction;
+exclusive publication and current identity/ownership/nonce/deadline checks remain.
+The1122-test/one-failure full result stays failed. Bootstrap MountInfoPrepare and
+display container/check-in original rounds continue in parallel. Queues, ledger/
+CSV counts and GUI gates remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
