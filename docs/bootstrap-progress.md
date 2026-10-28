@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-runtime-mount-identity-20261028-r1/report.md`.
-Next: Kernel should define a real shared filesystem identity mapping for the authenticated FUSE connections, with alias consistency, collision handling and explicit lifetime/reuse semantics.
+Evidence: `.cache/evidence/bootstrap-filesystem-lifetime-routing-20261029-r1/report.md`.
+Next: Qualify authored public interposition on the measured getmntinfo/getfsstat route and required aliases before implementing a shared descriptor-backed filesystem identity registry.
 
 ## Queued after current work
 
@@ -12,6 +12,43 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Disposable filesystem lifetime and original dispatch, 2026-10-29
+
+Evidence is `.cache/evidence/bootstrap-filesystem-lifetime-routing-20261029-r1/report.md`.
+Two private-namespace runs each create twenty disposable read-only APFS-FUSE
+connections. A separate SCM_RIGHTS keeper retains an actual O_PATH reference.
+Independent files and bind aliases, including a private namespace alias, agree.
+After lazy detach and orderly daemon exit, fstat retains device97/inode1 while
+fstatfs returns ENOTCONN107. Six fresh connections per run avoid anchored97;
+after the controller duplicates and final keeper reference close, all twelve
+fresh connections per run reuse97. This is measured retention and reuse, not
+proof of impossibility for other schedules. Every strengthened-run daemon has
+birth/executable/libfuse/image-fd/connection receipts and terminal state Z.
+Private mount tables return exactly to baseline, keepers exit0, staging is
+removed, and protected connections125/126 retain their daemons and births.
+
+Qualified original lsd3955060/birth5834932 completes967 events, debugger exit0,
+following-operation outcome and validated detach/TracerPid0. Actual Apple
+libsystem_c getmntinfo_internal calls public getfsstat64 at0x42ebc, executes
+syscall347, and enters private0x620a0 via table-call return0x5005e in unchanged
+c0639e7f. Captured caller bytes match the mapped original libsystem_c image.
+Selected table row40 joins converter183-186, actual FSID load0x4a910/store0x4a918,
+original fd14/device126/inode1/attachment1652 and successful preparation240.
+The140-byte record matches the preceding capture. Fresh allocation140263430314448
+reaches zero getter/store and AL1/null VolumeID return; registration remains-10813.
+Public interposition, other aliases/private callers and historical source/build
+lineage remain unproved. No backend, provider or server edit or ID publication.
+
+Qualification passes57 checks after an import refusal and a75-test synthetic
+child-timeout refusal, both before activation. Fourteen affected checks pass;
+full discovery belongs to auxiliary. Original unload/shutdown, accepted files
+and both bind reversals pass. Immediate restoration/outer dispatch retain
+transient membership failure; settled29 and fresh independent owner/Mach/bridge/
+closing checks pass on accepted3955300/birth5860426. Prior generations remain
+intact. Coordinator integrates and commits; shared gates and metrics unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Authenticated runtime mount identity measurement, 2026-10-29
 

@@ -53,3 +53,19 @@ class ReceivingTests(unittest.TestCase):
             (old/'candidate-owner.stdout').write_text(json.dumps(dict(server=[process])))
             with patch.object(r,'DATA',root):
                 self.assertEqual(r.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix)),process)
+
+    def test_actual_mount_capture_marker_and_new_route_scope(self):
+        import tempfile,json
+        from pathlib import Path
+        from unittest.mock import patch
+        for topic in ('bootstrap-runtime-mount-identity-20261028-r1','bootstrap-filesystem-lifetime-routing-20261029-r1'):
+            with self.subTest(topic=topic),tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
+                root=Path(directory);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('123')
+                old=root/topic/'artifacts/run1';old.mkdir(parents=True)
+                process=dict(pid=123,start='456',state='Z',argv=['darlingserver',str(prefix)])
+                (old/'candidate-owner.stdout').write_text(json.dumps(dict(server=[process])))
+                with patch.object(r,'DATA',root):
+                    self.assertEqual(r.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix)),process)
+                    duplicate=root/'prepared';duplicate.mkdir();(duplicate/'candidate-owner.stdout').write_text(json.dumps(dict(server=[process])))
+                    with self.assertRaisesRegex(AssertionError,'unique measured lifetime'):
+                        r.candidate_marker_lifetime(root/'new/run1',duplicate,str(prefix))

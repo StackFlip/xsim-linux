@@ -200,3 +200,33 @@ assigned to their owners; no extra child or probe runs in those containers.
 Return/cleanup target01:45 and the user's02:00 Beirut power-off remain binding.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Descriptor lifetime sampled; original filesystem dispatch measured
+
+Bootstrap returns two disposable samples. Root verifies held-reference samples
+avoid device97 in six connections each; all twelve post-close connections per
+run reuse97. Keeper-only fstatfs retains ENOTCONN107, mounts return to baseline
+and keepers exit0. Strengthened daemon terminal states are Z under container
+PID1, not a claim of reaping. Existing connections125/126 remain intact. This
+supports the lifetime prerequisite on the measured kernel, with bounded-sample
+and unauthenticated source-build limits retained. The first journal lacks the
+second journal's boolean cleanup summary; root verifies its raw before/after
+bytes and retains that decoder correction without changing capture inputs.
+
+The qualified original967-event capture executes public getfsstat64, syscall347
+and private dispatch six times. Root joins row40/converter183-186 to
+fd14/device126 and the actual zero FSID load/store. The140-byte lower record
+matches prior evidence; VolumeID remains null and registration-10813.
+Interposition/API alias coverage and a shared backend remain unproved.
+Evidence is
+`.cache/evidence/bootstrap-filesystem-lifetime-routing-20261029-r1/report.md`;
+root verification is
+`.cache/evidence/coordinator-filesystem-lifetime-route-integration-20261029-r1/verification.json`.
+Capture qualification57 and affected14 checks are distinct scopes. Immediate
+restoration failure stays; independent owner/Mach/bridge/closing checks pass on
+accepted3955300/birth5860426. Next qualifies authored forwarding interposition
+through this exact original route and required aliases before an identity
+backend. No provider change, metric clear or GUI claim follows. Cutoff02:00
+Beirut holds, with return/cleanup target01:45.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
