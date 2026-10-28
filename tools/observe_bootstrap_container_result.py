@@ -168,13 +168,19 @@ def volume_preparation_config(original):
     config['max_events']=384
     s=config['stages']
     s['url_entry'].pop('next_stage')
-    s['url_entry']['static_add']+=['preparation_path','volume_producer']
+    s['url_entry']['static_add']=['preparation_init','preparation_path','volume_producer']
+    s['volume_producer_return']['static_add']=['url_return']
     def stage(vm, capture, following=None, remember=False):
         spec=dict(vm=vm,image='csi',selected_only=True,capture=capture,remember=remember)
         if following:spec['static_add']=[following]
         return spec
+    s['preparation_init']=stage(0x6bff,dict(attributes='opaque(rdi,272)',size='rdx',fill='rsi',caller='word(rsp)'),remember=True)
+    s['preparation_init'].update(selected_only=False,next_address='word(rsp)',add=['preparation_init_return'])
+    s['preparation_init_return']=dict(vm=0,selected_only=False,capture=dict(
+        attributes="opaque(saved['preparation_init']['attributes']['address'],272)",entry="saved['preparation_init']"),static_add=['preparation_init'])
     s['preparation_path']=stage(0x19f51,dict(url='opaque(rdi,256)',buffer='rdx',capacity='rcx',resolve='rsi'),
                                 'preparation_path_return',True)
+    s['preparation_path']['remove']=['preparation_init','preparation_init_return']
     s['preparation_path_return']=stage(0x19f56,dict(result_bool='rax & 0xff',
         entry="saved['preparation_path']",path="string(saved['preparation_path']['buffer']) if rax & 0xff else None"),
         'preparation_attributes')
@@ -187,11 +193,34 @@ def volume_preparation_config(original):
         'preparation_branch',True)
     s['preparation_branch']=stage(0x1ce63,dict(attributes='opaque(rbx,256)',flags='rax & 0xffffffff',
         bit14='(rax >> 14) & 1',parse="saved['preparation_parse']"),remember=True)
-    s['preparation_branch']['next_stage']="'preparation_zero' if rax & 0x4000 else 'preparation_mount'"
+    s['preparation_branch']['next_stage']="'preparation_zero' if rax & 0x4000 else 'preparation_prepare'"
     s['preparation_zero']=stage(0x1cec0,dict(attributes='opaque(rbx,256)',field_before='word(rbx+0x70) & 0xffffffff'),
                                'preparation_zero_written')
     s['preparation_zero_written']=stage(0x1cec7,dict(attributes='opaque(rbx,256)',field_after='word(rbx+0x70) & 0xffffffff'),
                                        'preparation_parse')
+    s['preparation_prepare']=stage(0x1cf1b,dict(slot='rdi',slot_before='word(rdi)',
+        fsid='rdx & 0xffffffff',override='rsi & 0xffffffff',storage='opaque(rcx,3024)',
+        flags='r8',url='r9',error_out='word(rsp)',attributes='opaque(rbx,256)',
+        parse="saved['preparation_parse']"),remember=True)
+    s['preparation_prepare']['static_add']=['preparation_prepare_return','preparation_table']
+    s['preparation_table']=stage(0x26356,dict(slot='rdi',flags='rsi',fsid='r15 & 0xffffffff'),
+        'preparation_table_return',True)
+    s['preparation_table_return']=stage(0x2635b,dict(count='rax & 0xffffffff',
+        table="opaque(word(saved['preparation_table']['slot']), (rax & 0xffffffff)*2168) if 0 < rax < 1024 else opaque(0)",
+        entry="saved['preparation_table']"),'preparation_table_decision')
+    s['preparation_table_decision']=stage(0x263b1,dict(internal_error='r12 & 0xffffffff',
+        matched_entry='opaque(rsi,2168) if (r12 & 0xffffffff)==0 else opaque(0)'),
+        'preparation_mount_attributes')
+    s['preparation_mount_attributes']=stage(0x26406,dict(request="attr_request('getattrlist',r)"),'preparation_mount_attributes_return',True)
+    s['preparation_mount_attributes_return']=stage(0x2640b,dict(response="attr_result(saved['preparation_mount_attributes']['request'],rax)"),'preparation_failure')
+    s['preparation_failure']=stage(0x26424,dict(internal_error='r12 & 0xffffffff',storage='opaque(word(rbp-0x6c8),3024)'))
+    s['preparation_prepare_return']=stage(0x1cf20,dict(result_bool='rax & 0xff',
+        slot_value="word(saved['preparation_prepare']['slot'])",
+        storage_after="opaque(saved['preparation_prepare']['storage']['address'],3024)",
+        mount="opaque(word(saved['preparation_prepare']['slot']),3024)",
+        attributes='opaque(rbx,256)',entry="saved['preparation_prepare']"),remember=True)
+    s['preparation_prepare_return']['remove']=['preparation_table','preparation_table_return','preparation_table_decision','preparation_mount_attributes','preparation_mount_attributes_return','preparation_failure']
+    s['preparation_prepare_return']['next_stage']="'preparation_mount' if rax & 0xff else None"
     s['preparation_mount']=stage(0x1cf4b,dict(mount='opaque(rdi,512)',slot='rbp-0x88',
         slot_value='word(rbp-0x88)',attributes='opaque(rbx,256)'), 'preparation_mount_return',True)
     s['preparation_mount_return']=stage(0x1cf50,dict(mount_id_result='rax & 0xffffffff',

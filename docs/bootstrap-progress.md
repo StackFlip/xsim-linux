@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's volume-ID attributes already contain zero at +0x70 on entry to the attribute parser, and the field writer and selected mount remain unobserved.
-Evidence: `.cache/evidence/bootstrap-volume-preparation-20261028-r1/report.md`.
-Next: Capture the selected parser's MountInfoPrepare request and return, and the earlier writer of its zero +0x70 field.
+Blocker: Original lsd's MountInfoPrepare returns false after its selected mount's filtered attribute request returns -1, leaving the initialized volume-ID field zero.
+Evidence: `.cache/evidence/bootstrap-mount-info-prepare-20261028-r1/report.md`.
+Next: Attribute the frozen selected mount's exact filtered attribute request to its lower syscall return and errno before assigning a backend correction.
 
 ## Queued after current work
 
@@ -12,6 +12,52 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original mount preparation and initialized zero, 2026-10-28
+
+Final original lsd3937886/start3488561 joins URL125451056994224 and prepared
+MobileCoreTypes.bundle to attributes140387640445104. Actual _FileCacheInit
+memset/return samples prove all272 bytes zero on this exact allocation before
+parser entry. The selected bit14 remains clear. Actual MountInfoPrepare gets
+FSID0 and null output slot, getmntinfo_r_np returns48 entries, and returned
+storage matches row40's2168 bytes exactly. This selects
+/mnt/DATA/xsim-linux-cache/runtime26-mount over three other FSID0 rows.
+Its nested _filtered_getattrlist asks common0x80000200/volume0xc0062000,
+directory/file/fork0, options9, capacity904; actual return is signed64 -1 and
+all904 zero bytes remain unchanged. Errno is unmeasured. MountInfoPrepare
+returns AL0/null slot, skipping MountInfoGetMountID and the +0x70 store.
+The constructor then receives the initialized zero and returns AL1/null.
+Initialization and the failed operation expected to supply a value are distinct.
+No authored staging correction or fabricated ID is justified.
+
+Evidence and immutable request/provider-state handoff are
+`.cache/evidence/bootstrap-mount-info-prepare-20261028-r1/report.md` and its
+`artifacts/frozen-kernel-handoff/`. Snapshot payloads are0444, directory0555,
+with every payload SHA-256 listed. Lower syscall/errno attribution remains next;
+wrapper -1 alone assigns no backend defect. First NSError140384956075824 and
+later NSError140384956076400 separately convert to-10813; final registration
+follows the later conversion. Equal codes do not merge their identities.
+
+Three attempts are retained. Initial attach fails before events because CSI is
+not loaded, then explicit unload/restoration follows. V2's298 events establish
+initialization and preparation false. V3's346 events add the nested request,
+with debugger0, no observer error, following-operation and actual detach plus
+TracerPid0. Each exact capture version passes22 qualification tests; final64
+affected checks pass in27.850seconds, with no full discovery. Prior marker
+lookup adds only the previous volume-preparation receipt and retains exact
+birth/state refusal checks. Source archives and final qualification pins remain.
+
+Attempt2's post-unload log copy is interrupted and outer dispatch times out124;
+explicit outer-bind reversal and settled recovery pass. Final run's copy is
+also interrupted after verified detach/unload, original-command130, outer1.
+Initial membership and settled1-31 refusals remain failures; settled32 and
+independent owner/Mach/bridge/closing checks pass on accepted3938175/start3529093,
+ten providers,72assets,22inventory/account entries and five scoped roles.
+Both binds reverse and prefix/mnt is absent. Candidate3937750/start3463121
+remains a retained zombie; preceding zombies and exact marker history remain.
+No delegation, commit, shared-document, metric or GUI acceptance change occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original volume preparation and two error conversions, 2026-10-28
 

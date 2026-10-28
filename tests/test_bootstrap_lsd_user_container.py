@@ -94,6 +94,23 @@ class OutputBindingTests(unittest.TestCase):
 
 
 class RetainedLifetimeTests(unittest.TestCase):
+    def test_volume_preparation_marker_uses_exact_retained_birth(self):
+        import json
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as directory:
+            large=Path(directory);prefix=large/'bprp';prefix.mkdir()
+            (prefix/'.init.pid').write_text('123')
+            receipt=large/'bootstrap-volume-preparation-20261028-r1/run1/candidate-owner.stdout'
+            receipt.parent.mkdir(parents=True)
+            process=dict(pid=123,start='55',state='Z',comm='darlingserver',argv=['darlingserver',str(prefix)])
+            receipt.write_text(json.dumps(dict(server=[process])))
+            with patch.object(c,'LARGE',large):
+                result=c.candidate_marker_lifetime(large/'new/run1',large/'prepared',str(prefix))
+                self.assertEqual(result,process)
+            clear_marker(prefix,prefix/'archive',[process],result)
+            self.assertEqual((prefix/'archive').read_text(),'123')
+
     def test_prior_resource_run_precedes_old_user_container_lifetime(self):
         from tools.run_bootstrap_lsd_user_container import retained_candidate_receipt
         with tempfile.TemporaryDirectory() as directory:

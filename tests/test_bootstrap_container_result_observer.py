@@ -99,6 +99,12 @@ class VolumeProducerTests(unittest.TestCase):
 
 class PreparationTests(unittest.TestCase):
     def test_preparation_sequence_on_signals_trap_fault_and_actual_dynamic_return(self):
+        self.capture_preparation(False)
+
+    def test_mount_preparation_failure_and_initial_zero_on_signals_trap_fault(self):
+        self.capture_preparation(True)
+
+    def capture_preparation(self, mount):
         import hashlib,json,os,signal,subprocess,tempfile,time,shutil
         from pathlib import Path
         from tools.observe_bootstrap_container_result import volume_preparation_config
@@ -107,6 +113,8 @@ class PreparationTests(unittest.TestCase):
         config=volume_preparation_config(original)
         config.pop('pid',None);config.pop('start_ticks',None);config.pop('main_image',None)
         self.assertIn('preparation_path',config['stages']['url_entry']['static_add'])
+        self.assertIn('preparation_init',config['stages']['url_entry']['static_add'])
+        self.assertTrue(all(config['stages'][n].get('image')!='csi' for n in config['initial']))
         base=Path('/mnt/DATA/xsim-linux-cache/bootstrap-preparation-fixtures');base.mkdir(exist_ok=True)
         d=Path(tempfile.mkdtemp(dir=base))
         source=r'''
@@ -139,10 +147,29 @@ FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
 while(access(argv[2],F_OK))usleep(1000);
 raise(SIGRTMIN+1);__asm__ volatile("int3");sequence();printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
 '''
+        if mount:
+            source=source.replace('long output;', 'long output;long slot;char table[2168];long table_slot=(long)table;')
+            source=source.replace('"lea path(%rip),%rdi\\nmov %rdi,%rdx',
+                '"lea attrs(%rip),%rdi\\nmov $272,%rdx\\nxor %rsi,%rsi\\ncall preparation_init\\nlea path(%rip),%rdi\\nmov %rdi,%rdx')
+            start=source.index('".global preparation_zero\\n')
+            end=source.index('"lea path(%rip),%rdi\\nlea attrs',start)
+            source=source[:start]+r'''"lea slot(%rip),%rdi\nlea table(%rip),%rcx\nxor %rsi,%rsi\nxor %rdx,%rdx\nxor %r8,%r8\nxor %r9,%r9\n"
+".global preparation_prepare\npreparation_prepare:\nnop\nlea table_slot(%rip),%rdi\nmov $2,%rsi\nxor %r15,%r15\n"
+".global preparation_table\npreparation_table:\nnop\nmov $1,%rax\n"
+".global preparation_table_return\npreparation_table_return:\nnop\nxor %r12,%r12\n"
+".global preparation_table_decision\npreparation_table_decision:\nnop\nlea path(%rip),%rdi\nlea masks(%rip),%rsi\nlea raw(%rip),%rdx\nmov $512,%rcx\nmov $9,%r8\n"
+".global preparation_mount_attributes\npreparation_mount_attributes:\nnop\nmov $45,%rax\n"
+".global preparation_mount_attributes_return\npreparation_mount_attributes_return:\nnop\nmov $45,%r12\nmov %rcx,-0x6c8(%rbp)\n"
+".global preparation_failure\npreparation_failure:\nnop\nxor %rax,%rax\n"
+".global preparation_prepare_return\npreparation_prepare_return:\nnop\n"
+'''+source[end:]
+            source=source.replace('mov $0x4000,%eax', 'xor %eax,%eax')
+            source=source.replace('".global volume_producer\\n',
+                '".global preparation_init\\npreparation_init:\\nmovq $0,0x70(%rdi)\\nret\\n.global volume_producer\\n')
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
         symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
-        config.update(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},initial=['preparation_path','volume_producer'],release_path=str(d/'go'))
+        config.update(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},initial=(['preparation_init','preparation_path','volume_producer'] if mount else ['preparation_path','volume_producer']),release_path=str(d/'go'))
         names=[n for n in config['stages'] if n.startswith('preparation_')]+['volume_producer','volume_producer_return']
         config['stages']={n:config['stages'][n] for n in names}
         for name,spec in config['stages'].items():
@@ -151,6 +178,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");sequence();printf("handled=%d\n",hand
         config['stages']['preparation_path'].pop('selected_only',None)
         config['stages']['preparation_path']['select_thread']=True
         config['stages']['volume_producer_return']['finish']=True
+        config['stages']['volume_producer_return']['static_add']=[]
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:
@@ -164,8 +192,16 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");sequence();printf("handled=%d\n",hand
             events={e['kind']:e for e in record['events']}
             self.assertEqual(events['preparation_path_return']['path'],'/selected/original')
             self.assertEqual(events['preparation_attributes']['request']['options'],37)
-            self.assertEqual(events['preparation_branch']['bit14'],1)
-            self.assertEqual(events['preparation_zero_written']['field_after'],0)
+            self.assertEqual(events['preparation_branch']['bit14'],0 if mount else 1)
+            if mount:
+                self.assertEqual(events['preparation_prepare_return']['result_bool'],0)
+                self.assertEqual(events['preparation_table_decision']['internal_error'],0)
+                self.assertEqual(events['preparation_table_return']['count'],1)
+                self.assertEqual(events['preparation_mount_attributes_return']['response']['raw_result_signed64'],45)
+                self.assertEqual(events['preparation_failure']['internal_error'],45)
+                self.assertEqual(events['preparation_init_return']['attributes']['address'],events['preparation_parse']['attributes']['address'])
+                self.assertEqual(bytes.fromhex(events['preparation_init_return']['attributes']['bytes'])[112:116],b'\0'*4)
+            else:self.assertEqual(events['preparation_zero_written']['field_after'],0)
             self.assertEqual(events['preparation_parse']['attributes']['address'],events['volume_producer']['attributes']['address'])
             self.assertIn('detached',record['detach'].lower())
             out,err=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')

@@ -1355,3 +1355,39 @@ then lsd check-in and fresh mapdb acquisition. Bootstrap MountInfoPrepare and
 corrected-scope full validation continue independently. Counts/GUI gates stay.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## MountInfoPrepare selected row and nested request failure
+
+Three original attempts reuse800519f4/bprp. Final lsd3937886/start3488561 joins
+selected URL/attributes to actual _FileCacheInit memset272/fill0 and zero bytes.
+MountInfoPrepare receives FSID0 and null output. getmntinfo_r_np returns48 rows;
+its returned storage matches row40's complete2168 bytes, selecting runtime26-mount
+among four FSID0 rows. The nested filtered-attribute API requests common0x80000200,
+volume0xc0062000, other masks0, options9, capacity904, returns signed-1 and leaves
+the zero buffer unchanged. Preparation returns false/null, skipping mount-ID
+acquisition/store. This distinguishes ordinary initialized zero from the failed
+operation expected to supply a value. Errno is not sampled; no errno1/ENOTSUP
+or kernel repair follows from a wrapper-1. Next captures lower return/errno.
+
+The coordinator verifies current V3 capture hashes against qualification and all
+nine frozen handoff payloads/read-only modes. Snapshot SHA:
+415d35c13ecc4320938d2470a5c0739c79e5ac72587cbf83f788bb65188c1729.
+The root executed-source pins describe an earlier generation; V3 source archives
+and final-qualified-source-check preserve the final capture, not a false root-pin
+match.22 qualifications/64 affected tests pass. Attempt1's unloaded-CSI attach
+failure/detach/refusal and V2/V3 results stay separate, with no fourth run.
+
+Both binds reverse; accepted3938175/start3529093 passes settled32 and independent
+owner/Mach/bridge/socket/closing checks with ten providers/72assets/inventory/
+accounts/five roles and no originals/tracers. Candidate3937750/start3463121 remains
+a zombie. Membership refusals remain failures. Post-unload log-copy interruptions
+retain original-command130, outer1, prior outer124 and partial logs; source logs
+remain in the owned prefix. Detach/unload/explicit remaining bind reversal and
+later restoration are separately proved. The next capture should preserve bounded
+source-indexed evidence without repeating blocking whole-interval copies.
+Evidence: `.cache/evidence/bootstrap-mount-info-prepare-20261028-r1/report.md`.
+Queue text, counts and GUI gates stay unchanged; display manager comparison and
+corrected-scope full validation continue independently.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
