@@ -1,7 +1,7 @@
 ## Status
 Blocker: On the corrected provider, original lsd's system-container request returns NOT_CODESIGNED after containermanagerd_system reports an unsupported platform lookup for its client.
 Evidence: `.cache/evidence/bootstrap-receiving-parent-start-20261028-r1/report.md`.
-Next: Kernel should investigate the measured platform/client-identity refusal before bootstrap repeats the literal resource request.
+Next: Measure lsd's validator execution and join the platform and audited identifier request returns to the same authenticated client lifetime.
 
 ## Receiving parent recovered, system-container refusal measured, 2026-10-28
 

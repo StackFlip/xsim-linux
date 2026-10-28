@@ -526,3 +526,32 @@ validation keeps its live owner and display continues notifyd consumption.
 No second live auxiliary child or speculative identity/status repair is started.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Kernel platform/identity source contract and current validity state
+
+The [read-only source analysis](kernel-platform-client-identity-20261028.md)
+pins the executed v66 proc_info forwarding object and c0639e7f diagnostic body,
+rather than substituting current native source. Flavor30 statically returns
+raw-45, public proc_info translates to-1/errno45 and proc_pidinfo returns0.
+XNU's numeric target execution platform is distinct from signing state; no
+proven authenticated numeric platform backend was located in this composition.
+Evidence: `.cache/evidence/kernel-platform-client-identity-20261028-r1/`.
+
+The actual b8940fae server already implements scoped IDENTITY, unlike its older
+STATUS-only provenance. Current lsd process50/epoch2/Darwin91 logs validator
+crypto_error110/valid0. Two manager audited operation11 requests target91 and
+report caller current_error0, but checked token/target-branch/return continuity
+remains missing. Empty validator output files are inaccessible in this offline
+study; their state does not explain the timeout. Original manager consumer
+instructions remain unpinned because named offline images are absent.
+
+This preparation changes no measured Blocker or count. The next bootstrap-owned
+capture should first recover the exact pinned validator command/child lifetime,
+wait/timeout/output and prerequisites, then join audited operation11 returns
+and the platform call to the same actual client epoch. Native diagnostics would
+require a separate tested frozen handoff; none are installed from this study.
+Existing failed multithread debugger qualification remains failed. No identity,
+flags or constant platform is supplied to compensate for invalid load state.
+Display and auxiliary validation continue on their existing owners.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
