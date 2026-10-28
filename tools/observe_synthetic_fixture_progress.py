@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import threading
 
 
 def context(pid):
@@ -24,7 +25,7 @@ def context(pid):
     try:
         for task in (root / 'task').iterdir():
             detail = row['tasks'][task.name] = {}
-            for name in ('stat', 'status', 'wchan', 'syscall'):
+            for name in ('stat', 'status', 'wchan', 'syscall', 'stack'):
                 try:
                     detail[name] = (task / name).read_text()
                 except OSError as error:
@@ -62,6 +63,70 @@ def sample(pid, marker):
         selected |= added
     selected.discard(os.getpid())
     return [context(p) for p in sorted(selected)]
+
+
+class CleanupRetention:
+    """Passive lifecycle journal; never holds a namespace FD or changes a wait."""
+
+    def __init__(self, child, directory):
+        self.child, self.directory = child, Path(directory)
+        self.identities = []
+        self.pipes = {name: os.readlink('/proc/self/fd/%d' % stream.fileno())
+                      for name, stream in [('stdout', child.stdout), ('stderr', child.stderr)]}
+        self.done = threading.Event()
+        self.thread = None
+        self.raw_waits = []
+        original = child._try_wait
+
+        def retained_wait(flags):
+            result = original(flags)
+            self.raw_waits.append(dict(monotonic_ns=time.monotonic_ns(), flags=flags,
+                                       pid=result[0], raw_status=result[1]))
+            return result
+        child._try_wait = retained_wait
+
+    def phase(self, name, **details):
+        with (self.directory / 'cleanup-phases.jsonl').open('a') as stream:
+            stream.write(json.dumps(dict(phase=name, monotonic_ns=time.monotonic_ns(),
+                original_pipes=self.pipes, original_identities=self.identities,
+                raw_waits=self.raw_waits, **details)) + '\n')
+
+    def census(self):
+        rows = {p['pid']: p for p in sample(self.child.pid, str(self.directory))}
+        for identity in self.identities:
+            rows.setdefault(identity['pid'], context(identity['pid']))
+        # Keep original pipe holders even after reparenting or argv changes.
+        holders = []
+        for proc in Path('/proc').iterdir():
+            if not proc.name.isdigit():
+                continue
+            try:
+                for fd in (proc / 'fd').iterdir():
+                    try:
+                        target = os.readlink(fd)
+                        if target in self.pipes.values():
+                            holders.append(dict(pid=int(proc.name), fd=fd.name, pipe=target))
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+        return dict(processes=list(rows.values()), pipe_holders=holders)
+
+    def start(self):
+        def monitor():
+            with (self.directory / 'cleanup-processes.jsonl').open('a') as stream:
+                while not self.done.is_set():
+                    stream.write(json.dumps(dict(monotonic_ns=time.monotonic_ns(), **self.census()))+'\n')
+                    stream.flush()
+                    self.done.wait(.1)
+        self.thread = threading.Thread(target=monitor, daemon=True)
+        self.thread.start()
+
+    def finish(self, phase, **details):
+        self.done.set()
+        if self.thread is not None:
+            self.thread.join(timeout=.2)
+        self.phase(phase, returncode=self.child.returncode, **self.census(), **details)
 
 
 def main():

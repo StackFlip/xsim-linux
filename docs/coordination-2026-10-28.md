@@ -2439,3 +2439,25 @@ integration. Bootstrap takes this maintenance fix before its queued original
 mount-identity capture. Display's live manager/endpoint child continues.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Integrate demonstrated synthetic overlay teardown fix
+
+The bootstrap child applies fixture-local volatile and verifies the running
+kernel's fsync=volatile mode. Root verifies all four returned source/frozen pins
+and six raw successful cleanups, including actual init reap, loader wait0,
+original-lifetime absence and empty final pipe-holder census. Evidence and
+verification are under
+`.cache/evidence/baseline-overlay-teardown-fix-20261028-r1/`.
+Both baseline tests, ten prelookup tests, both sampler tests and final20-test
+helper module pass. Earlier preparations and failed exports remain distinct.
+
+The four-source diagnostic/repair result receives ordinary hook checks now.
+If it passes, integrate the fixed five-entry auxiliary predecessor snapshot,
+then its later partial port-capture source in a separate checkpoint with the
+reviewed limits. Complete immutable discovery still needs its own result.
+Display retains its sole live manager/endpoint child; bootstrap's original
+mount-identity brief remains queued behind the required source checkpoints.
+No original provider, prefix, runtime mount, Blocker or metric changes follow
+from this synthetic maintenance.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

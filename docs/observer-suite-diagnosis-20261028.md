@@ -656,3 +656,33 @@ preserved. It must demonstrate actual cleanup and the changed release behavior;
 recording body success alone remains insufficient. No original-runtime mount,
 provider or accepted prefix is changed by that fixture repair. Other historical
 suite failures remain separate until their own checks pass.
+
+## Fixture-local volatile overlay passes affected checks
+
+Evidence is
+`.cache/evidence/baseline-overlay-teardown-fix-20261028-r1/report.txt`.
+The authored owner-tree fixture requests volatile, and actual kernel mountinfo
+reports fsync=volatile. This omits the backing sync dependency measured at the
+two timeout points. Linux documents this option for recreatable overlays at
+https://docs.kernel.org/filesystems/overlayfs.html#volatile-mount . Live namespace,
+image identity and joined cleanup remain the fixture contract; crash durability
+is not an assertion. Each fixture uses fresh upper/work trees.
+
+All lower/upper/work paths and Btrfs backing remain. Mode receipts verify the
+actual overlay, and the baseline worker now checks joined loader return0. The
+seven-second cleanup, outer25-second bound and every prior authentication
+assertion remain. Six retained successful baseline executions prove init reap
+status9, loader raw wait0, absent original process lifetimes and no final pipe
+holders. Cleanup communicate takes 0.069 to 0.144 seconds. Root verifies these
+raw joins and all four final returned/frozen source hashes.
+
+Two focused baseline, ten prelookup and two sampler tests pass. The final entire
+helper module passes20 tests with no skips. Preparation/import/alias-spelling
+failures remain recorded separately; no timeout is swallowed or lucky-pass
+retry substituted. The existing diagnostic code and inherited retention remain
+included with provenance. Independent accepted owner/Mach/bridge checks pass
+without provider/prefix change. Ordinary staged integration and full discovery
+remain pending. This fixes the demonstrated synthetic teardown dependency, not
+all earlier timing or numeric-proof failures.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

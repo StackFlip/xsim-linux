@@ -48,6 +48,19 @@ def start_ticks(pid):
     return raw[raw.rindex(')') + 2:].split()[19]
 
 
+def retain_fixture_mount(directory, mountinfo):
+    """Require the kernel's actual expendable mount, retaining backing options."""
+    rows = [line for line in mountinfo.splitlines()
+            if line.split()[4] == str(directory / 'view')]
+    (directory / 'fixture-mount.json').write_text(json.dumps(dict(
+        mountinfo=mountinfo, selected=rows, durability_asserted=False), indent=2)+'\n')
+    if len(rows) != 1:
+        raise AssertionError('synthetic overlay mount is ambiguous: '+repr(rows))
+    fs = rows[0].split(' - ', 1)[1].split()
+    if fs[0] != 'overlay' or not {'volatile', 'fsync=volatile'}.intersection(fs[2].split(',')):
+        raise AssertionError('kernel did not install the synthetic volatile overlay: '+rows[0])
+
+
 def nested_baseline_worker(build, qualified=False):
     """A real namespace prerequisite, executed only in our bootstrap container."""
     AuthenticationFixture.root = Path(build)
@@ -66,6 +79,9 @@ def nested_baseline_worker(build, qualified=False):
                str(go), str(fixture.helper), str(fixture.launch), 'full', str(fixture.copied)]
     started = time.time()
     child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    from tools.observe_synthetic_fixture_progress import CleanupRetention
+    import traceback
+    retention = CleanupRetention(child, directory)
     before = None
     try:
         deadline = time.monotonic() + 5
@@ -100,7 +116,9 @@ def nested_baseline_worker(build, qualified=False):
         for _ in range(4):
             chain.append(capture(chain[-1]['ppid']))
         before = dict(observer=capture(os.getpid()), chain=chain)
+        retention.identities = [dict(pid=p['pid'], start=p['start'], ppid=p['ppid']) for p in chain]
         (directory / 'before.json').write_text(json.dumps(before, indent=2) + '\n')
+        retain_fixture_mount(directory, chain[-1]['mountinfo'])
         fixture.assertEqual(chain[-1]['pid'], child.pid)
         fixture.assertNotEqual(chain[0]['namespaces']['pid'], before['observer']['namespaces']['pid'])
         fixture.assertNotEqual(chain[0]['namespaces']['mnt'], before['observer']['namespaces']['mnt'])
@@ -117,25 +135,37 @@ def nested_baseline_worker(build, qualified=False):
             chain=[capture(p['pid']) for p in chain]), indent=2) + '\n')
         if qualified:
             nested_contract_cases(fixture, directory, chain, capture)
+    except BaseException:
+        retention.phase('body-error', traceback=traceback.format_exc())
+        raise
+    else:
+        retention.phase('body-success')
     finally:
         if before is not None:
             (directory / 'final-process-context.json').write_text(json.dumps(dict(
                 observer=capture(os.getpid()), chain=[capture(p['pid']) for p in before['chain']]), indent=2) + '\n')
+        retention.phase('before-stop')
+        retention.start()
         (directory / 'stop').touch()
+        retention.phase('stop-written')
+        out = err = ''
         try:
+            retention.phase('communicate-enter', timeout_seconds=7)
             out, err = child.communicate(timeout=7)
         except subprocess.TimeoutExpired as error:
-            from tools.observe_synthetic_fixture_progress import sample
-            (directory/'cleanup-timeout.json').write_text(json.dumps(dict(
-                child_pid=child.pid, child_poll=child.poll(),
-                stdout=repr(error.stdout), stderr=repr(error.stderr),
-                processes=sample(child.pid,str(directory))),indent=2)+'\n')
+            out = (error.stdout or b'').decode(errors='replace') if isinstance(error.stdout, bytes) else (error.stdout or '')
+            err = (error.stderr or b'').decode(errors='replace') if isinstance(error.stderr, bytes) else (error.stderr or '')
+            retention.finish('communicate-timeout', stdout=repr(error.stdout), stderr=repr(error.stderr))
             raise
-        (directory / 'server.stdout').write_text(out)
-        (directory / 'server.stderr').write_text(err)
-        (directory / 'invocation.json').write_text(json.dumps(dict(command=command,
-            exit_code=child.returncode, elapsed_seconds=time.time()-started,
-            fixture_source_sha256=sha(Path(__file__).with_name('bootstrap_helper_authentication_fixture.c'))), indent=2) + '\n')
+        else:
+            retention.finish('communicate-return')
+            fixture.assertEqual(child.returncode, 0, err)
+        finally:
+            (directory / 'server.stdout').write_text(out)
+            (directory / 'server.stderr').write_text(err)
+            (directory / 'invocation.json').write_text(json.dumps(dict(command=command,
+                exit_code=child.returncode, elapsed_seconds=time.time()-started,
+                fixture_source_sha256=sha(Path(__file__).with_name('bootstrap_helper_authentication_fixture.c'))), indent=2) + '\n')
         print('NESTED_FIXTURE_EVIDENCE ' + str(directory), flush=True)
 
 
@@ -151,8 +181,18 @@ class NestedNamespacePrerequisiteTests(unittest.TestCase):
                    'from test_bootstrap_helper_authentication import nested_baseline_worker; import sys; nested_baseline_worker(sys.argv[1],sys.argv[2]=="1")',
                    str(AuthenticationFixture.root), '1' if qualified else '0']
         command[command.index('env')+1:command.index('env')+1] = nested_source_environment()
+        if os.environ.get('XSIM_BASELINE_REPLAY_SOURCE'):
+            source = str(Path(os.environ['XSIM_BASELINE_REPLAY_SOURCE']).resolve())
+            command[command.index('/workspace')] = source
+            command[command.index('PYTHONPATH=/workspace:/workspace/tests')] = 'PYTHONPATH='+source+':'+source+'/tests'
         started = time.time()
-        result = subprocess.run(command, capture_output=True, text=True, timeout=25)
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=25)
+        except subprocess.TimeoutExpired as error:
+            (directory / 'command-timeout.json').write_text(json.dumps(dict(command=command,
+                elapsed_seconds=time.time()-started, timeout_seconds=25,
+                stdout=repr(error.stdout), stderr=repr(error.stderr)), indent=2)+'\n')
+            raise
         (directory / 'command.stdout').write_text(result.stdout)
         (directory / 'command.stderr').write_text(result.stderr)
         (directory / 'command.json').write_text(json.dumps(dict(command=command,
@@ -228,6 +268,7 @@ def prelookup_nested_worker(build, output, case):
         pid=matches[0];chain=[capture(pid)]
         for _ in range(4):chain.append(capture(chain[-1]['ppid']))
         if chain[-1]['pid']!=server.pid:raise AssertionError('wrong actual owner tree')
+        retain_fixture_mount(root, chain[-1]['mountinfo'])
         observer=capture(os.getpid());roles={}
         for name,row in zip(('target','session','service','init','server'),chain):
             roles[name]=dict(pid=row['pid'],start=row['start'],ppid=row['ppid'],argv=row['argv'],exe_sha256=sha('/proc/%d/exe'%row['pid']))
@@ -490,7 +531,34 @@ def prelookup_nested_worker(build, output, case):
                 if auth._fields((task/'status').read_text())['TracerPid']!=['0']:raise AssertionError('remaining tracer')
         except FileNotFoundError:pass
     finally:
-        (root/'stop').touch();out,err=server.communicate(timeout=7)
+        # Retention only: preserve the original exception and seven-second bound.
+        from tools.observe_synthetic_fixture_progress import sample
+        import traceback
+        active_exception = traceback.format_exc()
+        def retain_cleanup(stage, error=None):
+            pipes = {}
+            for label, stream in [('stdout', server.stdout), ('stderr', server.stderr)]:
+                try: pipes[label] = os.readlink('/proc/self/fd/%d' % stream.fileno())
+                except (OSError, ValueError) as exc: pipes[label] = repr(exc)
+            gate_files = {}
+            for path in Path(gate['path']).glob('*'):
+                try: gate_files[path.name] = path.read_bytes().hex()
+                except OSError as exc: gate_files[path.name] = repr(exc)
+            (d/('cleanup-'+stage+'.json')).write_text(json.dumps(dict(
+                monotonic_ns=time.monotonic_ns(), case=case, server_pid=server.pid,
+                server_poll=server.poll(), pipes=pipes, gate=gate, gate_files=gate_files,
+                request_deadline=None if request is None else request.get('window_deadline_monotonic'),
+                active_exception=active_exception, exception=repr(error),
+                partial_stdout=repr(getattr(error,'stdout',None)),
+                partial_stderr=repr(getattr(error,'stderr',None)),
+                processes=sample(server.pid,str(d))),indent=2)+'\n')
+        retain_cleanup('before-stop')
+        (root/'stop').touch()
+        try: out,err=server.communicate(timeout=7)
+        except subprocess.TimeoutExpired as error:
+            retain_cleanup('timeout', error)
+            raise
+        retain_cleanup('joined')
         (d/'server.stdout').write_text(out);(d/'server.stderr').write_text(err)
         (d/'invocation.json').write_text(json.dumps(dict(command=command,exit_code=server.returncode,elapsed_seconds=time.time()-start,
             case=case,original_images_executed=[],synthetic_only=True),indent=2))
@@ -515,6 +583,10 @@ class OwnedNestedPrelookupTests(unittest.TestCase):
             'from test_bootstrap_helper_authentication import prelookup_nested_worker;import sys;prelookup_nested_worker(*sys.argv[1:])',
             str(AuthenticationFixture.root),str(output/'capture'),case]
         command[command.index('env')+1:command.index('env')+1] = nested_source_environment()
+        if os.environ.get('XSIM_BASELINE_REPLAY_SOURCE'):
+            source = str(Path(os.environ['XSIM_BASELINE_REPLAY_SOURCE']).resolve())
+            command[command.index('/workspace')] = source
+            command[command.index('PYTHONPATH=/workspace:/workspace/tests')] = 'PYTHONPATH='+source+':'+source+'/tests'
         start=time.time();r=subprocess.run(command,capture_output=True,text=True,timeout=65)
         (output/'stdout').write_text(r.stdout);(output/'stderr').write_text(r.stderr)
         (output/'run.json').write_text(json.dumps(dict(command=command,exit_code=r.returncode,elapsed_seconds=time.time()-start),indent=2))
@@ -731,6 +803,12 @@ def nested_contract_cases(fixture, directory, chain, capture):
 class AuthenticationFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if os.environ.get('XSIM_BASELINE_REPLAY_BUILD'):
+            cls.root = Path(os.environ['XSIM_BASELINE_REPLAY_BUILD']).resolve()
+            for name, leaf in [('loader', 'loader'), ('helper', 'helper'), ('launch', 'liblaunch_sim.so'), ('copied', 'copied-helper')]:
+                setattr(cls, name, cls.root / leaf)
+            cls.symbols = json.loads((cls.root / 'symbols.json').read_text())
+            return
         BASE.mkdir(parents=True, exist_ok=True)
         cls.root = Path(tempfile.mkdtemp(dir=BASE, prefix='build-'))
         cls.loader = cls.root / 'loader'

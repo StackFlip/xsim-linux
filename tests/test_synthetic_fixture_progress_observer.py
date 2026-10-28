@@ -25,3 +25,22 @@ class SyntheticProgressTests(unittest.TestCase):
 
             self.assertTrue(any(p.get('tasks') for p in rows))
             self.assertTrue(any('syscall' in t for p in rows for t in p.get('tasks', {}).values()))
+
+    def test_cleanup_journal_keeps_birth_pipe_wait_and_stack(self):
+        from tools.observe_synthetic_fixture_progress import CleanupRetention, context
+        with tempfile.TemporaryDirectory() as tmp:
+            child = subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(.2)'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            journal = CleanupRetention(child, tmp)
+            raw = Path('/proc', str(child.pid), 'stat').read_text()
+            journal.identities = [dict(pid=child.pid, start=raw.rsplit(') ', 1)[1].split()[19])]
+            journal.phase('body-success')
+            journal.start()
+            detail = context(child.pid)
+            self.assertTrue(all('stack' in task for task in detail['tasks'].values()))
+            child.communicate(timeout=7)
+            journal.finish('communicate-return')
+            phases = [json.loads(line) for line in (Path(tmp)/'cleanup-phases.jsonl').read_text().splitlines()]
+            self.assertEqual(phases[-1]['returncode'], 0)
+            self.assertTrue(any(w['pid'] == child.pid and w['raw_status'] == 0 for w in phases[-1]['raw_waits']))
+            self.assertTrue(phases[-1]['original_identities'])
+            self.assertTrue(all(v.startswith('pipe:[') for v in phases[-1]['original_pipes'].values()))

@@ -14,6 +14,7 @@
 #include <sched.h>
 #include <errno.h>
 #include <unistd.h>
+#include <time.h>
 #include "../native/bootstrap_runtime_launch_gate.h"
 
 static volatile sig_atomic_t handled;
@@ -22,6 +23,14 @@ static void change_request(int signal) { (void)signal; request_argv[1][0] = '!';
 static void replace_target(int signal) { (void)signal; execl("/bin/sleep", "sleep", "20", (char *)0); _exit(75); }
 static void handler(int signal) { handled++; }
 static void map_executable(const char *path);
+
+static void lifecycle(const char *phase, long result, int error, int status) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    fprintf(stderr, "LIFECYCLE %s monotonic_ns=%lld result=%ld errno=%d raw_status=%d\n",
+            phase, (long long)now.tv_sec * 1000000000LL + now.tv_nsec, result, error, status);
+    fflush(stderr);
+}
 
 static void map_role(const char *directory, const char *role) {
     char path[4096];
@@ -38,7 +47,11 @@ static int owner_tree(int argc, char **argv) {
         perror("synthetic private mount namespace"); return 70;
     }
     snprintf(path, sizeof(path), "%s/view", argv[2]);
-    snprintf(options, sizeof(options), "lowerdir=%s/lower,upperdir=%s/prefix,workdir=%s/work", argv[2], argv[2], argv[2]);
+    /* Expendable authored layers test live namespace/image identity and owned
+     * cleanup, never crash durability. Avoid syncing unrelated backing writes
+     * on final namespace release. Unsupported volatile mounts fail truthfully;
+     * there is no fallback and this mount is never a Darling/runtime prefix. */
+    snprintf(options, sizeof(options), "lowerdir=%s/lower,upperdir=%s/prefix,workdir=%s/work,volatile", argv[2], argv[2], argv[2]);
     if (mount("overlay", path, "overlay", 0, options)) {
         perror("synthetic prefix overlay"); return 70;
     }
@@ -83,9 +96,22 @@ static int owner_tree(int argc, char **argv) {
     if (!f) { kill(init, SIGKILL); waitpid(init, NULL, 0); return 74; }
     fprintf(f, "%d\n", init); fclose(f);
     snprintf(path, sizeof(path), "%s/stop", argv[2]);
-    for (int n = 0; n < 10000 && access(path, F_OK); ++n) usleep(10000);
-    kill(init, SIGKILL);
-    waitpid(init, NULL, 0);
+    int stop_result = -1, stop_errno = 0;
+    for (int n = 0; n < 10000; ++n) {
+        errno = 0; stop_result = access(path, F_OK); stop_errno = errno;
+        if (!stop_result) break;
+        usleep(10000);
+    }
+    lifecycle("stop-access", stop_result, stop_errno, 0);
+    errno = 0;
+    int killed = kill(init, SIGKILL), kill_errno = errno;
+    lifecycle("kill-init", killed, kill_errno, 0);
+    int status = 0;
+    errno = 0;
+    pid_t waited = waitpid(init, &status, 0);
+    int wait_errno = errno;
+    lifecycle("wait-init", waited, wait_errno, status);
+    lifecycle("before-return", 0, 0, 0);
     return 0;
 }
 
