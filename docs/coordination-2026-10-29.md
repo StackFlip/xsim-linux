@@ -92,3 +92,18 @@ Auxiliary retains full discovery; new kernel runtime work cannot enter that
 container until the child finishes. Every task keeps the02:00 Beirut cutoff.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Pre-cutoff owner prerequisites dispatched
+
+Contract review is checkpointed as7560c1b. Display continues on its sole owner
+with genuine host-root acquisition,701 eligibility/insertion and consuming207
+measurement. Bootstrap qualifies new disposable FUSE descriptor lifetimes and
+the original CSI filesystem dispatch boundary without changing providers.
+Auxiliary retains the abf0726 immutable full-discovery export. Briefs and
+dispatch receipts are under
+`.cache/evidence/coordinator-prerequisites-dispatch-20261029-r1/`.
+The02:00 Beirut stop applies to both children; each should return by01:45
+with independent accepted restoration for integration. No backend or gate
+advance is claimed by these dispatches.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
