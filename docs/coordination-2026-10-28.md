@@ -786,3 +786,35 @@ for lsd's successful IDENTITY/platform boundary; the side replay supplies no
 reason to change signing behavior or the primary blocker.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display mapdb handshake and request binding
+
+Two original runs authenticate the caller, original launchd_sim endpoint owner
+and original lsd independently. Actual transport copies establish the lookup of
+com.apple.lsd.mapdb, its returned endpoint0x2903, a52-byte handshake carrying
+MOVE_RECEIVE0x1703/MAKE_SEND0x1603 and a300-byte XPC request to0x1703 for
+getServerStoreNonBlockingWithCompletionHandler:, with reply port0x1203. Exact
+message bytes, descriptors and extents replace the earlier inferred send sizes.
+
+The handshake posts original launchd_sim's KQ203. Readiness/read processing is
+observed, but783 copyout records contain no matching handshake/request header
+within54.745seconds before cleanup. This is a bounded observation, not proof that
+all possible receive paths were absent. Original lsd's execution does not prove
+consumption or main entry. The receive right's transfer and actual consuming
+receive remain unmeasured; registration and all GUI gates remain open.
+
+Source hashes match the delivered controller/observer/tests. Fresh qualification
+passes six host and six container tests; focused checks pass6/7/4. Exact staging
+and data restore; accepted owner1648/birth2451222/server1656/birth2451236 passes
+ten providers,687 assets, bridge/socket/inhibitor, natural Mach, census and ECHILD.
+Evidence: `.cache/evidence/display-registration-send-20261028-r1/report.md`.
+The durable HID/SFB queue remains verbatim, ledger/CSV counts unchanged.
+
+Next parallel round: bootstrap receives the tested raw-platform trace on a new
+owned composition/prefix; kernel auxiliary measures its queued five-watch result;
+display follows the original ready connection through handshake receive and
+receive-right transfer. This continues the active LaunchServices advance ahead
+of display's deferred component questions. No owner has a second live child.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

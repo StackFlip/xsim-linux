@@ -1,7 +1,7 @@
 ## Status
-Blocker: The original registration client waits in a receive-only Mach operation after notifyd responds; the preceding send's payload, service binding and actual receiver remain unmeasured.
-Evidence: .cache/evidence/display-registration-next-request-20261028-r1/report.md
-Next: Capture the preceding send and lookup binding, then authenticate its actual receiver and consuming receive before cleanup.
+Blocker: Original launchd_sim's LaunchServices connection queue becomes ready, but no consuming receive of the registration client's handshake or following service request is measured before cleanup.
+Evidence: .cache/evidence/display-registration-send-20261028-r1/report.md
+Next: Trace original launchd_sim's ready connection read through the handshake receive and determine where the moved service receive right goes.
 
 ## Queued after current work
 
@@ -15,6 +15,43 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Preceding sends and service binding measured (2026-10-28)
+
+Two original runs, one replay, capture actual server memory copies and transport
+frames without Apple/provider edits. Fresh synthetic qualification includes
+process_vm_readv/writev, recvmsg/recvmmsg, real ordinary signals and traps,
+natural faults/exit, detach and ECHILD. Earlier observation gaps and qualification
+failures remain in the evidence. Failed GDB/hardware-trap contracts stay failed.
+
+Replay caller1520/birth2425255/Darwin174 looks up com.apple.lsd.mapdb and
+receives descriptor0x2903. It sends a52-byte connection handshake with moved
+receive right0x1703 and made send right0x1603 to that service endpoint, followed
+by a300-byte XPC getServerStoreNonBlockingWithCompletionHandler: request to
+0x1703 with reply port0x1203. Declared send extents52/300 and options0x31/
+0x100231 come from actual recvmmsg transport bytes. Exact message headers,
+descriptors, body hex, lookup response and hashes are retained in the report.
+The later call remains receive-only options0x700420e/send0/receive16384.
+
+The first send directly posts KQ203 owned by authenticated original launchd_sim
+1458/birth2421692/Darwin152. Readiness/read processing is observed, but no
+matching handshake/request copyout appears in the54.745-second pre-cleanup
+window. The moved receive right binds the second endpoint to the handshake;
+XNU's move-receive semantics suggest an in-transit right, not a guessed process
+receiver. Independently authenticated original lsd1569/birth2439434/Darwin220
+is not attributed as consumer. No consuming receive, handler entry, registration
+completion, original lsd main entry or acceptance gate changes.
+
+Executed caller/notifyd selectors0 pass; other five services/environment.json
+stay1. All three transactions restore exact baseline bytes/data metadata.
+Accepted425701eb/report0fe34c85 is restored under owner1648 and server1656;
+ten providers,687assets, bridge, natural Mach, data/census/ECHILD pass without
+originals/tracers/helpers/zombies. Fresh final host/container qualification passes
+six tests each; focused owned-server/controller/parser suites pass6/7/4 tests.
+No broad suite, commit or delegation. Commit is pending coordinator integration.
+The queued work above is unchanged. Evidence is the Status report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Later registration receive-only wait measured (2026-10-28)
 
