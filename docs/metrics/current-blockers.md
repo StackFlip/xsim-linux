@@ -9,6 +9,12 @@ October 26 records one new obstacle and two measured clears; the later -43
 producer and r8 panic identity remain uncounted pending distinctness. This
 administrative reconciliation adds no original runtime round.
 
+Latest complete validation passes1040 tests, zero skips, on the immutable
+`6f13efe` export plus the validation wrapper/test. All3837 pinned inputs are
+stable. Later bootstrap/display work has separate affected checks. See
+[validation scope](../observer-suite-diagnosis-20261028.md#auxiliary-stable-source-validation-2026-10-28)
+and `.cache/evidence/native-stable-full-suite-20261028-r1/attempt-12/`.
+
 ## Current measured dependencies
 
 | Dependency | Owner, evidence and next action |

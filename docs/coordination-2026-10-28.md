@@ -588,3 +588,32 @@ including receive-only possibilities without decoding a stale buffer as a send.
 Bootstrap validator capture and auxiliary stable-suite validation continue.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary complete stable-source suite passes
+
+The fresh exported suite passes1040 tests, zero skips, exit0 in1045.412 unittest
+seconds/1047.001320 subprocess seconds. Scope is committed6f13efe plus the two
+validation files, with1004 committed files matched and3837 exported inputs stable.
+The coordinator checks all pinned before/after entries, current wrapper/test
+hashes, stream hashes and the exact exit0/test summary. Concurrent live WIP and
+later bootstrap/display commits are outside this receipt. Evidence is
+`.cache/evidence/native-stable-full-suite-20261028-r1/attempt-12/`.
+
+The wrapper retains real synthetic GDB/strace execution with a short private/tmp,
+no case capabilities and explicit exported-source imports. All384 fixture Docker
+commands execute on aux, zero refusals; the390-command combined audit includes
+owner/lifecycle operations. Literal xsim-bootstrap is only the fixture label.
+Historical binding JSON relocations preserve original/export hashes. Attempts1-9
+retain preparation/interrupted failures; attempt10's full1039 failure and11's
+preflight refusal are preserved. No existing assertion is weakened or case
+skipped. Prior1009 green,1028/two-label-refusal and later display49/7-failure
+selections retain their own scopes. The failed display trap guard stays failed.
+
+Ten retained gc2p providers and census verify before/after; native sources and
+frozen candidate bytes match. Aux returns to its initial stopped state and ri1p
+stays stopped. No original Apple process or runtime mount executes in this
+validation. No measured Blocker/count or GUI check changes. Next auxiliary live
+work can reuse its frozen candidate/prefix to diagnose the genuine launchctl
+wait while bootstrap and display continue on their own containers.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

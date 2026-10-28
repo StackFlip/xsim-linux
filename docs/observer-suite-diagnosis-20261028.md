@@ -141,3 +141,52 @@ The corrected staged tree passes190 tests, zero skips, in183.444seconds and
 commits as707732a. The complete merged command stream, staged tree and command
 receipt are in `.cache/evidence/coordinator-bootstrap-integration-20261028-r1/`.
 This is the affected-hook result; stable-source full discovery remains pending.
+
+
+## Auxiliary stable-source validation, 2026-10-28
+
+Fresh guarded discovery passes 1040 tests, zero skips, exit 0, in 1045.412
+unittest seconds and 1047.001320 subprocess seconds. Evidence is
+`.cache/evidence/native-stable-full-suite-20261028-r1/report.md`, with exact
+commands, streams, timings, requested/executed Docker routes, namespace receipt,
+export proof and byte manifests under `attempt-12/`. All 1004 tracked files
+match committed `6f13efe`; the two added validation files match the export.
+All 3837 exported input hashes match before and after discovery. This scope
+excludes concurrent bootstrap/display WIP. Program, test and configuration
+inputs are read-only; dedicated synthetic scratch leaves remain writable.
+Historical binding paths are relocated in copied JSON with original/export
+hashes retained. Existing source and test assertions are unchanged.
+
+The new parameterized `tools/run_native_test_suite.py` reuses the bootstrap
+runner's guard, namespace, capability-drop and fixture configuration helpers
+read-only. Its four tests cover aux routing, export imports, real PID namespace
+fixtures, prohibited operations and new-file byte inventory. The final 28-test
+preflight includes the real GDB/strace wait fixture, baseline/controller fixtures,
+PID-counter test and progress-note checks. The literal xsim-bootstrap observer
+label remains for fixture compatibility; all 384 real fixture Docker commands
+execute solely on xsim-native-aux, with zero refusals. The combined audit includes
+all 390 Docker commands including aux authentication and lifecycle operations.
+Host cases have zero inherited/permitted/effective/ambient capabilities and a
+private short /tmp. No GDB/strace qualification is replaced with mocks.
+
+The retained ten gc2p provider hashes and census authenticate before and after.
+The final census contains only baseline sleep and the read-only authentication
+process; aux returns to its initial exited state and ri1p remains stopped.
+Kernel/native source and the frozen candidate match their before/after manifests.
+No original Apple execution, Darling launch, provider install, runtime mount,
+other-owner operation, commit or delegation occurs. This is validation preparation;
+no runtime Blocker, metrics count or GUI acceptance changes. Commit pending coordinator.
+
+Attempts 1-9 retain export/preflight failures and two interrupted discoveries.
+Attempt 10 completes 1039 tests in 1112.984 seconds, zero skips, exit 1: missing
+exported real wait-tracing dependencies, an overbroad synthetic PID namespace
+refusal, and an omitted historical evidence directory. Attempt 11 stops at
+preflight on the corresponding PID-counter nsenter refusal. These wrapper/export
+corrections do not edit existing tests. Attempt 12 passes preflight and full
+discovery; no broad run follows that clean pass. All earlier receipts remain.
+The historical full1009 green baseline, full1028 two fixture-label setUpClass
+refusals and separate 5+6 successes retain their original scopes. The display
+guard remains unqualified under its strict contract. The original launchctl
+wait question remains open; this suite does not measure it.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
