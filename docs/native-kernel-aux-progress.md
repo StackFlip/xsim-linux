@@ -1,7 +1,51 @@
 ## Status
 Blocker: Original launch_sim_spawn can wait without a reply to simulator trampoline Mach request 704; one successful spawn still leaves original launchctl waiting on launchd_sim before lsd starts.
-Evidence: .cache/evidence/native-lsd-start-boundary-20261028-r1/report.md
-Next: Capture simulator trampoline handling and reply for the helper's joined request 704, then original launchctl's request 1023 if spawn returns.
+Evidence: .cache/evidence/native-trampoline-request-20261028-r1/report.md
+Next: Join helper request 704's current destination port object to the tank's pending receive on port4867 before assigning ownership or a failing operation.
+
+## Auxiliary trampoline request observation, 2026-10-28
+
+Evidence: `.cache/evidence/native-trampoline-request-20261028-r1/report.md`.
+OpenAI gpt-6.1-sol authenticates tank Linux PID/TID61/birth4830542,
+retained Darwin19 and original793d78bf through map_files/inode/hash/live bytes.
+Its already pending receive uses port4867/options0x3000006/receive324. The
+observer arms before helper launch and records zero incoming demultiplexer,
+operation or reply hits, then detaches cleanly. The actual debugger stops at
+its initial instruction again; this does not identify a blocking handler.
+Helper82/birth4830702/Darwin21/audit generation33 has173 joined retained704
+samples. Current server25/birth4829613 call38 reads28/68 bytes plus3039 OOL
+bytes and logs a send toDarwin19. Retained send92/receive48/remote5123/local1543
+is not entry or reply evidence. Actual OOL body bytes, tank Darwin audit
+generation, named destination/receive-right join and non-consumption cause
+remain unmeasured. No service ownership or backend repair follows.
+
+No public spawn return appears. Command exit1 after122.015801 seconds is
+separate from source alarm120 and unsampled dynamic helper signal delivery.
+No fresh launchctl1023, helper705 or qualified volume continuation is reached.
+Attempt1 stops before helper on an observer file-source path error. Attempt2
+stops before helper after transient primary/tank selections overwrite one
+configuration; the PID/birth guard rejects it and the debugger detaches.
+The corrected final selection uses current tank argv and rechecks its birth.
+All three attempts, import/syntax preparation failures and excluded-pycache
+copy warnings remain recorded. No fourth replay occurs.
+
+Frozen source3 qualification passes56 checks before attach; final36 affected
+regressions pass. Full discovery and the prior refused278-case fixture replay
+remain coordinator integration work. All three544-file source manifests verify.
+Only the volume controller, new observer/test and this note change. Prior
+source2/owned.patch and five staged predecessor entries stay intact. No index
+mutation is performed; an external other-workstream index change is recorded.
+All ten accepted providers restore, selected exposures reverse, device baselines
+return by rename and final independent read-only owner verification passes.
+Aux is stopped. Installed inode equality remains unmeasured. No provider,
+environment, staged-device design, Apple file, other owner, shared gate or metric
+changes. Commit pending coordinator; no push or delegation.
+
+Next measures helper704's exact current destination port object and its locked
+receive-right/queue against the tank's existing receive registration, while
+retaining the missing sender-entry/OOL and tank audit-generation joins.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary original startup boundary, 2026-10-28
 

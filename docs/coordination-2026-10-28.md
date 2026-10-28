@@ -2131,3 +2131,36 @@ It runs no build, probe or container operation. This reference work changes no
 blocker, metric or runtime gate; current original owner work continues.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary tank observation remains short of the destination-object join
+
+Reviewed `.cache/evidence/native-trampoline-request-20261028-r1/report.md`.
+Root verifies all four owned pins and the final qualification inputs at
+`.cache/evidence/coordinator-native-trampoline-integration-20261028-r1/verification.json`.
+The receipt passes 56 checks and final regressions pass 36. Three armed sites
+authenticate their mapped files, inodes, hashes and live bytes. Current tank61/
+birth4830542 is already receiving on port4867 at attach; zero handler, operation
+or reply events are recorded before clean bounded detach. Helper82/birth4830702
+has 173 joined retained request704 samples and current server call38 logs its
+buffer/OOL reads and a send to Darwin19. This does not join a destination port
+object to the receive right or establish a blocking handler. Cross-task names
+5123/4867 cannot be compared as object identities. Sender entry/OOL contents,
+tank audit generation and the actual receive entry/return remain unmeasured.
+
+No public spawn return appears, so launchctl1023 and lsd/volume continuation
+remain unreached. Three attempts and their setup/capture refusals are retained.
+All restore providers, exposure/device transactions and final quiet/stopped aux
+state. No backend, provider, environment or staging repair is assigned. Status's
+Blocker stays unchanged; its evidence/next action and shared table/index narrow
+the missing join without a runtime count or GUI acceptance clear.
+
+The new observer/test and measured notes are checkpointed separately from the
+controller. Its trampoline startup/readiness currently precedes the local
+try/finally; the next owner must guard and verify cleanup for those refusals.
+The volume-controller delta and five staged predecessor entries remain pending
+the affected-suite integration. No failed 278-case scope is called a pass.
+Bootstrap owns its focused retention/replay alongside volume receiving; display
+continues its preferences request. The free slot now goes to the user's queued
+read-only GNUstep review before auxiliary replacement.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
