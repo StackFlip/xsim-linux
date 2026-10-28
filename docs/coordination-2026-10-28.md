@@ -1923,3 +1923,24 @@ acceptance claims follow either preservation checkpoint.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+## Recovered Codex owner rounds prepared
+
+Preservation checkpoints 879d414 and 65a0e82 commit all recovered source with
+both contributing-model trailers. Their staged checks pass 47 and 5 tests;
+the worktree is clean before new dispatch. Status.py and coordinator-workflow.md
+are read again. The next three scoped briefs are preserved under
+`.cache/evidence/coordinator-recovered-owner-rounds-20261028-r1/`.
+
+Auxiliary repairs exposure cleanup and qualifies the final getter/openat capture
+before measuring the selected mount request and FSID consumption. Bootstrap
+repairs and qualifies its disabled observer before the queued original unote
+measurement. Display creates the owned validation directory, fixes early observer
+cleanup and measures the unchanged validator and audited identity consumer.
+Each brief names disjoint editable files and its sole owner container. Shared
+dependencies are frozen; the coordinator integrates shared gate notes and commits
+each result as it arrives. All requests retain Codex gpt-6.1-sol/high/priority.
+Dispatch receipts record actual starts or failures separately. Preparation alone
+changes no blocker, count or GUI acceptance check.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
