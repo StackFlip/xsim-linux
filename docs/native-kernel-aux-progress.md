@@ -1,7 +1,54 @@
 ## Status
-Blocker: Original launchd_sim ran, but the original liblaunch_sim spawn request for launchctl start returned 1 with no child, so lsd did not run with the corrected sender.
-Evidence: .cache/evidence/native-getattrlist-common-20261026-r1/revision-2/measurement-summary.json
-Next: The receiving owner compares the exact failed start request with the genuine helper contract before its first original window.
+Blocker: Original launchctl spawned by launchd_sim has no completed wait result before the helper exits 1, so lsd's corrected attribute response remains unmeasured.
+Evidence: .cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md
+Next: Measure why the original launchctl start child does not complete, then join the modern attribute response to the original decoder and constructor.
+
+## Recognized resource identifiers and measured start limitation, 2026-10-28
+
+OpenAI gpt-6.1-sol, xsim-native-aux only. The filesystem backend now recognizes
+FILEID/PARENTID and extended LINKID/CLONEID. Descriptor-pinned STATX_INO supplies
+the exposed filesystem inode for FILEID and XNU's LINKID fallback. No physical
+APFS substitution occurs. PARENTID/CLONEID remain unavailable. RETURNED_ATTRS
+omits unavailable fields; PACK_INVAL reserves zero placeholders with clear bits.
+All four requested uint64 widths contribute to the original fixed reservation;
+returned fields remain compact and variable data retains its original boundary.
+Unknown selectors, no-RETURNED_ATTRS failures and prior length semantics remain.
+XNU read-only bsd/vfs/vfs_attrlist.c:2082-2088,2445-2455,2499-2507,2877-2914,
+2948,3040-3074 supplies these contracts.
+
+The exact captured mask passes independent real-object decoding, hardlinks,
+symlink/no-follow selection, missing inode validity, unsupported parent/clone,
+compact and invalid packing, fixed reservation, short capacity and untouched
+output tail checks. Nine filesystem tests pass. Build/controller tests and
+full-suite attempt details are retained in the report; historical 1009 is only
+a baseline. Only filesystem.o changes in the complete paired frozen provider.
+The final handoff includes authenticated matching objects, compiler/linker and
+link inputs, source, build receipts, complete read-only snapshot and rollback.
+
+Fresh aux history authentication matches retained gc2p and all ten provider
+hashes before install. New provider set uses new prefix ri1p and an aux-only
+symlink overlay. Setup attempt 1 failed on the absent /runtime-image.dmg alias,
+before install or originals. Attempt 2 authenticates the read-only DATA image,
+original launchd_sim, lsd and liblaunch_sim hashes, loads original launchd_sim,
+then reuses the frozen modern helper and numeric UID/GID1000 contract. Actual
+launch_sim_spawn returns0/PID42. Helper exits1 after121.054seconds without a
+launch_sim_waitpid result. No lsd appears in the retained post-request sample.
+No modern request return, CSI consumption, CFData, registration or API success
+is measured. Original launchd maps are retained; no debugger attaches.
+
+Unload and shutdown exit0; the previous installed provider bytes and metadata
+are restored, retained gc2p/overlay hashes match, and new ri1p remains stopped.
+Bootstrap/display were not operated or installed into. Prior original windows,
+provider stops and acceptance checks are unchanged. Complete evidence is
+`.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md`; frozen
+handoff is `.cache/large/native-lsd-resource-identifier-20261028-r1/frozen-receiving/`.
+Full discovery completed1028 tests, zero skips, stable tracked source, but exited1
+on two fixture-label setUpClass refusals. Those classes pass5+6 tests separately
+with their required label routed to aux. All12 focused checks pass; no clean
+full-suite pass is claimed. Final owner verification passes and container state
+is restored to exited. No commit or delegation; integration remains with the coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Correct nonbulk length reporting; genuine-start setup measured, 2026-10-26
 

@@ -6,8 +6,11 @@
 #include <errno.h>
 #include <unistd.h>
 #include <sys/syscall.h>
+static unsigned clear_statx_mask;
 static int raw(int n,long a,long b,long c,long d,long e,long f) {
-    long r=syscall(n,a,b,c,d,e,f);return r==-1?-errno:(int)r;
+    long r=syscall(n,a,b,c,d,e,f);
+    if(n==332 && r==0)*(uint32_t *)e &= ~clear_statx_mask;
+    return r==-1?-errno:(int)r;
 }
 #define __linux_syscall raw
 int *__error(void) {return &errno;}
@@ -40,3 +43,5 @@ long fixture_call(int fd,const char *path,const struct xsim_attrs *a,void *b,siz
 }
 int fixture_legacy_calls(void){return legacy_calls;}
 void fixture_root(const char *value){root=value;}
+
+void fixture_clear_statx_mask(unsigned mask){clear_statx_mask=mask;}

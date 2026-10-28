@@ -184,8 +184,8 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
        (a.fork && !(options&0x20)) ||
        ((options&0x20) && (a.fork&3)) ||
        ((options&8) && !(a.common&0x80000000U))) {result=-22;goto out;}
-    if(a.volume || (a.common&~0xd01f9e0dU) || (a.directory&~5U) ||
-       (a.file&~1U) || (a.fork&~0x240U)) {result=-45;goto out;}
+    if(a.volume || (a.common&~0xd61f9e0dU) || (a.directory&~5U) ||
+       (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}
     if(!(st.mask&1)){result=-45;goto out;}
     unsigned type=(st.mode&0170000)==0100000?1:(st.mode&0170000)==0040000?2:
                   (st.mode&0170000)==0060000?3:(st.mode&0170000)==0020000?4:
@@ -216,6 +216,12 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         if(error<0){result=translate(error);goto out;}
         common|=4;extended|=0x40;
     }
+    /* The opened descriptor selects the object in the exposed filesystem
+     * namespace, including a FUSE wrapper inode. Never substitute physical
+     * APFS IDs. XNU vfs_attrlist.c:2082-2088,2445-2455 uses va_fileid and
+     * explicitly falls back to it for LINKID. STATX_INO is required. No
+     * pinned parent or clone metadata backend exists here. */
+    if(st.mask&0x100){common|=0x02000000;extended|=0x10;}
     if(st.mask&0x800)common|=0x200;
     if(st.mask&0x40)common|=0x400;
     if(st.mask&0x80)common|=0x800;
@@ -258,6 +264,9 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if(pack&0x40000)attr_u32(&r,0);
     if(pack&0x80000)attr_u32(&r,0);
     if(pack&0x100000)attr_u32(&r,0);
+    uint64_t fileid=(common&0x02000000)?st.inode:0, zero64=0;
+    if(pack&0x02000000)attr_bytes(&r,&fileid,8);
+    if(pack&0x04000000)attr_bytes(&r,&zero64,8);
     if(pack&0x10000000)attr_time(&r,zero);
     if(pack&0x40000000)attr_u32(&r,0);
     if(type==2) {
@@ -266,7 +275,10 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         if(d&4)attr_u32(&r,(st.attributes&0x2000)?1:0);
     } else if(((options&8)?a.file:files)&1)attr_u32(&r,(files&1)?st.links:0);
     uint32_t e=(options&8)?a.fork:extended;
+    uint64_t linkid=(extended&0x10)?st.inode:0;
+    if(e&0x10)attr_bytes(&r,&linkid,8);
     if(e&0x40)attr_u32(&r,(uint32_t)fs[7]);
+    if(e&0x100)attr_bytes(&r,&zero64,8);
     if(e&0x200){uint64_t zero64=0;attr_bytes(&r,&zero64,8);}
     /* XNU retains the original requested fixed-size reservation even after
      * fixupattrs omits unsupported fields (vfs_attrlist.c:2899-2909,
@@ -275,13 +287,15 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     static const struct {uint32_t bit;unsigned size;} widths[]={
         {1,8},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},
         {0x8000,4},{0x10000,4},{0x20000,4},{0x40000,4},{0x80000,4},
-        {0x100000,4},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
+        {0x100000,4},{0x02000000,8},{0x04000000,8},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
     size_t fixed=4;
     for(size_t i=0;i<sizeof(widths)/sizeof(widths[0]);i++)
         if(a.common&widths[i].bit)fixed+=widths[i].size;
     if(type==2) {if(a.directory&1)fixed+=4;if(a.directory&4)fixed+=4;}
     else if(a.file&1)fixed+=4;
+    if(a.fork&0x10)fixed+=8;
     if(a.fork&0x40)fixed+=4;
+    if(a.fork&0x100)fixed+=8;
     if(a.fork&0x200)fixed+=8;
     r.cursor=fixed;
     if(name_reference) {

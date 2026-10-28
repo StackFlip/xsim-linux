@@ -363,3 +363,36 @@ registration-fault result is committed as2637dae; its integration hook passes13
 checks. Its next round targets the exact file open and authored staging producer.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Kernel partial-attribute candidate and original-start limitation
+
+The kernel implementation recognizes the literal ID selectors, returns FILEID
+and LINKID from valid descriptor-pinned STATX_INO, and leaves PARENTID/CLONEID
+unavailable. Compact partial packing, invalid placeholders, fixed204/200-byte
+reservations and prior length/copy semantics are independently checked. Only
+filesystem.o changes. Frozen providerb5b08f266d2accbef088c7ceca2b8b9e18d702996b45266e31d213b9a70cf8f8
+and rollback252b3db0 are under
+`.cache/large/native-lsd-resource-identifier-20261028-r1/frozen-receiving/`.
+Adapters are hostc60c2744/sima55b29ac. Submitted source and manifest pins match.
+Evidence: `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md`.
+
+Auxiliary original launchd_sim loads on changed-provider ri1p; actual spawn is
+0/PID42, but helper exits1 without a completed wait. No lsd attribute return,
+CSI/CFData, registration or API result is measured. The preliminary installed
+snapshot and final handoff have identical adapters; final closure/provenance
+changes are distinguished. Historical providers and metadata restore, gc2p is
+verified, ri1p remains stopped and the auxiliary container returns to exited.
+This is implementation plus a measured setup limitation, not an attribute clear.
+
+Twelve focused checks pass. Full discovery runs1028 tests, zero skips, but exits1
+on two host-fixture label refusals. Those classes pass5+6 separately using their
+required xsim-bootstrap label, with Docker commands still guarded/routed to aux.
+The final controller sets that label; its corrected configuration has not had a
+complete full run. Historical streams remain and1009 stays the green baseline.
+A separate auxiliary validation child will run the corrected stable-source full
+suite. Bootstrap can independently receive the frozen candidate through its
+working lsd path and measure raw return/CSI consumption; no need to reproduce
+auxiliary's startup wait before trying the receiving owner. Display continues
+its file-open/staging round. No ledger counts or acceptance checks change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

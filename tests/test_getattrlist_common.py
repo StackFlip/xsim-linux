@@ -61,9 +61,9 @@ class GetattrlistCommonTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         return raw.raw
 
-    def check_record(self, path, follow=False):
+    def check_record(self, path, follow=False, modern=False):
         options = 0x24 if follow else 0x25
-        rc, out = self.call(path, options=options)
+        rc, out = self.call(path, Attrs(5,0,0xd61f9e0d,0,5,1,0x350) if modern else None, options=options)
         self.assertEqual(rc, 0)
         actual = struct.unpack_from('<5I', out, 4)
         sx = self.linux(path, follow)
@@ -78,7 +78,10 @@ class GetattrlistCommonTests(unittest.TestCase):
         flagsmask = struct.unpack_from('<Q', sx, 56)[0]
         dirmask = 4 if directory and flagsmask & 0x2000 else 0
         filemask = 1 if not directory and mask & 4 else 0
-        self.assertEqual(actual, (common, 0, dirmask, filemask, 0x40))
+        if modern and mask & 0x100:
+            common |= 0x02000000
+        self.assertEqual(actual, (common, 0, dirmask, filemask,
+                                  0x50 if modern and mask & 0x100 else 0x40))
         self.assertEqual(common & 0x501c0000, 0)
         cursor = 24
         relative, length = struct.unpack_from('<iI', out, cursor)
@@ -102,6 +105,9 @@ class GetattrlistCommonTests(unittest.TestCase):
             if common & bit:
                 self.assertEqual(struct.unpack_from('<I', out, cursor)[0], value)
                 cursor += 4
+        if modern and mask & 0x100:
+            self.assertEqual(struct.unpack_from('<Q',out,cursor)[0], st.st_ino)
+            cursor += 8
         if dirmask:
             flags = struct.unpack_from('<Q', sx, 8)[0]
             self.assertEqual(struct.unpack_from('<I',out,cursor)[0], bool(flags & 0x2000))
@@ -109,9 +115,12 @@ class GetattrlistCommonTests(unittest.TestCase):
         if filemask:
             self.assertEqual(struct.unpack_from('<I',out,cursor)[0], st.st_nlink)
             cursor += 4
+        if modern and mask & 0x100:
+            self.assertEqual(struct.unpack_from('<Q',out,cursor)[0], st.st_ino)
+            cursor += 8
         self.assertEqual(out[cursor:cursor+4], fs.raw[56:60])
         cursor += 4
-        self.assertEqual(name_at, 172 if directory else 168)
+        self.assertEqual(name_at, (204 if directory else 200) if modern else (172 if directory else 168))
         self.assertEqual(out[cursor:name_at],bytes(name_at-cursor))
         total = (name_at+length+3)&~3
         self.assertEqual(struct.unpack_from('<I',out)[0], total)
@@ -220,6 +229,53 @@ class GetattrlistCommonTests(unittest.TestCase):
                         copied = min(capacity,allocated)
                         self.assertEqual(out[:copied],full[:copied])
                         self.assertEqual(out[copied:1024],b'\xa5'*(1024-copied))
+
+    def test_modern_exact_mask_real_objects(self):
+        for name in ['directory','file','hardlink','symlink']:
+            self.check_record(self.base/name, modern=True)
+        self.check_record('/', modern=True)
+        self.check_record('/proc', modern=True)
+        # NOFOLLOW selects the symlink inode, follow selects its target.
+        ids = Attrs(5,0,RETURNED|0x06000000,0,0,0,0x110)
+        for name,follow in [('file',False),('hardlink',False),('symlink',False),('symlink',True)]:
+            rc,out=self.call(self.base/name,ids,options=0x24 if follow else 0x25)
+            self.assertEqual(rc,0)
+            inode=os.stat(self.base/name,follow_symlinks=follow).st_ino
+            self.assertEqual(struct.unpack_from('<6I',out),(56,RETURNED|0x02000000,0,0,0,0x10))
+            self.assertEqual(struct.unpack_from('<QQ',out,24),(inode,inode))
+            self.assertEqual(out[40:56],bytes(16))
+        self.assertEqual(self.call(self.base/'file',ids)[1],self.call(self.base/'hardlink',ids)[1])
+
+    def test_modern_missing_inode_pack_invalid_and_capacity(self):
+        ids=Attrs(5,0,RETURNED|0x06000000,0,0,0,0x110)
+        self.lib.fixture_clear_statx_mask(0x100)
+        try:
+            for option in [0x25,0x2d]:
+                rc,out=self.call(self.base/'file',ids,options=option)
+                self.assertEqual(rc,0)
+                self.assertEqual(struct.unpack_from('<6I',out),(56,RETURNED,0,0,0,0))
+                self.assertEqual(out[24:56],bytes(32))
+                self.assertEqual(out[56:1024],b'\xa5'*968)
+        finally:
+            self.lib.fixture_clear_statx_mask(0)
+        rc,out=self.call(self.base/'file',ids,options=0x2d)
+        inode=os.stat(self.base/'file').st_ino
+        self.assertEqual(struct.unpack_from('<QQQQ',out,24),(inode,0,inode,0))
+        for bit,fork in [(0x04000000,0),(0,0x100)]:
+            a=Attrs(5,0,bit,0,0,0,fork)
+            self.assertEqual(self.call(self.base/'file',a)[0],-22)
+        modern=Attrs(5,0,0xd61f9e0d,0,5,1,0x350)
+        for option in [0x21,0x25,0x29,0x2d]:
+            rc,full=self.call(self.base/'directory',modern,options=option)
+            self.assertEqual(rc,0)
+            length=struct.unpack_from('<I',full)[0]
+            self.assertEqual(length,216) # fixed204 + "directory" NUL padded12
+            for capacity in [4,23,24,31,199,203,215,216,217]:
+                rc,out=self.call(self.base/'directory',modern,options=option,size=capacity)
+                self.assertEqual(rc,0)
+                n=min(length,capacity)
+                self.assertEqual(out[:n],full[:n])
+                self.assertEqual(out[n:1024],b'\xa5'*(1024-n))
 
     def test_legacy_route_and_fullpath_are_preserved(self):
         before=self.lib.fixture_legacy_calls()
