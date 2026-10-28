@@ -745,3 +745,18 @@ Display continues its original send/binding capture. No Status blocker, ledger
 count or GUI acceptance changes from this preparation.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Staged C capture compilation selection
+
+The2a25f32 hook selected the platform controller transaction tests but missed
+the raw C-wrapper compiler tests: staged dependency inputs included Python/GDB
+only. The checker now also includes C/C++/header/assembly source inputs for both
+the current and previous tree. A real temporary Git/compiler regression proves
+C-only staged changes compile the indexed source despite broken worktree bytes,
+and header-only indexed failures are rejected despite a fixed worktree header.
+The actual wrapper compiler/retained-object module is also selected in this
+integration check. Its descriptive docstring changes; frozen C/provider bytes
+and the earlier qualification sources remain unchanged. This is coordinator
+hook maintenance under the workflow, with no original run or runtime clear.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

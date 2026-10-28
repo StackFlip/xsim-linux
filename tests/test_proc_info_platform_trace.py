@@ -1,3 +1,4 @@
+"""Compile the raw trace wrapper and check the frozen retained-code contract."""
 import subprocess
 import tempfile
 import unittest

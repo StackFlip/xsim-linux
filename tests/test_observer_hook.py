@@ -81,6 +81,38 @@ class ObserverHookTests(unittest.TestCase):
         self.assertIn('99 != 7', result.stderr)
         self.assertEqual(source.read_text(), 'VALUE = 7\n# worktree fixed but index still broken\n')
 
+    def test_c_source_and_header_select_real_staged_compilation(self):
+        source = self.repo/'tools/native_trace.c'
+        header = self.repo/'tools/trace_contract.h'
+        valid = '#include "trace_contract.h"\nint main(void) { return VALUE; }\n'
+        source.write_text(valid)
+        header.write_text('#define VALUE 7\n')
+        (self.repo/'tests/test_native_trace.py').write_text(
+            'from pathlib import Path\nimport subprocess,tempfile,unittest\n'
+            'class NativeTrace(unittest.TestCase):\n'
+            ' def test_compiles_staged_source(self):\n'
+            '  root=Path(__file__).resolve().parents[1]\n'
+            '  with tempfile.TemporaryDirectory() as directory:\n'
+            '   exe=Path(directory)/"fixture"\n'
+            '   subprocess.run(["cc",str(root/"tools/native_trace.c"),"-o",str(exe)],check=True,capture_output=True)\n'
+            '   self.assertEqual(subprocess.run([str(exe)]).returncode,7)\n')
+        self.git('add', 'tools/native_trace.c', 'tools/trace_contract.h', 'tests/test_native_trace.py')
+        self.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'C fixture')
+        source.write_text(valid+'/* staged */\n')
+        self.git('add', 'tools/native_trace.c')
+        source.write_text('broken unstaged C\n')
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('test_native_trace', result.stdout)
+        self.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'staged C')
+        source.write_text(valid+'/* staged */\n')
+        header.write_text('#error broken staged header\n')
+        self.git('add', 'tools/trace_contract.h')
+        header.write_text('#define VALUE 7\n')
+        result = self.check()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('test_native_trace', result.stdout)
+
     def test_install_in_temporary_checkout_then_docs_commit_bypasses_tests(self):
         installed = subprocess.run([sys.executable, '-B', 'tools/check_observers.py', '--install'],
                                    cwd=self.repo, capture_output=True, text=True)

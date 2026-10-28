@@ -21,6 +21,7 @@ CORE = {'test_parent_startup_observer', 'test_bootstrap_shutdown_tail',
         'test_qualified_observer_launcher', 'test_observer_readiness', 'test_observer_hook'}
 MAINTENANCE = {'tools/launch_qualified_observer.py', 'tools/observer_readiness.py',
                'tools/check_observers.py', '.githooks/pre-commit'}
+SOURCE_SUFFIXES = ('.py', '.c', '.h', '.cc', '.cpp', '.hpp', '.S')
 
 
 def git(root, *args):
@@ -134,7 +135,7 @@ def staged(root, base=BASE):
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         files = {m.name: tar.extractfile(m).read() for m in tar.getmembers()
                  if m.isfile() and m.name.startswith(('tools/', 'tests/')) and
-                 (m.name.endswith('.py') or '.gdb' in m.name)}
+                 (m.name.endswith(SOURCE_SUFFIXES) or '.gdb' in m.name)}
     # A deleted/renamed observer still has consumers. Retain HEAD's dependency
     # names for selection, then execute only tests present in the staged tree.
     previous = {}
@@ -143,7 +144,7 @@ def staged(root, base=BASE):
         with tarfile.open(fileobj=io.BytesIO(git(root, 'archive', '--format=tar', head.stdout.strip().decode()))) as tar:
             previous = {m.name: tar.extractfile(m).read() for m in tar.getmembers()
                         if m.isfile() and m.name.startswith(('tools/', 'tests/')) and
-                        (m.name.endswith('.py') or '.gdb' in m.name)}
+                        (m.name.endswith(SOURCE_SUFFIXES) or '.gdb' in m.name)}
     selected = set(select(paths, previous)) | set(select(paths, files))
     modules = sorted(m for m in selected if 'tests/' + m + '.py' in files)
     if not modules:
