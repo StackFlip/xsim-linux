@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd receives the system manager's extended-error container reply and throws an Objective-C exception; the error producer and its own service check-in remain unmeasured.
-Evidence: .cache/evidence/display-manager-selector-20261028-r1/report.md
-Next: Capture the original manager producer of ErrorType98/category2 and lsd's decoded container result and exception caller before its own check-in.
+Blocker: Original system container manager's audited identifier requests for lsd return backend error -22; client creation returns null with error 98 and lsd throws before its own check-in.
+Evidence: .cache/evidence/display-container-error-20261028-r1/report.md
+Next: Identify the exact installed backend branch returning -22 for the authenticated lsd audit generation and the genuine validity state it consults.
 
 ## Queued after current work
 
@@ -15,6 +15,52 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Container client identity failure and lsd exception caller measured (2026-10-28)
+
+Three original runs, two replays, reuse frozen202ba975/display-l10-prefix.
+Final manager878/birth3950427 samples platform7, a null code-sign identifier,
+then null from container_client_create_from_audit_token with error98.
+MCMClientFactory's _clientIdentityWithClientMessageContext:error: constructs
+98/category2/POSIX0. All native audit samples exactly match both backend
+CS_OPS_IDENTITY request token copies. Their PID101/version119 binds to original
+lsd845/birth3942876/process54/epoch2 and its independently authenticated image.
+Both backend calls return-22. The exact rejecting backend branch, public errno
+and validity cause remain unsampled; no platform/signing/volume cause is inferred.
+
+Lsd consumes NULL/error98 and actual description NOT_CODESIGNED, then executes
+the throw call in _LSDefaultsBaseSystemContainerURL, called by the block for
+-[_LSDefaults systemContainerURL]. The final throw1793208914.634152 precedes
+cleanup1793208915.916809. Its later kill/signal is not independently sampled.
+Manager termination overlaps cleanup. Successful container, own lsd check-in,
+mapdb acquisition and API witness qualification remain absent.
+
+Initial qualification refusals and a later zombie census refusal launch no
+originals. First-run GDB namespace helpers escape its wait owner; the failed
+census disproves that controller's helper ECHILD assertion. Display-only recovery
+restores the owner. The corrected subreaper controller passes a synthetic
+signal/trap/fault lifecycle test and reaps both later runs' actual helpers.
+Second-run manager setup misses a secondary image and records observer-error
+with no native samples. The final guard waits for every capture image and
+rejects observer-error even with debugger exit0. Final qualification54 and DATA
+compilation pass; frozen-source equality is verified. No full discovery runs.
+Old failed environment/fault-helper modes remain unqualified and unused.
+
+All five transactions reverse exactly, preserving digest-before-utime order.
+Independent bytes/ownership/mode/atime/mtime, data, ten providers,687 assets,
+originals/accounts, real bridge, natural Mach and quiet census checks pass.
+Accepted425701eb/report0fe34c85 is live as owner1026/server1034/start3965627.
+Candidate again misses its cleanup deadline before eventual ECHILD; that
+failure remains. No originals/tracers/zombies remain. Helper20/140/25 and finite
+observer limits are unchanged. Shared source dependencies are frozen against
+concurrent bootstrap edits. No commit/delegation/shared-doc/backend/provider
+or GUI gate change occurs. Commit is pending coordinator integration.
+
+Evidence: `.cache/evidence/display-container-error-20261028-r1/report.md`.
+Next measures the installed audited identifier rejection branch. The queue
+above is preserved verbatim.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Manager selector comparison reaches an error reply (2026-10-28)
 

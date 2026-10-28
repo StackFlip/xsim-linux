@@ -1586,3 +1586,38 @@ still miss startup markers. The code checkpoint is held; a docs-only checkpoint
 preserves verified results while those owned source changes remain staged/WIP.
 Next bootstrap child diagnoses retained qualification failures before queued
 backboardd capture. Kernel volume implementation and display advance continue.
+
+
+## Display audited identity failure joins original exception
+
+Reviewed `.cache/evidence/display-container-error-20261028-r1/report.md`.
+On unchanged202ba975/display-l10-prefix, manager878/birth3950427 samples
+platform7, NULL codesign identity and NULL client/error98. Two audited target101/
+op11 requests return backend-22 on the same manager thread. Both full32-byte
+server-copy tokens match the native samples, binding PID101/version119 to lsd845/
+birth3942876/process54/epoch2, independently pinned original image/inode.
+Factory error98/category2/POSIX0 then reaches lsd as NULL path/error98. Lsd
+consumes actual description NOT_CODESIGNED and reaches the throw in
+_LSDefaultsBaseSystemContainerURL, caller0xc149e, before cleanup. It is no longer
+an inference from a wire number. The internal backend rejection branch and
+public errno remain unknown; observed platform7/description do not assign cause.
+Status authority/full-image verdict remain0. API witness stays unqualified;
+no successful path, own check-in, mapdb acquisition or GUI acceptance follows.
+
+All three original runs and preparation refusals remain. The first GDB wrapper's
+ECHILD claim is contradicted by actual helper zombies; display-only recovery
+restores ownership. Corrected subreaper tests and later actual waits reap both
+helpers. The intermediate missing dependency/StopIteration is preserved; final
+image-dependency guard and observer-error rejection qualify before the last run.
+Root verifies all four final source hashes and final54-check qualification.
+Earlier64/65-check receipts are separate source generations, not substituted.
+
+Five transactions reverse with exact metadata; accepted425701eb/report0fe34c85
+owner1026/server1034/start3965627 passes ten providers/687assets/accounts/bridge/
+data/natural Mach and original/zombie/tracer-free census. Candidate misses its
+cleanup deadline before eventual ECHILD. No provider/backend repair or count
+change. Bootstrap's qualification/unote and aux volume work continue. Next
+display measurement joins the exact installed backend-22 branch and the genuine
+validity state consulted, preserving this authenticated request lifetime.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

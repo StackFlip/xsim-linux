@@ -287,6 +287,7 @@ def serve(output,label,prefix):
     (out/'final.json').write_text(json.dumps(tree.finish(),indent=2)+'\n')
 
 
+SOURCE_ROOT = Path(__file__).resolve().parents[1]
 BASE = Path('/mnt/DATA/xsim-linux-cache')
 OUTPUT = BASE/'display-ls-client-init-scope-20261028-r1'
 PRIOR = BASE/'display-liblaunch-spawn-contract-20261027-r1'
@@ -300,8 +301,8 @@ def record(name, argv, timeout=90):
 
 def host_prepare(reuse=False):
     import hashlib,shutil
-    D=['docker','exec','--user','root','xsim-display']
-    entry=json.loads(record('entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
+    entry=json.loads(record('entry',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-ofd-r7-provider/snapshot.json']))
     assert not entry['server'] and not entry['originals']
     for prefix in ['display-l10-prefix','display-ofd-r7-prefix']:
         record(prefix+'-stale-init',D+['python3','-c',"from pathlib import Path;import sys;p=Path(sys.argv[1]);p.rename(sys.argv[2]) if p.exists() else None",BASE/prefix/'.init.pid',OUTPUT/(prefix+'-stale-init')])
@@ -310,11 +311,11 @@ def host_prepare(reuse=False):
         mode=entry['files'][dest]['mode'];record('mode-'+name,D+['chmod',oct(mode)[2:],dest])
     if not reuse:
         host_start_bridge()
-    record('start-candidate',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B','/workspace/tools/run_display_owned_server.py','serve',OUTPUT,'candidate',BASE/'display-l10-prefix'])
+    record('start-candidate',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'serve',OUTPUT,'candidate',BASE/'display-l10-prefix'])
     for _ in range(550):
         if (OUTPUT/'candidate/startup-completed').exists():break
         time.sleep(.1)
-    a=json.loads(record('candidate-live',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-lsd-r10/provider/snapshot.json']))
+    a=json.loads(record('candidate-live',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-lsd-r10/provider/snapshot.json']))
     assert len(a['server'])==1 and not a['originals'];(OUTPUT/'candidate-identity.json').write_text(json.dumps(a['server'][0],indent=2))
     if reuse: return
     host_build_clients()
@@ -337,23 +338,23 @@ def host_build_clients():
         name='witness-control' if control else 'ls-client-logged-sim'
         args=['clang-19','--target=x86_64-apple-ios26.5-simulator','-ffreestanding','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-DWITNESS_PATH="/Volumes/SystemRoot'+str(OUTPUT/'client-main.log')+'"']
         if control:args+=['-DWITNESS_CONTROL=1']
-        record(name+'-compile',args+['-c','/home/sal/dev/xsim-linux/tools/display_ls_client.c','-o',OUTPUT/(name+'.o')])
+        record(name+'-compile',args+['-c',str(SOURCE_ROOT/'tools/display_ls_client.c'),'-o',OUTPUT/(name+'.o')])
         record(name+'-link',['ld64.lld','-arch','x86_64','-platform_version','ios-simulator','26.5','26.5','-o',OUTPUT/name,OUTPUT/(name+'.o'),OUTPUT/'client-libSystem.tbd'])
         (OUTPUT/name).chmod(0o555)
 
 def host_witness():
-    D=['docker','exec','--user','root','xsim-display']
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
     import shutil
     out=OUTPUT/'witness-run';out.mkdir()
     shutil.copy2(OUTPUT/'candidate-identity.json',out/'candidate-identity.json')
-    record('same-darwin-witness-r3',D+['python3','-B','/workspace/tools/run_display_ls_client.py','control',out],430)
+    record('same-darwin-witness-r3',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'control',out],430)
     assert b'darwin_uid=1000 euid=1000' in record('witness-log-read',D+['cat',OUTPUT/'client-main.log'])
     (OUTPUT/'client-main.log').rename(OUTPUT/'witness-control.log')
 
 
 def host_restore():
     import hashlib,base64
-    D=['docker','exec','--user','root','xsim-display']
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
     record('candidate-stop',D+['touch',OUTPUT/'candidate/stop'])
     deadline=time.monotonic()+60
     while not (OUTPUT/'candidate/final.json').exists():
@@ -361,7 +362,7 @@ def host_restore():
             (OUTPUT/'candidate-stop-deadline-missed.json').write_text(json.dumps(dict(unix=time.time(),deadline_seconds=60)))
         time.sleep(.1)
     final=json.loads((OUTPUT/'candidate/final.json').read_text());assert final['echild']
-    a=json.loads(record('candidate-stopped',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-lsd-r10/provider/snapshot.json']));assert not a['server'] and not a['originals']
+    a=json.loads(record('candidate-stopped',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-lsd-r10/provider/snapshot.json']));assert not a['server'] and not a['originals']
     record('restore-bytes',D+['python3','-c',"""from pathlib import Path
 import json,os,base64,hashlib,sys
 E=Path(sys.argv[1]);B=Path('/mnt/DATA/xsim-linux-cache');a=json.loads((E/'entry.stdout').read_text())
@@ -372,11 +373,11 @@ for n,d in {'darlingserver':'/usr/bin/darlingserver','libsystem_kernel.dylib':'/
  for k,val in v['xattrs'].items():os.setxattr(p,k,base64.b64decode(val))
  os.utime(p,ns=(v['atime_ns'],v['mtime_ns']))
 """,OUTPUT])
-    record('start-accepted',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B','/workspace/tools/run_display_owned_server.py','serve',OUTPUT,'accepted-restored',BASE/'display-ofd-r7-prefix'])
+    record('start-accepted',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'serve',OUTPUT,'accepted-restored',BASE/'display-ofd-r7-prefix'])
     for _ in range(550):
         if (OUTPUT/'accepted-restored/startup-completed').exists():break
         time.sleep(.1)
-    a=json.loads(record('restored',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+    a=json.loads(record('restored',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-ofd-r7-provider/snapshot.json']))
     assert len(a['server'])==1 and not a['originals'];assert a['report_sha256']=='0fe34c85b9f9ad8b97a0604a361290a3aeef4ddfc6c2545bb711291d7746f983'
     assets=json.loads((BASE/'evidence/display-lsd-receiving-20261026-r10/retained-assets.json').read_text())
     for p,v in assets.items():
@@ -387,10 +388,10 @@ for n,d in {'darlingserver':'/usr/bin/darlingserver','libsystem_kernel.dylib':'/
     (OUTPUT/'restoration.json').write_text(json.dumps(dict(passed=True,composition='425701ebf9caae0d99d045fd3260bddb68a66e649c807eab55225620e10c21a9',assets=len(assets),provider_hashes=10,report=a['report_sha256'],server=a['server'][0],zombies=a['zombies'],bridge=bridge,subreaper=json.loads((OUTPUT/'accepted-restored/supervisor.json').read_text())),indent=2))
 
 def host_path_control():
-    D=['docker','exec','--user','root','xsim-display']
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
     tbd=(OUTPUT/'client-libSystem.tbd').read_text().replace('x86_64-ios-simulator','x86_64-macos').replace('_getpid,','dyld_stub_binder, _getpid,')
     (OUTPUT/'host-libSystem.tbd').write_text(tbd)
-    record('host-witness-compile-r2',['clang-19','--target=x86_64-apple-macos11','-ffreestanding','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-DWITNESS_CONTROL=1','-DWITNESS_PATH="/Volumes/SystemRoot'+str(OUTPUT/'client-main.log')+'"','-c','/home/sal/dev/xsim-linux/tools/display_ls_client.c','-o',OUTPUT/'host-witness.o'])
+    record('host-witness-compile-r2',['clang-19','--target=x86_64-apple-macos11','-ffreestanding','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-DWITNESS_CONTROL=1','-DWITNESS_PATH="/Volumes/SystemRoot'+str(OUTPUT/'client-main.log')+'"','-c',str(SOURCE_ROOT/'tools/display_ls_client.c'),'-o',OUTPUT/'host-witness.o'])
     record('host-witness-link-r2',['ld64.lld','-arch','x86_64','-platform_version','macos','11','11','-o',OUTPUT/'host-witness',OUTPUT/'host-witness.o',OUTPUT/'host-libSystem.tbd'])
     (OUTPUT/'host-witness').chmod(0o555)
     numeric='/Volumes/SystemRoot'+str(BASE/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-numeric-exec')
@@ -468,7 +469,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     if environment:
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
-    D=['docker','exec','--user','root','xsim-display']
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
     observer=None
     send_observer=None
     notifyd_observer=None
@@ -476,38 +477,38 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     lsd_observer=None
     container_observer=None
     if container:
-        container_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--service','container-system','--auth-records',str(OUTPUT/'passive-mainlog/summary.json'),'--output',str(OUTPUT/'container-observer')],stdout=(OUTPUT/'container-launch.stdout').open('wb'),stderr=(OUTPUT/'container-launch.stderr').open('wb'))
+        container_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','container-system','--container-error','--auth-records',str(OUTPUT/'passive-mainlog/summary.json'),'--output',str(OUTPUT/'container-observer')],stdout=(OUTPUT/'container-launch.stdout').open('wb'),stderr=(OUTPUT/'container-launch.stderr').open('wb'))
         wait_passive_ready(container_observer, OUTPUT/'container-observer/ready.json')
     if copyout:
-        lsd_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--service','lsd','--auth-records',str(OUTPUT/'mainlog-live-auth/capture.json'),'--output',str(OUTPUT/'lsd-observer')],stdout=(OUTPUT/'lsd-launch.stdout').open('wb'),stderr=(OUTPUT/'lsd-launch.stderr').open('wb'))
+        lsd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','lsd','--container-error','--auth-records',str(OUTPUT/'mainlog-live-auth/capture.json'),'--output',str(OUTPUT/'lsd-observer')],stdout=(OUTPUT/'lsd-launch.stdout').open('wb'),stderr=(OUTPUT/'lsd-launch.stderr').open('wb'))
         wait_passive_ready(lsd_observer, OUTPUT/'lsd-observer/ready.json')
     if handshake:
-        handshake_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_handshake.py',
+        handshake_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_handshake.py'),
             '--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim'),
             '--output',str(OUTPUT/'handshake-observer'),'--arm-log',str(OUTPUT/'client-main.log')],
             stdout=(OUTPUT/'handshake-launch.stdout').open('wb'),stderr=(OUTPUT/'handshake-launch.stderr').open('wb'))
         wait_passive_ready(handshake_observer, OUTPUT/'handshake-observer/armed.json')
     if send:
         server=json.loads((OUTPUT/'candidate-identity.json').read_text())
-        send_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_send.py',
+        send_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_send.py'),
             '--pid',str(server['pid']),'--birth',server['starttime'],'--output',str(OUTPUT/'send-observer'),'--arm',str(OUTPUT/'request-observer')],
             stdout=(OUTPUT/'send-launch.stdout').open('wb'),stderr=(OUTPUT/'send-launch.stderr').open('wb'))
         wait_passive_ready(send_observer,OUTPUT/'send-observer.armed.json')
     if observe:
-        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/launch_qualified_observer.py','--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer','/workspace/tools/observe_display_client_exit.py','--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B','/workspace/tools/observe_display_client_exit.py','--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim') if environment else '/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')]+(['--environment'] if environment else []),stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/launch_qualified_observer.py'),'--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer',str(SOURCE_ROOT/'tools/observe_display_client_exit.py'),'--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B',str(SOURCE_ROOT/'tools/observe_display_client_exit.py'),'--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim') if environment else '/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')]+(['--environment'] if environment else []),stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
     if fault:
-        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_client_fault.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_client_fault.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'fault-observer/ready.json')
     if notifyd:
-        notifyd_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--output',str(OUTPUT/'notifyd-observer')],stdout=(OUTPUT/'notifyd-launch.stdout').open('wb'),stderr=(OUTPUT/'notifyd-launch.stderr').open('wb'))
+        notifyd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--output',str(OUTPUT/'notifyd-observer')],stdout=(OUTPUT/'notifyd-launch.stdout').open('wb'),stderr=(OUTPUT/'notifyd-launch.stderr').open('wb'))
         wait_passive_ready(notifyd_observer, OUTPUT/'notifyd-observer/ready.json')
     if registration:
-        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_registration_request.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'request-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_registration_request.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'request-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'request-observer/ready.json')
     if memory:
-        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_memory_warning.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'memory-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_memory_warning.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'memory-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
         wait_passive_ready(observer, OUTPUT/'memory-observer/ready.json')
-    watch=subprocess.Popen(D+['python3','-B','/workspace/tools/run_display_ls_client.py','watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
+    watch=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
     try:
         wait_passive_ready(watch, OUTPUT/'watch-ready.json')
     except BaseException:
@@ -517,7 +518,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     log=BASE/'display-l10-prefix/private/var/log/dserver.log'
     offset=log.stat().st_size
     try:
-        record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','container-startup' if container else 'startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],2050 if container else 800 if startup else 550 if copyout else 430)
+        record('original-run',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'container-startup' if container else 'startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],2050 if container else 800 if startup else 550 if copyout else 430)
     finally:
         if handshake_observer is not None:
             subprocess.run(D+['touch',str(OUTPUT/'handshake-observer/stop')],check=True)
@@ -554,8 +555,8 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
 
 def recover_observer_orphans():
     """Recover only display after a debugger namespace helper escaped its parent."""
-    D=['docker','exec','--user','root','xsim-display']
-    record('before-orphan-recovery',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json'])
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
+    record('before-orphan-recovery',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-ofd-r7-provider/snapshot.json'])
     record('accepted-stop-for-recovery',D+['touch',OUTPUT/'accepted-restored/stop'])
     for _ in range(600):
         if (OUTPUT/'accepted-restored/final.json').exists():break
@@ -564,22 +565,22 @@ def recover_observer_orphans():
     record('restart-owned-display',['docker','restart','xsim-display'],90)
     record('remount-original-readonly',['docker','exec','--user','root','-d','xsim-display','env','LD_LIBRARY_PATH='+str(BASE/'display-root-runtime-environment-v5/fuse-lib'),BASE/'apfs-fuse/build/apfs-fuse','-o','ro,allow_other','/runtime-image.dmg','/ios-mount-root'])
     record('accepted-stale-init-after-restart',D+['python3','-c',"from pathlib import Path;import sys;p=Path(sys.argv[1]);p.rename(sys.argv[2]) if p.exists() else None",BASE/'display-ofd-r7-prefix/.init.pid',OUTPUT/'accepted-stale-init-after-restart'])
-    record('start-recovered-accepted',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B','/workspace/tools/run_display_owned_server.py','serve',OUTPUT,'accepted-recovered',BASE/'display-ofd-r7-prefix'])
+    record('start-recovered-accepted',['docker','exec','--privileged','--user','root','-d','xsim-display','python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'serve',OUTPUT,'accepted-recovered',BASE/'display-ofd-r7-prefix'])
     for _ in range(550):
         if (OUTPUT/'accepted-recovered/startup-completed').exists():break
         time.sleep(.1)
-    record('recovered-input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
-    record('recovered-census',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json'])
+    record('recovered-input-auth',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'--output',OUTPUT,'input-auth'])
+    record('recovered-census',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-ofd-r7-provider/snapshot.json'])
 
 
 def environment_prepare(previous=None):
     import shutil
     old=Path(previous) if previous else BASE/'display-client-environment-20261028-r1'
-    D=['docker','exec','--user','root','xsim-display']
-    a=json.loads(record('accepted-entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
+    a=json.loads(record('accepted-entry',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-ofd-r7-provider/snapshot.json']))
     accepted = 'accepted-recovered' if (old/'accepted-recovered/supervisor.json').exists() else 'accepted-restored'
     owner=json.loads((old/accepted/'supervisor.json').read_text())
-    fresh=json.loads(record('accepted-owner',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from run_display_owned_server import identity;print(json.dumps(identity(int(sys.argv[1]))))",str(owner['pid'])]))
+    fresh=json.loads(record('accepted-owner',D+['python3','-c',"import sys,json;sys.path.insert(0,'"+str(SOURCE_ROOT/'tools')+"');from run_display_owned_server import identity;print(json.dumps(identity(int(sys.argv[1]))))",str(owner['pid'])]))
     assert (fresh['pid'],fresh['birth'],fresh['argv_hex'])==(owner['pid'],owner['birth'],owner['argv_hex'])
     assert len(a['server'])==1 and a['server'][0]['ppid']==owner['pid'] and not a['originals'] and not a['zombies']
     record('accepted-stop',D+['touch',old/accepted/'stop'])
@@ -592,32 +593,32 @@ def environment_prepare(previous=None):
     (OUTPUT/'power.sock').symlink_to(old/'power.sock')
     host_prepare(reuse=True)
     host_build_clients()
-    record('input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
+    record('input-auth',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'--output',OUTPUT,'input-auth'])
 
 
 def host_container_round():
     """Reuse the owned prefix and reverse scoped transactions even on capture failure."""
-    D=['docker','exec','--user','root','xsim-display']
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
     configuration=BASE/'display-liblaunch-spawn-contract-20261027-r1/configuration'
-    previous=BASE/'display-container-manager-startup-20261028-r1'
+    previous=Path(os.environ.get('XSIM_DISPLAY_PREVIOUS',str(BASE/'display-manager-selector-20261028-r1')))
     if (OUTPUT/'accepted-stop.json').exists():
         import shutil
         assert json.loads((previous/'accepted-restored/final.json').read_text())['echild']
-        a=json.loads(record('resume-accepted-audit',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+        a=json.loads(record('resume-accepted-audit',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-ofd-r7-provider/snapshot.json']))
         assert not a['server'] and not a['originals'] and not a['zombies']
         for name in ('bridge-identity.json','original-images.json'):shutil.copy2(previous/name,OUTPUT/name)
         (OUTPUT/'power.sock').symlink_to(previous/'power.sock')
         host_prepare(reuse=True);host_build_clients()
-        record('input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
+        record('input-auth',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'--output',OUTPUT,'input-auth'])
     else:
         environment_prepare(previous)
     staged=[]
     def transaction(name, restore=False):
         if name == 'child':
-            return D+['python3','-B','/workspace/tools/run_display_ls_client.py','unstage' if restore else 'stage',OUTPUT]
+            return D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'unstage' if restore else 'stage',OUTPUT]
         function='memory_warning_transaction' if name == 'memory' else 'notifyd_selector_transaction'
         source=BASE/'display-liblaunch-spawn-contract-20261027-r1/device/data' if name == 'memory' else configuration
-        code="import sys;sys.path.insert(0,'/workspace/tools');from run_display_ls_client import "+function+";"+function+"(sys.argv[1],sys.argv[2],restore="+repr(restore)+( ",service="+repr(name) if name in ('notifyd','lsd','containermanagerd.system') else '')+")"
+        code="import sys;sys.path.insert(0,'"+str(SOURCE_ROOT/'tools')+"');from run_display_ls_client import "+function+";"+function+"(sys.argv[1],sys.argv[2],restore="+repr(restore)+( ",service="+repr(name) if name in ('notifyd','lsd','containermanagerd.system') else '')+")"
         return D+['python3','-B','-c',code,source,OUTPUT]
     try:
         for name in ('child','memory','notifyd','lsd','containermanagerd.system'):
@@ -631,8 +632,8 @@ def host_container_round():
 def exit78_prepare():
     import shutil
     old=BASE/'display-ls-client-init-scope-20261028-r1'
-    D=['docker','exec','--user','root','xsim-display']
-    a=json.loads(record('accepted-entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+    D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
+    a=json.loads(record('accepted-entry',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-ofd-r7-provider/snapshot.json']))
     owner=json.loads((old/'accepted-restored/supervisor.json').read_text())
     assert len(a['server'])==1 and a['server'][0]['ppid']==owner['pid'] and not a['originals']
     record('accepted-stop',D+['touch',old/'accepted-restored/stop'])
@@ -644,7 +645,7 @@ def exit78_prepare():
         shutil.copy2(old/name,OUTPUT/name)
     (OUTPUT/'power.sock').symlink_to(old/'power.sock')
     host_prepare(reuse=True)
-    record('input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
+    record('input-auth',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'--output',OUTPUT,'input-auth'])
 
 if __name__ == '__main__':
     if '--output' in sys.argv:

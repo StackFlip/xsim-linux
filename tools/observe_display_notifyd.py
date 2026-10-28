@@ -118,6 +118,7 @@ def main():
     from run_display_ls_client import MainSpec, authenticate, digest_file, PendingMain, mapped_main_spec, executed_environment
     p=argparse.ArgumentParser();p.add_argument('--output',required=True)
     p.add_argument('--auth-records')
+    p.add_argument('--container-error',action='store_true')
     p.add_argument('--service', choices=('notifyd','lsd','lsd-job','container-system'), default='notifyd')
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=False)
     rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
@@ -140,11 +141,18 @@ def main():
                 if not passive_auth_ready(a.auth_records,row['pid'],row['birth']):continue
                 selected=mapped_main_spec(row['pid'],spec)
                 auth=authenticate(row['pid'],selected,row['birth'])
+                if a.container_error:
+                    from tools.observe_display_container_error import config, dependencies_mapped
+                    if not dependencies_mapped(config(a.service),(proc/'maps').read_text()):continue
                 dest=out/(str(row['pid'])+'-'+row['birth']);dest.mkdir()
                 (dest/'authentication.json').write_text(json.dumps(auth,indent=2))
-                seen.add(key)
                 (dest/'executed-environment.json').write_text(json.dumps(executed_environment(row['pid']),indent=2))
-                attach(row['pid'],dest,1800,row['birth'])
+                seen.add(key)
+                if a.container_error:
+                    from tools.observe_display_container_error import attach as error_attach
+                    error_attach(row['pid'],dest,1800,row['birth'],a.service)
+                else:
+                    attach(row['pid'],dest,1800,row['birth'])
             except (OSError,ValueError,RuntimeError,PendingMain) as error:
                 with (out/'refusals.jsonl').open('a') as f:f.write(json.dumps(dict(unix=time.time(),pid=proc.name,error=repr(error)))+'\n')
         time.sleep(.01)
