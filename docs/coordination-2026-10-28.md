@@ -1295,3 +1295,32 @@ Bootstrap MountInfoPrepare and the synthetic gate-publication repair continue
 independently. Counts, queues and GUI gates remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Live gate publication correction reviewed
+
+The reviewed protocol is a fresh-nonce/live PID-start-NSpid rendezvous with stale
+record rejection and no crash-recovery consumer. Remove only helper publication
+fsync, retaining complete write, successful close, exclusive link/unlink and all
+ownership/inode/nonce/release/abort/consumption checks. Existing three-second
+fixture and30-second protocol bounds remain. Controller publication is unchanged.
+No original Apple execution, frozen-helper rebuild/replacement, production gate
+activation or held-stop change occurs.
+
+Coordinator verifies all four delivered source/doc hashes. Five real-filesystem
+publication tests cover concurrent complete-record visibility, same inode, no
+overwrite/partial publication, owner/write/close/link failures and durability
+block/EIO injection. A synthetic former-expression control proves the injection
+works. Eleven unchanged host gate and four unchanged root aux matching-caller
+controls also pass:20 affected tests. Ten providers and retained owner state are
+unchanged, aux quiet/stopped; prior historical inputs are preserved. Evidence:
+`.cache/evidence/gate-publication-durability-20261028-r1/report.md`.
+Contract: [bootstrap-gate-publication.md](bootstrap-gate-publication.md).
+
+The old1122-test/one-failure run remains failed. Next complete validation pins a
+new committed scope containing the correction, excluding active owner WIP.
+Historical exact blocking syscall and fixture ready-before-try cleanup stay
+separate questions. Bootstrap MountInfoPrepare and display manager startup/reply
+continue independently. Counts, queues and GUI gates stay unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

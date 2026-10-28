@@ -21,8 +21,13 @@ wrapper tests and is not a full-suite replay. See
 [validation scope](../observer-suite-diagnosis-20261028.md#committed-6d54399-synthetic-full-validation-after-cdb4944)
 and `.cache/evidence/native-stable-full-suite-20261028-r2/report.md`.
 The passing narrow replays do not change that full-run failure. Readiness evidence
-and the pending durability-contract review are in
+and the completed durability-contract review are in
 `.cache/evidence/numeric-proof-readiness-20261028-r1/report.md`.
+The live-rendezvous contract supports removing only the helper's publication
+fsync;20 affected tests pass, with all current identity/atomic-publication checks
+and deadlines preserved. No frozen runtime helper is replaced or held stop lifted.
+See [publication correction](../observer-suite-diagnosis-20261028.md#live-gate-publication-correction).
+A complete new immutable-source validation is still required.
 
 The earlier1040-pass `6f13efe` export remains its separate historical scope.
 Interrupted mutable-tree discoveries remain incomplete. Read-only diagnosis of

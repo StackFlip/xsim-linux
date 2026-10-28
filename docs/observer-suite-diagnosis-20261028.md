@@ -306,3 +306,33 @@ Historical controls call ready before their cleanup try/finally; lost historical
 stdout/exit and that maintenance issue remain documented without editing evidence.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Live gate publication correction
+
+The protocol review finds a fresh-nonce, live PID/start/NSpid-bound, stale-
+rejecting one-shot rendezvous, with no crash-recovery consumer. The helper now
+omits only pre-publication fsync. Complete write, successful close, exclusive
+link/unlink, inode/owner checks and all release/abort/consumption checks remain.
+Neither three-second fixture readiness nor30-second protocol lifetime changes.
+Contract and code references: [gate publication](bootstrap-gate-publication.md).
+
+Five new tests exercise real filesystem publication and independent reader opens,
+including partial-write/closed/link pauses, same inode and exclusive names,
+write/owner/close/link failures, and blocked/EIO durability injection. A separate
+synthetic former-expression control validates those injection paths. Eleven
+unchanged host gate tests and four unchanged root aux matching-caller controls
+also pass:20 affected tests, no skips. No frozen runtime helper is rebuilt or
+replaced; held production admission/prelookup stops remain held.
+
+All four delivered file hashes match the final input receipt. Ten providers and
+retained auxiliary state remain unchanged; aux restores quiet/stopped. Historical
+inputs remain immutable, with only the intended current header differing from
+the prior962-input inventory. Evidence:
+`.cache/evidence/gate-publication-durability-20261028-r1/report.md`.
+The earlier1122-test result remains one failure. Complete validation must use a
+new explicit committed scope containing this correction; no later full pass is
+claimed here. Exact historical syscall and ready-before-try fixture cleanup are
+separate unresolved questions, not required crash-durability assumptions.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

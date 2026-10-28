@@ -124,7 +124,10 @@ static int xsim_gate_publish(int dir, const char *name, const char *text)
     XG_STAT s;
     int ok = !fchown(fd, owner.st_uid, owner.st_gid) &&
         xsim_gate_stat_ok(fd, 0, &s) && s.st_gid == owner.st_gid &&
-        write(fd, text, n) == (long)n && !fsync(fd);
+        /* Live PID/nonce rendezvous, with no crash-recovery consumer. Full
+         * write and close precede exclusive publication; disk durability is
+         * unnecessary and must not delay readiness. */
+        write(fd, text, n) == (long)n;
     int failure_errno = ok ? 0 : XG_ERRNO;
     if (close(fd)) ok = 0;
     if (ok && linkat(dir, ".publishing", dir, name, 0)) ok = 0;
