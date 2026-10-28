@@ -577,7 +577,8 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'notifyd-prepare': environment_prepare(BASE/'display-registration-request-20261028-r1')
+    if sys.argv[1] == 'next-request-prepare': environment_prepare(BASE/'display-notifyd-checkin-20261028-r1')
+    elif sys.argv[1] == 'notifyd-prepare': environment_prepare(BASE/'display-registration-request-20261028-r1')
     elif sys.argv[1] == 'notifyd-measure': host_measure(sequential=True, notifyd=True)
     elif sys.argv[1] == 'registration-prepare': environment_prepare(BASE/'display-memory-warning-staging-20261028-r1')
     elif sys.argv[1] == 'registration-measure': host_measure(sequential=True, registration=True)

@@ -1,7 +1,7 @@
 ## Status
-Blocker: The original registration client completes notifyd's ID1023 transport exchange after a scoped initializer comparison, then waits in a later Mach request whose identity and receiver remain unmeasured.
-Evidence: .cache/evidence/display-notifyd-checkin-20261028-r1/report.md
-Next: Identify the original registration client's later pending Mach request after notifyd's transport return0.
+Blocker: The original registration client waits in a receive-only Mach operation after notifyd responds; the preceding send's payload, service binding and actual receiver remain unmeasured.
+Evidence: .cache/evidence/display-registration-next-request-20261028-r1/report.md
+Next: Capture the preceding send and lookup binding, then authenticate its actual receiver and consuming receive before cleanup.
 
 ## Queued after current work
 
@@ -15,6 +15,49 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Later registration receive-only wait measured (2026-10-28)
+
+Two original runs, one replay, reuse frozen candidate202ba975/display-l10-prefix.
+Replay caller602/birth2121013/Darwin179 gets56-byte copyout/Mach return0 after
+original notifyd621/birth2125750/Darwin198's KQ220 receives92 bytes and replies.
+MIG payload/handler and notifyd's own check-in registers remain unsampled.
+The later pending call at1793190607.469960 has options0x700420e, send0,
+receive16384, receive name0x903, timeout0 and priority0x1603. It sends nothing;
+its zero-filled buffer is not a new outgoing header. The first matching return
+is cleanup interruption268451845 at1793190661.435443.
+
+Two preceding sends return0 separately. Their dynamic entry options/payloads,
+service lookup binding and actual receiver remain unproved. Logged pid-1,
+queue readiness and the following lsd launch cannot establish consumption.
+The first run's raced sample is excluded from request attribution. All raw
+samples and failures remain. No allocator-only message joins are made.
+
+The controller reauthenticates after same-lifetime exec and preserves separate
+argv-hashed receipts. Fresh original notifyd SHA/UUID/backing/live bytes and
+actual caller/notifyd selector0 environments pass on replay. Other five service
+selectors and environment.json stay1. Both observer generations freshly qualify
+through suite-v1; latest17 container and17 host/controller tests pass, with
+integrated real signals, natural fault/exit and unconditional fixture cleanup.
+No notifyd syscall trace, failed hardware trap, old GDB helper or old receipt
+is used. Log reads are incremental, inode-checked and bounded. Full discovery
+belongs to auxiliary; no full-suite claim follows.
+
+All three staging transactions restore exact bytes/data metadata. Accepted
+425701eb/report0fe34c85 is restored on the existing prefix, under owner715/
+birth2139379 and server723/birth2139394. Ten providers,687 assets, real bridge,
+natural Mach control, data/census and ECHILD pass, with no originals/tracers/
+zombies/helpers. No shared gate, metric, Apple/provider byte, registration
+return, original lsd main entry or GUI acceptance change follows.
+
+Tracked edits are tools/run_display_owned_server.py, tools/run_display_ls_client.py,
+tools/observe_display_registration_request.py,
+tests/test_display_registration_request_observer.py,
+tests/test_display_ls_client_controller.py and this note. No commit or delegation;
+commit remains pending coordinator integration. Evidence and exact commands are
+in the Status report and its artifacts link.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Notifyd lifecycle and pending response measured (2026-10-28)
 
@@ -7007,3 +7050,11 @@ job-start request/result, integrate actual task/epoch/audit evidence, and obtain
 an explicit coordinator release. No remaining numerical slot is authorized.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Receive-frame parser integration, 2026-10-28
+
+Coordinator review includes a complete56-byte transport frame at the captured
+stack extent boundary and adds a minimum-sized-record regression assertion.
+The correction is after the measured source pins; it receives affected hook
+checks and needs fresh qualification before future use. No original replay is
+claimed. The durable deferred queue above is restored frombb19491.

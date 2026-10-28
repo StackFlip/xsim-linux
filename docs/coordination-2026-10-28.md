@@ -654,3 +654,31 @@ owned measured round; display retains its ready registration advance. Counts,
 priorities and GUI checks are unchanged by this integration.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display later receive-only operation
+
+Two original runs identify the later wait as receive-only options0x700420e,
+send0/receive16384. Its retained zero buffer is not an outgoing request. Pending
+ID1023 transport0 is joined separately. Two preceding short sends have provider
+read extents28+28 and28+276, but actual payload, service lookup/reply binding and
+receiver remain unmeasured. Pid-1 does not identify a receiver, and subsequent
+lsd mapped execution does not establish service binding or main. Cleanup returns
+268451845; no original registration/lookup result is claimed. Evidence:
+`.cache/evidence/display-registration-next-request-20261028-r1/report.md`.
+
+The first raced sample is excluded, and exec-aware authentication now retains
+proxy and notifyd separately under the same PID/birth. Bounded current logs retain
+inode/offset scope. Fresh17 host/17 container qualifications precede the replay;
+no ptrace/helper, signal suppression or inherited failed receipt is used. All
+five measured code/test pins match. Integration then fixes a minimum56-byte
+transport-frame end boundary and adds its regression assertion; that later
+source generation receives affected hook checks, without an original replay.
+
+All three transactions reverse, accepted owner715/server723 passes ten providers/
+687assets/bridge/Mach/data/census/ECHILD and candidate stops. The overwritten
+display deferred queue is restored exactly frombb19491. Other owner queues and
+all four index questions stay intact. No provider, count or GUI change. Next
+ready display advance is the preceding actual send and lookup binding; the
+stale HID/SFB questions remain deferred behind it.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

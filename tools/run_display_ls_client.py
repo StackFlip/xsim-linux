@@ -727,6 +727,10 @@ def run(output, control=False, sequential=False):
     start=time.time();result=ctl.run();result.update(started_unix=start,finished_unix=time.time(),original_load_authorized_by_current_user=True,preparation_only=False,register=None,unregister=None,missing_witnesses_are_not_readiness_gates=True)
     (E/'mainlog-result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:result.get(k)for k in ['failure','stop_reason','load_completed','ownership_echild','started_unix','finished_unix']},indent=2))
 
+def authentication_needed(auth, key, argv_hex):
+    return key not in auth or auth[key]['argv_hex'] != argv_hex
+
+
 def watch(output):
     from pathlib import Path
     import json,os,time,sys,struct,hashlib
@@ -763,8 +767,8 @@ def watch(output):
             at+=size
            specs[rel]=MainSpec(str(target),hashlib.sha256(image).hexdigest(),uuid,(os.fsdecode(argv.split(b'\0')[0]),),loader)
         for rel,spec in specs.items():
-         if argv.split(b'\0')[0].decode(errors='replace') not in spec.argv0 or key in auth:continue
-         try:auth[key]=dict(relative_image=rel,**authenticate(pid,spec,birth));(out/(key+'-auth.json')).write_text(json.dumps(auth[key],indent=2))
+         if argv.split(b'\0')[0].decode(errors='replace') not in spec.argv0 or not authentication_needed(auth,key,argv.hex()):continue
+         try:auth[key]=dict(relative_image=rel,**authenticate(pid,spec,birth));(out/(key+'-'+hashlib.sha256(argv).hexdigest()+'-auth.json')).write_text(json.dumps(auth[key],indent=2))
          except Exception as ex:(out/(key+'-auth-errors.log')).open('a').write(repr(ex)+'\n')
       except (OSError,ValueError):continue
      with (out/'samples.jsonl').open('a')as f:f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n')

@@ -51,3 +51,11 @@ class FiniteStaging(unittest.TestCase):
    self.assertEqual({n for n,v in before.items() if (c/n).read_bytes()!=v[0]}, {'launchd_bootstrap.plist','manifest.json'})
    finite_child_candidate(c,out,restore=True)
    self.assertEqual(before,{n:((c/n).read_bytes(),(c/n).stat().st_mode,(c/n).stat().st_uid,(c/n).stat().st_gid) for n in before})
+
+class ExecutedAuthentication(unittest.TestCase):
+ def test_same_lifetime_exec_requires_new_authentication(self):
+  from run_display_ls_client import authentication_needed
+  prior={'10-20':{'argv_hex':'proxy'}}
+  self.assertFalse(authentication_needed(prior,'10-20','proxy'))
+  self.assertTrue(authentication_needed(prior,'10-20','notifyd'))
+  self.assertTrue(authentication_needed(prior,'10-21','proxy'))
