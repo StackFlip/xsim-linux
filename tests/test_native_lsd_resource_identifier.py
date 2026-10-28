@@ -18,3 +18,29 @@ class AuxControllerTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.object(sys,'argv',['docker','exec','xsim-display','true']):
             with self.assertRaises(AssertionError):r.suite_mode()
+
+    def test_prepared_requires_all_parameters(self):
+        from unittest.mock import patch
+        with patch.object(r.sys,'argv',['controller','--prepared-input','/tmp/input']):
+            with self.assertRaisesRegex(ValueError,'all prepared'):r.main()
+
+    def test_prepared_refuses_old_receipts(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);(p/'receipt.json').write_text('{}')
+            with patch.object(r.sys,'argv',['controller','--prepared-input','/tmp/prepared','--output',d,'--frozen-input','/tmp/frozen']):
+                with self.assertRaisesRegex(ValueError,'fresh output'):r.main()
+
+    def test_prepared_forwards_existing_inputs_without_cloning(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            output=Path(d)/'fresh'
+            args=['controller','--prepared-input','/tmp/prepared','--output',str(output),'--frozen-input','/tmp/frozen']
+            with patch.object(r.sys,'argv',args),patch.object(r,'run',return_value=0) as run:
+                self.assertEqual(r.main(),0)
+            calls=run.call_args_list
+            self.assertEqual([c.args[0] for c in calls],['container-start','measurement','container-stop','container-final-state'])
+            self.assertIn('--prepared-input',calls[1].args[1])
+            self.assertIn('/tmp/prepared',calls[1].args[1])

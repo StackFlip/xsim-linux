@@ -1,0 +1,122 @@
+"""Aux-only passive lifecycle, current log and retained transport frame capture."""
+import hashlib
+import json
+import os
+import re
+from pathlib import Path
+import struct
+import time
+
+
+def identity(pid):
+    p=Path('/proc')/str(pid);s=(p/'stat').read_text();f=s[s.rindex(')')+2:].split()
+    return dict(pid=int(pid),birth=f[19],state=f[0],ppid=int(f[1]),stat=s,
+                argv=(p/'cmdline').read_bytes().replace(b'\0',b' ').decode(errors='replace'))
+
+
+def memory(pid,address,size):
+    if not 0<size<=65536 or address<=0:raise ValueError('invalid extent')
+    fd=os.open(f'/proc/{pid}/mem',os.O_RDONLY)
+    try:raw=os.pread(fd,size,address)
+    finally:os.close(fd)
+    if len(raw)!=size:raise ValueError('short read')
+    return raw
+
+
+def frames(raw,sp):
+    result=[]
+    for off in range(0,len(raw)-56+1,8):
+        number,pid,tid,arch=struct.unpack_from('<IIII',raw,off)
+        if number!=38 or not 0<pid<100000 or not 0<tid<100000:continue
+        msg,option,send,rcv,name,timeout,priority,rcvmsg=struct.unpack_from('<QiIIIIIQ',raw,off+16)
+        if max(send,rcv)>65536 or not option&3:continue
+        result.append(dict(address=sp+off,darwin_pid=pid,darwin_tid=tid,msg=msg,option=option,
+                           send_size=send,rcv_size=rcv,rcv_name=name,timeout=timeout,priority=priority,rcv_msg=rcvmsg))
+    return result
+
+
+def capture(pid):
+    row=identity(pid);p=Path('/proc')/str(pid);row['maps']=(p/'maps').read_text();row['unix']=time.time()
+    row['tasks']=[]
+    for t in (p/'task').iterdir():
+        status=(t/'status').read_text()
+        if int(next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:'))):raise ValueError('already traced')
+        call=(t/'syscall').read_text();task=dict(tid=int(t.name),syscall=call,status=status,frames=[])
+        fields=call.split()
+        if fields and fields[0]=='47':
+            sp=int(fields[-2],16)
+            end=next(int(l.split()[0].split('-')[1],16) for l in row['maps'].splitlines() if int(l.split()[0].split('-')[0],16)<=sp<int(l.split()[0].split('-')[1],16))
+            raw=memory(pid,sp,min(end-sp,65536));task['stack']=dict(address=sp,hex=raw.hex())
+            task['frames']=frames(raw,sp)
+            for frame in task['frames']:
+                address=frame['msg'] or frame['rcv_msg']
+                if address:
+                    try:
+                        h=memory(pid,address,24);bits,size,remote,local,voucher,mid=struct.unpack('<IIIIIi',h)
+                        frame['header']=dict(bits=bits,size=size,remote=remote,local=local,voucher=voucher,id=mid)
+                        frame['bytes']=memory(pid,address,min(65536,max(24,frame['send_size']))).hex()
+                        frame['interpretation']='retained send buffer, entry bytes unproved' if frame['option']&1 else 'receive only, not an outgoing request'
+                    except (OSError,ValueError) as e:frame['error']=repr(e)
+        row['tasks'].append(task)
+    if identity(pid)['birth']!=row['birth']:raise ValueError('lifetime changed')
+    return row
+
+
+def update_calls(lines,pending):
+    for line in lines:
+        call=re.search(r'Received call #(\d+) .*from PID (\d+) \((\d+)\), TID (\d+) \((\d+)\)',line)
+        if call:
+            number,pid,dpid,tid,dtid=map(int,call.groups())
+            pending[(pid,tid)]=dict(number=number,darwin_pid=dpid,darwin_tid=dtid,line=line,reads=[],queue=[])
+            continue
+        actor=re.search(r'\[P:(\d+)\(\d+\)\]\[T:(\d+)\(\d+\)\]',line)
+        if not actor:continue
+        key=tuple(map(int,actor.groups()));row=pending.get(key)
+        if row is None:continue
+        if 'Replying to call #' in line:
+            pending.pop(key);continue
+        read=re.search(r'Successfully read (\d+) byte\(s\) at (0x[0-9a-f]+)',line)
+        if read:row['reads'].append(dict(size=int(read[1]),address=int(read[2],16)))
+        if 'kmsg' in line:row['queue'].append(line)
+
+
+def observe(out,log,stop):
+    out=Path(out);out.mkdir();log=Path(log);offset=log.stat().st_size if log.exists() else 0
+    seen={};last={};start=time.time();logid=None;pending={};carry=b''
+    with (out/'lifecycle.jsonl').open('x') as events,(out/'current-dserver.log').open('xb') as stream:
+        while not stop.is_set():
+            if log.exists():
+                st=log.stat();key=(st.st_dev,st.st_ino)
+                if logid is not None and (key!=logid or st.st_size<offset):raise ValueError('log changed')
+                logid=key
+                with log.open('rb') as f:f.seek(offset);raw=f.read(4*1024*1024);offset=f.tell()
+                stream.write(raw);stream.flush()
+                chunks=(carry+raw).split(b'\n');carry=chunks.pop()
+                update_calls([l.decode(errors='replace') for l in chunks],pending)
+            now={}
+            for p in Path('/proc').iterdir():
+                if not p.name.isdigit():continue
+                try:
+                    row=identity(p.name)
+                    if (p/'comm').read_text().strip()!='mldr':continue
+                    key=(row['pid'],row['birth']);now[key]=row
+                    authkey=(key,row['argv'])
+                    if authkey not in seen:
+                        auth=dict(row);auth['maps']=(p/'maps').read_text();auth['images']={}
+                        for line in auth['maps'].splitlines():
+                            path=line.split(maxsplit=5)[-1]
+                            if '/RuntimeRoot/' in path and Path(path).name in ('launchctl','launchd_sim','notifyd','lsd','liblaunch_sim.dylib') and Path(path).is_file() and path not in auth['images']:
+                                auth['images'][path]=hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                        (out/f'identity-{key[0]}-{key[1]}-{hashlib.sha256(row["argv"].encode()).hexdigest()[:8]}.json').write_text(json.dumps(auth,indent=2));seen[authkey]=True
+                    if key not in last or time.time()-last[key]>(.5 if '/Volumes/SystemRoot' in row['argv'] or row['argv'].startswith('launchd_sim ') else 5):
+                        sample=capture(row['pid'])
+                        for task in sample['tasks']:
+                            call=pending.get((row['pid'],task['tid']))
+                            task['current_log_call']=call
+                            task['joined_frames']=[f for f in task['frames'] if call and call['number']==38 and f['darwin_pid']==call['darwin_pid'] and f['darwin_tid']==call['darwin_tid'] and any(r['address']==f['msg'] for r in call['reads'])]
+                        (out/f'sample-{key[0]}-{time.time_ns()}.json').write_text(json.dumps(sample));last[key]=time.time()
+                except (OSError,ValueError,StopIteration) as e:
+                    events.write(json.dumps(dict(unix=time.time(),pid=p.name,error=repr(e)))+'\n')
+            events.write(json.dumps(dict(unix=time.time(),processes=list(now.values())))+'\n');events.flush()
+            stop.wait(.2)
+    (out/'receipt.json').write_text(json.dumps(dict(passive=True,ptrace=False,signals=False,started=start,finished=time.time(),log_end=offset,log_identity=logid)))

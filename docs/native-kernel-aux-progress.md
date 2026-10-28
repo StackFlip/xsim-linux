@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchctl spawned by launchd_sim has no completed wait result before the helper exits 1, so lsd's corrected attribute response remains unmeasured.
-Evidence: .cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md
-Next: Measure why the original launchctl start child does not complete, then join the modern attribute response to the original decoder and constructor.
+Blocker: Original lsd waits in a receive-only Mach call after launchctl completes, with its preceding request and resource result unmeasured.
+Evidence: .cache/evidence/native-launchctl-wait-20261028-r1/report.md
+Next: Capture original lsd's preceding request and actual receiver, then independently measure its corrected attribute return and resource result.
 
 ## Queued after current work
 
@@ -11,6 +11,42 @@ original-process advance remains.
 - WATCHPORTS: does the unchanged five-watch exec reproduce public result `1`,
   and which branch returns it? Preserve the actual request, branch and error.
   [Ledger stale review](metrics/blocker-ledger.md#unexplained-v26-watchports-eperm).
+
+## Original launchctl natural wait and lsd receive boundary, 2026-10-28
+
+OpenAI gpt-6.1-sol, xsim-native-aux only. Two runs reuse ri1p, its prepared
+staging and frozen b5b08f26, with unchanged c60c2744/a55b29ac adapters. Attempt1
+records spawn0/PID42 and helper signal14/default-action death before command
+exit1 at121.086seconds; original launchctl and parent survive that return.
+The unchanged replay records spawn0/PID38, wait0/status0 and command exit0
+at106.771seconds, before alarm or cleanup. Original launchctl's intervening
+ID1023/send24/receive56/options0x314003 waits41.444seconds. Current-log joins
+identify parent queue51 and original notifyd's later send to launchctl followed
+by56-byte copyout/Mach0. Service-name lookup and consuming handler remain
+unmeasured. No persistent wait defect or staging repair is established.
+
+Original lsd128/start2178941 is image-authenticated and advances to a receive-only
+Mach call with options0x700420e/send0/receive16384/receive5123. Its preceding
+send, corrected attribute response, resource and registration results remain
+unmeasured. No send is inferred from its zero retained receive buffer. Both
+attempts, exact commands/timing/streams, hashes, current queues, lifecycle and
+natural completion evidence are retained under the Status evidence path.
+
+The controller now accepts tested prepared inputs and fresh outputs. The new
+observer is passive, with no debugger attach; previous failed debugger contracts
+stay failed. Ten focused tests pass with zero skips, exact replay source pins
+remain stable, and compile/diff checks pass. No new broad suite is run.
+Both runs restore ten historical providers and quiet census. Final retained
+verification passes; the container is exited, matching initial state. Adapter
+metadata and device bytes/mode/owner/mtime restore; copied device inodes change.
+Configuration is unchanged and reconstructs13/13 from prior aux generation.
+A final check retained its stale-manifest refusal: eight plist hash entries were
+already stale after the prior path substitution. No configuration repair follows.
+All failed verification receipts remain in evidence. No other-owner actions,
+production edits, commits, delegation, metric or acceptance changes.
+
+Commit pending coordinator.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Recognized resource identifiers and measured start limitation, 2026-10-28
 
@@ -5225,3 +5261,10 @@ Preservation evidence and the new commit/hook receipts:
 `.cache/evidence/native-lsd-user-container-20261026-r3/filter-stop/preservation-codex/`.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Passive frame integration, 2026-10-28
+
+Coordinator integration restores the durable WATCHPORTS queue frombb19491.
+The frame decoder now includes a complete56-byte record at the read boundary,
+with a minimum-record regression assertion. This is after the four measured
+replay source pins and receives affected hook checks, without original replay.

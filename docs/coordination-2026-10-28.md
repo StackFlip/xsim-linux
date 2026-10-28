@@ -682,3 +682,34 @@ ready display advance is the preceding actual send and lookup binding; the
 stale HID/SFB questions remain deferred behind it.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary original wait completes in unchanged replay
+
+Attempt1 directly measures helper signal14/SIGALRM at its120-second limit while
+original parent/launchctl survive. Replay records genuine spawn0/PID38,
+wait0/status0 and command0 after106.770525seconds. The helper's pending ID705 is
+separate from original launchctl's ID1023; original notifyd sends to launchctl,
+56 bytes copy out and Mach returns0 after41.444038seconds. No persistent wait
+defect, timing cause or borrowed display/bootstrap staging fix is established.
+Original lsd then waits receive-only0x700420e/send0/receive16384; preceding
+request, corrected attribute/resource and registration remain unmeasured.
+Evidence: `.cache/evidence/native-launchctl-wait-20261028-r1/report.md`.
+
+The passive observer's four replay source/test pins match before integration.
+Ten focused tests pass. Integration fixes its minimum56-byte frame boundary
+with a regression assertion and restores its overwritten durable WATCHPORTS
+queue. These later changes receive affected hook checks, not an original replay.
+Ten providers/quiet census restore and aux returns stopped. Device contents,
+owner/mode/times restore through copying, so inode identity changes; exact inode
+restoration is not claimed. All13 configuration files match the prior aux
+substitution, whose eight already stale manifest entries remain unchanged.
+Failed metadata/stale-manifest receipts remain. No provider, count or GUI change.
+
+All three completed workstream results are checkpointed separately. Bootstrap's
+next raw-platform diagnostic depends on a tested frozen kernel handoff; the
+unreproduced old validator timeout remains separate. Kernel can prepare that
+narrow diagnostic while bootstrap takes its deferred unote lifetime and display
+captures its actual preceding send. Owner histories and the index retain all
+four deferred ledger links.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
