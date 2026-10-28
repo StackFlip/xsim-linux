@@ -345,3 +345,25 @@ No ledger/GUI clear. The02:00 Beirut stop/power-off overrides successors;
 01:45 return/restoration target remains.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Recovered display checkpoint committed; unchanged GLM fallback
+
+Recovered original cfprefsd consuming207 success and preserved managed-service
+source commit as9f397e4 with101 staged checks in60.338seconds. Exact97
+pre-capture checks remain pinned to original1/source5. The provisional
+controller and all cleanup/recording failures remain incomplete, with accepted
+owner restored independently before another live run.
+
+The original Codex technical task digest equals the prepared GLM task digest.
+The same brief is dispatched to OpenCode zai-coding-plan/glm-5.3, variant high,
+under CLAUDE.md's debugger/credential class route. Codex remains unchanged for
+bootstrap and auxiliary. The current display progress note identifies the
+unproved initializer/check-in and matching preferences reply, so completed
+context/registration facts remain inherited evidence. Brief hash, provider
+stop, fallback plan and dispatch receipt are under
+`.cache/evidence/coordinator-display-filter-preservation-20261029-r1/`.
+No new coordinator thread or extra live display child is launched. Return/
+restoration target01:45 and the user's02:00 Beirut stop/checkpoint/power-off
+remain binding.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
