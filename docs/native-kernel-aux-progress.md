@@ -5595,3 +5595,28 @@ not a new original run or rebuilt provider. Frozen handoff source hashes stay
 historical; the adapters and all2472 payloads verify unchanged/read-only.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Filesystem identity contract review, 2026-10-29
+
+Read-only evidence is
+`.cache/evidence/runtime-filesystem-id-contract-review-20261029-r1/report.md`.
+The measured bootstrap zero-FSID blocker justifies one shared descriptor-backed
+registry in the existing owner server, with a descriptor-carrying RPC and common
+API projection. This is a proposed backend, not implemented or qualified.
+
+The key prerequisite is whether an actual retained descriptor keeps the FUSE
+superblock and anonymous device allocated through detach, daemon death and
+remount until final close. Public interposition coverage and any private syscall
+bypass are also unproved. Exact c0639e7f historical build inputs remain absent;
+no newer source revision substitutes for them. Cross-process aliases must agree,
+distinct simultaneous filesystems must differ, low-word collisions/exhaustion
+and whole-owner epoch/restart semantics need actual tests, and stat dev_t/common
+DEVID/FSID must remain consistent. Source and test paths are in the report.
+
+Bootstrap staging can measure disposable mount lifetime and original dispatch
+coverage on its own container without touching connections125/126 or changing
+a provider. Kernel implementation waits for those prerequisites and the sole
+auxiliary discovery child to release its container. This source review changes
+no Blocker or metric and is subject to the02:00 Beirut user stop.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

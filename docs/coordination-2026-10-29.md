@@ -74,3 +74,21 @@ read-only while auxiliary owns full discovery. The02:00 Beirut cutoff holds;
 no metric or acceptance clear follows.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Conditional descriptor-backed identity contract
+
+Display domain result89e7d61 passes89 staged checks. Root verifies all12 input
+hashes for the read-only filesystem contract review. Its proposed one-registry/
+RPC/API design is conditional on descriptor-delayed device release and actual
+interposition coverage, with c0639e7f source/build lineage still limited.
+Evidence is `.cache/evidence/runtime-filesystem-id-contract-review-20261029-r1/report.md`.
+No backend is implemented and no lifetime inference is promoted to a fact.
+
+Next bootstrap qualification uses only its own new disposable FUSE mounts and
+read-only original dispatch capture. It preserves the existing connections125/126
+and installed providers. Display next authenticates genuine host-root authority
+and the eligible701 registrar before an insertion/consuming207 correction.
+Auxiliary retains full discovery; new kernel runtime work cannot enter that
+container until the child finishes. Every task keeps the02:00 Beirut cutoff.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
