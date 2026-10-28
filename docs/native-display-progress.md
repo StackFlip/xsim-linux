@@ -1,7 +1,28 @@
 ## Status
 Blocker: The LaunchServices client executes with initializer flag one and its project constructor exits 78 after initialization returns 1102, before its main witness or original lsd calls.
-Evidence: .cache/evidence/display-client-environment-20261028-r1/report.md
-Next: Qualify an observer for repeated breakpoints in multi-threaded launchd, then measure the requested initializer key at environment import and the xpcproxy exec reply before choosing a client correction.
+Evidence: .cache/evidence/display-client-environment-20261028-r2/report.md
+Next: Preserve exact genuine trap counts in the multi-threaded fixture before qualifying the Darling route or measuring the original environment selector.
+
+## Repeated hardware traps fail qualification; passive original result (2026-10-28)
+
+The fresh passive run authenticates original launchd1031/birth935121 and measures
+original spawn0/child39, executed client1052/birth937578 with requested initializer
+zero becoming one, and natural wait0/status19968 before cleanup. The selecting
+operation remains missing; no correction, executed zero, main witness or original
+lsd/API outcome is established. The three earlier attempts remain closed.
+
+The four-thread fixture reproduces extra instruction-trap handler deliveries
+under the two-site hardware observer on both host and container. Strict
+qualification fails despite exact key/blob stop counts, detach, normal exit and
+natural fault controls. The guard remains unconditional; no original attach or
+Darling synthetic attach follows failed host qualification. Reporting/regression
+checks pass13 tests, separately from the two strict qualification failures. Broad
+validation waits for the coordinator. Accepted425701eb/report0fe34c85 is restored
+on freshly authenticated server1172 under owner1164, ten providers/687 assets,
+real bridge/Mach control and zero originals/tracers/zombies/debuggers. Evidence
+and all limitations are in the Status report. No commit or delegation occurs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Environment-selection capture limit (2026-10-28)
 

@@ -504,18 +504,18 @@ def recover_observer_orphans():
 
 def environment_prepare():
     import shutil
-    old=BASE/'display-client-exit78-20261028-r1'
+    old=BASE/'display-client-environment-20261028-r1'
     D=['docker','exec','--user','root','xsim-display']
     a=json.loads(record('accepted-entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
-    owner=json.loads((old/'accepted-recovered/supervisor.json').read_text())
+    owner=json.loads((old/'accepted-restored/supervisor.json').read_text())
     fresh=json.loads(record('accepted-owner',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from run_display_owned_server import identity;print(json.dumps(identity(int(sys.argv[1]))))",str(owner['pid'])]))
     assert (fresh['pid'],fresh['birth'],fresh['argv_hex'])==(owner['pid'],owner['birth'],owner['argv_hex'])
     assert len(a['server'])==1 and a['server'][0]['ppid']==owner['pid'] and not a['originals'] and not a['zombies']
-    record('accepted-stop',D+['touch',old/'accepted-recovered/stop'])
+    record('accepted-stop',D+['touch',old/'accepted-restored/stop'])
     for _ in range(600):
-        if (old/'accepted-recovered/final.json').exists():break
+        if (old/'accepted-restored/final.json').exists():break
         time.sleep(.1)
-    assert json.loads((old/'accepted-recovered/final.json').read_text())['echild']
+    assert json.loads((old/'accepted-restored/final.json').read_text())['echild']
     for name in ['bridge-identity.json','original-images.json']:
         shutil.copy2(old/name,OUTPUT/name)
     (OUTPUT/'power.sock').symlink_to(old/'power.sock')

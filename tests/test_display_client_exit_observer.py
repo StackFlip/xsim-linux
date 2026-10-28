@@ -11,7 +11,7 @@ from observe_display_client_exit import observe
 
 class Observer(unittest.TestCase):
     def test_real_signals_trap_fault_and_exit(self):
-        root=Path('/mnt/DATA/xsim-linux-cache/display-client-environment-20261028-r1')
+        root=Path('/mnt/DATA/xsim-linux-cache/display-client-environment-20261028-r2')
         with tempfile.TemporaryDirectory(dir=root) as temp:
             source=Path(temp)/'fixture.c'
             source.write_text('#include <signal.h>\n#include <unistd.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\nvoid handler(int n){}\n__attribute__((noinline)) void marker(void){asm volatile("nop");}\nint main(int n,char **v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);marker();if(n>1)raise(SIGSEGV);_exit(78);}')
@@ -44,7 +44,7 @@ class Observer(unittest.TestCase):
                     if child.poll() is None:child.kill();child.wait()
 
     def test_environment_key_and_blob_boundaries(self):
-        root=Path('/mnt/DATA/xsim-linux-cache/display-client-environment-20261028-r1')
+        root=Path('/mnt/DATA/xsim-linux-cache/display-client-environment-20261028-r2')
         with tempfile.TemporaryDirectory(dir=root) as temp:
             source=Path(temp)/'env.c';binary=Path(temp)/'env'
             source.write_text('#include <signal.h>\n#include <unistd.h>\n#include <sys/prctl.h>\n#include <string.h>\nvoid handler(int n){}\n__attribute__((noinline)) void key(char *k,char *v){asm volatile("nop");}\n__attribute__((noinline)) void blob(char *p){asm volatile("nop");}\nint main(){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);key("UNRELATED_KEY_PADDING___","1");key("XSIM_RUNTIME_HOST_INIT","0");char p[256]={0};*(unsigned*)p=256;strcpy(p+156,"ls-client-logged-sim");blob(p);return 0;}')

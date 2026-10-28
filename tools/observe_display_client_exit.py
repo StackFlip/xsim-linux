@@ -20,10 +20,14 @@ set pagination off
 set confirm off
 set print thread-events off
 handle SIG35 nostop noprint pass
-handle SIGTRAP nostop noprint pass
+handle SIGTRAP stop print pass
 python
 import gdb,json,os,time
 pid=PID
+observer_state=dict(detach=False,event=None)
+def stopped(event):
+    observer_state['event']=event
+gdb.events.stop.connect(stopped)
 
 def capture(kind):
     print('XSIM_EXIT_OBSERVATION '+kind+' '+str(time.time()))
@@ -41,10 +45,26 @@ print('XSIM_ATTACHED',flush=True)
 action='continue'
 while gdb.selected_inferior().pid:
     gdb.set_convenience_variable('xsim_break_hit',gdb.Value(0))
+    observer_state['event']=None
     gdb.execute(action)
+    if observer_state['detach'] and gdb.selected_inferior().pid:
+        gdb.execute('detach')
+        print('XSIM_DETACHED',flush=True)
+        break
     if gdb.selected_inferior().pid:
-        action='signal 0' if int(gdb.parse_and_eval('$xsim_break_hit')) else 'continue'
-        capture('stopped')
+        hit=int(gdb.parse_and_eval('$xsim_break_hit'))
+        if hit:
+            action='signal 0'
+        else:
+            code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'))
+            print('XSIM_SIGNAL '+str(signo)+' code='+str(code),flush=True)
+            action='signal 0' if signo==5 and code in (2,4) else 'continue'
+            if signo not in (5,35):
+                capture('stopped')
+                gdb.execute('detach')
+                print('XSIM_DETACHED',flush=True)
+                break
 end
 '''.replace('PID',str(pid)).replace('SITES',commands)
 
@@ -54,10 +74,11 @@ def environment_breakpoints(sites):
     return r'''
 class EnvBreakpoint(gdb.Breakpoint):
     def __init__(self, address, register, blob=False):
-        super().__init__('*0x%x' % address)
+        super().__init__('*0x%x' % address, type=gdb.BP_HARDWARE_BREAKPOINT)
         self.register, self.blob = register, blob
     def stop(self):
         gdb.set_convenience_variable('xsim_break_hit', gdb.Value(1))
+        print('XSIM_ENV_HIT '+str(self.number), flush=True)
         try:
             address = int(gdb.parse_and_eval('$'+self.register))
             inferior = gdb.selected_inferior()
@@ -74,7 +95,7 @@ class EnvBreakpoint(gdb.Breakpoint):
             capture('environment_site_0x%x' % int(self.location[1:],16))
             gdb.set_convenience_variable('xsim_break_hit', gdb.Value(1))
             if self.blob:
-                gdb.execute('detach')
+                observer_state['detach'] = True
             return True
         except Exception as error:
             print('ENV_READ_ERROR '+repr(error))
@@ -139,9 +160,7 @@ def watch(target,output,environment=False):
                         if hashlib.sha256(image.read_bytes()).hexdigest() != '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3':
                             raise ValueError('original launchd image mismatch')
                         base=next(int(line.split('-')[0],16) for line in maps.splitlines() if str(image.resolve()) in line and int(line.split()[2],16)==16384)
-                        sites=[(base+off,reg,blob) for off,reg,blob in [(0x3696,'rsi',False),(0x2fa3,'rsi',False),(0x21b6,'rcx',False),(0x21ec,'rcx',False),(0x2232,'rcx',False),(0x1dc6e,'r13',True)]]
-                        # At this instruction r13 points to the returned blob pointer.
-                        sites[-1]=(base+0x1dc72,'rdi',True)
+                        sites=[(base+0x3696,'rsi',False),(base+0x1dc72,'rdi',True)]
                         return observe(int(p.name),output,sites_override=sites,environment=True)
                     return observe(int(p.name),output)
             except (OSError,UnicodeError):pass
