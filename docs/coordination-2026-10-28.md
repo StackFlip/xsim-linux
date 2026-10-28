@@ -210,3 +210,15 @@ Child-selector staging correction. Stale-review questions stay deferred in the
 owner queues above; no live task is started for those questions.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Resource identifier consumer preparation
+
+The [read-only consumer report](cf-resource-identifier-consumer-20261028.md)
+records CoreServices CF entry/return/error sites and the absent offline pinned
+CoreFoundation image. It does not identify which requested IDs the key consumes.
+The follow-up may export only unchanged original image bytes from the existing
+read-only display runtime mount into a separate large analysis directory, then
+inspect that pinned copy. No prefix, server, process attachment or original
+execution is part of that source analysis. Both live owner rounds continue.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
