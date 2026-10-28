@@ -27,3 +27,17 @@ class ReceivingTests(unittest.TestCase):
             self.assertFalse(r.publish_completion(d));self.assertFalse((d/'registration-observer.stdout').exists())
             v.write_text(json.dumps(dict(completed=True,validated=True,tracer_pid=0)))
             self.assertTrue(r.publish_completion(d));self.assertEqual((d/'registration-observer.stdout').read_bytes(),(d/'user-resource.stdout').read_bytes())
+    def test_retained_marker_scope_keeps_unique_pid_and_prefix(self):
+        import tempfile,json
+        from pathlib import Path
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
+            root=Path(directory);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('123')
+            old=root/'bootstrap-volume-attributes-receiving-20261028-r1/artifacts/run5';old.mkdir(parents=True)
+            process=dict(pid=123,start='456',state='Z',argv=['darlingserver',str(prefix)])
+            (old/'candidate-owner.stdout').write_text(json.dumps(dict(server=[process])))
+            with patch.object(r,'DATA',root):
+                self.assertEqual(r.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix)),process)
+                (prefix/'.init.pid').write_text('124')
+                with self.assertRaisesRegex(AssertionError,'unique measured lifetime'):
+                    r.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix))

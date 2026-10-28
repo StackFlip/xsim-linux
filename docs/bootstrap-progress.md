@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's CoreServicesInternal volume-ID constructor receives the selected mount's zero filesystem ID and returns null; registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md`.
-Next: Trace the original zero-filesystem-ID VolumeID fallback for this authenticated read-only mount before proposing any backend change.
+Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
+Evidence: `.cache/evidence/bootstrap-zero-fsid-consumer-20261028-r1/report.md`.
+Next: Determine why the authenticated runtime mount exposes zero FSID and which real filesystem identity can satisfy the original consumer, without inventing one.
 
 ## Queued after current work
 
@@ -12,6 +12,58 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Executed zero filesystem ID and consumer error, 2026-10-28
+
+Evidence is `.cache/evidence/bootstrap-zero-fsid-consumer-20261028-r1/report.md`.
+The current original CSI image authenticates by full SHA, entire constructor
+instructions and caller instructions before attach. Fresh original lsd
+3949725/start5170414 completes 385 events. Debugger exit 0 follows 318.365 seconds,
+with outcome following-operation, no observer error, natural completion, actual
+detach and independently read TracerPid 0. Completion publishes only after that
+completed result; bounded/error outcomes retain their separate semantics.
+
+Fresh primary URL 140640447920320 decodes to prepared MobileCoreTypes.bundle.
+Its attributes 140640984791824 joins initialization, successful preparation,
+fresh row40's exact mount storage, getter, zero store and constructor. The actual
+opened runtime26-mount fd is device126/inode1, mount ID1640, with fstatfs FSID0,0.
+The primary lower request returns 0 and the exact successful 140-byte record;
+preparation returns true. Getter120 returns zero from that mount and store122
+writes zero on that allocation. Historical pointer values are not reused.
+
+Constructor123 executes its zero conditional jump, zero target, null store and
+ret at events124-128. It returns AL1/null. The caller's null test129 reaches
+its actual target130, then CF131 returns AL1/null with a null error pointee.
+There is no VolumeID fallback call on this executed path. The skipped nonzero
+path's CFGetAllocator/CFNumberCreate calls are not a fallback. FSNode constructs
+NSError140641253220240 at FSUtils.mm:825 for that same URL/allocation. Its actual
+caller error and conversion135 input are that exact object; conversion136
+returns -10813. Later NSError140639911042816 is distinct and joins conversion382,
+whose return383 precedes registration384's -10813. The first error's dataflow
+into final registration remains unproved. Later bv1p-path requests186/301 return
+-1 and preparation fails; those scopes remain separate from primary success.
+
+Qualification passes 13 checks on the exact observer, including a synthetic
+signal/trap/fault fixture executing the actual zero/store/return expressions.
+Final affected 53 checks pass. Initial synthetic fault and launcher import
+failures remain. Run1 refuses missing retained-marker receipt scope before
+original activation, then restores; run2 refuses transient accepted launchctl
+membership during restoration. The receiver adds only the previous receiving
+receipt scope with unique identity matching and unchanged birth/zombie guards.
+Run3 is this round's sole actual Apple-process capture. The previous receiving
+round's bounded, error-bearing and completed three captures remain unchanged.
+Helper retention maintenance neither replaces nor adds a qualification gate.
+
+Original-command, unload, candidate shutdown, accepted-file restoration and both
+bind reversals exit 0. Immediate owner-restored and outer dispatch remain 1;
+settled25 and fresh independent owner/Mach/bridge/closing checks pass on accepted
+server3949987/start5214113. Bridge598907/start528859 authenticates executable
+and socket. No originals or tracers remain. Exact sources match the frozen
+execution archive; shared dependencies, canonical94d5b800 over800519f4, prepared
+composition, bv1p and index remain unchanged. No backend/Apple repair, shared
+gate, metrics, GUI acceptance, delegation, stage or commit. Coordinator integrates.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Startup publication measurement and remaining qualification, 2026-10-28
 

@@ -95,10 +95,27 @@ def guard(state):
     assert all(state['providers'][n]==h for n,h in ADAPTERS.items())
     return True
 
+def candidate_marker_lifetime(output, prepared, prefix):
+    """Include this prefix's preceding receiving run without relaxing identity."""
+    marker=Path(prefix)/'.init.pid'
+    if not marker.exists():return None
+    pid=int(marker.read_text().strip())
+    paths=[prepared/'candidate-owner.stdout', *output.parent.glob('run*/candidate-owner.stdout'),
+           *(DATA/'bootstrap-volume-attributes-receiving-20261028-r1/artifacts').glob('run*/candidate-owner.stdout')]
+    matches=[]
+    for path in dict.fromkeys(paths):
+        if not path.exists():continue
+        process=json.loads(path.read_text())['server'][0]
+        if process['pid']==pid and process['argv'][1]==prefix:matches.append(process)
+    assert len(matches)==1,'candidate marker lacks unique measured lifetime'
+    return matches[0]
+
+
 def install_routing():
     for name in DEPENDENCIES:
         assert c.sha(c.ROOT/name)==c.sha(PREPARED/'dependencies'/name),'dependency drift: '+name
     c.pinned_platform_state=guard
+    c.candidate_marker_lifetime=candidate_marker_lifetime
     run=c.run
     def routed(label,command,*args,**kwargs):
         command=[(SELF if command[0]=='docker' else str(Path(__file__).resolve())) if str(v) in (str(c.ROOT/'tools/run_bootstrap_lsd_user_container.py'),'/workspace/tools/run_bootstrap_lsd_user_container.py',SELF) else v for v in command]
@@ -123,7 +140,7 @@ def execute():
     c.PARENT_START_OBSERVATION=True;c.CONTAINER_RESULT=True;c.LIVE_RUNTIME=True
     c.POST_HELPER_SECONDS=660;c.RESOURCE_IDENTIFIER=True
     source=c.OUT/'executed-source';source.mkdir()
-    for name in ['tools/receive_bootstrap_volume_attributes.py','tools/observe_bootstrap_volume_attributes.py','tests/test_bootstrap_volume_attributes_receiving.py','tests/test_bootstrap_volume_attributes_observer.py']:
+    for name in (['tools/observe_bootstrap_zero_fsid.py','tests/test_bootstrap_zero_fsid_observer.py'] if '--zero-fsid' in sys.argv else [])+['tools/receive_bootstrap_volume_attributes.py','tools/observe_bootstrap_volume_attributes.py','tests/test_bootstrap_volume_attributes_receiving.py','tests/test_bootstrap_volume_attributes_observer.py']:
         destination=source/name;destination.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(c.ROOT/name,destination)
     base.freeze(source,dict(kind='Exact owned volume execution sources'))
     c.run('entry-owner',c.inner('inspect'))
@@ -131,7 +148,7 @@ def execute():
     errors=[]
     def observe():
         try:
-            c.run('volume-observation',c.DOCKER+['python3','-B','/workspace/tools/observe_bootstrap_volume_attributes.py',str(c.OUT)],900)
+            c.run('volume-observation',c.DOCKER+['python3','-B',('/workspace/tools/observe_bootstrap_zero_fsid.py' if '--zero-fsid' in sys.argv else '/workspace/tools/observe_bootstrap_volume_attributes.py'),str(c.OUT)],900)
             publish_completion(c.OUT)
         except BaseException as error:errors.append(repr(error))
     worker=threading.Thread(target=observe)
@@ -186,10 +203,13 @@ def independent():
 
 
 def main():
+    global OUT
+    if '--zero-fsid' in sys.argv:OUT=DATA/'bootstrap-zero-fsid-consumer-20261028-r1/artifacts'
     if '--prepare' in sys.argv:return prepare()
     if '--independent' in sys.argv:return independent()
     if '--summarize' in sys.argv:return summarize(sys.argv[-1])
     install_routing()
     if '--execute' in sys.argv:return execute()
+    sys.argv=[v for v in sys.argv if v!='--zero-fsid']
     return c.main()
 if __name__=='__main__':main()
