@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd waits for a preferences reply; an authenticated cfprefsd daemon candidate exits with code 78 after its host initializer reports parent-endpoint lookup 1102, and matching request consumption remains unproved.
-Evidence: .cache/evidence/display-user-preferences-request-20261028-r1/report.md
-Next: Capture cfprefsd's exact parent-bootstrap lookup and namespace, then its service check-in and consumption/reply for lsd's retained3428-byte request.
+Blocker: Original cfprefsd looks up the host bootstrap endpoint through its current bootstrap pipe, returns 1102 with no port and exits 78 before service check-in; lsd still waits on the identical preferences request.
+Evidence: .cache/evidence/display-cfprefsd-bootstrap-lookup-20261028-r1/report.md
+Next: Join the measured bootstrap pipe to its receiving manager and expected host-endpoint registration before changing staging or measuring preferences consumption.
 
 ## Queued after current work
 
@@ -15,6 +15,54 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Actual preferences-daemon bootstrap lookup (2026-10-28)
+
+Two original captures on unchanged frozen202ba975/display-l10-prefix authenticate
+cfprefsd577/birth5120245 and1267/birth5217798. Installed initializer400bbfd7
+matches its frozen generation/source. Its entry+0x4d0 has caller+0xf1a;
+original libxpc+0x161ca receives port1799, the exact name
+com.apple.CoreSimulator.host.bootstrap_port and a zero output slot.
+Authenticated return at initializer+0x879 records EAX1102/output0.
+Both daemons naturally exit78 before service check-in or matching consumption.
+
+The second capture follows actual libxpc routine207/flags2 through its global
+bootstrap pipe. The real pipe's send-port field+0x2c is1799 before/after pipe
+initialization; actual transport returns0, then public lookup returns1102.
+The internal124 conversion is static evidence, not a sampled error register.
+The task-local name is joined, but backend receiving ownership and the expected
+host endpoint's registration remain unproved. Current parent staging advertises
+the device launchd_sim service and runs no canonical host registration. No
+selector or namespace repair is assigned; required initialization remains enabled.
+Cfprefsd is not proved to own lsd's destination.
+
+Original lsd494 and1180 each record System URL consumption and synchronous
+preferences serialization. All3404 bytes after each24-byte Mach header exactly
+match the prior3428-byte request. The retained channel is
+com.apple.cfprefsd.daemon; operation5/13 entries/no explicit key remain unchanged.
+At serialization entry destination/reply are still zero. Prior0x5403/0xa03 names
+belong to the prior lifetime. No send, delivery, receive or reply claim follows.
+The unrelated diagnosticd lookup stays separate; one fresh receive-buffer read
+is zero and is not a request witness.
+
+Each exact frozen observer passes66 qualification checks, including ordinary
+signals/trap/fault/detach and the bounded20-second repeated-timeout ECHILD=false
+contract. The vanished second preparation wrapper is retained without a receipt
+or original attach. Both input sets reverify and three changed Python files
+compile into DATA. Both controllers are explicitly stopped after measured daemon
+failure, before their900-second boundaries; their incomplete summary remains.
+Observers/controllers reach ECHILD. Both sets of five transactions restore with
+generated data preserved. First log-copy EOF needs the stopped candidate producer.
+Final independent supervisor1424/birth5229735 and server1432/birth5229745,
+ten providers,687 assets, original/account inputs, host bridge and natural Mach
+probe pass; post-probe census is quiet. Prior snapshot failures, temporary zombies,
+deadline miss and wrong-namespace refusal remain failures. No shared gate or
+acceptance change. Coordinator integrates and commits.
+
+Evidence: `.cache/evidence/display-cfprefsd-bootstrap-lookup-20261028-r1/report.md`
+and `artifacts/attempt2/lookup-summary.json`, `fresh-request-join.json`,
+`attempt2/request-join.json`, `final-verification.json`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Preferences request and daemon initialization boundary (2026-10-28)
 

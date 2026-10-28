@@ -104,3 +104,21 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
             self.assertFalse(receipt['echild'])
             self.assertEqual(receipt['wait_owner'],os.getpid())
             self.assertEqual(len(receipt['observer_signals']),2)
+
+    def test_cfprefsd_lookup_uses_original_entry_and_preserves_failure(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for name in ('usr/lib/system/libxpc.dylib','usr/sbin/cfprefsd'):
+                p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture')
+            c=observer.config('cfprefsd',root)
+        self.assertEqual(c['stages']['parent_lookup']['vm'],0x161ca)
+        self.assertEqual(c['stages']['initializer']['vm'],0x4d0)
+        self.assertEqual(c['stages']['checkin']['vm'],0x16187)
+        self.assertEqual(c['stages']['parent_lookup']['capture']['bootstrap'],'rdi & 0xffffffff')
+        self.assertIn('saved["parent_lookup"]',c['stages']['parent_return']['capture']['output'])
+        self.assertEqual(c['initial'],['initializer','checkin'])
+        self.assertEqual(c['stages']['lookup_routine']['vm'],0x32db)
+        self.assertIn('pipe_bytes',c['stages']['lookup_routine']['capture'])
+        self.assertEqual(c['stages']['namespace_return']['vm'],0x32e0)

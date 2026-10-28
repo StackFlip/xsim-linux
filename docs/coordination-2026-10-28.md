@@ -2355,3 +2355,30 @@ The diagnostic queue is preserved. Another broad retry waits for new evidence;
 bootstrap and display keep their current original runs and sole live children.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Zero-FSID consumer and exact display lookup integrated
+
+Bootstrap result commits as5ba65c2 with56 staged checks. Root verifies the385
+events, zero branch/null store/return, caller null branch and exact primary
+NSError conversion directly from raw output, plus all six owned source pins and
+qualification inputs. The later registration error remains distinct. Fresh
+owner/Mach/bridge restoration passes after the retained immediate failures.
+Verification is `.cache/evidence/coordinator-bootstrap-zero-fsid-integration-20261028-r1/verification.json`.
+
+Display adds two authenticated original cfprefsd captures. Root verifies the
+actual pipe1799/routine207/flags2, transport0, public lookup1102/output0, natural
+exit and ECHILD, unchanged request body and final restoration. Both66-test
+qualification input sets and all three changed Python sources match their
+frozen execution closure. Receiver ownership and host endpoint registration
+remain unproved. Verification is
+`.cache/evidence/coordinator-display-bootstrap-lookup-integration-20261028-r1/verification.json`.
+
+Next display work joins the actual manager and registration contract, with a
+minimal authored correction only after that evidence supports it. Bootstrap
+executes its queued single-case synthetic cleanup diagnosis. A parallel read-only
+review identifies the runtime mount's actual filesystem identity source for the
+next kernel handoff. The diagnostic task is maintenance, not a counted original
+round. Auxiliary predecessor and partial capture sources stay preserved pending
+ordinary integration checks; none of the previous hook failures is cleared.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

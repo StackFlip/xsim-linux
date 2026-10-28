@@ -38,6 +38,20 @@ ROOT = Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runti
 def config(service, root=ROOT):
     def image(rel):
         return dict(image='/RuntimeRoot/'+rel, sha256=hashlib.sha256((root/rel).read_bytes()).hexdigest(), text_vm=0, fat_offset=16384)
+    if service == 'cfprefsd':
+        c=image('usr/lib/system/libxpc.dylib')
+        init=Path('/mnt/DATA/xsim-linux-cache/display-host-bridge-installable-v3/bridge/XsimRuntimeHostInitSim.dylib')
+        c.update(images=dict(daemon=image('usr/sbin/cfprefsd'),initializer=dict(image='/XsimRuntimeHostInitSim.dylib',sha256=hashlib.sha256(init.read_bytes()).hexdigest(),text_vm=0,fat_offset=0)),
+                 initial=['initializer','checkin'],stages={
+            'initializer':dict(image='initializer',vm=0x4d0,capture=dict(caller='word(rsp)',frames='opaque(rbp,256)'),static_add=['parent_lookup','lookup_routine']),
+            'parent_lookup':dict(vm=0x161ca,remember=True,capture=dict(bootstrap='rdi & 0xffffffff',name='string(rsi)',output='rdx',output_before='opaque(rdx,4)',caller='word(rsp)',frames='opaque(rbp,256)'),next_address='word(rsp)',add=['parent_return']),
+            'parent_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["parent_lookup"]["output"],4)',frames='opaque(rbp,256)')),
+            'lookup_routine':dict(vm=0x32db,capture=dict(pipe='rdi',pipe_bytes='opaque(rdi,128)',routine='rsi',request='rdx',request_bytes='opaque(rdx,512)',flags='r8',global_state='opaque(word(word(slide+0x441b8)+0x18),64)'),static_add=['namespace_return','pipe_ready']),
+            'pipe_ready':dict(vm=0x23720,capture=dict(pipe='r13',pipe_bytes='opaque(r13,128)',routine='r14',request='rbx')),
+            'namespace_return':dict(vm=0x32e0,capture=dict(result='rax & 0xffffffff',reply='opaque(word(rbp-0x30),512)')),
+            'checkin':dict(vm=0x16187,remember=True,capture=dict(bootstrap='rdi & 0xffffffff',name='string(rsi)',output='rdx',caller='word(rsp)'),next_address='word(rsp)',add=['checkin_return']),
+            'checkin_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["checkin"]["output"],4)'))},max_events=128)
+        return c
     if service == 'container-system':
         c=image('System/Library/PrivateFrameworks/ContainerManagerCommon.framework/ContainerManagerCommon')
         c.update(images={'mcm':image('usr/lib/system/libsystem_containermanager.dylib')},initial=['error','client_return','identity_return','platform_return'],stages={
