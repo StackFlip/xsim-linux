@@ -82,3 +82,12 @@ class MarkerRecoveryTests(unittest.TestCase):
         from tools import run_bootstrap_lsd_user_container as controller
         with patch.object(controller,'census',return_value=[dict(comm='mldr',state='S')]):
             with self.assertRaisesRegex(RuntimeError,'no provider write'):controller.wait_quiet(timeout=0)
+
+
+class OutputBindingTests(unittest.TestCase):
+    def test_inner_propagates_output_bridge_and_observer_mode(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with patch.object(c,'OUT',Path('/new/evidence')), patch.object(c,'POWER',Path('/retained/power.sock')), patch.object(c,'RESOURCE_IDENTIFIER',True):
+            command=c.inner('inspect')
+            self.assertEqual(command[-5:],['--output','/new/evidence','--power-socket','/retained/power.sock','--resource-identifier'])

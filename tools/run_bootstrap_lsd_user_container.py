@@ -16,6 +16,9 @@ import time
 
 LARGE = Path('/mnt/DATA/xsim-linux-cache')
 OUT = LARGE / 'bootstrap-lsd-user-container-20261028-r1'
+POWER = OUT / 'power.sock'
+RESOURCE_IDENTIFIER = False
+
 OLD = LARGE / 'bootstrap-container-manager-startup-20261027-r1'
 STATE = LARGE / 'bootstrap-lsd-post-getattrlist-20261026-r54/evidence'
 ROOT = Path(__file__).resolve().parents[1]
@@ -189,7 +192,12 @@ def container_action(action, role):
         return
     if action=='archive-marker':
         wait_quiet()
-        print(json.dumps(clear_marker(s['names']['prefix'], OUT/(role+'-init.pid'), census())))
+        expected=None
+        if role=='candidate':
+            retained=(OUT.parent/'run2/candidate-owner.stdout') if (OUT.parent/'run2/candidate-owner.stdout').exists() else LARGE/'bootstrap-lsd-user-container-20261028-r1/candidate-owner.stdout'
+            expected=json.loads(retained.read_text())['server'][0]
+            assert expected['argv'][1]==s['names']['prefix']
+        print(json.dumps(clear_marker(s['names']['prefix'], OUT/(role+'-init.pid'), census(),expected)))
     elif action=='install':
         wait_quiet()
         other = owned_state('candidate' if role=='accepted' else 'accepted')
@@ -205,8 +213,12 @@ def container_action(action, role):
         print(json.dumps({n:sha(p) for n,p in PATHS.items()}))
 
 
+def control_options():
+    return ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else [])
+
+
 def inner(action, role='accepted'):
-    return DOCKER+['python3','-B','/workspace/tools/run_bootstrap_lsd_user_container.py','--container-action',action,'--role',role]
+    return DOCKER+['python3','-B','/workspace/tools/run_bootstrap_lsd_user_container.py','--container-action',action,'--role',role]+control_options()
 
 
 def recover():
@@ -219,7 +231,7 @@ def recover():
     run('runtime-pins',DOCKER+['sha256sum','/runtime-image.dmg',str(RT/'sbin/launchd_sim'),str(RT/'usr/libexec/lsd'),str(RT/'usr/libexec/containermanagerd')],180)
     run('archive-accepted-marker',inner('archive-marker'))
     binary=LARGE/'native-iokit-power-v68-provider-r1/production/iokit_power_bridge'
-    run('bridge-launch',['systemd-run','--user','--unit=xsim-bootstrap-user-container-r1','--property=KillMode=process',str(binary),'--socket',str(OUT/'power.sock'),'--log',str(OUT/'power.jsonl'),'--owner','bootstrap'])
+    run('bridge-launch',['systemd-run','--user','--unit=xsim-bootstrap-user-container-r1','--property=KillMode=process',str(binary),'--socket',str(POWER),'--log',str(OUT/'power.jsonl'),'--owner','bootstrap'])
     time.sleep(1)
     assert stat.S_ISSOCK((OUT/'power.sock').stat().st_mode)
     start('accepted','recovered')
@@ -228,7 +240,7 @@ def recover():
 
 def start(role,label):
     source = STATE/('recovered-state.json' if role=='accepted' else 'candidate-owned-state.json')
-    run(label+'-startup',['python3',str(ROOT/'tools/start_bootstrap_native.py'),'--state',str(source),'--evidence',str(OUT/(label+'-startup')),'--log',str(OUT/(label+'-server.log')),'--iokit-power-bridge',str(OUT/'power.sock')],150)
+    run(label+'-startup',['python3',str(ROOT/'tools/start_bootstrap_native.py'),'--state',str(source),'--evidence',str(OUT/(label+'-startup')),'--log',str(OUT/(label+'-server.log')),'--iokit-power-bridge',str(POWER)],150)
 
 
 def authenticate_original(process, maps, suffix, pin):
@@ -348,7 +360,15 @@ def original_run():
         # Allow the loose-image loader and later agent exchange to progress.
         # The helper's alarm is not the observation deadline.
         save(OUT/'post-helper.json',dict(unix_time=time.time(),seconds=660))
-        time.sleep(660)
+        deadline=time.monotonic()+660
+        while time.monotonic()<deadline:
+            observation=OUT/'registration-observer.stdout'
+            if RESOURCE_IDENTIFIER and observation.exists():
+                text=observation.read_text()
+                if 'XSIM_REGISTRATION_RESULT ' in text:
+                    save(OUT/'observation-completed.json',dict(unix_time=time.time()))
+                    break
+            time.sleep(1)
     finally:
         stop.set();watch.join(20)
         save(OUT/'unload-boundary.json',dict(unix_time=time.time(),load_unix=loaded))
@@ -371,12 +391,12 @@ def measure():
         import shlex
         validation=OUT/'validation';validation.mkdir()
         cmd=['docker','exec','--user','root','--env','DPREFIX='+s['names']['prefix'],'--env','DSERVER_LOG_LEVEL=debug',
-             '--env','XSIM_IOKIT_POWER_BRIDGE='+str(OUT/'power.sock'),'--env','XSIM_LSD_RUNTIME_ROOT='+str(RT),
+             '--env','XSIM_IOKIT_POWER_BRIDGE='+str(POWER),'--env','XSIM_LSD_RUNTIME_ROOT='+str(RT),
              '--env','XSIM_LSD_VALIDATION_DIRECTORY='+str(validation),'xsim-bootstrap','sh','-c',
              'exec timeout --kill-after=3 80 darling shell /usr/bin/id >> '+shlex.quote(str(OUT/'candidate-server.log'))+' 2>&1']
         run('candidate-start',cmd,100)
         run('candidate-owner',inner('inspect','candidate'))
-        run('original-run',DOCKER+['python3','-B','/workspace/tools/run_bootstrap_lsd_user_container.py','--original'],1000,False)
+        run('original-run',DOCKER+['python3','-B','/workspace/tools/run_bootstrap_lsd_user_container.py','--original']+control_options(),1000,False)
     finally:
         run('stop-candidate',DOCKER+['env','DPREFIX='+s['names']['prefix'],'timeout','--kill-after=3','40','darling','shutdown'],55,False)
         run('restore-accepted-files',inner('install'))
@@ -488,6 +508,9 @@ def registration():
     authenticate_original(p,maps,'/RuntimeRoot/usr/libexec/lsd',identity['image_sha256'])
     config=json.loads((OLD/'capture/registration-config.json').read_text())
     config.pop('helper_directory',None)
+    if RESOURCE_IDENTIFIER:
+        from tools.observe_lsd_resource_identifier import configure
+        config=configure(config)
     config.update(pid=p['pid'],start_ticks=p['start'])
     save(OUT/'registration-config.json',config)
     script=OUT/'registration.gdb';script.write_text(render(config,ROOT))
@@ -498,6 +521,7 @@ def registration():
 
 
 def main():
+    global OUT, POWER, RESOURCE_IDENTIFIER
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped'])
     parser.add_argument('--role',default='accepted',choices=['accepted','candidate'])
@@ -509,7 +533,13 @@ def main():
     parser.add_argument('--sample-wait',action='store_true')
     parser.add_argument('--registration',action='store_true')
     parser.add_argument('--symbolize-waits',action='store_true')
+    parser.add_argument('--output',type=Path,default=OUT)
+    parser.add_argument('--power-socket',type=Path)
+    parser.add_argument('--resource-identifier',action='store_true')
     args=parser.parse_args()
+    OUT=args.output
+    POWER=args.power_socket or OUT/'power.sock'
+    RESOURCE_IDENTIFIER=args.resource_identifier
     if args.container_action: return container_action(args.container_action,args.role)
     if args.verify_restored:
         deadline=time.monotonic()+180

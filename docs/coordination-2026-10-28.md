@@ -49,3 +49,22 @@ listed in the report, preserving concurrent display work.
 Next original-process question: which concrete path and filesystem operation
 makes the volume-node file-resource-identifier lookup fail before registration-43?
 No speculative backend redesign is assigned.
+
+## Resource identifier filesystem producer diagnostic
+
+Two original runs on bootstrap retain frozen6ae15b23 and account data. The replay
+joins lsd3636/start818580's volume-node resource request to successful expansion
+and Linux openat(-100, /mnt/DATA/xsim-linux-cache/b54p/mnt/DATA/xsim-linux-cache/runtime26-mount,
+0x2a0000, 0) returning -2. namei finds b54p/mnt missing. The adapter returns -2,
+resource lookup returns false/null, and original error conversion records
+Cocoa260/POSIX2 and registration -43. No error-object continuity is claimed
+with the resource call's null error-out. The separate enumeration Cocoa256/POSIX45
+is retained. No backend or staging repair, metric delta or GUI acceptance.
+
+Evidence and final restoration/check results are in
+`.cache/evidence/bootstrap-lsd-resource-identifier-20261028-r1/report.md`.
+Next measured question is how the volume lookup exposes the Linux mount path
+and whether a narrow staging correction lets the same original request advance.
+No commit or delegation; commit pending coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -1,7 +1,31 @@
 ## Status
-Blocker: Original lsd reaches MobileCoreTypes registration, where the volume node's NSURLFileResourceIdentifierKey lookup returns false with no value and registration returns -43 with Cocoa260/POSIX2; the producing filesystem call is uncaptured.
-Evidence: `.cache/evidence/bootstrap-lsd-user-container-20261028-r1/report.md`.
-Next: Capture the original volume-node file-resource-identifier lookup's concrete path and failing filesystem operation before proposing a backend change.
+Blocker: Original lsd's volume-node file-resource-identifier request opens a missing path under the Darling prefix and gets ENOENT before resource false/null and registration -43.
+Evidence: `.cache/evidence/bootstrap-lsd-resource-identifier-20261028-r1/report.md`.
+Next: Measure how the original volume lookup selects the host mount path and test the narrow staging correction before assessing later attribute masks.
+
+## Resource identifier filesystem producer, 2026-10-28
+
+Two original executions join lsd's volume-node NSURLFileResourceIdentifierKey
+request to getattrlistat with path /mnt/DATA/xsim-linux-cache/runtime26-mount,
+common0xd61f9e0d/directory5/file1/fork0x350/options0x25. Replay lsd3636/start818580
+captures successful path expansion and Linux openat(-100,
+/mnt/DATA/xsim-linux-cache/b54p/mnt/DATA/xsim-linux-cache/runtime26-mount,
+0x2a0000,0) returning-2. namei identifies b54p/mnt missing. Adapter-2 precedes
+resource false/null and fresh Cocoa260/POSIX2 conversion/registration-43.
+Resource error-out is null, so direct NSError object continuity is unproved.
+This is a namespace/staging failure before later mask validation, not a measured
+unsupported-attribute failure. No repair is applied. Separate08:54:08.998481UTC
+directory-enumeration Cocoa256/POSIX45 remains uncaptured at its producer.
+
+Original runs exit0 in975.660 and410.981seconds. Qualified bounded observers
+detach before cleanup. Marker and transient restoration refusals are retained.
+Accepted85fc6aad/r45/v83 restores on3947/start844063 with ten providers,72assets,
+full22inventory/accounts/five expected host roles and no originals or tracers.
+Bridge598907/start528859 is authenticated and retained. Final focused28tests
+pass with zero skips; full-suite limitations and final checks are recorded in
+`.cache/evidence/bootstrap-lsd-resource-identifier-20261028-r1/report.md`.
+No metric delta, GUI acceptance, commit or delegation. Commit pending coordinator.
+
 
 ## Agent user-container reply and next registration failure, 2026-10-28
 
