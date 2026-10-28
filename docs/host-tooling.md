@@ -127,9 +127,13 @@ reason.
   `9acebf6e1962aa7a5dccac3ce2a65baf84273b91`, verified 2026-10-28. The user
   supplied this read-only Foundation/NSURL reference. Entry points include
   `Source/NSURL.m`, `Headers/Foundation/NSURL.h` and
-  `Source/Additions/NSURL+GNUstepBase.m`. A source coverage/usefulness review
-  is queued for the next free agent slot; no runtime or contract result follows
-  from the clone's presence.
+  `Source/Additions/NSURL+GNUstepBase.m`. [Source review, 2026-10-28](gnustep-base-reference-20261028.md)
+  verifies URL construction/escaping, basic file-resource getters and bundle
+  language/defaults lookup as implementation comparisons. Volume/file identity
+  keys are exported but unsupported by the URL getter; file-reference and alias
+  handling are stubs. Its stat-based identity and local GNUstep preferences do
+  not establish Apple's VolumeID/CSI or cfprefsd contracts. Not a build input;
+  no runtime result follows from this read-only review.
 - xtool: `/home/sal/repo/xtool-org/xtool`, clean clone at `aa6ba75`
   (2026-10-20, branch `main`). Cross-platform Xcode replacement that
   builds, signs and installs iOS apps from Linux with SwiftPM. Reference

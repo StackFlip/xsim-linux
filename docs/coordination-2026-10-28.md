@@ -2164,3 +2164,27 @@ continues its preferences request. The free slot now goes to the user's queued
 read-only GNUstep review before auxiliary replacement.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## GNUstep Base review complete; auxiliary slot resumes
+
+The read-only review of clean libs-base revision
+9acebf6e1962aa7a5dccac3ce2a65baf84273b91 is recorded in
+`docs/gnustep-base-reference-20261028.md` and the host-tooling catalog. Root
+checks the key unsupported NSURL getter/file-reference paths, NSFileManager's
+unsigned-int identity wrapping, NSBundle's NSLanguages lookup and the cited XNU
+fsid packing. URL construction/escaping, basic file-resource getters and bundle
+language/defaults lookup are useful implementation comparisons. Exported volume
+identity keys do not supply matching getters; alias and file-reference handling
+are unsupported or stubbed. GNUstep's local defaults path does not establish an
+Apple cfprefsd message or endpoint, and st_dev does not establish CSI VolumeID.
+
+No source clone change, build, probe, provider or runtime result follows. The
+user's reference request is complete and the next narrow use is path decoding
+when an original call needs comparison. The review's free slot now returns to
+auxiliary's destination-port object/receive-right join. Its next round also
+guards the new readiness setup and qualifies actual packet/OOL expressions.
+The five staged predecessor entries and current volume-controller delta remain
+pending the affected-suite integration; bootstrap's focused fixture replay and
+volume receiving continue, as does display's actual preferences request.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
