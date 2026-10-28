@@ -1,0 +1,90 @@
+"""Receiver qualification and failure-preserving observer checks."""
+import sys
+import unittest
+from unittest.mock import patch
+from tools import observe_display_bootstrap_owner as owner
+from tools.observe_display_container_error import render
+import contextlib, hashlib, json, subprocess, tempfile, time
+from pathlib import Path
+from tools import observe_display_identity_backend as observer
+from tools.run_display_owned_server import identity
+from tests.test_lsd_registration_observer import SOURCE
+
+class OwnerTests(unittest.TestCase):
+    def test_receive_contract(self):
+        args=[0x80000000,0x703,0,16,0x03020000,1234,1234]
+        self.assertTrue(owner.receive_valid(*args))
+        for index,value in [(0,0),(1,0),(2,0x40000000),(3,2),(4,0x04020000),(4,0x03010000),(5,999)]:
+            bad=args.copy();bad[index]=value
+            self.assertFalse(owner.receive_valid(*bad),(index,value))
+
+    def test_bad_header_retains_arguments_and_error(self):
+        class Fake:
+            @staticmethod
+            def Value(a): raise RuntimeError('missing type')
+        # A failed type cast must also preserve the independent input fields.
+        with patch.dict(sys.modules,{'gdb':Fake}):
+            # The actual header access failure is tested after a successful cast.
+            Fake.Value=lambda a:type('V',(),{'cast':lambda self,t:self,'__getitem__':lambda self,k: (_ for _ in ()).throw(RuntimeError('bad header'))})()
+            Fake.lookup_type=lambda n:type('T',(),{'pointer':lambda self:self})()
+            r=owner.snapshot('send',101,202)
+        self.assertEqual((r['first'],r['second']),(101,202))
+        self.assertIn('header_address',r['errors']);self.assertFalse(r['receiver_valid'])
+
+    def test_render_uses_qualified_helpers(self):
+        s=render(owner.config('/tmp/fixture'))
+        self.assertIn('owner_snapshot=snapshot',s)
+        self.assertIn("values.get('owner') is None",s)
+        self.assertNotIn('gdb.execute("call ',s)
+
+    def test_missing_message_id_preserves_partial_header(self):
+        class Header:
+            def __int__(self): return 4096
+            def __getitem__(self, name): raise RuntimeError('unavailable message id')
+        class Value:
+            def cast(self, kind): return self
+            def __getitem__(self, name): return Header()
+        class Type:
+            def pointer(self): return self
+        class Fake:
+            @staticmethod
+            def Value(address): return Value()
+            @staticmethod
+            def lookup_type(name): return Type()
+        with patch.dict(sys.modules, {'gdb': Fake}):
+            row = owner.snapshot('send', 101, 202)
+        self.assertEqual((row['first'], row['second']), (101, 202))
+        self.assertEqual(row['header_address'], 4096)
+        self.assertIn('message_id', row['errors'])
+        self.assertFalse(row['receiver_valid'])
+
+class OwnerLiveTests(unittest.TestCase):
+    def test_multithread_signals_trap_fault_wait_and_detach(self):
+        with contextlib.nullcontext(tempfile.mkdtemp(prefix='display-identity-backend-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures')) as tmp:
+            print('qualification fixture: '+tmp,file=sys.stderr)
+            d=Path(tmp)
+            source=SOURCE.replace('#include <signal.h>','#include <signal.h>\n#include <pthread.h>\nstatic void* worker(void*x){while(1)usleep(1000);return 0;}')
+            source=source.replace('alarm(20);','pthread_t t;pthread_create(&t,0,worker,0);alarm(20);')
+            (d/'fixture.c').write_text(source)
+            subprocess.run(['cc','-static','-pthread','-g','-O0',str(d/'fixture.c'),'-o',str(d/'fixture')],check=True,capture_output=True)
+            symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+            c=dict(bootstrap_owner=True,image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['path'],stages=dict(path=dict(vm=symbols['fixture_path'],once=False,capture=dict(path='string(rdx)',owner="owner_snapshot('send',rdi,rsi)"))),release_path=str(d/'go'))
+            child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go'),'fault'],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                deadline=time.monotonic()+5
+                while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                self.assertGreaterEqual(len(list(Path('/proc',str(child.pid),'task').iterdir())),2)
+                code='import json,sys;sys.path.insert(0,sys.argv[5]);from tools.observe_display_container_error import attach;attach(int(sys.argv[1]),sys.argv[2],10,sys.argv[3],config_override=json.loads(sys.argv[4]))'
+                run=subprocess.run([sys.executable,'-c',code,str(child.pid),str(d),identity(child.pid)['birth'],json.dumps(c),str(Path(observer.__file__).parent)],capture_output=True,text=True,timeout=25)
+                self.assertEqual(run.returncode,0,run.stdout+run.stderr)
+                stdout,stderr=child.communicate(timeout=5)
+                (d/'fixture.stdout').write_bytes(stdout);(d/'fixture.stderr').write_bytes(stderr)
+                self.assertEqual(child.returncode,-11);self.assertIn(b'handled=2',stdout)
+                row=json.loads((d/'command.json').read_text());self.assertTrue(row['echild'])
+                result=[json.loads(l.split(' ',1)[1]) for l in (d/'gdb.stdout').read_text().splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')][0]
+                self.assertIsNone(result['error']);self.assertEqual(len(result['traps']),1)
+                self.assertIn('detach',result);self.assertEqual(result['outcome'],'fault')
+                self.assertTrue((d/'ready.json').exists())
+            finally:
+                if child.poll() is None:child.kill()
+                child.communicate()

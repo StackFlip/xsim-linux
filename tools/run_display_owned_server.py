@@ -491,7 +491,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         if os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND"):
             if send: raise ValueError("backend debugger requires exclusive server tracer ownership")
             server=json.loads((OUTPUT/"candidate-identity.json").read_text())
-            backend_observer=subprocess.Popen(D+["python3","-B",str(SOURCE_ROOT/"tools/observe_display_identity_backend.py"),"--pid",str(server["pid"]),"--birth",server["starttime"],"--output",str(OUTPUT/"identity-backend")],stdout=(OUTPUT/"backend-launch.stdout").open("wb"),stderr=(OUTPUT/"backend-launch.stderr").open("wb"))
+            backend_observer=subprocess.Popen(D+(["env","XSIM_DISPLAY_BOOTSTRAP_OWNER=1"] if os.environ.get("XSIM_DISPLAY_BOOTSTRAP_OWNER") else [])+["python3","-B",str(SOURCE_ROOT/"tools/observe_display_identity_backend.py"),"--pid",str(server["pid"]),"--birth",server["starttime"],"--output",str(OUTPUT/"identity-backend")],stdout=(OUTPUT/"backend-launch.stdout").open("wb"),stderr=(OUTPUT/"backend-launch.stderr").open("wb"))
             wait_passive_ready(backend_observer,OUTPUT/"identity-backend/ready.json")
         if container:
             cfprefsd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','cfprefsd','--container-error','--output',str(OUTPUT/'cfprefsd-observer')],stdout=(OUTPUT/'cfprefsd-launch.stdout').open('wb'),stderr=(OUTPUT/'cfprefsd-launch.stderr').open('wb'))

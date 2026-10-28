@@ -2461,3 +2461,32 @@ No original provider, prefix, runtime mount, Blocker or metric changes follow
 from this synthetic maintenance.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display lookup receiving task and reply joined
+
+Root verifies the returned seven-path display result against final frozen hashes
+and all three70-test qualification input sets. Exact196-byte request bodies and
+84-byte reply bodies match original userspace messages, independently of their
+header layouts. Actual queue arguments, retained kmsg, active receive entry8195,
+audit generations and mapped original launchd_sim2627/birth5378001 join the
+request to its receiving task. Transport0, dynamic error1102, consumed reply
+and public lookup1102/output0 remain distinct. The internal manager/table and
+bridge-register701 relation are unproved. Evidence is
+`.cache/evidence/display-bootstrap-manager-20261028-r1/report.md`; raw verification
+is `.cache/evidence/coordinator-display-manager-integration-20261028-r1/captured-verification.json`.
+
+The captured source remains frozen. Integration adds one preparation-only guard
+and a focused unit case: a missing message-ID field retains its already-read
+arguments/header and explicit field error instead of being filtered as an
+unrelated message. This small review fix has no claimed original replay.
+The next child qualifies the final source before its manager/table capture.
+Accepted425701eb supervisor2982/birth5441416/server2990/birth5441439 and quiet
+owner/Mach/bridge restoration remain the closing live result.
+
+Fixture repair7bc034a passes128 staged checks. The fixed five-entry auxiliary
+predecessor checkpoint is currently checking. Display's returned result is next
+in the commit queue, followed by the later partial auxiliary capture checkpoint.
+Then release the queued original mount capture and auxiliary immutable full
+discovery from the actual committed base. No acceptance or metric changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

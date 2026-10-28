@@ -1,0 +1,93 @@
+"""Read-only queue-boundary evidence with independently retained fields."""
+from pathlib import Path
+
+
+def receive_valid(bits, name, space_bits, table_size, entry_bits, entry_object, port):
+    return bool(bits & 0x80000000 and name and not space_bits & 0x40000000
+                and 0 < name >> 8 < table_size
+                and entry_bits & 0xff000000 == (name & 0xff) << 24
+                and entry_bits & 0x20000 and entry_object == port)
+
+
+def snapshot(kind, first, second, trigger=None):
+    import gdb
+    if trigger and not list(Path(trigger).glob('*/authentication.json')):
+        return None
+    result = dict(kind=kind, first=first, second=second, errors={}, receiver_valid=False)
+    def field(name, fn):
+        try:
+            result[name] = fn()
+            return result[name]
+        except Exception as error:
+            result['errors'][name] = repr(error)
+            return None
+    def ptr(address, name):
+        return gdb.Value(address).cast(gdb.lookup_type(name).pointer())
+    try:
+        return collect(kind, first, second, result, field, ptr, gdb)
+    except Exception as error:
+        result["errors"]["dependent_read"] = repr(error)
+        return result
+
+
+def collect(kind, first, second, result, field, ptr, gdb):
+    k = field('kmsg_pointer', lambda: ptr(first if kind == 'copyin' else second, 'struct ipc_kmsg'))
+    if k is None: return result
+    # GDB values are not JSON data. Keep the numeric address in the receipt.
+    result['kmsg_pointer'] = first if kind == 'copyin' else second
+    h = field('header_address', lambda: int(k['ikm_header']))
+    if h is None: return result
+    header = k['ikm_header']
+    mid = field('message_id', lambda: int(header['msgh_id']))
+    if mid is None: return result
+    if mid not in (0x400000cf, 0x20000000): return None
+    field('header', lambda: str(header.dereference()))
+    field('header_bytes', lambda: bytes(gdb.selected_inferior().read_memory(h, min(int(header['msgh_size']),4096))).hex())
+    if kind == 'copyin':
+        space = ptr(second, 'struct ipc_space')
+        field('sender_audit', lambda: str(space['is_task']['audit_token']))
+        field('name', lambda: int(header['msgh_remote_port']))
+        return result
+    address = field('port', lambda: int(header['msgh_remote_port']))
+    if address is None: return result
+    port = ptr(address, 'struct ipc_port')
+    bits = field('port_bits', lambda: int(port['ip_object']['io_bits']))
+    queue = field('queue', lambda: int(port['ip_messages'].address))
+    field('actual_queue_matches', lambda: queue == first)
+    field('queue_state', lambda: str(port['ip_messages']))
+    field('receiver_union_raw', lambda: int(port['data']['receiver']))
+    name = field('receiver_name', lambda: int(port['ip_messages']['data']['port']['receiver_name']))
+    if bits is None or not bits & 0x80000000 or not name:
+        result['receiver_reason'] = 'inactive, unavailable or unnamed port; union not interpreted'
+        return result
+    space = port['data']['receiver']
+    sb = field('space_bits', lambda: int(space['is_bits']))
+    size = field('table_size', lambda: int(space['is_table_size']))
+    if sb is None or sb & 0x40000000 or size is None or not 0 < name >> 8 < size:
+        result['receiver_reason'] = 'inactive, unavailable or out-of-range receive space'
+        return result
+    entry = space['is_table'][name >> 8]
+    eb = field('entry_bits', lambda: int(entry['ie_bits']))
+    eo = field('entry_object', lambda: int(entry['ie_object']))
+    if eb is None or eo is None: return result
+    result['receiver_valid'] = receive_valid(bits,name,sb,size,eb,eo,address)
+    if result['receiver_valid']:
+        field('receiver_audit', lambda: str(space['is_task']['audit_token']))
+        field('receiver_task', lambda: int(space['is_task']))
+    result['scope'] = 'all-stop current table validation; no claim of space lock or consumption'
+    return result
+
+
+def extend(script):
+    script = script.replace('def memory(a, n):', 'from tools.observe_display_bootstrap_owner import snapshot\ndef memory(a, n):')
+    script = script.replace('word=word, string=string,', 'owner_snapshot=snapshot, word=word, string=string,')
+    return script.replace("            if spec.get('remember'): saved[self.role]", "            if spec.get('skip_empty') and values.get('owner') is None: return False\n            if spec.get('remember'): saved[self.role]")
+
+
+def config(trigger):
+    from tools.observe_display_identity_backend import SERVER_SHA
+    stages = {kind:dict(vm=address, once=False, skip_empty=True,
+              capture=dict(owner='owner_snapshot(%r,rdi,rsi,%r)' % (kind,str(trigger))))
+              for kind,address in [('copyin',0x188fa0),('send',0x18d620)]}
+    return dict(image='/usr/bin/darlingserver',sha256=SERVER_SHA,text_vm=0,fat_offset=0,
+                bootstrap_owner=True,initial=list(stages),stages=stages,max_events=512)

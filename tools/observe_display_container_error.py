@@ -13,6 +13,9 @@ def render(config):
         if not isinstance(address, int) or address < 0 or not 0 < size <= 4096:
             raise ValueError("retained read extent exceeds bound")
     script = registration_render(config)
+    if config.get("bootstrap_owner"):
+        from tools.observe_display_bootstrap_owner import extend
+        script = extend(script)
     # Capture pending callers before debugger detach, including bounded waits.
     snapshot = r"""    if gdb.selected_inferior().pid:
         print('XSIM_PENDING_THREADS\n'+gdb.execute('thread apply all bt 24',to_string=True),flush=True)
@@ -47,8 +50,11 @@ def config(service, root=ROOT):
             'parent_lookup':dict(vm=0x161ca,remember=True,capture=dict(bootstrap='rdi & 0xffffffff',name='string(rsi)',output='rdx',output_before='opaque(rdx,4)',caller='word(rsp)',frames='opaque(rbp,256)'),next_address='word(rsp)',add=['parent_return']),
             'parent_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["parent_lookup"]["output"],4)',frames='opaque(rbp,256)')),
             'lookup_routine':dict(vm=0x32db,capture=dict(pipe='rdi',pipe_bytes='opaque(rdi,128)',routine='rsi',request='rdx',request_bytes='opaque(rdx,512)',flags='r8',global_state='opaque(word(word(slide+0x441b8)+0x18),64)'),static_add=['namespace_return','pipe_ready']),
-            'pipe_ready':dict(vm=0x23720,capture=dict(pipe='r13',pipe_bytes='opaque(r13,128)',routine='r14',request='rbx')),
-            'namespace_return':dict(vm=0x32e0,capture=dict(result='rax & 0xffffffff',reply='opaque(word(rbp-0x30),512)')),
+            'pipe_ready':dict(vm=0x23720,capture=dict(pipe='r13',pipe_bytes='opaque(r13,128)',routine='r14',request='rbx'),static_add=['lookup_send']),
+            'lookup_send':dict(vm=0x237ef,remember=True,capture=dict(message='rsi',send_size='rcx',options='rdx',reply_port='r8',request_wire='opaque(rsi,4096)'),remove=['namespace_return'],static_add=['lookup_receive']),
+            'lookup_receive':dict(vm=0x237f4,capture=dict(result='rax & 0xffffffff',reply_wire='opaque(saved["lookup_send"]["message"],4096)'),static_add=['namespace_return']),
+            'namespace_return':dict(vm=0x32e0,capture=dict(result='rax & 0xffffffff',reply='opaque(word(rbp-0x30),512)'),static_add=['lookup_error']),
+            'lookup_error':dict(vm=0x3319,capture=dict(internal_error='rax',reply='word(rbp-0x30)')),
             'checkin':dict(vm=0x16187,remember=True,capture=dict(bootstrap='rdi & 0xffffffff',name='string(rsi)',output='rdx',caller='word(rsp)'),next_address='word(rsp)',add=['checkin_return']),
             'checkin_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["checkin"]["output"],4)'))},max_events=128)
         return c

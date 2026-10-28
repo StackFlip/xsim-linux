@@ -1,5 +1,6 @@
 """Read-only hardware observation of the frozen display identity backend."""
 import argparse
+import os
 from pathlib import Path
 from tools.observe_display_container_error import attach
 from tools.observe_lsd_registration import render
@@ -25,6 +26,10 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--pid',type=int,required=True)
     p.add_argument('--birth',required=True);p.add_argument('--output',required=True)
     a=p.parse_args();Path(a.output).mkdir(parents=True,exist_ok=False)
-    attach(a.pid,a.output,1800,a.birth,config_override=config())
+    c=config()
+    if os.environ.get("XSIM_DISPLAY_BOOTSTRAP_OWNER"):
+        from tools.observe_display_bootstrap_owner import config as owner_config
+        c=owner_config(Path(a.output).parent/"cfprefsd-observer")
+    attach(a.pid,a.output,1800,a.birth,config_override=c)
 
 if __name__=='__main__':main()

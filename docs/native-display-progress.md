@@ -1,7 +1,48 @@
 ## Status
-Blocker: Original cfprefsd looks up the host bootstrap endpoint through its current bootstrap pipe, returns 1102 with no port and exits 78 before service check-in; lsd still waits on the identical preferences request.
-Evidence: .cache/evidence/display-cfprefsd-bootstrap-lookup-20261028-r1/report.md
-Next: Join the measured bootstrap pipe to its receiving manager and expected host-endpoint registration before changing staging or measuring preferences consumption.
+Blocker: Original cfprefsd's host-bootstrap lookup reaches launchd_sim but returns 1102 with no port and exits 78 before check-in; lsd waits on the unchanged preferences request.
+Evidence: .cache/evidence/display-bootstrap-manager-20261028-r1/report.md
+Next: Join launchd_sim's actual type7/handle0 lookup manager and registration table to the genuine host-bootstrap endpoint contract before changing staging.
+
+## Bootstrap receiving task and matching reply, 2026-10-28
+
+Final fresh cfprefsd2797/birth5425647 sends its220-byte routine207 lookup
+through actual pipe destination1799. Server copy-in and actual queue-send
+retain the same message and matching196-byte body. The destination receive
+entry8195 has active port/space, generation3, receive-right type and matching
+object/queue. Receiver audit18/generation34 joins independently authenticated
+original launchd_sim2627/birth5378001 through the fresh backend log. Matching
+reply copy-in/send/body and its audit trailer join back to cfprefsd's actual
+receive right4867. Actual transport0, dynamic error1102, public1102/output0
+and natural exit78 precede service check-in. Static internal124 is not this run.
+
+This proves the receiving task/right, not the internal manager object or
+registration table. Original liblaunch_sim's registration API looks up the
+named launchd_sim service then sends bridge-register701 with a real send-right
+descriptor. Whether that table supplies type7/handle0 lookup, and the eligible
+registrar identity, remain unproved. No registration/staging correction is
+justified or applied; required initializer400bbfd7 remains enabled.
+
+Fresh lsd2711/birth5409183 consumes the System URL and serializes preferences;
+all3404 body bytes match the prior3428-byte request. No own cfprefsd check-in
+or matching preferences consumption/reply occurs. Two original captures run.
+The first's512-event server bound misses its target; the narrowed final capture
+obtains the join and retains288 events with no observer error. A preceding
+Docker-option setup failure has no original attach. All failures are preserved.
+Each frozen observer passes70 qualification checks before use. All qualified
+source/test hashes reverify; only generated GDB Python bytecaches drift.
+
+Both controllers stop explicitly after measured daemon failure; their incomplete
+900-second summaries remain. All observers/controllers reach ECHILD; both sets
+of five transactions reverse and generated data is retained. Final supervisor
+2982/birth5441416 and accepted server2990/birth5441439 pass ten providers,
+687 assets, original/account inputs, host bridge and the natural Mach probe.
+Final census has no originals or zombies. Wrong-namespace bridge refusal remains
+beside its successful host recheck. Six owned Python files match the final frozen
+generation and compile into DATA. No shared source/index, gate or acceptance
+change; full-suite integration and commit remain with the coordinator.
+
+Evidence: `.cache/evidence/display-bootstrap-manager-20261028-r1/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Queued after current work
 
