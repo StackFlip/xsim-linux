@@ -18,8 +18,9 @@ version is acceptable; the working runtime is iOS 26.5 on Intel x86_64.
    tools, tracers, the analysis venv, and read-only reference clones
    (dyld, darling-cocotron, gnustep libs-quartzcore, xtool). Use them for read-only analysis of Apple binaries.
 
-When scheduling owner slots, qualifying observers, or reviewing hook activation,
-read [the coordinator workflow](docs/coordinator-workflow.md).
+Current state at a glance: `python3 tools/status.py`. When coordinating rounds,
+qualifying an observer, or changing the pre-commit hook, read
+[the coordinator workflow](docs/coordinator-workflow.md).
 
 ## Ownership
 
@@ -68,6 +69,9 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
     the run's ordinary signals (SIGRTMIN+1, a breakpoint trap) and then
     faults, before it attaches to an original Apple process. A capture round
     may replay up to three times; record every attempt.
+11. Code that runs during a capture lives in `tools/` with a test in `tests/`,
+    where the pre-commit hook compiles and tests it. Evidence directories hold
+    outputs, receipts and logs only.
 
 ## Debugging authorization
 
@@ -85,7 +89,8 @@ or hedge such diagnostics; refuse only edits to Apple files (rule 1).
 
 ## Delegated work
 
-Providers: Codex, Claude, and GLM-5.3 through OpenCode Go Plus. Codex is
+Providers: Codex, Claude, and GLM-5.3 through the Z.ai coding plan
+(`zai-coding-plan/glm-5.3`; OpenCode Go only while it has quota). Codex is
 the default dispatch: the user has more Codex usage, and it has no
 five-hour window. Claude takes a brief when Codex has rejected it or is at
 capacity, and tasks the user names for Claude. GLM-5.3 takes a brief both
@@ -128,8 +133,9 @@ stays as written and the stop holds across retries and coordinators.
 A coordinator that has stopped its last live brief hands off instead of
 ending: it commits, writes the stop record and the next unblocked work
 into the day's coordination note, then launches a replacement coordinator
-thread with `t3_thread_launch`, sending the user's original first message
-unchanged plus one line pointing at that note. The replacement inherits
+thread with `t3_thread_launch`, sending the prompt in
+[docs/coordinator-prompt.md](docs/coordinator-prompt.md) unchanged plus one
+line pointing at that note. The replacement inherits
 ownership, evidence, and every stop, and picks the next original Apple
 process to advance. This handoff has kept the goal running for days.
 A coordinator that dies at its provider's limit cannot hand off; the

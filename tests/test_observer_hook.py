@@ -120,6 +120,14 @@ class ObserverHookTests(unittest.TestCase):
         result = subprocess.run([str(self.repo/'.githooks/pre-commit')], cwd=self.repo, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_installed_hook_refuses_staged_python_syntax_error_anywhere(self):
+        checker.install(self.repo)
+        (self.repo/'scan.py').write_text('def scan():\n  return 1\n    extra = 2\n')
+        self.git('add', 'scan.py')
+        result = subprocess.run(['git', '-C', str(self.repo), 'commit', '-qm', 'must refuse'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('scan.py:3', result.stderr)
+
     def test_deleted_observer_still_selects_its_staged_consumer(self):
         self.git('rm', 'tools/tiny_observer.py')
         result = self.check()

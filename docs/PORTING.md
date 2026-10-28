@@ -26,7 +26,7 @@ six-job shutdown/relaunch; r46's SIGKILL cause remains unresolved. The ledger st
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
 historical compositions, not the current assignment. Use the index before choosing
-a receiving or measurement slot and [the coordinator workflow](coordinator-workflow.md)
+a run and [the coordinator workflow](coordinator-workflow.md)
 when qualifying observers. The gate table and acceptance anchors remain below.
 
 ## Latest original lsd-start validation, 2026-10-27

@@ -1,4 +1,18 @@
 #!/bin/sh
 # Run the staged checker, so unrelated unstaged edits cannot change the check.
 set -eu
+# Compile every staged Python file from the index; a syntax error refuses the commit.
+python3 -B -c '
+import subprocess, sys
+names = subprocess.check_output(["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"]).split(b"\0")
+failed = False
+for name in names:
+    if name.endswith(b".py"):
+        try:
+            compile(subprocess.check_output(["git", "show", b":" + name]), name.decode(errors="replace"), "exec")
+        except SyntaxError as error:
+            print(f"pre-commit: {error.filename}:{error.lineno}: {error.msg}", file=sys.stderr)
+            failed = True
+sys.exit(failed)
+'
 exec python3 -B -c 'import subprocess; exec(compile(subprocess.check_output(["git", "show", ":tools/check_observers.py"]), "<staged observer check>", "exec"))' --staged

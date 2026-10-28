@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate completed observer qualification before starting a runtime controller.
 
-See docs/coordinator-workflow.md for the r41-v1 and suite-v1 receipt contracts.
+Receipt contracts: the validators below and tests/test_qualified_observer_launcher.py.
 """
 import argparse
 import contextlib
