@@ -88,9 +88,20 @@ def lsd_spec(rt, loader, proxy=False):
     return MainSpec(str(image),digest_file(image) if proxy else 'c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1',uuid,(target,),loader)
 
 
+def passive_auth_ready(path, pid, birth):
+    if path is None:
+        return True
+    try:
+        return any(row['pid'] == pid and row['birth'] == birth
+                   for row in json.loads(Path(path).read_text())['records'])
+    except (OSError, ValueError):
+        return False
+
+
 def main():
     from run_display_ls_client import MainSpec, authenticate, digest_file, PendingMain, mapped_main_spec, executed_environment
     p=argparse.ArgumentParser();p.add_argument('--output',required=True)
+    p.add_argument('--auth-records')
     p.add_argument('--service', choices=('notifyd','lsd','lsd-job'), default='notifyd')
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=False)
     rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
@@ -99,7 +110,7 @@ def main():
     if a.service in ('lsd','lsd-job'):
         spec=lsd_spec(rt,spec.loader_sha256,proxy=a.service=='lsd-job'); target=spec.argv0[0]
     (out/'ready.json').write_text(json.dumps(dict(unix=time.time(),target=target,scope=a.service+' only; no loader ancestor ptrace')))
-    seen=set();deadline=time.monotonic()+380
+    seen=set();deadline=time.monotonic()+900
     log=Path('/mnt/DATA/xsim-linux-cache/display-l10-prefix/private/var/log/dserver.log')
     while time.monotonic()<deadline and not(out/'stop').exists():
         for proc in Path('/proc').iterdir():
@@ -108,13 +119,14 @@ def main():
                 row=identity(int(proc.name));key=(row['pid'],row['birth'])
                 if key in seen:continue
                 if a.service == 'lsd-job' and not lsd_job_argv(bytes.fromhex(row['argv_hex'])):continue
+                if not passive_auth_ready(a.auth_records,row['pid'],row['birth']):continue
                 selected=mapped_main_spec(row['pid'],spec)
                 auth=authenticate(row['pid'],selected,row['birth'])
                 dest=out/(str(row['pid'])+'-'+row['birth']);dest.mkdir()
                 (dest/'authentication.json').write_text(json.dumps(auth,indent=2))
                 seen.add(key)
                 (dest/'executed-environment.json').write_text(json.dumps(executed_environment(row['pid']),indent=2))
-                attach(row['pid'],dest,240,row['birth'])
+                attach(row['pid'],dest,600,row['birth'])
             except (OSError,ValueError,RuntimeError,PendingMain) as error:
                 with (out/'refusals.jsonl').open('a') as f:f.write(json.dumps(dict(unix=time.time(),pid=proc.name,error=repr(error)))+'\n')
         time.sleep(.01)

@@ -28,3 +28,29 @@ class NotifydStaging(unittest.TestCase):
    self.assertEqual((c/'jobs/com.apple.other.plist').read_bytes(),before['jobs/com.apple.other.plist'])
    notifyd_selector_transaction(c,out,restore=True)
    self.assertEqual({str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()},before)
+
+class LsdStaging(unittest.TestCase):
+ def test_lsd_only_after_notifyd_and_dependency_order_rollback(self):
+  import sys,json,plistlib,hashlib
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+  from run_display_ls_client import notifyd_selector_transaction
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-notifyd-checkin-20261028-r1') as tmp:
+   d=Path(tmp);c=d/'configuration';(c/'jobs').mkdir(parents=True);out=d/'out';out.mkdir()
+   for n in ['notifyd','lsd','cfprefsd','containermanagerd','containermanagerd_system','other']:
+    (c/'jobs'/('com.apple.'+n+'.plist')).write_bytes(plistlib.dumps(dict(Label=n,EnvironmentVariables=dict(XSIM_RUNTIME_HOST_INIT='1')),sort_keys=False))
+   hashes={str(p.relative_to(c)):hashlib.sha256(p.read_bytes()).hexdigest() for p in (c/'jobs').iterdir()}
+   hashes['jobs/com.apple.notifyd.plist']='0'*64
+   (c/'manifest.json').write_text(json.dumps(dict(generated_files=hashes)))
+   before={str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()}
+   notifyd_selector_transaction(c,out)
+   notifyd_bytes=(c/'jobs/com.apple.notifyd.plist').read_bytes()
+   notifyd_manifest=(c/'manifest.json').read_bytes()
+   notifyd_selector_transaction(c,out,service='lsd')
+   self.assertEqual((c/'jobs/com.apple.notifyd.plist').read_bytes(),notifyd_bytes)
+   self.assertEqual(plistlib.loads((c/'jobs/com.apple.lsd.plist').read_bytes())['EnvironmentVariables']['XSIM_RUNTIME_HOST_INIT'],'0')
+   notifyd_selector_transaction(c,out,restore=True,service='lsd')
+   self.assertEqual((c/'manifest.json').read_bytes(),notifyd_manifest)
+   self.assertEqual(plistlib.loads((c/'jobs/com.apple.notifyd.plist').read_bytes())['EnvironmentVariables']['XSIM_RUNTIME_HOST_INIT'],'0')
+   self.assertEqual((c/'jobs/com.apple.other.plist').read_bytes(),before['jobs/com.apple.other.plist'])
+   notifyd_selector_transaction(c,out,restore=True)
+   self.assertEqual({str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()},before)

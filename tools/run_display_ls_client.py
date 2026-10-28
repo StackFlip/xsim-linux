@@ -591,12 +591,13 @@ def finite_child_candidate(configuration, output, restore=False):
         raise
 
 
-def notifyd_selector_transaction(configuration, output, restore=False):
-    """Compare only the generated notifyd initializer selector, preserving other jobs."""
+def notifyd_selector_transaction(configuration, output, restore=False, service="notifyd"):
+    if service not in ("notifyd", "lsd"): raise ValueError("unsupported selector comparison")
+    """Compare only one generated service initializer selector, preserving other jobs."""
     import base64
     configuration, output = Path(configuration), Path(output)
-    receipt = output/'notifyd-staging-baseline.json'
-    names = ('jobs/com.apple.notifyd.plist', 'manifest.json')
+    receipt = output/(service+'-staging-baseline.json')
+    names = ('jobs/com.apple.'+service+'.plist', 'manifest.json')
     if restore:
         saved=json.loads(receipt.read_text())
         for name,row in saved['files'].items():
@@ -605,7 +606,7 @@ def notifyd_selector_transaction(configuration, output, restore=False):
             os.chown(p,row['uid'],row['gid']);os.chmod(p,row['mode'])
             os.utime(p,ns=(row['atime_ns'],row['mtime_ns']))
             assert digest_file(p)==row['sha256']
-        (output/'notifyd-staging-restored.json').write_text(json.dumps(saved,indent=2))
+        (output/(service+'-staging-restored.json')).write_text(json.dumps(saved,indent=2))
         return
     assert not receipt.exists()
     manifest=json.loads((configuration/'manifest.json').read_text())
@@ -631,9 +632,9 @@ def notifyd_selector_transaction(configuration, output, restore=False):
         (configuration/names[1]).write_bytes(manifest_raw.replace(manifest_old.encode(),new_hash.encode()))
         after={n:digest_file(configuration/n) for n in hashes}
         assert [n for n in hashes if hashes[n]!=after[n]]==[names[0]]
-        (output/'notifyd-staging-candidate.json').write_text(json.dumps(dict(generated_hashes=after,old_sha256=old_hash,new_sha256=new_hash,prior_manifest_sha256=manifest_old),indent=2))
+        (output/(service+'-staging-candidate.json')).write_text(json.dumps(dict(generated_hashes=after,old_sha256=old_hash,new_sha256=new_hash,prior_manifest_sha256=manifest_old),indent=2))
     except BaseException:
-        notifyd_selector_transaction(configuration,output,restore=True)
+        notifyd_selector_transaction(configuration,output,restore=True,service=service)
         raise
 
 
@@ -685,7 +686,24 @@ def memory_warning_transaction(data, output, restore=False):
         raise
 
 
-def run(output, control=False, sequential=False, post_helper_seconds=180):
+class StartupFollowup:
+    """Controller observation only; original operation deadlines are unchanged."""
+    def __init__(self, seconds):
+        self.seconds = seconds
+        self.boundary = None
+
+    def expired(self, records, now):
+        if self.boundary is None and records:
+            first = min(records, key=lambda row: row['observed_monotonic'])
+            self.boundary = dict(pid=first['pid'], birth=first['birth'],
+                                 observed_monotonic=first['observed_monotonic'],
+                                 observed_unix=first['observed_unix'],
+                                 kind='authenticated-executed-image',
+                                 result_measured=False)
+        return self.boundary is not None and now >= self.boundary['observed_monotonic'] + self.seconds
+
+
+def run(output, control=False, sequential=False, post_helper_seconds=180, startup=False):
     from pathlib import Path
     import json,os,hashlib,struct,time,sys
     E=Path(output);C=Path('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1');B=Path('/mnt/DATA/xsim-linux-cache');P=str(B/'display-l10-prefix');O=str(B/'display-lsd-r10-overlay');d='/Volumes/SystemRoot';rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');main=rt/'usr/libexec/lsd'
@@ -700,7 +718,7 @@ def run(output, control=False, sequential=False, post_helper_seconds=180):
     cap=PassiveCapture(spec,E/'mainlog-live-auth',interval=.01)
     base=('env','DPREFIX='+P,'darling','shell')
     parent=d+str(C/'configuration/parent-job.plist');p=no_rendezvous_plan(P,parent)
-    plan=Plan(setup=(),load=Command('load',tuple(p['load']),20),unload=Command('unload',tuple(p['unload']),25),bound_seconds=max(360,post_helper_seconds+180))
+    plan=Plan(setup=(),load=Command('load',tuple(p['load']),20),unload=Command('unload',tuple(p['unload']),25),bound_seconds=600 if startup else max(360,post_helper_seconds+180))
     server=json.loads((E/'candidate-identity.json').read_text());server_pid=server['pid'];birth=server['starttime']
     def alive():
      try:return Path('/proc',str(server_pid),'stat').read_text().rsplit(')',1)[1].split()[19]==birth
@@ -717,6 +735,7 @@ def run(output, control=False, sequential=False, post_helper_seconds=180):
      requests.insert(0,('simulator-witness',tuple(witness)))
     (E/'sequential-requests.json').write_text(json.dumps(requests,indent=2))
     started=False;client_end=None
+    followup=StartupFollowup(300) if startup else None
     ledger=WitnessLedger(None,None,None)
     def collect(capture,ledger):
      nonlocal started,client_end
@@ -737,12 +756,18 @@ def run(output, control=False, sequential=False, post_helper_seconds=180):
        if name=='original-api-client':(E/'mainlog-command-result.json').write_text(json.dumps(result,indent=2)+'\n')
        if result['reason'] is not None:break
       client_end=time.time()
-     if client_end is not None and time.time()-client_end>(15 if control else post_helper_seconds):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
+     if followup is not None:
+      expired=followup.expired(list(capture.records.values()),time.monotonic())
+      (E/'startup-followup.json').write_text(json.dumps(dict(boundary=followup.boundary,seconds=followup.seconds,unix=time.time(),expired=expired),indent=2))
+      if expired:ctl.stop_reason='authenticated-lsd-observation-interval-complete'
+      elif followup.boundary is None and client_end is not None and time.time()-client_end>post_helper_seconds:ctl.stop_reason='lsd-exec-not-authenticated-before-observation-deadline'
+     elif client_end is not None and time.time()-client_end>(15 if control else post_helper_seconds):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
      # Passive witnesses are captured regardless of whether backend correlation exists.
      for row in capture.records.values():
       q=Path('/proc',str(row['pid']))
       try:(E/'mainlog-lsd-status.txt').write_text((q/'status').read_text());(E/'mainlog-lsd-revalidation.json').write_text(json.dumps(capture.revalidate(row),indent=2)+'\n')
-      except FileNotFoundError:pass
+      except (FileNotFoundError,ProcessLookupError,PendingMain,ValueError) as error:
+       (E/'mainlog-lsd-revalidation-refusal.json').write_text(json.dumps(dict(unix=time.time(),error=repr(error))))
     ctl=FiniteController(plan,cap,ledger,collect,E/'mainlog-controller',server_alive=alive)
     start=time.time();result=ctl.run();result.update(started_unix=start,finished_unix=time.time(),original_load_authorized_by_current_user=True,preparation_only=False,register=None,unregister=None,missing_witnesses_are_not_readiness_gates=True)
     (E/'mainlog-result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:result.get(k)for k in ['failure','stop_reason','load_completed','ownership_echild','started_unix','finished_unix']},indent=2))
@@ -764,8 +789,8 @@ def watch(output):
       if cmd==27:uuid=a[at+8:at+24].hex()
       at+=size
      specs[rel]=MainSpec(str(p),h,uuid,('/Volumes/SystemRoot'+str(B/'display-lsd-r10-overlay'/rel),'/'+rel,str(p),Path(rel).name),loader)
-    out=E/'passive-mainlog';out.mkdir();known={};auth={};versions={};domain=set();start=time.time();(E/'watch-ready.json').write_text(json.dumps(dict(unix=start,pid=os.getpid(),images={k:v.sha256 for k,v in specs.items()})))
-    while not(E/'watch-mainlog-stop').exists() and time.time()-start<500:
+    out=E/'passive-mainlog';out.mkdir();known={};auth={};versions={};map_versions={};domain=set();start=time.time();(E/'watch-ready.json').write_text(json.dumps(dict(unix=start,pid=os.getpid(),images={k:v.sha256 for k,v in specs.items()})))
+    while not(E/'watch-mainlog-stop').exists() and time.time()-start<900:
      rows=[]
      for p in Path('/proc').iterdir():
       if not p.name.isdigit():continue
@@ -773,6 +798,9 @@ def watch(output):
        s=(p/'stat').read_text().rsplit(')',1)[1].split();argv=(p/'cmdline').read_bytes();maps=(p/'maps').read_text();pid=int(p.name);birth=s[19];row=dict(pid=pid,birth=birth,ppid=int(s[1]),state=s[0],exit_code=int(s[49]),argv_hex=argv.hex(),argv=argv.replace(b'\0',b' ').decode(errors='replace'),wchan=(p/'wchan').read_text(),unix=time.time())
        if '/RuntimeRoot/' in maps or int(s[1]) in domain or b'host-lookup' in argv or b'host-pwlookup' in argv or b'/sbin/launchd' in argv or b'bootstrap-runtime-launch' in argv or b'ls-client-sim' in argv:
         rows.append(row);key=f'{pid}-{birth}';domain.add(pid)
+        maps_sha=hashlib.sha256(maps.encode()).hexdigest()
+        if map_versions.get(key)!=maps_sha:
+         (out/(key+'-'+str(time.time_ns())+'-maps.json')).write_text(json.dumps(dict(unix=time.time(),identity=row,maps=maps,status=(p/'status').read_text()),indent=2));map_versions[key]=maps_sha
         if key not in known or known[key]['argv_hex']!=argv.hex():
          row.update(executed_environment(pid));(out/(key+'-'+str(time.time_ns())+'-environ.raw')).write_bytes(bytes.fromhex(row['environment_hex']));known[key]=row;versions[key+'-'+hashlib.sha256(argv).hexdigest()]=row;(out/(key+'-'+str(time.time_ns())+'-proc.json')).write_text(json.dumps(dict(**row,status=(p/'status').read_text(),maps=maps,fds={q.name:os.readlink(q)for q in(p/'fd').iterdir()},syscall=(p/'syscall').read_text(),mountinfo=(p/'mountinfo').read_text()),indent=2))
         target=Path(os.fsdecode(argv.split(b'\0')[0])).resolve()
@@ -802,4 +830,4 @@ def watch(output):
 
 if __name__ == '__main__':
     import sys
-    {'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])
+    {'startup': lambda output: run(output,post_helper_seconds=300,startup=True), 'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])

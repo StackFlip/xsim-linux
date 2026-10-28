@@ -90,3 +90,15 @@ class LsdJobSelection(unittest.TestCase):
   self.assertTrue(lsd_job_argv(b'/overlay/xpcproxy_sim\0com.apple.lsd\0\0'))
   for value in (b'xpcproxy_sim\0com.apple.lsd.mapdb\0',b'xpcproxy_sim\0com.apple.notifyd\0',b'other\0com.apple.lsd\0',b'xpcproxy_sim'):
    self.assertFalse(lsd_job_argv(value))
+
+
+class PassiveHandoff(unittest.TestCase):
+ def test_requires_same_authenticated_lifetime(self):
+  from observe_display_notifyd import passive_auth_ready
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp)/'capture.json'
+   self.assertFalse(passive_auth_ready(p,42,'new'))
+   p.write_text(json.dumps(dict(records=[dict(pid=42,birth='old')])))
+   self.assertFalse(passive_auth_ready(p,42,'new'))
+   p.write_text(json.dumps(dict(records=[dict(pid=42,birth='new')])))
+   self.assertTrue(passive_auth_ready(p,42,'new'))

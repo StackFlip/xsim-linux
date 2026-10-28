@@ -76,6 +76,10 @@ def pending_registration(directory):
     return None
 
 
+def arm_cancelled(output):
+    return Path(output).with_suffix('.stop').exists()
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--pid',type=int,required=True)
     p.add_argument('--birth',required=True);p.add_argument('--output',required=True);p.add_argument('--arm')
@@ -84,11 +88,12 @@ def main():
         Path(a.output).with_suffix('.armed.json').write_text(json.dumps(dict(unix=time.time(),arm=a.arm)))
         deadline=time.monotonic()+300
         while not pending_registration(a.arm):
+            if arm_cancelled(a.output):return
             if time.monotonic()>deadline:raise RuntimeError('registration arm timed out')
             time.sleep(.02)
     capture=Capture(a.pid,a.birth,a.output)
     try:
-        deadline=time.monotonic()+390
+        deadline=time.monotonic()+900
         while time.monotonic()<deadline and not (Path(a.output)/'stop').exists():
             if capture.process.poll() is not None:raise RuntimeError('tracer exited during capture')
             time.sleep(.05)

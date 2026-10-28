@@ -1,3 +1,4 @@
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -36,8 +37,9 @@ class HandshakeObserver(unittest.TestCase):
             if shutil.which('cc'):
                 subprocess.run(['cc','-pthread','-O0',str(d/'fixture.c'),'-o',str(d/'fixture')],check=True,capture_output=True)
             else:
-                self.assertEqual((ROOT/'fixture-frozen/fixture.c').read_text(),FIXTURE)
-                shutil.copy2(ROOT/'fixture-frozen/fixture',d/'fixture')
+                frozen=ROOT/('fixture-frozen-'+hashlib.sha256(FIXTURE.encode()).hexdigest())
+                self.assertEqual((frozen/'fixture.c').read_text(),FIXTURE)
+                shutil.copy2(frozen/'fixture',d/'fixture')
             target=subprocess.Popen([str(d/'fixture'),str(d/'go'),str(d/'end'),'fault'],stdout=subprocess.PIPE)
             observer=None
             try:

@@ -1132,3 +1132,40 @@ Queue text, ledger/CSV counts and GUI gates stay unchanged. Display startup and
 auxiliary immutable validation continue independently.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display lsd initializer failure and scoped original advance
+
+Three original runs, two replays, on unchanged202ba975/display-l10-prefix,
+plus one failed pre-load controller invocation, prove lsd's initializer outcome.
+Executed selector1 logs original-parent endpoint lookup1102, required initializer
+failure and actual exit_group78 before cleanup. No cleanup signal precedes that
+exit request. A later controller disappearance race remains separate from the
+natural process outcome and is corrected in the final controller source.
+
+After this proof, the authorized lsd-job-only0 comparison executes exactly0
+and reaches com.apple.containermanagerd.system lookup, a separate52-byte handshake
+and268-byte request naming com.apple.lsd. This is original runtime continuation,
+without sampled main/check-in/container result. Fresh mapdb52-byte handshake
+and its own read32/reply80 remain selected readiness with zero extents and no
+matched consuming copyout. Equal generic handshake IDs do not identify one message.
+The next original scope is container result/service check-in and then acquisition.
+
+Every attempt, qualification refusal, pre-load limit failure, root-owned marker
+failure and unusable whole-log copy remains evidence. Final captured-source pins
+match. Client/controller11, owned-server6, exact container observer13 and host
+send3 pass; no mutable-tree discovery. The fixture cache is now keyed by source
+SHA; coordinator integration also updates its handshake-test fallback consumer
+to the matching cache. That post-capture test-only correction does not rewrite
+captured qualification/source receipts or imply an original replay.
+
+All transactions reverse in dependency order: lsd, notifyd, memory, Child.
+Other four services/environment.json remain1. Accepted425701eb/report0fe34c85
+owner6509/server6517/start3175895 passes ten providers/687assets/originals/accounts/
+bridge/socket/inhibitor/data/natural Mach/census/ECHILD, candidate stopped with
+no originals/tracers/observers/zombies. Queue text remains verbatim. Evidence:
+`.cache/evidence/display-lsd-startup-20261028-r1/report.md`.
+Bootstrap preparer/error conversion and auxiliary immutable validation continue
+in parallel. Counts and GUI acceptance remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

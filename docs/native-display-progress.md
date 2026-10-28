@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd begins loader startup after launchd_sim reads mapdb readiness, but cleanup precedes a measured handshake receive or initializer result.
-Evidence: .cache/evidence/display-handshake-copyout-20261028-r1/report.md
-Next: Observe original lsd startup after an untraced xpcproxy exec before cleanup, then follow actual mapdb receive-right acquisition.
+Blocker: Original lsd exits from its injected initializer with lookup error1102; a scoped selector comparison advances to a system-container request, while its mapdb acquisition remains unmeasured.
+Evidence: .cache/evidence/display-lsd-startup-20261028-r1/report.md
+Next: Measure original lsd's system-container result and service check-in before following fresh mapdb receive-right acquisition.
 
 ## Queued after current work
 
@@ -15,6 +15,56 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Original lsd initializer error and scoped comparison (2026-10-28)
+
+Three original runs, two replays, plus one failed pre-load controller invocation,
+reuse frozen202ba975/display-l10-prefix. Parent and proxy ancestors remain
+untraced. Passive image/exec/environment/lifetime and changing-map coverage arm
+before load. Exact authenticated lsd lifetimes precede their qualified strace
+attachments. Original helper/operation deadlines remain unchanged; independent
+startup follow-up uses the actual authenticated exec boundary.
+
+Original lsd5832/birth3087572 executes selector1. Its actual writes report original
+parent endpoint lookup result1102/parent0, initializer completed result1102/
+ready_mask0, then required initialization failure. Actual exit_group78 at
+1793200355.558031 precedes controller cleanup.5606356; strace completes exit78
+without an intervening cleanup signal. The retained controller disappearance
+race label is distinct from this natural exit request. Original main and own
+service check-in are unsampled. Fresh caller5764/parent5742/KQ90 handshake moves
+receive0x2703/makes send0x2803. Actual read32/reply80 has code0/filter-8/
+ident-data0x4c07/fflags0/zero extents, proving readiness rather than consumption.
+
+The authorized, tested lsd-job-only selector comparison changes selector0 and
+its manifest hash above the existing notifyd-only0 transaction. Original
+lsd6354/birth3141067 executes exactly selector0 and continues into a lookup for
+com.apple.containermanagerd.system, its separate outgoing52-byte handshake,
+and a268-byte system-container request naming com.apple.lsd. These are request
+bytes, not a container result or mapdb receive. Main entry and service check-in
+remain unmeasured. Fresh caller6296/parent6274/KQ83 handshake moves0x1703/makes
+0x2903; read32/reply80 again contains readiness with zero extents. No selected
+mapdb handshake copyout is recorded in captured write paths. Equal generic
+XPC handshake IDs do not join the container and mapdb messages. Comparison
+lsd's later termination and retries overlap recorded cleanup after300 seconds.
+
+The earlier120-second original run ends during framework loading; its SIGTERM
+is cleanup. Failed720-second pre-load setup, root-owned marker failure, fixture
+qualification refusal and incomplete whole-log copy remain preserved. A source
+hash names the affected frozen test fixture to prevent older-source overwrite.
+Final focused client/controller11, owned-server6, exact observer13, host send3
+and DATA-targeted compilation pass. No broad suite runs; auxiliary discovery
+remains separate. Failed environment/GDB/helper modes stay unused.
+
+All transactions reverse in dependency order, including lsd before notifyd.
+Accepted425701eb/report0fe34c85 owner6509/server6517/start3175895 passes ten
+providers,687assets, original/accounts, bridge/socket/inhibitor, data metadata,
+natural Mach control, clean census and candidate ECHILD. Candidate stops, with
+no originals/tracers/observers/zombies. No Apple/provider/helper modification,
+new prefix, delegation, commit or shared-document edit occurs. Queued work above
+is unchanged. Exact commands, timestamps, source pins and cleanup boundaries are
+in the Status evidence report and its artifacts directory. No GUI check changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Mapdb readiness response and original lsd exec measured (2026-10-28)
 

@@ -59,3 +59,16 @@ class ExecutedAuthentication(unittest.TestCase):
   self.assertFalse(authentication_needed(prior,'10-20','proxy'))
   self.assertTrue(authentication_needed(prior,'10-20','notifyd'))
   self.assertTrue(authentication_needed(prior,'10-21','proxy'))
+
+
+class StartupTiming(unittest.TestCase):
+ def test_boundary_is_authenticated_exec_and_does_not_slide(self):
+  from run_display_ls_client import StartupFollowup
+  f=StartupFollowup(120)
+  self.assertFalse(f.expired([],500))
+  row=dict(pid=42,birth='fresh',observed_monotonic=510,observed_unix=1000)
+  self.assertFalse(f.expired([row],510))
+  self.assertFalse(f.expired([row],629.999))
+  self.assertTrue(f.expired([dict(row,observed_monotonic=620)],630))
+  self.assertEqual(f.boundary['observed_monotonic'],510)
+  self.assertFalse(f.boundary['result_measured'])

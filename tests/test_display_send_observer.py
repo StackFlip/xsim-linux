@@ -67,7 +67,7 @@ class SendObserver(unittest.TestCase):
    self.assertEqual(pending_registration(tmp),str(p))
  def test_real_copies_signals_fault_exit_detach_echild(self):
   ROOT.mkdir(parents=True,exist_ok=True)
-  frozen=ROOT/'fixture-frozen';frozen.mkdir(exist_ok=True)
+  frozen=ROOT/('fixture-frozen-'+hashlib.sha256(FIXTURE.encode()).hexdigest());frozen.mkdir(exist_ok=True)
   if shutil.which('cc'):
    (frozen/'fixture.c').write_text(FIXTURE)
    subprocess.run(['cc','-pthread','-O0',str(frozen/'fixture.c'),'-o',str(frozen/'fixture')],check=True,capture_output=True)
@@ -102,3 +102,15 @@ class SendObserver(unittest.TestCase):
      if cap:cap.close()
      if target.poll()is None:target.kill()
      target.wait();target.stdout.close()
+
+
+class ArmCancellation(unittest.TestCase):
+ def test_can_cancel_before_capture_directory_exists(self):
+  from observe_display_send import arm_cancelled
+  import tempfile
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp)/'capture'
+   self.assertFalse(arm_cancelled(p))
+   p.with_suffix('.stop').touch()
+   self.assertTrue(arm_cancelled(p))
+   self.assertFalse(p.exists())
