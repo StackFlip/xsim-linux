@@ -188,3 +188,8 @@ Commit not applicable. No filter/capacity stop occurred; continuation limits abo
 are technical. Model OpenAI gpt-6.1-sol.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+The [controller-route follow-up](display-controller-route-20261028.md) identifies
+the real original API and routine, its attachment contract, and the frozen
+helper incompatibility. It also inventories explicit initializer consumers and
+the remaining selector-less dynamic-service scope for a staging correction.
