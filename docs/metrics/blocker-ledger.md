@@ -802,6 +802,14 @@ does the unchanged five-watch exec reproduce the same public result1, and which
 branch returns it? Preserve the actual request, branch and error rather than
 inferring a cause from a later policy failure. No live task starts here.
 
+The queued auxiliary replay on 2026-10-28 runs the unchanged authored fixture
+with authenticated original dyld/libc mappings on retained gc2p/252b3db0.
+The bounded command ends after185.038seconds without a public spawn result;
+startup RPC81 replies0 lack the five-watch arguments and do not settle result1.
+The fixture's current wait and the historical result1 producer remain unmeasured.
+This item stays **Unverified** and queued, with no count change. Evidence:
+`.cache/evidence/native-watchports-stale-20261028-r1/report.md`.
+
 ### logd anonymous RW mapping with inheritance NONE
 
 Counted 2026-10-15, kernel, `cf3e171`. **Passed later** in the measured original

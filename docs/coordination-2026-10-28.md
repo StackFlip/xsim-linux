@@ -818,3 +818,31 @@ receive-right transfer. This continues the active LaunchServices advance ahead
 of display's deferred component questions. No owner has a second live child.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Queued WATCHPORTS replay has no public result
+
+The auxiliary owner measures one launch of the unchanged authored fixture on
+retained gc2p/252b3db0, following an initial mount-option setup failure. The
+bounded command ends by signal9 after185.038seconds, with no public spawn result
+or libc UUID print. Original dyld/libc mappings and the fixture image authenticate;
+main and the five-watch request/return do not. Static matching request/layout
+contracts do not explain the historical result1. Startup RPC81 replies0 lack
+operation arguments. The stale annotation remains Unverified and queued; Status,
+priorities, CSV and ledger counts stay unchanged.
+
+The fixture samples include disk sleep, but its exact syscall/caller is missing.
+A later verifier's blk_mq_get_tag wait is separate. Darling shutdown and the first
+Docker stop fail; delayed exit is retained. A fresh verification-only run confirms
+ten provider hashes, exact retained owner metadata and quiet census, then stops
+aux successfully. No install, prefix or backend change occurs. Executed sources
+and final log-path/verification-only correction are separately pinned. Final
+delivered source hashes match; five focused tests pass. Evidence:
+`.cache/evidence/native-watchports-stale-20261028-r1/report.md`.
+
+Next auxiliary question is the exact current wait before the fixture's first
+public return, with lightweight lifetime/syscall/caller observation rather than
+another unobserved timeout. Bootstrap's raw-platform receiving and display's
+original ready-connection trace continue independently on their own containers.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -12,6 +12,36 @@ original-process advance remains.
   and which branch returns it? Preserve the actual request, branch and error.
   [Ledger stale review](metrics/blocker-ledger.md#unexplained-v26-watchports-eperm).
 
+## Historical five-watch stale review remains unverified, 2026-10-28
+
+OpenAI gpt-6.1-sol, xsim-native-aux only. Evidence is
+`.cache/evidence/native-watchports-stale-20261028-r1/report.md`.
+The unchanged authored fixture742e1faa runs with retained gc2p/252b3db0 and
+unchanged ten providers. Its current command ends by signal9 after185.038seconds,
+without the libc UUID confirmation or any public spawn result. Linux79/start2601893,
+Darwin12, maps the authenticated fixture, original dyld_sim and Apple libc.
+Its retained samples include disk sleep. The precise wait and public five-watch
+operation are unmeasured; no EPERM producer branch or historical cause is proved.
+Startup RPC81 results0 lack operation arguments and are not five-watch passage.
+
+Historical/current comparison authenticates matching current retained build
+objects, unchanged RPC81 request fields and spawn attribute layout. The fixture
+source requests five watches, flags0x400c and apptype0x400. Policy handling and
+fork-wait interruption semantics differ from v26. No old provider is installed,
+no other API substitutes, and no original Apple executable is cleared.
+Initial setup fails on an unsupported apfs-fuse option before fixture launch;
+both attempts remain recorded. No debugger attaches or new observer is introduced.
+Darling shutdown and first container stop fail; delayed exit follows. Fresh
+verification without originals confirms all ten hashes, retained owner names
+and quiet census, then final aux stop succeeds. ri1p/pt1p remain unused.
+Five focused tests pass, zero skips; final sources compile and diff check passes.
+Executed sources are pinned separately from the final log-path correction and
+verification-only mode. No broad suite, backend, held mechanism, shared ledger,
+Status/queue text, commit or delegation changes.
+Next measured question is the exact fixture's current wait before its first
+retained public result, while preserving the unresolved historical result1.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Diagnostic-only raw platform handoff and owned attempt, 2026-10-28
 
 OpenAI gpt-6.1-sol. Evidence is

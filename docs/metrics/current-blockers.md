@@ -46,6 +46,9 @@ has a higher-priority original-process advance.
 - **Kernel auxiliary (`xsim-native-aux`), WATCHPORTS:** does the unchanged
   five-watch exec reproduce public result `1`, and which branch returns it?
   [Ledger stale review](blocker-ledger.md#unexplained-v26-watchports-eperm).
+  The2026-10-28 replay yields no public result within its bound; identify the
+  fixture's current wait before attributing the historical branch. It remains
+  Unverified: `.cache/evidence/native-watchports-stale-20261028-r1/report.md`.
 - **Bootstrap (`xsim-bootstrap`), backboardd unote lifetime:** does original
   backboardd retain its owner through disabled-DISPATCH2 deletion and terminal
   acknowledgement? Capture the matching delete/delivery/receive lifetime.
