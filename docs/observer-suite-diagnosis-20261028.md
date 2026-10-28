@@ -582,4 +582,15 @@ The failed export is
 /mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1/staged-j5ul54w7.
 Retention source remains uncommitted pending diagnosis and ordinary hook checks.
 
+Read-only review in
+`.cache/evidence/coordinator-baseline-teardown-review-20261028-r1/report.md`
+verifies stable process and mount identities through the pre-stop capture and
+the final authentication collision-refusal receipt. The C fixture leaves kill
+and waitpid results unchecked; the timeout lacks a kernel stack and terminal
+census. A late exit wait is measured, but successful cleanup and its kernel
+cause remain unproved. The next bootstrap-owner replay adds phase, exception,
+checked kill/wait and terminal receipts while preserving the existing bounds
+and authentication assertions. It runs only the failing case after the active
+original round. No namespace, backing-store or deadline repair is justified yet.
+
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

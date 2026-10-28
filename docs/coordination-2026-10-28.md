@@ -21,6 +21,24 @@ metadata. No inherited GLM report trailer is attributed to this implementation.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
+## Baseline teardown review and pending source checkpoints
+
+Read-only review confirms a late baseline loader exit wait, with authentication
+receipts already present. It does not prove successful owned cleanup or a
+kernel cause. The report is
+`.cache/evidence/coordinator-baseline-teardown-review-20261028-r1/report.md`.
+A single-case instrumented synthetic replay is queued for the bootstrap owner
+after its active original CSI capture. The seven-second cleanup bound and
+authentication assertions stay unchanged. Display continues its active lookup
+capture; no second child enters either container.
+
+The auxiliary predecessor result receives its own ordinary staged-tree commit
+check before the later partial port-observer checkpoint. The failed retention
+change remains separate and uncommitted. No full discovery pass, receiver join
+or new original-process result follows from these integration checks.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Bootstrap measured result
 
 Original lsd923/start552965 and agent containermanagerd1072/start574549 are
