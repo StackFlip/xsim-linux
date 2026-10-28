@@ -80,6 +80,9 @@ def capture(controller, stop):
             if '/RuntimeRoot/usr/libexec/lsd' not in maps or '/CoreServices.framework/CoreServices' not in maps:continue
             original=json.loads((r.DATA/'bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
             config=configure(original,r.PREPARED)
+            if getattr(r,'USER_CONTAINER',False):
+                from tools.observe_native_user_container import configure as user_config
+                config=user_config(config,r.FROZEN/'provider/libsystem_kernel.dylib')
             from tools.observe_native_launchctl_request import memory
             try:config,associations=associate_images(config,p['pid'],maps,lambda a,n:memory(p['pid'],a,n))
             except ValueError as error:
@@ -91,7 +94,10 @@ def capture(controller, stop):
             from tools.observe_native_launchctl_request import capture as current_capture
             r.save('volume-current-before',current_capture(p['pid']))
             r.save('volume-config',config)
-            script=r.OUT/'volume.gdb';script.write_text(render(config,r.ROOT))
+            renderer=render
+            if getattr(r,'USER_CONTAINER',False):
+                from tools.observe_native_user_container import render as renderer
+            script=r.OUT/'volume.gdb';script.write_text(renderer(config,r.ROOT))
             debugger=r.DATA/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
             assert r.sha(debugger)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
             record=stop_aware_debugger([str(debugger),'-q','-nx','-batch','-p',str(p['pid']),'-ex','thread apply all bt 24','-ex','info registers','-x',str(script)],r.OUT/'observer-stop-request.json',360,r.OUT/'volume.stdout',r.OUT/'volume.stderr',stop)

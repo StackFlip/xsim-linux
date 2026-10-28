@@ -35,13 +35,18 @@ def configure(kernel):
 
 
 HELPERS=r'''
-pending_transport={tuple(row['thread']):row for row in CONFIG.get('seeds',[])}
+pending_transport={}
 last_transport={}
 def public_return(r):
     return dict(raw_result=r['rax'],caller=word(r['rsp']),
         last_trap_return=last_transport.get(transport_key()),
         backtrace=gdb.execute('bt 24',to_string=True))
-def transport_key(): return tuple(gdb.selected_thread().ptid)
+def transport_key():
+    ptid=tuple(gdb.selected_thread().ptid)
+    def birth(path):
+        raw=pathlib.Path(path).read_text()
+        return raw[raw.rindex(')')+2:].split()[19]
+    return ptid+(birth('/proc/%d/stat'%ptid[0]),birth('/proc/%d/task/%d/stat'%(ptid[0],ptid[1])))
 def enter(r):
     entry=dict(options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
         receive_port=r['r8'],receive_address=word(r['rsp']+16) or r['rdi'],
@@ -71,7 +76,7 @@ def render(config,source_root=None):
 
 
 def select_role(process,maps,parent_ids):
-    if process['pid'] in parent_ids:return 'parent'
+    if process['pid'] in parent_ids and any('r-x' in line and line.endswith('/RuntimeRoot/sbin/launchd_sim') for line in maps.splitlines()):return 'parent'
     for role,suffix in [('launchctl','/RuntimeRoot/bin/launchctl'),('notifyd','/RuntimeRoot/usr/sbin/notifyd')]:
         if any(line.endswith(suffix) for line in maps.splitlines()):return role
     return None
@@ -79,8 +84,8 @@ def select_role(process,maps,parent_ids):
 
 def capture(controller,stop,ready):
     r=controller;out=r.OUT/'reply';out.mkdir();workers=[];seen=set();armed_parent=False
-    parent_ids={row['process']['pid'] for row in json.loads((r.OUT/'original-launchd-identities.json').read_text())
-                if row['process']['argv'].startswith('launchd_sim ')}
+    parent_ids={row['process']['pid']:row['process']['start'] for row in json.loads((r.OUT/'original-launchd-identities.json').read_text())
+                if row['process']['argv'].strip()!='launchd_sim_trampoline_tank'}
     def trace(process,role,kernel):
         directory=out/(role+'-'+str(process['pid']));directory.mkdir()
         try:
@@ -116,6 +121,7 @@ def capture(controller,stop,ready):
                 except FileNotFoundError:continue
                 role=select_role(p,maps,parent_ids)
                 if not role:continue
+                if role=='parent' and p['start']!=parent_ids[p['pid']]:continue
                 rows=[l.split(maxsplit=5) for l in maps.splitlines() if 'r-x' in l and l.endswith('/usr/lib/system/libsystem_kernel.dylib')]
                 if not rows:continue
                 seen.add((p['pid'],p['start']))

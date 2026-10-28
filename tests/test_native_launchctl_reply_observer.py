@@ -64,6 +64,8 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");transport(&p,3,92,48,1543,0,0,&p);dem
             self.assertEqual(returned['entry']['packet'],entry['packet'])
             self.assertEqual(returned['response']['id'],704)
             self.assertEqual(returned['raw_result'],0)
+            self.assertEqual(len(entry['thread']),5)
+            self.assertTrue(all(str(x).isdigit() for x in entry['thread'][-2:]))
             public=next(e for e in record['events'] if e['kind']=='return')['public']
             self.assertEqual(public['last_trap_return'],returned)
             self.assertIn('detached',record['detach'].lower())
@@ -77,7 +79,8 @@ class SelectionTests(__import__('unittest').TestCase):
         from tools.observe_native_launchctl_reply import select_role
         for path in ('/RuntimeRoot/sbin/launchd_sim_trampoline','/RuntimeRoot/sbin/launchd_sim'):
             self.assertIsNone(select_role({'pid':61},'1000-2000 r-xp 0000 00:01 7 '+path,{60}))
-        self.assertEqual(select_role({'pid':60},'',{60}),'parent')
+        self.assertIsNone(select_role({'pid':60},'',{60}))
+        self.assertEqual(select_role({'pid':60},'1000-2000 r-xp 0000 00:01 7 /RuntimeRoot/sbin/launchd_sim',{60}),'parent')
 
     def test_all_four_transport_and_public_sites_are_initially_armed(self):
         from pathlib import Path

@@ -1,7 +1,59 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-launchctl-start-reply-20261029-r1/report.md
-Next: Capture the current userContainerURL request and completing reply through its caller return, then measure the prepared volume continuation.
+Evidence: .cache/evidence/native-user-container-reply-20261029-r1/report.md
+Next: Re-establish original parent startup within the existing bounds, then capture userContainerURL request/reply and caller return with the staged observer.
+
+
+## Staged user-container observer and startup-limited captures, 2026-10-29
+
+Evidence: `.cache/evidence/native-user-container-reply-20261029-r1/report.md`.
+The predecessor's three completed attempts remain untouched. This round does
+not replace its executed lsd userContainerURL entry or identify its pending
+request. No new lsd entry, caller return, request, service reply or volume
+operation is measured. The Blocker line and shared gates remain unchanged.
+
+The new native observer stages the saved external return, transport RPC entry,
+transport RPC return and decoded path within four hardware sites. Transport
+records use process and thread births and select the executed user thread.
+A completing outer return releases those sites and arms the existing volume
+continuation. Final detach retains pending entries and all-thread stacks.
+The mapped-image association, Event-to-detach bridge and shared engine are
+unchanged. Final frozen source4 passes119 checks with zero skips before use;
+its lsd attachment and production transitions remain unexecuted this round.
+
+Three original parent runs are directories attempt1, attempt2 and attempt4.
+Attempt1 refuses readiness while its snapshot still names the trampoline.
+Parent selection now waits for the exact executable original-parent mapping
+in that snapshot's process lifetime, excluding the tank. Attempt2 authenticates
+original parent60/birth5989281 and detaches with zero executed RPC events.
+Its helper exits1 after121.729seconds without a public spawn result.
+Attempt4 uses passive observation and only the staged lsd debugger path.
+Current parent60/birth6036654 is sampled in Linux pread64 while fd0 names
+original AppleJPEGXL. These are non-atomic passive observations, not a read
+return or proof of the helper timeout's cause. Its helper exits1 after121.361
+seconds without a public spawn or wait result. Neither run observes lsd.
+Controller0 in attempts2/4 does not mean original startup succeeded.
+
+Attempt3 is preparation only: rollback verification stalls in a Linux read,
+then the unchanged ten-second exposure access check returns124. No candidate
+is installed and no original process launches in that directory. The exposure
+unwinds. Other preserved preparation includes a copied-file permission error,
+a missing-PYTHONPATH refusal and an interrupted qualifier that launches no
+original process. No capture is silently replaced and no fourth original run
+occurs. No launch/device/account/directory correction is justified by these
+bytes, and no provider/server or syscall semantics change.
+
+All four transaction restoration comparisons pass. A separate read-only
+verification compares the final provider/device/exposure state to the fresh
+attempt4 baseline, checks all ten accepted provider hashes including
+serverb8940fae and the quiet process/tracer census, then stops the auxiliary.
+va1p/provider65425a4d and exact retained server-build-r3.json provenance are
+reused. The final verification launches no Darling or original process.
+Host discovery runs1504 tests with44 failures and2 skips, all failures outside
+the allowed test modules; exact traces and limits are in the report. No green
+full-suite claim is made. Commit pending coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original launchctl reply and authenticated lsd continuation, 2026-10-29
 

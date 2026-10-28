@@ -333,7 +333,7 @@ def boundary_capture(controller, stop):
             while not all((controller.OUT/('trampoline/'+name)).exists() for name in ['armed','server-armed']) and time.monotonic()<deadline:time.sleep(.05)
             if not all((controller.OUT/('trampoline/'+name)).exists() for name in ['armed','server-armed']):
                 raise RuntimeError('trampoline not armed before helper')
-        if '--trampoline-request' not in sys.argv:
+        if '--trampoline-request' not in sys.argv and not getattr(controller,'USER_CONTAINER',False):
             from tools.observe_native_launchctl_reply import capture as reply_trace
             reply_ready=threading.Event()
             reply=threading.Thread(target=reply_trace,args=(controller,stop,reply_ready))
@@ -382,6 +382,7 @@ def main():
     forwarded=[flag for flag in ['--attempt5','--attempt4','--attempt3','--attempt2'] if flag in sys.argv]
     attempt=forwarded[0][2:] if forwarded else 'attempt1'
     if boundary:forwarded.append('--start-boundary')
+    if '--user-container' in sys.argv:forwarded.append('--user-container')
     forwarded.extend(['--output',str(OUT)])
     if '--trampoline-request' in sys.argv:forwarded.append('--trampoline-request')
     r.OUT=OUT/attempt
@@ -394,6 +395,7 @@ def main():
         prior=json.loads((PREVIOUS/'attempt2/original-pins.json').read_text())
         r.DMG_PIN=prior['dmg_sha256']
         r.save('inherited-dmg-pin',dict(source=str(PREVIOUS/'attempt2/original-pins.json'),source_sha256=r.sha(PREVIOUS/'attempt2/original-pins.json'),dmg_sha256=r.DMG_PIN))
+    r.USER_CONTAINER='--user-container' in sys.argv
     r.BOUNDARY=boundary
     r.BOUNDARY_GRACE=180 if boundary else 60
     r.CAPTURE=boundary_capture if boundary else capture;r.AFTER_START=authenticate_selected_table

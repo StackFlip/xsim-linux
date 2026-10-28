@@ -381,3 +381,30 @@ current-suite claim. Next original stat/st_dev question is queued after the
 user cutoff. No new long capture is dispatched before shutdown.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Final auxiliary preparation checkpoint and suite failure triage
+
+Root verifies seven owned hashes,119 exact qualification checks, failed full
+suite streams and independently restored/stopped auxiliary. The staged single
+lsd observer is preparation only: three original parent runs reach an earlier
+startup limit and no fresh lsd or completing caller return is measured. A
+preparation-only bind-access timeout is not a fourth original run. Existing
+bounds remain. Evidence is
+`.cache/evidence/native-user-container-reply-20261029-r1/report.md`.
+
+The actual host suite fails1504tests/44failures/2skips. Read-only triage under
+`.cache/evidence/coordinator-final-suite-triage-20261029-r1/` classifies34 host
+status-contract mismatches, three authenticated-fallback assertions, one
+malformed argv and one unavailable-container case; five remain unresolved
+(four getter arming cases, one fanotify actor PID). It demonstrates no source
+regression and does not clear the suite. Bootstrap's separate900-second timeout
+has unclassified broad failure markers. Old abf0726/1381test passing evidence
+covers its own export and two overrides, with its known external closure gap.
+
+Next maintenance recovers the retained getter/fanotify setup and namespace
+records before choosing bounded controls. A later fully pinned current-tree
+integration run remains required. No broad rerun or new long original capture
+starts before the02:00 user stop. Display GLM receives cleanup steering for the
+01:45 restoration target; all source checkpoints retain actual failed checks.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

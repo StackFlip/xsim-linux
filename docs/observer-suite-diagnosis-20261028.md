@@ -713,3 +713,21 @@ root verification is
 This maintenance changes no original-process Blocker or metric.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Final October29 host-suite failures remain open
+
+Auxiliary's later host discovery finishes1504tests with44failures and2skips;
+bootstrap's separate discovery times out124 after900seconds. Exact receipts
+remain in native-user-container-reply-20261029-r1 and
+bootstrap-filesystem-interposition-20261029-r1 evidence. Neither result is
+replaced by the passing scoped119/74 observer checks or old1381-test export.
+Read-only triage and file:line pointers are in
+`.cache/evidence/coordinator-final-suite-triage-20261029-r1/report.md`.
+It classifies34 host status mismatches, three authenticated proc/root fallback
+assertions, one malformed host argv and one unavailable-container case; four
+getter arming cases and one fanotify actor PID remain unresolved. No source
+regression is demonstrated, and a green current suite is not established.
+Recover existing setup/namespace receipts before new bounded controls, then
+qualify a current immutable export with complete launch-time external pins.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
