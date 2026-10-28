@@ -32,14 +32,14 @@ def config(service, root=ROOT):
 def dependencies_mapped(c, maps):
     return all(image['image'] in maps for image in [c,*c.get('images',{}).values()])
 
-def attach(pid, output, timeout=1800, expected_birth=None, service='lsd'):
+def attach(pid, output, timeout=1800, expected_birth=None, service='lsd', config_override=None):
     from tools.run_display_owned_server import identity, enable_subreaper
     from tools.observe_display_send import tracers
     enable_subreaper()
     out=Path(output); before=identity(pid)
     if before['birth']!=expected_birth or any(tracers(pid).values()):
         raise ValueError('target lifetime changed or target already traced')
-    c=config(service); c.update(pid=pid,start_ticks=expected_birth)
+    c=config_override if config_override is not None else config(service); c.update(pid=pid,start_ticks=expected_birth)
     # Loaded image must be present before debugger attachment; no loader ancestor tracing.
     maps=Path('/proc',str(pid),'maps').read_text()
     if not dependencies_mapped(c,maps):
@@ -51,6 +51,8 @@ def attach(pid, output, timeout=1800, expected_birth=None, service='lsd'):
     with (out/'gdb.stdout').open('w') as stdout,(out/'gdb.stderr').open('w') as stderr:
         child=subprocess.Popen(argv,stdout=stdout,stderr=stderr)
         while child.poll() is None:
+            if 'XSIM_REGISTRATION_ARMED ' in (out/'gdb.stdout').read_text() and not (out/'ready.json').exists():
+                (out/'ready.json').write_text(json.dumps(dict(target=before,unix=time.time())))
             if (out.parent/'stop').exists() or time.time()-started>timeout:
                 reason='cleanup' if (out.parent/'stop').exists() else 'deadline'
                 child.send_signal(signal.SIGINT)

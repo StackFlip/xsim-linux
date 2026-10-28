@@ -536,3 +536,11 @@ A fresh exact unote observer still needs its own passing signal/trap/fault/detac
 qualification; unrelated historical suite failures grant no original result.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+Coordinator integration's staged treeede4f75415a223bb40f331b9969ed3b777ae0d96
+passes153 affected tests in199.261seconds, with no failures/skips. This integrates
+the buffered diagnostics, canonical source paths, checkpoint publication and
+failed-export retention after the child's126-case result. It does not attribute
+the earlier helper timeouts or replace complete discovery's1160/four-failure
+scope. Original backboardd capture and the queued lifetime proof remain absent.

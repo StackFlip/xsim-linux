@@ -1711,3 +1711,43 @@ cleanliness claim. Original-specific unote qualification remains necessary;
 helper timeout diagnosis and full-suite failures remain separate work.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display exact identity rejection and absent validation directory
+
+Reviewed `.cache/evidence/display-identity-backend-20261028-r1/report.md`.
+Root verifies four final source/test hashes, final56-check qualification and
+unchanged queued section. Installed serverb8940fae build/process.cpp/validity
+header match frozen sender a4dd62c9; older85af retained provenance is excluded.
+The live hardware observer samples SignedMainValidity=false, identityBytes22/
+empty vector and computed-22 at Process::codeSigningStatus0xcdeea twice. Complete
+local audit tokens and request logs bind target93/version105/process47/epoch2
+to original lsd1518/birth4088215 and manager1552/thread1587. This dynamically
+identifies the rejection, rather than inferring it from error98/NOT_CODESIGNED.
+Manager NULL/error98 and lsd's pre-cleanup throw follow the same generation.
+
+The actual load receipt has crypto_error95/valid0 with empty output. Its
+configured owned validation directory is absent. Source's early missing-directory
+ENOTSUP is consistent with that result; the executed verifyLsdLoad stat/branch
+and public syscall errno remain unmeasured. SignedMainValidity is separate from
+status_authority/full_image_verdict_match0. No successful validator, own check-in,
+mapdb acquisition, path or GUI acceptance is claimed. Technical handoff metadata
+is artifacts/kernel-handoff.json; it is evidence, not a new provider snapshot.
+
+One original run follows a two-thread signal/trap/fault/detach/ECHILD qualifier;
+server debugger owns tracing exclusively, with no server-copy strace overlap.
+All five transactions and metadata restore. Accepted1683/server1691/start4102947
+passes ten providers/687assets/accounts/real bridge/Mach/data/quiet census.
+Candidate cleanup deadline miss and eventual ECHILD stay separate. Next display
+round creates only the authored owned directory before candidate startup and
+measures the unchanged validator's real launch/wait/result, genuine validity and
+original consumer outcome. No policy, timeout, provider or count change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+The separate bootstrap publication integration completes153 affected checks,
+zero failures/skips,199.261seconds on staged treeede4f754. Code and inherited
+fixture WIP are checkpointed. This pass does not explain the earlier126/two
+helper timeouts or1160/four full-suite failures; it grants no original unote
+pass. Next original-specific qualification remains separate from those scopes.

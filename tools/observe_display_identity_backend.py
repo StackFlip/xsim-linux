@@ -1,0 +1,27 @@
+"""Read-only hardware observation of the frozen display identity backend."""
+import argparse
+from pathlib import Path
+from tools.observe_display_container_error import attach
+from tools.observe_lsd_registration import render
+
+SERVER_SHA = 'b8940fae0ffc5d261b76994967769cb6a342d1286ddbc139faeac158a73ee406'
+
+def config():
+    capture=dict(target_pid='word(rbp-84) & 0xffffffff',operation='word(rbp-88) & 0xffffffff',
+                 usersize='word(rbp-104)',audit_pointer='word(rbp-112)',
+                 token='opaque(rbp-1056,32)',target_identity='opaque(rbp-1616,32)',
+                 caller_identity='opaque(rbp-1024,32)',valid='word(rbp-1705) & 1',
+                 vector='opaque(rbp-1568,24)')
+    return dict(image='/usr/bin/darlingserver',sha256=SERVER_SHA,text_vm=0,fat_offset=0,
+                max_events=128,initial=['identity_gate','identity_result','identity_reject'],stages={
+        'identity_gate':dict(vm=0xcde3c,once=False,capture=capture),
+        'identity_result':dict(vm=0xcdeb0,once=False,capture=dict(capture,result='rax & 0xffffffff')),
+        'identity_reject':dict(vm=0xcdeea,once=False,capture=dict(capture,result='rax & 0xffffffff'))})
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument('--pid',type=int,required=True)
+    p.add_argument('--birth',required=True);p.add_argument('--output',required=True)
+    a=p.parse_args();Path(a.output).mkdir(parents=True,exist_ok=False)
+    attach(a.pid,a.output,1800,a.birth,config_override=config())
+
+if __name__=='__main__':main()

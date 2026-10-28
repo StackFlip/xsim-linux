@@ -471,6 +471,12 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         require_environment_capture()
     D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
     observer=None
+    backend_observer=None
+    if os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND"):
+        if send: raise ValueError("backend debugger requires exclusive server tracer ownership")
+        server=json.loads((OUTPUT/"candidate-identity.json").read_text())
+        backend_observer=subprocess.Popen(D+["python3","-B",str(SOURCE_ROOT/"tools/observe_display_identity_backend.py"),"--pid",str(server["pid"]),"--birth",server["starttime"],"--output",str(OUTPUT/"identity-backend")],stdout=(OUTPUT/"backend-launch.stdout").open("wb"),stderr=(OUTPUT/"backend-launch.stderr").open("wb"))
+        wait_passive_ready(backend_observer,OUTPUT/"identity-backend/ready.json")
     send_observer=None
     notifyd_observer=None
     handshake_observer=None
@@ -520,6 +526,9 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     try:
         record('original-run',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'container-startup' if container else 'startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],2050 if container else 800 if startup else 550 if copyout else 430)
     finally:
+        if backend_observer is not None:
+            (OUTPUT/'stop').touch()
+            if backend_observer.wait(timeout=120): raise RuntimeError('backend observer failed')
         if handshake_observer is not None:
             subprocess.run(D+['touch',str(OUTPUT/'handshake-observer/stop')],check=True)
             if handshake_observer.wait(timeout=25): raise RuntimeError('handshake observer failed')
@@ -623,7 +632,7 @@ def host_container_round():
     try:
         for name in ('child','memory','notifyd','lsd','containermanagerd.system'):
             record('stage-'+name,transaction(name));staged.append(name)
-        host_measure(registration=True,notifyd=True,send=True,copyout=True,startup=True,container=True)
+        host_measure(registration=True,notifyd=True,send=not bool(os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND")),copyout=True,startup=True,container=True)
     finally:
         for name in reversed(staged):record('unstage-'+name,transaction(name,True))
         host_restore()

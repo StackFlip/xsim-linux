@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original system container manager's audited identifier requests for lsd return backend error -22; client creation returns null with error 98 and lsd throws before its own check-in.
-Evidence: .cache/evidence/display-container-error-20261028-r1/report.md
-Next: Identify the exact installed backend branch returning -22 for the authenticated lsd audit generation and the genuine validity state it consults.
+Blocker: Original system container manager's audited lsd identifier requests return -22 from the backend's false load-validity gate; lsd consumes null/error98 and throws before its own check-in.
+Evidence: .cache/evidence/display-identity-backend-20261028-r1/report.md
+Next: Create the owned controller's missing validation directory before server start and measure the unchanged validator's actual result and the matching audited identifier requests.
 
 ## Queued after current work
 
@@ -15,6 +15,52 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Exact audited identifier rejecting branch measured (2026-10-28)
+
+One original capture on unchanged202ba975/display-l10-prefix samples the exact
+backend branch. Manager1552/birth4094063/thread1587 requests lsd target93/op11
+twice. Both calls sample target SignedMainValidity=false, identityBytes result22
+and computed EAX-22 at Process::codeSigningStatus VM0xcdeea. Both actual call87
+replies are-22. Full backend local tokens equal every native audit sample and
+bind original lsd1518/birth4088215/process47/epoch2/auditPID93/version105.
+Independent original-image/inode authentication agrees. Manager samples platform7,
+NULL identifier/client/error98 and factory98/category2/POSIX0. Lsd consumes
+NULL/error98 and the actual description, then throws before cleanup. Its later
+signal is unmeasured; manager exit is not established as natural before cleanup.
+
+The genuine consulted state is the scoped SignedMainValidity boolean. The same
+lsd lifetime logs crypto_error95/valid0 with empty validator output. The authored
+controller names a validation subdirectory without creating it. Frozen source
+returns ENOTSUP for that missing directory before validator launch; attributing95
+to that exact internal check remains a source-and-state inference because its
+stat/return instruction is unsampled. No validator outcome after directory
+creation is known. Bound-image status_authority0/full_image_verdict_match0 remains
+factual and separate. No provider policy, timeout, validity or Apple bytes change.
+
+Candidate installed hashes, actual sender build/source snapshot and live site
+bytes authenticate. The stale retained build-provenance file names a different
+server and is not used as its source proof. Qualification56 passes with GDB15
+matching the container hash, including two-thread signal/trap/fault, detach and
+wait-owner checks. The server debugger has exclusive ownership with server-copy
+strace disabled. All three debugger controllers adopt/reap their namespace
+helpers. Final qualification retains raw synthetic receipts. Preparation refusals
+launch no originals. No mutable full discovery is run.
+
+Five transactions reverse with digest-before-utime restoration. Independent
+metadata, ten providers,687 assets, originals/accounts, bridge, natural Mach and
+quiet census pass. Accepted425701eb/report0fe34c85 is live as owner1683/server1691/
+start4102947. Candidate cleanup again misses its deadline and eventually reaches
+ECHILD; earlier false ECHILD/zombies and recovery remain historical. No own lsd
+check-in, container success, mapdb, API witness qualification or GUI gate passes.
+Shared dependencies are frozen through SOURCE_ROOT. No delegation or commit;
+coordinator integration remains pending. The queue above is unchanged.
+
+Evidence: `.cache/evidence/display-identity-backend-20261028-r1/report.md`.
+Frozen technical handoff: its artifacts/kernel-handoff/snapshot.json. The next
+narrow run creates the owned validation directory and samples the actual result.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Container client identity failure and lsd exception caller measured (2026-10-28)
 
