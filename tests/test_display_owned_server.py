@@ -43,3 +43,38 @@ class Ownership(unittest.TestCase):
   process=Mock();process.poll.return_value=1
   with self.assertRaisesRegex(RuntimeError,'exited before load'):
    wait_passive_ready(process,Path('/does-not-exist'))
+
+ def test_validation_directory_created_with_namespace_receipt(self):
+  import json
+  from run_display_owned_server import prepare_validation_directory
+  with tempfile.TemporaryDirectory() as d:
+   row=prepare_validation_directory(d)
+   self.assertTrue((Path(d)/'validation').is_dir())
+   self.assertEqual(row['mode'],0o700)
+   self.assertEqual(json.loads((Path(d)/'validation-directory.json').read_text()),row)
+   with self.assertRaises(FileExistsError):prepare_validation_directory(d)
+
+ def test_backend_readiness_failure_still_stops_and_waits_observer(self):
+  import json
+  from unittest.mock import Mock,patch
+  import run_display_owned_server as module
+  with tempfile.TemporaryDirectory() as d:
+   out=Path(d);(out/'candidate-identity.json').write_text(json.dumps(dict(pid=123,starttime='456')))
+   process=Mock();process.wait.return_value=0
+   with patch.object(module,'OUTPUT',out),patch.dict(module.os.environ,{'XSIM_DISPLAY_IDENTITY_BACKEND':'1'}),patch.object(module.subprocess,'Popen',return_value=process),patch.object(module.subprocess,'run'),patch.object(module,'record') as record,patch.object(module,'wait_passive_ready',side_effect=RuntimeError('readiness failed')):
+    with self.assertRaisesRegex(RuntimeError,'readiness failed'):module.host_measure()
+    process.wait.assert_called_once_with(timeout=120)
+    record.assert_not_called()
+    self.assertEqual(json.loads((out/'observer-cleanup.json').read_text())['errors'],[])
+
+ def test_one_failed_rollback_does_not_skip_child_or_server_restoration(self):
+  from unittest.mock import patch
+  import run_display_owned_server as module
+  calls=[]
+  def record(name,*args):
+   calls.append(name)
+   if name=='unstage-memory':raise RuntimeError('rollback failed')
+  with patch.object(module,'environment_prepare'),patch.object(module,'host_measure'),patch.object(module,'record',side_effect=record),patch.object(module,'host_restore') as restore:
+   with self.assertRaisesRegex(RuntimeError,'rollback failed'):module.host_container_round()
+  self.assertEqual(calls[-5:],['unstage-containermanagerd.system','unstage-lsd','unstage-notifyd','unstage-memory','unstage-child'])
+  restore.assert_called_once()

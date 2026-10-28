@@ -1974,3 +1974,40 @@ then returns to the volume continuation if startup advances. Bootstrap and
 display children continue in their own files and containers.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display validator accepts; original lsd receives its System path
+
+Reviewed `.cache/evidence/display-validation-directory-20261028-r2/report.md`.
+Root verifies six owned source/test hashes, all 482 final closure files and all
+final qualification inputs. Static receipt checks join validator spawn 0 to the
+same child 2566/wait 2566/status 0, both audited IDENTITY 0 results to genuine
+validity 1 and identical native tokens, and the decoded target generation to
+lsd process 56/epoch2/audit PID 103/version125. Its nonnull System path arrives
+before cleanup. Integration checks are retained at
+`.cache/evidence/coordinator-display-validation-integration-20261028-r2/verification.json`.
+
+Creating the owned root-owned mode 0700 directory before candidate startup lets the unchanged
+validator return ACCEPT in 7.952 seconds. Original lsd 2561/birth4570780 records
+crypto_error 0/valid 1; manager 2602/thread 2635 returns com.apple.lsd and a nonnull
+client. Raw error slots 1, unrelated IDENTITY-22, scoped TEAMID-2 and bound-image
+status_authority0/full_image_verdict_match0 remain separate. The later fault
+overlaps cleanup; own check-in, user-container result, mapdb and GUI acceptance
+remain unproved. This is a measured original-process advance, with no distinct
+ledger arithmetic change assigned.
+
+Initial 58 and final 60 qualification checks pass. The early observer cleanup
+guard is repaired; every started observer is stopped and waited on. Rollback
+preserves generated var/db/lsd data and attempts all transactions before server
+restoration. Source/source-final distinguish captured bytes from rollback-only
+repairs. All five transactions and exact staging metadata restore. Accepted
+owner 2817/birth4610090/server 2825/birth4610152 passes providers/assets/accounts/
+bridge/data/Mach/quiet census. Candidate cleanup deadline miss, eventual ECHILD
+and preceding rollback/stop refusals remain recorded.
+
+The display Status, PORTING gate row and current dependency index move to the
+operation after the successful System path. Dispatch availability in the index
+is refreshed to the recovered Codex state; historical GLM capacity remains.
+Next display round measures the actual following user-container or check-in
+operation on the same validated composition. Bootstrap and auxiliary continue.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

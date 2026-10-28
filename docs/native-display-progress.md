@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original system container manager's audited lsd identifier requests return -22 from the backend's false load-validity gate; lsd consumes null/error98 and throws before its own check-in.
-Evidence: .cache/evidence/display-identity-backend-20261028-r1/report.md
-Next: Create the owned controller's missing validation directory before server start and measure the unchanged validator's actual result and the matching audited identifier requests.
+Blocker: Original lsd's next operation after its successful system-container lookup remains unmeasured, so its own LaunchServices check-in is still unproved.
+Evidence: .cache/evidence/display-validation-directory-20261028-r2/report.md
+Next: Follow authenticated lsd from its decoded system-container path through the next user-container operation or check-in on the unchanged validated composition.
 
 ## Queued after current work
 
@@ -15,6 +15,62 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Validation directory permits genuine identity and system-container result (2026-10-28)
+
+One original run, no replay, reuses frozen202ba975/display-l10-prefix.
+The controller creates its owned validation directory before server startup,
+with root ownership, mode0700 and recorded namespace/device/inode metadata.
+Unchanged validator child2566 launches successfully; actual waitpid returns2566
+with raw status0 after7.952seconds. Output says ACCEPT for original lsd SHA
+c80519c2, with empty stderr. Validator/toolchain/policy/provider bytes and all
+operation/helper/observer limits remain unchanged.
+
+Lsd2561/birth4570780/process56/epoch2/auditPID103/version125 logs
+crypto_error0/valid1. Manager2602/birth4579531/thread2635 makes two IDENTITY
+requests whose full audit tokens match its native samples. Both consult genuine
+SignedMainValidity1 and return0. Native identifier is com.apple.lsd and native
+client is nonnull. Lsd consumes the concrete System container path at
+1793215181.9941294, before cleanup1793215256.7574348. Raw error slots remain1;
+nonnull results do not establish those slots as errors. Manager's intermediate
+errors21/category3 and90/category1 remain separate from the successful path.
+Unrelated target124 IDENTITY-22 and scoped TEAMID-2 do not negate these matched
+IDENTITY0 results. Bound-image status_authority0/full_image_verdict_match0 stays
+separate. No successful user-container result, own check-in, mapdb acquisition,
+API witness qualification or GUI acceptance is claimed. Lsd's later fault overlaps
+cleanup; the helper's earlier natural exit1 is a separate result.
+
+The early observer setup/readiness cleanup gap is repaired and tested. Every
+started observer gets a stop request and wait even when another fails. Namespace
+helpers reach ECHILD. Initial qualification58 passes before original attachment;
+final60 and DATA compilation pass after rollback-only repairs. Shared dependencies
+come from the prior frozen closure; source/source-final preserve both generations.
+No mutable full discovery runs, and historical failed observer modes stay failed.
+
+Original execution creates var/db/lsd below the staged warning directory. Initial
+rollback removes the warning file/run directory, then refuses the nonempty var
+and skips Child/server restoration. That failure is preserved. Tested rollback
+now preserves the generated var tree in evidence, records already absent created
+entries on retry and restores baseline metadata. The controller attempts all
+transactions and server restoration even if one rollback fails. Five transactions
+reverse; independent byte/ownership/mode/atime/mtime checks pass with digest before
+utime. Two stop-command refusals and one recovery import refusal are retained in
+attempts.json; the final explicit controller SIGTERM follows fresh lifetime
+verification and the measured original result.
+
+Candidate misses its cleanup deadline, then reaches ECHILD. Accepted425701eb/
+report0fe34c85 restores owner2817/birth4610090 and server2825/birth4610152.
+Ten providers,687assets, originals/accounts, real bridge, staging metadata,
+natural Mach and quiet census pass. No originals/tracers/zombies remain. Previous
+owner1683/birth4102936 and server1691/birth4102947 were independently refreshed;
+the supervisor birth was never used as the server birth. Coordinator integration
+and commit remain pending; no shared notes or gate-table edits occur. The queue
+above is preserved verbatim.
+
+Evidence: `.cache/evidence/display-validation-directory-20261028-r2/report.md`.
+Next follows the actual operation after the successful System path.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Exact audited identifier rejecting branch measured (2026-10-28)
 

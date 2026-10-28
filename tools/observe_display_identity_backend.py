@@ -13,7 +13,10 @@ def config():
                  caller_identity='opaque(rbp-1024,32)',valid='word(rbp-1705) & 1',
                  vector='opaque(rbp-1568,24)')
     return dict(image='/usr/bin/darlingserver',sha256=SERVER_SHA,text_vm=0,fat_offset=0,
-                max_events=128,initial=['identity_gate','identity_result','identity_reject'],stages={
+                max_events=128,initial=['identity_gate','identity_result','identity_reject','validator_spawn'],stages={
+        'validator_spawn':dict(vm=0xe5380,remember=True,capture=dict(path='string(rsi)', argv='opaque(r8,144)', environment='opaque(r9,64)', file_actions='opaque(rdx,128)'),static_add=['validator_spawn_return']),
+        'validator_spawn_return':dict(vm=0xe5385,capture=dict(result='rax & 0xffffffff',child='word(rbp-0xad4) & 0xffffffff'),static_add=['validator_wait_done']),
+        'validator_wait_done':dict(vm=0xe547e,capture=dict(waited='rax & 0xffffffff',child='word(rbp-0xad4) & 0xffffffff',status='word(rbp-0xad8) & 0xffffffff')),
         'identity_gate':dict(vm=0xcde3c,once=False,capture=capture),
         'identity_result':dict(vm=0xcdeb0,once=False,capture=dict(capture,result='rax & 0xffffffff')),
         'identity_reject':dict(vm=0xcdeea,once=False,capture=dict(capture,result='rax & 0xffffffff'))})

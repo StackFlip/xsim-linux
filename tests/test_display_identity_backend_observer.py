@@ -7,10 +7,12 @@ from tools.run_display_owned_server import identity
 
 class BackendTests(unittest.TestCase):
     def test_installed_sites_and_no_calls(self):
-        c=observer.config();self.assertEqual(len(c['initial']),3)
+        c=observer.config();self.assertEqual(len(c['initial']),4)
         text=observer.render(c);self.assertIn('BP_HARDWARE_BREAKPOINT',text)
         self.assertNotIn('gdb.execute("call ',text)
         self.assertEqual(c['stages']['identity_reject']['vm'],0xcdeea)
+        self.assertEqual(c['stages']['validator_spawn']['static_add'],['validator_spawn_return'])
+        self.assertEqual(c['stages']['validator_spawn_return']['static_add'],['validator_wait_done'])
 
     def test_multithread_signals_trap_fault_wait_and_detach(self):
         with contextlib.nullcontext(tempfile.mkdtemp(prefix='display-identity-backend-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures')) as tmp:

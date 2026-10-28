@@ -269,6 +269,20 @@ def audit(report):
      except (FileNotFoundError,ProcessLookupError):pass
     print(json.dumps(dict(unix_time=time.time(),report=str(report),report_sha256=file(report)['sha256'],prefix=v['prefix'],files=files,inventory=rows,server=[r for r in rows if r['argv'].startswith('darlingserver ')],originals=[r for r in rows if '/RuntimeRoot/'in r['maps']],zombies=[dict(pid=r['pid'],starttime=r['starttime'],raw_exit_code=r['raw_exit_code'])for r in rows if r['state']=='Z'],boot=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),mountinfo=Path('/proc/self/mountinfo').read_text()),indent=2))
 
+def prepare_validation_directory(output):
+    """Create the controller-owned output directory before any server exists."""
+    import stat
+    directory = Path(output) / 'validation'
+    directory.mkdir(mode=0o700)
+    st = directory.stat()
+    receipt = dict(path=str(directory), uid=st.st_uid, gid=st.st_gid,
+                   mode=stat.S_IMODE(st.st_mode), inode=st.st_ino, device=st.st_dev,
+                   pid_namespace=os.readlink('/proc/self/ns/pid'),
+                   mount_namespace=os.readlink('/proc/self/ns/mnt'), unix=time.time())
+    (Path(output) / 'validation-directory.json').write_text(json.dumps(receipt, indent=2))
+    return receipt
+
+
 def serve(output,label,prefix):
     import resource
     E=Path(output);label,prefix=label,prefix;out=E/label;out.mkdir()
@@ -276,6 +290,7 @@ def serve(output,label,prefix):
     # Reuse the freshly authenticated real bridge, never a new listener.
     os.environ['XSIM_IOKIT_POWER_BRIDGE']=str(E/'power.sock')
     os.environ.update(XSIM_LSD_RUNTIME_ROOT='/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot',XSIM_LSD_VALIDATION_DIRECTORY=str(E/'validation'))
+    if label == 'candidate': prepare_validation_directory(E)
     resource.setrlimit(resource.RLIMIT_CORE,(0,0));resource.setrlimit(resource.RLIMIT_RTPRIO,(63,63))
     cap='-all,+chown,+dac_override,+fowner,+fsetid,+kill,+setgid,+setuid,+setpcap,+net_bind_service,+net_raw,+sys_chroot,+sys_ptrace,+sys_admin,+mknod,+audit_write,+setfcap'
     tree=OwnedTree(out/'ownership');cmd=Command('server-start',('setpriv','--bounding-set='+cap,'timeout','--kill-after=5','40','darling','shell','/usr/bin/true'),50);pid=tree.spawn(cmd)
@@ -470,95 +485,88 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
     D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
-    observer=None
-    backend_observer=None
-    if os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND"):
-        if send: raise ValueError("backend debugger requires exclusive server tracer ownership")
-        server=json.loads((OUTPUT/"candidate-identity.json").read_text())
-        backend_observer=subprocess.Popen(D+["python3","-B",str(SOURCE_ROOT/"tools/observe_display_identity_backend.py"),"--pid",str(server["pid"]),"--birth",server["starttime"],"--output",str(OUTPUT/"identity-backend")],stdout=(OUTPUT/"backend-launch.stdout").open("wb"),stderr=(OUTPUT/"backend-launch.stderr").open("wb"))
-        wait_passive_ready(backend_observer,OUTPUT/"identity-backend/ready.json")
-    send_observer=None
-    notifyd_observer=None
-    handshake_observer=None
-    lsd_observer=None
-    container_observer=None
-    if container:
-        container_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','container-system','--container-error','--auth-records',str(OUTPUT/'passive-mainlog/summary.json'),'--output',str(OUTPUT/'container-observer')],stdout=(OUTPUT/'container-launch.stdout').open('wb'),stderr=(OUTPUT/'container-launch.stderr').open('wb'))
-        wait_passive_ready(container_observer, OUTPUT/'container-observer/ready.json')
-    if copyout:
-        lsd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','lsd','--container-error','--auth-records',str(OUTPUT/'mainlog-live-auth/capture.json'),'--output',str(OUTPUT/'lsd-observer')],stdout=(OUTPUT/'lsd-launch.stdout').open('wb'),stderr=(OUTPUT/'lsd-launch.stderr').open('wb'))
-        wait_passive_ready(lsd_observer, OUTPUT/'lsd-observer/ready.json')
-    if handshake:
-        handshake_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_handshake.py'),
-            '--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim'),
-            '--output',str(OUTPUT/'handshake-observer'),'--arm-log',str(OUTPUT/'client-main.log')],
-            stdout=(OUTPUT/'handshake-launch.stdout').open('wb'),stderr=(OUTPUT/'handshake-launch.stderr').open('wb'))
-        wait_passive_ready(handshake_observer, OUTPUT/'handshake-observer/armed.json')
-    if send:
-        server=json.loads((OUTPUT/'candidate-identity.json').read_text())
-        send_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_send.py'),
-            '--pid',str(server['pid']),'--birth',server['starttime'],'--output',str(OUTPUT/'send-observer'),'--arm',str(OUTPUT/'request-observer')],
-            stdout=(OUTPUT/'send-launch.stdout').open('wb'),stderr=(OUTPUT/'send-launch.stderr').open('wb'))
-        wait_passive_ready(send_observer,OUTPUT/'send-observer.armed.json')
-    if observe:
-        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/launch_qualified_observer.py'),'--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer',str(SOURCE_ROOT/'tools/observe_display_client_exit.py'),'--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B',str(SOURCE_ROOT/'tools/observe_display_client_exit.py'),'--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim') if environment else '/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')]+(['--environment'] if environment else []),stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
-    if fault:
-        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_client_fault.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
-        wait_passive_ready(observer, OUTPUT/'fault-observer/ready.json')
-    if notifyd:
-        notifyd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--output',str(OUTPUT/'notifyd-observer')],stdout=(OUTPUT/'notifyd-launch.stdout').open('wb'),stderr=(OUTPUT/'notifyd-launch.stderr').open('wb'))
-        wait_passive_ready(notifyd_observer, OUTPUT/'notifyd-observer/ready.json')
-    if registration:
-        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_registration_request.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'request-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
-        wait_passive_ready(observer, OUTPUT/'request-observer/ready.json')
-    if memory:
-        observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_memory_warning.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'memory-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
-        wait_passive_ready(observer, OUTPUT/'memory-observer/ready.json')
-    watch=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
+    observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=watch=None
+    log=None; offset=None
     try:
+        if os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND"):
+            if send: raise ValueError("backend debugger requires exclusive server tracer ownership")
+            server=json.loads((OUTPUT/"candidate-identity.json").read_text())
+            backend_observer=subprocess.Popen(D+["python3","-B",str(SOURCE_ROOT/"tools/observe_display_identity_backend.py"),"--pid",str(server["pid"]),"--birth",server["starttime"],"--output",str(OUTPUT/"identity-backend")],stdout=(OUTPUT/"backend-launch.stdout").open("wb"),stderr=(OUTPUT/"backend-launch.stderr").open("wb"))
+            wait_passive_ready(backend_observer,OUTPUT/"identity-backend/ready.json")
+        if container:
+            container_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','container-system','--container-error','--auth-records',str(OUTPUT/'passive-mainlog/summary.json'),'--output',str(OUTPUT/'container-observer')],stdout=(OUTPUT/'container-launch.stdout').open('wb'),stderr=(OUTPUT/'container-launch.stderr').open('wb'))
+            wait_passive_ready(container_observer, OUTPUT/'container-observer/ready.json')
+        if copyout:
+            lsd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--service','lsd','--container-error','--auth-records',str(OUTPUT/'mainlog-live-auth/capture.json'),'--output',str(OUTPUT/'lsd-observer')],stdout=(OUTPUT/'lsd-launch.stdout').open('wb'),stderr=(OUTPUT/'lsd-launch.stderr').open('wb'))
+            wait_passive_ready(lsd_observer, OUTPUT/'lsd-observer/ready.json')
+        if handshake:
+            handshake_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_handshake.py'),
+                '--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim'),
+                '--output',str(OUTPUT/'handshake-observer'),'--arm-log',str(OUTPUT/'client-main.log')],
+                stdout=(OUTPUT/'handshake-launch.stdout').open('wb'),stderr=(OUTPUT/'handshake-launch.stderr').open('wb'))
+            wait_passive_ready(handshake_observer, OUTPUT/'handshake-observer/armed.json')
+        if send:
+            server=json.loads((OUTPUT/'candidate-identity.json').read_text())
+            send_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_send.py'),
+                '--pid',str(server['pid']),'--birth',server['starttime'],'--output',str(OUTPUT/'send-observer'),'--arm',str(OUTPUT/'request-observer')],
+                stdout=(OUTPUT/'send-launch.stdout').open('wb'),stderr=(OUTPUT/'send-launch.stderr').open('wb'))
+            wait_passive_ready(send_observer,OUTPUT/'send-observer.armed.json')
+        if observe:
+            observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/launch_qualified_observer.py'),'--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer',str(SOURCE_ROOT/'tools/observe_display_client_exit.py'),'--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B',str(SOURCE_ROOT/'tools/observe_display_client_exit.py'),'--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim') if environment else '/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')]+(['--environment'] if environment else []),stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        if fault:
+            observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_client_fault.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+            wait_passive_ready(observer, OUTPUT/'fault-observer/ready.json')
+        if notifyd:
+            notifyd_observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_notifyd.py'),'--output',str(OUTPUT/'notifyd-observer')],stdout=(OUTPUT/'notifyd-launch.stdout').open('wb'),stderr=(OUTPUT/'notifyd-launch.stderr').open('wb'))
+            wait_passive_ready(notifyd_observer, OUTPUT/'notifyd-observer/ready.json')
+        if registration:
+            observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_registration_request.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'request-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+            wait_passive_ready(observer, OUTPUT/'request-observer/ready.json')
+        if memory:
+            observer=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/observe_display_memory_warning.py'),'--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'memory-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+            wait_passive_ready(observer, OUTPUT/'memory-observer/ready.json')
+        watch=subprocess.Popen(D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
         wait_passive_ready(watch, OUTPUT/'watch-ready.json')
-    except BaseException:
-        (OUTPUT/'watch-mainlog-stop').touch()
-        watch.wait(timeout=15)
-        raise
-    log=BASE/'display-l10-prefix/private/var/log/dserver.log'
-    offset=log.stat().st_size
-    try:
+        log=BASE/'display-l10-prefix/private/var/log/dserver.log'
+        offset=log.stat().st_size
         record('original-run',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_ls_client.py'),'container-startup' if container else 'startup' if startup else 'copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],2050 if container else 800 if startup else 550 if copyout else 430)
     finally:
-        if backend_observer is not None:
-            (OUTPUT/'stop').touch()
-            if backend_observer.wait(timeout=120): raise RuntimeError('backend observer failed')
-        if handshake_observer is not None:
-            subprocess.run(D+['touch',str(OUTPUT/'handshake-observer/stop')],check=True)
-            if handshake_observer.wait(timeout=25): raise RuntimeError('handshake observer failed')
-        (OUTPUT/'watch-mainlog-stop').touch();watch.wait(timeout=15)
-        if registration: subprocess.run(D+['touch',str(OUTPUT/'request-observer/stop')],check=True)
-        if notifyd: subprocess.run(D+['touch',str(OUTPUT/'notifyd-observer/stop')],check=True)
-        if observer is not None: observer.wait(timeout=20)
-        if notifyd_observer is not None: notifyd_observer.wait(timeout=120)
-        if lsd_observer is not None:
-            subprocess.run(D+['touch',str(OUTPUT/'lsd-observer/stop')],check=True)
-            if lsd_observer.wait(timeout=120): raise RuntimeError('lsd observer failed')
-        if container_observer is not None:
-            subprocess.run(D+['touch',str(OUTPUT/'container-observer/stop')],check=True)
-            if container_observer.wait(timeout=120): raise RuntimeError('container observer failed')
-        if send_observer is not None:
-            (OUTPUT/'send-observer.stop').touch()
-            if (OUTPUT/'send-observer').exists(): subprocess.run(D+['touch',str(OUTPUT/'send-observer/stop')],check=True)
-            if send_observer.wait(timeout=25): raise RuntimeError('send observer failed')
-        with log.open('rb') as f:
-            import shutil
-            f.seek(offset)
-            with (OUTPUT/'backend-raw.log').open('wb') as out: shutil.copyfileobj(f,out,1024*1024)
-        (OUTPUT/'backend-index.json').write_text(json.dumps(dict(path=str(log),offset=offset,end=log.stat().st_size)))
-        from run_display_ls_client import compare_executed_environment
-        summary=json.loads((OUTPUT/'passive-mainlog/summary.json').read_text())
-        request=json.loads((OUTPUT/'mainlog-request.json').read_text())
-        target='/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim')
-        rows=[compare_executed_environment(request,row) for row in summary['known'].values()
-              if bytes.fromhex(row['argv_hex']).split(b'\0')[0].decode()==target]
-        (OUTPUT/'executed-environment.json').write_text(json.dumps(rows,indent=2)+'\n')
+        # Signal every started controller before waiting. A failed readiness check
+        # must not strand earlier observers, and one failed wait must not skip others.
+        stops = [(backend_observer, OUTPUT/'stop', 120),
+                 (handshake_observer, OUTPUT/'handshake-observer/stop', 25),
+                 (watch, OUTPUT/'watch-mainlog-stop', 15),
+                 (observer, OUTPUT/('request-observer/stop' if registration else 'stop'), 20),
+                 (notifyd_observer, OUTPUT/'notifyd-observer/stop', 120),
+                 (lsd_observer, OUTPUT/'lsd-observer/stop', 120),
+                 (container_observer, OUTPUT/'container-observer/stop', 120),
+                 (send_observer, OUTPUT/'send-observer.stop', 25)]
+        errors=[]
+        for process, marker, timeout in stops:
+            if process is not None:
+                try:
+                    marker.parent.mkdir(parents=True, exist_ok=True)
+                    subprocess.run(D+['touch',str(marker)],check=True)
+                except BaseException as error: errors.append(repr(error))
+        for process, marker, timeout in stops:
+            if process is not None:
+                try:
+                    if process.wait(timeout=timeout): errors.append(str(marker)+' failed')
+                except BaseException as error: errors.append(repr(error))
+        (OUTPUT/'observer-cleanup.json').write_text(json.dumps(dict(errors=errors)))
+        if errors: raise RuntimeError('observer cleanup: '+repr(errors))
+    with log.open('rb') as f:
+        import shutil
+        f.seek(offset)
+        with (OUTPUT/'backend-raw.log').open('wb') as out: shutil.copyfileobj(f,out,1024*1024)
+    (OUTPUT/'backend-index.json').write_text(json.dumps(dict(path=str(log),offset=offset,end=log.stat().st_size)))
+    from run_display_ls_client import compare_executed_environment
+    summary=json.loads((OUTPUT/'passive-mainlog/summary.json').read_text())
+    request=json.loads((OUTPUT/'mainlog-request.json').read_text())
+    target='/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim')
+    rows=[compare_executed_environment(request,row) for row in summary['known'].values()
+          if bytes.fromhex(row['argv_hex']).split(b'\0')[0].decode()==target]
+    (OUTPUT/'executed-environment.json').write_text(json.dumps(rows,indent=2)+'\n')
 
 
 
@@ -634,8 +642,14 @@ def host_container_round():
             record('stage-'+name,transaction(name));staged.append(name)
         host_measure(registration=True,notifyd=True,send=not bool(os.environ.get("XSIM_DISPLAY_IDENTITY_BACKEND")),copyout=True,startup=True,container=True)
     finally:
-        for name in reversed(staged):record('unstage-'+name,transaction(name,True))
-        host_restore()
+        restoration_errors=[]
+        try:
+            for name in reversed(staged):
+                try: record('unstage-'+name,transaction(name,True))
+                except BaseException as error: restoration_errors.append(dict(transaction=name,error=repr(error)))
+        finally:
+            host_restore()
+        if restoration_errors: raise RuntimeError(restoration_errors)
 
 
 def exit78_prepare():

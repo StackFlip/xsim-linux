@@ -85,3 +85,19 @@ class ManagerStaging(unittest.TestCase):
    self.assertEqual((c/'manifest.json').read_bytes(),nested)
    for n in ('lsd','notifyd'):notifyd_selector_transaction(c,out,restore=True,service=n)
    self.assertEqual({str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()},before)
+
+class MemoryGeneratedData(unittest.TestCase):
+ def test_generated_data_preserved_and_partial_cleanup_retries(self):
+  import sys,json
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+  from run_display_ls_client import memory_warning_transaction
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);data=root/'data';data.mkdir();out=root/'out';out.mkdir()
+   memory_warning_transaction(data,out)
+   (data/'var/db/lsd').mkdir(parents=True)
+   (data/'var/db/lsd/result').write_bytes(b'original-generated')
+   (data/'var/run/memory_warning_simulation').unlink();(data/'var/run').rmdir()
+   memory_warning_transaction(data,out,restore=True)
+   self.assertFalse((data/'var').exists())
+   self.assertEqual((out/'memory-generated-var/db/lsd/result').read_bytes(),b'original-generated')
+   row=json.loads((out/'memory-restored.json').read_text());self.assertEqual(len(row['already_absent']),2)

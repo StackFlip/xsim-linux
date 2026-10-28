@@ -54,17 +54,20 @@ discovery's four failures remain a separate unresolved scope.
 
 ## Dispatch availability, 2026-10-28
 
-All three GLM owner children stop on their five-hour capacity limit. Provider
-reports reset `2026-10-29 06:56:55`; its timezone is unspecified. The supplied
-usage image shows100% five-hour and68% weekly usage. Codex child-status checks
-still time out; this is availability, not a technical filter stop. No new
-original result follows. Six partial source files are archived and hash-verified
-in `.cache/evidence/coordinator-capacity-stop-20261028-r1/`, with current worktree
-copies retained uncommitted. Aux has12 reported controller passes but unfinished
-observer qualification; bootstrap has an unqualified tool without its test;
-display stopped in read-only preflight. The replacement coordinator must verify
-and checkpoint those owned partials before resuming live work on an available
-provider. See [handoff](../coordination-2026-10-28.md#provider-capacity-stop-and-coordinator-handoff).
+Codex child dispatch recovers with gpt-6.1-sol, high reasoning and priority
+service. Recovered partial files are verified and committed in 879d414/65a0e82;
+47/5 staged checks pass. Original owner continuations resume with disjoint
+files and containers. Auxiliary mount exposure is integrated as 75e6b21 with 56
+staged checks, but its original volume continuation remains unreached after two
+helper command exits 1. Display's fresh validator/identity/System-path result is
+recorded below. Bootstrap's original unote round and auxiliary's earlier startup
+boundary continue independently. These scoped checks do not replace the failed
+full-discovery scope above.
+
+GLM's historical five-hour stop remains until its reported reset
+`2026-10-29 06:56:55`, timezone unspecified. The usage image records 100% five-hour
+and 68% weekly usage. Exact preservation, failed/recovered dispatches and current
+briefs are linked from the [coordination note](../coordination-2026-10-28.md#recovered-codex-owner-rounds-prepared).
 
 ## Current measured dependencies
 
@@ -73,7 +76,7 @@ provider. See [handoff](../coordination-2026-10-28.md#provider-capacity-stop-and
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
 | Original lsd's selected mount request returns Darwin ENOTSUP after Linux open/stat/close succeed. | Exact common0x80000200/volume0xc0062000/options9/capacity904 request joins the selected runtime26-mount row40 to authenticated getattrlistat. Openat→fd14, statx/close→0; raw-45→cerror45→current-thread errno45→public-1 leaves zero904 bytes unchanged. MountInfoPrepare false/null skips the mount-ID store. Shared global errno78 stays distinct; internal volume-mask rejection is source attribution, not a dynamic branch sample. Supplemental read-only nine-file handoff36888042b2c3c5ed0ccf04dae7367e0167eef6ebdc16fc72febab5435b66e75d verifies.23 qualification/63 affected checks pass. Both binds reverse; accepted3939881/start3743529 passes settled32 and independent checks; retained candidates remain zombies. Original-command0/unload0/outer1/final-settled0 are separate. Selected debugger events195–237 are continuous; bounded server-log windows retain explicit gaps. Evidence: `.cache/evidence/bootstrap-mount-attributes-20261028-r1/report.md`. Next: kernel contract and truthful support for this measured volume request, or exact internal branch observation. |
 | Auxiliary original lsd's selected mount request fails Linux openat with ENOENT before volume packing. | Original lsd116/start3985301 returns a nonnull user container and makes seven nested common0x80000200/volume0xc0062000/options9/cap904 requests. It selects row39/46 host-runtime-mount/FSID(0,0); candidate-prefix openat returns-2, then raw-2/public-1. Preparation remains false/null, VolumeID AL1/null and registration-43. Implemented conservative volume packing passes42 focused/25 observer checks but remains unconsumed by the original. Read-only handofffc6f5c0cb7379399d61276ec4766343539f987758ca0aba623781f2d4fa5c3d3 verifies2472 payloads; provider94d5b800's adapters match measured65425a4d. All three original windows and prior failures stay recorded. Aux restores ten providers/metadata/device baseline and stops; installed inode equality unmeasured. Post-capture expected-snapshot guards have separate test coverage. Evidence: `.cache/evidence/native-lsd-volume-attributes-20261028-r1/report.md`. Next: expose the exact selected read-only mount in the owned candidate namespace, then measure actual packing/preparation/FSID getter/store. No bootstrap installation. |
-| Original display audited identifier request rejects false SignedMainValidity before lsd throws. | Two target93/op11 requests sample valid0, identityBytes22/empty vector, then computed/backend-22 at Process::codeSigningStatus0xcdeea. Full tokens join process47/epoch2/auditPID93/version105 to original lsd1518/birth4088215 and manager1552/thread1587, then NULL/error98 and pre-cleanup throw. Load validation logs crypto_error95/valid0; configured output directory is absent. Missing-directory ENOTSUP attribution remains source-and-state inference; exact validator branch/public errno are unsampled. Source/build pins authenticate actual serverb8940fae, not older85af provenance. Final56 focused checks pass. Five transactions and exact metadata restore; accepted1683/server1691/start4102947 passes providers/assets/bridge/Mach/data/census, preserving deadline miss/ECHILD. Evidence: `.cache/evidence/display-identity-backend-20261028-r1/report.md`. Next: create the owned validation directory before startup, then measure unchanged validator spawn/wait/result and resulting genuine validity/identifier/container outcomes. |
+| Original display lsd reaches its System container path; the next user-container/check-in operation is unmeasured. | Creating the owned validation directory before startup lets the unchanged validator spawn child 2566 and wait successfully with status 0, output ACCEPT. Genuine scoped validity 1 permits two authenticated target 103/op 11 IDENTITY 0 results, matching original lsd 2561/birth4570780/process 56/epoch2/audit version 125 and manager 2602/thread 2635. Native identifier com.apple.lsd and client are nonnull; lsd receives its System path before cleanup. Raw error slots 1, unrelated IDENTITY-22, TEAMID-2 and status_authority0/full_image_verdict_match0 remain separate. Initial 58/final 60 qualifications pass. Five transactions and generated-data preservation restore accepted owner 2817/server 2825/birth4610152 with ten providers/687 assets/accounts/bridge/Mach/data/quiet census. Candidate deadline miss then ECHILD and earlier rollback failures stay recorded. Evidence: `.cache/evidence/display-validation-directory-20261028-r2/report.md`. Next: measure the actual operation after the successful System path on the unchanged validated composition. No own check-in, mapdb, GUI or ledger-count clear. |
 
 Read-only [volume-contract analysis](../kernel-volume-attributes-contract-20261028.md)
 identifies CAPABILITIES as the nested preparation decoder's only required

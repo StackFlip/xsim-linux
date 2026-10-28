@@ -653,12 +653,22 @@ def memory_warning_transaction(data, output, restore=False):
     if restore:
         state = json.loads(receipt.read_text())
         assert state['data'] == str(data)
+        preserved={}; already_absent=[]
         for name in reversed(state['created']):
             path = Path(name)
+            if not path.exists() and not path.is_symlink():
+                already_absent.append(name)
+                continue
             row = state['created'][name]
             st = path.lstat()
             assert (st.st_dev, st.st_ino) == (row['dev'], row['ino'])
-            if stat.S_ISDIR(st.st_mode): path.rmdir()
+            if stat.S_ISDIR(st.st_mode):
+                if any(path.iterdir()):
+                    destination=output/('memory-generated-'+path.name)
+                    assert not destination.exists()
+                    path.rename(destination)
+                    preserved[name]=str(destination)
+                else: path.rmdir()
             else:
                 assert st.st_size == 0 and path.read_bytes() == b''
                 path.unlink()
@@ -666,7 +676,7 @@ def memory_warning_transaction(data, output, restore=False):
             path = Path(name); st = path.lstat()
             assert (st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid) == tuple(row[k] for k in ('dev','ino','mode','uid','gid'))
             os.utime(path, ns=(row['atime_ns'],row['mtime_ns']), follow_symlinks=False)
-        (output/'memory-restored.json').write_text(json.dumps(dict(restored=True, baseline=state['baseline']),indent=2))
+        (output/'memory-restored.json').write_text(json.dumps(dict(restored=True, baseline=state['baseline'],preserved=preserved,already_absent=already_absent),indent=2))
         return
     assert not receipt.exists()
     state = dict(data=str(data),baseline={},created={})
