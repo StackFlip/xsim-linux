@@ -230,3 +230,23 @@ backend. No provider change, metric clear or GUI claim follows. Cutoff02:00
 Beirut holds, with return/cleanup target01:45.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Lifetime/dispatch checkpoint committed; interposition round dispatched
+
+Bootstrap lifetime/dispatch result commits as a510489 with77 staged checks in
+73.580seconds. The57 capture qualifications and14 affected checks retain
+their distinct scope; no full-discovery claim follows for this later source.
+
+Bootstrap next qualifies a temporary authored forwarding/counting interpose
+library in a real Darwin fixture and the actual original getmntinfo/getfsstat
+route. It publishes no ID or registry and preserves installed provider bytes.
+Brief and dispatch receipt are `bootstrap-interpose-brief.md` and
+`bootstrap-interpose-dispatch.json` under
+`.cache/evidence/coordinator-prerequisites-dispatch-20261029-r1/`.
+Display's real managed-service/original lookup and auxiliary's original
+launchctl/lsd continuations retain separate owner containers and source scopes.
+All three use Codex gpt-6.1-sol/high/priority. The user's01:00 GLM reset changes
+its eligibility only. Return/cleanup target01:45 and stop/checkpoint/laptop
+power-off at02:00 Beirut remain binding.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
