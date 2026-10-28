@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's MountInfoPrepare returns false after its selected mount's filtered attribute request returns -1, leaving the initialized volume-ID field zero.
-Evidence: `.cache/evidence/bootstrap-mount-attributes-20261028-r1/report.md`.
-Next: Hand the selected mount request with measured raw -45 and thread errno45 to kernel for truthful volume-attribute support or an exact internal rejecting-branch sample.
+Blocker: Original lsd's CoreServicesInternal volume-ID constructor receives the selected mount's zero filesystem ID and returns null; registration returns -10813.
+Evidence: `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md`.
+Next: Trace the original zero-filesystem-ID VolumeID fallback for this authenticated read-only mount before proposing any backend change.
 
 ## Queued after current work
 
@@ -14620,3 +14620,53 @@ Only this history and the observer/test changed. Status, the queued question,
 shared notes, metrics and gates are unchanged; commit remains with coordinator.
 Next: observe a current disabled delete without EV_ENABLE and join its terminal
 callback, acknowledgement and consuming receive in that same measured generation.
+
+## 2026-10-28: selected-volume receiving and actual zero-ID constructor
+
+Evidence: `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md`.
+The preceding focused synthetic replay ran only the three named nested prelookup
+cases, all passing in 39.619 seconds with diagnostics. Their staged-suite failures
+remain unreproduced. Retention preserves timeout streams, pipe holders, thread
+wait/syscall context and gate/deadline timing. No fixture lifecycle repair or
+seven-second bound/assertion change. Host profiler flush permission failure and
+instrumentation limits remain in the separate replay report.
+
+The complete read-only handoff fc6f5c0c authenticates all 2472 payloads and pins
+canonical provider 94d5b800 over rollback/base 800519f4, with measured 65425a4d
+adapter bytes. Bootstrap composed the complete frozen candidate, retained all
+diagnostics and rollback, and reused new owned prefix bv1p across three original
+captures. Shared receiver/controller dependencies were frozen and never edited.
+
+First capture reaches userContainerURL entry then bounds. Second captures the
+actual record, preparation and getter/store before a cached-path duplicate
+hardware-role observer error. Both failures remain. A focused remove-before-rearm
+transition repair passes final 38-test independent qualification. The final
+original lsd3947746/start4946152 records 367 events, following-operation, error
+null, natural debugger exit0 and actual detach with TracerPid0. Four receiving
+tests and the three maintenance cases pass. No full discovery claim.
+
+The primary exact common0x80000200/volume0xc0062000/options9/cap904 request returns
+raw/public0 with fixed136/full140 and only RETURNED_ATTRS/CAPABILITIES marked
+returned; individual capabilities remain unknown. Current full selected storage
+uniquely matches row40/runtime26-mount. The actual expanded read-only opened
+object is device126/inode1 and its fstatfs FSID is (0,0). This is independent
+bootstrap evidence, separate from aux's row39/host-runtime-mount.
+
+The initialized attributes allocation and MobileCoreTypes.bundle URL join the
+successful preparation to the actual FSID getter, zero return and executed zero
+store at attributes+0x70. The same constructor receives0 and returns AL1/null.
+All three captured VolumeID constructors do so; final registration is-10813.
+Two later same-mask requests name bv1p and fail with zero buffers. Their distinct
+scopes remain explicit failures and do not replace the primary selected row.
+
+Original-command0 and unload0 remain separate from outer1 on immediate accepted
+startup membership. Both binds reverse; settled34 and independent owner/Mach/
+bridge/closing checks pass accepted85fc6aad/r45/v83 server3947980/start4980771,
+ten providers,72 assets,22 inventory entries, checked accounts and five roles. Real bridge
+598907/start528859 is unchanged. No originals or tracers remain. All three
+original windows are closed. The unote r3 stays Unverified and queued. Shared
+PORTING/metrics and other-owner index entries are untouched; coordinator commits.
+Next: trace the original zero-filesystem-ID fallback on this same mount, without
+substituting a different zero-FSID row or inventing an identity.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

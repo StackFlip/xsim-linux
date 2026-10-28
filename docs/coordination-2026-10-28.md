@@ -2222,3 +2222,42 @@ Bootstrap volume receiving and auxiliary port-state results have also landed
 and are awaiting their separate coordinator integrations.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap consumes the volume record and prepares with zero FSID
+
+Reviewed `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md`.
+Root verifies all five owned source/test pins and the final38 qualification
+inputs. Direct stream checks find one result with367 events and error null.
+The selected original return is0 with a904-byte buffer whose record words are
+140/RETURNED_ATTRS/CAPABILITIES/0/0/0, invalid empty name96/1 and unknown
+capabilities. The actual preparation returns1. The same URL and initialized
+allocation join the zero FSID read, getter0, executed store0 and constructor
+AL1/null; final registration remains-10813. Verification is
+`.cache/evidence/coordinator-bootstrap-volume-integration-20261028-r1/verification.json`.
+
+Complete read-only handofffc6f5c0c authenticates2472 payloads and canonical
+provider94d5b800 over rollback800519f4. The measured65425a4d adapter pair is
+preserved on owned bv1p. This is an actual original decoder/preparation advance,
+independent of auxiliary's startup path. The primary selected row40 and opened
+runtime object are authenticated. Later requests for bv1p itself fail and stay
+separate. Three original captures are closed, including earlier bounded and
+duplicate-hardware-role failures. Final38 observer/four receiving checks pass;
+no full-discovery result follows. Only a completed capture with actual detach
+publishes the existing controller's byte-identical completion input.
+
+Original-command0/unload0 remain separate from immediate accepted membership
+refusal/outer1. Both binds reverse; settled34 and independent owner, Mach and
+real bridge checks restore85fc6aad/r45/v83 on server3947980/start4980771. Shared
+runtime dependencies remain frozen. Status, PORTING and the dependency index
+now name the zero-ID constructor and registration failure. The next original
+question traces its actual zero-FSID fallback on this same mount; no backend,
+identity substitute or registry is proposed yet. Ledger arithmetic and GUI
+acceptance remain unchanged. Unote stays Unverified and queued.
+
+The separate retention-only replay passes the three failed synthetic cases
+without reproducing them. Bounds/assertions and the C fixture are unchanged;
+the profiler flush permission failure is retained. Helper-test retention is
+kept for a separate commit and affected-suite revalidation; this volume result
+does not erase the refused278-case or older full-discovery scopes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
