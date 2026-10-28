@@ -134,3 +134,23 @@ root verification is
 This maintenance changes no original-process Blocker or metric.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Full-discovery checkpoint and auxiliary original continuation
+
+The preserved-base full discovery and two harness changes commit as7201e94.
+Normal staged checks pass. The1381-test result covers abf0726 plus its explicit
+overrides; later source and complete immutable closure remain outside that
+claim. The missing launch-time registration-config pin is queued for a future
+export, without replaying the clean suite before this cutoff.
+
+Auxiliary is released from synthetic maintenance and dispatched to fresh
+original launchctl1023 handling/reply and authenticated lsd startup. Its brief
+uses the narrow start-boundary path without the incomplete704 port observer.
+The demonstrated image-association defect is preparation to fix and qualify,
+not a claimed runtime cause. Brief and dispatch receipt are
+`.cache/evidence/coordinator-prerequisites-dispatch-20261029-r1/aux-brief.md` and
+`aux-dispatch.json` there. Display/bootstrap retain their separate owner tasks.
+All three use Codex gpt-6.1-sol/high/priority and aim to restore/return by01:45
+Beirut before the user's02:00 checkpoint/power-off. No metric changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
