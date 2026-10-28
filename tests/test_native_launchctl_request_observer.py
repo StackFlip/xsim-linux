@@ -32,3 +32,37 @@ class PassiveTests(unittest.TestCase):
         self.assertFalse(pending)
         r.update_calls([line,'Received call #60 (sem) from PID 119 (42), TID 119 (42)'],pending)
         self.assertEqual(pending[(119,119)]['number'],60)
+
+    def test_passive_readiness_and_stop_are_finite(self):
+        import tempfile,threading
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);stop=threading.Event();ready=threading.Event()
+            stop.set()
+            r.observe(root/'capture',root/'absent-log',stop,ready)
+            self.assertTrue(ready.is_set())
+            self.assertEqual(__import__('json').loads((root/'capture/pending.json').read_text()),[])
+            self.assertTrue((root/'capture/receipt.json').exists())
+
+    def test_current_sample_authenticates_namespaces_and_fds(self):
+        sample=r.capture(os.getpid())
+        self.assertEqual(sample['namespaces']['mnt'],os.readlink('/proc/self/ns/mnt'))
+        self.assertIn('1',sample['fds'])
+        self.assertEqual(sample['pid'],os.getpid())
+
+    def test_linux_pathname_arguments_and_nested_s2c(self):
+        self.assertEqual(r.pathname_argument('6 0x1234 0x4567'.split()),0x1234)
+        self.assertEqual(r.pathname_argument('257 0xffffff9c 0x5678'.split()),0x5678)
+        self.assertIsNone(r.pathname_argument(['running']))
+        pending={}
+        r.update_calls(['Received call #38 (mach) from PID 67 (21), TID 67 (21)',
+                        'Received call #86821393 (dserver_callnum_s2c) from PID 67 (21), TID 67 (21)'],pending)
+        self.assertEqual(pending[(67,67)]['number'],38)
+
+    def test_finite_samples_retain_disappearance(self):
+        import tempfile,json
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d,patch.object(r,'capture',side_effect=FileNotFoundError),patch.object(r.time,'sleep'):
+            r.sample_current(123,Path(d)/'samples',2)
+            self.assertEqual(len(list((Path(d)/'samples').glob('*.json'))),2)
+        with self.assertRaises(ValueError):r.sample_current(1,'unused',101)

@@ -310,12 +310,40 @@ def summarize(attempt):
     return summary
 
 
+def boundary_capture(controller, stop):
+    """Passive current-call evidence while retaining qualified volume continuation."""
+    from tools.observe_native_launchctl_request import observe
+    ready=threading.Event()
+    errors=[]
+    def passive():
+        try:observe(controller.OUT/'passive',controller.PREFIX/'private/var/log/dserver.log',stop,ready)
+        except BaseException as error:errors.append(repr(error));ready.set()
+    worker=threading.Thread(target=passive)
+    worker.start()
+    try:
+        if not ready.wait(10):raise RuntimeError('passive readiness deadline')
+        if errors:raise RuntimeError(errors)
+        controller.save('passive-ready',dict(unix=time.time()))
+        # Same qualified volume renderer; stop immediately when the helper ends.
+        try:capture(controller,stop)
+        except RuntimeError:
+            if not stop.is_set():raise
+    finally:
+        stop.set();worker.join(10)
+        controller.save('passive-completion',dict(alive=worker.is_alive(),errors=errors))
+        if worker.is_alive() or errors:raise RuntimeError('passive completion failed: '+repr(errors))
+
+
 def main():
     if '--access-check' in sys.argv:
         return access_check(sys.argv[sys.argv.index('--access-check')+1])
+    global OUT
+    boundary='--start-boundary' in sys.argv
+    if boundary:OUT=D/'native-lsd-start-boundary-20261028-r1'
     verify_candidate_provider(BUILD/'provider',PROVIDER_PIN)
     forwarded=[flag for flag in ['--attempt5','--attempt4','--attempt3','--attempt2'] if flag in sys.argv]
     attempt=forwarded[0][2:] if forwarded else 'attempt1'
+    if boundary:forwarded.append('--start-boundary')
     r.OUT=OUT/attempt;r.OUT.mkdir(parents=True,exist_ok=True)
     r.PREFIX=PREFIX;r.PREPARED=STAGE;r.FROZEN=BUILD;r.PIN=PIN;r.PREPARED_PROVIDER_PIN=PROVIDER_PIN
     if '--summarize' in sys.argv:
@@ -324,7 +352,8 @@ def main():
         prior=json.loads((PREVIOUS/'attempt2/original-pins.json').read_text())
         r.DMG_PIN=prior['dmg_sha256']
         r.save('inherited-dmg-pin',dict(source=str(PREVIOUS/'attempt2/original-pins.json'),source_sha256=r.sha(PREVIOUS/'attempt2/original-pins.json'),dmg_sha256=r.DMG_PIN))
-    r.CAPTURE=capture;r.AFTER_START=authenticate_selected_table
+    r.BOUNDARY=boundary
+    r.CAPTURE=boundary_capture if boundary else capture;r.AFTER_START=authenticate_selected_table
     r.AFTER_MOUNT=expose_selected_mount;r.BEFORE_RESTORE=unwind_layers
     if '--repair-overlay' in sys.argv:
         r.save('overlay-relocation-correction',relocate_overlay(D/'native-lsd-resource-identifier-20261028-r1/overlay',STAGE/'overlay'));return 0

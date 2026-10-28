@@ -70,3 +70,20 @@ class AuxControllerTests(unittest.TestCase):
         env=dict(installed=True,run=Mock(),caller=[],stage=Path('/stage'),PREFIX=Path('/prefix'),processes=lambda:[],BEFORE_RESTORE=Mock(side_effect=RuntimeError('unmount failed')),target=target)
         with self.assertRaisesRegex(RuntimeError,'unmount failed'):exec(compile(ast.fix_missing_locations(node),'actual-restoration','exec'),env)
         target.write_bytes.assert_not_called()
+
+    def test_helper_end_stops_observer_with_finite_deadline(self):
+        from unittest.mock import Mock,patch
+        observer=Mock();observer.is_alive.return_value=False;stop=Mock()
+        with patch.object(r,'save'):
+            r.finish_boundary_observer(observer,stop)
+        stop.set.assert_called_once();observer.join.assert_called_once_with(15)
+        observer.is_alive.return_value=True
+        with patch.object(r,'save'),self.assertRaisesRegex(RuntimeError,'finite cleanup'):
+            r.finish_boundary_observer(observer,stop)
+
+    def test_successful_spawn_allows_bounded_continuation(self):
+        from unittest.mock import Mock,patch,call
+        observer=Mock();observer.is_alive.return_value=False
+        with patch.object(r,'save'):r.finish_boundary_observer(observer,Mock(),60)
+        self.assertEqual(observer.join.call_args_list,[call(60),call(15)])
+        with self.assertRaises(ValueError):r.finish_boundary_observer(observer,Mock(),61)

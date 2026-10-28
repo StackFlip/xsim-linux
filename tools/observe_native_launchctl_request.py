@@ -35,14 +35,30 @@ def frames(raw,sp):
     return result
 
 
+def pathname_argument(fields):
+    """x86_64 Linux stat/lstat/access/open and *at path argument."""
+    if not fields:return None
+    index={2:1,4:1,6:1,21:1,257:2,262:2,332:2}.get(int(fields[0])) if fields[0].isdigit() else None
+    return int(fields[index],16) if index is not None else None
+
+
 def capture(pid):
     row=identity(pid);p=Path('/proc')/str(pid);row['maps']=(p/'maps').read_text();row['unix']=time.time()
+    row['namespaces']={n:os.readlink(p/'ns'/n) for n in ('pid','mnt','user','net')}
+    row['fds']={}
+    for fd in (p/'fd').iterdir():
+        try:row['fds'][fd.name]=os.readlink(fd)
+        except FileNotFoundError:pass
     row['tasks']=[]
     for t in (p/'task').iterdir():
         status=(t/'status').read_text()
         if int(next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:'))):raise ValueError('already traced')
         call=(t/'syscall').read_text();task=dict(tid=int(t.name),syscall=call,status=status,frames=[])
         fields=call.split()
+        address=pathname_argument(fields)
+        if address:
+            try:task['pathname']=memory(pid,address,1024).split(b'\0',1)[0].decode(errors='replace')
+            except (OSError,ValueError) as error:task['pathname_error']=repr(error)
         if fields and fields[0]=='47':
             sp=int(fields[-2],16)
             end=next(int(l.split()[0].split('-')[1],16) for l in row['maps'].splitlines() if int(l.split()[0].split('-')[0],16)<=sp<int(l.split()[0].split('-')[1],16))
@@ -67,6 +83,7 @@ def update_calls(lines,pending):
         call=re.search(r'Received call #(\d+) .*from PID (\d+) \((\d+)\), TID (\d+) \((\d+)\)',line)
         if call:
             number,pid,dpid,tid,dtid=map(int,call.groups())
+            if 'dserver_callnum_s2c' in line:continue
             pending[(pid,tid)]=dict(number=number,darwin_pid=dpid,darwin_tid=dtid,line=line,reads=[],queue=[])
             continue
         actor=re.search(r'\[P:(\d+)\(\d+\)\]\[T:(\d+)\(\d+\)\]',line)
@@ -80,10 +97,11 @@ def update_calls(lines,pending):
         if 'kmsg' in line:row['queue'].append(line)
 
 
-def observe(out,log,stop):
+def observe(out,log,stop,ready=None):
     out=Path(out);out.mkdir();log=Path(log);offset=log.stat().st_size if log.exists() else 0
     seen={};last={};start=time.time();logid=None;pending={};carry=b''
     with (out/'lifecycle.jsonl').open('x') as events,(out/'current-dserver.log').open('xb') as stream:
+        if ready is not None:ready.set()
         while not stop.is_set():
             if log.exists():
                 st=log.stat();key=(st.st_dev,st.st_ino)
@@ -119,4 +137,22 @@ def observe(out,log,stop):
                     events.write(json.dumps(dict(unix=time.time(),pid=p.name,error=repr(e)))+'\n')
             events.write(json.dumps(dict(unix=time.time(),processes=list(now.values())))+'\n');events.flush()
             stop.wait(.2)
+    (out/'pending.json').write_text(json.dumps(list(pending.values()),indent=2))
     (out/'receipt.json').write_text(json.dumps(dict(passive=True,ptrace=False,signals=False,started=start,finished=time.time(),log_end=offset,log_identity=logid)))
+
+
+def sample_current(pid, out, count=40):
+    """Finite passive samples; no signals or ptrace, retain transient races."""
+    if not 1<=count<=100:raise ValueError('bounded sample count required')
+    out=Path(out);out.mkdir()
+    for index in range(count):
+        try:row=capture(pid)
+        except (OSError,ValueError) as error:row=dict(error=repr(error),unix=time.time())
+        (out/('%03d.json'%index)).write_text(json.dumps(row))
+        time.sleep(.1)
+
+
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser();parser.add_argument('--sample-pid',type=int,required=True);parser.add_argument('--output',required=True)
+    args=parser.parse_args();sample_current(args.sample_pid,args.output)

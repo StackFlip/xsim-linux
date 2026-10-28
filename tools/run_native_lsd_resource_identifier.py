@@ -21,6 +21,7 @@ CAPTURE=None
 AFTER_START=None
 AFTER_MOUNT=None
 BEFORE_RESTORE=None
+BOUNDARY=False
 PREPARED_PROVIDER_PIN='b5b08f266d2accbef088c7ceca2b8b9e18d702996b45266e31d213b9a70cf8f8'
 PREPARED=None
 FROZEN=None
@@ -39,6 +40,15 @@ def run(name,cmd,timeout=120,check=True):
     save(name,receipt)
     if check and code:raise RuntimeError(f'{name}: exit {code}')
     return code
+
+def finish_boundary_observer(observer, stop, grace=0):
+    if not 0<=grace<=60:raise ValueError('bounded continuation grace required')
+    if grace:observer.join(grace)
+    stop.set()
+    observer.join(15)
+    save('observer-completion',dict(alive=observer.is_alive(),helper_returned=True))
+    if observer.is_alive():raise RuntimeError('observer failed finite cleanup')
+
 
 def processes():
     rows=[]
@@ -149,12 +159,19 @@ def inner():
         observer=threading.Thread(target=capture if CAPTURE else observe,args=() if CAPTURE else (OUT/'passive',PREFIX/'private/var/log/dserver.log',stop))
         observer.start()
         try:
+            if BOUNDARY:
+                deadline=time.monotonic()+10
+                while not (OUT/'passive-ready.json').exists() and not errors and time.monotonic()<deadline:time.sleep(.05)
+                if errors or not (OUT/'passive-ready.json').exists():raise RuntimeError('observer readiness failed')
             run('genuine-start',command,150,False)
             save('natural-command-return',dict(unix=time.time(),processes=processes()))
-            if CAPTURE:observer.join(400)
+            if BOUNDARY:
+                finish_boundary_observer(observer,stop,60 if 'Original launch_sim_spawn result=0' in (OUT/'genuine-start.stdout').read_text() else 0)
+            elif CAPTURE:observer.join(400)
             else:time.sleep(60)
         finally:
-            stop.set();observer.join()
+            stop.set();observer.join(20)
+            if observer.is_alive():raise RuntimeError('observer cleanup deadline')
         if errors:raise RuntimeError(errors)
         save('after-genuine-start',processes())
     finally:
