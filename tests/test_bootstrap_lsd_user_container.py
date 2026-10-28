@@ -1,0 +1,84 @@
+import tempfile
+import unittest
+from pathlib import Path
+from tools.run_bootstrap_lsd_user_container import clear_marker
+
+
+class MarkerRecoveryTests(unittest.TestCase):
+    def test_absent_pid_is_preserved_as_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix=Path(directory); marker=prefix/'.init.pid';marker.write_text('123\n')
+            archive=prefix/'archive'
+            result=clear_marker(prefix,archive,[])
+            self.assertEqual(result['stale_pid'],123)
+            self.assertEqual(archive.read_text(),'123\n')
+            self.assertFalse(marker.exists())
+
+    def test_reused_pid_refuses_even_for_unrelated_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix=Path(directory);marker=prefix/'.init.pid';marker.write_text('123\n')
+            with self.assertRaises(ValueError):clear_marker(prefix,prefix/'archive',[dict(pid=123)])
+            self.assertTrue(marker.exists())
+
+    def test_symlink_refuses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix=Path(directory);(prefix/'other').write_text('123');(prefix/'.init.pid').symlink_to('other')
+            with self.assertRaises(ValueError):clear_marker(prefix,prefix/'archive',[])
+
+    def test_activation_refusal_does_not_stop_owner(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as controller
+        with patch.object(controller,'run',side_effect=RuntimeError('owner mismatch')) as run:
+            with self.assertRaisesRegex(RuntimeError,'owner mismatch'):controller.measure()
+            self.assertEqual(run.call_count,1)
+            self.assertEqual(run.call_args.args[0],'owner-before-activation')
+
+    def test_candidate_failure_attempts_restoration(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as controller
+        calls=[]
+        def run(label,*args,**kwargs):
+            calls.append(label)
+            if label=='install-candidate':raise RuntimeError('install refused')
+        with patch.object(controller,'run',side_effect=run), patch.object(controller,'start') as start:
+            with self.assertRaisesRegex(RuntimeError,'install refused'):controller.measure()
+            self.assertEqual(calls[-4:],['stop-candidate','restore-accepted-files','archive-accepted-stopped-marker','owner-restored'])
+            start.assert_called_once_with('accepted','restored')
+
+    def test_saved_mach_arguments_decode_and_clip(self):
+        import struct
+        from tools.run_bootstrap_lsd_user_container import decode_wait_stack
+        stack=bytearray(256);base=0x1000;fp=base+200;kernel=0x100000
+        struct.pack_into('<QQ',stack,16,fp,kernel+0x68c02)
+        struct.pack_into('<Q',stack,200-0x10,0x2222)
+        for off,value in [(0x14,0x700420e),(0x18,0),(0x1c,16384),(0x20,0x1303),(0x24,0)]:
+            struct.pack_into('<I',stack,200-off,value)
+        result=decode_wait_stack(stack,base,kernel)
+        self.assertEqual(result,[dict(frame=fp,message=0x2222,options=0x700420e,send_size=0,
+                                      receive_size=16384,receive_name=0x1303,timeout=0)])
+        self.assertEqual(decode_wait_stack(stack[:64],base,kernel),[])
+
+    def test_only_authenticated_zombie_marker_can_be_archived(self):
+        with tempfile.TemporaryDirectory() as directory:
+            prefix=Path(directory);marker=prefix/'.init.pid';marker.write_text('123\n')
+            process=dict(pid=123,start='55',state='Z',comm='darlingserver')
+            with self.assertRaises(ValueError):clear_marker(prefix,prefix/'archive',[process],dict(pid=123,start='54'))
+            process['state']='S'
+            with self.assertRaises(ValueError):clear_marker(prefix,prefix/'archive',[process],dict(pid=123,start='55'))
+            process['state']='Z'
+            clear_marker(prefix,prefix/'archive',[process],dict(pid=123,start='55'))
+            self.assertEqual((prefix/'archive').read_text(),'123\n')
+
+    def test_shutdown_must_settle_before_installation(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as controller
+        live=[dict(comm='mldr',state='S')];dead=[dict(comm='mldr',state='Z')]
+        with patch.object(controller,'census',side_effect=[live,dead]),patch.object(controller.time,'sleep') as sleep:
+            controller.wait_quiet()
+            sleep.assert_called_once_with(.1)
+
+    def test_quiescence_timeout_never_writes_or_signals(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as controller
+        with patch.object(controller,'census',return_value=[dict(comm='mldr',state='S')]):
+            with self.assertRaisesRegex(RuntimeError,'no provider write'):controller.wait_quiet(timeout=0)

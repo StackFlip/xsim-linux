@@ -1,0 +1,51 @@
+# Coordination, 2026-10-28
+
+## Bootstrap original user-container exchange resumed
+
+User direction resumes the original agent containermanagerd / lsd exchange on
+xsim-bootstrap after recovery commits 04ef4fb and a0e2f57. Display runs separately.
+No commit or delegation is authorized for this implementation dispatch.
+The exact brief is `.cache/evidence/bootstrap-lsd-user-container-20261028-r1/technical-brief.md`,
+SHA256 `5f37eb4bc8a90b7b5a529ab9f367601b7ca136ed98a4598115d68f6d83d7867b`.
+Historical controller source pins were read as references only. Newly executed
+control code lives in tools/run_bootstrap_lsd_user_container.py with its test.
+Recovery remounts the runtime read-only, matches the original DMG pin, starts a
+fresh bootstrap host bridge, and verifies accepted85fc6aad/r45/v83 on fresh
+server95/start529220 before candidate activation. Historical PIDs are not reused
+as identity. The retained b54p/frozen6ae15b23 candidate and account data are reused.
+The completed result and restoration receipts are recorded below. The directory-enumeration Cocoa256/POSIX45
+diagnostic remains separate from any later user-container operation.
+
+Actual contributing model for this dispatch is OpenAI gpt-6.1-sol, per T3 runtime
+metadata. No inherited GLM report trailer is attributed to this implementation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap measured result
+
+Original lsd923/start552965 and agent containermanagerd1072/start574549 are
+authenticated. The later userContainerURL call uses receive-only0x700420e;
+request ID0x40000000/288bytes queues on0x579c046c62d8. Agent KQ137 consumes that
+queue and replies before cleanup. All4260 sampled reply bytes match lsd's4352-byte
+copyout; Mach returns0. The original registration observer then measures
+NSURLVolumeURLKey success, followed by the volume node's
+NSURLFileResourceIdentifierKey lookup returning false/null and registration-43
+with Cocoa260/POSIX2. Its concrete syscall/error producer remains unmeasured.
+Keep the independent Cocoa256/POSIX45 enumeration diagnostic separate.
+
+The one original execution exits0 in925.826seconds, finalizes its log and is not
+replayed. Initial restoration refuses during shutdown quiescence; the bounded
+wait correction and regression tests pass. A wrong verifier root comparison is
+corrected to separately authenticate Linux / and Darwin /v. The final accepted
+owner1558/start638162 passes ten providers,72assets,full22inventory,three account
+files/aliases,five host roles and no originals/tracers, including after tests.
+Fresh host bridge598907/start528859 remains. Candidate b54p is retained stopped.
+All26 final focused tests pass, zero skips; no fresh full-suite result is claimed.
+Evidence is `.cache/evidence/bootstrap-lsd-user-container-20261028-r1/report.md`
+and adjacent measurement-summary.json. Metrics69/60/9 and four false GUI checks
+remain. No commit or delegation. The coordinator can commit the six owned files
+listed in the report, preserving concurrent display work.
+
+Next original-process question: which concrete path and filesystem operation
+makes the volume-node file-resource-identifier lookup fail before registration-43?
+No speculative backend redesign is assigned.

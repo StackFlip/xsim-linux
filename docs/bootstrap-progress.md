@@ -1,7 +1,44 @@
 ## Status
-Blocker: Original lsd completes its system-container-path IPC, then waits in a later Mach call whose options, message ID and caller are unmeasured; its user-container exchange and application registration remain unproved.
-Evidence: `.cache/evidence/bootstrap-container-manager-startup-20261027-r1/measurement-summary.json`.
-Next: Authenticate original agent containermanagerd and join the later live lsd user-container request through its reply before cleanup, then measure registration.
+Blocker: Original lsd reaches MobileCoreTypes registration, where the volume node's NSURLFileResourceIdentifierKey lookup returns false with no value and registration returns -43 with Cocoa260/POSIX2; the producing filesystem call is uncaptured.
+Evidence: `.cache/evidence/bootstrap-lsd-user-container-20261028-r1/report.md`.
+Next: Capture the original volume-node file-resource-identifier lookup's concrete path and failing filesystem operation before proposing a backend change.
+
+## Agent user-container reply and next registration failure, 2026-10-28
+
+One fresh original run authenticates lsd923/start552965/Darwin81 and original
+agent containermanagerd1072/start574549/Darwin157, including the genuine seven
+agent arguments and proxy-to-exec lifetime. The later synchronous userContainerURL
+request has ID0x40000000/288bytes, body264, wait options0x700420e, receive size16384,
+name0x1403 and timeout0. Agent KQ137 consumes its queue0x579c046c62d8 and replies;
+all4260 sampled payload bytes match lsd's4352-byte copyout. Mach returns0 before
+cleanup. ReplyContainerSet supplies the com.apple.lsd InternalDaemon path.
+Functional check-in/consumption is proved; the bootstrap_check_in register is not.
+
+The existing qualified registration observer records28events and detaches cleanly.
+NSURLVolumeURLKey succeeds and yields a volume node; its next
+getResourceValue:forKey:options:error: request for NSURLFileResourceIdentifierKey
+returns false with null value. Error conversion records Cocoa260/POSIX2 and the
+original registration return is-43. The direct error producer and concrete syscall
+remain uncaptured. The separate pre-cleanup directory-enumeration Cocoa256/POSIX45
+also lacks its producer and is not merged with this result. No backend redesign.
+
+Reboot recovery matches the read-only original DMG hash, restores only bootstrap's
+mounts and starts fresh bridge598907/start528859 on this round's power.sock.
+Accepted85fc6aad/r45/v83 authenticates before activation on95/start529220.
+The retained b54p/frozen6ae15b23 candidate and real account data are reused.
+The genuine Darwin1000 request returns spawn0/child44; helper command exit1 after
+121.089seconds has no wait return and is separate from registration. Observation
+continues660seconds after the helper; unload starts784.501seconds after load.
+An absolute1000second outer timeout replaces the historical fractional timer.
+Original execution/finalization exits0 in925.826seconds. Accepted85fc6aad/r45/v83
+restores on1558/start638162 with ten providers,72assets,full22inventory,accounts,
+five expected host roles and no originals/tracers; the fresh bridge remains
+598907/start528859. Quiescence and root-view verification corrections preserve
+the initial refused receipts, without a new original run. The26 final focused
+tests pass, zero skips, followed by a passing accepted-owner check; no fresh
+full-suite result is claimed. Historical controllers are read-only references; new control
+code is in the named tool/test pair. No commit or delegation. Metrics69/60/9 and
+all four GUI acceptance checks stay unchanged.
 
 ## System container-manager reply reaches original lsd, measured 2026-10-27
 
