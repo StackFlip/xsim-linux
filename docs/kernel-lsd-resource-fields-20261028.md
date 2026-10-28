@@ -74,3 +74,9 @@ In the same request join retain getfsstat entry selected by the volume lookup, t
 Read-only outputs: input-pins.json, scoped-pin-checks.json, analysis-commands.json, existing-join-excerpt.json, continuation-rules.txt; large output contains disassembly, exact read-only command receipts and numbered source excerpts. Initial navigation reads were exploratory and their terminal output is not a new runtime receipt. Original commands/exits/elapsed/stdout/stderr remain in the prior run5 evidence; no original command was issued here. Commit not applicable.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+The [namespace follow-up](kernel-runtime-volume-identity-20261028.md) clarifies
+that a synthetic root can provide truthful compatibility file identity when its
+namespace and FSID associations are consistent. Neither an unconditional inode1
+acceptance nor a mandatory remap to APFS root2 is established. The saved mixed
+mount/FSID entry needs the bounded original join described there.
