@@ -14574,3 +14574,49 @@ reserved Fable, Blocker/Evidence/PORTING and metrics remain unchanged. No
 original, signal, lifecycle, installation, live runner or other owner action.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## 2026-10-28: qualified backboardd unote lifetime observation
+
+Evidence: `.cache/evidence/bootstrap-unote-lifetime-20261028-r3/report.md`.
+The recovered observer now records stop signals, uses the command runner's
+actual output paths, normalizes argv consistently with authentication, and
+joins only ordered current loop/port/filter/udata identities. Missing kernel
+generations, disabled knote state, terminal semantics and encoded-owner meaning
+remain explicit gaps. Renderer errors are retained in the final exception list.
+Both live entry points require an exact suite-v1 receipt, with separate host and
+container path identities. Frozen capture dependencies stayed unchanged.
+
+The final exact renderer passed six tests on the host and six in xsim-bootstrap,
+including SIGRTMIN+1, raised SIGTRAP and int3 delivery, real breakpoint records,
+a worker fault while the main thread joins it, multithread resume, bounded
+interrupt, clean detach, and real fork/reap ECHILD. A frozen static synthetic
+fixture supplies the container, which has no compiler. All 13 focused tests
+pass. No retained nested-helper fixture repair or full discovery was performed;
+the historical helper/global-suite failures remain unresolved.
+
+Three original attempts are preserved. The first stopped before attach at the
+argv identity check and restored successfully. The second captured 194 records
+and detached after the 240-second interrupt. Its flags 0x196 delete has EV_ENABLE,
+raw owner word 0 and return 0, so it does not establish the disabled deferred
+deletion in the queued question. The original classifier output is preserved;
+`attempt-2-reviewed-classification.json` excludes this case. A regression tests
+that exclusion. The read-only XNU reference explains the EV_ENABLE exception
+at `bsd/kern/kern_event.c:4211-4216` and terminal flags at `:4371-4385`; this
+is a contract reference, not proof of this provider's internal knote state.
+
+The final original backboardd PID3945322/start4628174 captured 189 records,
+including 20 consuming-receive entries, with no qualifying disabled-DISPATCH2
+delete. It detached cleanly after the bounded interrupt, with no fault, record
+truncation or renderer exception observed. GDB's different-PID-namespace warning
+is retained as a thread-reporting limit. These receives cannot inherit the
+historical tuple or prove owner survival. The result remains Unverified.
+
+All three attempts restored accepted server 3939881/start3743529, ten provider
+hashes, 72 bridge assets, 22 inventory rows/accounts, five roles and the Mach check.
+The host power bridge identity and capture dependencies stayed unchanged.
+Actual waits and cleanup are separate; no explicit cleanup SIGKILL was sent.
+Only this history and the observer/test changed. Status, the queued question,
+shared notes, metrics and gates are unchanged; commit remains with coordinator.
+Next: observe a current disabled delete without EV_ENABLE and join its terminal
+callback, acknowledgement and consuming receive in that same measured generation.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unqualified partial observer: original backboardd unote lifetime (r2).
+"""Observer: original backboardd unote lifetime (r3).
 
 Question: does the current original backboardd retain its unote owner through
 the disabled-DISPATCH2 deletion, terminal delivery/acknowledgement and the
@@ -26,13 +26,12 @@ sys.path.insert(0, str(ROOT))
 from tools import run_bootstrap_lsd_user_container as base
 from tools import run_bootstrap_unote_lifetime as replay
 
-NAME = 'bootstrap-unote-lifetime-20261028-r2'
+NAME = 'bootstrap-unote-lifetime-20261028-r3'
 STORAGE = Path('/mnt/DATA/xsim-linux-cache') / NAME
 EVIDENCE = ROOT / '.cache/evidence' / NAME
 DEBUGGER = Path('/mnt/DATA/xsim-linux-cache/bootstrap-sqlite-lock-20261024-r36'
                 '/observer-development/host-gdb/gdb')
 DEBUGGER_SHA = 'fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
-QUALIFICATION_PENDING = 'Backboardd observer qualification incomplete; synthetic signal/trap/fault and ordered lifetime joins required'
 OBSERVE_SECONDS = 240
 POST_WAIT_SECONDS = 90
 
@@ -47,7 +46,7 @@ RENDERER = r'''set pagination off
 set confirm off
 set print thread-events off
 handle SIG34 SIG35 SIGCHLD SIGUSR1 SIGUSR2 SIGPIPE SIGALRM SIGWINCH nostop noprint pass
-handle SIGTRAP nostop noprint nopass
+handle SIGTRAP stop print nopass
 handle SIGSEGV SIGBUS SIGILL SIGABRT stop print pass
 python
 import gdb, json, os, pathlib, struct, sys, time
@@ -55,6 +54,19 @@ state = dict(outcome='incomplete', started_unix_time=time.time(), exceptions=[],
              kevents=[], armed=[], images={}, truncated=False, dropped=0,
              deliver_site=json.loads(os.environ.get('XSIM_UNOTE_DELIVER_SITE', '{}')))
 LIMIT = 2000
+def stopped(event):
+    stop_signal = getattr(event, 'stop_signal', None)
+    if stop_signal is None and not isinstance(event, gdb.BreakpointEvent):
+        try:
+            if int(gdb.parse_and_eval('$_siginfo.si_signo')) == 5:
+                stop_signal = 'SIGTRAP'
+        except gdb.error:
+            pass
+    if stop_signal:
+        state['signal'] = stop_signal
+        state.setdefault('signals', []).append(dict(signal=stop_signal,
+            thread=list(gdb.selected_thread().ptid), unix_time=time.time()))
+gdb.events.stop.connect(stopped)
 def capture(command):
     try:
         return gdb.execute(command, to_string=True)
@@ -133,6 +145,7 @@ def append(item):
         state['truncated'] = True
         state['dropped'] += 1
         return
+    item['sequence'] = len(state['kevents'])
     state['kevents'].append(item)
     emit('KEVENT', item)
 def registers(*names):
@@ -154,6 +167,7 @@ class KeventReturned(gdb.FinishBreakpoint):
                 item['events'] = kevents(self.item['output'], count)
             append(item)
         except Exception as error:
+            state['exceptions'].append(dict(stage='kevent-return', error=str(error)))
             emit('KEVENT_ERROR', dict(error=str(error)))
         return False
 class Site(gdb.Breakpoint):
@@ -176,7 +190,7 @@ class Site(gdb.Breakpoint):
                             count=struct.unpack('<i', memory(regs['rdx'], 4))[0])
                 item['events'] = kevents(item['arena'], item['count'])
             elif self.kind == 'mach-receive':
-                item.update(unote=safe_bytes(regs['rdi'], 64),
+                item.update(udata=regs['rdi'], unote=safe_bytes(regs['rdi'], 64),
                             message=safe_bytes(regs['rdx'], 128), frames=frames())
                 try:
                     item['owner_word'] = word(regs['rdi'] + 8)
@@ -184,6 +198,7 @@ class Site(gdb.Breakpoint):
                     pass
             append(item)
         except Exception as error:
+            state['exceptions'].append(dict(stage=self.kind, error=str(error)))
             emit('KEVENT_ERROR', dict(kind=self.kind, error=str(error)))
         return False
 def note_arm(entry):
@@ -265,9 +280,16 @@ try:
     arm()
     state['armed_breakpoint_count'] = len(gdb.breakpoints() or [])
     emit('ARMED', dict(count=state['armed_breakpoint_count'], images=state['images']))
+    if os.environ.get('XSIM_UNOTE_FIXTURE_RELEASE'):
+        pathlib.Path(os.environ['XSIM_UNOTE_FIXTURE_RELEASE']).touch()
+    resume = 'continue'
     while gdb.selected_inferior().pid:
         state['signal'] = None
-        gdb.execute('continue')
+        command, resume = resume, 'continue'
+        gdb.execute(command)
+        if state['signal'] == 'SIGTRAP':
+            resume = 'signal SIGTRAP'
+            continue
         if state['signal'] == 'SIGINT':
             state.update(outcome='stall-observed', reason='bounded-observation-interrupt',
                          unix_time=time.time())
@@ -350,125 +372,89 @@ def site_address(maps_text, suffix, file_offset):
 
 
 def extract_unote_lifetime(records, outcome):
-    """Join the recorded raw stages; never invent a missing stage.
+    """Join only ordered raw userspace identities; kernel generations stay unknown.
 
-    records: ordered renderer kevent records.  Returns raw stage evidence with
-    explicit gaps; equality checks compare recorded raw values only."""
-    result = dict(following_outcome=outcome, gaps=[], joins=[])
-    entries = [r for r in records if isinstance(r, dict) and r.get('kind')]
-    def changes(record):
-        return record.get('changes') or []
-    def machport(event):
-        return event.get('filter') == -8 and event.get('udata', 0) > 4096
-
-    registration = None
-    for record in entries:
-        if record['kind'] != 'kevent-entry':
+    A pointer/port can be reused. An intervening add/delete closes a candidate;
+    missing registration cannot be borrowed from an earlier process lifetime.
+    """
+    result = dict(following_outcome=outcome, gaps=[], joins=[], candidates=[],
+                  request_generation=None, right_generation=None, knote_generation=None,
+                  unote_generation=None)
+    rows = [r for r in records if isinstance(r, dict)]
+    sequences = [r.get('sequence') for r in rows]
+    if any(type(n) is not int for n in sequences) or sequences != sorted(set(sequences)):
+        result['gaps'].append('invalid-event-order')
+        return result
+    def identity(row, event):
+        values = (row.get('id'), event.get('ident'), event.get('filter'), event.get('udata'))
+        return values if all(type(v) is int for v in values) and values[2] == -8 and values[3] > 4096 else None
+    def after(row, prior):
+        return row['sequence'] > prior['sequence']
+    for delete in rows:
+        if delete.get('kind') != 'kevent-entry':
             continue
-        for event in changes(record):
-            if machport(event) and event.get('flags', 0) & 0x1:
-                registration = dict(record_sequence=record.get('sequence'),
-                                    unix_time=record.get('unix_time'),
-                                    thread=record.get('thread'), id=record.get('id'),
-                                    flags_argument=record.get('flags'),
-                                    event=event)
-                break
-        if registration:
-            break
-    if registration:
-        result['registration'] = registration
-    else:
-        result['gaps'].append('registration')
-
-    delete = None
-    for record in entries:
-        if record['kind'] != 'kevent-entry':
-            continue
-        for event in changes(record):
-            if machport(event) and (event.get('flags', 0) & 0x2):
-                delete = dict(record_sequence=record.get('sequence'),
-                              unix_time=record.get('unix_time'),
-                              thread=record.get('thread'), id=record.get('id'),
-                              flags_argument=record.get('flags'), event=event)
-                break
-        if delete:
-            break
-    if delete:
-        result['disabled_state_delete'] = delete
-    else:
-        result['gaps'].append('disabled-state-delete')
-
-    if delete:
-        result['delete_result'] = None
-        for record in entries:
-            if (record['kind'] == 'kevent-return'
-                    and record.get('call') == delete['record_sequence']):
-                result['delete_result'] = dict(result=record.get('result'),
-                                               events=record.get('events', []),
-                                               unix_time=record.get('unix_time'))
-                break
-        if result['delete_result'] is None:
-            result['gaps'].append('delete-result')
-
-    delivered = []
-    for record in entries:
-        if record['kind'] != 'workloop-deliver':
-            continue
-        for event in record.get('events', []):
-            if machport(event):
-                delivered.append(dict(record_sequence=record.get('sequence'),
-                                      unix_time=record.get('unix_time'),
-                                      thread=record.get('thread'), id=record.get('id'),
-                                      count=record.get('count'), event=event))
-    if delivered:
-        result['delivered_events'] = delivered
-    else:
-        result['gaps'].append('delivered-events')
-
-    acknowledgement = None
-    if delivered:
-        deliver_threads = {tuple(d['thread']) for d in delivered if d['thread']}
-        for record in entries:
-            if record['kind'] != 'kevent-entry' or tuple(record.get('thread') or ()) not in deliver_threads:
+        for event in delete.get('changes', []):
+            key = identity(delete, event)
+            if (key is None or event.get('flags', 0) & 0x182 != 0x182
+                    or event.get('flags', 0) & 0x4):
                 continue
-            for event in changes(record):
-                if machport(event):
-                    acknowledgement = dict(record_sequence=record.get('sequence'),
-                                           unix_time=record.get('unix_time'),
-                                           thread=record.get('thread'),
-                                           flags_argument=record.get('flags'), event=event)
+            candidate = dict(identity=list(key), delete=delete, delete_event=event)
+            prior = [(r, e) for r in rows if r.get('kind') == 'kevent-entry'
+                     and r['sequence'] < delete['sequence'] for e in r.get('changes', [])
+                     if identity(r, e) == key and e.get('flags', 0) & 3]
+            if prior and prior[-1][1].get('flags', 0) & 1:
+                candidate['registration'] = prior[-1][0]
+            returns = [r for r in rows if r.get('kind') == 'kevent-return'
+                       and r.get('call') == delete['sequence'] and after(r, delete)
+                       and r.get('thread') == delete.get('thread')]
+            if len(returns) == 1:
+                candidate['delete_result'] = returns[0]
+            # Terminal deferred-delete is delivered with EV_DELETE. A callback
+            # may run before the deleting caller's return on another thread.
+            for delivery in rows:
+                if delivery.get('kind') != 'workloop-deliver' or not after(delivery, delete):
+                    continue
+                for terminal in delivery.get('events', []):
+                    if identity(delivery, terminal) != key:
+                        continue
+                    candidate.update(delivery=delivery, terminal_event=terminal,
+                                     terminal_semantics_proved=False)
+                    later = [r for r in rows if after(r, delivery)]
+                    # Consumption occurs in the callback, before its subsequent
+                    # kevent acknowledgement. Preserve that actual order.
+                    receive = next((r for r in later if r.get('kind') == 'mach-receive'
+                                    and r.get('udata') == key[3]
+                                    and r.get('thread') == delivery.get('thread')), None)
+                    if receive:
+                        candidate['receive'] = receive
+                    ack = next((r for r in later if r.get('kind') == 'kevent-entry'
+                                and r.get('thread') == delivery.get('thread')
+                                and any(identity(r, e) == key and e.get('flags', 0) & 2
+                                        for e in r.get('changes', []))), None)
+                    if ack:
+                        candidate['acknowledgement'] = ack
                     break
-            if acknowledgement:
-                break
-    if acknowledgement:
-        result['acknowledgement'] = acknowledgement
+                if 'delivery' in candidate:
+                    break
+            end = candidate.get('acknowledgement', candidate.get('receive', delete))['sequence']
+            candidate['intervening_lifecycle_change'] = any(
+                r.get('kind') == 'kevent-entry' and delete['sequence'] < r['sequence'] < end
+                and r is not candidate.get('acknowledgement')
+                and any(identity(r, e) == key and e.get('flags', 0) & 3 for e in r.get('changes', []))
+                for r in rows)
+            result['candidates'].append(candidate)
+    if len(result['candidates']) != 1:
+        result['gaps'].append('missing-or-ambiguous-disabled-DISPATCH2-delete')
     else:
-        result['gaps'].append('acknowledgement')
-
-    receives = [dict(record_sequence=r.get('sequence'), unix_time=r.get('unix_time'),
-                     thread=r.get('thread'), unote=r.get('unote'),
-                     owner_word=r.get('owner_word'), message=r.get('message'),
-                     frames=r.get('frames'))
-                for r in entries if r['kind'] == 'mach-receive']
-    if receives:
-        result['consuming_receives'] = receives
-        result['owner_before_consumption'] = receives[-1].get('owner_word')
-    else:
-        result['gaps'].append('consuming-receive')
-
-    def owner_of(stage):
-        event = result.get(stage, {}).get('event') or {}
-        return event.get('owner_word')
-
-    for stage in ('disabled_state_delete',):
-        owner = owner_of(stage)
-        if owner is not None and result.get('delivered_events'):
-            delivery_owners = [d['event'].get('owner_word') for d in result['delivered_events']]
-            result['joins'].append(dict(stage=stage, delete_owner_word=owner,
-                                        delivered_owner_words=delivery_owners,
-                                        unote_bytes_equal=all(
-                                            d['event'].get('unote') == result[stage]['event'].get('unote')
-                                            for d in result['delivered_events'])))
+        selected = result['candidates'][0]
+        result['selected'] = selected
+        for stage in ('registration', 'delete_result', 'delivery', 'receive', 'acknowledgement'):
+            if stage not in selected:
+                result['gaps'].append(stage)
+        if selected['intervening_lifecycle_change']:
+            result['gaps'].append('identity-reuse-or-intervening-lifecycle-change')
+    result['gaps'] += ['kernel-generations-unobserved', 'disabled-knote-state-unobserved',
+                       'encoded-owner-word-not-decoded', 'terminal-event-semantics-unproved']
     return result
 
 
@@ -484,23 +470,26 @@ def parse_renderer_output(text):
 
 
 def classification(extracted, observation):
-    """Factual classification from raw joined stages only."""
-    gaps = extracted.get('gaps', [])
-    delete = extracted.get('disabled_state_delete')
-    delivered = extracted.get('delivered_events')
-    owner = extracted.get('owner_before_consumption')
-    outcome = extracted.get('following_outcome') or {}
-    if delete and delivered and owner is not None:
-        retained = [delete['event'].get('owner_word')] + [d['event'].get('owner_word') for d in delivered]
-        return dict(classification='Partial', qualification=QUALIFICATION_PENDING,
-                    owner_words_through_delete_and_delivery=retained,
-                    owner_word_before_consumption=owner,
-                    owner_retained_nonzero=all(word != 0 and word is not None for word in retained),
-                    owner_zero_before_consumption=(owner == 0),
-                    following_outcome=outcome.get('outcome'),
-                    fault_rip=outcome.get('rip'), gaps=gaps)
-    return dict(classification='Unverified', gaps=gaps,
-                following_outcome=outcome.get('outcome'), fault_rip=outcome.get('rip'))
+    """Raw nonzero owner storage is not proof of a retained owner object."""
+    selected = extracted.get('selected', {})
+    gaps = list(extracted.get('gaps', []))
+    for name in ('truncated', 'exceptions'):
+        if observation.get(name):
+            gaps.append('observer-' + name)
+    if not observation or observation.get('outcome') == 'incomplete':
+        gaps.append('incomplete-observation')
+    return dict(classification='Partial' if selected else 'Unverified', gaps=gaps,
+                raw_owner_at_delete=selected.get('delete_event', {}).get('owner_word'),
+                raw_owner_at_delivery=selected.get('terminal_event', {}).get('owner_word'),
+                raw_owner_before_consumption=selected.get('receive', {}).get('owner_word'),
+                following_outcome=extracted.get('following_outcome'), owner_survival_proved=False)
+
+
+def require_qualification():
+    from tools.launch_qualified_observer import validate
+    receipt = 'qualification-container.json' if ROOT == Path('/workspace') else 'qualification.json'
+    validate('suite-v1', STORAGE / receipt, [Path(__file__)],
+             tests=[ROOT / 'tests/test_backboardd_unote_lifetime_observer.py'])
 
 
 def bounded_window(source, offset, limit=1048576):
@@ -537,8 +526,8 @@ def scan_target():
             if tracer != '0':
                 continue
             return dict(pid=int(p.name), start=fields[19], state=fields[0], maps=maps,
-                        status=status, argv=(p / 'cmdline').read_bytes().decode(
-                            errors='replace').split('\0')[:-1])
+                        status=status, argv=[v.decode(errors='replace') for v in
+                                             (p / 'cmdline').read_bytes().split(b'\0') if v])
         except OSError:
             continue
     return None
@@ -581,10 +570,14 @@ def authenticate_target(target, out):
 
 
 def run_inner(attempt):
-    raise RuntimeError(QUALIFICATION_PENDING)
+    require_qualification()
     out = STORAGE / ('attempt-%d' % attempt)
     out.mkdir()
     base.OUT = out
+    dependencies = {str(path): base.sha(path) for path in (Path(__file__),
+        Path(base.__file__), Path(replay.__file__), ROOT / 'tools/observer_mapped_image.py',
+        ROOT / 'tools/replay_ui_snapshot.py', ROOT / 'xsim/macho.py')}
+    base.save(out / 'dependency-pins.json', dependencies)
     state = base.owned_state('accepted')
     prefix = state['names']['prefix']
     with (out / 'owner-before.json').open('x') as stream, contextlib.redirect_stdout(stream):
@@ -643,7 +636,7 @@ def run_inner(attempt):
         base.run('load-original', caller + ['/bin/launchctl', 'load', parent], 130)
         registered = True
         base.run('register-parent', rendezvous + ['register-parent'] + tail, 130)
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 180
         target_row = None
         while time.monotonic() < deadline:
             target_row = scan_target()
@@ -652,6 +645,7 @@ def run_inner(attempt):
             time.sleep(.25)
         if not target_row:
             raise RuntimeError('no untraced original backboardd within 120 seconds')
+        base.save(out / 'pre-auth-target.json', target_row)
         known[(target_row['pid'], target_row['start'])] = target_row
         proofs = authenticate_target(target_row, out / ('identity-%d-%s.json' % (
             target_row['pid'], target_row['start'])))
@@ -664,14 +658,15 @@ def run_inner(attempt):
                    'timeout', '--signal=INT', '--kill-after=60', str(OBSERVE_SECONDS),
                    str(DEBUGGER), '-q', '-nx', '-batch', '-iex', 'set non-stop off',
                    '-p', str(target_row['pid']), '-ex', guard, '-x', str(script)]
+        assert all(base.sha(Path(p)) == pin for p, pin in dependencies.items()), 'capture dependency drift'
         started = time.time()
         result = base.run('observe-unote-lifetime', command, OBSERVE_SECONDS + 90, False)
         observation = dict(command=command, exit_code=result['exit_code'],
                            started_unix=started, elapsed_seconds=time.time() - started)
         for name in ('stdout', 'stderr'):
-            observation[name] = str(out / ('observer.' + name))
-            observation[name + '_sha256'] = base.sha(out / ('observer.' + name))
-        records, final = parse_renderer_output((out / 'observer.stdout').read_text())
+            observation[name] = str(out / ('observe-unote-lifetime.' + name))
+            observation[name + '_sha256'] = base.sha(out / ('observe-unote-lifetime.' + name))
+        records, final = parse_renderer_output((out / 'observe-unote-lifetime.stdout').read_text())
         observation['record_count'] = len(records)
         observation['outcome'] = final.get('outcome') if final else None
         observation['reason'] = final.get('reason') if final else 'missing-final-result'
@@ -757,6 +752,7 @@ def run_inner(attempt):
                     listing.append(dict(path=str(path), size=path.stat().st_size,
                                         mtime=path.stat().st_mtime))
         base.save(out / 'original-logs-index.json', dict(root=str(logs), entries=listing))
+        base.save(out / 'dependency-final.json', {p: base.sha(Path(p)) for p in dependencies})
         base.run('mach-list', caller + ['/bin/launchctl', 'list'], 130, False)
         time.sleep(5)
         with (out / 'owner-after.json').open('x') as stream, contextlib.redirect_stdout(stream):
@@ -765,16 +761,19 @@ def run_inner(attempt):
 
 
 def main():
-    raise RuntimeError(QUALIFICATION_PENDING)
+    require_qualification()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inner', type=int, dest='attempt', help='run one attempt inside the container')
     parser.add_argument('--outer', type=int, default=1, dest='attempts')
     args = parser.parse_args()
+    if not 1 <= args.attempts <= 3:
+        parser.error('one to three attempts required')
     if args.attempt is not None:
         run_inner(args.attempt)
         return 0
-    STORAGE.mkdir(exist_ok=False)
-    EVIDENCE.symlink_to(STORAGE, target_is_directory=True)
+    STORAGE.mkdir(exist_ok=True)
+    if not EVIDENCE.exists():
+        EVIDENCE.symlink_to(STORAGE, target_is_directory=True)
     base.OUT = STORAGE
     viewer = None
     power = replay.power_identity()
@@ -797,10 +796,14 @@ def main():
             directory = STORAGE / ('attempt-%d' % attempt)
             if directory.exists():
                 continue
-            result = base.run('original-controller', base.DOCKER + [
+            result = base.run('original-controller-%d' % attempt, base.DOCKER + [
                 'env', 'PYTHONPATH=/workspace', 'PYTHONDONTWRITEBYTECODE=1', 'python3', '-B',
-                '/workspace/tools/observe_backboardd_unote_lifetime.py', '--inner', str(attempt)],
-                OBSERVE_SECONDS + 700)
+                '/workspace/tools/launch_qualified_observer.py', '--contract', 'suite-v1', '--qualify',
+                '--receipt', str(STORAGE / 'qualification-container.json'),
+                '--observer', '/workspace/tools/observe_backboardd_unote_lifetime.py',
+                '--test', '/workspace/tests/test_backboardd_unote_lifetime_observer.py', '--',
+                'python3', '-B', '/workspace/tools/observe_backboardd_unote_lifetime.py', '--inner', str(attempt)],
+                OBSERVE_SECONDS + 700, False)
             attempts.append(json.loads((directory / 'observer-run.json').read_text())
                             if (directory / 'observer-run.json').exists() else
                             dict(attempt=attempt, exit_code=result['exit_code'], failed=True))
@@ -819,7 +822,7 @@ def main():
     report = dict(question=__doc__.splitlines()[0],
                   attempts=[json.loads((STORAGE / ('attempt-%d' % a) / 'classification.json').read_text())
                             if (STORAGE / ('attempt-%d' % a) / 'classification.json').exists() else None
-                            for a in range(1, len(attempts) + 1)],
+                            for a in range(1, args.attempts + 1)],
                   pins=dict(provider=base.owned_state('accepted')['source_snapshot_sha256'],
                             debugger=DEBUGGER_SHA),
                   commit='Pending coordinator; no commit or delegation')
