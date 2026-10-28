@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd imports still stall and named IOHID workloop scheduling remains unverified despite the accepted manager-priority and Mach-send correction.
+Blocker: None current; the original launchd import stall recorded here is past, since original launchd_sim now spawns launchctl and lsd, and no measured run has failed in named IOHID workloop scheduling since.
 Evidence: .cache/evidence/native-manager-priority-v17c/verification.json
-Next: Use bootstrap's receive-source trace and display's scheduling observations to identify the next real backend contract.
+Next: Reopen this note only when a measured original run fails in this component again; live blockers are in docs/metrics/current-blockers.md.
 
 ## Actual request and baseline
 

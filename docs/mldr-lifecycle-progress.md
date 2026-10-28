@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original xpcproxy crosses the missing binding but waits for its parent, whose process-event registration returns ENOTSUP45; daemon main remains unverified.
+Blocker: None current; original xpcproxy's process-event registration (ENOTSUP45) recorded here was replaced by the process-event backend in docs/process-events-progress.md, and original launchd_sim now spawns launchctl and lsd.
 Evidence: .cache/evidence/bootstrap-v13-core/verification.json
-Next: Implement the observed process-event contract and preserve truthful unsupported policy errors; the original dataless policy request remains unobserved.
+Next: Reopen this note only when a measured original run fails in this component again; live blockers are in docs/metrics/current-blockers.md.
 
 ## Accepted v13 startup boundary
 
