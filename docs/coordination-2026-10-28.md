@@ -147,6 +147,20 @@ the NULL-port Close remains faulting, and successful natural teardown skips it.
 Exact fields/lines and commit linkage are in the ledger annotation. This is
 original-library component evidence, not proof of original backboardd teardown.
 
+Kernel results: send-dead callbacks, unexplained v26 WATCHPORTS EPERM and the
+backboardd zero-owner unote sequence are **Unverified**. Their questions go to
+display, kernel auxiliary and bootstrap respectively, based on the original
+consumer needed. The historical send-dead and WATCHPORTS failures used authored
+fixtures with original libraries, which limits original-process conclusions.
+The exact original logd anonymous RW/VM_INHERIT_NONE mapping **Passed later**
+in `9a7a5f6`/capture`d3cbaeb5`: verification events60/61 retain the identical
+request tuple, return0 and nonzero output at the original return PC. Detailed
+line citations and commit linkage for all four are in the ledger annotations.
+
+Final stale-review classes: one Passed later, one Superseded, four Unverified.
+These are review classifications, not changes to daily blocker counts. No new
+original run, clear, live child or acceptance result follows from this side task.
+
 ## Owner queues after current rounds
 
 These stale-review questions are deferred until the receiving owner's current
@@ -159,3 +173,22 @@ new live child as part of this review.
   operation, or another release path? In a later owned `xsim-display` round,
   capture caller/argument/return without injecting the invalid NULL call.
   Origin: ledger2026-10-15 HID runloop-wake/notification-port item.
+
+- Send-dead callbacks: does original SFB execute its registration and send-dead
+  handlers? Capture the actual consumer entries/results in a later owned
+  `xsim-display` round. Origin: ledger2026-10-13 send-dead source callbacks.
+
+### Kernel auxiliary
+
+- WATCHPORTS: does the unchanged five-watch exec reproduce public result1, and
+  which branch returns it? Use a later owned `xsim-native-aux` round after
+  current work. Origin: ledger2026-10-15 unexplained v26 EPERM; keep unsupported45
+  and Nano/default-role policy separate.
+
+### Bootstrap
+
+- Unote lifetime: does original backboardd retain its owner through
+  disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the same
+  delete/delivery/receive sequence in a later owned `xsim-bootstrap` round;
+  kernel receives any measured backend defect. Origin: ledger2026-10-17
+  capturee02afc17 attempt3 and the later original-udata timeline.

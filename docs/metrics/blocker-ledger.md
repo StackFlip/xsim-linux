@@ -745,6 +745,22 @@ and38. It proves completed dual-domain imports, not disappearance of rejection
 messages, daemon main, full lifecycle or GUI acceptance. This annotation adds
 no second clear for the already counted spawn-hook repair.
 
+### Send-dead source callbacks
+
+Counted 2026-10-13, kernel, origin `2f6b8ae`. **Unverified** for an original
+process. `ddd57cb`'s
+`.cache/evidence/native-manager-priority-v17c/send-dead.json` records successful
+registration, send-dead and cancellation callbacks in its `stdout` field, but
+its command runs the authored `mach-send-dead-probe-sim` with original Apple
+libraries. `502ae42` establishes SFB fence completion without capturing those
+original SFB callbacks. Neither is the missing original-consumer passage or a
+later counted replacement blocker.
+
+Queued question for display on `xsim-display`, after current work: does original
+SFB execute its registration and send-dead handlers? Observe the actual original
+consumer's handler entries/results. The historical component success remains
+valid within its authored-probe scope; no new live task starts here.
+
 ### HID runloop wake / notification-port SIGSEGV
 
 Counted 2026-10-15, display, `d69f97f` through `2152253`. **Unverified** as the
@@ -768,3 +784,48 @@ Queued question for display, after current work on `xsim-display`: does original
 backboardd's natural teardown execute this same Close call, or use another
 release path? Capture the caller, argument and return without injecting the
 invalid NULL operation. This review starts no live task.
+
+### Unexplained v26 WATCHPORTS EPERM
+
+Counted 2026-10-15, kernel, `c94b24f`; dropped from Status on 2026-10-16 without
+measurement. **Unverified**. The retained authored five-watch exec in
+`.cache/evidence/native-ctl-core-v26-runtime/watchports-exec.json` records public
+result1 and harness exit5. The later
+`.cache/evidence/native-task-special-v27/verification.json:154` still says
+`original_v26_eperm_cause="unknown"`. Unsupported WATCHPORTS45 and Nano/default
+role policy are separate ledger obstacles and supply no supersession or passage
+of this unexplained result. The original-process inference is limited by its
+authored fixture using original libc.
+
+Queued question for kernel auxiliary on `xsim-native-aux`, after current work:
+does the unchanged five-watch exec reproduce the same public result1, and which
+branch returns it? Preserve the actual request, branch and error rather than
+inferring a cause from a later policy failure. No live task starts here.
+
+### logd anonymous RW mapping with inheritance NONE
+
+Counted 2026-10-15, kernel, `cf3e171`. **Passed later** in the measured original
+warm replay, `9a7a5f6`, capture`d3cbaeb5`. The exact call/return pair is
+`events.XSIM_LOGD_MEMORY_SITE[60]` and `[61]` in
+`.cache/evidence/bootstrap-v41r2-original-replay-warm-r1-logd-hardware/verification.json`.
+Lines5523-5534 record size262144, object0, current/maximum protections3 and
+inheritance2, VM_INHERIT_NONE. Line5544 records `kr=0`; line5562 records nonzero
+output138444380745728, with original return PC0x100010237 at line5543. Original
+logd proceeds to the distinct fileport fault. This is exact original-operation
+passage, not merely a different memory-map control. No count is changed and no
+additional clear is added to the historical memory-backend accounting.
+
+### backboardd zero-owner unote receive SIGSEGV
+
+Counted 2026-10-17, kernel, `9e2136f`, capture`e02afc17` attempt3. **Unverified**.
+The later `ccf6d7f` capture narrows the same operation in
+`.cache/evidence/bootstrap-v44-mach-unote-capture-v1/original-udata-timeline.json`:
+sequence341 starts deletion at line55 and returns0; sequence343 delivers at
+line88; sequence348 receives at line132, with `owner_word=0` at line144.
+`3b05250` gives passive survival, not a captured passage of this exact sequence.
+No later counted blocker is established as the same obstacle.
+
+Queued question for bootstrap on `xsim-bootstrap`, after current work: does
+original backboardd retain the owner through disabled-DISPATCH2 deletion and
+terminal acknowledgement? Capture that same delete/delivery/receive lifetime;
+kernel owns any backend defect demonstrated by it. No new live task starts here.
