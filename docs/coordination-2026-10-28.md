@@ -1865,3 +1865,18 @@ available, finish the preservation checkpoint before resuming the three owner
 briefs already linked above. Ledger and GUI acceptance remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Codex restoration selected; preservation retry still unavailable
+
+The user selects restoring Codex and retaining the requested settings. After a
+fresh status.py/workflow read, the unchanged preservation brief is retried with
+gpt-6.1-sol, high reasoning and priority service. At 18:58 UTC, delegate_task
+again returns provider_unavailable after 20.1 seconds with the same app-server
+status timeout. No child starts. Exact settings/error and UTC timestamps are in
+`.cache/evidence/coordinator-resume-preservation-20261028-r1/dispatch-retry2.json`.
+Provider restoration remains external; no alternate route is authorized by this
+answer. The six partial source files remain unchanged and unqualified. Next is
+the same preservation dispatch once the Codex connection is restored, followed
+by the existing owner briefs. No live round, ledger or acceptance change.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
