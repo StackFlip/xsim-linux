@@ -355,8 +355,10 @@ def host_restore():
     import hashlib,base64
     D=['docker','exec','--user','root','xsim-display']
     record('candidate-stop',D+['touch',OUTPUT/'candidate/stop'])
-    for _ in range(600):
-        if (OUTPUT/'candidate/final.json').exists():break
+    deadline=time.monotonic()+60
+    while not (OUTPUT/'candidate/final.json').exists():
+        if time.monotonic()>deadline and not (OUTPUT/'candidate-stop-deadline-missed.json').exists():
+            (OUTPUT/'candidate-stop-deadline-missed.json').write_text(json.dumps(dict(unix=time.time(),deadline_seconds=60)))
         time.sleep(.1)
     final=json.loads((OUTPUT/'candidate/final.json').read_text());assert final['echild']
     a=json.loads(record('candidate-stopped',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-lsd-r10/provider/snapshot.json']));assert not a['server'] and not a['originals']
@@ -597,7 +599,7 @@ def host_container_round():
     """Reuse the owned prefix and reverse scoped transactions even on capture failure."""
     D=['docker','exec','--user','root','xsim-display']
     configuration=BASE/'display-liblaunch-spawn-contract-20261027-r1/configuration'
-    previous=BASE/'display-lsd-container-20261028-r1'
+    previous=BASE/'display-container-manager-startup-20261028-r1'
     if (OUTPUT/'accepted-stop.json').exists():
         import shutil
         assert json.loads((previous/'accepted-restored/final.json').read_text())['echild']
@@ -615,10 +617,10 @@ def host_container_round():
             return D+['python3','-B','/workspace/tools/run_display_ls_client.py','unstage' if restore else 'stage',OUTPUT]
         function='memory_warning_transaction' if name == 'memory' else 'notifyd_selector_transaction'
         source=BASE/'display-liblaunch-spawn-contract-20261027-r1/device/data' if name == 'memory' else configuration
-        code="import sys;sys.path.insert(0,'/workspace/tools');from run_display_ls_client import "+function+";"+function+"(sys.argv[1],sys.argv[2],restore="+repr(restore)+( ",service="+repr(name) if name in ('notifyd','lsd') else '')+")"
+        code="import sys;sys.path.insert(0,'/workspace/tools');from run_display_ls_client import "+function+";"+function+"(sys.argv[1],sys.argv[2],restore="+repr(restore)+( ",service="+repr(name) if name in ('notifyd','lsd','containermanagerd.system') else '')+")"
         return D+['python3','-B','-c',code,source,OUTPUT]
     try:
-        for name in ('child','memory','notifyd','lsd'):
+        for name in ('child','memory','notifyd','lsd','containermanagerd.system'):
             record('stage-'+name,transaction(name));staged.append(name)
         host_measure(registration=True,notifyd=True,send=True,copyout=True,startup=True,container=True)
     finally:

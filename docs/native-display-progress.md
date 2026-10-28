@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original system-container manager exits 78 after its injected initializer returns 1102; lsd remains waiting for its container reply before its own service check-in.
-Evidence: .cache/evidence/display-container-manager-startup-20261028-r1/report.md
-Next: Test only the proved failing system-manager job with selector0, reverse that nested transaction exactly, and measure its selected reply before lsd's check-in.
+Blocker: Original lsd receives the system manager's extended-error container reply and throws an Objective-C exception; the error producer and its own service check-in remain unmeasured.
+Evidence: .cache/evidence/display-manager-selector-20261028-r1/report.md
+Next: Capture the original manager producer of ErrorType98/category2 and lsd's decoded container result and exception caller before its own check-in.
 
 ## Queued after current work
 
@@ -15,6 +15,44 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Manager selector comparison reaches an error reply (2026-10-28)
+
+One original run, no replay, reuses frozen202ba975/display-l10-prefix. Exact
+system-manager job selector0 executes in authenticated manager8666/birth3591725,
+above the existing Child/memory/notifyd0/lsd0 transactions. The other three jobs
+and environment.json retain1. Lsd8624/birth3568734 sends268 bytes; the complete
+body matches manager's selected consuming copyout at1793205444.929083 on
+fresh manager-owned KQ148. Manager sends156 reply-body bytes, all matching
+lsd's copyout at offset24. Actual manager send and lsd receive return Mach0.
+Decoded wire fields are ErrorType98/category2/POSIX0/cacheable true. Their
+internal error producer and decoded API result remain unmeasured; no signing,
+platform or volume cause is assigned. Lsd's own check-in/mapdb acquisition and
+original main remain unproved.
+
+Lsd logs an Objective-C exception at1793205447.601443 and calls
+kill(0,SIGSEGV) at1793205448.315167, before cleanup1793205448.651813.
+Its exception caller/name/reason remain unsampled. Manager SIGKILL follows
+cleanup. Actual copy coverage688.547seconds spans the selected exchange;
+manager follow-up starts from its own authenticated image and ends for original
+disappearance. Helper deadlines20/140/25 remain unchanged. Controller witness
+observation_qualified=false is retained separately from these component results.
+
+Five transactions reverse manager before lsd/notifyd/memory/Child. Final checking
+catches access-time changes from post-utime hashing; the failed receipt remains.
+Verification now precedes utime, and corrected byte/metadata checks pass.
+Accepted425701eb/report0fe34c85 owner8809/server8817/start3616914 passes ten
+providers,687assets, accounts/originals, bridge, exact data, natural Mach and
+quiet census. Candidate again misses cleanup deadline before ECHILD; prior
+failure scope remains unchanged. No originals/tracers/zombies remain.
+Qualification19, final ownership6/client4/controller9 and compilation pass.
+No discovery, delegation, commit or shared-document/GUI gate change occurs.
+
+Evidence: `.cache/evidence/display-manager-selector-20261028-r1/report.md`.
+Next measures the original error producer and exception caller. Queued work is
+unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## System manager naturally exits in injected initialization (2026-10-28)
 

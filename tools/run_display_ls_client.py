@@ -545,8 +545,8 @@ def finite_child_candidate(configuration, output, restore=False):
             p = configuration / name
             p.write_bytes(base64.b64decode(row['bytes']))
             os.chown(p, row['uid'], row['gid']); os.chmod(p, row['mode'])
-            os.utime(p, ns=(row['atime_ns'], row['mtime_ns']))
             assert digest_file(p) == row['sha256']
+            os.utime(p, ns=(row['atime_ns'], row['mtime_ns']))
             st = p.stat()
             assert (stat.S_IMODE(st.st_mode), st.st_uid, st.st_gid) == (row['mode'], row['uid'], row['gid'])
         (output / 'staging-restored.json').write_text(json.dumps(saved, indent=2))
@@ -592,7 +592,7 @@ def finite_child_candidate(configuration, output, restore=False):
 
 
 def notifyd_selector_transaction(configuration, output, restore=False, service="notifyd"):
-    if service not in ("notifyd", "lsd"): raise ValueError("unsupported selector comparison")
+    if service not in ("notifyd", "lsd", "containermanagerd.system"): raise ValueError("unsupported selector comparison")
     """Compare only one generated service initializer selector, preserving other jobs."""
     import base64
     configuration, output = Path(configuration), Path(output)
@@ -604,8 +604,8 @@ def notifyd_selector_transaction(configuration, output, restore=False, service="
             p=configuration/name
             p.write_bytes(base64.b64decode(row['bytes']))
             os.chown(p,row['uid'],row['gid']);os.chmod(p,row['mode'])
-            os.utime(p,ns=(row['atime_ns'],row['mtime_ns']))
             assert digest_file(p)==row['sha256']
+            os.utime(p,ns=(row['atime_ns'],row['mtime_ns']))
         (output/(service+'-staging-restored.json')).write_text(json.dumps(saved,indent=2))
         return
     assert not receipt.exists()
@@ -619,6 +619,12 @@ def notifyd_selector_transaction(configuration, output, restore=False, service="
         files[name]=dict(bytes=base64.b64encode(raw).decode(),sha256=hashlib.sha256(raw).hexdigest(),
             uid=st.st_uid,gid=st.st_gid,mode=st.st_mode&0o7777,atime_ns=st.st_atime_ns,mtime_ns=st.st_mtime_ns)
     raw=base64.b64decode(files[names[0]]['bytes'])
+    if service == 'containermanagerd.system':
+        import plistlib
+        job=plistlib.loads(raw)
+        assert job['Label']=='com.apple.containermanagerd.system'
+        assert Path(job['ProgramArguments'][0]).name=='containermanagerd_system'
+        assert job['MachServices']['com.apple.containermanagerd.system'] is True
     marker=b'\t\t<key>XSIM_RUNTIME_HOST_INIT</key>\n\t\t<string>1</string>'
     assert raw.count(marker)==1
     new=raw.replace(marker,marker.replace(b'<string>1',b'<string>0'))

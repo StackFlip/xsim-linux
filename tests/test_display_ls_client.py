@@ -54,3 +54,34 @@ class LsdStaging(unittest.TestCase):
    self.assertEqual((c/'jobs/com.apple.other.plist').read_bytes(),before['jobs/com.apple.other.plist'])
    notifyd_selector_transaction(c,out,restore=True)
    self.assertEqual({str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()},before)
+
+class ManagerStaging(unittest.TestCase):
+ def test_exact_manager_nested_rollback_bytes_and_metadata(self):
+  import sys,json,plistlib,hashlib,os
+  sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+  from run_display_ls_client import notifyd_selector_transaction
+  with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as tmp:
+   c=Path(tmp)/'configuration';(c/'jobs').mkdir(parents=True);out=Path(tmp)/'out';out.mkdir()
+   for n in ['notifyd','lsd','cfprefsd.xpc.daemon','cfprefsd.xpc.daemon.system','containermanagerd','containermanagerd.system']:
+    job=dict(Label='com.apple.'+n,EnvironmentVariables=dict(XSIM_RUNTIME_HOST_INIT='1'))
+    if n=='containermanagerd.system':job.update(ProgramArguments=['/overlay/usr/libexec/containermanagerd_system'],MachServices={'com.apple.containermanagerd.system':True})
+    (c/'jobs'/('com.apple.'+n+'.plist')).write_bytes(plistlib.dumps(job,sort_keys=False))
+   (c/'environment.json').write_text(json.dumps(dict(XSIM_RUNTIME_HOST_INIT='1')))
+   hashes={str(p.relative_to(c)):hashlib.sha256(p.read_bytes()).hexdigest() for p in c.rglob('*') if p.is_file()}
+   (c/'manifest.json').write_text(json.dumps(dict(generated_files=hashes)))
+   before={str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()}
+   for n in ('notifyd','lsd'):notifyd_selector_transaction(c,out,service=n)
+   nested=(c/'manifest.json').read_bytes()
+   def metadata(p):
+    st=p.stat();return st.st_uid,st.st_gid,st.st_mode,st.st_atime_ns,st.st_mtime_ns
+   meta={n:metadata(c/n) for n in before}
+   notifyd_selector_transaction(c,out,service='containermanagerd.system')
+   self.assertEqual(plistlib.loads((c/'jobs/com.apple.containermanagerd.system.plist').read_bytes())['EnvironmentVariables']['XSIM_RUNTIME_HOST_INIT'],'0')
+   for n in ('cfprefsd.xpc.daemon','cfprefsd.xpc.daemon.system','containermanagerd'):
+    self.assertEqual((c/('jobs/com.apple.'+n+'.plist')).read_bytes(),before['jobs/com.apple.'+n+'.plist'])
+   self.assertEqual((c/'environment.json').read_bytes(),before['environment.json'])
+   notifyd_selector_transaction(c,out,restore=True,service='containermanagerd.system')
+   self.assertEqual({n:metadata(c/n) for n in before},meta)
+   self.assertEqual((c/'manifest.json').read_bytes(),nested)
+   for n in ('lsd','notifyd'):notifyd_selector_transaction(c,out,restore=True,service=n)
+   self.assertEqual({str(p.relative_to(c)):p.read_bytes() for p in c.rglob('*') if p.is_file()},before)

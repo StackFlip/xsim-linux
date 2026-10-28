@@ -1426,3 +1426,38 @@ remain historical. Bootstrap lower-return/errno and display manager comparison
 continue independently. Counts, owner queues and GUI gates stay unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display manager0 consumes request and returns extended error
+
+One original comparison changes only jobs/com.apple.containermanagerd.system.plist
+selector1→0 and its manifest entry, above the four existing transactions. Fresh
+manager8666/birth3591725 executes exactly0; lsd8624 independently authenticates.
+All268 request-body bytes match manager's selected360-byte copyout at offset24
+on fresh manager-owned KQ148. All156 reply-body bytes match lsd's248-byte copyout
+at offset24; manager send and pending lsd receive return Mach0. Wire fields are
+ReplyErrorExtended ErrorType98/ErrorCategory2/ErrorPOSIXErrno0/cacheable true.
+No internal producer, NOT_CODESIGNED/platform/signing diagnosis or successful
+container path/API return is established. Manager raw service type6 request is
+not a sampled bootstrap-check-in return.
+
+Lsd logs an Objective-C exception then calls kill(0,SIGSEGV) before cleanup.
+Exception caller/name/reason, own check-in and mapdb acquisition remain unknown.
+Controller observation_qualified=false remains, separate from these component
+wire joins. Next captures the manager error producer and original exception caller.
+Actual copy coverage688.547seconds includes delivery, reply and natural failure.
+
+The captured source generation differs from final restoration-only timestamp
+correction. Current controller/publisher/test hashes match final pins; the two
+captured differences are retained, not falsely called matching original pins.
+Verification now precedes utime, so dependency-order rollback restores exact
+atime/bytes/metadata. Initial failed metadata receipt remains.19 qualification
+and focused6+4+9 pass, no discovery. All five transactions reverse; other three
+service jobs/environment.json remain1. Accepted8809/server8817/start3616914
+verifies ten providers/687assets/accounts/bridge/data/natural Mach/quiet census.
+Candidate cleanup deadline missed remains recorded before ECHILD. Queue unchanged.
+Evidence: `.cache/evidence/display-manager-selector-20261028-r1/report.md`.
+Bootstrap lower-return/errno and four-fixture diagnosis continue independently.
+Counts and GUI gates stay unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
