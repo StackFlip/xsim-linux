@@ -1751,3 +1751,35 @@ zero failures/skips,199.261seconds on staged treeede4f754. Code and inherited
 fixture WIP are checkpointed. This pass does not explain the earlier126/two
 helper timeouts or1160/four full-suite failures; it grants no original unote
 pass. Next original-specific qualification remains separate from those scopes.
+
+
+## Continued owner rounds after checkpoint integration
+
+Publication integrationcbbe897 passes153 affected checks; display branch result
+95db48e passes60 affected checks. Neither replaces the historical full-suite
+result or proves the unmeasured queued unote tuple. The next original-specific
+unote qualifier is independent of unrelated historical helper cleanup failures.
+
+Codex again refuses new child creation with provider_unavailable/status timeout:
+bootstrap tool-reported20.1seconds, display29.6seconds. Unchanged exact task bytes,
+SHA values, errors and provider/task metadata are retained at
+`.cache/evidence/coordinator-owned-followups-20261028-r1/`. As recorded earlier,
+CLAUDE.md keeps this debugger/code-signing-status class on Codex and GLM; no new
+Claude rejection or technical filter stop is invented. Both route to configured
+opencode/zai-coding-plan/glm-5.3, high variant. Codex remains the future default
+when its provider is available.
+
+Three active owner children now run independently:
+- Bootstrap coordinator-20261028-bootstrap-unote-live-r2-glm qualifies the exact
+  unote observer and measures original deletion/ack/owner-before-consumption.
+- Display coordinator-20261028-display-validation-directory-r1-glm creates the
+  owned directory before startup and measures unchanged validator/result and
+  genuine validity/identifier/container consumption.
+- Aux coordinator-20261028-native-lsd-volume-mount-r1-glm continues exact selected
+  read-only mount exposure and original volume packing/FSID consumption.
+
+Each owns only its named files/container. Shared evidence, queue and stopped
+mechanisms persist. Availability failures count as no original runtime advance;
+ledger counts and all four GUI acceptance gates remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
