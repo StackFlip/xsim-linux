@@ -1,7 +1,51 @@
 ## Status
-Blocker: Original launch_sim_spawn can wait without a reply to simulator trampoline Mach request 704; one successful spawn still leaves original launchctl waiting on launchd_sim before lsd starts.
-Evidence: .cache/evidence/native-trampoline-request-20261028-r1/report.md
-Next: Join helper request 704's current destination port object to the tank's pending receive on port4867 before assigning ownership or a failing operation.
+Blocker: Original launchctl waits on request 1023 after a successful spawn; its reply and lsd's executed startup boundary remain unmeasured.
+Evidence: .cache/evidence/native-trampoline-port-join-20261028-r1/report.md
+Next: Capture fresh launchctl request 1023 handling/reply and correct the authenticated lsd image lookup before resuming its original volume observation.
+
+## Auxiliary sender object and fresh spawn continuation, 2026-10-28
+
+Evidence: `.cache/evidence/native-trampoline-port-join-20261028-r1/report.md`.
+Server25/birth5000774 captures helper96/birth5001341/Darwin21 request704 at
+copy-in, audit generation34, remote2563/local1543, expanded header100bytes.
+The sender table entry contains object0x624567ac0d70. The next queue-send
+snapshot faults at0xfffffffffffff970 before emitting receiver/queue state;
+its debugger detaches. The locked object/receiver/receive join remains missing.
+No ownership, routing defect or blocking operation is assigned. Actual sender
+entry/OOL bytes and tank Darwin generation remain unmeasured.
+
+Authenticated original tank61/birth5001149 is already receiving on2307,
+options0x3000006/receive324 at attach. It handles separate request708 and
+constructs reply808 before normal exit; no704 handler or matching reply is
+sampled. Original launch_sim_spawn returns0/child42. Helper later retains705;
+authenticated original launchctl117/birth5006224/Darwin42 retains1023 while
+waiting. No waitpid return or launchctl1023 reply/public return is sampled.
+Command exit1 after121.120782seconds is separate from spawn0 and alarm delivery.
+
+The volume observer later selects lsd154/birth5014816 by current mappings and
+file hash, then refuses on initial image lookup StopIteration before any site
+validation or event. Raw debugger detach exists; observer-error makes the
+controller fail. No executed CSI/volume/FSID or registration result follows.
+All namespace-warning, installed-inode and historical missing-entry limits stay.
+
+Startup/readiness now runs under the local cleanup guard; both refusal tests
+join spawned threads. Exact transport/handler/packet and3039-byte OOL expressions,
+and server object expressions, pass synthetic signal/trap/fault qualification.
+Launcher source2 passes79 checks; final49 affected checks pass. A final null-link
+guard preserves fields on the tested empty-list case but is offline preparation,
+not a measured fix. Full discovery remains coordinator integration work.
+
+Attempt1 stops before original launch to enforce launcher qualification. A
+launcher import failure is retained. Attempt2 refuses the helper on missing
+container nm and detaches cleanly. Attempt3 uses qualified SHA-bound offsets;
+no fourth replay occurs. Original/observer errors remain distinct. All ten
+providers, selected exposures and device baselines restore; independent final
+verification is retained. Aux is stopped. Existing va1p/provider65425a4d and
+source2/source3 predecessor evidence stay intact. Index is unchanged. No Apple,
+backend/provider, other-owner, shared gate/metric, commit or push change.
+Commit pending coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary trampoline request observation, 2026-10-28
 

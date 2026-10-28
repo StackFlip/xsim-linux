@@ -2261,3 +2261,39 @@ kept for a separate commit and affected-suite revalidation; this volume result
 does not erase the refused278-case or older full-discovery scopes.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Port-state review and next original auxiliary boundary
+
+Bootstrap receiving commits as a5513df with 42 staged checks. Display's request/
+initializer result commits as 80e0bb3 with 69 checks. Both retain their original
+limits; no full-discovery or GUI pass is inferred.
+
+The auxiliary port-state review is
+`.cache/evidence/coordinator-native-port-review-20261028-r1/report.md`.
+It verifies all seven final owned hashes, executed source/source2 manifests and
+actual installed server provenance. Sender slot10/object0x624567ac0d70 is a
+defensible current table sample. Wrapper generation33 and copy-in generation34
+stay distinct. The next snapshot fails before receiver/queue state emits.
+Two concrete capture blockers remain: exceptions discard fields within a
+partially built snapshot, and receiver-union/table reads lack active/type/name/
+generation/object checks. The null-link guard is offline-only. Neither lock,
+object lifetime, receiver ownership nor route is established.
+
+The same run records actual spawn0/child42, fresh original launchctl1023 wait,
+and an lsd image/hash selection whose debugger then fails initial image lookup
+before any site validation or event. Tank708/808 traffic is separate from704.
+Original controller1 and all capture failures remain. Provider/device/exposure
+restoration and final stopped aux checks pass. The seven returned source paths
+and five staged predecessor entries remain preserved for integration; no code
+is called a completed receiver observer. Read-only review changes no live gate.
+
+The next auxiliary original question prioritizes fresh1023 handling/reply and
+the measured lsd observer image-match failure, since public spawn now passes in
+multiple lifetimes. The704 object join remains queued and its complex observer
+is not used as proof. Any needed server snapshot must first satisfy the review's
+failure-preserving/validity checks. Shared table/index and Status now name that
+actual waiting process. Bootstrap next traces original zero-FSID fallback on
+bv1p; display continues its exact parent-bootstrap lookup. Helper-test retention
+is verified separately before another pending-code or full-suite integration.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
