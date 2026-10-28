@@ -33,3 +33,27 @@ class ConfigurationTests(unittest.TestCase):
         for pointer,size,expected in [(0,0,(0,128)),(4096,104064,(4096,104064)),(4096,262144,(4096,131072))]:
             value=eval(expression,{'__builtins__':{}},dict(saved={'getfsstat_entry':{'arg1':pointer,'arg2':size}},rax=46,opaque=lambda a,n=128:(a,n)))
             self.assertEqual(value,expected)
+
+
+class ExtendedSignalQualification(RegistrationObserverTests):
+    def setUp(self):
+        from unittest.mock import patch
+        self.renderer=patch('tests.test_lsd_registration_observer.render',render)
+        self.renderer.start()
+        self.addCleanup(self.renderer.stop)
+
+
+class BoundaryTests(unittest.TestCase):
+    def test_full_statx_and_taken_successors_use_authenticated_sites(self):
+        from tools.observe_lsd_resource_identifier import boundary_config
+        original=dict(stages=dict(resource_entry=dict(remove=[],static_add=[]),
+            resource_return=dict(remove=[],static_add=[]),modern_getattr_entry={},modern_getattr_return={}))
+        config=boundary_config(configure(original));stages=config['stages']
+        expression=stages['linux_return']['capture']['statx']
+        result=eval(expression,{'__builtins__':{}},dict(saved={'linux_entry':dict(number=332,arg5=123)},opaque=lambda a,n:(a,n)))
+        self.assertEqual(result,(123,256))
+        self.assertEqual(stages['common_rejection']['vm'],0x2e74)
+        self.assertEqual(stages['common_taken']['vm'],0x3483)
+        self.assertEqual(stages['common_taken']['remove'],['common_fallthrough'])
+        self.assertIn('common_taken',stages['resource_return']['remove'])
+        self.assertIn('table_identity',render(config))

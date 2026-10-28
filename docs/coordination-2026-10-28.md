@@ -260,3 +260,32 @@ no gate or metric changes. Display's committed selector result is ec69a8e; its
 next live question is the actual pre-main SIGILL instruction.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap attribute rejection and corrected runtime object
+
+Two original lsd executions distinguish the covering overlay from the intended
+read-only FUSE runtime root. The first fd22 is inode98/device159; a reversible
+bind above the candidate overlay makes the second fd22 inode1/device126 with
+full256-byte statx mask0x17ff and observer-side fstatfs FSID0. This corrects the
+previous inference that open/stat success proved the runtime-object association.
+The original request takes common-mask0x06000000 branch0x2e74 to0x3483, closes,
+returns adapter-45, resource false/null and registration-10813. Fork rejection is
+not reached. Internal table-slot selection and mapped CSI consumption remain open.
+Evidence: `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md`.
+
+The intervening staging-only receipt collision is preserved and regression-tested;
+it launches no original. Final46 focused tests qualify the corrected generation,
+whose input hashes match the submitted files. The1009-test suite remains baseline
+only. Both staging layers reverse; fresh accepted85fc6aad/r45/v83 verification
+passes on3858101/start1491670, including ten providers,72assets,22inventory,
+accounts,bridge598907/start528859 and clean original/tracer census. Earlier
+transient membership refusals remain recorded. No ledger or GUI result changes.
+
+The measured rejection now supports a narrow kernel-owned partial-attribute
+correction and original validation on its own auxiliary container. Bootstrap's
+next receiving capture will authenticate CSI and join returned masks/bytes,
+decoded fields and constructor output. Static decoder/source analysis can proceed
+in parallel while display captures its separate pre-main SIGILL. Stale-review
+questions stay in the deferred owner queues.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

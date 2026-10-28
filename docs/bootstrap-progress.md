@@ -1,7 +1,58 @@
 ## Status
-Blocker: Original lsd's volume-node resource identifier request opens and stats the real runtime but its attribute adapter returns ENOTSUP, followed by resource false/null and registration -10813.
-Evidence: `.cache/evidence/bootstrap-lsd-mount-path-20261028-r1/report.md`.
-Next: Measure the required unsupported common and extended attributes behind this same resource request before assigning a truthful backend correction.
+Blocker: Original lsd opens the staged FUSE runtime root but rejects common attribute mask 0x06000000, returning resource false/null and registration -10813.
+Evidence: `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md`.
+Next: Authenticate mapped CoreServicesInternal and join truthful partial attribute bytes to its decoder and resource-identifier constructor.
+
+## Resource attribute branch and namespace correction, 2026-10-28
+
+The first original lsd3857187/start1405850 request opens fd22 on overlay
+inode98/device0:159. All256 statx bytes report mask0x9fff/inode98; fdinfo,
+mountinfo and observer-side fstatfs agree. The candidate overlay covers the
+pre-start runtime bind. Table entry41's FUSE names and overlay FSID therefore
+reflect the pathname reopening the covering overlay in this namespace.
+This corrects the prior report's inference that successful open/statx alone
+proved access to the real runtime. It does not infer any physical APFS IDs.
+
+A reversible bind above the overlay in the freshly authenticated candidate
+server's mount namespace corrects this staging mismatch. Original
+lsd3857877/start1467253 then opens fd22 on FUSE device0:126/inode1/mount1508.
+Its256-byte statx payload reports mask0x17ff/inode1; fd fstatfs reports FSID0.
+Table entries40/41/47 and their reopened paths now agree on that object.
+The separate /ios-mount-root remains device0:125/FSID0. Exact internal
+CoreFoundation table-slot selection and a globally distinct filesystem
+identity domain remain unproved.
+
+Both requests reach authenticated simulator adapter0x2e74 with RCX0x06000000,
+then its taken target0x3483, close0, adapter-45, resource false/null and
+registration-10813 on the same selected thread/request lifetime. Fork0x2e93
+is not reached. FILEID/PARENTID recognition is the measured first rejection;
+no new attribute masks or identity values are advertised. The separate
+enumeration Cocoa256/POSIX45 remains outside this join.
+
+Two originals execute; an intervening staging-only attempt fails on colliding
+receipt filenames before originals and reverses its bind. Its receipts remain.
+The filenames are separated and regression-tested. Qualified generations pass
+44/45/46 focused tests with zero skips; final46 tests qualify the corrected
+original. The1009-test checkpoint is baseline only. No provider/backend change,
+GUI acceptance, metric delta, commit or delegation. Restoration receipts and
+exact owned-file handoff are in the report; commit remains coordinator-owned.
+
+Both original commands exit0 in421.727 and375.477seconds. Both namespace
+binds are reversed; all four outer staging directories are removed. Fresh
+accepted85fc6aad/r45/v83 verification passes on3858101/start1491670 with ten
+providers,72assets,22inventory entries,accounts,five roles and no originals or
+tracers. Bridge598907/start528859 is freshly authenticated. Earlier transient
+membership refusals remain preserved.
+
+The read-only follow-up at
+`.cache/evidence/cf-resource-identifier-consumer-20261028-r2/report.md` pins
+CoreServicesInternal291d08ee…fe3c9c2 and explains requested-mask flag4 and the
+FILEID/mountID-or-FSID constructor. Its live mapped identity and decoded
+consumption are not captured here. No new sites are added mid-round. Next is
+that qualified mapped-image/partial-result consumption join, without inventing
+parent IDs or substituting APFS root constants.
+
+
 
 ## Runtime mount staging and next attribute result, 2026-10-28
 

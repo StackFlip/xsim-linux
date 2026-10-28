@@ -18,6 +18,7 @@ LARGE = Path('/mnt/DATA/xsim-linux-cache')
 OUT = LARGE / 'bootstrap-lsd-user-container-20261028-r1'
 POWER = OUT / 'power.sock'
 RESOURCE_IDENTIFIER = False
+LIVE_RUNTIME = False
 
 OLD = LARGE / 'bootstrap-container-manager-startup-20261027-r1'
 STATE = LARGE / 'bootstrap-lsd-post-getattrlist-20261026-r54/evidence'
@@ -188,7 +189,8 @@ def retained_candidate_receipt(output, large):
     measured = [path for path in output.parent.glob('run*/candidate-owner.stdout')
                 if path.parent.name[3:].isdigit()]
     candidates = sorted(measured, key=lambda path:int(path.parent.name[3:]), reverse=True)
-    candidates += [large/'bootstrap-lsd-resource-identifier-20261028-r1/run3/candidate-owner.stdout',
+    candidates += [output.parent/'candidate-owner.stdout',large/'bootstrap-lsd-mount-path-20261028-r1/run5/candidate-owner.stdout',
+                   large/'bootstrap-lsd-resource-identifier-20261028-r1/run3/candidate-owner.stdout',
                    large/'bootstrap-lsd-user-container-20261028-r1/candidate-owner.stdout']
     return next(path for path in candidates if path.exists())
 
@@ -231,7 +233,44 @@ def stage_runtime(reverse=False):
     save(receipt,record)
 
 
+def live_runtime(reverse=False):
+    """Bind above the measured covering overlay in this candidate's namespace."""
+    expected=json.loads((OUT/'candidate-owner.stdout').read_text())['server'][0]
+    current=next(p for p in census() if p['pid']==expected['pid'])
+    prefix=owned_state('candidate')['names']['prefix']
+    assert current['start']==expected['start'] and current['state']!='Z'
+    assert current['argv'][1]==prefix==str(LARGE/'b54p')
+    proc=Path('/proc')/str(current['pid'])
+    assert sha(proc/'exe')==owned_state('candidate')['providers']['darlingserver']
+    source=LARGE/'runtime26-mount';target=Path(prefix)/str(source).lstrip('/')
+    command=['nsenter','--target',str(current['pid']),'--mount','--']
+    before=(proc/'mountinfo').read_text()
+    if reverse:
+        record=json.loads((OUT/'live-runtime-stage.json').read_text())
+        assert record['server']['pid']==current['pid'] and record['server']['start']==current['start']
+        subprocess.run(command+['umount',str(target)],check=True)
+        save(OUT/'live-runtime-reversed.json',dict(server=current,mountinfo=(proc/'mountinfo').read_text(),target=str(target)))
+        return
+    src=(proc/'root'/str(source).lstrip('/')).stat()
+    dst=(proc/'root'/str(target).lstrip('/')).stat()
+    assert src.st_dev!=dst.st_dev, 'expected measured covering filesystem'
+    save(OUT/'live-runtime-stage.json',dict(server=current,source=str(source),target=str(target),before=before,
+         source_device=src.st_dev,source_inode=src.st_ino,covered_device=dst.st_dev,covered_inode=dst.st_ino))
+    subprocess.run(command+['mount','--bind',str(source),str(target)],check=True)
+    subprocess.run(command+['mount','-o','remount,bind,ro',str(target)],check=True)
+    dst=(proc/'root'/str(target).lstrip('/')).stat()
+    after=(proc/'mountinfo').read_text()
+    assert (src.st_dev,src.st_ino)==(dst.st_dev,dst.st_ino)
+    row=[l for l in after.splitlines() if l.split()[4]==str(target)][-1]
+    assert 'ro' in row.split()[5].split(',')
+    record=json.loads((OUT/'live-runtime-stage.json').read_text())
+    record.update(after=after,same_object=True,device=dst.st_dev,inode=dst.st_ino)
+    save(OUT/'live-runtime-stage.json',record)
+
+
 def container_action(action, role):
+    if action in ('live-runtime','reverse-live-runtime'):
+        return live_runtime(action=='reverse-live-runtime')
     if action in ('stage-runtime','reverse-runtime'):
         return stage_runtime(action=='reverse-runtime')
     s = owned_state(role)
@@ -447,8 +486,11 @@ def measure():
              'exec timeout --kill-after=3 80 darling shell /usr/bin/id >> '+shlex.quote(str(OUT/'candidate-server.log'))+' 2>&1']
         run('candidate-start',cmd,100)
         run('candidate-owner',inner('inspect','candidate'))
+        if LIVE_RUNTIME: run('stage-live-runtime-command',inner('live-runtime','candidate'))
         run('original-run',DOCKER+['python3','-B','/workspace/tools/run_bootstrap_lsd_user_container.py','--original']+control_options(),1000,False)
     finally:
+        if LIVE_RUNTIME and (OUT/'live-runtime-stage.json').exists():
+            run('reverse-live-runtime-command',inner('reverse-live-runtime','candidate'),check=False)
         run('stop-candidate',DOCKER+['env','DPREFIX='+s['names']['prefix'],'timeout','--kill-after=3','40','darling','shutdown'],55,False)
         run('restore-accepted-files',inner('install'))
         # Both markers were authenticated/archived before their respective runs;
@@ -560,8 +602,8 @@ def registration():
     config=json.loads((OLD/'capture/registration-config.json').read_text())
     config.pop('helper_directory',None)
     if RESOURCE_IDENTIFIER:
-        from tools.observe_lsd_resource_identifier import configure
-        config=configure(config)
+        from tools.observe_lsd_resource_identifier import configure, boundary_config, render
+        config=boundary_config(configure(config))
     config.update(pid=p['pid'],start_ticks=p['start'])
     save(OUT/'registration-config.json',config)
     script=OUT/'registration.gdb';script.write_text(render(config,ROOT))
@@ -572,9 +614,9 @@ def registration():
 
 
 def main():
-    global OUT, POWER, RESOURCE_IDENTIFIER
+    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped','stage-runtime','reverse-runtime'])
+    parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped','stage-runtime','reverse-runtime','live-runtime','reverse-live-runtime'])
     parser.add_argument('--role',default='accepted',choices=['accepted','candidate'])
     parser.add_argument('--recover',action='store_true')
     parser.add_argument('--restore',action='store_true')
@@ -587,10 +629,12 @@ def main():
     parser.add_argument('--output',type=Path,default=OUT)
     parser.add_argument('--power-socket',type=Path)
     parser.add_argument('--resource-identifier',action='store_true')
+    parser.add_argument('--live-runtime',action='store_true')
     args=parser.parse_args()
     OUT=args.output
     POWER=args.power_socket or OUT/'power.sock'
     RESOURCE_IDENTIFIER=args.resource_identifier
+    LIVE_RUNTIME=args.live_runtime
     if args.container_action: return container_action(args.container_action,args.role)
     if args.verify_restored:
         deadline=time.monotonic()+180

@@ -126,3 +126,26 @@ class RuntimeStagingTests(unittest.TestCase):
                 with self.assertRaises(AssertionError): c.stage_runtime()
                 self.assertFalse((large/'b54p').exists())
                 run.assert_not_called()
+
+
+class LiveRuntimeTests(unittest.TestCase):
+    def test_reused_server_lifetime_refuses_before_mount(self):
+        import json
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as directory:
+            out=Path(directory)
+            (out/'candidate-owner.stdout').write_text(json.dumps({'server':[dict(pid=123,start='10')]}))
+            with patch.object(c,'OUT',out),patch.object(c,'census',return_value=[dict(pid=123,start='11',state='S')]),patch.object(c,'owned_state',return_value={'names':{'prefix':str(c.LARGE/'b54p')}}),patch.object(c.subprocess,'run') as run:
+                with self.assertRaises(AssertionError):c.live_runtime()
+                run.assert_not_called()
+
+    def test_live_stage_command_receipt_does_not_clobber_mount_receipt(self):
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        labels=[]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(c,'OUT',Path(directory)),patch.object(c,'LIVE_RUNTIME',True),patch.object(c,'run',side_effect=lambda label,*a,**k:labels.append(label)),patch.object(c,'start'):
+                c.measure()
+        self.assertIn('stage-live-runtime-command',labels)
+        self.assertNotIn('live-runtime-stage',labels)
