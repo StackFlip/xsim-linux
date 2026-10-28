@@ -320,6 +320,7 @@ def boundary_capture(controller, stop):
         except BaseException as error:errors.append(repr(error));ready.set()
     worker=threading.Thread(target=passive)
     trampoline=None
+    reply=None
     try:
         worker.start()
         if '--trampoline-request' in sys.argv:
@@ -332,6 +333,13 @@ def boundary_capture(controller, stop):
             while not all((controller.OUT/('trampoline/'+name)).exists() for name in ['armed','server-armed']) and time.monotonic()<deadline:time.sleep(.05)
             if not all((controller.OUT/('trampoline/'+name)).exists() for name in ['armed','server-armed']):
                 raise RuntimeError('trampoline not armed before helper')
+        if '--trampoline-request' not in sys.argv:
+            from tools.observe_native_launchctl_reply import capture as reply_trace
+            reply_ready=threading.Event()
+            reply=threading.Thread(target=reply_trace,args=(controller,stop,reply_ready))
+            reply.start()
+            if not reply_ready.wait(15):raise RuntimeError('parent reply observer readiness deadline')
+            if not list((controller.OUT/'reply').glob('parent-*/armed')):raise RuntimeError('parent reply observer refused before helper')
         if not ready.wait(10):raise RuntimeError('passive readiness deadline')
         if errors:raise RuntimeError(errors)
         controller.save('passive-ready',dict(unix=time.time()))
@@ -342,8 +350,24 @@ def boundary_capture(controller, stop):
     finally:
         stop.set();worker.join(10)
         if trampoline:trampoline.join(25)
+        if reply:reply.join(25)
         controller.save('passive-completion',dict(alive=worker.is_alive(),errors=errors))
-        if worker.is_alive() or (trampoline and trampoline.is_alive()) or errors:raise RuntimeError('observer completion failed: '+repr(errors))
+        if worker.is_alive() or (trampoline and trampoline.is_alive()) or (reply and reply.is_alive()) or errors:raise RuntimeError('observer completion failed: '+repr(errors))
+
+
+def restoration_state():
+    """Independent read-only comparison inputs for this owner's transactions."""
+    def entry(path):
+        st=path.lstat()
+        row=dict(mode=st.st_mode,uid=st.st_uid,gid=st.st_gid,inode=st.st_ino,mtime_ns=st.st_mtime_ns)
+        if path.is_symlink():row['link']=os.readlink(path)
+        elif path.is_file():row['sha256']=r.sha(path)
+        return row
+    device=STAGE/'device'
+    paths={**r.PATHS,**{'overlay-'+name:r.OLD/'overlay/usr/lib/system'/name for name in ('libxsim_kernel.dylib','libsystem_sim_kernel.dylib')}}
+    return dict(providers={name:entry(Path(path)) for name,path in paths.items()},
+        device={str(p.relative_to(device)):entry(p) for p in [device,*sorted(device.rglob('*'))]},
+        exposure=[row for row in mount_rows(Path('/proc/self/mountinfo').read_text()) if row['mount_point']==str(TARGET)])
 
 
 def main():
@@ -352,12 +376,17 @@ def main():
     global OUT
     boundary='--start-boundary' in sys.argv
     if boundary:OUT=D/('native-trampoline-port-join-20261028-r1' if '--trampoline-request' in sys.argv else 'native-lsd-start-boundary-20261028-r1')
+    if '--output' in sys.argv:
+        OUT=Path(sys.argv[sys.argv.index('--output')+1]).resolve()
     verify_candidate_provider(BUILD/'provider',PROVIDER_PIN)
     forwarded=[flag for flag in ['--attempt5','--attempt4','--attempt3','--attempt2'] if flag in sys.argv]
     attempt=forwarded[0][2:] if forwarded else 'attempt1'
     if boundary:forwarded.append('--start-boundary')
+    forwarded.extend(['--output',str(OUT)])
     if '--trampoline-request' in sys.argv:forwarded.append('--trampoline-request')
-    r.OUT=OUT/attempt;r.OUT.mkdir(parents=True,exist_ok=True)
+    r.OUT=OUT/attempt
+    if '--inner' not in sys.argv and '--summarize' not in sys.argv and r.OUT.exists():raise ValueError('fresh attempt output required')
+    r.OUT.mkdir(parents=True,exist_ok=True)
     r.PREFIX=PREFIX;r.PREPARED=STAGE;r.FROZEN=BUILD;r.PIN=PIN;r.PREPARED_PROVIDER_PIN=PROVIDER_PIN
     if '--summarize' in sys.argv:
         r.save('summarize-receipt',summarize(attempt));return 0
@@ -366,13 +395,19 @@ def main():
         r.DMG_PIN=prior['dmg_sha256']
         r.save('inherited-dmg-pin',dict(source=str(PREVIOUS/'attempt2/original-pins.json'),source_sha256=r.sha(PREVIOUS/'attempt2/original-pins.json'),dmg_sha256=r.DMG_PIN))
     r.BOUNDARY=boundary
+    r.BOUNDARY_GRACE=180 if boundary else 60
     r.CAPTURE=boundary_capture if boundary else capture;r.AFTER_START=authenticate_selected_table
     r.AFTER_MOUNT=expose_selected_mount;r.BEFORE_RESTORE=unwind_layers
     if '--repair-overlay' in sys.argv:
         r.save('overlay-relocation-correction',relocate_overlay(D/'native-lsd-resource-identifier-20261028-r1/overlay',STAGE/'overlay'));return 0
     if '--inner' in sys.argv:
         if not STAGE.exists():prepare()
-        return r.inner()
+        before=restoration_state();r.save('independent-baseline',before)
+        try:return r.inner()
+        finally:
+            after=restoration_state()
+            r.save('independent-restoration',dict(before=before,after=after,equal=before==after))
+            if before!=after:raise RuntimeError('independent restoration mismatch')
     r.run('container-start',['docker','start','xsim-native-aux'])
     try:
         return r.run('measurement',['docker','exec','--user','root','xsim-native-aux',r.PYTHON,'-B',str(Path(__file__).resolve()),'--inner',*forwarded],800,False)

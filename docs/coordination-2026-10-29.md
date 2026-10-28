@@ -250,3 +250,31 @@ its eligibility only. Return/cleanup target01:45 and stop/checkpoint/laptop
 power-off at02:00 Beirut remain binding.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Auxiliary original notification reply and executed lsd entry
+
+Root verifies1093 final frozen inputs, nine owned source/note hashes and92
+qualification inputs/checks. Fresh launchctl100's executed1023 entry joins
+original notifyd129's1123 send and identical24-byte reply body, RPC return0
+and public mach_msg return0. The observed request header size is0, separate
+from send capacity24. Parent60 sends notifyd startup before that reply and
+lsd startup afterward. Authenticated lsd163/birth5897832 actually executes
+CoreServices userContainerURL. Its external caller return and volume operation
+remain unmeasured after bounded detach; controller1 is a truthful incomplete
+observation, not a measured registration failure.
+
+Three actual original attempts and all preparation failures remain retained.
+Current executable-image association is repaired and exact source qualified;
+the shared registration engine is unchanged. Per-thread RPC state and the
+controller-to-debugger stop bridge preserve current lifetimes and cleanup.
+Independent provider/device/exposure equality and stopped auxiliary verify.
+Evidence is `.cache/evidence/native-launchctl-start-reply-20261029-r1/report.md`;
+root verification is
+`.cache/evidence/coordinator-native-reply-integration-20261029-r1/verification.json`.
+
+Next auxiliary measures the current userContainerURL request/receive, actual
+service completing reply and external caller return, following its volume
+continuation only if reached. The old704 receiver join stays queued. No
+provider, metric or GUI change follows;02:00 Beirut cutoff holds.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

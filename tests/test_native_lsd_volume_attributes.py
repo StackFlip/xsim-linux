@@ -287,3 +287,16 @@ class BoundaryCleanupTests(unittest.TestCase):
         self.assertTrue(all(not t.is_alive() for t in threads))
     def test_readiness_deadline_joins_both_threads(self):self.refusal(False)
     def test_arming_refusal_joins_both_threads(self):self.refusal(True)
+
+class RestorationTests(unittest.TestCase):
+    def test_independent_state_detects_device_bytes_and_preserves_inode(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);stage=root/'stage';device=stage/'device';device.mkdir(parents=True)
+            (device/'value').write_bytes(b'baseline')
+            overlay=root/'overlay/usr/lib/system';overlay.mkdir(parents=True)
+            for name in ('libxsim_kernel.dylib','libsystem_sim_kernel.dylib'):(overlay/name).write_bytes(b'provider')
+            with patch.object(c,'STAGE',stage),patch.object(c.r,'OLD',root),patch.object(c.r,'PATHS',{}):
+                before=c.restoration_state();self.assertEqual(before,c.restoration_state())
+                (device/'value').write_bytes(b'changed')
+                self.assertNotEqual(before,c.restoration_state())
+                self.assertEqual(before['device']['value']['inode'],(device/'value').stat().st_ino)

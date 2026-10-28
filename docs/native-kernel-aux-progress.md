@@ -1,7 +1,45 @@
 ## Status
-Blocker: Original launchctl waits on request 1023 after a successful spawn; its reply and lsd's executed startup boundary remain unmeasured.
-Evidence: .cache/evidence/native-trampoline-port-join-20261028-r1/report.md
-Next: Capture fresh launchctl request 1023 handling/reply and correct the authenticated lsd image lookup before resuming its original volume observation.
+Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
+Evidence: .cache/evidence/native-launchctl-start-reply-20261029-r1/report.md
+Next: Capture the current userContainerURL request and completing reply through its caller return, then measure the prepared volume continuation.
+
+## Original launchctl reply and authenticated lsd continuation, 2026-10-29
+
+Evidence: `.cache/evidence/native-launchctl-start-reply-20261029-r1/report.md`.
+Three original runs reuse va1p/provider65425a4d and installed serverb8940fae,
+with its retained server-build-r3.json provenance. No trampoline-request path
+or complex port observer runs. Final source5 captures executed launchctl1023,
+parent notifyd startup payload, original notifyd1123 send, matching consumed
+reply/RPC0 and public mach_msg0. The24 reply-body bytes match. Parent then
+sends an lsd startup payload. These are current authenticated process lifetimes;
+no historical PID or port name supplies identity.
+
+Original lsd163/birth5897832 executes CoreServices userContainerURL at0xc15ac.
+Its authenticated saved caller return remains unhit before controlled cleanup,
+which stops in recvmsg. A preceding current Darwin74 receive-only frame has
+options0x700420e/send0/receive16384/port5123; those arguments predate the
+user-container entry and do not identify the later pending receive. No volume,
+attribute, FSID, registration or GUI result follows. Final helper spawn0/child39
+is separate from command exit1 after121.027seconds and absent wait return.
+The earlier second run independently records spawn0/wait0/status0.
+
+Native config association now waits for executable CoreServices mappings and
+checks mapped inode/device, pinned file hash and live bytes. Actual attachment
+validates four sites including the dynamic caller and executes one original site.
+The shared registration engine is unchanged. A tested watcher forwards controller
+stop to real debugger detach; parent selection excludes inherited maps and tank
+suffixes. Frozen final qualification passes92 checks, zero skips. No new full
+suite or complete external closure claim is made. All failed preparation and
+three capture generations remain; earlier bounded detach alone proves no site.
+
+Both final independent provider/device/exposure comparisons pass, including
+byte identities, mode/owner/inode/mtime and restored device baseline by rename.
+Separate read-only final verification passes all ten accepted providers and quiet
+original/tracer census; auxiliary is exited before cutoff. No other-owner source,
+Apple file, provider/server, shared gate/metric, commit or push change. Source
+manifests and all eight owned code/test hashes verify. Commit pending coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary sender object and fresh spawn continuation, 2026-10-28
 

@@ -22,6 +22,7 @@ AFTER_START=None
 AFTER_MOUNT=None
 BEFORE_RESTORE=None
 BOUNDARY=False
+BOUNDARY_GRACE=60
 PREPARED_PROVIDER_PIN='b5b08f266d2accbef088c7ceca2b8b9e18d702996b45266e31d213b9a70cf8f8'
 PREPARED=None
 FROZEN=None
@@ -42,7 +43,7 @@ def run(name,cmd,timeout=120,check=True):
     return code
 
 def finish_boundary_observer(observer, stop, grace=0):
-    if not 0<=grace<=60:raise ValueError('bounded continuation grace required')
+    if not 0<=grace<=240:raise ValueError('bounded continuation grace required')
     if grace:observer.join(grace)
     stop.set()
     observer.join(15)
@@ -166,7 +167,7 @@ def inner():
             run('genuine-start',command,150,False)
             save('natural-command-return',dict(unix=time.time(),processes=processes()))
             if BOUNDARY:
-                finish_boundary_observer(observer,stop,60 if 'Original launch_sim_spawn result=0' in (OUT/'genuine-start.stdout').read_text() else 0)
+                finish_boundary_observer(observer,stop,BOUNDARY_GRACE if 'Original launch_sim_spawn result=0' in (OUT/'genuine-start.stdout').read_text() else 0)
             elif CAPTURE:observer.join(400)
             else:time.sleep(60)
         finally:

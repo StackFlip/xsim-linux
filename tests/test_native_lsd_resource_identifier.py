@@ -86,4 +86,7 @@ class AuxControllerTests(unittest.TestCase):
         observer=Mock();observer.is_alive.return_value=False
         with patch.object(r,'save'):r.finish_boundary_observer(observer,Mock(),60)
         self.assertEqual(observer.join.call_args_list,[call(60),call(15)])
-        with self.assertRaises(ValueError):r.finish_boundary_observer(observer,Mock(),61)
+        observer.reset_mock()
+        with patch.object(r,'save'):r.finish_boundary_observer(observer,Mock(),180)
+        self.assertEqual(observer.join.call_args_list,[call(180),call(15)])
+        with self.assertRaises(ValueError):r.finish_boundary_observer(observer,Mock(),241)

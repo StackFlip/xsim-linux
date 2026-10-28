@@ -172,3 +172,36 @@ int main(int argc,char **argv){
         finally:
             if child.poll() is None:child.kill()
             child.communicate()
+
+class AssociationTests(__import__('unittest').TestCase):
+    def test_historical_path_resolves_only_after_executable_mapping(self):
+        from tools.observe_native_volume_attributes import associate_images
+        config=dict(image='/System/Library/CoreServices',sha256='pinned',images={})
+        maps='1000-2000 r--p 0000 00:01 7 /current/RuntimeRoot/System/Library/CoreServices'
+        with self.assertRaisesRegex(ValueError,'no authenticated executable'):associate_images(config,123,maps,None)
+        with patch('tools.observer_mapped_image.checked_image_site',return_value={'inode':7}) as check:
+            result,receipt=associate_images(config,123,maps.replace('r--p','r-xp'),None)
+            self.assertEqual(result['image'],'/current/RuntimeRoot/System/Library/CoreServices')
+            self.assertEqual(receipt['main']['inode'],7)
+            self.assertEqual(config['image'],'/System/Library/CoreServices')
+            self.assertEqual(check.call_args.args[4],'pinned')
+    def test_matching_name_with_wrong_identity_refuses(self):
+        from tools.observe_native_volume_attributes import associate_images
+        with patch('tools.observer_mapped_image.checked_image_site',side_effect=ValueError('inode mismatch')):
+            with self.assertRaisesRegex(ValueError,'inode mismatch'):
+                associate_images(dict(image='/CoreServices',sha256='pinned'),123,'1000-2000 r-xp 0000 00:01 7 /current/CoreServices',None)
+
+class StopTests(__import__('unittest').TestCase):
+    def test_stop_event_requests_real_debugger_detach_and_joins_watcher(self):
+        import tempfile,threading,time
+        from pathlib import Path
+        from tools.observe_native_volume_attributes import stop_aware_debugger
+        stop=threading.Event();stop.set()
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'stop'
+            def debugger(*args):
+                deadline=time.monotonic()+1
+                while not path.exists() and time.monotonic()<deadline:time.sleep(.01)
+                self.assertTrue(path.exists());return {'exit_code':0}
+            with patch('tools.observe_native_volume_attributes.controlled_debugger',side_effect=debugger):
+                self.assertEqual(stop_aware_debugger([],path,1,None,None,stop),{'exit_code':0})
