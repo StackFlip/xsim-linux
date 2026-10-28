@@ -68,3 +68,25 @@ class MappedSelection(unittest.TestCase):
   spec=MainSpec(str(canonical),'unused','unused',('deliberately-wrong',),'unused',file_offset=int(executable[2],16))
   self.assertEqual(mapped_main_spec(os.getpid(),spec).argv0,(os.fsdecode(Path('/proc/self/cmdline').read_bytes().split(b'\0')[0]),))
   with self.assertRaises(PendingMain):mapped_main_spec(os.getpid(),replace(spec,path='/dev/null'))
+
+class LsdSelection(unittest.TestCase):
+ def test_original_lsd_pin_and_uuid(self):
+  import struct
+  from observe_display_notifyd import lsd_spec
+  with tempfile.TemporaryDirectory() as tmp:
+   rt=Path(tmp);image=rt/'usr/libexec/lsd';image.parent.mkdir(parents=True)
+   data=bytearray(16440);struct.pack_into('<I',data,16400,1)
+   struct.pack_into('<II',data,16416,27,24);data[16424:16440]=bytes(range(16))
+   image.write_bytes(data);spec=lsd_spec(rt,'loader-pin')
+   self.assertEqual(spec.path,str(image));self.assertEqual(spec.uuid,bytes(range(16)).hex())
+   self.assertEqual(spec.sha256,'c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1')
+   self.assertEqual(spec.loader_sha256,'loader-pin')
+   self.assertTrue(spec.argv0[0].endswith('/usr/libexec/lsd'))
+
+class LsdJobSelection(unittest.TestCase):
+ def test_exact_job_and_proxy(self):
+  from observe_display_notifyd import lsd_job_argv
+  self.assertTrue(lsd_job_argv(b'xpcproxy_sim\0com.apple.lsd\0'))
+  self.assertTrue(lsd_job_argv(b'/overlay/xpcproxy_sim\0com.apple.lsd\0\0'))
+  for value in (b'xpcproxy_sim\0com.apple.lsd.mapdb\0',b'xpcproxy_sim\0com.apple.notifyd\0',b'other\0com.apple.lsd\0',b'xpcproxy_sim'):
+   self.assertFalse(lsd_job_argv(value))

@@ -23,7 +23,7 @@ class Capture:
             raise ValueError('lifetime changed or already traced')
         self.output.mkdir(parents=True, exist_ok=False)
         self.command = ['strace', '-f', '-ttt', '-T', '-xx', '-s', '65536',
-                        '-e', 'trace=process_vm_readv,process_vm_writev,recvmsg,recvmmsg,sendmsg,read,write,recvfrom,sendto',
+                        '-e', 'trace=process_vm_readv,process_vm_writev,recvmsg,recvmmsg,sendmsg,sendmmsg,read,write,recvfrom,sendto',
                         '-o', str(self.output/'copies.log'), '-p', str(pid)]
         self.started = time.time()
         self.stderr = (self.output/'stderr').open('wb')

@@ -41,6 +41,8 @@ int main(int argc,char**argv){
  if(send(sv[0],request,sizeof(request),0)!=56)return 8;
  struct mmsghdr mm={0};mm.msg_hdr=mh;
  if(recvmmsg(sv[1],&mm,1,0,0)!=1||mm.msg_len!=56||memcmp(request,received,56))return 9;
+ struct mmsghdr sm={0};sm.msg_hdr=sh;
+ if(sendmmsg(sv[0],&sm,1,0)!=1||sm.msg_len!=56||recvmsg(sv[1],&mh,0)!=56)return 12;
  if(write(sv[0],request,56)!=56||read(sv[1],received,56)!=56)return 11;
  close(sv[0]);close(sv[1]);
  char src[]="MEASURED_SEND_BYTES",dst[sizeof(src)]={0};
@@ -92,7 +94,7 @@ class SendObserver(unittest.TestCase):
      if cap:self.assertTrue(cap.close()['echild']);cap=None
      if observed:
       raw=(d/key/'copies.log').read_text()
-      self.assertIn('read(',raw);self.assertIn('write(',raw);self.assertIn('sendto(',raw);self.assertIn('sendmsg(',raw);self.assertIn('recvmmsg(',raw);self.assertIn('recvmsg(',raw);self.assertIn('iov_len=56',raw);self.assertIn('process_vm_readv(',raw);self.assertIn('process_vm_writev(',raw)
+      self.assertIn('read(',raw);self.assertIn('write(',raw);self.assertIn('sendto(',raw);self.assertIn('sendmsg(',raw);self.assertIn('sendmmsg(',raw);self.assertIn('recvmmsg(',raw);self.assertIn('recvmsg(',raw);self.assertIn('iov_len=56',raw);self.assertIn('process_vm_readv(',raw);self.assertIn('process_vm_writev(',raw)
       self.assertIn(''.join('\\x%02x'%c for c in b'MEASURED_SEND_BYTES'),raw)
       self.assertIn('SIGTRAP',raw)
      with self.assertRaises(ChildProcessError):os.waitpid(target.pid,os.WNOHANG)

@@ -1025,3 +1025,38 @@ Evidence: `.cache/evidence/bootstrap-container-result-20261028-r1/report.md`.
 Queue text, ledger/CSV counts, and all GUI acceptance checks remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display queue response and lsd startup coverage limit
+
+Two original runs on unchanged202ba975/display-l10-prefix select fresh mapdb
+connections. Parent4035/KQ83 receives a32-byte read request on socket33 and sends
+an80-byte response with code0/filter-8/ident-data0x330f/fflags0/zero extents.
+These measured bytes establish readiness without a selected consuming copyout.
+Upper public kevent/handler registers remain unmeasured. No failed backend follows.
+
+Exact-job xpcproxy4167 authenticates, records file loading, and is explicitly
+detached. Its same lifetime then executes original lsd with full image/live-byte
+proof and exactly one executed selector1. Startup ID200/reply300 and Mach0 match
+in independent traces; timestamps across observers are not a total ordering.
+This is startup, not the mapdb handshake. Cleanup begins only11ms after lsd
+authentication; later dyld reads and SIGTERM overlap cleanup. Initializer outcome,
+natural exit78/1102, main, acquired right and service consumption remain unknown.
+The next capture leaves proxy exec untraced and follows the measured lsd startup
+boundary rather than ending immediately after authentication. No selector change
+or provider repair is justified by these observations.
+
+Delivered source pins match. Attempt1's corrected handshake attribution and
+missing sendmmsg coverage remain recorded; replay adds tested batched sends.
+Host qualification11, client/controller9 and owned-server6 pass; separate job and
+late-lsd qualifications5 each pass.240-second broad discovery times out and loses
+partial streams; no full-suite claim follows. Complete validation remains with
+the separate immutable6d54399 export task, not mutable live-owner trees.
+Exact staging/data/manifests restore; final accepted owner4326/server4334/
+start2922770 verifies providers/assets/bridge/natural Mach/census/ECHILD, no
+originals/tracers/observers/zombies and candidate stopped. Queued text stays
+verbatim. Evidence: `.cache/evidence/display-handshake-copyout-20261028-r1/report.md`.
+Bootstrap's user/resource original capture and auxiliary stable validation continue
+in parallel. Ledger/CSV and all GUI acceptance checks remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

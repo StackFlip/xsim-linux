@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim reads the mapdb handshake queue after notifyd replies, but its consuming message copyout and moved receive-right acquisition remain unmeasured.
-Evidence: .cache/evidence/display-notifyd-reply-20261028-r1/report.md
-Next: Select a fresh mapdb handshake and trace launchd_sim's queue read response through actual message copyout and connection handler.
+Blocker: Original lsd begins loader startup after launchd_sim reads mapdb readiness, but cleanup precedes a measured handshake receive or initializer result.
+Evidence: .cache/evidence/display-handshake-copyout-20261028-r1/report.md
+Next: Observe original lsd startup after an untraced xpcproxy exec before cleanup, then follow actual mapdb receive-right acquisition.
 
 ## Queued after current work
 
@@ -15,6 +15,44 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Mapdb readiness response and original lsd exec measured (2026-10-28)
+
+Two original runs, one replay, reuse frozen202ba975/display-l10-prefix and the
+same three reversible transactions. Fresh replay caller4056/birth2879156 sends
+the52-byte handshake with MOVE_RECEIVE0x2903/MAKE_SEND0x1703 to endpoint0x1603.
+Parent4035/birth2876605 owns KQ83. Its actual32-byte read request on socket33
+gets an80-byte response with code0, ident/data0x330f, filter-8, fflags0 and zero
+receive extents. This proves readiness response, not a consuming receive.
+No selected handshake copyout appears in captured write paths before cleanup.
+Upper instruction/handler/public-return registers remain unmeasured.
+
+Exact-job xpcproxy4167/birth2903154 authenticates with no selector entry. Its
+trace records file loading before an explicit, recorded tracer detach. Same
+lifetime then executes original lsd, authenticated by original SHA/UUID,
+backing/live bytes and executed selector1/XPC_SERVICE_NAME=com.apple.lsd.
+The lsd startup ID200 exchange has a copied ID300 reply and Mach0, distinct
+from mapdb. Authentication precedes cleanup by only11ms; later dyld_sim loading
+and SIGTERM are cleanup-overlapped. No initializer function result, original main,
+natural exit78,1102 failure or selected receive-right acquisition is established.
+No scoped staging correction or backend repair follows. Bootstrap route references
+remain read-only analogies, with no provider import.
+
+Attempt1's missing sendmmsg coverage and corrected late-handshake attribution
+are preserved. Replay adds tested batched-send capture and longer follow-up.
+Initial/replay container qualification passes10 tests, job/late-lsd5 each,
+final host11, client/controller9, owned-server6 and compilation pass. Full discovery
+times out at240 seconds with lost partial streams; no full-suite claim follows.
+Failed instruction/trap/environment/helper modes remain unused.
+
+Both attempts restore exact staging/manifests/selectors and data metadata.
+Final accepted425701eb/report0fe34c85 owner4326/server4334/start2922770 passes
+ten providers,687assets, bridge, natural Mach, census and ECHILD. Candidate is
+stopped with no originals/tracers/observers/zombies. No Apple/provider change,
+new prefix, commit, delegation or shared-document edit. Queued work above is
+unchanged. Evidence and exact commands are the Status report and artifacts link.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Fresh notifyd reply reproduces mapdb handshake (2026-10-28)
 

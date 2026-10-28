@@ -685,7 +685,7 @@ def memory_warning_transaction(data, output, restore=False):
         raise
 
 
-def run(output, control=False, sequential=False):
+def run(output, control=False, sequential=False, post_helper_seconds=180):
     from pathlib import Path
     import json,os,hashlib,struct,time,sys
     E=Path(output);C=Path('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1');B=Path('/mnt/DATA/xsim-linux-cache');P=str(B/'display-l10-prefix');O=str(B/'display-lsd-r10-overlay');d='/Volumes/SystemRoot';rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');main=rt/'usr/libexec/lsd'
@@ -700,7 +700,7 @@ def run(output, control=False, sequential=False):
     cap=PassiveCapture(spec,E/'mainlog-live-auth',interval=.01)
     base=('env','DPREFIX='+P,'darling','shell')
     parent=d+str(C/'configuration/parent-job.plist');p=no_rendezvous_plan(P,parent)
-    plan=Plan(setup=(),load=Command('load',tuple(p['load']),20),unload=Command('unload',tuple(p['unload']),25),bound_seconds=360)
+    plan=Plan(setup=(),load=Command('load',tuple(p['load']),20),unload=Command('unload',tuple(p['unload']),25),bound_seconds=max(360,post_helper_seconds+180))
     server=json.loads((E/'candidate-identity.json').read_text());server_pid=server['pid'];birth=server['starttime']
     def alive():
      try:return Path('/proc',str(server_pid),'stat').read_text().rsplit(')',1)[1].split()[19]==birth
@@ -737,7 +737,7 @@ def run(output, control=False, sequential=False):
        if name=='original-api-client':(E/'mainlog-command-result.json').write_text(json.dumps(result,indent=2)+'\n')
        if result['reason'] is not None:break
       client_end=time.time()
-     if client_end is not None and time.time()-client_end>(15 if control else 180):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
+     if client_end is not None and time.time()-client_end>(15 if control else post_helper_seconds):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
      # Passive witnesses are captured regardless of whether backend correlation exists.
      for row in capture.records.values():
       q=Path('/proc',str(row['pid']))
@@ -802,4 +802,4 @@ def watch(output):
 
 if __name__ == '__main__':
     import sys
-    {'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])
+    {'copyout': lambda output: run(output,post_helper_seconds=300), 'run': run, 'control': lambda output: run(output, True), 'watch': watch, 'sequential': lambda output: run(output, sequential=True), 'stage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output), 'unstage': lambda output: finite_child_candidate('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration', output, restore=True)}[sys.argv[1]](sys.argv[2])

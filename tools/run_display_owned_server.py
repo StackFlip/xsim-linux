@@ -462,7 +462,7 @@ def wait_passive_ready(process, receipt, timeout=15):
     raise RuntimeError('passive watcher did not arm before load')
 
 
-def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False, notifyd=False, send=False, handshake=False):
+def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False, notifyd=False, send=False, handshake=False, copyout=False):
     if environment:
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
@@ -471,6 +471,10 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     send_observer=None
     notifyd_observer=None
     handshake_observer=None
+    lsd_observer=None
+    if copyout:
+        lsd_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--service','lsd','--output',str(OUTPUT/'lsd-observer')],stdout=(OUTPUT/'lsd-launch.stdout').open('wb'),stderr=(OUTPUT/'lsd-launch.stderr').open('wb'))
+        wait_passive_ready(lsd_observer, OUTPUT/'lsd-observer/ready.json')
     if handshake:
         handshake_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_handshake.py',
             '--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim'),
@@ -507,7 +511,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     log=BASE/'display-l10-prefix/private/var/log/dserver.log'
     offset=log.stat().st_size
     try:
-        record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','sequential' if sequential else 'run',OUTPUT],430)
+        record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','copyout' if copyout else 'sequential' if sequential else 'run',OUTPUT],550 if copyout else 430)
     finally:
         if handshake_observer is not None:
             subprocess.run(D+['touch',str(OUTPUT/'handshake-observer/stop')],check=True)
@@ -517,6 +521,9 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         if notifyd: subprocess.run(D+['touch',str(OUTPUT/'notifyd-observer/stop')],check=True)
         if observer is not None: observer.wait(timeout=20)
         if notifyd_observer is not None: notifyd_observer.wait(timeout=120)
+        if lsd_observer is not None:
+            subprocess.run(D+['touch',str(OUTPUT/'lsd-observer/stop')],check=True)
+            if lsd_observer.wait(timeout=120): raise RuntimeError('lsd observer failed')
         if send_observer is not None:
             subprocess.run(D+['touch',str(OUTPUT/'send-observer/stop')],check=True)
             if send_observer.wait(timeout=25): raise RuntimeError('send observer failed')
@@ -599,7 +606,9 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'notifyd-reply-prepare': environment_prepare(BASE/'display-handshake-receive-20261028-r1')
+    if sys.argv[1] == 'copyout-prepare': environment_prepare(BASE/'display-notifyd-reply-20261028-r1')
+    elif sys.argv[1] == 'copyout-measure': host_measure(registration=True, notifyd=True, send=True, copyout=True)
+    elif sys.argv[1] == 'notifyd-reply-prepare': environment_prepare(BASE/'display-handshake-receive-20261028-r1')
     elif sys.argv[1] == 'notifyd-reply-measure': host_measure(registration=True, notifyd=True, send=True)
     elif sys.argv[1] == 'handshake-prepare': environment_prepare(BASE/'display-registration-send-20261028-r1')
     elif sys.argv[1] == 'handshake-measure': host_measure(registration=True, send=True, handshake=True)

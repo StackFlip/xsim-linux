@@ -70,14 +70,35 @@ def mach_startup_ready(raw, pid):
     return ("Received call #38 (dserver_callnum_mach_msg_overwrite) from PID "+str(pid)+" (") in raw
 
 
+def lsd_job_argv(argv):
+    parts=argv.split(b'\0')
+    return len(parts)>1 and Path(os.fsdecode(parts[0])).name == 'xpcproxy_sim' and parts[1] == b'com.apple.lsd'
+
+
+def lsd_spec(rt, loader, proxy=False):
+    from run_display_ls_client import MainSpec
+    import struct
+    image=rt/('usr/libexec/xpcproxy_sim' if proxy else 'usr/libexec/lsd'); data=image.read_bytes(); at=16384+32; uuid=None
+    for _ in range(struct.unpack_from('<I',data,16384+16)[0]):
+        command,size=struct.unpack_from('<II',data,at)
+        if command == 27: uuid=data[at+8:at+24].hex()
+        at+=size
+    target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-lsd-r10-overlay/usr/libexec/lsd'
+    from run_display_ls_client import digest_file
+    return MainSpec(str(image),digest_file(image) if proxy else 'c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1',uuid,(target,),loader)
+
+
 def main():
     from run_display_ls_client import MainSpec, authenticate, digest_file, PendingMain, mapped_main_spec, executed_environment
     p=argparse.ArgumentParser();p.add_argument('--output',required=True)
+    p.add_argument('--service', choices=('notifyd','lsd','lsd-job'), default='notifyd')
     a=p.parse_args();out=Path(a.output);out.mkdir(parents=True,exist_ok=False)
     rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
     target='/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-lsd-r10-overlay/usr/sbin/notifyd'
     spec=MainSpec(str(rt/'usr/sbin/notifyd'),'156e4931f7bf05d45f7292e44d1a7dfebfefdd3eadbc280c15dde9a5cde87734','505f1cc86007315ea096a9538c3e7a09',(target,),digest_file('/usr/libexec/darling/usr/libexec/darling/mldr'))
-    (out/'ready.json').write_text(json.dumps(dict(unix=time.time(),target=target,scope='notifyd only; no loader ancestor ptrace')))
+    if a.service in ('lsd','lsd-job'):
+        spec=lsd_spec(rt,spec.loader_sha256,proxy=a.service=='lsd-job'); target=spec.argv0[0]
+    (out/'ready.json').write_text(json.dumps(dict(unix=time.time(),target=target,scope=a.service+' only; no loader ancestor ptrace')))
     seen=set();deadline=time.monotonic()+380
     log=Path('/mnt/DATA/xsim-linux-cache/display-l10-prefix/private/var/log/dserver.log')
     while time.monotonic()<deadline and not(out/'stop').exists():
@@ -86,6 +107,7 @@ def main():
             try:
                 row=identity(int(proc.name));key=(row['pid'],row['birth'])
                 if key in seen:continue
+                if a.service == 'lsd-job' and not lsd_job_argv(bytes.fromhex(row['argv_hex'])):continue
                 selected=mapped_main_spec(row['pid'],spec)
                 auth=authenticate(row['pid'],selected,row['birth'])
                 dest=out/(str(row['pid'])+'-'+row['birth']);dest.mkdir()
