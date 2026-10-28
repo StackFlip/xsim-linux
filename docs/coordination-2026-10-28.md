@@ -713,3 +713,35 @@ captures its actual preceding send. Owner histories and the index retain all
 four deferred ledger links.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Raw-platform handoff ready; original trace still unmeasured
+
+Frozen paired providerc2b8c013e81652042df7d06f41904eae8cf39dfffd7193ae34d946bf2999dcfe
+is under `.cache/large/native-proc-platform-trace-20261028-r1/frozen-receiving/`.
+Complete rollback isb5b08f26; separately frozen qualificationdd53ffd7 contains
+final tools/tests/link inputs and replay-only controller correction. Six final
+source pins and all three manifest pins match. The wrapper logs raw call2/
+flavor30 arguments, PID/TID, sequence/time/caller and signed result, without
+guest-pointer reads. Retained v66 object section bytes, filesystem.o, signing
+server/client and return semantics are unchanged. Evidence:
+`.cache/evidence/native-proc-platform-trace-20261028-r1/report.md`.
+
+One changed-provider owned pt1p attempt authenticates original parent80/start2383150
+but helper exits1 after124.524seconds with no recorded spawn/wait or flavor30
+pair. This is tested preparation, not original raw-call proof or a platform
+repair. Four focused plus ten reused checks pass, then five final checks cover
+the replay-only transaction correction; no broad run. Exact executed and final
+preparation sources are distinguished. Validator wait instrumentation stays
+parked; no signing or deadline change is made.
+
+Ten historical providers/quiet census/stopped state restore. New device staging
+uses a tested rename transaction preserving baseline inodes; no live inode census
+was recorded, and the previous copy-restoration limitation stays historical.
+The durable WATCHPORTS queue is verbatim. Bootstrap receives only after its
+current unote round ends; no simultaneous child is started on that container.
+With the diagnostic prepared and no further auxiliary mutation required for
+receiving, kernel auxiliary can take its deferred WATCHPORTS question next.
+Display continues its original send/binding capture. No Status blocker, ledger
+count or GUI acceptance changes from this preparation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

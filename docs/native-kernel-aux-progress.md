@@ -12,6 +12,37 @@ original-process advance remains.
   and which branch returns it? Preserve the actual request, branch and error.
   [Ledger stale review](metrics/blocker-ledger.md#unexplained-v26-watchports-eperm).
 
+## Diagnostic-only raw platform handoff and owned attempt, 2026-10-28
+
+OpenAI gpt-6.1-sol. Evidence is
+`.cache/evidence/native-proc-platform-trace-20261028-r1/report.md`.
+The wrapper logs only call2/flavor30 arguments/raw result, Linux PID/TID,
+sequence/monotonic time and caller PC, without guest-pointer reads. Retained v66
+source e4f41185/object1c1dce07 and clientc0639e7f are authenticated; only a new
+wrapper object is compiled and the retained object's export renamed, with all
+section bytes unchanged. Corrected filesystem.o, signing server, IDENTITY,
+forwarding, copyout/error and negative-result translation remain unchanged.
+Frozen paired provider snapshot c2b8c013e81652042df7d06f41904eae8cf39dfffd7193ae34d946bf2999dcfe is under
+`.cache/large/native-proc-platform-trace-20261028-r1/frozen-receiving/`, with
+complete b5b08f26 rollback and separately manifested final qualification sources,
+tests, toolchain/link pins and copied link inputs. No other-owner install.
+
+New owned pt1p uses the proven parent/helper/account path. Original parent
+Linux80/start2383150 is authenticated. One genuine lsd-start helper attempt
+exits1 after124.524seconds without recorded spawn/wait results. No authenticated
+lsd/manager lifetime or flavor30 pair is reached in retained capture. This is
+tested preparation, not original raw-call proof; the Status blocker stays.
+Historical timeout remains unexplained and validator instrumentation is parked.
+Four focused tests plus ten reused controller/observer tests pass without skips.
+A prepared-replay-only transaction correction is covered by five final focused
+tests; exact executed sources and final preparation sources are separately pinned.
+All ten historical providers/quiet census/stopped initial state restore.
+New staging restores baseline through tested rename transaction; no live inode
+census is claimed. Historical copy restoration's changed inodes remain recorded.
+No broad suite, production source, signing/deadline/policy, shared ledger,
+commit or delegation change. Commit pending coordinator.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Original launchctl natural wait and lsd receive boundary, 2026-10-28
 
 OpenAI gpt-6.1-sol, xsim-native-aux only. Two runs reuse ri1p, its prepared

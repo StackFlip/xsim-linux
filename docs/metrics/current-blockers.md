@@ -24,6 +24,13 @@ and `.cache/evidence/native-stable-full-suite-20261028-r1/attempt-12/`.
 | Auxiliary original lsd waits receive-only after the genuine launchctl spawn/wait completes; corrected attributes remain unmeasured. | Unchanged replay records spawn0/PID38/wait0/status0 in106.77seconds. Attempt1 measures helper SIGALRM14 while parent/launchctl survive; no persistent wait defect or staging repair is proved. Notifyd sends to launchctl and ID1023 transport returns0 with56-byte copyout. Earlier service lookup/handler remain unsampled. Authenticated lsd128 waits options0x700420e/send0/receive16384; preceding send/resource/registration are unmeasured. Ten focused tests pass. Ten historical providers/census restore and aux stops; device bytes/metadata restore with changed inodes, while old stale manifest entries remain unchanged. Evidence: `.cache/evidence/native-launchctl-wait-20261028-r1/report.md`. Kernel raw-platform diagnostic handoff remains needed by bootstrap; no signing/timeout behavior changes. |
 | Display registration waits in receive-only Mach options0x700420e after notifyd transport; preceding send binding/receiver remain unproved. | Two runs measure send0/receive16384; retained buffer is not an outgoing request. Provider reads28+28 and28+276 in preceding short sends are not user send extents or decoded service payloads. Second send pid-1 and later lsd exec do not identify the receiver/service or main. ID1023 transport0 precedes the later wait; cleanup interruption is separate. Original registration return/lookup remain unproved. Fresh17 host/17 container qualifications pass. Exact data/selectors restore; accepted715/server723 passes providers/assets/bridge/Mach/data/census/ECHILD. Durable queue is restored; minimum-frame parser correction receives separate hook validation. Evidence: `.cache/evidence/display-registration-next-request-20261028-r1/report.md`. Next: capture preceding send payload and lookup/reply binding, then actual receiver. |
 
+Kernel has a tested raw-platform diagnostic ready for bootstrap receiving:
+`.cache/large/native-proc-platform-trace-20261028-r1/frozen-receiving/`, provider
+`c2b8c013e81652042df7d06f41904eae8cf39dfffd7193ae34d946bf2999dcfe`.
+Its auxiliary attempt did not reach flavor30, so this is preparation only.
+The wrapper preserves existing results; corrected filesystem/signing semantics
+are unchanged. See `.cache/evidence/native-proc-platform-trace-20261028-r1/report.md`.
+
 ## Deferred measurements
 
 After an owner's current round, take its next queued question unless that owner
