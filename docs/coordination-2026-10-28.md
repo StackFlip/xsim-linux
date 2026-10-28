@@ -68,3 +68,21 @@ and whether a narrow staging correction lets the same original request advance.
 No commit or delegation; commit pending coordinator.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display environment and shared test qualification
+
+Display commits0262281 and c09a6cf preserve the natural exit78 and its actual
+constructor decision. The requested zero becomes executed one. Original spawn
+environment precedence is assigned to the current display child, using
+`.cache/evidence/display-client-environment-20261028-r1/`. Accepted restoration
+and focused qualification pass, while lsd/registration/lookup remain unproved.
+
+Read-only suite diagnosis is committed at97d52f4, with evidence in
+`.cache/evidence/coordinator-suite-failures-20261028-r1/`. Canonical fixture paths,
+explicit host/container command and import configuration, and synthetic ptrace
+readiness need repair. Two parent-signal timeouts remain unresolved. Full suites
+remain failed. Bootstrap will own the queued fixture repair and the next original
+mount-path staging check; display files stay disjoint. No diagnostic or offline
+preparation is counted as an original runtime advance.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
