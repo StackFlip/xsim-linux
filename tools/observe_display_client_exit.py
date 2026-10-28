@@ -11,8 +11,10 @@ from types import SimpleNamespace
 import time
 
 
-def script(pid, sites=()):
-    commands=''.join('break *0x%x\ncommands\nsilent\ndisable $_hit_bpnum\nset $xsim_break_hit=1\npython capture("project_site_0x%x")\nend\n' % (site,site) for site in sites)
+def script(pid, sites=(), environment=False):
+    commands=''.join('break *0x%x\ncommands\nsilent\ndisable $_hit_bpnum\nset $xsim_break_hit=1\npython capture("project_site_0x%x")\nend\n' % (site,site) for site in (() if environment else sites))
+    if environment:
+        commands = 'python\n' + environment_breakpoints(sites) + '\nend\n'
     return '''set architecture i386:x86-64
 set pagination off
 set confirm off
@@ -25,7 +27,7 @@ pid=PID
 
 def capture(kind):
     print('XSIM_EXIT_OBSERVATION '+kind+' '+str(time.time()))
-    for command in ['info registers','bt 32','x/128gx $rsp','x/s $rax','info proc mappings']:
+    for command in ['info registers','bt 32','x/128gx $rsp','x/s $rax','x/s $rsi','x/s $rdx','x/s $rcx','info proc mappings']:
         try: print(gdb.execute(command,to_string=True))
         except Exception as e: print(str(e))
     for name in ['stat','status','maps','environ','cmdline']:
@@ -35,6 +37,7 @@ def capture(kind):
 end
 attach PID
 SITESpython
+print('XSIM_ATTACHED',flush=True)
 action='continue'
 while gdb.selected_inferior().pid:
     gdb.set_convenience_variable('xsim_break_hit',gdb.Value(0))
@@ -46,7 +49,40 @@ end
 '''.replace('PID',str(pid)).replace('SITES',commands)
 
 
-def observe(pid, output, timeout=180, sites_override=None):
+def environment_breakpoints(sites):
+    """Read only key import, packing and the original xpcproxy exec reply."""
+    return r'''
+class EnvBreakpoint(gdb.Breakpoint):
+    def __init__(self, address, register, blob=False):
+        super().__init__('*0x%x' % address)
+        self.register, self.blob = register, blob
+    def stop(self):
+        gdb.set_convenience_variable('xsim_break_hit', gdb.Value(1))
+        try:
+            address = int(gdb.parse_and_eval('$'+self.register))
+            inferior = gdb.selected_inferior()
+            if self.blob:
+                header = bytes(inferior.read_memory(address, 156))
+                size = int.from_bytes(header[:4], 'little')
+                if not 156 <= size <= 1048576: return True
+                raw = bytes(inferior.read_memory(address, size))
+                if b'ls-client-logged-sim' not in raw: return True
+                print('XSIM_ENV_BLOB '+raw.hex())
+            else:
+                raw = bytes(inferior.read_memory(address, 23))
+                if not raw.startswith(b'XSIM_RUNTIME_HOST_INIT'): return True
+            capture('environment_site_0x%x' % int(self.location[1:],16))
+            gdb.set_convenience_variable('xsim_break_hit', gdb.Value(1))
+            if self.blob:
+                gdb.execute('detach')
+            return True
+        except Exception as error:
+            print('ENV_READ_ERROR '+repr(error))
+            return True
+''' + '\n'.join('EnvBreakpoint(%d, %r, %r)' % tuple(row) for row in sites)
+
+
+def observe(pid, output, timeout=180, sites_override=None, environment=False):
     if ctypes.CDLL(None,use_errno=True).prctl(36,1,0,0,0):
         raise OSError(ctypes.get_errno(),'PR_SET_CHILD_SUBREAPER')
     output=Path(output);output.mkdir(parents=True,exist_ok=False)
@@ -62,7 +98,7 @@ def observe(pid, output, timeout=180, sites_override=None):
                 raise ValueError('initializer differs from the frozen disassembly')
             base=int(parts[0].split('-')[0],16);sites=[base+v for v in (0xea0,0xf20,0xf35)];break
     if sites_override is not None: sites=sites_override
-    source=output/'observer.gdb';source.write_text(script(pid,sites))
+    source=output/'observer.gdb';source.write_text(script(pid,sites,environment))
     start=time.time()
     with (output/'stdout').open('w') as out,(output/'stderr').open('w') as err:
         try:
@@ -84,7 +120,12 @@ def observe(pid, output, timeout=180, sites_override=None):
     return result.returncode
 
 
-def watch(target,output):
+def require_environment_capture():
+    raise RuntimeError('environment observer failed multithreaded Darling captures; three attempts exhausted in display-client-environment-20261028-r1')
+
+
+def watch(target,output,environment=False):
+    if environment: require_environment_capture()
     start=time.monotonic()
     while time.monotonic()-start<180:
         for p in Path('/proc').iterdir():
@@ -92,12 +133,21 @@ def watch(target,output):
             try:
                 argv=(p/'cmdline').read_bytes().split(b'\0')[0].decode()
                 maps=(p/'maps').read_text()
-                if argv==target and 'XsimRuntimeHostInitSim.dylib' in maps:
+                if (argv==target or (environment and argv=='launchd_sim')) and (environment or 'XsimRuntimeHostInitSim.dylib' in maps):
+                    if environment:
+                        image=Path(target.removeprefix('/Volumes/SystemRoot'))
+                        if hashlib.sha256(image.read_bytes()).hexdigest() != '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3':
+                            raise ValueError('original launchd image mismatch')
+                        base=next(int(line.split('-')[0],16) for line in maps.splitlines() if str(image.resolve()) in line and int(line.split()[2],16)==16384)
+                        sites=[(base+off,reg,blob) for off,reg,blob in [(0x3696,'rsi',False),(0x2fa3,'rsi',False),(0x21b6,'rcx',False),(0x21ec,'rcx',False),(0x2232,'rcx',False),(0x1dc6e,'r13',True)]]
+                        # At this instruction r13 points to the returned blob pointer.
+                        sites[-1]=(base+0x1dc72,'rdi',True)
+                        return observe(int(p.name),output,sites_override=sites,environment=True)
                     return observe(int(p.name),output)
             except (OSError,UnicodeError):pass
         time.sleep(.005)
     raise RuntimeError('no matching executed client with mapped frozen initializer')
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('--pid',type=int);parser.add_argument('--target');parser.add_argument('--output',required=True);a=parser.parse_args()
-    raise SystemExit(observe(a.pid,a.output) if a.pid else watch(a.target,a.output))
+    parser=argparse.ArgumentParser();parser.add_argument('--environment',action='store_true');parser.add_argument('--pid',type=int);parser.add_argument('--target');parser.add_argument('--output',required=True);a=parser.parse_args()
+    raise SystemExit(observe(a.pid,a.output) if a.pid else watch(a.target,a.output,a.environment))

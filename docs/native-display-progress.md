@@ -1,7 +1,33 @@
 ## Status
 Blocker: The LaunchServices client executes with initializer flag one and its project constructor exits 78 after initialization returns 1102, before its main witness or original lsd calls.
-Evidence: .cache/evidence/display-client-exit78-20261028-r1/report.md
-Next: Measure why the original spawn route selects initializer flag one over the caller request for zero, then apply a client-scoped correction at the executed environment.
+Evidence: .cache/evidence/display-client-environment-20261028-r1/report.md
+Next: Qualify an observer for repeated breakpoints in multi-threaded launchd, then measure the requested initializer key at environment import and the xpcproxy exec reply before choosing a client correction.
+
+## Environment-selection capture limit (2026-10-28)
+
+The passive first attempt again measures requested initializer zero becoming exactly
+one executed one. Original spawn returns0/child45 and natural wait0/status19968.
+The selection operation and a supported client correction remain unknown. The
+first observer misses the live launchd argv. Two later original manager captures
+terminate with SIGTRAP under the debugger despite passing their offline signal,
+trap, fault and key/blob fixtures. The third captures two unrelated import stops
+at original launchd0x3696, no target-key value or exec-reply blob, and original
+spawn returns-308/PID-1. All three attempts and failed cleanup/unload results
+remain. No fourth replay or executed-zero/main/lsd/API result is claimed.
+
+The tested observer's original environment mode now refuses before controller
+startup or attachment. Its multi-threaded Darling behavior needs a reproducing
+offline test before another round. Static disassembly locates supplied-environment
+import and exec-reply packing but does not establish the override. No producer is
+assigned outside allowed scope and no provider or speculative API change is made.
+Accepted425701eb/report0fe34c85 returns on fresh server801 under owner793, with
+ten providers,687 assets, real bridge/socket/inhibitor, passing Mach control and
+no originals/tracers/zombies. Candidate ownership reaches ECHILD. Thirteen focused
+tests pass, zero skips; broad discovery and shared-fixture repairs are deferred.
+The complete result and limits are in the Status evidence path. No commit or
+delegation occurs; coordinator integration is pending.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Executed client exit decision (2026-10-28)
 

@@ -422,6 +422,16 @@ def owned_command(output,timeout,argv):
 def stop_controller():
     row=json.loads((OUTPUT/'mainlog-controller/helper-ownership/ownership.json').read_text())['owner']
     assert identity(row['pid'])['birth']==row['birth']
+    failed=OUTPUT/'exit-observer/stdout'
+    if failed.exists() and 'Program terminated with signal SIGTRAP' in failed.read_text():
+        observed=json.loads((OUTPUT/'exit-observer/before.json').read_text())
+        try:
+            live=identity(observed['pid'])
+            assert live['birth']!=observed['birth'] or live['state']=='Z'
+        except FileNotFoundError:pass
+        print(json.dumps(dict(reason='observer-affected manager termination; failed capture cleanup',identity=row,unix=time.time())))
+        os.kill(row['pid'],signal.SIGTERM)
+        return
     result=json.loads((OUTPUT/'mainlog-command-result.json').read_text())
     assert result['primary_exit'] in (0,78) and result['finished_unix']<time.time()
     # Original wait completed before this explicit controller cleanup request.
@@ -441,11 +451,14 @@ def bridge_auth():
     assert '--owner display' in bytes.fromhex(row['argv_hex']).replace(b'\0',b' ').decode()
     print(json.dumps(dict(identity=row,fds=fds,exe_sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),socket=str(OUTPUT/'power.sock')),indent=2))
 
-def host_measure(observe=False):
+def host_measure(observe=False, environment=False):
+    if environment:
+        from observe_display_client_exit import require_environment_capture
+        require_environment_capture()
     D=['docker','exec','--user','root','xsim-display']
     observer=None
     if observe:
-        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/launch_qualified_observer.py','--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer','/workspace/tools/observe_display_client_exit.py','--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B','/workspace/tools/observe_display_client_exit.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/launch_qualified_observer.py','--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer','/workspace/tools/observe_display_client_exit.py','--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B','/workspace/tools/observe_display_client_exit.py','--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim') if environment else '/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')]+(['--environment'] if environment else []),stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
     watch=subprocess.Popen(D+['python3','-B','/workspace/tools/run_display_ls_client.py','watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
     log=BASE/'display-l10-prefix/private/var/log/dserver.log'
     offset=log.stat().st_size
@@ -489,6 +502,28 @@ def recover_observer_orphans():
     record('recovered-census',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json'])
 
 
+def environment_prepare():
+    import shutil
+    old=BASE/'display-client-exit78-20261028-r1'
+    D=['docker','exec','--user','root','xsim-display']
+    a=json.loads(record('accepted-entry',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+    owner=json.loads((old/'accepted-recovered/supervisor.json').read_text())
+    fresh=json.loads(record('accepted-owner',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from run_display_owned_server import identity;print(json.dumps(identity(int(sys.argv[1]))))",str(owner['pid'])]))
+    assert (fresh['pid'],fresh['birth'],fresh['argv_hex'])==(owner['pid'],owner['birth'],owner['argv_hex'])
+    assert len(a['server'])==1 and a['server'][0]['ppid']==owner['pid'] and not a['originals'] and not a['zombies']
+    record('accepted-stop',D+['touch',old/'accepted-recovered/stop'])
+    for _ in range(600):
+        if (old/'accepted-recovered/final.json').exists():break
+        time.sleep(.1)
+    assert json.loads((old/'accepted-recovered/final.json').read_text())['echild']
+    for name in ['bridge-identity.json','original-images.json']:
+        shutil.copy2(old/name,OUTPUT/name)
+    (OUTPUT/'power.sock').symlink_to(old/'power.sock')
+    host_prepare(reuse=True)
+    host_build_clients()
+    record('input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
+
+
 def exit78_prepare():
     import shutil
     old=BASE/'display-ls-client-init-scope-20261028-r1'
@@ -510,7 +545,9 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'exit78-prepare': exit78_prepare()
+    if sys.argv[1] == 'environment-prepare': environment_prepare()
+    elif sys.argv[1] == 'environment-measure': host_measure(observe=True,environment=True)
+    elif sys.argv[1] == 'exit78-prepare': exit78_prepare()
     elif sys.argv[1] == 'bridge-auth': bridge_auth()
     elif sys.argv[1] == 'stop-controller': stop_controller()
     elif sys.argv[1] == 'input-auth': input_auth()

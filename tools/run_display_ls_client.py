@@ -544,6 +544,13 @@ def run(output, control=False):
     def collect(capture,ledger):
      nonlocal started,client_end
      if not started:
+      if (E/'environment-capture-enabled').exists():
+       deadline=time.monotonic()+30
+       while time.monotonic()<deadline:
+        ready=E/'exit-observer/stdout'
+        if ready.exists() and 'XSIM_ATTACHED' in ready.read_text():break
+        time.sleep(.02)
+       else:raise RuntimeError('environment observer did not attach before client request')
       started=True;result=ctl.helper(Command('original-api-client',request,140));(E/'mainlog-command-result.json').write_text(json.dumps(result,indent=2)+'\n');client_end=time.time()
      if client_end is not None and time.time()-client_end>(15 if control else 180):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
      # Passive witnesses are captured regardless of whether backend correlation exists.
