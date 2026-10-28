@@ -72,3 +72,27 @@ class ImageRefusalTests(unittest.TestCase):
         from tools.observer_mapped_image import checked_image_site
         with self.assertRaisesRegex(ValueError,'no executable image'):
             checked_image_site(os.getpid(),'','missing',0,'0'*64,lambda a,n:b'')
+
+class VolumeProducerTests(unittest.TestCase):
+    def test_selected_key_uses_volume_constructor_and_original_missing_value_error(self):
+        import json
+        from pathlib import Path
+        from tools.observe_bootstrap_container_result import volume_producer_config
+        original=json.loads(Path('/mnt/DATA/xsim-linux-cache/bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
+        config=volume_producer_config(original);s=config['stages']
+        self.assertEqual(s['volume_producer']['vm'],0x1980b)
+        self.assertEqual(s['volume_producer']['next_address'],'word(rsp)')
+        self.assertIn('_NSURLVolumeIDKey',s['url_entry']['next_stage'])
+        self.assertEqual(s['missing_value_error']['vm'],0xf933)
+        self.assertEqual(s['missing_value_error']['capture']['user_info'],'opaque(rdx)')
+        self.assertEqual(s['volume_producer_return']['capture']['result_bool'],'rax & 0xff')
+
+    def test_actual_detach_requires_receipt_outcome_and_zero_tracer(self):
+        import json
+        from tools.observe_bootstrap_container_result import validate_detach
+        row=dict(error=None,detach='detached',outcome='following-operation')
+        text=lambda r:'XSIM_REGISTRATION_RESULT '+json.dumps(r)
+        self.assertTrue(validate_detach(text(row),{'exit_code':0},'TracerPid:\t0')['validated'])
+        for changed,code,status in [(dict(row,error='fault'),0,0),(dict(row,detach=''),0,0),
+                                    (dict(row,outcome='bounded'),0,0),(row,1,0),(row,0,5)]:
+            with self.assertRaises(ValueError):validate_detach(text(changed),{'exit_code':code},'TracerPid:\t%d'%status)

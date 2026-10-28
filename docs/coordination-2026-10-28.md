@@ -1069,8 +1069,8 @@ lsd3934144/start2923056 captures userContainerURL entry, decoded InternalDaemon
 path, and actual external caller return with matching PC/RSP and a nonnull object.
 No separate user error-out or directory-creation success is inferred. First
 registration resource NSURLIsDirectoryKey gives AL1/non-null at CF and FSNode.
-First failed FSNode request _NSURLVolumeIDKey gives CF AL1/null with no error-out
-argument, followed by FSNode AL0/null and a nonnull object in its caller error slot.
+First failed FSNode request _NSURLVolumeIDKey gives CF AL1/null (error-out argument nonnull, pointee null, as later raw
+receipt verification corrects), followed by FSNode AL0/null and a nonnull object in its caller error slot.
 The missing CF value producer and FSNode error domain/code construction remain
 unknown. Later file-identifier outcomes vary and prove no CSI/FILEID/CFData path.
 Actual _LSFindOrRegisterBundleNode EAX-10813 and separate log agree before cleanup.
@@ -1093,5 +1093,42 @@ candidate lifetime before another run, then capture the volume-value producer
 and FSNode error. No signal, weakened census, provider or backend change follows
 from this result. Queue text, ledger/CSV counts and GUI checks stay unchanged.
 Display lsd startup and auxiliary immutable validation continue in parallel.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Volume-ID zero input and exact missing-value NSError
+
+One original run on unchanged800519f4/bprp authenticates lsd3935044/start3053054.
+Selected URL identity joins _NSURLVolumeIDKey to CSI createVolumeIDValue0x1980b,
+zero32-bit attributes+0x70, and actual dynamic caller return0x1a272/AL1/null.
+The raw field name device_word is not proof of backend device semantics.
+Original FSNode0xf933 invokes _LSMakeNSErrorImpl with NSOSStatusErrorDomain,
+code-10813, null extra info and FSUtils.mm:825. The constructed NSError is exactly
+the object FSNode returns through its caller slot. Registration later returns
+-10813, without a final object/conversion join.119events cover26 resources,
+three constructors and two distinct missing-value errors.
+
+The first URL's text/mount and preparation path are unsampled. Static CSI has
+an explicit zero-store0x1cec0 and MountInfoGetMountID/store0x1cf50; the next
+original capture selects that branch and final NSError conversion. Later raw
+URL text cannot substitute for the first request. No syscall/mask/returned
+attribute or failed backend is sampled, so no kernel repair handoff follows.
+Prior CF error prose is corrected: argument nonnull, pointee null. Historical
+raw receipts remain immutable.
+
+Final source pins match.20 pinned-debugger qualification and45 affected tests
+pass. Actual outcome/error-null/detach and TracerPid0 are validated before unload;
+finish markers alone are rejected. Both binds reverse. Exact prior dead marker
+is archived under PID/birth/state guards without reaping its zombie. New candidate
+3934892/start3035926 is also retained as a zombie, with no live candidate.
+Accepted3935360/start3106252 passes settled31 and independent owner/Mach/closing
+checks with ten providers/72assets/inventory/accounts/five roles, unchanged bridge
+and no originals/tracers. Immediate and settled1-30 membership refusals remain
+failures. Outer dispatch exits1; original-run exits0. Neither is rewritten by
+later passing checks. Evidence:
+`.cache/evidence/bootstrap-volume-id-producer-20261028-r1/report.md`.
+Queue text, ledger/CSV counts and GUI gates stay unchanged. Display startup and
+auxiliary immutable validation continue independently.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

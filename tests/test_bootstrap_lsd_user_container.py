@@ -242,3 +242,21 @@ class PlatformMarkerContinuationTests(unittest.TestCase):
                 self.assertEqual(expected,process)
                 with self.assertRaisesRegex(ValueError,'PID exists'):
                     c.clear_marker(prefix,root/'archived',[dict(process,start='56',state='Z',comm='darlingserver')],expected)
+
+class UserResourceMarkerContinuationTests(unittest.TestCase):
+    def test_previous_user_resource_lifetime_retains_birth_guard(self):
+        import json
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);prefix=root/'bprp';prefix.mkdir();(prefix/'.init.pid').write_text('22')
+            old=root/'bootstrap-user-resource-result-20261028-r1/run2';old.mkdir(parents=True)
+            process=dict(pid=22,start='55',argv=['darlingserver',str(prefix)])
+            (old/'candidate-owner.stdout').write_text(json.dumps({'server':[process]}))
+            with patch.object(c,'LARGE',root):
+                expected=c.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix))
+                self.assertEqual(expected,process)
+                with self.assertRaisesRegex(ValueError,'PID exists'):
+                    c.clear_marker(prefix,root/'archive',[dict(process,state='S',comm='darlingserver')],expected)
+                result=c.clear_marker(prefix,root/'archive',[dict(process,state='Z',comm='darlingserver')],expected)
+                self.assertEqual(result['stale_pid'],22)

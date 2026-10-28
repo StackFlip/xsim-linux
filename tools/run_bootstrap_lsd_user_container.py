@@ -208,7 +208,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
     receipts=[prepared/'candidate-owner.stdout',*output.parent.glob('run*/candidate-owner.stdout'),
               * (LARGE/'bootstrap-receiving-parent-start-20261028-r1').glob('run*/candidate-owner.stdout'),
               * (LARGE/'bootstrap-platform-return-20261028-r1').glob('run*/candidate-owner.stdout'),
-              * (LARGE/'bootstrap-container-result-20261028-r1').glob('run*/candidate-owner.stdout')]
+              * (LARGE/'bootstrap-container-result-20261028-r1').glob('run*/candidate-owner.stdout'),
+              * (LARGE/'bootstrap-user-resource-result-20261028-r1').glob('run*/candidate-owner.stdout')]
     receipts=list(dict.fromkeys(receipts))
     matches=[]
     for path in receipts:
@@ -542,6 +543,9 @@ def original_run():
             end=time.monotonic()+30
             while not (OUT/'observer-finished.json').exists() and time.monotonic()<end:time.sleep(.1)
             save(OUT/'observer-pre-cleanup.json',dict(unix_time=time.time(),finished=(OUT/'observer-finished.json').exists()))
+            if (OUT/'user-resource-config.json').exists():
+                validation=json.loads((OUT/'observer-detach-validation.json').read_text())
+                assert validation['validated'] and validation['tracer_pid']==0
         if PARENT_START_OBSERVATION:
             run('parent-list-before-cleanup',caller+['list',label],90,False)
             try:

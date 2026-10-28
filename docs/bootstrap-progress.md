@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's CF resource call for _NSURLVolumeIDKey returns no value, its FSNode wrapper returns an error, and MobileCoreTypes.bundle registration returns -10813; the missing-value producer remains unsampled.
-Evidence: `.cache/evidence/bootstrap-user-resource-result-20261028-r1/report.md`.
-Next: Capture the original _NSURLVolumeIDKey producer and the following FSNode error construction in the same lsd request.
+Blocker: Original lsd's volume-ID constructor receives zero at attributes+0x70 and returns no value, and FSNode constructs error -10813; the original preparation and final error-conversion joins remain unsampled.
+Evidence: `.cache/evidence/bootstrap-volume-id-producer-20261028-r1/report.md`.
+Next: Sample the selected URL's original attribute preparer and mount-selection branch, then join the returned FSNode error to registration's error conversion.
 
 ## Queued after current work
 
@@ -12,6 +12,66 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original volume-ID producer and missing-value error, 2026-10-28
+
+One qualified original run reuses frozen800519f4, prepared bprp, relative links
+and both read-only binds. Fresh authentication finds retained candidate
+3933980/start2895464 still a zombie with no tracer. Its exact dead marker is
+archived through the PID/birth/state guard, not reaped. No restart is needed.
+Original lsd3935044/start3053054/Darwin83 is authenticated against original
+image c80519c2. Original userContainerURL reaches its decoded path and external
+caller return before the selected registration.
+
+Static pinned CoreFoundation VM0xf9437 delegates to CSI. CSI's property table
+at0x2a4d8-0x2a4f7 maps the volume-ID key to createVolumeIDValue at0x1980b,
+not the file-identifier constructor. The sampled selected _NSURLVolumeIDKey
+request reaches that constructor with the identical URL object and a zero
+32-bit input at attributes+0x70. Actual dynamic return0x1a272 gives AL1/null.
+CF also returns AL1/null. The constructor's internal zero branch is inferred
+from unchanged instructions, not separately sampled. The capture field named
+device_word is only the raw +0x70 word; no backend device identity is proved.
+
+At original FSNode VM0xf933 the missing-value path calls _LSMakeNSErrorImpl
+with decoded NSOSStatusErrorDomain, code-10813, null extra user-info,
+FSUtils.mm line825 and the actual getResourceValue method name. Local value
+and CF error are null. Returned error object140293964849088 is exactly the
+object returned through the caller's FSNode error slot with AL0. A later
+volume-ID request constructs a distinct-10813 object. Original registration
+returns signed EAX-10813 at0xabfe0; the fresh MobileCoreTypes.bundle log is
+separate evidence. The exact NSError-to-registration conversion and final
+underlying dictionary remain unsampled. No claim that the first error object
+is the final registration input follows from matching status codes.
+
+The raw prior receipt corrects the earlier report's prose: the first failed
+volume-ID CF call has a nonnull error-out argument and a null pointee. The
+fresh call repeats that distinction. No CF error supplied to FSNode is proved.
+The first selected URL's textual path and concrete mount identity, and the
+preparation that supplies zero at+0x70, remain missing. Later URL bytes contain
+a runtime-mount file-URL string, without proving the first URL has that path.
+No adapter syscall, attribute masks/options/return or backend defect is sampled
+by this capture, so no kernel handoff is proposed.
+
+The exact controller/renderer and mapped-image dependency pass20 tests on
+pinned fe31575e debugger. All45 affected tests pass. Observation retains119
+events across26 resource requests, three volume constructors and two error
+constructions, finishes in262.357seconds with error null and actual detach.
+The controller validates the real outcome/receipt and TracerPid0 before owner
+cleanup; the owner checks that validation before unload. Finish markers alone
+are not accepted. Static derivation, sampled events, identity/image/provider
+pins, command/exit/elapsed/stream receipts and remaining joins are in the report.
+Both binds reverse and candidate3934892/start3035926 ends as a retained zombie.
+Accepted85fc6aad/r45/v83 server3935360/start3106252 passes settled attempt31
+and independent owner/Mach/closing checks, with ten provider hashes,72assets,
+22inventory entries/accounts, five roles and no originals/tracers. Immediate
+membership and settled attempts1-30 refuse startup launchctl3935379/start3106312;
+all failures remain failures, with exit cause unmeasured. Outer dispatch exits1
+on the immediate refusal; original-run exits0. Bridge598907/start528859 and its
+executable/socket remain authenticated. Queued after current work is preserved
+verbatim. No shared-document edits,
+provider change, new prefix, Apple edit, backend repair, delegation or commit.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Actual user caller return and first resource result, 2026-10-28
 

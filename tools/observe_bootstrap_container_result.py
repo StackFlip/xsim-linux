@@ -136,7 +136,45 @@ def controlled_debugger(command, stop_path, timeout_seconds, stdout, stderr):
                 elapsed_seconds=time.time()-started,end_reason=reason,finished_unix=time.time())
 
 
-def capture_user_resource(output):
+def volume_producer_config(original):
+    """CSI's volume-ID constructor, derived from its pinned property table."""
+    config=user_resource_config(original)
+    config['images']['csi']=dict(image='/System/Library/PrivateFrameworks/CoreServicesInternal.framework/CoreServicesInternal',
+        sha256='291d08eefd4157b20fc158d860876a90fd31c0e3a1f365be9cdb81e18fe3c9c2',text_vm=0,fat_offset=16384)
+    s=config['stages']
+    s['url_entry']['next_stage']="'volume_producer' if string(word(rsi+16))=='_NSURLVolumeIDKey' else None"
+    s['volume_producer']=dict(vm=0x1980b,image='csi',selected_only=True,remember=True,
+        capture=dict(url='opaque(rdi,256)',attributes='opaque(rsi,256)',output='rdx',
+                     device_word='word(rsi+0x70) & 0xffffffff',caller='word(rsp)'),
+        next_address='word(rsp)',add=['volume_producer_return'])
+    s['volume_producer_return']=dict(vm=0,selected_only=True,
+        capture=dict(result_bool='rax & 0xff',value="opaque(word(saved['volume_producer']['output']))",
+                     entry="saved['volume_producer']"))
+    s['url_return']['next_stage']="'missing_value_error' if string(word(saved['url_entry']['registers']['rsi']+16))=='_NSURLVolumeIDKey' else None"
+    s['missing_value_error']=dict(vm=0xf933,selected_only=True,remember=True,
+        capture=dict(domain='opaque(rdi)',domain_text='opaque(word(rdi+16))',code='rsi',
+            user_info='opaque(rdx)',function='string(rcx)',source='string(r8)',line='r9',
+            local_value='opaque(word(rbp-0x58))',local_error='opaque(word(rbp-0x60))'),
+        static_add=['missing_value_error_return'])
+    s['missing_value_error_return']=dict(vm=0xf938,selected_only=True,
+        capture=dict(error='opaque(rax)',construction="saved['missing_value_error']"))
+    s['resource_return']['remove']+=['volume_producer','volume_producer_return','missing_value_error','missing_value_error_return']
+    return config
+
+
+def validate_detach(text, record, status):
+    results=[json.loads(line.split('XSIM_REGISTRATION_RESULT ',1)[1]) for line in text.splitlines()
+             if line.startswith('XSIM_REGISTRATION_RESULT ')]
+    if len(results)!=1:raise ValueError('missing unique actual observer result')
+    result=results[0]
+    tracer=next(int(line.split()[1]) for line in status.splitlines() if line.startswith('TracerPid:'))
+    if record['exit_code'] or result.get('error') or not result.get('detach') or tracer:
+        raise ValueError('observer did not cleanly detach')
+    if result['outcome']!='following-operation':raise ValueError('observer did not finish registration')
+    return dict(validated=True,outcome=result['outcome'],detach=result['detach'],tracer_pid=tracer)
+
+
+def capture_user_resource(output, volume=False):
     from pathlib import Path
     from tools import run_bootstrap_lsd_user_container as c
     from tools.observe_lsd_registration import render
@@ -155,7 +193,7 @@ def capture_user_resource(output):
         else:raise RuntimeError('current CoreServices unavailable')
         c.authenticate_original(p,maps,'/RuntimeRoot/usr/libexec/lsd',identity['image_sha256'])
         original=json.loads((c.OLD/'capture/registration-config.json').read_text())
-        config=user_resource_config(original)
+        config=volume_producer_config(original) if volume else user_resource_config(original)
         config.update(pid=p['pid'],start_ticks=p['start'])
         c.save(c.OUT/'user-resource-config.json',config)
         script=c.OUT/'user-resource.gdb';script.write_text(render(config,c.ROOT))
@@ -165,6 +203,8 @@ def capture_user_resource(output):
             c.OUT/'observer-stop-request.json',480,c.OUT/'user-resource.stdout',c.OUT/'user-resource.stderr')
         for name in ('stdout','stderr'):record[name+'_sha256']=c.sha(c.OUT/('user-resource.'+name))
         c.save(c.OUT/'user-resource-observer.json',record)
+        c.save(c.OUT/'observer-detach-validation.json',validate_detach(
+            (c.OUT/'user-resource.stdout').read_text(),record,Path('/proc',str(p['pid']),'status').read_text()))
     finally:c.save(c.OUT/'observer-finished.json',dict(unix_time=time.time()))
 
 
@@ -177,6 +217,7 @@ if __name__=='__main__':
     parser.add_argument('--capture',type=Path,required=True)
     parser.add_argument('--attempt',default='outer')
     parser.add_argument('--user-resource',action='store_true')
+    parser.add_argument('--volume-producer',action='store_true')
     args=parser.parse_args()
-    if args.user_resource:capture_user_resource(args.capture)
+    if args.user_resource or args.volume_producer:capture_user_resource(args.capture,args.volume_producer)
     else:capture(args.capture,args.attempt)
