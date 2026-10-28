@@ -462,7 +462,7 @@ def wait_passive_ready(process, receipt, timeout=15):
     raise RuntimeError('passive watcher did not arm before load')
 
 
-def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False, notifyd=False, send=False, handshake=False, copyout=False, startup=False):
+def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False, notifyd=False, send=False, handshake=False, copyout=False, startup=False, container=False):
     if environment:
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
@@ -472,6 +472,10 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     notifyd_observer=None
     handshake_observer=None
     lsd_observer=None
+    container_observer=None
+    if container:
+        container_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--service','container-system','--auth-records',str(OUTPUT/'passive-mainlog/summary.json'),'--output',str(OUTPUT/'container-observer')],stdout=(OUTPUT/'container-launch.stdout').open('wb'),stderr=(OUTPUT/'container-launch.stderr').open('wb'))
+        wait_passive_ready(container_observer, OUTPUT/'container-observer/ready.json')
     if copyout:
         lsd_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_notifyd.py','--service','lsd','--auth-records',str(OUTPUT/'mainlog-live-auth/capture.json'),'--output',str(OUTPUT/'lsd-observer')],stdout=(OUTPUT/'lsd-launch.stdout').open('wb'),stderr=(OUTPUT/'lsd-launch.stderr').open('wb'))
         wait_passive_ready(lsd_observer, OUTPUT/'lsd-observer/ready.json')
@@ -524,6 +528,9 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         if lsd_observer is not None:
             subprocess.run(D+['touch',str(OUTPUT/'lsd-observer/stop')],check=True)
             if lsd_observer.wait(timeout=120): raise RuntimeError('lsd observer failed')
+        if container_observer is not None:
+            subprocess.run(D+['touch',str(OUTPUT/'container-observer/stop')],check=True)
+            if container_observer.wait(timeout=120): raise RuntimeError('container observer failed')
         if send_observer is not None:
             (OUTPUT/'send-observer.stop').touch()
             if (OUTPUT/'send-observer').exists(): subprocess.run(D+['touch',str(OUTPUT/'send-observer/stop')],check=True)
@@ -586,6 +593,39 @@ def environment_prepare(previous=None):
     record('input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
 
 
+def host_container_round():
+    """Reuse the owned prefix and reverse scoped transactions even on capture failure."""
+    D=['docker','exec','--user','root','xsim-display']
+    configuration=BASE/'display-liblaunch-spawn-contract-20261027-r1/configuration'
+    previous=BASE/'display-lsd-startup-20261028-r1/attempt4-lsd-selector0'
+    if (OUTPUT/'accepted-stop.json').exists():
+        import shutil
+        assert json.loads((previous/'accepted-restored/final.json').read_text())['echild']
+        a=json.loads(record('resume-accepted-audit',D+['python3','-B','/workspace/tools/run_display_owned_server.py','audit',BASE/'display-ofd-r7-provider/snapshot.json']))
+        assert not a['server'] and not a['originals'] and not a['zombies']
+        for name in ('bridge-identity.json','original-images.json'):shutil.copy2(previous/name,OUTPUT/name)
+        (OUTPUT/'power.sock').symlink_to(previous/'power.sock')
+        host_prepare(reuse=True);host_build_clients()
+        record('input-auth',D+['python3','-B','/workspace/tools/run_display_owned_server.py','--output',OUTPUT,'input-auth'])
+    else:
+        environment_prepare(previous)
+    staged=[]
+    def transaction(name, restore=False):
+        if name == 'child':
+            return D+['python3','-B','/workspace/tools/run_display_ls_client.py','unstage' if restore else 'stage',OUTPUT]
+        function='memory_warning_transaction' if name == 'memory' else 'notifyd_selector_transaction'
+        source=BASE/'display-liblaunch-spawn-contract-20261027-r1/device/data' if name == 'memory' else configuration
+        code="import sys;sys.path.insert(0,'/workspace/tools');from run_display_ls_client import "+function+";"+function+"(sys.argv[1],sys.argv[2],restore="+repr(restore)+( ",service="+repr(name) if name in ('notifyd','lsd') else '')+")"
+        return D+['python3','-B','-c',code,source,OUTPUT]
+    try:
+        for name in ('child','memory','notifyd','lsd'):
+            record('stage-'+name,transaction(name));staged.append(name)
+        host_measure(registration=True,notifyd=True,send=True,copyout=True,startup=True,container=True)
+    finally:
+        for name in reversed(staged):record('unstage-'+name,transaction(name,True))
+        host_restore()
+
+
 def exit78_prepare():
     import shutil
     old=BASE/'display-ls-client-init-scope-20261028-r1'
@@ -607,7 +647,8 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'startup-prepare': environment_prepare(BASE/'display-handshake-copyout-20261028-r1/attempt2')
+    if sys.argv[1] == 'container-round': host_container_round()
+    elif sys.argv[1] == 'startup-prepare': environment_prepare(BASE/'display-handshake-copyout-20261028-r1/attempt2')
     elif sys.argv[1] == 'startup-measure': host_measure(registration=True, notifyd=True, send=True, copyout=True, startup=True)
     elif sys.argv[1] == 'copyout-prepare': environment_prepare(BASE/'display-notifyd-reply-20261028-r1')
     elif sys.argv[1] == 'copyout-measure': host_measure(registration=True, notifyd=True, send=True, copyout=True)

@@ -102,3 +102,22 @@ class PassiveHandoff(unittest.TestCase):
    self.assertFalse(passive_auth_ready(p,42,'new'))
    p.write_text(json.dumps(dict(records=[dict(pid=42,birth='new')])))
    self.assertTrue(passive_auth_ready(p,42,'new'))
+
+
+class ContainerSelection(unittest.TestCase):
+ def test_passive_manager_generation(self):
+  from observe_display_notifyd import passive_auth_ready
+  with tempfile.TemporaryDirectory() as tmp:
+   p=Path(tmp)/'summary.json'
+   p.write_text(json.dumps(dict(authenticated={'42-new':dict(pid=42,birth='new')})))
+   self.assertTrue(passive_auth_ready(p,42,'new'))
+   self.assertFalse(passive_auth_ready(p,42,'old'))
+ def test_exact_original_manager_spec(self):
+  import struct
+  from observe_display_notifyd import container_spec
+  with tempfile.TemporaryDirectory() as tmp:
+   rt=Path(tmp);p=rt/'usr/libexec/containermanagerd_system';p.parent.mkdir(parents=True)
+   data=bytearray(16440);struct.pack_into('<I',data,16400,1);struct.pack_into('<II',data,16416,27,24);data[16424:16440]=bytes(range(16));p.write_bytes(data)
+   spec=container_spec(rt,'loader')
+   self.assertEqual(spec.sha256,hashlib.sha256(data).hexdigest());self.assertEqual(spec.uuid,bytes(range(16)).hex())
+   self.assertEqual(spec.loader_sha256,'loader');self.assertTrue(spec.argv0[0].endswith('/containermanagerd_system'))

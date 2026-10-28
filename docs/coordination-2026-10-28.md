@@ -1264,3 +1264,34 @@ display container/check-in original rounds continue in parallel. Queues, ledger/
 CSV counts and GUI gates remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display container send0 and pending receive
+
+One original run on unchanged202ba975/display-l10-prefix authenticates lsd7160/
+birth3285795 with executed selector0. Its system-container request has actual
+268-byte OOL content and operation38 send_size96/option3. The main-thread Mach
+send returns0, then a receive-only call on0x1303 remains pending until after
+cleanup. This proves no container payload/result, own check-in or mapdb acquisition.
+Activated original manager7197/birth3307205 authenticates with selector1 and
+continues library loading. No selected request receipt/reply or natural initializer
+1102/exit78 is proved, so its selector remains unchanged. Later manager SIGTERM,
+lsd retry/receive return/SIGSEGV are cleanup-overlapped. Fresh mapdb/client versus
+container handshakes retain separate lifetimes/namespaces despite equal IDs/names.
+
+Captured source hashes match. Qualification19, host send3/handshake4, owned6 and
+client/controller11 pass. Preparation owner-stop timeout occurs in DATA rename/
+writeback before candidate/original launch; later that same owner reaches ECHILD,
+and resume freshly audits/requalifies. The controller600-second cutoff precedes
+lsd's300-second post-auth follow-up and leaves only library-loading observation
+of the manager. Next captures actual manager startup/service receive and reply
+with coverage tied to that boundary, without presumed selector/backend failure.
+
+All four transactions/data/manifests reverse; accepted owner7310/server7318/
+start3321787 verifies ten providers/687assets/accounts/bridge/natural Mach/census
+and candidate ECHILD with no survivors. Queued text stays verbatim. Evidence:
+`.cache/evidence/display-lsd-container-20261028-r1/report.md`.
+Bootstrap MountInfoPrepare and the synthetic gate-publication repair continue
+independently. Counts, queues and GUI gates remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

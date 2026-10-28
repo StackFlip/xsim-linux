@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd exits from its injected initializer with lookup error1102; a scoped selector comparison advances to a system-container request, while its mapdb acquisition remains unmeasured.
-Evidence: .cache/evidence/display-lsd-startup-20261028-r1/report.md
-Next: Measure original lsd's system-container result and service check-in before following fresh mapdb receive-right acquisition.
+Blocker: Original lsd sends its system-container request and waits for a reply through cleanup; its own service check-in and mapdb receive-right acquisition remain unmeasured.
+Evidence: .cache/evidence/display-lsd-container-20261028-r1/report.md
+Next: Measure the authenticated original system-container manager's initializer or service receive and its reply to lsd before following lsd's own check-in.
 
 ## Queued after current work
 
@@ -15,6 +15,49 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Original system-container request remains pending (2026-10-28)
+
+One original run follows a preserved pre-launch preparation failure. Fresh
+lsd7160/birth3285795 executes exactly selector0 and sends the268-byte system
+container request at1793202370.576880. Its actual Mach send returns0. The
+subsequent receive-only call on0x1303 remains pending until after cleanup starts
+1793202480.7975006. No matching container result, original main entry, own
+bootstrap check-in or mapdb right acquisition is proved.
+
+Original containermanagerd_system7197/birth3307205/Darwin129 authenticates
+before attachment and executes exactly selector1 with the correct service name.
+It continues original library loading through the final pre-cleanup interval.
+Receipt of the selected request and a corresponding reply remain unmeasured.
+Its SIGTERM, lsd's later receive return/retry and SIGSEGV overlap cleanup.
+No initializer1102/natural exit78 is established, so the conditional manager
+selector comparison is not justified. No service configuration broadening or
+backend repair follows. Parent and proxy remain untraced.
+
+Fresh mapdb caller7098/birth3260725 targets0x1603 and moves receive0x2903/makes
+send0x1703. Exact52-byte reconstruction retains split and resumed copy reads.
+Generic handshake IDs and numeric names across namespaces do not join it to
+lsd's separate container exchange. The remaining gap is the manager's actual
+initializer/service receive and container reply before lsd's service acquisition.
+
+The accepted owner's DATA writeback blocks its shutdown receipt past the original
+60-second preparation wait. That failed invocation launches no candidate or
+original. The owner later reaches ECHILD; a freshly audited, requalified resume
+performs the sole original run. Current exact observer qualification19, host
+send3/handshake4, final owned-server6 and client/controller11 pass. Compilation
+uses DATA. No full discovery runs; auxiliary immutable validation stays separate.
+Original operation/helper deadlines remain unchanged. Client helper return1 is
+natural and distinct from the controller's finite-deadline cleanup.
+
+All four transactions reverse exactly in dependency order. Accepted425701eb/
+report0fe34c85 owner7310/server7318/start3321787 passes provider/assets/accounts,
+bridge, data metadata, natural Mach, quiet census and candidate ECHILD checks.
+No originals/tracers/observers/zombies remain. Source generations, commands,
+bytes, timings and limits are in the Status evidence report. No Apple/provider/
+helper changes, new prefix, delegation, commit or shared-document edit occurs.
+Queued work above is unchanged; no GUI acceptance check changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original lsd initializer error and scoped comparison (2026-10-28)
 
