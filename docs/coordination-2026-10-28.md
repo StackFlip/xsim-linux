@@ -1659,3 +1659,25 @@ FSID getter/store. Bootstrap qualification/unote and display identity tracing
 continue independently. Queues, historical suite failures and GUI gates remain.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Aux mount continuation routed after Codex availability failure
+
+Kernel result54b4b9d commits the volume candidate and observed pre-packing ENOENT;
+all36 affected integration checks pass. The next brief is preserved unchanged in
+`.cache/evidence/coordinator-native-volume-mount-dispatch-20261028-r1/brief.md`,
+with SHA, exact errors and orchestration metadata in dispatch.json. Two Codex
+attempts fail provider status checks after tool-reported20.1seconds each:
+provider_unavailable, timed out checking Codex app-server. Capability refresh
+confirms canRunChildTask=false. This is availability, not a technical filter
+rejection, and no original round/count is inferred.
+
+CLAUDE.md explicitly keeps debugger briefs on Codex and GLM-5.3, so Claude is
+excluded for this class; no new Claude technical rejection is asserted. The
+unchanged brief routes to opencode/zai-coding-plan/glm-5.3, variant high, task
+coordinator-20261028-native-lsd-volume-mount-r1-glm. Dispatch is running. It owns
+aux alone. Bootstrap qualification/unote and display identity children continue;
+Codex remains the default for future dispatches when available. Existing held
+mechanisms, queued questions and provider stops are unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
