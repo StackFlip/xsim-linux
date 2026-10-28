@@ -12,7 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 DATA = Path('/mnt/DATA/xsim-linux-cache')
-OUT = DATA / 'native-watchports-stale-20261028-r1'
+OUT = DATA / 'native-watchports-wait-20261028-r1'
 if '--attempt-2' in sys.argv:
     OUT = OUT / 'attempt-2'
 OLD = DATA / 'native-getattrlist-common-20261026-r1/revision-2'
@@ -75,28 +75,8 @@ def inner():
     mount = DATA / 'native-credentials-runtime-mount'
     fuse = None
     stopped = threading.Event()
-    samples = []
-    hashes = {}
-    def sample():
-        while not stopped.is_set():
-            rows = processes()
-            for row in rows:
-                if row['comm'] not in ('mldr', 'darlingserver'):
-                    continue
-                try:
-                    maps = Path('/proc', str(row['pid']), 'maps').read_text()
-                    row['maps'] = maps
-                    for line in maps.splitlines():
-                        fields = line.split(None, 5)
-                        if len(fields) == 6 and fields[5].startswith('/') and fields[5] not in hashes:
-                            path = Path(fields[5])
-                            if path.is_file():
-                                hashes[str(path)] = sha(path)
-                    samples.append(dict(monotonic_ns=time.monotonic_ns(), **row))
-                except (FileNotFoundError, ProcessLookupError, PermissionError):
-                    pass
-            stopped.wait(.05)
-    thread = threading.Thread(target=sample)
+    from tools.observe_native_watchports import observe
+    thread = threading.Thread(target=observe, args=(OUT / 'wait-samples.jsonl', stopped))
     log = PREFIX / 'private/var/log/dserver.log'
     offset = log.stat().st_size if log.exists() else 0
     try:
@@ -114,8 +94,15 @@ def inner():
         libc = RT / 'usr/lib/system/libsystem_c.dylib'
         assert sha(libc) == 'a9c74bab7c339a1b7402366d89c4632d677151a4938c868595ba4f9085787928'
         save('image-pins', dict(authored_fixture_sha256=sha(PROBE), original_libc_sha256=sha(libc),
-                               original_dmg_sha256=sha(DATA / 'runtime26-original-readonly.dmg'),
+                               original_dmg_sha256='e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29',
+                               dmg_pin_provenance='reused immutable DMG pin from native-watchports-stale-20261028-r1; not rehashed this attempt',
+                               dmg_stat=list((DATA / 'runtime26-original-readonly.dmg').stat()),
                                provider_snapshot_sha256=sha(OLD / 'provider/snapshot.json')))
+        dyld = RT / 'usr/lib/dyld_sim'
+        save('caller-pins', {str(p): sha(p) for p in [dyld, libc, PROBE,
+            Path('/usr/bin/darlingserver'), DATA / 'apfs-fuse/build/apfs-fuse',
+            OLD / 'overlay/usr/lib/system/libxsim_kernel.dylib',
+            OLD / 'overlay/usr/lib/system/libsystem_sim_kernel.dylib']})
         thread.start()
         code = run('replay', fixture_command('/Volumes/SystemRoot' + str(OLD / 'overlay')), 200)
         save('result', dict(exit_code=code, classification=classify((OUT / 'replay.stdout').read_text()),
@@ -125,8 +112,6 @@ def inner():
         stopped.set()
         if thread.ident:
             thread.join()
-        save('passive-lifetimes', samples)
-        save('mapped-image-hashes', hashes)
         if log.exists():
             with log.open('rb') as stream:
                 stream.seek(offset)
@@ -142,6 +127,11 @@ def main():
         if '--verify-only' in sys.argv:
             from tools.run_native_platform_trace import retained
             save('final-retained-owner', retained())
+            save('mapped-caller-verification', {str(p): dict(sha256=sha(p), inode=p.stat().st_ino,
+                device=p.stat().st_dev) for p in [
+                Path('/usr/libexec/darling/usr/lib/dyld'),
+                Path('/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib'),
+                Path('/usr/lib/x86_64-linux-gnu/libc.so.6')]})
         else:
             inner()
         return

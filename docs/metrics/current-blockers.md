@@ -15,6 +15,12 @@ stable. Later bootstrap/display work has separate affected checks. See
 [validation scope](../observer-suite-diagnosis-20261028.md#auxiliary-stable-source-validation-2026-10-28)
 and `.cache/evidence/native-stable-full-suite-20261028-r1/attempt-12/`.
 
+A later discovery run against the working tree is interrupted130 after visible
+failures, without final failure details or a stable input manifest. It does not
+supersede that immutable validation scope or qualify current work as green.
+Evidence: `.cache/evidence/native-watchports-wait-20261028-r1/artifacts/validation/`.
+The missing failure identities and causes need targeted host-fixture diagnosis.
+
 ## Current measured dependencies
 
 | Dependency | Owner, evidence and next action |
@@ -51,6 +57,10 @@ has a higher-priority original-process advance.
   The2026-10-28 replay yields no public result within its bound; identify the
   fixture's current wait before attributing the historical branch. It remains
   Unverified: `.cache/evidence/native-watchports-stale-20261028-r1/report.md`.
+  The next unchanged fixture reaches public spawn0/requested_count5 but lacks
+  its child's exec/reexec report. This component result does not identify the
+  historical result1 branch or clear an original executable. See
+  `.cache/evidence/native-watchports-wait-20261028-r1/report.md`.
 - **Bootstrap (`xsim-bootstrap`), backboardd unote lifetime:** does original
   backboardd retain its owner through disabled-DISPATCH2 deletion and terminal
   acknowledgement? Capture the matching delete/delivery/receive lifetime.

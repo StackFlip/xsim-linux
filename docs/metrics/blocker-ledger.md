@@ -810,6 +810,15 @@ The fixture's current wait and the historical result1 producer remain unmeasured
 This item stays **Unverified** and queued, with no count change. Evidence:
 `.cache/evidence/native-watchports-stale-20261028-r1/report.md`.
 
+The next replay reaches the unchanged authored fixture's public
+`result=0 child=20 requested_count=5 cleanup=0`, with original-libc UUID output.
+That public spawn passes within its component scope; the later child report and
+exec/reexec checks do not complete. Passive observations capture child loader
+reads through FUSE and independent DMG disk waits without joining one FUSE
+request. This supplies no original-executable clear or producer for the earlier
+result1, so the stale classification remains **Unverified**, counts unchanged.
+See `.cache/evidence/native-watchports-wait-20261028-r1/report.md`.
+
 ### logd anonymous RW mapping with inheritance NONE
 
 Counted 2026-10-15, kernel, `cf3e171`. **Passed later** in the measured original

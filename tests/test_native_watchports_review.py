@@ -21,6 +21,8 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(command[-2:], ['/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/'
                                        'bootstrap-watchports-public-probe-v1f/watchports_probe_sim', 'exec'])
         self.assertIn('DYLD_ROOT_PATH=/overlay', command)
+        self.assertEqual(command[command.index('timeout'):command.index('timeout') + 4],
+                         ['timeout', '--kill-after=5', '180', 'darling'])
 
     def test_command_receipt_keeps_failure_and_streams(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(review, 'OUT', Path(directory)):

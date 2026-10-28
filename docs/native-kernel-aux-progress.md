@@ -12,6 +12,40 @@ original-process advance remains.
   and which branch returns it? Preserve the actual request, branch and error.
   [Ledger stale review](metrics/blocker-ledger.md#unexplained-v26-watchports-eperm).
 
+## Unchanged five-watch reaches public result0, 2026-10-28
+
+OpenAI gpt-6.1-sol, xsim-native-aux/gc2p only. Evidence is
+`.cache/evidence/native-watchports-wait-20261028-r1/report.md`.
+Attempt1 hits controller450 while hashing the read-only DMG before fixture launch;
+its own disk wait is retained separately. Attempt2 freshly pins fixture742e1faa,
+original dyld45e2b52a/libca9c74bab, reuses the explicitly attributed prior immutable
+DMG pin, and retains original fixture/arguments/providers/deadlines. Linux48/
+birth2713519/Darwin15 prints original-libc UUID confirmation and public spawn0,
+child20/requested_count5/cleanup0. Historical result1 remains Unverified.
+
+Passive syscall-PC observations identify pre-result loader pread64 calls on
+runtime dependencies in host dyld's _linux_syscall, rather than a proved blocked
+public spawn. The parent later reads its24-byte child-report pipe. Child53/
+birth2717885/Darwin20 samples actual loader pread64 on Foundation/CoreText through
+FUSE. FUSE14/birth2713159 independently reads the DMG in blk_mq_get_tag; no exact
+FUSE request joins those waits. The Apple frame above the host syscall wrapper
+and syscall return pairs remain unmeasured. Server/tasks have separate identities
+and wait samples. Mapping alone and startup RPC81 are not public-call proof.
+The run still times out/signal9 after185.042756seconds without a child report or
+full exec/reexec success. No backend defect or policy repair is assigned.
+
+Shutdown1 and immediate census refusal are preserved. Container stop succeeds.
+Fresh retained verification passes; an extra inactive-prefix caller-path failure
+is retained before corrected installed-path hash/inode verification passes.
+Ten providers and retained owner metadata match, fresh census is quiet, aux is
+stopped. ri1p/pt1p remain untouched. Six focused tests, compile and diff check pass.
+Broad suite is interrupted130 after more than13minutes and visible failures in
+bootstrap prelookup finalization tests; no full-suite pass is claimed. No outside
+source repair, new attaching mode, shared ledger, delegation or commit follows.
+Status and queued question text remain verbatim. Next is child loader/report
+progress, or the historical result1 producer if it recurs.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Historical five-watch stale review remains unverified, 2026-10-28
 
 OpenAI gpt-6.1-sol, xsim-native-aux only. Evidence is

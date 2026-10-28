@@ -905,3 +905,38 @@ repeating the mapdb connection route. Bootstrap outer-container and auxiliary
 fixture-wait children continue independently.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## WATCHPORTS public spawn0; child report and broad validation incomplete
+
+The unchanged authored fixture on gc2p/252b3db0 prints original-libc UUID and
+actual_public_spawn mode=exec result=0 child=20 requested_count=5 cleanup=0.
+This passes that public call in its component scope. The parent later waits for
+its24-byte child report; the child samples loader pread64 on Foundation/CoreText
+through FUSE. A separate FUSE thread reads the DMG in blk_mq_get_tag; no request
+ID joins those observations into a demonstrated filesystem defect. The Apple
+caller above host syscall wrappers and syscall return pairs remain unmeasured.
+No complete exec/reexec success, original Apple executable clear, historical
+result1 producer or ledger clear follows. The stale queue remains Unverified.
+
+Attempt1 times out hashing the immutable DMG before fixture launch; attempt2
+reuses the prior pin with explicit provenance and hashes relevant images once.
+Existing180-second timeout/kill-after5 ends the later replay after185.042756s.
+No providers, deadlines, native code or fixture arguments change. Delivered
+source pins match. Six focused tests pass; shutdown1, immediate census refusal
+and inactive-prefix verification error remain recorded. Corrected installed-path
+verification passes ten unchanged providers, exact retained metadata and quiet
+census; aux stops. Status and Queued text remain verbatim. Evidence:
+`.cache/evidence/native-watchports-wait-20261028-r1/report.md`.
+
+A broad working-tree discovery is interrupted130 after visible failures and
+more than13minutes. Its non-verbose stream retains nine F markers but no final
+failure identities/details; the interruption stack is in a bootstrap prelookup
+production finalization test. This does not prove all failures belong there.
+No causal attribution or full-suite pass is made. The1040-test immutable export
+remains its older separate scope. Auxiliary's next independent work isolates the
+failing host fixtures on stable inputs, without another unobserved live timeout;
+bootstrap/container and display/notifyd original rounds continue in parallel.
+Ledger/CSV counts remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
