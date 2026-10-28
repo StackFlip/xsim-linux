@@ -298,3 +298,23 @@ measurements remain on their owners. All keep Codex gpt-6.1-sol/high/priority,
 return/restoration by01:45 and the02:00 Beirut user checkpoint/power-off.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display Codex filter; preservation before unchanged GLM fallback
+
+The managed-host display task stops on Codex gpt-6.1-sol after1476.498seconds
+with the filter rejection retained verbatim in
+`.cache/evidence/coordinator-display-filter-preservation-20261029-r1/filter-stop.json`.
+That record includes the exact dispatched brief SHA256 and file digest.
+The last report is provisional and describes original1 still running; no
+restoration or consuming207 result is claimed from it. Root freezes the
+named owned source bytes and patch under that topic, with qualifications and
+active state explicitly unverified. Other owners’ source remains unstaged.
+
+A Codex preservation child takes this owner only to finish/stop the existing
+bounded capture, restore accepted state independently and verify source/
+evidence provenance before the implementation checkpoint. The unchanged
+technical brief then goes to GLM-5.3: CLAUDE.md excludes Claude from this
+debugger/credential class. The user’s01:00 reset has passed. No provider switch
+changes bootstrap or auxiliary Codex settings; the02:00 stop/power-off holds.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
