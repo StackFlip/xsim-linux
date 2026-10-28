@@ -3,6 +3,19 @@ Blocker: The original registration client completes notifyd's ID1023 transport e
 Evidence: .cache/evidence/display-notifyd-checkin-20261028-r1/report.md
 Next: Identify the original registration client's later pending Mach request after notifyd's transport return0.
 
+## Queued after current work
+
+After the current round, take the next queued question unless a higher-priority
+original-process advance remains.
+
+- HID teardown Close: does original backboardd's natural teardown execute the
+  diagnosed Close call, or another release path? Capture caller, argument and
+  return without injecting the invalid NULL operation.
+  [Ledger stale review](metrics/blocker-ledger.md#hid-runloop-wake--notification-port-sigsegv).
+- SFB send-dead handlers: does original SFB execute its registration and send-dead
+  handlers? Capture the actual consumer's handler entries and results.
+  [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
 ## Notifyd lifecycle and pending response measured (2026-10-28)
 
 Original notifyd2366/birth1933821/Darwin193 naturally calls exit_group(78)

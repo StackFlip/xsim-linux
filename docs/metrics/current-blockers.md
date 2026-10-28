@@ -24,6 +24,26 @@ and `.cache/evidence/native-stable-full-suite-20261028-r1/attempt-12/`.
 | Auxiliary corrected-attribute candidate has no original lsd consumption: launchctl spawn returns0/PID42, then the helper exits1 without a completed wait. | Frozenb5b08f26 recognizes the measured ID selectors, supplies FILEID/LINKID only from valid descriptor-pinned inode data, and omits unavailable PARENTID/CLONEID. Only filesystem.o changes; independent object/layout tests pass. Original startup on new ri1p loads launchd_sim but no resource/CSI/registration result is captured. Earlier original lsd container-path passage retains its historical scope. Complete readonly provider/rollback: `.cache/large/native-lsd-resource-identifier-20261028-r1/frozen-receiving/`. Twelve focused checks and11 class rechecks pass; full1028 discovery has two fixture-label setup refusals, so full qualification remains incomplete. Historical provider bytes/metadata restore, gc2p/overlay are verified, ri1p is retained stopped and auxiliary returns to exited. Evidence: `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md`. Bootstrap receives the frozen candidate through its working lsd staging path; auxiliary wait diagnosis remains separate. |
 | Display registration passes the pending notifyd transport and waits in a later unidentified Mach call. | Baseline original notifyd exits78 from the injected initializer after lookup1102. Scoped notifyd selector0 permits functional receiving ownership and the caller's ID1023 transport to return0 with56-byte copyout before cleanup. Received/reply payload, handler entry and own bootstrap check-in remain unsampled; no payload/API success is claimed. Later request/receiver, registration completion/lookup/original lsd main remain unproved. Other five service selectors1/environment.json1 stay; all staging reverses. Accepted owner20/server28 passes providers/687assets/bridge/Mach/data/census/ECHILD after owned orphan recovery. Scoped16 tests pass; the passive qualification R/S fixture error is corrected during integration with child reaping, observer source unchanged. Evidence: `.cache/evidence/display-notifyd-checkin-20261028-r1/report.md`. Next: identify the later pending request. |
 
+## Deferred measurements
+
+After an owner's current round, take its next queued question unless that owner
+has a higher-priority original-process advance.
+
+- **Display (`xsim-display`), HID teardown Close:** does original backboardd's
+  natural teardown execute the diagnosed Close call, or another release path?
+  Capture caller, argument and return without injecting the invalid NULL call.
+  [Ledger stale review](blocker-ledger.md#hid-runloop-wake--notification-port-sigsegv).
+- **Display (`xsim-display`), SFB send-dead handlers:** does original SFB execute
+  its registration and send-dead handlers? Capture actual handler entries/results.
+  [Ledger stale review](blocker-ledger.md#send-dead-source-callbacks).
+- **Kernel auxiliary (`xsim-native-aux`), WATCHPORTS:** does the unchanged
+  five-watch exec reproduce public result `1`, and which branch returns it?
+  [Ledger stale review](blocker-ledger.md#unexplained-v26-watchports-eperm).
+- **Bootstrap (`xsim-bootstrap`), backboardd unote lifetime:** does original
+  backboardd retain its owner through disabled-DISPATCH2 deletion and terminal
+  acknowledgement? Capture the matching delete/delivery/receive lifetime.
+  [Ledger stale review](blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
 ## Received r4 diagnostic
 
 Bootstrap r48 received `/mnt/DATA/xsim-linux-cache/native-mapdb-carrier-lifetime-20261025-r4/provider`,

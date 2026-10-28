@@ -3,6 +3,15 @@ Blocker: Original launchctl spawned by launchd_sim has no completed wait result 
 Evidence: .cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md
 Next: Measure why the original launchctl start child does not complete, then join the modern attribute response to the original decoder and constructor.
 
+## Queued after current work
+
+After the current round, take the next queued question unless a higher-priority
+original-process advance remains.
+
+- WATCHPORTS: does the unchanged five-watch exec reproduce public result `1`,
+  and which branch returns it? Preserve the actual request, branch and error.
+  [Ledger stale review](metrics/blocker-ledger.md#unexplained-v26-watchports-eperm).
+
 ## Recognized resource identifiers and measured start limitation, 2026-10-28
 
 OpenAI gpt-6.1-sol, xsim-native-aux only. The filesystem backend now recognizes

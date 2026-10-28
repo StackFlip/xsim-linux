@@ -3,6 +3,16 @@ Blocker: On the corrected provider, original lsd's system-container request retu
 Evidence: `.cache/evidence/bootstrap-receiving-parent-start-20261028-r1/report.md`.
 Next: Measure lsd's validator execution and join the platform and audited identifier request returns to the same authenticated client lifetime.
 
+## Queued after current work
+
+After the current round, take the next queued question unless a higher-priority
+original-process advance remains.
+
+- Backboardd unote lifetime: does original backboardd retain its owner through
+  disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
+  delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
+  [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
 ## Receiving parent recovered, system-container refusal measured, 2026-10-28
 
 Fresh current logs prove load0 actually executes the numeric wrapper, which
