@@ -278,3 +278,23 @@ continuation only if reached. The old704 receiver join stays queued. No
 provider, metric or GUI change follows;02:00 Beirut cutoff holds.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Original notification gate committed; user-container continuation dispatched
+
+Auxiliary's original notifyd1123/RPC0/public Mach return0 and executed lsd
+userContainerURL entry commit as f15424f with92 staged checks in64.151seconds.
+The92 pre-capture qualifications are separately pinned to frozen source5.
+No completing userContainerURL reply/caller return or volume result is claimed.
+
+The next sole auxiliary child stages one qualified lsd observer around the
+current request/reply and external caller return, following the prepared volume
+operation only if reached. Brief and receipt are `aux-user-container-brief.md`
+and `aux-user-container-dispatch.json` under
+`.cache/evidence/coordinator-prerequisites-dispatch-20261029-r1/`.
+It reuses va1p/provider65425a4d and the unchanged exact serverb8940fae, with
+independent provider/device/exposure comparison and stopped auxiliary on exit.
+Display's managed-host/original lookup and bootstrap's original interposition
+measurements remain on their owners. All keep Codex gpt-6.1-sol/high/priority,
+return/restoration by01:45 and the02:00 Beirut user checkpoint/power-off.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
