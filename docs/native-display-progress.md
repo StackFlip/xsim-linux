@@ -1,7 +1,45 @@
 ## Status
-Blocker: Original launchd_sim now returns a successful client spawn, but the client disappears without its first logging witness, so original lsd registration and application lookup remain unproved.
-Evidence: .cache/evidence/coordinator-recovery-display-20261028-r1/report.md
-Next: After coordinator integration and display resumption, validate the log path under the same Darwin identity, then measure whether disabling the UI initializer only in the non-UI caller reaches main and original LaunchServices registration and lookup.
+Blocker: Original launchd_sim spawns the LaunchServices client, but caller-only initializer flag zero still yields natural exit 78 before its first-main witness or original lsd registration and lookup.
+Evidence: .cache/evidence/display-ls-client-init-scope-20261028-r1/report.md
+Next: Measure the executed client's actual environment and exact pre-main operation producing exit 78 with default stdio and the frozen service composition.
+
+## Caller-only initializer comparison after recovery (2026-10-28)
+
+The serialized caller environment differs from the measured flag-one request
+only by exactly one XSIM_RUNTIME_HOST_INIT=0 replacing1. Helper/service
+environments, true Darwin1000, corrected accounts, original APIs and real
+Preferences remain. A host-platform control writes the exact Darwin log path
+as UID/eUID1000. The simulator control itself instead returns natural78 without
+a main witness, so identical simulator initialization is not established by that control.
+All failed controls and instrumentation differences are retained.
+
+Original launch_sim_spawn returns0/child104, Linux269. Backend execution passes
+original xpcproxy and accepts the authored client. The helper's original wait
+returns0/status19968 and exits78 after82.004 seconds, before cleanup. No first
+main witness, registration/lookup result or authenticated original lsd appears.
+Original launchd_sim240/birth551125 is authenticated by mapped original main,
+live bytes, UUID and read-only mount. Exit78 is measured; its exact instruction
+and failure phase remain unresolved. No constructor exit site is inferred.
+
+Accepted425701eb/report0fe34c85/prefix display-ofd-r7-prefix/overlay
+display-state-control-r3-overlay returns with ten hashes and687 assets. Fresh
+server371/birth570275 belongs to subreaper363/birth570195. Real bridge599163/
+birth529022/socket/inhibitor verifies and accepted Mach control passes. Fresh
+census has no originals, tracers or zombies; historical six zombies died with
+the container shutdown. Candidate ownership reaches ECHILD. Only display's
+container/mount/bridge are recovered, with no new prefix or shared provider.
+
+The seven allowed source/test/note files are authored; the controller is moved
+from retained evidence references into tested tools. Six focused tests pass,
+zero skips. Full discovery runs968 tests with42 failures,12 errors and2 skips
+in existing observer/fixture suites; the full suite is not green and failures
+are preserved in the report. Final accepted Mach control and census pass. No commit,
+delegation, PORTING/index/service-job/CA change or acceptance claim occurs.
+The coordinator owns integration. Retained prior source attribution includes
+OpenCode GLM alongside this round's OpenAI executor.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 
 ## Display preservation verifies no initializer comparison ran (2026-10-28)
 

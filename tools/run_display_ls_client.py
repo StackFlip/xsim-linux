@@ -1,0 +1,568 @@
+"""Read-only, prearmed main-image authentication; library presence is insufficient."""
+
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import struct
+import threading
+import time
+from run_display_owned_server import identity
+
+
+def digest_file(path):
+    with Path(path).open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+@dataclass(frozen=True)
+class MainSpec:
+    path: str
+    sha256: str
+    uuid: str
+    argv0: tuple[str, ...]
+    loader_sha256: str
+    file_offset: int = 16384
+    require_readonly_mount: bool = True
+
+
+class PendingMain(Exception):
+    pass
+
+
+def authenticate(pid, spec, expected_birth=None):
+    before = identity(pid)
+    if expected_birth is not None and before['birth'] != expected_birth:
+        raise ValueError('birth mismatch')
+    if before['state'] == 'Z':
+        raise PendingMain('already dead')
+    root = Path('/proc') / str(pid)
+    argv = (root / 'cmdline').read_bytes().split(b'\0')
+    if not argv or os.fsdecode(argv[0]) not in spec.argv0:
+        raise ValueError('main argv is not authenticated; library-only matches are refused')
+    maps = (root / 'maps').read_text()
+    selected = []
+    canonical = Path(spec.path).resolve()
+    for line in maps.splitlines():
+        row = line.split(maxsplit=5)
+        if len(row) == 6 and 'x' in row[1] and int(row[2], 16) == spec.file_offset:
+            try:
+                if Path(row[5]).resolve() == canonical:
+                    selected.append((line, row))
+            except OSError:
+                pass
+    if len(selected) != 1:
+        raise PendingMain('exact main text mapping not established')
+    line, row = selected[0]
+    address = int(row[0].split('-')[0], 16)
+    with (root / 'map_files' / row[0]).open('rb') as mapped, canonical.open('rb') as original:
+        ms, fs = os.fstat(mapped.fileno()), os.fstat(original.fileno())
+        if (ms.st_dev, ms.st_ino, ms.st_size) != (fs.st_dev, fs.st_ino, fs.st_size):
+            raise ValueError('mapped/canonical FD identity mismatch')
+        image = mapped.read()
+        if hashlib.sha256(image).hexdigest() != spec.sha256 or hashlib.file_digest(original, 'sha256').hexdigest() != spec.sha256:
+            raise ValueError('main image hash mismatch')
+        header = image[spec.file_offset:spec.file_offset + 32]
+        if len(header) != 32 or struct.unpack_from('<I', header)[0] != 0xfeedfacf:
+            raise ValueError('unexpected main Mach-O header')
+        ncmds, sizeofcmds = struct.unpack_from('<II', header, 16)
+        if ncmds > 4096 or sizeofcmds > 1024 * 1024:
+            raise ValueError('unbounded main load commands')
+        wanted = image[spec.file_offset:spec.file_offset + 32 + sizeofcmds]
+        fd = os.open(root / 'mem', os.O_RDONLY)
+        try:
+            live = os.pread(fd, len(wanted), address)
+        finally:
+            os.close(fd)
+        if live != wanted:
+            raise ValueError('live main header/load commands differ')
+        at, actual_uuid = 32, None
+        for _ in range(ncmds):
+            cmd, size = struct.unpack_from('<II', live, at)
+            if size < 8 or at + size > len(live):
+                raise ValueError('invalid live load command')
+            if cmd == 0x1b:
+                if size != 24:
+                    raise ValueError('invalid UUID command')
+                actual_uuid = live[at + 8:at + 24].hex()
+            at += size
+        if actual_uuid != spec.uuid:
+            raise ValueError('main UUID mismatch')
+    loader = digest_file(root / 'exe')
+    if loader != spec.loader_sha256:
+        raise ValueError('loader hash mismatch')
+    tasks, tracers = {}, {}
+    for task in (root / 'task').iterdir():
+        try:
+            tasks[task.name] = (task / 'stat').read_text().rsplit(')', 1)[1].split()[19]
+            tracers[task.name] = int(next(x.split()[1] for x in (task / 'status').read_text().splitlines() if x.startswith('TracerPid:')))
+        except (FileNotFoundError, ProcessLookupError):
+            tasks.pop(task.name, None)
+            tracers.pop(task.name, None)
+    if str(pid) not in tasks or tasks[str(pid)] != before['birth'] or any(tracers.values()):
+        raise ValueError('main task birth or tracer check failed')
+    mountinfo = (root / 'mountinfo').read_text()
+    if spec.require_readonly_mount:
+        mounts = [x.split() for x in mountinfo.splitlines() if canonical.is_relative_to(Path(x.split()[4]))]
+        mount = max(mounts, key=lambda x: len(x[4]))
+        if 'ro' not in mount[5].split(','):
+            raise ValueError('original main filesystem is not read-only')
+    after = identity(pid)
+    if (after['birth'], after['argv_hex']) != (before['birth'], before['argv_hex']):
+        raise ValueError('process lifetime changed during authentication')
+    return dict(pid=pid, birth=before['birth'], pid_namespace=os.readlink(root / 'ns/pid'),
+                mount_namespace=os.readlink(root / 'ns/mnt'), argv_hex=before['argv_hex'],
+                main_path=str(canonical), main_sha256=spec.sha256, main_uuid=actual_uuid,
+                main_mapping=line, main_device=ms.st_dev, main_inode=ms.st_ino,
+                main_file_size=ms.st_size, main_offset=spec.file_offset,
+                main_mapping_size=int(row[0].split('-')[1], 16) - address,
+                main_header=address, live_bytes_sha256=hashlib.sha256(live).hexdigest(),
+                loader_sha256=loader, task_births=tasks, task_tracers=tracers,
+                observed_unix=time.time(), observed_monotonic=time.monotonic(),
+                opaque_darwin_task=None, epoch=None, audit_pid=None, audit_version=None)
+
+
+class PassiveCapture:
+    def __init__(self, spec, output, interval=.005):
+        self.spec, self.output, self.interval = spec, Path(output), interval
+        self.output.mkdir(parents=True, exist_ok=False)
+        self.ready, self.stop = threading.Event(), threading.Event()
+        self.records, self.errors, self.gone, self.events = {}, [], {}, []
+        self.armed_unix = None
+        self.thread = threading.Thread(target=self._run, name='passive-main-auth')
+
+    def arm(self):
+        self.thread.start()
+        if not self.ready.wait(2):
+            raise RuntimeError('passive capture did not arm before load')
+
+    def _save(self):
+        p = self.output / 'capture.json'
+        temp = p.with_suffix('.tmp')
+        temp.write_text(json.dumps(dict(armed_unix=self.armed_unix,
+                                        records=list(self.records.values()),
+                                        errors=self.errors, gone=list(self.gone.values()),
+                                        events=self.events), indent=2) + '\n')
+        temp.replace(p)
+
+    def _run(self):
+        self.armed_unix = time.time()
+        self.events.append(dict(kind='armed-before-load', unix_time=self.armed_unix))
+        self.ready.set()
+        while not self.stop.is_set():
+            live = set()
+            for p in Path('/proc').iterdir():
+                if not p.name.isdigit():
+                    continue
+                try:
+                    row = identity(int(p.name))
+                    key = (row['pid'], row['birth'])
+                    live.add(key)
+                    argv = bytes.fromhex(row['argv_hex']).split(b'\0')
+                    if not argv or os.fsdecode(argv[0]) not in self.spec.argv0 or key in self.records:
+                        continue
+                    record = authenticate(row['pid'], self.spec, row['birth'])
+                    self.records[key] = record
+                except PendingMain:
+                    pass
+                except (FileNotFoundError, ProcessLookupError):
+                    pass
+                except Exception as error:
+                    self.errors.append(dict(pid=int(p.name), error=repr(error), unix_time=time.time()))
+            for key in set(self.records) - live - set(self.gone):
+                self.gone[key] = dict(pid=key[0], birth=key[1], unix_time=time.time(),
+                                     missing_evidence_is_not_reconstructed=True)
+            self._save()
+            self.stop.wait(self.interval)
+        self._save()
+
+    def revalidate(self, snapshot):
+        # Cached or post-disappearance evidence cannot establish a completed call.
+        return authenticate(snapshot['pid'], self.spec, snapshot['birth'])
+
+    def finish(self):
+        self.stop.set()
+        self.thread.join(2)
+        if self.thread.is_alive():
+            raise RuntimeError('passive reader did not finish')
+        self._save()
+
+"""Reusable finite-controller preparation. No runtime entry point or release is supplied."""
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import time
+from run_display_owned_server import OwnedTree, Command, enable_subreaper
+
+REQUIRED_OPS = frozenset((0, 11, 5))
+JOBS = ('com.apple.notifyd', 'com.apple.cfprefsd.xpc.daemon',
+        'com.apple.cfprefsd.xpc.daemon.system', 'com.apple.containermanagerd.system',
+        'com.apple.containermanagerd', 'com.apple.lsd')
+
+
+def no_rendezvous_plan(prefix, parent_job):
+    """Frozen r53's finite load/unload route; no UI endpoint lookup or credentials rewrite."""
+    if not prefix.startswith('/mnt/DATA/xsim-linux-cache/display-'):
+        raise ValueError('display-owned prefix required')
+    if not parent_job.startswith('/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/'):
+        raise ValueError('explicit staged parent job required')
+    base = ('env', 'DPREFIX=' + prefix, 'darling', 'shell', '/bin/launchctl')
+    return dict(strategy='r53-finite-no-rendezvous', jobs=list(JOBS),
+                load=list(base + ('load', parent_job)),
+                unload=list(base + ('unload', parent_job)), register=None, unregister=None,
+                numeric_parent_wrapper_unchanged=True, original_job_semantics_required=True,
+                original_load_authorized=False, preparation_only=True)
+
+
+class WitnessLedger:
+    """Require exact, completed, authenticated original requests before cleanup.
+
+    Backend adapters must supply actual task/epoch/audit/FD witnesses. A missing
+    opaque task, request, byte result, or same-lifetime association remains missing.
+    This layer compares observations; it never supplies kernel answers.
+    """
+    def __init__(self, expected_status, expected_identity, expected_cdhash):
+        self.expected = {0: expected_status, 11: expected_identity, 5: expected_cdhash}
+        self.observation_unix = None
+        self.binding = None
+        self.requests = {}
+        self.results = {}
+        self.rejections = []
+        self.cleanup_unix = None
+        self.last_completion = None
+
+    def begin_observation(self, when=None):
+        if self.observation_unix is not None:
+            raise ValueError('observation window already armed')
+        self.observation_unix = time.time() if when is None else when
+
+    def bind(self, main, backend):
+        if (self.observation_unix is None
+                or not self.observation_unix <= main.get('observed_unix', 0) <= time.time()
+                or not self.observation_unix <= backend.get('observed_unix', 0) <= time.time()):
+            self.rejections.append('main/backend binding outside fresh observation window')
+            return False
+        required = ('pid', 'birth', 'pid_namespace', 'process', 'task', 'epoch',
+                    'audit_pid', 'audit_version', 'fd_device', 'fd_inode', 'file_size',
+                    'offset', 'header', 'task_evidence', 'observed_unix')
+        if any(backend.get(k) is None for k in required) or not backend.get('task_evidence'):
+            self.rejections.append('missing explicit backend identity/task evidence')
+            return False
+        pairs = (('pid', 'pid'), ('birth', 'birth'), ('pid_namespace', 'pid_namespace'),
+                 ('fd_device', 'main_device'), ('fd_inode', 'main_inode'),
+                 ('file_size', 'main_file_size'), ('offset', 'main_offset'),
+                 ('header', 'main_header'))
+        if any(backend[a] != main[b] for a, b in pairs):
+            self.rejections.append('backend/main lifetime or FD mismatch')
+            return False
+        if backend.get('binding_error') != 0 or backend.get('caller_current_error') != 0 or backend.get('loader_error') != 0:
+            self.rejections.append('backend binding/current-loader guards not proven')
+            return False
+        if not backend.get('proof') or not main.get('live_bytes_sha256') or not main.get('main_uuid'):
+            self.rejections.append('raw main/backend proof missing')
+            return False
+        self.binding = dict(main=main, backend=backend)
+        return True
+
+    def request(self, row):
+        if self.binding is None:
+            self.rejections.append('request without complete main/task binding')
+            return False
+        b = self.binding['backend']
+        keys = ('pid', 'birth', 'pid_namespace', 'process', 'task', 'epoch', 'audit_pid', 'audit_version')
+        if any(row.get(k) != b[k] for k in keys) or row.get('op') not in REQUIRED_OPS or not row.get('proof'):
+            self.rejections.append('request identity/operation/proof mismatch')
+            return False
+        identifier = row.get('request_id')
+        if not identifier or identifier in self.requests or row.get('thread_birth') is None:
+            self.rejections.append('request correlation or thread birth missing/duplicate')
+            return False
+        if (row.get('observed_unix', 0) < b['observed_unix'] or row.get('observed_unix', 0) > time.time()
+                or self.cleanup_unix is not None
+                or self.binding['main'].get('task_births', {}).get(str(row.get('thread'))) != row['thread_birth']):
+            self.rejections.append('request outside bound observation')
+            return False
+        self.requests[identifier] = dict(row)
+        return True
+
+    def result(self, row, live_revalidate):
+        req = self.requests.get(row.get('request_id'))
+        if req is None:
+            self.rejections.append('result has no matching original request')
+            return False
+        keys = ('pid', 'birth', 'pid_namespace', 'process', 'task', 'epoch', 'audit_pid', 'audit_version', 'op')
+        if (any(row.get(k) != req.get(k) for k in keys)
+                or row.get('thread_birth') != req['thread_birth'] or row.get('thread') != req.get('thread')):
+            self.rejections.append('result thread lifetime mismatch')
+            return False
+        end = row.get('observed_unix', 0)
+        if end > time.time() or end < req['observed_unix'] or self.cleanup_unix is not None and end >= self.cleanup_unix:
+            self.rejections.append('result after cleanup or before request')
+            return False
+        if not row.get('proof') or row.get('return_code') != 0 or row.get('value') != self.expected[req['op']]:
+            self.rejections.append('completed result bytes/status missing or unexpected')
+            return False
+        try:
+            current = live_revalidate(self.binding['main'])
+        except (OSError, ValueError) as error:
+            self.rejections.append('main disappeared or authentication failed at result: ' + repr(error))
+            return False
+        keys = ('pid', 'birth', 'pid_namespace', 'main_device', 'main_inode',
+                'main_sha256', 'main_uuid', 'live_bytes_sha256', 'loader_sha256')
+        if (any(current.get(k) != self.binding['main'].get(k) for k in keys)
+                or current.get('task_births', {}).get(str(req['thread'])) != req['thread_birth']):
+            self.rejections.append('same-lifetime live main join failed')
+            return False
+        if req['op'] in self.results:
+            self.rejections.append('duplicate completed operation')
+            return False
+        self.results[req['op']] = dict(request=req, result=row, live_main=current)
+        self.last_completion = max(end, self.last_completion or end)
+        return True
+
+    def following(self, row, live_revalidate):
+        if not self.complete or self.cleanup_unix is not None or not row or not row.get('proof'):
+            return False
+        b = self.binding['backend']
+        keys = ('pid', 'birth', 'pid_namespace', 'process', 'task', 'epoch', 'audit_pid', 'audit_version')
+        if any(row.get(k) != b[k] for k in keys):
+            return False
+        if not self.last_completion <= row.get('observed_unix', 0) <= time.time():
+            return False
+        try:
+            current = live_revalidate(self.binding['main'])
+        except (OSError, ValueError):
+            return False
+        return all(current.get(k) == self.binding['main'].get(k) for k in
+                   ('pid', 'birth', 'pid_namespace', 'main_device', 'main_inode',
+                    'main_sha256', 'main_uuid', 'live_bytes_sha256', 'loader_sha256'))
+
+    @property
+    def complete(self):
+        return self.binding is not None and set(self.results) == REQUIRED_OPS
+
+    def begin_cleanup(self, when=None):
+        if self.cleanup_unix is None:
+            self.cleanup_unix = time.time() if when is None else when
+
+    def report(self):
+        return dict(complete=self.complete, observation_unix=self.observation_unix, missing_ops=sorted(REQUIRED_OPS - set(self.results)),
+                    binding=self.binding, requests=self.requests, results=self.results,
+                    rejections=self.rejections, cleanup_unix=self.cleanup_unix)
+
+
+@dataclass
+class Plan:
+    setup: tuple[Command, ...]
+    load: Command
+    unload: Command
+    bound_seconds: float = 600
+    register: Command | None = None
+    unregister: Command | None = None
+    synthetic: bool = False
+    # The actual finite no-rendezvous plan cannot gain a host-registration stage.
+    def __post_init__(self):
+        if self.bound_seconds <= 0 or self.bound_seconds > 600:
+            raise ValueError('finite observation must be <=600 seconds')
+        if not self.synthetic and (self.register or self.unregister):
+            raise ValueError('finite runtime plan uses the frozen no-rendezvous route')
+
+
+class FiniteController:
+    def __init__(self, plan, capture, ledger, collector, output,
+                 server_alive=lambda: True, following_operation=lambda: None,
+                 original_cleanup=lambda: None):
+        self.plan, self.capture, self.ledger, self.collector = plan, capture, ledger, collector
+        self.output = Path(output)
+        self.output.mkdir(parents=True, exist_ok=False)
+        self.tree = OwnedTree(self.output / 'helper-ownership', parent_guard=True)
+        self.server_alive, self.following_operation = server_alive, following_operation
+        self.original_cleanup = original_cleanup
+        self.state = dict(phase='created', load_attempted=False, load_completed=False,
+                          registration_attempted=False, registration_completed=False,
+                          failure=None, helpers=[], cleanup_helpers=[], events=[])
+        self.deadline = None
+        self.stop_reason = None
+
+    def event(self, kind, **data):
+        self.state['events'].append(dict(kind=kind, unix_time=time.time(), **data))
+        (self.output / 'controller.json').write_text(json.dumps(self.state, indent=2) + '\n')
+
+    def should_stop(self):
+        if self.capture.errors:
+            self.stop_reason = 'authentication-failure'
+        elif self.capture.gone:
+            self.stop_reason = 'original-disappearance'
+        elif not self.server_alive():
+            self.stop_reason = 'server-failure'
+        elif self.deadline is not None and time.monotonic() >= self.deadline:
+            self.stop_reason = 'finite-deadline'
+        return self.stop_reason is not None
+
+    def helper(self, command, cleanup=False):
+        if not cleanup and self.deadline is not None:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError('finite deadline before helper spawn')
+            command = Command(command.name, command.argv, min(command.timeout, remaining), command.executable)
+        result = self.tree.run(command, abort=None if cleanup else self.should_stop,
+                               cleanup_phase=cleanup)
+        self.state['cleanup_helpers' if cleanup else 'helpers'].append(result)
+        self.event('cleanup-helper' if cleanup else 'helper', name=command.name,
+                   primary_exit=result['primary_exit'], reason=result['reason'])
+        return result
+
+    def run(self):
+        try:
+            enable_subreaper()
+            self.capture.arm()
+            self.event('passive-armed', captured_unix=self.capture.armed_unix)
+            for cmd in self.plan.setup:
+                if not self.helper(cmd)['successful']:
+                    raise RuntimeError('setup helper failure')
+            if self.should_stop() or self.tree.stop_signal is not None:
+                raise RuntimeError('pre-load authentication/server/parent guard failed')
+            self.state['phase'] = 'load-attempted'
+            self.state['load_attempted'] = True
+            self.deadline = time.monotonic() + self.plan.bound_seconds
+            self.ledger.begin_observation()
+            self.event('before-load-spawn', observation_unix=self.ledger.observation_unix)
+            if not self.helper(self.plan.load)['successful']:
+                raise RuntimeError('load helper failure')
+            self.state['load_completed'] = True
+            self.state['phase'] = 'loaded'
+            if self.plan.register is not None:
+                self.state['registration_attempted'] = True
+                if not self.helper(self.plan.register)['successful']:
+                    raise RuntimeError('synthetic registration rollback')
+                self.state['registration_completed'] = True
+            while not self.should_stop() and self.tree.stop_signal is None:
+                self.collector(self.capture, self.ledger)
+                if self.should_stop():
+                    break
+                following = self.following_operation()
+                if self.ledger.following(following, self.capture.revalidate):
+                    self.state['following_operation'] = following
+                    self.stop_reason = 'completed-authenticated-original-requests-and-following-operation'
+                    break
+                time.sleep(.005)
+            self.state['stop_reason'] = self.stop_reason or 'owner-parent-death-or-signal'
+        except BaseException as error:
+            self.state['failure'] = repr(error)
+            self.state['stop_reason'] = self.stop_reason or 'helper-or-setup-failure'
+        finally:
+            self.ledger.begin_cleanup()
+            self.state['observation_qualified'] = self.ledger.complete and self.state.get('following_operation') is not None
+            self.state['phase'] = 'cleanup'
+            self.event('cleanup-start')
+            try:
+                cleanup_commands = []
+                if self.state['registration_attempted'] and self.plan.unregister is not None:
+                    cleanup_commands.append(self.plan.unregister)
+                if self.state['load_attempted']:
+                    cleanup_commands.append(self.plan.unload)
+                for command in cleanup_commands:
+                    try:
+                        if not self.helper(command, cleanup=True)['successful']:
+                            self.state['failure'] = self.state['failure'] or command.name + ' failure'
+                    except BaseException as error:
+                        self.state['failure'] = self.state['failure'] or repr(error)
+                        self.event('cleanup-helper-exception', name=command.name, error=repr(error))
+                try:
+                    self.original_cleanup()
+                except BaseException as error:
+                    self.state['failure'] = self.state['failure'] or repr(error)
+                    self.event('original-cleanup-exception', error=repr(error))
+            finally:
+                self.tree.finish()
+                self.capture.finish()
+                self.state.update(phase='finished', ownership_echild=self.tree.echild,
+                                  witnesses=self.ledger.report(), original_load_authorized=False,
+                                  preparation_only=True)
+                self.event('finished')
+        return self.state
+
+
+
+def caller_environment(source):
+    result = dict(source)
+    result['XSIM_RUNTIME_HOST_INIT'] = '0'
+    return result
+
+def run(output, control=False):
+    from pathlib import Path
+    import json,os,hashlib,struct,time,sys
+    E=Path(output);C=Path('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1');B=Path('/mnt/DATA/xsim-linux-cache');P=str(B/'display-l10-prefix');O=str(B/'display-lsd-r10-overlay');d='/Volumes/SystemRoot';rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');main=rt/'usr/libexec/lsd'
+    # Read exact original Mach-O UUID without modifying or thinning the file.
+    a=main.read_bytes();off=16384;ncmd=struct.unpack_from('<I',a,off+16)[0];at=off+32;uuid=None
+    for _ in range(ncmd):
+     cmd,size=struct.unpack_from('<II',a,at)
+     if cmd==0x1b:uuid=a[at+8:at+24].hex()
+     at+=size
+    loader=hashlib.sha256(Path('/usr/libexec/darling/usr/libexec/darling/mldr').read_bytes()).hexdigest()
+    spec=MainSpec(str(main),hashlib.sha256(a).hexdigest(),uuid,(d+O+'/usr/libexec/lsd','/usr/libexec/lsd',str(main)),loader)
+    cap=PassiveCapture(spec,E/'mainlog-live-auth',interval=.01)
+    base=('env','DPREFIX='+P,'darling','shell')
+    parent=d+str(C/'configuration/parent-job.plist');p=no_rendezvous_plan(P,parent)
+    plan=Plan(setup=(),load=Command('load',tuple(p['load']),20),unload=Command('unload',tuple(p['unload']),25),bound_seconds=360)
+    server=json.loads((E/'candidate-identity.json').read_text());server_pid=server['pid'];birth=server['starttime']
+    def alive():
+     try:return Path('/proc',str(server_pid),'stat').read_text().rsplit(')',1)[1].split()[19]==birth
+     except FileNotFoundError:return False
+    env=json.loads((C/'configuration/environment.json').read_text());env.update(OS_ACTIVITY_DT_MODE='YES',OBJC_PRINT_EXCEPTIONS='YES');env=caller_environment(env)
+    # Unchanged frozen authored numeric wrapper and liblaunch_sim helper.
+    helper=B/'bootstrap-gate-publication-owner-20261027-r1/helper-frozen/bootstrap-runtime-launch';hm=json.loads((helper.parent/'snapshot.json').read_text());expected=hm['files']['bootstrap-runtime-launch'];expected=expected.get('sha256')if isinstance(expected,dict)else expected
+    assert hashlib.sha256(helper.read_bytes()).hexdigest()==expected
+    client=d+str((E.parent/'witness-control') if control else (E/'ls-client-logged-sim'));request=base+('env','-i','XSIM_BOOTSTRAP_SPAWN_DEFAULT_STDIO=1',d+str(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-numeric-exec'),d+str(helper),d+O+'/usr/lib/system/host/liblaunch_sim.dylib',env['XPC_SIMULATOR_LAUNCHD_NAME'],env['HOME'],d+str(E/'client.stdout'),d+str(E/'client.stderr'),client,d+str(C/'device/data/Applications/Preferences.app'),'com.apple.Preferences','--')+tuple(k+'='+v for k,v in sorted(env.items()))
+    (E/'mainlog-request.json').write_text(json.dumps(dict(command=request,original_liblaunch_sha256=hashlib.sha256((Path(O)/'usr/lib/system/host/liblaunch_sim.dylib').read_bytes()).hexdigest(),helper_sha256=expected,client_sha256=hashlib.sha256(Path(client[len(d):]).read_bytes()).hexdigest(),original_lsd_spec=spec.__dict__),indent=2)+'\n')
+    started=False;client_end=None
+    ledger=WitnessLedger(None,None,None)
+    def collect(capture,ledger):
+     nonlocal started,client_end
+     if not started:
+      started=True;result=ctl.helper(Command('original-api-client',request,140));(E/'mainlog-command-result.json').write_text(json.dumps(result,indent=2)+'\n');client_end=time.time()
+     if client_end is not None and time.time()-client_end>(15 if control else 180):ctl.stop_reason='post-helper-child-lifetime-observation-complete'
+     # Passive witnesses are captured regardless of whether backend correlation exists.
+     for row in capture.records.values():
+      q=Path('/proc',str(row['pid']))
+      try:(E/'mainlog-lsd-status.txt').write_text((q/'status').read_text());(E/'mainlog-lsd-revalidation.json').write_text(json.dumps(capture.revalidate(row),indent=2)+'\n')
+      except FileNotFoundError:pass
+    ctl=FiniteController(plan,cap,ledger,collect,E/'mainlog-controller',server_alive=alive)
+    start=time.time();result=ctl.run();result.update(started_unix=start,finished_unix=time.time(),original_load_authorized_by_current_user=True,preparation_only=False,register=None,unregister=None,missing_witnesses_are_not_readiness_gates=True)
+    (E/'mainlog-result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:result.get(k)for k in ['failure','stop_reason','load_completed','ownership_echild','started_unix','finished_unix']},indent=2))
+
+def watch(output):
+    from pathlib import Path
+    import json,os,time,sys,struct,hashlib
+    E=Path(output);B=Path('/mnt/DATA/xsim-linux-cache');rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');old=B/'display-finite-lsd-rendezvous-20261027-r1';images=json.loads((E/'original-images.json').read_text());loader=hashlib.sha256(Path('/usr/libexec/darling/usr/libexec/darling/mldr').read_bytes()).hexdigest();specs={}
+    for rel,h in images.items():
+     if rel not in ['sbin/launchd_sim','usr/libexec/lsd','usr/libexec/containermanagerd','usr/libexec/containermanagerd_system','usr/sbin/cfprefsd','usr/sbin/notifyd']:continue
+     p=rt/rel;a=p.read_bytes();at=16384+32;uuid=None
+     for _ in range(struct.unpack_from('<I',a,16384+16)[0]):
+      cmd,size=struct.unpack_from('<II',a,at)
+      if cmd==27:uuid=a[at+8:at+24].hex()
+      at+=size
+     specs[rel]=MainSpec(str(p),h,uuid,('/Volumes/SystemRoot'+str(B/'display-lsd-r10-overlay'/rel),'/'+rel,str(p),Path(rel).name),loader)
+    out=E/'passive-mainlog';out.mkdir();known={};auth={};start=time.time()
+    while not(E/'watch-mainlog-stop').exists() and time.time()-start<500:
+     rows=[]
+     for p in Path('/proc').iterdir():
+      if not p.name.isdigit():continue
+      try:
+       s=(p/'stat').read_text().rsplit(')',1)[1].split();argv=(p/'cmdline').read_bytes();maps=(p/'maps').read_text();pid=int(p.name);birth=s[19];row=dict(pid=pid,birth=birth,ppid=int(s[1]),state=s[0],exit_code=int(s[49]),argv_hex=argv.hex(),argv=argv.replace(b'\0',b' ').decode(errors='replace'),wchan=(p/'wchan').read_text(),unix=time.time())
+       if '/RuntimeRoot/' in maps or b'host-lookup' in argv or b'host-pwlookup' in argv or b'/sbin/launchd' in argv or b'bootstrap-runtime-launch' in argv or b'ls-client-sim' in argv:
+        rows.append(row);key=f'{pid}-{birth}'
+        if key not in known or known[key]['argv_hex']!=argv.hex():
+         known[key]=row;(out/(key+'-'+str(time.time_ns())+'-proc.json')).write_text(json.dumps(dict(**row,status=(p/'status').read_text(),maps=maps,fds={q.name:os.readlink(q)for q in(p/'fd').iterdir()},syscall=(p/'syscall').read_text(),mountinfo=(p/'mountinfo').read_text()),indent=2))
+        for rel,spec in specs.items():
+         if argv.split(b'\0')[0].decode(errors='replace') not in spec.argv0 or key in auth:continue
+         try:auth[key]=dict(relative_image=rel,**authenticate(pid,spec,birth));(out/(key+'-auth.json')).write_text(json.dumps(auth[key],indent=2))
+         except Exception as ex:(out/(key+'-auth-errors.log')).open('a').write(repr(ex)+'\n')
+      except (OSError,ValueError):continue
+     with (out/'samples.jsonl').open('a')as f:f.write(json.dumps(dict(unix=time.time(),processes=rows))+'\n')
+     (out/'summary.json').write_text(json.dumps(dict(known=known,authenticated=auth,unix=time.time()),indent=2));time.sleep(.5)
+
+if __name__ == '__main__':
+    import sys
+    {'run': run, 'control': lambda output: run(output, True), 'watch': watch}[sys.argv[1]](sys.argv[2])
