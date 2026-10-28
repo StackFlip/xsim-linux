@@ -289,3 +289,24 @@ in parallel while display captures its separate pre-main SIGILL. Stale-review
 questions stay in the deferred owner queues.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Parallel display startup analysis
+
+The [offline analysis](display-startup-fault-analysis-20261028.md) identifies
+header-map116 as Linux ESTALE from StartupBinding validation and the later
+csops op0/-45 as a Darwin ENOTSUP RPC refusal. The witness also records116 and
+reaches main, so this receipt sequence is insufficient to explain the fault.
+Saved RIP conditionally maps to the pinned libdispatch memory-pressure-file
+open-failure trap at VM0x39119; the earlier mapping sample does not authenticate
+the fault-time image. The exact path/open result/errno and caller remain missing.
+Evidence is `.cache/evidence/display-startup-fault-static-20261028-r1/`.
+The findings were passed to the running display capture without restarting it
+or enabling the guarded environment observer. No original process ran in this
+study; no measured Blocker, ledger count or acceptance check changes.
+
+Bootstrap's boundary result is committed as53d26ff; its integration hook passes
+51 tests, zero failures. Kernel can now target the measured common-mask rejection
+while bootstrap prepares the mapped-consumer capture. Deferred stale questions
+remain queued and receive no new live child.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
