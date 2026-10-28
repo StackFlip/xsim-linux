@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim's LaunchServices connection queue becomes ready, but no consuming receive of the registration client's handshake or following service request is measured before cleanup.
-Evidence: .cache/evidence/display-registration-send-20261028-r1/report.md
-Next: Trace original launchd_sim's ready connection read through the handshake receive and determine where the moved service receive right goes.
+Blocker: Original registration callers wait in notifyd's ID1023 exchange before reproducing the mapdb handshake, leaving launchd_sim's connection handler and moved receive-right transfer unmeasured.
+Evidence: .cache/evidence/display-handshake-receive-20261028-r1/report.md
+Next: Trace the fresh notifyd service launch and reply, then reproduce mapdb readiness and follow the original connection handler.
 
 ## Queued after current work
 
@@ -15,6 +15,37 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Handshake replay stops at earlier notification exchange (2026-10-28)
+
+Two original runs, one replay, reuse frozen202ba975/display-l10-prefix and the
+same three reversible staging transactions. Fresh caller2109/Darwin40 and
+caller2395/Darwin130 each wait in RPC38 ID1023/options0x314003/send24/receive56.
+The replay reaches the original CoreServices registration call. Each first
+following Mach return268451845 occurs after cleanup; neither is a runtime reply.
+No mapdb handshake or300-byte request is selected in the captured paths. Prior
+right names and queue identities are not reused. No new consuming receive,
+receive-right transfer, upper handler or failing backend operation is proved.
+
+The initial parent selector misses rewritten argv0; corrected mapped-inode
+selection is freshly qualified. First parent2082/birth2595383 and replay
+parent2372/birth2639599 are independently authenticated. Replay attachment waits
+for client main and observes transport plus channel read/write syscalls; both
+captures detach/ECHILD before cleanup. Negative searches are bounded to recorded
+copy/transport paths and pre-cleanup intervals in the report. Bootstrap r48/r49/
+r51 remain analogies only; no instruction observer or failed trap mode is used.
+
+Fresh final host/container qualification passes10 tests each with four threads,
+real signals/traps/faults and wrapper arm/detach controls. Final owned/controller
+suites pass6/7 tests; DATA-targeted compilation passes after a retained shared
+__pycache__ permission failure. No broad-suite claim is made. All staging bytes
+and data metadata restore. Accepted425701eb/report0fe34c85 is restored under
+owner2559/server2567/birth2674076, with ten providers,687assets, bridge, natural
+Mach, census and ECHILD passing and no originals/tracers/helpers/zombies.
+No staging, commit, delegation, provider/Apple change or shared gate edit occurs.
+The queued work above is unchanged. Evidence is the Status report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Preceding sends and service binding measured (2026-10-28)
 

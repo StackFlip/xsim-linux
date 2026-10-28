@@ -462,13 +462,20 @@ def wait_passive_ready(process, receipt, timeout=15):
     raise RuntimeError('passive watcher did not arm before load')
 
 
-def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False, notifyd=False, send=False):
+def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False, notifyd=False, send=False, handshake=False):
     if environment:
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
     D=['docker','exec','--user','root','xsim-display']
     observer=None
     send_observer=None
+    handshake_observer=None
+    if handshake:
+        handshake_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_handshake.py',
+            '--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim'),
+            '--output',str(OUTPUT/'handshake-observer'),'--arm-log',str(OUTPUT/'client-main.log')],
+            stdout=(OUTPUT/'handshake-launch.stdout').open('wb'),stderr=(OUTPUT/'handshake-launch.stderr').open('wb'))
+        wait_passive_ready(handshake_observer, OUTPUT/'handshake-observer/armed.json')
     if send:
         server=json.loads((OUTPUT/'candidate-identity.json').read_text())
         send_observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_send.py',
@@ -501,6 +508,9 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
     try:
         record('original-run',D+['python3','-B','/workspace/tools/run_display_ls_client.py','sequential' if sequential else 'run',OUTPUT],430)
     finally:
+        if handshake_observer is not None:
+            subprocess.run(D+['touch',str(OUTPUT/'handshake-observer/stop')],check=True)
+            if handshake_observer.wait(timeout=25): raise RuntimeError('handshake observer failed')
         (OUTPUT/'watch-mainlog-stop').touch();watch.wait(timeout=15)
         if registration: subprocess.run(D+['touch',str(OUTPUT/'request-observer/stop')],check=True)
         if notifyd: subprocess.run(D+['touch',str(OUTPUT/'notifyd-observer/stop')],check=True)
@@ -587,7 +597,9 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'send-prepare': environment_prepare(BASE/'display-registration-next-request-20261028-r1')
+    if sys.argv[1] == 'handshake-prepare': environment_prepare(BASE/'display-registration-send-20261028-r1')
+    elif sys.argv[1] == 'handshake-measure': host_measure(registration=True, send=True, handshake=True)
+    elif sys.argv[1] == 'send-prepare': environment_prepare(BASE/'display-registration-next-request-20261028-r1')
     elif sys.argv[1] == 'send-measure': host_measure(registration=True, send=True)
     elif sys.argv[1] == 'next-request-prepare': environment_prepare(BASE/'display-notifyd-checkin-20261028-r1')
     elif sys.argv[1] == 'notifyd-prepare': environment_prepare(BASE/'display-registration-request-20261028-r1')

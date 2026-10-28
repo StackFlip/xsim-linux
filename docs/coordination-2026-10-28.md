@@ -875,3 +875,33 @@ Display's handshake round and kernel's blocked-call round continue independently
 Ledger/CSV counts and priorities remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Display handshake reproduction waits earlier in notifyd
+
+Two fresh original runs on unchanged202ba975/display-l10-prefix stop at notifyd
+ID1023/options0x314003/send24/receive56. First following same-actor Mach returns
+268451845 occur after cleanup and are not service replies or a pre-cleanup
+backend failure. No fresh authenticated notifyd consumption/reply, selected
+mapdb handshake, upper handler or receive-right transfer follows. The previous
+52-byte/300-byte messages remain historical proof with their own lifetimes.
+
+The initial parent selector misses rewritten argv0; the corrected selector joins
+canonical mapped device/inode and independent live-image witnesses. Parent
+transport observation has initial and detached gaps. Bounded copy/transport
+searches cannot prove absence across split/truncated or unobserved paths.
+No original instruction observer, failed trap mode or provider change is used.
+Fresh exact-source host/container qualifications each pass10 tests with four
+threads, ordinary signals/traps, natural faults and detach/ECHILD. Focused
+owned/controller checks pass6/7. Delivered source pins match.
+
+All transactions/data metadata restore; accepted425701eb/report0fe34c85 under
+owner2559/server2567/start2674076 verifies ten providers,687 assets, bridge,
+natural Mach and quiet census/ECHILD. Queued HID/SFB questions remain verbatim;
+ledger/CSV counts are unchanged. Evidence:
+`.cache/evidence/display-handshake-receive-20261028-r1/report.md`.
+Next original measurement follows notifyd's current launch/handler/reply before
+repeating the mapdb connection route. Bootstrap outer-container and auxiliary
+fixture-wait children continue independently.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

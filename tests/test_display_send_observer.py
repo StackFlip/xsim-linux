@@ -21,21 +21,27 @@ FIXTURE=r'''
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <pthread.h>
+static void *worker(void *unused){for(;;)usleep(1000);return unused;}
 static volatile sig_atomic_t rt,trap;
 static void h(int s){if(s==SIGTRAP)trap++;else rt++;}
 int main(int argc,char**argv){
  prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);
  signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
+ pthread_t workers[3];
+ for(int i=0;i<3;i++)if(pthread_create(&workers[i],0,worker,0))return 10;
  puts("READY");fflush(stdout);
  while(access(argv[1],F_OK))usleep(1000);
  int sv[2];char request[56]={38},received[56]={0};
  if(socketpair(AF_UNIX,SOCK_DGRAM,0,sv))return 5;
- if(send(sv[0],request,sizeof(request),0)!=56)return 6;
+ struct iovec si={request,sizeof(request)};struct msghdr sh={0};sh.msg_iov=&si;sh.msg_iovlen=1;
+ if(sendmsg(sv[0],&sh,0)!=56)return 6;
  struct iovec iv={received,sizeof(received)};struct msghdr mh={0};mh.msg_iov=&iv;mh.msg_iovlen=1;
  if(recvmsg(sv[1],&mh,0)!=56||memcmp(request,received,56))return 7;
  if(send(sv[0],request,sizeof(request),0)!=56)return 8;
  struct mmsghdr mm={0};mm.msg_hdr=mh;
  if(recvmmsg(sv[1],&mm,1,0,0)!=1||mm.msg_len!=56||memcmp(request,received,56))return 9;
+ if(write(sv[0],request,56)!=56||read(sv[1],received,56)!=56)return 11;
  close(sv[0]);close(sv[1]);
  char src[]="MEASURED_SEND_BYTES",dst[sizeof(src)]={0};
  struct iovec a={dst,sizeof(dst)},b={src,sizeof(src)};
@@ -62,7 +68,7 @@ class SendObserver(unittest.TestCase):
   frozen=ROOT/'fixture-frozen';frozen.mkdir(exist_ok=True)
   if shutil.which('cc'):
    (frozen/'fixture.c').write_text(FIXTURE)
-   subprocess.run(['cc','-O0',str(frozen/'fixture.c'),'-o',str(frozen/'fixture')],check=True,capture_output=True)
+   subprocess.run(['cc','-pthread','-O0',str(frozen/'fixture.c'),'-o',str(frozen/'fixture')],check=True,capture_output=True)
    (frozen/'sha256').write_text(hashlib.sha256((frozen/'fixture').read_bytes()).hexdigest())
   self.assertEqual((frozen/'fixture.c').read_text(),FIXTURE)
   self.assertEqual(hashlib.sha256((frozen/'fixture').read_bytes()).hexdigest(),(frozen/'sha256').read_text())
@@ -74,7 +80,9 @@ class SendObserver(unittest.TestCase):
     cap=None
     try:
      self.assertEqual(target.stdout.readline(),b'READY\n')
-     if observed:cap=Capture(target.pid,identity(target.pid)['birth'],d/key)
+     if observed:
+      cap=Capture(target.pid,identity(target.pid)['birth'],d/key)
+      self.assertEqual(len(tracers(target.pid)),4)
      gate.touch();self.assertEqual(target.stdout.readline(),b'COUNTS_OK\n')
      if detach:
       self.assertTrue(cap.close()['echild']);cap=None
@@ -84,7 +92,7 @@ class SendObserver(unittest.TestCase):
      if cap:self.assertTrue(cap.close()['echild']);cap=None
      if observed:
       raw=(d/key/'copies.log').read_text()
-      self.assertIn('recvmmsg(',raw);self.assertIn('recvmsg(',raw);self.assertIn('iov_len=56',raw);self.assertIn('process_vm_readv(',raw);self.assertIn('process_vm_writev(',raw)
+      self.assertIn('read(',raw);self.assertIn('write(',raw);self.assertIn('sendto(',raw);self.assertIn('sendmsg(',raw);self.assertIn('recvmmsg(',raw);self.assertIn('recvmsg(',raw);self.assertIn('iov_len=56',raw);self.assertIn('process_vm_readv(',raw);self.assertIn('process_vm_writev(',raw)
       self.assertIn(''.join('\\x%02x'%c for c in b'MEASURED_SEND_BYTES'),raw)
       self.assertIn('SIGTRAP',raw)
      with self.assertRaises(ChildProcessError):os.waitpid(target.pid,os.WNOHANG)
