@@ -209,7 +209,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
               * (LARGE/'bootstrap-receiving-parent-start-20261028-r1').glob('run*/candidate-owner.stdout'),
               * (LARGE/'bootstrap-platform-return-20261028-r1').glob('run*/candidate-owner.stdout'),
               * (LARGE/'bootstrap-container-result-20261028-r1').glob('run*/candidate-owner.stdout'),
-              * (LARGE/'bootstrap-user-resource-result-20261028-r1').glob('run*/candidate-owner.stdout')]
+              * (LARGE/'bootstrap-user-resource-result-20261028-r1').glob('run*/candidate-owner.stdout'),
+              * (LARGE/'bootstrap-volume-id-producer-20261028-r1').glob('run*/candidate-owner.stdout')]
     receipts=list(dict.fromkeys(receipts))
     matches=[]
     for path in receipts:

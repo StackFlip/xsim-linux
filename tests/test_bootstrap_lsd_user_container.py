@@ -260,3 +260,20 @@ class UserResourceMarkerContinuationTests(unittest.TestCase):
                     c.clear_marker(prefix,root/'archive',[dict(process,state='S',comm='darlingserver')],expected)
                 result=c.clear_marker(prefix,root/'archive',[dict(process,state='Z',comm='darlingserver')],expected)
                 self.assertEqual(result['stale_pid'],22)
+
+class VolumeProducerMarkerContinuationTests(unittest.TestCase):
+    def test_previous_volume_producer_birth_and_zombie_are_required(self):
+        import json
+        from unittest.mock import patch
+        from tools import run_bootstrap_lsd_user_container as c
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);prefix=root/'bprp';prefix.mkdir();(prefix/'.init.pid').write_text('22')
+            old=root/'bootstrap-volume-id-producer-20261028-r1/run1';old.mkdir(parents=True)
+            process=dict(pid=22,start='55',argv=['darlingserver',str(prefix)])
+            (old/'candidate-owner.stdout').write_text(json.dumps({'server':[process]}))
+            with patch.object(c,'LARGE',root):
+                expected=c.candidate_marker_lifetime(root/'new/run1',root/'prepared',str(prefix))
+                for start,state in [('56','Z'),('55','S')]:
+                    with self.assertRaisesRegex(ValueError,'PID exists'):
+                        c.clear_marker(prefix,root/'archive',[dict(process,start=start,state=state,comm='darlingserver')],expected)
+                self.assertEqual(c.clear_marker(prefix,root/'archive',[dict(process,state='Z',comm='darlingserver')],expected)['stale_pid'],22)

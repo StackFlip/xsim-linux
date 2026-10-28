@@ -96,3 +96,79 @@ class VolumeProducerTests(unittest.TestCase):
         for changed,code,status in [(dict(row,error='fault'),0,0),(dict(row,detach=''),0,0),
                                     (dict(row,outcome='bounded'),0,0),(row,1,0),(row,0,5)]:
             with self.assertRaises(ValueError):validate_detach(text(changed),{'exit_code':code},'TracerPid:\t%d'%status)
+
+class PreparationTests(unittest.TestCase):
+    def test_preparation_sequence_on_signals_trap_fault_and_actual_dynamic_return(self):
+        import hashlib,json,os,signal,subprocess,tempfile,time,shutil
+        from pathlib import Path
+        from tools.observe_bootstrap_container_result import volume_preparation_config
+        from tools.observe_lsd_registration import render
+        original=json.loads(Path('/mnt/DATA/xsim-linux-cache/bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
+        config=volume_preparation_config(original)
+        config.pop('pid',None);config.pop('start_ticks',None);config.pop('main_image',None)
+        self.assertIn('preparation_path',config['stages']['url_entry']['static_add'])
+        base=Path('/mnt/DATA/xsim-linux-cache/bootstrap-preparation-fixtures');base.mkdir(exist_ok=True)
+        d=Path(tempfile.mkdtemp(dir=base))
+        source=r'''
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <signal.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+char path[1024]="/selected/original";char attrs[512];char raw[512];long output;
+int masks[6]={5,0x80000200,0,0,0,0};
+static int handled;static void handler(int s){handled++;}
+extern void sequence(void);
+__asm__(".text\n.global sequence\nsequence:\npush %rbp\nmov %rsp,%rbp\npush %rbx\npush %r12\n"
+"lea path(%rip),%rdi\nmov %rdi,%rdx\nmov $1024,%rcx\nmov $1,%rsi\n"
+".global preparation_path\npreparation_path:\nnop\nmov $1,%rax\n"
+".global preparation_path_return\npreparation_path_return:\nnop\n"
+"lea path(%rip),%rdi\nlea masks(%rip),%rsi\nlea raw(%rip),%rdx\nmov $512,%rcx\nmov $37,%r8\n"
+".global preparation_attributes\npreparation_attributes:\nnop\nxor %rax,%rax\n"
+".global preparation_attributes_return\npreparation_attributes_return:\nnop\n"
+"lea path(%rip),%rsi\nlea masks(%rip),%rdx\nlea raw(%rip),%rcx\nlea attrs(%rip),%r9\nxor %r8,%r8\n"
+".global preparation_parse\npreparation_parse:\nnop\nlea attrs(%rip),%rbx\nmov $0x4000,%eax\n"
+".global preparation_branch\npreparation_branch:\nnop\n"
+".global preparation_zero\npreparation_zero:\nmovl $0,0x70(%rbx)\n"
+".global preparation_zero_written\npreparation_zero_written:\nnop\n"
+"lea path(%rip),%rdi\nlea attrs(%rip),%rsi\nlea output(%rip),%rdx\ncall volume_producer\npop %r12\npop %rbx\nleave\nret\n"
+".global volume_producer\nvolume_producer:\nmovq $0,(%rdx)\nmov $1,%eax\nret\n");
+int main(int argc,char**argv){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+while(access(argv[2],F_OK))usleep(1000);
+raise(SIGRTMIN+1);__asm__ volatile("int3");sequence();printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;}
+'''
+        (d/'fixture.c').write_text(source)
+        subprocess.run(['cc','-static','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
+        symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        config.update(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},initial=['preparation_path','volume_producer'],release_path=str(d/'go'))
+        names=[n for n in config['stages'] if n.startswith('preparation_')]+['volume_producer','volume_producer_return']
+        config['stages']={n:config['stages'][n] for n in names}
+        for name,spec in config['stages'].items():
+            spec.pop('image',None)
+            if name in symbols:spec['vm']=symbols[name]
+        config['stages']['preparation_path'].pop('selected_only',None)
+        config['stages']['preparation_path']['select_thread']=True
+        config['stages']['volume_producer_return']['finish']=True
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            end=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
+            result=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(result.stdout);(d/'gdb.stderr').write_text(result.stderr)
+            record=json.loads(next(l.split(' ',1)[1] for l in result.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertIsNone(record['error'],result.stdout+result.stderr)
+            self.assertEqual(record['outcome'],'following-operation');self.assertEqual(len(record['traps']),1)
+            events={e['kind']:e for e in record['events']}
+            self.assertEqual(events['preparation_path_return']['path'],'/selected/original')
+            self.assertEqual(events['preparation_attributes']['request']['options'],37)
+            self.assertEqual(events['preparation_branch']['bit14'],1)
+            self.assertEqual(events['preparation_zero_written']['field_after'],0)
+            self.assertEqual(events['preparation_parse']['attributes']['address'],events['volume_producer']['attributes']['address'])
+            self.assertIn('detached',record['detach'].lower())
+            out,err=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')
+        finally:
+            if child.poll() is None:child.kill()
+            child.communicate()

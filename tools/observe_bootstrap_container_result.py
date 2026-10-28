@@ -162,6 +162,60 @@ def volume_producer_config(original):
     return config
 
 
+def volume_preparation_config(original):
+    """Observe real conversion, producer and executed field store before caching."""
+    config=volume_producer_config(original)
+    config['max_events']=384
+    s=config['stages']
+    s['url_entry'].pop('next_stage')
+    s['url_entry']['static_add']+=['preparation_path','volume_producer']
+    def stage(vm, capture, following=None, remember=False):
+        spec=dict(vm=vm,image='csi',selected_only=True,capture=capture,remember=remember)
+        if following:spec['static_add']=[following]
+        return spec
+    s['preparation_path']=stage(0x19f51,dict(url='opaque(rdi,256)',buffer='rdx',capacity='rcx',resolve='rsi'),
+                                'preparation_path_return',True)
+    s['preparation_path_return']=stage(0x19f56,dict(result_bool='rax & 0xff',
+        entry="saved['preparation_path']",path="string(saved['preparation_path']['buffer']) if rax & 0xff else None"),
+        'preparation_attributes')
+    s['preparation_attributes']=stage(0x19fe6,dict(request="attr_request('getattrlist',r)"),
+                                     'preparation_attributes_return',True)
+    s['preparation_attributes_return']=stage(0x19feb,dict(response="attr_result(saved['preparation_attributes']['request'],rax)"),
+                                            'preparation_parse')
+    s['preparation_parse']=stage(0x1c485,dict(path='string(rsi)',masks='attrlist(rdx)',
+        raw='opaque(rcx,512)',attributes='opaque(r9,256)',mount='opaque(r8,256)',caller='word(rsp)'),
+        'preparation_branch',True)
+    s['preparation_branch']=stage(0x1ce63,dict(attributes='opaque(rbx,256)',flags='rax & 0xffffffff',
+        bit14='(rax >> 14) & 1',parse="saved['preparation_parse']"),remember=True)
+    s['preparation_branch']['next_stage']="'preparation_zero' if rax & 0x4000 else 'preparation_mount'"
+    s['preparation_zero']=stage(0x1cec0,dict(attributes='opaque(rbx,256)',field_before='word(rbx+0x70) & 0xffffffff'),
+                               'preparation_zero_written')
+    s['preparation_zero_written']=stage(0x1cec7,dict(attributes='opaque(rbx,256)',field_after='word(rbx+0x70) & 0xffffffff'),
+                                       'preparation_parse')
+    s['preparation_mount']=stage(0x1cf4b,dict(mount='opaque(rdi,512)',slot='rbp-0x88',
+        slot_value='word(rbp-0x88)',attributes='opaque(rbx,256)'), 'preparation_mount_return',True)
+    s['preparation_mount_return']=stage(0x1cf50,dict(mount_id_result='rax & 0xffffffff',
+        entry="saved['preparation_mount']",attributes='opaque(rbx,256)'), 'preparation_mount_written')
+    s['preparation_mount_written']=stage(0x1cf53,dict(attributes='opaque(rbx,256)',field_after='word(rbx+0x70) & 0xffffffff'),
+                                        'preparation_parse')
+    prep=[name for name in s if name.startswith('preparation_')]
+    s['missing_value_error_return']['remember']=True
+    s['resource_entry']['remove']+=['error_conversion','error_conversion_return']
+    s['resource_return']['next_stage']="'error_conversion' if 'missing_value_error_return' in saved else None"
+    s['error_conversion']=dict(vm=0xfde5d,selected_only=True,remember=True,
+        capture=dict(error='opaque(rdi,256)',
+            constructed_error="saved['missing_value_error_return']['error']",
+            same_constructed_error="rdi==saved['missing_value_error_return']['error']['address']"),
+        next_address='word(rsp)',add=['error_conversion_return'])
+    s['error_conversion_return']=dict(vm=0,selected_only=True,
+        capture=dict(status='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',
+                     entry="saved['error_conversion']"),static_add=['error_conversion'])
+    s['returned']['remove']+=['error_conversion','error_conversion_return']
+    s['url_return']['remove']=prep
+    s['resource_return']['remove']+=prep
+    return config
+
+
 def validate_detach(text, record, status):
     results=[json.loads(line.split('XSIM_REGISTRATION_RESULT ',1)[1]) for line in text.splitlines()
              if line.startswith('XSIM_REGISTRATION_RESULT ')]
@@ -174,7 +228,7 @@ def validate_detach(text, record, status):
     return dict(validated=True,outcome=result['outcome'],detach=result['detach'],tracer_pid=tracer)
 
 
-def capture_user_resource(output, volume=False):
+def capture_user_resource(output, volume=False, preparation=False):
     from pathlib import Path
     from tools import run_bootstrap_lsd_user_container as c
     from tools.observe_lsd_registration import render
@@ -193,7 +247,7 @@ def capture_user_resource(output, volume=False):
         else:raise RuntimeError('current CoreServices unavailable')
         c.authenticate_original(p,maps,'/RuntimeRoot/usr/libexec/lsd',identity['image_sha256'])
         original=json.loads((c.OLD/'capture/registration-config.json').read_text())
-        config=volume_producer_config(original) if volume else user_resource_config(original)
+        config=volume_preparation_config(original) if preparation else volume_producer_config(original) if volume else user_resource_config(original)
         config.update(pid=p['pid'],start_ticks=p['start'])
         c.save(c.OUT/'user-resource-config.json',config)
         script=c.OUT/'user-resource.gdb';script.write_text(render(config,c.ROOT))
@@ -218,6 +272,7 @@ if __name__=='__main__':
     parser.add_argument('--attempt',default='outer')
     parser.add_argument('--user-resource',action='store_true')
     parser.add_argument('--volume-producer',action='store_true')
+    parser.add_argument('--volume-preparation',action='store_true')
     args=parser.parse_args()
-    if args.user_resource or args.volume_producer:capture_user_resource(args.capture,args.volume_producer)
+    if args.user_resource or args.volume_producer or args.volume_preparation:capture_user_resource(args.capture,args.volume_producer,args.volume_preparation)
     else:capture(args.capture,args.attempt)

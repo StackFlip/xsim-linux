@@ -1203,3 +1203,38 @@ Bootstrap preparer/conversion and display container/check-in rounds continue
 in parallel. Ledger/CSV counts, owner queues and GUI gates stay unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Selected bundle path, parser branch and first error conversion
+
+One original run on unchanged800519f4/bprp authenticates lsd3935904/start3198693.
+The selected URL's original filesystem-representation call returns the prepared-
+overlay MobileCoreTypes.bundle path. The same attributes object was observed in
+the preceding IsDirectory resource. Its filtered-attribute call returns0 with
+common0xd01f9e0d/volume0/directory5/file1/fork0x240/options0x25/capacity930.
+The retained930-byte buffer reports196-byte payload, returned masks
+0x80039c0d/0/4/0/0x40. Bytes beyond the reported payload are not extra returned
+attributes. The same attributes enter parseAttributeBuffer with+0x70 already zero;
+actual bit14 is clear, excluding this parser's direct zero-store path. Neither
+selected MountInfoPrepare nor mount record/slot or the earlier writer is sampled.
+Next captures those exact inputs/outputs before assigning a backend repair.
+
+The first constructed NSError is exactly FSNode's caller output and
+_LSGetOSStatusFromNSError's input; actual caller return gives-10813. A distinct
+later resource error reaches the last observed conversion, also-10813, before
+registration returns-10813. Same thread/codes do not join the first object to
+final registration status. Final status dataflow remains unproved. Source pins
+match; measured-join indexes the231-event/selected-object scope.21 qualification
+and47 affected tests pass, no full discovery. Evidence:
+`.cache/evidence/bootstrap-volume-preparation-20261028-r1/report.md`.
+
+Actual detach/error-null/TracerPid0 validate before unload. Both binds reverse;
+accepted3936187/start3242664 passes settled31 and independent owner/Mach/closing
+checks with ten providers/72assets/inventory/accounts/five roles, unchanged bridge
+and no originals/tracers. Immediate and settled1-30 membership refusals remain
+failures. Outer dispatch1/original-run0/unload0/final-settled0 stay separate.
+Prior zombies remain recorded; candidate3935770/start3180962 also remains a
+zombie, without a live candidate. Queue text, counts and GUI gates stay unchanged.
+Display container/check-in and numeric-proof failure diagnosis continue in parallel.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

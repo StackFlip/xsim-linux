@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original lsd's volume-ID constructor receives zero at attributes+0x70 and returns no value, and FSNode constructs error -10813; the original preparation and final error-conversion joins remain unsampled.
-Evidence: `.cache/evidence/bootstrap-volume-id-producer-20261028-r1/report.md`.
-Next: Sample the selected URL's original attribute preparer and mount-selection branch, then join the returned FSNode error to registration's error conversion.
+Blocker: Original lsd's volume-ID attributes already contain zero at +0x70 on entry to the attribute parser, and the field writer and selected mount remain unobserved.
+Evidence: `.cache/evidence/bootstrap-volume-preparation-20261028-r1/report.md`.
+Next: Capture the selected parser's MountInfoPrepare request and return, and the earlier writer of its zero +0x70 field.
 
 ## Queued after current work
 
@@ -12,6 +12,54 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Original volume preparation and two error conversions, 2026-10-28
+
+One qualified run reuses frozen800519f4, prepared bprp, relative links and two
+read-only binds. Fresh original lsd3935904/start3198693 joins selected URL
+127959208837696 to its real CFURLGetFileSystemRepresentation output naming
+MobileCoreTypes.bundle under the prepared overlay. That URL and attributes
+127959208839152 are already sampled during preceding NSURLIsDirectoryKey.
+The later runtime-mount URLs are separate generations, not this path's origin.
+
+CSI's actual filtered attribute request has common0xd01f9e0d, volume0,
+directory5, file1, fork0x240, options0x25, capacity930 and return0. All930 bytes
+are retained; returned length0xc4 and masks0x80039c0d/0/4/0/0x40 are sampled.
+The same attributes enter parseAttributeBuffer with +0x70 already zero.
+Executed0x1ce63 observes bit14 clear, excluding its direct zero-store branch.
+Neither zero-store0x1cec0 nor MountInfoGetMountID/store0x1cf4b/0x1cf50 is hit.
+The intervening MountInfoPrepare result, actual mount/table slot and earlier
+field writer remain unobserved. Constructor0x1980b receives those same objects
+with zero +0x70 and actually returns AL1/null. CF's error-out argument is
+nonnull with a null pointee. No device/FSID semantics or backend defect follows.
+
+FSNode constructs NSOSStatusErrorDomain/-10813 at FSUtils.mm:825. Returned
+NSError127959206744144 is exactly the caller's error and conversion0xfde5d's
+input. Its actual return0x746b3 gives-10813. A later resource request constructs
+different NSError140541621731808; that object reaches the last conversion,
+returning-10813 at0x15922d before registration returns-10813 at0xabfe0.
+The first error's conversion is proved, but its dataflow into the final status
+is not. Same thread and registration do not merge distinct resource errors.
+
+Three synthetic fixture refusals are retained before attach. The final exact
+capture passes21 pinned-fe31575e signal/trap/fault/dynamic-return/refusal/detach
+checks; all47 affected tests pass. No discovery/full-suite claim. Debugger
+exit0 follows195.883seconds and231events, error null, following-operation,
+actual detach and validated TracerPid0 before unload. Fresh stat/status retains
+both3934892/start3035926 and3933980/start2895464 as zombies. The former's exact
+marker is birth/state guarded and archived, not reaped. No provider, prefix,
+Apple, backend, shared-document, delegation or commit change occurs. Exact
+source/image/provider pins, events, commands and limits are in the report.
+Both bind layers reverse and the temporary target is absent. Accepted
+85fc6aad/r45/v83 server3936187/start3242664 passes settled31 and independent
+owner/Mach/closing checks, with ten hashes,72assets,22inventory/account entries
+and five scoped roles. Bridge598907/start528859 remains authenticated. Candidate
+3935770/start3180962 remains a zombie. Immediate membership and settled1-30
+refuse startup launchctl3936206/start3242829, with exit cause unmeasured.
+Outer dispatch1, original-run0, unload0 and final-settled0 remain separate.
+Queued after current work is preserved verbatim.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original volume-ID producer and missing-value error, 2026-10-28
 
