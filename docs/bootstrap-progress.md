@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd's MountInfoPrepare returns false after its selected mount's filtered attribute request returns -1, leaving the initialized volume-ID field zero.
-Evidence: `.cache/evidence/bootstrap-mount-info-prepare-20261028-r1/report.md`.
-Next: Attribute the frozen selected mount's exact filtered attribute request to its lower syscall return and errno before assigning a backend correction.
+Evidence: `.cache/evidence/bootstrap-mount-attributes-20261028-r1/report.md`.
+Next: Hand the selected mount request with measured raw -45 and thread errno45 to kernel for truthful volume-attribute support or an exact internal rejecting-branch sample.
 
 ## Queued after current work
 
@@ -12,6 +12,53 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Selected mount lower return and thread errno, 2026-10-28
+
+Fresh original lsd3939442/start3705217 reuses frozen800519f4 and prepared bprp.
+Selected URL140375745384016 and attributes134666406367616 join initialization,
+MobileCoreTypes.bundle, bit14 clear, FSID0 and row40's exact2168-byte mount
+storage. Events206/207 join the nested common0x80000200/volume0xc0062000,
+options9/capacity904 request to the current authenticated simulator adapter's
+getattrlistat with dirfd-2 and identical path, pointers and masks.
+Linux openat returns fd14 for the expanded bprp runtime-mount path; statx and
+close return0. Actual host wrapper raw return222 is-45. cerror receives45,
+current-thread errno storage holds45 after the store, and public return227 is-1 with the
+zero904 bytes unchanged. The shared global sample is78 and is kept distinct.
+Preparation229 returns false/null and constructor230/231 gets the same zero
+field and returns true/null. No mount identity is invented. The frozen sender's
+nonzero-volume rejection is static source attribution; its internal branch and
+an errno getter invocation remain unsampled. First/later NSError identities
+remain separate. Final registration657 returns-10813.
+
+Evidence is `.cache/evidence/bootstrap-mount-attributes-20261028-r1/report.md`.
+Its frozen supplemental handoff snapshot SHA is
+36888042b2c3c5ed0ccf04dae7367e0167eef6ebdc16fc72febab5435b66e75d.
+Nine payloads are0444 and directory0555. Continuous selected events195-237
+retain312451 source-indexed bytes; full658 events remain. Original provider,
+image, mapped-site and qualification pins accompany them. The earlier handoff
+and original130/outer1/124 outcomes remain unchanged.
+
+Two original captures and one pre-activation refusal are retained. Run1 reaches
+adapter entry but refuses a fifth hardware site, actually detaches, independently
+passes TracerPid0 and explicitly unloads; original1/outer1 stay partial.
+Run2 refuses transient startup iokitd membership before activation. Revised
+synthetic coverage includes the outer return; V5 passes23 qualification checks
+before replay. Final63 affected checks pass, with no discovery. Run3 debugger0
+completes658 events in191.741seconds with validated actual detach/TracerPid0.
+Original-command0 and unload0 remain separate from outer1 and final-settled0.
+The unbounded post-unload copy is replaced by tested two1MiB source windows
+with explicit missing offsets; original source logs remain intact.
+
+Both bind layers reverse, relative links are retained and bprp/mnt is absent.
+Accepted3939881/start3743529 passes settled32 and independent owner/Mach/bridge/
+socket/closing checks, ten providers,72assets and five scoped roles. Bridge
+598907/start528859 remains authenticated. Candidates3939306/start3689385 and
+3938597/start3626071 remain zombies, with preceding zombies retained. Marker
+and membership refusals stay truthful. No provider/Apple repair, shared-document,
+display/full-validation change, delegation or commit. Queued work is unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original mount preparation and initialized zero, 2026-10-28
 

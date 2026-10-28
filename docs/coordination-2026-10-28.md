@@ -1484,3 +1484,35 @@ signal-call interval, retaining cleanup ownership on failure. Bootstrap's lower
 mount request and display's container-error producer proceed in parallel.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Bootstrap selected mount raw error and thread errno
+
+Original lsd3939442/start3705217 joins the selected runtime26-mount row40,
+MobileCoreTypes.bundle URL and same initialized attributes to nested request
+common0x80000200/volume0xc0062000/options9/capacity904. Authenticated simulator
+getattrlistat receives identical arguments. Actual Linux openat returns fd14;
+statx and close return0. Raw wrapper return-45 enters cerror45, samples the
+current-thread errno pointer/storage45 after the store, and returns public-1.
+The shared global sample78 is separate. Preparation returns false/null and
+skips its mount-ID store. The internal nonzero-volume guard is source-attributed,
+not dynamically sampled. No volume identity or backend repair is invented.
+
+Evidence: `.cache/evidence/bootstrap-mount-attributes-20261028-r1/report.md`.
+Root verifies all nine read-only payload hashes/modes and supplemental snapshot
+36888042b2c3c5ed0ccf04dae7367e0167eef6ebdc16fc72febab5435b66e75d. Continuous
+selected events195–237 and final executed/qualified source hashes match.23
+qualification and63 affected checks pass. Earlier fifth-site refusal, transient
+membership refusals and separate source generations remain retained. Final
+capture has actual detach/TracerPid0; original0/unload0/outer1/final-settled0
+stay separate. Server preservation now uses bounded windows with explicit gaps.
+
+Both binds reverse. Accepted3939881/start3743529 passes settled32 plus independent
+owner/Mach/bridge/socket/closing verification, ten providers/72assets/accounts.
+Candidates3939306/start3689385 and3938597/start3626071 remain zombies, alongside
+older recorded candidates. Queue text, historical exits, counts and GUI gates
+remain unchanged. Display error-producer and aux synthetic diagnostics continue.
+Next kernel work decodes the exact volume request and its consumer requirements
+before a truthful backend correction; aux remains reserved by its current child.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -245,6 +245,63 @@ def volume_preparation_config(original):
     return config
 
 
+def mount_attributes_config(original, prepared):
+    """Derive lower sites from the exact frozen provider instructions and symbols."""
+    from pathlib import Path
+    from xsim.macho import MachO
+    config=volume_preparation_config(original)
+    root=Path(prepared);provider=root/'provider'
+    kernel=MachO.open(provider/'libsystem_kernel.dylib')
+    adapter_path=root/'overlay/usr/lib/system/libxsim_kernel.dylib'
+    adapter=MachO.open(adapter_path)
+    def code(image,vm,n):
+        off=image.file_offset(vm);return image.data[off:off+n]
+    wrapper=kernel.symbols['_getattrlist'];cerror=kernel.symbols['_cerror_nocancel']
+    expected=bytes.fromhex('b8dc000000e8')
+    if not code(kernel,wrapper,6)==expected:raise ValueError('getattrlist wrapper changed')
+    if code(kernel,wrapper+10,8)!=bytes.fromhex('483d01f0ffff720b'):raise ValueError('raw return changed')
+    err=code(kernel,cerror,94)
+    if err[:8]!=bytes.fromhex('897c24e48b4424e4') or err[8:10]!=bytes.fromhex('8905'):
+        raise ValueError('errno global store changed')
+    if err[48:54]!=bytes.fromhex('0f840b000000') or err[63:65]!=bytes.fromhex('8908'):
+        raise ValueError('errno TLS branch/store changed')
+    global_errno=cerror+14+struct.unpack_from('<i',err,10)[0]
+    config['images']['provider'].update(sha256=hashlib.sha256((provider/'libsystem_kernel.dylib').read_bytes()).hexdigest())
+    config['images']['adapter'].update(image=str(adapter_path),sha256=hashlib.sha256(adapter_path.read_bytes()).hexdigest())
+    s=config['stages']
+    def stage(vm,image,capture,following=None,remember=False):
+        result=dict(vm=vm,image=image,selected_only=True,capture=capture,remember=remember)
+        if following:result['static_add']=[following]
+        return result
+    s['preparation_mount_attributes']['static_add']=['preparation_mount_attributes_return','lower_adapter']
+    s['preparation_mount_attributes']['remove']=['volume_producer','resource_return']
+    s['preparation_prepare_return']['static_add']=['volume_producer']
+    s['preparation_prepare_return'].update(next_address="saved['resource_entry']['caller']",add=['resource_return'])
+    s['lower_adapter']=stage(adapter.symbols['_xsim_sys_getattrlistat'],'adapter',dict(request="attr_request('getattrlistat',r)"),remember=True)
+    s['lower_adapter']['static_add']=['lower_raw','lower_linux']
+    s['lower_raw']=stage(wrapper+10,'provider',dict(response="attr_result(saved['lower_adapter']['request'],rax)"),'lower_cerror',True)
+    s['lower_raw']['remove']=['lower_linux','lower_linux_return']
+    s['lower_linux']=stage(kernel.symbols['___linux_syscall'],'provider',dict(number='rdi',args='[rsi,rdx,rcx,r8,r9,word(rsp+8)]',
+        path="string(rdx) if rdi==257 else None",descriptor='rsi'),remember=True)
+    s['lower_linux'].update(next_address='word(rsp)',add=['lower_linux_return'])
+    s['lower_linux_return']=dict(vm=0,selected_only=True,capture=dict(result='rax',entry="saved['lower_linux']"),static_add=['lower_linux'])
+    s['lower_cerror']=stage(cerror,'provider',dict(errno_argument='rdi'),'lower_errno_global',True)
+    s['lower_errno_global']=stage(cerror+14,'provider',dict(global_storage='opaque(rip+%d,4)'%(global_errno-(cerror+14))),'lower_errno_tls')
+    s['lower_errno_tls']=stage(cerror+48,'provider',dict(pointer='word(rsp-0x28)',before='opaque(word(rsp-0x28),4)'),'lower_errno_done',True)
+    s['lower_errno_done']=stage(cerror+65,'provider',dict(tls_storage="opaque(saved['lower_errno_tls']['pointer'],4)"),remember=True)
+    s['preparation_mount_attributes_return']['capture']['errno_storage']="saved['lower_errno_done'] if 'lower_errno_done' in saved else None"
+    # Keep the actual consumer return armed while the lower call runs. All
+    # lower stages replace themselves, leaving at most four hardware sites.
+    extra=[name for name in s if name.startswith('lower_')]
+    for name in ('resource_return','url_return','preparation_prepare_return'):
+        s[name].setdefault('remove',[]).extend(extra)
+    config['max_events']=1024
+    config['derived_lower_sites']=dict(wrapper=wrapper,cerror=cerror,global_errno=global_errno,
+        adapter=adapter.symbols['_xsim_sys_getattrlistat'],kernel_sha256=config['images']['provider']['sha256'],
+        adapter_sha256=config['images']['adapter']['sha256'],wrapper_bytes=code(kernel,wrapper,30).hex(),cerror_bytes=err.hex())
+    return config
+
+
 def validate_detach(text, record, status):
     results=[json.loads(line.split('XSIM_REGISTRATION_RESULT ',1)[1]) for line in text.splitlines()
              if line.startswith('XSIM_REGISTRATION_RESULT ')]
@@ -257,7 +314,7 @@ def validate_detach(text, record, status):
     return dict(validated=True,outcome=result['outcome'],detach=result['detach'],tracer_pid=tracer)
 
 
-def capture_user_resource(output, volume=False, preparation=False):
+def capture_user_resource(output, volume=False, preparation=False, mount_attributes=False):
     from pathlib import Path
     from tools import run_bootstrap_lsd_user_container as c
     from tools.observe_lsd_registration import render
@@ -277,6 +334,7 @@ def capture_user_resource(output, volume=False, preparation=False):
         c.authenticate_original(p,maps,'/RuntimeRoot/usr/libexec/lsd',identity['image_sha256'])
         original=json.loads((c.OLD/'capture/registration-config.json').read_text())
         config=volume_preparation_config(original) if preparation else volume_producer_config(original) if volume else user_resource_config(original)
+        if mount_attributes:config=mount_attributes_config(original,c.LARGE/'bootstrap-platform-return-20261028-r1/prepared')
         config.update(pid=p['pid'],start_ticks=p['start'])
         c.save(c.OUT/'user-resource-config.json',config)
         script=c.OUT/'user-resource.gdb';script.write_text(render(config,c.ROOT))
@@ -302,6 +360,7 @@ if __name__=='__main__':
     parser.add_argument('--user-resource',action='store_true')
     parser.add_argument('--volume-producer',action='store_true')
     parser.add_argument('--volume-preparation',action='store_true')
+    parser.add_argument('--mount-attributes',action='store_true')
     args=parser.parse_args()
-    if args.user_resource or args.volume_producer or args.volume_preparation:capture_user_resource(args.capture,args.volume_producer,args.volume_preparation)
+    if args.user_resource or args.volume_producer or args.volume_preparation or args.mount_attributes:capture_user_resource(args.capture,args.volume_producer,args.volume_preparation or args.mount_attributes,args.mount_attributes)
     else:capture(args.capture,args.attempt)

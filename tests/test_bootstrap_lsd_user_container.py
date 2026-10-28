@@ -294,3 +294,20 @@ class VolumeProducerMarkerContinuationTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError,'PID exists'):
                         c.clear_marker(prefix,root/'archive',[dict(process,start=start,state=state,comm='darlingserver')],expected)
                 self.assertEqual(c.clear_marker(prefix,root/'archive',[dict(process,state='Z',comm='darlingserver')],expected)['stale_pid'],22)
+
+
+class LogWindowTests(unittest.TestCase):
+    def test_bounded_source_offsets_and_missing_coverage(self):
+        import tempfile
+        from pathlib import Path
+        from tools.run_bootstrap_lsd_user_container import preserve_log_windows
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);source=root/'source';source.write_bytes(b'0123456789abcdef')
+            result=preserve_log_windows(source,root/'saved',2,3)
+            self.assertEqual(result['missing'],[[5,13]])
+            self.assertFalse(result['complete'])
+            self.assertEqual([Path(r['path']).read_bytes() for r in result['windows']],[b'234',b'def'])
+            self.assertEqual(source.read_bytes(),b'0123456789abcdef')
+            result=preserve_log_windows(source,root/'full',10,8)
+            self.assertTrue(result['complete']);self.assertEqual(result['missing'],[])
+            with self.assertRaises(ValueError):preserve_log_windows(source,root/'bad',17)

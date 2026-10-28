@@ -211,7 +211,8 @@ def candidate_marker_lifetime(output, prepared, prefix):
               * (LARGE/'bootstrap-container-result-20261028-r1').glob('run*/candidate-owner.stdout'),
               * (LARGE/'bootstrap-user-resource-result-20261028-r1').glob('run*/candidate-owner.stdout'),
               * (LARGE/'bootstrap-volume-id-producer-20261028-r1').glob('run*/candidate-owner.stdout'),
-              * (LARGE/'bootstrap-volume-preparation-20261028-r1').glob('run*/candidate-owner.stdout')]
+              * (LARGE/'bootstrap-volume-preparation-20261028-r1').glob('run*/candidate-owner.stdout'),
+              * (LARGE/'bootstrap-mount-info-prepare-20261028-r1').glob('run*/candidate-owner.stdout')]
     receipts=list(dict.fromkeys(receipts))
     matches=[]
     for path in receipts:
@@ -469,6 +470,28 @@ def observe_originals(stop, log, offset):
     save(OUT/'passive-complete.json',dict(authenticated=len(auth),errors=sorted(errors),unix_time=time.time()))
 
 
+def preserve_log_windows(source, destination, start, limit=1024*1024):
+    """Bounded head/tail bytes with explicit source identity and missing interval."""
+    source=Path(source);destination=Path(destination)
+    if start<0 or limit<=0:raise ValueError('invalid log window')
+    with source.open('rb') as stream:
+        st=os.fstat(stream.fileno());end=st.st_size
+        if end<start:raise ValueError('source log truncated')
+        ranges=[(start,min(end,start+limit))]
+        if ranges[0][1]<end:ranges.append((max(ranges[0][1],end-limit),end))
+        rows=[]
+        for index,(first,last) in enumerate(ranges):
+            stream.seek(first);data=stream.read(last-first)
+            if len(data)!=last-first:raise ValueError('source changed during preservation')
+            path=destination.with_name(destination.name+'.window%d'%index)
+            with path.open('xb') as out:out.write(data)
+            rows.append(dict(start=first,end=last,path=str(path),sha256=sha(path)))
+    return dict(source=str(source),device=st.st_dev,inode=st.st_ino,start=start,end=end,
+                windows=rows,complete=sum(r['end']-r['start'] for r in rows)==end-start,
+                missing=[[rows[0]['end'],rows[1]['start']]] if len(rows)>1 and rows[0]['end']<rows[1]['start'] else [],
+                scope='bounded source windows; original source retained, selected debugger events are continuous')
+
+
 def original_run():
     import threading
     import shutil
@@ -567,11 +590,10 @@ def original_run():
             from tools.receive_bootstrap_resource_identifier import repair_overlay_links
             repair_overlay_links(Path(s['names']['overlay']),OUT/'overlay-link-repair.json',reverse=True)
             save(OUT/'overlay-link-reversed.json',dict(passed=True,unix_time=time.time()))
-        with log.open('rb') as src,(OUT/'dserver.log').open('xb') as dst:
-            src.seek(offset);shutil.copyfileobj(src,dst)
+        save(OUT/'dserver-windows.json',preserve_log_windows(log,OUT/'dserver.log',offset))
         if not CONTAINER_RESULT:
             shutil.copytree(config.parent/'device/data/Library/Logs',OUT/'original-logs')
-        save(OUT/'original-complete.json',dict(unix_time=time.time(),log_sha256=sha(OUT/'dserver.log')))
+        save(OUT/'original-complete.json',dict(unix_time=time.time(),log_windows_sha256=sha(OUT/'dserver-windows.json')))
 
 
 def measure():

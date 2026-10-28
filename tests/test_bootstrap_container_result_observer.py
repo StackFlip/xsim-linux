@@ -104,13 +104,19 @@ class PreparationTests(unittest.TestCase):
     def test_mount_preparation_failure_and_initial_zero_on_signals_trap_fault(self):
         self.capture_preparation(True)
 
-    def capture_preparation(self, mount):
+    def test_lower_errno_chain_on_signals_trap_fault_and_detach(self):
+        self.capture_preparation(True, True)
+
+    def capture_preparation(self, mount, lower=False):
         import hashlib,json,os,signal,subprocess,tempfile,time,shutil
         from pathlib import Path
         from tools.observe_bootstrap_container_result import volume_preparation_config
         from tools.observe_lsd_registration import render
         original=json.loads(Path('/mnt/DATA/xsim-linux-cache/bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
         config=volume_preparation_config(original)
+        if lower:
+            from tools.observe_bootstrap_container_result import mount_attributes_config
+            config=mount_attributes_config(original,Path('/mnt/DATA/xsim-linux-cache/bootstrap-platform-return-20261028-r1/prepared'))
         config.pop('pid',None);config.pop('start_ticks',None);config.pop('main_image',None)
         self.assertIn('preparation_path',config['stages']['url_entry']['static_add'])
         self.assertIn('preparation_init',config['stages']['url_entry']['static_add'])
@@ -166,15 +172,26 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");sequence();printf("handled=%d\n",hand
             source=source.replace('mov $0x4000,%eax', 'xor %eax,%eax')
             source=source.replace('".global volume_producer\\n',
                 '".global preparation_init\\npreparation_init:\\nmovq $0,0x70(%rdi)\\nret\\n.global volume_producer\\n')
+        if lower:
+            source=source.replace('long output;', 'long output;int errslot;')
+            source=source.replace('preparation_mount_attributes:\\nnop\\nmov $45,%rax',
+                'preparation_mount_attributes:\\nnop\\nmov %r8,%r9\\nmov %rcx,%r8\\nmov %rdx,%rcx\\nmov %rsi,%rdx\\nmov %rdi,%rsi\\nmov $-2,%rdi\\n.global lower_adapter\\nlower_adapter:\\nnop\\ncall lower_linux\\nmov $-45,%rax\\n.global lower_raw\\nlower_raw:\\nnop\\nmov $45,%rdi\\n.global lower_cerror\\nlower_cerror:\\nnop\\nmovl $45,errslot(%rip)\\n.global lower_errno_global\\nlower_errno_global:\\nnop\\nlea errslot(%rip),%rax\\nmov %rax,-0x28(%rsp)\\n.global lower_errno_tls\\nlower_errno_tls:\\nnop\\nmovl $45,(%rax)\\n.global lower_errno_done\\nlower_errno_done:\\nnop\\nmov $-1,%rax')
+            source=source.replace('".global preparation_init\\n',
+                '".global lower_linux\\nlower_linux:\\nmov $0,%rax\\nret\\n.global preparation_init\\n')
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
         symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
         config.update(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,images={},initial=(['preparation_init','preparation_path','volume_producer'] if mount else ['preparation_path','volume_producer']),release_path=str(d/'go'))
-        names=[n for n in config['stages'] if n.startswith('preparation_')]+['volume_producer','volume_producer_return']
+        names=[n for n in config['stages'] if n.startswith('preparation_') or (lower and n.startswith('lower_'))]+['volume_producer','volume_producer_return']
         config['stages']={n:config['stages'][n] for n in names}
         for name,spec in config['stages'].items():
             spec.pop('image',None)
             if name in symbols:spec['vm']=symbols[name]
+        if lower:config['stages']['lower_errno_global']['capture']['global_storage']='opaque(%d,4)'%symbols['errslot']
+        if lower:
+            config['stages']['resource_return']=dict(vm=symbols['volume_producer']+1,capture={})
+            config['initial'].append('resource_return')
+            config['stages']['preparation_prepare_return']['next_address']=str(symbols['volume_producer']+1)
         config['stages']['preparation_path'].pop('selected_only',None)
         config['stages']['preparation_path']['select_thread']=True
         config['stages']['volume_producer_return']['finish']=True
@@ -197,7 +214,12 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");sequence();printf("handled=%d\n",hand
                 self.assertEqual(events['preparation_prepare_return']['result_bool'],0)
                 self.assertEqual(events['preparation_table_decision']['internal_error'],0)
                 self.assertEqual(events['preparation_table_return']['count'],1)
-                self.assertEqual(events['preparation_mount_attributes_return']['response']['raw_result_signed64'],45)
+                self.assertEqual(events['preparation_mount_attributes_return']['response']['raw_result_signed64'],-1 if lower else 45)
+                if lower:
+                    self.assertEqual(events['lower_raw']['response']['raw_result_signed64'],-45)
+                    self.assertEqual(events['lower_cerror']['errno_argument'],45)
+                    self.assertEqual(events['lower_errno_done']['tls_storage']['bytes'],'2d000000')
+                    self.assertIn('lower_linux_return',events)
                 self.assertEqual(events['preparation_failure']['internal_error'],45)
                 self.assertEqual(events['preparation_init_return']['attributes']['address'],events['preparation_parse']['attributes']['address'])
                 self.assertEqual(bytes.fromhex(events['preparation_init_return']['attributes']['bytes'])[112:116],b'\0'*4)
