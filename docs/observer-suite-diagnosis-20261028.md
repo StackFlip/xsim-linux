@@ -544,3 +544,42 @@ the buffered diagnostics, canonical source paths, checkpoint publication and
 failed-export retention after the child's126-case result. It does not attribute
 the earlier helper timeouts or replace complete discovery's1160/four-failure
 scope. Original backboardd capture and the queued lifetime proof remain absent.
+
+## Focused prelookup failure retention replay, 2026-10-28
+
+The later immutable staged tree17ce9945 runs 278 tests with three failures.
+Two OwnedNestedPrelookupTests reach the seven-second loader cleanup timeout;
+the bounded case observes exited before its go marker. Read-only triage verifies
+the same fixture/module bytes as a prior passing scope, without establishing
+complete environment equivalence, a source regression or a shared cause with
+the older 126-case and full-discovery failures.
+
+Retention-only instrumentation records the active exception, partial timeout
+streams, server/descendant pipe holders and per-thread syscall/wait context,
+plus gate bytes and monotonic deadline/cleanup timestamps. The C fixture,
+seven-second bound and assertions remain unchanged. The three named cases then
+pass in39.619seconds. No timeout is reproduced, so no lifecycle repair or cause
+is claimed. The profiler's final flush PermissionError is retained separately;
+it does not invalidate worker receipts or establish a test failure. Instrumented
+timing is not evidence of equivalence with the failed staged run.
+
+Evidence is `.cache/evidence/prelookup-fixture-replay-20261028-r1/report.md`;
+completed staged failure and triage are under
+`.cache/evidence/coordinator-staged-suite-triage-20261028-r1/`.
+This focused scope neither replaces full discovery nor gates the independently
+qualified original volume observer. Retention source is integrated separately
+before another pending-code/full-discovery validation.
+
+The integration hook subsequently refused tree84989ecc932c5c6b729665dc4630e733e2585fc4.
+It ran115 tests in231.995seconds with one failure in
+NestedNamespacePrerequisiteTests.test_nested_contract_requires_ambiguous_mount_refusal.
+This is the baseline worker's seven-second cleanup bound, separate from the
+three prelookup cases above. Retained cleanup-timeout.json records loader3948394
+in exit_group, disk sleep at barrier_all_devices, with no file descriptors and
+no sampled descendants. That sample identifies the observed exit wait; it does
+not establish its kernel cause or equivalence with the earlier cleanup failures.
+The failed export is
+/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1/staged-j5ul54w7.
+Retention source remains uncommitted pending diagnosis and ordinary hook checks.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

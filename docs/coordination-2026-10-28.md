@@ -2297,3 +2297,32 @@ bv1p; display continues its exact parent-bootstrap lookup. Helper-test retention
 is verified separately before another pending-code or full-suite integration.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Integrating focused prelookup retention
+
+Root verifies the helper-authentication retention source against the returned
+volume task's final pin and confirms the C fixture is unchanged. The only
+behavioral change is diagnostic retention; the three named cases pass their
+focused replay without reproducing the earlier failures. Scope and limits are
+recorded in observer-suite-diagnosis-20261028.md. This separate maintenance
+commit runs its ordinary affected checks with prior raw failure exports retained.
+It is not an original-process round, a cause attribution or a full-discovery pass.
+
+The retention integration was refused by its ordinary hook:115 tests, one
+baseline namespace-fixture cleanup timeout. Exact failure export is
+/mnt/DATA/xsim-linux-cache/pacing-improvements-20261025-r1/staged-j5ul54w7,
+tree84989ecc932c5c6b729665dc4630e733e2585fc4. The baseline loader's retained
+exit_group/barrier_all_devices wait differs from the three focused prelookup
+passes; no shared cause or repair is claimed. A read-only review will assess
+retained teardown evidence and the fixture contract before another source retry.
+Auxiliary returned source and its predecessor index remain fixed pending that
+checkpoint. Bootstrap's zero-FSID original round and display's parent-endpoint
+round continue independently on their owners.
+
+The five auxiliary predecessor index entries remain untouched, with later
+controller and partial port-observer work preserved separately. After this
+retention integration, pending code and complete immutable discovery still need
+their appropriate checks. Original owner work resumes independently from each
+measured blocker; no approval or unrelated global attachment gate is added.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
