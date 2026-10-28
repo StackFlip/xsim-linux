@@ -2519,3 +2519,29 @@ queued original mount-identity capture. No original gate or metric changes
 follow from these preservation checks.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Preservation complete and next owner work released
+
+All returned owned source results are now checkpointed: fixture repair7bc034a
+passes128 staged checks; predecessor78974e3 passes360; display manager7f62150
+passes75; partial auxiliary capture43eedfe passes49. The last result preserves
+its unproved receiver/queue/lifetime interpretation and offline-only guard.
+These affected scopes do not claim complete discovery or GUI acceptance.
+
+The read-only static display routing review authenticates three original
+images, disassemblies and source references. Root verifies their hashes. Both
+protocols can reach endpoint buckets at domain+0x2b8, but the actual domain
+selection and possible+0x3c8 redirects differ. Evidence is
+`.cache/evidence/display-bootstrap-routing-static-20261028-r1/report.md`.
+The next display round measures the actual domains/table and eligible genuine
+host-root registration before applying any supported staging correction.
+
+Release three disjoint tasks from the actual committed state after this note:
+bootstrap's original runtime mount-identity capture; display's original domain
+and registration capture; and auxiliary's immutable full-discovery maintenance.
+The full-suite runner must accept and prove the explicit new committed base,
+not silently export its historical44acdea0. Only its two validation-harness
+files may change there. Auxiliary's original request1023 continuation waits
+until that sole owner child finishes. Counter and acceptance state stay fixed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

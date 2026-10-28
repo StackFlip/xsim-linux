@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original cfprefsd's host-bootstrap lookup reaches launchd_sim but returns 1102 with no port and exits 78 before check-in; lsd waits on the unchanged preferences request.
 Evidence: .cache/evidence/display-bootstrap-manager-20261028-r1/report.md
-Next: Join launchd_sim's actual type7/handle0 lookup manager and registration table to the genuine host-bootstrap endpoint contract before changing staging.
+Next: Measure the actual type7 lookup domain/table and bridge registration domain, then authenticate the genuine host-root right before a supported registration correction.
 
 ## Bootstrap receiving task and matching reply, 2026-10-28
 
@@ -56,6 +56,26 @@ original-process advance remains.
 - SFB send-dead handlers: does original SFB execute its registration and send-dead
   handlers? Capture the actual consumer's handler entries and results.
   [Ledger stale review](metrics/blocker-ledger.md#send-dead-source-callbacks).
+
+## Static endpoint-table routing guidance (2026-10-28)
+
+Read-only review at
+`.cache/evidence/display-bootstrap-routing-static-20261028-r1/report.md`
+authenticates the three original images and disassemblies. Both protocols can
+reach domain+0x2b8 endpoint buckets, but type7 uses the receiving port's current
+domain with root fallback; bridge701/702 selects a user domain using server
+real UID, with its own root fallback. Domain+0x3c8 may redirect the table.
+The registrar policy distinguishes audit real/effective UID fields.
+
+This supports a conditional shared-table join, not proof that701 repairs207.
+The next qualified original capture observes the receiving-port entry/domain,
+resolved type7 domain, table redirects and lookup record. A registration trial
+then needs the actual selected registration domain, eligible registrar result,
+successful insertion and authenticated host-root right. These are static sites
+and hypotheses; the receiving-task/right result above remains the live evidence.
+No staging change, original replay, Blocker or metric clear follows here.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Actual preferences-daemon bootstrap lookup (2026-10-28)
 
