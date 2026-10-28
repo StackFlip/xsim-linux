@@ -52,6 +52,20 @@ See [publication and exit waits](../observer-suite-diagnosis-20261028.md#observe
 and `.cache/evidence/bootstrap-unote-qualified-20261028-r1/report.md`. Full
 discovery's four failures remain a separate unresolved scope.
 
+## Dispatch availability, 2026-10-28
+
+All three GLM owner children stop on their five-hour capacity limit. Provider
+reports reset `2026-10-29 06:56:55`; its timezone is unspecified. The supplied
+usage image shows100% five-hour and68% weekly usage. Codex child-status checks
+still time out; this is availability, not a technical filter stop. No new
+original result follows. Six partial source files are archived and hash-verified
+in `.cache/evidence/coordinator-capacity-stop-20261028-r1/`, with current worktree
+copies retained uncommitted. Aux has12 reported controller passes but unfinished
+observer qualification; bootstrap has an unqualified tool without its test;
+display stopped in read-only preflight. The replacement coordinator must verify
+and checkpoint those owned partials before resuming live work on an available
+provider. See [handoff](../coordination-2026-10-28.md#provider-capacity-stop-and-coordinator-handoff).
+
 ## Current measured dependencies
 
 | Dependency | Owner, evidence and next action |

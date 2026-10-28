@@ -1783,3 +1783,57 @@ mechanisms persist. Availability failures count as no original runtime advance;
 ledger counts and all four GUI acceptance gates remain unchanged.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Provider capacity stop and coordinator handoff
+
+All three configured GLM children fail with the exact capacity message:
+`Usage limit reached for 5 hour. Your limit will reset at 2026-10-29 06:56:55`.
+Timezone is not supplied. The user's usage screenshot confirms100% five-hour
+(2.01K/2K) and68% weekly (6.8K/10K), not exhaustion of weekly allowance. The
+reset is recorded verbatim, without converting it to local time. Capability
+refresh still reports Codex canRunChildTask=false because its app-server status
+check times out. OpenCode's catalog canRun=true does not override its real quota
+failure. Do not dispatch GLM again before its reset. These are capacity and
+availability stops, not technical content-filter rejections; no new filter stop
+or original runtime round/count is invented.
+
+Preservation evidence: `.cache/evidence/coordinator-capacity-stop-20261028-r1/`.
+It includes exact capacity metadata, user screenshot/hash, six current partial
+source copies/hashes, binary Git diff and predecessor commitb87b838. Root verifies
+all six worktree files against the archive, without probing containers. Copies
+are read-only; current worktree files remain untouched/uncommitted. This commit
+preserves the stop and provenance; it does not claim the partial code qualifies.
+
+- Aux GLM child native-lsd-volume-mount-r1-glm edited its five allowed controller/
+  observer/test files. Terminal activity reports12 controller tests passing;
+  later observer tests and actual live packing/preparation/FSID consumption
+  remain unqualified. No completed original result is established.
+- Bootstrap GLM child unote-live-r2-glm wrote only the new untracked
+  tools/observe_backboardd_unote_lifetime.py. No matching test or original attach
+  is established; do not execute it before exact synthetic qualification.
+- Display GLM child validation-directory-r1-glm stopped during read-only
+  preflight, with no owned source edits or new validator result. It authenticated
+  prior owner1683/birth4102936 through the existing frozen source. Server1691's
+  start4102947 is distinct from the supervisor's birth; preserve that distinction.
+
+All three technical briefs remain unchanged in the earlier dispatch evidence.
+Last verified progress is still54b4b9d/95db48e, publicationcbbe897 and153/60 affected
+checks, with historical test failures separate. Queues,69/60/9 ledger and four
+false GUI acceptance checks remain unchanged. Last known aux stopped state and
+bootstrap/display accepted owners must be independently checked by an eligible
+owner child before future live work; this coordinator ran no probes and claims
+no fresh global census.264 unattributed zombies remain historical.
+
+The last live briefs have stopped, so CLAUDE.md's handoff applies. Launch the
+fixed docs/coordinator-prompt.md block unchanged plus one line naming this
+section, on a replacement coordinator. Its first action is preservation review
+and checkpoint of the six partials, then the next unblocked original process.
+Codex is still the requested default when available; GLM is unavailable until
+its reported reset, and the debugger/signing class restriction remains binding.
+No implicit exception, provider-policy edit or silent native-tool fallback is
+made. The handoff uses a fresh coordinator transport; it does not certify that
+Codex child dispatch has recovered.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
