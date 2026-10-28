@@ -1,7 +1,23 @@
 ## Status
 Blocker: The LaunchServices client executes with initializer flag one and its project constructor exits 78 after initialization returns 1102, before its main witness or original lsd calls.
 Evidence: .cache/evidence/display-client-environment-20261028-r2/report.md
-Next: Preserve exact genuine trap counts in the multi-threaded fixture before qualifying the Darling route or measuring the original environment selector.
+Next: Finish the finite staging consumer inventory and stable-source test validation, then measure a candidate that lets the non-UI caller select initializer zero while preserving explicit service settings.
+
+## Read-only staging and trap follow-ups (2026-10-28)
+
+The [environment analysis](display-environment-selection-20261028.md) and
+[controller-route audit](display-controller-route-20261028.md) establish static
+Child-key precedence and the frozen helper's missing pre-exec controller route.
+The finite staging candidate would omit only the Child selector while retaining
+all six explicit service selectors and environment.json. Its bounded dynamic
+consumer inventory and live validation remain pending; no staging change ran.
+
+The [trap diagnosis](display-trap-diagnosis-20261028.md) finds exactly32 raised
+and32 instruction-trap stops in saved strict streams, despite excess non-SI_TKILL
+handler deliveries. Exact extra-signal provenance and internal resume decisions
+are unrecorded. Its proposed observer change is unverified and original attach
+stays guarded. Neither source analysis changes the measured blocker or counts
+as an original runtime advance.
 
 ## Repeated hardware traps fail qualification; passive original result (2026-10-28)
 
