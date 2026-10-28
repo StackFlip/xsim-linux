@@ -462,7 +462,7 @@ def wait_passive_ready(process, receipt, timeout=15):
     raise RuntimeError('passive watcher did not arm before load')
 
 
-def host_measure(observe=False, environment=False, sequential=False):
+def host_measure(observe=False, environment=False, sequential=False, fault=False):
     if environment:
         from observe_display_client_exit import require_environment_capture
         require_environment_capture()
@@ -470,6 +470,9 @@ def host_measure(observe=False, environment=False, sequential=False):
     observer=None
     if observe:
         observer=subprocess.Popen(D+['python3','-B','/workspace/tools/launch_qualified_observer.py','--contract','suite-v1','--qualify','--receipt',str(OUTPUT/'qualification.json'),'--observer','/workspace/tools/observe_display_client_exit.py','--test','/workspace/tests/test_display_client_exit_observer.py','--','python3','-B','/workspace/tools/observe_display_client_exit.py','--target','/Volumes/SystemRoot'+str(BASE/'display-lsd-r10-overlay/sbin/launchd_sim') if environment else '/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'exit-observer')]+(['--environment'] if environment else []),stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+    if fault:
+        observer=subprocess.Popen(D+['python3','-B','/workspace/tools/observe_display_client_fault.py','--target','/Volumes/SystemRoot'+str(OUTPUT/'ls-client-logged-sim'),'--output',str(OUTPUT/'fault-observer')],stdout=(OUTPUT/'observer-launch.stdout').open('wb'),stderr=(OUTPUT/'observer-launch.stderr').open('wb'))
+        wait_passive_ready(observer, OUTPUT/'fault-observer/ready.json')
     watch=subprocess.Popen(D+['python3','-B','/workspace/tools/run_display_ls_client.py','watch',str(OUTPUT)],stdout=(OUTPUT/'watch.stdout').open('wb'),stderr=(OUTPUT/'watch.stderr').open('wb'))
     try:
         wait_passive_ready(watch, OUTPUT/'watch-ready.json')
@@ -562,7 +565,9 @@ def exit78_prepare():
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'child-prepare': environment_prepare(BASE/'display-client-environment-20261028-r2')
+    if sys.argv[1] == 'fault-prepare': environment_prepare(BASE/'display-child-selector-live-20261028-r1')
+    elif sys.argv[1] == 'fault-measure': host_measure(sequential=True, fault=True)
+    elif sys.argv[1] == 'child-prepare': environment_prepare(BASE/'display-client-environment-20261028-r2')
     elif sys.argv[1] == 'child-measure': host_measure(sequential=True)
     elif sys.argv[1] == 'environment-prepare': environment_prepare()
     elif sys.argv[1] == 'environment-measure': host_measure(observe=True,environment=True)

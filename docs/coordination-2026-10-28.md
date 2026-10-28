@@ -310,3 +310,34 @@ while bootstrap prepares the mapped-consumer capture. Deferred stale questions
 remain queued and receive no new live child.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display registration fault and corrected main attribution
+
+The qualified fault capture authenticates libdispatch VM0x39119/UD2 against its
+fault-time mapping, original SHA/UUID and live bytes. Saved frame pointers join
+original registration and session initialization to its memory-warning listener
+and memory-pressure-file failure path. The errno register is2. Exact open
+arguments/return remain unsampled. The executed variable names the expected
+memory_warning_simulation path; postflight metadata finds device/data/var absent.
+Evidence: `.cache/evidence/display-client-sigill-20261028-r1/report.md`.
+
+Privileged reads of both this and the previous root-owned main logs prove main,
+UID/eUID1000, framework loads and original registration entry. This corrects the
+earlier pre-main/no-main interpretation; it is not a new debugger-induced main
+advance. Registration return, lookup and original lsd remain unproved. Natural
+client wait status132 and witness status0 precede cleanup. Header-map116/csops-45
+have no demonstrated causal edge to the trap. Passive ready precedes load, while
+six explicit services remain unobserved. Seventeen focused tests pass; the four
+submitted owned-file hashes match their retained pins. The1009 suite is baseline.
+
+The observer leaves a zero-exit debugger namespace helper under PID1. It must
+have ownership/reaping corrected and requalified before reuse. Display-only
+recovery restarts that container and restores accepted425701eb/report0fe34c85
+under owner19/server28 in accepted-recovered, preserving its prefix/overlay.
+Providers,687assets,real bridge,Mach,census and ECHILD pass. Exact two-file
+selector staging also restores. Next display work directly measures the expected
+path/open return and validates the existing authored device-data producer,
+without changing providers. Kernel's attribute correction and read-only bootstrap
+capture preparation continue independently. Counts and GUI acceptance stay fixed.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

@@ -1,7 +1,45 @@
 ## Status
-Blocker: The LaunchServices client executes with initializer zero but terminates with SIGILL and original wait status132 before its main witness or original lsd API calls.
-Evidence: .cache/evidence/display-child-selector-live-20261028-r1/report.md
-Next: Identify the client pre-main SIGILL instruction and whether the preceding header-mapping116 and csops status-45 failure causes it, while preserving the original observer guard.
+Blocker: The LaunchServices client reaches original registration, then libdispatch traps at UD2 while opening its simulator memory-warning file; registration completion and original lsd remain unproved.
+Evidence: .cache/evidence/display-client-sigill-20261028-r1/report.md
+Next: Measure the exact memory-warning open pathname and return, then validate the narrow authored device-data staging producer without changing providers.
+
+## Registration memory-pressure fault measured (2026-10-28)
+
+One qualified fault-only attachment captures client2428/birth1515755 at
+libdispatch PC0x7ad6bc2a7119, slide0x7ad6bc26e000, VM0x39119, bytes0f0b.
+Fault-time maps, original universal SHA/UUID, siginfo4/code2, registers and
+all-thread stack output agree. The process has one thread. The saved frame-pointer
+chain runs from original CoreServices registration through session/database setup,
+its memory-warning listener, dispatch_source_create and simulator memory-pressure
+initialization. The original branch calls open$NOCANCEL and enters this cold UD2
+only on -1; its loaded errno register is2. Exact open arguments/return were not
+directly sampled. Executed SIMULATOR_MEMORY_WARNINGS supplies the expected path;
+a postflight census finds device/data/var absent. No repair was made.
+
+Both this run and a fresh privileged read of the prior root-owned main log prove
+main UID/eUID1000, successful Foundation/CoreServices loads and original
+registration entry. The previous pre-main/no-main interpretation was incorrect.
+Registration return, lookup and original lsd remain unproved. Header-mapping116
+and csops-45 precede main but have no demonstrated causal edge to this file-open
+trap. The simulator witness naturally exits0; the client retains natural original
+spawn0/child63/wait0/status132 and helper78.
+
+Host and container synthetic qualification pass before attachment, preserving
+four threads' ordinary SIG35 and raised/instruction SIGTRAP counts and natural
+UD2 death. No instruction breakpoint, replay, backend/provider change, new prefix,
+other-owner operation or environment-observer guard change occurs. Passive ready
+precedes load; six explicit services remain unsampled. Gdb warns about nested PID
+namespaces and its generic backtrace cannot unwind Mach-O reliably; the report
+uses saved frame pointers and pinned original disassembly. A second SIGILL stop
+is retained before detach, without a second siginfo sample. A debugger namespace
+helper exits but becomes a PID1 zombie; display-only recovery is required before
+the final clean census. Accepted composition is finally restored under owner19/server28 in
+accepted-recovered, with ten providers/687 assets, bridge/Mach control, ECHILD
+and zero originals/tracers/zombies. Full details are in the evidence report.
+Focused validation passes17 tests, zero skips; the earlier1009-test baseline is
+not a new full-suite result. Coordinator owns shared integration and commit.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Finite Child selector correction measured (2026-10-28)
 
