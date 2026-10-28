@@ -35,6 +35,14 @@ unknown. Getter now retains fixture context and cleanup streams. See
 [targeted diagnosis](../observer-suite-diagnosis-20261028.md#four-fixture-diagnosis-with-retained-inputs-2026-10-28)
 and `.cache/evidence/four-fixture-failures-20261028-r1/report.md`.
 
+Later instrumented pairs also pass without reproducing a historical failure.
+Final callback/publication/fsync take0.426/35.362/30.398ms; signal return follows
+its call by79.509ms, within the unchanged bound. Opt-in buffered operation
+records and timeout/per-thread retention are prepared; code integration awaits
+three failing affected hook checks. Full discovery still
+has four failures. See [instrumented intervals](../observer-suite-diagnosis-20261028.md#instrumented-arming-intervals-2026-10-28)
+and `.cache/evidence/fixture-arming-intervals-20261028-r1/report.md`.
+
 ## Current measured dependencies
 
 | Dependency | Owner, evidence and next action |
@@ -43,6 +51,14 @@ and `.cache/evidence/four-fixture-failures-20261028-r1/report.md`.
 | Original lsd's selected mount request returns Darwin ENOTSUP after Linux open/stat/close succeed. | Exact common0x80000200/volume0xc0062000/options9/capacity904 request joins the selected runtime26-mount row40 to authenticated getattrlistat. Openat→fd14, statx/close→0; raw-45→cerror45→current-thread errno45→public-1 leaves zero904 bytes unchanged. MountInfoPrepare false/null skips the mount-ID store. Shared global errno78 stays distinct; internal volume-mask rejection is source attribution, not a dynamic branch sample. Supplemental read-only nine-file handoff36888042b2c3c5ed0ccf04dae7367e0167eef6ebdc16fc72febab5435b66e75d verifies.23 qualification/63 affected checks pass. Both binds reverse; accepted3939881/start3743529 passes settled32 and independent checks; retained candidates remain zombies. Original-command0/unload0/outer1/final-settled0 are separate. Selected debugger events195–237 are continuous; bounded server-log windows retain explicit gaps. Evidence: `.cache/evidence/bootstrap-mount-attributes-20261028-r1/report.md`. Next: kernel contract and truthful support for this measured volume request, or exact internal branch observation. |
 | Auxiliary original lsd waits receive-only after the genuine launchctl spawn/wait completes; corrected attributes remain unmeasured. | Unchanged replay records spawn0/PID38/wait0/status0 in106.77seconds. Attempt1 measures helper SIGALRM14 while parent/launchctl survive; no persistent wait defect or staging repair is proved. Notifyd sends to launchctl and ID1023 transport returns0 with56-byte copyout. Earlier service lookup/handler remain unsampled. Authenticated lsd128 waits options0x700420e/send0/receive16384; preceding send/resource/registration are unmeasured. Ten focused tests pass. Ten historical providers/census restore and aux stops; device bytes/metadata restore with changed inodes, while old stale manifest entries remain unchanged. Evidence: `.cache/evidence/native-launchctl-wait-20261028-r1/report.md`. Bootstrap has now received the raw-platform diagnostic below; original auxiliary resource consumption remains unmeasured. |
 | Original display lsd receives ErrorType98/category2 from its system manager and throws; the error producer and exception caller remain unmeasured. | Exact manager-only0 comparison executes in manager8666 and lets it consume lsd8624's268-byte request on fresh KQ148. All156 reply-body bytes match lsd copyout; manager send and pending lsd receive return Mach0. Wire ReplyErrorExtended has ErrorType98/ErrorCategory2/ErrorPOSIXErrno0/cacheable true; no NOT_CODESIGNED/platform/signing cause or container API result is assigned. Lsd logs an ObjC exception then kill(0,SIGSEGV) before cleanup. Own check-in/mapdb acquisition remain unproved, observation_qualified=false retained. Qualification19/focused19 pass. Five transactions reverse; post-capture atime-restoration correction has separate final pins. Accepted8809/server8817/start3616914 passes providers/assets/accounts/bridge/data/Mach/census; candidate misses cleanup deadline before ECHILD. Evidence: `.cache/evidence/display-manager-selector-20261028-r1/report.md`. Next: capture the original error producer and lsd exception caller. |
+
+Read-only [volume-contract analysis](../kernel-volume-attributes-contract-20261028.md)
+identifies CAPABILITIES as the nested preparation decoder's only required
+returned volume field. A conservative unknown descriptor with truthful partial
+packing can advance preparation; original behavior is still unmeasured. The
+mount-ID getter separately reads row40's zero FSID word, so preparation success
+alone does not promise nonnull VolumeID. Kernel now implements and measures that
+narrow contract on aux; no identity substitute or registry is included.
 
 Bootstrap has received the frozen raw-platform diagnostic
 `c2b8c013e81652042df7d06f41904eae8cf39dfffd7193ae34d946bf2999dcfe`

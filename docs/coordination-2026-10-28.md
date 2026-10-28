@@ -1516,3 +1516,73 @@ Next kernel work decodes the exact volume request and its consumer requirements
 before a truthful backend correction; aux remains reserved by its current child.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Instrumented fixture intervals remain inconclusive
+
+Reviewed `.cache/evidence/fixture-arming-intervals-20261028-r1/report.md`.
+Final prearm callback/publication/fsync measure0.426/35.362/30.398ms. Bounded
+signal-count resumes after56.984ms and returns after79.509ms; the fault control
+returns after82.135ms. No historical failure reproduces, no behavioral fix is
+claimed, and the1160-test/four-failure discovery remains failed. Synchronous
+observer JSON replacement is measured but not assigned as the old cause.
+
+Buffered opt-in operation timing, per-thread syscall sampling and cleanup
+TimeoutExpired retention land with unchanged deadlines/assertions and frozen
+controller bytes. Three diagnostic qualification tests and both host/aux pairs
+pass in each measured export. Setup import failure and missing precise elapsed
+remain recorded. Root verifies six delivered/executed hashes;4325 derived and
+4323 parent inputs and retained raw hashes match. Both aux restorations verify
+ten providers/metadata, quiet census and stopped state. No original Apple run.
+Next failing unchanged case must join the actual overdue operation; passing
+reruns and timestamps alone cannot settle it.
+
+Kernel volume-contract preparation and display container-error measurement
+continue. Bootstrap can take its queued backboardd owner-lifetime measurement
+while the higher-priority mount repair awaits that contract. Its live child
+starts only after this commit's synthetic bootstrap checks finish. No count,
+queue text or GUI gate changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+Integration hook's first125-test run fails20 nested child imports before fixture
+execution: helper_auth is unreachable through the exported host-only evidence
+symlink. Coordinator's small review correction passes canonical DATA source
+roots into both child routes. Child delivery pins remain archived; this later
+fixture-path edit is separate and changes no frozen source/deadline/assertion.
+The first hook output exists in the tool transcript; no retained full raw-file
+claim is made. The four prior full-suite causes remain unresolved.
+
+
+## Kernel volume-contract preparation
+
+Read-only `.cache/evidence/kernel-volume-attributes-contract-20261028-r1/report.md`
+verifies both nine-file handoffs and846 composition payloads. Root verifies all
+reported output hashes. Pinned CSI requires returned CAPABILITIES; CRTIME/name/
+UUID/attribute masks are optional. An unknown capability descriptor has zero
+feature validity, with truthful partial packing and invalid empty name. The
+exact PACK_INVAL record has136 fixed/140 total bytes, with no MOUNTFLAGS slot.
+
+Preparation success is separate from VolumeID: getter0x26a4f reads selected
+statfs+0x30, then stores that FSID word at attributes+0x70. Selected row40 is
+zero; optional UUID cannot replace it. The report identifies coherent mount
+identity forwarding as a separate future measured question. No original run,
+provider change, Status advance or count follows this preparation. Durable
+summary: docs/kernel-volume-attributes-contract-20261028.md.
+
+Aux is released by its finished synthetic child. New kernel child
+coordinator-20261028-native-lsd-volume-attributes-r1 implements/tests/freezes
+only truthful volume packing and measures the original consumer on aux.
+Display's error-producer round continues. Bootstrap's queued unote measurement
+can proceed independently after the coordinator's synthetic hook finishes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+Second hook:125 tests/three failures/232.757seconds. Canonical-source routing
+fixes the20 import failures. ServiceStop bound/fault and ShutdownLifecycle bound
+still miss startup markers. The code checkpoint is held; a docs-only checkpoint
+preserves verified results while those owned source changes remain staged/WIP.
+Next bootstrap child diagnoses retained qualification failures before queued
+backboardd capture. Kernel volume implementation and display advance continue.
