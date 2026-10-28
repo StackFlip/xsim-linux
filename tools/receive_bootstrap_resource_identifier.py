@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Receive a frozen correction on bootstrap; retain a trace-free original run."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -48,6 +49,34 @@ def replace(value,old,new):
     if isinstance(value,dict):return {k:replace(v,old,new) for k,v in value.items()}
     return value
 
+def relative_runtime_link(path, target):
+    """Keep host escape semantics when Darling follows overlay links."""
+    return os.path.relpath(target, Path(path).parent)
+
+
+def repair_overlay_links(overlay, receipt, reverse=False):
+    """Reversible authored link repair; never writes a runtime target."""
+    overlay=Path(overlay);receipt=Path(receipt)
+    if reverse:
+        record=json.loads(receipt.read_text())
+        for row in record:
+            path=overlay/row['path']
+            assert os.readlink(path)==row['new']
+            path.unlink();path.symlink_to(row['old'])
+        return
+    assert not receipt.exists()
+    record=[]
+    for path in overlay.rglob('*'):
+        if path.is_symlink() and os.readlink(path).startswith('/ios-mount-root/'):
+            old=os.readlink(path);new=relative_runtime_link(path,old)
+            record.append(dict(path=str(path.relative_to(overlay)),old=old,new=new,
+                               old_sha256=__import__('hashlib').sha256(old.encode()).hexdigest(),
+                               new_sha256=__import__('hashlib').sha256(new.encode()).hexdigest()))
+    c.save(receipt,record)
+    for row in record:
+        path=overlay/row['path'];path.unlink();path.symlink_to(row['new'])
+
+
 def prepare():
     sender=complete(SENDER,SENDER_PIN)
     rollback=complete(SENDER.parent/'rollback',ROLLBACK_PIN)
@@ -82,7 +111,7 @@ def prepare():
         if p.is_symlink():
             original=old/'overlay'/p.relative_to(OUT/'overlay')
             target=original.resolve(strict=True)
-            p.unlink();p.symlink_to(target)
+            p.unlink();p.symlink_to(relative_runtime_link(p,target))
     adapter=OUT/'overlay/usr/lib/system/libxsim_kernel.dylib'
     adapter.unlink();shutil.copyfile(provider/'libxsim_kernel_sim.dylib',adapter)
     for p in (OUT/'configuration').rglob('*'):
@@ -101,10 +130,27 @@ def prepare():
     freeze(source,dict(kind='Exact receiving controller sources'))
     c.save(OUT/'consumer-refusal.json',dict(attached=False,reason='Full CSI consumer renderer is unimplemented and unqualified. Trace-free fallback selected; no return bytes, parser, constructor or CFData inference.'))
 
+def execution_paths(prepared, output):
+    assert prepared.resolve()!=output.resolve(), 'fresh execution output required'
+    assert (prepared/'candidate-state.json').is_file()
+    output.mkdir(parents=True,exist_ok=False)
+    return prepared/'candidate-state.json', output
+
+
 def main():
-    c.OUT=OUT;c.POWER=DATA/'bootstrap-lsd-user-container-20261028-r1/power.sock'
-    if '--prepare' in sys.argv:return prepare()
-    c.CANDIDATE_STATE=OUT/'candidate-state.json';c.POST_HELPER_SECONDS=180;c.LIVE_RUNTIME=True
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--prepare',action='store_true')
+    parser.add_argument('--prepared-root',type=Path,default=OUT)
+    parser.add_argument('--output',type=Path)
+    args=parser.parse_args()
+    if not args.prepare and args.output is None:parser.error('--output is required for execution')
+    if args.prepare:
+        assert args.output is None and args.prepared_root==OUT
+        return prepare()
+    state,output=execution_paths(args.prepared_root,args.output)
+    c.OUT=output;c.POWER=DATA/'bootstrap-lsd-user-container-20261028-r1/power.sock'
+    c.PARENT_START_OBSERVATION=True
+    c.CANDIDATE_STATE=state;c.POST_HELPER_SECONDS=180;c.LIVE_RUNTIME=True
     c.run('owner-before-staging',c.inner('inspect'))
     c.run('stage-runtime',c.inner('stage-runtime','candidate'))
     try:c.measure()

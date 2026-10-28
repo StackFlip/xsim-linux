@@ -168,3 +168,18 @@ class ReceivingStateTests(unittest.TestCase):
         with patch.object(c,'CANDIDATE_STATE',Path('/owned/new.json')),patch.object(c,'POST_HELPER_SECONDS',180):
             command=c.inner('inspect','candidate')
             self.assertEqual(command[-4:],['--candidate-state','/owned/new.json','--post-helper-seconds','180'])
+
+
+class CandidateMarkerTests(unittest.TestCase):
+    def test_measured_latest_lifetime_matches_marker_not_prepared_history(self):
+        import json
+        from tools.run_bootstrap_lsd_user_container import candidate_marker_lifetime
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);prefix=root/'prefix';prefix.mkdir();(prefix/'.init.pid').write_text('22')
+            prepared=root/'prepared';prepared.mkdir()
+            run=root/'round/run2';run.mkdir(parents=True)
+            for p,pid in [(prepared,11),(run,22)]:
+                (p/'candidate-owner.stdout').write_text(json.dumps({'server':[dict(pid=pid,start=str(pid),argv=['darlingserver',str(prefix)])]}))
+            self.assertEqual(candidate_marker_lifetime(root/'round/run3',prepared,str(prefix))['pid'],22)
+            (prefix/'.init.pid').write_text('33')
+            with self.assertRaisesRegex(AssertionError,'unique measured'):candidate_marker_lifetime(root/'round/run3',prepared,str(prefix))

@@ -1,7 +1,46 @@
 ## Status
-Blocker: Original lsd opens the staged FUSE runtime root but rejects common attribute mask 0x06000000, returning resource false/null and registration -10813.
-Evidence: `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md`.
-Next: Restore the corrected candidate's fresh-prefix parent job, then measure lsd's returned attributes and authenticated resource-identifier consumption.
+Blocker: On the corrected provider, original lsd's system-container request returns NOT_CODESIGNED after containermanagerd_system reports an unsupported platform lookup for its client.
+Evidence: `.cache/evidence/bootstrap-receiving-parent-start-20261028-r1/report.md`.
+Next: Kernel should investigate the measured platform/client-identity refusal before bootstrap repeats the literal resource request.
+
+## Receiving parent recovered, system-container refusal measured, 2026-10-28
+
+Fresh current logs prove load0 actually executes the numeric wrapper, which
+fails execv with errno2 and disappears before cleanup. The receiving producer
+had changed relative runtime overlay links to absolute /ios-mount-root links;
+Darling consequently resolves the trampoline through brip/ios-mount-root.
+Reversibly restoring relative host-escape semantics on211 authored links
+preserves their original targets and recovers original launchd_sim3860876/
+start1859612. Actual live job dictionaries retain its label, argv, Mach service,
+stdio and Darwin PID33. No Apple or provider byte changes.
+
+The genuine numeric/helper path reports spawn0/PID55 and wait0/status0.
+Original lsd3860938/start1871781 and containermanagerd_system3860982/
+start1883587 are image-authenticated. Before unload, manager stdout reports
+unsupported pidinfo flavor30; its current log reports platform lookup45 for
+client91, then client-identity failure and command39/error98. Original lsd91
+reports NOT_CODESIGNED from container_system_path_for_identifier and throws
+while obtaining its system container. Raw syscall arguments and the failing
+code-signing query are not captured; do not equate these separate diagnostics
+with a proved single backend cause. No native repair is attempted.
+
+Both runtime binds are read-only and reversed, all211 links reversed exactly,
+and candidate/old b54p stopped. Fresh accepted server3861105/start1892234 passes
+ten-provider/72asset/22inventory/account/five-role/census and Mach list checks;
+bridge598907/start528859 is reauthenticated. Run4's original controller exits0
+in359.595seconds; immediate restoration refusal and settled pass are retained.
+Three earlier setup attempts never load a parent and remain preserved.
+
+The literal resource request, original fd/statx/fsid join, corrected raw
+attributes, outer result and registration remain unmeasured. The old common-mask
+rejection remains the last measured resource result. A narrow debugger's new
+multithread signal test fails fault/detach; its signal experiment times out and
+the full workflow refuses it. No debugger attaches; attempted sources and all
+fixtures remain, tracked observer files are restored. Final focused29 tests
+pass with zero skips. No competing discovery, native edits, commits or delegation.
+Details and kernel handoff are in the new evidence report. Coordinator owns
+integration and any shared gate/index update.
+
 
 ## Corrected-provider receiving startup limit, 2026-10-28
 

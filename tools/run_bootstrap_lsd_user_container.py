@@ -21,6 +21,7 @@ RESOURCE_IDENTIFIER = False
 LIVE_RUNTIME = False
 CANDIDATE_STATE = None
 POST_HELPER_SECONDS = 660
+PARENT_START_OBSERVATION = False
 
 OLD = LARGE / 'bootstrap-container-manager-startup-20261027-r1'
 STATE = LARGE / 'bootstrap-lsd-post-getattrlist-20261026-r54/evidence'
@@ -198,6 +199,20 @@ def retained_candidate_receipt(output, large):
     return next(path for path in candidates if path.exists())
 
 
+def candidate_marker_lifetime(output, prepared, prefix):
+    marker=Path(prefix)/'.init.pid'
+    if not marker.exists():return None
+    pid=int(marker.read_text().strip())
+    receipts=[prepared/'candidate-owner.stdout',*output.parent.glob('run*/candidate-owner.stdout')]
+    matches=[]
+    for path in receipts:
+        if not path.exists():continue
+        process=json.loads(path.read_text())['server'][0]
+        if process['pid']==pid and process['argv'][1]==prefix:matches.append(process)
+    assert len(matches)==1, 'candidate marker lacks unique measured lifetime'
+    return matches[0]
+
+
 def stage_runtime(reverse=False):
     """Expose the genuine read-only mount at its measured candidate namespace."""
     source = LARGE/'runtime26-mount'
@@ -288,7 +303,9 @@ def container_action(action, role):
         wait_quiet()
         expected=None
         if role=='candidate':
-            if not CANDIDATE_STATE:
+            if CANDIDATE_STATE:
+                expected=candidate_marker_lifetime(OUT,Path(CANDIDATE_STATE).parent,s['names']['prefix'])
+            else:
                 retained = retained_candidate_receipt(OUT, LARGE)
                 expected=json.loads(retained.read_text())['server'][0]
                 assert expected['argv'][1]==s['names']['prefix']
@@ -309,7 +326,7 @@ def container_action(action, role):
 
 
 def control_options():
-    return ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else []) + (['--candidate-state',str(CANDIDATE_STATE),'--post-helper-seconds',str(POST_HELPER_SECONDS)] if CANDIDATE_STATE else [])
+    return (['--parent-start-observation'] if PARENT_START_OBSERVATION else []) + ['--output',str(OUT),'--power-socket',str(POWER)] + (['--resource-identifier'] if RESOURCE_IDENTIFIER else []) + (['--candidate-state',str(CANDIDATE_STATE),'--post-helper-seconds',str(POST_HELPER_SECONDS)] if CANDIDATE_STATE else [])
 
 
 def inner(action, role='accepted'):
@@ -437,10 +454,36 @@ def original_run():
     assert sha(spec['helper'])==spec['helper_sha256'] and sha(spec['numeric_wrapper'])==spec['numeric_wrapper_sha256']
     assert sha(config/'manifest.json')==spec['manifest_sha256'] and sha(config/'jobs/com.apple.lsd.plist')==spec['job_sha256']
     caller=['env','DPREFIX='+prefix,'timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
+    if PARENT_START_OBSERVATION:
+        from tools.observe_bootstrap_parent_start import cursor, delta, inputs
+        parent_inputs=inputs(config,prefix)
+        save(OUT/'parent-inputs.json',parent_inputs)
+        label=parent_inputs['job']['Label']
+        logs=[log,*sorted((config.parent/'device/data/Library/Logs').rglob('*'))]
+        cursors=[cursor(p) for p in logs if not p.is_dir()]
+        save(OUT/'parent-log-cursors.json',cursors)
+        run('parent-list-before',caller+['list',label],90,False)
     stop=threading.Event();watch=threading.Thread(target=observe_originals,args=(stop,log,offset),daemon=True)
     watch.start();loaded=time.time()
     try:
         run('load-original',caller+['load','/Volumes/SystemRoot'+str(config/'parent-job.plist')])
+        if PARENT_START_OBSERVATION:
+            run('parent-list-after-load',caller+['list',label],90,False)
+            time.sleep(3)
+            first=[delta(r) for r in cursors]
+            save(OUT/'parent-first-disposition.json',first)
+            text='\n'.join(r.get('text','') for r in first)
+            # Require this attempt's concrete wrapper failure and wrong expansion.
+            if ('numeric_darwin_exec exec_failed errno=2' in text and
+                    prefix+'/ios-mount-root/' in text and
+                    not list(OUT.glob('identity-*-launchd_sim.json'))):
+                from tools.receive_bootstrap_resource_identifier import repair_overlay_links
+                overlay=Path(s['names']['overlay'])
+                assert overlay==LARGE/'bootstrap-lsd-resource-consumer-20261028-r1/overlay'
+                run('unload-failed-parent',caller+['unload','/Volumes/SystemRoot'+str(config/'parent-job.plist')],90,False)
+                repair_overlay_links(overlay,OUT/'overlay-link-repair.json')
+                run('load-original-repaired',caller+['load','/Volumes/SystemRoot'+str(config/'parent-job.plist')])
+                run('parent-list-after-repair',caller+['list',label],90,False)
         deadline=time.monotonic()+90
         while time.monotonic()<deadline:
             if list(OUT.glob('identity-*-launchd_sim.json')):break
@@ -465,9 +508,19 @@ def original_run():
                     break
             time.sleep(1)
     finally:
+        if PARENT_START_OBSERVATION:
+            run('parent-list-before-cleanup',caller+['list',label],90,False)
+            try:
+                save(OUT/'parent-current-logs.json',[delta(r) for r in cursors])
+            except (OSError,ValueError) as error:
+                save(OUT/'parent-current-logs-refusal.json',dict(error=repr(error)))
         stop.set();watch.join(20)
         save(OUT/'unload-boundary.json',dict(unix_time=time.time(),load_unix=loaded))
         run('unload-original',caller+['unload','/Volumes/SystemRoot'+str(config/'parent-job.plist')],100,False)
+        if (OUT/'overlay-link-repair.json').exists():
+            from tools.receive_bootstrap_resource_identifier import repair_overlay_links
+            repair_overlay_links(Path(s['names']['overlay']),OUT/'overlay-link-repair.json',reverse=True)
+            save(OUT/'overlay-link-reversed.json',dict(passed=True,unix_time=time.time()))
         with log.open('rb') as src,(OUT/'dserver.log').open('xb') as dst:
             src.seek(offset);shutil.copyfileobj(src,dst)
         shutil.copytree(config.parent/'device/data/Library/Logs',OUT/'original-logs')
@@ -619,10 +672,11 @@ def registration():
 
 
 def main():
-    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME, CANDIDATE_STATE, POST_HELPER_SECONDS
+    global OUT, POWER, RESOURCE_IDENTIFIER, LIVE_RUNTIME, CANDIDATE_STATE, POST_HELPER_SECONDS, PARENT_START_OBSERVATION
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--container-action',choices=['inspect','archive-marker','install','archive-accepted-stopped','stage-runtime','reverse-runtime','live-runtime','reverse-live-runtime'])
     parser.add_argument('--role',default='accepted',choices=['accepted','candidate'])
+    parser.add_argument('--parent-start-observation',action='store_true')
     parser.add_argument('--recover',action='store_true')
     parser.add_argument('--restore',action='store_true')
     parser.add_argument('--verify-restored',action='store_true')
@@ -638,6 +692,7 @@ def main():
     parser.add_argument('--candidate-state',type=Path)
     parser.add_argument('--post-helper-seconds',type=int,default=660)
     args=parser.parse_args()
+    PARENT_START_OBSERVATION=args.parent_start_observation
     CANDIDATE_STATE=args.candidate_state
     POST_HELPER_SECONDS=args.post_helper_seconds
     OUT=args.output

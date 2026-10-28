@@ -490,3 +490,39 @@ joins actual service check-in/consumption rather than inferring it from exec.
 Bootstrap's parent recovery and auxiliary validation continue independently.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap parent recovered; earlier client-identity refusal measured
+
+Current log deltas directly join the numeric wrapper's exec ENOENT to absolute
+/ios-mount-root overlay links re-rooted through brip. Reversibly restoring211
+links to relative targets recovers authenticated original launchd_sim. Its actual
+job dictionary and genuine helper spawn0/wait0/status0 are retained. Original
+lsd3860938/start1871781 and system manager3860982/start1883587 authenticate by
+mapped backing/slide/bytes. Composition28610be8/provider bytes are unchanged.
+Evidence: `.cache/evidence/bootstrap-receiving-parent-start-20261028-r1/report.md`.
+
+Before cleanup, manager diagnostics name unsupported proc_info flavor30 and
+platform45 for client91, then missing signing identifier/client object and
+command39/error98. Original lsd receives NOT_CODESIGNED from its system-container
+lookup. Raw proc_info arguments/return and the later signing query are absent;
+no single backend cause or value is inferred. Corrected attributes/CSI/resource
+and registration remain unmeasured; the old common-mask failure is still the
+last resource result. The current gate now names this earlier new-composition
+identity refusal. No ledger counts or GUI checks change.
+
+Three setup attempts stop before parent load and remain retained. Only run4
+loads jobs and makes the measured relative-link correction; its controller0
+runs359.595seconds. Both binds and211 links reverse exactly, candidate/old b54p
+remain stopped. Fresh accepted3861105/start1892234 passes ten providers/72assets/
+22inventory/accounts/five roles/Mach/census, with real bridge598907/start528859.
+All six executed source/test pins match submitted files and29 focused tests pass.
+Experimental multi-thread debugger fault/detach qualification fails and its
+nopass experiment times out; no debugger attaches and the attempted tracked
+observer edits are removed. Those failures are separate from the29-test pass.
+
+Next kernel analysis identifies the actual unsupported platform query and the
+separate identifier-query contract from pinned source/evidence, while auxiliary
+validation keeps its live owner and display continues notifyd consumption.
+No second live auxiliary child or speculative identity/status repair is started.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
