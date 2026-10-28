@@ -42,5 +42,6 @@ class RegistrationStageTests(unittest.TestCase):
             s=c['stages'][role];active.discard(role);active.difference_update(s.get('remove',[]));active.update(s.get('static_add',[])+s.get('add',[]));self.assertLessEqual(len(active),4)
         self.assertEqual(active,{'ingress_mig','ingress_dispatched','ingress_mach','resolved'})
         self.assertNotIn('finish',c['stages']['lookup_result'])
+        self.assertEqual(c['max_events'],6144)
         self.assertEqual(c['stages']['register_policy']['vm'],0x26c5d)
         self.assertEqual(c['stages']['inserted']['vm'],0x29c10)

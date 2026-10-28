@@ -408,3 +408,29 @@ starts before the02:00 user stop. Display GLM receives cleanup steering for the
 01:45 restoration target; all source checkpoints retain actual failed checks.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Final source checkpoints and GLM offline preparation
+
+Bootstrap interposition commits as1b1dc89 with85 affected staged checks.
+Auxiliary single-lsd observer preparation commits as0a04e70 with110 staged
+checks;119 pre-capture qualification checks remain separate. The broad host
+suite failures stay open as recorded by read-only triage.
+
+GLM returns without a new original run/service experiment and reauthenticates
+accepted display server1683/birth6032716, with quiet census. Five source/test
+hashes verify. New initializer continuation/receive/reply sites and6144-event
+caps remain offline preparation; exact new expressions need qualification
+before attachment. Its reported40 focused checks and handwritten timestamp
+are distinct from normal staged integration. The binding02:00 stop was still
+future when it declined a run estimated to exceed remaining time. Original
+provider handoff and correction are retained under the measured topic's
+`boundary-20261029/`; no old capture receipt is rewritten.
+
+Runtime identifies OpenCode zai-coding-plan/glm-5.3. The child marketing trailer
+Z.ai GLM-5.3 remains in its evidence; integration uses one exact runtime-model
+trailer plus the coordinator's OpenAI gpt-6.1-sol trailer. No provider stop or
+new gate/metric follows from this preparation. All children have now returned;
+no new workstream is dispatched before the scheduled02:00 checkpoint/power-off.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>

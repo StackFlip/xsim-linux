@@ -58,7 +58,7 @@ def config(service, root=ROOT):
                  initial=['initializer','checkin'],stages={
             'initializer':dict(image='initializer',vm=0x4d0,capture=dict(caller='word(rsp)',frames='opaque(rbp,256)'),static_add=['parent_lookup','lookup_routine']),
             'parent_lookup':dict(vm=0x161ca,remember=True,capture=dict(bootstrap='rdi & 0xffffffff',name='string(rsi)',output='rdx',output_before='opaque(rdx,4)',caller='word(rsp)',frames='opaque(rbp,256)'),next_address='word(rsp)',add=['parent_return']),
-            'parent_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["parent_lookup"]["output"],4)',frames='opaque(rbp,256)')),
+            'parent_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["parent_lookup"]["output"],4)',frames='opaque(rbp,256)'),static_add=['sfb_lookup']),
             'lookup_routine':dict(vm=0x32db,capture=dict(pipe='rdi',pipe_bytes='opaque(rdi,128)',routine='rsi',request='rdx',request_bytes='opaque(rdx,512)',flags='r8',global_state='opaque(word(word(slide+0x441b8)+0x18),64)'),static_add=['namespace_return','pipe_ready']),
             'pipe_ready':dict(vm=0x23720,capture=dict(pipe='r13',pipe_bytes='opaque(r13,128)',routine='r14',request='rbx'),static_add=['lookup_send']),
             'lookup_send':dict(vm=0x237ef,remember=True,capture=dict(message='rsi',send_size='rcx',options='rdx',reply_port='r8',request_wire='opaque(rsi,4096)'),remove=['namespace_return'],static_add=['lookup_receive']),
@@ -66,7 +66,16 @@ def config(service, root=ROOT):
             'namespace_return':dict(vm=0x32e0,capture=dict(result='rax & 0xffffffff',reply='opaque(word(rbp-0x30),512)'),static_add=['lookup_error']),
             'lookup_error':dict(vm=0x3319,capture=dict(internal_error='rax',reply='word(rbp-0x30)')),
             'checkin':dict(vm=0x16187,remember=True,capture=dict(bootstrap='rdi & 0xffffffff',name='string(rsi)',output='rdx',caller='word(rsp)'),next_address='word(rsp)',add=['checkin_return']),
-            'checkin_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["checkin"]["output"],4)'))},max_events=128)
+            'checkin_return':dict(capture=dict(result='rax & 0xffffffff',output='opaque(saved["checkin"]["output"],4)')),
+            # Continuation after a successful parent lookup: the initializer's
+            # actual SFB host lookup, configured-authorities record and completion,
+            # then the daemon's own received XPC wire and reply sends.
+            'sfb_lookup':dict(image='initializer',vm=0xac9,capture=dict(parent='rdi & 0xffffffff',name='string(rsi)'),static_add=['sfb_lookup_return']),
+            'sfb_lookup_return':dict(image='initializer',vm=0xac9+5,capture=dict(result='rax & 0xffffffff',server='word(rbp-0x3c) & 0xffffffff'),static_add=['sfb_configured']),
+            'sfb_configured':dict(image='initializer',vm=0xbdb,capture=dict(pid='rsi & 0xffffffff',parent='rdx & 0xffffffff',refs_before='rcx & 0xffffffff',refs_after='r8 & 0xffffffff',sfb='r9 & 0xffffffff',child_before='word(rsp) & 0xffffffff',child_after='word(rsp+8) & 0xffffffff'),static_add=['initializer_completed']),
+            'initializer_completed':dict(image='initializer',vm=0x81b,capture=dict(pid='rsi & 0xffffffff',phase='string(rdx)',result='rcx & 0xffffffff',ready_mask='r8 & 0xffffffff'),static_add=['prefs_receive','prefs_reply']),
+            'prefs_receive':dict(vm=0x14f7,once=False,capture=dict(message='rsi',message_wire='opaque(rsi,1024)')),
+            'prefs_reply':dict(vm=0xdab5,once=False,capture=dict(connection='rdi',message='rsi',message_header='opaque(rsi,96)'))},max_events=128)
         return c
     if service == 'container-system':
         c=image('System/Library/PrivateFrameworks/ContainerManagerCommon.framework/ContainerManagerCommon')

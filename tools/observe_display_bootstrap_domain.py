@@ -58,4 +58,7 @@ def registration_config(trigger):
         inserted=dict(vm=0x29c10,selected_only=True,capture=dict(domain='r12',record='rbx',bucket_address='rax',bucket='word(rax)',redirect='word(r12+0x3c8)',record_bytes='opaque(rbx,256)',name='string(rbx+0xa8)')),
         register_result=dict(selected_only=True,capture=dict(result='rax & 0xffffffff'),remove=['selector_probe','server_uid','register_policy','policy_result','inserted'],static_add=lookup_initial))
     c['initial']=['register_entry']
+    # Continuation capture beyond the first miss: the registration round keeps
+    # watching the endpoint table through the consuming lookup and later traffic.
+    c['max_events']=6144
     return c

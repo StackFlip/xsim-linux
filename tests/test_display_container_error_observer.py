@@ -128,6 +128,37 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
         self.assertIn('pipe_bytes',c['stages']['lookup_routine']['capture'])
         self.assertEqual(c['stages']['namespace_return']['vm'],0x32e0)
 
+    def test_cfprefsd_continuation_arms_after_parent_return_with_four_sites(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            for name in ('usr/lib/system/libxpc.dylib','usr/sbin/cfprefsd'):
+                p=root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture')
+            c=observer.config('cfprefsd',root)
+        self.assertEqual(c['stages']['parent_return']['static_add'],['sfb_lookup'])
+        self.assertEqual(c['stages']['sfb_lookup']['image'],'initializer')
+        self.assertEqual(c['stages']['sfb_lookup']['vm'],0xac9)
+        self.assertEqual(c['stages']['sfb_lookup_return']['vm'],0xace)
+        self.assertEqual(c['stages']['sfb_configured']['vm'],0xbdb)
+        self.assertEqual(c['stages']['initializer_completed']['vm'],0x81b)
+        self.assertEqual(c['stages']['prefs_receive']['vm'],0x14f7)
+        self.assertEqual(c['stages']['prefs_receive']['once'],False)
+        self.assertEqual(c['stages']['prefs_reply']['vm'],0xdab5)
+        self.assertEqual(c['stages']['prefs_reply']['once'],False)
+        active=set(c['initial'])
+        order=['initializer','parent_lookup','lookup_routine','pipe_ready','lookup_send',
+               'lookup_receive','namespace_return','lookup_error','parent_return','sfb_lookup',
+               'sfb_lookup_return','sfb_configured','initializer_completed']
+        for role in order:
+            self.assertIn(role,active,role)
+            spec=c['stages'][role]
+            active.difference_update(spec.get('remove',[]))
+            if spec.get('once',True): active.discard(role)
+            active.update(spec.get('static_add',[])+spec.get('add',[]))
+            self.assertLessEqual(len(active),4,role)
+        self.assertEqual(active,{'checkin','prefs_receive','prefs_reply'})
+
 class SynchronousReadyTests(unittest.TestCase):
     def test_validated_ready_precedes_fixture_release(self):
         from tools.observe_display_container_error import render

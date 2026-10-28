@@ -38,7 +38,7 @@ def main():
         c=host_context_config()
         for kind,stage in c['stages'].items():
             stage['capture']['owner']='owner_snapshot(%r,rdi,rsi,None,(418,518,404,504,701,801,702,802,0x400000cf,0x20000000))' % kind
-        c['max_events']=2048
+        c['max_events']=6144
     attach(a.pid,a.output,1800,a.birth,config_override=c)
 
 if __name__=='__main__':main()
