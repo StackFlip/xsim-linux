@@ -434,3 +434,38 @@ no new workstream is dispatched before the scheduled02:00 checkpoint/power-off.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+## Ready for the requested02:00 pause and host power-off
+
+All returned source scopes are committed: bootstrap1b1dc89 (85 staged checks),
+auxiliary0a04e70 (110) and display preparatione58c22e (102). Full current-tree
+discovery is not green:1504tests/44failures/2skips in the host run, a separate
+900-second timeout and five unresolved fixture cases remain recorded. The
+old1381-test export covers only its named base/overrides and closure limit.
+
+All children have returned. Cancellation controls close13 known delegate
+continuations, preserving their completed/failed results. There is no active
+API goal object. Independent owner receipts leave bootstrap accepted3956805/
+birth6023796 and display accepted1683/birth6032716 with supervisor1675/
+birth6032705; auxiliary is restored and stopped. Display's last fallback starts
+no new original. No fresh runtime inspection or owner shutdown is run by the
+coordinator. All four GUI acceptance checks remain unproved.
+
+The one-shot laptop power-off remains enabled for2026-10-29T00:00:00Z,02:00
+Asia/Beirut, bound to this coordinator. Its prompt disables itself first,
+records the explicit user pause, finishes any last checkpoint, closes children
+and invokes host power-off. At this pre-stop checkpoint the host power-off
+command has not yet been sent. No replacement coordinator or automatic goal
+restart is permitted after the requested stop until the user resumes.
+
+On explicit resume: bootstrap next measures the same URL's original stat/
+extended-stat st_dev source before a shared identity registry; display first
+qualifies the new continuation expressions then measures initializer/check-in
+and matching preferences reply; auxiliary first re-establishes parent startup
+within existing bounds before its userContainerURL request/reply. Maintenance
+first recovers retained getter/fanotify setup/namespace records. Evidence and
+final checkpoint state are under
+`.cache/evidence/coordinator-user-cutoff-20261029/`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
