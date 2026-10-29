@@ -16,7 +16,7 @@ ORDER=['directory_request','directory_conversion','directory_converted','directo
        'filter_branch','filter_tail','public_entry','adapter_entry','adapter_at','attribute_copy',
        'option_filter','adapter_return','public_return','directory_lower_return','directory_producer','directory_error_create',
        'directory_error_created','directory_produced','directory_result','error_domain','error_code',
-       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result','false_request','false_query','false_response','false_path','false_result','false_release','sync_request','sync_result','context_result','context_set','context_get','bootstrap_request','bootstrap_entry','bootstrap_lower_request','bootstrap_lower_response','bootstrap_block_call','builder_init','builder_initialized','builder_request','builder_result','bootstrap_block_return','bootstrap_result']
+       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result','false_request','false_query','false_response','false_path','false_result','false_release','sync_request','sync_result','context_result','context_set','context_get','bootstrap_request','bootstrap_entry','bootstrap_lower_request','bootstrap_lower_response','bootstrap_block_call','builder_init','builder_initialized','builder_request','seeding_dispatch','seeding_worker','enumerate_entry','enumerate_return','enumerate_consumer','seeding_write','seeding_write_callback','seeding_write_selector','seeding_write_return','seeding_completion','seeding_worker_return']
 
 class DirectoryTests(unittest.TestCase):
     def configuration(self):
@@ -39,6 +39,8 @@ class DirectoryTests(unittest.TestCase):
             d=Path(tmp)
             assembly=['.text','.global capture','capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp']
             for i,n in enumerate(ORDER):
+                if n == 'seeding_worker':
+                    assembly += ['leave','ret','.global worker_capture','worker_capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp']
                 assembly += ['lea data(%rip),%rdi','lea data(%rip),%rsi','lea data(%rip),%rdx','lea data(%rip),%rax','lea data(%rip),%rbx','lea data(%rip),%r9','lea data(%rip),%r12','lea data(%rip),%r13','mov $32,%ecx','mov $32,%r8d','mov $32,%r9d','.global s%d'%i,'s%d: nop'%i]
                 if n in ('directory_producer','directory_error_create','filter_branch'):
                     displacement={'directory_producer':0x337d8-0x211ac,'directory_error_create':0x337c0-0x15077,'filter_branch':0x37cc8-0x261a0}[n]
@@ -46,21 +48,24 @@ class DirectoryTests(unittest.TestCase):
             assembly+=['leave','ret','.global legacy_site','legacy_site: nop','.data','slot: .quad data','data: .zero 4096']
             (d/'a.S').write_text('\n'.join(assembly)+'\n')
             (d/'a.c').write_text(r'''#define _GNU_SOURCE
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/prctl.h>
-static int n;void h(int s){n++;}extern void capture(void);
-int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();printf("handled=%d\n",n);fflush(stdout);*(volatile int*)0=1;}
+static int n;void h(int s){n++;}extern void capture(void);extern void worker_capture(void);void *worker(void *p){worker_capture();return 0;}
+int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();pthread_t t;pthread_create(&t,0,worker,0);pthread_join(t,0);printf("handled=%d\n",n);fflush(stdout);*(volatile int*)0=1;}
 ''')
-            subprocess.run(['cc','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],check=True,capture_output=True)
+            subprocess.run(['cc','-pthread','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],check=True,capture_output=True)
             syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
             c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['directory_request'],release_path=str(d/'go'),images={})
             for i,n in enumerate(ORDER):
                 c['stages'][n].pop('image',None);c['stages'][n]['vm']=syms['s%d'%i]
+            for unused in ('bootstrap_result','bootstrap_block_return','builder_result'):
+                c['stages'][unused]['vm']=syms['legacy_site']
             c['stages']['legacy_call'].pop('image',None)
             c['stages']['legacy_call']['vm']=syms['legacy_site']
-            c['stages']['bootstrap_result']['finish']=False
+            c['stages']['seeding_worker_return']['finish']=False
             c['stages']['bootstrap_result']['once']=False
             c['stages']['directory_request']['capture']=dict(path='rdx',error_out='r9',birth='thread_birth()')
             c['stages']['directory_result']['capture']=dict(value='rax',birth='thread_birth()')
@@ -73,6 +78,8 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 row=json.loads(next(l.split(' ',1)[1] for l in r.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
                 self.assertIsNone(row['error'],r.stdout+r.stderr)
                 self.assertEqual([e['kind'] for e in row['events'] if e['kind']!='fault_delivery'],ORDER)
+                events={e['kind']:e for e in row['events']}
+                self.assertNotEqual(events['seeding_dispatch']['thread'],events['seeding_worker']['thread'])
                 self.assertEqual(row['outcome'],'fault');self.assertEqual(len(row['traps']),1)
                 out,_=child.communicate(timeout=3);self.assertEqual(child.returncode,-signal.SIGSEGV);self.assertEqual(out,'handled=2\n')
             finally:

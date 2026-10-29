@@ -54,4 +54,31 @@ def extend_config(c):
     add('bootstrap_block_return', 0x3746d, dict(raw_rax='rax'))
     add('bootstrap_result', 0x17081a, dict(raw_rax='rax',
         flag='opaque(r13+24,1)', caller='return_chain(rbp)'), once=False, finish=True)
+    # Follow the copied block on whichever worker executes it. Retire the
+    # synchronous return watches before dispatch to retain the four-site bound.
+    s['builder_request'].update(remove=['bootstrap_result','bootstrap_block_return'],
+                                static_add=['seeding_dispatch'])
+    add('seeding_dispatch', 0xb7a46, dict(queue='rdi', block='rsi',
+        invoke='word(rsi+16)', builder='word(rsi+32)', flags='opaque(rsi+40,2)',
+        output='opaque(saved["builder_request"]["output"],1)'),
+        ['seeding_worker'], remember=True)
+    add('seeding_worker', 0xb7b20, dict(block='rdi', invoke='word(rdi+16)',
+        builder='word(rdi+32)', flags='opaque(rdi+40,2)', caller='word(rsp)'),
+        ['enumerate_entry','enumerate_consumer'], remember=True)
+    add('enumerate_entry', 0x50f37, dict(argument='rdi', flags='rsi & 65535',
+        caller='word(rsp)'), ['enumerate_return'], remember=True)
+    s['enumerate_return'] = stage(0x510ac, dict(boolean='rax & 255', caller='word(rsp)'))
+    add('enumerate_consumer', 0xb7bb3, dict(boolean='rax & 255',
+        block='rbx', builder='word(rbx+32)'), ['seeding_write','seeding_completion'], remember=True)
+    add('seeding_write', 0xb7c58, dict(context='rdi', block='rsi',
+        builder='word(rsi+32)', complete='opaque(rsi+40,1)'),
+        ['seeding_write_callback'], remember=True)
+    add('seeding_write_callback', 0xb7d2b, dict(block='rdi', context='rsi',
+        error='rdx', builder='word(rdi+32)', complete='opaque(rdi+40,1)'),
+        ['seeding_write_selector'])
+    add('seeding_write_selector', 0xb7d47, dict(receiver='rdi', selector='string(rsi)',
+        complete='rdx & 255'), ['seeding_write_return'])
+    add('seeding_write_return', 0xb7c5d, dict(raw_rax='rax'))
+    add('seeding_completion', 0xb7cb1, dict(group='rdi'), ['seeding_worker_return'])
+    add('seeding_worker_return', 0xb7cce, dict(caller='word(rsp)'), once=False, finish=True)
     return c

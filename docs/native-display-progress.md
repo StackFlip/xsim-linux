@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original registration client's registerApplication: returns false after database mapping retries fail with Cocoa4097; asynchronous database seeding completion remains unmeasured.
-Evidence: .cache/evidence/display-false-branch-database-20261029-r6/report.md
-Next: Follow the original asynchronous seeding and mapdb endpoint operations after synchronous bootstrap returns with output01 to locate the client's mapping failure.
+Blocker: Original lsd's asynchronous bundle enumeration returns false and its worker calls setSeedingComplete:NO before returning; the lower enumeration failure remains unmeasured.
+Evidence: .cache/evidence/display-async-seeding-mapdb-20261029-r7/report.md
+Next: Follow the actual lower bundle-enumeration operation that produces Boolean0 and join its return to the original consumer.
+
+## Asynchronous seeding worker and completion, 2026-10-29
+
+Original lsd11015/birth3055168 dispatches seeding with output01, then the
+copied block executes on worker11194/birth3097628 with identical invoke,
+builder and flags9. Original bundle enumeration returns Boolean0; its original
+worker consumes that result and calls setSeedingComplete:NO through syncWrite.
+The callback has nil error, the context matches synchronous bootstrap, and the
+worker reaches group leave and returns to its original caller. Seeding is
+incomplete despite the worker finishing. The earlier01 write is preparation.
+The lower operation inside enumeration that causes false remains unmeasured.
+
+Original registration again returns Boolean0 with Cocoa4097 and an INVALID
+proxy. Its pid124 error text is not joined to Linux lsd identity or attributed
+to this enumeration. Full operation and consumer identities, live original
+instruction bytes and causal assertions are retained. No GUI claim.
+
+Frozen593-file source passes111 pre-attach checks;14 affected checks pass,
+including a separate worker thread, ordinary signal, trap and fault. The
+predecessor's final source2, qualification inputs, allowed hashes and115-check
+coordinator staged result verify. Only original2 launches originals; preparation
+refusals are retained. No full discovery or repeated hook run.
+Controller failure is null, observation_qualified false, observer cleanup errors
+empty, and five staging reversals pass. Backend128MiB cap stays unchanged.
+Automatic and independent restoration pass supervisor11396/birth3103661,
+server11404/birth3103673, ten providers,687 assets, owner/Mach/input/bridge
+and quiet census checks. Bridge2975466 remains live. No provider repair,
+shared gate or metric edit; packed-layout30ae81a remains uninstalled.
+
+Evidence: `.cache/evidence/display-async-seeding-mapdb-20261029-r7/report.md`.
+Changes unstaged; commit pending coordinator. Saved provider stops and GLM
+small-task-only through2026-11-02T10:00Z remain in force.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## False defaults branch and synchronous database bootstrap, 2026-10-29
 
