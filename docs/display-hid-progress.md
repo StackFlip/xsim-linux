@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim remains in host dyld before main while its registrar waits in Apple's launch_sim_find_endpoint for Mach message 702 until SIGALRM.
-Evidence: .cache/evidence/display-backboardd-hid-registrar-20261029-r5/report.md
-Next: Correct the measured excess SIGTRAP delivery in concurrent receiver qualification, retain the live guard, and reverify the authenticated current lifetimes before measuring the endpoint-find receiver and parent loader work.
+Blocker: Original launchd_sim's continuation from its Network.framework pread to backboardd startup is unmeasured after successful endpoint registration.
+Evidence: .cache/evidence/display-backboardd-hid-receiver-20261029-r8/report.md
+Next: Measure original launchd_sim's continuation and main entry after the bounded Network.framework pread, then backboardd startup on the unchanged owned composition.
 
 ## Auxiliary HID owner, 2026-10-29
 
@@ -354,5 +354,30 @@ restoration or original functionality follows from these idle checks.
 R6 pre19/final20 and coordinator staged8 remain separate; no staged check,
 broad discovery, staging, commit, delegation or provider installation occurs.
 R5 remains the last original measurement and the Status Blocker/Evidence stay.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Qualified receiver and original registration, 2026-10-29 round 8
+
+Evidence: `.cache/evidence/display-backboardd-hid-receiver-20261029-r8/report.md`.
+Strict26 passes with exact4/4 handlers, eight hooks, per-thread counts, joins,
+thread creation/exit, detach and SIGSEGV termination. The live guard requires
+complete exact-source qualification and authenticated current lifetimes.
+Qualification1 source-drift refusal and all synthetic failures remain; r7
+staged15 includes an expectedFailure and is not qualification. One original
+attempt, no replay or observer incident, measures both Mach702 requests into
+server copyout and registrar find-before3/register0/find-after0. The initial
+receiver token joins trampoline tank7430/PID257; later send/copyout space joins
+parent7402/PID253 without inferring a transfer mechanism. Original mapped Apple
+caller proof remains. Parent's bounded Network.framework pread has rax256,
+count256/offset12236288; no main-watch hit before intentional debugger detach.
+Controller SIGINT after registration is an intentional bound (outer254), not
+full boot success. Unregister/unload0; host-label removals1 and zombies remain.
+Independent final idle passes on unchanged6816/6831, ten hashes, power/inhibitor,
+frozen sources, alias, read-only mounts and absent originals/tracers/sockets.
+No backboardd startup, input or acceptance proof follows. Shared gate row is
+left for coordinator reconciliation under the no-shared-docs instruction.
+No staging, commits, provider stops or delegation; saved routing/stops hold.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

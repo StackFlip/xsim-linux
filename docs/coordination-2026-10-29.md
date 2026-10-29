@@ -1,5 +1,23 @@
 # Coordination, 2026-10-29
 
+## HID r8 registration and staged-export correction, 2026-10-29
+
+Displayr10 is committed as `c70a61a` with118 normal staged checks; displayr11 is dispatched via its coordinator evidence receipt. Metrics `5735a39` stop at `[dcda070,8675e6c,a96f29a,0e4b885]` with75/63/12 andGUI0/4. Kernelr16 has returned and read-only review is pending; auxiliaryr13 remains a separate dispatched scope.
+
+Read-only HID r8 integration review is ready for the four exact paths/hashes in coordinator-review.json, based on 0e4b885. All four owned files, 137 evidence files and 43 large artifacts match their manifest; all 16 qualification inputs match the current sources. No blocking integration defect was found. The coordinator's normal staged hook remains pending; this reviewer ran no tests or probes and touched no container, shared document, source or index.
+
+Strict qualification2 passes 26 checks before the original launch, without skips or expectedFailure masking. Its raw concurrent fixture records exact rt4/trap4, eight hooks across two workers with four each, four user-trap deliveries, matching receiver/copyout spaces, thread creation/exit, SIGSEGV, detach and fixture-11. SIGTRAP stays nopass for hardware hooks; only stopped user traps with nonpositive si_code are explicitly delivered. Existing assertions remain and stronger thread/trap assertions were added. Baseline and delivery failures, qualification1 source-drift refusal and its explicitly reconstructed snapshot remain separate from this strict pass.
+
+One original attempt joins both registrar Mach702 payloads and authenticated Apple liblaunch_sim callsites to server copyout entries. The first destination token identifies trampoline7430/PID257; the later token identifies parent7402/PID253. No transfer mechanism or copyout return/Apple consumer is inferred. Registrar find-before3/register0/find-after0, exit0 in106.841341s and verified EUID1000/restoration0 establish registration success on this composition. Preserve this success in the continuation.
+
+The intentional parent snapshot samples Network.framework pread with rax256/count256/offset12236288; neither a failing backend nor storage latency follows. Parent main, backboardd startup, production pointer/HID consumption and all four GUI acceptance checks remain unproved. Controller254/KeyboardInterrupt, label-removal1 and zombies are retained alongside unregister/unload0. R6 lost2545/2560 lifetimes, r7 nonqualifying expectedFailure and r4 full-suite timeout remain historical limits.
+
+Independent before/final receipts preserve current6816/6831 births, namespaces, hashes, parent/prefix and all-thread tracer0; ten installed providers, frozen power/input, active inhibitor, relative alias, read-only mounts and absent originals/private frame/input sockets pass. Reviewed commands stay in the auxiliary owner scope; this review performs no fresh live or protected-owner verification. Reconcile the shared gate row using porting-gate-row.md without changing acceptance or blocker counts; continue with next-owned-brief.md under saved provider routing/stops.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+The first normal staged hook failed at test_controller_authenticates_in_owned_container because an absolute mock baseline escaped staged ROOT. Its exact command/exit/streams and retained staged tree are preserved as coordinator-staged-hook-attempt1 files. The narrowly scoped correction changes only the mock baseline path and expected translation, preserving assertions; the retained-tree failure reproduces before and three focused cases pass after. coordinator-test-portability-fix.json records old/new test hashes and1361 unchanged preservation hashes. The original pre-attach26 receipt still describes its frozen original test, not this post-capture portability correction. Runtime tools, original captures and manifests remain unchanged.
+
 ## Display r10 internal reply error; metrics checkpoint, 2026-10-29
 
 Metrics `5735a39` integrate `[dcda070,8675e6c,a96f29a,0e4b885]` with75/63/12 andGUI0/4 unchanged,2289 result pins and117historical pins. HIDr8 original registration0 is reviewed but its normal staged hook failed a test baseline path outside the staged ROOT; exact failed receipts and held documents are preserved in its evidence. A test-only portability correction is dispatched; runtime evidence is not altered or counted as a successful commit.

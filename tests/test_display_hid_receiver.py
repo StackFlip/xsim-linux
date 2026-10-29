@@ -12,6 +12,25 @@ class Receiver(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"multithread signal qualification required"):
             m.attach(1,"unknown")
 
+    def test_invalid_complete_receipt_never_attaches(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            receipt=Path(d)/'receipt.json';receipt.write_text('{}')
+            with patch.object(m.subprocess,'call') as call:
+                with self.assertRaises((KeyError,ValueError)):
+                    m.attach(1,'unknown',receipt,'untrusted-baseline')
+                call.assert_not_called()
+
+    def test_controller_authenticates_in_owned_container(self):
+        from unittest.mock import patch
+        import verify_display_backboardd_hid as controller
+        baseline=controller.ROOT/'baseline.json'
+        with patch.object(controller.subprocess,'check_output',return_value='[]') as call:
+            self.assertEqual(controller.current_lifetimes(baseline),[])
+            command=call.call_args.args[0]
+            self.assertEqual(command[:len(controller.D)],controller.D)
+            self.assertEqual(command[-2:],['--baseline','/workspace/baseline.json'])
+
     def test_server_message_signals_and_fault(self):
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
             p=Path(d);src=p/'fixture.c';exe=p/'fixture'
@@ -46,7 +65,6 @@ int main(){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,
                 if t.poll() is None:t.kill();t.wait()
                 t.stdout.close()
 
-    @unittest.expectedFailure  # r7: measured trap redelivery defect; live gate stays closed.
     def test_multithread_cli_signals_hooks_exit_and_fault(self):
         """Concurrent workers, post-attach creation/exit, real GDB resume/detach."""
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
@@ -105,6 +123,9 @@ int main(){
             sends=[r for r in rows if r['operation']=='ipc_kmsg_send']
             copies=[r for r in rows if r['operation']=='ipc_kmsg_copyout']
             self.assertEqual(len(sends),4)
+            from collections import Counter
+            self.assertEqual(sorted(Counter(tuple(r['thread']) for r in rows).values()),[4,4])
+            self.assertEqual(len([l for l in result.stdout.splitlines() if l.startswith('RECEIVER_USER_TRAP ')]),4)
             self.assertEqual(sorted(r['receiver_space'] for r in sends),sorted(r['copyout_space'] for r in copies))
             self.assertTrue(all(r['proof'] for r in rows))
             self.assertIn('New Thread',result.stdout)
