@@ -67,6 +67,10 @@ def run():
     from tools.observer_mapped_image import checked_image_site
     c=json.loads(os.environ['XSIM_BOOTSTRAP_CONFIG']);out=Path(c['directory'])
     inf=gdb.selected_inferior();events=out/'events.jsonl'
+    sources={str(Path(__file__).resolve()):hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+    for name in ['observe_filesystem_identity_demand.py','observer_mapped_image.py']:
+        path=Path(__file__).with_name(name).resolve();sources[str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
+    (out/'active-sources.json').write_text(json.dumps(dict(gdb_pid=os.getpid(),gdb_version=gdb.VERSION,sources=sources),indent=2)+'\n')
     def birth(path):
         try:
             raw=Path(path,'stat').read_text();return raw[raw.rindex(')')+2:].split()[19]
@@ -191,6 +195,7 @@ def run():
                             entry['target']=target;entry['target_auth']=auth(target) if target else None
                         emit('account_entry',api=kind,entry=entry)
                         pending[(key,kind,rsp+8)]=entry;BP(word(rsp),kind+'_return',(key,rsp+8))
+                elif kind=='fixture_parent':emit('fixture_parent',pid=gdb.selected_inferior().pid)
                 elif kind in ('job_start','job_child','runtime_fork'):
                     fields=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},frames=caller_chain())
                     if kind!='runtime_fork':
@@ -296,10 +301,11 @@ def run():
             for site in config['sites']:BP(site['address'],site['name'])
             emit('transition_rearmed',config=config,identity=demand.identity(child))
             return True
-        demand=Demand(emit,fork_sites,exec_sites,rearm_sites)
+        demand=Demand(emit,fork_sites,exec_sites,rearm_sites,config=c)
     try:
         snapshot()
-        for site in c['sites']:BP(site['address'],site['name'])
+        for site in ([] if c.get('exec_child') else c['sites']):BP(site['address'],site['name'])
+        if c.get('exec_child'):demand.begin_transition(inf)
         emit('armed',maps=Path('/proc',str(inf.pid),'maps').read_text())
         (out/'armed').touch()
         if c.get('fixture_go'):Path(c['fixture_go']).touch()

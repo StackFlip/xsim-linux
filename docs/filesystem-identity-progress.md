@@ -1,7 +1,30 @@
 ## Status
-Blocker: Original launchd_sim's helper lookup has no proved consuming return after host launchd's demand child resolves UID 1000 and enters spawn; the debugger loses the child's exec transition to stale parent breakpoints.
-Evidence: .cache/evidence/filesystem-identity-account-provisioning-20261029-r11/report.md
-Next: Qualify an observer that isolates parent and exec-child address spaces, then measure the child's exec/check-in and the queued lookup's consuming request/reply/return.
+Blocker: Original launchd_sim's helper completes its lookup and spawn request but enters request 705 with no captured consuming return or original lsd birth.
+Evidence: .cache/evidence/filesystem-identity-exec-isolation-20261029-r12/report.md
+Next: Measure request 705's consuming operation, reply and return, then child 48's continuation toward original lsd.
+
+## Separate exec-child controller measurement, 2026-10-29
+
+R12's stronger synthetic fixture and all 25 qualification checks pass before one
+bounded original run. Separate GDB controllers preserve the parent's breakpoints
+while the child unmaps a separate parent code page and execs a differently mapped
+PIE; ordinary signals, trap delivery and fault capture also pass. Active source
+receipts match the exact qualification inputs.
+
+Original demand child 146 completes Linux exec, remaps the pinned host launchd,
+and completes per-user check-in 402/502. Its actual receive consumes the helper's
+pending lookup; joined server copy-out, forwarded lookup, reply and helper return
+prove completion. Original launch_sim_spawn then reports success with child 48.
+The next request 705 has no captured return, and original lsd remains unobserved.
+A later demand child 185 has a retained debugger exit/register race. Helper exit 1
+is separate from a sampled API return. No Simulator acceptance check advances.
+
+Account/provider transactional restoration and independent stopped archive
+readback pass, and xsim-native ends stopped. Exact hashes, indexed events,
+qualification, all attempts and limits are in the report and finalization.
+No full discovery or normal staged hook runs; coordinator commit remains pending.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Descriptor registry component, 2026-10-29
 

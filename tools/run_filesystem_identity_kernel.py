@@ -447,6 +447,7 @@ def recipient_inner(action):
     for name in ['tmp','Library/Logs','var/run']:(DATA/'device/data'/name).mkdir(parents=True,exist_ok=True)
     prepare_launch_data(DATA,prefix,'org.xsim.device.cf147007-324f-4105-8197-3b6723d1e046.launchd_sim')
     env=['env','DPREFIX='+str(prefix),'DSERVER_LOG_LEVEL=debug']
+    checked_reverse('disk-floor-candidate',['python3','/workspace/tools/disk_floor.py'])
     record('candidate-start',env+['timeout','--kill-after=3','30','darling','shell','/usr/bin/id'],40)
     from tools.run_bootstrap_lsd_user_container import census
     servers=[p for p in census() if p['comm']=='darlingserver' and p['state'] not in ['Z','X']]
@@ -462,6 +463,7 @@ def recipient_inner(action):
     try:
         durable_json(DATA/'enumeration-not-run.json',dict(fresh_result=False,retained_result=-13,omitted_rows=False,reason='No per-run authored probe staged; retain predecessor enumeration only.'))
         caller=env+['timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
+        checked_reverse('disk-floor-parent',['python3','/workspace/tools/disk_floor.py'])
         record('load-original-parent',caller+['load','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
         record('parent-list',caller+['list'],75)
         spec=json.loads((prepared/'run-spec.json').read_text())
@@ -670,6 +672,7 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
     observer=Path('/workspace/tools/observe_filesystem_identity_helper.py')
     receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
     if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('helper launch qualification mismatch')
+    checked_reverse('disk-floor-helper',['python3','/workspace/tools/disk_floor.py'])
     directory=DATA/'bootstrap-helper';directory.mkdir()
     from tools.run_bootstrap_lsd_user_container import census
     targets=[p for p in census() if p['argv'] and p['argv'][0]=='/usr/libexec/shellspawn' and p['state'] not in ['Z','X']]

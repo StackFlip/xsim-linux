@@ -1,5 +1,10 @@
 """Fork, executable and terminal-outcome observation in the host debugger."""
 import hashlib
+import os
+import signal
+import subprocess
+import json
+import time
 from pathlib import Path
 
 
@@ -8,11 +13,11 @@ def demand_job(raw):
 
 
 class Demand:
-    def __init__(self, emit, fork_sites=None, exec_sites=None, rearm_sites=None):
+    def __init__(self, emit, fork_sites=None, exec_sites=None, rearm_sites=None, config=None):
         import gdb
-        self.emit=emit;self.parent=gdb.selected_inferior();self.caught=False
+        self.config=config or {};self.controllers=[];self.handed=set();self.emit=emit;self.parent=gdb.selected_inferior();self.caught=False
         self.catches=[];self.seen=set();self.fork_sites=fork_sites;self.exec_sites=exec_sites;self.cloned=set();self.transition_requested=None;self.transitions={};self.rearm_sites=rearm_sites
-        for cmd in ['set detach-on-fork off','set follow-fork-mode parent','set follow-exec-mode new','set schedule-multiple on','catch fork','catch vfork','catch exec','catch syscall execve execveat exit exit_group']:
+        for cmd in ['set detach-on-fork off','set follow-fork-mode parent','set follow-exec-mode '+('same' if self.config.get('exec_child') else 'new'),'set schedule-multiple on','catch fork','catch vfork','catch exec','catch syscall execve execveat exit exit_group']:
             gdb.execute(cmd,to_string=True)
         self.catches=list(gdb.breakpoints())
         gdb.events.new_thread.connect(self.new_thread)
@@ -25,9 +30,40 @@ class Demand:
         before=set(gdb.breakpoints())
         gdb.execute('catch syscall mmap mprotect munmap',to_string=True)
         added=[b for b in gdb.breakpoints() if b not in before]
-        for b in added:gdb.execute('condition %d $_inferior != %d'%(b.number,self.parent.num),to_string=True)
+        for b in added:gdb.execute('condition %d $_inferior %s %d'%(b.number,'==' if self.config.get('exec_child') else '!=',self.parent.num),to_string=True)
         self.catches.extend(added);self.transitions[child.pid]=added
         self.emit('transition_begin',identity=self.identity(child))
+
+    def handoff(self, child):
+        """Detach a stopped child before a separate GDB installs any locations."""
+        import gdb
+        if child.pid in self.handed:raise RuntimeError('duplicate child handoff')
+        self.handed.add(child.pid)
+        identity=self.identity(child)
+        directory=Path(self.config['directory'])/('exec-child-'+str(child.pid))
+        directory.mkdir()
+        config={**self.config,'pid':child.pid,'starttime':identity['birth'],
+                'directory':str(directory),'exec_child':True,'seconds':min(100,self.config.get('seconds',100))}
+        config.pop('fixture_go',None)
+        (directory/'config.json').write_text(json.dumps(config,indent=2)+'\n')
+        os.kill(child.pid,signal.SIGSTOP)
+        # Removing all child sites also removes its return sites. Parent sites
+        # remain exclusively in this controller after detach destroys child pspace.
+        if self.exec_sites:self.exec_sites(child)
+        gdb.execute('inferior %d'%child.num,to_string=True)
+        result=gdb.execute('detach',to_string=True)
+        gdb.execute('inferior %d'%self.parent.num,to_string=True)
+        stdout=(directory/'gdb.stdout').open('w');stderr=(directory/'gdb.stderr').open('w')
+        command=['gdb','-q','-nx','-batch','-p',str(identity['pid']),'-x',str(Path(__file__).with_name('observe_filesystem_identity_bootstrap.py'))]
+        started=time.monotonic()
+        process=subprocess.Popen(command,env={**os.environ,'XSIM_BOOTSTRAP_CONFIG':json.dumps(config)},stdout=stdout,stderr=stderr)
+        self.controllers.append((process,directory,command,started,stdout,stderr))
+        deadline=time.monotonic()+15
+        while not (directory/'armed').exists():
+            if process.poll() is not None or time.monotonic()>deadline:raise RuntimeError('exec child controller not armed: '+(directory/'gdb.stderr').read_text())
+            time.sleep(.01)
+        os.kill(identity['pid'],signal.SIGCONT)
+        self.emit('exec_child_handoff',identity=identity,command=command,directory=str(directory),detach=result,parent_pid=self.parent.pid,parent_gdb_pid=os.getpid(),child_gdb_pid=process.pid,locations=[dict(number=b.number,inferior=b.inferior,locations=[dict(address=l.address,thread_groups=list(l.thread_groups)) for l in b.locations]) for b in gdb.breakpoints() if b.type==gdb.BP_BREAKPOINT])
 
     def new_thread(self,event):
         child=event.inferior_thread.inferior
@@ -48,7 +84,7 @@ class Demand:
         inf=gdb.selected_inferior()
         if self.transition_requested:
             child=self.transition_requested;self.transition_requested=None
-            self.begin_transition(child);self.caught=True
+            self.handoff(child) if not self.config.get('exec_child') else self.begin_transition(child);self.caught=True
             return
         if inf.pid and inf.pid not in self.seen:
             self.seen.add(inf.pid)
@@ -100,6 +136,14 @@ class Demand:
         gdb.events.new_thread.disconnect(self.new_thread);gdb.events.stop.disconnect(self.stop);gdb.events.exited.disconnect(self.exited)
         for bp in self.catches:
             if bp.is_valid():bp.delete()
+        for process,directory,command,started,stdout,stderr in self.controllers:
+            try:code=process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                process.send_signal(signal.SIGINT)
+                try:code=process.wait(timeout=10)
+                except subprocess.TimeoutExpired:process.kill();code=process.wait()
+            stdout.close();stderr.close()
+            (directory/'receipt.json').write_text(json.dumps(dict(command=command,exit_code=code,elapsed_seconds=time.monotonic()-started,stdout_sha256=hashlib.sha256((directory/'gdb.stdout').read_bytes()).hexdigest(),stderr_sha256=hashlib.sha256((directory/'gdb.stderr').read_bytes()).hexdigest()),indent=2)+'\n')
         for inf in gdb.inferiors():
             if inf.pid and inf.num!=self.parent.num:
                 gdb.execute('inferior %d'%inf.num,to_string=True)

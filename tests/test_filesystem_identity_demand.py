@@ -26,30 +26,45 @@ class DemandTests(unittest.TestCase):
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <sys/mman.h>
+#include <fcntl.h>
+void *region;
 struct pw {char *name,*passwd;uint32_t uid,gid;long change;char *class,*gecos,*home,*shell;long expire;int fields;};
 struct pw account={"xsim","*",1000,1000,0,"","Darling User","/home/xsim","/bin/sh",0,0};
-__attribute__((noinline)) void spawn(void *pid,char *path){execl(path,path,"child",NULL);}
+__attribute__((noinline)) void spawn(void *pid,char *path){if(munmap(region,4096))_exit(91);execl(path,path,"child",NULL);}
 __attribute__((noinline)) void job_child(void *job){}
 __attribute__((noinline)) void* account_file_user_byuid(long module,long uid){return 0;}
 __attribute__((noinline)) FILE* account_fopen(char *path,char *mode){return fopen(path,mode);}
 __attribute__((noinline)) void* account_getpwuid(long uid){FILE*f=account_fopen("/dev/null","r");fclose(f);account_file_user_byuid(1,uid);return &account;}
-void h(int s){}
+void h(int s){if(s==SIGTRAP)write(1,"trap\n",5);else write(1,"rt\n",3);}
 int main(int c,char**v){if(c==2){signal(SIGRTMIN+1,h);signal(SIGTRAP,h);raise(SIGRTMIN+1);__asm__ volatile("int3");*(volatile int*)0=1;}
+int fd=open(v[3],O_RDONLY);region=mmap((void*)0x500000000000,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED_NOREPLACE,fd,0);if(region==MAP_FAILED)return 90;close(fd);
 prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);FILE*f=fopen(v[1],"w");fclose(f);while(access(v[2],F_OK))usleep(1000);
-if(!fork()){char job[640]={0};strcpy(job+574,"com.apple.launchd.peruser.1000");job_child(job);account_getpwuid(1000);char target[4096];snprintf(target,sizeof(target),"%s-child",v[0]);spawn(0,target);_exit(9);}int s;wait(&s);if(!fork())_exit(37);wait(&s);return 0;}
+if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};strcpy(job+574,"com.apple.launchd.peruser.1000");job_child(job);account_getpwuid(1000);char target[4096];snprintf(target,sizeof(target),"%s-child",v[0]);spawn(0,target);_exit(9);}int s;wait(&s);((void(*)(void))region)();if(!fork())_exit(37);wait(&s);return 0;}
 ''')
             subprocess.run(['gcc','-g','-no-pie',str(src),'-o',str(binary)],check=True,capture_output=True)
             subprocess.run(['gcc','-g','-fPIE','-pie',str(src),'-o',str(binary)+'-child'],check=True,capture_output=True)
-            p=subprocess.Popen([str(binary),str(out/'ready'),str(out/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            region=out/'parent-code';region.write_bytes(b'\xc3'+b'\x90'*4095)
+            p=subprocess.Popen([str(binary),str(out/'ready'),str(out/'go'),str(region)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
             try:
                 deadline=time.monotonic()+5
                 while not (out/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
                 raw=Path('/proc',str(p.pid),'stat').read_text()
                 config=dict(pid=p.pid,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=8,fixture_go=str(out/'go'),images={str(binary):dict(sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),aliases=[str(binary)])},sites=[dict(name='job_child',address=int(next(l.split()[0] for l in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if l.endswith(' job_child')),16))],demand=True)
                 syms={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
+                config['images'][str(region)]=dict(sha256=hashlib.sha256(region.read_bytes()).hexdigest(),aliases=[str(region)])
+                config['sites'].append(dict(name='fixture_parent',address=0x500000000000))
                 config['sites'] += [dict(name=n,address=syms[n]) for n in ['account_getpwuid','account_file_user_byuid','account_fopen','spawn']]
                 r=subprocess.run(['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(Path(__file__).resolve().parents[1]/'tools/observe_filesystem_identity_bootstrap.py')],env={**os.environ,'XSIM_BOOTSTRAP_CONFIG':json.dumps(config)},capture_output=True,text=True,timeout=15)
-                rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
+                parent_rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
+                children=list(out.glob('exec-child-*/events.jsonl'))
+                rows=parent_rows+[json.loads(l) for childlog in children for l in childlog.read_text().splitlines()]
+                self.assertEqual(len(children),1,r.stdout+r.stderr+str(rows))
+                self.assertTrue(any(row['kind']=='fixture_parent' and row['pid']==p.pid for row in parent_rows),r.stdout+r.stderr+str(rows))
+                self.assertTrue(any(row['kind']=='exec_child_handoff' for row in parent_rows))
+                child_rows=[json.loads(l) for l in children[0].read_text().splitlines()]
+                self.assertTrue(any(row['kind']=='demand_stop' and row['registers']['orig_rax']==11 and row['details'].get('reason')=='syscall-return' for row in child_rows),str(child_rows))
+                self.assertFalse(any(row['kind']=='fixture_parent' for row in child_rows),str(child_rows))
                 self.assertFalse([r for r in rows if r['kind']=='error'],r.stdout+r.stderr+str(rows))
                 self.assertTrue(any(r['kind']=='account_return' for r in rows),r.stdout+r.stderr+str(rows))
                 self.assertEqual(next(r['result'] for r in rows if r['kind']=='account_return' and r['api']=='account_file_user_byuid'),0)
@@ -67,7 +82,9 @@ if(!fork()){char job[640]={0};strcpy(job+574,"com.apple.launchd.peruser.1000");j
                 self.assertTrue(any(any(str(binary) in i.get('exe','') and b'child' in bytes.fromhex(i.get('cmdline','')) for i in r['inferiors']) for r in stops),r.stdout+r.stderr)
                 self.assertTrue(any(r['kind']=='signal' and r['signal']==11 for r in rows),r.stdout+r.stderr)
                 self.assertTrue(any(r['kind']=='demand_exit' and r['exit_code']==37 for r in rows),r.stdout+r.stderr)
-                self.assertTrue(any(len(r['inferiors'])>1 for r in stops))
-                p.communicate(timeout=5)
+                self.assertTrue(all(len(r['inferiors'])==1 for r in child_rows if r['kind']=='demand_stop'))
+                stdout,stderr=p.communicate(timeout=5)
+                self.assertIn(b'rt\n',stdout)
+                self.assertIn(b'trap\n',stdout)
             finally:
                 if p.poll() is None:p.kill();p.wait()
