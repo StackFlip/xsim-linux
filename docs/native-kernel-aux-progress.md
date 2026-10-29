@@ -1,7 +1,50 @@
 ## Status
 Blocker: Original lsd returns null from contentsOfDirectoryAtURL and its immediate retain of that nil result returns 0, while the following defaults branch and userContainerURL call remain unobserved before cleanup.
 Evidence: .cache/evidence/native-post-directory-null-20261029-r18/claude-continuation/report.md
-Next: Join this original lsd directory call to its exact lower attribute arguments, installed producer and return before comparing it with the counted display rejection.
+Next: Authenticate the current System-path transport's immediate installed issuing caller, effective request and paired completion without replaying exhausted R19.
+
+## Coordinator R19 review and selected transport grant, 2026-10-29
+
+The [review](../.cache/evidence/native-directory-attribute-producer-20261029-r19/coordinator-review.json) verifies both exact163-test generations and all3/3 attempts; R18 remains the farther nil-retain frontier. Two raw validation files are unreadable to the reviewer, so complete raw-tree rehash is not claimed. Attempt1's automatic restoration remains false, with separate stopped recovery/readbacks; whole process/mountinfo snapshots differ. Source1's incorrect lower-image mapping never executes, and corrected source2 never attaches. These limits and the original reports remain unchanged.
+
+Pending19 has only40 bytes with a29822 declared size; no valid full request, endpoint or backend follows. Lookup18 transport0 is not System-path completion. The next distinct three-path grant authenticates the immediate installed issuer, effective request and paired return within that selected owner bracket; it is not a fourth R19 attempt or a repeat to regain R18.
+
+
+## Directory producer question unreached within three bounded attempts, R19, 2026-10-29
+
+Evidence: `.cache/evidence/native-directory-attribute-producer-20261029-r19/report.md`.
+No fresh directory call or lower attribute request is captured. Attempt1 has no
+lsd match and automatic restoration fails at the live-owner overwrite refusal;
+stopped recovery restores the hash-pinned authored adapter and saved device,
+then independent provider/account/device/exposure equality passes. Attempt2
+executes original lsd166/birth5826589 LC_MAIN and the System-container path caller,
+then ends bounded with40 events before that call returns. Same-birth all-task
+detach and automatic/independent restoration pass. Attempt3 fails candidate-start
+with `Cannot open mnt namespace file: No such file or directory`, before original
+Apple startup; automatic and independent restoration pass. All3 attempts are
+consumed. Final independent stopped readbacks show exited/137, running false/PID0.
+
+Two fresh frozen exact-input strict qualifications each pass163 tests with zero
+failures/errors/skips. The selected observer rotates lower producer sites within
+four slots and retains the420/360/130/130/+180 bounds. Frozen auxiliary94f59b4f
+statically derives getattrlist0x43f0, option-test0x2626/target0x29cb; no execution
+at these sites is claimed. Source2 corrects its simulator mapping to the overlay
+libxsim_kernel.dylib after reading R18's actual end maps; attempt2 retains source1
+and never reaches that site. Source2's attempt3 stops earlier. No inference from
+display9a475058/options0x29 or historical nil/errno follows. Exact24-byte tuple,
+path, capacity/options/dirfd, producer/raw/public errno/output join remain missing.
+
+Every original launch has a passing disk-floor receipt; the frozen tool is a
+qualified dependency. No provider repair/receiving, prefix replacement, shared
+documentation/index, staging, commit or delegation. R18 closes2/3; its nil retain
+is not replayed. Status retains R18's stronger measured result. Historical red
+1705/41/16 and1684/44/16 scopes/provenance, R15 owner assertion, R13/R14 lifetimes,
+all unreadable/rehash/detach/receiving holds and pending89 remain unchanged; no full
+discovery. Next measured question is completion of this selected lsd System path
+request before the still-missing directory→installed-producer join. New dispatch
+required; no attempt4 or backend/metrics/GUI claim.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R18 corrections and next argument/producer join, 2026-10-29
 

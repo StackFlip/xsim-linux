@@ -3,6 +3,11 @@ from copy import deepcopy
 from tools.observe_native_launchctl_reply import configure as transport_config
 
 HELPERS = r'''
+def directory_request(kind,r):
+    owner=user_owners.get(user_key())
+    if not owner or r['rsp']>=owner['rsp']:
+        raise ValueError('lower attribute call outside selected directory lifetime/stack')
+    return dict(attr_request(kind,r),directory_owner=owner,lifetime=user_key(),frames=user_chain(r))
 outer_calls={}
 def outer_begin(r):
     entry=dict(lifetime=user_key(),rsp=r['rsp'],receiver=r['rdi'],selector=string(r['rsi']),site=r['rip'],return_pc=r['rip']+6)
@@ -297,13 +302,69 @@ def stage_url_consumer(config,image):
     stages["user_entry"].setdefault("remove",[]).extend(sites)
     return config
 
+def stage_directory_producer(config,provider):
+    """Retire transport watches during one directory lifetime; rotate one lower site."""
+    import hashlib,struct
+    from xsim.macho import MachO
+    from pathlib import Path
+    provider=Path(provider);kernel=MachO.open(provider/'libsystem_kernel.dylib')
+    path=provider/'libxsim_kernel_sim.dylib';raw=path.read_bytes();adapter=MachO(raw)
+    def checked(m,vm,expected):
+        data=bytes.fromhex(expected);off=m.file_offset(vm)
+        if m.data[off:off+len(data)]!=data:raise ValueError('directory producer site bytes differ')
+        return vm
+    wrapper=kernel.symbols['_getattrlist']
+    checked(kernel,wrapper,'b8dc000000e8')
+    checked(kernel,wrapper+10,'483d01f0ffff720b')
+    public=adapter.symbols['_xsim_sys_getattrlist'];at=adapter.symbols['_xsim_sys_getattrlistat']
+    checked(adapter,public,'554889e54d89c14989c84889d14889f24889febffeffffff5de9')
+    # Derive the fullpath option test from this installed body's unique bytes.
+    begin=adapter.file_offset(at);end=adapter.file_offset(public)
+    pattern=bytes.fromhex('48f7c3daffffff0f85')
+    body=adapter.data[begin:end]
+    if body.count(pattern)!=1:raise ValueError('unique directory option branch required')
+    branch=at+body.index(pattern)
+    off=adapter.file_offset(branch)
+    taken=branch+13+struct.unpack_from('<i',adapter.data,off+9)[0]
+    text=next(x for x in adapter.segments if x.name=='__TEXT')
+    config['images']['directory_sim']=dict(image=config['images']['adapter']['image'],sha256=hashlib.sha256(raw).hexdigest(),text_vm=text.address,fat_offset=raw.find(adapter.data[:32]))
+    stages=config['stages']
+    call=stages['post_default_contents_call']
+    call.update(select_thread=True,scope=True,remove=['readiness_rpc_entry','readiness_rpc_return'],static_add=['post_default_contents_return','directory_public'])
+    call['capture']['error_slot']='r9'
+    ret=stages['post_default_contents_return']
+    ret['static_add']=[]
+    ret['remove']=['directory_'+n for n in ('public','sim','at','branch','taken','raw','cerror','errno_tls','errno_done','public_return')]
+    ret['capture']['error_slot']="opaque(saved['post_default_contents_call']['error_slot'],8)"
+    call['remember']=True
+    def stage(name,vm,image,capture,following=None):
+        stages['directory_'+name]=dict(vm=vm,image=image,selected_only=True,capture=capture)
+        if following:stages['directory_'+name]['static_add']=['directory_'+following]
+    stage('public',wrapper,'provider',dict(request="directory_request('getattrlist',r)"),'sim')
+    stages['directory_public']['remember']=True
+    stage('sim',public,'directory_sim',dict(request="directory_request('getattrlist',r)"),'at')
+    stage('at',at,'directory_sim',dict(request="directory_request('getattrlistat',r)"),'branch')
+    stages['directory_at']['remember']=True
+    stage('branch',branch,'directory_sim',dict(options='rbx',bytes='opaque(rip,13)',request="saved['directory_at']['request']"),'taken')
+    stage('taken',taken,'directory_sim',dict(raw_candidate='r14',bytes='opaque(rip,32)'),'raw')
+    stage('raw',wrapper+10,'provider',dict(response="attr_result(saved['directory_public']['request'],rax)"),'cerror')
+    stages['directory_raw'].update(next_address="saved['directory_public']['request']['return_address']",add=['directory_public_return'])
+    cerror=config['derived_lower_sites']['cerror']
+    stage('cerror',cerror,'provider',dict(errno_argument='rdi'),'errno_tls')
+    stage('errno_tls',cerror+48,'provider',dict(pointer='word(rsp-0x28)',before='opaque(word(rsp-0x28),4)'),'errno_done')
+    stages['directory_errno_tls']['remember']=True
+    stage('errno_done',cerror+65,'provider',dict(tls_storage="opaque(saved['directory_errno_tls']['pointer'],4)"))
+    stage('public_return',0,'provider',dict(response="attr_result(saved['directory_public']['request'],rax)",signed32='(rax & 0xffffffff)-0x100000000 if rax & 0x80000000 else rax & 0xffffffff',stack_matches="rsp==saved['directory_public']['request']['entry_rsp']+8"))
+    config['directory_derived']=dict(public=wrapper,sim=public,at=at,branch=branch,taken=taken,adapter_sha256=hashlib.sha256(raw).hexdigest())
+    return config
+
 def render(config,source_root=None):
     from tools.observe_native_volume_attributes import render as volume_render
     script=volume_render(config,source_root)
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, outer_begin=outer_begin, outer_end=outer_end,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, directory_request=directory_request, outer_begin=outer_begin, outer_end=outer_end,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     # Stamp arming in the watcher's clock domain (CLOCK_MONOTONIC is shared).
@@ -320,7 +381,7 @@ def prepare_capture(controller):
     r=controller
     original=json.loads((r.DATA/'bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
     config=configure(volume_config(original,r.PREPARED),r.FROZEN/'provider/libsystem_kernel.dylib')
-    r.USER_CONFIG=stage_readiness(config,r.RT/'usr/libexec/lsd')
+    r.USER_CONFIG=stage_directory_producer(stage_readiness(config,r.RT/'usr/libexec/lsd'),r.FROZEN/'provider')
     r.USER_DEBUGGER=r.DATA/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
     assert r.sha(r.USER_DEBUGGER)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
     r.save('user-prepared',dict(config=r.USER_CONFIG,debugger_sha256=r.sha(r.USER_DEBUGGER)))

@@ -416,3 +416,62 @@ class PhaseAccountingTests(__import__('unittest').TestCase):
         self.assertGreaterEqual(phases['scans'],2)
         self.assertNotIn('debugger_popen',phases)
         self.assertFalse(records['missing-attachment']['ptrace_attached'])
+
+class DirectoryProducerTests(__import__('unittest').TestCase):
+    def production(self):
+        import json
+        from pathlib import Path
+        from tools.observe_native_user_container import stage_directory_producer
+        old=Path('/mnt/DATA/xsim-linux-cache/native-post-directory-null-20261029-r18/claude-continuation/run/attempt2/volume-config.json')
+        return stage_directory_producer(json.loads(old.read_text()),Path('/mnt/DATA/xsim-linux-cache/native-lsd-volume-attributes-20261028-r1/build-attempt1/provider'))
+
+    def test_frozen_sites_and_four_slot_schedule(self):
+        c=self.production();s=c['stages'];d=c['directory_derived']
+        self.assertEqual((d['sim'],d['at'],d['branch'],d['taken']),(0x43f0,0x2330,0x2626,0x29cb))
+        self.assertEqual(c['images']['directory_sim']['image'],c['images']['adapter']['image'])
+        self.assertEqual(d['adapter_sha256'],'94f59b4fdca8e96c1d07f373b7e97aa899cda417d81fa4d02668cfc71ca8b7b5')
+        active={'user_entry','readiness_rpc_entry','readiness_rpc_return','post_default_contents_call'}
+        for name in ['post_default_contents_call','directory_public','directory_sim','directory_at','directory_branch','directory_taken','directory_raw','directory_cerror','directory_errno_tls','directory_errno_done','directory_public_return','post_default_contents_return']:
+            self.assertIn(name,active)
+            for n in [name]+s[name].get('remove',[]):active.discard(n)
+            active.update(s[name].get('static_add',[])+s[name].get('add',[]))
+            self.assertLessEqual(len(active),4)
+            if name.startswith('directory_'):self.assertTrue(s[name]['selected_only'])
+        self.assertEqual(active,{'user_entry'})
+
+    def test_exact_capture_expressions_widths_outputs_and_refusals(self):
+        from tools.observe_native_user_container import HELPERS
+        from tools.observe_lsd_registration import BODY
+        from types import SimpleNamespace
+        # Execute production memory helpers and every new capture expression.
+        ns=dict(state=dict(events=[]),pathlib=__import__('pathlib'),struct=struct,gdb=SimpleNamespace(error=RuntimeError),CONFIG={'max_attribute_bytes':65536},selected_scope={'directory':True},pid=9)
+        exec(BODY[BODY.index('def memory('):BODY.index('def emit(')],ns)
+        exec(HELPERS,ns)
+        owner=dict(rsp=1000);key=(9,'10',11,'12')
+        ns.update(user_key=lambda:key,user_chain=lambda r:dict(candidates=[]),user_owners={key:owner},string=lambda a:'/actual/directory',memory=lambda a,n:bytes([45 if a==600 else 0])*n)
+        r=dict(rsp=900,rip=200,rdi=1,rsi=2,rdx=3,rcx=1084,r8=0x29,r9=0,r14=(1<<64)-45,rbx=0x29,rax=(1<<64)-45)
+        request=ns['directory_request']('getattrlist',r)
+        self.assertEqual(request['capacity'],1084);self.assertEqual(request['options'],0x29)
+        self.assertEqual(len(bytes.fromhex(request['attributes']['bytes'])),24)
+        self.assertEqual(len(bytes.fromhex(request['buffer_before']['bytes'])),1084)
+        at=ns['directory_request']('getattrlistat',dict(r,rdi=0xfffffffe,rcx=3,r8=1084,r9=0x29))
+        self.assertEqual(at['dirfd'],-2);self.assertEqual(at['capacity'],1084)
+        saved={'directory_public':dict(request=request),'directory_at':dict(request=at),'directory_errno_tls':dict(pointer=600)}
+        env=dict(ns,r=r,saved=saved,**r)
+        for role,spec in self.production()['stages'].items():
+            if role.startswith('directory_') and role not in ('directory_call','directory_return'):
+                for field,expr in spec.get('capture',{}).items():
+                    value=eval(expr,{'__builtins__':{}},env)
+                    if field=='response':
+                        self.assertEqual(value['raw_result_signed64'],-45)
+                        self.assertTrue(value['buffer_unchanged'])
+                    if field=='signed32':self.assertEqual(value,-45)
+                    if field=='tls_storage':self.assertEqual(value['bytes'],'2d2d2d2d')
+        ns['user_key']=lambda:(9,'10',11,'13')
+        with self.assertRaisesRegex(ValueError,'lifetime/stack'):ns['directory_request']('getattrlist',r)
+        ns['user_key']=lambda:key
+        with self.assertRaisesRegex(ValueError,'lifetime/stack'):ns['directory_request']('getattrlist',dict(r,rsp=1000))
+        ns['memory']=lambda a,n:(_ for _ in ()).throw(RuntimeError('unreadable'))
+        self.assertIn('unavailable',ns['attrlist'](3))
+        self.assertIn('unavailable',ns['bounded_buffer'](3,1084))
+        with self.assertRaisesRegex(ValueError,'negative'):ns['bounded_buffer'](3,-1)
