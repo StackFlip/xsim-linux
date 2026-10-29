@@ -1,5 +1,12 @@
 # Coordination, 2026-10-29
 
+## User exception: auxiliary r18 on normal Claude, 2026-10-29
+
+The user explicitly selects “Allow Claude for this brief, normal speed.” This supersedes the auxiliary route hold recorded at1eab603/23e1fe4 only for the preserved unchanged r18 brief; it changes neither generic routing nor the user's GLM restriction. `.cache/evidence/coordinator-auxiliary-r18-filter-20261029/{claude-user-exception.json,claude-handoff.md}` pins the original technical SHA d925ba0bf491926134965bacceb7e6bfa8ff6d9ae67cb7ca9786d4f723378a28 and original dispatch SHA19ff1aee54f69b1d51e6162504e9b20656ffe8ed6bca4019e4181920a4accc7f.
+
+Preserved attempt1 counts toward R18's total3; at most2 remain. Prior outputs stay immutable, and all new continuation evidence/large files use a separate claude-continuation directory. The selected target is claudeAgent/claude-opus-5-5 with effort:high and explicit fastMode:false. Root commits this permission/handoff before launch; no measured result or Blocker/count/GUI change follows from permission itself. Kernel r21 and display r15 continue; HID r14's read-only review is active.
+
+
 ## Auxiliary read-only timing audit and bounded interpretation, 2026-10-29
 
 At `1eab603`, the preservation checkpoint retains a zero-event authenticated lsd capture. The [timing audit](../.cache/evidence/coordinator-aux-r18-retained-timing-20261029/report.md) and [timeline](../.cache/evidence/coordinator-aux-r18-retained-timing-20261029/timeline.json) distinguish ready-before-scan from target detection and debugger arming. started_unix is measured before debugger Popen, not attachment completion; ARMED lacks a timestamp. The recorded ready-to-wrapper span includes target creation/loading, while process ticks and realtime/monotonic scopes lack cross-domain calibration. No attachment-delay cause, loader bottleneck, prior entry or blocking backend is assigned.

@@ -4,6 +4,19 @@ Evidence: .cache/evidence/native-post-default-manager-20261029-r15/report.md
 Next: Authenticate the next caller/return after the null directory-contents result within unchanged bounds, preserving the unassigned pending transport and inherited URL owner metadata mismatch.
 
 
+## User-approved Claude route for unchanged r18, 2026-10-29
+
+After the preserved Codex filter, the user explicitly selects Claude for this
+brief at normal speed. The [exception](../.cache/evidence/coordinator-auxiliary-r18-filter-20261029/claude-user-exception.json)
+and [continuation handoff](../.cache/evidence/coordinator-auxiliary-r18-filter-20261029/claude-handoff.md)
+retain both original brief hashes, all prior evidence and R18 attempt1. At most
+two logical attempts remain under the same bounds, scope, owned prefix and
+provider snapshot; new outputs have a separate claude-continuation namespace.
+The earlier route hold is superseded only for this brief. Fast mode stays false;
+GLM's long-task restriction and all other saved routing rules remain. No new
+run or Blocker/count/acceptance change is claimed by this authorization record.
+
+
 ## Retained watcher timing semantics, 2026-10-29
 
 The [read-only audit](../.cache/evidence/coordinator-aux-r18-retained-timing-20261029/report.md)
