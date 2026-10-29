@@ -102,6 +102,33 @@ def configure(pid, directory, helper=None, host=False):
     return dict(pid=pid,starttime=raw[raw.rindex(')')+2:].split()[19],sites=sites,images=images,directory=str(directory),seconds=145,returned_child=helper is None and not host)
 
 
+def wire_message(memory, address, extent=None, original=None):
+    """Linux x86_64 msghdr; bounded raw bytes, never infer received capacity."""
+    raw=memory(address,56)
+    name,nlen,iov,count,control,clen,flags=struct.unpack('<QI4xQQQQI4x',raw)
+    result=dict(address=address,hex=raw.hex(),name=name,namelen=nlen,iov=iov,
+                iovlen=count,control=control,controllen=clen,flags=flags,iovecs=[])
+    if count>16 or nlen>4096 or clen>4096:raise ValueError('wire metadata bound exceeded')
+    if original:
+        if (iov,count,name,control)!=(original['iov'],original['iovlen'],original['name'],original['control']):
+            raise ValueError('wire output pointers changed')
+        nlen=min(nlen,original['namelen']);clen=min(clen,original['controllen'])
+    result['peer_hex']=memory(name,nlen).hex() if name and nlen else ''
+    result['control_hex']=memory(control,clen).hex() if control and clen else ''
+    remaining=max(0,extent) if extent is not None else 65536
+    budget=65536
+    for i in range(count):
+        iraw=memory(iov+16*i,16);base,length=struct.unpack('<QQ',iraw)
+        if original and (base,length)!=(original['iovecs'][i]['base'],original['iovecs'][i]['length']):
+            raise ValueError('wire output iovec changed')
+        n=min(length,remaining,budget)
+        data=memory(base,n) if n else b''
+        result['iovecs'].append(dict(base=base,length=length,hex=data.hex(),descriptor_hex=iraw.hex()))
+        remaining-=n;budget-=n
+    result['sample_truncated']=extent is not None and remaining>0
+    return result
+
+
 def run():
     import gdb
     sys.path.insert(0,'/workspace')
@@ -186,16 +213,64 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
+    wire_context={};wire_pending={};wire_serial=[]
     pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={};wake_pairs={};submission_pairs={};submission_active={};mach_serial=[]
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
-            auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
+            auth(a);super().__init__('*%d'%a,internal=True,**({'type':gdb.BP_HARDWARE_BREAKPOINT} if c.get('selected_wire') else {}));self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
         def stop(self):
             try:
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
                 if self.expected and (key,rsp)!=self.expected:return False
                 kind=self.kind
-                if kind.startswith('completion'):
+                if kind.startswith('wire_'):
+                    context=wire_context.get(key)
+                    if not context or rsp>context['rsp']:return False
+                    if word(context['rsp'])!=context['caller']:raise ValueError('wire transport stack changed')
+                    fp=reg('rbp');inside=False
+                    for _ in range(48):
+                        if fp+8==context['rsp']:inside=True;break
+                        nxt=word(fp)
+                        if not fp<nxt<fp+1048576:break
+                        fp=nxt
+                    if not inside:return False
+                    direction='send' if 'send' in kind else 'receive'
+                    slot=(key,direction,rsp)
+                    if kind.endswith('_entry'):
+                        if len(wire_serial)>=2000:raise ValueError('wire event ceiling')
+                        if slot in wire_pending:raise ValueError('wire pending collision')
+                        if not c.get('selected_caller'):
+                            call=memory(reg('rip'),5)
+                            if call[0]!=0xe8:raise ValueError('wire primitive is not a direct call')
+                            target=reg('rip')+5+struct.unpack('<i',call[1:])[0]
+                            primitive=auth(target)
+                            if memory(target,10)!=bytes.fromhex('8b4424084989ca0f05c3'):
+                                raise ValueError('wire primitive bytes mismatch')
+                        number=word(rsp)&0xffffffff
+                        if number!={'send':46,'receive':47}[direction]:raise ValueError('wire syscall number mismatch')
+                        frame=wire_message(memory,reg('rsi'),None if direction=='send' else 0)
+                        item=dict(occurrence=len(wire_serial)+1,transport_occurrence=context['occurrence'],
+                                  api_occurrence=context['parent_occurrence'],direction=direction,rsp=rsp,
+                                  fd=reg('rdi'),syscall=number,flags=reg('rdx'),message=frame,
+                                  site=auth(reg('rip')),frames=caller_chain(),mach_point=memory(context['packet']['address'],24).hex())
+                        try:item['fd_target']=os.readlink('/proc/%d/fd/%d'%(inf.pid,item['fd']))
+                        except OSError as error:item['fd_error']=str(error)
+                        wire_serial.append(item['occurrence']);wire_pending[slot]=item
+                        emit('wire_entry',entry=item)
+                    else:
+                        item=wire_pending.pop(slot,None)
+                        if item is None:raise ValueError('wire return without entry')
+                        raw=reg('rax')&((1<<64)-1);result=raw-(1<<64) if raw>>63 else raw
+                        frame=wire_message(memory,item['message']['address'],max(result,0) if direction=='receive' else 0,item['message'])
+                        payload=b''.join(bytes.fromhex(v['hex']) for v in frame['iovecs'])
+                        emit('wire_return',entry=item,result=result,raw_rax=raw,message=frame,
+                             s2c_magic=direction=='receive' and result>=4 and payload[:4]==bytes.fromhex('11ca2c05'))
+                        if direction=='receive' and result>=0 and payload[:4]!=bytes.fromhex('11ca2c05'):
+                            # End the bounded wire interval before stack storage can be
+                            # reused. This is not a transport/API return or server join.
+                            wire_context.pop(key)
+                            emit('wire_interval_end',occurrence=item['occurrence'],reason='first non-S2C nonnegative receive; outer returns unobserved')
+                elif kind.startswith('completion'):
                     regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
                     if kind in ('completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty'):
                         if kind in ('completion_submit_nonnull','completion_submit_empty'):
@@ -481,8 +556,18 @@ def run():
                         emit('selected_header_refused',entry=entry,frames=caller_chain())
                         raise ValueError('selected header/caller refused')
                     pending[(key,kind,rsp+8)]=entry;emit(kind+'_entry',entry=entry,frames=caller_chain())
-                    BP(caller,kind+'_return',(key,rsp+8))
-                elif kind in ('transport_return','mach_api_return','mach_overwrite_return'):
+                    if c.get('selected_wire'):
+                        if kind=='transport':
+                            if parent is None or not selected_header_valid(next(v for v in parents if v['api']=='mach_api'),c.get('selected_caller')):
+                                raise ValueError('wire missing selected API parent')
+                            wire_context[key]=entry
+                            # Retire all API sites before arming four physical sites.
+                            for old in breaks:
+                                if old.is_valid():old.enabled=False
+                            for site in c['wire_sites']:BP(site['address'],site['name'])
+                            emit('wire_stage',context=entry,sites=c['wire_sites'],active_sites=4,api_returns_observed=False)
+                    else:BP(caller,kind+'_return',(key,rsp+8))
+                elif kind in ('transport_return' ,'mach_api_return','mach_overwrite_return'):
                     entry=pending.pop((key,kind[:-7],rsp),None)
                     response=packet(entry['buffer'],entry['receive']) if entry and reg('rax')==0 and entry['options']&2 else None
                     if c.get('select_705') and response and response['id']==705:selected_threads.add(key)
@@ -582,7 +667,7 @@ def run():
         if inf.pid:
             gdb.execute('inferior %d'%inf.num,to_string=True)
             snapshot()
-            emit('detach',pending=list(pending.values()),callbacks=list(callbacks.values()),result=gdb.execute('detach',to_string=True))
+            emit('detach',wire_pending=list(wire_pending.values()),wire_context=list(wire_context.values()),pending=list(pending.values()),callbacks=list(callbacks.values()),result=gdb.execute('detach',to_string=True))
 
 def child_log_pids(text, guest):
     """Exact server PID pair, never numeric guest/Linux equivalence."""
@@ -607,7 +692,7 @@ def selected_child_request(rows, helper_rows):
 
 def configure_selected_child(pid, directory, identity=None):
     from xsim.macho import MachO
-    maps=Path('/proc',str(pid),'maps').read_text();images={};sites=[];raw_images={}
+    maps=Path('/proc',str(pid),'maps').read_text();images={};sites=[];raw_images={};wire_sites=[]
     sampled={v['path']:v['sha256'] for v in (identity or {}).get('mapped_samples',[]) if v.get('equal')}
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
@@ -627,9 +712,15 @@ def configure_selected_child(pid, directory, identity=None):
                 address=int(row[0].split('-')[0],16)+off-int(row[2],16)
                 if int(row[0].split('-')[0],16)<=address<int(row[0].split('-')[1],16):
                     sites.append(dict(name=name,address=address,symbol=symbol))
+        if names and pin=='c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61':
+            for name,vm in [('wire_send_entry',0x4c9dc),('wire_send_return',0x4c9e1),('wire_receive_entry',0x6a8d7),('wire_receive_return',0x6a8dc)]:
+                off=raw.find(m.data[:32])+m.file_offset(vm)
+                address=int(row[0].split('-')[0],16)+off-int(row[2],16)
+                if int(row[0].split('-')[0],16)<=address<int(row[0].split('-')[1],16):
+                    wire_sites.append(dict(name=name,address=address))
     if len(sites)!=3:raise ValueError('selected child Mach image set incomplete')
     stat=Path('/proc',str(pid),'stat').read_text()
-    return dict(pid=pid,starttime=stat[stat.rindex(')')+2:].split()[19],directory=str(directory),images=images,sites=sites,selected_header_only=True)
+    return dict(pid=pid,starttime=stat[stat.rindex(')')+2:].split()[19],directory=str(directory),images=images,sites=sites,selected_header_only=True,selected_wire=len(wire_sites)==4,wire_sites=wire_sites)
 
 
 def selected_header_valid(entry, caller=None):

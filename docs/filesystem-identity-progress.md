@@ -1,7 +1,44 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
 Evidence: .cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/report.md
-Next: Implement and qualify the actual selected client sendmsg/recvmsg wire-boundary capture, then measure raw envelopes and syscall returns without requiring an unproved server-alignment claim.
+Next: Qualify the selected sendmsg wrapper's authenticated call and return sites, then capture its actual send and receive results within the existing owned bounds.
+
+
+## Coordinator R29 image, timing and selected-route corrections, 2026-10-30
+
+The [read-only review/addendum](../.cache/evidence/filesystem-identity-client-wire-20261030-r29/coordination-addendum.md) keeps the original report/finalization and owner-note preimage unchanged. Full observer elapsed36.566581s is not pending-syscall duration: recvmsg entry to detach is21.393678s. Entry control bytes are input capacity/sample, not received credentials. c14abf16 identifies Linux mldr; authenticated original Apple launchctl maps def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48. Pinned c063's selected RPC rel32 targets0x6a830; its actual sendmsg46 call/return0x6a85c/0x6a861 differs from the configured duplicate wrapper0x4c9dc/0x4c9e1. Static bytes prove the route, not an observed original send. Real production-route configuration must qualify before a new round; the earlier fixture injected sites. R29 closes1/3; strict46/all14, independent stopped restorations and all no-return/server/805/GUI limits remain.
+
+## Physical client receive pending, 2026-10-30 r29
+
+Evidence: `.cache/evidence/filesystem-identity-client-wire-20261030-r29/report.md`.
+Implemented four-site hardware stage switching at selected API/transport entry,
+bounded raw Linux msghdr/iovec/peer/control and Mach24 point capture, signed
+primitive return pairs, internal S2C frame sampling and pending detach. Fresh
+strict46/all14/zero-unused qualification passes before one original on unchanged
+fir5p/8f06def6/server71be144d. Real Unix sockets exercise repeated56-byte sends,
+EINTR-4/EBADF-9, internal frames, thread interleaving, truncation, pending and
+refusals plus signals/trap/fault/alarm/detach. Existing Demand/runner/F1/F2 pass.
+
+Fresh selected child guest45/Linux173/birth6755320 enters the authenticated
+notify ID1023 API and nested transport, observer occurrences37/38. Physical
+recvmsg47/fd1023/socket12825904 has one48-byte iovec/control24 and no paired
+return through36.566581seconds of capture. Interrupt snapshot RIP0x4df4b/
+RAX-512 is not a completed syscall return. Detach retains the pending entry.
+Configured sendmsg site is not observed; raw RPC56 envelope, actual send result,
+received frames and API/transport returns remain unproved. No exact server reply,
+common alignment or right-lifetime claim. Next resolves the actual selected send
+hook route; no server proof is prerequisite to raw client capture.
+
+R29 closes1/3 without unchanged replay; R27closed2/3/R26closed3/3/R28zero remain.
+Controller exit0/313.761773s, helper exit1/124.260417s and candidate-start124
+remain distinct. All floors pass. Provider/account/alias reversals and independent
+stopped readbacks pass; owner stopped. Preparation failures and console-only early
+outer test streams, historical red suites/provenance/timestamp limits persist.
+No Blocker, metric, acceptance, provider, receiver or shared-doc change. Only the
+three granted paths are unstaged; no Git operation beyond required status.py's
+internal read-only history, delegation or provider fallback. Routing holds remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R28 static boundary checkpoint, 2026-10-30
 

@@ -274,7 +274,25 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
             with self.subTest(case=case):
                 self.selected_fixture(case)
 
-    def selected_fixture(self,case):
+    def test_wire_metadata_bounds_and_output_refusals(self):
+        import struct
+        from tools.observe_filesystem_identity_bootstrap import wire_message
+        blocks={100:struct.pack('<QI4xQQQQI4x',0,0,200,1,0,0,0),200:struct.pack('<QQ',300,80),300:b'x'*80}
+        def memory(a,n):return blocks[a][:n]
+        before=wire_message(memory,100,0)
+        after=wire_message(memory,100,7,before)
+        self.assertEqual(after['iovecs'][0]['hex'],(b'x'*7).hex())
+        self.assertEqual(wire_message(memory,100,0,before)['iovecs'][0]['hex'],'')
+        blocks[200]=struct.pack('<QQ',301,80)
+        with self.assertRaisesRegex(ValueError,'iovec changed'):wire_message(memory,100,0,before)
+        blocks[100]=struct.pack('<QI4xQQQQI4x',0,0,200,17,0,0,0)
+        with self.assertRaisesRegex(ValueError,'bound exceeded'):wire_message(memory,100,0)
+
+    def test_real_selected_wire_socket_frames_and_pending(self):
+        for case in ['success','pending','alarm','birth','hash','caller','id']:
+            with self.subTest(case=case):self.selected_fixture(case,wire=True)
+
+    def selected_fixture(self,case,wire=False):
         import struct
         out=Path(tempfile.mkdtemp(prefix='selected-notify-fixture-',dir='/mnt/DATA/xsim-linux-cache'))
         binary=out/'fixture';src=out/'fixture.c'
@@ -307,9 +325,39 @@ for(int i=0;i<2;i++){p[5]=mode==1?1022:1023;printf("api=%ld\n",invoke(p,opts,sen
 raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);
 if(mode==9)raise(SIGALRM);else *(volatile int*)0=1;}
 ''')
-        subprocess.run(['gcc','-O0','-g','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary)],check=True,capture_output=True)
+
+        if wire:
+            source=src.read_text().replace('#include <signal.h>', '#define _GNU_SOURCE\n#include <signal.h>\n#include <sys/socket.h>\n#include <sys/syscall.h>\n#include <pthread.h>\n#include <string.h>\n#include <errno.h>')
+            start=source.index('__attribute__((noinline)) long transport(')
+            end=source.index('__attribute__((noinline)) long mach_overwrite',start)
+            source=source[:start]+r"""
+long ws(long,void*,long);long wr(long,void*,long);
+__asm__(".text\nrawcall: mov 8(%rsp),%rax\nsyscall\nret\n"
+".global ws\nws: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmovq $46,(%rsp)\n.global wire_send_entry\nwire_send_entry: call rawcall\n.global wire_send_return\nwire_send_return: leave\nret\n"
+".global wr\nwr: push %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmovq $47,(%rsp)\n.global wire_receive_entry\nwire_receive_entry: call rawcall\n.global wire_receive_return\nwire_receive_return: leave\nret\n");
+int sockets[2],pending_mode;pthread_t target;
+void *feed(void *unused){usleep(500000);pthread_kill(target,SIGUSR1);usleep(100000);
+uint32_t internal[2]={0x052cca11,2};struct iovec other={internal,8};struct msghdr om={.msg_iov=&other,.msg_iovlen=1};ws(sockets[1],&om,0);send(sockets[1],internal,8,0);send(sockets[1],internal,8,0);
+if(pending_mode)return 0;uint32_t reply[20]={38,0};send(sockets[1],reply,80,0);return 0;}
+__attribute__((noinline)) long transport(void *p,long o,long s,long r,long port,long timeout,long notify,void *rcv){
+if(((uint32_t*)p)[5]==200)return 0;
+pending_mode=timeout==17;socketpair(AF_UNIX,SOCK_DGRAM,0,sockets);int yes=1;setsockopt(sockets[0],SOL_SOCKET,SO_PASSCRED,&yes,sizeof(yes));
+struct sigaction sa={0};sa.sa_handler=h;sigaction(SIGUSR1,&sa,0);
+uint32_t envelope[14]={38,0,0,2};memcpy(envelope+4,&p,8);
+struct iovec si={envelope,56};struct msghdr sm={.msg_iov=&si,.msg_iovlen=1};
+ws(sockets[0],&sm,0);ws(sockets[0],&sm,0);
+char receive[64],control[128];struct iovec ri={receive,64};struct msghdr rm={.msg_iov=&ri,.msg_iovlen=1,.msg_control=control,.msg_controllen=128};
+wr(-1,&rm,0);target=pthread_self();pthread_t t;pthread_create(&t,0,feed,0);
+for(int i=0;i<5;i++){rm.msg_controllen=128;wr(sockets[0],&rm,0);}pthread_join(t,0);
+if(timeout==17)wr(sockets[0],&rm,0);
+return 0;}
+"""+source[end:]
+            source=source.replace('for(int i=0;i<2;i++)','for(int i=0;i<1;i++)')
+            source=source.replace('p[3],0));}', 'p[3],mode==10?17:0));}')
+            src.write_text(source)
+        subprocess.run(['gcc','-pthread','-O0','-g','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary)],check=True,capture_output=True)
         symbols={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
-        mode={'success':0,'id':1,'options':2,'send':3,'remote':4,'local':5,'disposition':6,'complex':7,'caller':8,'alarm':9,'detach':10}[case]
+        mode={'success':0,'id':1,'options':2,'send':3,'remote':4,'local':5,'disposition':6,'complex':7,'caller':8,'alarm':9,'detach':10,'pending':10,'birth':0,'hash':0}[case]
         ready=out/'ready';go=out/'go'
         with (out/'host.stdout').open('wb') as host_out,(out/'host.stderr').open('wb') as host_err:
             p=subprocess.Popen([str(binary),str(ready),str(go),str(mode)],stdout=host_out,stderr=host_err)
@@ -324,12 +372,19 @@ if(mode==9)raise(SIGALRM);else *(volatile int*)0=1;}
             if case=='caller':caller['file_offset']+=1
             raw=Path('/proc',str(p.pid),'stat').read_text()
             config=dict(pid=p.pid,starttime=raw[raw.rindex(')')+2:].split()[19],directory=str(out),seconds=.3 if case=='detach' else 5,fixture_go=None if case=='detach' else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},selected_header_only=True,selected_caller=caller,sites=[dict(name=n,address=symbols[n]) for n in ['mach_api','mach_overwrite','transport']])
+            if wire:
+                config.update(selected_wire=True,wire_sites=[dict(name=n,address=symbols[n]) for n in ['wire_send_entry','wire_send_return','wire_receive_entry','wire_receive_return']])
+                if case=='pending':config['seconds']=2
+                if case=='birth':config['starttime']='0'
+                if case=='hash':config['images'][str(binary)]['sha256']='0'*64
             (out/'config.json').write_text(json.dumps(config))
             cmd=['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(ROOT/'tools/observe_filesystem_identity_bootstrap.py')]
             started=time.monotonic()
             result=subprocess.run(cmd,env={**os.environ,'XSIM_BOOTSTRAP_CONFIG':json.dumps(config)},capture_output=True,timeout=15)
             (out/'gdb.stdout').write_bytes(result.stdout);(out/'gdb.stderr').write_bytes(result.stderr)
             (out/'receipt.json').write_text(json.dumps(dict(command=cmd,exit_code=result.returncode,elapsed=time.monotonic()-started,fixture_sha256=pin)))
+            if wire and case in ('birth','hash'):
+                self.assertTrue(result.returncode!=0 or 'SHA-256 mismatch' in (out/'events.jsonl').read_text(),str(out));return
             rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
             if case in ['id','options','send','remote','local','disposition','complex','caller']:
                 self.assertEqual(len([r for r in rows if r['kind']=='selected_header_refused']),1,str(out))
@@ -339,6 +394,22 @@ if(mode==9)raise(SIGALRM);else *(volatile int*)0=1;}
             if case=='detach':
                 self.assertIn('detach',[r['kind'] for r in rows]);go.touch();return
             entries=[r['entry'] for r in rows if r['kind']=='mach_api_entry']
+            if wire:
+                self.assertEqual(len(entries),1,str(out))
+                self.assertEqual(next(r for r in rows if r['kind']=='wire_stage')['active_sites'],4)
+                returns=[r for r in rows if r['kind']=='wire_return']
+                self.assertEqual([r['result'] for r in returns],[56,56,-9,-4,8,8,8]+([] if case=='pending' else [64]),str(out))
+                self.assertEqual(sum(r['s2c_magic'] for r in returns),3)
+                sends=[r['entry'] for r in returns if r['entry']['direction']=='send']
+                self.assertEqual(sends[0]['message'],sends[1]['message'])
+                self.assertEqual(len(bytes.fromhex(sends[0]['mach_point'])),24)
+                self.assertTrue(returns[-1]['message']['control_hex'])
+                self.assertFalse([r for r in rows if r['kind']=='mach_api_return'])
+                if case=='pending':
+                    detached=next(r for r in rows if r['kind']=='detach')
+                    self.assertEqual(len(detached['wire_pending']),1);return
+                p.wait(timeout=5)
+                self.assertIn('handled=3',(out/'host.stdout').read_text());return
             self.assertEqual(len(entries),2,str(out))
             self.assertNotEqual(entries[0]['occurrence'],entries[1]['occurrence'])
             for entry in entries:

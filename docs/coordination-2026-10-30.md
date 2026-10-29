@@ -1,6 +1,13 @@
 # Coordination, 2026-10-30
 
 
+## Kernel pending physical receive and authenticated send-route correction
+
+On2026-10-30 after the auxiliary R25 preparation checkpoint, root accepts [kernel R29 review](../.cache/evidence/filesystem-identity-client-wire-20261030-r29/coordinator-review.json) for a component checkpoint. Original recvmsg47/fd1023/iovec48/control24 enters without a captured return; full capture36.566581s differs from21.393678s entry-to-detach. Linux mldr c14abf16 and Apple launchctl def78b103 are distinct; original report/hash evidence is retained and corrections are additive. No completed send, API return, server transaction or805 is proved. Strict46/all14 and normal staged checks remain separate; R29 closes1/3 and all prior stops remain.
+
+Exact c063 bytes prove selected0x791c6 targets0x6a830, whose sendmsg46 call/return0x6a85c/0x6a861 differs from the configured duplicate wrapper. Root grants [R30 same-three-path continuation](../.cache/evidence/coordinator-kernel-selected-send-route-20261030-r30/brief.md): correct and authenticate the production route, qualify it with the real selected-wrapper socket fixture, then one bounded original under existing floor/signal/ownership limits. Missing server/common-channel alignment remains an explicit limit, not a prerequisite to raw client facts. No receiver/server/backend changes, new prefix, broad suite or repeated unchanged capture is granted.
+
+
 ## Auxiliary byte-identical baseline and unfrozen FULLPATH candidate
 
 After HID a8394de4 on2026-10-30, root accepts [R25 review](../.cache/evidence/native-fullpath-historical-basename-20261030-r25/coordinator-review.json) for preparation: historical-basename old host f2ef2d5f and simulator94f59b4f match every byte; candidate1f9d559c/7f2e377b changes only filesystem.o over47 unchanged ordered objects. One production compile/link succeeded; final60 targeted executions are distinct from earlier source/seal runs. The actual comparator proves522 relocation fields/189 spans but leaves54 gap records/329 unknown spans, so snapshot/freeze and receiving stay held. These are unresolved comparisons rather than54 demonstrated defects; intended filesystem repair is checked against its narrow contract, not old/new semantic identity. No Status/count/GUI change follows.
