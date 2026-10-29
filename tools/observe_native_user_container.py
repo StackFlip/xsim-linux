@@ -306,6 +306,10 @@ def render(config,source_root=None):
         'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, outer_begin=outer_begin, outer_end=outer_end,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
+    # Stamp arming in the watcher's clock domain (CLOCK_MONOTONIC is shared).
+    armed="json.dumps(dict(pid=pid,start_ticks=start,initial=CONFIG['initial']))"
+    if armed not in script:raise ValueError('armed marker anchor missing')
+    script=script.replace(armed,"json.dumps(dict(pid=pid,start_ticks=start,initial=CONFIG['initial'],unix=time.time(),monotonic_ns=time.monotonic_ns()))")
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")
 
 
@@ -368,6 +372,12 @@ def authenticate_birth(pid, birth):
         raise ValueError('attachment process lifetime changed')
 
 
+def stamp():
+    """Paired realtime/monotonic stamp; monotonic_ns compares with the gdb script."""
+    import time
+    return dict(unix=time.time(),monotonic_ns=time.monotonic_ns())
+
+
 def _capture_prepared(controller, stop, ready=None):
     import json,time
     from pathlib import Path
@@ -375,24 +385,32 @@ def _capture_prepared(controller, stop, ready=None):
     from tools.observe_bootstrap_container_result import validate_detach
 
     r=controller
-    watch_started=time.time()
+    # Phase accounting only: no barrier, cadence or bound changes.
+    phases=dict(ready=stamp(),scans=0,first_scan=None,last_negative_scan=None,first_match=None,associations=[],
+                scope='watcher phases; first_match is the first scan seeing an lsd map, not exec or first mapping')
+    watch_started=phases['ready']['unix']
     r.save('lsd-watcher-ready',dict(unix=watch_started,ptrace_attached=False))
     if ready is not None:ready.set()
     deadline=time.monotonic()+420
     while time.monotonic()<deadline and not stop.is_set():
+        if phases['first_scan'] is None:phases['first_scan']=stamp()
         for p in r.processes():
             if p['comm']!='mldr':continue
             try:maps=Path('/proc',str(p['pid']),'maps').read_text()
             except FileNotFoundError:continue
             if '/RuntimeRoot/usr/libexec/lsd' not in maps:continue
             if not getattr(r,'USER_CONTAINER',False) and '/CoreServices.framework/CoreServices' not in maps:continue
+            if phases['first_match'] is None:phases['first_match']=dict(stamp(),pid=p['pid'],birth=p['start'])
             authenticate_birth(p['pid'],p['start'])
             config=deepcopy(r.USER_CONFIG)
             from tools.observe_native_launchctl_request import memory
+            association=dict(begin=stamp());phases['associations'].append(association)
             try:config,associations=associate_images(config,p['pid'],maps,lambda a,n:memory(p['pid'],a,n))
             except ValueError as error:
+                association.update(end=stamp(),error=str(error))
                 r.save('volume-association-pending',dict(process=p,maps=maps,error=str(error)))
                 continue
+            association['end']=stamp()
             r.save('volume-image-associations',associations)
             config.update(pid=p['pid'],start_ticks=p['start'],main_image=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=r.sha(r.RT/'usr/libexec/lsd')))
             r.save('selected-original',dict(process=p,maps=maps,image_sha256=r.sha(r.RT/'usr/libexec/lsd')))
@@ -406,7 +424,9 @@ def _capture_prepared(controller, stop, ready=None):
             debugger=r.USER_DEBUGGER
             r.save('volume-attachment-interval',dict(watcher_unix=watch_started,before_attach_unix=time.time(),birth=p['start'],pid=p['pid']))
             authenticate_birth(p['pid'],p['start'])
+            phases['debugger_popen']=stamp();r.save('lsd-watcher-phases',phases)
             record=stop_aware_debugger([str(debugger),'-q','-nx','-batch','-p',str(p['pid']),'-ex','thread apply all bt 24','-ex','info registers','-x',str(script)],r.OUT/'observer-stop-request.json',360,r.OUT/'volume.stdout',r.OUT/'volume.stderr',stop)
+            phases['debugger_return']=stamp();r.save('lsd-watcher-phases',phases)
             r.save('volume-observer',record)
             text=(r.OUT/'volume.stdout').read_text()
             r.save('volume-detached-tasks',detached_tasks(p['pid'],p['start']))
@@ -423,7 +443,9 @@ def _capture_prepared(controller, stop, ready=None):
                 try:validate_detach(text,record,status)
                 except ValueError as error:r.save('volume-completion-refusal',dict(error=repr(error)))
             return
+        phases['scans']+=1;phases['last_negative_scan']=stamp()
         time.sleep(.1)
+    r.save('lsd-watcher-phases',phases)
     r.save('missing-attachment',dict(ptrace_attached=False,processes=r.processes(),unix=time.time(),watcher_unix=watch_started))
     raise RuntimeError('original lsd CoreServices not observed')
 

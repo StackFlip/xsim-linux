@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original lsd returns null from contentsOfDirectoryAtURL after defaultManager, while the subsequent defaults branch and userContainerURL call remain unobserved.
-Evidence: .cache/evidence/native-post-default-manager-20261029-r15/report.md
-Next: Authenticate the next caller/return after the null directory-contents result within unchanged bounds, preserving the unassigned pending transport and inherited URL owner metadata mismatch.
+Blocker: Original lsd returns null from contentsOfDirectoryAtURL and its immediate retain of that nil result returns 0, while the following defaults branch and userContainerURL call remain unobserved before cleanup.
+Evidence: .cache/evidence/native-post-directory-null-20261029-r18/claude-continuation/report.md
+Next: Join this original lsd directory call to its exact lower attribute arguments, installed producer and return before comparing it with the counted display rejection.
+
+## Coordinator R18 corrections and next argument/producer join, 2026-10-29
+
+The [review](../.cache/evidence/native-post-directory-null-20261029-r18/claude-continuation/coordinator-review.json) and [addendum](../.cache/evidence/native-post-directory-null-20261029-r18/claude-continuation/coordination-addendum.md) preserve the original report and returned-note preimage. The executed retain caller targets _objc_retainAutoreleasedReturnValue; its C object argument is RDI0 and raw RAX0 is nil, not an errno/Mach status. No independent helper-body entry, defaults branch, NSError/backend, userContainerURL or registration completion is proved. Provider/account restoration and sequential same-birth untraced-task/stopped checks pass within their stated limits.
+
+The retained full discovery exceeded the original brief and remains red:1705 tests,41 failures,16 skips,exit1,1615.247s. Its actual command/cwd are recovered, but complete environment/timing receipt and full pre/post source manifests are missing; traceback paths name the mutable shared checkout. Other-module/no-direct-import statements do not exclude shared-fixture/environment/concurrency/observer effects, and no HEAD comparison exists. No rerun is authorized by this checkpoint. Earlier red1684/44/16 and other historical scopes remain separate.
+
+Root chooses the [FULLPATH proof plan](../.cache/evidence/coordinator-fullpath-next-receiving-plan-20261029/report.md) before the prepared defaults follow-up: this auxiliary nil result has not been joined to display r4's actual attrlist/options/producer. The next Codex owner measures directory caller→actual lower arguments→authenticated installed producer/return on the unchanged auxiliary composition, with no repair or inferred cross-owner equivalence. R18 closes2/3; the user-approved normal-Claude exception ends with this result.
+
+
+
+## Directory null reproduced and nil retain executed, R18 attempt 2, 2026-10-29
+
+Evidence: `.cache/evidence/native-post-directory-null-20261029-r18/claude-continuation/report.md`.
+Logical attempt 2 of 3 runs at normal speed under the user's Claude exception. Attempt 1 is preserved;
+R18 closes after this adequate component answer at 2/3; the third attempt is unused. Original lsd 3987/birth5510624 reaches CoreServices
+contentsOfDirectoryAtURL at 0x170143. It returns null at 0x170149, and the next call, at 0x17014c, takes
+that nil receiver and returns 0 at 0x170151. The thread lifetime, stack and owner return_pc all match, and
+17/17 join checks pass. The defaults branch at 0x1706ce is validated but does not execute before
+owner-cleanup at helper+180s.
+
+The code change is phase accounting and ARMED timestamps with a missing-anchor refusal; no barrier, cadence or bounds change is made. Fresh exact-input suite-v1 qualification passes 161 tests with zero failures/errors/skips. Saved 42/48 scoped shell-pipeline summaries say OK, but are not independent unittest exit receipts. First matching-map scan to ARMED is 267.566ms in shared CLOCK_MONOTONIC; it does not exclude overall attachment latency or establish a bottleneck/cause. The 182.788s observation is the first retained sequential lsd argv census relative to passive-ready, not measured exec/start/first mapping. Cross-run timing does not prove scheduling improvement.
+
+Parent and lsd both detach on the same birth with TracerPid 0, and registration completion is refused.
+Restoration, the independent baseline comparison and the stop all pass, ending in exited/137. Pending89
+(options3/send44/receive128/port1539) is unassigned. No gate, metrics or acceptance change; R15's URL-owner
+assertion and R13/R14 separation stand.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 
 ## User-approved Claude route for unchanged r18, 2026-10-29

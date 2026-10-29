@@ -379,3 +379,40 @@ class EarlyWatcherTests(__import__('unittest').TestCase):
         with patch.object(Path,'read_text',return_value=stat):
             o.authenticate_birth(123,'991')
             with self.assertRaisesRegex(ValueError,'lifetime changed'):o.authenticate_birth(123,'990')
+
+
+class PhaseAccountingTests(__import__('unittest').TestCase):
+    def test_armed_marker_carries_watcher_clock_and_refuses_missing_anchor(self):
+        from tools import observe_native_user_container as o
+        armed="    print('XSIM_REGISTRATION_ARMED '+json.dumps(dict(pid=pid,start_ticks=start,initial=CONFIG['initial'])),flush=True)\n"
+        with patch('tools.observe_native_volume_attributes.render',return_value='def memory(a, n):\n'+armed):
+            script=o.render({})
+        self.assertIn("initial=CONFIG['initial'],unix=time.time(),monotonic_ns=time.monotonic_ns()))",script)
+        with patch('tools.observe_native_volume_attributes.render',return_value='def memory(a, n):\n'):
+            with self.assertRaisesRegex(ValueError,'anchor missing'):o.render({})
+
+    def test_negative_scans_and_pending_association_are_stamped_in_order(self):
+        import threading
+        from pathlib import Path
+        from types import SimpleNamespace
+        from tools import observe_native_user_container as o
+        records={};stop=threading.Event();calls=[0]
+        process=dict(pid=9,start='123',comm='mldr',argv='lsd')
+        def processes():
+            calls[0]+=1
+            if calls[0]>=3:stop.set()
+            return [process] if calls[0]>=2 else [dict(process,comm='bash')]
+        c=SimpleNamespace(save=lambda n,v:records.update({n:v}),processes=processes,USER_CONFIG={},USER_CONTAINER=True)
+        with patch.object(o,'authenticate_birth'),\
+             patch.object(Path,'read_text',return_value='1-2 r-xp 0 0:0 1 /x/RuntimeRoot/usr/libexec/lsd'),\
+             patch('tools.observe_native_volume_attributes.associate_images',side_effect=ValueError('pending image')):
+            with self.assertRaisesRegex(RuntimeError,'not observed'):o._capture_prepared(c,stop)
+        phases=records['lsd-watcher-phases']
+        self.assertEqual(records['volume-association-pending']['error'],'pending image')
+        self.assertEqual((phases['first_match']['pid'],phases['first_match']['birth']),(9,'123'))
+        self.assertEqual(phases['associations'][0]['error'],'pending image')
+        order=[phases['ready'],phases['first_scan'],phases['first_match'],phases['associations'][0]['begin'],phases['associations'][0]['end'],phases['last_negative_scan']]
+        self.assertEqual([s['monotonic_ns'] for s in order],sorted(s['monotonic_ns'] for s in order))
+        self.assertGreaterEqual(phases['scans'],2)
+        self.assertNotIn('debugger_popen',phases)
+        self.assertFalse(records['missing-attachment']['ptrace_attached'])
