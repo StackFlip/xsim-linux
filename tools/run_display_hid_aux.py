@@ -91,5 +91,38 @@ def setup():
     save('owner',dict(container=OWNER,prefix=str(P),overlay=str(O),server=str(S),assets=str(A),acceptance=[False]*4,dmg_sha256_inherited='e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29'))
     record('setup-inventory',D+['ps','-eo','pid,ppid,stat,args'])
 
+def compare_installed(expected, output):
+    actual={line.split(None,1)[1]:line.split(None,1)[0] for line in output.splitlines()}
+    if actual!=expected:raise ValueError('installed provider mismatch')
+    return actual
+
+def verify_idle():
+    global E
+    old=E
+    E=ROOT/'.cache/evidence/display-backboardd-hid-parent-20261029-r2'
+    prior=json.loads((old/'provider-final-verification.json').read_text())
+    actual=compare_installed(prior['installed'],record('final-installed-hashes',D+['sha256sum',*prior['installed']]))
+    save('provider-final-verification',dict(passed=True,installed=actual,snapshot_sha256=sha(PROVIDER/'snapshot.json')))
+    retained=json.loads((old/'retained-identities.json').read_text())
+    rows=json.loads(record('retained-identities',retained['command']))
+    baseline=json.loads(retained['stdout'])
+    for pid in (2545,2560):
+        before=next(r for r in baseline if r['pid']==pid)
+        after=next(r for r in rows if r['pid']==pid)
+        assert all(before[k]==after[k] for k in ('birth','namespace','argv')) and after['state'] not in ('Z','T','t')
+    assert all(all(v.split(':')[1].strip()=='0' for v in r['tracers'].values()) for r in rows)
+    record('retained-container',['docker','inspect',OWNER])
+    record('power-unit',['systemctl','--user','show','xsim-display-hid-aux-r1-power.service','-p','ActiveState','-p','MainPID','-p','ExecStart'])
+    record('power-process',['cat','/proc/3357922/stat','/proc/3357922/status','/proc/3357922/cmdline'])
+    record('owned-logs-archive',D+['tar','-cf',str(A/'parent-r2-final-logs.tar'),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'])
+    record('power-inhibitor',['systemd-inhibit','--list','--no-pager'])
+    frozen_inputs=[B/'display-host-bridge-installable-v3',B/'display-hid-touch-property-host-handoff-20261024-sol-r1',B/'native-iokit-power-v68-provider-r1']
+    save('input-power-frozen',[frozen(p) for p in frozen_inputs])
+    record('power-hash',['sha256sum',str(A/'iokit_power_bridge')])
+    save('socket-restoration',dict(frame_absent=not (A/'frame.sock').exists(),input_absent=not (A/'input.sock').exists(),power_present=(A/'power.sock').exists()))
+    record('mount-alias-state',D+['ls','-ld','/ios-mount','/ios-mount-root'],check=False)
+    save('owner-verification',dict(server_and_host_birth_namespace_unchanged=True,no_tracers=True,original_launches=3,acceptance=[False]*4))
+
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['setup']);args=parser.parse_args();setup()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['setup','verify']);args=parser.parse_args()
+    setup() if args.action=='setup' else verify_idle()

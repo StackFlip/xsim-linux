@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Capture the auxiliary original parent without assuming its preserved argv."""
+import argparse
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import time
+from observer_mapped_image import checked_image_site
+from observe_display_backboardd_hid import census
+
+SUFFIX = '/RuntimeRoot/sbin/launchd_sim'
+DIGEST = '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3'
+
+def parent_mapping(maps):
+    return next((line for line in maps.splitlines() if line.endswith(SUFFIX) and 'x' in line.split()[1]), None)
+
+def fault_snapshot():
+    import gdb
+    import re
+    pid=gdb.selected_inferior().pid
+    maps=(Path('/proc')/str(pid)/'maps').read_text()
+    rip=int(gdb.parse_and_eval('$rip'))
+    line=next(l for l in maps.splitlines() if int(l.split('-')[0],16)<=rip<int(l.split()[0].split('-')[1],16))
+    path=Path('/proc')/str(pid)/'root'/line.split(maxsplit=5)[5].lstrip('/')
+    import hashlib
+    digest=hashlib.sha256(path.read_bytes()).hexdigest()
+    proof=checked_image_site(pid,maps,line.split(maxsplit=5)[5],rip,digest,lambda a,n:gdb.selected_inferior().read_memory(a,n))
+    gdb.write('FAULT_SITE '+json.dumps(proof)+'\n')
+    try:
+        data=bytes(gdb.selected_inferior().read_memory(int(gdb.parse_and_eval('$rsp')),8192))
+        gdb.write('STACK_STRINGS '+json.dumps([x.decode('ascii') for x in re.findall(rb'[ -~]{8,}',data)])+'\n')
+    except gdb.MemoryError as ex:gdb.write(str(ex)+'\n')
+
+def gdb_command(pid):
+    return ['gdb','-q','-nx','-batch','-p',str(pid),'-ex','set pagination off',
+            '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
+            '-ex','handle SIGSTOP nostop noprint nopass','-ex','catch syscall exit exit_group',
+            '-ex','signal SIGCONT','-ex','info registers','-ex','thread apply all bt 24',
+            '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.fault_snapshot()",'-ex','info proc mappings','-ex','detach']
+
+def watch(ready):
+    ready.write_text('watching\n')
+    until=time.monotonic()+40
+    while time.monotonic()<until:
+        for row in census():
+            line=parent_mapping(row['maps'])
+            if not line:continue
+            pid=row['pid'];p=Path('/proc')/str(pid)
+            fd=os.pidfd_open(pid)
+            try:
+                assert (p/'stat').read_text().rsplit(')',1)[1].split()[19]==row['birth']
+                signal.pidfd_send_signal(fd,signal.SIGSTOP)
+                end=time.monotonic()+3
+                while (p/'stat').read_text().rsplit(')',1)[1].split()[0] not in ('T','t'):
+                    if time.monotonic()>end:raise TimeoutError('parent stop')
+                    time.sleep(.001)
+                maps=(p/'maps').read_text();line=parent_mapping(maps)
+                address=int(line.split('-')[0],16)
+                with (p/'mem').open('rb',buffering=0) as mem:
+                    def read(addr,count):mem.seek(addr);return mem.read(count)
+                    row['proof']=checked_image_site(pid,maps,SUFFIX,address,DIGEST,read)
+                assert os.readlink(p/'ns/pid')==row['namespace']
+                assert (p/'stat').read_text().rsplit(')',1)[1].split()[19]==row['birth']
+                print(json.dumps(row),flush=True)
+                return subprocess.call(gdb_command(pid))
+            finally:
+                try:signal.pidfd_send_signal(fd,signal.SIGCONT)
+                except ProcessLookupError:pass
+                os.close(fd)
+        time.sleep(.001)
+    raise TimeoutError('original mapped launchd_sim not observed')
+
+if __name__=='__main__':
+    a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);args=a.parse_args()
+    raise SystemExit(watch(args.ready))

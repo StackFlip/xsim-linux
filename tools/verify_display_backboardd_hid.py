@@ -59,11 +59,17 @@ def wait_text(path,needle,seconds=35):
 def census(name):
     return json.loads(record(name,D+['python3','/workspace/tools/observe_display_backboardd_hid.py']))
 
+def reserve_original(evidence):
+    attempts={p.parent for pattern in ('attempt*/load-original.json','attempt*/original-reserved.json') for p in evidence.parent.glob(pattern)}
+    if len(attempts)>=3:raise RuntimeError('three-original round limit reached')
+    with (evidence/'original-reserved.json').open('x') as f:
+        json.dump(dict(unix_time=time.time(),purpose='reserve before original launch, including interrupted controllers'),f)
+
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(2,3,4,5),required=True);args=parser.parse_args()
-    E=E/('attempt'+str(args.attempt));E.mkdir(exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(E/'previous-logs.tar'),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-only',action='store_true');options=parser.parse_args()
+    E=ROOT/'.cache/evidence/display-backboardd-hid-parent-20261029-r2'/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(A/('parent-r2-attempt'+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     m=stage() if not C.exists() else json.loads((C/'manifest.json').read_text())
     labels=[];streams=[];processes=[];registered=loaded=False;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
     launch=g(BR/'launchctl-context');inject=lambda names:':'.join(g(BR/n) for n in names)
@@ -91,8 +97,16 @@ def main():
         record('configuration-root-owner',D+['chown','-R','root:root',str(C),str(A/'device')])
         record('device-user-owner',D+['chown','-R','1000:1000',str(A/'device/data')])
         record('configuration-safe-mode',D+['chmod','-R','go-w',str(C)])
-        parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--parent-watch'])
+        ready=E/'parent-ready';parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_hid_parent.py','--ready','/workspace/'+str(ready.relative_to(ROOT))])
+        wait_text(ready,'watching',10)
+        reserve_original(E)
+        record('status-before-original',['python3',str(ROOT/'tools/status.py')])
+        record('disk-before-original',['python3',str(ROOT/'tools/disk_floor.py')])
         loaded=True;record('load-original',G+['/bin/launchctl','load',g(C/'parent-job.plist')])
+        if options.parent_only:
+            parent_observer.wait(timeout=45)
+            save('parent-observer-exit',dict(exit_code=parent_observer.returncode))
+            return
         registered=True;record('register-parent',G+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']])
         end=time.monotonic()+240;bb=None
         while time.monotonic()<end:

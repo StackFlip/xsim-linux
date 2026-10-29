@@ -18,3 +18,7 @@ class Isolation(unittest.TestCase):
             with self.assertRaises(ValueError):m.frozen(p)
     def test_explicit_prefix(self):
         self.assertIn('DPREFIX='+str(m.P),m.G);self.assertIn('xsim-display-aux',m.G)
+
+    def test_installed_verification_rejects_drift(self):
+        self.assertEqual(m.compare_installed({'/a':'123'},'123  /a\n'),{'/a':'123'})
+        with self.assertRaises(ValueError):m.compare_installed({'/a':'123'},'456  /a\n')

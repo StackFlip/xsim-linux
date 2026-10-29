@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim exits before backboardd starts; original host endpoint lookup returns -308 and registration returns 1102.
-Evidence: .cache/evidence/display-backboardd-hid-20261029-r1/
-Next: Capture original launchd_sim immediately after exec to identify its exit operation before retrying backboardd HID.
+Blocker: Original launchd_sim aborts in host dyld because its simulator-kernel dependency names the absent /ios-mount path before backboardd starts.
+Evidence: .cache/evidence/display-backboardd-hid-parent-20261029-r2/
+Next: Correct only the auxiliary runtime mount alias required by the frozen adapter, then measure original parent initialization before resuming backboardd HID.
 
 ## Auxiliary HID owner, 2026-10-29
 
@@ -92,3 +92,58 @@ metrics update is justified. The requested backboardd pointer measurement is
 incomplete. Return to the coordinator with no fallback or additional original
 replay in this dispatch. Changes are unstaged for the coordinator's normal
 staged hook and commit.
+
+## Parent capture, 2026-10-29 round 2
+
+Evidence: `.cache/evidence/display-backboardd-hid-parent-20261029-r2/`.
+The isolated observer uses the executable mapping rather than argv, opens a
+pidfd, stops that lifetime, and verifies birth, namespace, mapped backing inode,
+original SHA and 16 mapped bytes. The initial 16 bytes at address 0x100000000
+are the Mach-O header at universal-file offset 0x4000, not a main-entry proof.
+GDB uses syscall catchpoints and passes the ordinary SIG35 and SIGTRAP.
+The synthetic qualification delivers both signals before an actual fault and
+also checks a real exit_group. No software instruction breakpoint, return
+substitution, Apple edit or provider installation occurs.
+
+The first qualification refused a missing evidence directory. Attempt1 refuses
+before Apple loading because its readiness path used the host checkout path
+inside the container; the corrected path uses /workspace. Attempt2 authenticates
+original parent PID3812, birth3461003, namespace pid:[4026534301], and captures
+SIGABRT in the mapped host dyld. Attempt3 loads the parent but the controller's
+host loop has overwritten its parsed options; cleanup interrupts observation.
+It consumes an original launch allowance and has no mapped parent proof.
+Attempt4 authenticates PID4179 and again captures SIGABRT before registration.
+These are three load attempts, not three proved original mapped executions.
+All attempts and qualification receipts remain separate. The final driver
+reserves attempts before launch and refuses a fourth even after interruption.
+It runs status.py and the enforced disk floor before every original load.
+
+Attempt4's FAULT_SITE authenticates the abort-stop RIP's 16 bytes against the
+mapped host dyld, SHA d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f.
+STACK_STRINGS records dyld's actual missing-library diagnostic. The frozen
+simulator-kernel adapter depends on the original image under
+/Volumes/SystemRoot/ios-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/;
+this container mounts the runtime only under /ios-mount-root. Its attempted paths
+all fail. Final mount-alias-state confirms /ios-mount does not exist. This
+measured loader stop precedes the original's endpoint registration; the old
+-308/1102 results alone were never its diagnosis. The original parent SHA is
+8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3.
+The debugger warns about PID namespaces and the automatic stack unwind is
+incomplete. No inferred caller chain or original launchd main-entry is claimed.
+
+No staging correction is applied after the three launch attempts. The next
+round can supply an owned mount alias without modifying Apple or frozen adapter
+bytes, then measure initialization again. No registration, original backboardd
+startup, Qt XTEST input or HID callback is proved here. All four acceptance
+checks remain false. Cleanup unloads the owned parent job, removes all three
+host jobs, stops the private viewer/Xvfb and observer, and unlinks input/frame
+sockets. Original mappings are absent afterward. Retained zombies are reported,
+not presented as clean original shutdown. The server2545 and host launchd2560
+births/namespaces remain unchanged, with no tracers; power remains active.
+Final provider hashes, frozen input/power sources, container mounts, power
+process/inhibitor and sockets are verified independently. Large log archives
+remain under the owned /mnt/DATA cache. Protected owners receive no commands.
+Focused qualification and final verification are retained; no broad discovery,
+staging or commit occurs. Commit pending for the coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

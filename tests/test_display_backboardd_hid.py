@@ -8,3 +8,12 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(m.rebase({'old':['old/path']},[('old','new')]),{'new':['new/path']})
     def test_private_sockets(self):
         self.assertTrue(str(m.A).startswith('/mnt/DATA/xsim-linux-cache/display-hid-aux-'))
+
+    def test_round_reservation_survives_interrupted_launch(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for i in range(3):
+                p=root/('attempt'+str(i));p.mkdir();m.reserve_original(p)
+            p=root/'attempt4';p.mkdir()
+            with self.assertRaisesRegex(RuntimeError,'three-original'):m.reserve_original(p)
