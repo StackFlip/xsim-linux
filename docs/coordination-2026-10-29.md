@@ -1,5 +1,37 @@
 # Coordination, 2026-10-29
 
+## Returned owner results checkpointed; next Codex rounds prepared
+
+Kernel diagnostic preservation isd49ccb6 and remains receiving-held. Auxiliary
+parent entry/queue activation is0fc84c0 with24 normal staged checks. Display's
+authenticated complete listener/request/reply is3394852 with105 normal staged
+checks. Exact returned/frozen-source and raw-witness verification is retained
+in the three coordinator integration topics linked below.
+
+Coordinator F5 preparation commits as09ce975. Its normal hook passes30 selected
+observer tests; the pure filesystem module is outside that observer selection.
+A separate focused host synthetic fixture run passes20 filesystem/getattrlist
+checks in1.353seconds. New invalid-size and legacy-table copyout preflight cases
+are included. No installed binary, original measurement or blocker changes.
+The exact receipt is
+`.cache/evidence/coordinator-filesystem-capacity-preflight-20261029-r1/verification.json`.
+
+Three owner-disjoint Codex gpt-6.1-sol/high/priority briefs are prepared under
+`.cache/evidence/coordinator-next-owned-rounds-20261029-r1/`: kernel integrates
+the real recipient pair and coherent public filesystem route in xsim-native;
+auxiliary follows fresh lsd's current operation and user-container completion
+in xsim-native-aux; display follows dictionary/shared-memory consumption and
+the next registration operation in xsim-display. Each will return unstaged
+owned changes for serialized coordinator commits. Exact dispatch receipts will
+be retained there. The user-resumed goal continues; no old shutdown is scheduled
+again, and GLM remains restricted to small tasks until Monday's user cutoff.
+
+All current full-discovery failures and missing external closure stay open;
+none of these focused checks establishes a green current full suite. No ledger
+or GUI acceptance check changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Filesystem capacity and legacy conversion preparation
 
 Coordinator addresses reviewF5 in three authored source/test files. The common
