@@ -1,5 +1,57 @@
 # Coordination, 2026-10-29
 
+## Helper lookup, packed-attribute rejection and auxiliary caller results, 2026-10-29
+
+Kernel `148d857` authenticates the helper's first lookup 404/reply 504, then
+request 418 transferring helper-local port 4867 and the next lookup 404 without a
+return. Receiver/handler, spawn 704, lsd and filesystem receiving remain
+unqualified; 16 staged checks and the separate 16-check observer qualification
+pass. Candidate 8f06def6 retains its exclusions and minus 13 enumeration result,
+with no fresh enumeration proof. Attempts, controls, failed discovery, missing
+crash output and restoration scopes remain in the
+[kernel report](../.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/report.md).
+
+Display `80ebb11` measures the installed FULLPATH route rejecting options 0x29's
+bit 0x8, FSOPT_PACK_INVAL_ATTRS, locally before metadata/copyout. All 1084 output
+bytes stay unchanged; the original wrapper reports minus one/errno 45, and a
+subsequent systemContainerURL returns nonnull without a registration return.
+The 113 staged checks cover integration; the separate 109-check pre-attach
+qualification and retained failed/restoration evidence stay in the
+[display report](../.cache/evidence/display-getattrlist-backend-20261029-r4/report.md).
+
+Auxiliary `6a66dd6` proves the executed original libxpc call, two joined transport
+exchanges and actual caller return 0 in each of two qualified runs.
+userContainerURL and volume receiving remain unreached in this round; 86 staged
+checks cover integration separately from final 140-check qualification.
+Failed generations and scoped restoration remain in the
+[auxiliary report](../.cache/evidence/native-lsd-receive-owner-20261029-r5/report.md).
+
+Queue the measured FULLPATH+RETURNED_ATTRS+FSOPT_PACK_INVAL_ATTRS demand for a
+separate narrow kernel qualification after its active receiver round. Accepting
+or stripping bit 0x8 alone cannot prove packed-layout support; provider repair
+and receiving remain pending. The read-only XNU reference names the option at
+`/home/sal/repo/apple-oss-distributions/xnu/bsd/sys/attr.h:50` and its required
+RETURNED_ATTRS handling at `bsd/vfs/vfs_attrlist.c:1028-1040`.
+
+Metrics `43e048e` integrates the helper lookup scope. The metrics child's
+assessment of whether the newly identified option rejection changes counts is
+pending; retain committed 74/63/11 until reconciliation lands. All four
+acceptance checks remain false; no current full-suite pass follows.
+
+Current live evidence destinations carry no completed-result claim here:
+
+- Kernel `.cache/evidence/filesystem-identity-lookup-receiver-20261029-r6/`.
+- Display `.cache/evidence/display-database-bootstrap-20261029-r5/`.
+- Auxiliary `.cache/evidence/native-user-container-continuation-20261029-r6/`.
+
+Offline bookkeeping only; no containers, index or commit operations. Commit
+pending coordinator. Next trigger is a committed owner result, metrics
+reconciliation or provider stop. Stops return to the coordinator under CLAUDE.md;
+saved stops and GLM small-task-only through 2026-11-02T10:00Z remain in force.
+This research child starts no fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Committed transport and directory results, next round, 2026-10-29
 
 Auxiliary `cd7871c` preserves the failed transport capture and corrected observer;
