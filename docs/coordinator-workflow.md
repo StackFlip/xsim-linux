@@ -6,6 +6,10 @@
    commits. Provider order, filter stops and ownership are in CLAUDE.md.
 2. Dispatch the next original Apple run on each owner's container. A run on an
    owner's own container needs no approval, slot or release.
+   Every live brief runs `python3 tools/disk_floor.py` before each launch of
+   original Apple processes and stops if it exits nonzero. Below 50 GiB free on
+   `/mnt/DATA`, dispatch no live run; read-only work continues. Logs are kept,
+   so free space only by compressing cold logs (`tools/cache_compress_logs.py`).
 3. Commit each child's result as soon as it lands. An abrupt stop then loses
    nothing, and the Status blocks plus `git log` are the handoff.
    In a shared checkout, only the coordinator stages and commits. If a child

@@ -8,6 +8,7 @@ import csv
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 FIELDS = ('Blocker', 'Evidence', 'Next')
@@ -57,6 +58,9 @@ def main():
     parser.add_argument('--since', default='36 hours ago', help='git --since value for the commit list')
     args = parser.parse_args()
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import disk_floor
+    print(f'# {disk_floor.summary()[1]}\n')
     print('# Open blockers (docs/*-progress.md Status), most recently changed first')
     closed, open_notes = [], []
     for path, block in notes(ROOT/'docs'):

@@ -54,7 +54,8 @@ live under `/mnt/DATA/xsim-linux-cache` (symlinked as `.cache/large`).
    needed" count. A passing probe is a component result.
 5. Do not fake kernel answers. A syscall or Mach operation without a backend
    returns its truthful unsupported error, not a plausible value.
-6. Large artifacts go under `.cache/large` only. The root disk is nearly full.
+6. Large artifacts go under `.cache/large` only. No live run starts below 50 GiB
+   free on `/mnt/DATA`: run `python3 tools/disk_floor.py` before each launch.
 7. Create a new prefix only when the installed provider set changes. Reuse the
    owned prefix for repeated probes.
 8. Keep `python3 -m unittest discover -s tests` green.
