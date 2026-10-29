@@ -126,7 +126,7 @@ def attach_trace(pid, birth, output):
         if child is not None and child.poll() is None:child.terminate();child.wait(timeout=5)
 
 
-def watch_registrar(ready, output):
+def watch_registrar(ready, output, attach=attach_trace):
     ready.write_text('watching\n')
     until=time.monotonic()+45
     while time.monotonic()<until:
@@ -139,7 +139,7 @@ def watch_registrar(ready, output):
                 birth=(proc/'stat').read_text().rsplit(')',1)[1].split()[19]
                 image=proc/'root'/line.split(maxsplit=5)[5].lstrip('/')
                 print('REGISTRAR_IDENTITY '+json.dumps(dict(pid=int(proc.name),birth=birth,namespace=os.readlink(proc/'ns/pid'),mapping=line,sha256=hashlib.sha256(image.read_bytes()).hexdigest())),flush=True)
-                return attach_trace(int(proc.name),birth,output)
+                return attach(int(proc.name),birth,output)
             except (FileNotFoundError,ProcessLookupError,PermissionError):continue
         time.sleep(.001)
     raise TimeoutError('registrar mapping not observed')

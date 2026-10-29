@@ -1,5 +1,45 @@
 # Coordination, 2026-10-29
 
+## HID registrar r5 integration review checkpoint, 2026-10-29
+
+Returned HID r5 extends predecessor `f11a91b`: both measured request38 payloads
+contain Mach message702 and com.apple.CoreSimulator.host.bootstrap_port;
+attempt2 joins saved frame pointers and mapped Apple call bytes at liblaunch_sim
+image0x1a2e/0xcba to launch_sim_find_endpoint and the helper’s actual find call.
+Installed client wrappers identify mach_msg_overwrite, without whole-source
+server equivalence or a measured receiver owner. Both registrars actually die
+from SIGALRM on the unchanged alarm120; command exit1 is not API errno1.
+The pending find has no captured reply/return, registration remains incomplete,
+and missing buffered credential output proves neither success nor failure.
+Cleanup unregister’s separate find result3 is not the pending register-find result.
+
+The [report](../.cache/evidence/display-backboardd-hid-registrar-20261029-r5/report.md)
+and [review receipt](../.cache/evidence/display-backboardd-hid-registrar-20261029-r5/coordinator-review.json)
+bind five returned files,162 static evidence artifacts and12 large outputs,
+all hash-matched. Both read-only source snapshots match the16/17 pre-attach
+qualifications; final18 qualifies the negative/zero receive reporting fix offline
+only, with no original replay. The normal staged hook remains pending and r4’s
+600.109935-second full-discovery timeout is preserved without a completion count.
+Independent before/idle/final checks preserve ten providers, server2545/host2560
+lifetimes, power/input sources and inhibitor, with no original mappings, tracers
+or private host jobs and absent frame/input sockets; zombies remain recorded.
+The accidentally reused archive is restored byte-for-byte, and later output
+uses its unique r5 path. No clean original shutdown is claimed.
+
+Neither authenticated parent reaches its LC_MAIN hardware watch under reduced
+tracing; cleanup SIGINT is an observer interruption, not a loader-fault diagnosis.
+Receiver ownership, parent-main blocker, registration completion, backboardd
+startup, production Qt input and original HID consumption remain unmeasured;
+all four acceptance checks remain false and no metrics change is made here.
+The [next owned brief](../.cache/evidence/display-backboardd-hid-registrar-20261029-r5/next-owned-brief.md)
+asks for the message702 receiver owner and the parent’s remaining operation.
+Saved routing and provider stops remain in force. This review changes only the
+two permitted documents and its two evidence outputs; no tests, live commands,
+staging, commit or delegation were performed. Ready for coordinator staging of
+the exact receipt paths, subject to its normal staged hook.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## HID loader capture and five-result reconciliation committed
 
 HID `f11a91b` commits the read/registrar evidence below; its normal staged hook

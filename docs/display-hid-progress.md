@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim continues reading libswiftCore in host dyld while its registrar is killed by SIGALRM after waiting 119.9 seconds for a server reply.
-Evidence: .cache/evidence/display-backboardd-hid-loader-20261029-r4/
-Next: Capture the registrar's pending Mach-message payload and consuming call, then measure the parent's continuation to main with less loader tracing overhead.
+Blocker: Original launchd_sim remains in host dyld before main while its registrar waits in Apple's launch_sim_find_endpoint for Mach message 702 until SIGALRM.
+Evidence: .cache/evidence/display-backboardd-hid-registrar-20261029-r5/report.md
+Next: Join the measured endpoint-find message to its server destination and receive owner, and measure the parent's remaining loader work without per-read stops.
 
 ## Auxiliary HID owner, 2026-10-29
 
@@ -260,5 +260,40 @@ The current focused qualification passes 14/14.
 
 No staging or commit. Return to the coordinator for the pending Mach-message
 consumer and parent-main continuation; saved provider routing and stops hold.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Registrar payload and reduced parent tracing, 2026-10-29 round 5
+
+Evidence: `.cache/evidence/display-backboardd-hid-registrar-20261029-r5/report.md`.
+Two original attempts capture request38's actual160-byte pointed-to message,
+Mach ID702 and com.apple.CoreSimulator.host.bootstrap_port. The second joins
+saved frame pointers and authenticated Apple call bytes at liblaunch_sim
+image0x1a2e and0xcba to launch_sim_find_endpoint and the helper's actual find call.
+The installed kernel client's executed wrappers and request0x26 store identify
+mach_msg_overwrite without asserting whole-source server equivalence.
+No reply, library return or original_find_before result is measured. Both
+registrars terminate on their unchanged alarm120. Command exit1 is not API errno1.
+Credential completion is not independently established by the missing buffered
+stdout; the actual find caller and installed call order govern interpretation.
+
+Parents5866/6152 have authenticated original launchd_sim mappings and hardware
+LC_MAIN watches without per-pread tracing; neither watch hits before cleanup.
+No backboardd startup, Qt down/up or original HID consumption follows. All four
+acceptance checks remain false. Two pre-attach qualifications pass16/17 tests;
+the final observer reporting fix passes18 offline and is not replayed on an
+original. The normal staged hook remains for the coordinator. R4 discovery's
+600.109935-second timeout stays preserved; no broad discovery repeats.
+
+Separate before/idle/final checks verify ten provider hashes, unchanged
+server2545/host2560 lifetimes/namespaces, power3357922 and inhibitor, frozen
+power/input sources, no tracers/original mappings/private host jobs, and absent
+frame/input sockets. Relative alias and prefix remain. Qt/Xvfb terminate,
+unregister exits1 and unload exits0; zombies are retained, not clean shutdown.
+The accidentally reused first archive path was preserved before launch and
+restored byte-for-byte; subsequent output uses a unique r5 path. No provider
+installation, staging or commit occurs. Return to coordinator under saved
+routing with the server destination/receive owner and parent's remaining loader
+operation as the next measured questions. Exact hashes are in artifacts.json.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
