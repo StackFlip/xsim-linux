@@ -1,7 +1,50 @@
 ## Status
-Blocker: Original lsd leaves a receive pending inside systemContainerURL in the new capture, while its operation after the previously observed defaultManager return remains unmeasured.
-Evidence: .cache/evidence/native-post-default-manager-20261029-r14/report.md
-Next: Complete the bounded system-container receive and authenticate the next original post-defaultManager caller/return, retaining the earlier completed frontier separately.
+Blocker: Original lsd returns null from contentsOfDirectoryAtURL after defaultManager, while the subsequent defaults branch and userContainerURL call remain unobserved.
+Evidence: .cache/evidence/native-post-default-manager-20261029-r15/report.md
+Next: Authenticate the next caller/return after the null directory-contents result within unchanged bounds, preserving the unassigned pending transport and inherited URL owner metadata mismatch.
+
+## Completed system receive and post-defaultManager caller pairs, 2026-10-29
+
+Evidence: `.cache/evidence/native-post-default-manager-20261029-r15/report.md`.
+Exactly three attempts reuse va1p/provider65425a4d/serverb8940fae.
+Attempts1/2 miss lsd. Attempt3 authenticates original lsd144/birth4598839,
+completes receive26 with a4284-byte path-bearing message in16384 bytes and
+returns the system path. Separate pointed send24 contains292 bytes/com.apple.lsd.
+Lifetime, outer/system-path owner, ordering, preceding send/return and port4867
+joins pass; transport zeros do not decode service status. The URL/path/Boolean1
+chain and defaultManager call/return execute. Five subsequent caller pairs execute:
+retain0x1700d0/d5, shared-defaults0x1700dc/e1, databaseContainerDirectoryURL
+0x1700ee/f4, array0x17010d/113 and contentsOfDirectoryAtURL0x170143/149.
+The last returns null. Receiver/argument and five saved return-PC joins pass;
+no method-body-entry or backend/error diagnosis follows. Later defaults branch
+and userContainerURL remain unobserved. R13 and R14 stay separate historical runs.
+
+The inherited URL-initializer saved-owner return PC is off by one (call+5 versus
+six-byte call0xc0feb/return0xc0ff1). Preserve the failed strict assertion; independent
+instruction-return/lifetime/stack/owner checks pass. No source change is returned.
+The corrected analysis records97 checks and explicitly retains that mismatch.
+Final59/58 transports are bounded/error null with checked all-task TracerPid0
+detach and registration-completion refusal. Pending59 has no outer/original owner;
+it is unassigned. Helpers exit1 after121.936737987/121.246483733/121.378989626seconds.
+
+Fresh suite-v1 passes155 before attachment; all16 exact inputs and596 frozen files
+verify. Pinned floor tool/test remain. Coordinator normal staged94 and retained155
+preparation stay separate. All nine immediate floor checks pass. All three scoped
+transaction restorations and independent baseline comparisons pass; independent
+final states are exited/Runningfalse/137. No fourth replay or bound widening.
+138 accessible immediate/validation streams match; one new host-unreadable
+validation JSON and stderr are retrieved read-only from the stopped owner with
+exact hashes; original paths remain unchanged. No full recursive/DATA/prefix
+rehash claim. Historical failures/refusals/stdout discrepancies/unreadable paths
+and rehash limits persist, with new parser/metadata/interim-stop limits recorded.
+
+Only this owned note changes; four allowed source/test hashes stay unchanged.
+Integration text/returned hashes are evidence only. No staging, commit, shared
+docs/metrics, other-owner changes, Apple edits, new prefix or delegation occurs.
+Saved provider routing/stops and GLM restriction through2026-11-02T10:00Z persist.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Post-defaultManager capture stops earlier in the system path, 2026-10-29
 
