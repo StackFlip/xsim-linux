@@ -1,5 +1,32 @@
 # Coordination, 2026-10-29
 
+## Round close: display result, Codex usage limit, coordinator stop
+
+The user asked to wait for the live children, commit and stop.
+
+- Display (Claude Opus 5.5 capacity fallback) finished a measured original
+  run, committed as 6370606. Original lsd 3324 maps the cfprefsd reply's
+  shared memory read-only and reads its nine entries as current; the next
+  CoreServices step sits beyond the 32-frame walk inside os_log formatting.
+  Evidence: `.cache/evidence/display-preferences-consumer-20261029-r1/report.md`.
+- Kernel (filesystem identity recipient route) and auxiliary (lsd current
+  operation) Codex gpt-6.1-sol children both stopped with "You've hit your
+  usage limit", retry at 2026-11-04 09:51 and 09:52. This is capacity. Their
+  in-scope partial work passed its focused tests and is checkpointed as
+  70bf2e4 and 54434f5; neither advanced an original process. The kernel
+  child ran no original process; xsim-native stays stopped. The aux child
+  ran three original attempts without attaching to lsd and wrote no report.
+  xsim-native-aux was left up and idle (sleep plus the read-only runtime
+  mount) instead of being stopped at round end.
+- Codex is out until 2026-11-04. GLM stays small-task-only until
+  2026-11-02T10:00Z. No brief was re-dispatched; the coordinator stopped on
+  the user's instruction. Next unblocked work: display raises its frame-walk
+  bound to name the CoreServices caller; kernel and auxiliary resume their
+  unchanged briefs under
+  `.cache/evidence/coordinator-next-owned-rounds-20261029-r1/`.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
 ## Display preferences continuation hits Codex model capacity
 
 The display continuation on Codex gpt-6.1-sol/high/priority stops after55.262
