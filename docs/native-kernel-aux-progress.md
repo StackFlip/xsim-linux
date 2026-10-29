@@ -1,7 +1,48 @@
 ## Status
 Blocker: Original lsd returns null from contentsOfDirectoryAtURL and its immediate retain of that nil result returns 0, while the following defaults branch and userContainerURL call remain unobserved before cleanup.
 Evidence: .cache/evidence/native-post-directory-null-20261029-r18/claude-continuation/report.md
-Next: Authenticate the current System-path transport's immediate installed issuing caller, effective request and paired completion without replaying exhausted R19.
+Next: Authenticate the explicit RPC send record and pointed Mach buffer, then separately pair the higher Mach API and System-path returns without assuming normalization.
+
+## Coordinator R20 bounded-return checkpoint, 2026-10-29
+
+The [review](../.cache/evidence/native-system-path-issuer-20261029-r20/coordinator-review.json) verifies issuer and paired low-level/immediate/adapter returns0, not higher _mach_msg or System-path completion. The public=True event label names an adapter return, not the higher API. Forty bytes with size31048 are parsed fields only, not a valid effective Mach request. Later stale/reused-stack refusal/controller1 remains a capture failure; independent provider/account/device/exposure and six-task stopped readbacks have separate scope, without completed automatic final-restoration proof. Forty unreadable paths and historical limits remain; exact167 qualification does not erase these.
+
+R20 closes1/3 and R18 stays farther. The next three-path grant targets the actual explicit send-record/iovec/pointed buffer layout derived from installed instructions and separately authenticated higher API completion; no normalized request or endpoint is assumed. Fresh synthetic execution of the new stages/refusals is required before attachment, retaining every existing refusal.
+
+
+## Selected System-path issuer and paired wrapper return, R20, 2026-10-29
+
+Evidence: `.cache/evidence/native-system-path-issuer-20261029-r20/report.md`.
+New R20 closes1/3 with a partial component answer. Original lsd148/birth5972768
+executes System-path caller0xc0f99 and checked installed adapter call0x68bfd to
+_dserver_rpc_mach_msg_overwrite0x795d0. Fresh sequence19 takes options3/send40/
+receive48/port1539; transport, immediate0x68c02 and wrapper0x68c98 each return0
+on paired lifetime/stacks. The40 captured bytes declare31048 with ID3418, so no
+valid complete request or endpoint is assigned. Normalized effective send,
+higher _mach_msg public return and System-path completion remain unmeasured.
+Historical R19 pending19/size29822 and its lookup18 remain separate.
+
+A later96-byte operation triggers the truthful stale/reused-return-stack
+refusal. Controller exits1; the generic clean-observation validator refuses.
+Raw detach and separate same-birth all-six-task TracerPid0 readbacks remain,
+without claiming a clean observation pass. Independent provider/account/device/
+exposure equality passes despite the final controller completion exception;
+whole process/mountinfo equality and automatic final-restoration receipt are not
+claimed. Separate stopped readback shows exited/137, false/PID0.1249 readable
+raw files are hashed;40 unavailable paths retain the rehash/unreadable hold.
+
+Fresh frozen exact-input strict qualification passes167 tests with zero
+failures/errors/skips, including floor dependency/test, ordinary RT/trap/fault,
+widths, malformed/truncated bytes, distinct raw/wrapper returns, selected-owner
+refusals and four-slot rotation. Host and every actual controller-launch floor
+pass. Same va1p/provider65425a4d/serverb8940fae; no runner/provider/namespace repair,
+Apple edit, delegation, staging or commit. R19 stays closed3/3; R18 closed2/3
+remains the farther frontier and Status Blocker/Evidence stay unchanged. Both
+historical red-suite scopes/provenance gaps, R15/R13/R14 and all prior holds
+remain; no broad-suite, backend, metrics or GUI claim. Next needs a distinct
+concrete grant for normalized-send and higher-completion authentication.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R19 review and selected transport grant, 2026-10-29
 

@@ -475,3 +475,49 @@ class DirectoryProducerTests(__import__('unittest').TestCase):
         self.assertIn('unavailable',ns['attrlist'](3))
         self.assertIn('unavailable',ns['bounded_buffer'](3,1084))
         with self.assertRaisesRegex(ValueError,'negative'):ns['bounded_buffer'](3,-1)
+
+class SelectedIssuerTests(__import__('unittest').TestCase):
+    def fixture(self):
+        from tools.observe_native_user_container import HELPERS
+        key=[(7,'11',9,'13')];words={100:0xffffffff00000002,108:500,208:999}
+        ns=dict(user_key=lambda:key[0],word=lambda a:words.get(a,0),packet=lambda *a:dict(size=29822,hex=bytes(40).hex()),memory=None)
+        exec(HELPERS,ns)
+        ns['user_key']=lambda:key[0]
+        ns['system_owners'][key[0]]=dict(rsp=300,return_pc=77)
+        r=dict(rsp=100,rbp=200,rip=50,rax=0,rdi=500,rsi=0x100000003,rdx=40,rcx=48,r8=1539,r9=0)
+        return ns,key,r
+    def test_effective_widths_malformed_and_separate_returns(self):
+        ns,key,r=self.fixture();entry=ns['issuer_begin'](r)
+        self.assertEqual(entry['request']['options'],3)
+        self.assertEqual(entry['request']['priority'],2)
+        self.assertFalse(entry['complete_header_extent'])
+        raw=ns['issuer_return'](dict(r,rip=55,rax=0xffffffff))
+        self.assertEqual(raw['signed32'],-1)
+        public=ns['issuer_return'](dict(r,rsp=208,rax=0x10004005),True)
+        self.assertEqual(public['entry']['raw_return'],0xffffffff)
+        self.assertEqual(public['raw_result'],0x10004005)
+        self.assertFalse(ns['issuer_pending'])
+        self.assertTrue(ns['system_owners'])
+    def test_lifetime_owner_and_reused_stack_refusals(self):
+        ns,key,r=self.fixture()
+        with self.assertRaisesRegex(ValueError,'outside'):ns['issuer_begin'](dict(r,rsp=300))
+        ns['issuer_begin'](r)
+        with self.assertRaisesRegex(ValueError,'reused'):ns['issuer_begin'](r)
+        with self.assertRaisesRegex(ValueError,'stale'):ns['issuer_return'](dict(r,rsp=101,rip=55))
+        with self.assertRaisesRegex(ValueError,'PC'):ns['issuer_return'](dict(r,rip=56))
+        key[0]=(7,'11',10,'13')
+        with self.assertRaisesRegex(ValueError,'missing'):ns['issuer_return'](r)
+        key[0]=(7,'12',9,'13')
+        with self.assertRaisesRegex(ValueError,'outside'):ns['issuer_begin'](r)
+    def test_truncated_header_refuses_complete_extent(self):
+        ns,key,r=self.fixture();ns['packet']=lambda *a:dict(size=40,hex=bytes(24).hex())
+        self.assertFalse(ns['issuer_begin'](r)['complete_header_extent'])
+    def test_installed_site_and_four_slot_rotation(self):
+        from tools.observe_native_user_container import stage_selected_issuer
+        from tools import run_native_lsd_volume_attributes as c
+        config=dict(stages={'system_path_call':{},'system_path_return':{}})
+        out=stage_selected_issuer(config,c.BUILD/'provider/libsystem_kernel.dylib')
+        stages=out['stages'];active={'user_entry','readiness_rpc_entry','readiness_rpc_return','system_path_call'}
+        for name in ['system_path_call','issuer_call','issuer_raw_return','issuer_public_return','system_path_return']:
+            active.discard(name);active.difference_update(stages[name].get('remove',[]));active.update(stages[name].get('static_add',[]))
+            self.assertLessEqual(len(active),4)

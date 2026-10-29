@@ -31,6 +31,46 @@ def owner_end(r):
     global user_owner
     entry=user_owners.pop(user_key(),None);user_owner=None
     return dict(entry=entry,lifetime_matches=bool(entry and entry['lifetime']==user_key()),stack_matches=bool(entry and entry['rsp']==r['rsp']),raw_result=r['rax'])
+# Keep the System-path owner independent of any nested caller bookkeeping.
+system_owners={}
+issuer_pending={}
+def system_begin(r):
+    entry=owner_begin(r)
+    system_owners[user_key()]=entry
+    return entry
+def system_end(r):
+    entry=system_owners.pop(user_key(),None)
+    if not entry or entry['rsp']!=r['rsp'] or entry['return_pc']!=r['rip']:
+        raise ValueError('System-path owner lifetime/stack/return mismatch')
+    return dict(entry=entry,raw_result=r['rax'],lifetime_matches=True,stack_matches=True)
+def issuer_begin(r):
+    key=user_key();owner=system_owners.get(key)
+    if not owner or r['rsp']>=owner['rsp']:
+        raise ValueError('issuer outside selected System-path lifetime/stack')
+    if key in issuer_pending:raise ValueError('reused issuer stack')
+    request=dict(message=r['rdi'],options=r['rsi'] & 0xffffffff,send_size=r['rdx'] & 0xffffffff,
+        receive_size=r['rcx'] & 0xffffffff,receive_port=r['r8'] & 0xffffffff,
+        timeout=r['r9'] & 0xffffffff,priority=word(r['rsp']) & 0xffffffff,
+        receive_address=word(r['rsp']+8) or r['rdi'])
+    payload=packet(memory,request['message'],request['send_size']) if request['options'] & 1 else None
+    complete=bool(payload and 24<=payload['size']<=request['send_size'] and len(bytes.fromhex(payload['hex']))>=payload['size'])
+    entry=dict(lifetime=key,owner=owner,rsp=r['rsp'],return_pc=r['rip']+5,
+        public_rsp=r['rbp']+8,public_caller=word(r['rbp']+8),request=request,
+        packet=payload,complete_header_extent=complete,abi='installed _mach_msg_overwrite_trap_impl -> _dserver_rpc_mach_msg_overwrite SysV arguments')
+    issuer_pending[key]=entry
+    return entry
+def issuer_return(r,public=False):
+    key=user_key();entry=issuer_pending.get(key);owner=system_owners.get(key)
+    if not entry or entry['lifetime']!=key or owner is not entry['owner']:
+        raise ValueError('issuer missing selected owner/lifetime')
+    if r['rsp']!=(entry['public_rsp'] if public else entry['rsp']):
+        raise ValueError('issuer stale/reused return stack')
+    if not public and r['rip']!=entry['return_pc']:raise ValueError('issuer raw return PC mismatch')
+    if public and word(r['rsp'])!=entry['public_caller']:raise ValueError('issuer public caller mismatch')
+    result=dict(entry=entry,raw_result=r['rax'],signed32=(r['rax'] & 0xffffffff)-0x100000000 if r['rax'] & 0x80000000 else r['rax'] & 0xffffffff,public=public)
+    if public:issuer_pending.pop(key)
+    else:entry['raw_return']=r['rax']
+    return result
 def user_frames():
     # GDB unwinds are candidates, never an assertion of a valid caller chain.
     rows=[]; maps=pathlib.Path('/proc/%d/maps'%pid).read_text()
@@ -87,7 +127,7 @@ def user_aux_request(address,size):
 def user_enter(r):
     global user_sequence
     key=user_key();user_sequence+=1
-    entry=dict(auxiliary=user_aux_request(r['rdi'],r['rdx']) if r['rsi'] & 1 else None,sequence=user_sequence,outer_call=outer_calls.get(key),preceding_send=user_last_send.get(key),preceding_return=user_last_return.get(key),original_call=user_owners.get(key),lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
+    entry=dict(auxiliary=user_aux_request(r['rdi'],r['rdx']) if r['rsi'] & 1 else None,sequence=user_sequence,selected_issuer=issuer_pending.get(key),system_owner=system_owners.get(key),outer_call=outer_calls.get(key),preceding_send=user_last_send.get(key),preceding_return=user_last_return.get(key),original_call=user_owners.get(key),lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
         receive_port=r['r8'],receive_address=word(r['rsp']+16) or r['rdi'],
         caller=word(r['rsp']),caller_code=opaque(word(r['rsp']),32),entry_rsp=r['rsp'],frames=user_frames(),frame_pointers=user_chain(r),
         packet=packet(memory,r['rdi'],r['rdx']) if r['rsi'] & 1 else None,
@@ -358,13 +398,32 @@ def stage_directory_producer(config,provider):
     config['directory_derived']=dict(public=wrapper,sim=public,at=at,branch=branch,taken=taken,adapter_sha256=hashlib.sha256(raw).hexdigest())
     return config
 
+def stage_selected_issuer(config,kernel):
+    """Rotate the sole issuer slot; retire user entry during the System bracket."""
+    from xsim.macho import MachO
+    m=MachO(kernel.read_bytes())
+    call=0x68bfd;ret=0x68c02;public=0x68c98
+    off=m.file_offset(call)
+    if m.data[off:off+5]!=bytes.fromhex('e8ce090100') or call+5+int.from_bytes(m.data[off+1:off+5],'little',signed=True)!=m.symbols['_dserver_rpc_mach_msg_overwrite']:
+        raise ValueError('installed immediate issuer call differs')
+    if m.symbols['_mach_msg_overwrite_trap_impl']!=0x68bb0 or m.data[m.file_offset(public)]!=0xc3:
+        raise ValueError('installed issuer public return differs')
+    stages=config['stages']
+    stages['system_path_call'].update(remove=['user_entry'],capture=dict(owner='system_begin(r)',identifier='string(rdi)',error_before='opaque(rsi,8)'),static_add=['system_path_return','issuer_call'])
+    stages['system_path_return'].update(remove=['issuer_call','issuer_raw_return','issuer_public_return'],capture=dict(owner='system_end(r)',path='string(rax)'))
+    # The inherited path continuation rotates the System return slot afterwards.
+    stages['system_path_return']['static_add']=['user_entry']
+    for name,vm,expr,following in [('issuer_call',call,'issuer_begin(r)','issuer_raw_return'),('issuer_raw_return',ret,'issuer_return(r)','issuer_public_return'),('issuer_public_return',public,'issuer_return(r,True)','issuer_call')]:
+        stages[name]=dict(vm=vm,image='provider',selected_only=True,capture=dict(issuer=expr),static_add=[following])
+    return config
+
 def render(config,source_root=None):
     from tools.observe_native_volume_attributes import render as volume_render
     script=volume_render(config,source_root)
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, directory_request=directory_request, outer_begin=outer_begin, outer_end=outer_end,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, directory_request=directory_request, outer_begin=outer_begin, outer_end=outer_end, system_begin=system_begin, system_end=system_end, issuer_begin=issuer_begin, issuer_return=issuer_return,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     # Stamp arming in the watcher's clock domain (CLOCK_MONOTONIC is shared).
@@ -381,7 +440,7 @@ def prepare_capture(controller):
     r=controller
     original=json.loads((r.DATA/'bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
     config=configure(volume_config(original,r.PREPARED),r.FROZEN/'provider/libsystem_kernel.dylib')
-    r.USER_CONFIG=stage_directory_producer(stage_readiness(config,r.RT/'usr/libexec/lsd'),r.FROZEN/'provider')
+    r.USER_CONFIG=stage_selected_issuer(stage_directory_producer(stage_readiness(config,r.RT/'usr/libexec/lsd'),r.FROZEN/'provider'),r.FROZEN/'provider/libsystem_kernel.dylib')
     r.USER_DEBUGGER=r.DATA/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
     assert r.sha(r.USER_DEBUGGER)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
     r.save('user-prepared',dict(config=r.USER_CONFIG,debugger_sha256=r.sha(r.USER_DEBUGGER)))

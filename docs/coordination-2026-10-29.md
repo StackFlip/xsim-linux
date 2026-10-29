@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Auxiliary R20 return-scope checkpoint and explicit-RPC grant, 2026-10-29
+
+The [R20 review/addendum](../.cache/evidence/native-system-path-issuer-20261029-r20/coordination-addendum.md) verifies three paths and exact167/16 inputs. Installed issuer/transport/immediate/adapter returns0 are actual; public=True is an adapter event, not higher _mach_msg completion. The40-byte buffer with size31048 is not a valid effective message. Later stale/reused-return-stack refusal/controller1 and absent automatic final-restoration receipt remain, with separate provider/account/device/exposure equality, six-task untraced/stopped checks and40 unreadable paths. New four direct helper tests plus inherited real renderer signal/trap/fault coverage do not establish that every new issuer stage ran on the host. R20 closes1/3; R18 remains farther and R19 exhausted3/3. No gate/metric advance.
+
+Root grants the [next brief](../.cache/evidence/native-system-path-issuer-20261029-r20/next-owned-brief.md)'s concrete explicit RPC record/iovec/pointed Mach-buffer boundary and separately paired higherAPI/System return, within only user-container observer/test and auxiliary note. Root requires the actual new capture expressions/staged schedule and refusal paths to execute in the existing synthetic host fixture before attachment, preserving ordinary signals/trap/fault and R20 stack refusal. Static candidates0x79030/0x791c6/0x791cb and0x3e1a0 are authenticated afresh; no normalization, endpoint, raw0/API equivalence, new controller/native/provider path or widened bounds is assumed. Every launch floor and independent stopped restoration remain required.
+
+Kernel R26, display R18 and HID R19 are their separate live Codex children. The blocker-only normal Opus batch from0c2541a ends at76b40bf and excludes this later R20 result. The narrow Claude permission remains restricted to blocker updates; all technical work stays on Codex.
+
+
 ## Kernel R25 selected-child dependency and blocker-only Claude permission, 2026-10-29
 
 The [R25 review/addendum](../.cache/evidence/filesystem-identity-event5-submission-20261029-r25/coordination-addendum.md) verifies exact three-path hashes/diff, manifests and strict39/14 after the preserved unchanged Demand terminal-register failure. Fresh retained705 point sample/raw35/-305 is measured, while selected event5/dispatcher/caller/805/wait observations are zero before parent SIGINT. R25/R24/R23 close1/3, no callback/backend/health/clearance inference follows. Retained child49 joins original launchctl/Linux176; its24+0-byte call38 gets a later RPC result0 after parent coverage/helper alarm, with header/options/right/Apple caller/API return absent.
