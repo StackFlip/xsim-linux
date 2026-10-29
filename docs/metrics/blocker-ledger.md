@@ -30,11 +30,11 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using kernel result `7b546aa`, display result `58bfae8` and metrics checkpoint `30c662a`, including
+using kernel result `148d857`, display result `58bfae8` and metrics checkpoint `8677482`, including
 owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
 r2 `642f8e1`, plus auxiliary r3 `3f53b82`, display r2 `8c546ec` and committed kernel
 parent-operation r3 `5dd7873` and auxiliary receive-owner r4 `cd7871c`, plus display directory-error r3 `58bfae8` and kernel bootstrap-request r4 `7b546aa`. Auxiliary receive-owner r5, display backend r4
-and kernel helper-first-send r5 are live/uncommitted and excluded. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
+and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
 original scopes; later component passages add no historical clears.
@@ -922,7 +922,7 @@ and `.cache/evidence/native-lsd-current-operation-20261029-r3/` files
 The counted userContainerURL external-return/volume obstacle remains unchanged.
 Next, identify the original caller owning the receive and measure its real
 request, reply and decoded caller return within unchanged bounds. Auxiliary receive-owner r5, display backend r4
-and kernel helper-first-send r5 are live/uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
+and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. Balance stays 74 new, 63 cleared, 11 remaining; all four
 GUI checks remain false. Saved provider stops and the GLM small-task restriction
 until 2026-11-02T10:00Z remain in force.
 
@@ -1001,7 +1001,7 @@ census. No whole-tree certification, receiving, numeric or GUI clear follows.
 At the r2 checkpoint URL/domain/code remained unmeasured. Display r3 below
 supersedes that measurement limit; backend producer and registration remain open.
 Auxiliary receive-owner r5, display backend r4
-and kernel helper-first-send r5 are live/uncommitted and excluded.
+and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only.
 Balance remains74 new,63 cleared,11 remaining; all four GUI checks remain false.
 
 Display directory-error r3 (`58bfae8`) authenticates original lsd7141/birth2402895
@@ -1141,17 +1141,90 @@ Sources: committed `7b546aa:docs/filesystem-identity-progress.md` and
 `report.md` and `finalization.json`. Next trigger is a committed helper-first-send
 capture authenticating its liblaunch/liblaunch_sim caller chain, actual destination
 and payload, joined to original launchd_sim handler entry/return before same-URL
-filesystem receiving. Live helper-first-send r5, display backend r4 and auxiliary
-receive-owner r5 remain excluded. Retain display58bfae8 and auxiliarycd7871c.
+filesystem receiving. The r5 observer continuation is recorded below. Live kernel receiver r6, display
+backend r4 and auxiliary receive-owner r5 remain excluded. Retain display58bfae8 and auxiliarycd7871c.
 October29 still clears one and adds zero:74 new,63 cleared,11 remaining.
 All four GUI checks remain false. Saved provider stops and the GLM small-task
 restriction until2026-11-02T10:00Z persist; stops return to the coordinator under
 CLAUDE.md without resuming a stopped brief.
 
+### Kernel helper-first-send r5, 2026-10-29
+
+Committed `148d857` captures the first actual helper lookup404 to helper-local1799,
+reply504/raw1099 with transport0, request418/reply518 transferring helper-local4867,
+and the unmatched next lookup404 to4867 with the same bounded service label.
+The receiver, actual original handler entry/return, spawn704 and lsd remain
+unqualified. Host liblaunch/libdyld and original liblaunch_sim caller sites
+authenticate separately. This is an observer component with no original receiving
+passage, numerical clear or GUI acceptance advance.
+
+The unchanged Darling command follows owned shellspawn into helper105 before main
+and first send, after two credential-related ID716209 calls. Lookup404 sends188/
+receives108 to1799 with reply port1543 and label
+`org.xsim.device.cf147007-324f-4105-8197-3b6723d1e046.launchd_sim`.
+Request418 sends36/receives48; subsequent lookup404 sends188/receives108.
+Numeric port names across tasks do not prove the same object. Generic libxpc
+callout zero hits do not cover actual MIG handlers. XNU's read-only
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/mach/mig.h:105-129`
+distinguishes implementation, unmarshalling stub and subsystem demux pointers.
+
+The executed chain authenticates provider c063, host-prefix liblaunch b5cc4b46,
+host libdyld0fb6eb43, original runtime liblaunch_sim fc04f193 at return
+PC0x7c91f3237e0b, and authored helper1a178156. Full hashes, executable mapping
+device/inode, offsets and live bytes remain in per-site proofs. Host liblaunch
+has no inferred Apple provenance. Unconfigured startup callers and invalid final
+frame0x21 establish no caller. Header size words remain raw, not validated payload
+bounds. Receive memory beyond returned size and trailing bytes after the first
+bounded NUL are not service fields. R4's static704 construction remains static.
+
+Attempts remain distinct. qualified-controller1 refuses before controller start
+because filename invocation lacks the module path. qualified-controller2 passes14
+checks and runs run1, whose helper launch construction and selected-thread parent
+observer fail. Outer controller0 does not qualify that capture.
+qualified-controller3 passes15 checks and runs run2, a direct-loader control
+without inherited shellspawn bootstrap context. Lookup404 destination0 returns
+raw268435459; helper reports child minus one and exit0116. GDB0 is not the helper
+result. Only run3 restores the unchanged command and reaches the pending lookup.
+Helper105/birth2554721 ends by SIGALRM; command exit1 after126.923224 seconds is
+not an original function return. Five helper entries/four returns leave lookup404
+unmatched. Parent64/birth2554146 records255 pairs and real timed detach, without
+a join to that request. Passive samples observe no lsd but cannot exclude
+short-lived tasks. Final controller0 takes316.375607 seconds.
+
+Final qualified4.json binds16 passing affected qualification checks, including
+synthetic launch/attach, fork following, first send, transport/callback pairs,
+SIGRTMIN+1, breakpoint trap, real SIGSEGV and timed detach. Separately,16 normal
+staged checks pass at integration. No broad discovery/full-suite run repeats.
+All three server-component invocations fail127 because the per-run authored
+probe was not staged. There is no fresh complete-enumeration result. Latest
+retained enumeration is r4's -13 with no omitted rows; old46-row successes are
+not current coverage. R4's failed600-second discovery, missing separately saved
+preparation-crash output, earlier qualification failures and all receiving holds
+remain. Public stat, legacy/private/extended dispatch, other attachments and
+restart-surviving real clients retain their exclusions.
+
+All three owner transactions independently restore ten provider hashes,
+modes/owners, accepted prefix marker, absent added base dependency and stopped
+xsim-native. Historical atime/ctime limitations remain. Frozen candidate8f06def6,
+fir5p and original DMG/launchd_sim/lsd pins from r4 are unchanged. No rebuild,
+new prefix, snapshot edit or Apple edit occurs. Seven returned hashes and report
+SHA256 verify against committed bytes and finalization.json; receipt commit_pending
+is historical. Exact commands, streams, exits and timings remain in run receipts.
+
+Sources: `148d857:docs/filesystem-identity-progress.md`,
+[report](../../.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/report.md)
+and [finalization](../../.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/finalization.json).
+Next trigger is committed evidence authenticating helper-local4867's receiver
+and joining lookup404 to its actual handler entry/return before unreached spawn704
+and same-URL filesystem receiving. Live kernel receiver r6, display backend r4
+and auxiliary receive-owner r5 remain excluded. Balance74 new/63 cleared/11
+remaining and all four false GUI checks persist. Stops return to the coordinator
+under CLAUDE.md with the saved GLM small-task restriction until2026-11-02T10:00Z.
+
 ### Retained qualification and integration history
 
 The following history was moved from the current index to keep that index short.
-Its dated scopes remain unchanged; r4 above supplies the latest kernel result.
+Its dated scopes remain unchanged; r5 above supplies the latest kernel observer component result.
 
 
 The following dated full/affected-suite results remain separate evidence scopes.
@@ -1170,7 +1243,7 @@ commit_pending is historical; `5dd7873` commits the five returned files. See
 `.cache/evidence/filesystem-identity-recipient-route-20261029-r2/report.md` and
 `finalization.json`; their pre-commit handoff is now committed as `642f8e1`.
 Auxiliary receive-owner r5, display backend r4
-and kernel helper-first-send r5 are live/uncommitted and excluded. Committed auxiliary r3 verifies 594 frozen
+and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. Committed auxiliary r3 verifies 594 frozen
 inputs and six returned code/test hashes. An unchanged retry passes 137 focused
 checks with zero skips after an incomplete launcher and two synthetic arm-check
 failures; all failed attempts remain recorded. Independent restoration passes
