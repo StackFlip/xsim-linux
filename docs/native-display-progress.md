@@ -1,7 +1,34 @@
 ## Status
-Blocker: Original lsd's installation lookup remains unobserved after genuine registration and authenticated import; its earlier directory enumeration returns errno45 and Cocoa error256 before a later wait.
-Evidence: .cache/evidence/display-installation-demand-activation-20261029-r14/report.md
-Next: Join original lsd's post-directory-error caller and pending operation before diagnosing installation activation.
+Blocker: Original lsd waits in an XPC pipe operation with logging and NSError localization on its captured stack after the selected database-builder call site; installation lookup remains unobserved.
+Evidence: .cache/evidence/display-post-error-installation-caller-20261029-r15/report.md
+Next: Measure the pending lookup's actual endpoint name and request/return before diagnosing installation activation.
+
+## Saved post-error caller and outer return, 2026-10-29
+
+Original lsd24908/birth5348252 naturally returns from false_query with nonnull raw
+value/errno0, executes its saved immediate caller0xcaf62, then returns the same
+caller value131305855535424 to dynamically authenticated0x1706ed. The outer return
+is in the newly saved stack; no prior pointer is reused. Sync returns Boolean0,
+then context/bootstrap and the selected database-builder call site are observed. The earlier directory
+error does not establish installation activation causality. No installation endpoint
+hook executes. Pre-cleanup SIGINT captures a pending main-thread XPC lookup stack
+beneath logging, NSBundle and NSError localization before controller SIGTERM.
+Actual endpoint name/request/reply and enclosing builder return remain unmeasured;
+24 raw frames stop inside Foundation. Symbolized returns do not prove service demand.
+
+Final frozen125/125 qualification and twelve joins pass; lsd records62 events and
+64 mapped validations with error null and bounded detach. Retain the preparation-only
+missing receipt-directory refusal and the first live observer's refused undeclared
+libdispatch target; the corrected final hook follows the saved outer continuation.
+Three launcher attempts/two original-parent captures stay within existing time/site
+bounds and preserve the r14 controller, receiver hooks, policy, prefixes and snapshots.
+Both automatic restorations and final independent accepted25277/server25286 checks
+pass ten providers/687 assets and the bridge. Three managed removal errors persist;
+both observer cleanup error lists are empty. Full discovery remains inherited
+red1684/44/16; no broad rerun, staging, commit, provider repair or metric/gate change.
+
+Evidence: `.cache/evidence/display-post-error-installation-caller-20261029-r15/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Genuine demand released after fresh installation ownership, 2026-10-29
 

@@ -2,6 +2,7 @@
 
 def extend_config(c):
     s = c['stages']
+    s['directory_result']['remember'] = True
     s['next_result'].update(remember=True, once=True, finish=False,
                             static_add=['system_url_release'])
     def stage(vm, capture, **kw):
@@ -18,14 +19,29 @@ def extend_config(c):
     # Selected instructions come from the unchanged original CoreServices image.
     def add(name, vm, capture, following=(), **kw):
         s[name] = stage(vm, capture, static_add=list(following), **kw)
-    add('false_request', 0x1706e7, dict(receiver='rdi', selector='string(rsi)'),
-        ['false_result', 'false_query'], remember=True)
-    add('false_query', 0xc166e, dict(query='rdi', errno='tsd_errno()'),
-        ['false_response'], remember=True)
-    add('false_response', 0xc1673, dict(value='rax', errno='tsd_errno()'),
+    add('false_request', 0x1706e7, dict(receiver='rdi', selector='string(rsi)',
+        return_address='rip+6', return_bytes='opaque(rip+6,32)'),
+        ['false_query'], remember=True)
+    add('false_query', 0xc166e, dict(query='rdi', query_bytes='opaque(rdi,128)',
+        errno='tsd_errno()', caller='word(rbp+8)', chain='return_chain(rbp)',
+        caller_bytes='opaque(word(rbp+8),32)', caller_mapping='mapping_row(word(rbp+8))',
+        directory_error='saved["directory_result"]'),
+        ['false_response'], remember=True, select_thread=True,
+        next_address='word(rbp+8)', add=['false_caller'])
+    add('false_response', 0xc1673, dict(value='rax', errno='tsd_errno()',
+        query='saved["false_query"]["query"]', caller='saved["false_query"]["caller"]'),
         ['false_path'], remember=True)
+    # The saved frame return is an executed wrapper continuation, not assumed
+    # to be the outer defaults caller. Authenticate both dynamic return sites.
+    add('false_caller', 0, dict(value='rax', errno='tsd_errno()',
+        query='saved["false_query"]["query"]', caller='word(rbp+8)',
+        chain='return_chain(rbp)', caller_bytes='opaque(word(rbp+8),32)',
+        caller_mapping='mapping_row(word(rbp+8))'), remember=True,
+        next_address='saved["false_request"]["return_address"]', add=['false_result'],
+        remove=['false_path'], selected_only=True)
     add('false_path', 0xc1687, dict(path='string(rax)', address='rax'))
-    add('false_result', 0x1706ed, dict(value='rax'), ['false_release'],
+    add('false_result', 0x1706ed, dict(value='rax', errno='tsd_errno()',
+        saved_caller='saved["false_request"]["return_address"]'), ['false_release'],
         remember=True, remove=['false_query','false_response','false_path'])
     add('false_release', 0x1706f8, dict(value='rdi', returned='saved["false_result"]["value"]'),
         ['sync_request'])
