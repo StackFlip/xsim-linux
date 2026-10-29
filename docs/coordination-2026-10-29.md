@@ -1,5 +1,51 @@
 # Coordination, 2026-10-29
 
+## User-authorized resume after coordinator capacity stop
+
+The latest user explicitly reauthorizes Codex and resumes from
+[the prior round close](#round-close-display-result-codex-usage-limit-coordinator-stop).
+The clean entry checkpoint is d9708bf. Verified prior checkpoints remain
+70bf2e4 for kernel paired-build preparation, 54434f5 for auxiliary observer
+preparation and uncompleted attempts, and 6370606 for display's measured
+read-only shared-memory consumption of nine current preferences entries.
+The earlier Codex capacity messages and reset times remain below as history.
+
+Current parallel owner dispatches each use Codex gpt-6.1-sol, high reasoning
+and priority service, with one child per owner. Prepared briefs are
+`.cache/evidence/coordinator-next-owned-rounds-20261029-r1/{kernel,auxiliary,display}-brief.md`.
+The resumed rounds use these updated baselines and evidence destinations:
+
+- Kernel owns `xsim-native`, continues 70bf2e4's recipient-derived paired
+  filesystem route, and records
+  `.cache/evidence/filesystem-identity-recipient-route-20261029-r2/`.
+- Auxiliary owns `xsim-native-aux`, authenticates the left-up idle baseline
+  recorded at 54434f5 before proceeding, and records
+  `.cache/evidence/native-lsd-current-operation-20261029-r2/`.
+- Display owns `xsim-display`, continues 6370606 through the CoreServices
+  caller after os_log, and records
+  `.cache/evidence/display-preferences-core-services-20261029-r2/`.
+
+No coordinator probes run. Existing source WIP belongs to these three live
+owners and stays untouched by this bookkeeping. Owner results return unstaged
+for serialized coordinator commits; this offline handoff stages and commits
+nothing. New owner measurements are pending and cannot change metrics yet.
+
+Committed metrics checkpoint 295af77 reconciles October 27 at zero cleared,
+zero new; October 28 at two cleared, five new; and October 29 at one cleared,
+zero new. The balance is 74 new, 63 cleared, 11 remaining. All four GUI checks
+remain false. Only PORTING's opening count is corrected to match
+[the current index](metrics/current-blockers.md); gate history stays intact.
+The tree `.cache/visuals/blocker-tree.html` retains SHA-256
+`882e9e657bb738742afacaeaa22d22bdc8e11eb22806dedaaf4d6f103e814274`.
+Its source hashes, CSV and date arithmetic are verified against 295af77;
+hover behavior, inferred links and stale classifications are preserved.
+
+The next trigger is an owner result or provider stop. Return any provider stop
+to the coordinator for CLAUDE.md routing, preserving the saved GLM small-task-only
+restriction until 2026-11-02T10:00Z. This research child starts no fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Round close: display result, Codex usage limit, coordinator stop
 
 The user asked to wait for the live children, commit and stop.

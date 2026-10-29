@@ -21,7 +21,7 @@ restored. Evidence is
 SQLite r38/r40 pass their WAL and cleanup-statement scopes; display r5 measures
 original stateControl nonnull on its own composition. Bootstrap r47 passes bounded
 six-job shutdown/relaunch; r46's SIGKILL cause remains unresolved. The current index records
-69 new, 60 cleared, 9 remaining; all four GUI acceptance checks remain false.
+74 new, 63 cleared, 11 remaining; all four GUI acceptance checks remain false.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
