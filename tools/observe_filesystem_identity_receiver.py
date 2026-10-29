@@ -27,7 +27,7 @@ def run():
     stat=(proc/'stat').read_text()
     if stat[stat.rindex(')')+2:].split()[19]!=c['starttime']:raise ValueError('server birth changed')
     if hashlib.sha256((proc/'exe').read_bytes()).hexdigest()!=c['sha256']:raise ValueError('server image changed')
-    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;costs={};tracked=set();zero_receives={};focus=False
+    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;costs={};tracked=set();zero_receives={};focus=False;rpc_spaces=set();right_hooks=[]
     def emit(kind,**fields):
         nonlocal events
         events+=1
@@ -99,12 +99,62 @@ def run():
                     proc=Path('/proc',str(pid));argv=(proc/'cmdline').read_bytes().split(b'\0')[0]
                     if argv!=b'launchd_sim_trampoline_tank' and not argv.endswith(b'/sbin/launchd_sim') and not argv.endswith(c.get('rpc_suffix','/not-selected').encode()):return False
                     raw=(proc/'stat').read_text()
-                    emit(self.kind,call=int(call),header=str(call['_header']),body=str(call['_body']),body_bytes=bytes(inf.read_memory(int(call['_body'].address),call['_body'].type.sizeof)).hex(),pid=pid,birth=raw[raw.rindex(')')+2:].split()[19],guest_pid=int(process['_nspid']),guest_tid=int(thread['_nstid']),server_thread=int(thread),pid_namespace=os.readlink(proc/'ns/pid'),cmdline=argv.decode(errors='replace'),result=reg('rsi') if self.kind=='rpc_reply' else None)
+                    space=process['_dtapeTask']['xnu_task']['itk_space']
+                    if c.get('right_history') and int(space) not in rpc_spaces:
+                        rpc_spaces.add(int(space))
+                        condition=' || '.join('$rdi == %d'%value for value in sorted(rpc_spaces))
+                        for hook in right_hooks:hook.condition=condition
+                        emit('right_hook_scope',spaces=sorted(rpc_spaces),condition=condition)
+                    body=call['_body'];name=int(body['rcv_name'])
+                    extra={}
+                    if c.get('right_history'):
+                        extra['receive_space']=int(space)
+                        extra['receive_right']=entry(space,name)
+                        e=extra['receive_right']
+                        if e.get('object') and e.get('right_type',0)&2:
+                            port=ptr(e['object'],'ipc_port')
+                            extra['receive_queue']=membership(int(port['ip_messages'].address))
+                        if self.kind=='rpc_reply' and reg('rsi')==0 and int(body['rcv_size']):
+                            address=int(body['rcv_msg']) or int(body['msg'])
+                            try:
+                                with (proc/'mem').open('rb',buffering=0) as memory:
+                                    memory.seek(address);extra['received_mach_bytes']=memory.read(min(int(body['rcv_size']),512)).hex()
+                            except OSError as error:extra['received_read_error']=str(error)
+                    emit(self.kind,call=int(call),header=str(call['_header']),body=str(body),body_bytes=bytes(inf.read_memory(int(body.address),body.type.sizeof)).hex(),pid=pid,birth=raw[raw.rindex(')')+2:].split()[19],guest_pid=int(process['_nspid']),guest_tid=int(thread['_nstid']),server_thread=int(thread),pid_namespace=os.readlink(proc/'ns/pid'),cmdline=argv.decode(errors='replace'),result=reg('rsi') if self.kind=='rpc_reply' else None,**extra)
+                    return False
+                if self.kind in ('port_alloc','right_copyout','right_copyin'):
+                    space=ptr(reg('rdi'),'ipc_space')
+                    if not int(space['is_task']):return False
+                    t=space['is_task']
+                    offset=int(gdb.Value(0).cast(gdb.lookup_type('dtape_task_t').pointer())['xnu_task'].address)
+                    dt=gdb.Value(int(t)-offset).cast(gdb.lookup_type('dtape_task_t').pointer())
+                    process=dt['context'].cast(gdb.lookup_type('DarlingServer::Process').pointer())
+                    pid=int(process['_pid'])
+                    try:argv=Path('/proc',str(pid),'cmdline').read_bytes().split(b'\0')[0]
+                    except OSError:return False
+                    if argv!=b'launchd_sim_trampoline_tank' and not argv.endswith(b'/sbin/launchd_sim') and not argv.endswith(c.get('rpc_suffix','/not-selected').encode()):return False
+                    record=dict(task=task(space),args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},backtrace=gdb.execute('bt 12',to_string=True))
+                    if self.kind=='right_copyin':record['right']=entry(space,reg('rsi'))
+                    if self.kind=='right_copyout':record['name_pointer']=int.from_bytes(bytes(inf.read_memory(reg('rsp')+8,8)),'little')
+                    emit(self.kind,entry=record)
+                    ret=int.from_bytes(bytes(inf.read_memory(reg('rsp'),8)),'little')
+                    BP('*%d'%ret,self.kind+'_return',(key,reg('rsp')+8,record))
                     return False
                 if self.context:
                     k,rsp,record=self.context
                     if key!=k or reg('rsp')!=rsp:return False
                     extra={}
+                    if self.kind in ('port_alloc_return','right_copyout_return','right_copyin_return') and reg('rax')==0:
+                        space=ptr(record['args']['rdi'],'ipc_space')
+                        if self.kind=='port_alloc_return':
+                            name=int.from_bytes(bytes(inf.read_memory(record['args']['rdx'],4)),'little')
+                            extra['right_after']=entry(space,name)
+                        elif self.kind=='right_copyin_return':
+                            extra['right_after']=entry(space,record['args']['rsi'])
+                        else:
+                            # Seventh SysV argument is the output name pointer on stack.
+                            name=int.from_bytes(bytes(inf.read_memory(record['name_pointer'],4)),'little')
+                            extra['right_after']=entry(space,name)
                     if self.kind in ('receive_return','select_return'):
                         extra['state_after']=receive_state(ptr(record['state']['thread'],'thread'))
                         if self.kind=='select_return':extra['queue_after']=membership(record['queue'])
@@ -164,8 +214,12 @@ def run():
         sites=[('copyin','ipc_kmsg_copyin'),('send','ipc_mqueue_send'),('copyout','ipc_kmsg_copyout'),('receive','ipc_mqueue_receive_on_thread'),('select','ipc_mqueue_select_on_thread'),('add','ipc_mqueue_add'),('remove','ipc_mqueue_remove')]
         if c.get('minimal_rpc'):
             sites=sites[:3]+[('rpc_entry','DarlingServer::Call::MachMsgOverwrite::processCall()'),('rpc_reply','DarlingServer::Call::MachMsgOverwrite::_sendReply(int)')]
+        if c.get('right_history'):
+            sites += [('port_alloc','ipc_port_alloc'),('right_copyout','ipc_object_copyout'),('right_copyin','ipc_right_copyin')]
         for kind,name in sites:
-            address=int(gdb.parse_and_eval("&'"+name+"'" if '::' in name else '&'+name));emit('site',name=name,address=address,bytes=bytes(inf.read_memory(address,16)).hex());BP('*%d'%address,kind)
+            address=int(gdb.parse_and_eval("&'"+name+"'" if '::' in name else '&'+name));emit('site',name=name,address=address,bytes=bytes(inf.read_memory(address,16)).hex());hook=BP('*%d'%address,kind)
+            if kind in ('port_alloc','right_copyout','right_copyin'):
+                hook.condition='0';right_hooks.append(hook)
         for typ in ['struct ipc_mqueue','struct ipc_pset','struct waitq_link','struct link_table','struct ipc_entry','struct thread']:
             emit('debug_type',name=typ,layout=gdb.execute('ptype /o '+typ,to_string=True))
         emit('scope',message_ids=list(MESSAGE_IDS),queue_filter='authenticated selected destination or membership set, independent of argv',unselected_kmsg_reuse_observed=False)

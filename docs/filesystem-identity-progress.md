@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original launchd_sim's helper leaves a spawn request queued on the trampoline's receive port while the trampoline completes a separate receive and exits, with no captured consuming receive or helper return.
-Evidence: .cache/evidence/filesystem-identity-trampoline-rpc-owner-20261029-r16/report.md
-Next: Authenticate the spawn request's receiving right and its history, then capture actual consumption and original caller continuation while retaining the older final-lookup witness separately.
+Blocker: Original launchd_sim consumes the helper's request705 after successful spawn704, but no reply805, helper705 return or original lsd birth is captured.
+Evidence: .cache/evidence/filesystem-identity-704-consuming-receive-20261029-r17/coordinator-correction.md
+Next: Observe the original parent handler after consuming705 and authenticate each fresh returned child independently through exec.
+
+## Queued spawn receive right transferred back to original parent, 2026-10-29
+
+R17 executes two owned fir5p attempts with unchanged frozen8f06def6/server71be144d.
+Received707 transfers the queued destination receive right into the trampoline;
+its separate receive consumes708, then MOVE_RECEIVE clears that destination entry.
+The exact helper704 kmsg subsequently copies out successfully in ORIGINAL runtime
+launchd_sim (run1 Linux86/guest22, run2 Linux79/guest21), not host per-user launchd.
+Local names4355/2563 identify the transferred destination in their respective
+spaces; the separate wait4867 resolves another object. R16's local2563 remains
+retrospectively unresolved. No equal-number join across spaces or lifetimes is used.
+
+Actual helper804/transport return0 and printed launch_sim_spawn result0 return
+guest48 in run1 and guest47 in run2 before later lookup and705. Both parents
+consume705; no805/API return, fresh child Linux/exec identity or original lsd
+birth is measured. Initial client send,
+original destination allocation and parent internal dispatch/return remain gaps.
+R12/R13 farther witnesses and R14 final404 remain separate, with all failures.
+
+Pre-attach29/29 and focused4/4 pass; a reserved-output launcher refusal precedes
+both original attempts and is retained. Normal staged29 remains separate; no
+full discovery or staged hook ran. Final13 qualified input hashes match source.
+Callbacks54.534385s/28017 stops and46.900802s/26928 stops exclude trap/scheduling
+costs; attachment0.534347/0.928250s and full observer walls are separate measures.
+The second revision conditions right hooks on authenticated IPC spaces. No causal
+timeout attribution or total-overhead claim follows. Both five-launch disk-floor
+sets pass, provider/account restoration and independent stopped readbacks pass,
+and xsim-native ends stopped. No backend, shared-doc/metrics, staging, commit,
+push or delegation change; no acceptance claim. R16's failed actual3 streams,
+missing qualified3.json and corrected3b remain preserved in its evidence.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+[Coordinator correction](../.cache/evidence/filesystem-identity-704-consuming-receive-20261029-r17/coordinator-correction.md) supersedes the immutable report's both-PID48 wording with independently decoded per-attempt reply/stdout values.
 
 ## Trampoline reply and separate queued spawn request, 2026-10-29
 

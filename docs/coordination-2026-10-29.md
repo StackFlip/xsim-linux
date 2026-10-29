@@ -1,5 +1,25 @@
 # Coordination, 2026-10-29
 
+## Kernel r17 consumption checkpoint and per-attempt PID correction, 2026-10-29
+
+HID `61862fe` passed23 normal staged checks; HIDr10 is dispatched and Opus is reconciling only61862fe from metrics `e318ecc`. Displayr11 has returned and read-only review is pending; auxiliaryr14 is separately dispatched.
+
+Read-only r17 integration review: not ready until the report corrects its per-attempt child output. Raw helper event34 and original-request/stdout give successful spawn result0 with guest48 in run1 and guest47 in run2. The report’s “Both ... PID48” wording merges distinct attempts; child48 is only a run1 output, with fresh Linux identity and exec still unproved. No source or existing evidence was changed by this review.
+
+The measured core is supported: original runtime launchd_sim consumes the exact queued704 after MOVE_RECEIVE clears the trampoline entry, then emits804 which the helper receives successfully. The parents later copy out705 with result0 (zero-based395/396); no805 reply or helper705 completion is observed. Parent identities are86/birth4289223/guest22 and79/birth4331314/guest21, authenticated by namespace and original launchd_sim executable mappings. Numeric names are local to their IPC spaces and lifetimes; r16’s receive-name2563 remains unresolved. Received buffers are bounded by msgh_size, not capacity.
+
+Initial selected trampoline send, public trampoline Mach API return, complete caller dispatch, original destination allocation, parent receive-right copyout during transfer and original handler internal dispatch/return remain outside coverage. The authenticated helper frames establish their recorded caller span only; the last invalid frame is excluded. No missing805 backend cause, failed handler, child exec or lsd birth follows from these omissions. XNU message.h:340,970 defines type16; ipc_port.c:895 and ipc_object.c:862 are reference semantics with different ABI from frozen Darling.
+
+Both original attempts have preceding29-check qualifications and focused4-check suites. Run1 retains its qualified historical receiver/test revision; run2’s13 qualified inputs match final files. The reserved-output refusal exits2 before any original launch. Prior normal staged29 is separate; neither normal staged hook nor full discovery ran here. All108 artifact hashes, six historical reference hashes and156 run receipt stream hashes match. The seven returned file hashes match; the allowlisted diff against22bfa6c equals returned.patch exactly and changes only the runner, receiver, receiver test and owner progress. Unrelated working changes stay excluded.
+
+Both stored stopped readback sets independently rehash ten providers, the accepted marker and three account archives, including mode/uid/gid; transactional checks and final stopped records pass. All five per-launch disk floors pass in each attempt. Historical initial timestamp, post-read atime and ctime limits remain. Candidate-start124, helper command124, failed launcher streams, full callback costs and observer/controller wall times remain evidence. Callback54.534385s/28017 stops and46.900802s/26928 stops exclude trap/condition/scheduling/resume costs; no timeout diagnosis follows.
+
+Preserve r12’s farther705 witness and actual per-user exec/check-in/lookup result, r13’s fresh namespace joins without completed child exec, and r14’s final404 selection as separate dated compositions. Retain r12’s185 register race, r14’s interrupted controller and missing final receipt, and r16’s failed qualified3.stdout/stderr, absent qualified3.json and successful3b. No blocker count, filesystem receiving, metrics or Simulator acceptance changes. Next work measures the actual original-parent operation after705 and emitted805/helper completion with fresh lifetime joins; it does not assume the missing reply’s cause.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+Coordinator resolution of blocking R17-1: raw event34 ID804/body status0/transport0 decodes guest48 in run1 and guest47 in run2 at byte36. Each helper stdout independently agrees. The immutable report and original review remain untouched; coordinator-pid-correction.json and coordinator-correction.md record the superseding identities, and owner Status/Next and current entry are corrected. Original runtime hashes are unchanged; only the post-capture progress prose changes. This diagnostic checkpoint is ready with that explicit correction, not with an all-PID48 claim.
+
 ## HID r9 continuation bounds and registrar selection question, 2026-10-29
 
 Metrics `e318ecc` integrate all committed owner results through `bca8dca`, preserving75/63/12 andGUI0/4,2534 result pins/140historical pins/101nodes; HTMLSHA256 is `7282b2bba9e8ec3195f73fc271193c76903e774d704b2493b96503190c8a174f`. Kernelr17 has returned and read-only review is pending; displayr11 and auxiliaryr14 remain separately dispatched scopes.

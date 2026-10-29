@@ -723,7 +723,7 @@ def observe_bootstrap_receiver():
     stat=(proc/'stat').read_text()
     if sha(proc/'exe')!=sha(CANDIDATE/'darlingserver'):raise RuntimeError('receiver server image mismatch')
     directory=DATA/'receiver';directory.mkdir()
-    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=180,minimal_rpc=True)
+    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=180,minimal_rpc=True,right_history=True)
     durable_json(directory/'config.json',config)
     return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],215)
 
