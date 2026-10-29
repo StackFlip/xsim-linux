@@ -1,7 +1,43 @@
 ## Status
-Blocker: Original lsd returns an authenticated preferences dictionary, but its consumption of the shared-memory references and next CoreServices registration result remain unmeasured.
-Evidence: .cache/evidence/display-listener-reply-20261029-r1/report.md
-Next: Measure lsd's consumption of the returned preferences dictionary and shared-memory references through the next registration result.
+Blocker: Original lsd maps the shared-memory name in cfprefsd's preferences reply and reads its entries as up to date, but the CoreServices caller sits more than 32 stack frames above, inside an os_log formatting path, so the next CoreServices step is unmeasured.
+Evidence: .cache/evidence/display-preferences-consumer-20261029-r1/report.md
+Next: Raise the bounded frame walk to name lsd's CoreServices caller of that os_log path and capture its return and next registration request.
+
+## Preferences reply consumption through shared memory, 2026-10-29
+
+One original run on unchanged202ba975/display-l10-prefix; lsd3324/birth988297
+receives a reply body byte-identical to the previous round's (1404 bytes, 13
+entries, 9 shared-memory references, 4 null, no property list). The returned
+dictionary is the argument CoreFoundation's search-list reply handler receives
+(0x163f89), on the same main thread (birth sampled). Nine plist-source handlers
+(0x1b3352) match the nine non-null entries. Original shm_open of
+apple.sim.cfprefs.user.daemonv as the user agent role returns fd14 (0x1ca32a).
+The read-only16KiB shared mapping is backed by /dev/shm/apple.sim.cfprefs.user.daemonv
+(0x1b3534). Each source's shmemEntry equals base+4*its CFPreferencesShmemIndex
+inside that mapping (0x1b355e). The volatile-failure branch never runs.
+The original generation code loads 0 from nine entries, equal to the reply's
+state 0, so they are not stale, and loads the sentinel from two others. It returns generation10
+(0x1c5289). The first CoreServices return in the 32-frame chain was not found:
+CoreFoundation, Foundation, CoreFoundation, Foundation, then libsystem_trace at
+frame32. This exchange runs while lsd formats an os_log message. That bounded
+observer error ends the lsd capture; partial evidence is kept. No property-list
+content was returned, so this is not proof that preferences were applied.
+
+Frozen587-file generation (HEAD blobs plus the four owned files) passes104
+selected checks before attach. GDB17.2 fixture finding: after a stop deletes
+its own hardware site, later trap/fault stops are lost until a kept site stops.
+The terminal stage therefore stays armed. Scoped controller SIGTERM triggers the
+existing cleanup. All five transactions reverse, the candidate stops, backend
+capture stays at its128MiB cap, and observation_qualified stays false. The
+daemon-side mapping was not joined: both processes had exited in cleanup.
+Independent accepted425701eb restoration passes on supervisor3685/birth1018965
+and server3693/birth1018976, with ten providers, 687 assets, Mach/input/bridge
+checks and a quiet census. Bridge39733 stays live. Provider stops and the Codex
+capacity record are preserved. No GUI, metric or gate change. Commit pending
+coordinator.
+
+Evidence: `.cache/evidence/display-preferences-consumer-20261029-r1/report.md`.
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
 ## Actual listener and complete preferences reply, 2026-10-29
 

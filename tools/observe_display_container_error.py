@@ -126,7 +126,38 @@ def config(service, root=ROOT):
                 capture=dict(name='string(rdi)',bootstrap='rsi',lookup_type='rdx',handle='rcx',flags='r9',output='word(rsp+8)',caller='word(rsp)',frames='opaque(rbp,512)'),
                 remove=['prefs_create'],next_address='word(rsp)',add=['prefs_lookup_return']),
             prefs_lookup_return=dict(capture=dict(result='rax',output='opaque(saved["prefs_lookup"]["output"],64)',frames='opaque(rbp,512)')),
-            prefs_return=dict(capture=dict(reply='rax',reply_object='xpc_object(rax)',frames='opaque(rbp,512)')))
+            prefs_return=dict(capture=dict(reply='rax',reply_object='xpc_object(rax)',frames='opaque(rbp,512)',
+                birth='thread_birth()',chain='return_chain(rbp)'),static_add=['list_reply','generation_return']),
+            # Original CF consumer of that reply: the search-list handler, each
+            # plist source, its shared-memory open/map and entry, then the
+            # executed generation read and the next return into CoreServices.
+            list_reply=dict(image='cf',vm=0x163f89,
+                capture=dict(source='rdi',reply='rdx',message='rcx',connection='r8',retry='r9 & 0xffffffff',
+                             error_out='word(rsp+8)',reply_object='xpc_object(rdx)',birth='thread_birth()'),
+                static_add=['plist_reply','shm_open_return','shmem_return']),
+            plist_reply=dict(image='cf',vm=0x1b3352,once=False,
+                capture=dict(source='rdi',reply='rdx',message='rcx',connection='r8',retry='r9 & 0xffffffff',
+                             error_out='word(rsp+8)',reply_head='opaque(rdx,64)',birth='thread_birth()')),
+            shm_open_return=dict(image='cf',vm=0x1ca32a,
+                capture=dict(fd='rax & 0xffffffff',name='string(rbx)',role='r15 & 0xffffffff',errno='tsd_errno()',birth='thread_birth()')),
+            shmem_return=dict(image='cf',vm=0x1b3534,
+                capture=dict(base='rax',mapping='mapping_row(rax)',source='r13',role='word(rbp-0x168) & 0xffffffff',
+                             name='string(word(rbp-0x188))',birth='thread_birth()'),
+                remove=['shm_open_return'],static_add=['generation_read'],
+                next_stage="'entry_store' if rax else 'shmem_failed'"),
+            entry_store=dict(image='cf',vm=0x1b355e,once=False,
+                capture=dict(entry='rax',source='r13',ivar='r12',word='mapped_word(rax)')),
+            shmem_failed=dict(image='cf',vm=0x1b383b,once=False,
+                capture=dict(role='r12 & 0xffffffff',name='string(rbx)',source='r13')),
+            generation_read=dict(image='cf',vm=0x164749,once=False,
+                capture=dict(value='rcx & 0xffffffff',sentinel='rax & 0xffffffff',source='r14',birth='thread_birth()')),
+            generation_return=dict(image='cf',vm=0x1c5289,
+                capture=dict(generation='rax',birth='thread_birth()',chain='return_chain(rbp)'),
+                remove=['list_reply','plist_reply','shm_open_return','shmem_return','entry_store','shmem_failed','generation_read'],
+                next_address='first_return_in(rbp)',add=['consumer_return']),
+            # Kept armed: this GDB stops intercepting traps/faults after a stop
+            # deletes its own hardware site; finish detaches immediately.
+            consumer_return=dict(once=False,capture=dict(value='rax',frames='opaque(rbp,512)',birth='thread_birth()',chain='return_chain(rbp)'),finish=True))
     c.update(max_events=128)
     return c
 

@@ -52,13 +52,62 @@ def xpc_object(address):
         result['object_head']=mapped_read(address,64).hex()
     except Exception as error: result['error']=repr(error)
     return result
+# Consumer joins: thread lifetimes, backing rows and bounded frame chains.
+def thread_birth():
+    result=dict(ptid=list(gdb.selected_thread().ptid))
+    try:
+        raw=pathlib.Path('/proc/%d/task/%d/stat'%(pid,result['ptid'][1])).read_text()
+        result['start_ticks']=raw[raw.rindex(')')+2:].split()[19]
+    except Exception as error: result['error']=repr(error)
+    return result
+def mapping_row(address):
+    for line in pathlib.Path('/proc/%d/maps'%pid).read_text().splitlines():
+        fields=line.split(maxsplit=5); lo,hi=(int(x,16) for x in fields[0].split('-'))
+        if lo<=address<hi:
+            return dict(address=address,line=line,low=lo,high=hi,perms=fields[1],offset=int(fields[2],16),
+                        inode=int(fields[4]),path=fields[5] if len(fields)>5 else '')
+    return dict(address=address,line=None)
+def mapped_word(address):
+    # Observer read after the original operation; bounded by a readable row.
+    result=dict(address=address,scope='observer read; not an original load')
+    try:
+        result['mapping']=mapping_row(address); result['bytes']=mapped_read(address,4).hex()
+    except Exception as error: result['error']=repr(error)
+    return result
+def return_chain(frame, limit=32):
+    rows=[]
+    try:
+        for index in range(limit):
+            if not frame: break
+            ret=int.from_bytes(mapped_read(frame+8,8),'little'); row=mapping_row(ret)
+            rows.append(dict(frame=frame,ret=ret,path=row.get('path'),
+                             file_offset=ret-row['low']+row['offset'] if row['line'] else None))
+            parent=int.from_bytes(mapped_read(frame,8),'little')
+            if parent<=frame or parent-frame>1048576: break
+            frame=parent
+    except Exception as error: rows.append(dict(frame=frame,error=repr(error)))
+    return rows
+def first_return_in(frame):
+    # Next return into the declared main image; absence is an observer error.
+    for row in return_chain(frame):
+        if row.get('path') and row['path'].endswith(CONFIG['image']): return row['ret']
+    raise ValueError('no declared main-image return in bounded frame chain')
+def tsd_errno():
+    # Darwin x86_64 errno pointer is TSD slot __TSD_ERRNO=1 at %gs:8.
+    result=dict(scope='observer read of TSD errno slot after return')
+    try:
+        base=int(gdb.parse_and_eval('$gs_base')); result['gs_base']=base
+        slot=int.from_bytes(mapped_read(base+8,8),'little'); result['slot']=slot
+        if slot: result['value']=struct.unpack('<i',mapped_read(slot,4))[0]
+    except Exception as error: result['error']=repr(error)
+    return result
 '''
 
 
 def extend(script):
     script=script.replace('def evaluate(expression, registers):',GDB_HELPERS+'\ndef evaluate(expression, registers):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide,',
-                          'mach_message=mach_message, xpc_object=xpc_object, word=word, string=string, opaque=opaque, slide=slide,')
+                          'mach_message=mach_message, xpc_object=xpc_object, thread_birth=thread_birth, mapping_row=mapping_row, mapped_word=mapped_word, return_chain=return_chain, first_return_in=first_return_in, tsd_errno=tsd_errno, word=word, string=string, opaque=opaque, slide=slide,')
     # An exit event supplies an actual exit code when GDB has one. Unknown stays unknown.
     script=script.replace('def stopped(event):',"def exchange_exited(event):\n    state['process_exit']=dict(exit_code=getattr(event,'exit_code',None),unix_time=time.time(),monotonic_ns=time.monotonic_ns())\ndef stopped(event):")
     script=script.replace('gdb.events.stop.connect(stopped)', 'gdb.events.exited.connect(exchange_exited)\n    gdb.events.stop.connect(stopped)')

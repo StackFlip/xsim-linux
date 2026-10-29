@@ -73,6 +73,37 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
         self.assertEqual(c['stages']['result']['vm'],0xc0f9e)
         self.assertEqual(c['stages']['user_query']['vm'],0xc166b)
 
+    def test_preferences_consumer_continuation_stays_within_four_sites(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('System/Library/Frameworks/CoreServices.framework/CoreServices','usr/lib/system/libxpc.dylib',
+                         'System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'):
+                p=Path(tmp)/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'fixture')
+            c=observer.config('lsd',Path(tmp))
+        s=c['stages']
+        # Original CoreFoundation x86_64 sites, recorded in static-inspection.json.
+        self.assertEqual({k:s[k]['vm'] for k in ('list_reply','plist_reply','shm_open_return','shmem_return','entry_store','shmem_failed','generation_read','generation_return')},
+                         dict(list_reply=0x163f89,plist_reply=0x1b3352,shm_open_return=0x1ca32a,shmem_return=0x1b3534,
+                              entry_store=0x1b355e,shmem_failed=0x1b383b,generation_read=0x164749,generation_return=0x1c5289))
+        self.assertTrue(all(s[k]['image']=='cf' for k in ('list_reply','plist_reply','generation_return')))
+        self.assertTrue(s['consumer_return']['finish']);self.assertFalse(s['consumer_return']['once'])
+        self.assertEqual(s['generation_return']['next_address'],'first_return_in(rbp)')
+        # Includes a source whose agent mapping was cached before this reply.
+        for opened in (True,False):
+            for outcome in ('entry_store','shmem_failed'):
+                active={'prefs_return'}
+                path=['prefs_return','list_reply','plist_reply']+(['shm_open_return'] if opened else [])
+                for role in path+['shmem_return',outcome,'generation_read','generation_return','consumer_return']:
+                    self.assertIn(role,active,role)
+                    spec=s[role]
+                    active.difference_update(spec.get('remove',[]))
+                    if spec.get('once',True): active.discard(role)
+                    active.update(spec.get('static_add',[])+spec.get('add',[]))
+                    if 'next_stage' in spec: active.add(eval(spec['next_stage'],{'__builtins__':{}},dict(rax=int(outcome=='entry_store'))))
+                    self.assertLessEqual(len(active),4,role)
+                self.assertEqual(active,{'consumer_return'})
+
     def test_retained_reads_are_bounded_and_labelled(self):
         with self.assertRaises(ValueError):
             observer.render(dict(retained_reads=[['bad',1,4097]]))
