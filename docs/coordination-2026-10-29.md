@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Verified recipe comparison and next four-owner checkpoint, 2026-10-29
+
+The [read-only comparison](../.cache/evidence/coordinator-hid-startup-recipe-comparison-20261029/report.md) against saved display R5 (`06b4923`,2026-10-25) confirms three original backboardd startup-complete diagnostics, including attempt3 line301, and its original-image authentication. All ten installed kernel/loader payloads match the auxiliary's coherent8249ce4f lineage despite descriptor differences; this is not full filesystem/configuration/host-service equivalence. Twelve plist/environment reconstruction joins pass, while three wrapper/command reconstruction hashes and fresh per-launch configuration provenance remain gaps. Historical black Qt/forced-cleanup results are not GUI acceptance.
+
+The sole supported future control candidate is startup observer placement: after the active HID R16 selected-parent experiment completes, measure registration with startup parent attachment deferred. No causal diagnosis, provider change, extra live run or interruption of R16 follows from this audit. The [comparison JSON](../.cache/evidence/coordinator-hid-startup-recipe-comparison-20261029/comparison.json) pins95 consulted inputs; root verifies both outputs and all three exact historical log lines, without repeating the full payload rehash.
+
+HID `891a17f` passes35 normal staged checks, display `3cd3ac7` passes129 and kernel `4042946` passes35; their next R16/R16/R23 captures are dispatched, with the scoped Demand preparation before new R23 attachments. Auxiliary R18 retains the user's one-brief normal-Claude exception and original total3 budget; its second logical capture is reported in flight, not a final result. Same-owner steering forbids repeating the out-of-brief full suite while preserving existing outputs and frozen active inputs. Metrics `5c909e5` integrate63fb7dd/639ab3e at75/63/12,GUI0/4,6104 result pins/270 history and cached HTML SHA12e2e81c5155d46fb351f36d382a8fd267036767601cae4a24c057810548b40e; the three newer measured results and this read-only context queue next for normal Opus.
+
+
 ## Kernel r22 delivered lookup and selected reply-name store, 2026-10-29
 
 Display `3cd3ac7` passes129 normal staged checks and R16 is dispatched; HID `891a17f` passes35 and its R16 parent-operation capture is dispatched. Auxiliary R18's normal-Claude continuation reports its second logical attempt in flight after161 qualification and a completed out-of-brief full-suite detour; same-owner steering requires preserving that suite, no further broad run, unchanged frozen capture and the original total3 budget. Intermediate waiting/running messages are not measured final results.
