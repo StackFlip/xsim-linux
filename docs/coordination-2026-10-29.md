@@ -1060,3 +1060,63 @@ final checkpoint state are under
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
+
+## Display directory return and kernel parent capture integrated
+
+Committed display `8c546ec` preserves `6370606`'s nine current shared-memory
+entries and generation10. A qualified128-frame walk finds CoreServices at
+frame37, after __os_log_error_impl at+0x1cb05d. Actual RAX0xe0a306393565d33e
+is a void logging return, not a status. In the second original lsd lifetime,
+the directory selector returns nil/error137321822316128 at+0x170149; the
+helper return into+0x1701bf retains nil and that same error on the same
+main-thread birth. Preferences lookup occurs during error formatting; no
+preferences application is proved. URL text, NSError domain/code, lower
+producer and next registration request/result remain unknown. Hold enumeration
+as a possible duplicate of the earlier bootstrap Cocoa256/POSIX45 scopes;
+no identity join establishes equality or a distinct obstacle. Evidence is
+`.cache/evidence/display-preferences-core-services-20261029-r2/report.md`,
+`directory-failure-join.json` and `lifecycle-summary.json`.
+
+Display passes109 normal staged checks, separately from105 checks before each
+of two captures and29 affected checks. Both587-file frozen generations verify.
+Both controllers finish with failure null and observation_qualified false;
+cleanup signals are not natural exits. Staging reverses and backend logs are
+truncated at128MiB. Historical bridge39733 disappears for an unknown reason;
+replacement2975466 and server reconnection retain intermediate restoration
+failures. Final independent restoration passes supervisor6505/birth2292142,
+server6513/birth2292152, ten providers,687 assets, Mach/input/bridge and quiet census.
+
+Committed kernel `5dd7873` captures five original launchd_sim threads after the
+spawn helper starts. Main's sampled dispatch/pthread teardown path and repeated
+successful event-manager semaphore signal/wait RPCs identify neither the pending
+bootstrap request nor its callback, and diagnose no backend failure. Helper
+exit1 after122.150933seconds is not an original API return; no lsd child is
+observed. Two observer attempts include a timeout before corrected capture/detach.
+Parent identity is authenticated, but mapped-provider frame names are nearest
+symbols from frozen inputs; the attempted mapped hash read fails ENOENT and
+mapped-provider-hashes.json is empty. Namespace and unwind limits remain.
+Candidate8f06def6 stays receiving-unqualified; original same-URL CSI/VolumeID/
+FSNode receiving remains unmeasured. Ten normal staged checks pass, alongside
+8 runner and2 final observer checks in the report. Independent stopped restoration
+verifies all ten providers and the accepted marker, with the added dependency
+absent. Kernel ends stopped; prior timestamp and full-suite limits remain.
+Evidence is `.cache/evidence/filesystem-identity-parent-operation-20261029-r3/report.md`
+and `finalization.json`.
+
+Metrics `e20fa78` integrates auxiliary main-entry scope; `28b91d3` integrates
+display's held directory failure. The metrics child independently refreshes
+kernel `5dd7873`. Counts remain74 new,63 cleared,11 remaining; all four
+acceptance checks remain false. Current live next evidence, excluded from
+committed claims, is kernel
+`.cache/evidence/filesystem-identity-bootstrap-request-20261029-r4/`, auxiliary
+`.cache/evidence/native-lsd-receive-owner-20261029-r4/` and display
+`.cache/evidence/display-directory-error-producer-20261029-r3/`.
+
+This offline update changes only this note and new PORTING gate-table rows;
+no container commands, staging or commit. Commit pending coordinator. The next
+trigger is a committed owner result, kernel metrics refresh or provider stop.
+Stops follow CLAUDE.md, with saved stops and GLM small-task-only until
+2026-11-02T10:00Z preserved. This research child starts no fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
