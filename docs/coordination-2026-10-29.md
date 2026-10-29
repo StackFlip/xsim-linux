@@ -1,5 +1,62 @@
 # Coordination, 2026-10-29
 
+## Committed transport and directory results, next round, 2026-10-29
+
+Auxiliary `cd7871c` preserves the failed transport capture and corrected observer;
+its corrected path remains unmeasured because the final replay never attaches.
+Receive ownership, userContainerURL request/reply/external return and volume
+receiving remain unproved. Integration passes 84 staged checks, separately from
+138 final qualification checks. Three original attempts and one preparation
+refusal remain recorded. See
+`.cache/evidence/native-lsd-receive-owner-20261029-r4/report.md`.
+
+Display `58bfae8` measures original lsd's staged `device/data/var/db/lsd` path,
+_filtered_getattrlist returning minus one/errno45 and the original producer's
+Cocoa256 error, confirmed by executed domain/code getters for the same object.
+The next autorelease-pool push returns nonnull; backend cause and registration
+remain unmeasured. Integration passes 111 staged checks, separately from 107
+pre-capture checks. Intermediate restoration failures and historical bridge loss
+remain retained despite final independent accepted restoration passing with
+bridge2975466 live. See
+`.cache/evidence/display-directory-error-producer-20261029-r3/report.md`.
+
+Kernel `7b546aa` records 244 parent transport entry/return pairs and clean parent
+detach. The helper attaches after its pending receive begins and terminates on
+SIGALRM; outgoing destination/payload and an original bootstrap handler remain
+unjoined, with no observed lsd child. Thirteen staged checks and 13 final qualified
+checks pass within their scopes; full discovery times out at 600.015231 seconds
+with two failure markers and no final summary. The missing separately saved
+preparation-crash output remains an evidence gap. Complete enumeration now
+returns -13 without omitting rows; earlier 46-row success is historical.
+Candidate8f06def6 remains receiving-unqualified, with raw public stat,
+legacy/private/extended dispatch, other attachments and restart-surviving clients
+still outside qualification. Final independent stopped restoration passes;
+historical timestamp limits and failed attempts remain. See
+`.cache/evidence/filesystem-identity-bootstrap-request-20261029-r4/report.md`.
+
+Metrics `132666d` includes auxiliary `cd7871c`; display `58bfae8` and kernel
+`7b546aa` await metric reconciliation. Counts remain 74 new, 63 cleared and 11
+remaining. Directory failure distinctness versus earlier bootstrap Cocoa256/POSIX45
+evidence remains under reconciliation; no new or cleared count follows here.
+All four acceptance checks remain false, and no green current full suite follows.
+
+Current live evidence destinations carry no completed-result claim here:
+
+- Auxiliary `.cache/evidence/native-lsd-receive-owner-20261029-r5/` follows the
+  corrected post-main transport observer through the actual caller and request.
+- Display `.cache/evidence/display-getattrlist-backend-20261029-r4/` joins the
+  retained path/attrlist/options to the backend error and later registration.
+- Kernel `.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/`
+  captures the helper's first send and joins its destination to the original handler.
+
+This offline bookkeeping operates no containers and changes no index or commit.
+Commit remains pending coordinator. The next trigger is a committed owner result,
+metrics reconciliation or provider stop. Stops return to the coordinator under
+CLAUDE.md; saved stops and GLM small-task-only through 2026-11-02T10:00Z remain
+in force. This research child starts no fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Coordinator results and next dispatch, 2026-10-29
 
 Committed auxiliary `9447833` retains r2's authenticated lsd attachment with
