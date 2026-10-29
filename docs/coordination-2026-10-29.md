@@ -1,5 +1,64 @@
 # Coordination, 2026-10-29
 
+## Auxiliary system-path return and corrected display reconciliation
+
+Committed auxiliary `27cbbf2` measures original lsd's executed
+_container_system_path_for_identifier call for com.apple.lsd returning the
+actual 167-byte system-container path. The executed __strlcpy_chk returns 167
+and copies exactly that path; the subsequent
+initFileURLWithFileSystemRepresentation:isDirectory:relativeToURL: returns a
+nonnull URL object. Calls and returns match process/thread births and stack.
+The next external consumer, userContainerURL entry/complete request/reply/return
+and volume result remain unmeasured; the final receive-only witness supplies
+no invented request or backend diagnosis. See the
+[report](../.cache/evidence/native-container-system-path-20261029-r7/report.md)
+and [final verification](../.cache/evidence/native-container-system-path-20261029-r7/final-verification.json).
+
+All three original attempts remain recorded. Attempt 1 attaches late with zero
+executed sites and checked detach; attempt 2 captures the path/copy but loses
+the initializer-return event to an optional diagnostic error and fails clean
+detach validation. Attempt 3 retains the full sequence and passes checked
+detach. Final qualification passes 143 checks, separately from the coordinator's
+89 staged checks. Three frozen source generations verify 594 files each;
+incidental Python cache files are excluded from those manifests. All three
+transaction restorations and the independent final provider/device/exposure/
+account comparison and quiet tracer-free census pass. Auxiliary ends stopped,
+exit 137; full mutable-prefix equality and complete R5 DATA-tree equality remain
+unproved. Failed preparation and qualification records remain preserved.
+
+Committed metrics `55bda1e` includes display `5b55edc`. Integration review found
+stale embedded metadata and source hashes in the earlier return; the scoped
+correction updates commit references, hover claims, exclusions and counting
+rationale, with 115 r6 pins. Its recorded validation verifies 282 result hashes
+and three metric-source hashes. That checkpoint's cached HTML SHA-256 is
+`3c85d218380297344a3cf4d3386d622e673ec9546d88d4323af075e1de480820`.
+Cocoa4097 remains held against existing mapdb scopes, with no joined distinct
+producer or clear. Counts stay 75 new, 63 cleared and 12 remaining over 18 daily
+rows, with GUI acceptance 0/4. The auxiliary `27cbbf2` refresh is now active;
+complete coverage of committed results cannot be claimed until it lands.
+The earlier complete-coverage statement below describes its historical checkpoint.
+
+Pending scopes carry no completed-result claim:
+
+- Kernel `.cache/evidence/filesystem-identity-demand-child-20261029-r9/`.
+- Display `.cache/evidence/display-async-seeding-mapdb-20261029-r7/`.
+- Auxiliary `.cache/evidence/native-url-consumer-continuation-20261029-r8/`.
+
+Auxiliary compares the display `5b55edc` caller route read-only with its actual
+executed sites; proof does not transfer between owners. No current green full
+suite is claimed, and packed-layout contract `30ae81a` remains offline and
+uninstalled. Saved provider stops and GLM small-task-only through
+2026-11-02T10:00Z remain in force; this research child starts no fallback.
+
+Only this note and one contiguous PORTING gate row change. Validation is offline
+document/diff review, committed-result comparison and report/HTML hash checks.
+No polling, live WIP ingestion, containers, tests, source/metrics/HTML edits,
+index operations, commits or delegation. Commit remains pending coordinator.
+The next trigger is the committed auxiliary refresh, a committed owner result
+or a provider stop.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Receiver queue measured; packed-layout work queued, 2026-10-29
 
 Committed metrics `6e68983` records 75 new, 63 cleared and 12 remaining;
