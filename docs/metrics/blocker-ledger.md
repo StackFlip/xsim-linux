@@ -29,26 +29,30 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed HID auxiliary
-`cc6ed6c` (r10) on 2026-10-29, from metrics checkpoint `8d087cd`. HID r10 runs one
-original launchd_sim parent after a strict exact28-test qualification over16 inputs:
-the parent executes its original LC_MAIN, a mapped original backboardd is passively
-authenticated, and the authored registrar's seteuid(1000) through mapped Darling
-libsystem_kernel returns0, but its next original endpoint lookup has no observed return
-before SIGALRM termination and backboardd has no startup-complete receipt. Lower
-bootstrap_look_up stays static preparation and no backend is diagnosed; r8's register0
-and both message702 copyout-entry witnesses stay preserved, with no regression
-inferred. Kernel r17 `28e7048`, display r11 `f89457c` and auxiliary r14 `e6b13f6`,
-committed before it and integrated at `8d087cd`, stay those owners' latest integrated
-scopes. This fixed scope ends at `cc6ed6c`, committed 2026-10-29; any owner result
-committed after it (kernel r18 `cca1509`, committed during this refresh, and dispatched display r12 and auxiliary r15 included) and
-uncommitted working-tree source are outside it. The read-only
+The [current inventory](current-blockers.md) includes committed kernel `cca1509`
+(r18) and HID auxiliary `3cc307a` (r11) on 2026-10-29, in commit order from metrics
+checkpoint `8029b72`. Kernel r18's two original captures stop earlier than r17: the
+original parent's704 consumption returns804 with wire status49305/PID-1 and the helper
+separately prints API153/PID-1, with no705; no decoding, conversion, producer or
+regression is established, and corrected r17's farther705 witness is preserved. HID
+r11's two originals authenticate the lower parent-service bootstrap_look_up returning
+ABI0 with ports4611/2819 inside original liblaunch_sim's endpoint-find call, whose own
+return stays unobserved before SIGALRM, and two host-dyld pread64 return256 snapshots
+in an authenticated original backboardd whose main and startup stay unobserved. Display
+r11 `f89457c` and auxiliary r14 `e6b13f6`, integrated at `8d087cd`, stay those owners'
+latest integrated scopes. This fixed scope ends at `3cc307a`, committed 2026-10-29; any
+owner result committed after it (auxiliary r15 `c2e754a`, committed during this
+refresh, and dispatched display r12 included) and uncommitted working-tree source are
+outside it. The read-only
 [full-suite classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
-still names the four baseline failures and adds no full-suite claim.
+still names the four baseline failures and adds no full-suite claim; r18's separate
+full discovery timed out incomplete at1200 s with one unidentified failure marker.
 Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12
 remaining across 18 daily rows. October 29 adds one and clears one; GUI acceptance
-stays 0/4. See the decision for
-[HID r10](#hid-auxiliary-parent-main-and-backboardd-mapping-r10-2026-10-29); earlier scopes are in
+stays 0/4. See the decisions for
+[kernel r18](#kernel-parent704-reply-status-r18-2026-10-29) and
+[HID r11](#hid-auxiliary-lower-parent-lookup-and-backboardd-loader-return-r11-2026-10-29); earlier scopes are in
+[HID r10](#hid-auxiliary-parent-main-and-backboardd-mapping-r10-2026-10-29),
 [kernel r17](#kernel-parent704-consumption-r17-2026-10-29),
 [display r11](#display-installation-namespace-bucket-r11-2026-10-29),
 [auxiliary r14](#auxiliary-pending-system-container-receive-r14-2026-10-29),
@@ -4431,6 +4435,172 @@ startup, so nothing about backboardd startup clears. The new Status wording narr
 same held scope. Next measure the original endpoint lookup's lower call and return and
 backboardd's first executed initialization boundary, keeping parent main observation;
 production Qt/Indigo input follows only after startup is proved.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one
+new and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both
+bv1p receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, and every prior hold. Saved provider
+stops and the GLM small-task restriction until2026-11-02T10:00Z persist.
+
+## Kernel parent704 reply status r18, 2026-10-29
+
+Offline reconciliation from metrics `8029b72` integrates two committed results in
+commit order: kernel r18 `cca1509`, then HID auxiliary r11 `3cc307a` (next section).
+This fixed scope ends at `3cc307a`, committed 2026-10-29; display r11 `f89457c` and
+auxiliary r14 `e6b13f6`, integrated at `8d087cd`, stay those owners' latest scopes, and
+any owner result committed after `3cc307a` (auxiliary r15 `c2e754a`, committed during
+this refresh, and dispatched display r12 included) and uncommitted working-tree source
+are outside this reconciliation. The entry HTML SHA-256
+`d2f284681d22f0e5de1fefb74f8869ef52ca62c761fa6968fc68e4d6dc898124` is preserved
+read-only at `.cache/large/coordinator-blocker-entry-8029b72/entry.html`, created with
+`O_CREAT|O_EXCL` and then mode0444, with receipt
+`.cache/evidence/coordinator-blocker-kernel-hid-boundaries-20261029-r1/entry-receipt.json`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/filesystem-identity-parent-705-operation-20261029-r18/{report.md,coordinator-review.json,coordination-addendum.md,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,finalization.json,returned-hashes.json,measured-joins.json}`.
+The five owned files are pinned to git `cca1509`; with the `docs/PORTING.md` row and
+the coordination addendum, all seven changed files follow `8d087cd` directly, and the
+five owned files are unchanged from the review's predecessor `28e7048` to `8d087cd`.
+The working-tree bootstrap observer and its test differ (uncommitted later work) and
+are not read.
+
+Measured, two original attempts on xsim-native with owned fir5p, frozen snapshot
+8f06def6 and server71be144d. In each run server event178 copies out the selected
+helper704 into original launchd_sim with return0: run1 Linux80/birth4456998/guest22
+in pid:[4026534158], run2 Linux81/birth4516606/guest22 in pid:[4026534159]. These are
+independent lifetimes, not joined through guest22. Event181 sends804 and helper
+event41 receives804 with transport0; in server, parent and helper bodies the status
+word reads unsigned49305 (0xc099) and the PID word signed-1. Separately, original
+helper stdout prints `launch_sim_spawn result=153 actual_child_pid=-1`, and the
+commands exit78 after45.346993/66.266107 s. Run2 also records18 authenticated
+original dispatch callbacks and wait4 request53/return53 on parent thread161/birth
+4524117 before the804 send.
+
+Limits. Wire49305 and API153 are reported separately: no decoding into a named error,
+conversion mechanism, producing branch, backend or regression is established, no public
+API return register is sampled, and PID-1 may be the helper's initialized output. Both
+complete helper traces contain42 events with no705 entry, and both server traces188
+events with no705 or805, so the parent operation after705, the805 reply, caller
+completion, a fresh returned child and lsd stay unmeasured. The dispatch callbacks are
+generic selection, not an identified704 or705 handler; the wait4 status pointee is
+unsampled, and server-logged Linux166/guest53 has no independent birth sample, mapped
+image or completed exec, so it is not a returned spawn child. Callback times exclude
+trap, scheduling, resume and parent costs; no performance or timeout cause follows.
+Corrected r17 (`28e7048`: run1 guest48, run2 guest47, body0/transport0, then705
+copyout0) stays the farther witness and is neither replaced nor combined with these
+lifetimes; r12/r13/r14 witnesses and r16/r17 limits stay historical.
+
+Qualification and hashes. Qualified1b and qualified2b each pass exact30 tests (zero
+failures/errors/skips) before their own attempt, on distinct pinned source revisions,
+and each matches its own manifest; their stream hashes verify. The focused fixture
+receive-buffer ABI failure, the missing sampler-sha qualification, and qualified2's
+passing streams without a valid receipt are retained, as are controller attempts1/2,
+which exit2 before any original launch. The coordinator's normal staged hook ran26 tests (exit0,
+27.126 s; `Ran 26 tests in 16.446s`, OK) and committed `cca1509`; its stderr also
+carries one synthetic command-receipt line printed by a test. That is a separate scope
+from exact30/30, the historical staged19 and pre-attach29/29. Full discovery exits124
+after1200.121314 s with one unidentified failure marker, no final summary and no named
+traceback; its receipt equals the finalization record and its stream hashes verify.
+It is incomplete, whole-suite green is unproved, and no cause, ownership or regression
+is assigned. The review hashmap, returned hashes and finalization equal git
+`cca1509`; `returned.patch` (f401ce6d) equals the git diff `28e7048..cca1509` of the
+five owned files; the six review input evidence hashes, the porting row and the
+addendum (as the committed coordination section) verify; both stopped restorations
+and five disk floors per run pass, and outer controllers exit0 after
+414.433839/529.203952 s, separate from the helper's exit78. Receipt joins are in
+`.cache/evidence/coordinator-blocker-kernel-hid-boundaries-20261029-r1/verify-receipts.json`.
+
+Count decision: zero new and zero cleared. The progress note's `Blocker:` line is
+unchanged; only its Evidence and Next lines move. Wire49305/API153 at704 is an earlier
+stop inside the same held spawn-and-705 scope that r17 passed farther: no producer,
+decoding or failing operation is joined, so under the held-ENOENT precedent no
+distinct new obstacle counts, and no regression is inferred from distinct sources and
+an unexplained status. Nothing passes705, so nothing clears. Next reproduce a
+successful spawn704 after wire49305/API153 by measuring that request's first
+dependency, then observe the original parent after705 and authenticate each fresh
+returned child through exec.
+
+## HID auxiliary lower parent lookup and backboardd loader return r11, 2026-10-29
+
+Second result in the same reconciliation from metrics `8029b72` (scope, exclusions
+and entry HTML in the previous section).
+
+Evidence: `.cache/evidence/display-backboardd-hid-initialization-20261029-r11/{report.md,coordinator-review.json,coordination-addendum.md,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,returned-hashes.json,artifacts.json,registrar-measurement.json,registrar2-measurement.json,initialization-measurement.json}`.
+The six owned files are pinned to git `3cc307a`; with the `docs/PORTING.md` row and
+the coordination addendum, all eight changed files follow `cca1509` directly, and the
+six owned files are unchanged from the review base `cc6ed6c` to `cca1509`. The
+working-tree versions of five owned source and test files differ (uncommitted later
+work) and are not read.
+
+Measured, two original parent loads on xsim-display-aux; the third allowance is
+unused. In both, original liblaunch_sim fc04f193 launch_sim_find_endpoint executes
+call0xca5/return0xcaa around the lower bootstrap_look_up, resolved to executed Darling
+liblaunch b5cc4b46 at symbol file offset11472, with static symbol and live bytes in
+agreement. Call, entry and return share the thread and keep caller RSP (entry RSP is
+eight lower); the arguments are bootstrap port1799, the generated parent launchd_sim
+service name and a stack output cell initially0; ABI EAX returns0 and the cell holds
+port4611 (attempt1) and2819 (attempt2). Mapped Darling seteuid98906c79 again returns0
+for argument1000, with getters1000/0 and verify_identity1. Parents11106/12507 each
+execute original LC_MAIN0x10000ffc3 (8ec3fd55) with mapped-byte proof. Attempt1's60
+during-registration and114 later censuses find no backboardd; attempt2's59/114
+authenticate original backboardd13382/birth4576956 in pid:[4026534025] (f4e3c56c,
+inode759517). Its own initialization observer arms LC_MAIN0x10000d802, which has no
+hit. At attach and at final SIGINT authenticated host dyld d4d4ccae has PC at file
+offset960331 after Linux pread64 (orig_rax17) returning RAX256 on fd4/count256, with
+different buffers.
+
+Limits. The lower lookup names the parent launchd_sim service, not
+com.apple.CoreSimulator.host.bootstrap_port; it is not the enclosing endpoint-find
+result, which has no observed caller return before actual SIGALRM. The next static
+launch_mig_bridge_look_up entry, return and consumer are unmeasured, and no backend is
+diagnosed. Registrar wrapper exit1 (126.028712/123.532672 s) is our command status;
+errno22 is read after a getter. Later syscall60/status0 stops are worker exits, not
+parent process exit. The backboardd attach is late and cannot exclude earlier main
+execution, so the missing hit proves neither that main never ran nor startup. The two
+host-dyld observations are loader-return snapshots, not a timed read pair, latency, a
+stuck read or a failed backend; fd4's backing file, the read offset and an
+authenticated caller chain are missing, and the incomplete unwind is not caller proof.
+No executed Apple initialization routine, backboardd main or startup, frame, Qt/Indigo
+input, HID delivery or acceptance follows. Both controllers exit1 for bounded missing
+startup; unregister1/unload0, forced survivor cleanup, GDB namespace and unwind limits
+and zombies are retained. Independent after-attempt1 and final idle receipts keep
+server6816/birth3894010 and host6831/birth3894019, ten installed hashes, provider
+descriptor6477baad, frozen input/power, inhibitor, alias and read-only mounts, with no
+original mappings, tracers or frame/input sockets; idle original_launches0 describes
+only its own subdirectory, and no clean shutdown or restored historical2545/2560
+lifetime is claimed. The DMG digest e27aaecf is inherited, not recomputed; fresh
+initial and final executed-image hashes agree. R10's parent, credential and mapping
+witnesses and r8's register0 and both message702 copyout-entry witnesses keep their
+scope: all158 r8-preserved hashes rehash unchanged, so no regression is inferred.
+
+Qualification and hashes. Suite-v1 qualification1 passes strict30 tests over16 exact
+frozen inputs (zero failures/errors/skips, 44.274748 s) before both parent loads,
+with verified stream hashes; attempt2 reuses the receipt without relaxation. Failed
+pretests1/2, the passing pretest3, the replay-preparation refusal before any launch
+and two missing-path static-analysis failures stay visible and authorize nothing. The
+coordinator's normal staged hook ran30 tests (exit0, 45.102 s; `Ran 30 tests in
+35.552s`, OK) and committed `3cc307a`, a separate scope from strict30/16, r10's
+strict28/16, r9's two strict27 and r8's strict26. No full discovery ran. The review
+hashmap and returned hashes equal git `3cc307a`; `owned.patch` (f069e237) equals the
+git diff `cc6ed6c..3cc307a` of the six owned files; all550 evidence and29 large
+artifacts, the three review outputs and the staged-hook streams verify; the per-attempt
+registrar and initialization measurements carry the joined values above; the porting
+row and the addendum (as the committed coordination section) are committed. Receipt
+joins are in
+`.cache/evidence/coordinator-blocker-kernel-hid-boundaries-20261029-r1/verify-receipts.json`.
+
+Count decision: zero new and zero cleared. The lower lookup's ABI0 return is progress
+inside the held, never-counted parent-continuation scope within the host endpoint
+registration class cleared October13 (`af1d8a0`), so it clears nothing; the enclosing
+endpoint-find return is still absent. The backboardd loader snapshots and the missing
+main hit are bounded observations with no measured failing original operation or
+backend, so no distinct new obstacle counts, and a mapping plus a loader return is not
+startup, so nothing about backboardd startup clears. The new Status wording narrows
+the same held scope. Next identify the image, file and caller that backboardd's
+observed loader pread serves before an observed original main, then continue
+initialization within unchanged bounds; the enclosing bridge lookup stays an
+independent open boundary, and production Qt/Indigo input follows only after startup
+is proved.
 
 Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one
 new and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both
