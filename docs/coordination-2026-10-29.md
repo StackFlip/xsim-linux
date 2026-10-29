@@ -1,5 +1,23 @@
 # Coordination, 2026-10-29
 
+## Kernel r11 reconciliation committed; HID tree refresh dispatched
+
+Metrics `b769ddb` integrates kernel `2bc9eaf` with zero new and zero cleared;
+display `ce6e239` and auxiliary `9447687` remain its other integrated scopes.
+The [ledger decision](metrics/blocker-ledger.md#kernel-account-provisioning-r11-2026-10-29)
+distinguishes the uncounted account-data passage from the unmeasured consuming
+reply, and corrects the report's timeout wording against `timeout 130`.
+Verification covers 1710 result pins, 34 historical pins, sources, dates,
+arithmetic and JavaScript. The final ignored HTML SHA-256 is
+`4ba6b1d03d36cded068194d2c6427611c5f0e6e9f61a8e2e0265846f2ade4e47`.
+
+The next Opus refresh integrates HID `c5c5340`; auxiliary `433b7b8`, display
+`b46688c` and HID `c0fb0c7` follow separately. The
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/hid-r1-metrics-dispatch.json)
+records this queue. Kernel r12, auxiliary r10, display r9 and HID r3 remain
+dispatched and excluded from completed-result claims. Counts remain 75/63/12,
+with all four acceptance checks false.
+
 ## HID parent dependency capture and mount-alias continuation
 
 Committed `c0fb0c7` authenticates original launchd_sim by mapped inode,
