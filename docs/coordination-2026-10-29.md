@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Kernel R23 retained-right checkpoint and postcapture controls, 2026-10-29
+
+The [R23 report](../.cache/evidence/filesystem-identity-retained-right-805-20261029-r23/report.md) and [review](../.cache/evidence/filesystem-identity-retained-right-805-20261029-r23/coordinator-review.json) establish a stopped double-read sample: selected name9739/gen11/type4/urefs1, active object equal to the actual copyout local reply object. This is a point sample without a server IPC lock, not continuous liveness or deferred805 completion. R23 stops1/3; parent timeout, exact helper-alarm ordering, historical Demand callback and global red-suite limits remain. Demand terminal-retirement preparation and final36 qualifications are preserved with every failed preparation.
+
+Root resolved review F1/F2 with the narrow receiver/test controls recorded in the progress note and coordinator-controls-resolution.json. These are postcapture changes, separately staged; the original ready:false review, qualified frozen inputs and manifests remain unchanged. No original replay is needed to preserve the measured sample; changed bytes require fresh strict qualification before any future attachment. The [next brief](../.cache/evidence/filesystem-identity-retained-right-805-20261029-r23/next-owned-brief.md) proposes the distinct authenticated immediate wake-entry/caller transition into completion_consume, after read-only same-image authentication, with no assumption that child exit invokes it. Root grants that concrete semantic pair and the existing observer/test paths only; no broad child/lsd exploration or reset of an unanswered identical run.
+
+HID R17 registration-first remains the live HID owner. Display R16 is verified and queued for its serialized checkpoint; auxiliary R18 review and the fixed normal-speed Opus refresh are pending. Metrics remain75/63/12, GUI0/4.
+
+
 ## HID r16 coverage checkpoint and registration-first grant, 2026-10-29
 
 The [R16 review](../.cache/evidence/display-backboardd-hid-parent-operation-20261029-r16/coordinator-review.json) verifies six source hashes/diff, strict38/16 and303 artifacts. R16 stops1/3 with no selected MediaToolbox entry/return/caller, spawn hook or proxy observation. Polling readiness precedes actual hook arming, so an operation already pending before arming remains uncovered. The late libboringssl snapshot is a different unpaired operation. SIGINT command success does not establish prompt terminal capture; cleanup SIGTERM/final detach, zombies, unregister1/unload0 and independent6816/6831 idle limits remain. No operation ordering, backend cause, original startup or GUI proof follows.

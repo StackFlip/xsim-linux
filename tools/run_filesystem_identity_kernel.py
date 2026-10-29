@@ -647,7 +647,7 @@ def observe_bootstrap_parent():
         time.sleep(.05)
     directory=DATA/'bootstrap';directory.mkdir()
     config=configure(int(targets[0].name),directory)
-    config.update(demand=False,select_705=True)
+    config.update(demand=False,select_705=True,retained_schema=str(DATA/'receiver/retained-schema.json'))
     pin=json.loads((DATA/'original-pins.json').read_text())['launchd_sim']
     if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('parent pin mismatch')
     durable_json(directory/'config.json',config)
@@ -744,7 +744,7 @@ def observe_bootstrap_receiver():
     stat=(proc/'stat').read_text()
     if sha(proc/'exe')!=sha(CANDIDATE/'darlingserver'):raise RuntimeError('receiver server image mismatch')
     directory=DATA/'receiver';directory.mkdir()
-    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=180,minimal_rpc=True,right_history=False)
+    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=180,minimal_rpc=True,right_history=False,retained_schema=str(directory/'retained-schema.json'))
     durable_json(directory/'config.json',config)
     return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],215)
 

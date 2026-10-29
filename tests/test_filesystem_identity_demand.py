@@ -46,7 +46,7 @@ void h(int s){if(s==SIGTRAP)write(1,"trap\n",5);else write(1,"rt\n",3);}
 int main(int c,char**v){if(c==2){signal(SIGRTMIN+1,h);signal(SIGTRAP,h);raise(SIGRTMIN+1);__asm__ volatile("int3");*(volatile int*)0=1;}
 int fd=open(v[3],O_RDONLY);region=mmap((void*)0x500000000000,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED_NOREPLACE,fd,0);if(region==MAP_FAILED)return 90;close(fd);
 prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);FILE*f=fopen(v[1],"w");fclose(f);while(access(v[2],F_OK))usleep(1000);
-if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};strcpy(job+574,"com.apple.launchd.peruser.1000");job_child(job);account_getpwuid(1000);int nullfd=open("/dev/null",O_RDONLY);char byte;read(nullfd,&byte,1);close(nullfd);char target[4096];snprintf(target,sizeof(target),"%s-child",v[0]);spawn(0,target);_exit(9);}int s;wait(&s);((void(*)(void))region)();if(!fork())_exit(37);wait(&s);return 0;}
+if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};strcpy(job+574,"com.apple.launchd.peruser.1000");job_child(job);account_getpwuid(1000);int nullfd=open("/dev/null",O_RDONLY);char byte;read(nullfd,&byte,1);close(nullfd);char target[4096];snprintf(target,sizeof(target),"%s-child",v[0]);spawn(0,target);_exit(9);}int s;if(wait(&s)<0)return 92;if(!WIFSIGNALED(s)||WTERMSIG(s)!=SIGSEGV)return 93;((void(*)(void))region)();pid_t second=fork();if(second<0)return 94;if(!second)_exit(37);if(waitpid(second,&s,0)!=second)return 95;if(!WIFEXITED(s)||WEXITSTATUS(s)!=37)return 96;return 0;}
 ''')
             subprocess.run(['gcc','-g','-no-pie',str(src),'-o',str(binary)],check=True,capture_output=True)
             subprocess.run(['gcc','-g','-fPIE','-pie',str(src),'-o',str(binary)+'-child'],check=True,capture_output=True)
@@ -94,6 +94,24 @@ if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};str
                 self.assertTrue(any(r['kind']=='demand_exit' and r['exit_code']==37 for r in rows),r.stdout+r.stderr)
                 self.assertTrue(all(len(r['inferiors'])==1 for r in child_rows if r['kind']=='demand_stop'))
                 stdout,stderr=p.communicate(timeout=5)
+                self.assertEqual(p.returncode,0,(stdout,stderr,r.stdout,r.stderr))
+                self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+                for code in (37,0):
+                    entry=next(row for row in parent_rows if row['kind']=='demand_stop' and row['details'].get('reason')=='syscall-entry' and row['registers']['orig_rax']==231 and row['registers']['rdi']==code)
+                    ident=entry['identity'];number=entry['inferior']
+                    self.assertEqual(ident['pid']==p.pid,code==0)
+                    retired=next(row for row in parent_rows if row['kind']=='exec_sites_retired' and row['reason']=='terminal-exit-group' and row['inferior']==number)
+                    self.assertEqual((retired['owner_pid'],retired['owner_birth']),(ident['pid'],ident['birth']))
+                    self.assertTrue(retired['sites'])
+                    self.assertTrue(any(site['kind']=='fixture_parent' for site in retired['sites']))
+                    self.assertTrue(all(loc['thread_groups']==[number] for site in retired['sites'] for loc in site['locations']))
+                    terminal=next(row for row in parent_rows if row['kind']=='demand_exit' and row['inferior']==number and row['exit_code']==code)
+                    self.assertEqual((terminal['identity']['pid'],terminal['identity']['birth']),(ident['pid'],ident['birth']))
+                    self.assertLess(parent_rows.index(entry),parent_rows.index(retired))
+                    self.assertLess(parent_rows.index(retired),parent_rows.index(terminal))
+                handoff=next(row for row in parent_rows if row['kind']=='exec_child_handoff')['identity']
+                fault=next(row for row in child_rows if row['kind']=='signal' and row['signal']==11)
+                self.assertEqual((fault['thread'][0],fault['process_birth']),(handoff['pid'],handoff['birth']))
                 self.assertIn(b'rt\n',stdout)
                 self.assertIn(b'trap\n',stdout)
             finally:

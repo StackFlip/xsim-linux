@@ -42,7 +42,8 @@ struct waitq {uint64_t waitq_set_id;};
 struct waitq_set {uint64_t wqset_id;};
 struct ipc_mqueue {union {struct {struct waitq waitq;unsigned receiver_name;} port;struct {struct waitq_set setq;} pset;} data;};
 struct ipc_pset {struct ipc_mqueue ips_messages;};
-struct ipc_port {int ip_object;struct ipc_mqueue ip_messages;struct {struct ipc_space *receiver;} data;};
+struct ipc_object {unsigned io_bits;};
+struct ipc_port {struct ipc_object ip_object;struct ipc_mqueue ip_messages;struct {struct ipc_space *receiver;} data;};
 struct lt_elem {struct {uint64_t id;} lt_id;unsigned lt_bits;};
 struct waitq_link {struct lt_elem wqte;union {struct {struct waitq_set *wql_set;} wql_wqs;struct {uint64_t left_setid,right_setid;} wql_link;};};
 struct link_table {struct lt_elem **table;unsigned nelem,elem_sz,slab_shift,slab_msk;} g_wqlinktable;
@@ -80,7 +81,7 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,404,418,504,
                 deadline=time.monotonic()+5
                 while not (out/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
                 stat=Path('/proc',str(p.pid),'stat').read_text()
-                config=dict(right_history=minimal_rpc,minimal_rpc=minimal_rpc,rpc_suffix='/fixture',directory=d,starttime=stat[stat.rindex(')')+2:].split()[19],sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),seconds=5,helper_suffix='/fixture',fixture_go=str(out/'go'))
+                config=dict(retained_schema=str(out/'retained-schema.json'),right_history=minimal_rpc,minimal_rpc=minimal_rpc,rpc_suffix='/fixture',directory=d,starttime=stat[stat.rindex(')')+2:].split()[19],sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),seconds=5,helper_suffix='/fixture',fixture_go=str(out/'go'))
                 r=subprocess.run(['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(Path(__file__).resolve().parents[1]/'tools/observe_filesystem_identity_receiver.py')],env={**os.environ,'XSIM_RECEIVER_CONFIG':json.dumps(config)},capture_output=True,text=True,timeout=15)
                 rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
                 self.assertFalse([r for r in rows if r['kind']=='error'],str(rows)+r.stderr)
@@ -96,6 +97,10 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,404,418,504,
                     self.assertEqual(rpc['receive_space'],next(r['entry']['task']['space'] for r in rows if r['kind']=='right_copyout'))
                     self.assertTrue(reply['received_mach_bytes'])
                     for kind in ['port_alloc_return','right_copyout_return','right_copyin_return']:self.assertIn(kind,[r['kind'] for r in rows])
+                schema=json.loads((out/'retained-schema.json').read_text())
+                self.assertEqual(schema['owner']['linux_pid'],p.pid)
+                self.assertEqual(schema['selection']['id'],705)
+                self.assertGreater(schema['table_pointer'],0)
                 copies=[r['entry'] for r in rows if r['kind']=='copyout']
                 self.assertEqual([v['send_join']['copyin_ordinal'] for v in copies],list(range(1,10)))
                 sends=[r['entry'] for r in rows if r['kind']=='send' and r['entry']['id']==404]
@@ -129,3 +134,37 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,404,418,504,
                 stdout,stderr=p.communicate(timeout=5);self.assertEqual(p.returncode,-11);self.assertIn(b'handled=2',stdout)
             finally:
                 if p.poll() is None:p.kill();p.wait()
+
+    def test_retained_right_actual_storage_and_owner_refusals(self):
+        import ctypes
+        from tools.observe_filesystem_identity_receiver import sample_retained_right
+        class Entry(ctypes.Structure):
+            _fields_=[('object',ctypes.c_uint64),('bits',ctypes.c_uint32)]
+        active=ctypes.c_uint32(0x80000000);table=(Entry*3)();table[2].object=ctypes.addressof(active);table[2].bits=0x01010003
+        pointer=ctypes.c_uint64(ctypes.addressof(table));count=ctypes.c_uint32(3)
+        stat=Path('/proc/self/stat').read_text();birth=stat[stat.rindex(')')+2:].split()[19]
+        schema=dict(owner=dict(linux_pid=os.getpid(),process=dict(stat=stat)),server_pid=os.getpid(),server_birth=birth,
+                    server_sha256=hashlib.sha256(Path('/proc/self/exe').read_bytes()).hexdigest(),selection=dict(copyin_ordinal=1),
+                    table_pointer=ctypes.addressof(pointer),table_size=ctypes.addressof(count),entry_size=ctypes.sizeof(Entry),
+                    object_offset=Entry.object.offset,bits_offset=Entry.bits.offset,active_offset=0)
+        result=sample_retained_right(schema,513,os.getpid(),birth)['sample']
+        self.assertEqual((result['generation'],result['name_generation'],result['right_type'],result['urefs']),(1,1,1,3))
+        self.assertTrue(result['object_active']);self.assertEqual(result['object'],ctypes.addressof(active))
+        self.assertTrue(result['generation_matches_name']);self.assertFalse(result['selected_send_once_live'])
+        table[2].bits=0x01040001
+        result=sample_retained_right(schema,513,os.getpid(),birth)['sample']
+        self.assertEqual((result['generation'],result['name_generation'],result['right_type'],result['urefs']),(1,1,4,1))
+        self.assertTrue(result['generation_matches_name']);self.assertTrue(result['selected_send_once_live'])
+        table[2].bits=0x02040001
+        result=sample_retained_right(schema,513,os.getpid(),birth)['sample']
+        self.assertEqual((result['generation'],result['name_generation'],result['bits']),(2,1,0x02040001))
+        self.assertTrue(result['object_active']);self.assertEqual(result['object'],ctypes.addressof(active))
+        self.assertFalse(result['generation_matches_name']);self.assertFalse(result['selected_send_once_live'])
+        table[2].bits=0x01040001
+        active.value=0
+        self.assertFalse(sample_retained_right(schema,513,os.getpid(),birth)['sample']['object_active'])
+        self.assertFalse(sample_retained_right(schema,513,os.getpid(),birth)['sample']['selected_send_once_live'])
+        with self.assertRaisesRegex(ValueError,'owner lifetime'):sample_retained_right(schema,513,os.getpid()+1,birth)
+        with self.assertRaisesRegex(ValueError,'server lifetime'):sample_retained_right({**schema,'server_birth':'0'},513,os.getpid(),birth)
+        with self.assertRaisesRegex(ValueError,'table bound'):sample_retained_right(schema,4097,os.getpid(),birth)
+        with self.assertRaisesRegex(ValueError,'table bound'):sample_retained_right(schema,-1,os.getpid(),birth)

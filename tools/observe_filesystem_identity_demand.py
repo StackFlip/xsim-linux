@@ -5,6 +5,7 @@ import signal
 import subprocess
 import json
 import time
+import traceback
 from pathlib import Path
 
 
@@ -20,7 +21,7 @@ class Demand:
     def __init__(self, emit, fork_sites=None, exec_sites=None, rearm_sites=None, config=None):
         import gdb
         self.config=config or {};self.controllers=[];self.handed=set();self.emit=emit;self.parent=gdb.selected_inferior();self.caught=False
-        self.catches=[];self.seen=set();self.fork_sites=fork_sites;self.exec_sites=exec_sites;self.cloned=set();self.transition_requested=None;self.transitions={};self.rearm_sites=rearm_sites
+        self.terminal={};self.catches=[];self.seen=set();self.fork_sites=fork_sites;self.exec_sites=exec_sites;self.cloned=set();self.transition_requested=None;self.transitions={};self.rearm_sites=rearm_sites
         for cmd in ['set detach-on-fork off','set follow-fork-mode parent','set follow-exec-mode '+('same' if self.config.get('exec_child') else 'new'),'set schedule-multiple on','catch fork','catch vfork','catch exec','catch syscall execve execveat exit exit_group']:
             gdb.execute(cmd,to_string=True)
         if self.config.get('child_syscalls') and not self.config.get('exec_child'):
@@ -108,6 +109,13 @@ class Demand:
     def stop(self,event):
         started=time.monotonic()
         try:return self.capture_stop(event)
+        except BaseException as error:
+            import gdb
+            thread=gdb.selected_thread();inf=gdb.selected_inferior()
+            self.emit('error',callback='demand.stop',error=repr(error),traceback=traceback.format_exc(),
+                      inferior=inf.num,pid=inf.pid,stopped_thread=list(thread.ptid) if thread else None,
+                      thread_stopped=thread.is_stopped() if thread else None)
+            raise
         finally:self.emit("demand_callback_cost",seconds=time.monotonic()-started)
 
     def capture_stop(self,event):
@@ -123,7 +131,7 @@ class Demand:
         self.caught=any(b in self.catches for b in getattr(event,'breakpoints',[]))
         if not self.caught:return
         inf=gdb.selected_inferior()
-        fields=dict(inferiors=[],details=dict(getattr(event,'details',{})))
+        fields=dict(inferior=inf.num,identity=self.identity(inf),inferiors=[],details=dict(getattr(event,'details',{})))
         for candidate in gdb.inferiors():
             if candidate.pid:
                 try:
@@ -154,6 +162,11 @@ class Demand:
                     fields['socket']['iovecs'].append(dict(base=base,size=size,bytes=bytes(inf.read_memory(base,min(size,512))).hex()))
             except Exception as error:fields['socket_error']=str(error)
         self.emit('demand_stop',**fields)
+        regs=fields['registers']
+        if fields['details'].get('reason')=='syscall-entry' and (regs['orig_rax']==231 or
+                (regs['orig_rax']==60 and len(inf.threads())==1)):
+            self.terminal[inf.num]=fields['identity']
+            if self.exec_sites:self.exec_sites(inf,reason='terminal-exit-group' if regs['orig_rax']==231 else 'terminal-last-thread-exit')
         if inf.pid in self.transitions and fields['details'].get('reason')=='syscall-return':
             if self.rearm_sites and self.rearm_sites(inf):
                 for b in self.transitions.pop(inf.pid):
@@ -168,7 +181,7 @@ class Demand:
             self.exec_sites(inf)
 
     def exited(self,event):
-        self.emit('demand_exit',inferior=event.inferior.num,exit_code=getattr(event,'exit_code',None))
+        self.emit('demand_exit',inferior=event.inferior.num,exit_code=getattr(event,'exit_code',None),identity=self.terminal.pop(event.inferior.num,None))
         self.caught=True
 
     def resume_stop(self):

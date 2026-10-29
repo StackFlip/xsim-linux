@@ -1,7 +1,42 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-last404-owner-completion-20261029-r22/report.md
-Next: Measure the selected stored reply right's actual table ownership, liveness and later805 completion, preserving the final404 copyout-space attribution discrepancy.
+Evidence: .cache/evidence/filesystem-identity-retained-right-805-20261029-r23/report.md
+Next: Measure the selected stored send-once right's later consumer and805 completion relative to exact helper termination, preserving the forwarding and copyout-space attribution.
+
+## Coordinator review controls after R23 capture, 2026-10-29
+
+The [R23 review](../.cache/evidence/filesystem-identity-retained-right-805-20261029-r23/coordinator-review.json) found missing generation-mismatch and negative-name controls. Root corrected the sampler after the capture: a negative index refuses, and matching generation, send-once type, positive urefs, nonnull object and active bit jointly classify the selected right. The existing storage test retains raw mismatched generation and active object evidence while refusing selected-right validity, and checks valid send-once, inactive object, owner/server lifetime and both table bounds. Original frozen36 qualification and all raw evidence remain unchanged; they did not qualify these added controls. The normal staged hook validates the committed revision separately, and any future attachment must qualify its exact frozen revision again. The original name9739/gen11 sample independently matches; later consumption, exact alarm ordering and805 completion remain unproved.
+
+
+
+## Retained reply-right sample and bounded completion absence, 2026-10-29 r23
+
+One distinct qualified original attempt (1/3) joins fresh705 ordinal45 to
+original parent79/birth5562989 and actual ipc_space102208154176960. At store
+readback, name9739/index38 has matching generation11, type4/send-once, urefs1,
+active object102208154158576, equal to this copyout's local reply object.
+Double reads are a stable sample without a server IPC lock; continuous liveness
+and later consumption are unproved. Operation35/output0 and wrapper/handler-305
+remain. No actual805 producer/server/helper return or wait completion is captured.
+Ordinal29-to43 forwarding and destination39 versus copyout-space181 stay distinct.
+The exact helper SIGALRM time is unmeasured; store falls between its last event
+and terminal-output publication, before cleanup. No teardown/backend inference.
+
+Bounded terminal authored-site retirement and stronger existing Demand terminal
+assertions pass strict fixture qualification; final36 tests pass on all13 exact
+inputs before attach, with three matching active proofs. Integer-group and
+zero-body preparation failures are preserved; no unchanged retry or broad suite.
+The original-parent window is145/outer160 (not draft140);140 belongs to optional
+host-launchd. Parent ends outer124 without final detach; helper SIGALRM is not
+detach. All five floors and independent provider/account restoration pass, owner
+stopped; timestamp limits persist. No original-process Blocker, gate or acceptance
+advances from the synthetic result. Root stages/commits; commit remains pending.
+Evidence: .cache/evidence/filesystem-identity-retained-right-805-20261029-r23/report.md.
+Next: Join the later selected consumer/805 to exact helper termination timing in
+unchanged bounds; no backend repair is assigned. R22 remains stopped1/3 and
+R21/R19 closed3/3; this is not a last404 replay.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Fresh final lookup delivery and selected reply store, 2026-10-29 r22
 

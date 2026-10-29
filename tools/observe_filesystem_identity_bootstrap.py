@@ -200,6 +200,16 @@ def run():
                         owner=retained.get(obj)
                         if owner is None:return False
                         entry=dict(owner=owner,registers=regs,field_hex=memory(field,4).hex(),frames=caller_chain(),site=auth(reg('rip')))
+                        if kind in ('completion_readback','completion_consume') and c.get('retained_schema'):
+                            from tools.observe_filesystem_identity_receiver import sample_retained_right
+                            schema=json.loads(Path(c['retained_schema']).read_text())
+                            # Join the selected request's full bytes, not its reply name alone.
+                            copied=schema['selection']
+                            request=owner['request']['request']
+                            if schema['reply_name']!=request['remote'] or schema['body_hex']!=request['hex'][48:]:
+                                raise ValueError('selected705 copyout/store request mismatch')
+                            entry['right_table']=sample_retained_right(schema,owner['reply_name'],inf.pid,c['starttime'])
+                            entry['right_table']['original_request']=request
                         emit(kind,entry=entry)
                         if kind=='completion_status_call':
                             entry['output']=reg('rdx');pending[(key,kind,rsp)]=entry
@@ -424,11 +434,26 @@ def run():
             gdb.execute('inferior %d'%child.num,to_string=True)
             for site in c['sites']:BP(site['address'],site['name'])
             gdb.execute('inferior %d'%parent.num,to_string=True)
-        def exec_sites(child):
+        def exec_sites(child, reason='exec'):
             validated.clear()
+            sites=[]
             for bp in breaks:
-                if bp.is_valid() and bp.inferior==child.num:bp.delete()
-            emit('exec_sites_retired',inferior=child.num)
+                if bp.is_valid() and bp.inferior==child.num:
+                    locations=[dict(address=l.address,thread_groups=list(l.thread_groups)) for l in bp.locations]
+                    # inferior is GDB's native descriptor; also verify each actual
+                    # location belongs exclusively to the stopped program space.
+                    if reason.startswith('terminal'):
+                        if gdb.selected_inferior()!=child or not gdb.selected_thread().is_stopped():
+                            raise RuntimeError('terminal retirement requires selected stopped owner')
+                        if any(l['thread_groups']!=[child.num] for l in locations):
+                            raise RuntimeError('terminal site has foreign program-space location: '+repr(locations))
+                    sites.append(dict(number=bp.number,kind=bp.kind,inferior=bp.inferior,locations=locations))
+            for site in sites:
+                next(bp for bp in breaks if bp.is_valid() and bp.number==site['number']).delete()
+            emit('exec_sites_retired',inferior=child.num,reason=reason,sites=sites,
+                 owner_pid=child.pid,owner_birth=birth('/proc/%d'%child.pid),
+                 program_space=child.progspace.filename)
+
         cleared=set()
         def rearm_sites(child):
             maps=Path('/proc',str(child.pid),'maps').read_text()

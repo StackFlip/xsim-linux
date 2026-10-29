@@ -20,6 +20,46 @@ def route_matches(queue, selected_queue, tracked):
     return queue in tracked or selected_queue in tracked
 
 
+def sample_retained_right(schema, name, pid, birth):
+    """Read actual server table storage while the original consumer is stopped.
+
+    Double reads detect mutation; a stable read is a sample, not a held IPC lock.
+    """
+    owner=schema['owner'];process=owner['process'];raw=process['stat']
+    if owner['linux_pid']!=pid or raw[raw.rindex(')')+2:].split()[19]!=birth:
+        raise ValueError('retained right owner lifetime mismatch')
+    server=Path('/proc',str(schema['server_pid']));stat=(server/'stat').read_text()
+    if stat[stat.rindex(')')+2:].split()[19]!=schema['server_birth']:
+        raise ValueError('retained right server lifetime mismatch')
+    if hashlib.sha256((server/'exe').read_bytes()).hexdigest()!=schema['server_sha256']:
+        raise ValueError('retained right server image mismatch')
+    started=time.time()
+    with (server/'mem').open('rb',buffering=0) as memory:
+        def read(address,size):
+            memory.seek(address);data=memory.read(size)
+            if len(data)!=size:raise ValueError('short retained right read')
+            return data
+        def integer(address,size):return int.from_bytes(read(address,size),'little')
+        def sample():
+            table=integer(schema['table_pointer'],8);count=integer(schema['table_size'],4);index=name>>8
+            if index<0 or index>=count or count>65536:raise ValueError('retained right table bound')
+            address=table+index*schema['entry_size'];data=read(address,schema['entry_size'])
+            obj=int.from_bytes(data[schema['object_offset']:schema['object_offset']+8],'little')
+            bits=int.from_bytes(data[schema['bits_offset']:schema['bits_offset']+4],'little')
+            active=integer(obj+schema['active_offset'],4) if obj and bits&0x001f0000 else None
+            return dict(table=table,count=count,index=index,address=address,raw=data.hex(),object=obj,bits=bits,
+                        generation=bits>>24,name_generation=name&255,right_type=(bits>>16)&31,urefs=bits&65535,
+                        object_bits=active,object_active=bool(active&0x80000000) if active is not None else None,
+                        generation_matches_name=(bits>>24)==(name&255),
+                        selected_send_once_live=(bits>>24)==(name&255) and ((bits>>16)&31)==4
+                                               and (bits&65535)>0 and bool(obj) and active is not None
+                                               and bool(active&0x80000000))
+        first=sample();second=sample()
+    if first!=second:raise ValueError('retained right changed during sample')
+    return dict(name=name,owner=owner,selection=schema['selection'],sample=first,
+                started_unix=started,finished_unix=time.time(),ipc_lock_held=False)
+
+
 def run():
     import gdb
     c=json.loads(os.environ['XSIM_RECEIVER_CONFIG']);out=Path(c['directory'])
@@ -162,6 +202,18 @@ def run():
                         extra['membership_after']=membership(record['queue'])
                     if self.kind=='send_return':
                         port=ptr(record['port'],'ipc_port');extra['queue_after']=str(port['ip_messages']);extra['membership_after']=membership(int(port['ip_messages'].address))
+                    if self.kind=='copyout_return' and record['id']==705 and reg('rax')==0 and c.get('retained_schema'):
+                        space=ptr(record['task']['space'],'ipc_space')
+                        def offset(typ,field):return int(gdb.Value(0).cast(gdb.lookup_type('struct '+typ).pointer())[field].address)
+                        header=ptr(record['kmsg'],'ipc_kmsg')['ikm_header']
+                        body_size=record['size']-header.dereference().type.sizeof
+                        if body_size<0:raise ValueError('selected705 body extent')
+                        body_hex=bytes(inf.read_memory(int(header)+header.dereference().type.sizeof,body_size)).hex() if body_size else ''
+                        schema=dict(reply_name=int(header['msgh_remote_port']),body_hex=body_hex,owner=task(space),server_pid=inf.pid,server_birth=c['starttime'],server_sha256=c['sha256'],
+                                    selection=record,table_pointer=int(space['is_table'].address),table_size=int(space['is_table_size'].address),
+                                    entry_size=gdb.lookup_type('struct ipc_entry').sizeof,object_offset=offset('ipc_entry','ie_object'),
+                                    bits_offset=offset('ipc_entry','ie_bits'),active_offset=offset('ipc_object','io_bits'))
+                        target=Path(c['retained_schema']);temp=target.with_suffix('.tmp');temp.write_text(json.dumps(schema));temp.replace(target)
                     extra['return_backtrace']=gdb.execute('bt 24',to_string=True)
                     emit(self.kind,result=None if self.kind=='select_return' else reg('rax'),raw_rax=reg('rax'),entry=record,**extra);self.enabled=False;return False
                 if self.kind in ('receive','select','add','remove'):
