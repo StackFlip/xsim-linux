@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 
-from observer_fixture import observer_prefix
+from observer_fixture import observer_prefix, signal_status
 from test_startup_trap_observer import stop_fixture
 from tools.cadisplay_service_observer import CADisplayServiceCapture, render
 
@@ -83,6 +83,7 @@ class CADisplayServiceObserverTests(unittest.TestCase):
     def qualify(self, mode):
         role = 'server' if mode == 'server' else 'client'
         prefix = observer_prefix()
+        expected_signal_status = signal_status(signal.SIGSEGV)
         parent = Path(os.environ.get('XSIM_OBSERVER_FIXTURE_EVIDENCE', ROOT/'.cache/large'))
         parent.mkdir(parents=True, exist_ok=True)
         saved = Path(tempfile.mkdtemp(dir=parent, prefix='cadisplay-'+mode+'-'))
@@ -153,7 +154,7 @@ print(json.dumps(dict(ready_pid=int(sys.argv[2]),candidates=rows),indent=2))'''
                 (saved/'fixture.stdout').write_text(out);(saved/'fixture.stderr').write_text(err)
                 (saved/'fixture-exit.json').write_text(json.dumps(dict(exit_code=process.returncode))+'\n')
                 self.assertIn('handled=2 extent=6 object=0',out)
-                self.assertEqual(process.returncode,128+signal.SIGSEGV if prefix else -signal.SIGSEGV)
+                self.assertEqual(process.returncode,expected_signal_status)
             finally:
                 stop_fixture(process,ready,binary,prefix);process.communicate()
 

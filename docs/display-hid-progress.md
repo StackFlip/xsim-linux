@@ -1,7 +1,61 @@
 ## Status
-Blocker: Original backboardd has no observed main or startup completion after host dyld pread64 returns 256 bytes, while the registrar endpoint-find call has no return before SIGALRM.
-Evidence: .cache/evidence/display-backboardd-hid-loader-identity-20261029-r12/report.md
-Next: Re-establish an authenticated backboardd lifetime, then join the bounded loader descriptor and caller hooks to original main and startup.
+Blocker: Original launchd_sim returns 0 from spawning the backboardd proxy, but no original backboardd executable or startup is observed; registrar endpoint-find has no return before SIGALRM.
+Evidence: .cache/evidence/display-backboardd-hid-parent-continuation-20261029-r13/report.md
+Next: Measure the namespace-joined backboardd proxy's next exec or loader operation, preserving the missing backboardd main and enclosing endpoint-find return.
+
+## Auxiliary HID parent continuation, 2026-10-29 round 13
+
+Two measured attempts retain the unchanged auxiliary composition/server6816/
+host6831. Attempt1 authenticates parent18232/birth4858610 LC_MAIN and four
+same-thread/RSP original posix_spawnp caller/return pairs at0x100017184/17189,
+each ABI0. Output namespace PIDs1545–1548 join separate retained censuses by
+innermost NSpid, Linux PPid18232 and namespace pid:[4026534025]. They identify
+Linux19299/19312/19313/19314 as xpcproxy_sim for SpringBoard/runningboardd/
+backboardd/logd. Backboardd proxy19313/birth4893236 is a process-identity join,
+not sampled proxy instructions, backboardd exec, original main or startup.
+Direct /proc1545–1548 lookups fail and remain recorded. No child trace/follow
+or backend change occurs. The parent observer now keeps running past worker
+exit boundaries; its synthetic test covers a real worker exit, spawn child,
+RT/trap delivery, call/return proofs and final fault/normal exit.
+
+Attempt1's cleanup SIGINT snapshot authenticates Darling kernel-shim offset319307,
+Linux epoll_wait232/return0/fd2 eventpoll. Attempt2 has no recorded parent main
+or spawn hit; at SIGINT host dyld d4d4ccae offset960331 shows pread64 return256,
+fd0/count256/offset11791872 and a SiriTTS pathname. This is a parent loader
+snapshot, not a backboardd read, descriptor identity/hash/sample join or latency.
+Late-main ambiguity remains. Both early backboardd watcher outputs are empty;
+censuses59/114 and59/113 contain no backboardd executable candidate. Neither
+loader hooks nor Qt input run. R11's backboardd13382 mapped/read evidence and
+R12 missing-candidate scopes remain distinct historical evidence.
+
+Both registrar lower lookups return ABI0 with ports4355/2563; enclosing endpoint-
+find returns are absent before SIGALRM. Registrar wrappers exit1 after123.911429/
+124.303610s; controllers exit1 after401.252062/402.915928s. Limits remain alarm120/
+wrapper130/registration160/post-registration240/watcher410, at most3 attempts;
+only2 used. Each unregister1/unload0 is retained; cleanup survivors are empty,
+background exits and final inventory/zombies remain evidence, not clean-shutdown
+proof. All6 internal launch disk floors plus2 controller floors pass. Independent
+before/after1/final checks preserve providers/power/alias/read-only mounts,
+6816/6831 identities, no tracers/original mappings/frame/input sockets.
+
+Fresh private-index normal staged32 passes with shared index unchanged; strict32/
+16 passes before either launch and all16 hashes still agree. Normal affected32,
+inherited accepted staged32 and historical R12 strict32/16 are separate scopes.
+The frozen registrar/receiver/mapped-image/launcher/aux-runner dependencies are
+unchanged; Apple image hashes and all158 R8 evidence hashes agree. No broad
+suite, backend, provider, acceptance, metrics or shared gate change is claimed.
+Only4 primary files change within the6 allowed primary paths; the2 additional
+fixture tests change under the amendment. Shared index/commits remain coordinator
+work; no push, install, Apple edit or delegation.
+
+The separate fixture topic .cache/evidence/cadisplay-fixture-status-20261029-hid-r13/
+reproduces host -11 !=139 on pinned red bytes, uses existing signal_status and
+passes8 targeted/normal host tests. Separate fault/normal139 Popen and independent
+fork/exec/waitpid receipts preserve raw139(SIGSEGV11)/35584(exit139), environment,
+PID/parent and handler checks. Helper unchanged; all44 global failures remain
+unresolved. No live cross-owner fixture runs.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary HID loader identity, 2026-10-29 round 12
 

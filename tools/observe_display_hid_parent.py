@@ -13,6 +13,49 @@ from observe_display_backboardd_hid import census
 SUFFIX = '/RuntimeRoot/sbin/launchd_sim'
 DIGEST = '8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3'
 
+def arm_spawn(call, returned):
+    """Bounded original spawn caller/return; never follow or stop the child."""
+    import gdb
+    import struct
+    pending={};count=0
+    def reg(name):return int(gdb.parse_and_eval('$'+name))
+    def proof(address):
+        pid=gdb.selected_inferior().pid
+        return checked_image_site(pid,Path(f'/proc/{pid}/maps').read_text(),SUFFIX,address,DIGEST,
+                                  lambda a,n:gdb.selected_inferior().read_memory(a,n))
+    class Spawn(gdb.Breakpoint):
+        def __init__(self,address,phase):
+            self.phase=phase
+            super().__init__('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT)
+        def stop(self):
+            nonlocal count
+            tid=tuple(gdb.selected_thread().ptid)
+            if self.phase=='call':
+                if count>=4:return False
+                if tid in pending:raise RuntimeError('overlapping spawn call')
+                pid=gdb.selected_inferior().pid
+                row=dict(thread=tid,rsp=reg('rsp'),output=reg('rdi'),path_address=reg('rsi'),proof=proof(call),
+                         birth=Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(f'/proc/{pid}/ns/pid'))
+                row['path']=gdb.parse_and_eval('(char*)'+str(row['path_address'])).string().split('\0',1)[0]
+                pending[tid]=row
+                gdb.write('PARENT_SPAWN_CALL '+json.dumps(row)+'\n')
+            elif tid in pending:
+                row=pending.pop(tid)
+                if reg('rsp')!=row['rsp']:raise RuntimeError('spawn return stack mismatch')
+                result=reg('rax')&0xffffffff
+                child=struct.unpack('<i',bytes(gdb.selected_inferior().read_memory(row['output'],4)))[0]
+                proc=Path('/proc')/str(child)
+                identity=None
+                if result==0:
+                    try:
+                        identity=dict(pid=child,stat=(proc/'stat').read_text(),status=(proc/'status').read_text(),
+                                      namespace=os.readlink(proc/'ns/pid'),argv=(proc/'cmdline').read_bytes().decode().split('\0'),maps=(proc/'maps').read_text())
+                    except OSError as ex:identity=dict(pid=child,error=str(ex))
+                gdb.write('PARENT_SPAWN_RETURN '+json.dumps(dict(entry=row,proof=proof(returned),result=result,child=child,identity=identity))+'\n')
+                count+=1
+            return False
+    Spawn(call,'call');Spawn(returned,'return')
+
 def parent_mapping(maps):
     return next((line for line in maps.splitlines() if line.endswith(SUFFIX) and 'x' in line.split()[1]), None)
 
@@ -85,8 +128,8 @@ def resume():
 def gdb_command(pid,entry=None):
     return ['gdb','-q','-nx','-batch','-iex','add-auto-load-safe-path /usr/lib/x86_64-linux-gnu/libthread_db.so.1','-p',str(pid),'-ex','set pagination off',
             '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP stop print nopass',
-            '-ex','handle SIGCONT nostop noprint pass','-ex','handle SIGSTOP nostop noprint nopass','-ex','catch syscall exit exit_group',
-            *(['-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.arm_main("+repr(entry)+")"] if entry is not None else []),'-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.resume()",'-ex','info registers','-ex','thread apply all bt 24',
+            '-ex','handle SIGCONT nostop noprint pass','-ex','handle SIGSTOP nostop noprint nopass','-ex','catch syscall exit_group',
+            *(['-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.arm_main("+repr(entry)+");p.arm_spawn("+repr(entry-0xffc3+0x17184)+","+repr(entry-0xffc3+0x17189)+")"] if entry is not None else []),'-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.resume()",'-ex','info registers','-ex','thread apply all bt 24',
             '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.fault_snapshot()",'-ex','info proc mappings','-ex','detach']
 
 def watch(ready, loader=False):
