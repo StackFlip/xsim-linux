@@ -1,0 +1,2 @@
+date,entries,apparent_bytes,allocated_bytes,dserver_log_files,dserver_log_apparent_bytes,disk_used_bytes,disk_avail_bytes,receipt
+2026-10-29,13550,1000061024937,905747107840,487,504945185883,769682685952,219378532352,.cache/evidence/cache-inventory-20261029
