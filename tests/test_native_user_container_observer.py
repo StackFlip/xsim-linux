@@ -38,7 +38,7 @@ __attribute__((noinline)) long transport(void*a,long options,long send,long rece
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -62,6 +62,26 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
                     system_path_error=dict(vm=symbols['transport'],capture={}),
                     entry=dict(vm=symbols['transport'],once=False,capture=dict(transport='user_enter(r)'),static_add=['return']),
                     **{'return':dict(vm=transport_ret,capture=dict(transport='user_leave(r)'))})
+        # Run production consumer expressions/transitions on the signal/trap/fault host.
+        from tools.observe_native_user_container import stage_url_consumer
+        runtime=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/CoreServices.framework/CoreServices')
+        production=stage_url_consumer(dict(stages=dict(url_object_return={},user_entry={})),runtime)['stages']
+        calls=[int(l.split(':')[0],16) for l in disassembly.splitlines() if 'call' in l and '<transport>' in l]
+        stages['system_path_return'].pop('next_stage')
+        stages['system_path_return']['static_add']=['url_object_return']
+        stages['url_object_return']=dict(vm=calls[3]+5,remember=True,capture={},static_add=['base_url_consumer'])
+        for role,address in [('base_url_consumer',calls[4]),('append_url_call',calls[5]),('append_url_return',calls[5]+5),('directory_call',calls[6]),('directory_return',calls[6]+5),('defaults_system_return',calls[7]+5)]:
+            stages[role]=dict(production[role],vm=address);stages[role].pop('image')
+        stages['append_url_call']['capture']['owner']='owner_begin(r)'
+        stages['directory_call']['capture']['owner']='owner_begin(r)'
+        for role in ['append_url_call','directory_call']:
+            stages[role]['capture']['selector']='string(rdi)'
+        for role,address in [('actual_path_call',calls[8]),('actual_path_return',calls[8]+5),('actual_exists_call',calls[9]),('actual_exists_return',calls[9]+5)]:
+            stages[role]=dict(production[role],vm=address);stages[role].pop('image')
+            if role.endswith('call'):
+                stages[role]['capture']['owner']='owner_begin(r)'
+                stages[role]['capture']['selector']='string(rdi)'
+        stages['actual_exists_return']['static_add']=[]
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -98,6 +118,12 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertEqual(returned['raw_result'],0)
             self.assertEqual(len(entry['lifetime']),4)
             self.assertEqual(record['user_pending'],[])
+            directory=next(e for e in record['events'] if e['kind']=='directory_return')
+            self.assertTrue(directory['owner']['lifetime_matches']);self.assertTrue(directory['owner']['stack_matches'])
+            self.assertEqual(directory['boolean'],0)
+            exists=next(e for e in record['events'] if e['kind']=='actual_exists_return')
+            self.assertTrue(exists['owner']['stack_matches']);self.assertTrue(exists['owner']['lifetime_matches'])
+            self.assertTrue(any(e['kind']=='defaults_system_return' for e in record['events']))
             self.assertIn('backtrace',record['final_user_wait'])
             task=next(t for t in record['final_user_wait']['tasks'] if t['tid']==child.pid)
             self.assertIn('stat',task)
@@ -232,3 +258,14 @@ class StagingTests(__import__('unittest').TestCase):
         self.assertEqual(result['backtrace'],dict(unavailable='Selected thread is running.'))
         self.assertEqual(result['tasks'],[dict(tid=7)])
         self.assertEqual(result['pending'],[])
+
+    def test_interleaved_call_owners_keep_thread_births_separate(self):
+        from tools.observe_native_user_container import HELPERS
+        ns={};exec(HELPERS,ns);ns['user_chain']=lambda r:dict(candidates=[])
+        key=[(1,'10',2,'20')];ns['user_key']=lambda:key[0]
+        r=dict(rsp=4096,rip=8192,rdi=1,rsi=2,rdx=3,rcx=4,rax=0)
+        a=ns['owner_begin'](r,6);key[0]=(1,'10',3,'30')
+        b=ns['owner_begin'](dict(r,rsp=8192),3)
+        key[0]=(1,'10',2,'20');self.assertEqual(ns['owner_end'](r)['entry'],a)
+        key[0]=(1,'10',3,'30');self.assertEqual(ns['owner_end'](dict(r,rsp=8192))['entry'],b)
+        self.assertEqual(a['return_pc'],8198);self.assertEqual(b['return_pc'],8195)

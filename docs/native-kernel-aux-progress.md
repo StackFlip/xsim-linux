@@ -1,7 +1,47 @@
 ## Status
-Blocker: Original lsd returns a system-container path and constructs its URL object, then remains in a receive-only Mach operation before any observed userContainerURL entry.
-Evidence: .cache/evidence/native-container-system-path-20261029-r7/report.md
-Next: Measure the actual caller consuming the returned URL object and its next complete operation before userContainerURL.
+Blocker: Original lsd completes URL append and directory creation, but its next external systemContainerURL return and userContainerURL operation remain unobserved.
+Evidence: .cache/evidence/native-url-consumer-continuation-20261029-r8/report.md
+Next: Measure the earlier systemContainerURL caller's executed outer return and complete following operation on the qualified final observer.
+
+## URL consumer and complete directory operation, 2026-10-29
+
+Evidence: `.cache/evidence/native-url-consumer-continuation-20261029-r8/report.md`.
+Original lsd150/birth3107384 and127/birth3138538 execute CoreServices0xc149e,
+consuming exactly the URL initializer result. The executed append call0xc14bf/
+return0xc14c5 returns the exact URL passed to createDirectoryAtURL at0xc1519.
+Its return0xc151c is Boolean1. Both operation pairs match lifetime and stack;
+each directory invocation retains two complete same-thread transport exchanges
+with transport0. Raw objects, all threads, packets and final pending work remain.
+No service-status decode, userContainerURL operation or acceptance follows.
+
+Read-only display5b55edc and r6's full synchronous DBbootstrap select useful later
+boundaries but transfer no auxiliary pass. Configured user_entry0xc15ac matches
+the original method. Auxiliary frame bytes select earlier caller0x16ffa1 instead
+of display's0x1706ab. Final source follows that candidate's path/file-operation
+pairs, but its third original lsd129/birth3174834 stops at the earlier system-path
+call. Those new sites remain unmeasured. No missing site diagnoses a backend.
+
+Exactly three originals retain144/143,212/211 and70/69 transport counts. Every
+checked detach passes with no observer error; attempts2/3 retain receive-only
+pending work. Optional callback diagnostics remain unavailable without deleting
+operation events. R7's second-capture error/refused checked detach and its pending
+receive-only witness stay separately pinned. No fourth replay or bound change.
+
+Source2 and final source3 each pass144 affected checks, zero skips, before use.
+Initial missing-helper and synthetic-selector qualification failures remain.
+Three594-file generations and r7's manifests/report/note/six hashes/final143
+qualification inputs verify. No broad discovery or private-index hook runs.
+All transaction restorations, restart equalities and independent final provider/
+device/exposure/account equality pass. Fresh DMG/provider/server provenance matches
+r7; va1p/provider65425a4d/serverb8940fae stay unchanged. Auxiliary ends stopped137.
+Full mutable-prefix equality is not claimed. Only this note, the user observer
+and its test change. Six returned hashes and exact attempts remain in evidence.
+Other owners, unknown work and shared docs/metrics stay read-only. No staging,
+index mutation, commit, push or delegation; coordinator normal hook/commit pending.
+Saved provider stops and GLM small-only restriction until2026-11-02T10:00Z remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Executed system-container path and URL-object consumer, 2026-10-29
 

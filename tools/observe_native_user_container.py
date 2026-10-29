@@ -5,13 +5,15 @@ from tools.observe_native_launchctl_reply import configure as transport_config
 HELPERS = r'''
 user_pending={}
 user_owner=None
-def owner_begin(r):
+user_owners={}
+def owner_begin(r,size=5):
     global user_owner
-    user_owner=dict(lifetime=user_key(),rsp=r['rsp'],arguments={n:r[n] for n in ('rdi','rsi','rdx','rcx')},return_pc=r['rip']+5,site=r['rip'],frames=user_chain(r))
+    user_owner=dict(lifetime=user_key(),rsp=r['rsp'],arguments={n:r[n] for n in ('rdi','rsi','rdx','rcx')},return_pc=r['rip']+size,site=r['rip'],frames=user_chain(r))
+    user_owners[user_key()]=user_owner
     return user_owner
 def owner_end(r):
     global user_owner
-    entry=user_owner;user_owner=None
+    entry=user_owners.pop(user_key(),None);user_owner=None
     return dict(entry=entry,lifetime_matches=bool(entry and entry['lifetime']==user_key()),stack_matches=bool(entry and entry['rsp']==r['rsp']),raw_result=r['rax'])
 def user_frames():
     # GDB unwinds are candidates, never an assertion of a valid caller chain.
@@ -60,7 +62,7 @@ def user_key():
     return (pid,birth('/proc/%d/stat'%pid),tid,birth('/proc/%d/task/%d/stat'%(pid,tid)))
 def user_enter(r):
     key=user_key()
-    entry=dict(original_call=user_owner if user_owner and user_owner['lifetime']==key else None,lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
+    entry=dict(original_call=user_owners.get(key),lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
         receive_port=r['r8'],receive_address=word(r['rsp']+16) or r['rdi'],
         caller=word(r['rsp']),caller_code=opaque(word(r['rsp']),32),entry_rsp=r['rsp'],frames=user_frames(),frame_pointers=user_chain(r),
         packet=packet(memory,r['rdi'],r['rdx']) if r['rsi'] & 1 else None,
@@ -184,6 +186,47 @@ def stage_system_path(config,image):
     stages['url_object_return'].update(capture=dict(owner='owner_end(r)',object='opaque(rax,128)',backtrace='user_wait()'))
     stages['system_path_error'].update(capture=dict(error_slot='opaque(rbp-0x448,8)',backtrace='user_wait()'))
     stages['user_entry'].setdefault('remove',[]).extend(sites)
+    return stage_url_consumer(config,image)
+
+def stage_url_consumer(config,image):
+    """Follow the executed base URL into its block caller and full directory call."""
+    from xsim.macho import MachO
+    m=MachO(image.read_bytes());stages=config["stages"]
+    sites={
+        "base_url_consumer":(0xc149e,"4889c7"),
+        "append_url_call":(0xc14bf,"ff151b1c1b00"),
+        "append_url_return":(0xc14c5,"4889c7"),
+        "directory_call":(0xc1519,"41ffd7"),
+        "directory_return":(0xc151c,"4c89f7"),
+        "defaults_system_return":(0x16ffa1,"4889c7"),
+        "actual_path_call":(0x16ffb6,"ff1524311000"),
+        "actual_path_return":(0x16ffbc,"4889c7"),
+        "actual_exists_call":(0x16ffff,"ff15db301000"),
+        "actual_exists_return":(0x170005,"4189c5"),
+        "defaults_branch_call":(0x1706ce,"ff150c2a1000"),
+        "defaults_branch_return":(0x1706d4,"84c0"),
+        "defaults_user_call":(0x1706e7,"ff15f3291000")}
+    for name,(vm,expected) in sites.items():
+        offset=m.file_offset(vm)
+        if m.data[offset:offset+len(bytes.fromhex(expected))]!=bytes.fromhex(expected):
+            raise ValueError("original URL consumer site bytes differ: "+name)
+        stages[name]=dict(vm=vm,image="user_core_services",selected_only=False)
+    stages["url_object_return"]["remember"]=True
+    stages["url_object_return"]["static_add"]=["base_url_consumer"]
+    stages["base_url_consumer"].update(capture=dict(value="rax",initializer="saved['url_object_return']['registers']['rax']",frames="user_chain(r)"),static_add=["append_url_call"])
+    stages["append_url_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="opaque(rdi,128)",selector="string(rsi)",component="opaque(rdx,128)"),static_add=["append_url_return"])
+    stages["append_url_return"].update(remember=True,capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["directory_call"])
+    stages["directory_call"].update(capture=dict(owner="owner_begin(r,3)",receiver="opaque(rdi,128)",selector="string(rsi)",url="opaque(rdx,128)",appended="saved['append_url_return']['registers']['rax']",intermediates="rcx",attributes="r8",error_pointer="r9"),static_add=["directory_return"])
+    stages["directory_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255",backtrace="user_wait()"),static_add=["defaults_system_return"])
+    stages["defaults_system_return"].update(capture=dict(value="rax",frames="user_chain(r)"),static_add=["actual_path_call"])
+    stages["actual_path_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="opaque(rdi,128)",selector="string(rsi)"),static_add=["actual_path_return"])
+    stages["actual_path_return"].update(remember=True,capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["actual_exists_call"])
+    stages["actual_exists_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="opaque(rdi,128)",selector="string(rsi)",path="opaque(rdx,256)",path_result="saved['actual_path_return']['registers']['rax']"),static_add=["actual_exists_return"])
+    stages["actual_exists_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255",backtrace="user_wait()"),static_add=["defaults_branch_call"])
+    stages["defaults_branch_call"].update(capture=dict(owner="owner_begin(r,6)",selector="string(rsi)",receiver="rdi"),static_add=["defaults_branch_return"])
+    stages["defaults_branch_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255"),next_stage="'defaults_user_call' if not (rax & 255) else None")
+    stages["defaults_user_call"].update(capture=dict(selector="string(rsi)",receiver="rdi"))
+    stages["user_entry"].setdefault("remove",[]).extend(sites)
     return config
 
 def render(config,source_root=None):
@@ -192,7 +235,7 @@ def render(config,source_root=None):
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")
