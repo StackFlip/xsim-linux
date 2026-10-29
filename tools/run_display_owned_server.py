@@ -516,6 +516,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
         require_environment_capture()
     D=['docker','exec','--workdir',str(SOURCE_ROOT),'--env','PYTHONPATH='+str(SOURCE_ROOT),'--user','root','xsim-display']
     if os.environ.get('XSIM_DISPLAY_REGISTER_HOST'): D[2:2]=['--env','XSIM_DISPLAY_REGISTER_HOST=1']
+    if os.environ.get('XSIM_DISPLAY_DIRECTORY_ERROR'): D[2:2]=['--env','XSIM_DISPLAY_DIRECTORY_ERROR=1']
     observer=backend_observer=send_observer=notifyd_observer=handshake_observer=lsd_observer=container_observer=cfprefsd_observer=domain_observer=watch=None
     log=None; offset=None
     try:

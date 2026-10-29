@@ -1,7 +1,43 @@
 ## Status
-Blocker: Original lsd's directory enumeration returns nil with a nonnull error, then returns from formatting that error into CoreServices; the directory URL, error code and following registration remain unmeasured.
-Evidence: .cache/evidence/display-preferences-core-services-20261029-r2/report.md
-Next: Authenticate the failing directory URL and original error code and producer, then measure the next registration request and result.
+Blocker: Original lsd's enumeration of its var/db/lsd directory returns nil after _filtered_getattrlist returns minus one with errno45 and the error producer returns Cocoa-domain code256; the backend reason and later registration remain unmeasured.
+Evidence: .cache/evidence/display-directory-error-producer-20261029-r3/report.md
+Next: Join the observed path, attrlist and options to the actual getattrlist backend error producer, then capture the next registration request and result.
+
+## Directory URL and original error producer, 2026-10-29
+
+One qualified original run on unchanged202ba975/display-l10-prefix measures
+lsd7141/birth2402895's actual directory failure. Original URL conversion succeeds
+and yields the staged device data's var/db/lsd path. The same path reaches
+_filtered_getattrlist with options41, capacity1084 and the retained24-byte
+attrlist; its actual return is minus one with TSD errno45. The standard error
+producer receives that same URL and the named POSIX-domain constant/code45,
+then creates Cocoa-domain code256. The resulting object is exactly the error
+returned with nil directory contents. Original CFError domain/code getters
+independently confirm the same object's domain and256. No private object layout
+or logging return register supplies these values. The wrapper's backend reason
+remains unmeasured; no provider repair occurred.
+
+That same error reaches LSServerMain+0x1701bf. After directory-object releases,
+original objc_autoreleasePoolPush at+0x17068e returns a nonnull token at+0x170693.
+This is the next measured operation; registration is still unmeasured. All
+selected joins share the sampled main-thread birth. Commit6370606's existing
+shared-memory consumption result is preserved.
+
+All107 selected checks pass on the frozen589-file generation before attach.
+Two refused/stopped preparations never launch an original and remain recorded.
+The new synthetic fixture executes every added expression and transition while
+preserving the ordinary signal, breakpoint trap and final fault. No broad suite.
+Authenticated controller SIGTERM triggers existing cleanup, with failure null,
+observation_qualified false, five reversed staging transactions and candidate
+ECHILD. Backend capture retains its128MiB bound. Both automatic and independent
+accepted restoration pass supervisor7433/birth2429798, server7441/birth2429808,
+ten providers,687 assets and owner/Mach/input/bridge/quiet-census checks.
+Fresh bridge2975466 remains live with its inhibitor. Earlier bridge-loss and
+restoration failures remain history. No shared gate, metric or acceptance change.
+
+Evidence: `.cache/evidence/display-directory-error-producer-20261029-r3/report.md`.
+Commit pending coordinator.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## CoreServices logging return and directory failure, 2026-10-29
 

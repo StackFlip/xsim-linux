@@ -61,8 +61,9 @@ class Ownership(unittest.TestCase):
   with tempfile.TemporaryDirectory() as d:
    out=Path(d);(out/'candidate-identity.json').write_text(json.dumps(dict(pid=123,starttime='456')))
    process=Mock();process.wait.return_value=0
-   with patch.object(module,'OUTPUT',out),patch.dict(module.os.environ,{'XSIM_DISPLAY_IDENTITY_BACKEND':'1'}),patch.object(module.subprocess,'Popen',return_value=process),patch.object(module.subprocess,'run'),patch.object(module,'record') as record,patch.object(module,'wait_passive_ready',side_effect=RuntimeError('readiness failed')):
+   with patch.object(module,'OUTPUT',out),patch.dict(module.os.environ,{'XSIM_DISPLAY_IDENTITY_BACKEND':'1','XSIM_DISPLAY_DIRECTORY_ERROR':'1'}),patch.object(module.subprocess,'Popen',return_value=process) as launch,patch.object(module.subprocess,'run'),patch.object(module,'record') as record,patch.object(module,'wait_passive_ready',side_effect=RuntimeError('readiness failed')):
     with self.assertRaisesRegex(RuntimeError,'readiness failed'):module.host_measure()
+    self.assertIn('XSIM_DISPLAY_DIRECTORY_ERROR=1',launch.call_args.args[0])
     process.wait.assert_called_once_with(timeout=120)
     record.assert_not_called()
     self.assertEqual(json.loads((out/'observer-cleanup.json').read_text())['errors'],[])

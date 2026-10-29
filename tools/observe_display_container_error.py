@@ -161,6 +161,9 @@ def config(service, root=ROOT):
             # Kept armed: this GDB stops intercepting traps/faults after a stop
             # deletes its own hardware site; finish detaches immediately.
             consumer_return=dict(once=False,capture=dict(value='rax',frames='opaque(rbp,512)',birth='thread_birth()',chain='return_chain(rbp)'),static_add=['after_log']))
+    if service == 'lsd' and os.environ.get("XSIM_DISPLAY_DIRECTORY_ERROR"):
+        from tools.observe_display_directory_error import extend_config
+        c = extend_config(c, image)
     c.update(max_events=128)
     return c
 
