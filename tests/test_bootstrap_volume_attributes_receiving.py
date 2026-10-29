@@ -90,3 +90,16 @@ class InterposeReceivingTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):r.guard(wrong)
                 path.write_text('{}')
                 with self.assertRaises(AssertionError):r.guard(state)
+
+class RestartReceivingTests(unittest.TestCase):
+    def test_recovery_refuses_existing_mount_before_launch(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        import tempfile
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            def run(label,*args,**kwargs):
+                if label=='mount-precondition':raise RuntimeError('already mounted')
+            with patch.object(r,'OUT',Path(d)),patch.object(r.c,'run',side_effect=run) as calls,patch.object(r.c,'start') as start:
+                with self.assertRaisesRegex(RuntimeError,'already mounted'):r.recover_owned()
+                self.assertEqual([c.args[0] for c in calls.call_args_list],['container-inspect','container-start','mount-precondition'])
+                start.assert_not_called()

@@ -1,5 +1,41 @@
 # Coordination, 2026-10-29
 
+## Selected URL getattrlist route measured; original stat remains unobserved
+
+Root verifies five returned hashes, the exact six-file execution snapshot,
+25 pre-capture qualification checks and 785 raw original events. Evidence is
+`.cache/evidence/bootstrap-stat-device-route-20261029-r1/report.md`; verification
+is `.cache/evidence/coordinator-bootstrap-stat-integration-20261029-r1/verification.json`.
+
+The same current URL reaches original getattrlist, the authored adapter and
+successful Linux statx/fstatfs. Descriptor 14 independently reports device 89,
+inode 1 and attachment 1520. Statx output bytes and a Darwin stat buffer are
+not captured. The 188-byte attribute result excludes DEVID; its payload cannot
+establish st_dev. No filtered stat dispatch hits in this staged interval.
+Earlier fills, direct private calls and other threads remain outside it.
+The zero-FSID enumeration row match is byte equality, not a captured cache
+fill or dynamic selection. The constructor still returns AL1/null and later
+registration returns -10813.
+
+Independent closing restoration passes on accepted 1094/birth 186051, with
+ten providers, 72 assets, five admitted roles and unchanged protected FUSE
+connections 88/89 and bridge identity. Earlier transient iokitd refusals and
+the corrected comparison of mutable proc counters remain retained.
+
+The next-step read-only review under
+`.cache/evidence/coordinator-fsid-next-step-review-20261029-r1/` must identify
+whether earlier stat evidence is a real prerequisite for the shared FSID
+repair, or specify one missing original call beyond this completed interval.
+It owns no runtime and changes no measured blocker or metric.
+
+Auxiliary's checkpoint af88e36 passes 457 selected staged checks in 625.624
+seconds; its successor captures later startup within unchanged bounds, with
+receipt `.cache/evidence/native-later-startup-operation-20261029-r1/dispatch.json`.
+The separate getter/fanotify review commits as 49035ec; five causes and the
+current full-suite failures remain open. Display retains its GLM owner route.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Getter and fanotify retained evidence reviewed
 
 The read-only child finishes without code changes, tests or runtime work.

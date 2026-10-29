@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
-Evidence: `.cache/evidence/bootstrap-filesystem-interposition-20261029-r1/report.md`.
-Next: Measure which original stat or extended-stat entry supplies st_dev for the same selected URL before implementing the shared descriptor-backed filesystem identity registry.
+Evidence: `.cache/evidence/bootstrap-stat-device-route-20261029-r1/report.md`.
+Next: Capture an executed original stat or extended-stat request and its device output for the selected URL outside the measured path-to-adapter window; the fresh fill observed here uses getattrlist and Linux statx.
 
 ## Queued after current work
 
@@ -12,6 +12,28 @@ original-process advance remains.
   disabled-DISPATCH2 deletion and terminal acknowledgement? Capture the matching
   delete/delivery/receive lifetime; kernel owns any demonstrated backend defect.
   [Ledger stale review](metrics/blocker-ledger.md#backboardd-zero-owner-unote-receive-sigsegv).
+
+## Selected URL metadata route, 2026-10-29
+
+Evidence is `.cache/evidence/bootstrap-stat-device-route-20261029-r1/report.md`.
+On freshly authenticated94d5b800/bv1p, original lsd488/birth139443 records785
+events and clean actual detach with TracerPid0. URL128207583986176 and
+allocation128207583988432 join path conversion, an actual getattrlist request,
+openat fd14/device89/inode1/attachment1520, successful Linux statx and a188-byte
+packed return. The request excludes DEVID. Current table event388 has a unique
+matching row40 with zero FSID. Its getter/store and AL1/null VolumeID result
+precede registration-10813. These are fresh identities, despite coincidental
+reuse of historical descriptor and row numbers.
+
+No stat-family BSD dispatch fires between URL entry and authored adapter entry.
+The observer disarms that site inside the adapter. Earlier stat cache fills,
+direct private calls, other threads and an actual Darwin st_dev output remain
+unobserved. Linux statx output bytes are also unsampled; device89 comes from an
+independent observation of the actual original descriptor. No cached st_dev,
+original stat producer or universal absence of stat is established. The blocker
+and all acceptance checks remain unchanged. Twenty-five affected qualifications
+pass before attachment; no broad suite is repeated. Restoration details and
+returned source generations are in the report. No provider stop occurred.
 
 ## Original public filesystem interposition, 2026-10-29
 

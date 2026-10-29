@@ -1,0 +1,92 @@
+"""Qualify filtered private stat routing with the exact used renderer."""
+import copy,hashlib,json,shutil,subprocess,tempfile,time,unittest
+from pathlib import Path
+from tools.observe_bootstrap_stat_route import configure,render
+from tests import test_bootstrap_volume_attributes_observer as previous
+from tests.test_lsd_registration_observer import HELPER
+
+class StatRouteTests(unittest.TestCase):
+    def config(self):
+        original=json.loads(Path('/mnt/DATA/xsim-linux-cache/bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
+        return configure(original,Path('/mnt/DATA/xsim-linux-cache/bootstrap-volume-attributes-receiving-20261028-r1/prepared'))
+
+    def test_four_hardware_sites(self):
+        s=self.config()['stages']
+        seq=[('stat_dispatch',None),('stat_private',None),('stat_linux',None),('stat_linux_return',None),('stat_private_return',None),('stat_public_return',None),('preparation_attributes_return',None)]
+        peak,_=previous.GetterStageTests().simulate(s,seq,['resource_return','preparation_attributes_return','stat_dispatch'])
+        self.assertEqual(peak,4)
+
+    def test_capture_installed_configuration_and_renderer(self):
+        from unittest.mock import patch
+        from tools import observe_bootstrap_stat_route as route
+        original=route.volume.configure
+        renderer=route.volume.render
+        try:
+            def captured(output):
+                config=self.config()
+                self.assertIn('stat_dispatch',config['stages'])
+                self.assertIn("self.role=='stat_dispatch'",route.volume.render(config))
+            with patch.object(route.volume,'capture',side_effect=captured):route.capture('/unused')
+        finally:
+            route.volume.configure=original;route.volume.render=renderer
+
+    def test_initial_attribute_producer_window(self):
+        s=self.config()['stages']
+        sequence=['url_entry','preparation_path','preparation_path_return','preparation_attributes','lower_adapter','lower_linux','lower_linux_return','lower_raw','preparation_attributes_return']
+        peak,armed=previous.GetterStageTests().simulate(s,[(k,None) for k in sequence],['url_entry','resource_return'])
+        self.assertEqual(peak,4)
+        self.assertEqual(dict(armed)['preparation_attributes_return'],['preparation_parse','resource_return','volume_producer'])
+
+    def test_exact_expressions_signal_trap_fault(self):
+        d=Path(tempfile.mkdtemp(prefix='stat-route-',dir='/mnt/DATA/xsim-linux-cache/r53-fixtures'))
+        source=r'''
+#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+static volatile int handled;
+static void handler(int s){handled++;}
+extern long wrapper(char*,void*);
+static char buffer[256];
+__asm__(".text\n.global wrapper\nwrapper:\npush %rbp\nmov %rsp,%rbp\nmov $338,%eax\ncall dispatch\n.global public_result\npublic_result:\npop %rbp\nret\n.global dispatch\ndispatch:\nsub $16,%rsp\ncall private_impl\n.global private_result\nprivate_result:\nadd $16,%rsp\nret\n.global private_impl\nprivate_impl:\npush %rbp\nmov %rsp,%rbp\npush %rsi\nmov $332,%edi\ncall linux_entry\npop %rsi\nmovl $126,(%rsi)\nxor %eax,%eax\npop %rbp\nret\n.global linux_entry\nlinux_entry:\nxor %eax,%eax\nret\n.org dispatch+0x49ff4\n.rept 471\n.quad private_impl\n.endr\n");
+int main(int argc,char**argv){
+ alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);
+ signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+ FILE*f=fopen(argv[1],"w");fprintf(f,"%d",getpid());fclose(f);
+ while(access(argv[2],F_OK))usleep(1000);
+ raise(SIGRTMIN+1);__asm__ volatile("int3");wrapper("/selected/runtime",buffer);
+ printf("handled=%d\n",handled);fflush(stdout);*(volatile int*)0=1;
+}
+'''
+        (d/'fixture.c').write_text(source)
+        subprocess.run(['cc','-static','-O0','-g','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
+        symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
+        stages={k:copy.deepcopy(v) for k,v in self.config()['stages'].items() if k.startswith('stat_')}
+        for name,spec in stages.items():
+            spec.pop('image',None);spec['selected_only']=False
+        stages['stat_dispatch']['vm']=symbols['dispatch'];stages['stat_linux']['vm']=symbols['linux_entry']
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['stat_dispatch'],stages=stages,release_path=str(d/'go'),helper_directory=str(HELPER.parent))
+        (d/'observer.gdb').write_text(render(config))
+        child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+        try:
+            deadline=time.monotonic()+5
+            while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue((d/'ready').exists())
+            p=subprocess.run([shutil.which('gdb'),'-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'observer.gdb')],capture_output=True,text=True,timeout=15)
+            (d/'gdb.stdout').write_text(p.stdout);(d/'gdb.stderr').write_text(p.stderr)
+            self.assertEqual(p.returncode,0,p.stderr)
+            r=json.loads(next(l.split('XSIM_REGISTRATION_RESULT ',1)[1] for l in p.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+            self.assertIsNone(r['error'],p.stdout+p.stderr);self.assertEqual(r['outcome'],'fault');self.assertEqual(len(r['traps']),1)
+            events=r['events'];self.assertEqual([e['kind'] for e in events][:6],['stat_dispatch','stat_private','stat_linux','stat_linux_return','stat_private_return','stat_public_return'])
+            self.assertEqual(events[5]['device'],126);self.assertEqual(events[0]['path'],'/selected/runtime')
+            self.assertTrue(r['detach']);self.assertIn('handled=2',child.communicate(timeout=5)[0])
+        finally:
+            if child.poll() is None:child.kill();child.wait()
+
+class Qualification(previous.Qualification):
+    def setUp(self):
+        super().setUp()
+        from unittest.mock import patch
+        p=patch("tests.test_lsd_registration_observer.render",render)
+        p.start();self.addCleanup(p.stop)
