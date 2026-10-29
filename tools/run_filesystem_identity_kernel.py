@@ -638,7 +638,9 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
     durable_json(directory/'launch-config.json',config)
     durable_json(directory/'shellspawn-boundary.json',dict(process=targets[0],stat=(proc/'stat').read_text(),maps=(proc/'maps').read_text()))
     import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        host=pool.submit(observe_host_launchd)
+        wait_observer_ready(DATA/'host-launchd/armed',host,15)
         receiver=pool.submit(observe_bootstrap_receiver)
         wait_observer_ready(DATA/'receiver/armed',receiver,15)
         observation=pool.submit(record,'helper-launch-observer',['env','XSIM_HELPER_LAUNCH='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],150)
@@ -646,6 +648,7 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
         result=record('original-request',command,150)
         observation.result()
         receiver.result()
+        host.result()
         return result
 
 
@@ -663,3 +666,24 @@ def observe_bootstrap_receiver():
     config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=140)
     durable_json(directory/'config.json',config)
     return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],150)
+
+
+def observe_host_launchd():
+    """Authenticate host launchd and observe public event and message returns."""
+    from tools.observe_filesystem_identity_bootstrap import configure
+    from tools.build_filesystem_identity import sha
+    observer=Path('/workspace/tools/observe_filesystem_identity_bootstrap.py')
+    receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
+    if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('host observer qualification mismatch')
+    targets=[]
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdigit():continue
+        try:
+            if (proc/'cmdline').read_bytes().split(b'\0')[0]==b'/sbin/launchd':targets.append(proc)
+        except (FileNotFoundError,ProcessLookupError):continue
+    if len(targets)!=1:raise RuntimeError('one host launchd required')
+    directory=DATA/'host-launchd';directory.mkdir()
+    config=configure(int(targets[0].name),directory,host=True);config['seconds']=140
+    if not any(v['sha256']==sha(CANDIDATE/'host-launchd') for v in config['images'].values()):raise RuntimeError('host image mismatch')
+    durable_json(directory/'config.json',config)
+    return record('host-launchd-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],150)

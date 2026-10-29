@@ -63,6 +63,7 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);ipc_mqueue_receive_on_thread
                 self.assertFalse(send['membership']['nodes'][0].get('stale'))
                 receive=next(r for r in rows if r['kind']=='receive_return')
                 self.assertEqual(receive['result'],3)
+                self.assertIn('ipc_mqueue_receive_on_thread',receive['entry']['backtrace'])
                 selection=next(r for r in rows if r['kind']=='select_return')
                 self.assertIsNone(selection['result'])
                 self.assertEqual(selection['queue_after']['root'],(1<<18)|1)

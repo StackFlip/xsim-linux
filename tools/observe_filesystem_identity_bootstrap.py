@@ -9,12 +9,12 @@ import subprocess
 import time
 
 
-def configure(pid, directory, helper=None):
+def configure(pid, directory, helper=None, host=False):
     from xsim.macho import MachO
     maps=Path('/proc',str(pid),'maps').read_text()
     sites=[];images={}
     selected=[('/usr/lib/system/libsystem_kernel.dylib',['_dserver_rpc_mach_msg_overwrite'])]
-    if helper is None:selected.append(('/RuntimeRoot/usr/lib/system/libxpc.dylib',[]))
+    if helper is None and not host:selected.append(('/RuntimeRoot/usr/lib/system/libxpc.dylib',[]))
     for suffix,symbols in selected:
         row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
         path=Path('/proc',str(pid),'root')/row[5].lstrip('/')
@@ -22,18 +22,22 @@ def configure(pid, directory, helper=None):
             path=Path('/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib')
         raw=path.read_bytes();m=MachO(raw);pin=hashlib.sha256(raw).hexdigest()
         images[row[5]]=dict(sha256=pin,aliases=[str(path)])
-        offsets=[('transport',m.symbols[symbols[0]])] if symbols else [('block_call',0xe875),('function_call',0xe890),('reply_call',0x1b41b)]
+        offsets=([('transport',m.symbols[symbols[0]])]+([(name,m.symbols[sym]) for name,sym in [('event32','_kevent'),('event64','_kevent64'),('event72','_kevent_qos'),('event72','_kevent_id'),('attrs','_mach_port_get_attributes')]] if host else [])) if symbols else [('block_call',0xe875),('function_call',0xe890),('reply_call',0x1b41b)]
         for name,vm in offsets:
             off=raw.find(m.data[:32])+m.file_offset(vm)
             address=int(row[0].split('-')[0],16)+off-int(row[2],16)
             sites.append(dict(name=name,address=address,path=row[5],sha256=pin,aliases=[str(path)]))
-    suffix='/bootstrap-runtime-launch' if helper else '/RuntimeRoot/sbin/launchd_sim'
+    suffix='/sbin/launchd' if host else ('/bootstrap-runtime-launch' if helper else '/RuntimeRoot/sbin/launchd_sim')
     parent=next(l.split(maxsplit=5)[5] for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
     image=Path(helper) if helper else Path('/proc',str(pid),'root')/parent.lstrip('/')
     images[parent]=dict(sha256=hashlib.sha256(image.read_bytes()).hexdigest(),aliases=[str(image)])
+    if host:
+        raw=image.read_bytes();m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith('/sbin/launchd') and 'x' in l.split()[1])
+        vm=m.symbols['_mportset_callback'];off=raw.find(m.data[:32])+m.file_offset(vm)
+        sites.append(dict(name='handler',address=int(row[0].split('-')[0],16)+off-int(row[2],16),path=parent,sha256=images[parent]['sha256'],aliases=[str(image)]))
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
-        if len(row)!=6 or 'x' not in row[1] or not any(token in row[5] for token in ('/liblaunch', '/libdyld')):continue
+        if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/') or (not host and not any(token in row[5] for token in ('/liblaunch', '/libdyld'))):continue
         backing=Path('/proc',str(pid),'root')/row[5].lstrip('/')
         images[row[5]]=dict(sha256=hashlib.sha256(backing.read_bytes()).hexdigest(),aliases=[str(backing)])
     raw=Path('/proc',str(pid),'stat').read_text()
@@ -118,7 +122,24 @@ def run():
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
                 if self.expected and (key,rsp)!=self.expected:return False
                 kind=self.kind
-                if kind=='transport':
+                if kind in ('attrs','handler'):
+                    entry=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},rsp=rsp)
+                    if kind=='attrs':entry['count_in']=int.from_bytes(memory(reg('r8'),4),'little')
+                    else:entry['event']=memory(reg('rsi'),32).hex()
+                    pending[(key,kind,rsp+8)]=entry;emit(kind+'_entry',entry=entry,frames=caller_chain());BP(word(rsp),kind+'_return',(key,rsp+8))
+                elif kind in ('attrs_return','handler_return'):
+                    entry=pending.pop((key,kind[:-7],rsp));extra={}
+                    if kind=='attrs_return':
+                        count=int.from_bytes(memory(entry['args']['r8'],4),'little');extra=dict(count_out=count,info=memory(entry['args']['rcx'],min(count,entry['count_in'],64)*4).hex() if (reg('rax')&0xffffffff)==0 else None)
+                    emit(kind,entry=entry,result=(reg('rax')&0xffffffff) if kind=='attrs_return' else None,raw_rax=reg('rax'),**extra);self.enabled=False
+                elif kind.startswith('event') and not kind.endswith('_return'):
+                    size={'event32':32,'event64':48,'event72':72}[kind];entry=dict(buffer=reg('rcx'),capacity=reg('r8'),size=size,args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']})
+                    pending[(key,kind)]=entry;emit('event_entry',api=kind,entry=entry,frames=caller_chain())
+                    BP(word(rsp),kind+'_return',(key,rsp+8))
+                elif kind.startswith('event'):
+                    entry=pending.pop((key,kind[:-7]),None);result=reg('rax');count=result if result<0x80000000 else 0
+                    emit('event_return',api=kind,result=result,entry=entry,bytes=memory(entry['buffer'],min(count,entry['capacity'],64)*entry['size']).hex() if entry and count else None,frames=caller_chain());self.enabled=False
+                elif kind=='transport':
                     caller=word(rsp)
                     try:caller_auth=auth(caller)
                     except Exception as e:caller_auth=dict(error=str(e),address=caller)

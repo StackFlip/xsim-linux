@@ -90,8 +90,8 @@ def run():
                     if self.kind in ('receive','select'):
                         th=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
                         state=receive_state(th);sets=owner_sets(th['task']['itk_space']);queues={x['queue'] for x in sets}
-                        if not c.get('fixture_go') and (bytes.fromhex(state['task']['process'].get('cmdline','')).split(b'\0')[0]!=b'/sbin/launchd' or (reg('rdi') not in queues and (self.kind!='select' or reg('rsi') not in queues))):return False
-                    record=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},queue=reg('rdi'),membership=membership(reg('rdi')))
+                        if not c.get('fixture_go') and (bytes.fromhex(state['task']['process'].get('cmdline','')).split(b'\0')[0]!=b'/sbin/launchd' or (reg('rdx')==0 and reg('rdi') not in queues and (self.kind!='select' or reg('rsi') not in queues))):return False
+                    record=dict(backtrace=gdb.execute('bt 24',to_string=True),args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},queue=reg('rdi'),membership=membership(reg('rdi')))
                     if self.kind in ('receive','select'):
                         thread=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
                         record['state']=receive_state(thread)

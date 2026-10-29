@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim's helper lookup remains queued after host launchd's zero-size receive reports a required size of 188 bytes, with no matching copy-out or lsd child observed.
-Evidence: .cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/report.md
-Next: Trace the caller and host launchd event receipt for the zero-size receive, then trace the subsequent message-sized receive route before helper SIGALRM.
+Blocker: Original launchd_sim's helper lookup remains queued after host launchd receives the demand event and completes its job-start callback, with no matching message receive or lsd child observed.
+Evidence: .cache/evidence/filesystem-identity-host-event-route-20261029-r8/report.md
+Next: Authenticate the demand job and its fork child through failure or check-in, then join the pending helper lookup to its first message-sized receive.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -325,5 +325,44 @@ display FULLPATH contract is not part of this measurement.
 
 Next: capture the zero-size receive caller and host launchd event receipt, then
 trace the subsequent message-sized receive route before assigning any repair.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Host event and demand callback returns, 2026-10-29
+
+Evidence: `.cache/evidence/filesystem-identity-host-event-route-20261029-r8/report.md`.
+Fresh final helper133/birth2915366 local2307 joins host launchd38/birth2910394
+receive6667/set1799. The executed zero-size receive caller is filt_machportprocess
+through dtape_kqchan_mach_port_fill and the kqchan read worker. Public kevent64
+and kevent return the actual demand event with data6667 and fflags0. Host launchd's
+mportset_callback executes and returns; set enumeration and port attributes succeed,
+with a real queued-message count1. Authenticated nested callers execute job_callback,
+job_dispatch, job_start and runtime_fork. No backend error is assigned from missing
+copy-out. The demand callback starts a job rather than consuming its message.
+
+The server log records fork child136/audit29 and its later death; its executable,
+birth and exact cause remain unauthenticated. Original parent62/birth2914550 stays
+separate. No matching message-sized receive is observed in the host transport route
+through143.258seconds. The final server observer reaches its2000-event ceiling
+at57.723seconds; its copy-out absence is bounded there. Helper SIGALRM, command
+exit1 after130.005seconds, no observed original lsd or consuming handler. No
+receiving, metric, PORTING or acceptance change.
+
+Three transactions remain. run1 fails host configuration on Linux vdso before
+helper launch and records busy alias reversal; stopped restoration later passes.
+run2 captures event and set-status delivery; run3 completes attribute/callback
+returns. Pre-attach qualifications pass17/18/18 checks. Earlier import, mock-test
+and synthetic extent failures remain. The r7 first event ceiling34.864seconds,
+all prior provenance gaps and failed full-suite discovery remain. Final compilation
+and whitespace pass; no broad discovery or staged hook repeated. All three current
+restorations and independent stopped readbacks pass for ten providers, marker,
+absent dependency and stopped owner. Same fir5p/candidate8f06def6/server71be144d;
+no rebuild, repair, Apple edit or new prefix. Seven allowed files returned unstaged;
+coordinator hook/commit pending. No delegation or provider stop; saved GLM restriction
+and separate queued FULLPATH contract remain.
+
+Next: measure the demand child's identity and actual pre-receive outcome before
+assigning a backend repair. Preserve this producer result as its own checkpoint.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
