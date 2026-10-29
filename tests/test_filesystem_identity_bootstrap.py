@@ -71,11 +71,22 @@ int output=0;create_start(&output);
 reply[1]=40;reply[5]=804;reply[8]=result|0xc000;reply[9]=-1;
 }
 __asm__(".text\n.global api_wrapper\napi_wrapper:\npush %rbp\nmov %rsp,%rbp\nsub $192,%rsp\nlea api(%rip),%rax\nmov %rax,-96(%rbp)\nmov %rdi,32(%rsp)\n.global producer_api_call\nproducer_api_call: call *-96(%rbp)\nleave\nret\n");
+
 void api_wrapper(int *pid);
+long completion_value(long a,long b,int *out){if(out)*out=42;return 35;}
+__asm__(".text\n.global completion_calls\ncompletion_calls:\npush %rbp\nmov %rsp,%rbp\nsub $32,%rsp\nmov %rdi,-8(%rbp)\nxor %edx,%edx\n.global completion_context_call\ncompletion_context_call: call policy\n.global completion_lookup_call\ncompletion_lookup_call: call policy\n.global completion_lock_call\ncompletion_lock_call: call policy\nmov -8(%rbp),%rdx\n.global completion_result_call\ncompletion_result_call: call completion_value\nleave\nret\n");
+long completion_calls(int *out);
+__attribute__((noinline)) long completion_operation(long a,long b,long pid,int *out){return completion_calls(out);}
+__attribute__((noinline)) long completion705(uint32_t *request,uint32_t *reply){int out=0;long r=completion_operation(1,request[2],request[8],&out);reply[1]=40;reply[5]=805;reply[8]=r;reply[9]=out;return r;}
+__attribute__((noinline)) long completion805(long port,long status,long result){return 9;}
+__asm__(".text\n.global wait_wrapper\nwait_wrapper:\npush %rbp\nmov %rsp,%rbp\nsub $112,%rsp\nlea completion_value(%rip),%rax\nmov %rax,-104(%rbp)\nmov %rdi,%rdx\n.global completion_wait_call\ncompletion_wait_call: call *-104(%rbp)\nleave\nret\n");
+void wait_wrapper(int *out);
+
 int main(int argc,char **argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
 FILE *f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
 uint32_t msg[6]={0,24,123,456,0,705};transport(msg,3,24,24,456,0,0,msg);
 uint32_t req[6]={0,24,123,456,0,704},reply[10]={0};producer704(req,reply);producer_reply(123,0,45);int pid=-1;api_wrapper(&pid);
+uint32_t waitreq[9]={0,36,789,456,0,705,0,0,45},waitreply[10]={0};completion705(waitreq,waitreply);completion805(789,0,42);int waitout=-1;wait_wrapper(&waitout);
 operation(41);uint64_t ev[6]={0};event64(1,0,0,ev,1,0);unsigned cnt=10;attrs(1,5899,2,ev,&cnt);handler(0,ev);
 spawn(0,"/synthetic/missing",0,0,0,0);exec("/synthetic/exec");child_exit(37);
 dispatch_call(0,callback);dispatch_call4(0,1,2,3,callback);
@@ -98,7 +109,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 while not launched and not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(launched or ready.exists())
                 raw=Path('/proc',str(p.pid),'stat').read_text() if p else '() '+'0 '*20;pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[*[dict(address=symbols[n],name=n) for n in ['producer_reply','producer_create','producer_start','producer_or','producer_null']],dict(address=symbols['producer704'],name='producer704'),dict(address=symbols['producer_policy'],name='producer_policy'),dict(address=symbols['producer_api_call'],name='producer_api_call'),dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
+                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[*[dict(address=symbols[n],name=n) for n in ['completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call','producer_reply','producer_create','producer_start','producer_or','producer_null']],dict(address=symbols['producer704'],name='producer704'),dict(address=symbols['producer_policy'],name='producer_policy'),dict(address=symbols['producer_api_call'],name='producer_api_call'),dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
                 if launched:
                     # No target polling or attach: GDB owns the process before main.
                     config['fixture_go']=str(go)
@@ -147,6 +158,14 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 self.assertEqual(sender['entry']['registers']['rdx'],45)
                 self.assertEqual(api['eax'],153);self.assertEqual(api['pid_hex'],'ffffffff')
                 self.assertEqual(api['entry']['pid_before'],'ffffffff')
+                for name in ['completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call']:
+                    self.assertIn(name,kinds);self.assertIn(name+'_return',kinds)
+                completed=next(r for r in rows if r['kind']=='completion705_return')
+                self.assertEqual(completed['reply']['id'],805)
+                self.assertEqual(completed['entry']['request']['id'],705)
+                self.assertEqual(next(r for r in rows if r['kind']=='completion_result_call_return')['output_hex'],'2a000000')
+                waited=next(r for r in rows if r['kind']=='completion_wait_call_return')
+                self.assertEqual(waited['registers']['rax'],35);self.assertEqual(waited['output_hex'],'2a000000')
                 self.assertEqual([r['signal'] for r in rows if r['kind']=='signal'],[5,11])
                 if p:
                     stdout,stderr=p.communicate(timeout=5)

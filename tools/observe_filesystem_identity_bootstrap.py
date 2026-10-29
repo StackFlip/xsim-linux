@@ -72,7 +72,7 @@ def configure(pid, directory, helper=None, host=False):
         m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
         # Pinned original MIG704 handler, policy call, creation/start results and OR branch.
         sites=[]
-        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('producer_policy',0x100027089),('producer_create',0x100027238),('producer_start',0x100027271),('producer_or',0x10002709a),('producer_null',0x100027300)]:
+        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('completion705',0x10003e088),('completion_operation',0x10002737e),('completion_context_call',0x100027394),('completion_lookup_call',0x10002739e),('completion_lock_call',0x1000273e8),('completion_result_call',0x1000273f6),('completion805',0x10003f821)]:
             off=raw.find(m.data[:32])+m.file_offset(vm)
             sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
     if helper:
@@ -82,6 +82,8 @@ def configure(pid, directory, helper=None, host=False):
         m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
         off=raw.find(m.data[:32])+m.file_offset(0x100000cc6)
         sites.append(dict(name='producer_api_call',address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
+        off=raw.find(m.data[:32])+m.file_offset(0x100000d3a)
+        sites.append(dict(name='completion_wait_call',address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
         if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/'):continue
@@ -175,7 +177,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={}
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[]
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -184,7 +186,42 @@ def run():
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
                 if self.expected and (key,rsp)!=self.expected:return False
                 kind=self.kind
-                if kind.startswith('producer'):
+                if kind.startswith('completion'):
+                    regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
+                    if kind.endswith('_return'):
+                        entry=pending.pop((key,kind[:-7],rsp))
+                        extra={}
+                        if kind=='completion705_return':
+                            extra['reply']=packet(entry['reply'],40)
+                            completion_threads.pop(key,None)
+                        if entry.get('output'):extra['output_hex']=memory(entry['output'],4).hex()
+                        emit(kind,entry=entry,registers=regs,site=auth(reg('rip')),**extra)
+                        self.enabled=False;return False
+                    entry=dict(registers=regs,frames=caller_chain(),site=auth(reg('rip')))
+                    if kind=='completion705':
+                        request=packet(reg('rdi'),word(reg('rdi'))>>32)
+                        if request['id']!=705:return False
+                        # A fresh sequence is scoped to this authenticated parent and thread birth.
+                        entry.update(request=request,reply=reg('rsi'),sequence=len(completion_serial)+1)
+                        completion_serial.append(entry['sequence']);completion_threads[key]=entry;completion_replies[request['remote']]=entry
+                    elif kind=='completion805':
+                        request=completion_replies.get(reg('rdi'))
+                        if request is None:return False
+                        entry['request']=request
+                    elif kind=='completion_wait_call':
+                        entry.update(target_auth=auth(word(reg('rbp')-0x68)),output=reg('rdx'))
+                        entry['output_before']=memory(entry['output'],4).hex()
+                    else:
+                        if key not in completion_threads:return False
+                        entry['request']=completion_threads[key]
+                        if kind=='completion_operation':entry['output']=reg('rcx')
+                        if kind=='completion_result_call':entry['output']=reg('rdx')
+                    is_call=kind.endswith('_call')
+                    length=3 if kind=='completion_wait_call' else 5
+                    pending[(key,kind,rsp if is_call else rsp+8)]=entry
+                    BP(reg('rip')+length if is_call else word(rsp),kind+'_return',(key,rsp if is_call else rsp+8))
+                    emit(kind,entry=entry,namespace=os.readlink('/proc/%d/ns/pid'%inf.pid))
+                elif kind.startswith('producer'):
                     regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
                     if kind=='producer704':
                         request=packet(reg('rdi'),word(reg('rdi'))>>32)

@@ -1,7 +1,34 @@
 ## Status
-Blocker: Original launchd_sim consumes the helper's request705 after successful spawn704, but no reply805, helper705 return or original lsd birth is captured.
-Evidence: .cache/evidence/filesystem-identity-spawn704-result-producer-20261029-r19/report.md
-Next: Measure the original parent operation after consuming705 and its missing805 reply, preserving the unreproduced wire49305/API153 branch separately.
+Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
+Evidence: .cache/evidence/filesystem-identity-parent-705-completion-20261029-r20/report.md
+Next: Measure reply-right retention and the same returned launchctl child's completion before the deferred805 sender, preserving unexplained49305/153 separately.
+
+## Selected705 handler returns; deferred completion pending, 2026-10-29 r20
+
+One unchanged fir5p/frozen8f06def6/server71be144d attempt returns spawn EAX0/PID47.
+Fresh child47 joins Linux159/birth4923659 and sampled original xpcproxy_sim/
+launchctl mappings in namespace4026534399; no exec/main/lsd birth proof.
+Parent80/birth4918374 consumes the same705 body after server copyout0.
+Thread174/birth4929112 enters original handler0x10003e088/operation0x10002737e.
+Context and lookup return, lookup nonnull; following call returns; selected
+call0x1000273f6 to0x10001a07c returns raw35. Wrapper/handler return-305 with
+temporary36-byte805/body-305. No805 send or helper wait return is captured.
+XNU mig_errors.h:87 names-305 MIG_NO_REPLY; missing805 does not establish backend failure or backend health.
+Static reply-retention store remains dynamically unmeasured. Helper exits1/
+125.993482s; qualified controller0/567.626040s. Exact joins/limits are in report.
+
+Focused4 and exact pre-attach30 pass all armed ABIs/signals/trap/fault; all13
+source hashes and active proofs match. R18 normal staged26, R19 three distinct
+pre-attach30 revisions and incomplete discovery stay separate; no broad/staged
+repeat or whole-suite claim. R18 unexplained49305/153, R19 separate45/46/46,
+and corrected R17 guest48/47 remain independent history. Two post-capture
+analysis failures and corrected log/archive joins are retained. All six disk
+floors and independent stopped provider/account readbacks pass; owner ends
+stopped, timestamp limits unchanged. No provider/Apple/shared-doc/metrics/gate/
+acceptance change, staging, commit, push or delegation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Original704 dependencies and successful API returns, 2026-10-29 r19
 

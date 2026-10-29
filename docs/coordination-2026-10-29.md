@@ -1,5 +1,25 @@
 # Coordination, 2026-10-29
 
+## Kernel r20 selected wait handler and deferred reply scope, 2026-10-29
+
+HID `7899ecb` passes37 combined normal staged checks, with targeted fixture8, fresh private-index primary32, strict32/16 and historical staged32 retained separately. HIDr14 is dispatched; displayr14 and auxiliaryr17 reviews are pending. The previous Opus fast run is confirmed interrupted; the sole resumed metrics writer explicitly reports fastMode:false in its launch metadata. The user normal-speed preference remains binding.
+
+R20 is ready for coordinator integration of exactly the three files and SHA-256 values in coordinator-review.json, based on predecessor148c815 and returned.patch SHA08546a6b589002a369942c98d9083ba46a855b409ee1db69074ed4c2aa15a69a; leave unrelated shared-checkout changes unstaged under CLAUDE.md and docs/coordinator-workflow.md.
+
+One unchanged xsim-native/fir5p attempt measures original spawn EAX0/PID47 and joins fresh child47 to Linux159/birth4923659/parent80/namespace4026534399 through fresh server logs and independent original mapped-byte samples. Parent80/birth4918374/thread174/birth4929112 consumes the matching705 body after copyout0. Authenticated handler0x10003e088 calls0x10002737e with local/reply names0x110b/0x500b, child47 and saved output pointer; context and nonnull child lookup return, the following selected call returns, and0x1000273f6 ->0x10001a07c returns raw35 before wrapper/handler EAX-305. Helper0x100000d3a authenticates the original liblaunch_sim indirect wait target and output pointer.
+
+Read-only XNU xnu-12377.1.9 osfmk/mach/mig_errors.h:87 defines MIG_NO_REPLY=-305; libsyscall/mach/mach_msg.c:637-639 and658 describe suppression of an immediate reply in that reference implementation. Raw35 is not assigned an errno or failing backend. Static comparison/store at0x100027402/407/416/41d suggests retained reply-name state, but dynamic retention and actual right ownership are unmeasured. Temporary805 has serialized size36 (capacity40), body-305 and no captured send; the extra four bytes do not extend the message. Missing805 does not establish backend failure or backend health. No selected deferred sender, server805 send, helper705 transport return or launch_sim_waitpid return is captured.
+
+Review reruns focused4 successfully (exit0,3.825s); recorded focused4 and exact pre-attach30 pass separately. All13 qualification inputs, both active-source proofs, selected raw indices, historical pins, patch and owned hashes check out;82 receipt streams rehash across41 receipts. Independent stopped archives confirm10 providers plus marker and3 account files, subject to inherited timestamp/readback limits; all6 floors pass and owner ends stopped. Preserve both corrected post-capture analysis failures. Helper1/125.993482s, parent observer0/146.275686s, controller0/567.626040s and qualification0/98.273265s remain separate boundaries.
+
+R18 unexplained49305/153, R19 separate45/46/46 (closed3/3), corrected R17 guest48/47, R18 staged26 and historical incomplete discovery remain independent. No fresh exec/main-entry/lsd birth, natural child completion, causal blocked-child diagnosis, whole-suite green, numerical clear or Simulator/GUI acceptance follows. Coordinator alone integrates shared notes and commits; this review changes only the four requested R20 artifacts and launches nothing.
+
+Next owned question: does the actual raw35 branch retain this request's reply right, who owns its later use, and what does the freshly joined child do next toward deferred805 and caller completion? See next-owned-brief.md.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+Coordinator wording fix: the current progress note now says missing805 does not establish backend failure or backend health, replacing the ambiguous phrase proves no backend failure. Original report/review stay unchanged; this is a post-capture prose clarification, not new runtime evidence.
+
 ## HID r13 proxy joins and verified host-fixture caller correction, 2026-10-29
 
 The user preference at `a9630b1` is binding: Opus normal speed only, fastMode:false. Taskd6515a93 is confirmed interrupted; the fresh normal-speed resume has explicit false metadata recorded under coordinator-four-owner-continuations-20261029-r1/normal-opus-resume-dispatch.json. Old entry/partial receipts remain preserved, with one metrics writer.
