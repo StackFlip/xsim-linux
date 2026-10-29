@@ -46,7 +46,7 @@ class BuildTests(unittest.TestCase):
         install='/usr/lib/system/libsystem_kernel.dylib'
         missing='/usr/lib/system/libmissing.dylib'
         raw=struct.pack('<6I',0x8000001f,24+len(missing)+1,24,0,0,0)+missing.encode()+b'\0'
-        manifest={'base_snapshot_sha256':'base','schema':'xsim-sealed-link-v2',
+        manifest={'base_snapshot_sha256':'base','schema':'xsim-sealed-link-v2','tools':{n:{} for n in ('compiler','linker','python')},
                   'direct':{n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},
                   'libraries':{install:'usr/lib/system/libsystem_kernel.dylib'},'files':{'usr/lib/system/libsystem_kernel.dylib':'hash'}}
         with patch.object(b,'verify',return_value=manifest),patch.object(b,'sealed_execution'),patch.object(b.MachO,'open',return_value=SimpleNamespace(data=raw,commands=[(0x8000001f,0,len(raw))])):
@@ -104,9 +104,10 @@ class BuildTests(unittest.TestCase):
             out=root/'new'
             sealed={'tools':{'linker':{'path':'/pinned/ld'}},'environment':{'PATH':'/bin'},'files':{},'ordered_argv':['ld','-o','old'],'object_sha256':{}}
             def wrong_link(argv,**kwargs):
-                Path(argv[argv.index('-o')+1]).write_bytes(b'wrong')
+                Path(argv[argv.index('-o')+1]).write_bytes(__import__('struct').pack('<8I',0xfeedfacf,0x01000007,3,6,0,0,0,0))
                 return SimpleNamespace(returncode=0,stdout=b'',stderr=b'',check_returncode=lambda:None)
             (base/'libxsim_kernel.dylib').write_bytes(b'original')
+            (base/'libxsim_kernel_sim.dylib').write_bytes(b'originalsim')
             with patch.object(b,'DATA',root),patch.object(b,'verify',return_value={}),patch.object(b,'sealed_inputs',return_value=sealed),patch.object(b,'sealed_command',return_value=['ld','-o',str(out/'baseline.dylib')]),patch.object(b.subprocess,'run',side_effect=wrong_link) as run:
                 with self.assertRaisesRegex(AssertionError,'baseline host mismatch'):
                     b.build(out,base,'pin','',root/'sealed','sealed-pin')
@@ -166,3 +167,74 @@ class BuildTests(unittest.TestCase):
                 got=b.recursive_libraries(['a'],paths)
             self.assertFalse(got['complete']);self.assertEqual(set(got['missing']),{'weak','up'})
             self.assertEqual(set(got['resolved']),{'a','b','self'})
+
+    def test_isolated_source_only_real_cli_ignores_cache_and_site(self):
+        import os,subprocess,sys,shutil,py_compile
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for name in ('tools/build_getattrlist_resource_identifier.py','tools/patch_darling_kernel.py','xsim/macho.py','xsim/__init__.py'):
+                target=root/name;target.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(ROOT/name,target)
+            helper=root/'tools/patch_darling_kernel.py'
+            original=helper.read_bytes();stat=helper.stat()
+            # Timestamp-valid malicious bytecode with unchanged source metadata.
+            helper.write_text("raise RuntimeError('CACHE_INJECTION')\n".ljust(len(original)))
+            os.utime(helper,ns=(stat.st_atime_ns,stat.st_mtime_ns));py_compile.compile(str(helper),doraise=True)
+            helper.write_bytes(original);os.utime(helper,ns=(stat.st_atime_ns,stat.st_mtime_ns))
+            (root/'sitecustomize.py').write_text("raise RuntimeError('SITE_INJECTION')")
+            env=dict(os.environ,PYTHONPATH=str(root))
+            result=subprocess.run([sys.executable,'-I','-S',str(root/'tools/build_getattrlist_resource_identifier.py'),'--help'],env=env,capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertNotIn('INJECTION',result.stderr)
+            refused=subprocess.run([sys.executable,str(root/'tools/build_getattrlist_resource_identifier.py'),'--help'],capture_output=True,text=True)
+            self.assertNotEqual(refused.returncode,0)
+            self.assertIn('Python -I -S',refused.stderr)
+
+    def test_bounded_elf_parser_never_executes_scanner(self):
+        from unittest.mock import patch
+        import sys
+        with patch.object(b.subprocess,'run') as run:
+            deps=b.elf_closure(sys.executable,['/lib/x86_64-linux-gnu','/usr/lib/x86_64-linux-gnu'])
+            self.assertTrue(any('libc.so' in p for p in deps))
+            with tempfile.TemporaryDirectory() as d:
+                script=Path(d)/'scanner';script.write_text('#!/undeclared/interpreter\n')
+                with self.assertRaisesRegex(ValueError,'ELF64'):b.elf_inputs(script)
+            run.assert_not_called()
+
+    def test_undeclared_or_script_elf_tool_refuses_through_build(self):
+        import struct,sys
+        from unittest.mock import patch
+        for defect in ('script','missing_dependencies','changed_dependency'):
+            with self.subTest(defect=defect),tempfile.TemporaryDirectory() as d:
+                root=Path(d);seal=root/'seal';seal.mkdir();base=root/'base';base.mkdir()
+                libraries={}
+                for name in b.LIBRARIES:
+                    install='/usr/lib/system/lib'+name+'.dylib'
+                    relative=install.lstrip('/');path=seal/relative;path.parent.mkdir(parents=True,exist_ok=True)
+                    command=struct.pack('<6I',13,24+len(install)+1,24,0,0,0)+install.encode()+b'\0'
+                    path.write_bytes(struct.pack('<8I',0xfeedfacf,0x01000007,3,6,1,len(command),0,0)+command)
+                    libraries[install]=relative
+                tool=Path(sys.executable)
+                if defect=='script':
+                    tool=root/'scanner';tool.write_text('#!/unlisted/interpreter\n')
+                deps={} if defect!='changed_dependency' else {'/unlisted/helper':'0'*64}
+                m={'schema':'xsim-sealed-link-v2','base_snapshot_sha256':'pin','libraries':libraries,
+                   'direct':{n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},
+                   'files':{p:b.sha(seal/p) for p in libraries.values()},
+                   'elf_search_directories':['/lib/x86_64-linux-gnu','/usr/lib/x86_64-linux-gnu'],
+                   'tools':{n:{'path':str(tool),'sha256':b.sha(tool),'execution_dependencies':deps} for n in ('compiler','linker','python')}}
+                with patch.object(b,'DATA',root),patch.object(b,'verify',side_effect=[{},m]),patch.object(b,'sealed_execution'),patch.object(b.subprocess,'run') as run:
+                    with self.assertRaises((AssertionError,ValueError)):
+                        b.build(root/'out',base,'pin','',seal,'seal-pin')
+                    run.assert_not_called()
+                self.assertFalse((root/'out').exists())
+
+    def test_legacy_cli_cannot_bypass_baseline_gate(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);base=root/'base';base.mkdir()
+            with patch.object(b,'DATA',root),patch.object(b.subprocess,'run') as run:
+                with self.assertRaisesRegex(RuntimeError,'require sealed inputs and an empirical baseline'):
+                    b.build(root/'out',base,'pin')
+                run.assert_not_called()
+            self.assertFalse((root/'out').exists())

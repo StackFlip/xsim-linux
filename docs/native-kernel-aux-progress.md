@@ -6850,3 +6850,60 @@ Root adds an explicit pre-import refusal of optimized Python, with real child-pr
 Separate [static recovery](../.cache/evidence/coordinator-aux-transitive-library-recovery-20261030/report.md) supplies14 initial plus18 recursive Darling libraries from the documented host package extraction and stopped auxiliary package filesystem. Candidate corpus snapshot97846d7b9954273de48beb1b632b70927790a03c6a38a8535fa0ea0da7a7e224 has161 read-only payloads, independently rehashed by root; its named graph has38 nodes/317 edges and no missing named edges. Host/aux bytes and package rows match, but package archive/version and historical transitive invocation provenance remain unproved. This is newly pinned input data, not symbol-interface equivalence, an empirical baseline or a provider. The old auxiliary remains stopped and unchanged.
 
 Next close the scanner/startup gates using that existing corpus, execute the old48-object empirical whole-pair baseline, and only after success build the one changed filesystem object and independently compare the pair before freezing. Do not repeat known-library searches or treat the historical14-edge inventory below as a present absence. Measured Status, all closed original attempts, identity/protocol/receiving/displayF2 and red-suite holds remain unchanged.
+
+
+## Auxiliary empirical old-pair baseline, R24, 2026-10-30 (preparation)
+
+Evidence: `.cache/evidence/native-fullpath-empirical-baseline-20261030-r24/handoff.json`.
+The single actual link used the authenticated auxiliary48-object receipt
+`1e999972858dcefceb6c0fe5c9b958ed33b5eaf194413d4ba810ce0e0bb468b1`,
+base snapshot65425a4d and recovered corpus97846d7b. Linker exit0, no diagnostics;
+builder exit1 at the mandatory whole-host-byte comparison. Both203168-byte
+outputs differ from the old pair in exactly eight bytes, all inside LC_UUID
+payload offsets1904–1919; independent raw-byte comparison confirms equality
+outside that range. This is a failed baseline, with no UUID exception or
+normalization. New hostSHA256 is
+`d1af198bc9c21955b5c214b4dfea9ca3077ba627e269984b81f441cb6e18a159`;
+new simulatorSHA256 is
+`c15e541bdbeb1cb0ef629859a5c1d0845d6491decbb01fa0903d2343b657150c`.
+Old f2ef2d5f/94f59b4f and actual public c0639e7f remain rollback inputs.
+
+External scanner execution is removed in favor of a bounded ELF64 parser.
+The CLI requires -I -S before project imports, reads Python source directly,
+refuses sourceless bytecode and ambient zip/site paths, and pins runtime,
+helpers, resources, tool dependencies and explicit loader policy. Required
+gates use explicit exceptions. Legacy argument support and inventory remain;
+unsealed candidate builds refuse before execution and all final freezes refuse
+without independent changed-pair comparison. Real subprocess cache/site controls
+and production build-path script/missing/changed-dependency refusals are tested.
+
+The actual experiment used seal-attempt2; post-failure seal/rollback rehash passed.
+Later source hardening and loader-configuration pins have their own final sealed
+input tree and real --verify-seal receipt, with no second baseline link. Those
+later source bytes are not retroactively claimed as linked. Trusted host OS,
+CPython frozen bootstrap and loader behavior remain the experiment base, not a
+hermetic execution or historical-invocation claim. Final source hashes and every
+preparation generation/test receipt are recorded in the handoff. Final builder13,
+packing9+9+24 reported test executions and host C compile pass; initial failed
+preparations/test invocation are retained. No broad suite was run.
+
+Candidate production filesystem.o was not compiled; no other production object
+was rebuilt, no provider was frozen and independent full changed-pair comparison
+remains unimplemented because the baseline gate failed. Next is a separately
+scoped UUID provenance investigation that reproduces all old bytes before any
+candidate, independent comparison or receiving continuation. XNU read-only
+bsd/sys/attr.h:45–56 and bsd/vfs/vfs_attrlist.c:552–578 remain semantic references;
+native/filesystem.c stays8dde88bb with actual c063 helper/protocol/DEVID boundaries.
+No Apple edits, container/original runs, installs, receiving, Status/metrics
+advance, staging, commits, pushes or delegation. All prior holds and budgets,
+Claude blocker-only/capacity restriction and GLM restriction remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Coordinator actual baseline and UUID basename checkpoint, 2026-10-30
+
+The [R24 review](../.cache/evidence/native-fullpath-empirical-baseline-20261030-r24/coordinator-review.json) accepts preparation only: one48-object link exits0, then the byte gate exits1 on eight LC_UUID bytes per203168-byte host/simulator image. No production filesystem object, candidate, independent changed-pair comparison or provider freeze follows. Actual seal2/source4dc0a8e2 ran; final seal4/source54ddca31 was verified and tested but never linked. Final builder13 and packing42 executions retain their different source/fixture scopes; initial receipt/time and sourceless/zip/simulator-only negative coverage limits remain. Legacy unsealed candidate route refuses before tools.
+
+The separate [UUID audit](../.cache/evidence/coordinator-fullpath-uuid-provenance-20261030/report.md) statically predicts both full UUIDs using the emitted buffer and output basename. `baseline.dylib` predicts4c4c447d55553144a162a604dea0c0c7; historical `libxsim_kernel.dylib` predicts4c4c44e955553144a1abe5d314ab2de8. Root independently rechecked all four artifact hashes and the exact differing offsets1907/1913–1919. Sections and dyld streams match in the audit; frozen post-link platform conversion reproduces both simulator outputs. Matching LLVM19 source explains the basename input, with Ubuntu/local source-build equivalence still unproved. This is not a byte-normalization waiver or a second link.
+
+Next use the historical output basename in a fresh pinned baseline, retaining the FULL raw host/simulator byte gates. Only after those actual bytes match may the one-object candidate and independent comparison run. Basename-only experiment inputs/source/seal must be explicit; no final-source retroactive link claim, old-output UUID patch or Apple edit. Source/receipt/report preimages remain under `.cache/large/coordinator-aux-r24-preimage-20261030/`. Measured Status, installed providers, all original attempts, protocols/identity/receiving/displayF2/red-suite holds remain unchanged.

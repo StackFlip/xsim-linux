@@ -1,5 +1,14 @@
 # Coordination, 2026-10-30
 
+## Auxiliary actual baseline mismatch explained without a waiver
+
+After HID4280653 on2026-10-30, root checkpoints [R24 baseline preparation](../.cache/evidence/native-fullpath-empirical-baseline-20261030-r24/coordinator-review.json). Actual seal2 linked successfully then stopped at the complete-byte gate; only eight UUID bytes per host/simulator image differ. Final seal4/source was never linked; no candidate was compiled or frozen. Thirteen final builder tests and42 packing executions have explicit source-version scopes.
+
+The [static UUID audit](../.cache/evidence/coordinator-fullpath-uuid-provenance-20261030/report.md) predicts both UUIDs exactly from the unchanged emitted buffer plus `baseline.dylib` versus historical `libxsim_kernel.dylib`. Root rechecked actual artifact hashes/difference offsets; no file was patched or normalized. Next grant performs one historical-basename offline link under the raw full-byte gates, then conditionally the changed-object comparison/provider freeze. This is new empirical proof, not historical tool-source authenticity or original receiving. Current auxiliary providers/Status and all scope/receiving/GUI holds stay unchanged.
+
+Kernel R28 returned static boundary facts with no selected-mode implementation or originals; the next smaller task will measure actual serialized client send/receive boundaries without requiring a server alignment claim before collecting them. HID R24 returned real container timing but still flags remaining readiness work; a Codex review distinguishes demonstrated critical gaps from unnecessary exhaustive remote-test expansion. User-required real signal/trap/fault qualification and own-container authorization remain the standards; no new user approval step is added.
+
+
 ## HID R23 host deadline preparation checkpoint
 
 After kernela583b1b on2026-10-30, root accepts [HID R23 review](../.cache/evidence/display-backboardd-hid-deadline-pc-first-20261030-r23/coordinator-review.json) for source preparation only:65tests/18used inputs and host0.490s/2.132s timings do not cover full container fresh-marker acquisition or original-scale synchronous authentication. Original readiness stays false, zero originals and R22closed1/3 remain. The next exact four-path grant qualifies the complete owned-container synthetic production dispatch, supervised I/O/deadline/remote cancellation/live-detach and original cleanup ownership before conditional original observation; no extended240s grace or early attachment.
