@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## Blocker-update capacity stop and Codex continuation
+
+On2026-10-30, normal-speed Opus blocker task stopped with “Claude API rate limit reached. Try again later.” Its notice names the01:30 Asia/Beirut reset (2026-10-29T23:30Z), not a technical filter. Root cancelled queued retries and preserved the [capacity receipt](../.cache/evidence/coordinator-blocker-after-2153c20-20261030-r1/capacity-preservation/capacity.json). The original read-only entryHTML/receipt survives; all three metrics sources and the workingHTML still equal committed2153c20, so no partial reconciliation is accepted.
+
+Codex resumes the unchanged six-result [technical brief](../.cache/evidence/coordinator-blocker-after-2153c20-20261030-r1/brief.md), preserving its entry and writing separate continuation receipts. The fixed scope still ends852e0a6; later source preparation1cf1d8e and all WIP stay excluded. Existing75/63/12,18rows and GUI0/4 remain the committed state until verification/commit; October30's row remains pending. Claude's permission stays blocker-only, normal speed, and GLM's long-work restriction remains; no provider reset broadens either authorization. Kernel/HID/auxiliary work continues on Codex.
+
+
 ## Auxiliary packing implementation preparation and corrected provenance
 
 After852e0a6 on2026-10-30, root accepts the narrow [FULLPATH R22 preparation](../.cache/evidence/native-fullpath-pack-inval-preparation-20261030-r22/report.md) with the [review's](../.cache/evidence/native-fullpath-pack-inval-preparation-20261030-r22/coordinator-review.json) two factual corrections: snapshot65425a4d contains846 payloads/48objects, and dyld/libc/malloc direct dylibs are already retained at the exact historical hashes. Root checked those facts and corrected only the dated note; the report and ready:false review remain preserved. No blocking narrow-ABI defect was found;44 recorded targeted executions include repeated inherited cases.
