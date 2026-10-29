@@ -15,14 +15,14 @@ class BootstrapObserverTests(unittest.TestCase):
         from unittest.mock import patch, Mock
         from tools.observe_filesystem_identity_bootstrap import configure
         stat=Path('/proc/self/stat').read_text()
-        maps='1000-2000 r-xp 00000000 00:01 1 /usr/lib/system/libsystem_kernel.dylib\n2000-3000 r-xp 00000000 00:01 2 /sbin/launchd\n3000-4000 r-xp 00000000 00:00 0 [vdso]'
-        macho=Mock(data=b'abcd',symbols={k:0 for k in ['_dserver_rpc_mach_msg_overwrite','_kevent','_kevent64','_kevent_qos','_kevent_id','_mach_port_get_attributes','_mportset_callback','_job_start','_job_start_child','_runtime_fork','_posix_spawn','__exit','_execve']})
+        maps='1000-2000 r-xp 00000000 00:01 1 /usr/lib/system/libsystem_kernel.dylib\n2000-3000 r-xp 00000000 00:01 2 /sbin/launchd\n3000-4000 r-xp 00000000 00:00 0 [vdso]\n4000-5000 r-xp 00000000 00:01 3 /usr/lib/system/libsystem_info.dylib'
+        macho=Mock(data=b'abcd',symbols={k:0 for k in ['_dserver_rpc_mach_msg_overwrite','_kevent','_kevent64','_kevent_qos','_kevent_id','_mach_port_get_attributes','_mportset_callback','_job_start','_job_start_child','_runtime_fork','_posix_spawn','__exit','_execve','_open','_read','_geteuid','_getpwuid','_si_search','_si_user_byuid','_search_user_byuid','_search_item_bynumber','_search_get_module','_cache_user_byuid','_file_user_byuid','_ds_user_byuid','__fsi_get_user','__fsi_get_line','__fsi_parse_user','__ds_running','__od_running','__ds_item']})
         macho.file_offset.return_value=0
         def read(path):
             self.assertNotIn('[vdso]',str(path));return b'abcd'
         with patch('pathlib.Path.read_text',lambda path:maps if path.name=='maps' else stat),patch('pathlib.Path.read_bytes',read),patch('xsim.macho.MachO',return_value=macho):
             config=configure(os.getpid(),'/unused',host=True)
-        self.assertEqual(len(config['sites']),13)
+        self.assertEqual(len(config['sites']),31)
         self.assertIn('/sbin/launchd',config['images'])
 
     def test_missing_backing_site_is_refused(self):

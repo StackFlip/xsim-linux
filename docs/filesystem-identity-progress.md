@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim's helper lookup stays queued while host launchd's per-user demand children exit with code 3 on the failed UID 1000 account-lookup branch before exec.
-Evidence: .cache/evidence/filesystem-identity-demand-child-20261029-r9/report.md
-Next: Measure the demand child's actual getpwuid(1000) result and backing account lookup before any compatible repair, then follow the pending message receive.
+Blocker: Original launchd_sim's helper lookup stays queued while host launchd's demand child scans the guest account file containing only UID 0 records, returns null for getpwuid(1000), and exits 3 before exec.
+Evidence: .cache/evidence/filesystem-identity-account-lookup-20261029-r10/report.md
+Next: Provision the intended UID 1000 guest account in a separate compatible repair, then measure lookup success, child exec and the pending consuming receive.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -391,5 +391,40 @@ enumeration, receiving qualification, PORTING gate, metric or GUI acceptance.
 No broad discovery or staged hook. Coordinator's normal staged hook and commit
 remain pending. Allowed edits are unstaged; unknown concurrent work is preserved.
 Packed-layout30ae81a stays queued/offline and saved GLM restriction persists.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Executed guest account lookup, 2026-10-29
+
+Evidence: `.cache/evidence/filesystem-identity-account-lookup-20261029-r10/report.md`.
+Run2 child135/birth3150322 receives getpwuid argument1000 from authenticated
+host launchd caller0x10001d4c5. Guest geteuid returns0. The file backend opens
+/etc/master.passwd successfully; FD3 points to fir5p/private/etc/master.passwd.
+It returns both UID0 lines, parses each against requested UID1000 with null
+results, then returns no further line. The complete file/search/getpwuid result
+is null, followed by authenticated __exit3/caller0x10001d509 and actual exit3.
+Directory availability returns0 after its observed service-discovery reply1102,
+before any observed account-query request.
+The child's Linux UIDs/GIDs are0; helper audit UID1000/PID27 and Linux133
+remain distinct from host launchd audit1/Linux38 and target account1000.
+
+Two original windows retain every attempt. Run1's joined producer survives its
+150-second cleanup timeout after a140-second capture. Run2 qualifies21 checks
+again, records real detach after140 seconds of capture, and details only its
+first account lookup. Ten actual child exits3 occur, with an eleventh entry
+near the deadline whose outcome is unmeasured. Both independent stopped
+restorations verify ten providers, marker and absent dependency. Same frozen
+8f06def6/fir5p/server71be144d; no account/environment/backend repair or new prefix.
+
+The fresh pending body joins host receive9223/set1799, without observed matching
+copy-out or message-sized receive within configured routes. No lsd, receiving,
+fresh enumeration or acceptance advance. Earlier child135/iokitd failure and
+all predecessor limits remain. Compilation/whitespace pass; both preattach
+suites pass21. Full discovery and normal staged hook are not repeated. Six
+allowed files remain unstaged, commit pending coordinator. Saved GLM restriction
+and offline packed-layout30ae81a remain. Next repair must establish the intended
+UID1000 guest record with consistent group/home/shell, then remeasure its result,
+exec and consuming receive. No delegation, provider stop, commit or push.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

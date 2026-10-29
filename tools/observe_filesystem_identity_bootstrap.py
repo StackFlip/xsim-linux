@@ -22,7 +22,7 @@ def configure(pid, directory, helper=None, host=False):
             path=Path('/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib')
         raw=path.read_bytes();m=MachO(raw);pin=hashlib.sha256(raw).hexdigest()
         images[row[5]]=dict(sha256=pin,aliases=[str(path)])
-        offsets=([('transport',m.symbols[symbols[0]])]+([(name,m.symbols[sym]) for name,sym in [('event32','_kevent'),('event64','_kevent64'),('event72','_kevent_qos'),('event72','_kevent_id'),('attrs','_mach_port_get_attributes'),('spawn','_posix_spawn'),('child_exit','__exit'),('exec','_execve')]] if host else [])) if symbols else [('block_call',0xe875),('function_call',0xe890),('reply_call',0x1b41b)]
+        offsets=([('transport',m.symbols[symbols[0]])]+([(name,m.symbols[sym]) for name,sym in [('event32','_kevent'),('event64','_kevent64'),('event72','_kevent_qos'),('event72','_kevent_id'),('attrs','_mach_port_get_attributes'),('spawn','_posix_spawn'),('child_exit','__exit'),('exec','_execve'),('account_open','_open'),('account_read','_read'),('account_geteuid','_geteuid')]] if host else [])) if symbols else [('block_call',0xe875),('function_call',0xe890),('reply_call',0x1b41b)]
         for name,vm in offsets:
             off=raw.find(m.data[:32])+m.file_offset(vm)
             address=int(row[0].split('-')[0],16)+off-int(row[2],16)
@@ -39,6 +39,18 @@ def configure(pid, directory, helper=None, host=False):
         for name,sym in [('job_start','_job_start'),('job_child','_job_start_child'),('runtime_fork','_runtime_fork')]:
             vm=m.symbols[sym];off=raw.find(m.data[:32])+m.file_offset(vm)
             sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16),path=parent,sha256=images[parent]['sha256'],aliases=[str(image)]))
+    if host:
+        suffix='/usr/lib/system/libsystem_info.dylib'
+        row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
+        path=Path('/proc',str(pid),'root')/row[5].lstrip('/')
+        raw=path.read_bytes(); info=MachO(raw)
+        for sym in ['_getpwuid','_si_search','_si_user_byuid','_search_user_byuid','_search_item_bynumber','_search_get_module','_cache_user_byuid','_file_user_byuid','_ds_user_byuid','__fsi_get_user','__fsi_get_line','__fsi_parse_user','__ds_running','__od_running','__ds_item']:
+            off=raw.find(info.data[:32])+info.file_offset(info.symbols[sym])
+            sites.append(dict(name='account'+sym,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
+        # Pin the actual imported file operation, including its returned FILE*.
+        # The pinned libinfo import stub is observed at its actual call boundary.
+        if hashlib.sha256(raw).hexdigest() == 'd81e0be993215907cf8e23c0b44d1178d4d6ea70bc4ace4139d8fe1d0ac72af3':
+            sites.append(dict(name='account_fopen',address=int(row[0].split('-')[0],16)+raw.find(info.data[:32])+info.file_offset(0x487e2)-int(row[2],16)))
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
         if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/') or (not host and not any(token in row[5] for token in ('/liblaunch', '/libdyld'))):continue
@@ -68,6 +80,13 @@ def run():
     def reg(n):return int(gdb.parse_and_eval('$'+n))
     def memory(a,n):return bytes(gdb.selected_inferior().read_memory(a,n))
     def word(a):return struct.unpack('<Q',memory(a,8))[0]
+    def cstring(address):
+        data=bytearray()
+        for i in range(4096):
+            b=memory(address+i,1)[0]
+            if not b:break
+            data.append(b)
+        return bytes(data)
     validated={}
     def auth(a):
         pid=gdb.selected_inferior().pid;cache_key=(pid,a)
@@ -121,7 +140,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[]
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set()
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.kind=kind;self.expected=expected;breaks.append(self)
@@ -130,7 +149,45 @@ def run():
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
                 if self.expected and (key,rsp)!=self.expected:return False
                 kind=self.kind
-                if kind in ('job_start','job_child','runtime_fork'):
+                if kind.startswith('account'):
+                    if kind.endswith('_return'):
+                        entry=pending.pop((key,kind[:-7],rsp)); extra={}
+                        result=reg('rax')
+                        if kind in ('account__fsi_get_line_return',) and result:
+                            extra['line_hex']=cstring(result).hex()
+                        if kind=='account_fopen_return' and result:
+                            descriptors=list(Path('/proc',str(gdb.selected_inferior().pid),'fd').iterdir())
+                            if len(descriptors)>256:raise ValueError('account descriptor bound')
+                            extra['fds']=[]
+                            for fd in descriptors:
+                                try:
+                                    st=fd.stat();extra['fds'].append(dict(fd=int(fd.name),target=os.readlink(fd),device=st.st_dev,inode=st.st_ino,size=st.st_size))
+                                except OSError as e:extra['fds'].append(dict(fd=int(fd.name),error=str(e)))
+                        if kind=='account_read_return' and 0<result<=65536:extra['bytes_hex']=memory(entry['args']['rsi'],min(result,entry['args']['rdx'])).hex()
+                        emit('account_return',api=kind[:-7],entry=entry,result=result,**extra)
+                        if kind=='account_getpwuid_return':accounts.pop(key,None)
+                        self.enabled=False
+                    else:
+                        if kind=='account_getpwuid':
+                            if reg('rdi')!=1000:return False
+                            if key[0] not in account_pids and len(account_pids)>=1:return False
+                            account_pids.add(key[0])
+                            accounts[key]=dict(uid=reg('rdi'),rsp=rsp)
+                        if key not in accounts:return False
+                        entry=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},rsp=rsp,caller=word(rsp),caller_auth=auth(word(rsp)),site=auth(reg('rip')))
+                        if kind in ('account_fopen','account_open'):entry['path_hex']=cstring(reg('rdi')).hex()
+                        if kind=='account_fopen':entry['mode_hex']=cstring(reg('rsi')).hex()
+                        if kind=='account__fsi_parse_user':entry['line_hex']=cstring(reg('r8')).hex()
+                        if kind=='account_read':
+                            try:entry['fd_target']=os.readlink('/proc/%d/fd/%d'%(gdb.selected_inferior().pid,reg('rdi')))
+                            except OSError as e:entry['fd_error']=str(e)
+                        if kind=='account_si_user_byuid' and reg('rdi'):
+                            entry['module_hex']=memory(reg('rdi'),48).hex()
+                            table=word(reg('rdi')+40);target=word(table+24)
+                            entry['target']=target;entry['target_auth']=auth(target) if target else None
+                        emit('account_entry',api=kind,entry=entry)
+                        pending[(key,kind,rsp+8)]=entry;BP(word(rsp),kind+'_return',(key,rsp+8))
+                elif kind in ('job_start','job_child','runtime_fork'):
                     fields=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},frames=caller_chain())
                     if kind!='runtime_fork':
                         fields['job']=reg('rdi');fields['raw']=memory(reg('rdi'),640).hex();fields['strings']={}

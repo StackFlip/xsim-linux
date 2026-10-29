@@ -373,6 +373,12 @@ def recipient_inner(action):
     durable_json(DATA/'installed.json',{str(p):sha(p) for p in replacements})
     prefix=RUN_PREFIX or DATA/'prefix'
     prepare_run_prefix(prefix)
+    account_sources={}
+    for source in [prefix/'etc/passwd',prefix/'etc/master.passwd',prefix/'private/etc/passwd',prefix/'private/etc/master.passwd',Path('/etc/passwd'),Path('/etc/nsswitch.conf')]:
+        try:
+            raw=source.read_bytes();account_sources[str(source)]=dict(resolved=str(source.resolve()),sha256=hashlib.sha256(raw).hexdigest(),bytes_hex=raw.hex())
+        except OSError as e:account_sources[str(source)]=dict(error=str(e))
+    durable_json(DATA/'account-source-inventory.json',dict(prefix=str(prefix),installed=json.loads((DATA/'installed.json').read_text()),sources=account_sources,execution_proof=False))
     marker=prefix/'.init.pid'
     if marker.exists() and not REUSE_RECEIPT:marker.rename(prefix/'.init.pid.preceding')
     runtime=DATA/'runtime';runtime.mkdir()
@@ -643,7 +649,7 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
         wait_observer_ready(DATA/'host-launchd/armed',host,15)
         receiver=pool.submit(observe_bootstrap_receiver)
         wait_observer_ready(DATA/'receiver/armed',receiver,15)
-        observation=pool.submit(record,'helper-launch-observer',['env','XSIM_HELPER_LAUNCH='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],150)
+        observation=pool.submit(record,'helper-launch-observer',['env','XSIM_HELPER_LAUNCH='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],175)
         wait_observer_ready(directory/'launch-ready',observation,10)
         result=record('original-request',command,150)
         observation.result()
@@ -665,7 +671,7 @@ def observe_bootstrap_receiver():
     directory=DATA/'receiver';directory.mkdir()
     config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=140)
     durable_json(directory/'config.json',config)
-    return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],150)
+    return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],175)
 
 
 def observe_host_launchd():
@@ -686,4 +692,4 @@ def observe_host_launchd():
     config=configure(int(targets[0].name),directory,host=True);config['seconds']=140;config['demand']=True
     if not any(v['sha256']==sha(CANDIDATE/'host-launchd') for v in config['images'].values()):raise RuntimeError('host image mismatch')
     durable_json(directory/'config.json',config)
-    return record('host-launchd-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],150)
+    return record('host-launchd-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],175)

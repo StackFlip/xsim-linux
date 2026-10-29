@@ -24,7 +24,7 @@ class Demand:
 
     def identity(self, inferior):
         p=Path('/proc',str(inferior.pid));raw=(p/'stat').read_text()
-        return dict(pid=inferior.pid,birth=raw[raw.rindex(')')+2:].split()[19],stat=raw,cmdline=(p/'cmdline').read_bytes().hex(),exe=str((p/'exe').resolve()),exe_sha256=hashlib.sha256((p/'exe').read_bytes()).hexdigest(),maps=(p/'maps').read_text())
+        return dict(pid=inferior.pid,birth=raw[raw.rindex(')')+2:].split()[19],stat=raw,status=(p/'status').read_text(),uid_map=(p/'uid_map').read_text(),gid_map=(p/'gid_map').read_text(),cmdline=(p/'cmdline').read_bytes().hex(),exe=str((p/'exe').resolve()),exe_sha256=hashlib.sha256((p/'exe').read_bytes()).hexdigest(),maps=(p/'maps').read_text())
 
     def stop(self,event):
         import gdb
