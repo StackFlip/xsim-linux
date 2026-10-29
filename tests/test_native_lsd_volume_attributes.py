@@ -318,3 +318,11 @@ class RestorationTests(unittest.TestCase):
                 (device/'value').write_bytes(b'changed')
                 self.assertNotEqual(before,c.restoration_state())
                 self.assertEqual(before['device']['value']['inode'],(device/'value').stat().st_ino)
+
+class EarlyAttachmentWiringTests(unittest.TestCase):
+    def test_watcher_is_started_after_prepare_before_parent_launch(self):
+        import inspect
+        source=inspect.getsource(c.main)
+        self.assertLess(source.index('prepare_capture(r)'),source.index('start_capture(r)'))
+        self.assertLess(source.index('start_capture(r)'),source.index('r.AFTER_START=after_start'))
+        self.assertIn('finish_capture(r)',source)

@@ -434,8 +434,9 @@ def main():
     def after_start():
         authenticate_selected_table()
         if r.USER_CONTAINER:
-            from tools.observe_native_user_container import prepare_capture
+            from tools.observe_native_user_container import prepare_capture,start_capture
             prepare_capture(r)
+            start_capture(r)
     r.AFTER_START=after_start
     r.AFTER_MOUNT=expose_selected_mount;r.BEFORE_RESTORE=unwind_layers
     if '--repair-overlay' in sys.argv:
@@ -448,6 +449,9 @@ def main():
         try:return r.inner()
         finally:
             r.run=original_run
+            if r.USER_CONTAINER:
+                from tools.observe_native_user_container import finish_capture
+                finish_capture(r)
             after=restoration_state()
             r.save('independent-restoration',dict(before=before,after=after,equal=before==after))
             if before!=after:raise RuntimeError('independent restoration mismatch')

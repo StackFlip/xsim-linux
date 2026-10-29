@@ -344,3 +344,38 @@ class EarlyPreparationTests(__import__('unittest').TestCase):
         raw=Path('/proc/self/stat').read_text();birth=raw[raw.rindex(')')+2:].split()[19]
         self.assertTrue(detached_tasks(os.getpid(),birth)['all_tracer_pid_zero'])
         with self.assertRaisesRegex(ValueError,'lifetime changed'):detached_tasks(os.getpid(),'wrong')
+
+class EarlyWatcherTests(__import__('unittest').TestCase):
+    def test_armed_before_caller_proceeds_and_stops_on_helper_completion(self):
+        import threading
+        from types import SimpleNamespace
+        from tools import observe_native_user_container as o
+        calls=[]
+        controller=SimpleNamespace(save=lambda name,value:calls.append((name,value)))
+        def capture(r,stop,ready):
+            calls.append(('armed',None));ready.set();stop.wait(2)
+            calls.append(('stopped',None))
+        with patch.object(o,'_capture_prepared',capture):
+            o.start_capture(controller)
+            self.assertEqual(calls[0][0],'armed')
+            with self.assertRaisesRegex(RuntimeError,'duplicate'):o.start_capture(controller)
+            stop=threading.Event();stop.set();o.capture_prepared(controller,stop)
+        self.assertFalse(controller.USER_WATCH_THREAD.is_alive())
+        self.assertIn(('stopped',None),calls)
+        self.assertFalse(calls[-1][1]['alive'])
+
+    def test_early_failure_refuses_readiness(self):
+        from types import SimpleNamespace
+        from tools import observe_native_user_container as o
+        controller=SimpleNamespace(save=lambda *args:None)
+        with patch.object(o,'_capture_prepared',side_effect=ValueError('synthetic failure')):
+            with self.assertRaisesRegex(RuntimeError,'synthetic failure'):o.start_capture(controller)
+        self.assertFalse(controller.USER_WATCH_THREAD.is_alive())
+
+    def test_attachment_birth_rejects_reused_pid(self):
+        from tools import observe_native_user_container as o
+        from pathlib import Path
+        stat='123 (mldr) '+' '.join(['S']+['0']*18+['991'])
+        with patch.object(Path,'read_text',return_value=stat):
+            o.authenticate_birth(123,'991')
+            with self.assertRaisesRegex(ValueError,'lifetime changed'):o.authenticate_birth(123,'990')

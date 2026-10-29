@@ -321,7 +321,54 @@ def prepare_capture(controller):
     assert r.sha(r.USER_DEBUGGER)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
     r.save('user-prepared',dict(config=r.USER_CONFIG,debugger_sha256=r.sha(r.USER_DEBUGGER)))
 
+def start_capture(controller):
+    """Arm the lsd watcher before the original parent launch."""
+    import threading
+    r=controller
+    if hasattr(r,'USER_WATCH_THREAD'):raise RuntimeError('duplicate lsd watcher')
+    r.USER_WATCH_STOP=threading.Event()
+    r.USER_WATCH_READY=threading.Event()
+    r.USER_WATCH_ERRORS=[]
+    def watch():
+        try:_capture_prepared(r,r.USER_WATCH_STOP,r.USER_WATCH_READY)
+        except BaseException as error:
+            if not r.USER_WATCH_STOP.is_set():r.USER_WATCH_ERRORS.append(repr(error))
+            r.USER_WATCH_READY.set()
+    r.USER_WATCH_THREAD=threading.Thread(target=watch)
+    r.USER_WATCH_THREAD.start()
+    if not r.USER_WATCH_READY.wait(10) or r.USER_WATCH_ERRORS:
+        finish_capture(r)
+        raise RuntimeError('early lsd watcher readiness failed')
+
+
+def finish_capture(controller):
+    r=controller
+    if not hasattr(r,'USER_WATCH_THREAD'):return
+    r.USER_WATCH_STOP.set()
+    r.USER_WATCH_THREAD.join(20)
+    r.save('early-watcher-completion',dict(alive=r.USER_WATCH_THREAD.is_alive(),errors=r.USER_WATCH_ERRORS))
+    if r.USER_WATCH_THREAD.is_alive() or r.USER_WATCH_ERRORS:
+        raise RuntimeError('early lsd watcher completion failed: '+repr(r.USER_WATCH_ERRORS))
+
+
 def capture_prepared(controller, stop):
+    # The watcher is already armed before load-original; this bridge uses the
+    # same helper-completion stop and cleanup deadline as the prior capture.
+    r=controller
+    if not hasattr(r,'USER_WATCH_THREAD'):return _capture_prepared(r,stop)
+    try:
+        while r.USER_WATCH_THREAD.is_alive() and not stop.wait(.1):pass
+    finally:finish_capture(r)
+
+
+def authenticate_birth(pid, birth):
+    from pathlib import Path
+    raw=(Path('/proc')/str(pid)/'stat').read_text()
+    if raw[raw.rindex(')')+2:].split()[19]!=str(birth):
+        raise ValueError('attachment process lifetime changed')
+
+
+def _capture_prepared(controller, stop, ready=None):
     import json,time
     from pathlib import Path
     from tools.observe_native_volume_attributes import associate_images,stop_aware_debugger
@@ -330,6 +377,7 @@ def capture_prepared(controller, stop):
     r=controller
     watch_started=time.time()
     r.save('lsd-watcher-ready',dict(unix=watch_started,ptrace_attached=False))
+    if ready is not None:ready.set()
     deadline=time.monotonic()+420
     while time.monotonic()<deadline and not stop.is_set():
         for p in r.processes():
@@ -338,6 +386,7 @@ def capture_prepared(controller, stop):
             except FileNotFoundError:continue
             if '/RuntimeRoot/usr/libexec/lsd' not in maps:continue
             if not getattr(r,'USER_CONTAINER',False) and '/CoreServices.framework/CoreServices' not in maps:continue
+            authenticate_birth(p['pid'],p['start'])
             config=deepcopy(r.USER_CONFIG)
             from tools.observe_native_launchctl_request import memory
             try:config,associations=associate_images(config,p['pid'],maps,lambda a,n:memory(p['pid'],a,n))
@@ -356,6 +405,7 @@ def capture_prepared(controller, stop):
             script=r.OUT/'volume.gdb';script.write_text(renderer(config,r.ROOT))
             debugger=r.USER_DEBUGGER
             r.save('volume-attachment-interval',dict(watcher_unix=watch_started,before_attach_unix=time.time(),birth=p['start'],pid=p['pid']))
+            authenticate_birth(p['pid'],p['start'])
             record=stop_aware_debugger([str(debugger),'-q','-nx','-batch','-p',str(p['pid']),'-ex','thread apply all bt 24','-ex','info registers','-x',str(script)],r.OUT/'observer-stop-request.json',360,r.OUT/'volume.stdout',r.OUT/'volume.stderr',stop)
             r.save('volume-observer',record)
             text=(r.OUT/'volume.stdout').read_text()

@@ -4,6 +4,37 @@ Evidence: .cache/evidence/native-post-default-manager-20261029-r15/report.md
 Next: Authenticate the next caller/return after the null directory-contents result within unchanged bounds, preserving the unassigned pending transport and inherited URL owner metadata mismatch.
 
 
+## Early watcher readiness, no original lsd attachment, 2026-10-29
+
+Evidence: `.cache/evidence/native-post-directory-null-20261029-r17/report.md`.
+Exactly three bounded attempts arm the lsd watcher before load-original, but all
+miss lsd attachment. Parent69/birth4923114 records zero events; parents62/birth4952027
+and63/birth4969594 execute program_entry and activate_call/activate_return.
+All are bounded/error-null with checked same-birth all-task TracerPid0 detach.
+No lsd lifetime or post-directory-null retain pair executes. R15 remains frontier;
+its failed strict URL owner assertion and independent proof remain unchanged.
+
+Fresh frozen suite-v1 passes159, zero failures/errors/skips, including the ordinary
+signal/trap/fault fixture and early watcher lifecycle/PID-reuse checks. All596 files
+and16 exact inputs verify, including pinned floor tool/test. Earlier normal staged94
+and fresh155 remain separate. Three host and nine immediate floor guards pass.
+va1p/provider65425a4d/serverb8940fae and all bounds/four hardware sites remain.
+All three scoped restorations and independent baseline comparisons pass; separate
+stopped receipts confirm exited/Runningfalse/137. All136 immediate stream comparisons
+match after a retained qualification-path parser correction; no recursive rehash,
+full discovery or staged-hook result is claimed. Helpers exit1; controllers exit0
+mean transaction completion only. No fourth replay.
+
+R13/R14 separation, pending59 unassigned, unmeasured NSError/backend/userContainerURL,
+historical stdout/unreadable/detach/rehash limits and saved routing/stops remain,
+including GLM restriction through2026-11-02T10:00Z. Only the five allowlisted paths
+change; no staging, commit, shared-doc/metrics/index, delegation, other-owner,
+provider, prefix or Apple edit. Next measures the still-missing authenticated lsd
+entry and immediate retain caller/return after directory null within unchanged bounds.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Qualified immediate post-directory retain pair, no original execution, 2026-10-29
 
 Evidence: `.cache/evidence/native-post-directory-null-20261029-r16/report.md`.
