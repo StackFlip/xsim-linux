@@ -1,5 +1,24 @@
 # Coordination, 2026-10-29
 
+## Paused at the user’s02:00 cutoff
+
+The explicit user pause is effective on2026-10-29 at02:00 Asia/Beirut.
+All returned work is checkpointed; all13 known child continuations are closed
+and no original capture/controller remains assigned. There is no active API
+goal object or known same-goal restart schedule in the project inventory.
+The one-time power-off task is now disabled, with no next run. No replacement
+coordinator or automatic goal restart is allowed until the user resumes.
+
+The working tree was clean at the cutoff. Source checkpoints and actual failed
+full-suite outcomes below remain authoritative; the Simulator objective is
+unfinished. This pause note is the final commit before invoking the HOST
+noninteractive power-off command. Its actual accepted command or exact failure
+will be retained in
+`.cache/evidence/coordinator-user-cutoff-20261029/poweroff-attempts.json`.
+No power-off success is claimed before that command returns.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## User cutoff and scheduled laptop power-off
 
 The user requests work to stop at 02:00 Asia/Beirut today, followed by a
