@@ -1,5 +1,51 @@
 # Coordination, 2026-10-29
 
+## Receiver queue measured; packed-layout work queued, 2026-10-29
+
+Committed metrics `6e68983` records 75 new, 63 cleared and 12 remaining;
+October 29 adds one and clears one. Display's authenticated FULLPATH
+FSOPT_PACK_INVAL_ATTRS option rejection resolves a held producer identity,
+consistent with the earlier held-ENOENT precedent. Earlier unjoined POSIX45
+scopes remain held without duplicate counts; no provider repair or registration
+clear follows. See the [counting rationale](metrics/blocker-ledger.md#display-getattrlist-backend-r4-2026-10-29).
+Auxiliary `6a66dd6` and kernel `b9ab82e` dependency-tree updates are being
+serialized; this update claims neither refresh complete.
+
+Kernel `b9ab82e` maps the fresh helper-local 2307 send right to host launchd's
+receive name 6663 through authenticated task, Process and port tables. The exact
+helper/server request bodies match; enqueue returns 0 with msgcount 1, but no
+final request copy-out is observed. Handler, spawn 704, lsd and original
+filesystem receiving remain unqualified. Seventeen pre-capture qualification
+checks and 12 normal staged checks cover separate scopes. Both independent
+stopped restorations pass. See the [report](../.cache/evidence/filesystem-identity-lookup-receiver-20261029-r6/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-lookup-receiver-20261029-r6/finalization.json).
+Run1's Linux attribution failure, candidate 8f06def6 exclusions, retained minus 13
+enumeration without fresh proof, missing crash output, failed discovery and
+historical restoration/timestamp limits remain retained.
+
+Receiver dequeue and receive-set membership remain the immediate live kernel
+measurement; packed-layout implementation is queued separately. The read-only
+[contract](kernel-fullpath-pack-inval-contract-20261029.md) is committed as
+`30ae81a`. It specifies the fixed layout and unavailable DEVID slot while
+leaving exact relink provenance and original partial-data acceptance unproved.
+Installed-provider and receiving qualification remain pending; accepting or
+stripping bit 0x8 alone cannot prove packed-layout support.
+
+Current live evidence destinations carry no completed-result claim here:
+
+- Kernel `.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/`.
+- Display `.cache/evidence/display-database-bootstrap-20261029-r5/`.
+- Auxiliary `.cache/evidence/native-user-container-continuation-20261029-r6/`.
+
+All four acceptance checks remain false; no current green full suite is claimed.
+Offline bookkeeping only, with no container, index or commit operations. Commit
+pending coordinator. Next trigger is a committed owner result, serialized
+tree refresh or provider stop. Stops return to the
+coordinator under CLAUDE.md; saved stops and GLM small-task-only through
+2026-11-02T10:00Z remain in force. This research child starts no fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Helper lookup, packed-attribute rejection and auxiliary caller results, 2026-10-29
 
 Kernel `148d857` authenticates the helper's first lookup 404/reply 504, then
