@@ -29,27 +29,26 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed kernel `22bfa6c`
-(r16) and auxiliary `bca8dca` (r13) on 2026-10-29, from metrics checkpoint
-`a142e8e`. Kernel r16 joins the trampoline's receive-only call38 (local
-receive-name2563) to reply0, a normal8-byte recvmsg (call38/result0), a following
-send/reply and exit0 before teardown; helper704 stays queued on the separate
-receive-right4867, with no initial send, public API return or704 consumption
-captured, and r14's final404 selection stays the farther witness. Auxiliary r13
-captures original lsd's complete292-byte pointed request and4284-byte response,
-the outer URL/path/fileExistsAtPath: chain and the defaultManager caller-side
-return; method body, userContainerURL and registration completion stay unmeasured.
-Display r10 `c70a61a` and HID r8 `330fe3c` stay those owners' latest integrated
-scopes. This fixed scope ends at `bca8dca`, committed 2026-10-29; any owner result
-committed after it, and uncommitted working-tree source, are outside it. The read-only
+The [current inventory](current-blockers.md) includes committed HID auxiliary
+`61862fe` (r9) on 2026-10-29, from metrics checkpoint `e318ecc`. HID r9 runs three
+original launchd_sim parents after two exact27-test qualifications; none hits the
+LC_MAIN breakpoint or authenticates backboardd, and each registrar command exits1
+after its right-type receipts and before credential-selection or original
+find/register output. That exit is our helper command's status, not an endpoint API
+status or proved signal; r8's register0 and both message702 copyout-entry witnesses
+stay preserved, with no regression inferred. Kernel r16 `22bfa6c`, auxiliary r13
+`bca8dca` and display r10 `c70a61a` stay those owners' latest integrated scopes. This
+fixed scope ends at `61862fe`, committed 2026-10-29; every other owner result,
+whatever its later status (returned kernel r17, dispatched display r11 and auxiliary
+r14 included), and uncommitted working-tree source, are outside it. The read-only
 [full-suite classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
 still names the four baseline failures and adds no full-suite claim.
 Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12
 remaining across 18 daily rows. October 29 adds one and clears one; GUI acceptance
-stays 0/4. See the decisions for
-[kernel r16](#kernel-trampoline-rpc-completion-r16-2026-10-29) and
-[auxiliary r13](#auxiliary-pointed-system-container-exchange-r13-2026-10-29); earlier
-scopes are in
+stays 0/4. See the decision for
+[HID r9](#hid-auxiliary-parent-continuation-r9-2026-10-29); earlier scopes are in
+[kernel r16](#kernel-trampoline-rpc-completion-r16-2026-10-29),
+[auxiliary r13](#auxiliary-pointed-system-container-exchange-r13-2026-10-29),
 [display r10](#display-installation-pipe-internal-reply-r10-2026-10-29),
 [HID r8](#hid-auxiliary-qualified-registration-r8-2026-10-29),
 [display r9](#display-installation-error-lookup-r9-2026-10-29),
@@ -4071,3 +4070,75 @@ Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p receiving holds, th
 eleven-versus-ten and r11 timeout130 corrections, the full-suite baseline correction,
 and every prior hold. Saved provider stops and the GLM small-task restriction
 until2026-11-02T10:00Z persist.
+
+## HID auxiliary parent continuation r9, 2026-10-29
+
+Offline reconciliation from metrics `e318ecc` integrates one committed result, HID
+auxiliary r9 `61862fe`. Its fixed scope ends at `61862fe`, committed 2026-10-29; every
+other owner result, whatever its later status (returned kernel r17 under review,
+dispatched display r11 and auxiliary r14 included), and uncommitted working-tree
+source, are outside this reconciliation. The entry HTML SHA-256
+`7282b2bba9e8ec3195f73fc271193c76903e774d704b2493b96503190c8a174f` is preserved
+read-only at `.cache/large/coordinator-blocker-entry-e318ecc/entry.html`, with receipt
+`.cache/evidence/coordinator-blocker-hid-continuation-20261029-r1/entry-receipt.json`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/display-backboardd-hid-continuation-20261029-r9/{report.md,artifacts.json,coordinator-review.json,coordination-addendum.md,coordinator-integration.json,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr}`.
+Five owned sources and the progress note are pinned to git `61862fe`; with the
+`docs/PORTING.md` row and the coordination addendum, all eight changed files follow
+`e318ecc` directly.
+
+Measured, three original parent attempts on xsim-display-aux. Each original load
+exits0 and authenticates launchd_sim 8ec3fd55 (parents7942/birth4246851,
+8222/birth4266192, 8507/birth4293878). The observer arms a persistent hardware
+breakpoint at LC_MAIN0x10000ffc3, from the unique load command; it never hits, and no
+backboardd candidate is authenticated. Every registrar command exits1 (121.411310,
+121.409421 and123.226056 s) after four actual_right_type receipts and before any
+credential-selection or original find/register output. Attempts1/2 end observation
+on that failure; attempt3 keeps a 240-second passive window with112 censuses that
+start only after registration returns. Intentional SIGINT stops sample successful
+host-dyld (offset960331, d4d4ccae) preads: AppleAccount12/12 at3235952, vImage256/256
+at3858432 and LocalAuthenticationCore256/256 at68608.
+
+Limits. Exit1 belongs to the launched helper command, not an original endpoint API
+status, raw wait status or proved signal. Credential-selection entry and return are
+unmeasured; the helper-owned alarm120 inside the outer timeout130/kill-after5 is
+compatible timing only. The pread samples are successful-read snapshots, not latency,
+deadlock or loader failure, and different replay lifetimes do not continue r8's
+parent. Registration-time gaps, intervals between censuses and execution after detach
+are unmeasured; main, backboardd startup, HID delivery, pixels and input stay
+unproved and all four acceptance checks stay false. R8's register0/find-after
+right2307 and both message702 copyout-entry witnesses are preserved: its137 evidence
+and43 large artifacts rehash unchanged, and r9 neither reproduces nor invalidates
+them, so no regression is inferred. Independent idle checks after each attempt keep
+server6816/birth3894010 and host6831/birth3894019, ten installed hashes, power,
+alias and read-only mounts as recorded resource state. Unregister1, unload0,
+label-removal1 and zombies are retained, with no clean-shutdown claim. The
+three-attempt allowance is exhausted; a further round is a new r10 topic.
+
+Qualification and hashes. Qualification1 (`Ran 27 tests in 28.563s`, receipt
+28.601 s, verifier2624c0bf) precedes attempts1/2 and is historical; qualification2
+(`Ran 27 tests in 30.705s`, receipt30.785 s, final verifier119a5c3d) precedes
+attempt3. Both record zero failures/errors/skips, no expected failure, matching
+stdout/stderr hashes and16 inputs. Both r9 receiver tests are a29598cf, the r8
+post-capture portability fix; the frozen r8 strict26 test b92ab47a stays mode0444
+and is not replaced. The coordinator's normal staged hook ran23 tests (exit0,
+27.242 s) and committed `61862fe`, a separate scope from both qualifications; no full
+discovery ran. All six owned hashes match the review, the integration and git
+`61862fe`; `owned.patch` equals the git diff from `330fe3c`; all308 evidence and43
+large artifacts, three review outputs, nine disk-floor exits0 and the staged-hook
+streams verify.
+
+Count decision: zero new and zero cleared. The registrar exit is our helper's command
+status with no measured failing original operation, so it is no distinct new
+obstacle; main, backboardd startup and HID delivery remain unmeasured, so nothing
+clears. The new Status wording narrows the same held, never-counted parent-continuation
+scope inside the host endpoint registration class cleared October13 (`af1d8a0`). Next
+measure the registrar's credential-selection entry and return before its alarm, while
+keeping the qualified parent LC_MAIN observation.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one
+new and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both
+bv1p receiving holds, the r10 eleven-versus-ten and r11 timeout130 corrections, the
+full-suite baseline correction, and every prior hold. Saved provider stops and the
+GLM small-task restriction until2026-11-02T10:00Z persist.
