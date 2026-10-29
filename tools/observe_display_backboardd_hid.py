@@ -28,6 +28,20 @@ def identity(pid,birth):
     assert row['argv'].strip().endswith('/usr/libexec/backboardd')
     return row
 
+def passive_identity(row):
+    """Authenticate mapped backboardd bytes and lifetime without attaching."""
+    from observer_mapped_image import checked_image_site
+    row=identity(row['pid'],row['birth']);p=Path('/proc')/str(row['pid'])
+    line=next(x for x in row['maps'].splitlines() if x.endswith('/RuntimeRoot/usr/libexec/backboardd') and 'r-x' in x)
+    address=int(line.split('-')[0],16)
+    image=p/'root'/line.split(maxsplit=5)[5].lstrip('/')
+    digest=hashlib.sha256(image.read_bytes()).hexdigest()
+    with (p/'mem').open('rb',buffering=0) as mem:
+        def read(a,n):mem.seek(a);return mem.read(n)
+        row['original_backboardd_proof']=checked_image_site(row['pid'],row['maps'],'/RuntimeRoot/usr/libexec/backboardd',address,digest,read)
+    assert identity(row['pid'],row['birth'])['namespace']==row['namespace']
+    return row
+
 def arm(sites):
     """Runs in GDB. Hardware breakpoints preserve Apple text bytes."""
     import gdb
@@ -67,7 +81,7 @@ def attach(pid,birth):
     return subprocess.call(gdb_command(pid,sites))
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--parent-watch',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--parent-watch',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
     if args.parent_watch:
         end=time.monotonic()+90
         while time.monotonic()<end:
@@ -82,5 +96,7 @@ if __name__=='__main__':
                     raise SystemExit(subprocess.call(gdb_command(row['pid'],{})))
             time.sleep(.02)
         raise SystemExit('original launchd_sim not observed')
+    if args.pid and args.passive:
+        print(json.dumps(passive_identity(dict(pid=args.pid,birth=args.birth))));raise SystemExit(0)
     if args.pid:raise SystemExit(attach(args.pid,args.birth))
     print(json.dumps(census()))

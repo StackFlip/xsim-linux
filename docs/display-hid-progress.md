@@ -1,7 +1,34 @@
 ## Status
-Blocker: Original launchd_sim's continuation from its Network.framework pread to backboardd startup is unmeasured after successful endpoint registration.
-Evidence: .cache/evidence/display-backboardd-hid-receiver-20261029-r8/report.md
-Next: Measure original launchd_sim's continuation and main entry after the bounded Network.framework pread, then backboardd startup on the unchanged owned composition.
+Blocker: Original launchd_sim's LC_MAIN and backboardd startup remain unobserved, while the auxiliary registrar exits 1 before reporting original endpoint operations.
+Evidence: .cache/evidence/display-backboardd-hid-continuation-20261029-r9/report.md
+Next: Measure the registrar's credential-selection entry and return while retaining the qualified original parent main observation.
+
+
+## Auxiliary HID continuation, 2026-10-29
+
+Three r9 original attempts preserve r8's registration0 and both702 copyout
+entries but do not reproduce registration or observe LC_MAIN/backboardd startup.
+Registrars exit1 in121.411310/121.409421/123.226056s, after actual_right_type
+outputs and before any credential-selection/original endpoint output. No
+original registration error value or backend failure is established. Attempts1/2
+end at registrar failure; attempt3 continues240 seconds and records112 passive
+censuses without authenticating backboardd. Intentional parent stops authenticate
+successful AppleAccount12-byte, vImage256-byte and LocalAuthenticationCore256-byte
+pread boundaries in host dyld. These are replay snapshots, not latency or loader
+failure evidence. Main and input remain unmeasured; no acceptance check clears.
+
+Two exact27-test qualifications pass without skips/expected failures. Persistent
+hardware main observation preserves the strict synthetic RT/trap counts and
+fault/exit handling; removing disable-in-stop fixes its synthetic signal failure.
+No loader trace, receiver attachment or backboardd attachment occurs. Exact
+current inputs and read-only snapshots, all attempts and limitations are in the
+r9 report. Independent idle checks after each run preserve server6816/host6831,
+installed hashes, power, relative alias, read-only mounts, no original mappings
+or tracers and absent private frame/input sockets. Unregister1/unload0 and
+label-removal1 are retained; zombies remain. No staging, commits, shared-doc or
+metrics writes, installs, other-owner changes or delegation. Three-attempt limit
+is exhausted. Next question is the registrar credential-selection entry/return;
+saved provider routing/stops are unchanged.
 
 ## Auxiliary HID owner, 2026-10-29
 

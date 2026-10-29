@@ -17,3 +17,10 @@ class Lifecycle(unittest.TestCase):
                 p=root/('attempt'+str(i));p.mkdir();m.reserve_original(p)
             p=root/'attempt4';p.mkdir()
             with self.assertRaisesRegex(RuntimeError,'three-original'):m.reserve_original(p)
+
+    def test_passive_identity_rejects_wrong_argv_before_memory_read(self):
+        from unittest.mock import patch
+        import observe_display_backboardd_hid as observer
+        with patch.object(observer,'identity',side_effect=AssertionError('wrong argv')):
+            with self.assertRaisesRegex(AssertionError,'wrong argv'):
+                observer.passive_identity(dict(pid=123,birth='456'))

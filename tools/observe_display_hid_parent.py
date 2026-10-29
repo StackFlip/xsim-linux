@@ -60,15 +60,33 @@ def arm_main(address):
             pid=gdb.selected_inferior().pid;maps=(Path('/proc')/str(pid)/'maps').read_text()
             proof=checked_image_site(pid,maps,SUFFIX,address,DIGEST,lambda a,n:gdb.selected_inferior().read_memory(a,n))
             gdb.write('PARENT_MAIN '+json.dumps(dict(pid=pid,proof=proof))+'\n')
-            self.enabled=False
             return False
     Main('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT)
 
+def resume():
+    """Keep hardware traps private; deliver stopped user traps explicitly."""
+    import gdb
+    stopped=[]
+    def stop(event): stopped.append(event)
+    gdb.events.stop.connect(stop)
+    os.kill(gdb.selected_inferior().pid,signal.SIGCONT)
+    action='continue'
+    try:
+        while True:
+            stopped.clear();gdb.execute(action)
+            if not stopped or not gdb.selected_inferior().pid: break
+            if int(gdb.parse_and_eval('$_siginfo.si_signo'))!=5: break
+            code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+            if code>0: raise RuntimeError('unexpected non-user SIGTRAP stop: '+str(code))
+            gdb.write('PARENT_USER_TRAP '+json.dumps(dict(code=code))+'\n')
+            action='signal SIGTRAP'
+    finally: gdb.events.stop.disconnect(stop)
+
 def gdb_command(pid,entry=None):
-    return ['gdb','-q','-nx','-batch','-p',str(pid),'-ex','set pagination off',
-            '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
-            '-ex','handle SIGSTOP nostop noprint nopass','-ex','catch syscall exit exit_group',
-            *(['-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.arm_main("+repr(entry)+")"] if entry is not None else []),'-ex','signal SIGCONT','-ex','info registers','-ex','thread apply all bt 24',
+    return ['gdb','-q','-nx','-batch','-iex','add-auto-load-safe-path /usr/lib/x86_64-linux-gnu/libthread_db.so.1','-p',str(pid),'-ex','set pagination off',
+            '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP stop print nopass',
+            '-ex','handle SIGCONT nostop noprint pass','-ex','handle SIGSTOP nostop noprint nopass','-ex','catch syscall exit exit_group',
+            *(['-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.arm_main("+repr(entry)+")"] if entry is not None else []),'-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.resume()",'-ex','info registers','-ex','thread apply all bt 24',
             '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.fault_snapshot()",'-ex','info proc mappings','-ex','detach']
 
 def watch(ready, loader=False):

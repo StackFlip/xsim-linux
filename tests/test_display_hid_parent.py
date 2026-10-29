@@ -16,21 +16,25 @@ class Parent(unittest.TestCase):
     def test_signals_trap_fault_and_exit(self):
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
             p=Path(d);src=p/'fixture.c';exe=p/'fixture'
-            src.write_text('#include <signal.h>\n#include <unistd.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\nvoid h(int x){}\nint main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);if(c>1)_exit(23);*(volatile int*)0=1;}')
+            src.write_text('#include <signal.h>\n#include <unistd.h>\n#include <stdio.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\nvolatile sig_atomic_t rt=0,tr=0;void h(int x){if(x==SIGTRAP)tr++;else rt++;}\nint main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);dprintf(1,"HANDLERS %d %d\\n",rt,tr);if(c>1)_exit(23);*(volatile int*)0=1;}')
             subprocess.run(['cc','-g','-no-pie',str(src),'-o',str(exe)],check=True)
             for args,expected,status in [([], 'SIGSEGV',-11),(['exit'],'exit_group',23)]:
-                t=subprocess.Popen([str(exe),*args])
+                t=subprocess.Popen([str(exe),*args],stdout=subprocess.PIPE)
                 try:
                     import hashlib
                     address=int(next(line.split()[0] for line in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if line.endswith(' T h')),16)
                     command=m.gdb_command(t.pid,address)
                     command=[x.replace('p.arm_main(', 'p.SUFFIX='+repr(str(exe))+';p.DIGEST='+repr(hashlib.sha256(exe.read_bytes()).hexdigest())+';p.arm_main(') for x in command]
-                    idx=command.index('signal SIGCONT')-1
+                    idx=next(i for i,x in enumerate(command) if x.endswith('p.resume()'))-1
                     command[idx:idx]=['-ex',"python import observe_display_hid_parent as p;p.operation_snapshot()"]
                     r=subprocess.run(command,capture_output=True,text=True,timeout=20)
                     self.assertIn(expected,r.stdout)
                     if status==-11:self.assertIn('PARENT_OPERATION ',r.stdout)
                     self.assertIn('PARENT_MAIN ',r.stdout)
+                    print(r.stdout,r.stderr,flush=True)
+                    self.assertIn('HANDLERS 1 1',t.stdout.read().decode())
+                    self.assertIn('PARENT_USER_TRAP ',r.stdout,r.stderr)
+                    self.assertEqual(r.returncode,0,r.stderr)
                     self.assertEqual(t.wait(timeout=5),status)
                 finally:
                     if t.poll() is None:t.kill();t.wait()
