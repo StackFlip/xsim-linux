@@ -4,6 +4,15 @@ from tools.observe_native_launchctl_reply import configure as transport_config
 
 HELPERS = r'''
 user_pending={}
+user_owner=None
+def owner_begin(r):
+    global user_owner
+    user_owner=dict(lifetime=user_key(),rsp=r['rsp'],arguments={n:r[n] for n in ('rdi','rsi','rdx','rcx')},return_pc=r['rip']+5)
+    return user_owner
+def owner_end(r):
+    global user_owner
+    entry=user_owner;user_owner=None
+    return dict(entry=entry,lifetime_matches=bool(entry and entry['lifetime']==user_key()),stack_matches=bool(entry and entry['rsp']==r['rsp']),raw_result=r['rax'])
 def user_frames():
     # GDB unwinds are candidates, never an assertion of a valid caller chain.
     rows=[]; maps=pathlib.Path('/proc/%d/maps'%pid).read_text()
@@ -51,7 +60,7 @@ def user_key():
     return (pid,birth('/proc/%d/stat'%pid),tid,birth('/proc/%d/task/%d/stat'%(pid,tid)))
 def user_enter(r):
     key=user_key()
-    entry=dict(lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
+    entry=dict(original_call=user_owner if user_owner and user_owner['lifetime']==key else None,lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
         receive_port=r['r8'],receive_address=word(r['rsp']+16) or r['rdi'],
         caller=word(r['rsp']),caller_code=opaque(word(r['rsp']),32),entry_rsp=r['rsp'],frames=user_frames(),frame_pointers=user_chain(r),
         packet=packet(memory,r['rdi'],r['rdx']) if r['rsi'] & 1 else None,
@@ -76,7 +85,7 @@ def configure(original,kernel):
         stages[name]=dict(transport['stages'][source],image='provider',selected_only=True,capture=dict(transport=helper))
     for name,source in [('readiness_rpc_entry','user_rpc_entry'),('readiness_rpc_return','user_rpc_return')]:
         stages[name]=deepcopy(stages[source]);stages[name]['selected_only']=False
-    stages['user_entry'].setdefault('remove',[]).extend(['readiness_rpc_entry','readiness_rpc_return'])
+    stages['user_entry'].setdefault('remove',[]).extend(['readiness_rpc_entry','readiness_rpc_return','owner_call','owner_return'])
     stages['user_entry']['capture']['backtrace']='user_wait()'
     stages['user_entry']['static_add']=['user_rpc_entry','user_rpc_return','user_path']
     stages['user_outer_return']['capture']['backtrace']='user_wait()'
@@ -104,7 +113,23 @@ def stage_readiness(config,image):
     result.update(image=str(image),sha256=hashlib.sha256(raw).hexdigest(),text_vm=text.address,
                   fat_offset=raw.find(m.data[:32]),initial=['lsd_entry'])
     result['stages']['lsd_entry']=dict(vm=entry,capture=dict(caller='word(rsp)',backtrace='user_wait()'),static_add=['user_entry','readiness_rpc_entry','readiness_rpc_return'])
-    return result
+    return stage_current_owner(result,Path(image).parents[2]/'usr/lib/system/libxpc.dylib')
+
+def stage_current_owner(config,image):
+    # R5 measured candidate motivates this executed call/return witness.
+    # Never infer its ownership from the retained frame walk.
+    import hashlib
+    from xsim.macho import MachO
+    raw=image.read_bytes();m=MachO(raw)
+    vm=0x289ef;offset=m.file_offset(vm)
+    if m.data[offset:offset+5]!=bytes.fromhex('e8cc040000'):
+        raise ValueError('measured original libxpc call bytes differ')
+    text=next(s for s in m.segments if s.name=='__TEXT')
+    config['images']['owner_xpc']=dict(image='/usr/lib/system/libxpc.dylib',sha256=hashlib.sha256(raw).hexdigest(),text_vm=text.address,fat_offset=raw.find(m.data[:32]))
+    config['stages']['owner_call']=dict(vm=vm,image='owner_xpc',select_thread=True,capture=dict(owner='owner_begin(r)'),static_add=['owner_return'])
+    config['stages']['owner_return']=dict(vm=vm+5,image='owner_xpc',selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['owner_call'])
+    config['stages']['lsd_entry']['static_add'].append('owner_call')
+    return config
 
 def render(config,source_root=None):
     from tools.observe_native_volume_attributes import render as volume_render
@@ -112,7 +137,7 @@ def render(config,source_root=None):
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")

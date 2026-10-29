@@ -43,8 +43,17 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
         symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
-        stages=dict(lsd_entry=dict(vm=symbols['demux'],static_add=['entry'],capture=dict(backtrace='user_wait()')),entry=dict(vm=symbols['transport'],once=False,capture=dict(transport='user_enter(r)'),next_address='word(rsp)',add=['return']),
-                    **{'return':dict(vm=0,capture=dict(transport='user_leave(r)'))})
+        disassembly=subprocess.check_output(['objdump','-d',str(d/'fixture')],text=True)
+        call_line=next(l for l in disassembly.splitlines() if 'call' in l and '<transport>' in l)
+        call_pc=int(call_line.split(':')[0],16)
+        transport_body=disassembly.split('<transport>:',1)[1].split('\n\n',1)[0]
+        ret_line=next(l for l in transport_body.splitlines() if '\tret' in l)
+        transport_ret=int(ret_line.split(':')[0],16)
+        stages=dict(lsd_entry=dict(vm=symbols['demux'],static_add=['entry','owner_call'],capture=dict(backtrace='user_wait()')),
+                    owner_call=dict(vm=call_pc,select_thread=True,capture=dict(owner='owner_begin(r)'),static_add=['owner_return']),
+                    owner_return=dict(vm=call_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['owner_call']),
+                    entry=dict(vm=symbols['transport'],once=False,capture=dict(transport='user_enter(r)'),static_add=['return']),
+                    **{'return':dict(vm=transport_ret,capture=dict(transport='user_leave(r)'))})
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -61,6 +70,13 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertTrue(all(len(e['lifetime'])==4 for e in record['events']))
             entry=next(e for e in record['events'] if e['kind']=='entry')['transport']
             returned=next(e for e in record['events'] if e['kind']=='return')['transport']
+            owner_call=next(e for e in record['events'] if e['kind']=='owner_call')['owner']
+            owner_return=next(e for e in record['events'] if e['kind']=='owner_return')['owner']
+            self.assertEqual(entry['original_call'],owner_call)
+            self.assertEqual(owner_return['entry'],owner_call)
+            self.assertTrue(owner_return['lifetime_matches'])
+            self.assertTrue(owner_return['stack_matches'])
+            self.assertEqual(owner_return['raw_result'],0)
             self.assertEqual(entry['packet']['id'],704)
             self.assertEqual(entry['packet']['ool'][0]['size'],3039)
             self.assertEqual(returned['entry']['packet'],entry['packet'])
@@ -111,7 +127,7 @@ class StagingTests(__import__('unittest').TestCase):
         from types import SimpleNamespace
         raw=bytearray(64);struct.pack_into('<Q',raw,8,0x1234)
         fake=SimpleNamespace(data=bytes(raw),commands=[(0x80000028,0,24)],segments=[SimpleNamespace(name='__TEXT',address=0x100000000)])
-        with patch('pathlib.Path.read_bytes',return_value=bytes(raw)),patch('xsim.macho.MachO',return_value=fake):
+        with patch('pathlib.Path.read_bytes',return_value=bytes(raw)),patch('xsim.macho.MachO',return_value=fake),patch('tools.observe_native_user_container.stage_current_owner',side_effect=lambda c,p:c):
             config=stage_readiness(original,image)
         self.assertEqual(config['stages']['lsd_entry']['vm'],0x100001234)
         self.assertEqual(config['initial'],['lsd_entry'])
@@ -128,3 +144,33 @@ class StagingTests(__import__('unittest').TestCase):
         result=ns['user_chain'](dict(rbp=0x1100,rsp=0x1000))
         self.assertEqual(result['candidates'][0]['return_pc'],0)
         self.assertIsNone(result['candidates'][0]['preceding_bytes'])
+
+    def test_executed_original_call_pairs_only_matching_transport_lifetime(self):
+        from tools.observe_native_user_container import HELPERS
+        ns={};exec(HELPERS,ns)
+        key=(17,'100',18,'101');ns['user_key']=lambda:key
+        r=dict(rsp=0x1000,rip=0x2000,rdi=0x3000,rsi=3,rdx=44,rcx=128,rax=0)
+        entry=ns['owner_begin'](r)
+        self.assertEqual(entry['return_pc'],0x2005)
+        self.assertEqual(entry['arguments']['rdi'],0x3000)
+        result=ns['owner_end'](r)
+        self.assertTrue(result['lifetime_matches']);self.assertTrue(result['stack_matches'])
+        self.assertIsNone(ns['user_owner'])
+        ns['owner_begin'](r);ns['user_key']=lambda:(17,'100',18,'102')
+        self.assertFalse(ns['owner_end'](dict(r,rsp=0x1008))['lifetime_matches'])
+
+    def test_original_call_staging_checks_bytes_and_keeps_four_sites(self):
+        from tools.observe_native_user_container import stage_current_owner
+        from types import SimpleNamespace
+        from pathlib import Path
+        config=dict(images={},stages=dict(lsd_entry=dict(static_add=['user_entry','readiness_rpc_entry','readiness_rpc_return'])))
+        raw=bytes.fromhex('e8cc040000')+bytes(32)
+        fake=SimpleNamespace(data=raw,file_offset=lambda vm:0,segments=[SimpleNamespace(name='__TEXT',address=0)])
+        with patch('pathlib.Path.read_bytes',return_value=raw),patch('xsim.macho.MachO',return_value=fake):
+            c=stage_current_owner(config,Path('/fixture'))
+        self.assertEqual(len(c['stages']['lsd_entry']['static_add']),4)
+        self.assertEqual(c['stages']['owner_return']['vm'],0x289f4)
+        self.assertEqual(c['stages']['owner_call']['static_add'],['owner_return'])
+        self.assertTrue(c['stages']['owner_return']['selected_only'])
+        with patch('pathlib.Path.read_bytes',return_value=bytes(32)),patch('xsim.macho.MachO',return_value=SimpleNamespace(data=bytes(32),file_offset=lambda vm:0)):
+            with self.assertRaisesRegex(ValueError,'call bytes differ'):stage_current_owner(config,Path('/fixture'))

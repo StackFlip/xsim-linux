@@ -1,7 +1,53 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-lsd-receive-owner-20261029-r4/report.md
-Next: After measured original main entry, identify the caller owning lsd's current receive and measure userContainerURL through its real request, response and caller return within unchanged bounds.
+Evidence: .cache/evidence/native-lsd-receive-owner-20261029-r5/report.md
+Next: Preserve the executed libxpc call and transport return witness, then measure userContainerURL through its actual request, response and external return within unchanged bounds.
+
+
+
+## Executed original caller and transport returns, 2026-10-29
+
+Evidence: `.cache/evidence/native-lsd-receive-owner-20261029-r5/report.md`.
+The committed R4 corrected source runs first without edits. Original lsd167/
+birth2477431 executes main, then68 transport entries and67 returns; one receive
+remains pending. No overflow occurs. Raw frame candidates remain unvalidated.
+
+The measured libxpc candidate then motivates one executed original call/return
+site pair. Both sites authenticate backing inode/device, full original image
+hash and live instructions. Run2 lsd155/birth2564690 and run3 lsd154/birth2595582
+each execute main, the call at libxpc VM0x289ef and return at0x289f4. Each bracket
+contains two joined request716209/response716309 exchanges with transport return0,
+then the original caller returns0 with matching process/thread births and stack
+pointer. This establishes that call's ownership without interpreting frame walks.
+Run2 has9 entries/8 returns; run3 has126/125; each retains one pending receive.
+No userContainerURL event, its external return, volume result, registration
+completion, backend cause or acceptance follows. Historical Blocker is unchanged.
+
+All three original helper exits are1 without observed public spawn/wait returns;
+all three parents execute main and activation call/return. Pre-attachment intervals
+are225.435497/258.403048/205.713114seconds; debugger intervals are75.603073/
+43.848475/96.711204seconds. All checked detach results pass TracerPid0, and all
+registration completion refusals remain. No fourth original replay occurs.
+
+Four594-file frozen generations remain. Qualification passes138 for the original
+corrected source,140 for the first candidate, then refuses a synthetic fixture
+that removed its final sites before the fault. The final generation passes140,
+zero skips, including the executed call/transport/caller-return path and ordinary
+signal/trap/fault qualification before original use. No broad discovery runs.
+Only the allowed user-container observer, its test and this note change.
+
+Fresh full DMG, ten-provider, snapshot and exact server provenance authentication
+pass on existing va1p/provider65425a4d/serverb8940fae. All three transaction
+restorations, both owned recovery equalities and separate final provider/device/
+exposure/account equality with quiet tracer-free census pass. Auxiliary ends
+stopped137. Full mutable-prefix equality is not claimed. R4's three originals,
+one preparation refusal, three source generations and earlier evidence remain.
+No provider/backend, retained runner, other owner, shared gate/metric, index,
+staging, commit, push or delegate change. Commit pending coordinator; provider
+stops and the saved GLM restriction remain. Next measure userContainerURL through
+its actual external return; the narrow current-call witness ends this round.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Bounded receive ownership capture, 2026-10-29
