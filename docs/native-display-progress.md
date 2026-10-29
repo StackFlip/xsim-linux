@@ -1,7 +1,42 @@
 ## Status
-Blocker: Original lsd's directory enumeration returns nil because the installed getattrlist adapter rejects packed invalid attributes with errno45 before copying output; app registration still has no measured return.
-Evidence: .cache/evidence/display-database-bootstrap-20261029-r5/report.md
-Next: Follow the original false return from isLightweightSystemServer into its next operation and object consumers, retaining the missing registration return and queued kernel demand.
+Blocker: Original registration client's registerApplication: returns false after database mapping retries fail with Cocoa4097; asynchronous database seeding completion remains unmeasured.
+Evidence: .cache/evidence/display-false-branch-database-20261029-r6/report.md
+Next: Follow the original asynchronous seeding and mapdb endpoint operations after synchronous bootstrap returns with output01 to locate the client's mapping failure.
+
+## False defaults branch and synchronous database bootstrap, 2026-10-29
+
+Original lsd9996/birth2882368 executes userContainerURL after the measured
+isLightweightSystemServer AL0. The defaults receiver is unchanged. Its lower
+container query returns a nonnull container and the original path getter returns
+the InternalDaemon path. The resulting URL is precisely the object consumed by
+original objc_release. The same database execution context flows through setup,
+lookup and beginServerDBBootstrap:. The actual lower selector creates the thread
+context; the actual callback initializes its builder and calls
+createAndSeedLocalDatabase:. That call returns with its output byte changed from
+00 to01; callback and synchronous bootstrap both return. Raw RAX is not a status.
+Async seeding completion is not measured. Full authenticated calls, returns,
+identities, original bytes and lower request/response joins are retained.
+
+The original Preferences client's registerApplication: now logs Boolean0 after
+Cocoa4097 database-mapping retries. Its later nonnull application proxy describes
+itself as INVALID. The earlier helper exit1 is separate from these API results.
+No successful registration or GUI is claimed. Installed getattrlist rejection
+and prior shared-memory consumption evidence remain preserved.
+
+Frozen593-file source2 passes111 pre-attach checks;14 affected and115 normal
+staged checks pass. The fixture preserves ordinary signal, trap and final fault.
+Preparations and refusals are retained; only original2 launches originals.
+Controller cleanup ends with failure null, broader observation_qualified false,
+five staging reversals, no observer cleanup errors and candidate ECHILD. The
+128MiB backend cap is unchanged. Automatic and independent accepted restoration
+pass supervisor10391/birth2941476, server10399/birth2941494, ten providers,687
+assets and owner/Mach/input/bridge/quiet checks. Bridge2975466 stays live.
+No provider repair, shared gate, metric or acceptance change. No full discovery.
+
+Evidence: `.cache/evidence/display-false-branch-database-20261029-r6/report.md`.
+Changes unstaged; commit pending coordinator. Saved provider stops and GLM
+small-task-only through2026-11-02T10:00Z remain in force.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original defaults branch after the system container URL, 2026-10-29
 

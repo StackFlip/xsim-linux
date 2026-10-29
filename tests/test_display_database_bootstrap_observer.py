@@ -16,7 +16,7 @@ ORDER=['directory_request','directory_conversion','directory_converted','directo
        'filter_branch','filter_tail','public_entry','adapter_entry','adapter_at','attribute_copy',
        'option_filter','adapter_return','public_return','directory_lower_return','directory_producer','directory_error_create',
        'directory_error_created','directory_produced','directory_result','error_domain','error_code',
-       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result']
+       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result','false_request','false_query','false_response','false_path','false_result','false_release','sync_request','sync_result','context_result','context_set','context_get','bootstrap_request','bootstrap_entry','bootstrap_lower_request','bootstrap_lower_response','bootstrap_block_call','builder_init','builder_initialized','builder_request','builder_result','bootstrap_block_return','bootstrap_result']
 
 class DirectoryTests(unittest.TestCase):
     def configuration(self):
@@ -39,7 +39,7 @@ class DirectoryTests(unittest.TestCase):
             d=Path(tmp)
             assembly=['.text','.global capture','capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp']
             for i,n in enumerate(ORDER):
-                assembly += ['lea data(%rip),%rdi','lea data(%rip),%rsi','lea data(%rip),%rdx','lea data(%rip),%rax','lea data(%rip),%rbx','lea data(%rip),%r9','lea data(%rip),%r12','mov $32,%ecx','mov $32,%r8d','mov $32,%r9d','.global s%d'%i,'s%d: nop'%i]
+                assembly += ['lea data(%rip),%rdi','lea data(%rip),%rsi','lea data(%rip),%rdx','lea data(%rip),%rax','lea data(%rip),%rbx','lea data(%rip),%r9','lea data(%rip),%r12','lea data(%rip),%r13','mov $32,%ecx','mov $32,%r8d','mov $32,%r9d','.global s%d'%i,'s%d: nop'%i]
                 if n in ('directory_producer','directory_error_create','filter_branch'):
                     displacement={'directory_producer':0x337d8-0x211ac,'directory_error_create':0x337c0-0x15077,'filter_branch':0x37cc8-0x261a0}[n]
                     assembly+=['jmp skip%d'%i,'.org s%d+%d'%(i,displacement),'.quad slot','skip%d:'%i]
@@ -60,8 +60,8 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 c['stages'][n].pop('image',None);c['stages'][n]['vm']=syms['s%d'%i]
             c['stages']['legacy_call'].pop('image',None)
             c['stages']['legacy_call']['vm']=syms['legacy_site']
-            c['stages']['defaults_branch_result']['finish']=False
-            c['stages']['defaults_branch_result']['once']=False
+            c['stages']['bootstrap_result']['finish']=False
+            c['stages']['bootstrap_result']['once']=False
             c['stages']['directory_request']['capture']=dict(path='rdx',error_out='r9',birth='thread_birth()')
             c['stages']['directory_result']['capture']=dict(value='rax',birth='thread_birth()')
             (d/'gdb').write_text(render(c))
