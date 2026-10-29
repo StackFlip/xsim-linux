@@ -29,20 +29,18 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed kernel `4a574b2`,
+The [current inventory](current-blockers.md) includes committed kernel `f24bb3d`,
 display `5b55edc` and auxiliary `27cbbf2` on 2026-10-29, from metrics checkpoint
-`55bda1e`. Kernel r8 authenticates the public demand event and successful void
-callback's job-start route, without consuming the pending lookup. Auxiliary r7
-measures the system-container path, its copy and the URL initializer's nonnull
-return; the next URL consumer remains unmeasured. These component observations
-add no distinct obstacle or numerical clear. Display r6 measures synchronous
-bootstrap and false registration, without clearing the installed rejection;
-mapping distinctness stays held. Committed kernel `f24bb3d` is queued next;
-live kernel r10, display r7 and auxiliary r8 stay excluded.
-Packed-layout contract `30ae81a` is read-only preparation with no installed repair.
-The balance remains 75 new, 63 cleared and 12 remaining; it is not the number of
-index rows or tree nodes. October 29 still adds one and clears one. Historical
-rows through October 28 remain unchanged. All four GUI acceptance checks remain false.
+`0a3b714`. Kernel r9 measures the per-user demand children's pre-exec exit3
+branch; its backing account lookup remains held without a distinct count.
+Auxiliary r7 measures the system-container path/copy/URL initializer return;
+display r6 measures synchronous bootstrap and false registration with Cocoa4097 held.
+No original process advancement or clear follows from this kernel checkpoint.
+Committed display `ce6e239` is queued next; live kernel r10, display r8 and auxiliary r8
+stay excluded; packed-layout contract
+`30ae81a` remains offline/uninstalled. Counts stay75 new,63 cleared,12 remaining;
+October29 adds one and clears one across18 daily rows. GUI acceptance stays0/4.
+See [the r9 decision](#kernel-demand-child-r9-2026-10-29) for distinctness and limits.
 
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
@@ -2499,3 +2497,19 @@ and display `5b55edc`, counted packed-invalid rejection and held Cocoa4097 mappi
 failure remain. Live kernel r9/display r7/auxiliary r8 are excluded; contract
 `30ae81a` stays offline/uninstalled. All receiving holds, saved provider stops and
 the GLM small-task restriction until2026-11-02T10:00Z remain.
+
+## Kernel demand child r9, 2026-10-29
+
+Evidence: `.cache/evidence/filesystem-identity-demand-child-20261029-r9/{report.md,finalization.json,large/event-summary.json}` and linked receipts. Source and note are pinned to `f24bb3d`, not the live r10 tree.
+
+Committed `f24bb3d` authenticates demand job `com.apple.launchd.peruser.1000`, UID 1000 and intended program `/sbin/launchd`. Ten fresh children have authenticated births, mappings, ABI `__exit(3)` at caller `0x10001d509`, and actual debugger exit 3 on the getpwuid-null branch of `_job_postfork_become_user`. Intended program is no completed exec. Linux executable mldr and the mapped host launchd image are separately pinned. The actual getpwuid return and backing account lookup cause remain unmeasured. No consuming lookup receive, handler return or lsd advancement follows, and absent receives establish no backend defect.
+
+Run1 preserves child135/birth3004873's producer result before unrelated iokitd exec invalidates inherited breakpoints. Its host observer errors and detaches after 8.713689 seconds; server coverage is 140.306575 seconds/1720 events. Run2 narrows retention to the per-user job, records pre-exec identity and authenticates sites by PID/address. Its ten child PID/birth pairs are 136/3040259, 138/3041322, 140/3042458, 142/3043530, 150/3044723, 158/3045890, 162/3047038, 165/3048181, 167/3049400 and 169/3050676. Helper133/birth3039295, audit27/version46, lookup404 joins host launchd38 receive9227 in actual set1799. Helper188/server196 packet bodies match after24/32-byte headers; earlier3075 is another transaction and original launchd_sim62 is separate. Run2 host coverage is142.975800 seconds; server140.305166 seconds/1358 events stays below2000. No pending copy-out or message-sized receive occurs on the configured host/server routes. Other APIs and times remain outside that absence. Helper command exit1 after127.307339 seconds is no function return.
+
+The two pre-attach suites pass20 and21 checks, separately from the coordinator-recorded21 normal staged checks. Three initial standalone failures retain combined streams but lack separate elapsed receipts; corrected standalone qualification passes without claiming Linux child syscall-stop completeness. Launcher1 fails imports before a controller; launcher2 passes20 checks then refuses an unused input; launcher3/4 qualify before run1/2. Final compilation first fails on root-owned pycache, then passes with DATA pycache; whitespace passes. The child's finalization records no normal staged hook or broad discovery; the later coordinator qualification does not erase those limits or establish a green full suite. Prior provenance, discovery and receiving exclusions persist.
+
+Both independent stopped restorations pass for ten providers' hashes/modes/owners, the accepted marker, absent added dependency and stopped xsim-native. No atime/ctime equality is claimed. Both runs reuse fir5p and frozen provider8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053/server71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da. Image pins are DMGe27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29, launchd_sim8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3, lsdc80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1. Linux mldr SHA c14abf16b844692ddb1f63d5ce4fd9367fbbddaafff40b22b54d02a03aff4106 differs from mapped host launchd SHA cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9. No fresh enumeration; retained -13 and receiving-unqualified candidate remain. XNU bsd/sys/wait.h:144-158 distinguishes actual exit from signal status; actual debugger exit3 is used here. Predecessor verification preserves r8 pins/restorations and historical event ceilings.
+
+Count decision: zero new and zero cleared. This is a pre-exec producer checkpoint within the pending helper-lookup investigation, with no original Apple process advancement. Compare the October 27 account-staging/launchctl explicit-start scope, the October 13 postfork/null-prepare and inherited-kqueue scopes, the duplicate credentials/kqueue-spawn/mldr-lifecycle/posix-spawn/wait-publication classifications, and the October 25 numeric-credential AccessibilityUtilities clear. None joins this child's backing getpwuid lookup to an existing producer or proves a distinct lower obstacle. Retain that lower cause as held, without assigning equality, a backend defect or another count. Ten children repeating this branch are one observation scope. Preserve zero FSID, retained -13, FILEID/PARENTID and bv1p receiving holds. Counts remain 75 new, 63 cleared, 12 remaining across 18 daily rows; October 29 has one new and one clear, GUI 0/4.
+
+Next measure the actual getpwuid(1000) return and its backing account lookup before a separate compatible repair, then join the pending consuming receive. Display5b55edc and auxiliary27cbbf2 remain integrated; Cocoa4097 stays held and packed-invalid stays counted. Live kernelr10/displayr7/auxr8 are excluded; contract30ae81a stays offline/uninstalled. Saved provider stops and the GLM small-task restriction until2026-11-02T10:00Z persist.
