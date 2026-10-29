@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class BootstrapObserverTests(unittest.TestCase):
     def test_selected_header_keeps_precall_size_separate_from_send_size(self):
         from tools.observe_filesystem_identity_bootstrap import selected_header_valid
-        entry=dict(send=24,options=0x314003,caller_auth={},packet=dict(hex='1315000000000000031300000314000000000000ff030000',size=0,bits=0x1513,remote=4867))
+        entry=dict(site=dict(sha256='c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61'),caller_bytes='e8bf970000',send=24,receive=56,port=5123,options=0x314003,caller_auth=dict(sha256='0d730187419b58ca5f5f86c57eb2f4295f302b288b4c1b8b0ba4470006b284eb',file_offset=23635,instruction_bytes='89c38d83feffffef83f80e0f872f0100'),packet=dict(hex='1315000000000000031300000314000000000000ff030000',size=0,bits=0x1513,remote=4867,local=5123,id=1023))
         self.assertTrue(selected_header_valid(entry))
         for bad in [{**entry,'send':23},{**entry,'options':2},{**entry,'caller_auth':{'error':'unverified'}},{**entry,'packet':{**entry['packet'],'remote':0}},{**entry,'packet':{**entry['packet'],'bits':0x80001513}}]:
             self.assertFalse(selected_header_valid(bad))
@@ -267,3 +267,97 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 else:self.assertIn('handled=5',result.stdout)
             finally:
                 if p and p.poll() is None:p.kill();p.wait()
+
+    def test_real_selected_seven_argument_success_refusals_and_signals(self):
+        # Keep every preparation's executable, debugger streams and events.
+        for case in ['success','id','options','send','remote','local','disposition','complex','caller','alarm','detach']:
+            with self.subTest(case=case):
+                self.selected_fixture(case)
+
+    def selected_fixture(self,case):
+        import struct
+        out=Path(tempfile.mkdtemp(prefix='selected-notify-fixture-',dir='/mnt/DATA/xsim-linux-cache'))
+        binary=out/'fixture';src=out/'fixture.c'
+        src.write_text(r'''
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+volatile sig_atomic_t count;
+void h(int s){count++;}
+uint32_t response[14]={0,56,0,0,0,1123};
+__attribute__((noinline)) long transport(void *p,long o,long s,long r,long port,long timeout,long notify,void *rcv){
+((uint32_t*)rcv)[5]=1123; return 0;}
+__attribute__((noinline)) long mach_overwrite(void *p,long o,long s,long r,long port,long timeout,long notify,void *rcv){
+long result=transport(p,o,s,r,port,timeout,notify,rcv); ((uint32_t*)p)[5]=2123; return result+7;}
+__attribute__((noinline)) long mach_api(void *p,long o,long s,long r,long port,long timeout,long notify){
+long result=mach_overwrite(p,o,s,r,port,timeout,notify,response); ((uint32_t*)p)[5]=3123; return result+10;}
+__asm__(".text\n.global invoke\ninvoke:\npush %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmovq $99,(%rsp)\ncall mach_api\n.global selected_return\nselected_return: leave\nret\n");
+long invoke(void*,long,long,long,long,long);
+int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
+FILE *f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
+uint32_t p[14]={0x1513,0,9123,9379,0,1023};long opts=0x314003,send=24;
+int mode=atoi(argv[3]);
+if(mode==1)p[5]=1022;if(mode==2)opts=3;if(mode==3)send=23;
+if(mode==4)p[2]=0;if(mode==5)p[3]=0;if(mode==6)p[0]=0x1413;if(mode==7)p[0]|=0x80000000;
+p[5]=200;invoke(p,3,40,56,p[3],0);
+for(int i=0;i<2;i++){p[5]=mode==1?1022:1023;printf("api=%ld\n",invoke(p,opts,send,56,p[3],0));}
+raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);
+if(mode==9)raise(SIGALRM);else *(volatile int*)0=1;}
+''')
+        subprocess.run(['gcc','-O0','-g','-no-pie','-fno-omit-frame-pointer',str(src),'-o',str(binary)],check=True,capture_output=True)
+        symbols={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
+        mode={'success':0,'id':1,'options':2,'send':3,'remote':4,'local':5,'disposition':6,'complex':7,'caller':8,'alarm':9,'detach':10}[case]
+        ready=out/'ready';go=out/'go'
+        with (out/'host.stdout').open('wb') as host_out,(out/'host.stderr').open('wb') as host_err:
+            p=subprocess.Popen([str(binary),str(ready),str(go),str(mode)],stdout=host_out,stderr=host_err)
+        try:
+            deadline=time.monotonic()+5
+            while not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
+            self.assertTrue(ready.exists(),str(out))
+            pin=hashlib.sha256(binary.read_bytes()).hexdigest();address=symbols['selected_return']
+            data=binary.read_bytes()
+            # Non-PIE fixture text is mapped at VA 0x400000 with matching file offset.
+            caller=dict(sha256=pin,file_offset=address-0x400000,instruction_bytes=data[address-0x400000:address-0x400000+16].hex())
+            if case=='caller':caller['file_offset']+=1
+            raw=Path('/proc',str(p.pid),'stat').read_text()
+            config=dict(pid=p.pid,starttime=raw[raw.rindex(')')+2:].split()[19],directory=str(out),seconds=.3 if case=='detach' else 5,fixture_go=None if case=='detach' else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},selected_header_only=True,selected_caller=caller,sites=[dict(name=n,address=symbols[n]) for n in ['mach_api','mach_overwrite','transport']])
+            (out/'config.json').write_text(json.dumps(config))
+            cmd=['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(ROOT/'tools/observe_filesystem_identity_bootstrap.py')]
+            started=time.monotonic()
+            result=subprocess.run(cmd,env={**os.environ,'XSIM_BOOTSTRAP_CONFIG':json.dumps(config)},capture_output=True,timeout=15)
+            (out/'gdb.stdout').write_bytes(result.stdout);(out/'gdb.stderr').write_bytes(result.stderr)
+            (out/'receipt.json').write_text(json.dumps(dict(command=cmd,exit_code=result.returncode,elapsed=time.monotonic()-started,fixture_sha256=pin)))
+            rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
+            if case in ['id','options','send','remote','local','disposition','complex','caller']:
+                self.assertEqual(len([r for r in rows if r['kind']=='selected_header_refused']),1,str(out))
+                self.assertFalse([r for r in rows if r['kind']=='mach_api_entry'],str(out))
+                self.assertIn('detach',[r['kind'] for r in rows],str(out));return
+            self.assertFalse([r for r in rows if r['kind']=='error'],str(out))
+            if case=='detach':
+                self.assertIn('detach',[r['kind'] for r in rows]);go.touch();return
+            entries=[r['entry'] for r in rows if r['kind']=='mach_api_entry']
+            self.assertEqual(len(entries),2,str(out))
+            self.assertNotEqual(entries[0]['occurrence'],entries[1]['occurrence'])
+            for entry in entries:
+                self.assertEqual(entry['packet']['size'],0)
+                self.assertEqual(entry['notify'],99)
+                nested=[r for r in rows if r['kind']=='mach_overwrite_entry' and r['entry']['parent_occurrence']==entry['occurrence']]
+                self.assertEqual(len(nested),1)
+                overwrite=nested[0]['entry']
+                self.assertNotEqual(overwrite['buffer'],entry['buffer'])
+                rpc=next(r for r in rows if r['kind']=='transport_entry' and r['entry']['parent_occurrence']==overwrite['occurrence'])['entry']
+                for api,observed,expected,mid in [('transport',rpc,0,1123),('mach_overwrite',overwrite,7,1123),('mach_api',entry,17,3123)]:
+                    ret=next(r for r in rows if r['kind']==api+'_return' and r['entry']['occurrence']==observed['occurrence'])
+                    self.assertEqual(ret['result'],expected)
+                    if expected==0:self.assertEqual(ret['response']['id'],mid)
+                    if api=='mach_api':
+                        self.assertEqual(ret['entry']['buffer'],entry['packet']['address'])
+                        self.assertEqual(ret['raw_receive']['id'],3123)
+            self.assertIn('terminal_signal' if case=='alarm' else 'detach',[r['kind'] for r in rows])
+            p.wait(timeout=5)
+            self.assertIn('handled=2',(out/'host.stdout').read_text())
+        finally:
+            if p.poll() is None:p.kill();p.wait()

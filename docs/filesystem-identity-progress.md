@@ -1,7 +1,41 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
 Evidence: .cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/report.md
-Next: Qualify the corrected selected libnotify1023 observation against the exact installed API image and real seven-argument entry/return fixtures before its next owned capture.
+Next: Qualify selected client wire boundaries and receiver request/reply occurrences to join the pending original invocation without treating reused pointers or numeric RPC codes as identity.
+
+
+## Coordinator selected API and nested transport checkpoint, 2026-10-30
+
+The [R27 review](../.cache/evidence/filesystem-identity-selected-notify-20261030-r27/coordinator-review.json) verifies the exact three source hashes, frozen inputs, original events and both scoped stopped restorations. R27 closes2/3. Attempt2's actual original libnotify caller enters the exact installed seven-argument API with rawsize0, ID1023, options0x314003 and fresh right names4611/2307. The same thread/stack then enters the nested transport. API occurrence37 parents transport occurrence38; this observer-local38 is not wire RPC operation38. Both entries remain pending at detach.
+
+The later numeric-PID RPC38/reply0 is outside that observer interval and proves no exact transaction or public return. Pointer/kmsg reuse, equal bytes and timestamps cannot supply missing channel/request/right lifetime. First unrelated-ID200 refusal and all preparation/source distinctions remain. Fresh strict44/all14 precedes each original; the normal hook is a separate check. Parent operation35/output0/-305, no805/helper completion, finite-tail/terminal timing/red-suite and timestamp/restoration limits remain held. Original note/report preimages are preserved under `.cache/large/coordinator-kernel-r27-preimage-20261030/`.
+
+The next narrow interface adds selected receiver mode and minimal client serialized wire boundaries with real occurrence/alignment/refusal tests. It targets exact request/reply attribution first; continuous right allocation history remains unproved unless actually covered, and is not a prerequisite to recording a bounded transaction result. No server/backend/protocol expansion or reused historical PID/right is authorized.
+
+
+## Selected libnotify API and nested transport pending, 2026-10-30 r27
+
+R27 closes2/3. Exact installed c063 seven-argument ABI and real selected-mode
+fixtures qualify44 tests/all14 inputs/zero skips before each original attempt.
+Attempt1's earlier ID200 refusal is retained; after restoration, corrected
+candidate selection and an unrelated-call fixture qualify again. Attempt2 joins
+fresh child45/Linux173/birth6464050 to original notify call0x1c4e/return0x1c53,
+ID1023/options0x314003/send24/receive56/raw size0, fresh destination4611 and
+local2307, then its nested host transport entry. Both remain pending at bounded
+detach; no public return/reply or exact server transaction/right lifetime joins.
+Later server call38/reply0 is not the API return; local occurrence38 is also
+independent of wire opcode38. Operation35/MIG_NO_REPLY and no deferred805/helper
+completion remain. Five inner floors plus controller floor pass per attempt.
+Both independent stopped provider/marker/dependency/account restorations pass;
+owner stopped. Runtime/provider/server and12 fixed inputs/bounds unchanged.
+Historical red suites, tail/alarm/death/timestamp limits remain. No gate, metric,
+acceptance or Blocker clearance; normal staged/live/returned qualifications stay
+separate. Next requires a separately granted receiver observer/test interface
+for exact server ingress/response identity. Only the three owned paths changed,
+unstaged; no git add/commit/push. Evidence:
+.cache/evidence/filesystem-identity-selected-notify-20261030-r27/report.md.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Coordinator selected-child snapshot checkpoint, 2026-10-30

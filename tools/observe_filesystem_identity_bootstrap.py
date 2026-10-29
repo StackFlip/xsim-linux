@@ -186,7 +186,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={};wake_pairs={};submission_pairs={};submission_active={}
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={};wake_pairs={};submission_pairs={};submission_active={};mach_serial=[]
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -460,13 +460,24 @@ def run():
                     entry=pending.pop((key,kind[:-7]),None);result=reg('rax');count=result if result<0x80000000 else 0
                     emit('event_return',api=kind,result=result,entry=entry,bytes=memory(entry['buffer'],min(count,entry['capacity'],64)*entry['size']).hex() if entry and count else None,frames=caller_chain());self.enabled=False
                 elif kind in ('transport','mach_api','mach_overwrite'):
-                    if c.get('selected_header_only') and (not reg('rsi')&1 or reg('rdx')!=24):return False
+                    parents=[v for k,v in pending.items() if len(k)==3 and k[0]==key and k[1] in ('mach_api','mach_overwrite','transport')]
+                    parent=max(parents,key=lambda v:v['occurrence']) if parents else None
+                    if c.get('selected_header_only') and kind!='mach_api' and parent is None:return False
                     caller=word(rsp)
                     try:caller_auth=auth(caller)
                     except Exception as e:caller_auth=dict(error=str(e),address=caller)
-                    entry=dict(api=kind,site=auth(reg('rip')),options=reg('rsi'),send=reg('rdx'),receive=reg('rcx'),port=reg('r8'),buffer=(word(rsp+16) if kind!='mach_api' else 0) or reg('rdi'),caller=caller,caller_auth=caller_auth,rsp=rsp)
+                    entry=dict(api=kind,site=auth(reg('rip')),options=reg('rsi'),send=reg('rdx'),receive=reg('rcx'),port=reg('r8'),buffer=reg('rdi') if kind=='mach_api' else word(rsp+16),caller=caller,caller_auth=caller_auth,rsp=rsp,timeout=reg('r9'),notify=word(rsp+8),thread=list(key),occurrence=len(mach_serial)+1,parent_occurrence=parent['occurrence'] if parent else None)
+                    mach_serial.append(entry['occurrence'])
                     entry['packet']=packet(reg('rdi'),entry['send']) if entry['options']&1 else None
-                    if c.get('selected_header_only') and not selected_header_valid(entry):
+                    entry['caller_bytes']=memory(caller-5,21).hex()
+                    # Earlier startup APIs are outside this selected invocation.
+                    # Still refuse every mismatch once ID, options or caller selects it.
+                    if c.get('selected_header_only') and kind=='mach_api' and not (
+                            (entry['packet'] and entry['packet']['id']==1023)
+                            or entry['options']==0x314003
+                            or (caller_auth.get('sha256')=='0d730187419b58ca5f5f86c57eb2f4295f302b288b4c1b8b0ba4470006b284eb' and caller_auth.get('file_offset')==23635)):
+                        return False
+                    if c.get('selected_header_only') and kind=='mach_api' and not selected_header_valid(entry,c.get('selected_caller')):
                         emit('selected_header_refused',entry=entry,frames=caller_chain())
                         raise ValueError('selected header/caller refused')
                     pending[(key,kind,rsp+8)]=entry;emit(kind+'_entry',entry=entry,frames=caller_chain())
@@ -475,7 +486,7 @@ def run():
                     entry=pending.pop((key,kind[:-7],rsp),None)
                     response=packet(entry['buffer'],entry['receive']) if entry and reg('rax')==0 and entry['options']&2 else None
                     if c.get('select_705') and response and response['id']==705:selected_threads.add(key)
-                    emit(kind,entry=entry,result=reg('rax'),response=response,frames=caller_chain());self.enabled=False
+                    emit(kind,entry=entry,result=reg('rax'),response=response,raw_receive=packet(entry['buffer'],entry['receive']) if entry and entry['options']&2 else None,frames=caller_chain());self.enabled=False
                 elif kind in ('block_call','reply_call','function_call'):
                     if c.get('select_705') and key not in selected_threads:return False
                     target=reg('rcx') if kind=='function_call' else word(reg('rdi')+16)
@@ -621,13 +632,20 @@ def configure_selected_child(pid, directory, identity=None):
     return dict(pid=pid,starttime=stat[stat.rindex(')')+2:].split()[19],directory=str(directory),images=images,sites=sites,selected_header_only=True)
 
 
-def selected_header_valid(entry):
+def selected_header_valid(entry, caller=None):
     # The API's send size is authoritative here; retain the caller's raw
     # msgh_size independently, including the measured pre-call zero.
     p=entry['packet']
-    return (entry['send']==24 and bool(entry['options']&1) and p is not None
+    proof=entry['caller_auth']
+    if caller is None and (entry.get('site',{}).get('sha256')!='c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61' or not entry.get('caller_bytes','').startswith('e8bf970000')):
+        return False
+    caller=caller or dict(sha256='0d730187419b58ca5f5f86c57eb2f4295f302b288b4c1b8b0ba4470006b284eb',file_offset=23635,instruction_bytes='89c38d83feffffef83f80e0f872f0100')
+    return (entry['send']==24 and entry['options']==0x314003 and entry['receive']==56 and p is not None
             and len(bytes.fromhex(p['hex']))==24 and not p['bits']&0x80000000
-            and p['remote']!=0 and 'error' not in entry['caller_auth'])
+            and p['id']==1023 and p['remote']!=0 and p['local']!=0
+            and p['bits']&0x1f==19 and (p['bits']>>8)&0x1f==21
+            and entry['port']==p['local'] and 'error' not in proof
+            and all(proof.get(k)==v for k,v in caller.items()))
 
 
 def child_join_reference(selection, path):

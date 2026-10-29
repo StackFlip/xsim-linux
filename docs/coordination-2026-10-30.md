@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## Kernel R27 original entry join checkpoint
+
+After auxiliary6376c5c on2026-10-30, root accepted [kernel R27 review](../.cache/evidence/filesystem-identity-selected-notify-20261030-r27/coordinator-review.json): original selected ID1023 API and nested transport entries join by caller/ABI/thread/stack/parent occurrence, but both remain pending at detach. R27 closes2/3 with exact44/all14 qualifications and independent stopped restorations; local occurrence38 and wire RPC38 stay distinct. Later numeric-PID reply0 proves no transaction or API completion. No805/receiving/GUI clear is asserted.
+
+The next receiver/client interface targets selected wire ingress/reply alignment under the same bounds. It can record right point-state limits without demanding a new server-wide continuous allocation history before observing the request. Existing receiver modes and source inputs stay frozen until their actual selected-mode tests pass. Auxiliary R24 is dispatched to consume the now-recovered corpus and execute the baseline after concrete remaining seal corrections; no original/install is authorized there.
+
+
 ## Auxiliary sealed-input checkpoint and complete named library recovery
 
 On2026-10-30 after metricsb1f6fa7, root checkpoints R23 source preparation with [review](../.cache/evidence/native-fullpath-sealed-baseline-20261030-r23/coordinator-review.json) still ready:false for a production build. Fifty recorded targeted executions are scoped by their actual builder hashes. Root's small optimized-Python refusal and real four-mode child-process controls close the optimization bypass only; scanner execution closure and interpreter startup/bytecode remain open. No original, baseline, candidate, provider freeze or installation is claimed.
