@@ -74,7 +74,11 @@ def user_leave(r):
             if entry and r['rax']==0 and entry['options'] & 2 else None,
         backtrace=gdb.execute('bt 32',to_string=True))
 def user_wait():
-    return dict(tasks=user_tasks(),frames=user_frames(),pending=list(user_pending.values()),backtrace=gdb.execute('thread apply all bt 32',to_string=True))
+    # Breakpoint.stop can run before sibling threads have stopped. Keep the
+    # operation event even when this optional diagnostic cannot inspect them.
+    try:backtrace=gdb.execute('thread apply all bt 32',to_string=True)
+    except gdb.error as error:backtrace=dict(unavailable=str(error))
+    return dict(tasks=user_tasks(),frames=user_frames(),pending=list(user_pending.values()),backtrace=backtrace)
 '''
 
 def configure(original,kernel):
@@ -113,7 +117,7 @@ def stage_readiness(config,image):
     result.update(image=str(image),sha256=hashlib.sha256(raw).hexdigest(),text_vm=text.address,
                   fat_offset=raw.find(m.data[:32]),initial=['lsd_entry'])
     result['stages']['lsd_entry']=dict(vm=entry,capture=dict(caller='word(rsp)',backtrace='user_wait()'),static_add=['user_entry','readiness_rpc_entry','readiness_rpc_return'])
-    return stage_current_owner(result,Path(image).parents[2]/'usr/lib/system/libxpc.dylib')
+    return stage_system_path(result,Path(image).parents[2]/'System/Library/Frameworks/CoreServices.framework/CoreServices')
 
 def stage_current_owner(config,image):
     # R5 measured candidate motivates this executed call/return witness.
@@ -151,6 +155,35 @@ def stage_continuation(config,image):
         static_add=['continuation_return'])
     stages['continuation_return']=dict(vm=vm+5,image='continuation_xpc',selected_only=True,
         capture=dict(owner='owner_end(r)'),static_add=['continuation_call'])
+    return config
+
+def stage_system_path(config,image):
+    """Test the R6 stack candidate by execution, then follow its actual consumers."""
+    from xsim.macho import MachO
+    raw=image.read_bytes();m=MachO(raw)
+    # One replaceable site plus user entry and both unfiltered transport sites.
+    sites={'system_path_call':(0xc0f99,'e822da1000'),
+           'system_path_return':(0xc0f9e,'4885c0'),
+           'path_copy_call':(0xc0fbd,'e896d81000'),
+           'path_copy_return':(0xc0fc2,'4c89f7'),
+           'url_object_call':(0xc0feb,'ff15ef201b00'),
+           'url_object_return':(0xc0ff1,'488b0d68161b00'),
+           'system_path_error':(0xc101f,'488bbdb8fbffff')}
+    stages=config['stages']
+    for name,(vm,expected) in sites.items():
+        offset=m.file_offset(vm)
+        if m.data[offset:offset+len(bytes.fromhex(expected))]!=bytes.fromhex(expected):
+            raise ValueError('original system path site bytes differ: '+name)
+        stages[name]=dict(vm=vm,image='user_core_services',selected_only=name!='system_path_call')
+    stages['lsd_entry']['static_add'].append('system_path_call')
+    stages['system_path_call'].update(select_thread=True,capture=dict(owner='owner_begin(r)',identifier='string(rdi)',error_before='opaque(rsi,8)'),static_add=['system_path_return'])
+    stages['system_path_return'].update(capture=dict(owner='owner_end(r)',path='string(rax)'),next_stage="'path_copy_call' if rax else 'system_path_error'")
+    stages['path_copy_call'].update(capture=dict(owner='owner_begin(r)',source='string(rsi)',destination='opaque(rdi,1024)'),static_add=['path_copy_return'])
+    stages['path_copy_return'].update(capture=dict(owner='owner_end(r)',copied_path='string(rbx)'),static_add=['url_object_call'])
+    stages['url_object_call'].update(capture=dict(owner='owner_begin(r)',receiver='opaque(rdi,64)',selector='string(rsi)',path='string(rdx)'),static_add=['url_object_return'])
+    stages['url_object_return'].update(capture=dict(owner='owner_end(r)',object='opaque(rax,128)',backtrace='user_wait()'))
+    stages['system_path_error'].update(capture=dict(error_slot='opaque(rbp-0x448,8)',backtrace='user_wait()'))
+    stages['user_entry'].setdefault('remove',[]).extend(sites)
     return config
 
 def render(config,source_root=None):

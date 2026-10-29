@@ -1,7 +1,51 @@
 ## Status
-Blocker: Original lsd completes libxpc service lookups and remains in a receive-only Mach operation before any observed userContainerURL entry.
-Evidence: .cache/evidence/native-user-container-continuation-20261029-r6/report.md
-Next: Measure the executed container-system-path caller after the completed service lookups, preserving the next caller witness and pending receive within unchanged bounds.
+Blocker: Original lsd returns a system-container path and constructs its URL object, then remains in a receive-only Mach operation before any observed userContainerURL entry.
+Evidence: .cache/evidence/native-container-system-path-20261029-r7/report.md
+Next: Measure the actual caller consuming the returned URL object and its next complete operation before userContainerURL.
+
+## Executed system-container path and URL-object consumer, 2026-10-29
+
+Evidence: `.cache/evidence/native-container-system-path-20261029-r7/report.md`.
+Original lsd127/birth2988271 executes CoreServices0xc0f99/0xc0f9e, whose imported
+target is _container_system_path_for_identifier. It returns a nonnull167-byte
+system-container path for com.apple.lsd. The actual __strlcpy_chk0xc0fbd/0xc0fc2
+returns167 with the same destination path. The executed initializer at0xc0feb/
+0xc0ff1 consumes it through initFileURLWithFileSystemRepresentation:isDirectory:
+relativeToURL: and returns nonnull140236402254128. All three returns match their
+call's process/thread births and stack. The returned object's raw128 bytes remain.
+
+The outer bracket retains34 transport returns, including a path-bearing4284-byte
+response and its full16384-byte buffer. Service status is not decoded. All210
+entries/209 returns, one pending main-thread receive-only operation, all-thread
+final state and checked TracerPid0 detach remain. No fresh userContainerURL entry,
+its complete operation/external return, volume result, backend cause or acceptance.
+The next external consumer of the constructed URL object remains unmeasured.
+
+Attempt1 attaches late and executes zero sites; checked detach passes. Attempt2
+returns the path and copies it, then its optional all-thread callback diagnostic
+raises Selected thread is running at the initializer return. Raw detach and
+completion refusal remain, without a checked-detach claim. Source3 records that
+diagnostic's unavailability and retains the third run's actual initializer return.
+All three originals remain; no fourth replay or optional parent trace. R6's SIGFPE
+stays unassigned. Helper/180second continuation/cleanup and four-site bounds stay.
+
+Source1 passes the real synthetic path but one fixture errors among142 checks.
+Source2 passes142 and final source3 passes143, zero skips, before original use.
+Three594-file manifests verify; incidental Python caches are outside that count.
+R6's three594-file generations/six hashes/report/note and four restorations verify.
+No broad discovery, full mutable-prefix equality or complete R5 DATA-tree claim.
+Every transaction restoration, both restart equalities and separate independent
+final provider/device/exposure/account equality pass. Fresh DMG/provider/server
+provenance matches R6; existing va1p/provider65425a4d/serverb8940fae stay unchanged.
+Auxiliary ends stopped137. Six returned hashes and all attempts are in evidence.
+Only this note, the user-container observer and its test change. Shared docs/
+metrics, retained observers/providers/native/build and unknown work stay read-only.
+No staging/index/commit/push/delegation; normal staged hook and commit pending
+coordinator. Saved stops and GLM small-only restriction until2026-11-02T10:00Z remain.
+Next authenticate the URL object's actual consumer and its next complete operation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 

@@ -38,7 +38,7 @@ __attribute__((noinline)) long transport(void*a,long options,long send,long rece
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -47,6 +47,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
         call_line=next(l for l in disassembly.splitlines() if 'call' in l and '<transport>' in l)
         call_pc=int(call_line.split(':')[0],16)
         continuation_pc=int([l for l in disassembly.splitlines() if 'call' in l and '<transport>' in l][1].split(':')[0],16)
+        system_pc=int([l for l in disassembly.splitlines() if 'call' in l and '<transport>' in l][2].split(':')[0],16)
         transport_body=disassembly.split('<transport>:',1)[1].split('\n\n',1)[0]
         ret_line=next(l for l in transport_body.splitlines() if '\tret' in l)
         transport_ret=int(ret_line.split(':')[0],16)
@@ -54,7 +55,11 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
                     owner_call=dict(vm=call_pc,select_thread=True,capture=dict(owner='owner_begin(r)'),static_add=['owner_return']),
                     owner_return=dict(vm=call_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['continuation_call']),
                     continuation_call=dict(vm=continuation_pc,select_thread=True,capture=dict(owner='owner_begin(r)',argument_bytes='opaque(rdi,128)'),static_add=['continuation_return']),
-                    continuation_return=dict(vm=continuation_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['continuation_call']),
+                    continuation_return=dict(vm=continuation_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['system_path_call']),
+                    system_path_call=dict(vm=system_pc,select_thread=True,capture=dict(owner='owner_begin(r)'),static_add=['system_path_return']),
+                    system_path_return=dict(vm=system_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),next_stage="'system_path_error' if rax else 'system_path_done'"),
+                    system_path_done=dict(vm=symbols['demux'],capture={}),
+                    system_path_error=dict(vm=symbols['transport'],capture={}),
                     entry=dict(vm=symbols['transport'],once=False,capture=dict(transport='user_enter(r)'),static_add=['return']),
                     **{'return':dict(vm=transport_ret,capture=dict(transport='user_leave(r)'))})
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
@@ -78,6 +83,9 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             continuation=next(e for e in record['events'] if e['kind']=='continuation_return')['owner']
             self.assertTrue(continuation['lifetime_matches']);self.assertTrue(continuation['stack_matches'])
             self.assertEqual(continuation['raw_result'],0)
+            system=next(e for e in record['events'] if e['kind']=='system_path_return')['owner']
+            self.assertTrue(system['lifetime_matches']);self.assertTrue(system['stack_matches'])
+            self.assertEqual(system['raw_result'],0)
             self.assertEqual(entry['original_call'],owner_call)
             self.assertEqual(owner_return['entry'],owner_call)
             self.assertTrue(owner_return['lifetime_matches'])
@@ -133,7 +141,7 @@ class StagingTests(__import__('unittest').TestCase):
         from types import SimpleNamespace
         raw=bytearray(64);struct.pack_into('<Q',raw,8,0x1234)
         fake=SimpleNamespace(data=bytes(raw),commands=[(0x80000028,0,24)],segments=[SimpleNamespace(name='__TEXT',address=0x100000000)])
-        with patch('pathlib.Path.read_bytes',return_value=bytes(raw)),patch('xsim.macho.MachO',return_value=fake),patch('tools.observe_native_user_container.stage_current_owner',side_effect=lambda c,p:c):
+        with patch('pathlib.Path.read_bytes',return_value=bytes(raw)),patch('xsim.macho.MachO',return_value=fake),patch('tools.observe_native_user_container.stage_system_path',side_effect=lambda c,p:c):
             config=stage_readiness(original,image)
         self.assertEqual(config['stages']['lsd_entry']['vm'],0x100001234)
         self.assertEqual(config['initial'],['lsd_entry'])
@@ -195,3 +203,32 @@ class StagingTests(__import__('unittest').TestCase):
         self.assertTrue(c['stages']['continuation_call']['select_thread'])
         self.assertTrue(c['stages']['continuation_return']['selected_only'])
         self.assertEqual(c['stages']['continuation_return']['vm'],0x237f4)
+
+    def test_system_path_authenticates_calls_and_conditional_consumers(self):
+        from tools.observe_native_user_container import stage_system_path
+        from pathlib import Path
+        import json
+        original=json.loads(Path('/mnt/DATA/xsim-linux-cache/native-parent-entry-readiness-20261029-r1/run/attempt1/volume-config.json').read_text())
+        original['stages']['lsd_entry']=dict(static_add=['user_entry','readiness_rpc_entry','readiness_rpc_return'])
+        image=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/CoreServices.framework/CoreServices')
+        c=stage_system_path(original,image)
+        self.assertEqual(len(c['stages']['lsd_entry']['static_add']),4)
+        self.assertFalse(c['stages']['system_path_call']['selected_only'])
+        self.assertEqual(c['stages']['system_path_call']['vm'],0xc0f99)
+        self.assertEqual(c['stages']['system_path_return']['vm'],0xc0f9e)
+        self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=0)),'system_path_error')
+        self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=1)),'path_copy_call')
+        self.assertIn('url_object_return',c['stages']['user_entry']['remove'])
+        with patch('pathlib.Path.read_bytes',return_value=b'bad'),patch('xsim.macho.MachO') as macho:
+            macho.return_value.file_offset.return_value=0;macho.return_value.data=b'bad'
+            with self.assertRaisesRegex(ValueError,'site bytes differ'):stage_system_path(original,image)
+
+    def test_running_sibling_backtrace_preserves_operation_diagnostic(self):
+        from tools.observe_native_user_container import HELPERS
+        from types import SimpleNamespace
+        ns={};exec(HELPERS,ns)
+        ns.update(gdb=SimpleNamespace(error=RuntimeError,execute=lambda *a,**k:(_ for _ in ()).throw(RuntimeError('Selected thread is running.'))),user_tasks=lambda:[dict(tid=7)],user_frames=lambda:dict(candidates=[]))
+        result=ns['user_wait']()
+        self.assertEqual(result['backtrace'],dict(unavailable='Selected thread is running.'))
+        self.assertEqual(result['tasks'],[dict(tid=7)])
+        self.assertEqual(result['pending'],[])
