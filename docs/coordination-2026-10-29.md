@@ -1,5 +1,16 @@
 # Coordination, 2026-10-29
 
+## Kernel r22 delivered lookup and selected reply-name store, 2026-10-29
+
+Display `3cd3ac7` passes129 normal staged checks and R16 is dispatched; HID `891a17f` passes35 and its R16 parent-operation capture is dispatched. Auxiliary R18's normal-Claude continuation reports its second logical attempt in flight after161 qualification and a completed out-of-brief full-suite detour; same-owner steering requires preserving that suite, no further broad run, unchanged frozen capture and the original total3 budget. Intermediate waiting/running messages are not measured final results.
+
+Kernel R22's [review](../.cache/evidence/filesystem-identity-last404-owner-completion-20261029-r22/coordinator-review.json) verifies fresh final404 ordinal29 forwarding through185 as43, actual39 receive and504 producer/helper delivery, then original705/raw35/-305 and selected object-field store0→9487. Stored numeric name/header disposition is not actual right liveness; no later consumer/805/helper wait or child completion follows. The copyout-space/task185 versus host39 delivery attribution difference remains raw evidence, without backend diagnosis. R22 stops1/3; strict35 and independent stopped provider/account restoration stay bounded. Root [corrects helper detach wording](../.cache/evidence/filesystem-identity-last404-owner-completion-20261029-r22/coordinator-helper-termination-correction.json): helper SIGALRM is termination without final helper detach; parent outer124 has no final snapshot/detach. Original reports/manifests remain unchanged.
+
+Root accepts the [R23 brief](../.cache/evidence/filesystem-identity-last404-owner-completion-20261029-r22/next-owned-brief.md)'s distinct retained-right liveness/owner, later consumer and actual805/helper-return target, with bounded Demand preparation first. Exact writable scope is the R22 seven paths (bootstrap/test,receiver/test,kernel-runner/test,progress note) plus tools/observe_filesystem_identity_demand.py and tests/test_filesystem_identity_demand.py. The Demand change is limited to correctly isolated authored-site terminal retirement/call boundary and stronger existing fork/exec/exit assertions, preserving all errors and terminal semantics; no generic lifecycle redesign or helper/mapped-image/account/backend edits. Strict exact-input synthetic qualification gates any new original attachment; the candidate is not a proven root cause or repair. Preserve R22's actual per-role bounds from source/receipts rather than the draft's ambiguous140s parent label; no time/site/event expansion is granted. R23 cannot replay/reset the last404 question.
+
+The ready normal Opus R21/audit refresh remains unstaged pending this serialized hook; last committed metrics5261c18 retain75/63/12 andGUI0/4. R20/R21/R18/R19/correctedR17 and inherited red-suite limitations remain independent.
+
+
 ## Display r15 saved outer return and pending lookup, 2026-10-29
 
 HID `891a17f` passes35 normal staged checks, separate from strict35/16; R16 is dispatched on the selected parent MediaToolbox operation with the same six-path grant. Kernel R22 is reviewed and awaits its own serialized commit; auxiliary R18's user-approved normal-Claude continuation remains dispatched. Last committed metrics5261c18 retain75/63/12 andGUI0/4 while normal Opus's fixed R21/audit pass excludes these new results.

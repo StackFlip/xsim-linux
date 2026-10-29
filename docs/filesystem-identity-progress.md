@@ -1,7 +1,39 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/report.md
-Next: Join original liblaunch_sim's pending404 name lookup to its reply owner before measuring705 reply retention and deferred805 completion.
+Evidence: .cache/evidence/filesystem-identity-last404-owner-completion-20261029-r22/report.md
+Next: Measure the selected stored reply right's actual table ownership, liveness and later805 completion, preserving the final404 copyout-space attribution discrepancy.
+
+## Fresh final lookup delivery and selected reply store, 2026-10-29 r22
+
+One qualified original attempt on unchanged fir5p/frozen8f06def6/server71be144d
+joins successful spawn/output48 and wait entry to final404 copyin ordinal29,
+kmsg103429062754128, host39's actual receive and504 producer send/result0,
+helper504 transport return0 and subsequent705 send/consumption by original79.
+The exact body and reply-port object also join185's forwarded ordinal43 to
+host39 copyout/transport delivery;185's Apple handler entry/return stays unmeasured.
+Earlier equal-body requests stay separate. Copyout space associates task185
+while the exact host transport delivery executes39; both facts remain, with no
+backend cause assigned. No original lookup handler entry/return site was added.
+Original705 raw35 and wrapper/handler-305 recur, now with measured selected
+object+0x13c store0/readback9487. No right-table liveness, later consumer,
+real805 send, helper705 return or wait completion is proved. R21 closed3/3,
+R20 historical result and other retained scopes remain independent.
+
+Strict qualification passes35 with all13 inputs pinned and three active proofs
+matching; synthetic ordinary signals/trap/fault, kmsg reuse/generations and owner
+identity/deadline/duplicate/missing-selection cases pass. Preliminary unfinished
+focused fixture is preserved separately; no Apple launch followed it. No Demand
+edit, qualification weakening, broad/staged repeat or whole-suite claim. Parent
+observer ends outer124 without a final snapshot/detach; the helper ends on
+SIGALRM with no final helper detach event, while host/receiver detach records
+and all five disk floors pass. Provider/account reversal and independent stopped readbacks
+pass for eleven provider/marker archives, three account files and absent dependency;
+owner stopped. Historical timestamps remain limited. Forty exact boundary receipts,
+selected raw joins and hashes are in the Status evidence directory. Only granted
+receiver/test, runner/test and this note change; no backend/gate/acceptance advance,
+staging, commit, push or delegation. Commit pending coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Reply retention unhit in three bounded replays, 2026-10-29 r21
 

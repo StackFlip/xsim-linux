@@ -72,7 +72,7 @@ int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SI
 dtape_task_t dt={0};DarlingServer::Process process={getpid(),777,&dt};dt.context=&process;DarlingServer::Thread rt={{&process},777};DarlingServer::Call::MachMsgOverwrite call={{&rt},{38,777,777,1},{123,3,24,4096,513,0,0,0}};struct task &t=dt.xnu_task;t.audit_token.val[5]=777;struct ipc_entry e[8]={0};struct ipc_space s={&t,8,e};struct ipc_pset ps={};ps.ips_messages.data.pset.setq.wqset_id=(1ull<<18)|1;struct waitq_link links[2]={};links[1].wqte.lt_id.id=(1ull<<18)|1;links[1].wqte.lt_bits=(1u<<31)|(1u<<29)|1;links[1].wql_wqs.wql_set=&ps.ips_messages.data.pset.setq;struct lt_elem*slab=(struct lt_elem*)links;g_wqlinktable={&slab,2,sizeof(struct waitq_link),12,4095};t.itk_space=&s;struct thread th={&t,{}};struct ipc_port p={0};p.data.receiver=&s;p.ip_messages.data.port.receiver_name=513;e[2].ie_object=&p;e[2].ie_bits=0x20000;
 call._body.rcv_size=0;call.processCall();unsigned name;struct ipc_port*allocated;void*object;ipc_port_alloc(&s,0,&name,&allocated);ipc_object_copyout(&s,&p,16,0,0,0,&name);ipc_right_copyin(&s,513,&e[2],16,0,&object);
 call._body.msg=(uint64_t)&p;call._body.rcv_msg=(uint64_t)&p;call._body.rcv_size=sizeof(p);call.processCall();call._sendReply(0);
-ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,418,504,518,704,705,804,805};for(int mid:mids){struct header header={513,mid,sizeof(header)};struct ipc_kmsg k={&header};ipc_kmsg_copyin(&k,&s);header.msgh_remote_port=(unsigned long)&p;ipc_mqueue_send(&p.ip_messages,&k);ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);ipc_mqueue_receive_on_thread(&ps.ips_messages,2,0,0,0,&th);ipc_mqueue_select_on_thread(&p.ip_messages,&ps.ips_messages,2,0,&th);ipc_kmsg_copyout(&k,&s);}ipc_mqueue_remove(&p.ip_messages,&ps.ips_messages);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
+ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,404,418,504,518,704,705,804,805};int ordinal=0;for(int mid:mids){ordinal++;p.ip_messages.data.port.receiver_name=512+ordinal;e[2].ie_bits=(ordinal<<24)|0x20000;struct header header={513,mid,sizeof(header)};struct ipc_kmsg k={&header};ipc_kmsg_copyin(&k,&s);header.msgh_remote_port=(unsigned long)&p;ipc_mqueue_send(&p.ip_messages,&k);ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);ipc_mqueue_receive_on_thread(&ps.ips_messages,2,0,0,0,&th);ipc_mqueue_select_on_thread(&p.ip_messages,&ps.ips_messages,2,0,&th);ipc_kmsg_copyout(&k,&s);}ipc_mqueue_remove(&p.ip_messages,&ps.ips_messages);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
 ''')
             subprocess.run(['g++','-g','-O0','-no-pie',str(src),'-o',str(binary)],check=True,capture_output=True)
             p=subprocess.Popen([str(binary),str(out/'ready'),str(out/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -96,6 +96,13 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,418,504,518,
                     self.assertEqual(rpc['receive_space'],next(r['entry']['task']['space'] for r in rows if r['kind']=='right_copyout'))
                     self.assertTrue(reply['received_mach_bytes'])
                     for kind in ['port_alloc_return','right_copyout_return','right_copyin_return']:self.assertIn(kind,[r['kind'] for r in rows])
+                copies=[r['entry'] for r in rows if r['kind']=='copyout']
+                self.assertEqual([v['send_join']['copyin_ordinal'] for v in copies],list(range(1,10)))
+                sends=[r['entry'] for r in rows if r['kind']=='send' and r['entry']['id']==404]
+                self.assertEqual(len(sends),2)
+                self.assertEqual(sends[0]['kmsg'],sends[1]['kmsg'])
+                self.assertNotEqual(sends[0]['copyin']['copyin_ordinal'],sends[1]['copyin']['copyin_ordinal'])
+                self.assertNotEqual(sends[0]['receiver_right']['generation'],sends[1]['receiver_right']['generation'])
                 send=next(r['entry'] for r in rows if r['kind']=='send')
                 self.assertEqual(send['membership']['nodes'][0]['actual_id'],(1<<18)|1)
                 self.assertFalse(send['membership']['nodes'][0].get('stale'))

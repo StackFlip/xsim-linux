@@ -722,10 +722,12 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
         wait_observer_ready(directory/'launch-ready',observation,10)
         import threading
         receive_stop=threading.Event()
+        started=time.monotonic()-(time.time()-(DATA/'bootstrap/armed').stat().st_mtime)
         receiving=pool.submit(observe_selected_processes,receive_stop)
+        lookup=pool.submit(observe_lookup_owner,receive_stop,started)
         try:result=record('original-request',command,150)
         finally:
-            receive_stop.set();receiving.result()
+            receive_stop.set();receiving.result();lookup.result()
         observation.result()
         if receiver:receiver.result()
         return result
@@ -814,3 +816,57 @@ def observe_selected_processes(stop):
                 except (OSError,ProcessLookupError):continue
             stop.wait(.1)
         for job in jobs:job.result()
+
+
+def lookup_owner(row):
+    """Only an actual helper404 send selects an owner; never a template PID."""
+    if row.get('kind')!='send':return None
+    e=row['entry'];sender=e.get('copyin',{}).get('task',{})
+    if e['id']!=404 or not bytes.fromhex(sender.get('process',{}).get('cmdline','')).split(b'\0')[0].endswith(b'/bootstrap-runtime-launch'):return None
+    target=e['receiver'];p=target['process'];raw=p['stat']
+    return dict(pid=target['linux_pid'],birth=raw[raw.rindex(')')+2:].split()[19],namespace=p['pid_namespace'],selection=row)
+
+
+def validate_lookup_owner(selected,proc):
+    raw=(proc/'stat').read_text()
+    if int(proc.name)!=selected['pid'] or raw[raw.rindex(')')+2:].split()[19]!=selected['birth'] or os.readlink(proc/'ns/pid')!=selected['namespace']:raise RuntimeError('lookup owner identity mismatch')
+    if int(next(l.split()[1] for l in (proc/'status').read_text().splitlines() if l.startswith('TracerPid:'))):raise RuntimeError('lookup owner already traced')
+
+
+def observe_lookup_owner(stop,started):
+    """One selected owner, existing transport ABI, within parent window."""
+    from tools.observe_filesystem_identity_bootstrap import configure
+    from tools.build_filesystem_identity import sha
+    directory=DATA/'lookup-owner';directory.mkdir()
+    path=DATA/'receiver/events.jsonl';offset=0
+    while not stop.is_set() and time.monotonic()-started<130:
+        lines=[]
+        if path.exists():
+            with path.open() as stream:
+                stream.seek(offset)
+                while True:
+                    line=stream.readline()
+                    if not line:break
+                    if not line.endswith('\n'):break
+                    lines.append(line);offset=stream.tell()
+        for line in lines:
+            selected=lookup_owner(json.loads(line))
+            if selected is None:continue
+            durable_json(directory/'selection.json',selected)
+            proc=Path('/proc',str(selected['pid']))
+            validate_lookup_owner(selected,proc)
+            # The existing host transport config is usable only for this exact owner.
+            if (proc/'cmdline').read_bytes().split(b'\0')[0]!=b'/sbin/launchd':
+                durable_json(directory/'missing.json',dict(reason='selected owner is outside existing host transport config'));return
+            config=configure(selected['pid'],directory,host=True)
+            if not any(v['sha256']==sha(CANDIDATE/'host-launchd') for v in config['images'].values()):raise RuntimeError('selected host image mismatch')
+            config['sites']=[s for s in config['sites'] if s['name']=='transport']
+            config['seconds']=max(1,min(140,135-(time.monotonic()-started)))
+            observer=Path('/workspace/tools/observe_filesystem_identity_bootstrap.py')
+            receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
+            if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('lookup observer qualification mismatch')
+            durable_json(directory/'config.json',config)
+            validate_lookup_owner(selected,proc)
+            return record('lookup-owner-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],160)
+        stop.wait(.05)
+    durable_json(directory/'missing.json',dict(reason='no selected helper404 owner before stop/deadline'))

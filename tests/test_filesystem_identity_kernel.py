@@ -117,6 +117,7 @@ class EvidenceRunnerTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory(dir=runner.LARGE) as d:
             root=Path(d);receipt=root/'qualified.json';receipt.write_text(json.dumps(dict(successful=True,inputs=dict(observers=dict(helper='pin')))))
+            (root/'bootstrap').mkdir();(root/'bootstrap/armed').touch()
             command=['env','DPREFIX=/owned','darling','shell','unchanged-helper']
             with patch.object(runner,'DATA',root),patch.object(runner,'BOOTSTRAP_QUALIFICATION',receipt),patch('tools.build_filesystem_identity.sha',return_value='pin'),patch('tools.run_bootstrap_lsd_user_container.census',return_value=[dict(pid=__import__('os').getpid(),argv=['/usr/libexec/shellspawn'],state='S')]),patch.object(runner,'observe_host_launchd',return_value=0) as host,patch.object(runner,'observe_bootstrap_receiver',return_value=0),patch.object(runner,'wait_observer_ready'),patch.object(runner,'record',return_value=0) as record:
                 runner.launch_bootstrap_helper(dict(helper='/owned/helper',helper_sha256='pin'),command,root/'prefix',[],root/'runtime')
@@ -128,3 +129,46 @@ class EvidenceRunnerTests(unittest.TestCase):
         result=runner.capture_process_identity(Path('/proc')/str(os.getpid()))
         self.assertEqual(result['pid_namespace'],os.readlink('/proc/self/ns/pid'))
         self.assertTrue(any(row.get('equal') for row in result['mapped_samples']))
+
+
+class LookupOwnerTests(unittest.TestCase):
+    def test_selection_and_identity_refusals(self):
+        import os, copy
+        from unittest.mock import patch
+        proc=Path('/proc',str(os.getpid()));raw=(proc/'stat').read_text()
+        row=dict(kind='send',entry=dict(id=404,copyin=dict(task=dict(process=dict(cmdline=b'/owned/bootstrap-runtime-launch\0'.hex()))),receiver=dict(linux_pid=os.getpid(),process=dict(stat=raw,pid_namespace=os.readlink(proc/'ns/pid')))))
+        selected=runner.lookup_owner(row)
+        with patch('pathlib.Path.read_text',lambda p:'TracerPid: 0\n' if p.name=='status' else raw):
+            runner.validate_lookup_owner(selected,proc)
+            for field in ['pid','birth','namespace']:
+                bad=copy.deepcopy(selected);bad[field]=0 if field=='pid' else 'mismatch'
+                with self.assertRaisesRegex(RuntimeError,'identity mismatch'):runner.validate_lookup_owner(bad,proc)
+        with patch('pathlib.Path.read_text',lambda p:'TracerPid: 123\n' if p.name=='status' else raw):
+            with self.assertRaisesRegex(RuntimeError,'already traced'):runner.validate_lookup_owner(selected,proc)
+        row['entry']['id']=504;self.assertIsNone(runner.lookup_owner(row))
+        row['entry']['id']=404;row['entry']['copyin']['task']['process']['cmdline']=b'/unrelated'.hex();self.assertIsNone(runner.lookup_owner(row))
+
+    def test_missing_receiver_exits_without_attach(self):
+        import threading,time
+        from unittest.mock import patch
+        stop=threading.Event();stop.set()
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as d,patch.object(runner,'DATA',Path(d)),patch.object(runner,'record') as record:
+            runner.observe_lookup_owner(stop,time.monotonic())
+            self.assertTrue((Path(d)/'lookup-owner/missing.json').exists());record.assert_not_called()
+
+
+    def test_selected_owner_attaches_once_and_bounds_capture(self):
+        import os,time,threading
+        from unittest.mock import patch
+        proc=Path('/proc',str(os.getpid()));raw=(proc/'stat').read_text()
+        row=dict(kind='send',entry=dict(id=404,copyin=dict(task=dict(process=dict(cmdline=b'/owned/bootstrap-runtime-launch\0'.hex()))),receiver=dict(linux_pid=os.getpid(),process=dict(stat=raw,pid_namespace=os.readlink(proc/'ns/pid')))))
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as d:
+            root=Path(d);(root/'receiver').mkdir();(root/'receiver/events.jsonl').write_text((json.dumps(row)+'\n')*2)
+            receipt=root/'qualified.json';receipt.write_text(json.dumps(dict(successful=True,inputs=dict(observers=dict(bootstrap='pin')))))
+            config=dict(images={'host':dict(sha256='pin')},sites=[dict(name='transport'),dict(name='handler')])
+            with patch.object(runner,'DATA',root),patch.object(runner,'BOOTSTRAP_QUALIFICATION',receipt),patch.object(runner,'validate_lookup_owner'),patch('pathlib.Path.read_bytes',return_value=b'/sbin/launchd\0'),patch('tools.build_filesystem_identity.sha',return_value='pin'),patch('tools.observe_filesystem_identity_bootstrap.configure',return_value=config),patch.object(runner,'record',return_value=0) as record:
+                runner.observe_lookup_owner(threading.Event(),time.monotonic()-30)
+                record.assert_called_once()
+                self.assertLessEqual(config['seconds']+30+10,145)
+                self.assertEqual(config['sites'],[dict(name='transport')])
+            self.assertTrue((root/'lookup-owner/selection.json').exists())

@@ -27,7 +27,7 @@ def run():
     stat=(proc/'stat').read_text()
     if stat[stat.rindex(')')+2:].split()[19]!=c['starttime']:raise ValueError('server birth changed')
     if hashlib.sha256((proc/'exe').read_bytes()).hexdigest()!=c['sha256']:raise ValueError('server image changed')
-    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;costs={};tracked=set();zero_receives={};focus=False;rpc_spaces=set();right_hooks=[]
+    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;costs={};tracked=set();zero_receives={};copyin_ordinal=0;focus=False;rpc_spaces=set();right_hooks=[]
     def emit(kind,**fields):
         nonlocal events
         events+=1
@@ -90,7 +90,7 @@ def run():
                 row=costs.setdefault(self.kind,dict(stops=0,callback_seconds=0.0,max_callback_seconds=0.0))
                 elapsed=time.monotonic()-started;row["stops"]+=1;row["callback_seconds"]+=elapsed;row["max_callback_seconds"]=max(row["max_callback_seconds"],elapsed)
         def capture(self):
-            nonlocal focus
+            nonlocal focus, copyin_ordinal
             try:
                 key=tuple(gdb.selected_thread().ptid)
                 if self.kind.startswith('rpc_'):
@@ -190,7 +190,8 @@ def run():
                 if self.kind in ('copyin','copyout'):
                     space=ptr(reg('rsi'),'ipc_space');record['task']=task(space)
                     if self.kind=='copyin':
-                        name=int(h['msgh_remote_port']);record['right']=entry(space,name);pending[int(k)]=record
+                        name=int(h['msgh_remote_port']);record['right']=entry(space,name)
+                        copyin_ordinal+=1;record['copyin_ordinal']=copyin_ordinal;pending[int(k)]=record
                     else:record['send_join']=pending.get(int(k))
                 else:
                     port=h['msgh_remote_port'].cast(gdb.lookup_type('struct ipc_port').pointer())
