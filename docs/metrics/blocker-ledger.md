@@ -29,36 +29,41 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed auxiliary `c2e754a`
-(r15) and display `9ebeb0b` (r12) on 2026-10-29, in commit order from metrics
-checkpoint `d948f92`. Auxiliary r15's one authenticated original lsd completes a fresh
-system-path receive26 and five post-defaultManager caller/return pairs, ending in
-contentsOfDirectoryAtURL returning null; the error-out pointee, any NSError, a
-backend, the later defaults branch and userContainerURL stay unmeasured, and the
-inherited URL-initializer owner PC mismatch is preserved beside independent caller
-proof. Display r12's one original parent returns a nonnull installd job constructor
-with error0 and inserts its service into a measured table bucket; its controller
-deliberately stops before completed import, activation, check-in, removal and the LS
-lookup, so r11's lookup failure is neither repeated nor passed. Kernel r18 `cca1509`
-and HID auxiliary r11 `3cc307a`, integrated at `d948f92`, stay those owners' latest
-integrated scopes. This fixed scope ends at `9ebeb0b`, committed 2026-10-29; any
-result committed after it (the full-suite classification `9c2a461`, committed during
-this refresh, included) and uncommitted working-tree source are outside it. Display
-r12's retained full discovery is red (exit1, 1684 tests, 44 failures, 16 skips in
-2164.014 s); within this scope its classification stays a separate pending read-only
-scope, and no whole-suite green, unrelatedness or baseline is inferred. The read-only
-[full-suite
+The [current inventory](current-blockers.md) includes committed HID auxiliary
+`e479d59` (r12) on 2026-10-29 from metrics checkpoint `aeb7208`, with the dated
+read-only audits `9c2a461` and `b5117ba` as qualification context only. HID r12's
+three original attempts observe parent LC_MAIN in two and the lower parent-service
+lookup returning ABI0 in all, but no backboardd candidate, original initialization
+attachment or execution of the new loader and caller hooks; r11's mapped backboardd
+and host-dyld pread64 return256 witnesses and its late-main ambiguity stay the farther
+frontier. Kernel r18 `cca1509` (integrated at `d948f92`), auxiliary r15 `c2e754a` and
+display r12 `9ebeb0b` (integrated at `aeb7208`) stay those owners' latest integrated
+scopes. This fixed owner scope ends at `e479d59`, committed 2026-10-29; owner results
+committed after it (kernel `148c815` and auxiliary `a3a51fb`, committed during this
+refresh) and uncommitted working-tree source are outside it. The audit
+[`9c2a461`](../../.cache/evidence/coordinator-display-r12-suite-classification-20261029/report.md)
+finds all44 failure entries of display r12's red discovery (exit1, 1684 tests, 44
+failures, 16 skips in 2164.014 s) recurring in an earlier completed host run
+(1504/44/2) on matching relevant retained source; that is bounded existing-failure
+evidence, not complete executed-input or environment equivalence, exclusion of an
+additional r12 contribution, or a green suite. The audit
+[`b5117ba`](../../.cache/evidence/coordinator-host-fixture-status-contract-20261029/report.md)
+demonstrates one CADisplay host-prefix caller mismatch; the shared helper's
+`signal_status` is already correct and the narrow repair is queued for an owner. The
+earlier read-only [full-suite
 classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
-still names the four baseline failures; r18's separate full discovery timed out
-incomplete at1200 s with one unidentified failure marker. Contract `30ae81a` remains
+still names the four failures of the older1160-test baseline (`44acdea` plus two
+explicit overrides), a different population; r18's separate full discovery timed out
+incomplete at1200 s and HID r12's at300 s. Contract `30ae81a` remains
 offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across 18 daily
-rows. October 29 adds one and clears one; GUI acceptance stays 0/4. See the decisions
-for [auxiliary
-r15](#auxiliary-post-defaultmanager-directory-contents-return-r15-2026-10-29) and
+rows. October 29 adds one and clears one; GUI acceptance stays 0/4. See the decision
+for [HID
+r12](#hid-auxiliary-missing-backboardd-candidate-and-qualified-loader-hooks-r12-2026-10-29);
+earlier scopes are in [auxiliary
+r15](#auxiliary-post-defaultmanager-directory-contents-return-r15-2026-10-29),
 [display
-r12](#display-installation-job-constructor-and-service-insertion-r12-2026-10-29);
-earlier scopes are in [kernel r18](#kernel-parent704-reply-status-r18-2026-10-29),
-[HID
+r12](#display-installation-job-constructor-and-service-insertion-r12-2026-10-29),
+[kernel r18](#kernel-parent704-reply-status-r18-2026-10-29), [HID
 r11](#hid-auxiliary-lower-parent-lookup-and-backboardd-loader-return-r11-2026-10-29),
 [HID r10](#hid-auxiliary-parent-main-and-backboardd-mapping-r10-2026-10-29),
 [kernel r17](#kernel-parent704-consumption-r17-2026-10-29),
@@ -4804,3 +4809,138 @@ and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both b
 receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
 corrections, the full-suite baseline correction, and every prior hold. Saved provider
 stops and the GLM small-task restriction until2026-11-02T10:00Z persist.
+
+## HID auxiliary missing backboardd candidate and qualified loader hooks r12, 2026-10-29
+
+Offline reconciliation from metrics `aeb7208` integrates one committed owner result,
+HID auxiliary r12 `e479d59`, with two dated read-only audits committed before it,
+`9c2a461` (full-suite classification) and `b5117ba` (CADisplay host fixture status
+contract), as qualification context only. This fixed owner scope ends at `e479d59`,
+committed 2026-10-29; kernel r18 `cca1509` (integrated at `d948f92`), auxiliary r15
+`c2e754a` and display r12 `9ebeb0b` (integrated at `aeb7208`) stay those owners'
+latest scopes, and owner results committed after `e479d59` (kernel `148c815` and
+auxiliary `a3a51fb`, committed during this refresh) and uncommitted working-tree
+source are outside this reconciliation. The entry HTML SHA-256
+`544dbf2ab3ecda0e064987be73b5b9ec03ead9c7abdd542efb4fcbd7d5050fb5` is preserved
+read-only at `.cache/large/coordinator-blocker-entry-aeb7208/entry.html`, created with
+`O_CREAT|O_EXCL` and then mode0444, with receipt
+`.cache/evidence/coordinator-blocker-hid-candidate-audits-20261029-r1/entry-receipt.json`.
+It differs from the returned HTML `1931f3ed` of the previous refresh only by the root
+correction record
+(`.cache/evidence/coordinator-metrics-integrations-20261029/aux-display-lifecycle.json`
+and
+`.cache/evidence/display-installation-lifecycle-20261029-r12/coordinator-returned-hash-count-correction.json`),
+which states that display r12's returned manifest holds twenty entries where the
+review wording says twenty-one; the original review is preserved unchanged. This is an
+offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/display-backboardd-hid-loader-identity-20261029-r12/{report.md,coordinator-review.json,coordination-addendum.md,coordinator-final-integration.json,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,returned-hashes.json,finalization.json,artifacts.json,measurement-summary.json,qualification1.json,qualified-snapshot.json,full-suite.json,r8-preserved.json}`.
+The six owned files are pinned to git `e479d59`; with the `docs/PORTING.md` row and
+the coordination addendum, all eight changed files follow `b5117ba` directly, and the
+six owned files are unchanged from the review base `3cc307a` to `b5117ba`. The
+working-tree `tools/verify_display_backboardd_hid.py` differs (uncommitted later work)
+and is not read.
+
+Measured, exactly three original attempts on xsim-display-aux, with no fourth. A
+pre-launch watcher polls for backboardd every10 ms before each original parent starts
+and finds none; the during-registration and later raw censuses (58/114, 59/114,
+58/114) hold no matching backboardd argv, all early stdout files are empty, no
+original initialization observer attaches and none of the new loader hooks runs on an
+original. Attempts2/3 authenticate original launchd_sim parents15391/16763 executing
+LC_MAIN 0x10000ffc3 (8ec3fd55, live bytes); their later syscall60/status0 stops are
+worker threads16446/17878, not whole-parent exits. Attempt1's parent14021/birth4652912
+arms main without a hit and, at final controller SIGINT, sits in original dyld_sim
+45e2b52a at file offset213068 with orig_rax-1/RAX28; its numerical RDI is not proved
+to be a descriptor, and no operation or backend is assigned. In all three, original
+liblaunch_sim's lower parent-service bootstrap_look_up keeps same-thread call, entry
+and return, caller RSP and output-cell joins against resolved Darling liblaunch and
+returns ABI0 with ports3075, 3331 and2307; it names the generated parent launchd
+service, not the host bootstrap endpoint, and the enclosing endpoint-find return stays
+absent before actual SIGALRM (registrar wrappers exit1 in123.261/124.704/122.686 s).
+
+Limits. A missing candidate under10 ms mapping polls proves neither that backboardd
+never ran nor that main never executed; it is an absent observation, not an incomplete
+identity of a failing operation. R11's authenticated backboardd13382/birth4576956 and
+host dyld d4d4ccae at file offset960331 after pread64 return256 (fd4/count256, attach
+and final SIGINT) stay the farther witness; its descriptor file, read offset, caller
+chain, original main, initialization and startup remain unjoined, its late attach
+still cannot exclude earlier main, and r12's absence proves no regression. The new
+hardware-breakpoint hooks at the pinned host-dyld syscall and return (file
+offsets960329/960331) with a bounded caller-return breakpoint pass only synthetic
+controls (four read/return/caller pairs out of six reads, RT/trap handlers, terminal
+SIGSEGV); they trace neither all syscalls nor all loader reads. Controllers exit1 for
+missing startup (420.878/398.550/401.948 s outer), with alarm120, wrapper130,
+registration160, post-registrar240 and watcher410 bounds unchanged; attempt1's watcher
+expires and attempts2/3 end on controller cleanup. The bytecode-compilation permission
+failure and two optional static pathname-read failures are preparation only.
+Unregister1/unload0, birth-checked forced survivors15164/16461, background exits
+(including attempt3's parent observer254) and zombies are retained. Independent
+before, after1, after2 and final idle receipts keep server6816/birth3894010 and
+host6831/birth3894019, ten provider hashes, power/inhibitor/frozen inputs, alias and
+read-only mounts, with no original mappings, tracers or frame/input sockets; idle
+original_launches0 describes only its own subdirectory, and neither clean shutdown nor
+the historical2545/2560 lifetimes are restored. Initial and final executed-image
+hashes agree, but backboardd's disk hash is not r12 execution; the DMG digest e27aaecf
+is inherited. No frame, Qt/Indigo input, HID delivery or acceptance follows.
+
+Qualification and hashes. Suite-v1 qualification1 passes strict32 tests over16 exact
+frozen inputs (zero failures/errors/skips, 48.065 s) before all three launches; its
+read-only snapshot.json (c4b35aac) and all sixteen payloads are hash-equal, and the
+current inputs still match. Pretest1 passes7. The coordinator's staged hook that
+committed `e479d59` ran32 tests (exit0, 54.174 s; `Ran 32 tests in 35.982s`, OK), a
+separate scope from strict32/16, as are r11's strict30/16 and normal staged30, r10's
+strict28/16, r9's two strict27 and r8's strict26. Full discovery times out after
+300.006 s with no exit code: incomplete and separate, with no green or regression
+claim, and it is not combined with any staged or strict result. The review hashmap,
+returned hashes, finalization and coordinator integration equal git `e479d59`;
+`owned.patch` (ebf1c970) equals the git diff `3cc307a..e479d59` of the six owned
+files; all822 manifest artifacts (38 under `/mnt/DATA`) rehash with no mismatch or
+unreadable entry; both qualification streams, the staged-hook streams and the
+full-discovery streams verify; all158 r8-preserved hashes match; the porting row and
+the addendum (as the committed coordination section) are committed. Receipt joins are
+in
+`.cache/evidence/coordinator-blocker-hid-candidate-audits-20261029-r1/verify-receipts.json`.
+
+Read-only audit context, dated 2026-10-29 and committed before `e479d59`; neither
+changes a count. The [suite
+classification](../../.cache/evidence/coordinator-display-r12-suite-classification-20261029/report.md)
+(`9c2a461`) keeps display r12's discovery red (exit1, 1684 tests, 44 failure entries
+including subtests, 16 skips, 2164.014 s) and finds all44 entries and assertion
+conditions recurring in an earlier completed host run (exit1, 1504 tests, 44 failures,
+2 skips, 1764.304 s) on matching relevant retained test and shared fixture-helper
+bytes. That is bounded existing-failure evidence: complete executed-input and
+environment equivalence, exclusion of an additional r12 contribution and a green suite
+stay unproved, and no directly demonstrated r12-caused regression follows. The older
+baseline (`44acdea` plus two explicit overrides, 1160 tests, four failures) is a
+different population and route; subtracting four from44 proves nothing. The [fixture
+status-contract
+audit](../../.cache/evidence/coordinator-host-fixture-status-contract-20261029/report.md)
+(`b5117ba`) demonstrates one CADisplay host-prefix caller mismatch: a nonempty host
+`env` prefix is treated as container selection, expecting139, while the retained
+fixture returns -11. The shared helper's `signal_status()` already gives the correct
+host expectation, so no helper change or blanket normalization follows; the narrow
+test-only repair is queued for an owner, and the current uncommitted working-tree
+edits to the two named test files are neither audited nor read. Report,
+classification, fix brief and amendment hashes match their coordinator receipts.
+
+Count decision: zero new and zero cleared. The progress note's `Blocker:` line is
+unchanged; only its Evidence and Next lines move. The missing backboardd candidate,
+initialization attachment and loader-hook execution are absent observations inside the
+held, never-counted parent-continuation and backboardd-startup scope within the host
+endpoint registration class cleared October13 (`af1d8a0`), with no measured failing
+original operation or backend, so under the held-ENOENT precedent no distinct obstacle
+counts; attempt1's dyld_sim stop is our controller's SIGINT bound. Nothing passes
+r11's loader frontier or the enclosing endpoint-find return, so nothing clears, and
+the repeated parent main and lower lookup ABI0 restate r10/r11 witnesses. The audits
+are test contract and provenance evidence, not original-process obstacles, so they
+change no count. Next re-establish an authenticated backboardd lifetime from the
+parent's bounded continuation, then join the qualified loader descriptor and caller
+hooks to original main and startup; the registrar's enclosing endpoint-find return
+stays an independent open boundary.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
+and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, the display r12 returned-hash-count
+correction, red1684/44/16, and every prior hold. Saved provider stops and the GLM
+small-task restriction until2026-11-02T10:00Z persist.
