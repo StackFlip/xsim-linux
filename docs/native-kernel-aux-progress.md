@@ -1,7 +1,48 @@
 ## Status
-Blocker: Original lsd completes the system-container request and post-fileExistsAtPath: continuation through defaultManager, but its following userContainerURL operation remains unobserved.
-Evidence: .cache/evidence/native-pointed-container-request-20261029-r13/report.md
-Next: Follow lsd after the observed defaultManager return and pending transport to the next branch and actual userContainerURL call within the existing bounds.
+Blocker: Original lsd leaves a receive pending inside systemContainerURL in the new capture, while its operation after the previously observed defaultManager return remains unmeasured.
+Evidence: .cache/evidence/native-post-default-manager-20261029-r14/report.md
+Next: Complete the bounded system-container receive and authenticate the next original post-defaultManager caller/return, retaining the earlier completed frontier separately.
+
+## Post-defaultManager capture stops earlier in the system path, 2026-10-29
+
+Evidence: `.cache/evidence/native-post-default-manager-20261029-r14/report.md`.
+Exactly three original attempts reuse va1p/provider65425a4d/serverb8940fae.
+Attempts1/2 miss lsd; their attached original launchd_sim parents record no
+program-entry event. Attempt3 records parent entry and activation call/return,
+then authenticates original lsd146/birth4385442. It executes systemContainerURL
+and its internal system-path call, with29 transport entries/28 returns.
+Pending receive26 has options117457422/send0/receive16384/port4611; process,
+thread-birth, outer-call and system-path-owner joins pass. No response or
+system-path return occurs. The bounded/error-null result passes checked
+all-task TracerPid0 detach and explicitly refuses registration completion.
+No post-defaultManager or userContainerURL operation is measured. R13 remains
+the farther completed frontier; this round supplies no backend or acceptance
+advance. Helpers exit1 after122.394568372/122.424404144/122.897388561seconds.
+
+New caller/return sites keep the inherited four-site ceiling and all helper,
+debugger, continuation and cleanup bounds. They pass the extended synthetic
+signal/trap/fault fixture but never execute on original lsd in this round.
+Corrected frozen source2 retains the596-file lineage and explicit disk-floor
+tool/test pins. Qualification3 passes155 before attachment; earlier failed
+qualification1 and export-copy-race qualification2 remain separate preparation.
+All nine immediate original-launch floor checks pass. All three transaction
+and independent baseline restorations pass; independent final stopped receipts
+are exited/Runningfalse/137. No fourth replay occurs.
+
+Historical R10/85ed83f, incomplete R11/two unreadable outputs/no checked lsd
+detach, R12 zero originals and distinct148/155/23 checks, and both historical
+stdout discrepancies remain separate. R13's155 pre-attach checks, documentation-
+only normal hook and interrupted full scoped rehash are not new R14 results.
+See the report and historical-limitations.json for exact bounds and hashes.
+
+Only this note and the allowlisted observer/test change; controller/test remain
+unchanged. Returned hashes and integration text are evidence only. No staging,
+commit, delegation, shared docs/metrics edit, other-owner change, Apple edit
+or new prefix. Saved routing/stops and GLM restriction through2026-11-02T10:00Z
+remain; provider stops return to the coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Pointed system request and post-existence continuation, 2026-10-29
 

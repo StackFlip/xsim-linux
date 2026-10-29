@@ -40,7 +40,7 @@ __attribute__((noinline)) long transport(void*a,long options,long send,long rece
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -68,6 +68,8 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
         from tools.observe_native_user_container import stage_url_consumer
         runtime=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/CoreServices.framework/CoreServices')
         production=stage_url_consumer(dict(stages=dict(url_object_return={},user_entry={})),runtime)['stages']
+        for stem in ['post_default_message','post_default_array','post_default_contents']:
+            self.assertEqual(eval(production[stem+'_call']['capture']['target'], {'__builtins__':{}}, dict(word=lambda a:a,rip=100)),106+{'post_default_message':0x102fec,'post_default_array':0x102fcd,'post_default_contents':0x102f97}[stem])
         calls=[int(l.split(':')[0],16) for l in disassembly.splitlines() if 'call' in l and '<transport>' in l]
         stages['system_path_call']['capture']['outer']="outer_begin({**r,'rsi':rdi})"
         stages['system_path_return'].pop('next_stage')
@@ -89,7 +91,13 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             if role.endswith('call'):stages[role]['capture']['owner']='owner_begin(r)'
         stages['after_exists_call']['capture']['target']='rdi'
         stages['after_true_call']['capture']['selector']='string(rdi)'
-        stages['after_true_return']['static_add']=[]
+        for index,stem in enumerate(['post_default_retain','shared_defaults','post_default_message','post_default_array','post_default_contents'],12):
+            for suffix,offset in [('call',0),('return',5)]:
+                role=stem+'_'+suffix
+                stages[role]=dict(production[role],vm=calls[index]+offset);stages[role].pop('image')
+                if suffix=='call':
+                    stages[role]['capture'].update(owner='owner_begin(r)',selector='string(rdi)',target='rdi')
+        stages['post_default_contents_return']['static_add']=[]
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -125,6 +133,12 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertEqual(returned['response']['id'],704)
             self.assertEqual(returned['raw_result'],0)
             self.assertEqual(len(entry['lifetime']),4)
+            for stem in ['post_default_retain','shared_defaults','post_default_message','post_default_array','post_default_contents']:
+                call=next(e for e in record['events'] if e['kind']==stem+'_call')
+                returned=next(e for e in record['events'] if e['kind']==stem+'_return')['owner']
+                self.assertEqual(returned['entry'],call['owner'])
+                self.assertTrue(returned['lifetime_matches']);self.assertTrue(returned['stack_matches'])
+                self.assertEqual(returned['raw_result'],0)
             self.assertEqual(record['user_pending'],[])
             aux_entry=next(e['transport'] for e in record['events'] if e['kind']=='entry' and e['transport']['auxiliary'])
             self.assertEqual(aux_entry['auxiliary']['packet']['id'],704)

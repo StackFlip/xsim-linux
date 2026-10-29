@@ -235,6 +235,16 @@ def stage_url_consumer(config,image):
         "after_exists_return":(0x170011,"4584ed"),
         "after_true_call":(0x1700c7,"ff1513301000"),
         "after_true_return":(0x1700cd,"4889c7"),
+        "post_default_retain_call":(0x1700d0,"e869ec0500"),
+        "post_default_retain_return":(0x1700d5,"488985c8feffff"),
+        "shared_defaults_call":(0x1700dc,"e84b0df5ff"),
+        "shared_defaults_return":(0x1700e1,"488b1d40a51300"),
+        "post_default_message_call":(0x1700ee,"ff15ec2f1000"),
+        "post_default_message_return":(0x1700f4,"4889c7"),
+        "post_default_array_call":(0x17010d,"ff15cd2f1000"),
+        "post_default_array_return":(0x170113,"4889c7"),
+        "post_default_contents_call":(0x170143,"ff15972f1000"),
+        "post_default_contents_return":(0x170149,"4889c7"),
         "defaults_branch_call":(0x1706ce,"ff150c2a1000"),
         "defaults_branch_return":(0x1706d4,"84c0"),
         "defaults_user_call":(0x1706e7,"ff15f3291000")}
@@ -263,7 +273,21 @@ def stage_url_consumer(config,image):
     stages["after_exists_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="rdi",target="word(rip+6+0x10310f)"),static_add=["after_exists_return"])
     stages["after_exists_return"].update(capture=dict(owner="owner_end(r)",exists_boolean="r13 & 255"),static_add=["after_true_call"])
     stages["after_true_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="rdi",selector="string(rsi)"),static_add=["after_true_return"])
-    stages["after_true_return"].update(capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["defaults_branch_call"])
+    stages["after_true_return"].update(capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["post_default_retain_call"])
+    # Replace one caller site at a time; the two transport sites and user entry
+    # keep the same four-site ceiling. Each executed call owns only its lifetime.
+    for stem,size,following in [
+        ("post_default_retain",5,"shared_defaults_call"),
+        ("shared_defaults",5,"post_default_message_call"),
+        ("post_default_message",6,"post_default_array_call"),
+        ("post_default_array",6,"post_default_contents_call"),
+        ("post_default_contents",6,"defaults_branch_call")]:
+        args=dict(owner=f"owner_begin(r,{size})",receiver="rdi",argument="rdx")
+        if size==6:
+            displacement={"post_default_message":0x102fec,"post_default_array":0x102fcd,"post_default_contents":0x102f97}[stem]
+            args.update(selector="string(rsi)",target=f"word(rip+6+{displacement})")
+        stages[stem+"_call"].update(capture=args,static_add=[stem+"_return"])
+        stages[stem+"_return"].update(capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=[following])
     stages["defaults_branch_call"].update(capture=dict(owner="owner_begin(r,6)",selector="string(rsi)",receiver="rdi"),static_add=["defaults_branch_return"])
     stages["defaults_branch_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255"),next_stage="'defaults_user_call' if not (rax & 255) else None")
     stages["defaults_user_call"].update(capture=dict(selector="string(rsi)",receiver="rdi"))
