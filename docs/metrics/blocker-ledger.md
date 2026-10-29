@@ -30,10 +30,10 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using committed state at `642f8e1`, after metrics checkpoint `1c17cc7`, including
+using committed state at `3f53b82`, after metrics checkpoint `5cfcdfe`, including
 owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
-r2 `642f8e1`. Display r2 and auxiliary r3 remain uncommitted; kernel
-parent-operation r3 is newly dispatched. Those scopes are excluded. Historical
+r2 `642f8e1`, plus auxiliary r3 `3f53b82`. Kernel parent-operation r3, display
+r2 and auxiliary receive-owner r4 are live/uncommitted and excluded. Historical
 rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
@@ -831,10 +831,8 @@ obstacle and establishes no new runtime failure. Evidence:
 and `independent-final.json`. The 594 frozen files, six returned source/test
 hashes and 137-check qualification verify; independent restoration passes.
 These checks do not certify a full suite or GUI acceptance.
-Next, replay the same early lsd stage warm within unchanged bounds for actual
-LC_MAIN/userContainerURL execution, or retain the loader operation at detach;
-capture a real read return before assigning a cause. Display r2 and auxiliary
-r3 await committed results. Their uncommitted observations remain excluded.
+The next warm replay is now committed as auxiliary r3 (`3f53b82`), below.
+The r2 loader samples retain their historical limits.
 
 Kernel r2 (`642f8e1`) executes the narrow public filesystem table component on
 xsim-native. Count/fill, all three public getfsstat names and public getmntinfo64
@@ -865,10 +863,35 @@ dependency restoration passes and the owner is stopped. Evidence:
 and `finalization.json`. The receipt's commit_pending describes its pre-commit
 handoff; `642f8e1` is the committed result. Its frozen limits stay intact.
 
-Newly dispatched kernel parent-operation r3 next measures the actual launchd_sim
+Live/uncommitted kernel parent-operation r3 next measures the actual launchd_sim
 initialization worker/caller and bootstrap request completion with a qualified
 all-thread observer, then the same URL's CSI selection, getter/store, VolumeID
 and FSNode. Counts and all prior receiving exclusions remain unchanged.
+
+Auxiliary r3 (`3f53b82`) advances armed-only observation to authenticated
+original lsd LC_MAIN at PC 0x100000718, with executed lifetime
+[164,2246020,164,2246020]. Pre-attachment is 238.277652 seconds, observer loop
+63.512021 seconds and main to final capture is 22.922651 seconds. Initial stack is
+our mldr image-commit recvmsg; final samples show five tasks in Linux recvmsg
+and one in epoll_wait. Incomplete stacks identify neither the original caller
+nor a backend cause. No executed userContainerURL request/reply, decoded external
+return, volume continuation or registration completion follows. Missing worker
+task-stat births and the debugger namespace warning remain limits; the executed
+leader lifetime is joined. No read return or atomic fd lineage is claimed.
+All 594 frozen inputs and six returned code/test hashes verify. The unchanged
+qualification retry passes 137 checks with zero skips; an incomplete launcher
+and two earlier synthetic arm-check failures remain recorded. Independent
+restoration passes and auxiliary ends stopped, exit 137. This is a focused scope,
+not full-suite qualification. Sources are `docs/native-kernel-aux-progress.md`
+and `.cache/evidence/native-lsd-current-operation-20261029-r3/` files
+`report.md`, `measured-summary.json` and `final-verification.json`.
+The counted userContainerURL external-return/volume obstacle remains unchanged.
+Next, identify the original caller owning the receive and measure its real
+request, reply and decoded caller return within unchanged bounds. Kernel
+parent-operation r3, display r2 and auxiliary receive-owner r4 remain live/
+uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
+GUI checks remain false. Saved provider stops and the GLM small-task restriction
+until 2026-11-02T10:00Z remain in force.
 
 ## Stale review
 
