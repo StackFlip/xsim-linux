@@ -71,6 +71,71 @@ def issuer_return(r,public=False):
     if public:issuer_pending.pop(key)
     else:entry['raw_return']=r['rax']
     return result
+# RPC envelopes are transport records, never Mach headers.
+explicit_pending={}
+higher_pending={}
+def bounded_explicit(address,size):
+    cap=min(size,65536)
+    maps=pathlib.Path('/proc/%d/maps'%pid).read_text().splitlines()
+    end=next((int(x.split()[0].split('-')[1],16) for x in maps if 'r' in x.split()[1] and int(x.split()[0].split('-')[0],16)<=address<int(x.split()[0].split('-')[1],16)),address)
+    raw=memory(address,min(cap,end-address)) if address and cap else b''
+    return dict(address=address,requested=size,captured=len(raw),hex=raw.hex(),complete=len(raw)==size)
+def explicit_begin(r):
+    key=user_key();owner=system_owners.get(key)
+    if not owner or r['rsp']>=owner['rsp']:raise ValueError('explicit outside selected System owner')
+    if key in explicit_pending:raise ValueError('explicit reused stack')
+    request=dict(fd=r['rdi'] & 0xffffffff,message=r['rsi'],options=r['rdx'] & 0xffffffff,send_size=r['rcx'] & 0xffffffff,receive_size=r['r8'] & 0xffffffff,receive_port=r['r9'] & 0xffffffff,timeout=word(r['rsp']+8) & 0xffffffff,priority=word(r['rsp']+16) & 0xffffffff,receive_address=word(r['rsp']+24))
+    entry=dict(lifetime=key,owner=owner,rsp=r['rsp'],caller=word(r['rsp']),request=request,mach=bounded_explicit(request['message'],request['send_size']) if request['options'] & 1 else None)
+    explicit_pending[key]=entry
+    return entry
+def explicit_owner(r):
+    key=user_key();e=explicit_pending.get(key)
+    if not e or e['lifetime']!=key or system_owners.get(key) is not e['owner']:raise ValueError('explicit missing owner/lifetime')
+    return e
+def explicit_send(r):
+    e=explicit_owner(r)
+    if r['rsp']>=e['rsp'] or 'send_rsp' in e:raise ValueError('explicit send stale/reused stack')
+    header=bounded_explicit(r['rsi'],56)
+    if not header['complete']:raise ValueError('truncated Linux msghdr')
+    h=bytes.fromhex(header['hex']);iov=int.from_bytes(h[16:24],'little');count=int.from_bytes(h[24:32],'little')
+    if count!=1:raise ValueError('explicit iovec count differs')
+    vector=bounded_explicit(iov,16)
+    if not vector['complete']:raise ValueError('truncated explicit iovec')
+    v=bytes.fromhex(vector['hex']);base=int.from_bytes(v[:8],'little');length=int.from_bytes(v[8:],'little')
+    if length!=56:raise ValueError('explicit envelope is not 56 bytes')
+    record=bounded_explicit(base,56)
+    if not record['complete']:raise ValueError('truncated explicit envelope')
+    raw=bytes.fromhex(record['hex'])
+    def f(a,n=4):return int.from_bytes(raw[a:a+n],'little')
+    request=dict(fd=r['rdi'] & 0xffffffff,message=f(16,8),options=f(24),send_size=f(28),receive_size=f(32),receive_port=f(36),timeout=f(40),priority=f(44),receive_address=f(48,8))
+    if f(0)!=0x26 or f(12)!=2 or request!=e['request']:raise ValueError('explicit record/entry ABI differs')
+    mach=bounded_explicit(request['message'],request['send_size']) if request['options'] & 1 else None
+    e.update(send_rsp=r['rsp'],send_pc=r['rip']+5)
+    return dict(entry=e,msghdr=header,iovec=vector,envelope=record,request=request,pid32=f(4),tid32=f(8),mach=mach,mach_equals_entry=mach==e['mach'],interpretation='56-byte RPC envelope and separate pointed Mach bytes; no normalization assumed')
+def explicit_send_return(r):
+    e=explicit_owner(r)
+    if r['rsp']!=e.get('send_rsp') or r['rip']!=e.get('send_pc'):raise ValueError('explicit send return stale stack/PC')
+    raw=r['rax'] & 0xffffffffffffffff
+    return dict(entry=e,linux_send_signed64=raw-0x10000000000000000 if raw & 0x8000000000000000 else raw)
+def explicit_return(r):
+    e=explicit_owner(r)
+    if r['rsp']!=e['rsp']+8 or r['rip']!=e['caller']:raise ValueError('explicit RPC return stale stack/PC')
+    explicit_pending.pop(user_key())
+    return dict(entry=e,rpc_status32=r['rax'] & 0xffffffff)
+def higher_begin(r):
+    key=user_key();owner=system_owners.get(key)
+    if not owner or r['rsp']>=owner['rsp']:raise ValueError('higher API outside selected System owner')
+    if key in higher_pending:raise ValueError('higher API reused stack')
+    e=dict(lifetime=key,owner=owner,rsp=r['rsp'],caller=word(r['rsp']),message=r['rdi'],options=r['rsi'] & 0xffffffff,send_size=r['rdx'] & 0xffffffff)
+    higher_pending[key]=e
+    return e
+def higher_return(r):
+    key=user_key();e=higher_pending.get(key)
+    if not e or e['lifetime']!=key or system_owners.get(key) is not e['owner']:raise ValueError('higher API missing owner/lifetime')
+    if r['rsp']!=e['rsp'] or word(r['rsp'])!=e['caller']:raise ValueError('higher API stale stack/caller')
+    higher_pending.pop(key)
+    return dict(entry=e,higher_api_status32=r['rax'] & 0xffffffff)
+
 def user_frames():
     # GDB unwinds are candidates, never an assertion of a valid caller chain.
     rows=[]; maps=pathlib.Path('/proc/%d/maps'%pid).read_text()
@@ -417,13 +482,32 @@ def stage_selected_issuer(config,kernel):
         stages[name]=dict(vm=vm,image='provider',selected_only=True,capture=dict(issuer=expr),static_add=[following])
     return config
 
+def stage_explicit_send(config,kernel):
+    """One rotating transport slot beside the selected System and higher returns."""
+    from xsim.macho import MachO
+    m=MachO(kernel.read_bytes());s=config['stages']
+    expected={0x791c6:'e86516ffff',0x79641:'e8eaf9ffff',0x3e1e1:'e8',0x3e2b6:'c3'}
+    if m.symbols['_mach_msg']!=0x3e1a0 or m.symbols['_dserver_rpc_explicit_mach_msg_overwrite']!=0x79030:raise ValueError('explicit/higher symbols differ')
+    for vm,h in expected.items():
+        off=m.file_offset(vm)
+        if m.data[off:off+len(bytes.fromhex(h))]!=bytes.fromhex(h):raise ValueError('explicit/higher site bytes differ')
+    s['system_path_call']['remove']+=['readiness_rpc_entry','readiness_rpc_return']
+    s['system_path_call']['static_add']=['system_path_return','higher_entry','issuer_call']
+    s['system_path_return']['remove']+=['higher_entry','higher_return','explicit_entry','explicit_send','explicit_send_return','explicit_return']
+    s['higher_entry']=dict(vm=0x3e1a0,image='provider',selected_only=True,capture=dict(higher='higher_begin(r)'),remove=['issuer_call'],static_add=['higher_return','issuer_call'])
+    s['higher_return']=dict(vm=0x3e2b6,image='provider',selected_only=True,capture=dict(higher='higher_return(r)'),remove=['issuer_call','explicit_entry'],static_add=['higher_entry'])
+    s['issuer_call']['static_add']=['explicit_entry']
+    for name,vm,expr,following in [('explicit_entry',0x79030,'explicit_begin(r)','explicit_send'),('explicit_send',0x791c6,'explicit_send(r)','explicit_send_return'),('explicit_send_return',0x791cb,'explicit_send_return(r)','explicit_return'),('explicit_return',0x79646,'explicit_return(r)','issuer_raw_return')]:
+        s[name]=dict(vm=vm,image='provider',selected_only=True,capture=dict(explicit=expr),static_add=[following])
+    return config
+
 def render(config,source_root=None):
     from tools.observe_native_volume_attributes import render as volume_render
     script=volume_render(config,source_root)
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, directory_request=directory_request, outer_begin=outer_begin, outer_end=outer_end, system_begin=system_begin, system_end=system_end, issuer_begin=issuer_begin, issuer_return=issuer_return,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, directory_request=directory_request, outer_begin=outer_begin, outer_end=outer_end, system_begin=system_begin, system_end=system_end, issuer_begin=issuer_begin, issuer_return=issuer_return, explicit_begin=explicit_begin, explicit_send=explicit_send, explicit_send_return=explicit_send_return, explicit_return=explicit_return, higher_begin=higher_begin, higher_return=higher_return,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     # Stamp arming in the watcher's clock domain (CLOCK_MONOTONIC is shared).
@@ -440,7 +524,7 @@ def prepare_capture(controller):
     r=controller
     original=json.loads((r.DATA/'bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
     config=configure(volume_config(original,r.PREPARED),r.FROZEN/'provider/libsystem_kernel.dylib')
-    r.USER_CONFIG=stage_selected_issuer(stage_directory_producer(stage_readiness(config,r.RT/'usr/libexec/lsd'),r.FROZEN/'provider'),r.FROZEN/'provider/libsystem_kernel.dylib')
+    r.USER_CONFIG=stage_explicit_send(stage_selected_issuer(stage_directory_producer(stage_readiness(config,r.RT/'usr/libexec/lsd'),r.FROZEN/'provider'),r.FROZEN/'provider/libsystem_kernel.dylib'),r.FROZEN/'provider/libsystem_kernel.dylib')
     r.USER_DEBUGGER=r.DATA/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
     assert r.sha(r.USER_DEBUGGER)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
     r.save('user-prepared',dict(config=r.USER_CONFIG,debugger_sha256=r.sha(r.USER_DEBUGGER)))

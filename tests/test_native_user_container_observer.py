@@ -38,9 +38,16 @@ static struct aux aux;
 static struct packet p={0x80001513,92,5123,1543,0,704,1,0,0,1,0,1,3039};
 __attribute__((noinline)) long transport(void*a,long options,long send,long receive,long port,long timeout,long priority,void*out){uint32_t*q=a;if(q[5]==716207){q[1]=40;q[5]=716307;q[8]=q[9]=0;}return 0;}
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
+struct rpc_record {uint32_t call,pid,tid,two;void*message;uint32_t options,send,receive,port,timeout,priority;void*out;};
+struct vector {void*base;uint64_t length;};
+struct header {uint64_t name,namelen;struct vector*iov;uint64_t count,control,controllen,flags;};
+__attribute__((noinline)) long r21_send(int fd,struct header*h){return -5;}
+__attribute__((noinline)) long r21_explicit(int fd,void*m,uint32_t o,uint32_t n,uint32_t z,uint32_t p,uint32_t t,uint32_t q,void*out){struct rpc_record rec={0x26,1,2,2,m,o,n,z,p,t,q,out};struct vector v={&rec,56};struct header h={0,0,&v,1,0,0,0};r21_send(fd,&h);return 0;}
+__attribute__((noinline)) long r21_higher(void*m,long o,long n,long z,long p,long t,long q,void*out){r21_explicit(9,m,o,n,z,p,t,q,out);return 32;}
+__attribute__((noinline)) long r21_system(void*m,long o,long n,long z,long p,long t,long q,void*out){r21_higher(m,o,n,z,p,t,q,out);return 0;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&p,3,92,48,1543,0,0,&p);transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&p,3,92,48,1543,0,0,&p);transport(&aux,3,96,128,1543,0,0,&aux);p.size=31048;r21_system(&p,3,40,48,1539,0,0,&p);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -98,8 +105,68 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
                 if suffix=='call':
                     stages[role]['capture'].update(owner='owner_begin(r)',selector='string(rdi)',target='rdi')
         stages['post_contents_retain_return']['static_add']=[]
+        # Execute every new production expression and transition in the real fixture.
+        from tools.observe_native_user_container import stage_selected_issuer,stage_explicit_send
+        from tools import run_native_lsd_volume_attributes as controller
+        kernel=controller.BUILD/'provider/libsystem_kernel.dylib'
+        prod=stage_explicit_send(stage_selected_issuer(dict(stages={'system_path_call':{},'system_path_return':{}}),kernel),kernel)['stages']
+        def call_to(name):
+            return int(next(l for l in disassembly.splitlines() if 'call' in l and '<'+name+'>' in l).split(':')[0],16)
+        def return_of(name):
+            return int(next(l for l in disassembly.split('<'+name+'>:',1)[1].split('\n\n',1)[0].splitlines() if '\tret' in l).split(':')[0],16)
+        stages['post_contents_retain_return']['static_add']=['r21_system_call']
+        stages['r21_system_call']=dict(vm=call_to('r21_system'),select_thread=True,remove=['return'],capture=dict(owner='system_begin(r)'),static_add=['r21_system_return','higher_entry'])
+        stages['r21_system_return']=dict(vm=call_to('r21_system')+5,capture=dict(owner='system_end(r)'),remove=['higher_entry'])
+        addresses=dict(higher_entry=symbols['r21_higher'],higher_return=return_of('r21_higher'),explicit_entry=symbols['r21_explicit'],explicit_send=call_to('r21_send'),explicit_send_return=call_to('r21_send')+5,explicit_return=call_to('r21_explicit')+5)
+        for role,address in addresses.items():
+            stages[role]=dict(prod[role],vm=address);stages[role].pop('image')
+        stages['higher_entry']['static_add']=['higher_return','explicit_entry']
+        active={'user_entry','readiness_rpc_entry','readiness_rpc_return','system_path_call'}
+        for role in ['system_path_call','higher_entry','issuer_call','explicit_entry','explicit_send','explicit_send_return','explicit_return','issuer_raw_return','issuer_public_return','higher_return','system_path_return']:
+            spec=prod[role];active.difference_update(spec.get('remove',[])+[role]);active.update(spec.get('static_add',[]));self.assertLessEqual(len(active),4,(role,active))
+        stages['explicit_return']['static_add']=[]
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
-        (d/'observer.gdb').write_text(render(config))
+        checks=r"""
+def fixture_checks(r):
+    global user_key,memory
+    key=user_key();entry=explicit_pending[key];passed=[]
+    def refuses(name,fn):
+        try:fn()
+        except ValueError:passed.append(name)
+        else:raise ValueError('synthetic refusal missing: '+name)
+    refuses('reused',lambda:explicit_begin(r))
+    refuses('truncated_msghdr',lambda:explicit_send(dict(r,rsi=0)))
+    refuses('stale_RPC_stack',lambda:explicit_return(dict(r,rsp=entry['rsp'])))
+    refuses('higher_stale',lambda:higher_return(dict(r,rsp=r['rsp']+1)))
+    old_key=user_key
+    user_key=lambda:(0,'0',0,'0')
+    try:
+        refuses('sibling',lambda:explicit_send(r))
+        refuses('higher_missing',lambda:higher_return(r))
+    finally:user_key=old_key
+    owner=system_owners.pop(key)
+    try:refuses('missing_owner',lambda:explicit_send(r))
+    finally:system_owners[key]=owner
+    h=memory(r['rsi'],56);iov=int.from_bytes(h[16:24],'little');v=memory(iov,16);base=int.from_bytes(v[:8],'little')
+    original=memory
+    for name,address,offset,value in [('iov_count',r['rsi'],24,2),('iov_length',iov,8,57),('record_mismatch',base,24,99)]:
+        def altered(a,n):
+            raw=bytearray(original(a,n))
+            if a==address:raw[offset:offset+4]=value.to_bytes(4,'little')
+            return bytes(raw)
+        memory=altered
+        try:refuses(name,lambda:explicit_send(r))
+        finally:memory=original
+    explicit_send(r)
+    refuses('send_PC',lambda:explicit_send_return(dict(r,rip=r['rip']+6)))
+    entry.pop('send_rsp');entry.pop('send_pc')
+    if bounded_explicit(0,31048)['captured']!=0:raise ValueError('unreadable bound')
+    passed.append('unreadable_bound')
+    return passed
+"""
+        stages['explicit_send']['capture']={'refusals':'fixture_checks(r)',**stages['explicit_send']['capture']}
+        script=render(config).replace('def memory(a, n):',checks+'\ndef memory(a, n):').replace('higher_return=higher_return,','higher_return=higher_return, fixture_checks=fixture_checks,')
+        (d/'observer.gdb').write_text(script)
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         try:
             deadline=time.monotonic()+4
@@ -110,6 +177,18 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertEqual(len(rows),1,result.stdout+result.stderr);record=rows[0]
             self.assertIsNone(record['error'],result.stdout+result.stderr)
             self.assertEqual(record['outcome'],'fault');self.assertEqual(len(record['traps']),1)
+            event={e['kind']:e for e in record['events']}
+            self.assertEqual(len(event['explicit_send']['refusals']),12)
+            sent=event['explicit_send']['explicit']
+            self.assertEqual(sent['envelope']['captured'],56)
+            self.assertEqual(sent['mach']['captured'],40)
+            self.assertEqual(int.from_bytes(bytes.fromhex(sent['mach']['hex'])[4:8],'little'),31048)
+            self.assertTrue(sent['mach_equals_entry'])
+            self.assertNotEqual(sent['envelope']['address'],sent['mach']['address'])
+            self.assertEqual(event['explicit_send_return']['explicit']['linux_send_signed64'],-5)
+            self.assertEqual(event['explicit_return']['explicit']['rpc_status32'],0)
+            self.assertEqual(event['higher_return']['higher']['higher_api_status32'],32)
+            self.assertEqual(event['r21_system_return']['owner']['raw_result'],0)
             self.assertEqual(record['events'][0]['kind'],'lsd_entry')
             self.assertTrue(all(len(e['lifetime'])==4 for e in record['events']))
             entry=next(e for e in record['events'] if e['kind']=='entry')['transport']

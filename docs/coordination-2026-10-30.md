@@ -1,5 +1,14 @@
 # Coordination, 2026-10-30
 
+## Auxiliary R21 corrected primitive proof and repair preparation
+
+On2026-10-30 after HID checkpoint e6e50e4, root accepted the [auxiliary R21 review](../.cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json). Returned observer/test hashes match; original report/note preimages are preserved. Events318–329 authenticate the actual directory tuple, installed94f59b4f options0x29 rejection of PACK_INVAL bit0x8, raw-45, errno45 and public-1 with unchanged output; NSError conversion is still unmeasured. R18 remains farther in execution. R21 closes1/3 and no acceptance or count changes are claimed.
+
+Root defers another errno-to-error trace in favor of kernel-owned auxiliary FULLPATH/PACK_INVAL repair preparation. The source/packing tests and immutable lineage must be reviewable and committed before a receiving continuation; no install or original launch is granted by preparation. The [link-interface audit](../.cache/evidence/coordinator-fullpath-link-interfaces-20261030/report.md) inventories110 strong imports and three immutable candidates covering83; dyld/libc/malloc and recursive resolution remain missing in its scoped display manifests. Historical input authentication remains separate from a newly pinned empirical baseline; auxiliary composition must be recovered independently. This audit reports no build or clone.
+
+HID R21 is dispatched on Codex under the [marker-identity grant](../.cache/evidence/coordinator-hid-marker-identity-20261030-r21/grant.json); parent e6e50e4's normal staged hook passed38, separate from strict56/16. All older rounds retain their closed attempts. Claude remains allowed only for normal-speed blocker updates; the active fixed batch still ends at76b40bf and excludes these results.
+
+
 ## HID R20 fresh display text and marker-identity grant
 
 The [R20 review/addendum](../.cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/coordination-addendum.md) verifies389 witnesses, exact56/16, configuration17 and independent unchanged6816/6831 restoration. Both startup observers are withheld; fresh configured-log main-display text joins measured cursor/NSpid/maps but not actual fd-routing/live caller or startup-complete. Positive authentication remains mocked/unexecuted, and940 later archived bytes beyond the measured suffix are not a next-operation/cause witness. R20/R19/R18/R17 close1/3, with cleanup/red-suite/ownership limits retained.

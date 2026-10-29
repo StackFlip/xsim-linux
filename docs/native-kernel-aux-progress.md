@@ -1,7 +1,55 @@
 ## Status
-Blocker: Original lsd returns null from contentsOfDirectoryAtURL and its immediate retain of that nil result returns 0, while the following defaults branch and userContainerURL call remain unobserved before cleanup.
-Evidence: .cache/evidence/native-post-directory-null-20261029-r18/claude-continuation/report.md
-Next: Authenticate the explicit RPC send record and pointed Mach buffer, then separately pair the higher Mach API and System-path returns without assuming normalization.
+Blocker: Original lsd's directory enumeration returns null after its installed attribute adapter rejects packed invalid attributes with raw -45, errno45 and public -1; the error-object construction remains unmeasured.
+Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
+Next: Prepare a truthful full-path packed-attribute repair with tested packing and frozen provider provenance before receiving it on the owned auxiliary container.
+
+## Coordinator directory-producer correction, 2026-10-30
+
+The [R21 review](../.cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json) and [addendum](../.cache/evidence/native-explicit-send-record-20261029-r21/coordination-addendum.md) recover more proof than the original report describes. In original lsd146/birth6109492, events318–329 join the selected directory call to getattrlist/getattrlistat for the staged var/db/lsd path, attrlist `050000000a00008800000000000000000000000000000000`, capacity1084, options0x29 and dirfd-2. Installed adapter94f59b4f executes its unsupported-option branch at0x2626 and target0x29cb: option0x8 is rejected, raw signed64 is-45, the1084 output bytes stay unchanged, the same errno TLS slot changes2 to45, and the public signed32 return is-1 at the authenticated CoreServicesInternal caller0x21064. The enclosing directory result is null. XNU bsd/sys/attr.h:46–56 names option0x8 FSOPT_PACK_INVAL_ATTRS; the installed policy permits0x25. This witnesses an unsupported option, not an open/ENOENT failure.
+
+The report and returned owner-note bytes are preserved read-only in `.cache/large/coordinator-aux-r21-preimage-20261030/`; their original wording remains below. Error-slot sampling does not establish NSError construction, domain/code or a causal conversion from errno. R18's nil-retain remains the farther execution witness, while R21 supplies the narrower primitive failure. R21 closes1/3, R20 closes1/3, R19 exhausted3/3 and R18 closes2/3; no replay or acceptance advance follows.
+
+Two exact frozen strict167 qualifications remain separate from the coordinator's staged hook. Twenty-two raw outputs remain unreadable; incomplete independent same-birth detach coverage, registration-completion refusal, malformed pointed Mach header and historical red suites remain held. Restoration and stopped137/false/PID0 are scoped component checks.
+
+The next auxiliary task prepares the existing general packer's truthful FULLPATH/PACK_INVAL extension, owned-source tests and immutable provider lineage before a separate receiving continuation. The review's error-constructor brief is deferred, not erased. Preparation installs nothing, changes no measured Blocker or metric and preserves all unavailable-DEVID, identity-domain, protocol86/87/88 and receiving restrictions.
+
+
+## Explicit send record and separate higher/System completion, R21, 2026-10-29
+
+Evidence: `.cache/evidence/native-explicit-send-record-20261029-r21/report.md`.
+R21 closes1/3 with an adequate bounded component answer. Original lsd146/birth6109492
+executes the authenticated installed send call0x791c6/return0x791cb. Two selected
+operations each carry a56-byte RPC envelope/iovec pointing to unchanged40-byte
+Mach bytes declaring31370/ID3418. Entry/record ABI fields match; no normalization,
+valid complete request or endpoint is inferred. Linux signed64 send56, explicit
+RPC32 status0, immediate0, adapter0 and separately paired higher _mach_msg32 status0
+remain distinct. Authenticated higher entry/final ret and System0xc0f9e return a
+nonnull pointer and copied System-container path. public=True still labels only
+the adapter. Nested System/outer owners and the unchanged R20 stale-stack refusal
+remain; the full measured schedule never exceeds four hardware sites.
+
+Two fresh frozen strict qualifications each pass167/0 failures/0 errors/0 skips;
+all596 files and16 declared/used inputs rehash, including floor dependency/test.
+The existing synthetic host executes all new capture stages, malformed pointed
+bytes, distinct returns and twelve refusals while retaining real RT/trap/fault.
+Individual short-iovec/short-envelope branches lack separate executed cases;
+strict success is not exhaustive refusal coverage. Failed preparations and both
+generations remain. Host and all controller-boundary floors pass. Controller0,
+debugger0/bounded/error-null, detach-only validator and automatic restoration pass.
+Independent provider/account/device/exposure equality and stopped137/false/PID0
+readbacks pass. Saved same-birth all-seven-task detach passes; the independent
+post-controller check finds lsd absent and cannot provide a fresh same-birth check.
+1724 readable raw files hash;22 unreadables retain the incomplete-rehash hold.
+
+Same va1p/provider65425a4d/serverb8940fae; no runner/provider/namespace change,
+Apple edit, staging, commit or delegation. R20 closed1/3, R19 closed3/3 and R18
+closed2/3 stay unchanged; Status retains R18's farther blocker. Historical clean-
+validator/automatic-restoration failures, red-suite provenance gaps, R7/R13/R14/R15,
+pending89 and all prior holds remain separate. No gate/metrics/GUI claim. Next is
+root review of retained directory-producer argument/return events before another
+concrete grant; no replay of this adequate answer.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R20 bounded-return checkpoint, 2026-10-29
 
