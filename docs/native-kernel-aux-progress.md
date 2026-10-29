@@ -4,6 +4,40 @@ Evidence: .cache/evidence/native-post-default-manager-20261029-r15/report.md
 Next: Authenticate the next caller/return after the null directory-contents result within unchanged bounds, preserving the unassigned pending transport and inherited URL owner metadata mismatch.
 
 
+## Stopped R18 transaction preserved and restored, 2026-10-29
+
+Evidence: `.cache/evidence/native-post-directory-null-20261029-r18/preservation/report.md`.
+Preservation only: the already-running first controller finishes with exit0 in
+336.951318 seconds; its helper exits1 in122.848077 seconds. No replay, new probe
+or original launch is started by preservation. Parent69/birth5173836 records
+program_entry and activate_call/activate_return. Late original lsd157/birth5199022
+attaches but records zero events, bounded/error-null; registration completion is
+explicitly refused. Both parent and lsd same-birth all-task TracerPid0 detach
+checks pass. R15 remains the frontier; the immediate post-directory-null retain
+caller/return and subsequent defaults/userContainerURL remain unmeasured.
+
+All observer workers finish without recorded errors. Scoped restoration and the
+existing wrapper's independent baseline comparison pass for provider, device,
+exposure and account state. Its stop completes; a fresh independent inspect records
+exited/Runningfalse/Pid0/137. No restart or independent original run occurs.
+Fresh retained suite-v1 qualification159 and all596 frozen files/16 inputs verify;
+this preservation runs no tests. All48 immediate receipt streams match. Preserve
+the initial parser failures and interim no-attachment analysis separately; final
+late-attachment evidence corrects them. Output manifests cover immediate files
+and parent debugger outputs, not recursive passive/device/DATA/prefix rehash.
+
+Original logs, source manifests and failed-attempt records remain in place.
+R15's strict URL-owner assertion failure and independent proof, pending59
+unassigned, R13/R14 separation, historical limitations and provider routing/stops
+remain unchanged. Only this tracked note is edited; four owned source/test hashes
+match entry. Unknown provenance stays unstaged. No staging, commit or delegation;
+the coordinator owns the filter record and checkpoint. Next measured question is
+authenticated lsd entry and the immediate retain caller0x17014c/return0x170151
+after directory null, within unchanged bounds and saved stops.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Early watcher readiness, no original lsd attachment, 2026-10-29
 
 Evidence: `.cache/evidence/native-post-directory-null-20261029-r17/report.md`.

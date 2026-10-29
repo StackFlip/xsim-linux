@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Auxiliary r18 filtered transaction checkpoint and route hold, 2026-10-29
+
+The original Codex attempt's first controller exits0 after336.951318s. Original parent69/birth5173836 executes program_entry/activation pair; the late lsd157/birth5199022 attachment records zero events, bounded/error-null and explicit detach. Parent eight-task and lsd one-task same-birth TracerPid0 checks pass, as do scoped restoration and independent provider/device/exposure/account comparisons; final owner state is exited/Runningfalse/Pid0/137. Preservation starts no original run, replay or probe. R15 directory-contents null remains the frontier; immediate retain0x17014c/return0x170151, NSError/backend/userContainerURL and registration remain unmeasured.
+
+Preservation report/handoff and exact note hashes are under `.cache/evidence/native-post-directory-null-20261029-r18/preservation/`; root verifies the report's17 hash anchors,48 immediate streams and four unchanged source/test hashes. Fresh159/596 frozen files/16 inputs stay separate from this documentation-only hook. The preservation child's failed index-equality assertion reflects the coordinator's `e528112` commit of the already-staged coordination note during its run; entry and final index receipts are retained, and no child staging occurred. Original parser/interim-analysis failures and historical limitations remain.
+
+`.cache/evidence/coordinator-auxiliary-r18-filter-20261029/` preserves the exact failed Codex brief and rejection247.504s after start. The unchanged technical brief has not been retried. CLAUDE.md says to keep debugger-attachment work on Codex/GLM; the dated user restriction bars long GLM capture/investigation through2026-11-02T10:00Z (see “GLM reserved for small tasks until Monday noon” below). No eligible alternative for this long unchanged capture is selected at this checkpoint; this is not an all-three-provider rejection or a goal stop. Kernel r21, display r15 and HID r14 continue; normal-speed Opus integrates fixed owner results throughddf0367. A read-only retained-timing audit can improve the next eligible handoff without launching or rewriting the filtered brief.
+
+
 ## Serialized owner commits, normal Opus refresh and auxiliary filter, 2026-10-29
 
 Kernel `7a20ab7` passes26 normal staged checks, auxiliary `3b95147` passes98, and display `ddf0367` passes129. As of this checkpoint, kernel r21, display r15 and HID r14 are dispatched on their separate owned containers. Their exact launch metadata is under `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/`; every live brief retains the disk-floor command. No whole-suite or GUI acceptance clear follows.
