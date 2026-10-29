@@ -30,17 +30,20 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed kernel `f5aafb8`,
-display `ce6e239` and auxiliary `27cbbf2` on 2026-10-29, from metrics checkpoint
-`8442571`. Kernel r10 joins the demand child's actual getpwuid(1000) null to a
+display `ce6e239` and auxiliary `9447687` on 2026-10-29, from metrics checkpoint
+`6c8ce53`. Kernel r10 joins the demand child's actual getpwuid(1000) null to a
 successful scan of its guest master.passwd, which holds only UID 0 rows; the
-missing guest record is authenticated and no repair is installed. Auxiliary r7
-measures system-container path/copy/URL return. Display r7 measures the
+missing guest record is authenticated and no repair is installed. Auxiliary r8
+measures original lsd consuming the constructed URL, appending a component and
+creating that directory with Boolean 1; the corrected outer caller and
+userContainerURL remain unmeasured. Display r7 measures the
 asynchronous worker returning with incomplete seeding; the lower enumeration
-cause and causal mapdb endpoint join remain unmeasured. Live kernel r11, display
-r8 and auxiliary r9 stay excluded; the fourth HID owner setup/measurement is
-pending. Auxiliary r8 `9447687` is committed but queued for the next refresh. Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
+cause and causal mapdb endpoint join remain unmeasured. Kernel r11 returned
+uncommitted and is queued separately; live display r8, auxiliary r9 and the
+fourth owner's HID auxiliary r1 setup/measurement stay excluded. Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
 18 daily rows. October 29 adds one and clears one; GUI acceptance stays 0/4.
-See [the kernel r10 decision](#kernel-account-lookup-r10-2026-10-29).
+See [the auxiliary r8 decision](#auxiliary-url-consumer-r8-2026-10-29) and
+[the kernel r10 decision](#kernel-account-lookup-r10-2026-10-29).
 
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
@@ -2680,3 +2683,114 @@ Next provision the intended UID1000 guest account in fir5p through owned account
 setup, with consistent passwd/master.passwd/group, name, home and shell, without
 altering credential answers. Then remeasure the same child's lookup returning a
 record, its intended exec/check-in and the queued lookup's consuming receive.
+
+## Auxiliary URL consumer r8, 2026-10-29
+
+Offline reconciliation from metrics `6c8ce53` integrates committed auxiliary
+`9447687` only. Kernel `f5aafb8` and display `ce6e239` remain pinned. Kernel r11
+returned uncommitted and is queued separately; live display r8, auxiliary r9 and
+HID auxiliary r1 are excluded, as is any separate verification a later owner
+produces. The entry HTML SHA-256 is
+`bf43a1d4fa4e7492e37483f533e92f5d35080c00df6bd957d113a56914d4e28b`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/native-url-consumer-continuation-20261029-r8/{report.md,final-verification.json,returned-hashes.json,identity-checks.json,attempt-summary.json}`,
+`data/attempt{1,2}-consumer-operation.json` and `data/attempt{1,2,3}-original-witness.json`
+in that directory, with linked receipts. Source and note are pinned to git
+`9447687`, not the live r9 tree.
+
+Measured chain, twice. Attempts1 (lsd150/birth3107384) and2 (lsd127/birth3138538)
+each retain the r7 path/copy/initializer sequence, then CoreServices consumer
+0xc149e receives exactly the initializer result from0xc0ff1 (140532150979360 and
+140668415525232). The executed0xc14bf/0xc14c5 selector is
+URLByAppendingPathComponent:isDirectory: with that same receiver; its return is
+exactly the URL argument at0xc1519, where the executed selector is
+createDirectoryAtURL:withIntermediateDirectories:attributes:error: with
+intermediates1 and attributes/error pointer0. Return0xc151c is Boolean1.
+`identity-checks.json` records initializer-to-base, base-to-append and
+append-to-directory identity with matching consumer lifetimes in both attempts.
+Call/return pairs match process/thread births and stack pointers. Each directory
+invocation brackets two complete same-thread transport exchanges, transport
+return0, with complete request/response buffers; the append bracket has none.
+Service status, NSURL internals and the backend behind the directory call are
+not decoded or diagnosed. Optional all-thread diagnostics report "Selected thread
+is running" without deleting operation events.
+
+Route. The configured user_entry0xc15ac matches the original userContainerURL
+prologue and its named lazy block in read-only disassembly. Display `5b55edc` and
+its r6 database-operation join authenticate the same CoreServices hash and later
+display sites; they transfer no receiving or operation passage to auxiliary.
+Auxiliary base-consumer frame bytes select earlier outer caller0x16ffa1 (preceding
+call0x16ff9b, following calls0x16ffb6/0x16ffff), which remains a candidate. Source2
+watched display return0x1706ab and never executed it. Final source3 watches
+0x16ffa1 and the following path/file-operation pairs; its synthetic execution
+passes, but original attempt3 (lsd129/birth3174834) stops at the system-path call
+with70 entries/69 returns and no path return. The corrected outer return and
+following path/file operations remain unmeasured. No userContainerURL entry,
+complete operation or external return, volume result, backend cause, database
+bootstrap or acceptance is claimed.
+
+Attempts. Exactly three originals ran, without a fourth replay. Attempt1 attaches
+189.493053 seconds after readiness, observes112.218159 seconds, retains144
+entries/143 returns and ends with pending options3/send_size44/receive_size128.
+Attempt2 attaches after150.317768 seconds, observes150.794431 seconds, retains
+212/211 and ends receive-only, options117457422/send_size0/receive_size16384.
+Attempt3 attaches after175.862366 seconds, observes125.323952 seconds and ends
+with the same receive-only operation. Helper exits1 follow after121.564098,
+121.117549 and121.357304 seconds and are no function returns. Every attempt has
+error null and checked TracerPid0 detach; helper bounds and the180-second
+continuation are unchanged. XNU `osfmk/ipc/mach_msg.c:834` and `:865` distinguish
+send and receive options; no request is invented for receive-only work. The r7
+receive-only witness and its failed second-capture detach stay separately pinned
+in `prior-pending-receive.json` and `prior-second-capture-diagnostic.json`
+(r7 attempt2 witness 86a88eca131a991f0c59dc318c6c1fb6e97af3b1a8f74fbed79e24fbee7c6bc2,
+"Selected thread is running", raw detach, checked detach false). No prior failure
+becomes a pass.
+
+Qualification and hashes. The first local qualification fails on a missing
+evaluation helper (34 tests run) and the next focused fixture on a synthetic
+selector register holding3; both stay in `preparation-limitations.json`. The
+corrected focused run passes. Source2 and source3 each pass144 pre-attach checks,
+zero failures/errors/skips, before original use; source3 adds the new
+path/file-operation fixture. These are separate from the coordinator's90 normal
+staged checks for `9447687`; no broad discovery, private-index hook or full suite
+ran. Three594-source frozen maps verify byte-for-byte against the frozen trees.
+Six returned hashes match git `9447687` (user-container observer/test changed;
+volume-attributes observer, runner and their tests unchanged), and the report and
+committed note hashes verify. R7's three594-file maps, report, note, six hashes
+and final143 qualification inputs/outputs re-verify. All three transaction
+restorations, both restart equalities and the independent provider/device/
+exposure/account comparison pass with a quiet tracer-free census; auxiliary
+starts and ends stopped, exit137. No full mutable-prefix equality is claimed.
+Final host hashing covers5153 accessible outputs; 66 root-owned outputs (six
+per-load validation outputs and60 measured-device `var/db/lsd` store files) are
+unreadable, host sudo requires a password and none was requested, so no complete
+DATA-tree hash is claimed. lsd c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1,
+CoreServices f5c71c6e76b7564fac5342fb7be146862975ee07694aac8bd2c32f0f3e5207be,
+DMG e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29, provider
+65425a4d23c7bcc2255bdfab0426b8f5ba32c003f27e59810b4915099df43f18 and server
+b8940fae0ffc5d261b76994967769cb6a342d1286ddbc139faeac158a73ee406 are unchanged;
+va1p is reused.
+
+Count decision: zero new and zero cleared. Under the counting rule a clear needs a
+measured original run past a recorded obstacle. The held auxiliary obstacle is the
+external userContainerURL return and volume receiving; no run reaches
+userContainerURL, so it stays held. The successful directory creation is a
+component result inside that investigation, not a recorded blocker, and it measures
+neither display's counted `80ebb11` FULLPATH options rejection on another prefix
+nor the held Cocoa256/POSIX45 enumeration, registration -43, Cocoa4097 mapping or
+receiving scopes. Attempt3's earlier stop is a measurement limit, not a distinct
+runtime obstacle. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds and the kernel r10 raw-count correction receipt. Counts remain75
+new,63 cleared,12 remaining across18 daily rows; October29 has one new and one
+clear, GUI0/4.
+
+The r7 next question (the URL object's consumer and next complete operation) is
+answered here and is historical. A fourth owner stream, display HID auxiliary
+(`xsim-display-aux`), is being set up by its own child, which alone edits its
+ownership rows and progress note; its setup and first original backboardd HID
+measurement are pending, with no count or acceptance claim. All100 nodes,
+inferred/stale markers, saved provider stops and the GLM small-task restriction
+until2026-11-02T10:00Z remain. Next measure the earlier systemContainerURL
+caller0x16ffa1's executed outer return and its complete following operation
+toward userContainerURL on the qualified source3 observer.
