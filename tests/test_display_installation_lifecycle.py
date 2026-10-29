@@ -10,7 +10,7 @@ import unittest
 from tools.observe_display_installation_lifecycle import config
 from tools.observe_display_container_error import render
 
-ORDER=['admission','inserted','admission_return']
+ORDER=['admission','admission_return','inserted','attach_return','import_return','activation','activation_return','job_event','job_removal','removal_return']
 
 class LifecycleTests(unittest.TestCase):
     def test_exact_expressions_signals_trap_fault(self):
@@ -27,9 +27,11 @@ class LifecycleTests(unittest.TestCase):
                              'lea data(%rip),%rdx','lea data(%rip),%rsi','lea data(%rip),%rdi',
                              'lea data(%rip),%r8','lea data(%rip),%r12','lea data(%rip),%r13','lea data(%rip),%r14','lea data(%rip),%r15',
                              'mov %rax,(%rsp)','mov %rax,8(%rsp)','mov %rax,-0x50(%rbp)',
-                             'mov %rax,-0x48(%rbp)','mov $0,%rcx','lea label(%rip),%rax','mov %rax,-0x480(%rbp)',
+                             'mov %rax,0x10(%rbp)','mov %rax,-0x30(%rbp)','mov %rax,-0x48(%rbp)','mov $0,%rcx','lea label(%rip),%rax','mov %rax,-0x480(%rbp)',
                              '.global s%d'%i,'s%d: nop'%i]
                 if n=='admission':assembly[-2:-2]=['lea label(%rip),%rax']
+                if n in ('activation','job_event'):assembly[-2:-2]=['lea label(%rip),%rdi']
+                if n=='job_removal':assembly[-2:-2]=['lea label(%rip),%rsi']
             assembly+=['leave','ret','.data','data: .quad data,data','.zero 152','.asciz "com.apple.mobile.installd"','.zero 4096',
                        'label: .asciz "com.apple.mobile.installd"','wire: .long 0x1513,64,1799,43011,0,0x40000324','.asciz "com.apple.mobile.installd"','.zero 15','.section .fixture,"aw"','.zero 0x850','.quad data','.zero 0x118','.quad data']
             (d/'a.S').write_text('\n'.join(assembly)+'\n')
@@ -50,7 +52,6 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                     spec['capture']['qualified_dynamic_address']=spec['next_address']
                     target=spec['add'][0];spec.pop('next_address');spec.setdefault('static_add',[]).extend(spec.pop('add'))
                 spec.pop('finish',None)
-            c['stages']['admission_return']['once']=False
             for n,spec in c['stages'].items():
                 if n not in order:spec['vm']=syms['s0']
             import struct

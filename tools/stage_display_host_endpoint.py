@@ -149,25 +149,38 @@ def registrar_controller(base, out):
                 while not list((out/'domain-observer').glob('*/ready.json')):
                     if time.monotonic()>deadline:raise RuntimeError('original domain observer not armed before registrar')
                     time.sleep(.02)
-                if os.environ.get('XSIM_DISPLAY_INSTALLATION_LIFECYCLE')=='1':
-                    deadline=time.monotonic()+60
-                    while time.monotonic()<deadline:
-                        rows=list((out/'domain-observer').glob('*/gdb.stdout'))
-                        if rows and any('admission_return' in p.read_text() for p in rows): break
-                        time.sleep(.05)
-                    (out/'installation-before-lookup.json').write_text(json.dumps(dict(events=[str(p) for p in rows],lookup_repeated=False)))
-                    raise RuntimeError('installation lifecycle prerequisite: return captured or 60s bound; LS lookup withheld for review')
                 self.state['managed_registration_attempted']=True
                 result=super().helper(command('register-parent'))
                 (out/'original-registration-result.json').write_text(json.dumps(result,indent=2))
                 if not result['successful']:raise RuntimeError('original host registration failed')
                 self.state['managed_registration_completed']=True
+                if os.environ.get('XSIM_DISPLAY_INSTALLATION_LIFECYCLE')=='1':
+                    observe_installation_before_lookup(out)
             if cmd.name=='unload' and self.state.get('managed_registration_completed'):
                 result=super().helper(command('unregister-parent'),cleanup=True)
                 (out/'original-unregistration-result.json').write_text(json.dumps(result,indent=2))
                 if not result['successful']: self.state['failure']='original endpoint removal failed'
             return super().helper(cmd,cleanup=cleanup)
     return RegisteredController
+
+
+def observe_installation_before_lookup(out, seconds=90):
+    """Keep the genuine registrar, then measure the import/lifecycle before lookup."""
+    deadline=time.monotonic()+seconds
+    while True:
+        rows=list((out/'domain-observer').glob('*/gdb.stdout'))
+        text='\n'.join(p.read_text() for p in rows)
+        # Constructor and insertion are deliberately insufficient. Missing
+        # lifecycle evidence is recorded at the finite observation bound.
+        if time.monotonic()>=deadline: break
+        time.sleep(.05)
+    (out/'installation-before-lookup.json').write_text(json.dumps(dict(
+        events=[str(p) for p in rows], lookup_repeated=False,
+        import_return_observed='import_return' in text,
+        activation_observed='activation' in text,
+        job_event_observed='job_event' in text, job_removal_observed='job_removal' in text,
+        observation_seconds=seconds),indent=2))
+    raise RuntimeError('installation import/lifecycle observation complete; repeat lookup withheld pending authenticated ownership join')
 
 
 def container_original(output):

@@ -1,7 +1,36 @@
 ## Status
 Blocker: Original lsd's installation lookup reaches an empty service-table bucket in original launchd_sim's resolved namespace, which returns 3 and emits reply error 3 before Foundation error 4099 and incomplete seeding.
-Evidence: .cache/evidence/display-installation-lifecycle-20261029-r12/report.md
-Next: Measure completed installation job import and original installd activation, check-in and removal, joining fresh table ownership before repeating lsd's lookup.
+Evidence: .cache/evidence/display-installation-import-activation-20261029-r13/report.md
+Next: Measure a genuine activation trigger and original installd birth/check-in after completed import, joining fresh ownership before repeating lsd's lookup.
+
+
+## Completed installation import and cleanup table removal, 2026-10-29
+
+Original launchd_sim21676/birth4819189 returns job140455111093760 and error0
+from the outer import after attachment0. Service133778347416320's owner points
+to that job; its populated table belongs to import domain133778206920704.
+Root differs and current is0; no namespace label or r11 pointer continuity follows.
+Genuine host registration passes. No selected spawn attempt or authenticated
+original installd birth is observed during90 seconds; actual activation trigger,
+check-in and first dependency remain unmeasured. The LS lookup stays withheld.
+During explicit controller cleanup, original service removal returns and the
+formerly populated bucket is0. Sixteen scoped joins pass; this is completed
+import and cleanup unlink, not original daemon startup or natural shutdown.
+
+Final frozen123 and focused11 pass. Two original-parent captures are retained;
+the earlier capture's misnamed removal probe was an Objective-C release wrapper,
+corrected before the final capture. Preparation interruptions and fixture-directory
+failures remain separate. Normal staged125, predecessor frozen121 and red full
+1684/44failures/16skips remain distinct; the read-only classifier is pending and
+no broad discovery reruns. Automatic and independent accepted restoration pass
+21868/server21877 with ten providers/687 assets and retained bridge; three managed
+cleanup errors remain and observer cleanup is empty. Exact seven-path scope,
+unchanged snapshots/prefixes and original job policy are preserved. No staging,
+commit, metric/gate clear or GUI claim.
+
+Evidence: `.cache/evidence/display-installation-import-activation-20261029-r13/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Installation job constructor and service-table insertion, 2026-10-29
 

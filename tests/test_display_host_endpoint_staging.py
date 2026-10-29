@@ -80,3 +80,34 @@ class LifecycleWatcherTests(unittest.TestCase):
         with patch.dict(os.environ,{'XSIM_DISPLAY_INSTALLATION_LIFECYCLE':'1'}):launch(argv)
         self.assertEqual(original.call_args.args[0][:4],['docker','exec','--env','XSIM_DISPLAY_INSTALLATION_LIFECYCLE=1'])
         self.assertEqual(original.call_args.args[0][4:],argv[2:])
+
+class InstallationImportOrderTests(unittest.TestCase):
+    def test_lifecycle_observation_follows_successful_real_registration(self):
+        import os
+        from tools.run_display_owned_server import Command
+        class Base:
+            def __init__(self): self.state={}; self.calls=[]
+            def helper(self, command, cleanup=False):
+                self.calls.append(command.name); return dict(successful=True)
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+            out=pathlib.Path(tmp); (out/'domain-observer/1').mkdir(parents=True)
+            (out/'domain-observer/1/ready.json').touch()
+            controller=stage_display_host_endpoint.registrar_controller(Base,out)()
+            def observed(path):
+                self.assertEqual(controller.calls,['host-register-parent'])
+                raise RuntimeError('measured boundary')
+            with patch.dict(os.environ,{'XSIM_DISPLAY_INSTALLATION_LIFECYCLE':'1'}), patch.object(stage_display_host_endpoint,'observe_installation_before_lookup',side_effect=observed):
+                with self.assertRaisesRegex(RuntimeError,'measured boundary'):
+                    controller.helper(Command('original-api-client',('true',)))
+            self.assertTrue(controller.state['managed_registration_completed'])
+            self.assertEqual(controller.calls,['host-register-parent'])
+
+    def test_constructor_is_insufficient_and_lookup_stays_withheld(self):
+        import json
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+            out=pathlib.Path(tmp); (out/'domain-observer/1').mkdir(parents=True)
+            (out/'domain-observer/1/gdb.stdout').write_text('admission_return inserted')
+            with self.assertRaisesRegex(RuntimeError,'repeat lookup withheld'):
+                stage_display_host_endpoint.observe_installation_before_lookup(out,seconds=0)
+            row=json.loads((out/'installation-before-lookup.json').read_text())
+            self.assertFalse(row['import_return_observed']); self.assertFalse(row['lookup_repeated'])

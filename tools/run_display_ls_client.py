@@ -850,8 +850,9 @@ def watch(output):
     import json,os,time,sys,struct,hashlib
     E=Path(output);B=Path('/mnt/DATA/xsim-linux-cache');rt=Path('/ios-mount-root/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot');old=B/'display-finite-lsd-rendezvous-20261027-r1';images=json.loads((E/'original-images.json').read_text());loader=hashlib.sha256(Path('/usr/libexec/darling/usr/libexec/darling/mldr').read_bytes()).hexdigest();specs={}
     images['usr/libexec/xpcproxy_sim']=digest_file(rt/'usr/libexec/xpcproxy_sim')
+    images['usr/libexec/installd']=digest_file(rt/'usr/libexec/installd')
     for rel,h in images.items():
-     if rel not in ['usr/libexec/xpcproxy_sim','sbin/launchd_sim','usr/libexec/lsd','usr/libexec/containermanagerd','usr/libexec/containermanagerd_system','usr/sbin/cfprefsd','usr/sbin/notifyd']:continue
+     if rel not in ['usr/libexec/installd','usr/libexec/xpcproxy_sim','sbin/launchd_sim','usr/libexec/lsd','usr/libexec/containermanagerd','usr/libexec/containermanagerd_system','usr/sbin/cfprefsd','usr/sbin/notifyd']:continue
      p=rt/rel;a=p.read_bytes();at=16384+32;uuid=None
      for _ in range(struct.unpack_from('<I',a,16384+16)[0]):
       cmd,size=struct.unpack_from('<II',a,at)
