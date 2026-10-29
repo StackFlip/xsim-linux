@@ -1,5 +1,23 @@
 # Coordination, 2026-10-29
 
+## Display r12 constructor and service insertion checkpoint, 2026-10-29
+
+Metrics `d948f92` integrate `[cca1509,3cc307a]`, retaining75/63/12 andGUI0/4,3228 result pins/185historical pins/101nodes. Auxiliary `c2e754a` is committed and auxiliaryr16 is dispatched; kernelr19/HIDr12 are independent dispatched scopes. This display result and auxiliaryr15 remain queued for the next reconciliation. The separate read-only classifier is auditing retained full-suite44 failures without rerunning discovery or assuming baseline merely from file ownership.
+
+R12 integration review, 2026-10-29: ready for the seven exact owned paths and hashes in coordinator-review.json as a bounded component checkpoint. Apply CLAUDE.md and docs/coordinator-workflow.md; coordinator alone stages/commits. Review compared the owned changes to f89457c, including new observer/test files, without changing source, notes, index, containers or providers.
+
+Original launchd_sim20291/birth4521076 and thread20318/birth4525459 authenticate three events: selected installd label, constructor140493329586688/error0, then service140493328531936 present in domain136390687943168 bucket136390687943896. All eleven joins recompute; raw stdout equals the copied result, and three mapped instruction samples match original file bytes. Read-only host original executable/plist hashes match receipts; only declared path/environment fields differ in the generated launch adapter. Original lifecycle policy is preserved.
+
+The controller deliberately withholds host registration and LS lookup after constructor return. Completed job import, actual installd activation/birth/image/check-in/removal and its relation to a fresh lookup namespace remain open. Current0/root-distinct does not name a user/system namespace; r11 remains the last measured installation lookup failure. Preserve caller/ABI, partial-wire, Mach transfer, error3 interpretation/translation, byref, mapdb/FULLPATH and GUI limits.
+
+Final frozen qualification passes121 with matching inputs/log hash; three598-file manifests match. Earlier120/120, focused14/13/8, failed preparations, and one original-parent run remain distinct. Restoration receipts pass accepted20460/server20469, ten providers/687 assets and retained bridge3620498/birth3907814. Keep three managed-removal errors, cleanup_deadline_missed:true despite ECHILD, observation_qualified:false and backend cap; this round retains2971857 bytes without truncation.
+
+Full discovery remains exit1:1684 tests/44 failures/16 skips in2164.014 seconds. The final frozen121 checks cover the Docker correction independently. Absence of failure names from the allowlist does not establish baseline or unrelated failures; the separate classifier owns that analysis. No whole-suite green claim, acceptance clear or blocker-count change is warranted. No concrete additional integration blocker was found for this limited checkpoint.
+
+Next is the scoped r13 brief in next-owned-brief.md; the proposed PORTING row is in porting-gate-row.md. These are review outputs, not edits to shared documentation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Auxiliary r15 complete receive and post-defaultManager returns, 2026-10-29
 
 HID `3cc307a` passed30 normal staged checks and HIDr12 is dispatched. Kernelr19 and displayr12 are separate dispatched scopes. Metrics `8029b72` integrate HID `cc6ed6c`; Opus is refreshing only `[cca1509,3cc307a]`, so this auxiliary result remains queued for a later reconciliation. Counts75/63/12 andGUI0/4 remain the committed scope.

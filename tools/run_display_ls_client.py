@@ -591,6 +591,54 @@ def finite_child_candidate(configuration, output, restore=False):
         raise
 
 
+def installation_job_transaction(configuration, output, runtime, restore=False):
+    """Add only an authored installd launch adapter; restore exact config bytes."""
+    import base64, plistlib, stat
+    configuration, output, runtime = map(Path, (configuration, output, runtime))
+    receipt=output/'installation-staging-baseline.json'
+    jobpath=configuration/'jobs/com.apple.mobile.installd.plist'
+    manifestpath=configuration/'manifest.json'
+    if restore:
+        saved=json.loads(receipt.read_text())
+        manifestpath.write_bytes(base64.b64decode(saved['manifest']))
+        os.chmod(manifestpath,saved['mode'])
+        os.utime(manifestpath,ns=(saved['atime_ns'],saved['mtime_ns']))
+        jobpath.unlink(missing_ok=True)
+        assert digest_file(manifestpath)==saved['sha256']
+        (output/'installation-staging-restored.json').write_text(json.dumps(dict(passed=True,sha256=saved['sha256'])))
+        return
+    assert not receipt.exists() and not jobpath.exists()
+    manifest=json.loads(manifestpath.read_text())
+    actual_hashes={name:digest_file(configuration/name) for name in manifest['generated_files']}
+    relative='System/Library/LaunchDaemons/com.apple.mobile.installd.plist'
+    original=runtime/relative; executable=runtime/'usr/libexec/installd'
+    assert digest_file(original)=='6374160cb044d37dea7d2f2b1bdba740a9f1ae0bd8b497d92cb0a1fc70ce24ab'
+    assert digest_file(executable)=='44d3f25b6baef29a2de381a36d1dde6781c4d4752aa694e68b8d5736a369863c'
+    source=plistlib.loads(original.read_bytes())
+    # Reconstruct the launch adapter from unchanged semantic fields and the
+    # already owned environment. This file is never an Apple runtime input.
+    job=dict(source)
+    template=plistlib.loads((configuration/'jobs/com.apple.lsd.plist').read_bytes())
+    job['ProgramArguments']=[manifest['darwin_runtime_root']+'/usr/libexec/installd']
+    job['RootedSimulatorPath']=True
+    job['EnvironmentVariables']=dict(template['EnvironmentVariables'],XSIM_RUNTIME_HOST_INIT='0')
+    st=manifestpath.stat();raw=manifestpath.read_bytes()
+    saved=dict(manifest=base64.b64encode(raw).decode(),sha256=digest_file(manifestpath),
+        mode=stat.S_IMODE(st.st_mode),atime_ns=st.st_atime_ns,mtime_ns=st.st_mtime_ns,
+        originals={str(p):dict(sha256=digest_file(p),mode=stat.S_IMODE(p.stat().st_mode)) for p in (original,executable)},
+        generated_files=actual_hashes,declared_generated_files=dict(manifest['generated_files']))
+    receipt.write_text(json.dumps(saved,indent=2))
+    try:
+        jobpath.write_bytes(plistlib.dumps(job,sort_keys=False))
+        manifest['generated_files']['jobs/'+jobpath.name]=digest_file(jobpath)
+        manifest['source_files'].append(dict(runtime_path=relative,sha256=digest_file(original),label=source['Label']))
+        manifestpath.write_text(json.dumps(manifest,indent=2)+'\n')
+        (output/'installation-staging-candidate.json').write_text(json.dumps(dict(job=job,originals=saved['originals'],generated_files=manifest['generated_files']),indent=2))
+    except BaseException:
+        installation_job_transaction(configuration,output,runtime,restore=True)
+        raise
+
+
 def notifyd_selector_transaction(configuration, output, restore=False, service="notifyd"):
     if service not in ("notifyd", "lsd", "containermanagerd.system"): raise ValueError("unsupported selector comparison")
     """Compare only one generated service initializer selector, preserving other jobs."""

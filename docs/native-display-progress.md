@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original lsd's installation lookup reaches an empty service-table bucket in original launchd_sim's resolved namespace, which returns 3 and emits reply error 3 before Foundation error 4099 and incomplete seeding.
-Evidence: .cache/evidence/display-installation-namespace-20261029-r11/report.md
-Next: Determine which original installation-daemon job and endpoint lifecycle should populate this measured namespace before changing providers.
+Evidence: .cache/evidence/display-installation-lifecycle-20261029-r12/report.md
+Next: Measure completed installation job import and original installd activation, check-in and removal, joining fresh table ownership before repeating lsd's lookup.
+
+## Installation job constructor and service-table insertion, 2026-10-29
+
+Original launchd_sim20291/birth4521076 parses the authored installation job's
+com.apple.mobile.installd label. The original constructor returns nonnull
+140493329586688 with error-out0. The same thread20318/birth4525459 then inserts
+service140493328531936 into domain136390687943168's bucket at136390687943896;
+the bucket contains that service pointer. Root136390704660992 is distinct and
+current is0 at all three samples. These are new task-local lifetimes, not r11
+pointer continuations or user/system namespace labels. Eleven checks and three
+mapped instruction validations pass. Completed job import, relation to the
+lookup namespace, original installd birth/check-in/removal remain unmeasured.
+The controller withholds both host registration and the LS request after its
+constructor-return observation; that ordering limits this run and must be
+addressed before claiming an original activation dependency. No lookup retry,
+error3 decoding, provider repair, metric or acceptance change follows.
+
+Original plist6374160c and executable44d3f25b verify before reversible generated
+adapter staging. Original launch events, services, accounts and transaction
+settings are preserved; only authored path/environment adaptation is added.
+Baseline receipts preserve actual configuration bytes and stale manifest hash
+declarations separately. Two preparation-only controller failures (Python import
+path, then Docker environment option placement) precede one original-parent run.
+Frozen qualifications120/120/121 remain separate from predecessor117 and
+coordinator staged121; focused14/13/8 passes and earlier fixture failures remain.
+The final capture returns no observer error; the scoped controller exception
+records the deliberately withheld request. Shared-checkout full discovery reports1684 tests/44 failures/16 skips; none of
+its named failures are in the allowed modules. The final frozen121-check
+qualification covers the final source independently. Automatic and independent
+restoration pass accepted20460/server20469 and the retained bridge. Results
+are recorded in the [report](../.cache/evidence/display-installation-lifecycle-20261029-r12/report.md).
+No staging, commit, shared-doc changes or delegation. Unchanged candidate and
+accepted snapshots and existing prefixes are reused.
+
+Evidence: `.cache/evidence/display-installation-lifecycle-20261029-r12/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Installation namespace receiver and empty service bucket, 2026-10-29
 

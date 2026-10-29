@@ -101,3 +101,24 @@ class MemoryGeneratedData(unittest.TestCase):
    self.assertFalse((data/'var').exists())
    self.assertEqual((out/'memory-generated-var/db/lsd/result').read_bytes(),b'original-generated')
    row=json.loads((out/'memory-restored.json').read_text());self.assertEqual(len(row['already_absent']),2)
+
+class InstallationAdapterTests(unittest.TestCase):
+    def test_adapter_preserves_job_semantics_and_restores_configuration(self):
+        import shutil, plistlib
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
+        from tools.run_display_ls_client import installation_job_transaction
+        rt=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot')
+        if not (rt/'usr/libexec/installd').exists(): self.skipTest('read-only original runtime unavailable')
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp); config=out/'config'
+            shutil.copytree('/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/configuration',config)
+            before=(config/'manifest.json').read_bytes()
+            installation_job_transaction(config,out,rt)
+            original=plistlib.loads((rt/'System/Library/LaunchDaemons/com.apple.mobile.installd.plist').read_bytes())
+            job=plistlib.loads((config/'jobs/com.apple.mobile.installd.plist').read_bytes())
+            for key in ('Label','MachServices','UserName','GroupName','LaunchEvents','EnableTransactions','EnablePressuredExit'):
+                self.assertEqual(job[key],original[key])
+            installation_job_transaction(config,out,rt,restore=True)
+            self.assertEqual((config/'manifest.json').read_bytes(),before)
+            self.assertFalse((config/'jobs/com.apple.mobile.installd.plist').exists())

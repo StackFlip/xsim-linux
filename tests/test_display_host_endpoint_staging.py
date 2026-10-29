@@ -60,3 +60,23 @@ class NamespaceWatcherTests(unittest.TestCase):
             other=command[:-1]+['cfprefsd'];launch(other)
             self.assertEqual(original.call_args.args[0],other)
         self.assertEqual(command[1],str(root/'tools/observe_display_notifyd.py'))
+
+class LifecycleWatcherTests(unittest.TestCase):
+    def test_lifecycle_substitution_does_not_change_other_watchers(self):
+        import os
+        root=pathlib.Path('/frozen'); original=Mock()
+        launch=stage_display_host_endpoint.namespace_popen(original,root)
+        argv=['python3',str(root/'tools/observe_display_notifyd.py'),'--service','bootstrap-domain']
+        with patch.dict(os.environ,{'XSIM_DISPLAY_INSTALLATION_LIFECYCLE':'1'}):
+            launch(argv)
+            self.assertIn(str(root/'tools/observe_display_installation_lifecycle.py'),original.call_args.args[0])
+            other=argv[:-1]+['cfprefsd'];launch(other)
+            self.assertEqual(original.call_args.args[0],other)
+
+    def test_container_environment_uses_docker_option_pair(self):
+        import os
+        original=Mock();launch=stage_display_host_endpoint.namespace_popen(original,pathlib.Path('/frozen'))
+        argv=['docker','exec','--env','XSIM_DISPLAY_REGISTER_HOST=1','xsim-display','env','XSIM_DISPLAY_REGISTER_HOST=1','python3','--container-original']
+        with patch.dict(os.environ,{'XSIM_DISPLAY_INSTALLATION_LIFECYCLE':'1'}):launch(argv)
+        self.assertEqual(original.call_args.args[0][:4],['docker','exec','--env','XSIM_DISPLAY_INSTALLATION_LIFECYCLE=1'])
+        self.assertEqual(original.call_args.args[0][4:],argv[2:])
