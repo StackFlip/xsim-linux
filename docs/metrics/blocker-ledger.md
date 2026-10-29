@@ -30,8 +30,10 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using committed state at `d9708bf`, including owner results `6370606`, `70bf2e4`
-and `54434f5`. Uncommitted r2 owner rounds are excluded. Historical rows through
+using committed state at `9447833`, after metrics checkpoint `295af77`, including
+owner results `6370606`, `70bf2e4`, `54434f5` and auxiliary r2 `9447833`.
+Kernel/display r2 remain live and uncommitted; newly dispatched auxiliary r3 has
+no committed result. Those scopes are excluded. Historical rows through
 October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
@@ -816,7 +818,24 @@ and establish no operation passage. Evidence:
 `.cache/evidence/filesystem-identity-recipient-route-20261029-r1/` and
 `.cache/evidence/native-lsd-current-operation-20261029-r1/`.
 Balance: 74 new, 63 cleared, 11 remaining. All four GUI checks remain false.
-Uncommitted r2 results await the next post-commit refresh.
+Auxiliary r2 (`9447833`) authenticates fresh lsd154/birth2149310 and arms
+LC_MAIN before entry, with zero executed lsd events. Attachment samples our
+mldr image-commit RPC in Linux recvmsg; detach samples pread64 fd4/count256/
+offset0x1690000 beside a separate GeoServices fd sample. No read return, atomic
+fd lineage, main entry, user-container request/reply/external return or volume
+consumer is measured. The incomplete unwind, PID namespace warning and missing
+independent task-stat birth remain limits. This observation clears no historical
+obstacle and establishes no new runtime failure. Evidence:
+`.cache/evidence/native-lsd-current-operation-20261029-r2/report.md` and its
+`final-verification.json`, `returned-hashes.json`, `qualified-parent-retry.json`
+and `independent-final.json`. The 594 frozen files, six returned source/test
+hashes and 137-check qualification verify; independent restoration passes.
+These checks do not certify a full suite or GUI acceptance.
+Next, replay the same early lsd stage warm within unchanged bounds for actual
+LC_MAIN/userContainerURL execution, or retain the loader operation at detach;
+capture a real read return before assigning a cause. Kernel/display r2 and
+auxiliary r3 await committed results. Counts and all earlier receiving limits
+remain unchanged.
 
 ## Stale review
 
