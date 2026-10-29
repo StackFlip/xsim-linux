@@ -31,11 +31,33 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(self.lookup(fd,0),(errno.EPERM,0,0,0))
         with self.assertRaises(OSError):os.fstat(fd)
     def test_bad_descriptor(self):self.assertEqual(self.lookup(-1),(errno.EBADF,0,0,0))
-    def test_non_fuse_truthful_refusal_and_no_leak(self):
+    def test_superblock_key_aliases_and_anchor_ownership(self):
         before=len(os.listdir('/proc/self/fd'))
-        for _ in range(100):self.assertEqual(self.lookup(os.open('/',os.O_RDONLY)),(errno.EOPNOTSUPP,0,0,0))
+        first=self.lookup(os.open('/',os.O_PATH))
+        if first[0] in [errno.ENOSYS,errno.EPERM,errno.EACCES]:
+            self.assertEqual(first[1:],(0,0,0));return
+        self.assertEqual(first[0],0)
+        for _ in range(100):self.assertEqual(self.lookup(os.open('/',os.O_PATH)),first)
+        self.assertEqual(len(os.listdir('/proc/self/fd')),before+1)
+        self.assertEqual(self.lib.registry_size(self.registry),1)
+        self.lib.registry_close(self.registry)
         self.assertEqual(len(os.listdir('/proc/self/fd')),before)
-        self.assertEqual(self.lib.registry_size(self.registry),0)
+
+    def test_directory_and_regular_file_share_superblock_key(self):
+        path=Path(self.work.name)/'same-filesystem-object';path.write_text('identity')
+        first=self.lookup(os.open(self.work.name,os.O_PATH))
+        if first[0] in [errno.ENOSYS,errno.EPERM,errno.EACCES]:
+            self.assertEqual(first[1:],(0,0,0));return
+        self.assertEqual(first[0],0)
+        self.assertEqual(self.lookup(os.open(path,os.O_PATH)),first)
+        self.assertEqual(self.lib.registry_size(self.registry),1)
+
+    def test_new_registry_refuses_surviving_client_epoch(self):
+        epoch=self.lib.registry_epoch(self.registry)
+        self.lib.registry_delete(self.registry);self.registry=self.lib.registry_new(4,3)
+        self.assertNotEqual(epoch,self.lib.registry_epoch(self.registry))
+        self.assertEqual(self.lookup(os.open('/',os.O_PATH),epoch=epoch),(errno.ESTALE,0,0,0))
+
     def test_epoch_mismatch_precedes_allocation(self):
         epoch=self.lib.registry_epoch(self.registry)
         self.assertNotEqual(epoch,0)

@@ -113,3 +113,50 @@ class FuseLifecycleTests(RegistryTests):
             self.assertEqual(self.lib.registry_size(self.registry),1)
             print('daemon_abort_lower_errno='+str(result[0]))
         finally:os.close(fd)
+
+    def test_complete_table_refuses_covered_attachment(self):
+        import ctypes as C
+        binary=Path(self.work.name)/'producers.so'
+        subprocess.run(['cc','-std=c11','-shared','-fPIC','-O2','-Wall','-Wextra','-Werror','-DXSIM_TEST_IDENTITY',str(ROOT/'tests/getattrlist_common_fixture.c'),'-o',str(binary)],check=True,capture_output=True)
+        lib=C.CDLL(str(binary));lib.xsim_identity_getfsstat.argtypes=[C.c_void_p,C.c_size_t,C.c_int,C.c_int];lib.xsim_identity_getfsstat.restype=C.c_long
+        target=self.stage/'covered';target.mkdir()
+        subprocess.run(['mount','--bind',str(self.mounts[0]),str(target)],check=True,capture_output=True)
+        underlying=os.open(target,os.O_PATH)
+        import re
+        attachment=int(re.search(r'mnt_id:\s*(\d+)',Path('/proc/self/fdinfo/'+str(underlying)).read_text())[1])
+        os.close(underlying)
+        try:
+            subprocess.run(['mount','--bind',str(self.mounts[1]),str(target)],check=True,capture_output=True)
+            try:
+                result=lib.xsim_identity_getfsstat(None,0,2,1)
+                self.assertLess(result,0)
+                lib.fixture_attachment.argtypes=[C.c_int,C.c_ulonglong];lib.fixture_attachment.restype=C.c_long
+                fd=os.open(target,os.O_PATH)
+                try:self.assertEqual(lib.fixture_attachment(fd,attachment),-70)
+                finally:os.close(fd)
+                print('covered_table_count_refusal='+str(result)+'; direct_attachment_guard=-70; earlier_rows_may_refuse_first')
+            finally:subprocess.run(['umount',str(target)],check=True,capture_output=True)
+        finally:subprocess.run(['umount',str(target)],check=True,capture_output=True)
+
+    def test_00_actual_represented_mount_keys(self):
+        import re
+        table=Path('/proc/self/mountinfo').read_text();records=[]
+        # The component fixture's default ceiling is deliberately tiny. This
+        # measured table needs its production bound while preserving all rows.
+        self.lib.registry_delete(self.registry);self.registry=self.lib.registry_new(4096,0xffffffff)
+        for line in table.splitlines():
+            fields=line.split();dash=fields.index('-')
+            path=re.sub(r'\\([0-7]{3})',lambda m:chr(int(m[1],8)),fields[4])
+            fd=os.open(path,os.O_PATH)
+            actual=int(re.search(r'mnt_id:\s*(\d+)',Path('/proc/self/fdinfo/'+str(fd)).read_text())[1])
+            value=self.lookup(fd)
+            records.append(dict(attachment=int(fields[0]),actual=actual,path=path,type=fields[dash+1],result=value))
+        print(json.dumps(dict(represented_mount_registry=records)))
+        self.assertEqual(Path('/proc/self/mountinfo').read_text(),table)
+        self.assertTrue(all(r['attachment']==r['actual'] for r in records))
+        # Lower failures are mandatory whole-table refusal, never identities.
+        # This root fixture may meet a FUSE connection owned by another UID.
+        for record in records:
+            if record['result'][0]:self.assertEqual(record['result'][1:],(0,0,0))
+            else:self.assertNotEqual(record['result'][2],0)
+        print(json.dumps(dict(complete_registry_table=all(r['result'][0]==0 for r in records),lower_failures=[r for r in records if r['result'][0]])))

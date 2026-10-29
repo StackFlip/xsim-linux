@@ -52,6 +52,11 @@ void fixture_identity_error(int value){identity_error=value;}
 #include "../native/filesystem.c"
 #ifdef XSIM_TEST_IDENTITY
 #include "../native/filesystem_private_dispatch.c"
+long fixture_attachment(int fd,uint64_t attachment) {
+    struct mount_row row={0};struct fs64_record output={0};
+    row.id=attachment;
+    return fs_fd(fd,&row,&output);
+}
 long fixture_fs_table(void *output,size_t bytes,int abi,int defect) {
     struct fs64_record records[2]={0};
     for(size_t i=0;i<2;i++) {

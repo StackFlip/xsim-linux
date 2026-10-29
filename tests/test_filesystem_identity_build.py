@@ -16,3 +16,10 @@ class BuildContractTests(unittest.TestCase):
             with self.assertRaises(ValueError):builder.verify_snapshot(p)
     def test_wrong_historical_wrapper_refuses(self):
         with self.assertRaises(ValueError):builder.historical(builder.ROOT/'native/darlingserver/filesystem-identity.hpp','0'*64)
+
+    def test_complete_protocol_parser_preserves_special_and_unmanaged_calls(self):
+        with tempfile.TemporaryDirectory(dir=builder.DATA) as work:
+            p=Path(work);generator=p/'generator.py'
+            generator.write_text('import pathlib,sys\npathlib.Path(sys.argv[1]).write_text("enum calls { dserver_callnum_s2c = 0x52cca11, dserver_callnum_invalid = 0, dserver_callnum_debug = DSERVER_CALL_UNMANAGED_FLAG | 77U, dserver_callnum_main_image_commit = 86U, dserver_callnum_csops_status = 87U, }; ")\n')
+            table=builder.protocol_table(generator,p/'generated')
+            self.assertEqual(table,dict(s2c=0x52cca11,invalid=0,debug=0x8000004d,main_image_commit=86,csops_status=87))
