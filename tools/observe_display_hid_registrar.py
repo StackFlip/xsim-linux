@@ -175,7 +175,7 @@ def selection_trace(sites=None):
             proof(address)
             return address
         raise ValueError('mapped callee symbol absent: '+name)
-    events=[];hits=[]
+    events=[];hits=[];lookup_output=None;lookup_thread=None
     def stopped(event):events.append(event)
     gdb.events.stop.connect(stopped)
     class Hook(gdb.Breakpoint):
@@ -183,17 +183,34 @@ def selection_trace(sites=None):
             self.address=address;self.label=name
             super().__init__('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         def stop(self):
+            nonlocal lookup_output,lookup_thread
             row=dict(name=self.label,proof=proof(self.address),thread=list(gdb.selected_thread().ptid),registers={r:reg(r) for r in ('rax','rdi','rsi','rdx','rsp','rbp')})
             if self.label=='errno_return':row['errno']=struct.unpack('<i',read(reg('rax'),4))[0]
             if self.label=='original_find_call':
                 target=struct.unpack('<Q',read(reg('rbp')-0x70,8))[0];row['callee']=proof(target)
                 row['name_bytes']=read(reg('rsi'),64).hex()
+            if self.label=='lower_lookup_call':
+                lookup_output=reg('rdx');lookup_thread=list(gdb.selected_thread().ptid)
+                row['name_bytes']=read(reg('rsi'),128).split(b'\0',1)[0].hex()
+                row['output_before']=read(lookup_output,4).hex()
+                stub=self.address+5+struct.unpack('<i',read(self.address+1,4))[0]
+                row['stub']=proof(stub)
+                if read(stub,2)!=b'\xff\x25':raise ValueError('unexpected lookup stub')
+                cell=stub+6+struct.unpack('<i',read(stub+2,4))[0]
+                row['resolved_entry']=struct.unpack('<Q',read(cell,8))[0]
+                row['resolved_proof']=proof(row['resolved_entry'])
+            if self.label=='lower_lookup_return':
+                if list(gdb.selected_thread().ptid)!=lookup_thread:raise ValueError('lookup return thread changed')
+                row['output_after']=read(lookup_output,4).hex()
+                row['abi_status']=reg('rax')&0xffffffff
             emit('SELECTION_BOUNDARY',**row);hits.append(self)
             return True
     queue=list(SELECTION_SITES if sites is None else sites)
     active=Hook(*queue.pop(0));callee=None
     emit('SELECTION_ARMED',sites=SELECTION_SITES if sites is None else sites,
          birth=Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(f'/proc/{pid}/ns/pid'))
+    if sites is not None and any(name=='backboardd_main' for _,name in sites):
+        emit('INITIALIZATION_ATTACH',pc=reg('rip'),proof=proof(reg('rip')),stack=gdb.execute('thread apply all bt 24',to_string=True),registers={r:reg(r) for r in ('orig_rax','rax','rdi','rsi','rdx','rsp','rbp')},chain=frame_chain(read,reg('rbp')))
     action='signal SIGCONT'
     try:
         while gdb.selected_inferior().pid:
@@ -201,16 +218,28 @@ def selection_trace(sites=None):
             if not gdb.selected_inferior().pid:break
             if hits:
                 for hit in hits:
-                    label=hit.label;hit.delete()
+                    label=hit.label
+                    if label=='backboardd_main':continue
+                    hit.delete()
+                    if label=='original_find_call' and sites is None:
+                        target=struct.unpack('<Q',read(reg('rbp')-0x70,8))[0]
+                        queue[:0]=[(target,'original_find_entry'),(target+0x26,'lower_lookup_call'),(target+0x2b,'lower_lookup_return')]
+                    if label=='lower_lookup_call':
+                        stub=hit.address+5+struct.unpack('<i',read(hit.address+1,4))[0]
+                        cell=stub+6+struct.unpack('<i',read(stub+2,4))[0]
+                        callee=Hook(struct.unpack('<Q',read(cell,8))[0],'lower_lookup_entry')
                     if label=='seteuid_call' and sites is None:callee=Hook(symbol('_seteuid'),'mapped_seteuid_entry')
                     if hit is active:active=Hook(*queue.pop(0)) if queue else None
                 continue
             # GDB 17 may report a plain StopEvent for a user trap.
             syscall=reg('orig_rax')
             signo=int(gdb.parse_and_eval('$_siginfo.si_signo'))
-            signals=([signal.Signals(signo).name] if syscall not in (60,231) and signo in (5,14,11,6,7,4) else [])
+            signals=([signal.Signals(signo).name] if syscall not in (60,231) and signo in (2,5,14,11,6,7,4) else [])
             if signals:
                 sig=signals[-1];emit('SELECTION_SIGNAL',signal=sig,info=gdb.execute('p $_siginfo',to_string=True),pc=reg('rip'),proof=proof(reg('rip')))
+                if sig=='SIGINT':
+                    emit('INITIALIZATION_STOP',stack=gdb.execute('thread apply all bt 24',to_string=True),registers={r:reg(r) for r in ('rip','orig_rax','rax','rdi','rsi','rdx','rsp','rbp')},chain=frame_chain(read,reg('rbp')))
+                    gdb.execute('detach');break
                 if sig=='SIGTRAP':
                     if int(gdb.parse_and_eval('$_siginfo.si_code'))>0:raise RuntimeError('unexpected hardware trap')
                     action='signal SIGTRAP'

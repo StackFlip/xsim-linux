@@ -1,7 +1,49 @@
 ## Status
-Blocker: Original backboardd is mapped but has no startup-complete receipt, while the registrar's original endpoint lookup has no observed return before SIGALRM termination.
-Evidence: .cache/evidence/display-backboardd-hid-credential-selection-20261029-r10/report.md
-Next: Measure the original endpoint lookup's lower call and backboardd's first executed initialization boundary while preserving parent main observation.
+Blocker: Original backboardd has no observed main or startup completion after host dyld pread64 returns 256 bytes, while the registrar endpoint-find call has no return before SIGALRM.
+Evidence: .cache/evidence/display-backboardd-hid-initialization-20261029-r11/report.md
+Next: Identify backboardd's executed loader read and caller before original main, preserving the successful lower bootstrap lookup and parent main witnesses.
+
+## Auxiliary HID initialization, 2026-10-29 round 11
+
+Two original attempts retain the unchanged auxiliary composition. Both execute
+original launch_sim_find_endpoint's lower bootstrap_look_up caller, its resolved
+Darling liblaunch entry and caller return: ABI status0, output ports4611/2819.
+The lookup names the generated parent launchd service; it is not the helper's
+later host-bootstrap endpoint result. Same-thread and stack-pointer boundaries,
+original liblaunch_sim bytes and mapped callee bytes are retained. Both preserve
+mapped Darling seteuid(1000) return0, getter1000/UID0 and verification1. Neither
+observes the enclosing original endpoint-find return before actual SIGALRM;
+registrar wrappers exit1 in126.028712/123.532672s. No failed backend is identified.
+
+Both independent parents11106/12507 hit authenticated original LC_MAIN. Their
+later Linux exit60/status0 stops are worker threads, not whole-process exits.
+Attempt1 records60 during-registration and114 later censuses without backboardd.
+Attempt2 records59 during-registration and114 later censuses and authenticates
+original backboardd13382/birth4576956, namespace pid:[4026534025], SHA f4e3c56c.
+Its qualified observer arms original LC_MAIN0x10000d802, which never reports a
+hit. At attachment and final controller SIGINT, authenticated host dyld d4d4ccae
+is stopped at file offset960331, Linux pread64 return256, fd4, count256, with
+different buffer addresses. These are executed loader snapshots, not read latency
+or proof of a stuck read. The descriptor image, offset and complete caller chain
+remain unmeasured. Backboardd main/startup, Qt pointer input and HID consumption
+remain unproved. No Simulator acceptance check clears.
+
+Strict qualification passes30 tests against16 exact frozen inputs before either
+attachment, including RT/trap/alarm/fault/exit and lower lookup output controls.
+Normal staged14 and historical strict28/16 remain separate. Preparation failures
+and the early replay-preparation refusal remain in r11; no original used failed
+qualification. All six parent/registrar/unregister disk floors pass. Both
+unregister1/unload0 results and forced cleanup survive. Independent idle checks
+after each attempt retain server6816/host6831, ten provider hashes, power, alias,
+read-only mounts, no original mappings/tracers and absent frame/input sockets.
+Zombies remain. R8 registration0/copyout evidence hashes are unchanged. Parent
+observer and auxiliary runner are unchanged dependencies. No staging, commits,
+shared-doc/metrics edits, installs, other-owner changes or delegation occurred.
+No provider stop occurred; saved routing/stops remain unchanged. Source changes
+and exact returned hashes are ready for coordinator review.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 ## Auxiliary HID credential selection, 2026-10-29 round 10

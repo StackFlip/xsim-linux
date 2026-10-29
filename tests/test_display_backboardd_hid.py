@@ -24,3 +24,9 @@ class Lifecycle(unittest.TestCase):
         with patch.object(observer,'identity',side_effect=AssertionError('wrong argv')):
             with self.assertRaisesRegex(AssertionError,'wrong argv'):
                 observer.passive_identity(dict(pid=123,birth='456'))
+
+    def test_initialization_command_uses_qualified_signal_loop(self):
+        from observe_display_backboardd_hid import initialization_command
+        command=initialization_command(123,456)
+        self.assertIn('r.selection_trace([(456, \'backboardd_main\')])',command[-1])
+        self.assertIn('handle SIGALRM stop print pass',command)

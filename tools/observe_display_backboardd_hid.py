@@ -80,8 +80,37 @@ def attach(pid,birth):
     print(json.dumps(row),flush=True)
     return subprocess.call(gdb_command(pid,sites))
 
+def initialization_command(pid, entry):
+    from observe_display_hid_registrar import gdb_command as command
+    return [arg.replace('r.selection_trace()', 'r.selection_trace('+repr([(entry,'backboardd_main')])+')') for arg in command(pid,True)]
+
+
+def initialize(pid,birth):
+    import signal
+    from observe_display_hid_parent import main_address
+    token=os.pidfd_open(pid)
+    try:
+        row=identity(pid,birth)
+        signal.pidfd_send_signal(token,signal.SIGSTOP)
+        end=time.monotonic()+3
+        while Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[0] not in ('T','t'):
+            if time.monotonic()>end:raise TimeoutError('backboardd stop')
+            time.sleep(.001)
+        row=passive_identity(row)
+        line=next(x for x in row['maps'].splitlines() if x.endswith('/RuntimeRoot/usr/libexec/backboardd') and 'r-x' in x)
+        image=Path(f'/proc/{pid}/root')/line.split(maxsplit=5)[5].lstrip('/')
+        entry=main_address(image,int(line.split('-')[0],16))
+        print('INITIALIZATION_IDENTITY '+json.dumps(dict(identity=row,entry=entry)),flush=True)
+        return subprocess.call(initialization_command(pid,entry))
+    finally:
+        try:signal.pidfd_send_signal(token,signal.SIGCONT)
+        except ProcessLookupError:pass
+        os.close(token)
+
+
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--parent-watch',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.initialization:raise SystemExit(initialize(args.pid,args.birth))
     if args.parent_watch:
         end=time.monotonic()+90
         while time.monotonic()<end:

@@ -64,30 +64,35 @@ int main(){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,
             src.write_text('''#include <signal.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 volatile sig_atomic_t rt=0,tr=0,al=0;
 void h(int s){if(s==SIGTRAP)tr++;else if(s==SIGALRM)al++;else rt++;}
 __attribute__((noinline)) int selection(int uid){return uid+7;}
-int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);signal(SIGALRM,h);puts("ready");fflush(stdout);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);int x=selection(1000);asm volatile(".global selected_return\\nselected_return:" : "+a"(x));raise(SIGALRM);printf("HANDLERS %d %d %d result%d\\n",rt,tr,al,x);fflush(stdout);if(c>1)_exit(23);*(volatile int*)0=1;}
+int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);signal(SIGALRM,h);puts("ready");fflush(stdout);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);int x=selection(1000);asm volatile(".global selected_return\\nselected_return:" : "+a"(x));raise(SIGALRM);printf("HANDLERS %d %d %d result%d\\n",rt,tr,al,x);fflush(stdout);if(c>1 && (v[1][0]=='e'||strcmp(v[1],"initialization-exit")==0))_exit(23);*(volatile int*)0=1;}
 ''')
             subprocess.run(['cc','-O0','-g','-no-pie',str(src),'-o',str(exe)],check=True)
             symbols={l.split()[-1]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if len(l.split())==3}
             sites=[(symbols['selection'],'fixture_call'),(symbols['selected_return'],'fixture_return')]
-            for args,status in [([],-11),(['exit'],23)]:
+            for args,status in [([],-11),(['exit'],23),(['initialization'],-11),(['initialization-exit'],23)]:
                 target=subprocess.Popen([str(exe),*args],stdout=subprocess.PIPE)
                 try:
                     self.assertEqual(target.stdout.readline(),b'ready\n')
                     command=m.gdb_command(target.pid,True)
+                    if bool(args and args[0].startswith('initialization')):
+                        from observe_display_backboardd_hid import initialization_command
+                        command=initialization_command(target.pid,symbols['selection'])
                     command=[x.replace('r.selection_trace()', 'r.selection_trace('+repr(sites)+')') for x in command]
                     result=subprocess.run(command,capture_output=True,text=True,timeout=20)
                     print(result.stdout,result.stderr)
                     self.assertEqual(result.returncode,0,result.stderr)
                     self.assertNotIn('Traceback',result.stderr)
                     rows=[json.loads(l.split(' ',1)[1]) for l in result.stdout.splitlines() if l.startswith('SELECTION_BOUNDARY ')]
-                    self.assertEqual([r['name'] for r in rows],['fixture_call','fixture_return'])
+                    self.assertEqual([r['name'] for r in rows],['backboardd_main'] if bool(args and args[0].startswith('initialization')) else ['fixture_call','fixture_return'])
+                    if bool(args and args[0].startswith('initialization')):self.assertIn('INITIALIZATION_ATTACH ',result.stdout)
                     self.assertEqual(rows[0]['registers']['rdi'],1000)
-                    self.assertEqual(rows[1]['registers']['rax'],1007)
+                    if not (args and args[0].startswith('initialization')):self.assertEqual(rows[1]['registers']['rax'],1007)
                     self.assertIn('SELECTION_SIGNAL ',result.stdout)
                     self.assertIn('SIGALRM',result.stdout)
                     self.assertIn('SELECTION_ENDED',result.stdout)
@@ -96,3 +101,41 @@ int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR
                 finally:
                     if target.poll() is None:target.kill();target.wait()
                     target.stdout.close()
+
+    def test_lower_lookup_entry_return_and_output(self):
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-hid-aux-r1',prefix='initialization-r11-fixture-') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture'
+            src.write_text(r'''#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/prctl.h>
+int lower(int port,const char *name,int *out){*out=123;return 17;}
+void *lookup_ptr=lower;
+asm(".text\n.global lookup_stub\nlookup_stub: jmp *lookup_ptr(%rip)\n");
+extern int lookup_stub(int,const char*,int*);
+void h(int s){}
+int main(){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);signal(SIGALRM,h);puts("ready");fflush(stdout);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);int out=0,x;
+asm volatile(".global lookup_call\nlookup_call: call lookup_stub\n.global lookup_return\nlookup_return:" : "=a"(x):"D"(9),"S"("fixture.service"),"d"(&out):"memory","rcx","r8","r9","r10","r11");
+raise(SIGALRM);printf("RESULT %d %d\n",x,out);return 0;}
+''')
+            subprocess.run(['cc','-O0','-g','-no-pie',str(src),'-o',str(exe)],check=True)
+            symbols={l.split()[-1]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if len(l.split())==3}
+            sites=[(symbols['lookup_call'],'lower_lookup_call'),(symbols['lookup_return'],'lower_lookup_return')]
+            target=subprocess.Popen([str(exe)],stdout=subprocess.PIPE)
+            try:
+                self.assertEqual(target.stdout.readline(),b'ready\n')
+                command=[x.replace('r.selection_trace()', 'r.selection_trace('+repr(sites)+')') for x in m.gdb_command(target.pid,True)]
+                result=subprocess.run(command,capture_output=True,text=True,timeout=20)
+                print(result.stdout,result.stderr)
+                self.assertEqual(result.returncode,0,result.stderr);self.assertNotIn('Traceback',result.stderr)
+                rows=[json.loads(l.split(' ',1)[1]) for l in result.stdout.splitlines() if l.startswith('SELECTION_BOUNDARY ')]
+                self.assertEqual([r['name'] for r in rows],['lower_lookup_call','lower_lookup_entry','lower_lookup_return'])
+                self.assertEqual(rows[0]['name_bytes'],b'fixture.service'.hex())
+                self.assertEqual(rows[0]['output_before'],'00000000')
+                self.assertEqual(rows[2]['output_after'],'7b000000')
+                self.assertEqual(rows[2]['abi_status'],17)
+                self.assertEqual(target.wait(timeout=5),0)
+            finally:
+                if target.poll() is None:target.kill();target.wait()
+                target.stdout.close()
