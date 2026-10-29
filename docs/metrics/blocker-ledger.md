@@ -29,16 +29,15 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) is reconciled through display result
-`80ebb11` on 2026-10-29, from metrics checkpoint `43e048e`. Kernel `148d857`
-and auxiliary `cd7871c` retain their measured scopes and historical qualifications.
-Separately committed auxiliary `6a66dd6` is queued for the next refresh, not
-integrated here. Live kernel receiver r6, display database r5 and auxiliary
-continuation r6 are excluded. Kernel packed-attribute qualification is queued
-after current receiver work and is not installed. The balance is 75 new,
-63 cleared and 12 remaining; it is not the number of index rows or tree nodes.
-Historical rows through October 28 remain unchanged. All four GUI acceptance
-checks remain false. The history below retains earlier results and exclusions.
+The [current inventory](current-blockers.md) includes auxiliary `6a66dd6` on
+2026-10-29, from metrics checkpoint `6e68983`. Display `80ebb11` and kernel
+`148d857` retain their measured scopes and historical qualifications. Separately
+committed kernel `b9ab82e` is queued after this refresh. Live kernel dequeue r7,
+display database r5 and auxiliary continuation r6 are excluded. Packed-layout
+research is offline preparation, with no installed repair. The balance remains
+75 new, 63 cleared and 12 remaining; it is not the number of index rows or tree
+nodes. October 29 still adds one and clears one. Historical rows through October
+28 remain unchanged. All four GUI acceptance checks remain false.
 
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
@@ -929,8 +928,9 @@ and `.cache/evidence/native-lsd-current-operation-20261029-r3/` files
 `report.md`, `measured-summary.json` and `final-verification.json`.
 The counted userContainerURL external-return/volume obstacle remains unchanged.
 Next, identify the original caller owning the receive and measure its real
-request, reply and decoded caller return within unchanged bounds. Auxiliary receive-owner r5, display backend r4
-and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. Balance stays 74 new, 63 cleared, 11 remaining; all four
+request, reply and decoded caller return within unchanged bounds. Auxiliary receive-owner r5 and display backend r4 are now integrated above; kernel148d857 remains the integrated kernel scope. Separately
+committed kernelb9ab82e and live kernel dequeue r7, display database r5 and
+auxiliary continuation r6 remain excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. The historical r3 balance was 74 new, 63 cleared and 11 remaining; all four
 GUI checks remain false. Saved provider stops and the GLM small-task restriction
 until 2026-11-02T10:00Z remain in force.
 
@@ -1008,8 +1008,9 @@ server6513/birth2292152, ten providers,687 assets, Mach/input/bridge and quiet
 census. No whole-tree certification, receiving, numeric or GUI clear follows.
 At the r2 checkpoint URL/domain/code remained unmeasured. Display r3 below
 supersedes that measurement limit; backend producer and registration remain open.
-Auxiliary receive-owner r5, display backend r4
-and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only.
+Auxiliary receive-owner r5 and display backend r4 are now integrated above; kernel148d857 remains the integrated kernel scope. Separately
+committed kernelb9ab82e and live kernel dequeue r7, display database r5 and
+auxiliary continuation r6 remain excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only.
 Balance remains74 new,63 cleared,11 remaining; all four GUI checks remain false.
 
 Display directory-error r3 (`58bfae8`) authenticates original lsd7141/birth2402895
@@ -1149,7 +1150,7 @@ Sources: committed `7b546aa:docs/filesystem-identity-progress.md` and
 `report.md` and `finalization.json`. Next trigger is a committed helper-first-send
 capture authenticating its liblaunch/liblaunch_sim caller chain, actual destination
 and payload, joined to original launchd_sim handler entry/return before same-URL
-filesystem receiving. The r5 observer continuation is recorded below. Live kernel receiver r6, display
+filesystem receiving. The r5 observer continuation is recorded below. Live kernel dequeue r7, display
 backend r4 and auxiliary receive-owner r5 remain excluded. Retain display58bfae8 and auxiliarycd7871c.
 October29 still clears one and adds zero:74 new,63 cleared,11 remaining.
 All four GUI checks remain false. Saved provider stops and the GLM small-task
@@ -1224,7 +1225,7 @@ Sources: `148d857:docs/filesystem-identity-progress.md`,
 and [finalization](../../.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/finalization.json).
 Next trigger is committed evidence authenticating helper-local4867's receiver
 and joining lookup404 to its actual handler entry/return before unreached spawn704
-and same-URL filesystem receiving. Live kernel receiver r6, display backend r4
+and same-URL filesystem receiving. Live kernel dequeue r7, display backend r4
 and auxiliary receive-owner r5 remain excluded. Balance74 new/63 cleared/11
 remaining and all four false GUI checks persist. Stops return to the coordinator
 under CLAUDE.md with the saved GLM small-task restriction until2026-11-02T10:00Z.
@@ -1302,12 +1303,81 @@ Their hashes, installed lineage and join-source GDB stream are checked in the
 tree metadata. Report's commit-pending/no-metric-change wording describes the
 owner dispatch before this reconciliation. Balance75 new/63 cleared/12 remaining;
 October29 adds one and clears one. All four GUI acceptance checks remain false.
-Kernel148d857 and auxiliarycd7871c remain the integrated scopes; committed
-auxiliary6a66dd6 is queued for next refresh. Live kernel receiver r6, display
-database r5 and auxiliary continuation r6 stay excluded. Next trigger is committed
-database-bootstrap and registration-return evidence or a measured receiving result
-on the qualified packed-attribute provider. Stops return to coordinator under
-CLAUDE.md; GLM small-task restriction through2026-11-02T10:00Z persists.
+Kernel148d857 retains its integrated scope. Auxiliary6a66dd6 is integrated below;
+kernelb9ab82e is separately committed and queued after this refresh. Live kernel
+dequeue r7, display database r5 and auxiliary continuation r6 stay excluded.
+Packed-layout research is offline preparation, with no installed repair. Stops
+return to coordinator under CLAUDE.md; the saved GLM small-task restriction
+through2026-11-02T10:00Z persists.
+
+### Auxiliary original caller return r5, 2026-10-29
+
+Committed `6a66dd6` measures the corrected post-main transport path. The unchanged
+corrected R4 source observes original lsd167/birth2477431 execute main and
+68 transport entries/67 returns with one pending receive. Its raw frame
+candidates remain unvalidated and establish no original caller ownership.
+
+Two qualified source4 captures authenticate executed original libxpc call
+VM0x289ef and return0x289f4. Run2 lsd155/birth2564690 and run3
+lsd154/birth2595582 each bracket two joined request716209/response716309
+exchanges, each returning0. Both original callers return0 with matching
+process/thread births and stack pointer. Backing image/inode/device, full image
+hash and live instructions authenticate both sites. Requests declare44 bytes;
+responses declare44 within retained128-byte buffers; options3 select send and
+receive. No packet-body or argument semantics are inferred. XNU reference is
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/ipc/mach_msg.c:834` and `:865`.
+Raw frame candidates remain unvalidated even though the selected executed sites
+now authenticate. Run2 records9 entries/8 returns, run3 records126/125, each
+with one pending receive. The report corrects an earlier armed-only progress
+claim with the complete executed log.
+
+All three parents execute main and activation call/return. Helper exits1 at
+120.975922/122.400523/122.209185seconds lack public spawn/wait returns and
+supply no errno or backend diagnosis. Pre-attachment intervals are
+225.435497/258.403048/205.713114seconds; debugger intervals are
+75.603073/43.848475/96.711204seconds. Bounded detach validates TracerPid0;
+registration completion refusals remain. userContainerURL itself, its external
+return, volume receiving and registration completion remain unreached. No
+numerical clear, backend diagnosis, new count or GUI acceptance follows.
+
+All four frozen generations verify594 files each. Source1 passes138 focused
+checks; source2 passes140. Source3's140-check qualification fails because the
+synthetic fixture removes all remaining sites before its final fault, producing
+exited instead of fault. That rejected generation never attaches to Apple.
+Source4 preserves production re-arming and passes140 checks with zero skips
+before both later captures. Separately, the normal staged hook passes86 checks.
+These scopes establish no green full suite; historical discovery failures and
+all earlier attempts remain. All six returned source/test hashes match source4
+and the committed6a66dd6 bytes, rather than current WIP.
+
+All three transaction restorations pass independently and end stopped. Both
+owned restart/setup recoveries and final provider/device/exposure/account
+metadata/byte equality with quiet tracer-free census pass; final owner exit137.
+Full mutable-prefix equality is not claimed. All three prior R4 frozen
+generations, its failed attempts and preparation refusal remain unchanged.
+Existing va1p/provider65425a4d/serverb8940fae is reused, with fresh full DMG,
+ten-provider, snapshot and exact server provenance authentication. The retained
+mount permission warning accompanies the actual existing read-only FUSE row.
+
+Original lsd SHA256 is
+`c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1`;
+libxpc is `e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313`;
+DMG is `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`;
+provider snapshot is
+`65425a4d23c7bcc2255bdfab0426b8f5ba32c003f27e59810b4915099df43f18`.
+
+Sources: committed `6a66dd6:docs/native-kernel-aux-progress.md`,
+[report](../../.cache/evidence/native-lsd-receive-owner-20261029-r5/report.md),
+[final verification](../../.cache/evidence/native-lsd-receive-owner-20261029-r5/final-verification.json),
+[final caller witness](../../.cache/evidence/native-lsd-receive-owner-20261029-r5/original-caller-witness.json)
+and [run2 caller witness](../../.cache/evidence/native-lsd-receive-owner-20261029-r5/data/attempt2-original-caller-witness.json).
+The tree hashes these receipts and retained qualification inputs. Report and
+receipt commit-pending language describes the pre-commit handoff now committed
+as6a66dd6. Next offline refresh integrates separately committed kernelb9ab82e;
+the auxiliary measured trigger is a qualified, authenticated userContainerURL
+request, complete response and actual external return in one lifetime within
+unchanged bounds, preserving these caller witnesses. Stops return to coordinator
+under CLAUDE.md with the saved GLM restriction through2026-11-02T10:00Z.
 
 ### Retained qualification and integration history
 
@@ -1330,8 +1400,9 @@ retain first timeout124 and successful replay2 snapshot/detach. The r3 receipt
 commit_pending is historical; `5dd7873` commits the five returned files. See
 `.cache/evidence/filesystem-identity-recipient-route-20261029-r2/report.md` and
 `finalization.json`; their pre-commit handoff is now committed as `642f8e1`.
-Auxiliary receive-owner r5, display backend r4
-and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. Committed auxiliary r3 verifies 594 frozen
+Auxiliary receive-owner r5 and display backend r4 are now integrated above; kernel148d857 remains the integrated kernel scope. Separately
+committed kernelb9ab82e and live kernel dequeue r7, display database r5 and
+auxiliary continuation r6 remain excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. Committed auxiliary r3 verifies 594 frozen
 inputs and six returned code/test hashes. An unchanged retry passes 137 focused
 checks with zero skips after an incomplete launcher and two synthetic arm-check
 failures; all failed attempts remain recorded. Independent restoration passes
