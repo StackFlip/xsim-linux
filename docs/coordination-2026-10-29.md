@@ -1,5 +1,16 @@
 # Coordination, 2026-10-29
 
+## Kernel R25 selected-child dependency and blocker-only Claude permission, 2026-10-29
+
+The [R25 review/addendum](../.cache/evidence/filesystem-identity-event5-submission-20261029-r25/coordination-addendum.md) verifies exact three-path hashes/diff, manifests and strict39/14 after the preserved unchanged Demand terminal-register failure. Fresh retained705 point sample/raw35/-305 is measured, while selected event5/dispatcher/caller/805/wait observations are zero before parent SIGINT. R25/R24/R23 close1/3, no callback/backend/health/clearance inference follows. Retained child49 joins original launchctl/Linux176; its24+0-byte call38 gets a later RPC result0 after parent coverage/helper alarm, with header/options/right/Apple caller/API return absent.
+
+Root grants the [next brief](../.cache/evidence/filesystem-identity-event5-submission-20261029-r25/next-owned-brief.md) and [R26 grant](../.cache/evidence/coordinator-kernel-selected-child-mach-20261029-r26/grant.json) within only bootstrap observer/test and filesystem progress note. Authenticate a fresh successful-spawn/705 returned original child and one selected header-only Mach entry/return, reusing mapped identity/transport and remaining-time bounds; investigate existing null child-selection coverage first. No broad child/main/lsd trace, new dependency, delay extension to late death, event5 replay or invented API semantics. Fresh14-input strict qualification, each launch floor and independent stopped restoration remain mandatory.
+
+The user now permits Claude **only for updating review blockers**. The [exact exception](../.cache/evidence/coordinator-claude-blockers-only-20261029/user-permission.json) allows ledger/index/CSV/dependency-tree updates and their read-only evidence reconciliation on normal-speed Opus(fastMode:false); live owners, technical reviews and other fallback work stay on Codex. This narrowly supersedes ae56d22, never a general lift or quota-reset expiry. Workflow records both dated instructions.
+
+Auxiliary R20 is live from4205546, display R18 receiver/producer from3189397(normal132), HID R19 startup-first fromc9e7b4c(normal50); the prepared HID branch is deferred. Metrics0c2541a retain75/63/12/GUI0/4 with9563result/333history pins and SHA6ed4ee391ad9fdc89211ba62f0b7c70afd804a46832ec0392634ed4504cd22fb. Next normal-speed blocker-only Opus batch will integrate these newly committed owner results plus R25; no technical review is routed there.
+
+
 ## HID R18 verified header result and startup-first grant, 2026-10-29
 
 The [R18 review/addendum](../.cache/evidence/display-backboardd-hid-selected-header-20261029-r18/coordination-addendum.md) verifies exact five-path hashes,271 R18/258 R17 witnesses, strict50/16 before originals, registration-first order, selected original-data read/output/syscall/actual caller64 before cleanup and independent unchanged6816/6831 restoration. Entry descriptor hash and return identity checks have different scopes; host dyld execution reading original dyld_sim data proves no original dyld execution/main/startup, signing status, latency/backend/input/GUI result. R18 closes1/3, preparation failures and historical limits remain.

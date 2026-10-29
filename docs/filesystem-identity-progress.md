@@ -1,7 +1,45 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-wake-entry-20261029-r24/report.md
-Next: Measure whether original launchd_sim's event-5 producer at0x100018891 submits the freshly retained object's event to dispatcher0x10001654e.
+Evidence: .cache/evidence/filesystem-identity-event5-submission-20261029-r25/report.md
+Next: Authenticate the selected returned original launchctl child's header-only Mach caller, message/options/destination and paired API return within the existing remaining time.
+
+## Coordinator R25 review and selected-child request grant, 2026-10-29
+
+The [review](../.cache/evidence/filesystem-identity-event5-submission-20261029-r25/coordinator-review.json) verifies three paths, manifests and exact39/14 qualification after a retained unchanged Demand terminal-register failure. Zero selected event5 submission/dispatcher/caller/branch observations remain bounded by object filtering and parent SIGINT; static callers are not executed traces. No historical callback cause,805, backend or gate clearance follows. R25/R24/R23 close1/3.
+
+Retained births/maps join selected child49 to original launchctl; server tail shows a24+0-byte call38 and later RPC return0 after the parent observer/helper alarm, without actual header ID/options/destination or Apple caller/API return. The [next brief](../.cache/evidence/filesystem-identity-event5-submission-20261029-r25/next-owned-brief.md) selects that concrete pending invocation instead of another unhit callback layer. No waiting extension, child-death semantics or cross-occurrence kmsg-pointer join is granted.
+
+
+
+## Selected event-5 submission unobserved, 2026-10-29 r25
+
+One distinct original attempt, stopped1/3, on unchanged fir5p/frozen8f06def6/
+server71be144d. Fresh same-image bytes/function starts authenticate direct
+call0x100018891 to dispatcher0x10001654e with RDI=RBX, ESI5, EDX0. The new
+observer arms after fresh705 retain and joins exact object, ABI, stack caller/
+return and first dispatcher branch. No selected submission/entry/return/branch
+executes in this bounded trace. Original78/birth5857232 stores3091 in
+object135447179224064; generation19/type4/urefs1/active128103506714128 equals
+copyout LOCAL reply object. Unlocked sample proves no continuous lifetime.
+Operation35/output0 and handler-305 remain; no actual805 send/helper completion.
+
+Helper138/birth5858142 has SIGALRM stops1793308092.0198824/1793308092.0646532
+and separate terminal records; readback precedes first stop19.076150417s.
+No exact death instant, upstream trigger, child-exit semantics or backend cause
+is inferred. Parent145/outer160 ends124 without final detach. Bounds unchanged.
+First strict14-input39-test run fails unchanged Demand register race and launches
+no originals; second unchanged strict39 passes with zero skips before attachment.
+RT/trap/fault/Demand/F1-F2/floorCLI controls remain. No broad suite or hook rerun.
+All fixed inputs unchanged; all five inner floors pass. Provider/account restore
+and independent stopped readbacks pass; owner stopped. Historical limits/red
+suites and R24/R23 stopped1/3 persist. No gate/metric/acceptance change.
+Observer/test/note unstaged, commit pending parent. Evidence:
+.cache/evidence/filesystem-identity-event5-submission-20261029-r25/report.md.
+Next: authenticate the executed caller into producer function0x10001807e;
+no unchanged replay of the absent submission pair.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Coordinator R24 timestamp clarification and event-5 grant, 2026-10-29
 

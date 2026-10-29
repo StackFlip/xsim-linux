@@ -16,6 +16,14 @@ restriction. The [hold and interrupted-work receipt](../.cache/evidence/coordina
 records cancellation and preserved partial metrics; do not accept or stage those
 partial outputs until verification.
 
+Later on2026-10-29 the user permits Claude again **only for updating review
+blockers**: blocker ledger/index/CSV and dependency-tree updates, including their
+read-only evidence reconciliation. Use Opus at normal speed (fastMode:false).
+This narrow exception supersedes the preceding all-Claude hold only for that
+category; live owners, general technical reviews and other fallbacks stay on
+Codex. The [exact permission](../.cache/evidence/coordinator-claude-blockers-only-20261029/user-permission.json)
+records the scope. Do not infer any broader permission or automatic lift.
+
 ## Each round
 
 1. Run `python3 tools/status.py` for open blockers, the ledger row and recent

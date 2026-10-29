@@ -11,6 +11,14 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 
 class BootstrapObserverTests(unittest.TestCase):
+    def test_submission_refuses_wrong_object_event_value_target(self):
+        from tools.observe_filesystem_identity_bootstrap import submission_abi
+        r=dict(rdi=100,rbx=100,rsi=5,rdx=0)
+        submission_abi(r,dict(object=100),200,200)
+        for field,value in [('rdi',101),('rbx',101),('rsi',4),('rdx',1)]:
+            with self.assertRaises(ValueError):submission_abi({**r,field:value},dict(object=100),200,200)
+        with self.assertRaises(ValueError):submission_abi(r,dict(object=100),201,200)
+
     def test_host_config_ignores_nonfile_executable_mapping(self):
         from unittest.mock import patch, Mock
         from tools.observe_filesystem_identity_bootstrap import configure
@@ -93,6 +101,8 @@ long completion_calls(int *out);
 char owner[600];
 __asm__(".text\n.global retain_wrapper\nretain_wrapper:\npush %rbx\npush %r14\nmov %rdi,%rbx\nmov %esi,%r14d\n.global completion_retain\ncompletion_retain: mov %r14d,0x13c(%rbx)\n.global completion_readback\ncompletion_readback: nop\npop %r14\npop %rbx\nret\n.global consume_wrapper\nconsume_wrapper:\n.global completion_wake_entry\ncompletion_wake_entry:\npush %rbp\nmov %rsp,%rbp\npush %rbx\nsub $24,%rsp\nmov %rdi,%rbx\n.global completion_consume\ncompletion_consume: mov 0x13c(%rbx),%eax\nmovl $0,0x13c(%rbx)\n.global completion_cleared\ncompletion_cleared: nop\nlea -16(%rbp),%rdx\n.global completion_status_call\ncompletion_status_call: call completion_value\nadd $24,%rsp\npop %rbx\nleave\nret\n");
 __asm__(".text\n.global wake_wrapper\nwake_wrapper:\npush %rbx\nmov %rdi,%rbx\n.global completion_wake_call\ncompletion_wake_call: call *0x1f0(%rbx)\npop %rbx\nret\n");
+__asm__(".text\n.global submit_wrapper\nsubmit_wrapper:\npush %rbx\nmov %rdi,%rbx\nmov $5,%esi\nxor %edx,%edx\n.global completion_submit_call\ncompletion_submit_call: call completion_submit_entry\npop %rbx\nret\n.global completion_submit_entry\ncompletion_submit_entry:\npush %rbx\nmov %rdi,%rbx\ntest %rbx,%rbx\nje completion_submit_empty\n.global completion_submit_nonnull\ncompletion_submit_nonnull: call wake_wrapper\n.global completion_submit_empty\ncompletion_submit_empty: pop %rbx\nret\n");
+void submit_wrapper(void*);
 void wake_wrapper(void*);void retain_wrapper(void*,int);void consume_wrapper(void*);
 __attribute__((noinline)) long completion_operation(long a,long b,long pid,int *out){return completion_calls(out);}
 __attribute__((noinline)) long completion705(uint32_t *request,uint32_t *reply){int out=0;long r=completion_operation(1,request[2],request[8],&out);retain_wrapper(owner,request[2]);reply[1]=40;reply[5]=805;reply[8]=r;reply[9]=out;return r;}
@@ -104,7 +114,7 @@ int main(int argc,char **argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);si
 FILE *f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
 uint32_t msg[6]={0,24,123,456,0,705};transport(msg,3,24,24,456,0,0,msg);
 uint32_t req[6]={0,24,123,456,0,704},reply[10]={0};producer704(req,reply);producer_reply(123,0,45);int pid=-1;api_wrapper(&pid);
-uint32_t waitreq[9]={0,36,789,456,0,705,0,0,45},waitreply[10]={0};completion705(waitreq,waitreply);*(void**)(owner+0x1f0)=consume_wrapper;wake_wrapper(owner);completion805(789,0,42);int waitout=-1;wait_wrapper(&waitout);
+uint32_t waitreq[9]={0,36,789,456,0,705,0,0,45},waitreply[10]={0};completion705(waitreq,waitreply);*(void**)(owner+0x1f0)=consume_wrapper;submit_wrapper(owner);completion805(789,0,42);int waitout=-1;wait_wrapper(&waitout);
 operation(41);uint64_t ev[6]={0};event64(1,0,0,ev,1,0);unsigned cnt=10;attrs(1,5899,2,ev,&cnt);handler(0,ev);
 spawn(0,"/synthetic/missing",0,0,0,0);exec("/synthetic/exec");child_exit(37);
 dispatch_call(0,callback);dispatch_call4(0,1,2,3,callback);
@@ -128,7 +138,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 while not launched and not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(launched or ready.exists())
                 raw=Path('/proc',str(p.pid),'stat').read_text() if p else '() '+'0 '*20;pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[*[dict(address=symbols[n],name=n) for n in ['completion_wake_call','completion_wake_entry','completion_retain','completion_readback','completion_consume','completion_cleared','completion_status_call','completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call','producer_reply','producer_create','producer_start','producer_or','producer_null']],dict(address=symbols['producer704'],name='producer704'),dict(address=symbols['producer_policy'],name='producer_policy'),dict(address=symbols['producer_api_call'],name='producer_api_call'),dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
+                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[*[dict(address=symbols[n],name=n) for n in ['completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty','completion_wake_call','completion_wake_entry','completion_retain','completion_readback','completion_consume','completion_cleared','completion_status_call','completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call','producer_reply','producer_create','producer_start','producer_or','producer_null']],dict(address=symbols['producer704'],name='producer704'),dict(address=symbols['producer_policy'],name='producer_policy'),dict(address=symbols['producer_api_call'],name='producer_api_call'),dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
                 if launched:
                     # No target polling or attach: GDB owns the process before main.
                     config['fixture_go']=str(go)
@@ -185,12 +195,16 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 self.assertEqual(sender['entry']['registers']['rdx'],45)
                 self.assertEqual(api['eax'],153);self.assertEqual(api['pid_hex'],'ffffffff')
                 self.assertEqual(api['entry']['pid_before'],'ffffffff')
-                for name in ['completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call','completion_wake_call','completion_wake_entry']:
+                for name in ['completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call','completion_wake_call','completion_wake_entry','completion_submit_call','completion_submit_entry']:
                     self.assertIn(name,kinds);self.assertIn(name+'_return',kinds)
                 for kind,value in [('completion_retain',0),('completion_readback',789),('completion_consume',789),('completion_cleared',0)]:
                     observed=next(r for r in rows if r['kind']==kind)
                     self.assertEqual(int.from_bytes(bytes.fromhex(observed['entry']['field_hex']),'little'),value)
                     self.assertEqual(observed['entry']['owner']['reply_name'],789)
+                submitted=next(r for r in rows if r['kind']=='completion_submit_entry')['entry']
+                self.assertEqual(submitted['return_address'],submitted['caller']['registers']['rip']+5)
+                self.assertEqual(submitted['registers']['rdi'],submitted['owner']['object'])
+                self.assertIn('completion_submit_nonnull',kinds)
                 wake=next(r for r in rows if r['kind']=='completion_wake_entry')['entry']
                 self.assertEqual(wake['registers']['rdi'],wake['owner']['object'])
                 self.assertEqual(wake['caller']['target'],wake['registers']['rip'])

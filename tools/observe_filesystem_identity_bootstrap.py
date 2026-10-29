@@ -9,6 +9,15 @@ import subprocess
 import time
 
 
+def submission_abi(registers, owner, target, expected):
+    if registers['rdi'] != owner['object'] or registers['rbx'] != owner['object']:
+        raise ValueError('selected submission object mismatch')
+    if registers['rsi'] & 0xffffffff != 5 or registers['rdx'] != 0:
+        raise ValueError('selected submission event/value mismatch')
+    if target != expected:
+        raise ValueError('selected submission target mismatch')
+
+
 def configure(pid, directory, helper=None, host=False):
     from xsim.macho import MachO
     maps=Path('/proc',str(pid),'maps').read_text()
@@ -72,7 +81,7 @@ def configure(pid, directory, helper=None, host=False):
         m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
         # Pinned original MIG704 handler, policy call, creation/start results and OR branch.
         sites=[]
-        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('completion705',0x10003e088),('completion_operation',0x10002737e),('completion_context_call',0x100027394),('completion_lookup_call',0x10002739e),('completion_lock_call',0x1000273e8),('completion_result_call',0x1000273f6),('completion805',0x10003f821),('completion_retain',0x100027416),('completion_readback',0x10002741d),('completion_wake_call',0x100016648),('completion_wake_entry',0x100022c38),('completion_consume',0x100022e14),('completion_cleared',0x100022e25),('completion_status_call',0x100022e3d)]:
+        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('completion705',0x10003e088),('completion_operation',0x10002737e),('completion_context_call',0x100027394),('completion_lookup_call',0x10002739e),('completion_lock_call',0x1000273e8),('completion_result_call',0x1000273f6),('completion805',0x10003f821),('completion_retain',0x100027416),('completion_readback',0x10002741d),('completion_submit_call',0x100018891),('completion_submit_entry',0x10001654e),('completion_submit_nonnull',0x100016572),('completion_submit_empty',0x1000165da),('completion_wake_call',0x100016648),('completion_wake_entry',0x100022c38),('completion_consume',0x100022e14),('completion_cleared',0x100022e25),('completion_status_call',0x100022e3d)]:
             off=raw.find(m.data[:32])+m.file_offset(vm)
             sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
     if helper:
@@ -177,7 +186,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={};wake_pairs={}
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={};wake_pairs={};submission_pairs={};submission_active={}
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -188,6 +197,34 @@ def run():
                 kind=self.kind
                 if kind.startswith('completion'):
                     regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
+                    if kind in ('completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty'):
+                        if kind in ('completion_submit_nonnull','completion_submit_empty'):
+                            entry=submission_active.get(key)
+                            if entry is None or reg('rbx')!=entry['owner']['object']:return False
+                            emit(kind,entry=entry,registers=regs,site=auth(reg('rip')))
+                            return False
+                        obj=reg('rdi');owner=retained.get(obj)
+                        if owner is None:return False
+                        entry=dict(owner=owner,registers=regs,site=auth(reg('rip')),frames=caller_chain())
+                        if kind=='completion_submit_call':
+                            target=reg('rip')+5+struct.unpack('<i',memory(reg('rip')+1,4))[0]
+                            expected=next(s['address'] for s in c['sites'] if s['name']=='completion_submit_entry')
+                            submission_abi(regs,owner,target,expected)
+                            entry.update(target=target,target_auth=auth(target))
+                            submission_pairs[(key,rsp-8)]=entry
+                            length=5
+                        else:
+                            caller=submission_pairs.pop((key,rsp),None)
+                            if caller is None:raise ValueError('selected submission entry missing caller')
+                            if word(rsp)!=caller['registers']['rip']+5:raise ValueError('selected submission return mismatch')
+                            if regs['rsi']&0xffffffff!=5 or regs['rdx']!=0:raise ValueError('selected dispatcher ABI mismatch')
+                            entry.update(caller=caller,return_address=word(rsp),return_auth=auth(word(rsp)))
+                            submission_active[key]=entry
+                            length=None
+                        pending[(key,kind,rsp if length else rsp+8)]=entry
+                        BP(reg('rip')+length if length else word(rsp),kind+'_return',(key,rsp if length else rsp+8))
+                        emit(kind,entry=entry)
+                        return False
                     if kind in ('completion_wake_call','completion_wake_entry'):
                         obj=reg('rdi');owner=retained.get(obj)
                         if owner is None:return False
@@ -216,7 +253,7 @@ def run():
                             if request is None or reg('r14')&0xffffffff!=request['request']['remote']:return False
                             if not retained:
                                 for site in c['sites']:
-                                    if site['name'] in ('completion_wake_call','completion_wake_entry','completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
+                                    if site['name'] in ('completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty','completion_wake_call','completion_wake_entry','completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
                             retained[obj]=dict(request=request,object=obj,field=field,reply_name=reg('r14')&0xffffffff)
                         owner=retained.get(obj)
                         if owner is None:return False
@@ -239,6 +276,7 @@ def run():
                     if kind.endswith('_return'):
                         entry=pending.pop((key,kind[:-7],rsp))
                         extra={}
+                        if kind=='completion_submit_entry_return':submission_active.pop(key,None)
                         if kind=='completion705_return':
                             extra['reply']=packet(entry['reply'],40)
                             completion_threads.pop(key,None)
@@ -495,7 +533,7 @@ def run():
     try:
         snapshot()
         for site in ([] if c.get('exec_child') else c['sites']):
-            if site['name'] not in ('completion_wake_call','completion_wake_entry','completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
+            if site['name'] not in ('completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty','completion_wake_call','completion_wake_entry','completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
         if c.get('exec_child'):demand.begin_transition(inf)
         emit('armed',maps=Path('/proc',str(inf.pid),'maps').read_text())
         (out/'armed').touch()
