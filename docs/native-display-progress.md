@@ -1,7 +1,37 @@
 ## Status
 Blocker: Original lsd's directory enumeration returns nil because the installed getattrlist adapter rejects packed invalid attributes with errno45 before copying output; app registration still has no measured return.
-Evidence: .cache/evidence/display-getattrlist-backend-20261029-r4/report.md
-Next: Measure the database-bootstrap request after systemContainerURL returns and the app-registration result, while the kernel owner qualifies the measured packed-attribute backend demand.
+Evidence: .cache/evidence/display-database-bootstrap-20261029-r5/report.md
+Next: Follow the original false return from isLightweightSystemServer into its next operation and object consumers, retaining the missing registration return and queued kernel demand.
+
+## Original defaults branch after the system container URL, 2026-10-29
+
+Original lsd9065/birth2732154 repeats the installed packed-attribute rejection
+and Cocoa256 directory failure. Its systemContainerURL return at+0x1706ab is
+exactly the object passed to original objc_release at+0x1706b6. No textual getter
+executes in this measured continuation, so the URL remains undecoded. The next
+actual selector at CoreServices+0x1706ce is isLightweightSystemServer on the
+same defaults receiver. It returns AL0 at+0x1706d4 with errno0 before and after.
+Full RAX is not an object return. The later false branch and database bootstrap
+remain unmeasured. Original Preferences registration logs entry only; helper
+exit1 is not API status. This complete next operation ends the narrow round.
+
+Frozen593-file source2 passes111 selected checks before attach;14 affected
+checks pass. The synthetic fixture preserves ordinary signal, trap and fault.
+Only original2 launches originals. Preparation refusals and the stopped first
+qualification are retained. An initial recheck reused predecessor output and
+refreshed routine authentication records before refusing an existing Mach output;
+published predecessor evidence and independent restoration remain preserved.
+Authenticated controller cleanup finishes with failure null, five staging
+reversals and candidate ECHILD. Automatic and independent restoration pass
+supervisor9360/birth2762673, server9368/birth2762684, ten providers,687 assets
+and owner/Mach/input/bridge/quiet checks. Bridge2975466 remains live. Backend
+capture retains its128MiB bound. No provider repair, shared gate or metric edit.
+Commit6370606 remains preserved. No full discovery or GUI acceptance claim.
+
+Evidence: `.cache/evidence/display-database-bootstrap-20261029-r5/report.md`.
+Changes unstaged; commit pending coordinator. Saved provider stops and GLM
+small-task-only through2026-11-02T10:00Z remain in force.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Executed getattrlist backend and next original request, 2026-10-29
 

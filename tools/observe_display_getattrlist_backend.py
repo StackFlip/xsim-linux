@@ -30,4 +30,7 @@ def extend_config(c):
     s['directory_next_result'].update(finish=False,once=True,static_add=['next_request'])
     s['next_request']=dict(vm=0x1706a5,remember=True,capture=dict(birth='thread_birth()',receiver='rdi',selector='string(rsi)'),static_add=['next_result'])
     s['next_result']=dict(vm=0x1706ab,once=False,capture=dict(birth='thread_birth()',value='rax'),finish=True)
+    if __import__('os').environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP'):
+        from tools.observe_display_database_bootstrap import extend_config
+        c = extend_config(c)
     return c
