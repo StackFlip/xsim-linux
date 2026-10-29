@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Retained Demand terminal signature and deferred fix proposal, 2026-10-29
+
+The [read-only audit](../.cache/evidence/coordinator-kernel-demand-exit-race-20261029/report.md) of `63fb7dd`'s retained failed staged28 and the earlier failed32 finds a matching terminal-lifetime signature: second-child exit_group37, parent exit_group0, child exit notification, then unavailable registers attributed to parent context. The exact callback/register-read instruction remains unproved; selected GDB identity does not establish a live stopped thread. Source hashes match retained provenance, but failed32 has no independent success-only qualification JSON, so “exact same failure” is stronger than the audit establishes. Original retry records remain unchanged; identical normal staged tree39fd53c100bbccdbad32a18fa80d406583f472a4 across failed28/passed28 is separately established.
+
+The [fix brief](../.cache/evidence/coordinator-kernel-demand-exit-race-20261029/fix-brief.md) proposes retiring only an exiting inferior's authored software breakpoints while its address space is stopped/writable, verifying per-program-space ownership and strengthening existing child/parent wait-status and debugger-terminal assertions. It is not a demonstrated repair or permission to suppress observer errors. Keep it for the next kernel handoff; Demand source/test files remain read-only in the active R22 scope, and no additional implementation child is launched beside that live owner. The [root interpretation receipt](../.cache/evidence/coordinator-kernel-demand-exit-race-20261029/coordinator-interpretation.json) preserves these limits.
+
+Metrics `5261c18` integrates1eab603/23e1fe4/de01f86/81f34cb with75/63/12,18rows,GUI0/4,5574 result pins/264 history and cached HTML SHA071b1327c0d39df198263f75e11d99b7a137b071ba046fd544dec992f0d42ed4. Kernel63fb7dd and this read-only context queue for the next normal-speed Opus pass. Kernel R22, display R15, the one-brief normal-Claude auxiliary R18 continuation and HID R15 remain dispatched; no global-suite green, runtime blocker change or acceptance advance follows from this audit.
+
+
 ## Kernel r21 committed after retained fixture failure; r22 dispatched, 2026-10-29
 
 Kernel `63fb7dd` commits the exact reviewed R21 checkpoint. The first normal staged hook runs28 and fails the unchanged Demand fork/exec fixture with “Couldn't get registers: No such process”; the sole identical-tree retry passes28. Both hooks use staged tree39fd53c100bbccdbad32a18fa80d406583f472a4, with no source/assertion change. Original failed streams and receipt survive as coordinator-staged-hook-attempt1.*, the passed retry as attempt2.* and the final canonical receipt, under `.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/`. Neither this retry nor earlier pre-attach31/32/32 establishes whole-suite green.
