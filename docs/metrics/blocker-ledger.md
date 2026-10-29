@@ -30,11 +30,11 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using kernel result `5dd7873` and metrics checkpoint `28b91d3`, including
+using auxiliary result `cd7871c` and metrics checkpoint `6a92ef6`, including
 owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
 r2 `642f8e1`, plus auxiliary r3 `3f53b82`, display r2 `8c546ec` and committed kernel
-parent-operation r3 `5dd7873`. Kernel
-bootstrap-request r4, auxiliary receive-owner r4 and display directory-error r3 are live/uncommitted
+parent-operation r3 `5dd7873` and auxiliary receive-owner r4 `cd7871c`. Kernel
+bootstrap-request r4, auxiliary receive-owner r5 and display directory-error r3 are live/uncommitted
 and excluded. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
@@ -923,10 +923,46 @@ and `.cache/evidence/native-lsd-current-operation-20261029-r3/` files
 The counted userContainerURL external-return/volume obstacle remains unchanged.
 Next, identify the original caller owning the receive and measure its real
 request, reply and decoded caller return within unchanged bounds. Kernel
-bootstrap-request r4, auxiliary receive-owner r4 and display directory-error r3
+bootstrap-request r4, auxiliary receive-owner r5 and display directory-error r3
 remain live/uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
 GUI checks remain false. Saved provider stops and the GLM small-task restriction
 until 2026-11-02T10:00Z remain in force.
+
+Auxiliary receive-owner r4 (`cd7871c`) preserves three original attempts and
+one namespace preparation refusal. Attempt1 ends with ProcessLookupError before
+lsd attachment after parent main/activation and public spawn0/wait0/status0.
+Attempt2 launches no original process because the mount namespace is missing.
+Attempt3 authenticates original lsd148/birth2358281 executing LC_MAIN0x100000718,
+joined to the leader task birth. The sole debugger attaches163.352985seconds
+after watcher readiness; its36.212144second interval ends in an observer
+OverflowError before retaining any transport event. Raw detach is retained,
+but completion refuses a clean-detach claim. Independent tracer-free restoration
+passes. Attempt4 uses the corrected zero-return frame guard; helper exits1 after
+122.134877seconds without public spawn/wait return or lsd attachment. Controller
+exit0 is not startup success. The corrected transport path remains unmeasured;
+there is no fourth original replay.
+
+No executed transport entry, pending request/response, userContainerURL external
+return, volume step, registration completion or original receive ownership is
+established. Both mapped GDB frame candidates and bounded raw frame-pointer
+candidates remain unvalidated; neither names an original caller. Namespace
+warning, partial frames, sole sampled task stat and failed observer logs remain
+limits. Source1/source2 each pass137 focused checks; final source3 passes138,
+zero skips, including ordinary signal/trap/fault qualification. Separately,
+84 normal staged checks pass at integration. Neither scope proves original
+request ownership or a clear, and no full-suite claim follows. All three594-file
+frozen generations, six returned hashes and125 unchanged predecessor files
+verify. All four transaction restorations, both recovery equality checks and
+independent final provider/device/exposure/account/quiet-census checks pass;
+auxiliary ends stopped, exit137. Full mutable-prefix equality is not claimed.
+The historical commit_pending receipt is superseded by committed `cd7871c`.
+Sources: committed `docs/native-kernel-aux-progress.md` and
+`.cache/evidence/native-lsd-receive-owner-20261029-r4/` files `report.md`,
+`final-verification.json` and `measured-summary.json`.
+The counted external-return/volume obstacle remains unchanged. Next trigger is
+a committed corrected-observer capture joining authenticated original main to
+transport entry, mapped original caller/task births, actual request/reply and
+external return before the first volume step, within unchanged bounds.
 
 Display r2 (`8c546ec`) preserves `6370606` and measures the CoreServices caller
 at frame37 of a qualified 128-frame walk. Original lsd5300/birth2152565 stops
@@ -964,7 +1000,7 @@ and accepted-server reconnection retain intermediate failed restoration receipts
 Final independent restoration passes supervisor6505/birth2292142 and
 server6513/birth2292152, ten providers,687 assets, Mach/input/bridge and quiet
 census. No whole-tree certification, receiving, numeric or GUI clear follows.
-Live kernel bootstrap-request r4, auxiliary receive-owner r4 and display
+Live kernel bootstrap-request r4, auxiliary receive-owner r5 and display
 directory-error r3 stay excluded. Next trigger is committed authenticated URL,
 NSError domain/code/lower-producer evidence and the next registration result;
 compare the held enumeration identities again before changing a count.
