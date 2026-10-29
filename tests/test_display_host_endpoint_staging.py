@@ -110,4 +110,22 @@ class InstallationImportOrderTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'repeat lookup withheld'):
                 stage_display_host_endpoint.observe_installation_before_lookup(out,seconds=0)
             row=json.loads((out/'installation-before-lookup.json').read_text())
-            self.assertFalse(row['import_return_observed']); self.assertFalse(row['lookup_repeated'])
+            self.assertFalse(row['demand_permitted']); self.assertFalse(row['lookup_repeated'])
+
+    def test_fresh_ownership_permits_demand_without_daemon_birth(self):
+        import json,time
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/r53-fixtures') as tmp:
+            out=pathlib.Path(tmp); d=out/'domain-observer/1';d.mkdir(parents=True)
+            row=dict(kind='ownership',unix_time=time.time(),result=0,record=123,
+                     import_record=123,import_error=0,owner=123,service=456,bucket=456,domain=789)
+            (d/'gdb.stdout').write_text('XSIM_REGISTRATION_EVENT '+json.dumps(row)+'\n')
+            (d/'authentication.json').write_text(json.dumps(dict(pid=1,birth='2',main_sha256='8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3')))
+            with patch.object(stage_display_host_endpoint.owner,'identity',return_value=dict(birth='2')):
+                result=stage_display_host_endpoint.observe_installation_before_lookup(out,seconds=0)
+            self.assertTrue(result['demand_permitted'])
+            self.assertFalse(result['birth_required_before_demand'])
+            row['owner']=0
+            (d/'gdb.stdout').write_text('XSIM_REGISTRATION_EVENT '+json.dumps(row)+'\n')
+            with patch.object(stage_display_host_endpoint.owner,'identity',return_value=dict(birth='2')):
+                with self.assertRaisesRegex(RuntimeError,'ownership authentication failed'):
+                    stage_display_host_endpoint.observe_installation_before_lookup(out,seconds=0)

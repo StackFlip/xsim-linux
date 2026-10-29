@@ -19,11 +19,11 @@ def config(trigger=None):
             result='rax & 0xffffffff', record='rbx')),
         'import_return': dict(selected_only=True, capture=dict(common, record='rax',
             error='word(saved["admission_return"]["import_error_out"]) & 0xffffffff',
-            record_bytes='opaque(rax,1280)'), static_add=['activation']),
+            record_bytes='opaque(rax,1280)'), static_add=['activation','receive']),
         'activation': dict(vm=0x1675f, accept='rdi == saved["admission_return"]["record"]',
             remember=True, capture=dict(common, record='rdi', reason='rsi & 0xffffffff',
             chain='return_chain(rbp)'), next_address='word(rbp+8)', add=['activation_return']),
-        'activation_return': dict(capture=dict(common, result='rax & 0xffffffff'), static_add=['activation']),
+        'activation_return': dict(capture=dict(common, result='rax & 0xffffffff'), static_add=['activation','receive']),
         'job_event': dict(vm=0x16563, once=False, accept='rdi == saved["admission_return"]["record"]',
             capture=dict(common, record='rdi', event='rsi & 0xffffffff', code='rdx',
                          record_bytes='opaque(rdi,1280)', chain='return_chain(rbp)')),
@@ -35,10 +35,37 @@ def config(trigger=None):
             bucket='word(saved["inserted"]["bucket_address"])',
             domain='saved["job_removal"]["domain"]', record='saved["job_removal"]["record"]')),
 
-        'inserted': dict(vm=0x29c10, remember=True, static_add=['job_event'], accept='string(rbx+0xa8) == %r' % NAME,
+        'inserted': dict(vm=0x29c10, remember=True, accept='string(rbx+0xa8) == %r' % NAME,
             capture=dict(common, domain='r12', record='rbx', name='string(rbx+0xa8)',
                          bucket_address='rax', bucket='word(rax)', record_bytes='opaque(rbx,256)')),
     }
+    # Refresh the admitted service ownership during genuine host registration.
+    stages['host_registration'] = dict(vm=0x26bfb,
+        accept='string(rsi) == "com.apple.CoreSimulator.host.bootstrap_port" and "inserted" in saved',
+        capture=dict(name='string(rsi)'), next_address='word(rsp)', add=['ownership'])
+    stages['ownership'] = dict(capture=dict(common,
+        result='rax & 0xffffffff', record='saved["admission_return"]["record"]',
+        service='saved["inserted"]["record"]',
+        owner='word(saved["inserted"]["record"]+0x60)',
+        domain='saved["inserted"]["domain"]',
+        bucket='word(saved["inserted"]["bucket_address"])',
+        import_record='saved["import_return"]["record"]',
+        import_error='saved["import_return"]["error"]'))
+    stages['import_return']['remember']=True
+    # One staged lookup route leaves room for selected activation/removal hooks.
+    from tools.observe_display_installation_namespace import config as namespace
+    ns=namespace(trigger or '/tmp/unset')['stages']
+    for name, following in [('receive',['resolved']),('resolved',['service']),
+                             ('service',['table']),('table',[]),
+                             ('service_result',['reply_sent']),('reply_sent',[])]:
+        spec=dict(ns[name]); spec['capture']=dict(spec['capture'])
+        spec.pop('finish',None);spec.pop('remove',None)
+        spec['static_add']=following
+        if name=='table':
+            spec.pop('next_address',None);spec.pop('add',None)
+            spec['capture'].update(owner='word(word(r14+0x2b8+8*rcx)+0x60) if word(r14+0x2b8+8*rcx) else 0')
+        stages[name]=spec
+    stages['import_return']['static_add'] += ['host_registration']
     return dict(image='/sbin/launchd_sim', sha256=SHA, text_vm=0, fat_offset=16384,
                 bootstrap_domain=True, initial=['admission','inserted'], stages=stages, max_events=32)
 
@@ -47,7 +74,7 @@ def main():
     from tools import observe_display_container_error as observer
     from tools import observe_display_notifyd as watcher
     original=observer.config
-    observer.config=lambda service='lsd': config() if service=='bootstrap-domain' else original(service)
+    observer.config=lambda service='lsd': config(__import__('os').environ.get('XSIM_DISPLAY_DOMAIN_TRIGGER')) if service=='bootstrap-domain' else original(service)
     watcher.main()
 
 if __name__=='__main__': main()

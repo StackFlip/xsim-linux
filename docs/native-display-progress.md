@@ -1,8 +1,34 @@
 ## Status
-Blocker: Original lsd's installation lookup reaches an empty service-table bucket in original launchd_sim's resolved namespace, which returns 3 and emits reply error 3 before Foundation error 4099 and incomplete seeding.
-Evidence: .cache/evidence/display-installation-import-activation-20261029-r13/report.md
-Next: Measure a genuine activation trigger and original installd birth/check-in after completed import, joining fresh ownership before repeating lsd's lookup.
+Blocker: Original lsd's installation lookup remains unobserved after genuine registration and authenticated import; its earlier directory enumeration returns errno45 and Cocoa error256 before a later wait.
+Evidence: .cache/evidence/display-installation-demand-activation-20261029-r14/report.md
+Next: Join original lsd's post-directory-error caller and pending operation before diagnosing installation activation.
 
+## Genuine demand released after fresh installation ownership, 2026-10-29
+
+Original launchd_sim22978/birth4984833 completes import/error0; its genuine host
+registration-time sample authenticates the admitted job/service owner and populated
+domain bucket. All14 scoped checks pass. Existing original-api-client runs without
+requiring installd birth first; original spawn0/child62 and helper exit1 are separate.
+Original lsd23084/birth5020878 reaches an earlier var/db/lsd directory failure:
+adapter/public gateway raw-45, lower enumeration-1/errno45, Cocoa256 and null result.
+Its later pending caller remains unjoined. No installation receive/resolved lookup,
+message delivery, activation attempt, authenticated installd birth/check-in or natural
+exit is observed. Historical lookup error3 and partial caller/namespace limits remain.
+
+Two qualified captures pass125 checks each; the first's shortened90s follow-up is a
+retained limitation, corrected by restoring original startup follow-up for the second.
+The second closes by explicit authenticated controller SIGTERM after the measured
+upstream dependency; job removal/bucket0 follow controller cleanup. Final observer
+error is null, ownership ECHILD true and14 joins/11 mapped validations pass. Independent
+accepted supervisor23397/server23406 restoration passes ten providers/687 assets and
+retained bridge after correcting a missing link in the first verification directory.
+Three managed cleanup errors persist; observer cleanup is empty. Staged127 and frozen
+r13/123 remain distinct from r14/125; full discovery remains red1684/44/16. Completed
+classifier recurrence does not establish causal exclusion or green baseline. No broad
+discovery rerun, shared docs/metrics changes, staging, commit, policy or Apple edits.
+
+Evidence: `.cache/evidence/display-installation-demand-activation-20261029-r14/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Completed installation import and cleanup table removal, 2026-10-29
 

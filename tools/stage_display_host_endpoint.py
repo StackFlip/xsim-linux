@@ -156,6 +156,8 @@ def registrar_controller(base, out):
                 self.state['managed_registration_completed']=True
                 if os.environ.get('XSIM_DISPLAY_INSTALLATION_LIFECYCLE')=='1':
                     observe_installation_before_lookup(out)
+            if cmd.name=='unload':
+                (out/'installation-controller-cleanup.json').write_text(json.dumps(dict(unix=time.time(),cause='explicit controller cleanup')))
             if cmd.name=='unload' and self.state.get('managed_registration_completed'):
                 result=super().helper(command('unregister-parent'),cleanup=True)
                 (out/'original-unregistration-result.json').write_text(json.dumps(result,indent=2))
@@ -164,23 +166,37 @@ def registrar_controller(base, out):
     return RegisteredController
 
 
-def observe_installation_before_lookup(out, seconds=90):
-    """Keep the genuine registrar, then measure the import/lifecycle before lookup."""
+def observe_installation_before_lookup(out, seconds=45):
+    """Permit demand only after the fresh registration-time ownership sample."""
     deadline=time.monotonic()+seconds
     while True:
-        rows=list((out/'domain-observer').glob('*/gdb.stdout'))
-        text='\n'.join(p.read_text() for p in rows)
-        # Constructor and insertion are deliberately insufficient. Missing
-        # lifecycle evidence is recorded at the finite observation bound.
-        if time.monotonic()>=deadline: break
+        for path in (out/'domain-observer').glob('*/gdb.stdout'):
+            events=[]
+            for line in path.read_text().splitlines():
+                if line.startswith('XSIM_REGISTRATION_EVENT '):
+                    events.append(json.loads(line.split(' ',1)[1]))
+            ownership=next((e for e in events if e['kind']=='ownership'),None)
+            if ownership is None: continue
+            auth=json.loads((path.parent/'authentication.json').read_text())
+            live=owner.identity(auth['pid'])
+            checks=dict(lifetime=live['birth']==auth['birth'],
+                image=auth['main_sha256']=='8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3',
+                registered=ownership['result']==0,
+                imported=ownership['import_error']==0 and ownership['import_record']==ownership['record'],
+                owner=bool(ownership['record']) and ownership['owner']==ownership['record'],
+                bucket=bool(ownership['service']) and ownership['bucket']==ownership['service'],
+                domain=bool(ownership['domain']),fresh=0<=time.time()-ownership['unix_time']<30)
+            receipt=dict(checks=checks,ownership=ownership,authentication=auth,live=live,
+                         demand_permitted=all(checks.values()),lookup_repeated=False,
+                         birth_required_before_demand=False)
+            (out/'installation-before-lookup.json').write_text(json.dumps(receipt,indent=2))
+            if not all(checks.values()):raise RuntimeError('fresh installation ownership authentication failed')
+            return receipt
+        if time.monotonic()>=deadline:break
         time.sleep(.05)
     (out/'installation-before-lookup.json').write_text(json.dumps(dict(
-        events=[str(p) for p in rows], lookup_repeated=False,
-        import_return_observed='import_return' in text,
-        activation_observed='activation' in text,
-        job_event_observed='job_event' in text, job_removal_observed='job_removal' in text,
-        observation_seconds=seconds),indent=2))
-    raise RuntimeError('installation import/lifecycle observation complete; repeat lookup withheld pending authenticated ownership join')
+        demand_permitted=False,import_return_observed=False,lookup_repeated=False)))
+    raise RuntimeError('repeat lookup withheld: fresh completed import and ownership absent')
 
 
 def container_original(output):

@@ -10,9 +10,18 @@ import unittest
 from tools.observe_display_installation_lifecycle import config
 from tools.observe_display_container_error import render
 
-ORDER=['admission','admission_return','inserted','attach_return','import_return','activation','activation_return','job_event','job_removal','removal_return']
+ORDER=['admission','admission_return','inserted','attach_return','import_return','host_registration','ownership','receive','resolved','service','table','service_result','reply_sent','activation','activation_return','job_removal','removal_return']
 
 class LifecycleTests(unittest.TestCase):
+    def test_hardware_site_budget(self):
+        c=config('/tmp/auth');active=set(c['initial'])
+        for name in ORDER:
+            self.assertIn(name,active)
+            spec=c['stages'][name];active.discard(name)
+            active.difference_update(spec.get('remove',[]))
+            active.update(spec.get('static_add',[])+spec.get('add',[]))
+            self.assertLessEqual(len(active),4,(name,active))
+
     def test_exact_expressions_signals_trap_fault(self):
         self.capture(False)
 
@@ -29,11 +38,13 @@ class LifecycleTests(unittest.TestCase):
                              'mov %rax,(%rsp)','mov %rax,8(%rsp)','mov %rax,-0x50(%rbp)',
                              'mov %rax,0x10(%rbp)','mov %rax,-0x30(%rbp)','mov %rax,-0x48(%rbp)','mov $0,%rcx','lea label(%rip),%rax','mov %rax,-0x480(%rbp)',
                              '.global s%d'%i,'s%d: nop'%i]
+                if n=='host_registration':assembly[-2:-2]=['lea host(%rip),%rsi']
+                if n=='receive':assembly[-2:-2]=['lea wire(%rip),%rax']
                 if n=='admission':assembly[-2:-2]=['lea label(%rip),%rax']
                 if n in ('activation','job_event'):assembly[-2:-2]=['lea label(%rip),%rdi']
                 if n=='job_removal':assembly[-2:-2]=['lea label(%rip),%rsi']
             assembly+=['leave','ret','.data','data: .quad data,data','.zero 152','.asciz "com.apple.mobile.installd"','.zero 4096',
-                       'label: .asciz "com.apple.mobile.installd"','wire: .long 0x1513,64,1799,43011,0,0x40000324','.asciz "com.apple.mobile.installd"','.zero 15','.section .fixture,"aw"','.zero 0x850','.quad data','.zero 0x118','.quad data']
+                       'host: .asciz "com.apple.CoreSimulator.host.bootstrap_port"','label: .asciz "com.apple.mobile.installd"','wire: .long 0x1513,64,1799,43011,0,0x40000324','.asciz "com.apple.mobile.installd"','.zero 15','.section .fixture,"aw"','.zero 0x850','.quad data','.zero 0x118','.quad data']
             (d/'a.S').write_text('\n'.join(assembly)+'\n')
             (d/'a.c').write_text(r'''#define _GNU_SOURCE
 #include <signal.h>
