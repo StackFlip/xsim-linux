@@ -30,12 +30,12 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using auxiliary result `cd7871c` and metrics checkpoint `6a92ef6`, including
+using display result `58bfae8` and metrics checkpoint `132666d`, including
 owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
 r2 `642f8e1`, plus auxiliary r3 `3f53b82`, display r2 `8c546ec` and committed kernel
-parent-operation r3 `5dd7873` and auxiliary receive-owner r4 `cd7871c`. Kernel
-bootstrap-request r4, auxiliary receive-owner r5 and display directory-error r3 are live/uncommitted
-and excluded. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
+parent-operation r3 `5dd7873` and auxiliary receive-owner r4 `cd7871c`, plus display directory-error r3 `58bfae8`. Kernel bootstrap-request r4 `7b546aa` is committed but queued for the next refresh;
+this output retains kernel `5dd7873`. Auxiliary receive-owner r5, display backend r4
+and kernel helper-first-send r5 are live/uncommitted and excluded. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
 original scopes; later component passages add no historical clears.
@@ -922,9 +922,9 @@ and `.cache/evidence/native-lsd-current-operation-20261029-r3/` files
 `report.md`, `measured-summary.json` and `final-verification.json`.
 The counted userContainerURL external-return/volume obstacle remains unchanged.
 Next, identify the original caller owning the receive and measure its real
-request, reply and decoded caller return within unchanged bounds. Kernel
-bootstrap-request r4, auxiliary receive-owner r5 and display directory-error r3
-remain live/uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
+request, reply and decoded caller return within unchanged bounds. Kernel bootstrap-request r4 `7b546aa` is committed but queued for the next refresh;
+this output retains kernel `5dd7873`. Auxiliary receive-owner r5, display backend r4
+and kernel helper-first-send r5 are live/uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
 GUI checks remain false. Saved provider stops and the GLM small-task restriction
 until 2026-11-02T10:00Z remain in force.
 
@@ -1000,11 +1000,68 @@ and accepted-server reconnection retain intermediate failed restoration receipts
 Final independent restoration passes supervisor6505/birth2292142 and
 server6513/birth2292152, ten providers,687 assets, Mach/input/bridge and quiet
 census. No whole-tree certification, receiving, numeric or GUI clear follows.
-Live kernel bootstrap-request r4, auxiliary receive-owner r5 and display
-directory-error r3 stay excluded. Next trigger is committed authenticated URL,
-NSError domain/code/lower-producer evidence and the next registration result;
-compare the held enumeration identities again before changing a count.
+At the r2 checkpoint URL/domain/code remained unmeasured. Display r3 below
+supersedes that measurement limit; backend producer and registration remain open.
+Kernel bootstrap-request r4 `7b546aa` is committed but queued for the next refresh;
+this output retains kernel `5dd7873`. Auxiliary receive-owner r5, display backend r4
+and kernel helper-first-send r5 are live/uncommitted and excluded.
 Balance remains74 new,63 cleared,11 remaining; all four GUI checks remain false.
+
+Display directory-error r3 (`58bfae8`) authenticates original lsd7141/birth2402895
+on unchanged202ba975/display-l10-prefix. Original CFURLGetFileSystemRepresentation
+at CoreServicesInternal+0x2100b receives URL135014702416960, resolve1 and capacity1044;
+its actual AL1 return supplies the staged path
+`/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/device/data/var/db/lsd`.
+At+0x2105f that same path reaches _filtered_getattrlist with the24-byte attrlist
+`050000000a00008800000000000000000000000000000000`, capacity1084 and options41.
+Actual return at+0x21064 is EAX0xffffffff, minus one, with TSD errno45.
+The wrapper tail-jumps to getattrlist in static disassembly; its executed filter
+branch and backend error producer remain unmeasured. XNU's read-only
+`libsyscall/os/tsd.h:37` defines errno slot1 and `bsd/sys/errno.h:146` names45 ENOTSUP.
+
+At+0x211ac _FSURLCreateStandardError receives the same URL and the original mapped
+POSIX-domain constant/code45. At+0x15077 CFErrorCreateWithUserInfoKeysAndValues
+receives the original Cocoa-domain constant/code256 and three user-info entries.
+Object140649239167376 returns at+0x1507c/+0x211b1 and equals the nonnull error
+returned with nil directory contents at CoreServices+0x170149. Executed original
+CFErrorGetDomain/CFErrorGetCode loads at CF+0x49af2/+0x49b32 independently return
+the same object's Cocoa domain/code256. Imported constant slots authenticate domains;
+private layouts and void logging registers supply no status. Other getter receivers
+remain separate literal events. LSServerMain+0x1701bf retains exactly that error.
+After directory-object releases, objc_autoreleasePoolPush at+0x17068e returns
+nonnull token135014645796944 at+0x170693. All selected joins have ptid[7141,7141,0]
+and sampled main-thread birth2402895. Registration request/result remain unmeasured;
+`6370606` shared-memory consumption remains a separate preserved result.
+
+Compare the held bootstrap scopes `04ef4fb`, `41d25dc`, `6b23ae9` and `53d26ff`:
+each records var/db/lsd enumeration Cocoa256/POSIX45 without a joined backend
+producer. R3 now authenticates display's staged path and error conversion, but
+those earlier scopes have no matched path/attrlist/options/backend tuple proving
+either equality or a distinct runtime obstacle. Their separate resource ENOENT
+and FILEID/PARENTID producers do not identify enumeration. Repeated path/domain/code
+diagnosis adds neither a new blocker nor a clear. Both held tree nodes remain;
+balance stays74 new,63 cleared,11 remaining, including October29's one clear/zero new.
+
+Two589-file frozen generations and six returned hashes verify at integration.
+Two stopped/refused preparations attach to no original; only original3 is an
+original attempt. After environment scoping, all107 selected synthetic checks pass
+before attachment, including ordinary signal/trap/fault transitions. Earlier107-check
+qualification with two fixture errors and the workspace authentication exit127 remain
+recorded. No broad discovery ran. Controller SIGTERM cleanup is not a natural exit;
+phase finished/failure null/observation_qualified false and helper exit1 do not prove
+lsd success. Five staging transactions reverse with exit0; candidate ECHILD is true.
+Backend capture is capped/truncated at128MiB. Automatic and independent accepted
+restoration pass supervisor7433/birth2429798, server7441/birth2429808, ten providers,
+687 assets and Mach/input/bridge/quiet census. Bridge2975466/birth2197502 stays live;
+historical bridge39733 loss and restoration failures remain preserved. No receiving,
+full-suite, numerical or GUI clear follows. All four acceptance checks remain false.
+Sources: committed `58bfae8:docs/native-display-progress.md` and
+`.cache/evidence/display-directory-error-producer-20261029-r3/` files `report.md`,
+`directory-error-join.json` and `lifecycle-summary.json`. Historical commit-pending
+receipts are superseded by `58bfae8`. Next trigger is committed measurement joining
+this exact path/attrlist/options/errno45 to the backend producer, then the next
+registration request/result; compare held identities again before changing counts.
+Saved provider stops and GLM's small-task restriction until2026-11-02T10:00Z persist.
 
 ## Stale review
 
