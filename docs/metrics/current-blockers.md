@@ -1,12 +1,11 @@
 # Current blocker index
 
-This index includes committed kernel `2bc9eaf`, display `ce6e239`, auxiliary
-`9447687` and HID auxiliary `c5c5340` (`xsim-display-aux`), from metrics
-checkpoint `b769ddb` on 2026-10-29. Committed auxiliary r9 `433b7b8`, display r8
-`b46688c`, HID r2 `c0fb0c7`, kernel r12 `47c0d0c` and HID r3 `b0cc0ab`
-are queued for reconciliation in that order. Live kernel r13, auxiliary r10,
-display r9 and HID r4 are excluded. None adds a
-count or acceptance claim here.
+This index includes committed kernel `47c0d0c`, display `b46688c`, auxiliary
+`433b7b8` and HID auxiliary `b0cc0ab` (`xsim-display-aux`), from metrics
+checkpoint `0979f06` on 2026-10-29, reconciling auxiliary r9, display r8, HID r2,
+kernel r12 and HID r3 in commit order. Committed auxiliary r10 `85ed83f`,
+kernel r13 `9faf264` and HID r4 `f11a91b` are queued in commit order. Live kernel
+r14, auxiliary r11, display r9 and HID r5 are excluded. None adds a count or acceptance claim here.
 Read [PORTING](../PORTING.md) for ownership and the
 [four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
 All four GUI acceptance checks remain false. The confirmed ledger balance is
@@ -16,10 +15,11 @@ one and clears one. [The ledger](blocker-ledger.md#display-getattrlist-backend-r
 explains the newly resolved options-rejection identity and retained holds.
 Older daily balances remain unchanged.
 
-Current work follows zero FSID/null VolumeID on bootstrap, the pending helper
-lookup's consuming receive after the provisioned demand child enters spawn on kernel,
-the executed outer return of the earlier systemContainerURL caller before userContainerURL on auxiliary, the lower bundle-enumeration operation after its asynchronous worker returns
-with incomplete seeding on display, and original launchd_sim's unmeasured exit before backboardd on HID auxiliary.
+Current work follows zero FSID/null VolumeID on bootstrap, request705's
+unmeasured return after spawn success on kernel, the unreturned systemContainerURL
+caller before userContainerURL on auxiliary, the unmeasured producer of an installd
+registration error that leaves seeding incomplete on display, and original
+launchd_sim still loading in host dyld while its registrar exits1 on HID auxiliary.
 Packed-layout research is offline preparation, with no installed repair.
 These are separate measurement scopes, not five new bugs. The FILEID/PARENTID
 original receiving scope and two later bv1p preparation failures remain visible
@@ -27,47 +27,37 @@ below; no later primary-path success is used to clear them.
 
 ## Retained qualification results
 
-HID r1 `c5c5340` verifies nine owned-file hashes, report and final log archive;
-its two live server logs keep point-in-time hashes only. Seven read-only snapshot
-manifests/payloads and ten installed provider hashes match frozen 8249ce4f/server
-f6a7f7d9. Qualification r6's seven pre-attach checks match every committed input
-and are separate from the coordinator's four normal staged checks. Two
-configuration refusals precede the three original runs. Private server2545, host
-launchd2560 and the power unit stay live with no tracer; four zombies remain.
-No clean-shutdown claim. [Evidence and count decision](blocker-ledger.md#hid-auxiliary-parent-startup-r1-2026-10-29).
+Auxiliary `433b7b8` verifies six returned and five owned hashes, report and note.
+Its144-check source3 qualification follows one failed144-check run and two
+preparation refusals, separate from the coordinator's prior90 staged checks.
+Three594-file maps verify; attempt1 never attaches; restorations pass and the
+owner ends stopped137. A fresh own-container receipt hashes all66 formerly
+unreadable r8 outputs (six per-load,60 store); r8's omission and the no-full-DATA
+limit stay historical. [Evidence and count decision](blocker-ledger.md#auxiliary-systemcontainerurl-caller-r9-2026-10-29).
 
-Kernel r11 `2bc9eaf` verifies eight returned hashes, report, event summary,
-attempts and patch. Its 24/25/25-check pre-attach qualifications are separate;
-only the third matches every committed input. All three runs restore account
-data and providers with independent stopped readbacks. Helper SIGALRM, request
-exits 1/1/124 (the last from the command's own 130-second timeout), attempt1's
-log-copy stall and the finite 64 MiB tails stay distinct. The child ran no normal
-staged hook; coordinator commit qualification is separate. No full suite or
-receiving qualification. [Evidence and count decision](blocker-ledger.md#kernel-account-provisioning-r11-2026-10-29).
+Display `b46688c` verifies eight returned/report hashes and593 frozen files;111
+pre-attach checks per original and14 affected tests pass, separate from the
+preserved115 staged record. Fixture failures and refusals launch nothing. Both
+originals finish failure null, observation_qualified false; three managed removal
+errors are preserved; restoration passes supervisor13338/server13346, ten
+providers,687 assets and bridge2975466. [Evidence and count decision](blocker-ledger.md#display-installation-registration-error-r8-2026-10-29).
 
-Kernel r10 `f5aafb8` verifies six returned hashes, report and summary. Its two
-21-check pre-attach qualifications are separate from the coordinator's19 normal
-staged checks. Run1 hits its150-second teardown timeout without a clean host
-detach claim; run2 records real detach with a longer teardown and the same
-140-second capture. Run2 has eleven complete child-exit chains and a final unmeasured fork. The
-immutable report/finalization count ten; reconciliation corrects that undercount. Two independent stopped restorations pass. No fresh enumeration,
-retained -13, full suite or receiving qualification. [Evidence and count decision](blocker-ledger.md#kernel-account-lookup-r10-2026-10-29).
+HID r2 `c0fb0c7` verifies seven returned,153 evidence and five archive hashes; four
+9-check pre-attach qualifications and a final11-check one pass after a refusal.
+HID r3 `b0cc0ab` verifies six returned,170 evidence and five archive hashes;
+pre-attach10/10/11/12 (one import-error run) are separate from the coordinator's
+12-test staged hook, whose fresh root receipts sit outside `artifacts.json`. Both
+keep ten provider hashes, server2545/host launchd2560 and power; zombies remain,
+with no clean-shutdown claim. [r2](blocker-ledger.md#hid-auxiliary-parent-abort-r2-2026-10-29) and
+[r3](blocker-ledger.md#hid-auxiliary-runtime-alias-r3-2026-10-29) decisions.
 
-Auxiliary `9447687` verifies six returned hashes, report and note. Two144-check
-pre-attach qualifications (source2, source3) are separate from the coordinator's90
-normal staged checks; earlier missing-helper and synthetic-selector fixture
-failures remain. Three594-source frozen maps verify. All three originals pass
-checked detach; r7's failed second-capture detach stays pinned. All three
-restorations, restart equalities and the independent comparison pass; auxiliary
-ends stopped137. Hashing covers5153 accessible outputs; 66 root-owned outputs
-stay unreadable without host sudo, so no full DATA-tree hash or mutable-prefix
-equality is claimed. [Evidence and limits](blocker-ledger.md#auxiliary-url-consumer-r8-2026-10-29).
-Display `ce6e239` verifies eight allowed/report hashes and 593 frozen source
-files. Its 111 pre-attach and 14 affected checks are separate from preserved
-115 coordinator staged checks. Preparation refusals precede one original launch.
-Controller failure is null; broader qualification is false; backend log is capped.
-Automatic and independent accepted11396/server11404 restoration passes ten
-providers, 687 assets and bridge2975466. [Evidence and limits](blocker-ledger.md#display-async-seeding-mapdb-r7-2026-10-29).
+Kernel `47c0d0c` verifies five returned hashes, report, patch, event summary,
+attempts and qualification. Its25-check qualification ran host GDB17.2; the live
+observers ran GDB15.1, and all three active-source manifests match the commit. The
+coordinator's23-test staged hook is a separate fresh root receipt. One original
+attempt; restorations and independent stopped readbacks pass. [Evidence and count decision](blocker-ledger.md#kernel-exec-isolation-r12-2026-10-29).
+Earlier HID r1, kernel r10/r11, auxiliary r8 and display r7 qualification scopes
+stay in their ledger sections.
 
 No current green full suite follows. The completed immutable `44acdea` scope
 retains 1160 tests, four failures and zero errors/skips. Later targeted passes do
@@ -82,10 +72,10 @@ Saved provider stops and the GLM small-task restriction until 2026-11-02T10:00Z 
 | Dependency | Owner, evidence and next action |
 | --- | --- |
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
-| Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `2bc9eaf` stages the configured xsim UID/GID 1000 account consistently in owned fir5p passwd/master.passwd/group and measures the demand child's actual `getpwuid(1000)` returning a matching nonnull record (xsim, 1000/1000, `/home/xsim`, `/bin/sh`) in all three attempts; each then enters original `posix_spawn` for `/sbin/launchd`, and attempts 2/3 reach Linux exec entry for mldr. Stale parent GDB raw-address sites break the exec capture, so completed exec, check-in, the pending helper lookup's consuming copy-out/caller return and lsd remain unmeasured. Account data is restored after every run. The r10 miss was the uncounted October 27 account-data setup class, so its passage clears nothing; the observer failure is no runtime obstacle. No count or clear. Next isolate parent and exec-child debugger address spaces, then measure exec/check-in and the consuming receive. [Evidence and limits](blocker-ledger.md#kernel-account-provisioning-r11-2026-10-29); r10 history in [the r10 section](blocker-ledger.md#kernel-account-lookup-r10-2026-10-29). Count this obstacle once across owners. |
-| Auxiliary lsd creates its container directory, then remains receive-only before userContainerURL. | `9447687` measures, in two original attempts, consumer0xc149e taking the exact initializer result, URLByAppendingPathComponent:isDirectory: at0xc14bf/0xc14c5, and createDirectoryAtURL:withIntermediateDirectories:attributes:error: on that returned URL at0xc1519, returning Boolean1 at0xc151c. Each directory call brackets two complete same-thread transport exchanges returning0; service status, NSURL internals and backend are undiagnosed. Frame bytes select earlier outer caller0x16ffa1; attempt3 stops earlier, so that return and the following path/file operations stay unmeasured. user_entry0xc15ac is the userContainerURL prologue; display `5b55edc` transfers no passage. userContainerURL entry/external return, volume result and backend cause remain unreached. No distinct new obstacle or clear. [Evidence and limits](blocker-ledger.md#auxiliary-url-consumer-r8-2026-10-29); r7 history in [the r7 section](blocker-ledger.md#auxiliary-system-container-path-r7-2026-10-29). |
-| Display lsd bundle enumeration returns false; its asynchronous worker returns with incomplete seeding. | `ce6e239` authenticates dispatch/copy identity and worker11194/birth3097628 distinct from main. Enumeration0x50f37/0x510ac returns Boolean0 to consumer0xb7bb3. syncWrite retains context/builder, nil callback error and setSeedingComplete:NO, then group leave and worker return. Output01 at dispatch is preparation. Lower enumeration cause and causal mapdb endpoint join remain unmeasured; pid124 log text authenticates no Linux/audit endpoint. Registration false/Cocoa4097/INVALID proxy repeats. Compare existing enumeration/directory/mapdb holds without a joined producer: no new obstacle or clear. Counted `80ebb11` FULLPATH rejection, `6370606` consumption and all receiving scopes remain. Next measure the lower enumeration producer and endpoint join. [Full rationale and limits](blocker-ledger.md#display-async-seeding-mapdb-r7-2026-10-29). |
-| Auxiliary HID's original launchd_sim parent is gone before backboardd starts; host endpoint lookup returns -308 and registration 1102. | `c5c5340` on private `xsim-display-aux` executes the original trampoline and launchd_sim three times (exec expansion return0). Each frozen registrar holds the real managed-host rights and verified EUID1000, then the original liblaunch_sim client returns -308 from lookup and 1102 from registration for `com.apple.CoreSimulator.host.bootstrap_port`. Parent exit cause, live mapped parent, backboardd startup and Qt pointer delivery are unmeasured; the watcher's argv predicate never attaches. Disk hashes are not mapped proof. This repeats the existing host endpoint registration/bootstrap setup class against an absent parent, not a HID delivery bug: no count or clear. Next measure the parent's exit operation right after exec. [Evidence and limits](blocker-ledger.md#hid-auxiliary-parent-startup-r1-2026-10-29). |
+| Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `47c0d0c` (one original attempt on fir5p with the staged xsim UID1000 account) measures demand child146 completing exec into mldr, remapping original host launchd, and per-user check-in402 returning a complex502 reply; the helper's final lookup404 is copied out to that child, forwarded to host launchd and answered with reply504, and the helper returns0. The helper's704/804 spawn succeeds with child48, then request705 has no captured return. Original lsd, child48's Linux PID/namespace identity and filesystem receiving are unmeasured. The helper consumption was an uncounted step on this path, so its passage clears nothing; GDB null-exit handoff events are not deaths and child185's register race is an observer limit. No count or clear. Next measure705's consuming operation/reply/return and child48's continuation toward lsd. [Evidence and limits](blocker-ledger.md#kernel-exec-isolation-r12-2026-10-29); r11 history in [the r11 section](blocker-ledger.md#kernel-account-provisioning-r11-2026-10-29). Count this obstacle once across owners. |
+| Auxiliary lsd calls systemContainerURL and its system-path function, which do not return before userContainerURL. | `433b7b8` authenticates original lsd132/birth3370259 executing outer call0x16ff9b (selector systemContainerURL, return address0x16ffa1) and nested system-path call0xc0f99 for com.apple.lsd; the pending transport is receive-only (options117457422/receive16384). Outer return, object identity, next path/file operation, userContainerURL entry/external return and volume result are unobserved; attempt1 never attaches. R8's directory creation Boolean1 stays a historical component result. No distinct new obstacle or clear. Next measure the0x16ffa1 return, its object and the next complete operation. [Evidence and limits](blocker-ledger.md#auxiliary-systemcontainerurl-caller-r9-2026-10-29); r8 history in [the r8 section](blocker-ledger.md#auxiliary-url-consumer-r8-2026-10-29). |
+| Display lsd's containerized-content registration receives an installd error that makes enumeration return false and leaves seeding incomplete. | `b46688c` authenticates original lsd12924's worker building the com.apple.mobile.installd connection and proxy, sending triggerRegistrationForContainerizedContent, and receiving error140417696859984 in the actual error handler; the same error and context clear the scan cell01 to00, enumeration returns Boolean0, and the worker executes setSeedingComplete:NO and returns (17 causal checks). Built-in scan and save-context succeed. Foundation construction, the XPC backend/installd peer, the error's domain/code and the causal mapdb endpoint join are unmeasured; Cocoa4097/INVALID log text is unjoined. Narrower diagnosis of the held enumeration failure without a joined producer: no new obstacle or clear. Counted `80ebb11` FULLPATH rejection repeats and stays open; `6370606` and receiving scopes remain. Next trace the error to its Foundation or connection producer and authenticate the endpoint. [Full rationale and limits](blocker-ledger.md#display-installation-registration-error-r8-2026-10-29). |
+| Auxiliary HID's original launchd_sim stays in host dyld loading without main entry while its registrar exits1. | `c0fb0c7` authenticates the mapped parent aborting SIGABRT in host dyld because the frozen adapter's libsystem_sim_kernel path needs /ios-mount, absent beside this owner's /ios-mount-root. `b0cc0ab` repeats that abort with an absolute alias, then a retained relative alias lets parent loading continue; attempt4's LC_MAIN breakpoint never hits and the registrar process exits1 after121.4 s with no registration return. Exit status1 is not an API errno; the cleanup SIGINT and static pread association are not a fault or file identity. Backboardd startup and Qt pointer delivery are unmeasured. The alias was an uncounted owner-staging omission; the remaining registration scope names no distinct obstacle: no count or clear. Next measure the loader file reads before parent main and the registrar's consuming failure. [r2](blocker-ledger.md#hid-auxiliary-parent-abort-r2-2026-10-29) and [r3](blocker-ledger.md#hid-auxiliary-runtime-alias-r3-2026-10-29) evidence and limits. |
 | Historical resource-identifier FILEID/PARENTID receiving is still unverified. | `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md` (`53d26ff`) measures the exact common0x06000000 rejection and resource false/null. `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md` (`6f13efe`) implements and tests corrected packing, but the original request's corrected response and external resource return remain unmeasured. Preserve this newly counted October 28 obstacle; the distinct October 26 volume-URL clear and later VolumeID observations do not clear it. Add exact original request/response/consumer evidence to a justified receiving window. |
 | Primary runtime MountInfoPrepare passes; two later bv1p-path preparations still fail. | `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md` (`a5513df`) measures raw/public0, the conservative 140-byte record and primary preparation true. Two later requests name bv1p, return -1 and leave preparation false. They remain unresolved receiving scopes with no proved distinct lower cause, so they add no duplicate blocker. Auxiliary's selected host-runtime path exposure is preparation; its own volume receiving still lacks an original consumer result. |
 
