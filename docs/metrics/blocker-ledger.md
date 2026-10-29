@@ -29,24 +29,33 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed kernel `9faf264`,
-display `b46688c`, auxiliary `85ed83f` and HID auxiliary `f11a91b` on 2026-10-29,
-from metrics checkpoint `4bfb70f`. Auxiliary r10 measures the outer
-systemContainerURL return and its path's fileExistsAtPath: Boolean1; the pointed-to
-system-path request and userContainerURL remain unmeasured. Kernel r13 authenticates
-fresh spawn children guest PID50/47 as Linux173/177, then stops at a post-spawn
-lookup404 before705; r12's705 entry stays farthest and lsd is unborn. HID r4 pairs
-74564 original loader reads without parent main, while the registrar dies by our
-helper's SIGALRM awaiting a request38 reply. Display r8's installd registration error
-is unchanged. As of this 2026-10-29 pass, kernel r14 and HID r5 returned after
-`4bfb70f` but are not integrated, and auxiliary r11 and display r9 have no committed
-result; all four stay excluded.
+The [current inventory](current-blockers.md) includes committed HID auxiliary
+`008027a` and `1675957`, kernel `060a7a6`, auxiliary `9b92ed2` and display `b46688c`
+on 2026-10-29, from metrics checkpoint `3608b9e`. HID r5 captures the registrar's
+actual Mach message702 and joins Apple's launch_sim_find_endpoint caller; it still
+dies by our helper's SIGALRM without a reply, and the parent never reaches main.
+Kernel r14 measures the exact queue selection for the final post-spawn lookup404,
+without copy-out or reply, and a fresh launchctl child (guest48/Linux176) waiting in
+recvmsg; 705 and original lsd remain unreached. Auxiliary r11 is an incomplete,
+earlier capture; r10's outer systemContainerURL return and fileExistsAtPath: Boolean1
+stay the frontier. HID r6 is an observer incident: our receiver observer's server
+SIGTRAP ends the one reservation before any authenticated original capture. Display
+r8's installd registration error is unchanged. At integration `edc9fb4` on 2026-10-29, display r9 `dcda070` and kernel
+r15 `8675e6c` are committed and queued for the next reconciliation; returned
+auxiliary r12 and HID r7 preparations are under review. All four stay outside
+this pass through `1675957`. The read-only
+[full-suite classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
+names the four baseline failures and adds no full-suite claim.
 Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12
 remaining across 18 daily rows. October 29 adds one and clears one; GUI acceptance
 stays 0/4. See the decisions for
+[HID r5](#hid-auxiliary-registrar-message702-r5-2026-10-29),
+[kernel r14](#kernel-post-spawn-queue-selection-r14-2026-10-29),
+[auxiliary r11](#auxiliary-incomplete-pointed-request-r11-2026-10-29) and
+[HID r6](#hid-auxiliary-receiver-observer-incident-r6-2026-10-29); earlier scopes are in
 [auxiliary r10](#auxiliary-system-container-return-r10-2026-10-29),
-[kernel r13](#kernel-spawn-child-identity-r13-2026-10-29) and
-[HID r4](#hid-auxiliary-loader-reads-r4-2026-10-29); earlier scopes are in
+[kernel r13](#kernel-spawn-child-identity-r13-2026-10-29),
+[HID r4](#hid-auxiliary-loader-reads-r4-2026-10-29),
 [display r8](#display-installation-registration-error-r8-2026-10-29),
 [auxiliary r9](#auxiliary-systemcontainerurl-caller-r9-2026-10-29),
 [kernel r12](#kernel-exec-isolation-r12-2026-10-29),
@@ -2133,6 +2142,8 @@ atomic-publication checks/deadlines, without replacing frozen runtime helpers or
 lifting held stops. Later owner WIP has affected checks and is excluded from the
 completed `44acdea` scope. Next validation work diagnoses those four failures
 with raw evidence preserved, before another complete run.
+The 2026-10-29 [read-only classification](#full-suite-classification-2026-10-29)
+names those four and finds no named failure in later discoveries.
 
 Targeted diagnosis retains the failed full result: two host cases pass once and
 two auxiliary cases pass three times, with no behavioral fix. Prearm publication
@@ -3439,3 +3450,210 @@ bv1p receiving holds, the r10 eleven-versus-ten and r11 timeout130 corrections, 
 every prior hold. Next for HID: request38's message identity and consuming Apple call,
 and whether the parent reaches main with less tracing overhead. Saved provider stops
 and the GLM small-task restriction until2026-11-02T10:00Z persist.
+
+## HID auxiliary registrar message702 r5, 2026-10-29
+
+Offline reconciliation from metrics `3608b9e` integrates four committed results in
+commit order, one section each: HID r5 `008027a` (this section), kernel r14
+`060a7a6`, auxiliary r11 `9b92ed2` and HID r6 `1675957`. Display r9 `dcda070` and kernel r15
+`8675e6c` are committed and queued as of `edc9fb4`; returned auxiliary r12 and HID
+r7 preparations remain under review. All four are excluded from this pass. The entry HTML SHA-256
+`b026ef7be7defd086c9a3f1d021955f2ab92f7ac25fb8a045a00eb25f1a62943` is preserved
+read-only at `.cache/large/coordinator-blocker-entry-3608b9e/entry.html`, with
+receipt `.cache/evidence/coordinator-next-blocker-pass-20261029-r1/entry-receipt.json`,
+so this pass compares markers against the actual entry tree. This is an offline
+evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/display-backboardd-hid-registrar-20261029-r5/{report.md,artifacts.json,coordinator-review.json,qualification1.json,qualification2.json,qualification-final.json,final-offline-qualification.json,qualified-controller1.json,qualified-controller2.json,independent-final.json,independent-host-jobs-final.json,independent-supplement.json,coordinator-staged-hook.json}`
+with `attempt{1,2}/pending-message-summary.json`. Source and note are pinned to git
+`008027a`, not the later r6 tree.
+
+Measured. Two originals under reduced parent tracing (LC_MAIN watch0x10000ffc3 and
+exit catchpoints, no per-read stops): parents5866/birth3727009 and6152/birth3750780
+authenticate launchd_sim8ec3fd55, namespace and mapped header bytes; neither reports
+PARENT_MAIN, and cleanup SIGINT finds host dyld at a Linux syscall return. Registrars
+5880/birth3727047 and6167/birth3750839 (helper acc4be92) each send the56-byte
+request38 envelope and return56. The pointed-to message is captured before send:
+options3, send160, receive48, receive_name1543, header words
+[5395,0,4867|4355,1543,0,702], body naming com.apple.CoreSimulator.host.bootstrap_port,
+payload SHA-256 `ba8102c9…99a2`/`680e4344…115c`. Attempt2's bounded saved-frame-pointer
+chain authenticates16 mapped bytes at each call site: original liblaunch_sim
+(fc04f193) calls its mach_msg stub from launch_sim_find_endpoint, reached from the
+helper's find call at0x100000fc3. The installed libsystem_kernel (98906c79) stores
+request0x26 and calls `_dserver_rpc_mach_msg_overwrite`, authenticating the executed
+client route that r4 only read from source.
+
+Limits. Receive owner, server consumption, request38 reply, endpoint-find return,
+registration completion, parent main, backboardd and HID input are unmeasured. Both
+live observers record CAPTURE_ERROR when the interrupted receive returns
+nonpositive; no reply bytes or errno are inferred. The SIGALRM intervals
+119.193743/117.041962 s include observer overhead on our helper's unchanged
+alarm(120); registrar exit1 and the restart indication are not API errno1. Missing
+credential-selection stdout proves no credential failure. The ordinary GDB unwind is
+incomplete; only the retained frame-pointer chain is joined.
+
+Verification. Five returned files and the two shared docs match git `008027a`; all162
+evidence and12 large-output hashes in `artifacts.json` verify (rechecked this pass).
+Pre-attach qualification1/2 pass16/17 tests; the final reporting fix passes18
+offline-only tests with /bin/true and never ran against an original. The
+coordinator's normal staged hook ran12 tests on staged tree ea86ae18 (exit0,
+40.429 s); `coordinator-staged-hook.{json,stdout,stderr}` hashes verify. These three
+scopes are separate. No full discovery repeats; r4's600.109935-second timeout stands.
+Independent restoration passes for ten providers, server2545/host launchd2560 births,
+power bridge and absent frame/input sockets; zombies are retained, with no clean
+shutdown claim.
+
+Count decision: zero new and zero cleared. Message702 and the Apple caller join
+narrow r4's registrar wait inside the held registration scope that r1 classified. No
+failing operation, service reply or backend is joined, and reduced tracing still
+leaves the parent in host dyld without a measured fault, so no distinct obstacle or
+clear follows. Next join message702's destination to its server receive owner and
+measure the parent's remaining loader work without per-read stops.
+
+## Kernel post-spawn queue selection r14, 2026-10-29
+
+Second of the four queued results. Evidence:
+`.cache/evidence/filesystem-identity-post-spawn-lookup-20261029-r14/{report.md,finalization.json,coordinator-review.json,returned.patch,coordinator-staged-hook.json}`
+and `large/full-suite-interrupted.json`. Source and note are pinned to git `060a7a6`.
+
+Measured, two original attempts on xsim-native (fir5p, candidate8f06def6, server
+71be144d); original requests exit1 after128.025/125.488 s. In attempt1, helper line42
+is the final post-spawn404 (body7dd2fad5), joined to server kmsg104580209262784; the
+equal-body line38 completes and is a different transaction. Its send authenticates
+host launchd43/birth3703179 (mldr c14abf16), port receive-name6663 and queue
+131548070305592 with live membership in set1799, send0. Server lines535-538 capture
+receive, select, selection return and receive return through
+`Kqchan::MachPort::_read`/`dtape_kqchan_mach_port_fill`/`filt_machportprocess`:
+option260/max-size0 saves state0x10004004, msize188, receiver-name6663, null kmsg;
+raw RAX10 is a separate field, not a Mach return. Attempt1's704 send names
+trampoline-tank73, but selection and copy-out0 authenticate original launchd_sim68 as
+consumer; reply804 returns guest48. The census joins NSpid176/48 to Linux176/
+birth3714605/parent68; twelve later samples show original RuntimeRoot/bin/launchctl
+mappings (inode758640), changed argv and recvmsg in `__skb_wait_for_more_packets`.
+
+Limits. No selected copy-out, reply or helper return follows the final404 selection
+before SIGALRM; selected-ID logging cannot see unselected-kmsg reuse, so consumption
+and a backend defect are unassigned. The launchctl mappings improve on r13's
+inherited mappings but capture no exec syscall/return, launchctl instruction or lsd
+birth; the launchctl file pin (def78b10) is attempt2's, not a per-mapping hash. R12's
+unauthenticated child48 is not this freshly joined48. Attempt2 stops earlier, at a704
+sent to trampoline-tank74/birth3761027 with no selection, reply or child fork: a
+separate boundary, not the final404. Attempt2's outer controller was interrupted; its
+exit and elapsed time are unknown, and recovery used only the tested restoration path.
+Both runs keep a per-user child143 register-read error; no terminal-lifetime fix.
+
+Qualification and hashes. Pre-attach qualifications pass26/26 and the final source
+passes26 again; r13's25/26 stay historical. The coordinator's normal staged hook ran
+26 tests on staged tree 7530b45e (exit0, 75.095 s), a separate scope whose receipt
+hashes verify. Full discovery started before the final revision and was interrupted
+with `F.FF` markers and no named traceback or summary: no full-suite pass, failures
+unclassified (see the classification below). Six returned files and the patch match
+git `060a7a6`/`finalization.json`; both transactional and independent stopped
+provider/account restorations pass and the owner is stopped.
+
+Count decision: zero new and zero cleared. Queue selection and the launchctl wait
+are measurement positions inside the zero-FSID path, counted once across owners,
+which still needs original lsd. No measured failing operation, unsupported backend
+or distinct lower obstacle appears, and 705 is not reached, so nothing clears. Next
+measure the receive after the final404 selection and the launchctl child's pending
+recvmsg toward lsd, keeping trampoline704 distinct, then705 if reached.
+
+## Auxiliary incomplete pointed request r11, 2026-10-29
+
+Third of the four queued results. Evidence:
+`.cache/evidence/native-pointed-container-request-20261029-r11/{report.md,coordinator-review.json,attempts-final.json,final-verification.json,launch1.json,launch2.json,launch3.json,qualified2.json,qualified5.json,source2-manifest.json,source4-manifest.json,scoped-output-hashes.json,coordinator-staged-hook.json}`.
+Source and note are pinned to git `9b92ed2`.
+
+Measured. Exactly three originals; helpers exit1 after122.499770/122.497593/
+121.106133 s. In attempt2, original lsd148/birth3747828 reaches LC_MAIN and records27
+transport entries and26 returns; the pending sequence27 is receive-only
+(options67109122, send0, receive108, port2819), separate from the preceding send26
+(options51462663, send172). Parent observers in attempts2/3 record launchd_sim entry,
+activation call and return, bounded with error null.
+
+Limits. This capture is earlier than r10: no system-path bracket, pointed-to request
+or same-operation response, decoder execution against an original, post-exists
+continuation, userContainerURL or service status. R10's outer systemContainerURL
+return, path call/return and fileExistsAtPath: Boolean1 (`85ed83f`) remain the
+frontier and are not replaced. Attempts1/3 are missing attachments; attempt2's raw
+GDB result is bounded and says detached, but its passive stack read then raises
+StopIteration before checked validation: zero checked lsd detach passes. Source2
+(qualified2,145 checks) ran originals1/2; source4 (qualified5, final146 checks) ran
+original3, which never attached, so its attachment-path changes have no original
+execution. Failed source3/source4 qualifications and unawaited or interrupted
+preparations authorize nothing and stay recorded.
+
+Verification. Four owned files match git `9b92ed2`; four594-file source manifests
+verify. The review rehashes3411 of3413 scoped outputs with zero mismatches; two
+root-owned validation outputs are host-unreadable and rest on the owner's retained
+`scoped-output-hashes.json` receipt, not independent revalidation. The coordinator's
+normal staged hook ran92 tests on staged tree 00f6e6b0 (exit0, 77.834 s), separate
+from the145/146 qualifications; its receipt hashes verify. All three transaction
+restorations, both restart comparisons and independent comparisons pass; auxiliary
+ends stopped137. No full DATA or mutable-prefix equality is claimed.
+
+Count decision: zero new and zero cleared. Missing attachments, the unchecked
+detach and the earlier stopping point are observer and capture limits, not an
+original obstacle; the held userContainerURL/volume-receiving scope is unchanged.
+Next measure lsd from its observed entry and pending receive into the system-container
+bracket, capture its pointed-to request/response, then follow the post-exists call.
+
+## HID auxiliary receiver observer incident r6, 2026-10-29
+
+Fourth of the four queued results. Evidence:
+`.cache/evidence/display-backboardd-hid-receiver-20261029-r6/{report.md,artifacts.json,coordinator-review.json,incident-inventory.json,qualification2.json,qualification-final.json,qualified-controller1.json,qualified-controller2.json,restoration-summary.json,independent-final-historical-verifier.json,independent-restored-identities.json,coordinator-staged-hook.json}`.
+Source and note are pinned to git `1675957`.
+
+Measured. One original reservation, attempt1, after a passing disk floor. Our
+receiver observer authenticates server2545 (f6a7f7d9) and arms hardware breakpoints
+at ipc_kmsg_send and ipc_kmsg_copyout; the trace records LWP2561 exit, then terminal
+SIGTRAP kills the server. No SERVER_MESSAGE, authenticated parent, LC_MAIN hit,
+registrar payload or Apple return is captured. The load command was interrupted
+before its own receipt; `qualified-controller2.json` keeps outer exit254 after
+63.618184 s. No registrar or unregister launches and no replay follows.
+
+Limits. The exact SIGTRAP delivery defect is unknown. Qualification1 refused after
+19 checks on a fixture assertion, leaving no JSON; qualification2 passes19 on a
+single-thread receiver fixture only, which did not predict the live multithread
+failure. The final source passes20 offline-only checks with /bin/true and
+unconditionally refuses live attachment until multithread signal qualification and
+current-lifetime verification pass; synthetic entrypoints must not bypass it. The
+2026-10-29 server2545/host launchd2560 lifetimes recorded through r5 ended here.
+Restoration reuses the same prefix, provider and power composition with unchanged
+installed bytes and records new server6816/host launchd6831, but the historical
+verifier and alias helper fail their old lifetime gates. That readback is not an
+unchanged restoration and proves no Apple functionality. Cleanup failures and
+zombies remain.
+
+Verification. Six returned files match git `1675957`; all96 evidence and five large
+outputs in `artifacts.json` verify (rechecked this pass), with three read-only source
+snapshots. The coordinator's normal staged hook ran8 tests on staged tree 31e47086
+(exit0, 18.890 s), separate from the19 and20 qualifications; its receipt hashes
+verify. The prepared r7 brief explicitly grants `tools/run_display_hid_aux.py` and
+`tests/test_display_hid_aux.py` to replace the hardcoded2545/2560 assumptions, and
+requires multithread qualification before any live use.
+
+Count decision: zero new and zero cleared. Our own observer stopped our own server
+before any original process was authenticated, so this is an observer/setup incident,
+not an Apple or backend failure, and the round does not advance. R5's message702
+and caller join stay the frontier.
+
+Across all four sections: zero new and zero cleared; counts remain75 new,63 cleared,
+12 remaining across18 daily rows; October29 has one new and one clear, GUI0/4.
+Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p receiving holds, the r10
+eleven-versus-ten and r11 timeout130 corrections, and every prior hold. Saved
+provider stops and the GLM small-task restriction until2026-11-02T10:00Z persist.
+
+### Full-suite classification, 2026-10-29
+
+The read-only
+[classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
+confirms the completed baseline is `44acdea` plus two explicit validation overrides
+(`tests/test_native_test_suite.py` and `tools/run_native_test_suite.py`), not that
+commit alone: 1160 tests, four named failures, exit1, 1390.870 s. It names those four
+unittest IDs with their proved conditions and causal limits. HID r4's600.109935-second
+discovery and kernel r14's interrupted `F.FF` discovery have no named traceback or
+final count, so neither can identify a named regression or match the baseline four.
+Kernel r2's three signal-observer failures and the staged `17ce9945` triage's three
+prelookup failures are different IDs. This pass links that report and runs no suite;
+there is no new full-suite claim and no green full suite.
