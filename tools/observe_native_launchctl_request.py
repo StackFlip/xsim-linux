@@ -141,6 +141,12 @@ def observe(out,log,stop,ready=None):
     (out/'receipt.json').write_text(json.dumps(dict(passive=True,ptrace=False,signals=False,started=start,finished=time.time(),log_end=offset,log_identity=logid)))
 
 
+def attachment_marker(pid, carry, raw):
+    combined=carry+raw
+    found=re.search(rb'strace: Process '+str(pid).encode()+rb' attached(?:\r?\n)',combined) is not None
+    return combined[-4096:],found
+
+
 def trace_startup(pid, out, stop, ready=None, duration=130, limit=16*1024*1024):
     """Bounded executed Linux operations for one authenticated parent, no children."""
     import signal
@@ -148,7 +154,7 @@ def trace_startup(pid, out, stop, ready=None, duration=130, limit=16*1024*1024):
     if not 0 < duration <= 130 or not 0 < limit <= 16*1024*1024:
         raise ValueError('trace bounds')
     out=Path(out);out.mkdir()
-    before=identity(pid)
+    before=capture(pid)  # Refuse any existing tracer, including worker threads.
     before['maps']=Path('/proc',str(pid),'maps').read_text()
     before['fds']={}
     for fd in Path('/proc',str(pid),'fd').iterdir():
@@ -165,12 +171,16 @@ def trace_startup(pid, out, stop, ready=None, duration=130, limit=16*1024*1024):
         import selectors,gzip
         encoded=gzip.GzipFile(fileobj=stderr,mode="wb",mtime=0)
         selector=selectors.DefaultSelector();selector.register(proc.stderr,selectors.EVENT_READ)
-        raw_bytes=0
+        raw_bytes=0;attached_unix=None;attachment_carry=b''
         def drain():
-            nonlocal raw_bytes
+            nonlocal raw_bytes,attached_unix,attachment_carry
             for key,_ in selector.select(0):
                 raw=os.read(key.fileobj.fileno(),65536);raw_bytes+=len(raw)
                 if not raw:selector.unregister(key.fileobj);continue
+                attachment_carry,found=attachment_marker(pid,attachment_carry,raw)
+                if attached_unix is None and found:
+                    attached_unix=time.time()
+                    (out/'attached.json').write_text(json.dumps(dict(unix=attached_unix,pid=pid,birth=before['birth'],status=Path('/proc',str(pid),'status').read_text())))
                 encoded.write(raw);encoded.flush();stderr.flush()
         try:
             if identity(pid)['birth']!=before['birth']:raise ValueError('trace lifetime changed')
@@ -190,7 +200,10 @@ def trace_startup(pid, out, stop, ready=None, duration=130, limit=16*1024*1024):
             while selector.get_map():drain()
             encoded.close()
             selector.close();proc.stderr.close()
-    receipt=dict(command=cmd,exit_code=proc.returncode,elapsed_seconds=time.monotonic()-started,
+    try:after=capture(pid)
+    except (OSError,ValueError) as error:after=dict(error=repr(error))
+    (out/'after-detach.json').write_text(json.dumps(after))
+    receipt=dict(attached_unix=attached_unix,watcher_ready_is_attachment=False,thread_scope='main Linux thread only; workers and children excluded',command=cmd,exit_code=proc.returncode,elapsed_seconds=time.monotonic()-started,
         reason=reason,pid=pid,birth=before['birth'],scope='parent only, Linux operations; no Darwin API inference',
         output_bytes=(out/'stderr').stat().st_size,byte_limit=limit,duration_limit=duration,
         polling_seconds=.01,raw_bytes=raw_bytes,trace_encoding='gzip of exact raw strace bytes; byte limit applies to retained compressed output',detach_grace_seconds=3,kill_grace_seconds=3,
@@ -208,27 +221,60 @@ def parent_startup_image(maps):
     return None
 
 
+def authenticated_milestone(pid, birth, image):
+    """A mapped executable file, authenticated by live device/inode and hash."""
+    current=identity(pid)
+    if current['birth']!=birth:raise ValueError('milestone lifetime changed')
+    maps=Path('/proc',str(pid),'maps').read_text()
+    st=image.stat()
+    rows=[]
+    for line in maps.splitlines():
+        fields=line.split(maxsplit=5)
+        if len(fields)!=6 or fields[5]!=str(image) or 'x' not in fields[1]:continue
+        major,minor=(int(v,16) for v in fields[3].split(':'))
+        if (major,minor,int(fields[4]))!=(os.major(st.st_dev),os.minor(st.st_dev),st.st_ino):
+            raise ValueError('milestone mapped object mismatch')
+        rows.append(line)
+    if not rows:return None
+    digest=hashlib.sha256(image.read_bytes()).hexdigest()
+    if identity(pid)['birth']!=birth:raise ValueError('milestone lifetime changed')
+    return dict(unix=time.time(),process=current,maps=maps,path=str(image),sha256=digest,
+                executable_rows=rows,device=st.st_dev,inode=st.st_ino,
+                meaning='passively observed executable mapping; no executed entry or syscall result')
+
+
 def trace_current_parent(controller, stop, ready):
-    """Select the current original executable lifetime, excluding the tank."""
+    """Watch without blocking the helper; attach once after a fresh mapped milestone."""
     candidates=json.loads((controller.OUT/'original-launchd-identities.json').read_text())
     parent_ids={int(line.split()[1]) for c in candidates for line in c['process']['status'].splitlines() if line.startswith('PPid:') and c['process']['argv'].strip()=='launchd_sim_trampoline_tank'}
-    deadline=time.monotonic()+8
+    milestone=controller.RT/'System/Library/PrivateFrameworks/Espresso.framework/Espresso'
+    (controller.OUT/'startup-watcher-ready.json').write_text(json.dumps(dict(unix=time.time(),ptrace_attached=False,milestone=str(milestone))))
+    ready.set()
+    deadline=time.monotonic()+130
+    selected=None
     while not stop.is_set() and time.monotonic()<deadline:
-        current_candidates=[c['process'] for c in candidates if c['process']['argv'].strip()!='launchd_sim_trampoline_tank']
-        current_candidates.extend(p for p in controller.processes() if p['pid'] in parent_ids and p['argv'].startswith('launchd_sim '))
-        for row in current_candidates:
+        rows=[c['process'] for c in candidates if c['process']['argv'].strip()!='launchd_sim_trampoline_tank']
+        rows.extend(p for p in controller.processes() if p['pid'] in parent_ids and p['argv'].startswith('launchd_sim '))
+        for row in rows:
             pid=row['pid']
             try:
                 current=identity(pid)
                 maps=Path('/proc',str(pid),'maps').read_text()
-                if current['birth']!=row['start'] or current['argv'].strip()=='launchd_sim_trampoline_tank':continue
-                if not parent_startup_image(maps):continue
-                image=controller.RT/('sbin/'+parent_startup_image(maps))
-                (controller.OUT/'startup-image.json').write_text(json.dumps(dict(pid=pid,birth=current['birth'],path=str(image),sha256=controller.sha(image),maps=maps)))
-                return trace_startup(pid,controller.OUT/'startup-trace',stop,ready)
+                if current['birth']!=row['start'] or not current['argv'].startswith('launchd_sim '):continue
+                if parent_startup_image(maps)!='launchd_sim':continue
+                key=(pid,current['birth'])
+                if selected is not None and selected!=key:raise ValueError('selected parent lifetime changed')
+                selected=key
+                observed=authenticated_milestone(pid,current['birth'],milestone)
+                if observed is None:continue
+                image=controller.RT/'sbin/launchd_sim'
+                observed['parent_image']=authenticated_milestone(pid,current['birth'],image)
+                if observed['parent_image'] is None:raise ValueError('parent image disappeared')
+                (controller.OUT/'startup-image.json').write_text(json.dumps(observed))
+                return trace_startup(pid,controller.OUT/'startup-trace',stop)
             except FileNotFoundError:continue
         stop.wait(.05)
-    raise RuntimeError('current original parent trace selection deadline')
+    (controller.OUT/'startup-not-attached.json').write_text(json.dumps(dict(unix=time.time(),selected=selected,reason='controller stop' if stop.is_set() else 'milestone deadline')))
 
 
 def sample_current(pid, out, count=40):

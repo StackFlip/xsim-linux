@@ -1,5 +1,31 @@
 # Coordination, 2026-10-29
 
+## Later attachment reaches the auxiliary helper deadline
+
+Root verifies three returned auxiliary hashes, both 1115-file frozen
+generations, 133 final qualification checks and the lossless raw trace.
+Evidence is `.cache/evidence/native-late-parent-attachment-20261029-r1/report.md`;
+verification is
+`.cache/evidence/coordinator-native-late-attachment-integration-20261029-r1/verification.json`.
+
+Watcher readiness precedes an authenticated executable Espresso mapping and
+actual strace attachment. The final main-thread capture retains 140,689,074
+raw bytes as 11,052,888 gzip bytes, below the cap. It records 1,719,644 preads
+and successful MetalPerformanceShadersGraph reads through helper exit 1;
+controller stop ends observation. The mapped milestone is not an executed
+entry or published service. No blocking cause, fresh lsd, user-container
+exchange or volume result is established.
+
+Five transactions contain two original captures and three preparation/lifecycle
+refusals. All restoration comparisons and independent ten-provider/device/
+exposure/account equality pass; auxiliary stops with exit 137 after its normal
+stop grace. Earlier missing attachment-marker timing and namespace/mount-order
+refusals stay explicit. Next uses a qualified low-intrusion program-entry/
+readiness observer rather than another continuous loader trace. Existing
+deadlines, provider bytes, shared gates and metrics remain unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Display initializer result integrated; commits serialized
 
 Display returns commit2c7bb71 with103 selected tests passing. Root verifies17

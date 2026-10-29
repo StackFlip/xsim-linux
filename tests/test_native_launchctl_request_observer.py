@@ -71,7 +71,7 @@ class StartupTraceTests(unittest.TestCase):
     def test_trace_signals_trap_fault_and_read_result(self):
         import subprocess,tempfile,time,threading,signal,json
         root=Path('/mnt/DATA/xsim-linux-cache/startup-trace-qualification');root.mkdir(exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=root) as directory:
+        with tempfile.TemporaryDirectory(dir='/tmp') as directory:
             d=Path(directory)
             (d/'fixture.c').write_text(r'''#define _GNU_SOURCE
 #include <signal.h>
@@ -94,6 +94,11 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);cha
             try:
                 deadline=time.monotonic()+3
                 while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                milestone=r.authenticated_milestone(child.pid,r.identity(child.pid)['birth'],d/'fixture')
+                self.assertIsNotNone(milestone)
+                self.assertTrue(milestone['executable_rows'])
+                self.assertIsNone(r.authenticated_milestone(child.pid,r.identity(child.pid)['birth'],d/'fixture.c'))
+                with self.assertRaises(ValueError):r.authenticated_milestone(child.pid,'wrong-birth',d/'fixture')
                 worker.start();self.assertTrue(ready.wait(3))
                 deadline=time.monotonic()+3
                 while not (d/'trace/stderr').stat().st_size and time.monotonic()<deadline:time.sleep(.01)
@@ -107,6 +112,9 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);cha
                 self.assertEqual(child.returncode,-signal.SIGSEGV)
                 receipt=json.loads((d/'trace/receipt.json').read_text())
                 self.assertIn('raw=read,pread64',receipt['command'])
+                self.assertIsNotNone(receipt['attached_unix'])
+                self.assertTrue((d/'trace/attached.json').exists())
+                self.assertTrue((d/'trace/after-detach.json').exists())
                 self.assertIn('/dev/zero',text)
                 self.assertIn('close(',text)
                 self.assertEqual(receipt['byte_limit'],16*1024*1024)
@@ -125,3 +133,26 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);cha
             self.assertEqual(r.parent_startup_image('1000-2000 r-xp 0 00:01 1 /RuntimeRoot/sbin/'+name),name)
         self.assertIsNone(r.parent_startup_image('1000-2000 r--p 0 00:01 1 /RuntimeRoot/sbin/launchd_sim'))
         self.assertIsNone(r.parent_startup_image('1000-2000 r-xp 0 00:01 1 /RuntimeRoot/sbin/launchd_sim_trampoline_tank'))
+
+    def test_watcher_readiness_does_not_wait_for_attachment(self):
+        import tempfile,threading,json
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/'original-launchd-identities.json').write_text('[]')
+            stop=threading.Event();stop.set();ready=threading.Event()
+            r.trace_current_parent(SimpleNamespace(OUT=root,RT=root),stop,ready)
+            self.assertTrue(ready.is_set())
+            self.assertFalse(json.loads((root/'startup-watcher-ready.json').read_text())['ptrace_attached'])
+            self.assertTrue((root/'startup-not-attached.json').exists())
+            self.assertFalse((root/'startup-trace').exists())
+
+    def test_attachment_marker_survives_large_first_chunk_and_split(self):
+        carry,found=r.attachment_marker(42,b'',b'strace: Process 42 attached\n'+b'x'*65536)
+        self.assertTrue(found)
+        self.assertEqual(len(carry),4096)
+        carry,found=r.attachment_marker(42,b'',b'strace: Process 42 att')
+        self.assertFalse(found)
+        carry,found=r.attachment_marker(42,carry,b'ached\n')
+        self.assertTrue(found)
+        self.assertFalse(r.attachment_marker(43,b'',b'strace: Process 42 attached\n')[1])

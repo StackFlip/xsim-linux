@@ -1,7 +1,51 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-later-startup-operation-20261029-r1/report.md
-Next: Qualify a later attachment to the current parent after an observed loader milestone, retaining the next operation through the existing helper deadline.
+Evidence: .cache/evidence/native-late-parent-attachment-20261029-r1/report.md
+Next: Qualify a low-intrusion original parent entry/readiness observer to distinguish completion of loose-library loading from later readiness within the unchanged helper deadline.
+
+## Later parent attachment through the helper deadline, 2026-10-29
+
+Evidence: `.cache/evidence/native-late-parent-attachment-20261029-r1/report.md`.
+Final original parent64/birth469937 reaches an authenticated executable Espresso
+mapping65.453462seconds after watcher readiness. The watcher releases the helper
+before waiting; actual attachment and executed calls have separate receipts.
+The tracer stays active until controller stop after helper exit1 at121.018693444
+seconds. It retains140689074 raw bytes as11052888 gzip bytes, below16MiB.
+The130second trace duration and helper/continuation/cleanup bounds stay unchanged.
+
+There are1,719,644 pread entries. The final complete read is original
+MetalPerformanceShadersGraph fd0/buffer0x7fffffdf81b0/count0x100/offset0x3b4000,
+return0x100 in8microseconds. Executed open/close lineage identifies the fd.
+No traced late wait, failed backend operation, authored parent staging defect,
+public spawn result, fresh lsd, user-container event or volume result follows.
+The historical lsd Blocker and shared gates remain unchanged. Attachment covers
+only the main Linux thread; workers, children and the earlier interval are excluded.
+The same birth/argv/executable map and TracerPid0 prove detach continuity.
+
+Five transactions retain two original captures and three pre-original refusals.
+Existing aux stop/start and mount-first recovery resolve missing selected mount,
+mount-row ordering and vanished server namespace preparation failures. All five
+restoration comparisons pass. First original vImage-milestone capture exhausts
+the retained cap after78.575623seconds; its later helper gap and missing parsed
+attachment timestamp remain. Its raw attached marker is intact. Source2 corrects
+the large first-drain marker loss with a bounded tested parser and moves the
+milestone to freshly authenticated Espresso. Both source generations freeze
+separately, passing132 and133 affected checks, zero skips, before attachment.
+The synthetic qualifier handles ordinary signal/trap, records four reads and faults.
+No broad discovery runs. All1115 files in each frozen manifest verify.
+
+Fresh full DMG/provider/server provenance authentication passes. va1p and
+provider65425a4d/serverb8940fae are reused. Final separate read-only equality
+verifies provider/device/exposure state against the fresh baseline, all ten
+accepted hashes, quiet process/tracer census and unchanged account bytes.
+Aux then stops, exited false137. No full mutable-prefix equality is claimed.
+Only the request observer, its test and this note change; capture code stays
+in tools. No provider/backend, deadline, controller or other-owner change occurs.
+All previous generations and stop evidence remain. Index untouched; commit
+pending coordinator, separate from the predecessor's immutable staged export.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 ## Later startup operation captures, 2026-10-29
