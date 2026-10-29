@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Serialized owner commits, normal Opus refresh and auxiliary filter, 2026-10-29
+
+Kernel `7a20ab7` passes26 normal staged checks, auxiliary `3b95147` passes98, and display `ddf0367` passes129. As of this checkpoint, kernel r21, display r15 and HID r14 are dispatched on their separate owned containers. Their exact launch metadata is under `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/`; every live brief retains the disk-floor command. No whole-suite or GUI acceptance clear follows.
+
+Metrics `449be72` integrates148c815/a3a51fb/5f0fdbe at75/63/12,18rows,GUI0/4 with4132 result pins/224 historical pins. Normal Opus metadata explicitly fastMode:false; the next sole metrics writer integrates7899ecb/7a20ab7/3b95147/ddf0367. Root removed three trailing spaces after the returned refresh, preserving the returned ledger/HTML and original receipt; source hash and cached HTML SHA2a6823fd91099efc806b3a2a2ef57af8c3f40156c868e5216a8f0f5082b90cb4 are recorded in `.cache/evidence/coordinator-metrics-integrations-20261029/kernel-aux-import-normal-resume.json`.
+
+Auxiliary r18's Codex gpt-6.1-sol/high/priority attempt failed with the cybersecurity content-filter message after fresh159 qualification and starting one controller transaction. `.cache/evidence/coordinator-auxiliary-r18-filter-20261029/attempt.json` preserves the exact brief hashes, verbatim rejection, run timestamps and elapsed time; original outputs remain under `native-post-directory-null-20261029-r18`. A separate Codex preservation child owns only the auxiliary note and preservation outputs, verifies the existing transaction and restoration, and launches no new original. Its result is pending; no measured advance is inferred here. CLAUDE's debugger-attachment routing class remains Codex/GLM, while the user's GLM long-task restriction holds through2026-11-02T10:00Z. Any unchanged-brief fallback follows preservation and a committed checkpoint; the three other owners continue.
+
+
 ## Display r14 admitted demand and unmeasured installation lookup, 2026-10-29
 
 Kernel `7a20ab7` passes26 normal staged checks; auxiliary `3b95147` passes98. Kernel r21, auxiliary r18 and HID r14 are dispatched; display r14 is integrated next and its r15 brief targets the actual post-error caller. Normal Opus remains the sole metrics writer, with explicit fastMode:false and fixed scope148c815/a3a51fb/5f0fdbe; newer results queue after that refresh. Ledger75/63/12 and GUI0/4 are unchanged pending reconciliation; the historical red1684/44/16 suite is not cleared by focused or staged checks.
