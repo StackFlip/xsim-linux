@@ -1,7 +1,36 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-parent-705-completion-20261029-r20/report.md
-Next: Measure reply-right retention and the same returned launchctl child's completion before the deferred805 sender, preserving unexplained49305/153 separately.
+Evidence: .cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/report.md
+Next: Join original liblaunch_sim's pending404 name lookup to its reply owner before measuring705 reply retention and deferred805 completion.
+
+## Reply retention unhit in three bounded replays, 2026-10-29 r21
+
+Three unchanged fir5p/frozen8f06def6/server71be144d original runs close3/3.
+No parent705, selected store/readback, retained-right consumer805 or helper wait
+return is captured. Status preserves R20's farther raw35/-305 witness; no failing
+backend is assigned. Run1 authenticates spawn EAX0/PID49 and helper wait entry,
+then404/0,418/0,404/pending before any705 send. Child49 joins Linux161/birth5176372/
+parent78/namespace4026534402 and sampled original xpcproxy_sim/launchctl bytes.
+Its next recorded server task_self_trap returns0/port259, with exact Apple caller,
+first next operation and child completion unmeasured. Mappings are not exec/main/
+lsd proof; sampling delays remain. Runs2/3 miss the API return; run3 separately
+captures deferred704 producer return0. No timing cause or backend repair follows.
+
+All hooks pass synthetic ordinary signals, trap and real fault. Exact pre-attach
+suites pass31/32/32 for three pinned revisions; before run3, the existing Demand
+fork/exec fixture fails with Couldn't get registers: No such process, then the
+identical source rerun passes32 before launch. All13 qualified inputs per revision
+and six active proofs match. No broad/staged repeat or whole-suite claim. All19
+floors and three independent stopped provider/account archive checks pass; owner
+ends stopped, historical timestamp limits unchanged. R18 unexplained49305/153,
+R19 separate45/46/46 and closed3/3 remain separate. No Apple/provider/backend,
+shared-doc/metrics/gate/acceptance change, staging, commit, push or delegation.
+Report, commands, receipts, exact joins and source revisions are in the Status
+evidence directory. Reply-right retention/owner and805 remain unmeasured; next
+joins the helper's pending404 lookup before attempting that path again.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Selected705 handler returns; deferred completion pending, 2026-10-29 r20
 

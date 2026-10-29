@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Kernel r21 earlier404 checkpoint and scoped R22 route, 2026-10-29
+
+The [R21 review](../.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/coordinator-review.json) is ready with no blocking findings; its [report](../.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/report.md) preserves3/3 attempts, exact31/32/32 qualifications, the failed32 Demand qualification/identical-source retry,19 floor checks and three independently verified stopped provider/account restorations. R21 run1 measures wire804/API0/PID49 and the actual wait caller, then404/0,418/0,last404 pending before any captured705. R20 remains the farther selected705/raw35/-305 result. Fresh Linux161/birth5176372 mapping samples and the next server task_self_trap RPC prove neither the child's original instruction nor completion. No retention/right-owner/805/wait/exec/main/lsd, timing cause, regression, backend or GUI clear follows.
+
+The [R22 brief](../.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/next-owned-brief.md) targets the exact fresh final404 owner/queue/copyout/reply504 and helper continuation before705. Root grants its proposed existing receiver/test and kernel-runner/test extensions when required for that concrete join, within the exact seven-file set: tools/observe_filesystem_identity_bootstrap.py, tests/test_filesystem_identity_bootstrap.py, tools/observe_filesystem_identity_receiver.py, tests/test_filesystem_identity_receiver.py, tools/run_filesystem_identity_kernel.py, tests/test_filesystem_identity_kernel.py and docs/filesystem-identity-progress.md. Prefer the original three where sufficient; helper and all other dependencies remain read-only. New handler observation must pin actual image/address/ABI and qualify synthetic signal/trap/fault behavior within the existing site/window/event bounds; no global right-history redesign or backend change is granted. R22 uses a new topic and at most3 fresh attempts, not an R21 replay.
+
+Display r15, normal-Claude auxiliary r18 under the single-brief user exception, and HID r15 remain dispatched. Last committed metrics `3972021` retain75/63/12 andGUI0/4; the sole normal Opus pass remains fixed through81f34cb and excludes this new kernel checkpoint until committed and queued. Normal shared staged checks for R21 are pending and distinct from pre-attach qualification.
+
+
 ## Four owner continuations and serialized refresh checkpoint, 2026-10-29
 
 HID `81f34cb` passes34 normal shared staged checks; strict34/16 and final private-index staged34 retain their separate scope. HID r15 is dispatched with the explicit new topic/phase/one-post-read behavior extension within the same six source/test/note files, retaining the prepared bounds and exact qualification requirement. Original backboardd exec/startup/HID remain unproved; the committed R14 result authenticates cleanup-time host-loader reads only.

@@ -72,7 +72,7 @@ def configure(pid, directory, helper=None, host=False):
         m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
         # Pinned original MIG704 handler, policy call, creation/start results and OR branch.
         sites=[]
-        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('completion705',0x10003e088),('completion_operation',0x10002737e),('completion_context_call',0x100027394),('completion_lookup_call',0x10002739e),('completion_lock_call',0x1000273e8),('completion_result_call',0x1000273f6),('completion805',0x10003f821)]:
+        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('completion705',0x10003e088),('completion_operation',0x10002737e),('completion_context_call',0x100027394),('completion_lookup_call',0x10002739e),('completion_lock_call',0x1000273e8),('completion_result_call',0x1000273f6),('completion805',0x10003f821),('completion_retain',0x100027416),('completion_readback',0x10002741d),('completion_consume',0x100022e14),('completion_cleared',0x100022e25),('completion_status_call',0x100022e3d)]:
             off=raw.find(m.data[:32])+m.file_offset(vm)
             sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
     if helper:
@@ -90,7 +90,7 @@ def configure(pid, directory, helper=None, host=False):
         backing=Path('/proc',str(pid),'root')/row[5].lstrip('/')
         images[row[5]]=dict(sha256=hashlib.sha256(backing.read_bytes()).hexdigest(),aliases=[str(backing)])
     raw=Path('/proc',str(pid),'stat').read_text()
-    return dict(pid=pid,starttime=raw[raw.rindex(')')+2:].split()[19],sites=sites,images=images,directory=str(directory),seconds=145)
+    return dict(pid=pid,starttime=raw[raw.rindex(')')+2:].split()[19],sites=sites,images=images,directory=str(directory),seconds=145,returned_child=helper is None and not host)
 
 
 def run():
@@ -177,7 +177,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[]
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={}
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -188,6 +188,23 @@ def run():
                 kind=self.kind
                 if kind.startswith('completion'):
                     regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
+                    if kind in ('completion_retain','completion_readback','completion_consume','completion_cleared','completion_status_call'):
+                        obj=reg('rbx');field=obj+0x13c
+                        if kind=='completion_retain':
+                            request=completion_threads.get(key)
+                            if request is None or reg('r14')&0xffffffff!=request['request']['remote']:return False
+                            if not retained:
+                                for site in c['sites']:
+                                    if site['name'] in ('completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
+                            retained[obj]=dict(request=request,object=obj,field=field,reply_name=reg('r14')&0xffffffff)
+                        owner=retained.get(obj)
+                        if owner is None:return False
+                        entry=dict(owner=owner,registers=regs,field_hex=memory(field,4).hex(),frames=caller_chain(),site=auth(reg('rip')))
+                        emit(kind,entry=entry)
+                        if kind=='completion_status_call':
+                            entry['output']=reg('rdx');pending[(key,kind,rsp)]=entry
+                            BP(reg('rip')+5,kind+'_return',(key,rsp))
+                        return False
                     if kind.endswith('_return'):
                         entry=pending.pop((key,kind[:-7],rsp))
                         extra={}
@@ -399,7 +416,7 @@ def run():
                 failure.append(str(error));emit('error',error=str(error));return True
             return False
     for cmd in ['set pagination off','set confirm off','set print thread-events off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
-    timer=None;demand=None
+    timer=None;demand=None;child_controller=None
     if c.get('demand'):
         from tools.observe_filesystem_identity_demand import Demand
         def fork_sites(child):
@@ -430,11 +447,14 @@ def run():
         demand=Demand(emit,fork_sites,exec_sites,rearm_sites,config=c)
     try:
         snapshot()
-        for site in ([] if c.get('exec_child') else c['sites']):BP(site['address'],site['name'])
+        for site in ([] if c.get('exec_child') else c['sites']):
+            if site['name'] not in ('completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
         if c.get('exec_child'):demand.begin_transition(inf)
         emit('armed',maps=Path('/proc',str(inf.pid),'maps').read_text())
         (out/'armed').touch()
         if c.get('fixture_go'):Path(c['fixture_go']).touch()
+        if c.get('returned_child'):
+            child_controller=subprocess.Popen(['python3',str(Path(__file__).resolve()),'--returned-child',str(out)],stdout=(out/'child-controller.stdout').open('wb'),stderr=(out/'child-controller.stderr').open('wb'))
         timer=subprocess.Popen(['python3',str(Path(__file__).resolve()),'--interrupt',str(os.getpid()),str(c['seconds'])])
         resume='continue'
         while inf.pid:
@@ -452,6 +472,7 @@ def run():
     finally:
         if timer:
             timer.terminate();timer.wait()
+        if child_controller:child_controller.wait(timeout=15)
         for bp in breaks:
             if bp.is_valid():bp.delete()
         if demand:demand.close()
@@ -460,7 +481,59 @@ def run():
             snapshot()
             emit('detach',pending=list(pending.values()),callbacks=list(callbacks.values()),result=gdb.execute('detach',to_string=True))
 
+def child_log_pids(text, guest):
+    """Exact server PID pair, never numeric guest/Linux equivalence."""
+    import re
+    return sorted({int(m.group(1)) for m in re.finditer(r'from PID (\d+) \('+str(guest)+r'\),',text)})
+
+
+def child_capture_seconds(elapsed):
+    return max(1,min(95,130-elapsed))
+
+
+def observe_returned_child(directory):
+    """Join the fresh705 child to server identity before bounded syscall observation."""
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from tools.run_filesystem_identity_kernel import capture_process_identity
+    out=Path(directory);target=out/'returned-child';target.mkdir()
+    log=Path('/mnt/DATA/xsim-linux-cache/fir5p/private/var/log/dserver.log')
+    started=time.monotonic();deadline=started+130;selection=None
+    while time.monotonic()<deadline:
+        rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
+        requests=[r for r in rows if r['kind']=='completion705']
+        if not requests:
+            helper=out.parent/'bootstrap-helper/events.jsonl'
+            if helper.exists():
+                requests=[r for r in map(json.loads,helper.read_text().splitlines()) if r['kind']=='producer_api_return' and r['eax']==0]
+        if requests:
+            request=requests[0]
+            guest=struct.unpack_from('<i',bytes.fromhex(request['entry']['request']['hex']),32)[0] if request['kind']=='completion705' else int.from_bytes(bytes.fromhex(request['pid_hex']),'little',signed=True)
+            text=log.read_text(errors='replace')
+            for pid in child_log_pids(text,guest):
+                proc=Path('/proc',str(pid))
+                try:
+                    identity=capture_process_identity(proc)
+                    stat=identity['stat'];birth=stat[stat.rindex(')')+2:].split()[19]
+                    if identity['pid_namespace']!=request.get('namespace',os.readlink('/proc/self/ns/pid')):continue
+                    samples=[v for v in identity['mapped_samples'] if v.get('path','').endswith('/launchctl') and v.get('equal') and v.get('sha256')=='def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48']
+                    if not samples:continue
+                    if any(l.startswith('TracerPid:') and int(l.split()[1]) for l in (proc/'status').read_text().splitlines()):continue
+                    selection=dict(request=request,guest=guest,pid=pid,birth=birth,identity=identity,server_lines=[l for l in text.splitlines() if 'from PID '+str(pid)+' ('+str(guest)+'),' in l]);break
+                except (OSError,ProcessLookupError):continue
+        if selection:break
+        time.sleep(.05)
+    (target/'selection.json').write_text(json.dumps(selection,indent=2)+'\n')
+    if selection is None:return
+    config=dict(directory=str(target),starttime=selection['birth'],sha256=selection['identity']['exe_sha256'],seconds=child_capture_seconds(time.monotonic()-started),compact_own_syscalls=True,own_syscalls=['recvmsg','sendmsg'],selected_unix=request['unix'])
+    (target/'config.json').write_text(json.dumps(config,indent=2)+'\n')
+    command=['env','XSIM_RECEIVE_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',str(selection['pid']),'-x',str(Path(__file__).with_name('observe_filesystem_identity_demand.py'))]
+    start=time.monotonic();result=subprocess.run(command,capture_output=True,timeout=config['seconds']+10)
+    for name,raw in [('stdout',result.stdout),('stderr',result.stderr)]:(target/name).write_bytes(raw)
+    (target/'receipt.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,stdout_sha256=hashlib.sha256(result.stdout).hexdigest(),stderr_sha256=hashlib.sha256(result.stderr).hexdigest()),indent=2)+'\n')
+
+
 if __name__=='__main__':
     if len(sys.argv)>1 and sys.argv[1]=='--interrupt':
         time.sleep(float(sys.argv[3]));os.kill(int(sys.argv[2]),2)
+    elif len(sys.argv)>1 and sys.argv[1]=='--returned-child':observe_returned_child(sys.argv[2])
     else:run()
