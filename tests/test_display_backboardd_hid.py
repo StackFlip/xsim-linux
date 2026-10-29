@@ -42,7 +42,7 @@ class Lifecycle(unittest.TestCase):
                 return [dict(pid=1,birth='2',argv='/usr/libexec/backboardd')]
             with patch.object(observer,'census',side_effect=rows),patch.object(observer,'initialize',return_value=7) as initialize:
                 self.assertEqual(observer.watch_initialization(ready),7)
-                initialize.assert_called_once_with(1,'2')
+                initialize.assert_called_once_with(1,'2',False)
             with patch.object(observer.time,'monotonic',side_effect=[0,411]):
                 with self.assertRaises(TimeoutError):observer.watch_initialization(ready)
 
@@ -172,7 +172,7 @@ class Lifecycle(unittest.TestCase):
                 fresh=(log.stat().st_ino,log.stat().st_size);log.write_text('')
                 with self.assertRaises(RuntimeError):o.startup_suffix(log,fresh,[row])
 
-    def test_actual_controller_registration_order_and_failed_cleanup(self):
+    def test_actual_controller_registration_order_and_failed_cleanup(self,selected_header=False):
         import tempfile,json,io,itertools
         from unittest.mock import patch
         for code,flags in [(0,True),(1,True),(0,False),(-9,False)]:
@@ -187,7 +187,10 @@ class Lifecycle(unittest.TestCase):
                         self.args=cmd;self.returncode=0;self.stdout=io.StringIO('1\n')
                         if 'Xvfb' in cmd:events.append('xvfb')
                         if any('observe_display_hid_parent.py' in str(a) for a in cmd):events.append('parent')
+                        if '--initialization-watch' in cmd:
+                            self_outer.assertEqual('--selected-header' in cmd,selected_header)
                         if '--proxy-watch' in cmd:
+                            self_outer.assertNotIn('--selected-header',cmd)
                             self_outer.assertIn('--parent-operation',cmd)
                             events.append('passive-proxy')
                         if 'register-parent' in cmd:
@@ -201,13 +204,16 @@ class Lifecycle(unittest.TestCase):
                 def record(name,cmd,**kw):
                     events.append(name);m.owner.save(name,dict(command=cmd,exit_code=0,stdout='',stderr=''));return ''
                 clock=itertools.count(100,10)
-                argv=['verify','--registration-first','--attempt','1','--baseline',str(baseline),'--qualification',str(receipt)]
+                argv=['verify','--registration-first','--attempt','1','--baseline',str(baseline),'--qualification',str(receipt)]+(['--selected-header'] if selected_header else [])
                 with patch.object(sys,'argv',argv),patch.object(m,'ROOT',root),patch.object(m,'A',area),patch.object(m,'C',config),patch.object(m,'current_lifetimes'),patch('observe_display_hid_receiver.validate_qualification'),patch.object(m,'record',side_effect=record),patch.object(m,'census',return_value=[]),patch.object(m,'wait_text'),patch.object(m.subprocess,'Popen',Process),patch.object(m.time,'sleep'),patch.object(m.time,'monotonic',side_effect=lambda:next(clock)):
                     with self.assertRaisesRegex(RuntimeError,'startup complete'):m.main()
                 self.assertLess(events.index('load-original'),events.index('register'))
                 self.assertIn('unregister',events);self.assertIn('unload',events)
                 if code==0 and flags:self.assertLess(events.index('register'),events.index('parent'))
                 else:self.assertNotIn('parent',events)
+
+    def test_selected_controller_registration_order_and_failed_cleanup(self):
+        self.test_actual_controller_registration_order_and_failed_cleanup(selected_header=True)
 
     def test_initialization_join_requires_same_pid_birth_namespace_image(self):
         import json
@@ -219,3 +225,16 @@ class Lifecycle(unittest.TestCase):
         for wrong in (dict(candidate,pid=13),dict(candidate,birth='35'),dict(candidate,namespace='pid:[6]')):
             self.assertIsNone(initialization_join(text,wrong))
         self.assertIsNone(initialization_join(text.replace(boundary['proof']['sha256'],'wrong'),candidate))
+
+class SelectedHeader(unittest.TestCase):
+    def test_distinct_topic_and_order_refusal(self):
+        from unittest.mock import patch
+        self.assertEqual(m.topic_paths(False,False,True,True),('display-backboardd-hid-selected-header-20261029-r18','selected-header-r18-attempt'))
+        with patch.object(sys,'argv',['verify','--selected-header','--attempt','1']),patch.object(m,'current_lifetimes') as lifetime:
+            with self.assertRaises(SystemExit):m.main()
+            lifetime.assert_not_called()
+    def test_selected_command_and_frozen_production_predicate(self):
+        import observe_display_backboardd_hid as h
+        self.assertIn('selected_header=True',str(h.initialization_command(1,2,3,True)))
+        self.assertEqual(h.SELECTED_SITES,(960329,1048709,1048714))
+        self.assertEqual(len(bytes.fromhex(h.SELECTED_SAMPLE)),64)

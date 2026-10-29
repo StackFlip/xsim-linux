@@ -110,12 +110,15 @@ def attach(pid,birth):
     print(json.dumps(row),flush=True)
     return subprocess.call(gdb_command(pid,sites))
 
-def initialization_command(pid, entry, loader=None):
+def initialization_command(pid, entry, loader=None, selected_header=False):
     from observe_display_hid_registrar import gdb_command as command
-    return [arg.replace('r.selection_trace()', 'r.selection_trace('+repr([(entry,'backboardd_main')])+(', loader='+repr(loader) if loader is not None else '')+')') for arg in command(pid,True)]
+    command=[arg.replace('r.selection_trace()', 'r.selection_trace('+repr([(entry,'backboardd_main')])+(', loader='+repr(loader) if loader is not None else '')+')') for arg in command(pid,True)]
+    if selected_header:
+        command=[arg.replace('r.selection_trace(', 'import observe_display_backboardd_hid as h;import functools;h.arm_loader=functools.partial(h.arm_loader,selected_header=True);r.selection_trace(') for arg in command]
+    return command
 
 
-def initialize(pid,birth):
+def initialize(pid,birth,selected_header=False):
     import signal
     from observe_display_hid_parent import main_address
     token=os.pidfd_open(pid)
@@ -136,17 +139,27 @@ def initialize(pid,birth):
         dyld=Path(f'/proc/{pid}/root')/line[5].lstrip('/')
         assert hashlib.sha256(dyld.read_bytes()).hexdigest()=='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
         address=int(line[0].split('-')[0],16)+960329-int(line[2],16)
-        return subprocess.call(initialization_command(pid,entry,address))
+        return subprocess.call(initialization_command(pid,entry,address,selected_header))
     finally:
         try:signal.pidfd_send_signal(token,signal.SIGCONT)
         except ProcessLookupError:pass
         os.close(token)
 
 
-def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
+SELECTED_SUFFIX='/RuntimeRoot/usr/lib/dyld_sim'
+SELECTED_SHA='45e2b52ae13d2b86ed8e8076d7339dd3dc2bf64f61d1ab35d150d043a9775e9b'
+SELECTED_HOST_SHA='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
+SELECTED_SITES=(960329,1048709,1048714)
+SELECTED_STUB=bytes.fromhex('8b4424084989ca')
+SELECTED_SAMPLE='fade0c020000144b0002040000000000000000ab00000058000000020000009d0009c3b02002000c000000000000000000000000000000000000000000000000'
+
+def arm_loader(gdb, address, proof, emit, read, reg, post_read=False, selected_header=False):
     """Four reads at one authenticated syscall site; no syscall-wide tracing."""
     import struct
+    if post_read and selected_header:raise ValueError('selected header conflicts with post-read')
     pid=gdb.selected_inferior().pid
+    lifetime=(Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],os.readlink(f'/proc/{pid}/ns/pid'))
+    selected_armed=False;selected_done=False;selected_thread=None
     assert read(address,3)==b'\x0f\x05\xc3'
     pending={}; completed=0; hooks=[]; other={}; other_count=0; caller_count=0; post_armed=False; post_pending=None; post_done=False
     class Return(gdb.Breakpoint):
@@ -154,12 +167,23 @@ def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
             self.entry=entry
             super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         def stop(self):
-            nonlocal caller_count, post_armed
+            nonlocal caller_count, post_armed, selected_armed, selected_thread
             entry=self.entry
-            if list(gdb.selected_thread().ptid)!=entry['thread'] or reg('rsp')!=entry['rsp']+8:return False
+            if list(gdb.selected_thread().ptid)!=entry['thread'] or reg('rsp')!=entry['rsp']+8:
+                if entry.get('selected_header'):raise RuntimeError('selected caller thread/stack mismatch')
+                return False
+            if entry.get('selected_header'):
+                current=proof(reg('rip'))
+                if current['sha256']!=SELECTED_HOST_SHA or current['file_offset']!=SELECTED_SITES[2]:raise RuntimeError('selected caller mapping mismatch')
+                if (Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],os.readlink(f'/proc/{pid}/ns/pid'))!=lifetime:raise RuntimeError('selected caller lifetime mismatch')
             emit('LOADER_CALLER_RETURN',entry=entry,proof=proof(reg('rip')),result=reg('rax'),rsp=reg('rsp'))
             self.enabled=False
             caller_count+=1
+            if selected_header and caller_count==4:
+                selected_armed=True;selected_thread=entry['thread']
+                emit('LOADER_SELECTED_ARMED',thread=entry['thread'],caller_returns=caller_count,active=3,maximum=4)
+            if entry.get('selected_header'):
+                emit('LOADER_SELECTED_CALLER_RETURN',entry=entry,proof=proof(reg('rip')),result=reg('rax'),rsp=reg('rsp'))
             if post_read and caller_count==4:
                 post_armed=True
                 emit('LOADER_POST_ARMED',thread=entry['thread'],rsp=reg('rsp'),caller_returns=caller_count,limit=1)
@@ -169,7 +193,7 @@ def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
             self.phase=phase
             super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         def stop(self):
-            nonlocal completed, other_count, post_pending, post_done
+            nonlocal completed, other_count, post_pending, post_done, selected_done
             tid=gdb.selected_thread().ptid[1]
             if self.phase=='entry':
                 if post_armed and not post_done:
@@ -187,13 +211,19 @@ def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
                         except OSError as ex:post_pending['descriptor_error']=str(ex)
                     emit('LOADER_POST_ENTRY',**post_pending)
                     return False
+                selected=selected_header and selected_armed and not selected_done and reg('rax')==17 and reg('r10')==656340 and reg('rdx')==64
+                if selected_header and completed>=4 and not selected:return False
                 if reg('rax')!=17:
                     if other_count<4:
                         row=dict(thread=list(gdb.selected_thread().ptid),rsp=reg('rsp'),syscall=reg('rax'),instruction=proof(address),registers={r:reg(r) for r in ('rdi','rsi','rdx','r10','r8','r9')})
                         other[tid]=row;other_count+=1;emit('LOADER_OTHER_ENTRY',**row)
                     return False
-                if completed>=4:return False
+                if completed>=4 and not selected:return False
                 fd=reg('rdi');offset=reg('r10');proc=Path(f'/proc/{pid}')
+                if selected:
+                    try:target_path=os.readlink(proc/'fd'/str(fd))
+                    except OSError:return False
+                    if not target_path.endswith(SELECTED_SUFFIX):return False
                 path=proc/'fd'/str(fd);st=path.stat()
                 with path.open('rb') as f:
                     digest=hashlib.file_digest(f,'sha256').hexdigest()
@@ -207,11 +237,19 @@ def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
                          instruction=proof(address),caller=proof(pc-5),return_proof=proof(pc),call_hex=call.hex(),
                          direct_target=pc+struct.unpack('<i',call[1:])[0] if call[0]==0xe8 else None,
                          birth=(proc/'stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(proc/'ns/pid'))
+                if selected:
+                    if row['thread']!=selected_thread:raise RuntimeError('selected entry thread mismatch')
+                    if (row['birth'],row['namespace'])!=lifetime:raise RuntimeError('selected lifetime mismatch')
+                    if digest!=SELECTED_SHA or sample.hex()!=SELECTED_SAMPLE:raise RuntimeError('selected original descriptor mismatch')
+                    for site,expected in ((row['instruction'],SELECTED_SITES[0]),(row['caller'],SELECTED_SITES[1]),(row['return_proof'],SELECTED_SITES[2])):
+                        if site['sha256']!=SELECTED_HOST_SHA or site['file_offset']!=expected:raise RuntimeError('selected mapped site mismatch')
+                    if call[0]!=0xe8 or row['direct_target']!=address-len(SELECTED_STUB) or read(address-len(SELECTED_STUB),len(SELECTED_STUB))!=SELECTED_STUB:raise RuntimeError('selected wrapper mismatch')
+                    row['wrapper']=proof(address-len(SELECTED_STUB));row['selected_header']=True
                 if pending:raise RuntimeError('overlapping bounded loader reads')
                 for old in hooks[2:]:old.delete()
                 del hooks[2:]
                 hooks.append(Return(pc,row));pending[tid]=row
-                emit('LOADER_READ_ENTRY',**row)
+                emit('LOADER_SELECTED_ENTRY' if selected else 'LOADER_READ_ENTRY',**row)
             elif post_pending is not None:
                 if list(gdb.selected_thread().ptid)!=post_pending['thread'] or reg('rsp')!=post_pending['rsp']:
                     raise RuntimeError('post-read return identity mismatch')
@@ -223,9 +261,19 @@ def arm_loader(gdb, address, proof, emit, read, reg, post_read=False):
                 if reg('rsp')!=row['rsp']:raise RuntimeError('shared syscall return stack mismatch')
                 emit('LOADER_OTHER_RETURN',entry=row,result=reg('rax'),instruction=proof(address+2))
             elif tid in pending:
-                row=pending.pop(tid);completed+=1
-                emit('LOADER_READ_RETURN',entry=row,result=reg('rax'),instruction=proof(address+2),buffer_hex=read(row['buffer'],min(max(reg('rax'),0),256)).hex())
-                if completed>=4 and not post_read:
+                row=pending.pop(tid)
+                if list(gdb.selected_thread().ptid)!=row['thread'] or reg('rsp')!=row['rsp']:raise RuntimeError('loader return thread/stack mismatch')
+                if row.get('selected_header'):
+                    if (Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],os.readlink(f'/proc/{pid}/ns/pid'))!=lifetime:raise RuntimeError('selected return lifetime mismatch')
+                    st=Path(f'/proc/{pid}/fd/{row["fd"]}').stat()
+                    if (st.st_ino,st.st_dev)!=(row['descriptor']['inode'],row['descriptor']['device']):raise RuntimeError('selected stale descriptor')
+                    if reg('rax')!=64 or read(row['buffer'],64).hex()!=SELECTED_SAMPLE:raise RuntimeError('selected output mismatch')
+                    site=proof(address+2)
+                    if site['sha256']!=SELECTED_HOST_SHA or site['file_offset']!=SELECTED_SITES[0]+2:raise RuntimeError('selected return mapping mismatch')
+                    selected_done=True
+                else:completed+=1
+                emit('LOADER_SELECTED_RETURN' if row.get('selected_header') else 'LOADER_READ_RETURN',entry=row,result=reg('rax'),instruction=proof(address+2),buffer_hex=read(row['buffer'],min(max(reg('rax'),0),256)).hex())
+                if selected_done or (completed>=4 and not post_read and not selected_header):
                     hooks[0].enabled=False;hooks[1].enabled=False
             return False
     hooks.extend([Read(address,'entry'),Read(address+2,'return')])
@@ -307,7 +355,7 @@ def arm_parent_read(address,proof,emit,read,reg):
     return finish
 
 
-def watch_initialization(ready):
+def watch_initialization(ready,selected_header=False):
     """Arm before parent launch; mapping polling cannot exclude an earlier main."""
     Path(ready).write_text('watching\n')
     end=time.monotonic()+410
@@ -315,7 +363,7 @@ def watch_initialization(ready):
         for row in census():
             if row['argv'].strip().endswith('/usr/libexec/backboardd'):
                 print('EARLY_DISCOVERY '+json.dumps(row),flush=True)
-                return initialize(row['pid'],row['birth'])
+                return initialize(row['pid'],row['birth'],selected_header)
         time.sleep(.01)
     raise TimeoutError('early backboardd mapping watch expired')
 
@@ -369,9 +417,9 @@ def watch_proxy(ready, post_read=False, parent_operation=False):
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
     if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch,args.post_read,args.parent_operation))
-    if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch))
+    if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch,args.selected_header))
     if args.initialization:raise SystemExit(initialize(args.pid,args.birth))
     if args.parent_watch:
         end=time.monotonic()+90

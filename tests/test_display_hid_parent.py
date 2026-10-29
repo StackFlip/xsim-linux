@@ -204,6 +204,72 @@ rd(fd,b,256,7230720);rd(fd,b,256,7230720);int child;invoke(&child,"synthetic-chi
                 if child.poll() is None:child.kill();child.wait()
                 child.stdout.close()
 
+    def test_selected_header_exact_initialization_command(self,refuse=False):
+        import hashlib,json
+        from observe_display_backboardd_hid import initialization_command,SELECTED_SAMPLE
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache',prefix='selected-r18-') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture';image=p/'RuntimeRoot/usr/lib/dyld_sim'
+            image.parent.mkdir(parents=True);image.write_bytes(bytes(656340)+bytes.fromhex(SELECTED_SAMPLE))
+            src.write_text(r'''#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <fcntl.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <pthread.h>
+long rd(int,char*,long,long);
+__asm__(".text\n.global rd\nrd:\nmov %rcx,%r10\nmov $17,%rax\n.global read_site\nread_site:\nsyscall\nret\n.global selected\nselected:\nsub $8,%rsp\n.global selected_call\nselected_call:\ncall rd\n.global selected_return\nselected_return:\nadd $8,%rsp\nret\n");
+long selected(int,char*,long,long);
+volatile sig_atomic_t rt,tr;void h(int s){if(s==SIGTRAP)tr++;else rt++;}
+void *worker(void*x){return 0;}
+int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);
+signal(SIGRTMIN+1,h);signal(SIGTRAP,h);while(access(v[2],F_OK))usleep(1000);sleep(2);pthread_t t;pthread_create(&t,0,worker,0);pthread_join(t,0);
+raise(SIGRTMIN+1);raise(SIGTRAP);dprintf(1,"HANDLERS %d %d\n",rt,tr);
+char b[64];int fd=open(v[1],O_RDONLY),wrong=open(v[0],O_RDONLY);
+for(int i=0;i<4;i++)rd(fd,b,4,0);
+selected(wrong,b,64,656340);selected(-1,b,64,656340);selected(fd,b,63,656340);selected(fd,b,64,0);
+selected(fd,b,64,656340);selected(fd,b,64,656340);*(volatile int*)0=1;}
+''')
+            subprocess.run(['cc','-g','-no-pie','-pthread',str(src),'-o',str(exe)],check=True)
+            child=subprocess.Popen([str(exe),str(image),str(p/'release')],stdout=subprocess.PIPE)
+            try:
+                syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if len(l.split())==3}
+                command=initialization_command(child.pid,syms['worker'],syms['read_site'],selected_header=True)
+                # Authenticate real fixture mappings using the production proof function.
+                offset=lambda name:syms[name]-0x400000
+                setup='h.SELECTED_SHA='+repr(hashlib.sha256(image.read_bytes()).hexdigest())+';h.SELECTED_HOST_SHA='+repr(hashlib.sha256(exe.read_bytes()).hexdigest())+';h.SELECTED_SITES='+repr(tuple(offset(n) for n in ('read_site','selected_call','selected_return')))+';h.SELECTED_STUB=bytes.fromhex("4989ca48c7c011000000");'
+                command=[x.replace('h.arm_loader=functools.partial(',setup+'h.arm_loader=functools.partial(') for x in command]
+                if refuse:command=[x.replace('h.arm_loader=functools.partial(',"h.SELECTED_SHA='wrong';h.arm_loader=functools.partial(") for x in command]
+                (p/'release').touch()
+                r=subprocess.run(command,capture_output=True,text=True,timeout=25)
+                print(r.stdout,r.stderr,flush=True)
+                if refuse:
+                    self.assertNotEqual(r.returncode,0)
+                    self.assertIn('selected original descriptor mismatch',r.stderr)
+                    return
+                self.assertEqual(r.returncode,0,r.stderr)
+                def rows(kind):return [json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith(kind+' ')]
+                self.assertEqual(len(rows('LOADER_CALLER_RETURN')),5)
+                self.assertEqual(len(rows('LOADER_READ_RETURN')),4)
+                self.assertEqual(rows('LOADER_SELECTED_ARMED')[0]['caller_returns'],4)
+                self.assertEqual(rows('LOADER_SELECTED_ARMED')[0]['maximum'],4)
+                self.assertEqual(len(rows('LOADER_SELECTED_ENTRY')),1)
+                returned=rows('LOADER_SELECTED_RETURN')[0];caller=rows('LOADER_SELECTED_CALLER_RETURN')[0]
+                self.assertEqual(returned['result'],64);self.assertEqual(returned['buffer_hex'],SELECTED_SAMPLE)
+                self.assertEqual(returned['entry']['descriptor']['sha256'],hashlib.sha256(image.read_bytes()).hexdigest())
+                self.assertEqual(caller['rsp'],returned['entry']['rsp']+8)
+                self.assertEqual(caller['entry']['thread'],returned['entry']['thread'])
+                self.assertLess(rows('LOADER_CALLER_RETURN')[3]['monotonic'],rows('LOADER_SELECTED_ENTRY')[0]['monotonic'])
+                self.assertIn('New Thread',r.stdout);self.assertIn('exited',r.stdout)
+                self.assertIn('HANDLERS 1 1',child.stdout.read().decode())
+                self.assertEqual(child.wait(timeout=5),-11)
+            finally:
+                if child.poll() is None:child.kill();child.wait()
+                child.stdout.close()
+
+    def test_selected_header_wrong_image_refuses(self):
+        self.test_selected_header_exact_initialization_command(refuse=True)
+
     def test_registration_guard_refuses_before_any_watcher_action(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as d:

@@ -1,7 +1,40 @@
 ## Status
 Blocker: Original backboardd maps its executable after successful registration, but no executed main or startup diagnostic is observed within 240 seconds.
-Evidence: .cache/evidence/display-backboardd-hid-registration-first-20261029-r17/report.md
-Next: Measure the selected original dyld_sim CodeDirectory-header read at offset656340/count64 and its actual caller return before cleanup on the unchanged registration-first composition.
+Evidence: .cache/evidence/display-backboardd-hid-selected-header-20261029-r18/report.md
+Next: Test fresh original backboardd startup with the early backboardd debugger deferred on the unchanged registration-first composition.
+
+## Coordinator R18 verification and startup-first control, 2026-10-29
+
+The [review](../.cache/evidence/display-backboardd-hid-selected-header-20261029-r18/coordinator-review.json) verifies271 R18/258 R17 witnesses, exact50/16 qualification and selected64-byte output/syscall/actual caller return before cleanup. The descriptor is hashed at entry and inode/device checked at return, not rehashed. Executing host dyld while reading original dyld_sim data proves no original dyld execution, main/startup, latency/backend/signing/input/GUI result. Preparation failures and all prior suite/cleanup/ownership limits remain. R18 closes1/3.
+
+Root defers the prepared result-sign branch proposal for a [startup-first control](../.cache/evidence/coordinator-hid-startup-first-20261029-r19/brief.md): keep registration-first composition/parent order fixed while withholding the early backboardd debugger through measurement, collecting only passive fresh-log/lifetime proof. No input or post-witness attachment is requested. A fresh same-attempt startup diagnostic needs authenticated identity, not an invented prior LC_MAIN hook requirement; missing attribution stays a gap. No observer-causality or startup claim precedes this run.
+
+
+## Auxiliary HID selected CodeDirectory header, 2026-10-29 round 18
+
+One fresh attempt stops1/3 with the selected pre-cleanup component result:
+original backboardd28705/birth5839502 reads original dyld_sim offset656340/count64
+through authenticated host dyld and returns64 at actual caller1048714. Four prior
+actual caller returns precede arming; selected entry/return/caller timestamps
+58443.075358337/58443.107647715/58443.153617353 precede cleanup58637.575069929.
+Fresh descriptor SHA45e2b52a/inode758713/device189, sample/output,
+mapped wrapper/syscall/call/actual return, thread/RSP and lifetime joins pass.
+Entry hash is fresh; return checks inode/device, without a return-time rehash claim.
+Reading original data proves no original dyld_sim execution, main/startup, HID or GUI.
+
+Strict50/16 passes on final exact inputs; frozen equality holds. Two preparation
+failures (fixture attachment race, then stale watcher assertion) are retained.
+Independent before/final idle checks pass on6816/6831 births, ten hashes/provider6477baad,
+power/inhibitor/frozen sources, alias/read-only mounts, exact configuration bytes
+and absent originals/private service processes/tracers/frame/input sockets.
+Five disk floors pass; unregister0/unload0 coexist with forced cleanup/zombies.
+The inherited240-second loop observes no main/startup; controller1 is retained.
+R17 remains closed1/3, all258 witnesses match; strict45/16 vs hook45, broad300 incomplete,
+child-issued commit and overlap/index-lock limitation remain unchanged.
+Only the five granted paths change; all are unstaged, commit pending parent.
+Full commands, bounds, proofs, limitations and manifest are in the linked report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator verification of R17, 2026-10-29
 
