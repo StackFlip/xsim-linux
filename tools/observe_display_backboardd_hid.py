@@ -80,9 +80,9 @@ def attach(pid,birth):
     print(json.dumps(row),flush=True)
     return subprocess.call(gdb_command(pid,sites))
 
-def initialization_command(pid, entry):
+def initialization_command(pid, entry, loader=None):
     from observe_display_hid_registrar import gdb_command as command
-    return [arg.replace('r.selection_trace()', 'r.selection_trace('+repr([(entry,'backboardd_main')])+')') for arg in command(pid,True)]
+    return [arg.replace('r.selection_trace()', 'r.selection_trace('+repr([(entry,'backboardd_main')])+(', loader='+repr(loader) if loader is not None else '')+')') for arg in command(pid,True)]
 
 
 def initialize(pid,birth):
@@ -101,15 +101,88 @@ def initialize(pid,birth):
         image=Path(f'/proc/{pid}/root')/line.split(maxsplit=5)[5].lstrip('/')
         entry=main_address(image,int(line.split('-')[0],16))
         print('INITIALIZATION_IDENTITY '+json.dumps(dict(identity=row,entry=entry)),flush=True)
-        return subprocess.call(initialization_command(pid,entry))
+        maps=row['maps']
+        line=next(x.split(maxsplit=5) for x in maps.splitlines() if 'x' in x.split()[1] and x.endswith('/usr/lib/dyld'))
+        dyld=Path(f'/proc/{pid}/root')/line[5].lstrip('/')
+        assert hashlib.sha256(dyld.read_bytes()).hexdigest()=='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
+        address=int(line[0].split('-')[0],16)+960329-int(line[2],16)
+        return subprocess.call(initialization_command(pid,entry,address))
     finally:
         try:signal.pidfd_send_signal(token,signal.SIGCONT)
         except ProcessLookupError:pass
         os.close(token)
 
 
+def arm_loader(gdb, address, proof, emit, read, reg):
+    """Four reads at one authenticated syscall site; no syscall-wide tracing."""
+    import struct
+    pid=gdb.selected_inferior().pid
+    assert read(address,3)==b'\x0f\x05\xc3'
+    pending={}; completed=0; hooks=[]
+    class Return(gdb.Breakpoint):
+        def __init__(self,pc,entry):
+            self.entry=entry
+            super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):
+            entry=self.entry
+            if list(gdb.selected_thread().ptid)!=entry['thread'] or reg('rsp')!=entry['rsp']+8:return False
+            emit('LOADER_CALLER_RETURN',entry=entry,proof=proof(reg('rip')),result=reg('rax'),rsp=reg('rsp'))
+            self.enabled=False
+            return False
+    class Read(gdb.Breakpoint):
+        def __init__(self,pc,phase):
+            self.phase=phase
+            super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):
+            nonlocal completed
+            tid=gdb.selected_thread().ptid[1]
+            if self.phase=='entry':
+                if completed>=4:return False
+                fd=reg('rdi');offset=reg('r10');proc=Path(f'/proc/{pid}')
+                path=proc/'fd'/str(fd);st=path.stat()
+                with path.open('rb') as f:
+                    digest=hashlib.file_digest(f,'sha256').hexdigest()
+                    f.seek(offset);sample=f.read(min(reg('rdx'),256))
+                    assert (os.fstat(f.fileno()).st_ino,os.fstat(f.fileno()).st_dev)==(st.st_ino,st.st_dev)
+                assert (path.stat().st_ino,path.stat().st_dev)==(st.st_ino,st.st_dev)
+                pc=struct.unpack('<Q',read(reg('rsp'),8))[0]
+                call=read(pc-5,5)
+                row=dict(thread=list(gdb.selected_thread().ptid),rsp=reg('rsp'),fd=fd,offset=offset,count=reg('rdx'),buffer=reg('rsi'),
+                         descriptor=dict(path=os.readlink(path),inode=st.st_ino,device=st.st_dev,sha256=digest,fdinfo=(proc/'fdinfo'/str(fd)).read_text(),sample_hex=sample.hex()),
+                         instruction=proof(address),caller=proof(pc-5),return_proof=proof(pc),call_hex=call.hex(),
+                         direct_target=pc+struct.unpack('<i',call[1:])[0] if call[0]==0xe8 else None,
+                         birth=(proc/'stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(proc/'ns/pid'))
+                if pending:raise RuntimeError('overlapping bounded loader reads')
+                for old in hooks[2:]:old.delete()
+                del hooks[2:]
+                hooks.append(Return(pc,row));pending[tid]=row
+                emit('LOADER_READ_ENTRY',**row)
+            elif tid in pending:
+                row=pending.pop(tid);completed+=1
+                emit('LOADER_READ_RETURN',entry=row,result=reg('rax'),instruction=proof(address+2),buffer_hex=read(row['buffer'],min(max(reg('rax'),0),256)).hex())
+                if completed>=4:
+                    hooks[0].enabled=False;hooks[1].enabled=False
+            return False
+    hooks.extend([Read(address,'entry'),Read(address+2,'return')])
+    emit('LOADER_ARMED',instruction=proof(address),limit=4)
+
+
+def watch_initialization(ready):
+    """Arm before parent launch; mapping polling cannot exclude an earlier main."""
+    Path(ready).write_text('watching\n')
+    end=time.monotonic()+410
+    while time.monotonic()<end:
+        for row in census():
+            if row['argv'].strip().endswith('/usr/libexec/backboardd'):
+                print('EARLY_DISCOVERY '+json.dumps(row),flush=True)
+                return initialize(row['pid'],row['birth'])
+        time.sleep(.01)
+    raise TimeoutError('early backboardd mapping watch expired')
+
+
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch))
     if args.initialization:raise SystemExit(initialize(args.pid,args.birth))
     if args.parent_watch:
         end=time.monotonic()+90

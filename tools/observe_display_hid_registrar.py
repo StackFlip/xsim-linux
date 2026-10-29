@@ -144,7 +144,7 @@ SELECTION_SITES = [(0x100000ef7, 'seteuid_call'), (0x100000efc, 'seteuid_return'
     (0x100000fc3, 'original_find_call'), (0x100000fc6, 'original_find_return')]
 
 
-def selection_trace(sites=None):
+def selection_trace(sites=None, loader=None):
     """One sequential hardware boundary, plus the resolved callee; no writes."""
     import gdb
     from observer_mapped_image import checked_image_site
@@ -207,6 +207,9 @@ def selection_trace(sites=None):
             return True
     queue=list(SELECTION_SITES if sites is None else sites)
     active=Hook(*queue.pop(0));callee=None
+    if loader is not None:
+        from observe_display_backboardd_hid import arm_loader
+        arm_loader(gdb,loader,proof,emit,read,reg)
     emit('SELECTION_ARMED',sites=SELECTION_SITES if sites is None else sites,
          birth=Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(f'/proc/{pid}/ns/pid'))
     if sites is not None and any(name=='backboardd_main' for _,name in sites):

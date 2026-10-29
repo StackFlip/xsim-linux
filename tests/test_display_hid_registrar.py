@@ -103,7 +103,7 @@ int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR
                     target.stdout.close()
 
     def test_lower_lookup_entry_return_and_output(self):
-        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-hid-aux-r1',prefix='initialization-r11-fixture-') as d:
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-hid-aux-r1',prefix='loader-identity-r12-fixture-') as d:
             p=Path(d);src=p/'fixture.c';exe=p/'fixture'
             src.write_text(r'''#include <signal.h>
 #include <unistd.h>
@@ -136,6 +136,44 @@ raise(SIGALRM);printf("RESULT %d %d\n",x,out);return 0;}
                 self.assertEqual(rows[2]['output_after'],'7b000000')
                 self.assertEqual(rows[2]['abi_status'],17)
                 self.assertEqual(target.wait(timeout=5),0)
+            finally:
+                if target.poll() is None:target.kill();target.wait()
+                target.stdout.close()
+
+    def test_bounded_loader_read_descriptor_caller_and_signals(self):
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache/display-hid-aux-r1',prefix='loader-identity-r12-fixture-') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture'
+            src.write_text(r'''#include <signal.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+volatile int rt,tr;void h(int s){if(s==SIGTRAP)tr++;else rt++;}
+asm(".text\n.global bounded_read\nbounded_read: mov %rcx,%r10;mov $17,%rax;\n.global read_site\nread_site: syscall;ret\n");
+extern long bounded_read(int,void*,long,long);
+__attribute__((noinline)) void marker(){}
+int main(int c,char**v){struct rlimit z={0,0};setrlimit(RLIMIT_CORE,&z);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);puts("ready");fflush(stdout);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);marker();int f=open(v[1],O_RDONLY);char b[8];for(int i=0;i<6;i++)bounded_read(f,b,4,3);printf("HANDLERS %d %d\n",rt,tr);fflush(stdout);*(volatile int*)0=1;}
+''')
+            subprocess.run(['cc','-O0','-g','-no-pie',str(src),'-o',str(exe)],check=True)
+            data=p/'data';data.write_bytes(b'0123456789')
+            symbols={l.split()[-1]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if len(l.split())==3}
+            target=subprocess.Popen([str(exe),str(data)],stdout=subprocess.PIPE)
+            try:
+                self.assertEqual(target.stdout.readline(),b'ready\n')
+                from observe_display_backboardd_hid import initialization_command
+                result=subprocess.run(initialization_command(target.pid,symbols['marker'],symbols['read_site']),capture_output=True,text=True,timeout=20)
+                print(result.stdout,result.stderr)
+                self.assertEqual(result.returncode,0);self.assertNotIn('Traceback',result.stderr)
+                rows=lambda kind:[json.loads(l.split(' ',1)[1]) for l in result.stdout.splitlines() if l.startswith(kind+' ')]
+                self.assertEqual(len(rows('LOADER_READ_ENTRY')),4)
+                self.assertEqual(len(rows('LOADER_READ_RETURN')),4)
+                self.assertEqual(len(rows('LOADER_CALLER_RETURN')),4)
+                for row in rows('LOADER_READ_RETURN'):
+                    self.assertEqual(row['result'],4);self.assertEqual(row['buffer_hex'],b'3456'.hex())
+                    self.assertEqual(row['entry']['descriptor']['sha256'],hashlib.sha256(data.read_bytes()).hexdigest())
+                    self.assertEqual(row['entry']['direct_target'],symbols['bounded_read'])
+                self.assertIn('HANDLERS 1 1',target.stdout.read().decode());self.assertEqual(target.wait(timeout=5),-11)
             finally:
                 if target.poll() is None:target.kill();target.wait()
                 target.stdout.close()

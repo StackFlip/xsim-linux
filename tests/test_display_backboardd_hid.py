@@ -30,3 +30,18 @@ class Lifecycle(unittest.TestCase):
         command=initialization_command(123,456)
         self.assertIn('r.selection_trace([(456, \'backboardd_main\')])',command[-1])
         self.assertIn('handle SIGALRM stop print pass',command)
+
+    def test_early_watcher_ready_before_discovery_and_timeout(self):
+        from unittest.mock import patch
+        import tempfile
+        import observe_display_backboardd_hid as observer
+        with tempfile.TemporaryDirectory(dir=str(m.A),prefix='loader-identity-r12-test-') as d:
+            ready=Path(d)/'ready'
+            def rows():
+                self.assertEqual(ready.read_text(),'watching\n')
+                return [dict(pid=1,birth='2',argv='/usr/libexec/backboardd')]
+            with patch.object(observer,'census',side_effect=rows),patch.object(observer,'initialize',return_value=7) as initialize:
+                self.assertEqual(observer.watch_initialization(ready),7)
+                initialize.assert_called_once_with(1,'2')
+            with patch.object(observer.time,'monotonic',side_effect=[0,411]):
+                with self.assertRaises(TimeoutError):observer.watch_initialization(ready)

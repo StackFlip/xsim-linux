@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original backboardd has no observed main or startup completion after host dyld pread64 returns 256 bytes, while the registrar endpoint-find call has no return before SIGALRM.
-Evidence: .cache/evidence/display-backboardd-hid-initialization-20261029-r11/report.md
-Next: Identify backboardd's executed loader read and caller before original main, preserving the successful lower bootstrap lookup and parent main witnesses.
+Evidence: .cache/evidence/display-backboardd-hid-loader-identity-20261029-r12/report.md
+Next: Re-establish an authenticated backboardd lifetime, then join the bounded loader descriptor and caller hooks to original main and startup.
+
+## Auxiliary HID loader identity, 2026-10-29 round 12
+
+Three original attempts exhaust this round's allowance on unchanged owned
+composition/server6816/host6831. The watcher starts before each original parent
+launch and polls for backboardd every10ms; none is found. During-registration
+censuses58/59/58 and later114/114/114 also contain no matching candidate. Polling
+is not proof that a process or main never occurred. The new loader hooks are
+qualified preparation, with no original backboardd attachment or hook hit.
+
+Attempts2/3 hit authenticated original parent LC_MAIN on15391/16763; attempt1
+arms it without a hit and ends at original dyld_sim offset213068 on controller
+SIGINT. Later exit60/status0 observations in2/3 are worker boundaries. All three
+lower parent-service lookups return ABI0 with ports3075/3331/2307. Enclosing
+endpoint-find returns remain absent before SIGALRM; registrars exit1 in
+123.261244/124.704425/122.686142seconds. No backend diagnosis follows.
+
+The bounded hooks authenticate the dyld instruction, descriptor inode/device/
+hash/read offset/sample and call/actual return for at most four reads, alongside
+persistent main observation. Their synthetic fixture preserves RT/trap delivery
+and terminal fault. Exact strict32/16 passes before all launches, with read-only
+frozen inputs and final equality; normal staged30 and R11 strict30/16 remain
+separate historical scopes. Broad discovery times out at300seconds and adds no
+full-suite green claim. Optional static pathname reads fail and are retained.
+
+All nine disk floors pass. All controllers exit1 for missing startup; unregister1,
+unload0, forced survivor cleanup and zombies are retained. Independent idle checks
+after each run retain server6816/host6831, ten provider hashes, power/inhibitor,
+frozen inputs, relative alias/read-only mounts and absent original mappings,
+tracers and frame/input sockets. All158 R8 hashes match. R11's authenticated
+backboardd/loader snapshots remain historical evidence, with descriptor/caller
+joins still missing. No Qt/Indigo input, startup, rendered screen, acceptance,
+backend, provider, metrics or shared-doc change is claimed. Only the six allowed
+files change; no staging, commit, install or delegation. Saved routing/stops hold.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary HID initialization, 2026-10-29 round 11
 
