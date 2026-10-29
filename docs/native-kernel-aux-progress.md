@@ -1,7 +1,44 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-parent-entry-readiness-20261029-r1/report.md
-Next: Follow fresh original lsd from the proved parent entry and queue activation into executed userContainerURL and its actual request/return within the retained continuation.
+Evidence: .cache/evidence/native-lsd-current-operation-20261029-r2/report.md
+Next: Replay the early lsd stage within unchanged bounds to measure real main entry and userContainerURL, retaining the current loader operation if entry remains unreached.
+
+## Fresh early lsd attachment and current loader read, 2026-10-29
+
+Evidence: `.cache/evidence/native-lsd-current-operation-20261029-r2/report.md`.
+One original transaction authenticates lsd154/birth2149310 and arms LC_MAIN
+before entry. The265.045830second pre-attachment interval and37.031763second
+observer interval remain distinct. Initial all-thread stack is our mldr startup
+image-commit RPC in Linux recvmsg. At detach the same process's sole sampled
+leader task is in pread64, fd4/count256/offset0x1690000; the adjacent fd sample
+names Apple's GeoServices image. No read return or atomic fd lineage is captured.
+The final all-thread unwind is incomplete; namespace warning and missing separate
+task-stat birth remain explicit. No executed lsd event, main entry, user-container
+request/reply/caller return or volume result follows. Historical Blocker is unchanged.
+
+Parent70 executes real main and queue activation call/return. Spawn returns0/
+child45; helper exits1 at122.353437seconds without wait return. Existing parent,
+helper, continuation and cleanup limits remain. Bounded lsd detach validates
+TracerPid0; registration completion separately refuses unfinished work.
+
+The actual running idle entry state is authenticated before owned restart and
+selected mount setup. Fresh full DMG/provider/exact server provenance checks pass.
+va1p/provider65425a4d/serverb8940fae are reused. Transaction restoration and a
+separate final provider/device/exposure/account equality pass, with all ten
+accepted hashes and quiet tracer-free census. Auxiliary is then stopped.
+No full mutable-prefix equality or GUI acceptance is claimed.
+
+Frozen qualification passes92 lsd-focused checks, then137 parent-inclusive
+checks on unchanged retry, zero skips. Missing-PYTHONPATH refusal and two initial
+synthetic arm-deadline failures remain. No broad discovery runs. All594 frozen
+files and six allowed code/test hashes verify at return. No new code/test edits
+were needed; only this note changes. Prior r1's three attempts remain pinned
+as that generation with no authenticated lsd attach. No other owner, provider,
+backend, shared gate/metric, index, commit, push or delegation change.
+Commit pending coordinator. Next measure warm early-stage main entry or retain
+the current loader operation, with a real read return before assigning a cause.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Original parent entry and queue activation, 2026-10-29
 
