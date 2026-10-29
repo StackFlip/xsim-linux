@@ -295,7 +295,7 @@ def extend_config(c):
             reply_raw='opaque(word(saved["pending_pipe_call"]["reply_out"]),128)'),
             ['pending_error_extract','pending_reply_release','pending_response'], remember=True)
         pending('pending_error_extract', 0x3314,
-            dict(s['bootstrap_error_extract']['capture']),
+            dict(s['bootstrap_error_extract']['capture'], key_raw='opaque(rsi,16)'),
             ['pending_error_extracted'], remember=True)
         pending('pending_error_extracted', 0x3319,
             dict(s['bootstrap_error_extracted']['capture'], scalar='rax & 0xffffffff'), remember=True)
@@ -305,9 +305,9 @@ def extend_config(c):
             message='rdi', options='rsi & 0xffffffff', send_size='rdx & 0xffffffff',
             receive_limit='rcx & 0xffffffff', receive_port='r8 & 0xffffffff',
             timeout='r9 & 0xffffffff', notify='word(rsp) & 0xffffffff',
-            wire='mach_message(rdi)'), ['pending_mach_return'], remember=True)
+            wire='mach_message(rdi)', wire_extent='opaque(rdi,256)'), ['pending_mach_return'], remember=True)
         pending('pending_mach_return', 0x242ab, dict(
-            status='rax & 0xffffffff',
+            status='rax & 0xffffffff', wire_extent='opaque(saved["pending_mach_call"]["message"],256)',
             wire='mach_message(saved["pending_mach_call"]["message"]) if (rax & 0xffffffff)==0 and (saved["pending_mach_call"]["options"] & 2) else None'),
             remember=True)
         pending('pending_response', 0x3963, dict(status='rax & 0xffffffff',

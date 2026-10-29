@@ -66,6 +66,41 @@ def config(trigger=None):
             spec['capture'].update(owner='word(word(r14+0x2b8+8*rcx)+0x60) if word(r14+0x2b8+8*rcx) else 0')
         stages[name]=spec
     stages['import_return']['static_add'] += ['host_registration']
+    import os
+    if os.environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP') == '1':
+        # Ownership remains the installation admission gate. Retire its completed
+        # watches before selecting a distinct diagnostic lookup candidate.
+        stages['ownership'].update(remove=['receive','activation','activation_return',
+            'job_removal','removal_return','attach_return'], static_add=['diagnostic_receive'])
+        def diagnostic(name, reference, following=(), **kw):
+            spec=dict(ns[reference]); spec['capture']=dict(spec['capture'])
+            spec.pop('finish',None);spec.pop('remove',None)
+            spec['static_add']=list(following);spec.update(kw)
+            stages[name]=spec
+        diagnostic('diagnostic_receive','receive',['diagnostic_decoded'],
+            accept='domain_ready(%r) and mach_message(rax).get("complete",False) and (word(rax+16) >> 32) == 0x40000324 and %r in mach_message(rax).get("bytes", "")' % (str(trigger), b'com.apple.diagnosticd'.hex()))
+        stages['diagnostic_receive']['capture'].update(
+            wire_extent='opaque(rax,256)', receiver_birth='thread_birth()')
+        diagnostic('diagnostic_decoded','decoded',
+            ['diagnostic_demux_return','diagnostic_backend_error'])
+        diagnostic('diagnostic_backend_error','backend_error')
+        diagnostic('diagnostic_demux_return','demux_return',
+            ['diagnostic_demux_error','diagnostic_reply_send'],
+            remove=['diagnostic_backend_error'])
+        diagnostic('diagnostic_demux_error','demux_error')
+        for name in ('diagnostic_backend_error','diagnostic_demux_error'):
+            stages[name]['capture'].update(key_raw='opaque(rsi,16)',reply_raw='opaque(rdi,128)')
+        diagnostic('diagnostic_reply_send','reply_send',['diagnostic_reply_sent'],
+            remove=['diagnostic_demux_error'])
+        stages['diagnostic_reply_send']['capture']['reply_raw']='opaque(rdi,128)'
+        diagnostic('diagnostic_reply_sent','reply_sent',finish=True)
+        for name in ('diagnostic_decoded','diagnostic_backend_error','diagnostic_demux_return',
+                     'diagnostic_demux_error','diagnostic_reply_send','diagnostic_reply_sent'):
+            stages[name]['accept']='thread_birth() == saved["diagnostic_receive"]["receiver_birth"]'
+        stages['diagnostic_decoded']['accept'] += ' and (rsi & 0xffffffff) == 804'
+        stages['diagnostic_demux_return']['accept'] += ' and rbx == saved["diagnostic_decoded"]["request"]'
+        stages['diagnostic_reply_send']['accept'] += ' and rbx == saved["diagnostic_decoded"]["request"]'
+
     return dict(image='/sbin/launchd_sim', sha256=SHA, text_vm=0, fat_offset=16384,
                 bootstrap_domain=True, initial=['admission','inserted'], stages=stages, max_events=32)
 

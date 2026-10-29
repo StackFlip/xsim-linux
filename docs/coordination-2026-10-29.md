@@ -1,5 +1,16 @@
 # Coordination, 2026-10-29
 
+## Display R18 correlation hold and postcapture no-setter test, 2026-10-29
+
+The [R18 blocked review](../.cache/evidence/display-diagnosticd-reply-producer-20261029-r18/coordinator-review.json) independently verifies the selected consumer and earlier candidate components but rejects their association: candidate reply precedes selected send85.625328213s, messages declare172 bytes with equal148-byte bodies and differentheaders, and sender/task/audit/unique-delivery binding is absent. The selected receiver/producer/serialized-delivery claim remains blocked. Original strict131, one capture, deliberate controllerSIGTERM, accepted restoration and inherited cleanup/red-suite limits remain. R18/R17 close1/3; no replay solely tohitserializer.
+
+Root fixes the small missing no-setter fixture case in the existing test only, preserving the returned preimage and original frozen sources/blocked review. Both distinct authenticated setter addresses are installed and armed but executable branches skip them; later demux/send retire them, with exact request/birth/reply and zero result, <=4 slots, handled signals/trap and final fault assertions. This is postcapture staged validation, not a retroactive qualification or sender-binding fix. F2 remains blocked and any future attachment requires new exact strict qualification plus actual sender/delivery witnesses.
+
+Root assigns [FULLPATH relink recovery](../.cache/evidence/coordinator-display-fullpath-relink-recovery-20261029/) as read-only technical preparation on Codex: find exact immutable capsule objects/commands/source/helper lineage for the already measured display options0x29 rejection, without duplicating completed contract analysis. This prepares a kernel-owned source fix/frozen handoff and subsequent original display receiving if provenance can be established; no source build/repair/install/original run or round/count is granted to this preparation. Broad sender-binding backend expansion is deferred; its missing interfaces stay recorded.
+
+HID R20 remaining-parent control is dispatched from6c49193; kernel R26 and auxiliary R21 remain live. Normal-speed Opus is used only for the fixed blocker batch through76b40bf. Latera588951/HID6c49193 and this checkpoint remain queued; all four acceptance checks remain false.
+
+
 ## HID R19 passive startup checkpoint and remaining-parent grant, 2026-10-29
 
 The [R19 review/addendum](../.cache/evidence/display-backboardd-hid-startup-first-20261029-r19/coordination-addendum.md) verifies four-path hashes,390 artifacts, exact53/16 and withholding the early backboardd debugger. Genuine registration0/bothflags1 precedes actual parent stop/attach. No startup witness/live-byte backboardd authentication occurs;81 original-map samples and107 R/S/D observations establish no pending syscall, main execution or latency/cause. Configured empty log suffixes do not attest actual fd routing/complete rotation freshness/continuous lifetime; authentication/container paths are mocked in tests. Independent idle/config/provider restoration and forced-cleanup/red-suite/ownership limits remain scoped. R19/R18/R17 close1/3.

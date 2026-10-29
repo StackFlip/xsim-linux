@@ -47,7 +47,7 @@ class DirectoryTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.dict('os.environ', XSIM_DISPLAY_PENDING_LOOKUP='1'):
             c=self.configuration()
-        for lower,status,reply in [(3,3,'data'),(0,3,'data'),(0,0,'data'),(0,0,'0'),(0,0,'1'),(0,0,'truncated')]:
+        for lower,status,reply in [(3,3,'data'),(0,3,'data'),(0,0x1234567800000003,'data'),(0,0,'data'),(0,0,'0'),(0,0,'1'),(0,0,'truncated')]:
             order=ORDER[:ORDER.index('builder_request')+1]+['pending_lookup','pending_request','pending_pipe_call','pending_mach_call','pending_mach_return','pending_pipe_return']
             if not lower: order+=['pending_error_extract','pending_error_extracted']
             if status and reply=='data': order+=['pending_reply_release']
@@ -109,13 +109,13 @@ class DirectoryTests(unittest.TestCase):
                 if n == 'pending_pipe_return':
                     assembly[-2:-2]=['mov $%d,%%eax'%lower]
                 if n in ('pending_error_extract','pending_reply_release'):
-                    assembly[-2:-2]=['mov internal_slot(%rip),%rdi','lea error_key(%rip),%rsi','mov $%d,%%r14d'%status]
+                    assembly[-2:-2]=['mov internal_slot(%rip),%rdi','lea error_key(%rip),%rsi','movabs $%d,%%r14'%status]
                 if n == 'pending_error_extracted':
-                    assembly[-2:-2]=['mov $%d,%%eax'%status]
+                    assembly[-2:-2]=['movabs $%d,%%rax'%status]
                 if n == 'pending_mach_call':
                     assembly[-2:-2]=[('mov wire_slot(%rip),%rdi' if reply=='truncated' else 'lea wire(%rip),%rdi'),'mov $3,%esi','mov $28,%edx','mov $4096,%ecx']
                 if n in ('pending_mach_return','pending_response','pending_return'):
-                    assembly[-2:-2]=['mov $%d,%%eax'%(0 if n=='pending_mach_return' else status)]
+                    assembly[-2:-2]=['mov $%d,%%eax'%(0 if n=='pending_mach_return' else status & 0xffffffff)]
             if 'seeding_worker' not in order:
                 assembly+=['leave','ret','.global worker_capture','worker_capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp','jmp pending_begin']
             assembly+=['leave','ret','.global legacy_site' ,'legacy_site: nop','.data','slot: .quad data','data: .quad data,data,data,data,data,data', '.zero 4096','error_key: .asciz \"error\"','.global internal_slot','internal_slot: .quad '+('0' if reply=='truncated' else reply),'.global reply_slot','reply_slot: .quad '+('0' if reply=='truncated' else reply),' .global wire_slot','wire_slot: .quad wire','wire: .long 0,28,17,18,0,42,123']
@@ -186,7 +186,7 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 else:
                     self.assertEqual(events['pending_return']['registers']['rip'],events['pending_lookup']['caller'])
                     self.assertTrue(any(v['role']=='pending_return' for v in row['validations']))
-                    self.assertEqual(events['pending_return']['status'],status)
+                    self.assertEqual(events['pending_return']['status'],status & 0xffffffff)
                     for name in order[order.index('pending_lookup'):]:
                         self.assertEqual(events[name]['thread'],events['false_query']['thread'])
                         self.assertEqual(events[name]['birth'],events['false_query']['birth'])
@@ -198,7 +198,7 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                         self.assertEqual(events['pending_error_extract']['reply'],events['pending_pipe_return']['reply'])
                         self.assertEqual(events['pending_error_extract']['key'],'error')
                         self.assertEqual(events['pending_error_extracted']['error'],status)
-                        self.assertEqual(events['pending_error_extracted']['scalar'],status)
+                        self.assertEqual(events['pending_error_extracted']['scalar'],status & 0xffffffff)
                     if reply in ('1','truncated'):
                         self.assertIn('unavailable',events['pending_pipe_return']['reply_raw'])
                     elif reply=='0':

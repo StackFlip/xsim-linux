@@ -1,7 +1,39 @@
 ## Status
-Blocker: Original lsd consumes error 3 from its internal diagnosticd lookup reply and returns endpoint status 3; the receiver and reply producer remain unobserved.
-Evidence: .cache/evidence/display-diagnosticd-error-consumer-20261029-r17/report.md
-Next: Join the exact routine804 request to an authenticated receiver and executed reply producer before assigning the cause of error3.
+Blocker: Original lsd consumes error 3 from its diagnosticd reply, but the captured launchd_sim reply predates that request and its actual receiver remains unjoined.
+Evidence: .cache/evidence/display-diagnosticd-reply-producer-20261029-r18/report.md
+Next: Prepare the frozen full-path attribute repair while holding diagnosticd producer capture until sender lifetime and unique delivery are authenticated.
+
+## Coordinator R18 blocked-correlation checkpoint and postcapture fixture, 2026-10-29
+
+The [review](../.cache/evidence/display-diagnosticd-reply-producer-20261029-r18/coordinator-review.json) is blocked for complete receiver validation/further producer attachment. Candidate reply precedes selected send by85.625328213s; both messages declare172 bytes, their148-byte bodies match and headers differ. Payload collision is not transaction identity. Neither authentication has the independent Linux-lifetime↔Darwin audit PID/pidversion or unique delivery witness needed to bind that candidate to the selected client. Serializer tracing stays held; no receiver/producer/backend/installation diagnosis follows.
+
+Root added the missing no-setter synthetic execution after the original capture: both setter sites remain distinct and armed while the fixture branches around them, demux/send retire them, exact request/thread/birth/reply joins hold, and hardware-slot/signals/trap/fault assertions remain. Its separate staged-hook receipt validates the changed test; original frozen131 and blocked review remain unchanged and do not cover this added case. Any future attachment still needs fresh exact strict qualification and a concrete sender/delivery interface.
+
+Root parks the incomplete receiver-binding route and requests [read-only FULLPATH relink recovery](../.cache/evidence/coordinator-display-fullpath-relink-recovery-20261029/) for the already measured attribute rejection. This is preparation for a kernel-owned frozen provider handoff and display receiving, not a live round, code repair or gate/count advance.
+
+
+## Earlier diagnosticd reply and selected-request correlation gap, 2026-10-29
+
+Original lsd28452/birth6016443 again consumes getter RAX3 after transport0/lower0
+and returns API/caller EAX3. Original launchd_sim28343/birth5984782 separately
+executes diagnosticd receive/decode, error setter RDX3, demux0 and reply-call0.
+That reply return precedes the selected client send by85.625328213 seconds.
+Their wire bodies are identical, proving payload equality cannot identify the
+transaction. Candidate audit Darwin PID177/generation203 is not independently
+bound to the selected Linux sender lifetime. The actual receiver and producer
+join remains open; no namespace or backend cause follows from error3.
+
+Fresh frozen strict qualification131/131 precedes one bounded capture, exit0/
+871.787629s including qualification. Eighteen checks document consumer/object
+observations and the precise correlation gap. No retry for more site hits.
+Automatic and independent restoration pass supervisor28815/server28824, ten
+providers/687 assets, accounts/inventory/input/Mach/quiet census/retained bridge.
+Three inherited managed-removal errors remain, observer cleanup errors empty;
+red1684/44/16 stays separate and all four acceptance checks stay open. The five
+approved paths remain unstaged for parent-only integration.
+
+Evidence: `.cache/evidence/display-diagnosticd-reply-producer-20261029-r18/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Diagnosticd internal reply and executed error consumer, 2026-10-29
 
