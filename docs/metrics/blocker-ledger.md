@@ -30,10 +30,10 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed kernel `b9ab82e`,
-display `80ebb11` and auxiliary `6a66dd6` on 2026-10-29, from metrics checkpoint
-`f369b56`. Kernel r6 authenticates queue ownership and enqueue, with no observed
-final copy-out. No distinct new obstacle or numerical clear follows. Live kernel
-dequeue r7, display database r5 and auxiliary continuation r6 stay excluded.
+display `2166b3e` and auxiliary `6a66dd6` on 2026-10-29, from metrics checkpoint
+`24e85cb`. Kernel r6 authenticates queue ownership and enqueue, with no observed
+final copy-out. No distinct new obstacle or numerical clear follows. Returned kernel
+dequeue r7 stays queued; live display r6 and auxiliary r6 stay excluded.
 Packed-layout contract `30ae81a` is read-only preparation with no installed repair.
 The balance remains 75 new, 63 cleared and 12 remaining; it is not the number of
 index rows or tree nodes. October 29 still adds one and clears one. Historical
@@ -1377,6 +1377,80 @@ as6a66dd6. Kernel r6 is integrated below. The auxiliary measured trigger is a qu
 request, complete response and actual external return in one lifetime within
 unchanged bounds, preserving these caller witnesses. Stops return to coordinator
 under CLAUDE.md with the saved GLM restriction through2026-11-02T10:00Z.
+
+### Display database bootstrap r5, 2026-10-29
+
+Offline reconciliation from metrics `24e85cb` integrates only committed display
+`2166b3e`. Source files are read from that git tree, never concurrent display
+work. Kernel `b9ab82e` and auxiliary `6a66dd6` retain their prior scopes.
+Returned kernel dequeue r7 is queued for separate reconciliation; live display
+r6 and auxiliary r6 are excluded. Contract `30ae81a` is offline preparation,
+with no installed packed-layout repair. No new distinct obstacle or clear is
+measured. The balance stays75 new/63 cleared/12 remaining across18 daily rows;
+October29 remains one new and one clear, and GUI acceptance remains0/4.
+
+Original lsd9065/main-thread birth2732154 repeats the installed FULLPATH
+options0x29 rejection, raw minus45/caller errno45, nil directory contents and
+Cocoa256 error on unchanged provider202ba975/display-l10-prefix. The next
+systemContainerURL call at CoreServices+0x1706a5 uses defaults receiver
+125225172746752. Its actual return at+0x1706ab is140461107866976. Following
+retain-autoreleased-return, original objc_release at+0x1706b6 consumes exactly
+140461107866976. No textual URL getter executes; path and contents remain
+undecoded. The next selector at+0x1706ce is isLightweightSystemServer on that
+same receiver125225172746752. At+0x1706d4 its actual boolean AL is0. Full RAX
+125225172746752 is not a returned object or status. TSD errno0 samples before
+and after the call are not API error results. All five continuation events
+share the same original main-thread birth, with authenticated image hashes,
+live instruction bytes, registers and bounded caller chain.
+
+The later false branch, user-container request, database operation and
+beginServerDBBootstrap call/response remain dynamically unmeasured. Static
+next instructions are preparation. Original Preferences logs registration
+entry at CoreServices+0x1bcaa2 without a return. Its helper exits1 after121.6s
+before the lsd capture, which supplies no registration status. The observer
+detaches with following-operation/error null; controller cleanup is not a
+natural lsd exit or API completion. Commit6370606 consumption, the counted
+80ebb11 rejection and every earlier error/receiving scope remain preserved.
+
+Both593-file frozen generations and all six returned hashes verify against
+the evidence and git2166b3e. Source2 passes111 selected checks before attach;
+14 affected checks and115 normal staged checks are separate scopes. The fixture
+executes the new expressions/transitions with SIGRTMIN+1, int3 and final SIGSEGV.
+No full discovery follows. Original1 qualification was stopped before controller
+launch for environment forwarding, with empty output; only original2 launches
+originals. Exact command/environment, exit0 and786.22s are retained.
+
+The initial authentication recheck reused predecessor original3 output and
+refused its existing final-mach-owned directory. Routine final-input, bridge
+and owner records there were refreshed before refusal. Published predecessor
+report/join/lineage/lifecycle and independent restoration remain preserved.
+Corrected fresh entry-auth verifies supervisor8381/birth2598272,
+server8389/birth2598286 and bridge2975466/birth2197502 before the run.
+Controller-directed authenticated SIGTERM after defaults_branch_result uses
+existing cleanup, ending failure null/observation_qualified false. Five staging
+reversals exit0 and candidate final ECHILD is true. Backend retention is128MiB
+and explicitly truncated. Automatic and independent restoration pass accepted
+supervisor9360/birth2762673, server9368/birth2762684, ten provider hashes,
+687 assets and owner/Mach/input/bridge/quiet census. Bridge2975466 remains live
+with its inhibitor. Earlier bridge loss and restoration failures remain history.
+Saved stops and GLM small-task-only through2026-11-02T10:00Z remain binding.
+
+Evidence: `.cache/evidence/display-database-bootstrap-20261029-r5/`
+`report.md`, `returned-hashes.json`, `database-bootstrap-join.json`,
+`source-manifest.json`, `source2-manifest.json`, `qualification.json`,
+`affected-tests.stderr`, `preparation-history.json`, `entry-auth.json`,
+`entry-auth2.json`, `entry-auth.stderr`, `entry-authenticated.json`,
+`lifecycle-summary.json`, `independent-restoration.json`, `installed-lineage.json`
+and linked frozen/restoration receipts. No container or original-process tests
+run for this refresh. Offline validation passes all source/result SHA-256 joins,
+18 CSV dates and daily/cumulative arithmetic, embedded chart equality,0/4 GUI
+flags and40 Markdown links/anchors. Headless Chromium passes JavaScript syntax,
+100 unique nodes/99 acyclic parent edges, dates,15 inferred links and4 stale
+markers, render, hover cards/ancestry, search, critical path, open filtering,
+collapse/expand, chart toggle, Start/Now/Fit, zoom and pan. Entry HTML SHA-256
+is `6e4896eed3a5687061fbbdd0155dccb3c3fffac9ea19c6b23d281b1e25df5ef2`.
+CSV remains byte-identical to24e85cb. Index and commit remain coordinator-owned. Next trigger is a committed authenticated false-branch
+operation/consumer or registration return, or separately returned owner evidence.
 
 ### Kernel lookup receiver r6, 2026-10-29
 
