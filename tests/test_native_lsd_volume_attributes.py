@@ -18,6 +18,24 @@ def synthetic_row(blocks=0x1234,bfree=0x5678):
     return bytes(row)
 
 class ControllerTests(unittest.TestCase):
+    def test_disk_refusal_prevents_each_original_launch(self):
+        from unittest.mock import Mock
+        for name in ('candidate-start', 'load-original', 'genuine-start'):
+            run=Mock(return_value=1)
+            with self.assertRaisesRegex(RuntimeError,'disk floor refused'):
+                c.disk_guarded_run(run)(name,['original'])
+            self.assertEqual(run.call_count,1)
+            self.assertEqual(run.call_args.args[0],'disk-floor-before-'+name)
+
+    def test_disk_success_launches_and_cleanup_never_needs_disk(self):
+        from unittest.mock import Mock
+        run=Mock(side_effect=[0,7,0])
+        guarded=c.disk_guarded_run(run)
+        self.assertEqual(guarded('genuine-start',['original'],150,False),7)
+        self.assertEqual(guarded('shutdown-candidate',['cleanup']),0)
+        self.assertEqual([call.args[0] for call in run.call_args_list],
+                         ['disk-floor-before-genuine-start','genuine-start','shutdown-candidate'])
+
     def test_own_prefix_and_stage_only(self):
         self.assertEqual(relocate([str(BASE/'device'),str(D/'bprp'),'apple']),[str(STAGE/'device'),str(PREFIX),'apple'])
 

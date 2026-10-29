@@ -1,5 +1,61 @@
 # Coordination, 2026-10-29
 
+## Display r9 and kernel r15 commits; auxiliary r12 preparation, 2026-10-29
+
+Display `dcda070` and kernel `8675e6c` are committed; normal kernel staged checks pass25. Metrics `d348fa4` reconcile only `[008027a,060a7a6,9b92ed2,1675957]`, with75/63/12 andGUI0/4 unchanged; later results remain queued. Displayr10 and kernelr16 dispatch receipts are under `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/`.
+
+### display-installation-error-backend-20261029-r9
+
+Ready for integration of the five owned changed paths against b46688cc26322f65bfe80f430118b5d73e354183. All eight returned hashes match; the unchanged getattrlist observer/test pair is validation context and excluded from staging. Unrelated working-tree changes are outside this review. Existing docs remain memory.
+
+All five frozen manifests match their read-only regular files (593/593/593/594/594). Final source5 manifest SHA is f6dffb53cc129ff97f53b75e693de66473844ad4e406ae7248aaf77f35ab280d. Final qualification inputs match:114 tests, zero errors/failures/skips, before original attach. Existing affected receipt reports17 passing tests with ResourceWarnings; no full-suite or hook pass is claimed.
+
+Raw lsd gdb output equals all111 retained events. All25 retained checks pass; independent readback confirms actual Foundation NSCocoaErrorDomain/4099 constructor, identical returned error140516942465536 through callback/store/rebuild, persistent code/domain fields, scan01->00, enumeration/consumer false and setSeedingComplete:NO. Initial whole-object-byte and stack-cell assumptions remain recorded failures; initial stack byref forwarding is unmeasured.
+
+The same Foundation connection140515868735280 creates XPC130997679059168; the actual proxy receiver selects com.apple.mobile.installd/type2/handle1000/lookup-handle0/flags0. Routine804 returns raw3/nil outer reply; same-connection lookup returns3/port0. Pipe transport versus internal reply-error producer remains unresolved. Nil outer reply does not exclude an internal wire reply. No Mach/POSIX meaning, authenticated peer, protocol-ID equivalence by integer, or mapdb Cocoa4097 causal join follows. FULLPATH/Cocoa256/POSIX45 remains separate.
+
+All three originals are retained: original2 exit0/614.369921767s and original3 exit0/1624.703208132s passively authenticate lsd14229/14941 but fail instruction configuration because Foundation depended on a host-only mount; original6 authenticates lsd15895/birth3846648 and supplies target-call evidence, with outer exit1/988.141103297s. The inner controller exit0 does not erase automatic final-restoration failure. Initial synthetic failure, audit/preflight refusals, recovery/import/missing-snapshot-input failures, interrupted preparation, host-mount qualification refusal, analysis correction and bridge restart refusals remain in allattempts.json. Run4/run5 launched no original.
+
+All three controllers retain failure:null, broader observation_qualified:false, empty observer cleanup errors and candidate ECHILD. All five final staging reversals return0. Three managed-service removal errors and128MiB truncated backend retention remain limitations.
+
+Independent restoration receipts verify accepted supervisor16405/birth3919531 and server16414/birth3919545, ten provider hashes,687 assets, original inputs, Mach/input, quiet census and replacement bridge3620498/birth3907814 with real inhibitor. Old bridge2975466/birth2197502 disappeared for an unmeasured reason; no old-lifetime continuity is claimed. Failed automation and initial independent bridge-connection checks remain recorded. Candidate202ba975/display-l10-prefix and accepted425701eb/display-ofd-r7-prefix were reused.
+
+Protected-owner receipts retain unchanged HID auxiliary init3353079, changed native init and exited native auxiliary, without issued mutations to protected owners. Ancillary original6/validation denies this reviewer read access and sudo -n requires a password; selected raw lsd authentication/events/instruction validations are readable and compared. No permission change or new live verification occurred.
+
+No tests, probes, container operations, source/existing-docs/metrics/index edits, staging, commit or delegation occurred during review. No backend repair, count change or GUI acceptance follows; saved provider stops and the GLM restriction remain as recorded.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+### filesystem-identity-post-selection-receive-20261029-r15
+
+Kernel r15 is ready for integration as a diagnostic checkpoint on predecessor060a7a6. The four exact stage paths and hashes are in coordinator-review.json; the working diff equals returned.patch (194 insertions,7 deletions), and all six predecessor hashes verify. Shared work of other owners was not staged or changed.
+
+Two measured attempts remain two. Pre-attach suite-v1 receipts retain27/28 passing checks, matching stdout/stderr hashes and run-specific source verification; all13 final qualified inputs match attempt2. No separate final qualification, current full discovery or normal staged hook was run. R14 interrupted F.FF discovery stays unclassified; prior coordinator staged26, R14 qualification26/26/final26, R13 qualification25/26/staged18 remain separate.
+
+Attempt1 misses the actual launchd_sim_trampoline_tank argv and retains its failed capture and host timer KeyboardInterrupt. Attempt2 independently joins server704 destination73/birth3962088/guest25 to the observer birth and PID namespace. Raw attach RAX-512, resumed entry RAX-38 and timer-interrupted return RAX-512 are syscall tracing/restart states; the unchanged48-byte receive buffer is not a normal reply. PC0x4df4b and first caller0x6a8dc match frozen client c0639e7f's reported syscall/receive-hook offsets; further unwind frames remain unvalidated. No normal receive completion,704/804 completion, final404 replay, fresh launchctl receive coverage,705 or lsd follows. Later call38 replies at1793289162.918 occur after detach during teardown and lack a joined preceding request and actual completion.
+
+Capture latency needs measurement. The host observer records16999/51364 syscall stops; attempt2 spans140.036seconds. The selected704 send precedes receive_attach by1.561176seconds. Global host socket catchpoints, per-stop memory/backtrace capture, repeated whole-event reads and process-map scans can affect timing, but their contribution has not been measured. R16 should restrict hooks to the required RPC and measure observer costs alongside request/reply/caller completion before teardown; neither timeout nor post-detach replies establish a failing backend.
+
+R14 retains the farther exact final404 selection and independently authenticated launchctl wait: helper38 and42 remain separate, saved0x10004004 is distinct from raw RAX10, selection is not consumption, and selected-ID capture does not cover unselected-kmsg reuse. The read-only XNU reference supports size-only selection at osfmk/ipc/ipc_mqueue.c:1109-1120 and the option/error definitions at osfmk/mach/message.h:1010,1379. R12 alone retains the farther705 witness and unauthenticated returned48; R13 retains fresh50/47 namespace joins and completed exec/check-in. Per-user143 register errors, later185 detach without exit, helper SIGALRM, receiving exclusions, retained enumeration-13, packed-layout30ae81a and historical provenance/timestamp limits remain distinct and unchanged.
+
+Both outer controllers exit0 and original requests exit1, with exact commands, streams and times retained. All ten disk-floor receipts and eight restoration receipt hashes verify. Independent stopped archive readback verifies28 payload/mode/UID/GID tuples across provider/marker/account files. Owner ends stopped; alias reversal and dependency removal are recorded. No timestamp restoration beyond the recorded limits, backend repair, blocker count or GUI acceptance advance is claimed. This review ran no tests/probes/containers and made no source/shared-doc/metrics/index/commit changes or delegation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+### native-pointed-container-request-20261029-r12
+
+Auxiliary R12 is ready for coordinator integration as an incomplete preparation checkpoint against 9b92ed222751c93bdbb0e06aacd2b1b30c18ed88, with the receipt limitation below. Exact owned changes are tools/run_native_lsd_volume_attributes.py, tests/test_native_lsd_volume_attributes.py and docs/native-kernel-aux-progress.md; observer/test reference hashes are unchanged. The controller guards candidate-start, load-original and genuine-start and permits cleanup after refusal. The Status block remains byte-identical; this is no live round, blocker, gate, metric or acceptance change. Normal staged checks remain for the coordinator.
+
+Raw launch1 exits1 after36.630980968seconds: its in-container guard exits2 after0.037180199seconds because the frozen disk-floor file is missing, before candidate-start. Host checks had passed at207.1/206.9GiB; this is a missing dependency, not measured low disk or an lsd/backend result. There are zero original launches/debugger attachments and no original detach claim. Initial missing-receipt refusal remains preserved. Source/594 files and qualified1/148 successful checks were used for this preparation transaction; source2/596 files and qualified2/155 successful checks are corrected unused preparation. Only the disk-floor tool and test were added to source2, byte-identical to9b92ed2. No replay followed the stop.
+
+Transaction before/after restoration and separate baseline/provider/device/exposure/account comparisons pass; saved final container state is exited/Runningfalse/ExitCode137. Independently rehashed five returned files, seven predecessor pins, all1190 frozen source entries (no writable files), qualification inputs,28 top-level raw streams and45 scoped run outputs without mismatch. One of20 nested command streams disagrees with its immediate receipt: unload-original.stdout has46bytes, SHA256455ae31e80a25af811e3a52d50e0e09f589972f9ac4029d3177c82c309c178dc, while unload-original.json records empty stdout SHA256e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. The later scoped manifest authenticates the retained46bytes (semaphore_timedwait failed (internally): -111); their write timing/cause is unproved. Preserve both, do not claim all immediate receipts match final streams. Independent restoration comparisons support the limited restoration claim despite this cleanup-log discrepancy.
+
+R10/85ed83f remains the authenticated farther outer systemContainerURL/path/fileExistsAtPath: Boolean1 frontier. R11 has no checked lsd detach; its earlier27/26 transport events are separate from that frontier. Historical host-unreadable attempt2/validation/load-148-2.stdout.json and its .stderr remain explicit; their prior owner-container hashes were not revalidated here. Keep R11 source2/145 used, source4/146 final used for unattached attempt3, and coordinator staged92 distinct from R12 preparation. No full DATA/mutable-prefix equality or full-suite/staged-hook passage is claimed.
+
+Next dispatch r13 uses the corrected frozen export and measures the inherited pointed request/matching response and post-exists continuation within unchanged bounds. Preserve routing/stops and GLM restriction through2026-11-02T10:00Z. This review ran only reads/hashes and wrote four requested evidence artifacts; no tests, probes, container calls, source/shared-doc edits, index operations, commits or delegation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Committed owner checkpoints and next dispatches, 2026-10-29
 
 This checkpoint records HID `008027a` (12 normal staged checks), kernel

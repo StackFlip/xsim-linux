@@ -387,6 +387,17 @@ def restoration_state():
         exposure=[row for row in mount_rows(Path('/proc/self/mountinfo').read_text()) if row['mount_point']==str(TARGET)])
 
 
+def disk_guarded_run(run):
+    """Recheck the DATA floor immediately before each original launch."""
+    def guarded(name, command, timeout=120, check=True):
+        if name in ('candidate-start', 'load-original', 'genuine-start'):
+            code=run('disk-floor-before-'+name,
+                     [r.PYTHON, str(r.ROOT/'tools/disk_floor.py')], 30, False)
+            if code:raise RuntimeError('disk floor refused '+name)
+        return run(name, command, timeout, check)
+    return guarded
+
+
 def main():
     if '--access-check' in sys.argv:
         return access_check(sys.argv[sys.argv.index('--access-check')+1])
@@ -432,8 +443,11 @@ def main():
     if '--inner' in sys.argv:
         if not STAGE.exists():prepare()
         before=restoration_state();r.save('independent-baseline',before)
+        original_run=r.run
+        r.run=disk_guarded_run(original_run)
         try:return r.inner()
         finally:
+            r.run=original_run
             after=restoration_state()
             r.save('independent-restoration',dict(before=before,after=after,equal=before==after))
             if before!=after:raise RuntimeError('independent restoration mismatch')

@@ -4,6 +4,30 @@ Evidence: .cache/evidence/native-pointed-container-request-20261029-r11/report.m
 Next: Measure lsd after its observed entry and pending receive to reach the system-container bracket, then capture the pointed-to request and response and follow the post-exists continuation.
 
 
+## R12 export guard stops before original launch, 2026-10-29
+
+Evidence: `.cache/evidence/native-pointed-container-request-20261029-r12/report.md`.
+The owned auxiliary transaction stops before candidate-start: the added immediate
+DATA-floor guard exits2 because tools/disk_floor.py was omitted from the first
+frozen export. No original Apple process launches, no debugger attaches, and no
+new original frontier or backend failure is measured. The nonzero guard ends
+live work in this round. The original lsd blocker above remains unchanged.
+
+The controller now guards candidate, parent and helper launches separately;
+tests verify refusal prevents launch and leaves cleanup available. The corrected
+export explicitly includes and pins the disk-floor tool and its tests in the
+suite-v1 gate. Its offline qualification is preparation for the next dispatch,
+not authorization to continue this stopped round. Exact source generations,
+qualification outcomes and restoration/stopped receipts are in the report.
+R10 remains the farther outer URL/path/Boolean1 frontier. R11 source2/145 used,
+source4/146 final and coordinator normal staged92 checks stay distinct. Both
+host-unreadable R11 review outputs remain limitations in its pinned review.
+No staging, commit, push, delegation, shared-table or metrics edits occur.
+Existing provider routing/stops and GLM restriction until2026-11-02T10:00Z remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Pointed-request capture remains incomplete, 2026-10-29
 
 Evidence: `.cache/evidence/native-pointed-container-request-20261029-r11/report.md`.
