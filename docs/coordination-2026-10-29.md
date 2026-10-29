@@ -1,5 +1,22 @@
 # Coordination, 2026-10-29
 
+## Auxiliary outer return and kernel child identity committed
+
+Auxiliary `85ed83f` commits the outer URL/path/file-existence joins below;
+its normal staged hook passes90 checks. Kernel `9faf264` commits the fresh
+spawn namespace joins and pending later404; its normal staged hook passes18
+checks. Both retained coordinator receipts keep stdout/stderr hashes separate
+from the pre-attach qualifications.
+
+Auxiliary r11 is dispatched for the pointed request and next operation; kernel
+r14 follows the actual post-spawn404 destination/consumer and child exec.
+Their exact identities are in the
+[auxiliary receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/aux-r11-dispatch.json)
+and [kernel receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/kernel-r14-dispatch.json).
+Display r9 and HID r4 remain dispatched. These two new committed results queue
+after the active five-result Opus reconciliation. The last confirmed balance
+stays75/63/12 and all four acceptance checks remain false.
+
 ## Kernel fresh spawn namespace join and pending post-spawn lookup
 
 Kernel r13 retains two measured attempts. Spawn outputs guest PID50 and47
