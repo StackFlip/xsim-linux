@@ -1,7 +1,41 @@
 ## Status
-Blocker: Original lsd's asynchronous bundle enumeration returns false and its worker calls setSeedingComplete:NO before returning; the lower enumeration failure remains unmeasured.
-Evidence: .cache/evidence/display-async-seeding-mapdb-20261029-r7/report.md
-Next: Follow the actual lower bundle-enumeration operation that produces Boolean0 and join its return to the original consumer.
+Blocker: Original lsd's containerized-content registration receives an installation proxy error that clears its scan flag and causes enumeration false and setSeedingComplete:NO; the lower connection failure is unmeasured.
+Evidence: .cache/evidence/display-bundle-enumeration-producer-20261029-r8/report.md
+Next: Trace the exact installation error into its original Foundation constructor or connection backend and authenticate the endpoint namespace result.
+
+## Container registration error and incomplete seed, 2026-10-29
+
+Two qualified original runs isolate the failed container scan after successful
+built-in content scan and system save. In the final run, original lsd12924/
+birth3323819 requests com.apple.mobile.installd with options0 on worker13118/
+birth3375650. The installation connection and proxy are nonnull and their
+identities match the actual lower registration request. The asynchronous error
+handler runs on thread13130/birth3375942. Its exact error pointer and bytes flow
+through the original completion, zero-store, noteRebuildError: and final result.
+The same scan cell changes01 to00; enumeration returns0, the original worker
+consumes0, calls setSeedingComplete:NO and returns. Seventeen join checks pass.
+Foundation's error constructor and lower connection failure remain unmeasured.
+No peer audit identity or provider repair is assigned. Mapdb Cocoa4097 text
+pids122/125 remain separate from these authenticated Linux identities.
+
+Eight predecessor hashes,593 files and qualification inputs verify. Both new
+frozen originals pass111 pre-attach checks;14 affected tests pass with ordinary
+signal, trap, fault and separate worker. Both original observers finish without
+error. All preparations/refusals are retained, including two synthetic pointer
+fixture failures and a missing receipt-directory refusal. No full discovery or
+repeated private-index hook. Controllers finish with failure null and broader
+observation_qualified false. Five staging reversals and observer cleanup pass;
+three existing managed-service removal errors remain recorded separately.
+
+Automatic and independent accepted restoration pass supervisor13338/birth3385666,
+server13346/birth3385677, ten providers,687 assets, owner/Mach/input/bridge and
+quiet checks. Bridge2975466 remains live. Unchanged202ba975/display-l10-prefix;
+no provider repair, new prefix, shared gate or metric edit. Packed-layout30ae81a
+remains uninstalled. Changes are unstaged; commit pending coordinator.
+Saved provider stops and GLM small-task-only through2026-11-02T10:00Z hold.
+Evidence: `.cache/evidence/display-bundle-enumeration-producer-20261029-r8/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Asynchronous seeding worker and completion, 2026-10-29
 

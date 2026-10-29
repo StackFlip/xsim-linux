@@ -81,4 +81,87 @@ def extend_config(c):
     add('seeding_write_return', 0xb7c5d, dict(raw_rax='rax'))
     add('seeding_completion', 0xb7cb1, dict(group='rdi'), ['seeding_worker_return'])
     add('seeding_worker_return', 0xb7cce, dict(caller='word(rsp)'), once=False, finish=True)
+    # Bound the inner enumeration trace to the authenticated worker continuation.
+    # Keep the caller consumer while replacing the outer return watch until the
+    # timed rebuild returns. No object messages are injected by the observer.
+    inner = []
+    def lower(name, vm, capture, following=(), **kw):
+        inner.append(name)
+        add(name, vm, capture, following, **kw)
+    s['enumerate_entry']['static_add'] = ['stats_request']
+    lower('stats_request', 0x50ff6, dict(receiver='rdi', caller='return_chain(rbp)'), ['stats_result'])
+    lower('stats_result', 0x50ffb, dict(value='rax', object='opaque(rax,64)'), ['rebuild_request'])
+    lower('rebuild_request', 0x5105a, dict(receiver='rdi', block='rsi',
+        invoke='word(rsi+16)', result_cell='word(rsi+40)',
+        result_before='opaque(word(rsi+40),32)'), ['rebuild_response','rebuild_body'], remember=True)
+    lower('rebuild_body', 0x510c8, dict(block='rdi', invoke='word(rdi+16)',
+        stats='word(rdi+32)', result_cell='word(rdi+40)'), ['rebuild_context_request'])
+    lower('rebuild_context_request', 0x51136, dict(receiver='rdi', stats='rsi', block='rdx',
+        invoke='word(rdx+16)'), ['rebuild_context_body'])
+    lower('rebuild_context_body', 0x51153, dict(block='rdi', context='rsi',
+        context_object='opaque(rsi,128)'), ['scan_request'], remember=True)
+    lower('scan_request', 0x51258, dict(receiver='rdi', block='rsi', invoke='word(rsi+16)'), ['workspace_request'])
+    lower('workspace_request', 0x515ab, dict(receiver='rdi', selector='string(rsi)'), ['workspace_result'])
+    lower('workspace_result', 0x515b5, dict(value='rax', object='opaque(rax,128)'), ['content_request'], remember=True)
+    lower('content_request', 0x51612, dict(receiver='rdi', selector='string(rsi)',
+        block='rdx', invoke='word(rdx+16)', error_out='rcx', error_before='opaque(rcx,8)',
+        object='opaque(rdi,128)', caller='return_chain(rbp)'), ['content_response'], remember=True)
+    lower('content_response', 0x51618, dict(boolean='rax & 255',
+        error='word(saved["content_request"]["error_out"])',
+        error_object='opaque(word(saved["content_request"]["error_out"]),128)'), ['scan_stored'], remember=True)
+    lower('scan_stored', 0x51634, dict(cell='rax', value='opaque(rax+24,1)'), ['save_context_request','scan_error'])
+    lower('scan_error', 0x516a8, dict(context='rdi', error='rsi', object='opaque(rsi,128)'))
+    lower('save_context_request', 0x518c8, dict(context_out='rdi', error_out='rsi',
+        context_before='opaque(rdi,8)', error_before='opaque(rsi,8)'), ['save_context_response'],
+        remember=True, remove=['scan_error'])
+    lower('save_context_response', 0x518cd, dict(boolean='rax & 255',
+        context='word(saved["save_context_request"]["context_out"])',
+        error='word(saved["save_context_request"]["error_out"])',
+        error_object='opaque(word(saved["save_context_request"]["error_out"]),128)'), ['container_scan_request'])
+    lower('container_scan_request', 0x51411, dict(receiver='rdi',block='rsi',invoke='word(rsi+16)'), ['final_scan_results'])
+    lower('final_scan_results', 0x51429, dict(error='r15',error_object='opaque(r15,128)',
+        system_scan='opaque(word(rbp-0x68)+24,1)',
+        system_save='opaque(word(rbp-0x88)+24,1)',
+        container_scan='opaque(word(rbp-0x48)+24,1)'), ['enumeration_store'])
+    lower('enumeration_store', 0x514a6, dict(boolean='rax & 255', cell='rcx',
+        outer_cell='saved["rebuild_request"]["result_cell"]'))
+    # The return retires any unexecuted optional inner branch as well.
+    add('rebuild_response', 0x5105f, dict(result='opaque(word(saved["rebuild_request"]["result_cell"]+8)+24,1)'),
+        ['enumerate_return'], remove=inner)
+    c['images']['icl'] = dict(image='/RuntimeRoot/System/Library/PrivateFrameworks/InstalledContentLibrary.framework/InstalledContentLibrary', sha256='333b174d277e13ccb80a563955359c14239e66ed7b62a913b147a4be046ba563', text_vm=0, fat_offset=16384)
+    s['container_scan_request'].update(static_add=['registration_options'],
+        remove=['enumerate_consumer','rebuild_response'])
+    lower('registration_options', 0x519b8, dict(receiver='rdi',selector='string(rsi)',uid='rdx & 0xffffffff'), ['container_registration'])
+    lower('container_registration', 0x51a4d, dict(receiver='rdi',selector='string(rsi)',
+        options='rdx',options_object='opaque(rdx,128)',block='rcx',invoke='word(rcx+16)',
+        context='word(rcx+32)',cell='word(rcx+48)'),
+        ['container_registration_return','installation_connection','container_callback'], remember=True)
+    def iclstage(name, vm, capture, following=(), **kw):
+        lower(name,vm,capture,following,**kw);s[name]['image']='icl'
+    iclstage('installation_connection', 0x3cf8f, dict(receiver='rdi',selector='string(rsi)',error_out='rdx'),
+        ['connection_namespace'], remember=True)
+    iclstage('connection_namespace', 0x3cdc1, dict(receiver='rdi',selector='string(rsi)',
+        service='rdx',service_object='opaque(rdx,64)',service_bytes='opaque(word(rdx+16),128)',options='rcx'),
+        ['connection_initialized'], remember=True)
+    iclstage('connection_initialized', 0x3cdc7, dict(value='rax',object='opaque(rax,320)'),
+        ['installation_connected'], remember=True)
+    iclstage('installation_connected', 0x3cf9d, dict(value='rax',
+        error='word(saved["installation_connection"]["error_out"])',
+        object='opaque(rax,320)'), ['registration_proxy'], remember=True)
+    iclstage('registration_proxy', 0x3d059, dict(receiver='rdi',selector='string(rsi)',
+        block='rdx',invoke='word(rdx+16)'), ['registration_proxy_result','installation_error'], remember=True)
+    iclstage('registration_proxy_result', 0x3d064, dict(value='rax',object='opaque(rax,320)'), ['installation_request'], remember=True)
+    iclstage('installation_request', 0x3d07a, dict(receiver='rdi',selector='string(rsi)',
+        options='rdx',block='rcx',invoke='word(rcx+16)',caller='return_chain(rbp)'))
+    iclstage('installation_error', 0x3d172, dict(block='rdi',error='rsi',
+        object='opaque(rsi,128)',completion='word(rdi+32)',invoke='word(word(rdi+32)+16)',caller='word(rsp)'), remember=True)
+    lower('container_registration_return', 0x51a53, dict(raw_rax='rax'))
+    lower('container_callback', 0x51a9a, dict(block='rdi',error='rsi',object='opaque(rsi,128)',
+        context='word(rdi+32)',cell='word(rdi+48)',caller='word(rsp)'),
+        ['container_error_store','final_scan_results'], remember=True,
+        remove=['installation_error','registration_proxy','registration_proxy_result','installation_request'])
+    lower('container_error_store', 0x1beef8, dict(error='rsi',cell='rax',before='opaque(rax+24,1)'), ['container_error_record'])
+    lower('container_error_record', 0x1bce99, dict(context='rdi',error='rsi',object='opaque(rsi,128)'))
+    s['final_scan_results'].update(static_add=['enumeration_store','rebuild_response','enumerate_consumer'],
+        remove=['container_error_store','container_error_record','container_registration_return'])
     return c

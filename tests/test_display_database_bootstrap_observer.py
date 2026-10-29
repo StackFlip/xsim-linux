@@ -16,7 +16,7 @@ ORDER=['directory_request','directory_conversion','directory_converted','directo
        'filter_branch','filter_tail','public_entry','adapter_entry','adapter_at','attribute_copy',
        'option_filter','adapter_return','public_return','directory_lower_return','directory_producer','directory_error_create',
        'directory_error_created','directory_produced','directory_result','error_domain','error_code',
-       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result','false_request','false_query','false_response','false_path','false_result','false_release','sync_request','sync_result','context_result','context_set','context_get','bootstrap_request','bootstrap_entry','bootstrap_lower_request','bootstrap_lower_response','bootstrap_block_call','builder_init','builder_initialized','builder_request','seeding_dispatch','seeding_worker','enumerate_entry','enumerate_return','enumerate_consumer','seeding_write','seeding_write_callback','seeding_write_selector','seeding_write_return','seeding_completion','seeding_worker_return']
+       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result','false_request','false_query','false_response','false_path','false_result','false_release','sync_request','sync_result','context_result','context_set','context_get','bootstrap_request','bootstrap_entry','bootstrap_lower_request','bootstrap_lower_response','bootstrap_block_call','builder_init','builder_initialized','builder_request','seeding_dispatch','seeding_worker','enumerate_entry','stats_request','stats_result','rebuild_request','rebuild_body','rebuild_context_request','rebuild_context_body','scan_request','workspace_request','workspace_result','content_request','content_response','scan_stored','scan_error','save_context_request','save_context_response','container_scan_request','registration_options','container_registration','installation_connection','connection_namespace','connection_initialized','installation_connected','registration_proxy','registration_proxy_result','installation_request','installation_error','container_registration_return','container_callback','container_error_store','container_error_record','final_scan_results','enumeration_store','rebuild_response','enumerate_return','enumerate_consumer','seeding_write','seeding_write_callback','seeding_write_selector','seeding_write_return','seeding_completion','seeding_worker_return']
 
 class DirectoryTests(unittest.TestCase):
     def configuration(self):
@@ -42,10 +42,12 @@ class DirectoryTests(unittest.TestCase):
                 if n == 'seeding_worker':
                     assembly += ['leave','ret','.global worker_capture','worker_capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp']
                 assembly += ['lea data(%rip),%rdi','lea data(%rip),%rsi','lea data(%rip),%rdx','lea data(%rip),%rax','lea data(%rip),%rbx','lea data(%rip),%r9','lea data(%rip),%r12','lea data(%rip),%r13','mov $32,%ecx','mov $32,%r8d','mov $32,%r9d','.global s%d'%i,'s%d: nop'%i]
+                if n in ('content_request','final_scan_results','rebuild_response','container_registration','installation_connection','registration_proxy','installation_request','installation_error','container_callback','container_error_store'):
+                    assembly[-2:-2] = ['lea data(%rip),%rcx','lea data(%rip),%r15','lea data(%rip),%r14','mov %rcx,-0x68(%rbp)','mov %rcx,-0x88(%rbp)','mov %rcx,-0x48(%rbp)']
                 if n in ('directory_producer','directory_error_create','filter_branch'):
                     displacement={'directory_producer':0x337d8-0x211ac,'directory_error_create':0x337c0-0x15077,'filter_branch':0x37cc8-0x261a0}[n]
                     assembly+=['jmp skip%d'%i,'.org s%d+%d'%(i,displacement),'.quad slot','skip%d:'%i]
-            assembly+=['leave','ret','.global legacy_site','legacy_site: nop','.data','slot: .quad data','data: .zero 4096']
+            assembly+=['leave','ret','.global legacy_site','legacy_site: nop','.data','slot: .quad data','data: .quad data,data,data,data,data,data', '.zero 4096']
             (d/'a.S').write_text('\n'.join(assembly)+'\n')
             (d/'a.c').write_text(r'''#define _GNU_SOURCE
 #include <pthread.h>
