@@ -1324,3 +1324,73 @@ result, the display metrics refresh followed by the kernel refresh, or a
 provider stop.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Auxiliary next libxpc pairs and committed tree reconciliations
+
+Committed auxiliary `1f1ed47` measures original lsd 127/birth 2786624 executing
+36 next libxpc call 0x237ef/return 0x237f4 pairs after the retained
+call 0x289ef/return 0x289f4. Each pair brackets one transport return with matching
+process/thread births and stack pointer. Thirty-four caller returns are 0;
+two are raw 268451844. Twenty-eight requests carry com.apple.diagnosticd.
+The selected diagnosticd pair preserves the exact 172-byte request and all
+108 declared response bytes in the retained 172-byte buffer, including extra
+buffer bytes, with no OOL descriptors; transport and original caller return 0.
+Service status remains undecoded and lookup success is unproved. The final
+pair requests com.apple.cfprefsd.daemon; 212 transport entries and 211 returns
+leave a receive-only main-thread operation, for which no request is invented.
+No userContainerURL entry, request, response or external return, volume receiving,
+registration completion or backend diagnosis follows. CoreServices 0xc0f99
+remains a static stack/byte candidate, not an executed external return.
+See the [report](../.cache/evidence/native-user-container-continuation-20261029-r6/report.md),
+[final verification](../.cache/evidence/native-user-container-continuation-20261029-r6/final-verification.json)
+and [diagnosticd join](../.cache/evidence/native-user-container-continuation-20261029-r6/diagnosticd-join.json).
+
+Three original attempts and one preparation refusal remain distinct. The first
+original lsd executes the retained pair but never executes the armed Foundation
+site; attempt 2 refuses namespace preparation before original launch. Attempt 3
+launchd_sim receives SIGFPE before main, with no assigned fault cause; final
+attempt 4 uses unchanged qualified source 3 without the optional parent observer.
+Both lsd detaches verify TracerPid 0; the exited parent is not a successful detach.
+Four hardware sites, one lsd debugger and the helper, 180-second continuation
+and cleanup bounds remain unchanged. Initial import-path refusal and the first
+141-check qualification's mock-path error remain recorded; corrected sources 2
+and 3 each pass 141 checks with zero skips before original use. These differ
+from the 87 normal staged checks. Three 594-file frozen generations and six
+returned hashes verify, as do R5's four retained 594-file generations.
+All four transaction restorations, two restart equalities and independent final
+provider/device/exposure metadata/bytes/account equality pass with quiet census;
+auxiliary ends stopped, exit 137. Full mutable-prefix equality and complete
+R5 DATA-tree equality remain unproved; no broad discovery runs.
+
+The serialized tree reconciliations are
+[display `a011b91`](metrics/blocker-ledger.md#display-database-bootstrap-r5-2026-10-29)
+for `2166b3e`,
+[kernel `dd4e350`](metrics/blocker-ledger.md#kernel-zero-size-receive-r7-2026-10-29)
+for `bc7f30d`, and
+[auxiliary `2cbf0e3`](metrics/blocker-ledger.md#auxiliary-next-libxpc-caller-r6-2026-10-29)
+for `1f1ed47`. The latest [cached tree](../.cache/visuals/blocker-tree.html)
+SHA-256 is `d4a34e52cc5de92d22ece6f225d2cfa49904b5ac3265e0b7016a76eacc7c0853`.
+It now covers every committed owner result, preserving hover behavior and
+inferred/stale markings. Committed metrics retain 18 daily rows and a balance
+of 75 new, 63 cleared and 12 remaining; October 29 adds one and clears one.
+GUI acceptance stays 0/4, with no current green full suite. Packed-layout
+contract `30ae81a` remains offline and uninstalled.
+
+Only these live scopes remain pending, excluded from completed-result claims:
+
+- Kernel `.cache/evidence/filesystem-identity-host-event-route-20261029-r8/`.
+- Display `.cache/evidence/display-false-branch-database-20261029-r6/`.
+- Auxiliary `.cache/evidence/native-container-system-path-20261029-r7/`.
+
+This offline update changes only this note and one contiguous PORTING gate row.
+Validation is document and diff review against committed records and the cited
+R6 evidence; no polling, uncommitted evidence ingestion, source/metrics/HTML
+edits, containers, tests, staging, commits or delegation. Commit remains pending
+the coordinator. The next trigger is a committed owner result or provider stop;
+auxiliary next measures the executed container-system-path caller before
+userContainerURL, preserving the next caller witness and pending receive within
+unchanged bounds. Saved stops and the GLM small-task-only restriction through
+2026-11-02T10:00Z remain in force; this research child starts no fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
