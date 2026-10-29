@@ -1,7 +1,53 @@
 ## Status
-Blocker: Original lsd calls systemContainerURL and its system-path function, but the outer return and following path/file operation remain unobserved.
-Evidence: .cache/evidence/native-system-url-outer-continuation-20261029-r9/report.md
-Next: Measure the authenticated systemContainerURL caller's outer return, object identity and complete next executed operation toward userContainerURL.
+Blocker: Original lsd returns systemContainerURL and accepts its path, but the pointed-to system-path request bytes and following userContainerURL operation remain unobserved.
+Evidence: .cache/evidence/native-system-container-response-20261029-r10/report.md
+Next: Capture the actual auxiliary-transport request buffer inside the proved system-path bracket, then follow the operation after fileExistsAtPath: returns true toward userContainerURL.
+
+## Actual outer return and complete path operations, 2026-10-29
+
+Evidence: `.cache/evidence/native-system-container-response-20261029-r10/report.md`.
+Original lsd147/birth3515947 executes systemContainerURL at CoreServices0x16ff9b,
+returns nonnull140408553227936 at0x16ffa1, then calls path at0x16ffb6 and returns
+140408553229376 at0x16ffbc. Exactly that string object is passed to
+fileExistsAtPath: at0x16ffff; its0x170005 return is Boolean1. All paired stack,
+process/thread birth, live instruction and backing-image joins pass. The outer
+object equals the appended URL used by directory creation, whose Boolean is1.
+The nested system-path operation returns the167-byte path for com.apple.lsd.
+Its bracket contains34 transport returns, including a4284-byte path-bearing
+response in the retained16384-byte buffer. Service status is not decoded.
+
+The actual request is behind our auxiliary MIG envelope, not its header bytes.
+The added read-only packed-ABI decoder passes actual synthetic nested transport,
+ordinary signal, trap and fault tests; it has no original execution result.
+Attempt1 retains97 entries/94 returns and three final pending operations,
+error null and checked all-task TracerPid0 detach. Attempts2/3 never attach to
+lsd. Their helper exits1 at122.618151/121.804195seconds remain separate from
+attempt1's121.394635seconds and99.647808second observation. Exactly three
+original attempts; helper, continuation, cleanup and hardware-site bounds stay.
+No fourth replay or inferred backend cause follows. userContainerURL and full
+registration remain unmeasured; the existing completion validator refuses them.
+
+Four594-file source generations exclude Python caches and verify. Source1 and
+source4 pass144 focused checks; source4 passes144 again through the launcher
+before attempt3. Two unused receiver preparations pass146 checks each and stay
+frozen in evidence; their changes are removed from the returned working diff.
+R9's three594-file generations and R8's three594-file generations and witnesses
+verify. Historical missing-entry, receive-only, failed-detach and66-output
+omission records stay untouched. R9's new own-container receipt for those66
+outputs is pinned separately; no host sudo or full DATA claim occurs.
+
+All three transaction restorations and independent provider/device/exposure/
+account-byte comparisons pass. Final scoped output hashing and stopped137 are
+recorded in the report and final-verification receipt. Existing va1p,
+provider65425a4d and serverb8940fae stay unchanged. No new prefix, changed provider
+set, Apple edit, other-owner mutation, broad discovery or private-index hook.
+Full mutable-prefix equality and current full-suite passage are not claimed.
+Only this note, the user observer and its test remain changed by this work.
+Shared PORTING/metrics updates, normal staged checks and commit remain for the
+coordinator. No staging, commit, push, messages or delegation. Saved provider
+stops and GLM restriction through2026-11-02T10:00Z remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Executed outer system-container caller, 2026-10-29
 

@@ -33,12 +33,14 @@ class Qualification(RegistrationObserverTests):
 static void signal_handler(int s){}
 static unsigned char body[3039]="representative trampoline OOL";
 struct __attribute__((packed)) packet {uint32_t bits,size,remote,local,voucher;int32_t id;uint32_t count;uint64_t address;uint8_t dealloc,copy,pad,type;uint32_t length;unsigned char tail[48];};
+struct __attribute__((packed,aligned(4))) aux {uint32_t h[8];uint64_t message;uint32_t options,send,receive,port,timeout,priority;uint64_t receive_message,send_aux;uint32_t send_aux_size;uint64_t receive_aux;uint32_t receive_aux_size;};
+static struct aux aux;
 static struct packet p={0x80001513,92,5123,1543,0,704,1,0,0,1,0,1,3039};
-__attribute__((noinline)) long transport(void*a,long options,long send,long receive,long port,long timeout,long priority,void*out){return 0;}
+__attribute__((noinline)) long transport(void*a,long options,long send,long receive,long port,long timeout,long priority,void*out){uint32_t*q=a;if(q[5]==716207){q[1]=40;q[5]=716307;q[8]=q[9]=0;}return 0;}
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -119,6 +121,17 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertEqual(returned['raw_result'],0)
             self.assertEqual(len(entry['lifetime']),4)
             self.assertEqual(record['user_pending'],[])
+            aux_entry=next(e['transport'] for e in record['events'] if e['kind']=='entry' and e['transport']['auxiliary'])
+            self.assertEqual(aux_entry['auxiliary']['packet']['id'],704)
+            aux_return=next(e['transport'] for e in record['events'] if e['kind']=='return' and e['transport']['auxiliary_response'])
+            self.assertEqual(aux_return['auxiliary_response']['id'],704)
+            receive=next(e['transport'] for e in record['events'] if e['kind']=='entry' and e['transport']['options']==2)
+            self.assertIsNone(receive['packet'])
+            self.assertEqual(receive['preceding_send']['packet']['id'],704)
+            self.assertLess(receive['preceding_send']['sequence'],receive['sequence'])
+            self.assertEqual(receive['preceding_return']['raw_result'],0)
+            self.assertIn('outer_call',receive)
+            self.assertTrue(any(e['transport']['outer_call'] for e in record['events'] if e['kind']=='entry'))
             directory=next(e for e in record['events'] if e['kind']=='directory_return')
             self.assertTrue(directory['owner']['lifetime_matches']);self.assertTrue(directory['owner']['stack_matches'])
             self.assertEqual(directory['boolean'],0)

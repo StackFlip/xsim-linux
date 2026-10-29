@@ -12,6 +12,9 @@ def outer_end(r):
     entry=outer_calls.pop(user_key(),None)
     return dict(entry=entry,lifetime_matches=bool(entry and entry['lifetime']==user_key()),stack_matches=bool(entry and entry['rsp']==r['rsp']),raw_result=r['rax'])
 user_pending={}
+user_last_send={}
+user_last_return={}
+user_sequence=0
 user_owner=None
 user_owners={}
 def owner_begin(r,size=5):
@@ -68,21 +71,37 @@ def user_key():
         raw=pathlib.Path(path).read_text()
         return raw[raw.rindex(')')+2:].split()[19]
     return (pid,birth('/proc/%d/stat'%pid),tid,birth('/proc/%d/task/%d/stat'%(pid,tid)))
+def user_aux_request(address,size):
+    if size!=96:return None
+    raw=memory(address,96)
+    def field(off,n=4):return int.from_bytes(raw[off:off+n],'little')
+    if field(20)!=716207:return None
+    message=field(32,8);option=field(40);send=field(44);receive=field(48)
+    return dict(message=message,options=option,send_size=send,receive_size=receive,receive_port=field(52),receive_address=field(64,8) or message,
+        packet=packet(memory,message,send) if option & 1 else None,abi='native/mach_msg_aux.c packed request')
 def user_enter(r):
-    key=user_key()
-    entry=dict(original_call=user_owners.get(key),lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
+    global user_sequence
+    key=user_key();user_sequence+=1
+    entry=dict(auxiliary=user_aux_request(r['rdi'],r['rdx']) if r['rsi'] & 1 else None,sequence=user_sequence,outer_call=outer_calls.get(key),preceding_send=user_last_send.get(key),preceding_return=user_last_return.get(key),original_call=user_owners.get(key),lifetime=key,options=r['rsi'],send_size=r['rdx'],receive_size=r['rcx'],
         receive_port=r['r8'],receive_address=word(r['rsp']+16) or r['rdi'],
         caller=word(r['rsp']),caller_code=opaque(word(r['rsp']),32),entry_rsp=r['rsp'],frames=user_frames(),frame_pointers=user_chain(r),
         packet=packet(memory,r['rdi'],r['rdx']) if r['rsi'] & 1 else None,
         backtrace=gdb.execute('bt 32',to_string=True))
+    if r['rsi'] & 1:
+        user_last_send[key]={n:entry[n] for n in ('sequence','lifetime','options','send_size','receive_size','receive_port','packet','original_call','outer_call')}
     user_pending[key]=entry
     return entry
 def user_leave(r):
     entry=user_pending.pop(user_key(),None)
-    return dict(entry=entry,raw_result=r['rax'],
-        response=packet(memory,entry['receive_address'],entry['receive_size'])
-            if entry and r['rax']==0 and entry['options'] & 2 else None,
-        backtrace=gdb.execute('bt 32',to_string=True))
+    response=packet(memory,entry['receive_address'],entry['receive_size']) if entry and r['rax']==0 and entry['options'] & 2 else None
+    auxiliary=entry.get('auxiliary') if entry else None
+    auxiliary_response=None
+    if auxiliary and response and response['id']==716307:
+        raw=bytes.fromhex(response['hex'])
+        if len(raw)>=40 and int.from_bytes(raw[32:40],'little')==0 and auxiliary['options'] & 2:
+            auxiliary_response=packet(memory,auxiliary['receive_address'],auxiliary['receive_size'])
+    user_last_return[user_key()]=dict(sequence=entry['sequence'] if entry else None,raw_result=r['rax'],response=response)
+    return dict(entry=entry,raw_result=r['rax'],response=response,auxiliary_response=auxiliary_response,backtrace=gdb.execute('bt 32',to_string=True))
 def user_wait():
     # Breakpoint.stop can run before sibling threads have stopped. Keep the
     # operation event even when this optional diagnostic cannot inspect them.
@@ -249,7 +268,7 @@ def render(config,source_root=None):
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, outer_begin=outer_begin, outer_end=outer_end,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_aux_request=user_aux_request, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, outer_begin=outer_begin, outer_end=outer_end,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")

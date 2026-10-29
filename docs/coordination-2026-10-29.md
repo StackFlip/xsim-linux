@@ -1,5 +1,32 @@
 # Coordination, 2026-10-29
 
+## Auxiliary outer URL return and complete path/file operation
+
+Auxiliary r10 authenticates the `systemContainerURL` outer return at0x16ffa1,
+its exact returned object reaching `path`, and that result reaching
+`fileExistsAtPath:` with Boolean1. All stack/lifetime/image and object joins
+pass. The nested system-path call returns167 bytes after34 transport returns;
+the path-bearing response contains4284 bytes. No send is invented for its
+receive-only operation. The pointed-to request behind the auxiliary MIG
+envelope remains unmeasured: the qualified decoder was added later, and neither
+subsequent original attempt attached. See the
+[report](../.cache/evidence/native-system-container-response-20261029-r10/report.md)
+and [verification](../.cache/evidence/native-system-container-response-20261029-r10/final-verification.json).
+
+Three originals are retained; only attempt1 has a checked detach. Four frozen
+594-file source generations and all returned/report and qualification hashes
+verify. The used and final observer suites pass144 checks; unused receiver
+preparations pass146 separately and are removed from the returned diff.
+All transactions and independent provider/device/exposure/account comparisons
+restore; auxiliary ends stopped137. The new r8 read-only66-output receipt and
+historical omission limits remain separate, with no full DATA-tree claim.
+The next auxiliary capture must obtain the pointed-to request and follow the
+operation after file existence toward `userContainerURL`.
+
+Kernel r13 has returned for separate integration; display r9 and HID r4 remain
+dispatched. This auxiliary result is queued after the active five-result Opus
+reconciliation. Counts and acceptance remain pending those evidence decisions.
+
 ## HID alias result committed and five-result tree reconciliation dispatched
 
 HID `b0cc0ab` records the relative alias result below; its coordinator normal
