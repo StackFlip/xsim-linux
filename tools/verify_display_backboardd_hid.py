@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Measure original backboardd on the isolated owner with production Qt/XTEST input."""
+import argparse
+import json
+import os
+from pathlib import Path
+import plistlib
+import socket
+import struct
+import subprocess
+import time
+import uuid
+import run_display_hid_aux as owner
+from run_display_hid_aux import A,B,D,E,G,O,P,ROOT,S,RUNTIME,record,save,sha,frozen
+
+g=lambda p:'/Volumes/SystemRoot'+str(p)
+BR=B/'display-host-bridge-installable-v3/bridge'
+HAND=B/'display-ca-identity-host-handoff-v2'
+ADD=B/'display-sfb-iosurface-padding-addon-v2'
+OLD=B/'evidence/display-state-control-20261025-r5/attempt3'
+C=A/'configuration'
+
+def rebase(v,replacements):
+    if isinstance(v,str):
+        for old,new in replacements:v=v.replace(old,new)
+        return v
+    if isinstance(v,list):return [rebase(x,replacements) for x in v]
+    if isinstance(v,dict):return {rebase(k,replacements):rebase(x,replacements) for k,x in v.items()}
+    return v
+
+def stage():
+    from prepare_simulator_bootstrap import prepare
+    m=json.loads((OLD/'configuration/manifest.json').read_text());env=json.loads((OLD/'configuration/environment.json').read_text())
+    uid=str(uuid.uuid4());device=A/'device'
+    prepare(B/'host-runtime-mount'/__import__('run_display_hid_aux').SUFFIX,device,g(O),str(P),'xsim-display-aux',uid,'ui','/home/sal',framebuffer_framework=env['SIMULATOR_FRAMEBUFFER_FRAMEWORK'],hid_system_manager=env['SIMULATOR_HID_SYSTEM_MANAGER'],device_type_profile=Path(m['source_files'][0]['device_type_profile']),device_name='iPhone 17e',container_user='root')
+    replacements=[('xsim-display','xsim-display-aux'),(str(OLD/'configuration'),str(C)),(str(OLD/'oslog'),str(A/'oslog')),(m['prefix'],str(P)),(m['darwin_runtime_root'],g(O)),(m['data_root'],str(device/'data')),(m['device_udid'],uid),('6d9e9396-3ecf-4ed2-8ff6-dbd0cc34934b',uid)]
+    C.mkdir();(A/'oslog').mkdir()
+    frozen(OLD/'spawn-adapter-snapshot')
+    for name in m['generated_files']:
+        src=OLD/'configuration'/name;out=C/name;out.parent.mkdir(parents=True,exist_ok=True)
+        raw=src.read_bytes()
+        if name.endswith('.plist'):out.write_bytes(plistlib.dumps(rebase(plistlib.loads(raw),replacements)))
+        elif name.endswith('.json'):out.write_text(json.dumps(rebase(json.loads(raw),replacements),indent=2)+'\n')
+        else:
+            text=raw.decode()
+            for old,new in replacements:text=text.replace(old,new)
+            out.write_text(text)
+    m=rebase(m,replacements);m['container']='xsim-display-aux';m['generated_files']={name:sha(C/name) for name in m['generated_files']}
+    (C/'manifest.json').write_text(json.dumps(m,indent=2)+'\n');save('configuration',m)
+    return m
+
+def wait_text(path,needle,seconds=35):
+    until=time.monotonic()+seconds
+    while time.monotonic()<until:
+        if path.exists() and needle in path.read_text(errors='replace'):return
+        time.sleep(.1)
+    raise TimeoutError(str(path)+': '+needle)
+
+def census(name):
+    return json.loads(record(name,D+['python3','/workspace/tools/observe_display_backboardd_hid.py']))
+
+def main():
+    global E
+    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(2,3,4,5),required=True);args=parser.parse_args()
+    E=E/('attempt'+str(args.attempt));E.mkdir(exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(E/'previous-logs.tar'),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    m=stage() if not C.exists() else json.loads((C/'manifest.json').read_text())
+    labels=[];streams=[];processes=[];registered=loaded=False;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
+    launch=g(BR/'launchctl-context');inject=lambda names:':'.join(g(BR/n) for n in names)
+    rv=g(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous');client=g(O/'usr/lib/system/host/liblaunch_sim.dylib')
+    def start(name,cmd,env=None):
+        out=(E/(name+'.stdout')).open('x');err=(E/(name+'.stderr')).open('x');streams.extend([out,err]);p=subprocess.Popen(cmd,stdout=out,stderr=err,env=env);processes.append(p);save(name+'-start',dict(command=cmd,pid=p.pid,unix_time=time.time()));return p
+    try:
+        assert not census('originals-before')
+        xv=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','800x1000x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=(E/'xvfb.stderr').open('w'),text=True);processes.append(xv)
+        display=':'+xv.stdout.readline().strip();environment=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
+        viewer=start('viewer',[str(HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(E/'frame.json'),'--timeout','600'],environment)
+        end=time.monotonic()+15
+        while not frame.exists():
+            assert viewer.poll() is None and time.monotonic()<end;time.sleep(.1)
+        base=['XSIM_HOST_BOOTSTRAP_CONTEXT=inherited','DYLD_FORCE_FLAT_NAMESPACE=1','DYLD_FRAMEWORK_PATH='+g(BR)]
+        hosts={
+            'surface':['DYLD_LIBRARY_PATH='+g(ADD),'DYLD_FRAMEWORK_PATH='+g(ADD)+':'+g(BR),'XSIM_HOST_XPC_STRING_WIRE=1','DYLD_INSERT_LIBRARIES='+inject(['XsimUlock.dylib','XsimXPCShmem.dylib','XsimXPCStringWire.dylib']),g(ADD/'iosurface-remote-server'),'--service','com.apple.IOSurface.Remote'],
+            'sfb':['SIMULATOR_FRAMEBUFFER_FRAMEWORK=1','XSIM_SFB_TRACE_WIRE=1','DYLD_LIBRARY_PATH='+g(HAND),'DYLD_INSERT_LIBRARIES='+inject(['XsimLog.dylib','XsimWeakMap.dylib','XsimFence.dylib','XsimUlock.dylib']),g(B/'display-hid-touch-property-host-handoff-20261024-sol-r1/sfb-listener'),'com.apple.CoreSimulator.SimFramebufferServer',g(frame),'--runtime','--width','1170','--height','2532','--scale','3','--refresh-centihz','14388','--display-name','LCD','--apple-library',g(B/'apple-system26/Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/Frameworks/SimFramebuffer.framework/Versions/A/SimFramebuffer'),'--trace-origin','1'],
+            'hid':['XSIM_INDIGO_TRACE_ORIGIN=1',g(BR/'indigo-input-bridge'),g(inp)]}
+        for name,args in hosts.items():
+            label='org.xsim.DisplayHIDAux.r1.'+name;labels.append(label)
+            record('submit-'+name,G+[launch,'submit','-l',label,'-o',g(A/(name+'.log')),'-e',g(A/(name+'.log')),'--','/usr/bin/env',*base,*args])
+            wait_text(A/(name+'.log'),{'surface':'IOSurface.Remote ready','sfb':'presentation listener ready','hid':'registration listener ready'}[name])
+        record('prepare-tmp',G+['/bin/mkdir','-p','/private/var/tmp']);record('prepare-tmp-mode',G+['/bin/chmod','1777','/private/var/tmp'])
+        record('configuration-root-owner',D+['chown','-R','root:root',str(C),str(A/'device')])
+        record('device-user-owner',D+['chown','-R','1000:1000',str(A/'device/data')])
+        record('configuration-safe-mode',D+['chmod','-R','go-w',str(C)])
+        parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--parent-watch'])
+        loaded=True;record('load-original',G+['/bin/launchctl','load',g(C/'parent-job.plist')])
+        registered=True;record('register-parent',G+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']])
+        end=time.monotonic()+240;bb=None
+        while time.monotonic()<end:
+            rows=census('census-'+str(time.monotonic_ns()))
+            candidates=[r for r in rows if r['argv'].strip().endswith('/usr/libexec/backboardd')]
+            log=A/'oslog/com.apple.backboardd.stderr.log'
+            if candidates and log.exists() and 'startup complete' in log.read_text(errors='replace'):
+                bb=candidates[0];break
+            time.sleep(2)
+        if not bb:raise RuntimeError('original backboardd startup complete not observed within 240 seconds')
+        save('backboardd-startup',bb)
+        observer=start('observer',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--pid',str(bb['pid']),'--birth',bb['birth']])
+        wait_text(E/'observer.stdout','HID_OBSERVER_ARMED')
+        window=record('qt-window-search',['env','DISPLAY='+display,'xdotool','search','--all','--onlyvisible','--pid',str(viewer.pid),'--name','^IOSurface transport diagnostic$']).splitlines()[0]
+        actual=record('qt-window-owner',['env','DISPLAY='+display,'xdotool','getwindowpid',window]).strip();assert actual==str(viewer.pid)
+        # An explicit Linux transport fixture establishes geometry, never an Apple frame.
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+            sock.connect(str(frame));sock.sendall(struct.pack('<IIIIQIIIIQ',0x46535358,1,48,1,999,16,16,64,0x42475241,1024)+bytes((64,64,64,255))*256)
+        geometry=record('qt-geometry',['env','DISPLAY='+display,'xdotool','getwindowgeometry','--shell',window]);geo=dict(l.split('=',1) for l in geometry.splitlines());w,h=int(geo['WIDTH']),int(geo['HEIGHT']);fit=min(w,h)
+        for name,args in [('focus',['windowfocus','--sync',window]),('move',['mousemove','--window',window,str((w-fit)//2+fit//4),str((h-fit)//2+fit*3//4)]),('down',['mousedown','1']),('up',['mouseup','1'])]:
+            record('qt-'+name,['env','DISPLAY='+display,'xdotool',*args]);time.sleep(.3)
+        time.sleep(5);save('after-input',census('after-input-census'))
+        # Signal the owned GDB, whose detach leaves the original running.
+        record('observer-interrupt',D+['pkill','-INT','-x','gdb']);observer.wait(timeout=20)
+        save('measurement',dict(pointer_generated=True,consumer_verified='HID_SITE dispatch' in (E/'observer.stdout').read_text(),backboardd=bb,acceptance=[False]*4,fixture='Linux transport viewport, not an Apple frame'))
+    except BaseException as ex:
+        import traceback
+        save('failure',dict(error=repr(ex),traceback=traceback.format_exc()));raise
+    finally:
+        save('cleanup-start',dict(unix=time.time()))
+        record('detach-gdb',D+['pkill','-INT','-x','gdb'],check=False)
+        if registered:record('unregister',G+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'unregister-parent',client,m['parent_service']],check=False)
+        if loaded:record('unload',G+['/bin/launchctl','unload',g(C/'parent-job.plist')],check=False)
+        # Only original processes in this private container are eligible for cleanup.
+        for row in census('cleanup-survivors'):
+            record('cleanup-'+str(row['pid']),D+['python3','-c',"import os,pathlib,signal,sys;p=pathlib.Path('/proc')/sys.argv[1];assert(p/'stat').read_text().rsplit(')',1)[1].split()[19]==sys.argv[2];f=os.pidfd_open(int(sys.argv[1]));signal.pidfd_send_signal(f,signal.SIGKILL);os.close(f)",str(row['pid']),row['birth']],check=False)
+        for label in reversed(labels):record('remove-'+label,G+[launch,'remove',label],check=False)
+        for p in reversed(processes):
+            if p.poll() is None:
+                p.terminate()
+                try:p.wait(timeout=8)
+                except subprocess.TimeoutExpired:p.kill();p.wait()
+        for f in streams:f.close()
+        for path in (frame,inp):path.unlink(missing_ok=True)
+        census('originals-final');record('final-inventory',D+['ps','-eo','pid,ppid,stat,args'])
+        save('controller-exit',dict(elapsed_seconds=time.monotonic()-tick,acceptance=[False]*4))
+if __name__=='__main__':main()

@@ -33,6 +33,9 @@ container, server, or prefix.
 | kernel | `xsim-native` (accepted), `xsim-native-aux` (auxiliary Mach) | darlingserver patches, Mach client exports, provider tables, kernel probes |
 | bootstrap (reproduction) | `xsim-bootstrap` | launchd_sim staging, UI job staging, server rebuild tooling, `docs/PORTING.md`, `README.md` |
 | display | `xsim-display` | SFB/IOSurface/HID host services, CA software renderer, Qt display and input bridge |
+| display auxiliary HID | `xsim-display-aux` | Private backboardd HID measurement, prefix, overlay, server, Qt/Indigo and power bridge |
+
+For auxiliary HID setup, capture or cleanup, read [the HID progress note](docs/display-hid-progress.md) for its private paths and lifecycle.
 
 The current prefix and overlay for each owner is recorded in that owner's
 progress note. Pass `DPREFIX` explicitly on every `darling` invocation; the

@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Isolated display HID owner setup and recorded commands. Never addresses another live owner."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+B = Path('/mnt/DATA/xsim-linux-cache')
+A = B / 'display-hid-aux-r1'
+P, O, S = (B / ('display-hid-aux-r1-' + x) for x in ('prefix', 'overlay', 'server'))
+E = ROOT / '.cache/evidence/display-backboardd-hid-20261029-r1'
+OWNER = 'xsim-display-aux'
+PROVIDER = B / 'display-state-control-r3-provider'
+SOURCE = Path(json.loads((PROVIDER/'snapshot.json').read_text())['coherent_source_snapshot']).parent
+D = ['docker', 'exec', '--user', 'root', OWNER]
+G = D[:2] + ['--user','root','--env','DPREFIX='+str(P),OWNER,'timeout','--kill-after=5','130','darling','shell']
+SUFFIX = 'root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
+RUNTIME = B / 'runtime26-mount' / SUFFIX
+
+def sha(p):
+    with Path(p).open('rb') as f: return hashlib.file_digest(f,'sha256').hexdigest()
+def save(name, value):
+    E.mkdir(parents=True, exist_ok=True)
+    (E/(name+'.json')).write_text(json.dumps(value,indent=2)+'\n')
+def record(name, command, timeout=160, check=True):
+    if 'docker' in command:
+        for token in ('xsim-display','xsim-native','xsim-native-aux','xsim-bootstrap'):
+            if token in command: raise ValueError('protected container')
+    start=time.monotonic()
+    try:
+        r=subprocess.run(list(map(str,command)),capture_output=True,text=True,timeout=timeout)
+        code,out,err=r.returncode,r.stdout,r.stderr
+    except subprocess.TimeoutExpired as ex:
+        code=None;out=ex.stdout or b'';err=ex.stderr or b''
+        out=out.decode(errors='replace') if isinstance(out,bytes) else out
+        err=err.decode(errors='replace') if isinstance(err,bytes) else err
+    save(name,dict(command=list(map(str,command)),exit_code=code,stdout=out,stderr=err,elapsed_seconds=time.monotonic()-start,unix_time=time.time()))
+    if check and code!=0: raise RuntimeError(f'{name}: {code}: {err[-1500:]}')
+    return out
+
+def frozen(path):
+    manifest=path/'snapshot.json'; v=json.loads(manifest.read_text()); rows={}
+    if manifest.stat().st_mode & 0o222: raise ValueError('writable manifest '+str(manifest))
+    for name, item in v['files'].items():
+        p=path/name
+        if not p.resolve().is_relative_to(path.resolve()): raise ValueError('snapshot escape')
+        expected=item['sha256'] if isinstance(item,dict) else item
+        if sha(p)!=expected or p.stat().st_mode & 0o222: raise ValueError('hash/mode '+str(p))
+        rows[name]=expected
+    return dict(path=str(path),sha256=sha(manifest),files=rows)
+
+def setup():
+    E.mkdir(parents=True,exist_ok=True); A.mkdir(exist_ok=True);S.mkdir(exist_ok=True)
+    snapshots=[SOURCE,B/'display-host-bridge-installable-v3',B/'display-sfb-iosurface-padding-addon-v2',B/'display-ca-identity-host-handoff-v2',B/'display-hid-touch-property-host-handoff-20261024-sol-r1',B/'bootstrap-host-rendezvous-numeric-v53-v2',B/'native-iokit-power-v68-provider-r1']
+    receipts=[frozen(p) for p in snapshots];save('snapshots',receipts)
+    save('provider-pair',dict(normalized=sha(PROVIDER/'snapshot.json'),coherent=receipts[0],server=receipts[0]['files']['darlingserver']))
+    dmg='/media/sal/e68d6ba3-d975-474d-b87d-c01031d6341e/home/sal/Downloads/iOS_26.5_Universal_Simulator_23F77.dmg'
+    command=['docker','create','--name',OWNER,'--user','root','--workdir','/workspace','--cap-add','SYS_ADMIN','--cap-add','SYS_PTRACE','--security-opt','seccomp=unconfined','--security-opt','apparmor=unconfined','--device','/dev/fuse']
+    for src,dst in [(str(ROOT),'/workspace'),(str(B),str(B)),(dmg,'/runtime-image.dmg')]:
+        command+=['--mount',f'type=bind,source={src},target={dst}'+(',readonly' if dst=='/runtime-image.dmg' else '')]
+    command+=['--env','DPREFIX='+str(P),'sha256:7e840cb0b503d565efa98bfe6bdad121bbcba203b1d4c0a4de819dde905376b3','sleep','infinity']
+    
+    if not (E/'container-create.json').exists(): record('container-create',command)
+    record('container-start',['docker','start',OWNER])
+    record('install-python',D+['sh','-c','apt-get update -qq && apt-get install -y -qq python3'],180)
+    record('mount-dir',D+['mkdir','-p','/ios-mount-root'])
+    if not (E/'mount-runtime.json').exists(): record('mount-runtime',['docker','exec','--user','root','--env','LD_LIBRARY_PATH='+str(B/'display-root-runtime-environment-v5/fuse-lib'),'-d',OWNER,str(B/'apfs-fuse/build/apfs-fuse'),'-o','ro,allow_other','/runtime-image.dmg','/ios-mount-root'])
+    record('runtime-ready',D+['timeout','40','sh','-c','while ! test -r "/ios-mount-root/'+SUFFIX+'/usr/lib/libSystem.B.dylib"; do sleep .1; done'])
+    record('runtime-mount',D+['cat','/proc/self/mountinfo'])
+    record('overlay-resume',D+['python3','/workspace/tools/prepare_native_overlay.py','/ios-mount-root/'+SUFFIX,str(O),'--mounted-source','/ios-mount-root/'+SUFFIX,'--adapter',str(SOURCE/'libxsim_kernel_sim.dylib'),'--sim-kernel-bridge',str(SOURCE/'libsystem_sim_kernel.dylib')])
+    from run_simulator_bootstrap import INSTALLED
+    for name,dest in {**INSTALLED,'host-launchd':'/usr/libexec/darling/sbin/launchd'}.items():
+        if name=='darlingserver':
+            shutil.copyfile(SOURCE/name,S/name);(S/name).chmod(0o555)
+        record('install-'+name,['docker','cp',str(SOURCE/name),OWNER+':'+dest])
+    record('installed-executable-modes',D+['chmod','555','/usr/bin/darlingserver','/usr/libexec/darling/usr/libexec/darling/mldr','/usr/libexec/darling/sbin/launchd'])
+    record('installed-hashes',D+['sha256sum',*INSTALLED.values(),'/usr/libexec/darling/sbin/launchd',str(O/'usr/lib/system/libxsim_kernel.dylib'),str(O/'usr/lib/system/libsystem_sim_kernel.dylib')])
+    power=A/'iokit_power_bridge';shutil.copyfile(snapshots[-1]/'production/iokit_power_bridge',power);power.chmod(0o555)
+    record('power-start',['systemd-run','--user','--unit','xsim-display-hid-aux-r1-power',str(power),'--socket',str(A/'power.sock'),'--log',str(A/'power.jsonl'),'--owner','display-hid-aux'])
+    for _ in range(100):
+        if (A/'power.sock').exists():break
+        time.sleep(.1)
+    from start_display_native import CAPABILITIES
+    record('server-start',['docker','exec','--privileged','--user','root','--env','DPREFIX='+str(P),'--env','XSIM_IOKIT_POWER_BRIDGE='+str(A/'power.sock'),'--env','DSERVER_LOG_LEVEL=debug',OWNER,'sh','-c','ulimit -r 63 && exec setpriv --bounding-set='+CAPABILITIES+' timeout --kill-after=5 40 darling shell /usr/bin/true > '+str(S/'server.log')+' 2>&1'],60)
+    save('owner',dict(container=OWNER,prefix=str(P),overlay=str(O),server=str(S),assets=str(A),acceptance=[False]*4,dmg_sha256_inherited='e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29'))
+    record('setup-inventory',D+['ps','-eo','pid,ppid,stat,args'])
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['setup']);args=parser.parse_args();setup()
