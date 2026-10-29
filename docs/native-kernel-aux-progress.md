@@ -3,6 +3,38 @@ Blocker: Original lsd returns null from contentsOfDirectoryAtURL after defaultMa
 Evidence: .cache/evidence/native-post-default-manager-20261029-r15/report.md
 Next: Authenticate the next caller/return after the null directory-contents result within unchanged bounds, preserving the unassigned pending transport and inherited URL owner metadata mismatch.
 
+
+## Qualified immediate post-directory retain pair, no original execution, 2026-10-29
+
+Evidence: `.cache/evidence/native-post-directory-null-20261029-r16/report.md`.
+Exactly three bounded attempts retain va1p/provider65425a4d/serverb8940fae.
+All original parents execute program_entry and activate_call/activate_return.
+Attempt1 attaches late to lsd157/birth4739143 with zero events, bounded/error null;
+attempts2/3 miss attachment. The actual next operation after null remains unmeasured.
+The added retain caller0x17014c/return0x170151 is offline preparation only.
+R15 remains the frontier and its Status block is unchanged.
+
+URL initializer owner metadata now uses its authenticated six-byte call length.
+Exact configured-expression/lifetime/stack checks and the extended signal/trap/fault
+fixture pass in fresh source3 suite-v1:155 checks, zero failures/errors/skips.
+Two failed frozen preparations are retained; only source3 is used live.
+R15's failed strict assertion and independent caller-return proof remain separate.
+All596 frozen files/16 inputs verify, including pinned floor tool/test.
+All nine immediate launch guards pass; helper/debugger/continuation/four-site bounds
+are unchanged. No fourth replay. All parent and captured lsd checked detach pass.
+All three transaction and independent baseline restorations pass; separate stopped
+receipts confirm exited/Runningfalse/137.130 immediate streams match; no recursive
+output/DATA/prefix rehash or full-discovery/staged-hook result is claimed.
+
+R13/R14 distinctions, pending59 unassigned, NSError/backend/userContainerURL
+unmeasured, historical stdout/unreadable/rehash limits and provider stops/routing
+remain, including GLM restriction through2026-11-02T10:00Z. Only this note and
+the allowlisted observer/test change; controller/test remain unchanged. No staging,
+commit, shared-doc/metrics/index, delegation, other-owner, provider or Apple edit.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Completed system receive and post-defaultManager caller pairs, 2026-10-29
 
 Evidence: `.cache/evidence/native-post-default-manager-20261029-r15/report.md`.

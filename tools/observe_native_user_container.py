@@ -209,7 +209,7 @@ def stage_system_path(config,image):
     stages['system_path_return'].update(capture=dict(owner='owner_end(r)',path='string(rax)'),next_stage="'path_copy_call' if rax else 'system_path_error'")
     stages['path_copy_call'].update(capture=dict(owner='owner_begin(r)',source='string(rsi)',destination='opaque(rdi,1024)'),static_add=['path_copy_return'])
     stages['path_copy_return'].update(capture=dict(owner='owner_end(r)',copied_path='string(rbx)'),static_add=['url_object_call'])
-    stages['url_object_call'].update(capture=dict(owner='owner_begin(r)',receiver='opaque(rdi,64)',selector='string(rsi)',path='string(rdx)'),static_add=['url_object_return'])
+    stages['url_object_call'].update(capture=dict(owner='owner_begin(r,6)',receiver='opaque(rdi,64)',selector='string(rsi)',path='string(rdx)'),static_add=['url_object_return'])
     stages['url_object_return'].update(capture=dict(owner='owner_end(r)',object='opaque(rax,128)',backtrace='user_wait()'))
     stages['system_path_error'].update(capture=dict(error_slot='opaque(rbp-0x448,8)',backtrace='user_wait()'))
     stages['user_entry'].setdefault('remove',[]).extend(sites)
@@ -245,6 +245,8 @@ def stage_url_consumer(config,image):
         "post_default_array_return":(0x170113,"4889c7"),
         "post_default_contents_call":(0x170143,"ff15972f1000"),
         "post_default_contents_return":(0x170149,"4889c7"),
+        "post_contents_retain_call":(0x17014c,"e8edeb0500"),
+        "post_contents_retain_return":(0x170151,"488985e0feffff"),
         "defaults_branch_call":(0x1706ce,"ff150c2a1000"),
         "defaults_branch_return":(0x1706d4,"84c0"),
         "defaults_user_call":(0x1706e7,"ff15f3291000")}
@@ -281,7 +283,8 @@ def stage_url_consumer(config,image):
         ("shared_defaults",5,"post_default_message_call"),
         ("post_default_message",6,"post_default_array_call"),
         ("post_default_array",6,"post_default_contents_call"),
-        ("post_default_contents",6,"defaults_branch_call")]:
+        ("post_default_contents",6,"post_contents_retain_call"),
+        ("post_contents_retain",5,"defaults_branch_call")]:
         args=dict(owner=f"owner_begin(r,{size})",receiver="rdi",argument="rdx")
         if size==6:
             displacement={"post_default_message":0x102fec,"post_default_array":0x102fcd,"post_default_contents":0x102f97}[stem]

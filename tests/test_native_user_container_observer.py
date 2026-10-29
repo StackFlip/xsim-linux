@@ -40,7 +40,7 @@ __attribute__((noinline)) long transport(void*a,long options,long send,long rece
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&p,3,92,48,1543,0,0,&p);transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -91,13 +91,13 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             if role.endswith('call'):stages[role]['capture']['owner']='owner_begin(r)'
         stages['after_exists_call']['capture']['target']='rdi'
         stages['after_true_call']['capture']['selector']='string(rdi)'
-        for index,stem in enumerate(['post_default_retain','shared_defaults','post_default_message','post_default_array','post_default_contents'],12):
+        for index,stem in enumerate(['post_default_retain','shared_defaults','post_default_message','post_default_array','post_default_contents','post_contents_retain'],12):
             for suffix,offset in [('call',0),('return',5)]:
                 role=stem+'_'+suffix
                 stages[role]=dict(production[role],vm=calls[index]+offset);stages[role].pop('image')
                 if suffix=='call':
                     stages[role]['capture'].update(owner='owner_begin(r)',selector='string(rdi)',target='rdi')
-        stages['post_default_contents_return']['static_add']=[]
+        stages['post_contents_retain_return']['static_add']=[]
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -133,7 +133,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertEqual(returned['response']['id'],704)
             self.assertEqual(returned['raw_result'],0)
             self.assertEqual(len(entry['lifetime']),4)
-            for stem in ['post_default_retain','shared_defaults','post_default_message','post_default_array','post_default_contents']:
+            for stem in ['post_default_retain','shared_defaults','post_default_message','post_default_array','post_default_contents','post_contents_retain']:
                 call=next(e for e in record['events'] if e['kind']==stem+'_call')
                 returned=next(e for e in record['events'] if e['kind']==stem+'_return')['owner']
                 self.assertEqual(returned['entry'],call['owner'])
@@ -281,6 +281,19 @@ class StagingTests(__import__('unittest').TestCase):
         self.assertEqual(c['stages']['defaults_system_call']['vm'],0x16ff9b)
         self.assertEqual(c['stages']['defaults_system_call']['static_add'],['system_path_call','readiness_rpc_entry','readiness_rpc_return'])
         self.assertEqual(c['stages']['system_path_return']['vm'],0xc0f9e)
+        expression=c['stages']['url_object_call']['capture']['owner']
+        self.assertEqual(expression,'owner_begin(r,6)')
+        from tools.observe_native_user_container import HELPERS
+        ns={};exec(HELPERS,ns)
+        ns.update(user_key=lambda:(1,2,3,4),user_chain=lambda r:[])
+        registers=dict(rip=0xc0feb,rsp=8192,rdi=1,rsi=2,rdx=3,rcx=4)
+        entry=eval(expression,ns,dict(r=registers))
+        self.assertEqual(entry['return_pc'],c['stages']['url_object_return']['vm'])
+        returned=ns['owner_end'](dict(registers,rip=0xc0ff1,rax=7))
+        self.assertEqual(returned['entry'],entry)
+        self.assertTrue(returned['lifetime_matches']);self.assertTrue(returned['stack_matches'])
+        self.assertEqual(c['stages']['post_default_contents_return']['static_add'],['post_contents_retain_call'])
+        self.assertEqual(c['stages']['post_contents_retain_return']['vm']-c['stages']['post_contents_retain_call']['vm'],5)
         self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=0)),'system_path_error')
         self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=1)),'path_copy_call')
         self.assertIn('url_object_return',c['stages']['user_entry']['remove'])
