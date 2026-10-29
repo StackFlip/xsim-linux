@@ -1,5 +1,35 @@
 # Coordination, 2026-10-29
 
+## Filesystem capacity and legacy conversion preparation
+
+Coordinator addresses reviewF5 in three authored source/test files. The common
+getfsstat producer rejects capacities above INT_MAX before metadata work,
+including negative signed public sizes after their size_t conversion. Legacy
+enumeration preflights name and numeric-width failures for every row it will
+return before copying its first row. Copyout faults remain separate and are
+not made atomic. A real production-code fixture checks unchanged sentinels
+on deterministic failures, a truncated one-row table, count-only queries and
+the wider modern representation.
+
+This preparation changes no installed binary or measured blocker. The original
+diagnostic remains frozen and held. The read-only XNU reference supplies the
+legacy __mac_getfsstat INT_MAX/EINVAL guard at bsd/vfs/vfs_syscalls.c:4017; no
+identical historical getfsstat64 behavior is claimed. The normal staged hook
+qualifies this preparation before the substantive paired-protocol/routing
+continuation. Source patch and hashes are retained under
+`.cache/evidence/coordinator-filesystem-capacity-preflight-20261029-r1/`.
+
+Display's complete listener/request/reply result commits as3394852 after105
+staged checks in54.130seconds. Its next original run follows lsd's dictionary
+and shared-memory consumption through the next registration operation.
+Auxiliary0fc84c0 next follows fresh lsd's actual pre-userContainerURL operation
+and completing request/return. The next kernel task integrates the identity
+addition with the actual recipient's paired protocol and represented mount
+table, then measures the original public route in xsim-native. No diagnostic
+provider is handed to bootstrap. Long work remains on Codex.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Display listener and complete preferences exchange verified
 
 Root verifies five returned files,577 frozen source files,101 pre-capture checks

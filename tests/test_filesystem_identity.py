@@ -56,6 +56,10 @@ class MappedProducerTests(unittest.TestCase):
         cls.lib.fixture_call.restype=C.c_long
         cls.lib.xsim_identity_fstat.argtypes=[C.c_int,C.c_void_p,C.c_int]
         cls.lib.xsim_identity_fstat.restype=C.c_long
+        cls.lib.xsim_identity_getfsstat.argtypes=[C.c_void_p,C.c_size_t,C.c_int,C.c_int]
+        cls.lib.xsim_identity_getfsstat.restype=C.c_long
+        cls.lib.fixture_fs_table.argtypes=[C.c_void_p,C.c_size_t,C.c_int,C.c_int]
+        cls.lib.fixture_fs_table.restype=C.c_long
     @classmethod
     def tearDownClass(cls):cls.work.cleanup()
     def test_common_volume_and_stat_share_pair_without_rdev_rewrite(self):
@@ -85,6 +89,34 @@ class MappedProducerTests(unittest.TestCase):
             self.assertEqual(self.lib.fixture_call(-2,os.fsencode(self.work.name),C.byref(a),b,256,0),-70)
             self.assertEqual(b.raw[:256],b'\xa5'*256)
         finally:self.lib.fixture_identity_error(0)
+
+    def test_invalid_enumeration_capacity_precedes_metadata_and_copyout(self):
+        self.lib.fixture_identity_error(-45)
+        try:
+            for abi in [0,1]:
+                for size in [C.c_size_t(-1).value,0x80000000]:
+                    with self.subTest(abi=abi,size=size):
+                        b=C.create_string_buffer(b'\xa5'*2168)
+                        self.assertEqual(self.lib.xsim_identity_getfsstat(b,size,2,abi),-22)
+                        self.assertEqual(b.raw[:2168],b'\xa5'*2168)
+                        self.assertEqual(self.lib.xsim_identity_getfsstat(None,size,2,abi),-22)
+                self.assertEqual(self.lib.xsim_identity_getfsstat(None,0,2,abi),-45)
+        finally:self.lib.fixture_identity_error(0)
+
+    def test_legacy_table_preflights_every_returned_row(self):
+        import struct
+        for defect,wanted in [(1,-84),(2,-63)]:
+            with self.subTest(defect=defect):
+                b=C.create_string_buffer(b'\xa5'*672)
+                self.assertEqual(self.lib.fixture_fs_table(b,672,0,defect),wanted)
+                self.assertEqual(b.raw[:672],b'\xa5'*672)
+                self.assertEqual(self.lib.fixture_fs_table(b,336,0,defect),1)
+                self.assertEqual(struct.unpack_from('<I',b.raw,64)[0],1)
+                self.assertEqual(b.raw[336:672],b'\xa5'*336)
+                self.assertEqual(self.lib.fixture_fs_table(None,0,0,defect),2)
+        b=C.create_string_buffer(4336)
+        self.assertEqual(self.lib.fixture_fs_table(b,4336,1,1),2)
+        self.assertEqual(struct.unpack_from('<Q',b.raw,2168+8)[0],0xffffffffffffffff)
 
     def test_descriptor_statfs_layouts_and_truthful_enumeration_failure(self):
         import struct

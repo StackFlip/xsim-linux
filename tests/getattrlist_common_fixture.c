@@ -52,6 +52,17 @@ void fixture_identity_error(int value){identity_error=value;}
 #include "../native/filesystem.c"
 #ifdef XSIM_TEST_IDENTITY
 #include "../native/filesystem_private_dispatch.c"
+long fixture_fs_table(void *output,size_t bytes,int abi,int defect) {
+    struct fs64_record records[2]={0};
+    for(size_t i=0;i<2;i++) {
+        records[i].bsize=4096;records[i].iosize=4096;records[i].blocks=7;
+        records[i].fsid[0]=(uint32_t)i+1;
+        memcpy(records[i].on,"/fixture",9);memcpy(records[i].from,"device",7);
+    }
+    if(defect==1)records[1].blocks=UINT64_MAX;
+    if(defect==2)memset(records[1].on,'a',90);
+    return pack_fs_table(output,bytes,records,2,abi);
+}
 #endif
 long fixture_call(int fd,const char *path,const struct xsim_attrs *a,void *b,size_t n,unsigned long opt) {
     return xsim_sys_getattrlistat(fd,path,a,b,n,opt);

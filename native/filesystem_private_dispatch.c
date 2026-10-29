@@ -5,6 +5,7 @@
 #include "filesystem_private_dispatch.h"
 #include "filesystem_identity.h"
 #include <stdint.h>
+#include <limits.h>
 extern int __linux_syscall(int,long,long,long,long,long,long);
 extern void *malloc(size_t);
 extern void free(void *);
@@ -181,18 +182,31 @@ static int fs_fd(int fd,const struct mount_row *r,struct fs64_record *out) {
  rc=namespace_name(value.typename,sizeof(value.typename),r->type,0);if(rc)return rc;
  *out=value;return 0;
 }
+static int legacy_fs_error(const struct fs64_record *r) {
+ if(length(r->on)>=90 || length(r->from)>=90)return -63;
+ if(r->blocks>INT64_MAX || r->bfree>INT64_MAX || r->bavail>INT64_MAX || r->files>INT64_MAX || r->ffree>INT64_MAX)return -84;
+ return 0;
+}
 static int pack_fs(void *output,const struct fs64_record *r,int abi) {
  if(abi==1)return copy(output,r,sizeof(*r),1);
  if(abi!=0)return -22;
- if(length(r->on)>=90 || length(r->from)>=90)return -63;
+ int rc=legacy_fs_error(r);if(rc)return rc;
  struct fs_record old={0};old.bsize=r->bsize;old.iosize=r->iosize;
- if(r->blocks>INT64_MAX || r->bfree>INT64_MAX || r->bavail>INT64_MAX || r->files>INT64_MAX || r->ffree>INT64_MAX)return -84;
  old.blocks=r->blocks;old.bfree=r->bfree;old.bavail=r->bavail;old.files=r->files;old.ffree=r->ffree;
  old.fsid[0]=r->fsid[0];old.fsid[1]=r->fsid[1];old.flags=r->flags;
  for(size_t i=0;i<16;i++)old.typename[i]=r->typename[i];
  for(size_t i=0;i<=length(r->on);i++)old.on[i]=r->on[i];
  for(size_t i=0;i<=length(r->from);i++)old.from[i]=r->from[i];
  return copy(output,&old,sizeof(old),1);
+}
+static long pack_fs_table(void *output,size_t bytes,const struct fs64_record *records,size_t count,int abi) {
+ if(bytes>INT_MAX || (abi!=0 && abi!=1))return -22;
+ size_t stride=abi?sizeof(struct fs64_record):sizeof(struct fs_record);
+ size_t copied=output?(bytes/stride<count?bytes/stride:count):0;
+ // Reject deterministic legacy conversion failures before copying any row.
+ if(!abi)for(size_t i=0;i<copied;i++){int rc=legacy_fs_error(&records[i]);if(rc)return rc;}
+ for(size_t i=0;i<copied;i++){int rc=pack_fs((char *)output+i*stride,&records[i],abi);if(rc)return rc;}
+ return (long)(output?copied:count);
 }
 static long statfs_fd(int fd,void *output,int abi) {
  struct sx st={0};int rc=sx(fd,&st);if(rc)return rc;
@@ -218,7 +232,7 @@ long xsim_identity_fstatfs(int fd,void *output,int abi) {
  long rc=statfs_fd(held,output,abi);__linux_syscall(3,held,0,0,0,0,0);return rc;
 }
 long xsim_identity_getfsstat(void *output,size_t bytes,int flags,int abi) {
- if((flags!=1 && flags!=2) || (abi!=0 && abi!=1))return -22;
+ if(bytes>INT_MAX || (flags!=1 && flags!=2) || (abi!=0 && abi!=1))return -22;
  char *table;size_t n;int rc=mount_table(&table,&n);if(rc)return rc;
  size_t count=0;for(size_t i=0;i<n;i++)if(table[i]=='\n')count++;
  if(count>4096){free(table);return -23;}
@@ -239,10 +253,6 @@ long xsim_identity_getfsstat(void *output,size_t bytes,int flags,int abi) {
  free(table);
  // Unsupported rows fail the whole query, including count queries. No raw
  // IDs pass through and no rows disappear from a successful enumeration.
- size_t stride=abi?sizeof(struct fs64_record):sizeof(struct fs_record);
- size_t copied=output?(bytes/stride<index?bytes/stride:index):0;
- // Validate legacy widths before publishing the first row.
- if(!rc && !abi)for(size_t i=0;i<copied;i++)if(length(records[i].on)>=90 || length(records[i].from)>=90){rc=-63;break;}
- if(!rc)for(size_t i=0;i<copied;i++){rc=pack_fs((char *)output+i*stride,&records[i],abi);if(rc)break;}
- free(records);return rc?rc:(long)(output?copied:index);
+ long result=rc?rc:pack_fs_table(output,bytes,records,index,abi);
+ free(records);return result;
 }
