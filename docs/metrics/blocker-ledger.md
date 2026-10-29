@@ -30,24 +30,27 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes, from metrics checkpoint
-`3972021` on 2026-10-29 and in commit order, auxiliary r18 preservation `1eab603` and
-HID auxiliary r14 `81f34cb`, each zero new and zero cleared, with the read-only timing
-audit `23e1fe4` and the user's one-brief normal-Claude permission `de01f86` as dated
-context between them. Auxiliary r18's only attempt finishes under preservation:
-original lsd attaches late and records zero events, so directory null is not
-reproduced and r15's null directory-contents return stays the frontier; the audit
-qualifies the retained clocks without assigning attachment latency or cause, and the
-permission changes routing for that unchanged brief only. HID r14 exhausts three
-attempts; the third authenticates Darling dyld's cleanup-time preads of original
-dyld_sim (returns4096/4096/12/8) in the backboardd-labelled proxy, which is not
-execution of Apple bytes, backboardd exec, main or startup, and the enclosing
-endpoint-find return stays absent. This fixed scope ends at `81f34cb`, committed
-2026-10-29; the coordination-only `e528112` precedes `1eab603` and enters only through
-its coordination pin; the routing correction `a9630b1` (Opus normal speed,
-`fastMode:false`) is dated context only, and the later coordination record `ae8f76f`
-(committed during this refresh), the uncommitted auxiliary claude-continuation
-outputs, returned but uncommitted owner work and uncommitted working-tree source are
-outside it. The audit
+`5261c18` on 2026-10-29 and in commit order, kernel r21 `63fb7dd`, zero new and zero
+cleared, with the read-only Demand fixture audit `639ab3e` as dated context. Kernel
+r21 closes three of three original runs: run1's helper receives the actual804 (body0,
+PID49), its original launch_sim_spawn returns EAX0/PID49 and it enters
+launch_sim_waitpid, then404/0 and418/0 return and a last404 name lookup stays pending
+before any705 send; fresh child49's Linux161 mapping and next server task_self_trap
+prove no Apple child instruction or completion, and r20's selected705/raw35/-305 stays
+the farther witness. The audit finds the retained Demand fork/exec fixture failures
+(pre-attach failed32 and the first normal staged28) share a terminal-lifetime
+signature with the exact register callback unproved, records a dated correction to the
+immutable hook-retry wording and defers its fix proposal, with no Demand
+implementation or whole-suite green. This fixed owner scope ends at `63fb7dd`,
+committed 2026-10-29; `639ab3e` is dated context only, with no implementation or
+runtime advance. The coordination-only `ae8f76f` and `a2a7930` (kernel R22 dispatch
+and hook-retry record) enter only through the `63fb7dd` and `639ab3e` coordination
+pins; the routing correction `a9630b1` (Opus normal speed, `fastMode:false`) and the
+one-brief permission `de01f86` stay dated context; live kernel R22, display R15, the
+one-brief normal-Claude auxiliary R18 continuation and HID R15 with their outputs, the
+HID R15 `891a17f` and display R15 `3cd3ac7` commits (committed during this refresh),
+returned but uncommitted owner work and uncommitted working-tree source are outside
+it. The audit
 [`9c2a461`](../../.cache/evidence/coordinator-display-r12-suite-classification-20261029/report.md)
 finds all44 failure entries of display r12's red discovery (exit1, 1684 tests, 44
 failures, 16 skips in 2164.014 s) recurring in an earlier completed host run
@@ -65,11 +68,15 @@ explicit overrides), a different population; r18's separate full discovery timed
 incomplete at1200 s and HID r12's at300 s. Contract `30ae81a` remains
 offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across 18 daily
 rows. October 29 adds one and clears one; GUI acceptance stays 0/4. See the decisions
-for [auxiliary
-r18](#auxiliary-preserved-late-zero-event-lsd-attachment-r18-2026-10-29)
-and [HID
-r14](#hid-auxiliary-cleanup-time-proxy-dyld_sim-reads-r14-2026-10-29);
-earlier scopes are in [HID
+for [kernel
+r21](#kernel-pending-last404-lookup-before705-r21-2026-10-29)
+and the [Demand fixture
+audit](#kernel-demand-fixture-terminal-lifetime-audit-and-retry-wording-correction-2026-10-29);
+earlier scopes are in [auxiliary
+r18](#auxiliary-preserved-late-zero-event-lsd-attachment-r18-2026-10-29),
+[HID
+r14](#hid-auxiliary-cleanup-time-proxy-dyld_sim-reads-r14-2026-10-29),
+[HID
 r13](#hid-auxiliary-backboardd-proxy-spawn-returns-and-fixture-status-correction-r13-2026-10-29),
 [kernel
 r20](#kernel-selected705-operation-raw35-and-deferred-no-reply-r20-2026-10-29),
@@ -5708,3 +5715,160 @@ correction, red1684/44/16 and its bounded audits, and every prior hold. Saved pr
 stops and the GLM small-task restriction until2026-11-02T10:00Z persist; blocker-tree
 refreshes run on Claude Opus at normal speed (`fastMode:false`) per the dated user
 correction `a9630b1`, and earlier fast-mode refresh receipts stay unchanged history.
+
+## Kernel pending last404 lookup before705 r21, 2026-10-29
+
+Offline reconciliation from metrics `5261c18` integrates, in commit order, kernel r21
+`63fb7dd` and the read-only Demand fixture audit `639ab3e` (next section). This fixed
+owner scope ends at `63fb7dd`, committed 2026-10-29; `639ab3e` is dated context only,
+with no implementation or runtime advance. The coordination-only `ae8f76f` and
+`a2a7930` (kernel R22 dispatch and hook-retry record) enter only through the `63fb7dd`
+and `639ab3e` coordination pins; the routing correction `a9630b1` (Opus normal speed,
+`fastMode:false`) and the one-brief permission `de01f86` stay dated context; live
+kernel R22, display R15, the one-brief normal-Claude auxiliary R18 continuation and
+HID R15 with their outputs, the HID R15 `891a17f` and display R15 `3cd3ac7` commits
+(committed during this refresh), returned but uncommitted owner work and uncommitted
+working-tree source are outside it. The entry HTML SHA-256
+`071b1327c0d39df198263f75e11d99b7a137b071ba046fd544dec992f0d42ed4` equals the cached
+HTML recorded by `5261c18` and by its result receipt; it is preserved read-only at
+`.cache/large/coordinator-blocker-entry-5261c18/entry.html`, created with
+`O_CREAT|O_EXCL` and then mode0444, with receipt
+`.cache/evidence/coordinator-blocker-kernel-r21-demand-context-20261029-r1/entry-receipt.json`.
+This is an offline evidence reconciliation at normal speed (`fastMode:false`), with no
+original run or gate change. The distinct-runtime-obstacle rule is applied to r21 on
+its own; the audit is context, not an original-process result.
+
+Evidence: `.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/{report.md,coordinator-review.json,coordination-addendum.md,coordinator-merge-receipt.json,finalization.json,source-provenance.json,coordinator-staged-hook.json,coordinator-staged-hook-attempt1.json,coordinator-staged-hook-attempt1.stdout,coordinator-staged-hook-attempt1.stderr,coordinator-staged-hook-attempt2.json,coordinator-staged-hook-attempt2.stdout,coordinator-staged-hook-attempt2.stderr,coordinator-hook-retry.json}`.
+The observer, its test and the progress note are pinned to git `63fb7dd` and equal the
+returned hashes, the review hashmap, the integration receipt and the merge receipt's
+staged hashes; they are unchanged from the review base `7a20ab7` to `ae8f76f`, and
+`returned.patch` (`88d316c0`) equals the git diff `7a20ab7..63fb7dd` of those three
+paths. The merge receipt's `docs/PORTING.md` and coordination hashes equal git
+`63fb7dd`, and the committed row equals `porting-gate-row.md`. All212 review evidence
+hashes match: 199 retained files rehash and the13 repository inputs equal git
+`63fb7dd` blobs. Each revision's13 qualified inputs equal `source-provenance.json`,
+whose revision3 equals git `63fb7dd`. The working-tree kernel files differ
+(uncommitted later work) and are not read.
+
+Measured, three original runs on xsim-native (fir5p, frozen8f06def6, server71be144d)
+close the round's3/3 ceiling. In run1, original parent78/birth5169297 consumes704
+(events18/19, temporary36-byte804/body-305) and its later real producer reply returns0
+(33/34); helper137/birth5170096 receives the actual40-byte804 (body0, PID49,
+transport0; events44/45), the original indirect launch_sim_spawn returns EAX0 with PID
+output49 (event46; liblaunch_sim `fc04f193`) and the real launch_sim_waitpid call is
+entered (event49). The helper's next transports are404/return0 and418/return0, then a
+last404 entry (event55) with no return; no705 send is captured in any run. Fresh
+child49 joins Linux161/birth5176372/parent78/namespace4026534402 through fresh server
+PID pairs and independent samples61/65 of original xpcproxy_sim and launchctl (32-byte
+mapped/backing equality); its next recorded server call, task_self_trap
+at1793301282.807965, returns0/port259. Run2 captures704's temporary804/handler-305
+only; run3 captures the deferred704 producer reply returning0 but no helper delivery
+or API return. Request commands end1/124/1 after127.903/130.548/129.660 s and the
+controllers exit0; these are request boundaries, not child completion statuses.
+
+Limits. The pending last404 is a missing transition toward705, not a diagnosed failing
+backend. No selected parent705 handler, retention store0x100027416,
+readback0x10002741d, consumer0x100022e14, deferred805 sender, server805 send or helper
+wait return is captured, and all child selectors are null. Mapping samples and the
+server RPC prove neither the child's original instruction, its first next operation,
+exec, main, lsd birth nor completion; samples are nonatomic. No backend error, repair,
+regression, timing or observer-overhead cause follows. R20's
+selected705/raw35/wrapper-handler-305 stays the farther witness (report `b46e13d5`
+unchanged); r18's unexplained49305/153, r19's separate45/46/46 (closed3/3) and
+corrected r17 guest48/47 stay independent history. The read-only XNU references
+`osfmk/mach/mig_errors.h:87` and `libsyscall/mach/mach_msg.c:637-639,658` describe
+reference semantics only, not a live retained right.
+
+Qualification and hashes. Every new hook passes synthetic SIGRTMIN+1, breakpoint-trap
+and real-fault fixtures. Exact pre-attach suites pass31,32 and32 tests (qualified1,
+qualified2, qualified3-retry; zero failures/errors/skips, exit0) for three pinned
+source revisions, each over13 hash-matched inputs. Before run3, one32-test
+qualification fails the existing Demand fork/exec fixture
+(`test_fork_exec_exit_signals_trap_fault`, "Couldn't get registers: No such process");
+its streams are retained, no `qualified3.json` exists because the launcher writes
+success JSON only, the controller exits2 and no Apple launch follows, and the
+identical source revision's retry passes32 before run3. The coordinator's first normal
+staged hook for `63fb7dd` ran28 and failed the same fixture (exit1, 42.520 s); the
+sole identical-tree retry passed28 (exit0, 41.058 s; `Ran 28 tests in 17.509s`, OK).
+Both name staged tree `39fd53c100bbccdbad32a18fa80d406583f472a4`, the commit's tree,
+and the canonical receipt equals attempt2. Pre-attach31/32/32, the failed32 with its
+identical-source retry and staged failed28 then passed28 are separate scopes from each
+other and from r20's pre-attach30 and staged26; no broad discovery reran and
+whole-suite green stays unproved. All125 finalization receipts and their streams
+rehash; all19 disk floors exit0 (helper floors276.3/276.2/276.2 GiB), and the three
+provider/account restorations and independent stopped-archive checks pass, with
+historical atime/ctime limits.
+
+Count decision: zero new and zero cleared. The `Blocker:` line is unchanged (Evidence
+and Next move to r21). The pending last404 sits before705 inside r17's held no-805
+frontier within the zero-FSID path counted once across owners and joins no failing
+original operation or backend, so no distinct obstacle counts; no705, retained
+right,805 send or wait return is measured and r20 stays farther, so nothing clears.
+Next join original liblaunch_sim's pending404 name lookup to its reply owner before
+measuring705 reply retention and deferred805 completion.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
+and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, the display r12 returned-hash-count
+correction, the dated r21 hook-retry wording correction, red1684/44/16 and its bounded
+audits, and every prior hold. Saved provider stops and the GLM small-task restriction
+until2026-11-02T10:00Z persist; blocker-tree refreshes run on Claude Opus at normal
+speed (`fastMode:false`) per the dated user correction `a9630b1`, and earlier
+fast-mode refresh receipts stay unchanged history.
+
+## Kernel Demand fixture terminal-lifetime audit and retry-wording correction, 2026-10-29
+
+Dated read-only context in the same reconciliation from metrics `5261c18` (scope,
+exclusions, routing context and entry HTML in the kernel r21 section above). Commit
+`639ab3e` changes only the coordination note; it records no original-process result,
+implementation or runtime advance.
+
+Evidence: `.cache/evidence/coordinator-kernel-demand-exit-race-20261029/{report.md,fix-brief.md,coordinator-interpretation.json}`.
+The interpretation receipt pins the report (`b8f75e9b`) and fix brief (`14421476`).
+The audit's13 frozen input hashes equal source-provenance revision3 and git `63fb7dd`,
+and all18 retained evidence files it lists rehash, including the staged export receipt
+(exit1, tree `39fd53c1`), the failed32 streams and `coordinator-hook-retry.json`
+(`860430d2`). Demand source and test are unchanged from `7a20ab7` to `639ab3e`.
+
+Finding. The pre-attach failed32 and the normal staged failed28 share a
+terminal-lifetime signature after a successful exec-child handoff and fault
+observation: second child exit_group(37), parent exit_group(0), the second child's
+exit notification, then "Couldn't get registers: No such process" attributed to the
+selected parent thread, with GDB unable to remove software breakpoints from the
+no-longer-writable program. This is a host multi-inferior debugger lifecycle failure
+in a synthetic fixture, not an Apple process failure. The exact Python callback or
+instruction that requests the unavailable registers is not established (no traceback,
+no post-error parent sample), and a selected GDB thread is not proof of a live stopped
+thread.
+
+Correction. Failed32 has no independent success-only qualification JSON, so its
+executed source identity is provenance-supported rather than directly authenticated;
+the staged and successful32 bytes are cryptographically identical. The root's
+`coordinator-hook-retry.json` wording "exact same ... failure" is therefore stronger
+than the evidence supports. That receipt and the original retry records stay
+immutable; this dated correction (recorded in the cached tree's `resultCorrections`)
+rewrites no file and claims no identical callback. The identical staged tree across
+failed28 and passed28 remains cryptographically established.
+
+Proposal and limits. The fix brief proposes retiring only the exiting inferior's
+authored software breakpoints at its caught exit syscall entry, while the address
+space is still stopped and writable, verifying per-program-space ownership, and
+strengthening the existing test's child/parent wait-status and debugger-terminal
+assertions without suppressing errors. It is unimplemented and unvalidated and is
+deferred to the next kernel handoff; Demand source and test stay read-only in the
+active R22 scope and no implementation child runs beside it. No Demand implementation,
+test rerun or whole-suite green follows.
+
+Count decision: context only, zero new and zero cleared; the synthetic fixture failure
+is a qualification scope, not an original runtime obstacle.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
+and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, the display r12 returned-hash-count
+correction, the dated r21 hook-retry wording correction, red1684/44/16 and its bounded
+audits, and every prior hold. Saved provider stops and the GLM small-task restriction
+until2026-11-02T10:00Z persist; blocker-tree refreshes run on Claude Opus at normal
+speed (`fastMode:false`) per the dated user correction `a9630b1`, and earlier
+fast-mode refresh receipts stay unchanged history.
