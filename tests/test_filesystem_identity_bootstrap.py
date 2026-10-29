@@ -58,9 +58,24 @@ __attribute__((noinline)) void child_exit(long code){}
 __attribute__((noinline)) long operation(long value){return value+1;}
 __attribute__((noinline)) long exec(char*path){return -1;}
 __attribute__((noinline)) void callback(void){count++;}
+__attribute__((noinline)) long producer_reply(long port,long status,long pid){return 7;}
+long policy(void){return 153;}
+long create(long a,long b,long c,long d,long e,long f,long g,int *out){*out=153;return 0;}
+__asm__(".text\n.global create_start\ncreate_start:\npush %rbp\nmov %rsp,%rbp\nsub $16,%rsp\nmov %rdi,8(%rsp)\n.global producer_create\nproducer_create: call create\n.global producer_start\nproducer_start: call policy\n.global producer_or\nproducer_or: nop\n.global producer_null\nproducer_null: nop\nleave\nret\n");
+void create_start(int *out);
+long api(long a,long b,long c,long d,long e,long f,long g,long h,long i,long j,int *pid){return 153;}
+__attribute__((noinline)) void producer704(uint32_t *request,uint32_t *reply){
+void *table[14]={0};table[13]=policy;long result;
+__asm__ volatile("sub $16,%%rsp; movq $0,(%%rsp); .global producer_policy; producer_policy: call *0x68(%%rax); add $16,%%rsp":"=a"(result):"a"(table):"rcx","rdx","rsi","rdi","r8","r9","r10","r11","memory");
+int output=0;create_start(&output);
+reply[1]=40;reply[5]=804;reply[8]=result|0xc000;reply[9]=-1;
+}
+__asm__(".text\n.global api_wrapper\napi_wrapper:\npush %rbp\nmov %rsp,%rbp\nsub $192,%rsp\nlea api(%rip),%rax\nmov %rax,-96(%rbp)\nmov %rdi,32(%rsp)\n.global producer_api_call\nproducer_api_call: call *-96(%rbp)\nleave\nret\n");
+void api_wrapper(int *pid);
 int main(int argc,char **argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
 FILE *f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
 uint32_t msg[6]={0,24,123,456,0,705};transport(msg,3,24,24,456,0,0,msg);
+uint32_t req[6]={0,24,123,456,0,704},reply[10]={0};producer704(req,reply);producer_reply(123,0,45);int pid=-1;api_wrapper(&pid);
 operation(41);uint64_t ev[6]={0};event64(1,0,0,ev,1,0);unsigned cnt=10;attrs(1,5899,2,ev,&cnt);handler(0,ev);
 spawn(0,"/synthetic/missing",0,0,0,0);exec("/synthetic/exec");child_exit(37);
 dispatch_call(0,callback);dispatch_call4(0,1,2,3,callback);
@@ -83,7 +98,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 while not launched and not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(launched or ready.exists())
                 raw=Path('/proc',str(p.pid),'stat').read_text() if p else '() '+'0 '*20;pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
+                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[*[dict(address=symbols[n],name=n) for n in ['producer_reply','producer_create','producer_start','producer_or','producer_null']],dict(address=symbols['producer704'],name='producer704'),dict(address=symbols['producer_policy'],name='producer_policy'),dict(address=symbols['producer_api_call'],name='producer_api_call'),dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
                 if launched:
                     # No target polling or attach: GDB owns the process before main.
                     config['fixture_go']=str(go)
@@ -114,6 +129,24 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 self.assertEqual(entry['packet']['id'],705)
                 operation=next(r for r in rows if r['kind']=='operation_return');self.assertEqual(operation['result'],42)
                 self.assertEqual(operation['entry']['args']['rdi'],41)
+                producer=next(r for r in rows if r['kind']=='producer704_return')
+                self.assertEqual(int.from_bytes(bytes.fromhex(producer['reply']['hex'])[32:36],'little'),49305)
+                policy=next(r for r in rows if r['kind']=='producer_policy_return')
+                self.assertEqual(policy['registers']['rax'],153)
+                policy_entry=next(r for r in rows if r['kind']=='producer_policy')
+                self.assertEqual(bytes.fromhex(policy_entry['stack_hex'])[:8],b'\0'*8)
+                creation=next(r for r in rows if r['kind']=='producer_create_return')
+                self.assertEqual(creation['registers']['rax'],0);self.assertEqual(creation['output_hex'],'99000000')
+                self.assertEqual(next(r for r in rows if r['kind']=='producer_start_return')['registers']['rax'],153)
+                self.assertIn('producer_or',kinds);self.assertIn('producer_null',kinds)
+                api=next(r for r in rows if r['kind']=='producer_api_return')
+                sender=next(r for r in rows if r['kind']=='producer_reply_return')
+                self.assertEqual(sender['registers']['rax'],7)
+                self.assertEqual(sender['entry']['registers']['rdi'],123)
+                self.assertEqual(sender['entry']['registers']['rsi'],0)
+                self.assertEqual(sender['entry']['registers']['rdx'],45)
+                self.assertEqual(api['eax'],153);self.assertEqual(api['pid_hex'],'ffffffff')
+                self.assertEqual(api['entry']['pid_before'],'ffffffff')
                 self.assertEqual([r['signal'] for r in rows if r['kind']=='signal'],[5,11])
                 if p:
                     stdout,stderr=p.communicate(timeout=5)

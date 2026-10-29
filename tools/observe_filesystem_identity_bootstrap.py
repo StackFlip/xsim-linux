@@ -65,6 +65,23 @@ def configure(pid, directory, helper=None, host=False):
         # The pinned libinfo import stub is observed at its actual call boundary.
         if hashlib.sha256(raw).hexdigest() == 'd81e0be993215907cf8e23c0b44d1178d4d6ea70bc4ace4139d8fe1d0ac72af3':
             sites.append(dict(name='account_fopen',address=int(row[0].split('-')[0],16)+raw.find(info.data[:32])+info.file_offset(0x487e2)-int(row[2],16)))
+    if helper is None and not host:
+        raw=image.read_bytes()
+        if images[parent]['sha256']!='8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3':
+            raise ValueError('spawn producer image pin')
+        m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
+        # Pinned original MIG704 handler, policy call, creation/start results and OR branch.
+        sites=[]
+        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('producer_policy',0x100027089),('producer_create',0x100027238),('producer_start',0x100027271),('producer_or',0x10002709a),('producer_null',0x100027300)]:
+            off=raw.find(m.data[:32])+m.file_offset(vm)
+            sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
+    if helper:
+        raw=image.read_bytes()
+        if images[parent]['sha256']!='1a17815650e3025675c7fe83dd96a8856bb4bbca9a8c6fbde6b529585f1a0159':
+            raise ValueError('spawn helper call pin')
+        m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
+        off=raw.find(m.data[:32])+m.file_offset(0x100000cc6)
+        sites.append(dict(name='producer_api_call',address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
         if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/'):continue
@@ -158,7 +175,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set()
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={}
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -167,7 +184,47 @@ def run():
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
                 if self.expected and (key,rsp)!=self.expected:return False
                 kind=self.kind
-                if kind in ('dispatch_call','dispatch_call2','dispatch_call3','dispatch_call4'):
+                if kind.startswith('producer'):
+                    regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
+                    if kind=='producer704':
+                        request=packet(reg('rdi'),word(reg('rdi'))>>32)
+                        if request['id']!=704:return False
+                        selected_threads.add(key)
+                        entry=dict(request=request,reply=reg('rsi'),caller=auth(word(rsp)),registers=regs)
+                        producers[key]=entry;producer_requests[request['remote']]=entry
+                        pending[(key,kind,rsp+8)]=entry;BP(word(rsp),'producer704_return',(key,rsp+8))
+                    elif kind=='producer_reply':
+                        request=producer_requests.get(reg('rdi'))
+                        if request is None:return False
+                        entry=dict(registers=regs,request=request,caller=auth(word(rsp)),frames=caller_chain())
+                        pending[(key,kind,rsp+8)]=entry;BP(word(rsp),'producer_reply_return',(key,rsp+8))
+                    elif kind=='producer_reply_return':
+                        entry=pending.pop((key,'producer_reply',rsp))
+                        emit(kind,entry=entry,registers=regs,site=auth(reg('rip')));self.enabled=False;return False
+                    elif kind=='producer_api_call':
+                        target=word(reg('rbp')-0x60)
+                        entry=dict(registers=regs,target_auth=auth(target),pid_address=word(rsp+32))
+                        entry['pid_before']=memory(entry['pid_address'],4).hex()
+                        pending[(key,kind,rsp)]=entry
+                        BP(reg('rip')+3,'producer_api_return',(key,rsp))
+                    elif kind=='producer_api_return':
+                        entry=pending.pop((key,'producer_api_call',rsp))
+                        emit(kind,entry=entry,raw_rax=reg('rax'),eax=reg('rax')&0xffffffff,pid_hex=memory(entry['pid_address'],4).hex(),site=auth(reg('rip')));self.enabled=False;return False
+                    elif key not in producers:return False
+                    elif kind=='producer704_return':
+                        entry=pending.pop((key,'producer704',rsp))
+                        emit(kind,entry=entry,reply=packet(entry['reply'],40),registers=regs,site=auth(reg('rip')));producers.pop(key,None);self.enabled=False;return False
+                    elif kind.endswith('_return'):
+                        entry=pending.pop((key,kind[:-7],rsp))
+                        emit(kind,entry=entry,registers=regs,output_hex=memory(entry['output'],4).hex() if entry.get('output') else None,site=auth(reg('rip')));self.enabled=False;return False
+                    else:
+                        entry=dict(registers=regs,request=producers[key]['request'],frames=caller_chain())
+                        if kind=='producer_policy':entry['target_auth']=auth(word(reg('rax')+0x68))
+                        if kind=='producer_create':entry['output']=word(rsp+8)
+                        if kind in ('producer_policy','producer_create','producer_start'):
+                            pending[(key,kind,rsp)]=entry;BP(reg('rip')+(3 if kind=='producer_policy' else 5),kind+'_return',(key,rsp))
+                    emit(kind,entry=entry,site=auth(reg('rip')),stack_hex=memory(rsp,64).hex(),namespace=os.readlink('/proc/%d/ns/pid'%inf.pid))
+                elif kind in ('dispatch_call','dispatch_call2','dispatch_call3','dispatch_call4'):
                     target=reg({'dispatch_call':'rsi','dispatch_call2':'rdx','dispatch_call3':'rcx','dispatch_call4':'r8'}[kind]);proof=auth(target)
                     if not proof['mapping'].endswith(c.get('select_dispatch_path','/RuntimeRoot/sbin/launchd_sim')):return False
                     selected_threads.add(key)

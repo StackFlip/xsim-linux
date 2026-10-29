@@ -1,7 +1,42 @@
 ## Status
 Blocker: Original launchd_sim consumes the helper's request705 after successful spawn704, but no reply805, helper705 return or original lsd birth is captured.
-Evidence: .cache/evidence/filesystem-identity-parent-705-operation-20261029-r18/report.md
-Next: Reproduce successful spawn704 after the new wire49305/API153 failure, then measure the original parent after705 and independently authenticate any successful child.
+Evidence: .cache/evidence/filesystem-identity-spawn704-result-producer-20261029-r19/report.md
+Next: Measure the original parent operation after consuming705 and its missing805 reply, preserving the unreproduced wire49305/API153 branch separately.
+
+## Original704 dependencies and successful API returns, 2026-10-29 r19
+
+Three attempts reuse fir5p/frozen8f06def6/server71be144d; replay ceiling3/3 closes.
+Actual704 handler, same OOL request bytes and server copyout0 join authenticated
+original parent lifetimes79/birth4650115,80/birth4700927 and80/birth4743633.
+The first indirect dependency at0x100027089 targets original0x100020af7 and
+returns0 each time. Six register arguments are measured in all runs; run3 also
+measures seventh stack argument0. Creation returns nonnull/output0 and start0.
+The raw handler-305/temporary36-byte804 is separate from the later actual
+40-byte804/body0/transport0. Runs2/3 directly measure deferred sender status0.
+
+Actual original API return EAX0 and PID output45/46/46 agree with wire/stdout.
+Fresh child45 joins Linux157/birth4654962; separate child46 lifetimes join
+Linux158/birth4705290 and158/birth4748413, with independent original launchctl
+mapped-byte/backing-hash samples. Polling and32-byte authentication limits,
+missed transitions and errors remain explicit; no exec-call or lsd birth proof.
+Each parent consumes705; no805 or helper wait return is captured. Helper commands
+exit1 after125.616/125.999/126.573s; outer controllers exit0. R18's49305/153 producer,
+conversion and cause remain unmeasured. Prepared nonzero branches are unhit;
+no error name, backend repair, regression or observer-overhead cause is assigned.
+R17's farther705 witness and corrected guest48/47 remain independent history.
+
+Each exact pre-attach30-test qualification passes, including all actual hook ABIs,
+ordinary signals/trap/fault. Initial fixture failures and canceled qualification
+are retained separately. All respective13 source hashes and active-source proofs
+match. R18 normal staged26/pre-attach30/30 and1200s incomplete discovery remain
+separate; no discovery/staged repeat or whole-suite pass is claimed. All15 disk
+floors pass. All three provider/account restorations and independent stopped
+readbacks pass; owner ends stopped. No Apple/backend/shared-doc/metrics/acceptance
+change, new prefix, staging, commit, push or delegation. Exact commands, streams,
+joins, hashes and limits are in the r19 report and finalization.json.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Parent dispatch qualified; two earlier spawn failures, 2026-10-29
 
