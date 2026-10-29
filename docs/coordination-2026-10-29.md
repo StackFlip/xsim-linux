@@ -1,5 +1,27 @@
 # Coordination, 2026-10-29
 
+## Display preferences continuation hits Codex model capacity
+
+The display continuation on Codex gpt-6.1-sol/high/priority stops after55.262
+seconds with the exact provider error: "Selected model is at capacity. Please
+try a different model." This is capacity, not a filter or measured runtime
+failure. No reset time is supplied. The child reads retained/source/container
+paths and its host disassembly fails on a missing runtime path. No new original
+capture or controller starts. Seven existing owned files match3394852 exactly;
+the two optional new source files do not exist. The empty disassembly output
+and failed-path receipts remain retained.
+
+The exact technical brief, SHA, timing, provider metadata and delivered activity
+are under `.cache/evidence/coordinator-display-capacity-20261029-r1/`. The failed
+task's queued continuations are closed. CLAUDE.md's capacity order now sends
+this display brief to Claude. The refreshed catalog offers claude-opus-5-5
+with high effort and fast mode; only provider-specific routing metadata changes.
+The original technical scope and source ownership remain the same. The other
+two Codex owner tasks are not polled or replaced. Long GLM work remains barred
+by the user's Monday cutoff. No blocker, metric or acceptance gate changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Returned owner results checkpointed; next Codex rounds prepared
 
 Kernel diagnostic preservation isd49ccb6 and remains receiving-held. Auxiliary
