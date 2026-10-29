@@ -1,7 +1,54 @@
 ## Status
 Blocker: Original lsd returns systemContainerURL and accepts its path, but the pointed-to system-path request bytes and following userContainerURL operation remain unobserved.
-Evidence: .cache/evidence/native-system-container-response-20261029-r10/report.md
-Next: Capture the actual auxiliary-transport request buffer inside the proved system-path bracket, then follow the operation after fileExistsAtPath: returns true toward userContainerURL.
+Evidence: .cache/evidence/native-pointed-container-request-20261029-r11/report.md
+Next: Measure lsd after its observed entry and pending receive to reach the system-container bracket, then capture the pointed-to request and response and follow the post-exists continuation.
+
+
+## Pointed-request capture remains incomplete, 2026-10-29
+
+Evidence: `.cache/evidence/native-pointed-container-request-20261029-r11/report.md`.
+Three original attempts used the same va1p, provider65425a4d and serverb8940fae.
+Attempt1 never attaches. Attempt2 observes original lsd148/birth3747828 at its
+entry, then27 transport entries and26 returns. Its final sequence27 is receive
+only, options67109122/send0/receive108/port2819; preceding real send sequence26
+has options51462663/send172. These remain separate authenticated events.
+No system-path bracket, pointed-to decoder execution, request/response pair,
+post-exists continuation, userContainerURL or acceptance is measured in R11.
+R10's outer URL/path/Boolean1 proof remains pinned and is not a fresh R11 result.
+
+Attempt2's GDB result is bounded/error null with raw detach. A subsequent passive
+stack diagnostic raises StopIteration before checked-detach validation, so no
+checked-detach pass is claimed. Attempt3 never attaches. Both later parent
+observers execute original launchd_sim entry and queue activation call/return;
+their bounded/error-null results remain distinct from lsd attachment outcomes.
+All helper exits are1 at122.499770/122.497593/121.106133seconds. Exactly three
+originals; inherited helper, continuation, debugger and cleanup bounds stay.
+
+Configuration is prepared before parent/helper launch. Missing attachment saves
+actual process/birth evidence. Final source additionally defers transport tracing
+to the outer system-container call and checks all task tracer IDs before optional
+passive diagnostics. These new attachment-path checks and deferred sites have no
+original execution result because attempt3 never attaches. Source2 passes145
+focused checks before originals1/2; final source4 passes146 before original3.
+Aborted/interrupted preparations remain recorded. Two missing-reference tests fail
+in each of two qualifications; one also has a synthetic timeout. No failed
+qualification authorizes an original.
+Four594-file R11 exports and R10's four plus R9/R8's three each verify.
+R10's normal staged90 tests, used/final144 suites and unused receiver146 suites
+remain separate from R11's145/146 suites. No R11 staged hook or full discovery runs.
+
+All three transaction restorations and independent provider/device/exposure/
+account comparisons pass. Final independent scoped hashing retains3413 outputs,
+excluding measured/baseline device copies, caches and symlinks; no full DATA or
+mutable-prefix equality claim. Auxiliary ends independently confirmed stopped137.
+Source/report and all allowed-file hashes are in the R11 verification receipts.
+Only the user observer/test, volume controller and this note change; coordinator
+shared-table reconciliation and commit remain pending. No staging/index mutation,
+commit, push, delegation, Apple edit, new prefix or other-owner mutation occurs.
+Saved provider stops/routing and GLM restriction through2026-11-02T10:00Z remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Actual outer return and complete path operations, 2026-10-29
 

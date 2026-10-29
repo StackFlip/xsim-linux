@@ -231,6 +231,10 @@ def stage_url_consumer(config,image):
         "actual_path_return":(0x16ffbc,"4889c7"),
         "actual_exists_call":(0x16ffff,"ff15db301000"),
         "actual_exists_return":(0x170005,"4189c5"),
+        "after_exists_call":(0x17000b,"ff150f311000"),
+        "after_exists_return":(0x170011,"4584ed"),
+        "after_true_call":(0x1700c7,"ff1513301000"),
+        "after_true_return":(0x1700cd,"4889c7"),
         "defaults_branch_call":(0x1706ce,"ff150c2a1000"),
         "defaults_branch_return":(0x1706d4,"84c0"),
         "defaults_user_call":(0x1706e7,"ff15f3291000")}
@@ -242,8 +246,8 @@ def stage_url_consumer(config,image):
     # Keep four hardware sites: replace the internal path candidate with its
     # preceding external call, then restore it when that call executes.
     if 'lsd_entry' in stages:
-        stages['lsd_entry']['static_add']=[('defaults_system_call' if n=='system_path_call' else n) for n in stages['lsd_entry']['static_add']]
-    stages['defaults_system_call'].update(capture=dict(outer='outer_begin(r)'),static_add=['system_path_call'])
+        stages['lsd_entry']['static_add']=[('defaults_system_call' if n=='system_path_call' else n) for n in stages['lsd_entry']['static_add'] if n not in ('readiness_rpc_entry','readiness_rpc_return')]
+    stages['defaults_system_call'].update(capture=dict(outer='outer_begin(r)'),static_add=['system_path_call','readiness_rpc_entry','readiness_rpc_return'])
     stages["url_object_return"]["remember"]=True
     stages["url_object_return"]["static_add"]=["base_url_consumer"]
     stages["base_url_consumer"].update(capture=dict(value="rax",initializer="saved['url_object_return']['registers']['rax']",frames="user_chain(r)"),static_add=["append_url_call"])
@@ -255,7 +259,11 @@ def stage_url_consumer(config,image):
     stages["actual_path_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="opaque(rdi,128)",selector="string(rsi)"),static_add=["actual_path_return"])
     stages["actual_path_return"].update(remember=True,capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["actual_exists_call"])
     stages["actual_exists_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="opaque(rdi,128)",selector="string(rsi)",path="opaque(rdx,256)",path_result="saved['actual_path_return']['registers']['rax']"),static_add=["actual_exists_return"])
-    stages["actual_exists_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255",backtrace="user_wait()"),static_add=["defaults_branch_call"])
+    stages["actual_exists_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255",backtrace="user_wait()"),static_add=["after_exists_call"])
+    stages["after_exists_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="rdi",target="word(rip+6+0x10310f)"),static_add=["after_exists_return"])
+    stages["after_exists_return"].update(capture=dict(owner="owner_end(r)",exists_boolean="r13 & 255"),static_add=["after_true_call"])
+    stages["after_true_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="rdi",selector="string(rsi)"),static_add=["after_true_return"])
+    stages["after_true_return"].update(capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["defaults_branch_call"])
     stages["defaults_branch_call"].update(capture=dict(owner="owner_begin(r,6)",selector="string(rsi)",receiver="rdi"),static_add=["defaults_branch_return"])
     stages["defaults_branch_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255"),next_stage="'defaults_user_call' if not (rax & 255) else None")
     stages["defaults_user_call"].update(capture=dict(selector="string(rsi)",receiver="rdi"))
@@ -272,3 +280,86 @@ def render(config,source_root=None):
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")
+
+
+def prepare_capture(controller):
+    """Finish expensive immutable configuration before launching the parent/helper."""
+    import json
+    from tools.observe_native_volume_attributes import configure as volume_config
+    r=controller
+    original=json.loads((r.DATA/'bootstrap-container-manager-startup-20261027-r1/capture/registration-config.json').read_text())
+    config=configure(volume_config(original,r.PREPARED),r.FROZEN/'provider/libsystem_kernel.dylib')
+    r.USER_CONFIG=stage_readiness(config,r.RT/'usr/libexec/lsd')
+    r.USER_DEBUGGER=r.DATA/'bootstrap-sqlite-lock-20261024-r36/observer-development/host-gdb/gdb'
+    assert r.sha(r.USER_DEBUGGER)=='fe31575e5f07065869db9d9b1e1b49892370a18dd8771d019443aa2fd59d2074'
+    r.save('user-prepared',dict(config=r.USER_CONFIG,debugger_sha256=r.sha(r.USER_DEBUGGER)))
+
+def capture_prepared(controller, stop):
+    import json,time
+    from pathlib import Path
+    from tools.observe_native_volume_attributes import associate_images,stop_aware_debugger
+    from tools.observe_bootstrap_container_result import validate_detach
+
+    r=controller
+    watch_started=time.time()
+    r.save('lsd-watcher-ready',dict(unix=watch_started,ptrace_attached=False))
+    deadline=time.monotonic()+420
+    while time.monotonic()<deadline and not stop.is_set():
+        for p in r.processes():
+            if p['comm']!='mldr':continue
+            try:maps=Path('/proc',str(p['pid']),'maps').read_text()
+            except FileNotFoundError:continue
+            if '/RuntimeRoot/usr/libexec/lsd' not in maps:continue
+            if not getattr(r,'USER_CONTAINER',False) and '/CoreServices.framework/CoreServices' not in maps:continue
+            config=deepcopy(r.USER_CONFIG)
+            from tools.observe_native_launchctl_request import memory
+            try:config,associations=associate_images(config,p['pid'],maps,lambda a,n:memory(p['pid'],a,n))
+            except ValueError as error:
+                r.save('volume-association-pending',dict(process=p,maps=maps,error=str(error)))
+                continue
+            r.save('volume-image-associations',associations)
+            config.update(pid=p['pid'],start_ticks=p['start'],main_image=dict(suffix='/RuntimeRoot/usr/libexec/lsd',sha256=r.sha(r.RT/'usr/libexec/lsd')))
+            r.save('selected-original',dict(process=p,maps=maps,image_sha256=r.sha(r.RT/'usr/libexec/lsd')))
+            from tools.observe_native_launchctl_request import capture as current_capture
+            r.save('volume-current-before',current_capture(p['pid']))
+            r.save('volume-config',config)
+            renderer=render
+            if getattr(r,'USER_CONTAINER',False):
+                from tools.observe_native_user_container import render as renderer
+            script=r.OUT/'volume.gdb';script.write_text(renderer(config,r.ROOT))
+            debugger=r.USER_DEBUGGER
+            r.save('volume-attachment-interval',dict(watcher_unix=watch_started,before_attach_unix=time.time(),birth=p['start'],pid=p['pid']))
+            record=stop_aware_debugger([str(debugger),'-q','-nx','-batch','-p',str(p['pid']),'-ex','thread apply all bt 24','-ex','info registers','-x',str(script)],r.OUT/'observer-stop-request.json',360,r.OUT/'volume.stdout',r.OUT/'volume.stderr',stop)
+            r.save('volume-observer',record)
+            text=(r.OUT/'volume.stdout').read_text()
+            r.save('volume-detached-tasks',detached_tasks(p['pid'],p['start']))
+            try:r.save('volume-current-after',current_capture(p['pid']))
+            except (StopIteration,OSError) as error:r.save('volume-current-after-unavailable',dict(error=repr(error),scope='optional passive stack diagnostic'))
+            status=Path('/proc',str(p['pid']),'status').read_text()
+            result=json.loads(next(line.split('XSIM_REGISTRATION_RESULT ',1)[1] for line in text.splitlines() if line.startswith('XSIM_REGISTRATION_RESULT ')))
+            if result['outcome'] in ('fault','bounded'):
+                tracer=next(int(line.split()[1]) for line in status.splitlines() if line.startswith('TracerPid:'))
+                assert record['exit_code']==0 and not result['error'] and result.get('detach') and tracer==0
+                r.save('detach-validation',dict(validated=True,tracer_pid=tracer,outcome=result['outcome'],scope='detach only; registration incomplete'))
+            else:r.save('detach-validation',validate_detach(text,record,status))
+            if result['outcome']=='bounded':
+                try:validate_detach(text,record,status)
+                except ValueError as error:r.save('volume-completion-refusal',dict(error=repr(error)))
+            return
+        time.sleep(.1)
+    r.save('missing-attachment',dict(ptrace_attached=False,processes=r.processes(),unix=time.time(),watcher_unix=watch_started))
+    raise RuntimeError('original lsd CoreServices not observed')
+
+
+def detached_tasks(pid,birth):
+    """Check every task directly even when an optional passive stack read races."""
+    from pathlib import Path
+    root=Path('/proc')/str(pid)
+    raw=(root/'stat').read_text()
+    if raw[raw.rindex(')')+2:].split()[19]!=str(birth):raise ValueError('detach process lifetime changed')
+    tasks={p.name:(p/'status').read_text() for p in (root/'task').iterdir()}
+    if not tasks:raise ValueError('detach has no tasks')
+    for status in tasks.values():
+        tracer=next(int(s.split()[1]) for s in status.splitlines() if s.startswith('TracerPid:'))
+        if tracer:raise ValueError('task remains traced')
+    return dict(pid=pid,birth=str(birth),tasks=tasks,all_tracer_pid_zero=True)

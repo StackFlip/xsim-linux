@@ -356,7 +356,11 @@ def boundary_capture(controller, stop):
         if errors:raise RuntimeError(errors)
         controller.save('passive-ready',dict(unix=time.time()))
         # Same qualified volume renderer; stop immediately when the helper ends.
-        try:capture(controller,stop)
+        try:
+            if getattr(controller,'USER_CONTAINER',False):
+                from tools.observe_native_user_container import capture_prepared
+                capture_prepared(controller,stop)
+            else:capture(controller,stop)
         except RuntimeError:
             if not stop.is_set():raise
     finally:
@@ -415,7 +419,13 @@ def main():
     r.USER_CONTAINER='--user-container' in sys.argv
     r.BOUNDARY=boundary
     r.BOUNDARY_GRACE=180 if boundary else 60
-    r.CAPTURE=boundary_capture if boundary else capture;r.AFTER_START=authenticate_selected_table
+    r.CAPTURE=boundary_capture if boundary else capture
+    def after_start():
+        authenticate_selected_table()
+        if r.USER_CONTAINER:
+            from tools.observe_native_user_container import prepare_capture
+            prepare_capture(r)
+    r.AFTER_START=after_start
     r.AFTER_MOUNT=expose_selected_mount;r.BEFORE_RESTORE=unwind_layers
     if '--repair-overlay' in sys.argv:
         r.save('overlay-relocation-correction',relocate_overlay(D/'native-lsd-resource-identifier-20261028-r1/overlay',STAGE/'overlay'));return 0

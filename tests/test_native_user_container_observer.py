@@ -40,7 +40,7 @@ __attribute__((noinline)) long transport(void*a,long options,long send,long rece
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,2,0,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);aux.h[1]=96;aux.h[5]=716207;aux.message=(uintptr_t)&p;aux.options=3;aux.send=92;aux.receive=92;aux.port=1543;aux.receive_message=(uintptr_t)&p;transport(&aux,3,96,128,1543,0,0,&aux);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -84,7 +84,12 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             if role.endswith('call'):
                 stages[role]['capture']['owner']='owner_begin(r)'
                 stages[role]['capture']['selector']='string(rdi)'
-        stages['actual_exists_return']['static_add']=[]
+        for role,address in [('after_exists_call',calls[10]),('after_exists_return',calls[10]+5),('after_true_call',calls[11]),('after_true_return',calls[11]+5)]:
+            stages[role]=dict(production[role],vm=address);stages[role].pop('image')
+            if role.endswith('call'):stages[role]['capture']['owner']='owner_begin(r)'
+        stages['after_exists_call']['capture']['target']='rdi'
+        stages['after_true_call']['capture']['selector']='string(rdi)'
+        stages['after_true_return']['static_add']=[]
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
@@ -136,7 +141,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertTrue(directory['owner']['lifetime_matches']);self.assertTrue(directory['owner']['stack_matches'])
             self.assertEqual(directory['boolean'],0)
             exists=next(e for e in record['events'] if e['kind']=='actual_exists_return')
-            self.assertTrue(exists['owner']['stack_matches']);self.assertTrue(exists['owner']['lifetime_matches'])
+            self.assertTrue(next(e for e in record['events'] if e['kind']=='after_true_return')['owner']['stack_matches']);self.assertTrue(exists['owner']['stack_matches']);self.assertTrue(exists['owner']['lifetime_matches'])
             outer=next(e for e in record['events'] if e['kind']=='defaults_system_return')['outer']
             self.assertTrue(outer['lifetime_matches']);self.assertTrue(outer['stack_matches'])
             self.assertEqual(outer['entry']['site'],system_pc)
@@ -254,12 +259,13 @@ class StagingTests(__import__('unittest').TestCase):
         original['stages']['lsd_entry']=dict(static_add=['user_entry','readiness_rpc_entry','readiness_rpc_return'])
         image=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/CoreServices.framework/CoreServices')
         c=stage_system_path(original,image)
-        self.assertEqual(len(c['stages']['lsd_entry']['static_add']),4)
+        self.assertEqual(len(c['stages']['lsd_entry']['static_add']),2)
+        self.assertNotIn('readiness_rpc_entry',c['stages']['lsd_entry']['static_add'])
         self.assertFalse(c['stages']['system_path_call']['selected_only'])
         self.assertEqual(c['stages']['system_path_call']['vm'],0xc0f99)
         self.assertIn('defaults_system_call',c['stages']['lsd_entry']['static_add'])
         self.assertEqual(c['stages']['defaults_system_call']['vm'],0x16ff9b)
-        self.assertEqual(c['stages']['defaults_system_call']['static_add'],['system_path_call'])
+        self.assertEqual(c['stages']['defaults_system_call']['static_add'],['system_path_call','readiness_rpc_entry','readiness_rpc_return'])
         self.assertEqual(c['stages']['system_path_return']['vm'],0xc0f9e)
         self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=0)),'system_path_error')
         self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=1)),'path_copy_call')
@@ -288,3 +294,26 @@ class StagingTests(__import__('unittest').TestCase):
         key[0]=(1,'10',2,'20');self.assertEqual(ns['owner_end'](r)['entry'],a)
         key[0]=(1,'10',3,'30');self.assertEqual(ns['owner_end'](dict(r,rsp=8192))['entry'],b)
         self.assertEqual(a['return_pc'],8198);self.assertEqual(b['return_pc'],8195)
+
+
+class EarlyPreparationTests(__import__('unittest').TestCase):
+    def test_missing_attachment_preserves_births_and_never_claims_detach(self):
+        import tempfile,threading
+        from pathlib import Path
+        from types import SimpleNamespace
+        from tools.observe_native_user_container import capture_prepared
+        records={};stop=threading.Event();stop.set()
+        process=dict(pid=9,start='123',comm='mldr',argv='parent helper')
+        c=SimpleNamespace(save=lambda n,v:records.update({n:v}),processes=lambda:[process])
+        with self.assertRaisesRegex(RuntimeError,'not observed'):capture_prepared(c,stop)
+        self.assertEqual(records['missing-attachment']['processes'],[process])
+        self.assertFalse(records['missing-attachment']['ptrace_attached'])
+        self.assertNotIn('detach-validation',records)
+
+    def test_all_task_detach_checks_birth_and_every_tracer(self):
+        import os
+        from pathlib import Path
+        from tools.observe_native_user_container import detached_tasks
+        raw=Path('/proc/self/stat').read_text();birth=raw[raw.rindex(')')+2:].split()[19]
+        self.assertTrue(detached_tasks(os.getpid(),birth)['all_tracer_pid_zero'])
+        with self.assertRaisesRegex(ValueError,'lifetime changed'):detached_tasks(os.getpid(),'wrong')

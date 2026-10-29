@@ -1,5 +1,15 @@
 # Coordination, 2026-10-29
 
+## Auxiliary pointed-request r11 incomplete capture checkpoint, 2026-10-29
+
+Auxiliary r11 returned incomplete pointed-request capture; integration review only, no new run. Keep committed 85ed83f/r10 as the farther measured frontier: actual outer systemContainerURL, complete path and fileExistsAtPath: Boolean1. R11 attempt2 authenticates original lsd148/birth3747828 entry and 27 transport entries/26 returns, ending in receive-only sequence27 (options67109122/send0/receive108/port2819), distinct from actual send sequence26 (options51462663/send172). No system-path bracket, pointed decoder/request-response pair, post-exists continuation or userContainerURL was measured in r11.
+
+Exactly three originals retain helper exits1 at122.499769814/122.497592980/121.106132675 seconds. Attempts1/3 never attach; attempt2 is bounded/error null with raw detach, followed by StopIteration before checked validation. No checked lsd detach pass. Parent launchd_sim entry/activation pairs in attempts2/3 are separate results. Source2/qualified2 passes145 checks before attempts1/2; final source4/qualified5 passes146 before attempt3. Final deferred transport and all-task detach paths therefore remain synthetically qualified preparation without original attachment execution. Preserve aborted/interrupted and failed qualifications (two missing-reference errors each; source4 also synthetic timeout). R10 staged90, used/final144 and unused receiver146 remain distinct; no R11 normal staged-hook or full discovery passage is claimed.
+
+All three transaction comparisons and independent provider/device/exposure/account restoration receipts pass; final scoped output receipt records3413 outputs with device-copy/cache/symlink exclusions. Full DATA or mutable-prefix equality is unproved. Final recorded auxiliary state is stopped, exit137. Four R11 594-file exports and R10 four/R9 three/R8 three exports remain pinned; see coordinator-review.json for independent review hashing and its precise limits. Merge only the exact owned stage_paths/hashes there, with normal staged checks performed separately by the coordinator. No count or GUI acceptance change; next question is next-owned-brief.md. Existing docs remain the knowledge base; this text is for later merge into the dated coordination note.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Kernel exact post-spawn selection and authenticated launchctl wait, 2026-10-29
 
 Read-only r14 review against kernel predecessor `9faf264` verifies all six returned hashes, report/patch, nine listed artifact hashes, nine active-source manifests and both owner source readbacks against their respective qualifications. Raw helper42/server527 bodies agree; host launchd43 selects the exact final404 queue with zero receive size, saved0x10004004/msize188/name6663, without captured copyout/reply/helper return. Raw RAX10 is separate. Earlier equal-body helper38 completed and remains a different transaction; selected-ID logging cannot exclude unselected-kmsg reuse or establish a backend defect.
