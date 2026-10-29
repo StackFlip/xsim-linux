@@ -1,5 +1,29 @@
 # Coordination, 2026-10-29
 
+## Kernel r18 earlier spawn reply and retained successful frontier, 2026-10-29
+
+Metrics `8d087cd` integrate `[28e7048,f89457c,e6b13f6]`, retaining75/63/12 andGUI0/4,2784 result pins/164historical pins/101nodes. Opus is refreshing only HID `cc6ed6c`; HIDr11, displayr12 and auxiliaryr15 are separately dispatched. This kernel result is excluded from that fixed metrics scope until its own committed reconciliation.
+
+# R18 integration review, 2026-10-29
+
+Ready for integration within the measured scope; no gate or acceptance advance. The five paths and exact hashes are in coordinator-review.json; this review stages nothing and changes only the four requested R18 evidence artifacts.
+
+Read-only verification independently matched indexed join records against raw JSONL. In each run server event178 successfully copies out704 to original launchd_sim; event181 sends804, and helper event41 receives804 with transport0. Parent send bodies, server send bodies and helper receive bodies agree: helper offsets32..35 are unsigned49305 (99c00000),36..39 signed-1 (ffffffff); server's wider header puts these at40/44. Original helper stdout independently prints launch_sim_spawn result153/actual_child_pid-1 and each command exits78. The API call is declared int with int* PID output in native/bootstrap_runtime_launch.c:22; lines39–44 initialize PID-1, invoke the original export and print its return and output. There is no sampled public API return register or proof the original routine wrote the PID slot, and no conversion mechanism or named error is inferred.
+
+Run1 parent Linux80/birth4456998/guest22/namespace4026534158 and run2 Linux81/birth4516606/guest22/namespace4026534159 are independent lifetimes. Both complete helper traces contain42 events and no705 entry; both server traces contain188 events and no705/805 entry. Parent run1/send index593 and run2/send844 are separate. The requested post705 operation remains unmeasured. Run2's18 original dispatch callbacks are generic selection, not an identified705 handler; authenticated wait4 entry826/return829 requests53/returns53 on thread161/birth4524117 before the804 send. Its status pointee is unsampled. Linux166/guest53 in the server log lacks an independent run2 birth sample, image or completed exec; it is not a successful returned spawn child or authenticated lsd.
+
+Read-only LLVM19 disassembly of pinned libdispatch c8916ca8 confirms callout entry/register pairs1b3a3/rsi,1b3ab/rdx,1b3b3/rcx,1b3bb/r8. The fixture covers one/four argument callouts,705 selection and subsequent operation, ordinary SIGRTMIN+1, trap and fault; no broader ABI coverage is claimed. Each successful exact30 qualification precedes its live attempt and matches its own source manifest. Final qualified2b matches all13 declared current inputs; run1 has its distinct earlier bootstrap observer/test hashes. Returned patch equals the current diff of the five owned files. Keep first focused fixture ABI failure, missing sampler-sha qualification failure, second qualification's passing30 streams without a valid receipt, corrected1b/2b, focused4 and historical staged19/pre-attach29/29 separate. No staged hook ran.
+
+Both stopped provider archives (ten providers plus prefix marker) and three account archives per run were independently read without extraction and checked for bytes/mode/uid/gid against recorded baselines. Recorded final container states are stopped; owner-independent-final checks pass. Transactional timestamp restoration and archive metadata checks remain distinct; historical atime/ctime limits remain. Five disk-floor receipts per run pass. Successful outer controllers exit0 after414.433839/529.203952s; helper commands exit78 after45.346993/66.266107s. Callback times exclude trap/scheduling/resume and parent costs; no controlled performance or timeout-cause claim follows.
+
+Full discovery is a separate incomplete validation: exit124 after1200.121314s, one unidentified failure marker, no final summary or named failing traceback. Its recorded stream hashes match. No discovery was rerun; no named regression, ownership or cause is assigned, and whole-suite green remains unproved. Prior failures and qualification results remain independently preserved.
+
+Corrected predecessor28e7048 and R17 coordinator-correction.md/coordinator-pid-correction.json remain authoritative for per-attempt identities: independently decoded run1 guest48 and run2 guest47,804 body0/transport0, then successful705 copyout (run1 index395/run2 index396). R17 remains the farther witness;805, helper705 return, fresh child exec and lsd remain unproved. R12/R13/R14 farther evidence and prior failures remain historical. XNU read-only message.h:340 defines MOVE_RECEIVE16 and sync_sema.c:661–665 names semaphore wait arguments; neither supports cross-task name equivalence or a backend diagnosis here.
+
+The next owned question is the actual original spawn704 branch/operation producing wire49305 and the separately observed API153. Measure the first dependency for that request before returning to705; next-owned-brief.md limits the continuation. No bounds, Apple files, providers, server, shared docs, metrics, index or commits changed in this review.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## HID r10 original parent main and mapped backboardd, 2026-10-29
 
 Display `f89457c` passed121 normal staged checks; auxiliary `e6b13f6` passed94. Displayr12 and auxiliaryr15 are dispatched, alongside kernelr18. Opus is refreshing only `[28e7048,f89457c,e6b13f6]` from metrics `6271c7b`; this HID result remains queued for a later pass. Committed metrics retain75/63/12 andGUI0/4.

@@ -27,6 +27,20 @@ def configure(pid, directory, helper=None, host=False):
             off=raw.find(m.data[:32])+m.file_offset(vm)
             address=int(row[0].split('-')[0],16)+off-int(row[2],16)
             sites.append(dict(name=name,address=address,path=row[5],sha256=pin,aliases=[str(path)]))
+    if helper is None and not host:
+        row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith('/usr/lib/system/libsystem_kernel.dylib') and 'x' in l.split()[1])
+        path=Path('/proc',str(pid),'root')/row[5].lstrip('/')
+        raw=path.read_bytes(); kernel=MachO(raw)
+        for sym in ['_semaphore_wait','_semaphore_timedwait','_wait4','_waitid','_kevent64','_kevent_qos','_kevent_id']:
+            off=raw.find(kernel.data[:32])+kernel.file_offset(kernel.symbols[sym])
+            sites.append(dict(name='operation'+sym,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
+    if helper is None and not host:
+        row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith('/RuntimeRoot/usr/lib/system/libdispatch.dylib') and 'x' in l.split()[1])
+        path=Path('/proc',str(pid),'root')/row[5].lstrip('/')
+        raw=path.read_bytes(); dispatch=MachO(raw)
+        for name,sym in [('dispatch_call','__dispatch_client_callout'),('dispatch_call2','__dispatch_client_callout2'),('dispatch_call3','__dispatch_client_callout3'),('dispatch_call4','__dispatch_client_callout4')]:
+            off=raw.find(dispatch.data[:32])+dispatch.file_offset(dispatch.symbols[sym])
+            sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
     suffix='/sbin/launchd' if host else ('/bootstrap-runtime-launch' if helper else '/RuntimeRoot/sbin/launchd_sim')
     parent=next(l.split(maxsplit=5)[5] for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
     image=Path(helper) if helper else Path('/proc',str(pid),'root')/parent.lstrip('/')
@@ -53,7 +67,7 @@ def configure(pid, directory, helper=None, host=False):
             sites.append(dict(name='account_fopen',address=int(row[0].split('-')[0],16)+raw.find(info.data[:32])+info.file_offset(0x487e2)-int(row[2],16)))
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
-        if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/') or (not host and not any(token in row[5] for token in ('/liblaunch', '/libdyld'))):continue
+        if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/'):continue
         backing=Path('/proc',str(pid),'root')/row[5].lstrip('/')
         images[row[5]]=dict(sha256=hashlib.sha256(backing.read_bytes()).hexdigest(),aliases=[str(backing)])
     raw=Path('/proc',str(pid),'stat').read_text()
@@ -144,7 +158,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set()
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set()
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -153,7 +167,22 @@ def run():
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
                 if self.expected and (key,rsp)!=self.expected:return False
                 kind=self.kind
-                if kind.startswith('account'):
+                if kind in ('dispatch_call','dispatch_call2','dispatch_call3','dispatch_call4'):
+                    target=reg({'dispatch_call':'rsi','dispatch_call2':'rdx','dispatch_call3':'rcx','dispatch_call4':'r8'}[kind]);proof=auth(target)
+                    if not proof['mapping'].endswith(c.get('select_dispatch_path','/RuntimeRoot/sbin/launchd_sim')):return False
+                    selected_threads.add(key)
+                    entry=dict(target=target,target_auth=proof,context=reg('rdi'),args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},caller=auth(word(rsp)),frames=caller_chain())
+                    emit('parent_dispatch',entry=entry);pending[(key,'dispatch_call',rsp+8)]=entry;BP(word(rsp),'dispatch_return',(key,rsp+8))
+                elif kind=='dispatch_return':
+                    emit('parent_dispatch_return',entry=pending.pop((key,'dispatch_call',rsp)),raw_rax=reg('rax'));self.enabled=False
+                elif kind.startswith('operation'):
+                    if key not in selected_threads:return False
+                    if kind.endswith('_return'):
+                        entry=pending.pop((key,kind[:-7],rsp));emit('operation_return',api=kind[:-7],entry=entry,result=reg('rax'));self.enabled=False
+                    else:
+                        entry=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},site=auth(reg('rip')),caller=auth(word(rsp)),frames=caller_chain())
+                        emit('operation_entry',api=kind,entry=entry);pending[(key,kind,rsp+8)]=entry;BP(word(rsp),kind+'_return',(key,rsp+8))
+                elif kind.startswith('account'):
                     if kind.endswith('_return'):
                         entry=pending.pop((key,kind[:-7],rsp)); extra={}
                         result=reg('rax')
@@ -260,11 +289,14 @@ def run():
                     BP(caller,'transport_return',(key,rsp+8))
                 elif kind=='transport_return':
                     entry=pending.pop(key,None)
-                    emit(kind,entry=entry,result=reg('rax'),response=packet(entry['buffer'],entry['receive']) if entry and reg('rax')==0 and entry['options']&2 else None);self.enabled=False
+                    response=packet(entry['buffer'],entry['receive']) if entry and reg('rax')==0 and entry['options']&2 else None
+                    if c.get('select_705') and response and response['id']==705:selected_threads.add(key)
+                    emit(kind,entry=entry,result=reg('rax'),response=response,frames=caller_chain());self.enabled=False
                 elif kind in ('block_call','reply_call','function_call'):
+                    if c.get('select_705') and key not in selected_threads:return False
                     target=reg('rcx') if kind=='function_call' else word(reg('rdi')+16)
                     length=2 if kind=='function_call' else 3
-                    callbacks[(key,rsp)]=dict(target=target,call=reg('rip'),arguments={n:reg(n) for n in ('rdi','rsi','rdx')})
+                    callbacks[(key,rsp)]=dict(target=target,target_auth=auth(target),call=reg('rip'),arguments={n:reg(n) for n in ('rdi','rsi','rdx')})
                     emit(kind,callback=callbacks[(key,rsp)])
                     BP(target,'callback_entry',(key,rsp-8));BP(reg('rip')+length,'callback_return',(key,rsp))
                 elif kind=='callback_entry':emit(kind,callback=callbacks.get((key,rsp+8)),saved_return=word(rsp));self.enabled=False

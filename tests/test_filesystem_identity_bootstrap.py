@@ -47,19 +47,23 @@ class BootstrapObserverTests(unittest.TestCase):
 #include <unistd.h>
 volatile sig_atomic_t count;
 void h(int s){count++;}
-__attribute__((noinline)) long transport(void *p,long o,long s,long r,long port,long timeout,void *rcv){return 0;}
+__attribute__((noinline)) void dispatch_call4(void *ctx,long a,long b,long c,void (*fn)(void)){fn();}
+__attribute__((noinline)) void dispatch_call(void *ctx,void (*fn)(void)){fn();}
+__attribute__((noinline)) long transport(void *p,long o,long s,long r,long port,long timeout,long pad,void *rcv){return 0;}
 __attribute__((noinline)) long event64(long k,void*c,long n,void*e,long cap,long flags){((uint64_t*)e)[0]=6151;return 1;}
 __attribute__((noinline)) long attrs(long task,long name,long flavor,void*info,unsigned*count){return 5;}
 __attribute__((noinline)) void handler(void*ctx,void*event){}
 __attribute__((noinline)) long spawn(void*p,char*path,void*a,void*b,void*c,void*d){return 13;}
 __attribute__((noinline)) void child_exit(long code){}
+__attribute__((noinline)) long operation(long value){return value+1;}
 __attribute__((noinline)) long exec(char*path){return -1;}
 __attribute__((noinline)) void callback(void){count++;}
 int main(int argc,char **argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
 FILE *f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-uint32_t msg[6]={0,24,123,456,0,1023};transport(msg,3,24,24,456,0,msg);
-uint64_t ev[6]={0};event64(1,0,0,ev,1,0);unsigned cnt=10;attrs(1,5899,2,ev,&cnt);handler(0,ev);
+uint32_t msg[6]={0,24,123,456,0,705};transport(msg,3,24,24,456,0,0,msg);
+operation(41);uint64_t ev[6]={0};event64(1,0,0,ev,1,0);unsigned cnt=10;attrs(1,5899,2,ev,&cnt);handler(0,ev);
 spawn(0,"/synthetic/missing",0,0,0,0);exec("/synthetic/exec");child_exit(37);
+dispatch_call(0,callback);dispatch_call4(0,1,2,3,callback);
 void *block[3]={0,0,callback};
 __asm__ volatile("mov %0,%%rdi; .global callback_call; callback_call: call *16(%%rdi)"::"r"(block):"rdi","rax","rcx","rdx","rsi","r8","r9","r10","r11","memory");
 raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
@@ -79,7 +83,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 while not launched and not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(launched or ready.exists())
                 raw=Path('/proc',str(p.pid),'stat').read_text() if p else '() '+'0 '*20;pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},sites=[dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
+                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
                 if launched:
                     # No target polling or attach: GDB owns the process before main.
                     config['fixture_go']=str(go)
@@ -99,19 +103,21 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 if timed:
                     self.assertIn('detach',kinds);self.assertIn(2,[r['signal'] for r in rows if r['kind']=='signal'])
                     go.touch();stdout,stderr=p.communicate(timeout=5)
-                    self.assertEqual(p.returncode,-11,stderr);self.assertIn(b'handled=3',stdout)
+                    self.assertEqual(p.returncode,-11,stderr);self.assertIn(b'handled=5',stdout)
                     return
-                for kind in ['transport_entry','transport_return','callback_entry','callback_return','detach']:self.assertIn(kind,kinds)
+                for kind in ['parent_dispatch','parent_dispatch_return','transport_entry','transport_return','callback_entry','callback_return','detach']:self.assertIn(kind,kinds)
                 self.assertEqual(next(r for r in rows if r['kind']=='spawn_return')['result'],13)
                 self.assertEqual(next(r for r in rows if r['kind']=='child_exit_entry')['entry']['args']['rdi'],37)
                 attr=next(r for r in rows if r['kind']=='attrs_return');self.assertEqual(attr['result'],5);self.assertIsNone(attr['info']);self.assertIsNone(next(r for r in rows if r['kind']=='handler_return')['result'])
                 event=next(r for r in rows if r['kind']=='event_return');self.assertEqual(event['result'],1);self.assertEqual(len(bytes.fromhex(event['bytes'])),48);self.assertEqual(int.from_bytes(bytes.fromhex(event['bytes'])[:8],'little'),6151)
                 entry=next(r for r in rows if r['kind']=='transport_entry')['entry']
-                self.assertEqual(entry['packet']['id'],1023)
+                self.assertEqual(entry['packet']['id'],705)
+                operation=next(r for r in rows if r['kind']=='operation_return');self.assertEqual(operation['result'],42)
+                self.assertEqual(operation['entry']['args']['rdi'],41)
                 self.assertEqual([r['signal'] for r in rows if r['kind']=='signal'],[5,11])
                 if p:
                     stdout,stderr=p.communicate(timeout=5)
-                    self.assertEqual(p.returncode,0 if launched=='attach' else -11,stderr);self.assertIn(b'handled=3',stdout)
-                else:self.assertIn('handled=3',result.stdout)
+                    self.assertEqual(p.returncode,0 if launched=='attach' else -11,stderr);self.assertIn(b'handled=5',stdout)
+                else:self.assertIn('handled=5',result.stdout)
             finally:
                 if p and p.poll() is None:p.kill();p.wait()

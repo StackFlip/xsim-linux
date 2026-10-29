@@ -122,3 +122,9 @@ class EvidenceRunnerTests(unittest.TestCase):
                 runner.launch_bootstrap_helper(dict(helper='/owned/helper',helper_sha256='pin'),command,root/'prefix',[],root/'runtime')
             host.assert_not_called()
             self.assertIn(('original-request',command,150),[c.args for c in record.call_args_list])
+
+    def test_live_identity_has_independent_namespace_and_mapped_bytes(self):
+        import os
+        result=runner.capture_process_identity(Path('/proc')/str(os.getpid()))
+        self.assertEqual(result['pid_namespace'],os.readlink('/proc/self/ns/pid'))
+        self.assertTrue(any(row.get('equal') for row in result['mapped_samples']))

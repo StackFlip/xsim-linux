@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original launchd_sim consumes the helper's request705 after successful spawn704, but no reply805, helper705 return or original lsd birth is captured.
-Evidence: .cache/evidence/filesystem-identity-704-consuming-receive-20261029-r17/coordinator-correction.md
-Next: Observe the original parent handler after consuming705 and authenticate each fresh returned child independently through exec.
+Evidence: .cache/evidence/filesystem-identity-parent-705-operation-20261029-r18/report.md
+Next: Reproduce successful spawn704 after the new wire49305/API153 failure, then measure the original parent after705 and independently authenticate any successful child.
+
+## Parent dispatch qualified; two earlier spawn failures, 2026-10-29
+
+R18 reuses owned fir5p and unchanged frozen8f06def6/server71be144d twice.
+Both original parents consume704 (server event178) and send804 (event181).
+Helper event41 returns transport0 with raw body status49305 (0xc099), PID-1;
+original stdout independently prints spawn result153/PID-1 and commands exit78.
+No705 request is sent in these attempts, so no operation AFTER705,805 or helper
+wait caller completion is measured. The Status blocker retains R17's farther
+consuming705 witness and its corrected run1 guest48/run2 guest47 identities.
+
+Run2 qualifies original parent dispatch callbacks and actual operation returns.
+Parent81/birth4516606/guest22 executes wait4 with requested53 and returns53
+(events826/829), with original caller bytes at file offset245581 authenticated.
+Its child status is not sampled. Server creation log maps guest53 to Linux166,
+but the independent birth sampler misses that short-lived process: its birth,
+mapped image and exec are unproved. This is not a successful returned spawn child.
+No numeric-name equivalence, backend failure or timeout cause is inferred.
+
+Pre-attach30/30 passes separately before each live attempt; focused4/4 passes.
+The retained first qualification fails a sampler import; second qualification
+has passing30-test streams but no receipt because its sources changed before
+launch. Both corrected launcher receipts match their respective source hashes.
+Parent receive bypasses the selected Mach transport hook; initial transport-only
+selection cannot identify its705 handler. Revised callout hooks use the pinned
+libdispatch's actual indirect-call registers. The independent process sampler
+records birth/namespace/executable hash and mapped-byte samples, including races.
+Server callback costs exclude trap/scheduling and parent costs; see the report.
+Every original launch is preceded by a passing disk-floor check. No backend,
+Apple-file, shared-doc/metrics, staging, commit, push or delegation change occurs.
+Both independent stopped provider/account readbacks pass; xsim-native ends stopped.
+Full discovery exits124 at1200s, with an unidentified failure marker and no final
+summary; whole-suite green is unproved. Receipts are in the report/finalization.
+No acceptance or gate advance is claimed. Existing historical failures remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Queued spawn receive right transferred back to original parent, 2026-10-29
 

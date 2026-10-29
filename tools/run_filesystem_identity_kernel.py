@@ -647,11 +647,31 @@ def observe_bootstrap_parent():
         time.sleep(.05)
     directory=DATA/'bootstrap';directory.mkdir()
     config=configure(int(targets[0].name),directory)
-    config.update(demand=False,sites=[])  # Authenticate parent; current question is the trampoline RPC.
+    config.update(demand=False,select_705=True)
     pin=json.loads((DATA/'original-pins.json').read_text())['launchd_sim']
     if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('parent pin mismatch')
     durable_json(directory/'config.json',config)
     return record('bootstrap-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],160)
+
+
+def capture_process_identity(proc):
+    """Independent live birth/namespace and mapped bytes; races remain errors."""
+    from tools.build_filesystem_identity import sha
+    before=(proc/'stat').read_text()
+    result=dict(stat=before,status=(proc/'status').read_text(),pid_namespace=os.readlink(proc/'ns/pid'),exe=os.readlink(proc/'exe'),exe_sha256=sha(proc/'exe'),mapped_samples=[])
+    for line in (proc/'maps').read_text().splitlines():
+        row=line.split(maxsplit=5)
+        if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/'):continue
+        address=int(row[0].split('-')[0],16);offset=int(row[2],16)
+        try:
+            backing=proc/'root'/row[5].lstrip('/')
+            with backing.open('rb') as f:f.seek(offset);expected=f.read(32)
+            with (proc/'mem').open('rb',buffering=0) as f:f.seek(address);actual=f.read(32)
+            result['mapped_samples'].append(dict(path=row[5],address=address,offset=offset,sha256=sha(backing),expected=expected.hex(),actual=actual.hex(),equal=actual==expected))
+        except OSError as e:result['mapped_samples'].append(dict(path=row[5],error=str(e)))
+    after=(proc/'stat').read_text()
+    if before[before.rindex(')')+2:].split()[19]!=after[after.rindex(')')+2:].split()[19]:raise ProcessLookupError('birth changed')
+    return result
 
 
 def capture_bootstrap_births(stop):
@@ -663,12 +683,11 @@ def capture_bootstrap_births(stop):
                 try:
                     proc=Path('/proc',str(p['pid']))
                     maps=(proc/'maps').read_text()
-                    if '/RuntimeRoot/' not in maps:continue
                     tasks={t.name:(t/'stat').read_text() for t in (proc/'task').iterdir()}
-                    key=(p['pid'],p['start'],tuple(tasks))
+                    key=(p['pid'],p['start'],tuple(tasks),hashlib.sha256(maps.encode()).hexdigest())
                     if key in seen:continue
                     seen.add(key)
-                    stream.write(json.dumps(dict(unix=time.time(),process=p,maps=maps,tasks=tasks))+'\n');stream.flush()
+                    stream.write(json.dumps(dict(unix=time.time(),process=p,maps=maps,tasks=tasks,identity=capture_process_identity(proc)))+'\n');stream.flush()
                 except (FileNotFoundError,ProcessLookupError):continue
             stop.wait(.1)
 
@@ -723,7 +742,7 @@ def observe_bootstrap_receiver():
     stat=(proc/'stat').read_text()
     if sha(proc/'exe')!=sha(CANDIDATE/'darlingserver'):raise RuntimeError('receiver server image mismatch')
     directory=DATA/'receiver';directory.mkdir()
-    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=180,minimal_rpc=True,right_history=True)
+    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=180,minimal_rpc=True,right_history=False)
     durable_json(directory/'config.json',config)
     return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],215)
 
