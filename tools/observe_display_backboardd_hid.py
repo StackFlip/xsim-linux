@@ -79,6 +79,154 @@ def startup_suffix(path, before, candidates, strict=False, authenticate=None):
             matched.append(row['pid'])
     return dict(inode=stat.st_ino,offset=offset,size=stat.st_size,suffix=text,sha256=hashlib.sha256(raw).hexdigest(),matched=matched,proofs=proofs)
 
+BACKBOARDD_SHA='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'
+
+class MarkerCursor:
+    """An open prelaunch cursor; never accepts a replacement or rewritten prefix."""
+    def __init__(self,path,attempt):
+        self.path=Path(path);self.attempt=attempt
+        self.stream=self.path.open('rb');self.stat=os.fstat(self.stream.fileno())
+        self.prefix=self.stream.read();self.offset=len(self.prefix)
+    def suffix(self,attempt):
+        if attempt!=self.attempt:raise RuntimeError('wrong attempt')
+        stat=self.path.stat();fdstat=os.fstat(self.stream.fileno())
+        if (stat.st_dev,stat.st_ino)!=(self.stat.st_dev,self.stat.st_ino):raise RuntimeError('marker log rotated')
+        if fdstat.st_size<self.offset:raise RuntimeError('marker log truncated')
+        self.stream.seek(0)
+        if self.stream.read(self.offset)!=self.prefix:raise RuntimeError('marker log prefix rewritten')
+        raw=self.stream.read(1048577)
+        if len(raw)>1048576:raise RuntimeError('marker suffix exceeds bound')
+        if self.path.stat().st_ino!=stat.st_ino:raise RuntimeError('marker log rotated during read')
+        return dict(attempt=attempt,device=stat.st_dev,inode=stat.st_ino,offset=self.offset,
+                    raw_hex=raw.hex(),sha256=hashlib.sha256(raw).hexdigest())
+    def close(self):self.stream.close()
+
+def process_lifetime(pid):
+    p=Path('/proc')/str(pid)
+    stat=(p/'stat').read_text().rsplit(')',1)[1].split()
+    if stat[0]=='Z':raise RuntimeError('process is zombie')
+    status=(p/'status').read_text()
+    return dict(pid=pid,birth=stat[19],namespace=os.readlink(p/'ns/pid'),
+                nspid=next(l.split()[1:] for l in status.splitlines() if l.startswith('NSpid:')),
+                argv=(p/'cmdline').read_bytes().hex())
+
+def present_image(expected,suffix,digest):
+    from observer_mapped_image import checked_image_site
+    pid=expected['pid'];p=Path('/proc')/str(pid)
+    if process_lifetime(pid)!=expected:raise RuntimeError('process lifetime mismatch')
+    maps=(p/'maps').read_text()
+    line=next(l for l in maps.splitlines() if l.endswith(suffix) and 'r-x' in l)
+    address=int(line.split('-')[0],16)
+    with (p/'mem').open('rb',buffering=0) as mem:
+        def read(a,n):mem.seek(a);return mem.read(n)
+        proof=checked_image_site(pid,maps,suffix,address,digest,read)
+    if process_lifetime(pid)!=expected:raise RuntimeError('process lifetime changed during image authentication')
+    return proof
+
+def descriptor_routes(pid,cursor):
+    rows=[]
+    for fd in (Path('/proc')/str(pid)/'fd').iterdir():
+        try:
+            stat=fd.stat()
+            rows.append(dict(fd=int(fd.name),target=os.readlink(fd),device=stat.st_dev,inode=stat.st_ino,
+                             matches_log=(stat.st_dev,stat.st_ino)==(cursor.stat.st_dev,cursor.stat.st_ino),
+                             fdinfo=(fd.parent.parent/'fdinfo'/fd.name).read_text()))
+        except OSError as ex:rows.append(dict(fd=int(fd.name),error=str(ex)))
+    return rows
+
+def marker_gate(cursor,attempt,expected,suffix,digest):
+    import re
+    proof=present_image(expected,suffix,digest)
+    receipt=cursor.suffix(attempt)
+    raw=bytes.fromhex(receipt['raw_hex'])
+    pattern=rb'backboardd\['+expected['nspid'][-1].encode()+rb'(?::|\])[^\n]*StartWindowServer: main display info:'
+    if not re.search(pattern,raw):return None
+    receipt.update(lifetime=expected,image=proof,descriptors=descriptor_routes(expected['pid'],cursor),
+                   attribution_limit='Descriptor routing does not prove historical writer or logging-frame execution.')
+    present_image(expected,suffix,digest)
+    return receipt
+
+def snapshot_frames():
+    """GDB entry: one stopped all-thread sample, no breakpoints or continue loop."""
+    import gdb
+    pid=gdb.selected_inferior().pid
+    maps=(Path('/proc')/str(pid)/'maps').read_text();rows=[];images={}
+    for thread in gdb.selected_inferior().threads():
+        thread.switch();frames=[];frame=gdb.newest_frame()
+        for _ in range(12):
+            if frame is None:break
+            try:
+                pc=int(frame.pc());row=dict(pc=pc,name=frame.name(),unwind_limit='Unwound PCs are not paired call/return observations.')
+                line=next((l for l in maps.splitlines() if int(l.split('-')[0],16)<=pc<int(l.split('-')[1].split()[0],16)),None)
+                if line:
+                    row['mapping']=line;row['mapping_offset']=pc-int(line.split('-')[0],16)
+                    fields=line.split(maxsplit=5)
+                    if len(fields)==6 and fields[5].startswith('/'):
+                        from observer_mapped_image import checked_image_site
+                        image=Path('/proc')/str(pid)/'root'/fields[5].lstrip('/')
+                        try:
+                            if str(image) not in images:
+                                data=image.read_bytes();images[str(image)]=(data,hashlib.sha256(data).hexdigest())
+                            data,digest=images[str(image)]
+                            row['image']=checked_image_site(pid,maps,fields[5],pc,digest,lambda a,n:gdb.selected_inferior().read_memory(a,n))
+                            row['preceding_bytes']=bytes(gdb.selected_inferior().read_memory(pc-8,8)).hex()
+                            row['preceding_bytes_limit']='Raw preceding bytes; a call instruction requires immutable disassembly confirmation.'
+                            try:
+                                import struct
+                                from xsim.macho import MachO
+                                macho=MachO(data);slice_offset=0
+                                if data[:4]==bytes.fromhex('cafebabe'):
+                                    for i in range(struct.unpack_from('>I',data,4)[0]):
+                                        cpu,_,off,_,_=struct.unpack_from('>5I',data,8+20*i)
+                                        if cpu==0x01000007:slice_offset=off;break
+                                offset=row['image']['file_offset']-slice_offset
+                                segment=next(seg for seg in macho.segments if seg.file_offset<=offset<seg.file_offset+seg.file_size)
+                                row['vm_address']=segment.address+offset-segment.file_offset
+                                row['vm_offset']=row['vm_address']-min(seg.address for seg in macho.segments if seg.file_size)
+                            except Exception as ex:row['vm_limit']=str(ex)
+                        except Exception as ex:row['image_limit']=str(ex)
+                frames.append(row);frame=frame.older()
+            except Exception as ex:
+                frames.append(dict(error=str(ex)));break
+        registers={}
+        for name in ('rip','rsp','rbp','rax','rdi','rsi','rdx','rcx','r8','r9','r10','r11','r12','r13','r14','r15','eflags'):
+            try:registers[name]=int(gdb.newest_frame().read_register(name))
+            except Exception as ex:registers[name]=str(ex)
+        rows.append(dict(ptid=thread.ptid,registers=registers,frames=frames))
+    gdb.write('POST_MARKER_SNAPSHOT '+json.dumps(rows)+'\n')
+
+def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20):
+    gate=marker_gate(cursor,attempt,expected,suffix,digest)
+    if gate is None:raise RuntimeError('fresh same-PID marker absent')
+    pid=expected['pid'];token=os.pidfd_open(pid)
+    try:
+        present_image(expected,suffix,digest)
+        command=['gdb','-q','-nx','-batch','-p',str(pid),'-ex','set pagination off',
+                 '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
+                 '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");sys.path.insert(0,"+repr(str(Path(__file__).resolve().parents[1]))+");import observe_display_backboardd_hid as h;h.snapshot_frames()",'-ex','detach']
+        start=time.monotonic()
+        timed_out=False
+        try:result=subprocess.run(command,capture_output=True,text=True,timeout=timeout)
+        except subprocess.TimeoutExpired as ex:
+            # subprocess.run kills and reaps GDB before raising; verify the same
+            # lifetime and every remaining task below, and retain partial output.
+            timed_out=True
+            decode=lambda value:value.decode(errors='replace') if isinstance(value,bytes) else (value or '')
+            result=subprocess.CompletedProcess(command,124,decode(ex.stdout),decode(ex.stderr))
+        after=present_image(expected,suffix,digest)
+        tasks=[]
+        for task in (Path('/proc')/str(pid)/'task').iterdir():
+            status=(task/'status').read_text();tracer=next(l.split()[1] for l in status.splitlines() if l.startswith('TracerPid:'))
+            if tracer!='0':raise RuntimeError('snapshot task remains traced')
+            tasks.append(dict(tid=int(task.name),tracer=tracer))
+        cursor.suffix(attempt)
+        receipt=dict(gate=gate,after=after,command=command,timed_out=timed_out,exit_code=result.returncode,stdout=result.stdout,stderr=result.stderr,
+                     elapsed_seconds=time.monotonic()-start,untraced_tasks=tasks,descriptors_after=descriptor_routes(pid,cursor))
+        if result.returncode or 'POST_MARKER_SNAPSHOT ' not in result.stdout or 'detached' not in result.stdout.lower():
+            raise RuntimeError('snapshot failed: '+json.dumps(receipt))
+        return receipt
+    finally:os.close(token)
+
 def arm(sites):
     """Runs in GDB. Hardware breakpoints preserve Apple text bytes."""
     import gdb
@@ -424,7 +572,15 @@ def watch_proxy(ready, post_read=False, parent_operation=False):
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--post-marker-request',type=Path);a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.post_marker_request:
+        request=json.loads(args.post_marker_request.read_text())
+        cursor=MarkerCursor(request['log'],request['attempt'])
+        cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
+        if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
+        try:print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],'/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA,request['timeout'])))
+        finally:cursor.close()
+        raise SystemExit(0)
     if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch,args.post_read,args.parent_operation))
     if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch,args.selected_header))
     if args.initialization:raise SystemExit(initialize(args.pid,args.birth))

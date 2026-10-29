@@ -1,7 +1,46 @@
 ## Status
 Blocker: Original backboardd logs main-display setup but produces no startup-complete diagnostic within 240 seconds after registration with the parent and early backboardd observers withheld.
 Evidence: .cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/report.md
-Next: Qualify a bounded post-marker snapshot of authenticated original backboardd to identify its actual operation before startup, retaining the unproved log-writer attribution.
+Next: Qualify a shared-deadline PC-first snapshot with durable failure output and a proven attached-timeout detach path before another post-marker original observation.
+
+## Coordinator late-marker failure checkpoint, 2026-10-30
+
+The [R22 review](../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/coordinator-review.json) accepts only a measured failure checkpoint. R22 closes1/3: the same-attempt marker leaves2.817838347s in the existing240s window, GDB times out, original partial output is lost and live all-task detach is unproved. Cleanup begins240.306155013s after registration; that measured overrun grants no extra grace. Post-cleanup zombie/untraced state and final idle/configuration equality do not prove a live detach or natural shutdown.
+
+Qualification2's exact18-input export joins the original. Returned qualification3 host-qualifies the timeout catch, but its microsecond subprocess timeout never proves that GDB attached or flushed nonempty output first; new-path RT/trap raises are outside attachment, with inherited in-observer tests a separate scope. Qualification1 records different observer bytes not reconstructed by either supplied export. All64-test summaries retain these source/coverage distinctions. Failure output can still be lost if a postcheck raises before the receipt is written.
+
+The next correction carries one absolute deadline through gate/dispatch/sample/detach/verification and flushes raw evidence before fallible checks. It samples raw PCs/registers/mapping/bytes before costly per-frame symbolization, unwind and repeated image hashing. Those source costs are avoidable work, not a measured timeout cause. Root may permit a qualified preloaded but UNATTACHED debugger under a distinct grant; no pre-marker attachment or observation is authorized. Real attached-ready/nonempty-output timeout and pending-signal/refusal/detach controls must precede any original. Measured Blocker, acceptance and counts remain unchanged; original report/note preimages are preserved under `.cache/large/coordinator-hid-r22-preimage-20261030/`.
+
+
+## Production post-marker capture and timeout, 2026-10-30 round 22
+
+[Measured R22 result](../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/report.md)
+implements the production fresh-cursor/lifetime/image/descriptor gate and bounded
+all-thread PC/register snapshot. Real pthread qualification exercises exact RT/trap
+counts2/2, final fault, success/refusals and verified detach. Strict64/18 passes
+before the original; final64/18 also qualifies retained-output timeout handling.
+No retrospective logging frame is required, and historical writer attribution
+remains unproved.
+
+One original attempt registers0 with both flags1; parent/early observers remain
+withheld. The fresh main-display marker joins32937/birth6368117/NSpid3976
+with only2.817838347s left in the unchanged240s window. GDB times out; no complete
+snapshot, actual operation or live detach verification is retained. Partial GDB
+output is lost in that original attempt. The final timeout correction preserves
+partial output and checks same-birth image/all-task detach before failure; it is
+host-qualified only. R22 closes1/3 without replay; old attempts stay closed.
+
+Independent final/post-qualification idle checks pass on retained6816/6831,
+ten provider hashes, power/inhibitor, mounts/alias and absent originals/tracers/
+frame/input. All17 configuration files match. Unregister0/unload0, seven forced
+cleanup commands and zombies remain distinct from natural shutdown. No input,
+startup, operation selection, acceptance/metric/Status Blocker change, Apple or
+provider edit, staging, commit, push or delegation. Only four granted paths change.
+Next needs a complete sample and live detach proof within the existing window;
+logging phrases and the late timeout cannot identify the executed operation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Coordinator post-marker observation scope, 2026-10-30
 

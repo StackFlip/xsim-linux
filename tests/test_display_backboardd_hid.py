@@ -317,3 +317,68 @@ class ParentWithheld(unittest.TestCase):
             with patch.object(sys,'argv',['verify','--parent-withheld','--attempt','1']+flags),patch.object(m.subprocess,'Popen') as launch:
                 with self.assertRaises(SystemExit):m.main()
                 launch.assert_not_called()
+
+class PostMarker(unittest.TestCase):
+    def test_real_multithread_gate_snapshot_refusals_signals_detach_fault(self):
+        import tempfile,subprocess,hashlib,json,os,time,signal
+        import observe_display_backboardd_hid as h
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture';log=p/'log';release=p/'release'
+            src.write_text(r'''
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <unistd.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+volatile sig_atomic_t rt,tr,done;
+void handler(int s){if(s==SIGTRAP)tr++;else rt++;}
+void *worker(void *x){while(!done)usleep(1000);return 0;}
+int main(int c,char **v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);
+prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
+pthread_t t;pthread_create(&t,0,worker,0);raise(SIGRTMIN+1);raise(SIGTRAP);
+dprintf(2,"backboardd[%d] StartWindowServer: main display info: synthetic\n",getpid());
+while(access(v[1],F_OK))usleep(1000);
+raise(SIGRTMIN+1);raise(SIGTRAP);done=1;pthread_join(t,0);
+printf("HANDLERS %d %d\n",rt,tr);fflush(stdout);*(volatile int*)0=1;
+}
+''')
+            subprocess.run(['cc','-g','-O0','-pthread','-o',str(exe),str(src)],check=True,capture_output=True)
+            log.write_text('backboardd[1] StartWindowServer: main display info: stale\n')
+            cursor=h.MarkerCursor(log,'attempt1')
+            with log.open('ab') as writer:
+                proc=subprocess.Popen([str(exe),str(release)],stdout=subprocess.PIPE,stderr=writer)
+                try:
+                    for _ in range(500):
+                        if b'synthetic' in log.read_bytes():break
+                        time.sleep(.01)
+                    expected=h.process_lifetime(proc.pid);suffix=str(exe);digest=hashlib.sha256(exe.read_bytes()).hexdigest()
+                    for wrong in (dict(expected,birth='0'),dict(expected,namespace='pid:[0]'),dict(expected,nspid=['0']),dict(expected,argv='00'),dict(expected,pid=os.getpid())):
+                        with self.assertRaises((RuntimeError,ValueError,StopIteration)):h.marker_gate(cursor,'attempt1',wrong,suffix,digest)
+                    with self.assertRaises(ValueError):h.marker_gate(cursor,'attempt1',expected,suffix,'0'*64)
+                    with self.assertRaisesRegex(RuntimeError,'wrong attempt'):h.marker_gate(cursor,'attempt2',expected,suffix,digest)
+                    gate=h.marker_gate(cursor,'attempt1',expected,suffix,digest)
+                    self.assertTrue(any(r.get('matches_log') and r['fd']==2 for r in gate['descriptors']))
+                    stale=h.MarkerCursor(log,'attempt1')
+                    self.assertIsNone(h.marker_gate(stale,'attempt1',expected,suffix,digest));stale.close()
+                    with self.assertRaisesRegex(RuntimeError,'snapshot failed') as timeout_failure:
+                        h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest,timeout=.000001)
+                    partial=json.loads(str(timeout_failure.exception).split('snapshot failed: ',1)[1])
+                    self.assertTrue(partial['timed_out']);self.assertEqual(partial['exit_code'],124)
+                    self.assertTrue(all(r['tracer']=='0' for r in partial['untraced_tasks']))
+                    result=h.post_marker_snapshot(cursor,'attempt1',expected,suffix,digest)
+                    frames=json.loads(next(l.split(' ',1)[1] for l in result['stdout'].splitlines() if l.startswith('POST_MARKER_SNAPSHOT ')))
+                    self.assertGreaterEqual(len(frames),2);self.assertGreaterEqual(len(result['untraced_tasks']),2)
+                    self.assertTrue(all(r['tracer']=='0' for r in result['untraced_tasks']))
+                    self.assertTrue(all(r['registers']['rip'] for r in frames))
+                    log.rename(p/'old');log.write_text('replacement')
+                    with self.assertRaisesRegex(RuntimeError,'rotated'):h.marker_gate(cursor,'attempt1',expected,suffix,digest)
+                    log.unlink();(p/'old').rename(log)
+                    log.write_bytes(b'')
+                    with self.assertRaisesRegex(RuntimeError,'truncated'):h.marker_gate(cursor,'attempt1',expected,suffix,digest)
+                    release.touch();out=proc.communicate(timeout=10)[0]
+                    self.assertEqual(proc.returncode,-signal.SIGSEGV);self.assertIn(b'HANDLERS 2 2',out)
+                finally:
+                    cursor.close()
+                    if proc.poll() is None:proc.kill();proc.wait()
+                    proc.stdout.close()

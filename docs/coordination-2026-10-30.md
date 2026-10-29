@@ -1,5 +1,14 @@
 # Coordination, 2026-10-30
 
+## HID R22 failure checkpoint and bounded-capture correction
+
+After capacity record3a90ffd on2026-10-30, root accepts [HID R22 review](../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/coordinator-review.json) as a failure checkpoint only. R22 closes1/3:2.817838347s marker remainder, GDB timeout, lost original partial output and no live same-birth all-task detach proof; cleanup overrun0.306155013s is recorded, not granted as grace. Returned64/18 differs from original qualification2 and the earlier qualification1 source is not fully reconstructed. The host timeout control does not establish attachment/nonempty output, and fallible postchecks still risk losing captured output.
+
+Next Codex implementation carries the same absolute deadline, captures and flushes raw thread PCs before optional expensive work, reserves measured detach/verification time and proves actual attached timeout/pending signals in a real fixture. A root grant can allow preloading an unattached debugger without any pre-marker original attachment or observation. No repeat of the unchanged capture merely hoping for an earlier marker is authorized. Final retained lifetimes/providers/configuration/idle checks do not establish startup or natural shutdown; all acceptance/counts remain held.
+
+Codex has resumed the unchanged six-result blocker task after normal Opus capacity; no partial metrics existed beyond the preserved entry. Its fixed scope still ends852e0a6 and excludes this HID failure and1cf1d8e preparation. Kernel R27 and auxiliary sealed-baseline preparation remain independent Codex work.
+
+
 ## Blocker-update capacity stop and Codex continuation
 
 On2026-10-30, normal-speed Opus blocker task stopped with “Claude API rate limit reached. Try again later.” Its notice names the01:30 Asia/Beirut reset (2026-10-29T23:30Z), not a technical filter. Root cancelled queued retries and preserved the [capacity receipt](../.cache/evidence/coordinator-blocker-after-2153c20-20261030-r1/capacity-preservation/capacity.json). The original read-only entryHTML/receipt survives; all three metrics sources and the workingHTML still equal committed2153c20, so no partial reconciliation is accepted.

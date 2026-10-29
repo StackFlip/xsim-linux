@@ -69,7 +69,8 @@ def current_lifetimes(baseline):
     path='/workspace/'+str(baseline.resolve().relative_to(ROOT))
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
-def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False):
+def topic_paths(post_read, parent_operation=False, registration_first=False, selected_header=False, startup_first=False, parent_withheld=False, post_marker=False):
+    if post_marker:return ('display-backboardd-hid-post-marker-operation-20261030-r22','post-marker-r22-attempt')
     if parent_withheld:return ('display-backboardd-hid-parent-withheld-20261029-r20','parent-withheld-r20-attempt')
     if startup_first:return ('display-backboardd-hid-startup-first-20261029-r19','startup-first-r19-attempt')
     if selected_header:return ('display-backboardd-hid-selected-header-20261029-r18','selected-header-r18-attempt')
@@ -98,9 +99,18 @@ def open_registration_gate(evidence, command, client, service, completed, start_
     if start_parent is not None:start_parent()
     return True
 
+def post_marker_qualification_inputs():
+    from observe_display_hid_receiver import qualification_inputs
+    inputs=qualification_inputs()
+    inputs['dependencies'].append(ROOT/'tools/disk_floor.py')
+    inputs['tests'].append(ROOT/'tests/test_disk_floor.py')
+    return inputs
+
+
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--post-marker',action='store_true');parser.add_argument('--parent-withheld',action='store_true');parser.add_argument('--startup-first',action='store_true');parser.add_argument('--selected-header',action='store_true');parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if options.post_marker and not (options.parent_withheld and options.registration_first and options.startup_first):parser.error('post-marker requires parent-withheld registration-first startup-first')
     if options.parent_withheld and not (options.registration_first and options.startup_first):parser.error('parent-withheld requires registration-first and startup-first')
     if options.startup_first and (not options.registration_first or options.selected_header or options.attempt>3):parser.error('startup-first requires registration-first, no selected-header, and attempt <=3')
     if options.selected_header and not options.registration_first:parser.error('selected-header requires registration-first')
@@ -108,7 +118,10 @@ def main():
         if any((options.parent_operation,options.post_read,options.receiver,options.loader,options.parent_only,options.registrar)):parser.error('registration-first conflicts with other observation modes')
         if not options.qualification:parser.error('registration-first requires exact qualification')
         from observe_display_hid_receiver import validate_qualification
-        validate_qualification(options.qualification)
+        if options.post_marker:
+            from launch_qualified_observer import validate
+            validate('suite-v1',options.qualification,**post_marker_qualification_inputs())
+        else:validate_qualification(options.qualification)
         options.initialization=True
     if options.parent_operation and options.post_read:parser.error('distinct parent operation and post-read modes conflict')
     if options.parent_operation:options.initialization=True
@@ -127,8 +140,8 @@ def main():
         validate_qualification(options.qualification)
         current_lifetimes(options.baseline)
     if options.registrar and options.loader:parser.error('--registrar uses reduced parent tracing; --loader conflicts')
-    E=ROOT/('.cache/evidence/'+topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld)[0] if options.initialization else '.cache/evidence/display-backboardd-hid-credential-selection-20261029-r10' if options.selection else '.cache/evidence/display-backboardd-hid-continuation-20261029-r9' if options.continuation else '.cache/evidence/display-backboardd-hid-receiver-20261029-r8' if options.receiver else '.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    E=ROOT/('.cache/evidence/'+topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker)[0] if options.initialization else '.cache/evidence/display-backboardd-hid-credential-selection-20261029-r10' if options.selection else '.cache/evidence/display-backboardd-hid-continuation-20261029-r9' if options.continuation else '.cache/evidence/display-backboardd-hid-receiver-20261029-r8' if options.receiver else '.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
     if options.registration_first:save('configuration-before',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
@@ -138,7 +151,7 @@ def main():
     def start(name,cmd,env=None):
         output=E/(name+'.stdout')
         if (options.continuation or options.loader or options.registrar) and (name in ('parent-observer','registrar-observer') or name.startswith('initialization-')):
-            destination=A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-'+name+'.stdout');output.symlink_to(destination);output=destination
+            destination=A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-'+name+'.stdout');output.symlink_to(destination);output=destination
         out=output.open('x');err=(E/(name+'.stderr')).open('x');streams.extend([out,err]);p=subprocess.Popen(cmd,stdout=out,stderr=err,env=env);processes.append(p);save(name+'-start',dict(command=cmd,pid=p.pid,unix_time=time.time()));return p
     try:
         assert not census('originals-before')
@@ -175,6 +188,11 @@ def main():
             start('receiver-observer',D+['python3','/workspace/tools/observe_display_hid_receiver.py','--pid',str(server['pid']),'--birth',server['birth'],'--qualification','/workspace/'+str(options.qualification.resolve().relative_to(ROOT)),'--baseline','/workspace/'+str(options.baseline.resolve().relative_to(ROOT))])
             wait_text(E/'receiver-observer.stdout','RECEIVER_ARMED',15)
         startup_log=A/'oslog/com.apple.backboardd.stderr.log'
+        marker_cursor=None
+        if options.post_marker:
+            from observe_display_backboardd_hid import MarkerCursor
+            marker_cursor=MarkerCursor(startup_log,E.name)
+            save('marker-cursor-before',dict(device=marker_cursor.stat.st_dev,inode=marker_cursor.stat.st_ino,offset=marker_cursor.offset,prefix_hex=marker_cursor.prefix.hex()))
         startup_before=(startup_log.stat().st_ino,startup_log.stat().st_size) if startup_log.exists() else (None,0)
         save('startup-log-before',dict(inode=startup_before[0],size=startup_before[1]))
         if options.initialization and not options.startup_first:
@@ -197,7 +215,7 @@ def main():
         registrar=G+ ['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']]
         if options.loader or options.registrar:
             registrar_ready=E/'registrar-ready'
-            start('registrar-observer',D+['python3','/workspace/tools/'+('observe_display_hid_registrar.py' if options.registrar else 'observe_display_hid_loader.py'),'--output',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-registrar.trace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))]+(['--selection'] if options.selection else []))
+            start('registrar-observer',D+['python3','/workspace/tools/'+('observe_display_hid_registrar.py' if options.registrar else 'observe_display_hid_loader.py'),'--output',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first,options.selected_header,options.startup_first,options.parent_withheld,options.post_marker)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-registrar.trace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))]+(['--selection'] if options.selection else []))
             wait_text(registrar_ready,'watching',10)
         record('disk-before-registrar',['python3',str(ROOT/'tools/disk_floor.py')])
         phase_marker('registration')
@@ -230,6 +248,7 @@ def main():
         end=completed+240;bb=startup_witness;authenticated=set()
         if options.registration_first:
             open_registration_gate(E,registrar,client,m['parent_service'],completed,None if options.parent_withheld else start_parent)
+            if options.post_marker and not (E/'registration-gate.json').exists():raise RuntimeError('post-marker registration refused')
             if options.parent_withheld:phase_marker('parent-observer-withheld')
         startup_log=A/'oslog/com.apple.backboardd.stderr.log'
         while bb is None and time.monotonic()<end:
@@ -240,6 +259,22 @@ def main():
                     key=(candidate['pid'],candidate['birth'])
                     if key not in authenticated:
                         record('backboardd-auth-'+str(candidate['pid']),D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--passive','--pid',str(candidate['pid']),'--birth',candidate['birth']]);authenticated.add(key)
+            if options.post_marker:
+                import re
+                suffix=marker_cursor.suffix(E.name)
+                save('marker-suffix-'+str(time.monotonic_ns()),suffix)
+                for candidate in candidates:
+                    ids=next(l.split()[1:] for l in candidate['status'].splitlines() if l.startswith('NSpid:'))
+                    if re.search(rb'backboardd\['+ids[-1].encode()+rb'(?::|\])[^\n]*StartWindowServer: main display info:',bytes.fromhex(suffix['raw_hex'])):
+                        # Read exact cmdline and lifetime in the target namespace; census argv is display-only.
+                        lifetime=json.loads(record('marker-lifetime',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from observe_display_backboardd_hid import process_lifetime;print(json.dumps(process_lifetime(int(sys.argv[1]))))",str(candidate['pid'])]))
+                        if any(lifetime[k]!=candidate[k] for k in ('pid','birth','namespace')) or lifetime['nspid']!=ids:raise RuntimeError('marker census lifetime changed')
+                        request=dict(log=str(startup_log),attempt=E.name,lifetime=lifetime,device=marker_cursor.stat.st_dev,inode=marker_cursor.stat.st_ino,offset=marker_cursor.offset,prefix_hex=marker_cursor.prefix.hex(),timeout=min(20,end-time.monotonic()))
+                        if request['timeout']<=0:raise RuntimeError('post-marker window exhausted')
+                        save('post-marker-request',request)
+                        result=json.loads(record('post-marker-snapshot',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT))]))
+                        save('post-marker-result',result)
+                        save('measurement',dict(post_marker=True,acceptance=[False]*4));return
             log=startup_log
             if options.startup_first:
                 bb=collect_startup(rows)
@@ -282,6 +317,7 @@ def main():
         import traceback
         save('failure',dict(error=repr(ex),traceback=traceback.format_exc()));raise
     finally:
+        if 'marker_cursor' in locals() and marker_cursor is not None:marker_cursor.close()
         phase_marker('cleanup')
         if options.registration_first and 'startup_before' in locals():
             from observe_display_backboardd_hid import startup_suffix
