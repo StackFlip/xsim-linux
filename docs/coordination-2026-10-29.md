@@ -1,5 +1,12 @@
 # Coordination, 2026-10-29
 
+## User holds all Claude work pending explicit permission, 2026-10-29
+
+The user instructs: do not use Claude until they say so again. This suspends all Claude dispatches including the earlier Opus metrics preference and provider-order fallbacks; there is no automatic quota-reset or date expiry. Root cancelled the active17cbb0e4 Opus refresh, confirmed its run interrupted and no active Claude thread in the project audit, and [preserved its partial metrics and output hashes](../.cache/evidence/coordinator-claude-user-hold-20261029/hold-and-preservation.json) under read-only large copies. Those changes remain unaccepted and unstaged, with last committed metrics8007393 unchanged. No other owner is stopped by this hold. Future metrics/owner work uses permitted providers, default Codex, and prior GLM restrictions remain.
+
+Kernel R25 and HID R18 continue on Codex. Auxiliary R19 has exhausted3/3 without the requested directory→producer join; display R17 reports executed internal error getter3 after lower status0. Their returned bytes remain unstaged for separate Codex verification/integration. No new blocker count, acceptance or full-suite green follows from these reports or the interrupted metrics.
+
+
 ## Kernel R24 bounded wake-entry checkpoint and event-5 producer grant, 2026-10-29
 
 The [R24 review](../.cache/evidence/filesystem-identity-wake-entry-20261029-r24/coordinator-review.json) accepts four changed paths and unchanged receiver/test/runner. All14 final frozen inputs and strict38 precede originals; first37 passes tests but refuses unused disk-floor input, followed by the real impossible-floor CLI control. Fresh705 ordinal45/store object140494696907264/name7435 has gen11/type4/urefs1/active local copyout-object equality in an unlocked point sample. Static0x100016648→0x100022c38 is authenticated but unexecuted; consumer/805/helper completion remain absent. R24 closes1/3, R23 remains1/3. Parent timeout/no finaldetach, finite64MiB tail and scoped stopped restoration persist. The addendum corrects the delta-label distinction between readback→terminal record and store→signal-stop; both alarm records remain unchanged and exact death/redelivery cause is unproved. No backend, numerical clear or acceptance result follows.

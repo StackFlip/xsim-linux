@@ -8,6 +8,14 @@ pointers to those records and evidence over duplicated brief text; scope claims
 to their recorded date and commit. Reuse this structure without adding a wiki
 directory or duplicate index.
 
+2026-10-29 user routing hold: do not use Claude until the user explicitly
+permits it again. This covers live work, reviews, blocker-tree refreshes and
+fallbacks, and supersedes the earlier Opus preference while held. No usage reset
+or elapsed time lifts it. Codex remains the default; preserve the saved GLM
+restriction. The [hold and interrupted-work receipt](../.cache/evidence/coordinator-claude-user-hold-20261029/hold-and-preservation.json)
+records cancellation and preserved partial metrics; do not accept or stage those
+partial outputs until verification.
+
 ## Each round
 
 1. Run `python3 tools/status.py` for open blockers, the ledger row and recent
