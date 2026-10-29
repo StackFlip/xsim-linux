@@ -1,7 +1,41 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-lsd-current-operation-20261029-r2/report.md
-Next: Replay the early lsd stage within unchanged bounds to measure real main entry and userContainerURL, retaining the current loader operation if entry remains unreached.
+Evidence: .cache/evidence/native-lsd-current-operation-20261029-r3/report.md
+Next: After measured original main entry, identify the caller owning lsd's current receive and measure userContainerURL through its real request, response and caller return within unchanged bounds.
+
+## Warm original lsd main execution, 2026-10-29
+
+Evidence: `.cache/evidence/native-lsd-current-operation-20261029-r3/report.md`.
+One unchanged warm replay executes original lsd LC_MAIN at0x100000718,
+joining process164/birth2246020 and thread164/birth2246020. Authenticated backing,
+hash/live bytes and dependent CoreServices site validation pass. Pre-attachment
+is238.277652seconds; observer loop is63.512021seconds; main to final capture
+is22.922651seconds. No userContainerURL event, request/reply, decoded caller
+return, volume continuation or registration completion is recorded. Historical
+Blocker is unchanged. Initial stack is mldr startup image-commit recvmsg. At
+stop five tasks are sampled in Linux recvmsg and one in epoll_wait; incomplete
+all-thread stacks do not identify the original caller or a backend cause.
+No read return or atomic fd lineage is claimed. The conditional loader-read
+follow-up was unnecessary because main executes. Namespace warning and missing
+worker task-stat births remain explicit; executed leader lifetime is joined.
+
+Parent82 executes real main and queue activation call/return. Public spawn0/
+child42 precedes helper exit1 at121.937761seconds without observed wait return.
+All controller bounds remain unchanged; no broad parent trace or repair follows.
+Checked bounded lsd detach passes TracerPid0; registration completion separately
+refuses unfinished work. Fresh full DMG, ten providers, exact server provenance,
+provider65425a4d and existing va1p authenticate. Transaction restoration and
+independent provider/device/exposure/account equality pass; auxiliary ends stopped,
+exit137. No full mutable-prefix equality or GUI acceptance is claimed.
+
+An incomplete qualification launch and two synthetic parent arm-check failures
+are retained; unchanged retry passes137 focused tests, zero skips, before attach.
+All594 frozen files and six allowed code/test hashes verify at return. No code
+changes were needed. r1/r2 remain unchanged. Only this tracked note changes;
+no index, commit, shared gate/metric, other owner or delegate operation occurs.
+Commit pending coordinator; saved provider stops and GLM restriction remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Fresh early lsd attachment and current loader read, 2026-10-29
 
