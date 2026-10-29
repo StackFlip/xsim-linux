@@ -47,22 +47,28 @@ class DirectoryTests(unittest.TestCase):
         from unittest.mock import patch
         with patch.dict('os.environ', XSIM_DISPLAY_PENDING_LOOKUP='1'):
             c=self.configuration()
-        order=ORDER[:ORDER.index('builder_request')+1]+['pending_lookup','pending_request','pending_mach_call','pending_mach_return','pending_response','pending_return']
-        active={'directory_request','prefs_sync','prefs_create','prefs_lookup'}
-        for name in order:
-            spec=c['stages'][name]
-            self.assertIn(name,active)
-            active.difference_update(spec.get('remove',[]));active.discard(name)
-            active.update(spec.get('static_add',[]));active.update(spec.get('add',[]))
-            self.assertLessEqual(len(active),4,name)
-        for status,reply in [(3,'data'),(0,'0'),(0,'1'),(0,'data'),(0,'truncated')]:
-            with self.subTest(status=status,reply=reply):
-                self.run_fixture(c,order,status,reply)
+        for lower,status,reply in [(3,3,'data'),(0,3,'data'),(0,0,'data'),(0,0,'0'),(0,0,'1'),(0,0,'truncated')]:
+            order=ORDER[:ORDER.index('builder_request')+1]+['pending_lookup','pending_request','pending_pipe_call','pending_mach_call','pending_mach_return','pending_pipe_return']
+            if not lower: order+=['pending_error_extract','pending_error_extracted']
+            if status and reply=='data': order+=['pending_reply_release']
+            order+=['pending_response','pending_return']
+            active={'directory_request','prefs_sync','prefs_create','prefs_lookup'}
+            for name in order:
+                spec=c['stages'][name]
+                self.assertIn(name,active)
+                active.difference_update(spec.get('remove',[]));active.discard(name)
+                active.update(spec.get('static_add',[]));active.update(spec.get('add',[]))
+                self.assertLessEqual(len(active),4,name)
+            with self.subTest(lower=lower,status=status,reply=reply):
+                self.run_fixture(c,order,status,reply,lower)
+
+    def test_wrong_process_birth_refused(self):
+        self.run_fixture(self.configuration(),ORDER,wrong_birth=True)
 
     def test_exact_expressions_with_signals_trap_and_fault(self):
         self.run_fixture(self.configuration(),ORDER)
 
-    def run_fixture(self,c,order,status=0,reply='data'):
+    def run_fixture(self,c,order,status=0,reply='data',lower=0,wrong_birth=False):
         import copy
         c=copy.deepcopy(c)
         # Execute exact capture expressions. Runtime symbol slots are two real
@@ -98,13 +104,21 @@ class DirectoryTests(unittest.TestCase):
                     assembly[-2:-2]=['lea s%d(%%rip),%%r10'%order.index('pending_return'),'mov %r10,(%rsp)','lea data(%rip),%r10','mov %r10,16(%rsp)','mov %r10,24(%rsp)']
                 if n == 'pending_request':
                     assembly[-2:-2]=['lea reply_slot(%rip),%rdx']
+                if n == 'pending_pipe_call':
+                    assembly[-2:-2]=['lea internal_slot(%rip),%rcx','mov $804,%esi']
+                if n == 'pending_pipe_return':
+                    assembly[-2:-2]=['mov $%d,%%eax'%lower]
+                if n in ('pending_error_extract','pending_reply_release'):
+                    assembly[-2:-2]=['mov internal_slot(%rip),%rdi','lea error_key(%rip),%rsi','mov $%d,%%r14d'%status]
+                if n == 'pending_error_extracted':
+                    assembly[-2:-2]=['mov $%d,%%eax'%status]
                 if n == 'pending_mach_call':
                     assembly[-2:-2]=[('mov wire_slot(%rip),%rdi' if reply=='truncated' else 'lea wire(%rip),%rdi'),'mov $3,%esi','mov $28,%edx','mov $4096,%ecx']
                 if n in ('pending_mach_return','pending_response','pending_return'):
-                    assembly[-2:-2]=['mov $%d,%%eax'%status]
+                    assembly[-2:-2]=['mov $%d,%%eax'%(0 if n=='pending_mach_return' else status)]
             if 'seeding_worker' not in order:
                 assembly+=['leave','ret','.global worker_capture','worker_capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp','jmp pending_begin']
-            assembly+=['leave','ret','.global legacy_site' ,'legacy_site: nop','.data','slot: .quad data','data: .quad data,data,data,data,data,data', '.zero 4096','.global reply_slot','reply_slot: .quad '+('0' if reply=='truncated' else reply),' .global wire_slot','wire_slot: .quad wire','wire: .long 0,28,17,18,0,42,123']
+            assembly+=['leave','ret','.global legacy_site' ,'legacy_site: nop','.data','slot: .quad data','data: .quad data,data,data,data,data,data', '.zero 4096','error_key: .asciz \"error\"','.global internal_slot','internal_slot: .quad '+('0' if reply=='truncated' else reply),'.global reply_slot','reply_slot: .quad '+('0' if reply=='truncated' else reply),' .global wire_slot','wire_slot: .quad wire','wire: .long 0,28,17,18,0,42,123']
             # Host ABI: preserve callee-saved registers across pthread fixtures.
             protected=[]
             regs=('rbx','r12','r13','r14','r15')
@@ -122,7 +136,7 @@ class DirectoryTests(unittest.TestCase):
 #include <unistd.h>
 #include <sys/prctl.h>
 #include <sys/mman.h>
-extern void *reply_slot,*wire_slot;
+extern void *reply_slot,*wire_slot,*internal_slot;
 static int n;void h(int s){n++;}extern void capture(void);extern void worker_capture(void);void *worker(void *p){worker_capture();return 0;}
 void wrong_thread(void){pthread_t t;pthread_create(&t,0,worker,0);pthread_join(t,0);}
 int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);fclose(fopen(v[1],"w"));while(access(v[2],F_OK))usleep(1000);raise(SIGRTMIN+1);__asm__("int3");capture();pthread_t t;pthread_create(&t,0,worker,0);pthread_join(t,0);printf("handled=%d\n",n);fflush(stdout);*(volatile int*)0=1;}
@@ -131,7 +145,7 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 c['stages']['pending_return']['finish']=False
                 source=(d/'a.c').read_text().replace('capture();pthread_t t;pthread_create(&t,0,worker,0);pthread_join(t,0);','capture();')
                 if reply=='truncated':
-                    source=source.replace('alarm(20);','char *p=mmap(0,8192,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);munmap(p+4096,4096);wire_slot=reply_slot=p+4096-24;((unsigned int*)wire_slot)[1]=64;alarm(20);')
+                    source=source.replace('alarm(20);','char *p=mmap(0,8192,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);munmap(p+4096,4096);wire_slot=reply_slot=internal_slot=p+4096-24;((unsigned int*)wire_slot)[1]=64;alarm(20);')
                 (d/'a.c').write_text(source)
             subprocess.run(['cc' ,'-pthread','-static','-g','-O0',str(d/'a.c'),str(d/'a.S'),'-o',str(d/'a')],check=True,capture_output=True)
             syms={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'a')],text=True).splitlines() if len(l.split())==3}
@@ -147,6 +161,7 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
             c['stages']['bootstrap_result']['once']=False
             c['stages']['directory_request']['capture']=dict(path='rdx',error_out='r9',birth='thread_birth()')
             c['stages']['directory_result']['capture']=dict(value='rax',birth='thread_birth()')
+            if wrong_birth: c['start_ticks']='-1'
             (d/'gdb').write_text(render(c))
             child=subprocess.Popen([str(d/'a'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             try:
@@ -154,6 +169,10 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                 while not (d/'ready').exists() and time.monotonic()<end:time.sleep(.01)
                 r=subprocess.run(['gdb','-q','-nx','-batch','-p',str(child.pid),'-x',str(d/'gdb')],capture_output=True,text=True,timeout=15)
                 row=json.loads(next(l.split(' ',1)[1] for l in r.stdout.splitlines() if l.startswith('XSIM_REGISTRATION_RESULT ')))
+                if wrong_birth:
+                    self.assertIn('PID/start mismatch',row['error'])
+                    self.assertEqual(row['events'],[])
+                    return
                 self.assertIsNone(row['error'],r.stdout+r.stderr)
                 self.assertEqual([e['kind'] for e in row['events'] if e['kind']!='fault_delivery'],order)
                 events={e['kind']:e for e in row['events']}
@@ -170,11 +189,24 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
                     self.assertEqual(events['pending_return']['status'],status)
                     for name in order[order.index('pending_lookup'):]:
                         self.assertEqual(events[name]['thread'],events['false_query']['thread'])
+                        self.assertEqual(events[name]['birth'],events['false_query']['birth'])
                     self.assertNotEqual(events['pending_lookup']['name_pointer'],status)
+                    self.assertNotEqual(events['pending_pipe_call']['reply_out'],events['pending_request']['reply_out'])
+                    self.assertEqual(events['pending_pipe_call']['routine'],804)
+                    self.assertEqual(events['pending_pipe_return']['status'],lower)
+                    if not lower:
+                        self.assertEqual(events['pending_error_extract']['reply'],events['pending_pipe_return']['reply'])
+                        self.assertEqual(events['pending_error_extract']['key'],'error')
+                        self.assertEqual(events['pending_error_extracted']['error'],status)
+                        self.assertEqual(events['pending_error_extracted']['scalar'],status)
+                    if reply in ('1','truncated'):
+                        self.assertIn('unavailable',events['pending_pipe_return']['reply_raw'])
+                    elif reply=='0':
+                        self.assertEqual(events['pending_pipe_return']['reply_raw'],dict(address=0))
                     self.assertEqual(events['pending_mach_call']['wire']['complete'],reply!='truncated')
                     if status:
                         self.assertIsNone(events['pending_response']['reply_raw'])
-                        self.assertIsNone(events['pending_mach_return']['wire'])
+                        self.assertTrue(events['pending_mach_return']['wire']['complete'])
                     elif reply in ('1','truncated'):
                         self.assertIn('unavailable',events['pending_response']['reply_raw'])
                     elif reply=='0':

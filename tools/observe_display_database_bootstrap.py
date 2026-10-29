@@ -268,7 +268,7 @@ def extend_config(c):
             or os.environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP') == '1'):
         s['builder_request']['static_add'].append('pending_lookup')
         def pending(name, vm, capture, following=(), **kw):
-            xpc_stage(name, vm, capture, following, selected_only=True, **kw)
+            xpc_stage(name, vm, {k:v for k,v in capture.items() if k != "birth"}, following, selected_only=True, **kw)
         pending('pending_lookup', 0x3862, dict(
             name_pointer='rdi', name='string(rdi)', name_raw='opaque(rdi,128)',
             type='rsi & 0xffffffff', handle='rdx', lookup_handle='rcx',
@@ -281,7 +281,26 @@ def extend_config(c):
         pending('pending_request', 0x395e, dict(
             routine='rdi & 0xffffffff', request='rsi', request_raw='opaque(rsi,128)',
             reply_out='rdx', reply_before='opaque(rdx,8)'),
-            ['pending_response','pending_mach_call'], remember=True)
+            ['pending_pipe_call'], remember=True)
+        # Keep the caller output distinct from the interface-local reply slot.
+        # At most four watches: saved endpoint return plus these three.
+        pending('pending_pipe_call', 0x32db,
+            dict(s['bootstrap_pipe_call']['capture']),
+            ['pending_pipe_return','pending_mach_call'], remember=True)
+        pending('pending_pipe_return', 0x32e0, dict(
+            status='rax & 0xffffffff',
+            internal_reply_out='saved["pending_pipe_call"]["reply_out"]',
+            internal_slot='opaque(saved["pending_pipe_call"]["reply_out"],8)',
+            reply='word(saved["pending_pipe_call"]["reply_out"])',
+            reply_raw='opaque(word(saved["pending_pipe_call"]["reply_out"]),128)'),
+            ['pending_error_extract','pending_reply_release','pending_response'], remember=True)
+        pending('pending_error_extract', 0x3314,
+            dict(s['bootstrap_error_extract']['capture']),
+            ['pending_error_extracted'], remember=True)
+        pending('pending_error_extracted', 0x3319,
+            dict(s['bootstrap_error_extracted']['capture'], scalar='rax & 0xffffffff'), remember=True)
+        pending('pending_reply_release', 0x332a,
+            dict(s['bootstrap_reply_release']['capture']), remember=True)
         pending('pending_mach_call', 0x242a6, dict(
             message='rdi', options='rsi & 0xffffffff', send_size='rdx & 0xffffffff',
             receive_limit='rcx & 0xffffffff', receive_port='r8 & 0xffffffff',
@@ -294,7 +313,8 @@ def extend_config(c):
         pending('pending_response', 0x3963, dict(status='rax & 0xffffffff',
             reply_slot_after='opaque(saved["pending_request"]["reply_out"],8)',
             reply='word(saved["pending_request"]["reply_out"]) if (rax & 0xffffffff)==0 else None',
-            reply_raw='opaque(word(saved["pending_request"]["reply_out"]),128) if (rax & 0xffffffff)==0 else None'), remember=True)
+            reply_raw='opaque(word(saved["pending_request"]["reply_out"]),128) if (rax & 0xffffffff)==0 else None'), remember=True,
+            remove=['pending_error_extract','pending_error_extracted','pending_reply_release'])
         pending('pending_return', 0, dict(status='rax & 0xffffffff',
             port='opaque(saved["pending_lookup"]["port_out"],4) if (rax & 0xffffffff)==0 else None',
             boolean='opaque(saved["pending_lookup"]["boolean_out"],1) if (rax & 0xffffffff)==0 else None',

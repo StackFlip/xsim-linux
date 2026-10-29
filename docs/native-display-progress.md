@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original lsd returns API status 3 for its com.apple.diagnosticd endpoint lookup after Mach transport succeeds; the receiver and cause of that status remain unobserved.
-Evidence: .cache/evidence/display-pending-lookup-name-wire-20261029-r16/report.md
-Next: Join the executed internal interface reply and error getter to the diagnosticd lookup return before assigning its receiver or producer.
+Blocker: Original lsd consumes error 3 from its internal diagnosticd lookup reply and returns endpoint status 3; the receiver and reply producer remain unobserved.
+Evidence: .cache/evidence/display-diagnosticd-error-consumer-20261029-r17/report.md
+Next: Join the exact routine804 request to an authenticated receiver and executed reply producer before assigning the cause of error3.
+
+## Diagnosticd internal reply and executed error consumer, 2026-10-29
+
+Original lsd27478/birth5796650 returns lower interface0, then passes its internal
+reply140302949054608 to the executed `error` getter. Full RAX3/scalar3 reaches
+release R14, API return3 and saved endpoint return3. Internal output cell
+140737486249552 differs from caller cell140737486249648, which remains null.
+Transport0 is separate. No lower-status3 bypass executes in this capture.
+Receiver, producer and installation causality remain unassigned.
+
+All18 joins pass with73 events/75 mapped validations and observer error null.
+Exact frozen suite-v1 passes128/128 with RT/trap/fault before attachment; focused
+preparation failures and unused interrupted source copy are retained. R16's126/127,
+normal staged131 and final R17 generation stay separate. One bounded capture,
+exit0/920.589253s, ends with authenticated controller SIGTERM after the saved
+endpoint return. Existing time/site limits and24-frame engine remain unchanged.
+
+Automatic and independent accepted restoration pass supervisor27808/server27817,
+ten providers/687 assets, accounts/inventory/input/Mach/quiet census and retained
+bridge3620498/birth3907814. Three inherited managed removal errors persist;
+observer cleanup errors are empty. Full discovery remains inherited red1684/44/16;
+no broad rerun, shared gate/metric changes, staging or commit.
+
+Evidence: `.cache/evidence/display-diagnosticd-error-consumer-20261029-r17/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Actual pending lookup name, wire and return, 2026-10-29
 
