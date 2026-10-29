@@ -33,11 +33,32 @@ def fault_snapshot():
         gdb.write('STACK_STRINGS '+json.dumps([x.decode('ascii') for x in re.findall(rb'[ -~]{8,}',data)])+'\n')
     except gdb.MemoryError as ex:gdb.write(str(ex)+'\n')
 
-def gdb_command(pid):
+def main_address(image, base):
+    import struct
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from xsim.macho import MachO
+    macho=MachO(Path(image).read_bytes())
+    commands=[(offset,size) for kind,offset,size in macho.commands if kind==0x80000028]
+    if len(commands)!=1 or commands[0][1]!=24:raise ValueError('unique LC_MAIN required')
+    return base+struct.unpack_from('<Q',macho.data,commands[0][0]+8)[0]
+
+def arm_main(address):
+    import gdb
+    class Main(gdb.Breakpoint):
+        def stop(self):
+            pid=gdb.selected_inferior().pid;maps=(Path('/proc')/str(pid)/'maps').read_text()
+            proof=checked_image_site(pid,maps,SUFFIX,address,DIGEST,lambda a,n:gdb.selected_inferior().read_memory(a,n))
+            gdb.write('PARENT_MAIN '+json.dumps(dict(pid=pid,proof=proof))+'\n')
+            self.enabled=False
+            return False
+    Main('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT)
+
+def gdb_command(pid,entry=None):
     return ['gdb','-q','-nx','-batch','-p',str(pid),'-ex','set pagination off',
             '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
             '-ex','handle SIGSTOP nostop noprint nopass','-ex','catch syscall exit exit_group',
-            '-ex','signal SIGCONT','-ex','info registers','-ex','thread apply all bt 24',
+            *(['-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.arm_main("+repr(entry)+")"] if entry is not None else []),'-ex','signal SIGCONT','-ex','info registers','-ex','thread apply all bt 24',
             '-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.fault_snapshot()",'-ex','info proc mappings','-ex','detach']
 
 def watch(ready):
@@ -64,7 +85,9 @@ def watch(ready):
                 assert os.readlink(p/'ns/pid')==row['namespace']
                 assert (p/'stat').read_text().rsplit(')',1)[1].split()[19]==row['birth']
                 print(json.dumps(row),flush=True)
-                return subprocess.call(gdb_command(pid))
+                entry=main_address(p/'root'/line.split(maxsplit=5)[5].lstrip('/'),address)
+                print('PARENT_ENTRY '+json.dumps(dict(address=entry)),flush=True)
+                return subprocess.call(gdb_command(pid,entry))
             finally:
                 try:signal.pidfd_send_signal(fd,signal.SIGCONT)
                 except ProcessLookupError:pass

@@ -96,10 +96,47 @@ def compare_installed(expected, output):
     if actual!=expected:raise ValueError('installed provider mismatch')
     return actual
 
+def ensure_alias(root, expected):
+    target=root/'ios-mount-root';alias=root/'ios-mount'
+    original=target/SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib'
+    if sha(original)!=expected:raise ValueError('original runtime hash mismatch')
+    created=False
+    if alias.is_symlink():
+        if os.readlink(alias)!='ios-mount-root':raise ValueError('mismatching preexisting alias')
+    elif alias.exists():raise ValueError('mismatching preexisting path')
+    else:alias.symlink_to('ios-mount-root');created=True
+    return dict(created=created,target='ios-mount-root',original_sha256=expected)
+
+def replace_owned_absolute(root, receipt):
+    row=json.loads(Path(receipt).read_text())
+    proof=json.loads(row['stdout'])['alias']
+    alias=root/'ios-mount'
+    if row['exit_code']!=0 or not proof['created'] or proof['target']!='/ios-mount-root':raise ValueError('no owned alias receipt')
+    if not alias.is_symlink() or os.readlink(alias)!='/ios-mount-root':raise ValueError('owned alias changed')
+    alias.unlink()
+
+def mount_alias(expected, replace_receipt=None):
+    # The server has a nested mount namespace. Verify both views explicitly.
+    views={}
+    for pid in ('self','2545','2560'):
+        proc=Path('/proc')/pid
+        mounts=(proc/'mountinfo').read_text()
+        line=next(l for l in mounts.splitlines() if l.split()[4]=='/ios-mount-root')
+        if 'ro' not in line.split()[5].split(','):raise ValueError('runtime mount not read-only')
+        image=proc/'root/ios-mount-root'/SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib'
+        if sha(image)!=expected:raise ValueError('namespace original mismatch')
+        views[pid]=dict(mount_namespace=os.readlink(proc/'ns/mnt'),runtime_mount=line,original_sha256=expected)
+    if replace_receipt:replace_owned_absolute(Path('/'),replace_receipt)
+    result=ensure_alias(Path('/'),expected)
+    for pid in ('self','2545','2560'):
+        image=Path('/proc')/pid/'root/ios-mount'/SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib'
+        assert sha(image)==expected
+    print(json.dumps(dict(alias=result,views=views)))
+
 def verify_idle():
     global E
-    old=E
-    E=ROOT/'.cache/evidence/display-backboardd-hid-parent-20261029-r2'
+    old=ROOT/'.cache/evidence/display-backboardd-hid-parent-20261029-r2'
+    E=ROOT/'.cache/evidence/display-backboardd-hid-alias-20261029-r3'
     prior=json.loads((old/'provider-final-verification.json').read_text())
     actual=compare_installed(prior['installed'],record('final-installed-hashes',D+['sha256sum',*prior['installed']]))
     save('provider-final-verification',dict(passed=True,installed=actual,snapshot_sha256=sha(PROVIDER/'snapshot.json')))
@@ -112,17 +149,25 @@ def verify_idle():
         assert all(before[k]==after[k] for k in ('birth','namespace','argv')) and after['state'] not in ('Z','T','t')
     assert all(all(v.split(':')[1].strip()=='0' for v in r['tracers'].values()) for r in rows)
     record('retained-container',['docker','inspect',OWNER])
-    record('power-unit',['systemctl','--user','show','xsim-display-hid-aux-r1-power.service','-p','ActiveState','-p','MainPID','-p','ExecStart'])
-    record('power-process',['cat','/proc/3357922/stat','/proc/3357922/status','/proc/3357922/cmdline'])
-    record('owned-logs-archive',D+['tar','-cf',str(A/'parent-r2-final-logs.tar'),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'])
+    power_state=record('power-unit',['systemctl','--user','show','xsim-display-hid-aux-r1-power.service','-p','ActiveState','-p','MainPID','-p','ExecStart'])
+    power_pid=record('power-pid',['systemctl','--user','show','xsim-display-hid-aux-r1-power.service','-p','MainPID','--value']).strip()
+    power_process=record('power-process',['cat',f'/proc/{power_pid}/stat',f'/proc/{power_pid}/status',f'/proc/{power_pid}/cmdline'])
+    before_power=json.loads((old/'power-process.json').read_text())['stdout'].splitlines()[0]
+    assert power_process.splitlines()[0].rsplit(')',1)[1].split()[19]==before_power.rsplit(')',1)[1].split()[19]
+    assert 'ActiveState=active' in power_state
+    record('owned-logs-archive',D+['tar','-cf',str(A/'alias-r3-final-logs.tar'),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'])
     record('power-inhibitor',['systemd-inhibit','--list','--no-pager'])
     frozen_inputs=[B/'display-host-bridge-installable-v3',B/'display-hid-touch-property-host-handoff-20261024-sol-r1',B/'native-iokit-power-v68-provider-r1']
     save('input-power-frozen',[frozen(p) for p in frozen_inputs])
     record('power-hash',['sha256sum',str(A/'iokit_power_bridge')])
-    save('socket-restoration',dict(frame_absent=not (A/'frame.sock').exists(),input_absent=not (A/'input.sock').exists(),power_present=(A/'power.sock').exists()))
+    sockets=dict(frame_absent=not (A/'frame.sock').exists(),input_absent=not (A/'input.sock').exists(),power_present=(A/'power.sock').exists())
+    save('socket-restoration',sockets);assert all(sockets.values())
+    originals=json.loads(record('originals-final',D+['python3','/workspace/tools/observe_display_backboardd_hid.py']));assert not originals
+    alias=json.loads(record('mount-alias-final',D+['python3','/workspace/tools/run_display_hid_aux.py','alias','--original-sha',sha(B/'host-runtime-mount'/SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib')]))
+    assert alias['alias']['created'] is False
     record('mount-alias-state',D+['ls','-ld','/ios-mount','/ios-mount-root'],check=False)
-    save('owner-verification',dict(server_and_host_birth_namespace_unchanged=True,no_tracers=True,original_launches=3,acceptance=[False]*4))
+    save('owner-verification',dict(server_and_host_birth_namespace_unchanged=True,no_tracers=True,original_launches=len(list(E.glob("attempt*/original-reserved.json"))),acceptance=[False]*4))
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['setup','verify']);args=parser.parse_args()
-    setup() if args.action=='setup' else verify_idle()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['setup','verify','alias']);parser.add_argument('--original-sha');parser.add_argument('--replace-owned-receipt',type=Path);args=parser.parse_args()
+    setup() if args.action=='setup' else mount_alias(args.original_sha,args.replace_owned_receipt) if args.action=='alias' else verify_idle()

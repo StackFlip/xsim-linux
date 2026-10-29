@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim aborts in host dyld because its simulator-kernel dependency names the absent /ios-mount path before backboardd starts.
-Evidence: .cache/evidence/display-backboardd-hid-parent-20261029-r2/
-Next: Correct only the auxiliary runtime mount alias required by the frozen adapter, then measure original parent initialization before resuming backboardd HID.
+Blocker: Original launchd_sim has no captured main-entry hit before its parent-registration helper exits 1 after 121 seconds while the parent is still in host dyld.
+Evidence: .cache/evidence/display-backboardd-hid-alias-20261029-r3/
+Next: Measure the original parent's loader file reads and the registration helper's consuming failure on the retained relative runtime alias.
 
 ## Auxiliary HID owner, 2026-10-29
 
@@ -145,5 +145,56 @@ process/inhibitor and sockets are verified independently. Large log archives
 remain under the owned /mnt/DATA cache. Protected owners receive no commands.
 Focused qualification and final verification are retained; no broad discovery,
 staging or commit occurs. Commit pending for the coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Runtime mount alias, 2026-10-29 round 3
+
+Evidence: `.cache/evidence/display-backboardd-hid-alias-20261029-r3/report.md`.
+The same isolated prefix, overlay, server2545 and host launchd2560 remain live.
+No provider or Apple bytes were installed or changed. The runtime kernel image
+SHA is `2bac7f99c83be29142ce410d34ffb168f880891a47feccc844c5386991c7d7fe`.
+The host original and all three container/server/launchd mount views agree;
+each runtime mount is read-only. A preexisting mismatching alias is refused.
+
+Attempt1 refuses before an original launch because container root cannot read
+the host user's FUSE mount. Attempt2 creates an absolute symlink and captures
+the same original parent's SIGABRT and missing-library diagnostic as round 2.
+Attempt3 replaces only that receipted, unchanged owned symlink with the relative
+`/ios-mount -> ios-mount-root`. It continues loading runtime frameworks for
+45 seconds, then the parent-only controller times out and interrupts observation.
+This interrupt is not a spontaneous fault. The relative alias is retained.
+
+Attempt4 is the third and final original load. Its authenticated parent is
+PID4875/birth3536129, namespace `pid:[4026534301]`, original SHA
+`8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3`.
+An LC_MAIN-derived hardware breakpoint at `0x10000ffc3` never reports a hit.
+The registrar obtains the actual managed-host/SFB/IOSurface/Indigo rights,
+then exits 1 after 121.433 seconds without a parent-registration return.
+That is a command status, not errno1. Cleanup SIGINT captures the parent at
+host dyld `_linux_syscall`'s return instruction, with RAX 256. Static disassembly
+associates the reported caller with pread_nocancel; the unwinder is incomplete,
+and the actual file descriptor identity and cause of the slow loader remain
+unmeasured. No natural parent fault or loader deadlock is established.
+
+All three original loads have immediately preceding passing disk-floor receipts.
+The first LC_MAIN qualification fails offline on an import path, with no launch;
+the corrected exact code passes 12 focused tests, including its hardware callback,
+SIGRTMIN+1, SIGTRAP, fault and exit. The final 12-test qualification also covers
+returned verifier changes and the Mach-O parser dependency. These checks are
+separate from root's staged hook. No full suite, staging, commit or delegation.
+
+All ten installed hashes match round 2. The composition is inherited from the
+8249ce4f handoff; the current descriptor SHA 6477baad matches round 2's final
+verification, not that historical descriptor digest. No reinstall occurs.
+Server SHA remains f6a7f7d9. Final independent verification preserves server/host
+births and namespaces, the active power process birth, frozen input/power sources,
+power socket and inhibitor. All original mappings and tracers are absent;
+private Qt/Xvfb, jobs and frame/input sockets are removed. Unregister exits 1;
+unload exits 0 after 21.513 seconds. Retained zombies are not clean shutdown proof.
+The relative alias remains solely in this owner's container. Old round 2 evidence
+hashes match, and all logs/archives remain. No original backboardd startup, Qt
+pointer event, production receiver or HID consumer is proved. All four acceptance
+checks remain false. Commit pending for the coordinator.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

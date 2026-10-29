@@ -67,10 +67,11 @@ def reserve_original(evidence):
 
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-only',action='store_true');options=parser.parse_args()
-    E=ROOT/'.cache/evidence/display-backboardd-hid-parent-20261029-r2'/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/('parent-r2-attempt'+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
-    m=stage() if not C.exists() else json.loads((C/'manifest.json').read_text())
+    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-only',action='store_true');parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    E=ROOT/'.cache/evidence/display-backboardd-hid-alias-20261029-r3'/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(A/('alias-r3-attempt'+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
+    m=json.loads((C/'manifest.json').read_text())
     labels=[];streams=[];processes=[];registered=loaded=False;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
     launch=g(BR/'launchctl-context');inject=lambda names:':'.join(g(BR/n) for n in names)
     rv=g(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous');client=g(O/'usr/lib/system/host/liblaunch_sim.dylib')
@@ -78,6 +79,7 @@ def main():
         out=(E/(name+'.stdout')).open('x');err=(E/(name+'.stderr')).open('x');streams.extend([out,err]);p=subprocess.Popen(cmd,stdout=out,stderr=err,env=env);processes.append(p);save(name+'-start',dict(command=cmd,pid=p.pid,unix_time=time.time()));return p
     try:
         assert not census('originals-before')
+        record('mount-alias',D+['python3','/workspace/tools/run_display_hid_aux.py','alias','--original-sha',sha(B/'host-runtime-mount'/owner.SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib')]+(['--replace-owned-receipt',str(options.replace_owned_receipt)] if options.replace_owned_receipt else []))
         xv=subprocess.Popen(['Xvfb','-displayfd','1','-screen','0','800x1000x24','-nolisten','tcp'],stdout=subprocess.PIPE,stderr=(E/'xvfb.stderr').open('w'),text=True);processes.append(xv)
         display=':'+xv.stdout.readline().strip();environment=dict(os.environ,DISPLAY=display,QT_QPA_PLATFORM='xcb',QT_XCB_NO_XI2='1')
         viewer=start('viewer',[str(HAND/'xsim-display'),'--socket',str(frame),'--input-socket',str(inp),'--report',str(E/'frame.json'),'--timeout','600'],environment)

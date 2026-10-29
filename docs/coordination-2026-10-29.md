@@ -1,5 +1,32 @@
 # Coordination, 2026-10-29
 
+## HID relative runtime alias and pending loader operation
+
+The HID r3 [report](../.cache/evidence/display-backboardd-hid-alias-20261029-r3/report.md)
+and [returned manifest](../.cache/evidence/display-backboardd-hid-alias-20261029-r3/artifacts.json)
+retain three original attempts. The first absolute alias repeats the missing
+library abort; the relative `/ios-mount -> ios-mount-root` alias remains owned
+and verified across container, server and host-launchd mount views. Two later
+captures continue loading frameworks, without proving parent main entry.
+Cleanup SIGINT and the controller timeout are not spontaneous loader failures.
+The registrar exits1 after121.432664 seconds without a captured registration
+return; this is not errno1. The final interrupted dyld location statically
+corresponds to a pread return, but its file descriptor, complete caller chain
+and operation lifetime remain unmeasured.
+
+Six returned hashes, 170 evidence hashes and five archives verify. Qualification
+passes10/10/11/12 checks across the generations and12 on the returned inputs;
+the import refusal stays retained. Independent ten-provider, server/host,
+power/input and cleanup checks pass. No original mappings or tracers remain,
+and the relative alias remains in this owner's container. Backboardd startup
+and pointer delivery remain unproved. The next HID capture must join the exact
+loader read and the registrar's consuming operation before returning to input.
+
+Kernel r13, auxiliary r10 and display r9 remain dispatched. Opus's HID r1
+reconciliation has returned for serialized integration; auxiliary r9, display
+r8, HID r2, kernel r12 and this HID r3 scope remain queued. The last confirmed
+balance remains75/63/12 and GUI0/4 pending those counting decisions.
+
 ## Original per-user exec, consuming lookup and runtime spawn checkpoint
 
 Committed kernel `47c0d0c` uses separate parent and exec-child GDB controllers.

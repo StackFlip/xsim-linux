@@ -22,3 +22,23 @@ class Isolation(unittest.TestCase):
     def test_installed_verification_rejects_drift(self):
         self.assertEqual(m.compare_installed({'/a':'123'},'123  /a\n'),{'/a':'123'})
         with self.assertRaises(ValueError):m.compare_installed({'/a':'123'},'456  /a\n')
+
+    def test_alias_refuses_mismatch_and_preserves_original(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);image=root/'ios-mount-root'/m.SUFFIX/'usr/lib/system/libsystem_sim_kernel.dylib'
+            image.parent.mkdir(parents=True);image.write_bytes(b'original')
+            digest=m.sha(image)
+            result=m.ensure_alias(root,digest)
+            self.assertTrue(result['created']);self.assertEqual(m.sha(image),digest)
+            self.assertFalse(m.ensure_alias(root,digest)['created'])
+            (root/'ios-mount').unlink();(root/'ios-mount').symlink_to('/wrong')
+            with self.assertRaisesRegex(ValueError,'mismatching'):m.ensure_alias(root,digest)
+            with self.assertRaisesRegex(ValueError,'hash mismatch'):m.ensure_alias(root,'bad')
+
+    def test_replace_only_receipted_absolute_alias(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);alias=root/'ios-mount';alias.symlink_to('/ios-mount-root')
+            receipt=root/'receipt.json';receipt.write_text(json.dumps(dict(exit_code=0,stdout=json.dumps(dict(alias=dict(created=True,target='/ios-mount-root'))))))
+            m.replace_owned_absolute(root,receipt);self.assertFalse(alias.is_symlink())
+            alias.symlink_to('/other')
+            with self.assertRaisesRegex(ValueError,'changed'):m.replace_owned_absolute(root,receipt)
