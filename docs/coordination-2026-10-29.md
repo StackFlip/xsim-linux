@@ -1,5 +1,23 @@
 # Coordination, 2026-10-29
 
+## HID alias result committed and five-result tree reconciliation dispatched
+
+HID `b0cc0ab` records the relative alias result below; its coordinator normal
+staged hook passes12 checks, with streams and receipt retained beside the report.
+HID r4 is dispatched for the exact loader read and registrar operation; see its
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/hid-r4-dispatch.json).
+Kernel r13, auxiliary r10 and display r9 remain dispatched.
+
+Metrics `0979f06` integrates HID r1 with zero new and zero cleared, 1748 verified
+result pins, 34 historical pins and a101-node dependency tree. Its final ignored
+HTML SHA-256 is `e76b84005459a10b5e76c80009c7e91129fb50bea4cf4908925dab0c00afc696`.
+The next Opus pass reconciles the five queued commits in order, preserving an
+individual counting decision for each: auxiliary433b7b8, displayb46688c,
+HIDc0fb0c7, kernel47c0d0c and HIDb0cc0ab. The
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/five-result-metrics-dispatch.json)
+records the batch. Current confirmed counts remain75/63/12 and GUI0/4 pending
+that reconciliation; live owner edits are excluded.
+
 ## HID relative runtime alias and pending loader operation
 
 The HID r3 [report](../.cache/evidence/display-backboardd-hid-alias-20261029-r3/report.md)
