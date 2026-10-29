@@ -23,6 +23,13 @@ before a separately owned, frozen current-tree integration run. Briefs and
 dispatch receipts for this resumption are under
 `.cache/evidence/coordinator-resume-20261029-r2/`.
 
+All three dispatch receipts confirm the requested models and settings. Each
+child owns only its named tools, tests and workstream progress note. Bootstrap
+uses `bootstrap-dispatch.json`, auxiliary `auxiliary-dispatch.json`, and display
+`display-dispatch.json` in that directory. Completions wake this coordinator;
+review and per-result commits follow their return. No runtime probe was run by
+the coordinator during resumption.
+
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Paused at the user’s02:00 cutoff
