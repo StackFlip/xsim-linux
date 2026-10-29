@@ -67,6 +67,20 @@ class Ownership(unittest.TestCase):
     record.assert_not_called()
     self.assertEqual(json.loads((out/'observer-cleanup.json').read_text())['errors'],[])
 
+ def test_backend_log_capture_is_bounded_and_failure_preserving(self):
+  import json
+  from run_display_owned_server import capture_backend_log
+  with tempfile.TemporaryDirectory() as d:
+   d=Path(d);log=d/'dserver.log';log.write_bytes(b'x'*100)
+   retained,truncated=capture_backend_log(log,d,10,cap_bytes=30,block=8)
+   self.assertEqual((retained,truncated),(30,True))
+   self.assertEqual((d/'backend-raw.log').read_bytes(),b'x'*30)
+   index=json.loads((d/'backend-index.json').read_text())
+   self.assertEqual((index['offset'],index['end'],index['retained_bytes'],index['truncated'],index['cap_bytes']),(10,100,30,True,30))
+   retained,truncated=capture_backend_log(log,d/'full',0,cap_bytes=256,block=8)
+   self.assertEqual((retained,truncated),(100,False))
+   self.assertEqual(json.loads((d/'full'/'backend-index.json').read_text())['truncated'],False)
+
  def test_one_failed_rollback_does_not_skip_child_or_server_restoration(self):
   from unittest.mock import patch
   import run_display_owned_server as module

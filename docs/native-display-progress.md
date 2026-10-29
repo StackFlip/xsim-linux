@@ -1,7 +1,54 @@
 ## Status
-Blocker: Original cfprefsd's host-bootstrap lookup now returns success, but its initializer continuation and service check-in are not captured, and lsd's matching preferences consumption/reply remains unproved.
-Evidence: .cache/evidence/coordinator-display-filter-preservation-20261029-r1/integration-report.md
-Next: Run the prepared original owner round with the qualified continuation observers (initializer SFB/configured/completion sites, check-in, cfprefsd receive/reply wire) to capture the continuation and the matching lsd preferences request/reply.
+Blocker: Original cfprefsd now completes its initializer after the successful host-bootstrap lookup (SFB host-lookup success, configured authorities, completion result0/ready_mask7) and serves lsd's preferences request byte-identically with a timed reply, but its libxpc service check-in call never executes before the daemon exits, and the reply payload's byte identity is not proved.
+Evidence: .cache/evidence/display-initializer-continuation-20261029-r1/report.md
+Next: Capture what the daemon's own service loop does around check-in (or what terminates it first) and the reply payload body on both sides, to close check-in and the reply-content proof.
+
+## Initializer continuation and matching preferences reply measured (2026-10-29)
+
+One original round on frozen202ba975/display-l10-prefix, after the host power-off,
+restores everything fresh: runtime DMG remounted read-only (hash equals the pinned
+original), entry census quiet, a new authored IOKit power bridge
+(pid39733/--owner display/inhibitor) and accepted425701eb owner via the authored
+serve path, with audit(10 providers), input-auth(14 hashes) and bridge-auth
+passing. Historical supervisor1675/server1683 stay expired, not authority.
+
+suite-v1 qualification ran first: 99 tests, 0 failures, 72.6s, qualifying the
+e58c22e continuation expressions' stage transitions, four-site bound, synthetic
+signal/trap/fault lifecycle and 6144 caps before attachment; the boundary note's
+40-test run stays separate. All three managed services ready with fresh receiver
+auth, acquisition exit0, and original register-parent701 measured again:
+getuid1000, operation4/flags0/handle1000, policy0, insertion and register_result0.
+
+Original cfprefsd1100/birth296997 continues past its successful parent lookup:
+routine207/220-byte send/receive/namespace_return/parent_return all result0, then
+the initializer's SFB legacy host lookup of com.apple.CoreSimulator.SimFramebufferServer
+(parent2563) returns result0/server2819, the configured-authorities record counts
+references1->3, and the initializer completes with phase child_namespace_unchanged,
+result0, ready_mask7. The daemon then runs its post-initializer libxpc wire: 66
+message receives and 4 reply sends before its natural exit. The armed
+bootstrap_check_in site never executes — check-in remains unproved and is now
+isolated from the initializer itself.
+
+Original lsd969/birth265629's serialized preferences request is byte-identical to
+one of cfprefsd's received messages over the entire comparable extent
+(request[102..] == wire[14..], 1010 of 1010 observable bytes), and cfprefsd's
+first reply send precedes lsd's prefs_return completion by 6.5ms with a nonnull
+reply object. Reply payload byte identity is not claimed: each side's captured
+struct head is per-side. Both the domain and backend registration observers stay
+attached through their 6144-event caps with no observer error.
+
+The backend-log capture is now bounded (134217728 bytes retained, truncation
+recorded in backend-index.json), replacing the unbounded whole-log copy that
+blocked the prior round. The controller ends at its own finite deadline with
+failure null and ECHILD; observation_qualified stays false as the known witness
+limitation. All five staging transactions reverse; the accepted owner is
+independently restored (supervisor1445/server1453/birth366967, 687 assets) and the
+terminal census is quiet on both sides, with the accepted bridge left live. The
+first wrapper launch without PYTHONPATH is preserved as a failed attempt. No
+Simulator boot, SpringBoard frame, rendered app or input acceptance is claimed.
+
+Evidence: `.cache/evidence/display-initializer-continuation-20261029-r1/report.md`.
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 
 ## Continuation observers prepared at the user cutoff, 2026-10-29
 

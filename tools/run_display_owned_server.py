@@ -487,6 +487,29 @@ def wait_passive_ready(process, receipt, timeout=15):
     raise RuntimeError('passive watcher did not arm before load')
 
 
+def capture_backend_log(log, output, offset, cap_bytes=128*1024*1024, block=1024*1024):
+    """Bounded, failure-preserving backend log capture from the round's offset.
+
+    The retained prefix is kept and the index records truncation, so a capped
+    copy is an explicit partial capture rather than a blocked whole-log copy.
+    """
+    retained = 0
+    Path(output).mkdir(parents=True, exist_ok=True)
+    with Path(log).open('rb') as source, (Path(output)/'backend-raw.log').open('wb') as sink:
+        source.seek(offset)
+        while retained < cap_bytes:
+            chunk = source.read(min(block, cap_bytes - retained))
+            if not chunk:
+                break
+            sink.write(chunk)
+            retained += len(chunk)
+        truncated = retained == cap_bytes and bool(source.read(1))
+    (Path(output)/'backend-index.json').write_text(json.dumps(dict(
+        path=str(log), offset=offset, end=Path(log).stat().st_size,
+        retained_bytes=retained, truncated=truncated, cap_bytes=cap_bytes)))
+    return retained, truncated
+
+
 def host_measure(observe=False, environment=False, sequential=False, fault=False, memory=False, registration=False, notifyd=False, send=False, handshake=False, copyout=False, startup=False, container=False):
     if environment:
         from observe_display_client_exit import require_environment_capture
@@ -571,11 +594,7 @@ def host_measure(observe=False, environment=False, sequential=False, fault=False
                 except BaseException as error: errors.append(repr(error))
         (OUTPUT/'observer-cleanup.json').write_text(json.dumps(dict(errors=errors)))
         if errors: raise RuntimeError('observer cleanup: '+repr(errors))
-    with log.open('rb') as f:
-        import shutil
-        f.seek(offset)
-        with (OUTPUT/'backend-raw.log').open('wb') as out: shutil.copyfileobj(f,out,1024*1024)
-    (OUTPUT/'backend-index.json').write_text(json.dumps(dict(path=str(log),offset=offset,end=log.stat().st_size)))
+    capture_backend_log(log, OUTPUT, offset)
     from run_display_ls_client import compare_executed_environment
     summary=json.loads((OUTPUT/'passive-mainlog/summary.json').read_text())
     request=json.loads((OUTPUT/'mainlog-request.json').read_text())
