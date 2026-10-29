@@ -42,12 +42,35 @@ def configure(original,kernel):
     stages['user_outer_return']['static_add']=['call']
     return config
 
+def stage_readiness(config,image):
+    """Observe original LC_MAIN before arming the dependent CoreServices site."""
+    import hashlib,struct
+    from pathlib import Path
+    from xsim.macho import MachO
+    result=deepcopy(config)
+    raw=Path(image).read_bytes();m=MachO(raw)
+    commands=[(o,n) for k,o,n in m.commands if k==0x80000028]
+    if len(commands)!=1 or commands[0][1]!=24:raise ValueError('unique lsd LC_MAIN required')
+    text=next(s for s in m.segments if s.name=='__TEXT')
+    entry=text.address+struct.unpack_from('<Q',m.data,commands[0][0]+8)[0]
+    result.setdefault('images',{})['user_core_services']={k:result[k] for k in ('image','sha256','text_vm','fat_offset')}
+    for spec in result['stages'].values():
+        if 'image' not in spec:spec['image']='user_core_services'
+    # Resolve dependencies at actual entry. They need not exist at attach time.
+    for spec in result['images'].values():
+        spec['image']=spec['image'].split('/RuntimeRoot')[-1]
+    result.update(image=str(image),sha256=hashlib.sha256(raw).hexdigest(),text_vm=text.address,
+                  fat_offset=raw.find(m.data[:32]),initial=['lsd_entry'])
+    result['stages']['lsd_entry']=dict(vm=entry,capture=dict(caller='word(rsp)',backtrace='user_wait()'),static_add=['user_entry'])
+    return result
+
 def render(config,source_root=None):
     from tools.observe_native_volume_attributes import render as volume_render
     script=volume_render(config,source_root)
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait,')
-    script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n")
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key,')
+    script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
+    script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")

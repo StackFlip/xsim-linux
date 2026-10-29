@@ -14,7 +14,7 @@ class CensusRaceTests(__import__('unittest').TestCase):
         from types import SimpleNamespace
         from unittest.mock import patch
         from tools.observe_native_volume_attributes import capture
-        controller=SimpleNamespace(processes=lambda:[dict(comm='mldr',pid=123)])
+        controller=SimpleNamespace(save=lambda *args:None,processes=lambda:[dict(comm='mldr',pid=123)])
         with patch('tools.observe_native_volume_attributes.time.monotonic',side_effect=[0,1,500]),patch('tools.observe_native_volume_attributes.time.sleep'),patch('pathlib.Path.read_text',side_effect=FileNotFoundError):
             with self.assertRaisesRegex(RuntimeError,'CoreServices not observed'):capture(controller,threading.Event())
 

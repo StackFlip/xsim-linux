@@ -38,14 +38,14 @@ __attribute__((noinline)) long transport(void*a,long options,long send,long rece
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");transport(&p,3,92,48,1543,0,0,&p);demux(&p,&p);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
         symbols={l.split()[2]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(d/'fixture')],text=True).splitlines() if len(l.split())==3}
-        stages=dict(entry=dict(vm=symbols['transport'],once=False,capture=dict(transport='user_enter(r)'),next_address='word(rsp)',add=['return']),
+        stages=dict(lsd_entry=dict(vm=symbols['demux'],static_add=['entry'],capture=dict(backtrace='user_wait()')),entry=dict(vm=symbols['transport'],once=False,capture=dict(transport='user_enter(r)'),next_address='word(rsp)',add=['return']),
                     **{'return':dict(vm=0,capture=dict(transport='user_leave(r)'))})
-        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['entry'],stages=stages,release_path=str(d/'go'))
+        config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
         (d/'observer.gdb').write_text(render(config))
         child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         try:
@@ -57,6 +57,8 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");transport(&p,3,92,48,1543,0,0,&p);dem
             self.assertEqual(len(rows),1,result.stdout+result.stderr);record=rows[0]
             self.assertIsNone(record['error'],result.stdout+result.stderr)
             self.assertEqual(record['outcome'],'fault');self.assertEqual(len(record['traps']),1)
+            self.assertEqual(record['events'][0]['kind'],'lsd_entry')
+            self.assertTrue(all(len(e['lifetime'])==4 for e in record['events']))
             entry=next(e for e in record['events'] if e['kind']=='entry')['transport']
             returned=next(e for e in record['events'] if e['kind']=='return')['transport']
             self.assertEqual(entry['packet']['id'],704)
@@ -88,3 +90,20 @@ class StagingTests(__import__('unittest').TestCase):
         ret=config['stages']['user_outer_return']
         self.assertEqual(set(ret['remove']),{'user_path','user_rpc_entry','user_rpc_return'})
         self.assertEqual(ret['static_add'],['call'])
+
+    def test_readiness_uses_real_lsd_entry_and_defers_core_services(self):
+        from pathlib import Path
+        import json
+        from tools.observe_native_user_container import stage_readiness
+        original=json.loads(Path('/mnt/DATA/xsim-linux-cache/native-parent-entry-readiness-20261029-r1/run/attempt1/volume-config.json').read_text())
+        image=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/usr/libexec/lsd')
+        from types import SimpleNamespace
+        raw=bytearray(64);struct.pack_into('<Q',raw,8,0x1234)
+        fake=SimpleNamespace(data=bytes(raw),commands=[(0x80000028,0,24)],segments=[SimpleNamespace(name='__TEXT',address=0x100000000)])
+        with patch('pathlib.Path.read_bytes',return_value=bytes(raw)),patch('xsim.macho.MachO',return_value=fake):
+            config=stage_readiness(original,image)
+        self.assertEqual(config['stages']['lsd_entry']['vm'],0x100001234)
+        self.assertEqual(config['initial'],['lsd_entry'])
+        self.assertEqual(config['stages']['lsd_entry']['static_add'],['user_entry'])
+        self.assertEqual(config['stages']['user_entry']['image'],'user_core_services')
+        self.assertEqual(config['images']['user_core_services']['image'],'/System/Library/Frameworks/CoreServices.framework/CoreServices')
