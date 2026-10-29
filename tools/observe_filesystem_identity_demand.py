@@ -19,6 +19,10 @@ class Demand:
         self.catches=[];self.seen=set();self.fork_sites=fork_sites;self.exec_sites=exec_sites;self.cloned=set();self.transition_requested=None;self.transitions={};self.rearm_sites=rearm_sites
         for cmd in ['set detach-on-fork off','set follow-fork-mode parent','set follow-exec-mode '+('same' if self.config.get('exec_child') else 'new'),'set schedule-multiple on','catch fork','catch vfork','catch exec','catch syscall execve execveat exit exit_group']:
             gdb.execute(cmd,to_string=True)
+        if self.config.get('child_syscalls') and not self.config.get('exec_child'):
+            allowed={'read','recvfrom','sendto','poll','ppoll','wait4','futex'}
+            names=self.config['child_syscalls']
+            if not names or any(n not in allowed for n in names):raise ValueError('unsupported child syscall scope')
         self.catches=list(gdb.breakpoints())
         gdb.events.new_thread.connect(self.new_thread)
         gdb.events.stop.connect(self.stop)
@@ -65,11 +69,25 @@ class Demand:
         os.kill(identity['pid'],signal.SIGCONT)
         self.emit('exec_child_handoff',identity=identity,command=command,directory=str(directory),detach=result,parent_pid=self.parent.pid,parent_gdb_pid=os.getpid(),child_gdb_pid=process.pid,locations=[dict(number=b.number,inferior=b.inferior,locations=[dict(address=l.address,thread_groups=list(l.thread_groups)) for l in b.locations]) for b in gdb.breakpoints() if b.type==gdb.BP_BREAKPOINT])
 
+    def child_syscalls(self,child):
+        import gdb
+        names=self.config.get('child_syscalls')
+        if not names or self.config.get('exec_child'):return
+        selected=gdb.selected_inferior()
+        gdb.execute('inferior %d'%child.num,to_string=True)
+        before=set(gdb.breakpoints())
+        gdb.execute('catch syscall '+' '.join(names),to_string=True)
+        added=[b for b in gdb.breakpoints() if b not in before]
+        self.catches.extend(added)
+        self.emit('child_syscall_scope',names=names,identity=self.identity(child))
+        gdb.execute('inferior %d'%selected.num,to_string=True)
+
     def new_thread(self,event):
         child=event.inferior_thread.inferior
         if child.pid and child.pid not in self.transitions and child.num!=self.parent.num and child.num not in self.cloned:
             self.cloned.add(child.num)
             if self.fork_sites:self.fork_sites(child)
+            self.child_syscalls(child)
 
     def choose_job(self, raw):
         import gdb
@@ -118,6 +136,7 @@ class Demand:
             if candidate.pid and candidate.pid not in self.transitions and candidate.num!=self.parent.num and candidate.num not in self.cloned:
                 self.cloned.add(candidate.num)
                 if self.fork_sites:self.fork_sites(candidate)
+                self.child_syscalls(candidate)
         if fields['registers']['orig_rax'] in (59,322) and self.exec_sites:
             self.exec_sites(inf)
 

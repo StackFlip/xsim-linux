@@ -98,17 +98,14 @@ def run():
                         extra['membership_after']=membership(record['queue'])
                     if self.kind=='send_return':
                         port=ptr(record['port'],'ipc_port');extra['queue_after']=str(port['ip_messages']);extra['membership_after']=membership(int(port['ip_messages'].address))
+                    extra['return_backtrace']=gdb.execute('bt 24',to_string=True)
                     emit(self.kind,result=None if self.kind=='select_return' else reg('rax'),raw_rax=reg('rax'),entry=record,**extra);self.enabled=False;return False
                 if self.kind in ('receive','select','add','remove'):
-                    if not c.get('fixture_go') and not route_matches(reg('rdi'),reg('rsi') if self.kind=='select' else 0,tracked):return False
+                    if not route_matches(reg('rdi'),reg('rsi') if self.kind=='select' else 0,tracked):return False
                     if self.kind in ('receive','select'):
-                        th=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
-                        state=receive_state(th);sets=owner_sets(th['task']['itk_space']);queues={x['queue'] for x in sets}
-                        if not c.get('fixture_go') and (bytes.fromhex(state['task']['process'].get('cmdline','')).split(b'\0')[0]!=b'/sbin/launchd' or (reg('rdx')==0 and reg('rdi') not in queues and (self.kind!='select' or reg('rsi') not in queues))):return False
-                    if self.kind in ('receive','select') and not c.get('fixture_go'):
                         route=(self.kind,reg('rdi'),reg('rsi') if self.kind=='select' else 0)
                         if not retain_queue_event(route,zero_receives,focus):
-                            if zero_receives[route]==5:emit('queue_event_suppressed',route=route,retained=4,until_message=705)
+                            if zero_receives[route]==5:emit('queue_event_suppressed',route=route,retained=4,until_message='next 404 or 705 send')
                             return False
                     record=dict(backtrace=gdb.execute('bt 24',to_string=True),args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},queue=reg('rdi'),membership=membership(reg('rdi')))
                     if self.kind in ('receive','select'):
@@ -135,7 +132,10 @@ def run():
                     port=h['msgh_remote_port'].cast(gdb.lookup_type('struct ipc_port').pointer())
                     space=port['data']['receiver'];name=int(port['ip_messages']['data']['port']['receiver_name'])
                     record.update(membership=membership(int(port['ip_messages'].address)),sets=owner_sets(space),port=int(port),object=str(port['ip_object']),queue=str(port['ip_messages']),receiver=task(space),receiver_right=entry(space,name),copyin=pending.get(int(k)))
-                if self.kind=='send':
+                sender=record.get('copyin',{}).get('task',{}).get('process',{})
+                argv0=bytes.fromhex(sender.get('cmdline','')).split(b'\0')[0]
+                if self.kind=='send' and argv0.endswith(c.get('helper_suffix','/bootstrap-runtime-launch').encode()):
+                    tracked.clear();zero_receives.clear()
                     tracked.add(int(port['ip_messages'].address))
                     tracked.update(node['set'] for node in record['membership']['nodes'] if 'set' in node)
                 emit(self.kind,entry=record)
@@ -151,6 +151,7 @@ def run():
             address=int(gdb.parse_and_eval('&'+name));emit('site',name=name,address=address,bytes=bytes(inf.read_memory(address,16)).hex());BP('*%d'%address,kind)
         for typ in ['struct ipc_mqueue','struct ipc_pset','struct waitq_link','struct link_table','struct ipc_entry','struct thread']:
             emit('debug_type',name=typ,layout=gdb.execute('ptype /o '+typ,to_string=True))
+        emit('scope',message_ids=list(MESSAGE_IDS),queue_filter='authenticated selected destination or membership set, independent of argv',unselected_kmsg_reuse_observed=False)
         emit('identity',stat=stat,maps=(proc/'maps').read_text(),sha256=c['sha256'])
         (out/'armed').touch()
         if c.get('fixture_go'):Path(c['fixture_go']).touch()

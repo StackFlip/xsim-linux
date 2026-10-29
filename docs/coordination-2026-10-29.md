@@ -1,5 +1,13 @@
 # Coordination, 2026-10-29
 
+## Kernel exact post-spawn selection and authenticated launchctl wait, 2026-10-29
+
+Read-only r14 review against kernel predecessor `9faf264` verifies all six returned hashes, report/patch, nine listed artifact hashes, nine active-source manifests and both owner source readbacks against their respective qualifications. Raw helper42/server527 bodies agree; host launchd43 selects the exact final404 queue with zero receive size, saved0x10004004/msize188/name6663, without captured copyout/reply/helper return. Raw RAX10 is separate. Earlier equal-body helper38 completed and remains a different transaction; selected-ID logging cannot exclude unselected-kmsg reuse or establish a backend defect.
+
+Original launchd_sim68 consumes704 and reply804 returns guest48, joined freshly to Linux176/birth3714605/parent68; twelve later samples map original launchctl and wait in recvmsg toward com.apple.lsd. Actual exec call/return and original lsd birth remain unmeasured. Attempt2 stops earlier on704 addressed to authenticated trampoline-tank74/guest24, with no captured consumer/804; its parent observer69 sees no child fork. R12's farther705/unauthenticated48, R13's fresh50/47 and exec/check-in, per-user143 register errors, helper SIGALRM and later185 detach-without-exit remain separate.
+
+Both pre-attach26 and final26 focused receipts authenticate; 146 retained command stream hashes and 28 stopped provider/marker/account archive payloads and metadata verify. Both owner restorations pass; attempt2 requires explicit interruption recovery, with outer exit/time unknown. Full discovery retains F.FF markers without final summary and remains unclassified; no new full-suite pass or staged hook is claimed. Candidate8f06def6 remains receiving-unqualified; timestamp/provenance limits, retained enumeration-13, queued packed-layout30ae81a and routing stops persist. No numerical blocker, metric or Simulator acceptance clear. Coordinator may checkpoint the exact six returned paths after normal staged qualification; this review ran no tests/probes/containers and changed neither shared document. Next: kernel r15 measures the actual receive after selection and release of the authenticated launchctl recvmsg; see next-owned-brief.md.
+
 ## HID registrar r5 integration review checkpoint, 2026-10-29
 
 Returned HID r5 extends predecessor `f11a91b`: both measured request38 payloads

@@ -636,6 +636,7 @@ def observe_bootstrap_parent():
         time.sleep(.05)
     directory=DATA/'bootstrap';directory.mkdir()
     config=configure(int(targets[0].name),directory)
+    config.update(demand=True,child_syscalls=['read','recvfrom','sendto','poll','ppoll','wait4','futex'])
     pin=json.loads((DATA/'original-pins.json').read_text())['launchd_sim']
     if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('parent pin mismatch')
     durable_json(directory/'config.json',config)
@@ -728,6 +729,7 @@ def observe_host_launchd():
     if len(targets)!=1:raise RuntimeError('one host launchd required')
     directory=DATA/'host-launchd';directory.mkdir()
     config=configure(int(targets[0].name),directory,host=True);config['seconds']=140;config['demand']=True
+    config['sites']=[s for s in config['sites'] if s['name'] not in ('event32','event64','event72','attrs','handler')]
     if not any(v['sha256']==sha(CANDIDATE/'host-launchd') for v in config['images'].values()):raise RuntimeError('host image mismatch')
     durable_json(directory/'config.json',config)
     return record('host-launchd-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],175)

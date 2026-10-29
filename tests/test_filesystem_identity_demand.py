@@ -40,7 +40,7 @@ void h(int s){if(s==SIGTRAP)write(1,"trap\n",5);else write(1,"rt\n",3);}
 int main(int c,char**v){if(c==2){signal(SIGRTMIN+1,h);signal(SIGTRAP,h);raise(SIGRTMIN+1);__asm__ volatile("int3");*(volatile int*)0=1;}
 int fd=open(v[3],O_RDONLY);region=mmap((void*)0x500000000000,4096,PROT_READ|PROT_EXEC,MAP_PRIVATE|MAP_FIXED_NOREPLACE,fd,0);if(region==MAP_FAILED)return 90;close(fd);
 prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);FILE*f=fopen(v[1],"w");fclose(f);while(access(v[2],F_OK))usleep(1000);
-if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};strcpy(job+574,"com.apple.launchd.peruser.1000");job_child(job);account_getpwuid(1000);char target[4096];snprintf(target,sizeof(target),"%s-child",v[0]);spawn(0,target);_exit(9);}int s;wait(&s);((void(*)(void))region)();if(!fork())_exit(37);wait(&s);return 0;}
+if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};strcpy(job+574,"com.apple.launchd.peruser.1000");job_child(job);account_getpwuid(1000);int nullfd=open("/dev/null",O_RDONLY);char byte;read(nullfd,&byte,1);close(nullfd);char target[4096];snprintf(target,sizeof(target),"%s-child",v[0]);spawn(0,target);_exit(9);}int s;wait(&s);((void(*)(void))region)();if(!fork())_exit(37);wait(&s);return 0;}
 ''')
             subprocess.run(['gcc','-g','-no-pie',str(src),'-o',str(binary)],check=True,capture_output=True)
             subprocess.run(['gcc','-g','-fPIE','-pie',str(src),'-o',str(binary)+'-child'],check=True,capture_output=True)
@@ -50,7 +50,7 @@ if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};str
                 deadline=time.monotonic()+5
                 while not (out/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
                 raw=Path('/proc',str(p.pid),'stat').read_text()
-                config=dict(pid=p.pid,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=8,fixture_go=str(out/'go'),images={str(binary):dict(sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),aliases=[str(binary)])},sites=[dict(name='job_child',address=int(next(l.split()[0] for l in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if l.endswith(' job_child')),16))],demand=True)
+                config=dict(pid=p.pid,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=8,fixture_go=str(out/'go'),images={str(binary):dict(sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),aliases=[str(binary)])},sites=[dict(name='job_child',address=int(next(l.split()[0] for l in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if l.endswith(' job_child')),16))],demand=True,child_syscalls=['read'])
                 syms={r.split()[2]:int(r.split()[0],16) for r in subprocess.check_output(['nm',str(binary)],text=True).splitlines() if len(r.split())==3}
                 config['images'][str(region)]=dict(sha256=hashlib.sha256(region.read_bytes()).hexdigest(),aliases=[str(region)])
                 config['sites'].append(dict(name='fixture_parent',address=0x500000000000))
@@ -79,6 +79,10 @@ if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};str
                 self.assertTrue(any(fd.get('target')=='/dev/null' for r in rows if r['kind']=='account_return' and r['api']=='account_fopen' for fd in r['fds']))
                 self.assertIn(str(out/'ready').encode(),bytes.fromhex(child['identity']['cmdline']))
                 stops=[r for r in rows if r['kind']=='demand_stop']
+                reads=[r for r in stops if r['registers']['orig_rax']==0]
+                self.assertTrue(any(r['details'].get('reason')=='syscall-entry' for r in reads),str([r for r in rows if r['kind']=='child_syscall_scope']))
+                self.assertTrue(any(r['details'].get('reason')=='syscall-return' and r['registers']['rax']==0 for r in reads))
+                self.assertTrue(all(r['thread'][0]!=p.pid for r in reads))
                 self.assertTrue(any(any(str(binary) in i.get('exe','') and b'child' in bytes.fromhex(i.get('cmdline','')) for i in r['inferiors']) for r in stops),r.stdout+r.stderr)
                 self.assertTrue(any(r['kind']=='signal' and r['signal']==11 for r in rows),r.stdout+r.stderr)
                 self.assertTrue(any(r['kind']=='demand_exit' and r['exit_code']==37 for r in rows),r.stdout+r.stderr)

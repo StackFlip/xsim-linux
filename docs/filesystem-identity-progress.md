@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim's helper completes its lookup and spawn request but enters request 705 with no captured consuming return or original lsd birth.
-Evidence: .cache/evidence/filesystem-identity-runtime-start-20261029-r13/report.md
-Next: Measure request 705's consuming operation, reply and return, then child 48's continuation toward original lsd.
+Blocker: Original launchd_sim's helper waits for the final post-spawn lookup 404 after host launchd selects its exact Mach-port queue, with no captured copyout, reply or helper return.
+Evidence: .cache/evidence/filesystem-identity-post-spawn-lookup-20261029-r14/report.md
+Next: Measure the receive after that queue selection and the authenticated launchctl child's pending operation toward original lsd, keeping the separate trampoline-tank 704 wait distinct.
 
 ## Separate exec-child controller measurement, 2026-10-29
 
@@ -531,5 +531,42 @@ Only receiver observer/test and this note are returned unstaged. Exact hashes
 and independent restoration receipts are in finalization.json. Next recover the
 post-spawn404 consumer/return, then705 and the authenticated child's exec toward
 original lsd, keeping every transaction and R12's48 separate.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Exact post-spawn queue selection and separate trampoline wait, 2026-10-29 r14
+
+Two original attempts reuse fir5p/candidate8f06def6/server71be144d. Attempt1's
+final helper404 at line42 joins kmsg104580209262784, host launchd43/birth3703179,
+queue131548070305592 and live set membership262146. The exact queue is selected
+through the Mach-port kqueue read path with max-size0, saved state0x10004004,
+msize188 and receive-name6663. Raw receive-return RAX10 is a separate field.
+No selected copyout, reply or helper return follows. Earlier equal-body line38
+completes and stays separate. Unselected-message kmsg reuse remains unobserved;
+no backend defect is assigned. Original launchd_sim68 actually consumes704 and
+804 reports guest48, freshly joined to Linux176/birth3714605/parent68. Later
+samples map original launchctl and wait in recvmsg; exec call/return and original
+lsd birth remain unmeasured. This is distinct from R12's unauthenticated48 and
+R13's guest50/47 joins.
+
+Attempt2's704 names authenticated trampoline-tank74/birth3761027/guest24,
+parent69 and queue130684043768168; it has no captured consumer or804 return.
+The original-parent observer69 is different. The newly qualified child syscall
+observer sees no original fork in this run. Both per-user143 register-read errors
+remain separate, with no terminal-fix claim. Neither attempt reaches705. R12's
+farthest705, R13 exec/check-in passes, helper SIGALRM, later185 detach-without-exit
+and prior register race retain their original scopes.
+
+Pre-attach26/26 and final focused checks pass with real signal/trap/fault fixtures.
+R13 qualifications25/26 and coordinator staged18 are separate historical receipts.
+Full discovery was interrupted after failure markers without a final summary;
+its causes are unclassified and no full-suite pass is claimed. Attempt2's outer
+controller was interrupted after inner shutdown; explicit tested recovery restores
+providers/accounts and independently verifies STOPPED state. Both attempts pass
+all stopped provider/account readbacks. No staging, commit, new prefix, backend,
+PORTING, metric or GUI acceptance change. Saved routing stops, timestamp limits
+and queued packed layout remain. Exact sources, report, qualification and
+restoration hashes are in the r14 finalization.json.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
