@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## HID real-container preparation and material readiness boundary
+
+After kernelab94149 on2026-10-30, root accepts [HID R24 review](../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-review.json) for preparation. Real container success0.628363s/timeout1.939067s omit later independent checks;67/18 source qualification proves no original readiness by itself. Four material controls remain: exception-safe draining, attached supervisor cancellation, complete reserve/deadline timing and original cleanup exclusion. The review rejects an exhaustive Docker refusal matrix as unnecessary. Root will authorize the original directly when those concrete controls pass; ordinary owned diagnostics need no new user approval slot.
+
+Kernel R29 is dispatched for raw physical selected client frames/returns, explicitly without demanding the missing server alignment first. Auxiliary R25 is dispatched for the historical-basename whole-byte baseline and conditional candidate comparison/freeze; no receiving is granted. The current blocker ledger remainsb1f6fa7 at75/63/12 across19rows,GUI0/4; new source preparation adds no count.
+
+
 ## Kernel R28 static boundary result and narrower measurement
 
 After auxiliary1943758 on2026-10-30, root preserves R28's [static boundary report](../.cache/evidence/filesystem-identity-notify-wire-occurrence-20261030-r28/report.md), full manifest and note-only preparation. It implemented no selected mode and launched zero originals;18 unchanged regression tests do not qualify new capture. Root's next scope measures actual client sendmsg/recvmsg envelopes and returns first, preserving server/channel alignment as a missing join rather than making it a prerequisite to collecting raw client facts. No original failure, API return or backend clear follows from the static ambiguity.
@@ -105,3 +112,12 @@ Kernel R26 is dispatched on Codex. Auxiliary R21 returned1/3 with explicit envel
 The [FULLPATH relink recovery](../.cache/evidence/coordinator-display-fullpath-relink-recovery-20261029/report.md), [lineage](../.cache/evidence/coordinator-display-fullpath-relink-recovery-20261029/lineage.json) and [kernel handoff](../.cache/evidence/coordinator-display-fullpath-relink-recovery-20261029/kernel-owner-handoff.md) hash-verify at the values in the rollover checkpoint. All47 exact frozen objects and historical ordered link argv are recovered; invocation-authenticated six link libraries/toolchain and baseline reproduction remain unproved. This is preparation, not a counted round, repair or receiving release. The report's display-server b894 sentence imports the auxiliary pin; it does not independently authenticate a display receiving server or protocol88 support. Next preparation may derive linker-consumed interfaces and testable baseline inputs, keeping missing historical invocation evidence distinct from future empirical reproduction.
 
 The user's latest scope in76b40bf permits Claude only for blocker ledger/index/CSV/tree updates and their read-only evidence reconciliation, at normal speed fastMode:false. Owners and general technical reviews stay on Codex; GLM restriction and all provider/receiving stops persist. Original startup, original iOS frames and Qt/Indigo input acceptance remain unproved.
+
+## HID first-hook unit failure and corrected evidence retention
+
+The R24 staged hook failed its generic Python-sentinel positive dispatch case at a2s unit allowance. Exact per-case diagnostics were deleted by the test's TemporaryDirectory teardown; cause is unassigned. Root preserved first hook/tree/export/preimage, retained unit outputs and gave only that behavior case10s; negative timeout/expiry and production240/real2.817s controls are unchanged. Targeted DeadlineDispatch passes; normal staged retry uses the corrected test. No original/readiness claim follows from this fix.
+
+
+## HID second-hook preservation and bounded publication correction, 2026-10-30
+
+The second normal hook failed60 tests with one PostMarker error after the authenticated gate: the shared reserve was exhausted. Its immutable receipt/tree/export remain in coordinator-hook-attempt2; complete wall-time attribution is not proved. Root removes durability-only fsync from this capture's phase/result/raw publication path, using a flushed temporary result followed by atomic replacement and retaining unbuffered raw streams. This follows existing live-publication policy44acdea0 and makes no power-loss guarantee; deadline240s, reserve1s, the real2.817838347s host control, image/lifetime/descriptor gates and live-detach assertions are unchanged. The exact corrected PostMarker and DeadlineDispatch tests pass2/2 in6.898044s; original67/18 and remote0.628363/1.939067 are earlier source scopes, not retroactive qualification of this correction. R25 must freshly qualify final sources before any original.

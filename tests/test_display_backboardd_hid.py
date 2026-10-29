@@ -324,25 +324,7 @@ class PostMarker(unittest.TestCase):
         import observe_display_backboardd_hid as h
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
             p=Path(d);src=p/'fixture.c';exe=p/'fixture';log=p/'log';release=p/'release'
-            src.write_text(r'''
-#include <pthread.h>
-#include <signal.h>
-#include <stdio.h>
-#include <unistd.h>
-#include <sys/prctl.h>
-#include <sys/resource.h>
-volatile sig_atomic_t rt,tr,done;
-void handler(int s){if(s==SIGTRAP)tr++;else rt++;}
-void *worker(void *x){while(!done)usleep(1000);return 0;}
-int main(int c,char **v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);
-prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);
-pthread_t t;pthread_create(&t,0,worker,0);raise(SIGRTMIN+1);raise(SIGTRAP);
-dprintf(2,"backboardd[%d] StartWindowServer: main display info: synthetic\n",getpid());
-while(access(v[1],F_OK))usleep(1000);
-raise(SIGRTMIN+1);raise(SIGTRAP);done=1;pthread_join(t,0);
-printf("HANDLERS %d %d\n",rt,tr);fflush(stdout);*(volatile int*)0=1;
-}
-''')
+            src.write_text(CONTAINER_FIXTURE)
             subprocess.run(['cc','-g','-O0','-pthread','-o',str(exe),str(src)],check=True,capture_output=True)
             log.write_text('backboardd[1] StartWindowServer: main display info: stale\n')
             cursor=h.MarkerCursor(log,'attempt1')
@@ -437,11 +419,146 @@ class DeadlineDispatch(unittest.TestCase):
     def test_actual_dispatch_nonempty_timeout_and_success(self):
         import tempfile,time
         from unittest.mock import patch
-        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
-            root=Path(directory)
-            with patch.object(m,'E',root),patch.object(m.owner,'E',root):
-                self.assertIn('sentinel',m.deadline_record('success',[sys.executable,'-c',"print('sentinel',flush=True)"],time.monotonic()+2))
-                with self.assertRaisesRegex(RuntimeError,'durable output retained'):
-                    m.deadline_record('timeout',[sys.executable,'-c',"import time;print('sentinel',flush=True);time.sleep(5)"],time.monotonic()+.5)
-                self.assertIn('sentinel',(root/'timeout.stdout').read_text())
-                with self.assertRaises(TimeoutError):m.deadline_record('expired',[sys.executable,'-c',"raise Exception('must not launch')"],time.monotonic()-.1)
+        # This checks dispatch behavior; the separate container qualification
+        # measures the production budget. Keep receipts even if an assertion fails.
+        root=Path(tempfile.mkdtemp(dir='/mnt/DATA/xsim-linux-cache',prefix='hid-dispatch-unit-'))
+        with patch.object(m,'E',root),patch.object(m.owner,'E',root):
+            self.assertIn('sentinel',m.deadline_record('success',[sys.executable,'-c',"print('sentinel',flush=True)"],time.monotonic()+10))
+            with self.assertRaisesRegex(RuntimeError,'durable output retained'):
+                m.deadline_record('timeout',[sys.executable,'-c',"import time;print('sentinel',flush=True);time.sleep(5)"],time.monotonic()+.5)
+            self.assertIn('sentinel',(root/'timeout.stdout').read_text())
+            with self.assertRaises(TimeoutError):m.deadline_record('expired',[sys.executable,'-c',"raise Exception('must not launch')"],time.monotonic()-.1)
+
+CONTAINER_FIXTURE = '\n#include <pthread.h>\n#include <signal.h>\n#include <stdio.h>\n#include <unistd.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\nvolatile sig_atomic_t rt,tr,done;\nvoid handler(int s){if(s==SIGTRAP)tr++;else rt++;}\nvoid *worker(void *x){while(!done)usleep(1000);return 0;}\nint main(int c,char **v){if(c>2 && !freopen(v[2],"a",stderr))return 2;struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);\nprctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);\npthread_t t;pthread_create(&t,0,worker,0);raise(SIGRTMIN+1);raise(SIGTRAP);\ndprintf(2,"backboardd[%d] StartWindowServer: main display info: synthetic\\n",getpid());\nwhile(access(v[1],F_OK))usleep(1000);\nraise(SIGRTMIN+1);raise(SIGTRAP);done=1;pthread_join(t,0);\nprintf("HANDLERS %d %d\\n",rt,tr);fflush(stdout);*(volatile int*)0=1;\n}\n'
+
+def qualify_container_path(evidence):
+    """Explicit live qualification, invoked separately from the ordinary hook."""
+    import json,os,subprocess,time,hashlib,signal
+    import observe_display_backboardd_hid as h
+    root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')/evidence.name
+    root.mkdir(parents=True,exist_ok=False)
+    fixture=root/'fixture';src=root/'fixture.c';src.write_text(CONTAINER_FIXTURE)
+    m.E=evidence;m.owner.E=evidence;evidence.mkdir(parents=True,exist_ok=False)
+    def run(name,command,timeout=20):
+        started=time.monotonic()
+        r=subprocess.run(command,capture_output=True,text=True,timeout=timeout)
+        m.save(name,dict(command=command,exit_code=r.returncode,stdout=r.stdout,stderr=r.stderr,elapsed_seconds=time.monotonic()-started))
+        if r.returncode:raise RuntimeError(name+' failed')
+        return r.stdout
+    if fixture.exists():fixture.chmod(0o755)
+    run('compile',['cc','-static','-g','-O0','-pthread','-o',str(fixture),str(src)])
+    # Pad our ELF, never Apple data. Authenticate every byte at the original size.
+    size=int(run('original-size',m.D+['stat','-Lc','%s',str(m.O/'usr/libexec/backboardd')]).strip())
+    with fixture.open('ab') as out:out.truncate(size)
+    fixture.chmod(0o555)
+    image=dict(path=str(fixture),size=size,sha256=hashlib.sha256(fixture.read_bytes()).hexdigest())
+    imagepath=root/'image.json';imagepath.write_text(json.dumps(image));imagepath.chmod(0o444)
+    m.save('synthetic-image',dict(image=image,source_sha256=hashlib.sha256(src.read_bytes()).hexdigest()))
+    results=[]
+    for label,hold in [('success',False),('attached-timeout',True)]:
+        case=evidence/label;case.mkdir();m.E=case;m.owner.E=case
+        release=root/(label+'-release');log=root/(label+'-log');log.write_text('stale\n')
+        cursor=h.MarkerCursor(log,label)
+        run('disk-floor',[sys.executable,str(m.ROOT/'tools/disk_floor.py')])
+        with log.open('ab') as writer,(case/'fixture.stdout').open('wb') as out:
+            proc=subprocess.Popen(m.D+[str(fixture),str(release),str(log)],stdout=out,stderr=writer)
+            expected=None
+            try:
+                # Simulated registration+240, late marker remainder; no refreshed clock.
+                registered=time.monotonic()-(240-2.817838347);deadline=registered+240
+                started=time.monotonic();rows=[]
+                while time.monotonic()<deadline:
+                    rows=json.loads(m.deadline_record('census-'+str(time.monotonic_ns()),m.D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--synthetic-census',str(imagepath)],deadline))
+                    raw=bytes.fromhex(cursor.suffix(label)['raw_hex'])
+                    if rows and b'main display info:' in raw:break
+                    time.sleep(.005)
+                if len(rows)!=1:raise RuntimeError('synthetic census not unique')
+                expected=h.process_lifetime(proc.pid) # local docker client only, not target ownership
+                target=rows[0]
+                import threading
+                stop=threading.Event();pending=[]
+                def queue_pending():
+                    raw=case/'post-marker-durable/raw.stdout'
+                    while not stop.is_set() and time.monotonic()<deadline:
+                        if raw.exists() and 'RAW_SAMPLE_COMPLETE ' in raw.read_text():
+                            command="import sys,os,signal,json,pathlib;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];tasks=[(t/'status').read_text() for t in (pathlib.Path('/proc')/str(p)/'task').iterdir()];tracers={int(next(l.split()[1] for l in s.splitlines() if l.startswith('TracerPid:'))) for s in tasks};assert len(tracers)==1 and 0 not in tracers;print(json.dumps(h.process_lifetime(tracers.pop())),flush=True);os.kill(p,signal.SIGRTMIN+1);os.kill(p,signal.SIGTRAP)"
+                            try:pending.append(run('pending-signals',m.D+['python3','-c',command,str(target['pid']),target['birth']]))
+                            except Exception as ex:pending.append(str(ex))
+                            return
+                        stop.wait(.005)
+                thread=threading.Thread(target=queue_pending)
+                if hold:thread.start()
+                try:m.dispatch_fresh_marker(cursor,target,deadline,synthetic_image=image,hold=hold)
+                except Exception as ex:failure=str(ex)
+                else:failure=None
+                finally:
+                    stop.set()
+                    if hold:thread.join(timeout=2)
+                m.save('pending-result',dict(pending=pending,thread_alive=thread.is_alive()))
+                results.append(dict(case=label,started=started,deadline=deadline,finished=time.monotonic(),error=failure))
+                # Independent remote lifetime + every task census before releasing target.
+                code="import sys,json,pathlib;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);print(json.dumps(dict(lifetime=h.process_lifetime(p),tasks=[(t/'status').read_text() for t in (pathlib.Path('/proc')/str(p)/'task').iterdir()])))"
+                check=json.loads(run('independent-live-detach',m.D+['python3','-c',code,str(target['pid'])]))
+                assert all(next(l.split()[1] for l in s.splitlines() if l.startswith('TracerPid:'))=='0' for s in check['tasks'])
+                assert check['lifetime']['birth']==target['birth']
+                release.touch();proc.wait(timeout=10)
+                m.save('fixture-exit',dict(exit_code=proc.returncode))
+            finally:
+                cursor.close()
+                if proc.poll() is None:
+                    # Authenticated exact synthetic image/lifetime only. Never original cleanup.
+                    if rows:
+                        row=rows[0]
+                        run('owned-synthetic-stop',m.D+['python3','-c',"import sys,os,signal;sys.path.insert(0,'/workspace/tools');import observe_display_backboardd_hid as h;p=int(sys.argv[1]);assert h.process_lifetime(p)['birth']==sys.argv[2];assert os.readlink('/proc/%d/exe'%p)==sys.argv[3];fd=os.pidfd_open(p);signal.pidfd_send_signal(fd,signal.SIGKILL)",str(row['pid']),row['birth'],str(fixture)])
+                    proc.wait(timeout=10)
+        m.E=evidence;m.owner.E=evidence;m.save('complete-path',results)
+    return results
+
+class RemoteSupervision(unittest.TestCase):
+    def test_blocked_request_io_cancelled_and_reaped(self):
+        import os,json,subprocess,tempfile,time
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            request=Path(d)/'blocked.json';os.mkfifo(request)
+            deadline=time.monotonic()+1
+            result=subprocess.run([sys.executable,str(m.ROOT/'tools/observe_display_backboardd_hid.py'),'--post-marker-request',str(request),'--absolute-deadline',str(deadline)],capture_output=True,text=True,timeout=3)
+            self.assertEqual(result.returncode,124,result.stderr)
+            receipt=json.loads(request.with_suffix('.supervision.json').read_text())
+            self.assertTrue(receipt['cancelled']);self.assertFalse(receipt['overrun'])
+            self.assertIn(receipt['worker']['pid'],[r['pid'] for r in receipt['reaped']])
+            self.assertFalse(Path('/proc',str(receipt['worker']['pid'])).exists())
+
+    def test_request_cannot_reset_absolute_deadline(self):
+        import json,subprocess,tempfile,time
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            request=Path(d)/'request.json';request.write_text(json.dumps(dict(deadline=time.monotonic()+100)))
+            result=subprocess.run([sys.executable,str(m.ROOT/'tools/observe_display_backboardd_hid.py'),'--post-marker-request',str(request),'--absolute-deadline',str(time.monotonic()+2)],capture_output=True,text=True,timeout=3)
+            self.assertEqual(result.returncode,1);self.assertIn('request deadline mismatch',result.stderr)
+            receipt=json.loads(request.with_suffix('.supervision.json').read_text())
+            self.assertFalse(receipt['cancelled']);self.assertEqual(len(receipt['reaped']),1)
+
+def qualify_remote_blocked_io(evidence):
+    """Real remote cancellation proof after intentionally losing the local client."""
+    import os,subprocess,json,time
+    evidence.mkdir(parents=True,exist_ok=False)
+    root=Path('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24')
+    request=root/'blocked-remote.json';os.mkfifo(request)
+    deadline=time.monotonic()+2
+    command=m.D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request',str(request),'--absolute-deadline',str(deadline)]
+    started=time.monotonic()
+    with (evidence/'stdout').open('wb') as out,(evidence/'stderr').open('wb') as err:
+        client=subprocess.Popen(command,stdout=out,stderr=err)
+        while time.monotonic()<deadline-.5:
+            if 'REMOTE_OWNERSHIP ' in (evidence/'stderr').read_text():break
+            time.sleep(.005)
+        assert 'REMOTE_OWNERSHIP ' in (evidence/'stderr').read_text()
+        client.kill();client.wait(timeout=1)
+        receipt=request.with_suffix('.supervision.json')
+        while not receipt.exists() and time.monotonic()<deadline:time.sleep(.005)
+        row=json.loads(receipt.read_text())
+        assert row['cancelled'] and row['worker']['pid'] in [r['pid'] for r in row['reaped']]
+        # Independent query through a new client; retained PID birth must be absent.
+        code="import pathlib,sys; p=pathlib.Path('/proc')/sys.argv[1];assert not p.exists() or (p/'stat').read_text().rsplit(')',1)[1].split()[19]!=sys.argv[2]"
+        checkcmd=m.D+['python3','-c',code,str(row['worker']['pid']),row['worker']['birth']]
+        check=subprocess.run(checkcmd,capture_output=True,text=True,timeout=2)
+        assert check.returncode==0
+        (evidence/'result.json').write_text(json.dumps(dict(command=command,started=started,deadline=deadline,finished=time.monotonic(),supervision=row,independent_command=checkcmd,independent_exit=check.returncode,local_client_exit=client.returncode),indent=2))

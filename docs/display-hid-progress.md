@@ -1,7 +1,47 @@
 ## Status
 Blocker: Original backboardd logs main-display setup but produces no startup-complete diagnostic within 240 seconds after registration with the parent and early backboardd observers withheld.
 Evidence: .cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/report.md
-Next: Qualify the complete container-dispatched fresh-marker path with bounded authentication, remote cancellation and live-detach verification before another original capture.
+Next: Finish exception-safe remote draining, attached supervisor cancellation and complete reserve timing plus cleanup exclusion, then use the qualified method on original backboardd.
+
+## Coordinator real-container timing preparation checkpoint, 2026-10-30
+
+The [R24 review](../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-review.json) verifies four source hashes,18 frozen inputs and266 receipt hashes, accepting a preparation checkpoint with original readiness conditional. Real-container acquisition-to-result success0.628363s and attached-timeout1.939067s exclude later independent checks, so neither is the complete critical-path total. Original attempts remain zero; source-qualified67/18 and final owner/configuration checks do not imply startup or original cleanup.
+
+Necessary remaining controls are exception-safe supervisor/session draining when worker lifetime/output checks fail, real SUPERVISOR cancellation after attached-ready/nonemptyPC with local-client loss, complete acquisition-through-independent-detach/reap/fsync timing and reserve-crossing refusal, and original cleanup ownership/exclusion. The already-proven remote blocked-I/O cancellation is not an attached-debugger cancellation. Existing real host refusal coverage does not require an exhaustive Docker crossproduct; missing variants alone are not a blocker without a different production path or concrete risk. Natural original shutdown is not added as a prerequisite where historical cleanup was forced.
+
+Root's next exact four-path continuation finishes these material controls and conditionally observes original backboardd under the existing owner authorization after they pass. No new user approval or additional window is required; no original launches on unqualified evidence. Preloaded UNATTACHED debugging remains permitted by the root grant, never pre-marker original attachment. Original note/report preimages are under `.cache/large/coordinator-hid-r24-preimage-20261030/`; R23zero/R22closed1/3 and all older source/receipt/forced-cleanup/red-suite/ownership limits remain. Measured Blocker, counts and GUI acceptance stay unchanged.
+
+
+## Container fresh-marker preparation, 2026-10-30 round 24
+
+Evidence: `.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/report.md`.
+Shared production dispatch now executes a real authored static Linux ELF in the
+existing auxiliary container, padded read-only to the original 2,586,208 bytes.
+Final acquisition-entry through remote durable capture/result return measures
+0.628363s success and1.939067s attached-timeout against the same simulated
+registration+240 deadline with2.817838347s remainder. Both independently verify
+same-live-birth/two-task TracerPid0; timeout queues RT/trap while traced, prints
+HANDLERS3/3 and ends in the final fault. These times exclude the subsequent
+independent query, fixture fault/reap and final owner checks; no complete durable
+end-to-end bound or measured reserve qualification follows.
+
+Remote request/authentication/GDB work runs in a supervised session with explicit
+worker/supervisor/debugger identities and bounded group reap. A separate blocked
+request survives local Docker-client kill and is remotely killed/reaped, with an
+independent birth-absence check before its unchanged deadline. This does not yet
+qualify supervisor cancellation after attached-ready. Supervisor receipt I/O,
+host cursor/request/result I/O and census dispatch remain synchronous; a stalled
+local census client is not remotely reaped by this request supervisor. The full
+container refusal matrix, reserve-crossing controls and original cleanup
+ownership/exclusion remain unqualified. Original attempts0/3; no original cleanup,
+replay, startup/input/acceptance/metrics/Blocker change or pre-marker attachment.
+Independent before/final retained6816/6831, providers10, configuration17,
+power/inhibitor/frozen inputs, mounts/alias and idle checks pass. Early failed
+preparations and missing early exact-source exports stay distinct from final18.
+The report records exact suite results and hashes. No staging/commit/delegation;
+R22 remains closed1/3, R23 zero originals and all saved routing/stops persist.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator PC-first host preparation checkpoint, 2026-10-30
 
@@ -929,3 +969,12 @@ Next qualifies the exact container-dispatched fresh-marker path and its measured
 reserve within the existing deadline, including the synchronous phase limit.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Coordinator unit-dispatch retention fix, 2026-10-30
+
+The first staged hook ran60tests and failed the generic Python-sentinel success case at its2s unit deadline. Its exact per-case receipts were removed by TemporaryDirectory teardown, so no phase or cause is assigned; failed hook/tree/export and test preimage are preserved in the [fix receipt](../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-unit-fix-preimage.json). Root changes only this dispatch-behavior unit's success allowance to10s and retains every case's outputs, keeping the timeout/expired assertions unchanged. Production240s and real2.817838347s late-remainder qualification are unchanged; this unit is not the production speed benchmark. The targeted unit passes; the normal staged retry is a separate source/test scope from original67/18.
+
+
+## Coordinator visible-record publication correction, 2026-10-30
+
+The second normal hook failed60 tests with one PostMarker error after the authenticated gate: the shared reserve was exhausted. Its immutable receipt/tree/export remain in coordinator-hook-attempt2; complete wall-time attribution is not proved. Root removes durability-only fsync from this capture's phase/result/raw publication path, using a flushed temporary result followed by atomic replacement and retaining unbuffered raw streams. This follows existing live-publication policy44acdea0 and makes no power-loss guarantee; deadline240s, reserve1s, the real2.817838347s host control, image/lifetime/descriptor gates and live-detach assertions are unchanged. The exact corrected PostMarker and DeadlineDispatch tests pass2/2 in6.898044s; original67/18 and remote0.628363/1.939067 are earlier source scopes, not retroactive qualification of this correction. R25 must freshly qualify final sources before any original.

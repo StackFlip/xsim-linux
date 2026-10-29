@@ -10,13 +10,13 @@ import time
 
 SITES={'decode':0x5e3c,'service':0x9b91,'dispatch':0x814d}
 
-def census():
+def census(image_suffix="/RuntimeRoot/"):
     rows=[]
     for p in Path('/proc').iterdir():
         if not p.name.isdecimal(): continue
         try:
             fields=(p/'stat').read_text().rsplit(')',1)[1].split(); maps=(p/'maps').read_text()
-            if fields[0]=='Z' or '/RuntimeRoot/' not in maps:continue
+            if fields[0]=='Z' or image_suffix not in maps:continue
             rows.append(dict(pid=int(p.name),birth=fields[19],argv=(p/'cmdline').read_bytes().decode().replace('\0',' '),maps=maps,status=(p/'status').read_text(),namespace=os.readlink(p/'ns/pid')))
         except (FileNotFoundError,ProcessLookupError):pass
     return rows
@@ -196,12 +196,17 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
     evidence=Path(evidence);evidence.mkdir(parents=True,exist_ok=False)
     receipt=dict(started=started,deadline=deadline,reserve=reserve,phases=[],success=False)
     def persist():
-        with (evidence/'result.json').open('w') as out:
-            json.dump(receipt,out);out.flush();os.fsync(out.fileno())
+        # Publish complete visible records without durability-only latency in
+        # the live deadline (repository policy 44acdea). Raw streams stay open
+        # and unbuffered; this makes no power-loss durability guarantee.
+        pending=evidence/'result.pending'
+        with pending.open('w') as out:
+            json.dump(receipt,out);out.flush()
+        pending.replace(evidence/'result.json')
     def phase(name):
         row=dict(phase=name,monotonic=time.monotonic());receipt['phases'].append(row)
         with (evidence/'phases.jsonl').open('a') as out:
-            out.write(json.dumps(row)+'\n');out.flush();os.fsync(out.fileno())
+            out.write(json.dumps(row)+'\n');out.flush()
         persist()
     def remaining(reserved=0):
         left=deadline-time.monotonic()-reserved
@@ -231,17 +236,18 @@ def post_marker_snapshot(cursor,attempt,expected,suffix,digest,timeout=20,*,
         receipt['command']=command;phase('dispatch')
         with (evidence/'raw.stdout').open('wb',buffering=0) as out,(evidence/'raw.stderr').open('wb',buffering=0) as err:
             proc=subprocess.Popen(command,stdout=out,stderr=err)
+            receipt['debugger']=process_lifetime(proc.pid)
             receipt['timed_out']=False
             while proc.poll() is None:
                 if on_stream is not None:on_stream(evidence,proc)
                 if time.monotonic()>=sample_deadline:
                     receipt['timed_out']=True;proc.kill();break
                 time.sleep(min(.005,max(.0001,sample_deadline-time.monotonic())))
-            proc.wait(timeout=remaining());os.fsync(out.fileno());os.fsync(err.fileno())
+            proc.wait(timeout=remaining())
         receipt.update(exit_code=124 if receipt['timed_out'] else proc.returncode,
                        stdout=(evidence/'raw.stdout').read_text(errors='replace'),
                        stderr=(evidence/'raw.stderr').read_text(errors='replace'))
-        phase('debugger-exited')  # durable captured bytes BEFORE any postcheck
+        phase('debugger-exited')  # visible captured bytes BEFORE any postcheck
         remaining()
         if process_lifetime(expected['pid'])!=expected:raise RuntimeError('live birth changed before task census')
         tasks=[]
@@ -611,24 +617,123 @@ def watch_proxy(ready, post_read=False, parent_operation=False):
     raise TimeoutError('joined backboardd proxy not observed')
 
 
-if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--post-marker-request',type=Path);a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
-    if args.post_marker_request:
-        request=json.loads(args.post_marker_request.read_text())
-        cursor=None
+def validate_synthetic_image(image):
+    """Explicit authored ELF only; never relax the default Apple image gate."""
+    path=Path(image['path'])
+    if not path.is_absolute() or not str(path).startswith('/mnt/DATA/xsim-linux-cache/display-backboardd-hid-container-deadline-20261030-r24/'):
+        raise ValueError('synthetic image outside granted topic')
+    stat=path.stat()
+    if stat.st_mode & 0o222 or stat.st_size!=image['size']:
+        raise ValueError('synthetic image mode/size mismatch')
+    with path.open('rb') as stream:
+        if stream.read(4)!=b'\x7fELF':raise ValueError('synthetic image is not ELF')
+        stream.seek(0)
+        if hashlib.file_digest(stream,'sha256').hexdigest()!=image['sha256']:
+            raise ValueError('synthetic image digest mismatch')
+    return str(path),image['sha256']
+
+def execute_marker_request(path, request=None):
+    if request is None:request=json.loads(path.read_text())
+    cursor=None
+    try:
+        cursor=MarkerCursor(request['log'],request['attempt'])
+        cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
+        if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
+        image=request.get('synthetic_image')
+        suffix,digest='/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA
+        if image is not None:
+            suffix,digest=validate_synthetic_image(image)
+        print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],suffix,digest,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'],hold=request.get('synthetic_hold',False) if image else False)),flush=True)
+    except Exception as ex:
+        directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
+        with (directory/'request-failure.json').open('x') as out:
+            json.dump(dict(error=str(ex),monotonic=time.monotonic()),out);out.flush();os.fsync(out.fileno())
+        raise
+    finally:
+        if cursor is not None:cursor.close()
+
+def supervise_marker_request(path, deadline):
+    """Remote subreaper supervises request I/O, authentication and GDB together.
+
+    Process-group ownership is created here, never inferred from a process name.
+    Deadlines are measured supervision, not a hard real-time OS guarantee.
+    Supervisor receipt I/O is still synchronous and explicitly outside the worker.
+    """
+    import ctypes, math, signal
+    if deadline is None or not math.isfinite(deadline) or deadline<=time.monotonic():
+        raise TimeoutError('remote deadline exhausted before worker')
+    if ctypes.CDLL(None,use_errno=True).prctl(36,1,0,0,0):raise OSError('subreaper failed')
+    readfd,writefd=os.pipe()
+    ackread,ackwrite=os.pipe()
+    child=os.fork()
+    if child==0:
+        os.close(ackwrite);os.close(readfd);os.setsid();os.write(writefd,b'1');os.close(writefd)
+        os.read(ackread,1);os.close(ackread)
         try:
-            cursor=MarkerCursor(request['log'],request['attempt'])
-            cursor.offset=request['offset'];cursor.prefix=bytes.fromhex(request['prefix_hex'])
-            if (cursor.stat.st_dev,cursor.stat.st_ino)!=(request['device'],request['inode']):raise RuntimeError('marker log replaced before authentication')
-            print(json.dumps(post_marker_snapshot(cursor,request['attempt'],request['lifetime'],'/RuntimeRoot/usr/libexec/backboardd',BACKBOARDD_SHA,deadline=request['deadline'],clock=request['clock'],evidence=request['evidence'],reserve=request['reserve'])))
-        except Exception as ex:
-            directory=Path(request['evidence']);directory.mkdir(parents=True,exist_ok=True)
-            with (directory/'request-failure.json').open('x') as out:
-                json.dump(dict(error=str(ex),monotonic=time.monotonic()),out);out.flush();os.fsync(out.fileno())
-            raise
-        finally:
-            if cursor is not None:cursor.close()
-        raise SystemExit(0)
+            request=json.loads(path.read_text())
+            if request['deadline']!=deadline:raise ValueError('request deadline mismatch')
+            execute_marker_request(path,request)
+        except BaseException:
+            import traceback
+            traceback.print_exc();os._exit(1)
+        os._exit(0)
+    os.close(ackread);os.close(writefd)
+    import select
+    ready=select.select([readfd],[],[],max(0,deadline-time.monotonic()-.25))[0]
+    armed=bool(ready and os.read(readfd,1)==b'1');os.close(readfd)
+    identity=process_lifetime(child) if armed else None
+    if armed:os.write(ackwrite,b'1')
+    os.close(ackwrite)
+    receipt=dict(worker=identity,supervisor=process_lifetime(os.getpid()),deadline=deadline,
+                 attempt_path=str(path),armed=armed,reaped=[],cancelled=False)
+    import sys
+    print('REMOTE_OWNERSHIP '+json.dumps(receipt),file=sys.stderr,flush=True)
+    code=None
+    # Worker gets the original absolute deadline; supervisor reserves .25s to reap.
+    while time.monotonic()<deadline-.25:
+        pid,status=os.waitpid(child,os.WNOHANG)
+        if pid:code=os.waitstatus_to_exitcode(status);receipt['reaped'].append(dict(pid=pid,status=status));break
+        time.sleep(.005)
+    if code is None:
+        receipt['cancelled']=True
+        if armed and process_lifetime(child)==identity and os.getpgid(child)==child:
+            os.killpg(child,signal.SIGKILL)
+        elif not armed:
+            # Before setsid only the forked child is owned; never signal our group.
+            os.kill(child,signal.SIGKILL)
+        while time.monotonic()<deadline:
+            try:pid,status=os.waitpid(-child if armed else child,os.WNOHANG)
+            except ChildProcessError:break
+            if pid:receipt['reaped'].append(dict(pid=pid,status=status))
+            else:time.sleep(.005)
+        code=124
+    # A failed worker may have died between kill and wait of its debugger.
+    # Subreaper adoption keeps that exact session ours after the worker exits.
+    receipt['group_reaped']=False
+    while armed and time.monotonic()<deadline:
+        try:pid,status=os.waitpid(-child,os.WNOHANG)
+        except ChildProcessError:
+            receipt['group_reaped']=True;break
+        if pid:receipt['reaped'].append(dict(pid=pid,status=status))
+        else:
+            try:os.killpg(child,signal.SIGKILL)
+            except ProcessLookupError:pass
+            time.sleep(.005)
+    if armed and not receipt['group_reaped']:code=124
+    receipt['finished']=time.monotonic();receipt['overrun']=receipt['finished']>deadline
+    # Does not replace the worker's raw/failure receipts. No power-loss claim.
+    with path.with_suffix('.supervision.json').open('x') as out:
+        json.dump(receipt,out);out.flush();os.fsync(out.fileno())
+    return code if not receipt['overrun'] and time.monotonic()<=deadline else 124
+
+
+if __name__=='__main__':
+    a=argparse.ArgumentParser();a.add_argument('--absolute-deadline',type=float);a.add_argument('--synthetic-census',type=Path);a.add_argument('--post-marker-request',type=Path);a.add_argument('--selected-header',action='store_true');a.add_argument('--parent-operation',action='store_true');a.add_argument('--post-read',action='store_true');a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.synthetic_census:
+        suffix,_=validate_synthetic_image(json.loads(args.synthetic_census.read_text()))
+        print(json.dumps(census(suffix)));raise SystemExit(0)
+    if args.post_marker_request:
+        raise SystemExit(supervise_marker_request(args.post_marker_request,args.absolute_deadline))
     if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch,args.post_read,args.parent_operation))
     if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch,args.selected_header))
     if args.initialization:raise SystemExit(initialize(args.pid,args.birth))

@@ -125,8 +125,26 @@ def deadline_record(name,command,deadline):
     save(name,dict(command=command,exit_code=code,timed_out=timed_out,
                    stdout=text,stderr=errpath.read_text(errors='replace'),
                    elapsed_seconds=time.monotonic()-start,deadline=deadline))
-    if timed_out or code:raise RuntimeError(name+' failed; durable output retained')
+    if timed_out or code or time.monotonic()>deadline:raise RuntimeError(name+' failed; durable output retained')
     return text
+
+
+def dispatch_fresh_marker(cursor,candidate,deadline,*,synthetic_image=None,hold=False,reserve=1.0):
+    """Shared production namespace/lifetime/request/CLI/durable result route."""
+    from observe_display_backboardd_hid import clock_identity
+    ids=next(l.split()[1:] for l in candidate['status'].splitlines() if l.startswith('NSpid:'))
+    lifetime=json.loads(deadline_record('marker-lifetime',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from observe_display_backboardd_hid import process_lifetime;print(json.dumps(process_lifetime(int(sys.argv[1]))))",str(candidate['pid'])],deadline))
+    if any(lifetime[k]!=candidate[k] for k in ('pid','birth','namespace')) or lifetime['nspid']!=ids:
+        raise RuntimeError('marker census lifetime changed')
+    request=dict(log=str(cursor.path),attempt=cursor.attempt,lifetime=lifetime,device=cursor.stat.st_dev,
+                 inode=cursor.stat.st_ino,offset=cursor.offset,prefix_hex=cursor.prefix.hex(),deadline=deadline,
+                 clock=clock_identity(),evidence='/workspace/'+str((E/'post-marker-durable').relative_to(ROOT)),reserve=reserve)
+    if synthetic_image is not None:request.update(synthetic_image=synthetic_image,synthetic_hold=hold)
+    if deadline-time.monotonic()<=reserve:raise TimeoutError('post-marker window exhausted')
+    save('post-marker-request',request)
+    result=json.loads(deadline_record('post-marker-snapshot',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT)),'--absolute-deadline',str(deadline)],deadline))
+    save('post-marker-result',result)
+    return result
 
 
 def main():
@@ -274,7 +292,7 @@ def main():
             if options.parent_withheld:phase_marker('parent-observer-withheld')
         startup_log=A/'oslog/com.apple.backboardd.stderr.log'
         while bb is None and time.monotonic()<end:
-            rows=census('census-'+str(time.monotonic_ns()))
+            rows=(json.loads(deadline_record('census-'+str(time.monotonic_ns()),D+['python3','/workspace/tools/observe_display_backboardd_hid.py'],end)) if options.post_marker else census('census-'+str(time.monotonic_ns())))
             candidates=[r for r in rows if r['argv'].strip().endswith('/usr/libexec/backboardd')]
             if options.continuation and not options.startup_first:
                 for candidate in candidates:
@@ -288,14 +306,7 @@ def main():
                 for candidate in candidates:
                     ids=next(l.split()[1:] for l in candidate['status'].splitlines() if l.startswith('NSpid:'))
                     if re.search(rb'backboardd\['+ids[-1].encode()+rb'(?::|\])[^\n]*StartWindowServer: main display info:',bytes.fromhex(suffix['raw_hex'])):
-                        # Read exact cmdline and lifetime in the target namespace; census argv is display-only.
-                        lifetime=json.loads(deadline_record('marker-lifetime',D+['python3','-c',"import sys,json;sys.path.insert(0,'/workspace/tools');from observe_display_backboardd_hid import process_lifetime;print(json.dumps(process_lifetime(int(sys.argv[1]))))",str(candidate['pid'])],end))
-                        if any(lifetime[k]!=candidate[k] for k in ('pid','birth','namespace')) or lifetime['nspid']!=ids:raise RuntimeError('marker census lifetime changed')
-                        request=dict(log=str(startup_log),attempt=E.name,lifetime=lifetime,device=marker_cursor.stat.st_dev,inode=marker_cursor.stat.st_ino,offset=marker_cursor.offset,prefix_hex=marker_cursor.prefix.hex(),deadline=end,clock=__import__('observe_display_backboardd_hid').clock_identity(),evidence='/workspace/'+str((E/'post-marker-durable').relative_to(ROOT)),reserve=1.0)
-                        if end-time.monotonic()<=request['reserve']:raise RuntimeError('post-marker window exhausted')
-                        save('post-marker-request',request)
-                        result=json.loads(deadline_record('post-marker-snapshot',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--post-marker-request','/workspace/'+str((E/'post-marker-request.json').relative_to(ROOT))],end))
-                        save('post-marker-result',result)
+                        dispatch_fresh_marker(marker_cursor,candidate,end)
                         save('measurement',dict(post_marker=True,acceptance=[False]*4));return
             log=startup_log
             if options.startup_first:
@@ -309,7 +320,7 @@ def main():
                     bb=next(c for c in candidates if c['pid']==suffix['matched'][0]);break
             elif candidates and log.exists() and 'startup complete' in log.read_bytes()[startup_before[1] if log.stat().st_ino==startup_before[0] else 0:].decode(errors='replace'):
                 bb=candidates[0];break
-            time.sleep(2)
+            time.sleep(min(.02,max(0,end-time.monotonic())) if options.post_marker else 2)
         if not bb:raise RuntimeError('original backboardd startup complete not observed within 240 seconds')
         if options.initialization and not options.startup_first:
             output=E/'initialization-early.stdout'
