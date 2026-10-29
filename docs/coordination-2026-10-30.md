@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## Kernel R28 static boundary result and narrower measurement
+
+After auxiliary1943758 on2026-10-30, root preserves R28's [static boundary report](../.cache/evidence/filesystem-identity-notify-wire-occurrence-20261030-r28/report.md), full manifest and note-only preparation. It implemented no selected mode and launched zero originals;18 unchanged regression tests do not qualify new capture. Root's next scope measures actual client sendmsg/recvmsg envelopes and returns first, preserving server/channel alignment as a missing join rather than making it a prerequisite to collecting raw client facts. No original failure, API return or backend clear follows from the static ambiguity.
+
+Auxiliary R25 is dispatched for the historical-basename offline baseline under full raw-byte gates, then conditional one-object candidate/independent comparison/freeze. UUID bytes will not be patched or normalized. Display's different47-object/server composition is not an automatic recipient of the auxiliary48-object candidate.
+
+
 ## Auxiliary actual baseline mismatch explained without a waiver
 
 After HID4280653 on2026-10-30, root checkpoints [R24 baseline preparation](../.cache/evidence/native-fullpath-empirical-baseline-20261030-r24/coordinator-review.json). Actual seal2 linked successfully then stopped at the complete-byte gate; only eight UUID bytes per host/simulator image differ. Final seal4/source was never linked; no candidate was compiled or frozen. Thirteen final builder tests and42 packing executions have explicit source-version scopes.

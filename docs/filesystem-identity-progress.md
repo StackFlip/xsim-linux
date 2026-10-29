@@ -1,7 +1,42 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
 Evidence: .cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/report.md
-Next: Qualify selected client wire boundaries and receiver request/reply occurrences to join the pending original invocation without treating reused pointers or numeric RPC codes as identity.
+Next: Implement and qualify the actual selected client sendmsg/recvmsg wire-boundary capture, then measure raw envelopes and syscall returns without requiring an unproved server-alignment claim.
+
+## Coordinator R28 static boundary checkpoint, 2026-10-30
+
+R28 changes only this note and launches zero originals; selected_notify and its production fixture remain unimplemented. Root rehashes the complete retained manifest and report; unchanged18-test regression evidence is not a fresh selected-mode/all14 qualification. The pinned client boundary disassembly identifies explicit RPC envelope construction, physical sendmsg call/return0x4c9dc/0x4c9e1, recvmsg0x6a8d7/0x6a8dc, and internal server-to-client traffic consumed before the outer receive-hook return. Interruptibility is static, not a measured original interleaving. Server peer credentials and schema have no unique transaction ID; API/RPC equality and independent counters do not prove channel alignment.
+
+Root narrows the next task to actual client physical send/receive data under the already-authenticated selected API/transport context. That measurement does not require proving a server transaction before collecting the missing wire facts. It will explicitly leave common-channel alignment, exact server reply and continuous right lifetime unproved. This avoids another inventory-only response to an implementation grant; ordinary qualified owned measurement is authorized once its real fixture passes. No Blocker/count or runtime backend diagnosis changes; old R27closed2/3/R26closed3/3 and all older stops remain. R28's zero-original preparation and source/state readback limits remain distinct.
+
+
+## Selected wire alignment gap, 2026-10-30 r28
+
+Preparation only; no original attempt and no selected_notify implementation or
+qualification. The exact pinned c063 client constructs a56-byte RPC38 envelope
+at0x79068, calls the send hook at0x791c6 and the receive hook at0x7930f, and
+retries interrupted receives at0x79329. Its receive hook consumes server-to-client
+traffic internally before returning. The pinned71be server's offline DWARF
+confirms request fields number/pid/tid/architecture and reply fields number/code,
+without a transaction identifier. Existing API/transport and server processCall/
+_sendReply records do not establish a common channel alignment boundary or
+complete serialization/nonoverlap coverage. Equal envelopes and independently
+counted occurrences cannot resolve a pre-existing identical queued request.
+
+The missing dependency is bounded proof of the selected socket lifetime and
+shared pre-send channel alignment, including pending server work and intervening
+interrupt/server-to-client traffic. The report identifies actual client syscall
+boundaries for further qualification; it does not establish that those hooks are
+unavailable or require a server/protocol change. Continuous right allocation
+history is not this prerequisite. Existing modes and all14 code/test inputs stay
+unchanged. Eighteen existing receiver/bootstrap regression tests pass; they do
+not qualify the requested new production mode or strict all14 capture contract.
+Independent stopped provider/marker/dependency-absence/account readbacks pass.
+Owner remains stopped; R27 closes2/3 and R26 closes3/3. No Blocker, gate, metric
+or acceptance change. Evidence:
+`.cache/evidence/filesystem-identity-notify-wire-occurrence-20261030-r28/report.md`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Coordinator selected API and nested transport checkpoint, 2026-10-30
