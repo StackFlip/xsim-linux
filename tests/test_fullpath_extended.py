@@ -99,3 +99,32 @@ class FullpathExtendedTests(unittest.TestCase):
         rc,b=self.call(f);self.assertEqual(rc,0);self.decode(b,dest,kind=1)
         self.lib.fixture_action(2,dest_bytes,None)
         self.assertEqual(self.call(dest)[0],-2)
+
+    def test_per_bit_unknown_options_and_fork_refusals(self):
+        for bit in range(C.sizeof(C.c_ulong)*8):
+            if (1 << bit) & 0x2d: continue
+            with self.subTest(option_bit=bit):
+                rc,b=self.call(options=0x29 | (1 << bit))
+                self.assertEqual(rc,-45);self.assertEqual(b,b'\xa5'*len(b))
+        for opt in (1,0x21,0x29):
+            for bit in range(32):
+                a=Attrs(5,0,0x8800000a,0,0,0,1 << bit)
+                rc,b=self.call(attrs=a,options=opt)
+                self.assertEqual(rc,-22 if not opt&0x20 or bit<2 else -45)
+                self.assertEqual(b,b'\xa5'*len(b))
+
+    def test_unsupported_fullpath_groups_and_common_bits(self):
+        for group in ('common','volume','directory','file'):
+            for bit in range(32):
+                if group=='common' and (1 << bit)&0x8800000a:continue
+                a=Attrs(5,0,0x8800000a,0,0,0,0)
+                setattr(a,group,getattr(a,group)|(1 << bit))
+                rc,b=self.call(attrs=a)
+                self.assertEqual(rc,-45,(group,bit));self.assertEqual(b,b'\xa5'*len(b))
+
+    def test_unavailable_statx_type_refuses_without_output(self):
+        self.lib.fixture_missing_type(1)
+        try:
+            rc,b=self.call();self.assertEqual(rc,-45)
+            self.assertEqual(b,b'\xa5'*len(b))
+        finally:self.lib.fixture_missing_type(0)

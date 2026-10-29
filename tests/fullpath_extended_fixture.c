@@ -7,7 +7,7 @@
 #include <unistd.h>
 #include <sys/syscall.h>
 static const char *rename_from,*rename_to;
-static int action,unexpand_error,legacy_calls,inversion;
+static int action,unexpand_error,legacy_calls,inversion,missing_type;
 static int linux_raw(int n,long a,long b,long c,long d,long e,long f) {
     long r=syscall(n,a,b,c,d,e,f);
     if(n==257 && r>=0 && action) {
@@ -15,6 +15,7 @@ static int linux_raw(int n,long a,long b,long c,long d,long e,long f) {
         else unlink(rename_from);
         action=0;
     }
+    if(n==332 && r==0 && missing_type) *(uint32_t *)e &= ~1U;
     return r==-1?-errno:(int)r;
 }
 #define __linux_syscall linux_raw
@@ -40,3 +41,5 @@ void fixture_action(int n,const char *from,const char *to) {action=n;rename_from
 void fixture_unexpand_error(int n){unexpand_error=n;}
 void fixture_inversion(int n){inversion=n;}
 int fixture_legacy_calls(void){return legacy_calls;}
+
+void fixture_missing_type(int n){missing_type=n;}

@@ -6782,3 +6782,71 @@ The [review](../.cache/evidence/native-fullpath-pack-inval-preparation-20261030-
 Static review found no blocking defect in the narrow supported packing ABI. Recorded44 test executions include inherited/repeated cases and are not exhaustive. Removed per-bit option/fork sweeps, unsupported mask/group and unavailable-type controls still need restoration/extension before production qualification. The builder's implicit compiler headers/resource/config resolution and environment are unsealed, and generic unrecognized link arguments are not a complete whitelist. Its unconditional final-freeze refusal remains; this is source preparation, not a baseline, candidate or receiving success. Root accepts the corrected package only in that limited scope; the original ready:false review is preserved, not relabeled. A separate continuation closes those concrete gaps before any candidate freeze.
 
 Measured Status, all old attempt counts, protocols86/87/88, unavailable-DEVID/identity limits, original enumeration-13, both receiving holds and display sender/delivery F2 remain unchanged. No original or installation occurred.
+
+
+## Sealed baseline preparation, R23, 2026-10-30
+
+Preparation only; measured Status above is unchanged. Evidence is
+`.cache/evidence/native-fullpath-sealed-baseline-20261030-r23/`.
+The five authorized files remain unstaged; native/filesystem.c is unchanged.
+Restored per-bit unknown-option and nonzero-fork sweeps, FULLPATH unsupported
+common/group guards, and loss-of-statx-type injection after real Linux statx.
+All refusal outputs retain canaries. Existing independent record decoder,
+descriptors, padding, capacity, faults, namespace, rename/unlink and nofollow
+controls remain. Read-only XNU reference: bsd/sys/attr.h:45-56 and
+bsd/vfs/vfs_attrlist.c:552-578,2872-2906,3045-3051,3096-3112,
+xnu-12377.1.9; exact26.5 equivalence remains unverified.
+
+Builder sealed schema v2 now requires an explicit resource/header inventory,
+--no-default-config/-nostdinc/resource-dir/isystem compiler flags, constrained
+HOME/config/environment, frozen execution-file copies with original/resolved
+paths/hash/mode checks, full stdlib/imported-module pins, pinned dependency
+scanner and ELF closure. Ordered authenticated argv has an explicit grammar
+and object mapping; unknown flags, absolute extra inputs, response/file lists,
+escaping objects and unknown libraries refuse before link execution. These are
+source enforcement and synthetic refusal tests, not a qualified production
+execution closure or a successful frozen input tree. Legacy command remains.
+
+Recursive inventory authenticates all846 base payloads and selects the six
+retained direct libraries, each equal to its historical direct-link hash.
+Fourteen transitive install names remain unresolved in this retained set;
+recursive-closure-final.json records every incoming load/weak/upward/reexport
+edge. libcompiler_rt.dylib alone has five incoming edges. No missing-direct-
+library claim is repeated. Old pair remains f2ef2d5f/94f59b4f; public kernel
+remains actualc063. Self-adapter cycles require an explicit pinned old host
+input when present; no hidden sysroot lookup or symbol equivalence is used.
+
+No installed host Darling package or matching apt-cache archive was identified;
+owned stopped lu3p/usr/lib/system was already recorded empty. A mistakenly broad
+filename-only rg traversal was interrupted (exit130); no other owner's mutable
+file content was used. No exhaustive archive-absence claim follows. Recovery
+of the fourteen transitive files from an authorized retained archive remains
+unfinished. Consequently no empirical baseline link, production filesystem.o,
+candidate, complete input/provider freeze or independent changed-pair comparison
+occurred. Final-freeze refusal remains unconditional. A read-only source-only
+checkpoint under .cache/large is explicitly not a complete provider.
+
+Final selected tests:9 FULLPATH,9 common,24 volume (including inherited common
+repeats),8 builder executions pass, plus explicit host C compile with warnings
+as errors. tests.json retains commands, streams, exits, times and source pins;
+tests-before-final-scanner-fix.json preserves the earlier receipt. No broad
+discovery, original, container/probe, install, prefix, receiving, shared-doc,
+metric, git add/commit/push or delegation occurred. R21/R20 close1/3,
+R19 exhausted3/3,R18 close2/3, protocol86/87/88, identity/unavailable-DEVID,
+enumeration-13, displayF2, both receiving holds and all saved stops remain.
+Next dependency: recover and freeze the exact fourteen-edge recursive closure,
+qualify full tool/header/runtime inputs, reproduce the auxiliary48-object whole
+old pair, then implement independent changed-pair comparison and freeze before
+any separately qualified receiving of original lsd's partial type/path result.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Coordinator sealed-build checkpoint and recovered transitive corpus, 2026-10-30
+
+The [R23 review](../.cache/evidence/native-fullpath-sealed-baseline-20261030-r23/coordinator-review.json) remains ready:false for production sealing; root accepts an incomplete source checkpoint only. The restored packing refusals and source schema have50 recorded executions including repeats. Only8 builder executions identify the final returned builder hash; earlier packing receipts use an earlier builder with identical packing inputs. No broad-suite, baseline or candidate success follows.
+
+Root adds an explicit pre-import refusal of optimized Python, with real child-process checks for -O, -OO and PYTHONOPTIMIZE1/2 in [the targeted receipt](../.cache/evidence/native-fullpath-sealed-baseline-20261030-r23/coordinator-optimization-guard.json). These controls preserve assertion-based gates by refusing those modes, and do not close the scanner's interpreter/helper execution closure or Python startup/bytecode authenticity gaps. Final provider-freeze refusal stays active; no sealed production compiler/linker run or installation occurred. Original five-file/report preimages are read-only under `.cache/large/coordinator-aux-r23-preimage-20261030/`; the original review/50-execution receipts stay unchanged.
+
+Separate [static recovery](../.cache/evidence/coordinator-aux-transitive-library-recovery-20261030/report.md) supplies14 initial plus18 recursive Darling libraries from the documented host package extraction and stopped auxiliary package filesystem. Candidate corpus snapshot97846d7b9954273de48beb1b632b70927790a03c6a38a8535fa0ea0da7a7e224 has161 read-only payloads, independently rehashed by root; its named graph has38 nodes/317 edges and no missing named edges. Host/aux bytes and package rows match, but package archive/version and historical transitive invocation provenance remain unproved. This is newly pinned input data, not symbol-interface equivalence, an empirical baseline or a provider. The old auxiliary remains stopped and unchanged.
+
+Next close the scanner/startup gates using that existing corpus, execute the old48-object empirical whole-pair baseline, and only after success build the one changed filesystem object and independently compare the pair before freezing. Do not repeat known-library searches or treat the historical14-edge inventory below as a present absence. Measured Status, all closed original attempts, identity/protocol/receiving/displayF2 and red-suite holds remain unchanged.

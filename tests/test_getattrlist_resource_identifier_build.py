@@ -7,6 +7,22 @@ ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('resource_build',ROOT/'tools/build_getattrlist_resource_identifier.py')
 b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b)
 class BuildTests(unittest.TestCase):
+    def test_optimized_python_refuses_before_build(self):
+        import os
+        import subprocess
+        import sys
+        script=ROOT/'tools/build_getattrlist_resource_identifier.py'
+        cases=[(['-O'],None),(['-OO'],None),([], '1'),([], '2')]
+        for flags,optimize in cases:
+            with self.subTest(flags=flags,optimize=optimize):
+                env=dict(os.environ)
+                env.pop('PYTHONOPTIMIZE',None)
+                if optimize is not None:env['PYTHONOPTIMIZE']=optimize
+                result=subprocess.run([sys.executable,*flags,str(script),'--help'],
+                                      env=env,capture_output=True,text=True,timeout=10)
+                self.assertNotEqual(result.returncode,0)
+                self.assertIn('optimized Python is unsupported',result.stderr)
+
     def test_snapshot_rejects_changed_payload_and_unlisted_file(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d);(p/'value').write_bytes(b'object');(p/'value').chmod(0o444)
@@ -30,10 +46,10 @@ class BuildTests(unittest.TestCase):
         install='/usr/lib/system/libsystem_kernel.dylib'
         missing='/usr/lib/system/libmissing.dylib'
         raw=struct.pack('<6I',0x8000001f,24+len(missing)+1,24,0,0,0)+missing.encode()+b'\0'
-        manifest={'base_snapshot_sha256':'base','schema':'xsim-sealed-link-v1',
+        manifest={'base_snapshot_sha256':'base','schema':'xsim-sealed-link-v2',
                   'direct':{n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},
                   'libraries':{install:'usr/lib/system/libsystem_kernel.dylib'},'files':{'usr/lib/system/libsystem_kernel.dylib':'hash'}}
-        with patch.object(b,'verify',return_value=manifest),patch.object(b.MachO,'open',return_value=SimpleNamespace(data=raw,commands=[(0x8000001f,0,len(raw))])):
+        with patch.object(b,'verify',return_value=manifest),patch.object(b,'sealed_execution'),patch.object(b.MachO,'open',return_value=SimpleNamespace(data=raw,commands=[(0x8000001f,0,len(raw))])):
             with self.assertRaisesRegex(AssertionError,'unsealed dependency'):
                 b.sealed_inputs(Path('/sealed'),'pin','base')
             with self.assertRaises(AssertionError):b.sealed_inputs(Path('/sealed'),'pin','wrong-base')
@@ -41,18 +57,43 @@ class BuildTests(unittest.TestCase):
             (Path(d)/'snapshot.json').write_text('{}')
             with self.assertRaises(AssertionError):b.sealed_inputs(Path(d),'missing','base')
 
+    def link_manifest(self):
+        command=['ld','-dylib','-arch','x86_64','-platform_version','macos','11.0','11.0',
+                 '-syslibroot','/mutable','-L/mutable/usr/lib/system','-L/mutable/usr/lib',
+                 *['-l'+n for n in b.LIBRARIES],'-current_version','1.0',
+                 '-compatibility_version','1.0','-install_name',
+                 '/usr/lib/system/libxsim_kernel.dylib','-o','old',
+                 '/old/build/objects/a.o','/old/build/objects/kqueue/b.o']
+        return {'tools':{'linker':{'path':'/pinned/ld'}},'ordered_argv':command,
+                'historical_sysroot':'/mutable','object_sha256':{'a.o':'a','kqueue/b.o':'b'},
+                'object_arguments':{'/old/build/objects/a.o':'a.o','/old/build/objects/kqueue/b.o':'kqueue/b.o'},
+                'direct':{n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},
+                'libraries':{'/usr/lib/system/lib'+n+'.dylib':'usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES}}
+
     def test_ordered_link_substitution_has_no_mutable_search_path(self):
-        directory=Path('/sealed')
-        m={'tools':{'linker':{'path':'/pinned/ld'}},
-           'direct':{n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},
-           'libraries':{'/usr/lib/system/lib'+n+'.dylib':'usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES}}
-        command=['ld','-dylib','-syslibroot','/mutable','-L/mutable','-lsystem_kernel',
-                 '-ldyld','-o','/old/output','/old/build/objects/a.o','/old/build/objects/kqueue/b.o']
-        got=b.sealed_command(command,directory,m,Path('/frozen'),Path('/new/output'))
-        self.assertEqual(got,['/pinned/ld','-dylib','/sealed/usr/lib/system/libsystem_kernel.dylib',
-                         '/sealed/usr/lib/system/libdyld.dylib','-o','/new/output',
-                         '/frozen/build/objects/a.o','/frozen/build/objects/kqueue/b.o','-syslibroot','/sealed','-L/sealed/usr/lib/system','-L/sealed/usr/lib'])
-        with self.assertRaises(AssertionError):b.sealed_command(['ld','-lunknown'],directory,m,Path('/frozen'),Path('/new'))
+        m=self.link_manifest()
+        got=b.sealed_command(m['ordered_argv'],Path('/sealed'),m,Path('/frozen'),Path('/new'))
+        self.assertNotIn('/mutable',' '.join(got))
+        self.assertEqual(got[-5:],['/frozen/build/objects/kqueue/b.o','-syslibroot',
+                                 '/sealed','-L/sealed/usr/lib/system','-L/sealed/usr/lib'])
+
+    def test_forbidden_argv_through_build_before_execution(self):
+        from unittest.mock import patch
+        for forbidden in ('/escape/lib.dylib','@response','-filelist','-force_load','-rpath','-lunknown',
+                          '/old/build/objects/../../escape.o'):
+            with self.subTest(arg=forbidden),tempfile.TemporaryDirectory() as d:
+                root=Path(d);base=root/'base';(base/'build/objects/kqueue').mkdir(parents=True)
+                m=self.link_manifest();m['environment']={'PATH':'/bin'};m['files']={}
+                m['ordered_argv']=m['ordered_argv']+[forbidden]
+                for n in m['object_sha256']:
+                    (base/'build/objects'/n).write_bytes(n.encode())
+                    m['object_sha256'][n]=b.sha(base/'build/objects'/n)
+                (base/'build/adapter-build.json').write_text(json.dumps({'object_sha256':m['object_sha256'],'command':m['ordered_argv']}))
+                with patch.object(b,'DATA',root),patch.object(b,'verify',return_value={}),patch.object(b,'sealed_inputs',return_value=m),patch.object(b.subprocess,'run') as run:
+                    with self.assertRaises(AssertionError):
+                        b.build(root/'out',base,'pin','',root/'sealed','pin')
+                    run.assert_not_called()
+                self.assertFalse((root/'out/provider').exists())
 
     def test_baseline_mismatch_prevents_compilation_and_provider(self):
         from unittest.mock import patch
@@ -61,13 +102,67 @@ class BuildTests(unittest.TestCase):
             root=Path(d);base=root/'base';base.mkdir()
             (base/'build').mkdir();(base/'build/adapter-build.json').write_text(json.dumps({'object_sha256':{},'command':['ld','-o','old']}))
             out=root/'new'
-            sealed={'tools':{'linker':{'path':'/pinned/ld'}},'environment':{'PATH':'/bin'},'files':{}}
+            sealed={'tools':{'linker':{'path':'/pinned/ld'}},'environment':{'PATH':'/bin'},'files':{},'ordered_argv':['ld','-o','old'],'object_sha256':{}}
             def wrong_link(argv,**kwargs):
                 Path(argv[argv.index('-o')+1]).write_bytes(b'wrong')
                 return SimpleNamespace(returncode=0,stdout=b'',stderr=b'',check_returncode=lambda:None)
             (base/'libxsim_kernel.dylib').write_bytes(b'original')
-            with patch.object(b,'DATA',root),patch.object(b,'verify',return_value={}),patch.object(b,'sealed_inputs',return_value=sealed),patch.object(b.subprocess,'run',side_effect=wrong_link) as run:
+            with patch.object(b,'DATA',root),patch.object(b,'verify',return_value={}),patch.object(b,'sealed_inputs',return_value=sealed),patch.object(b,'sealed_command',return_value=['ld','-o',str(out/'baseline.dylib')]),patch.object(b.subprocess,'run',side_effect=wrong_link) as run:
                 with self.assertRaisesRegex(AssertionError,'baseline host mismatch'):
                     b.build(out,base,'pin','',root/'sealed','sealed-pin')
                 self.assertEqual(run.call_count,1)
                 self.assertFalse((out/'provider').exists())
+
+    def test_sealed_execution_header_config_dependency_environment_refusals(self):
+        from unittest.mock import patch
+        import copy
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);base=root/'base';base.mkdir();seal=root/'seal';seal.mkdir()
+            (seal/'empty-home').mkdir();inc=seal/'resource/include';inc.mkdir(parents=True)
+            for n in ('stddef.h','stdint.h'):(inc/n).write_text('header')
+            dep=root/'dependency';dep.write_bytes(b'dependency')
+            (seal/'dep').write_bytes(dep.read_bytes())
+            m={'environment':{'PATH':'/usr/bin:/bin','LC_ALL':'C','LANG':'C',
+                'HOME':str(seal/'empty-home'),'XDG_CONFIG_HOME':str(seal/'empty-home')},
+               'compiler_config_policy':'--no-default-config','compiler_resource':'resource','files':{'resource/include/'+n:b.sha(inc/n) for n in ('stddef.h','stdint.h')},
+               'execution_files':{str(dep):{'sha256':b.sha(dep),'resolved_path':str(dep),'mode':dep.stat().st_mode&0o777,'frozen_path':'dep'}}}
+            m['files']['dep']=b.sha(dep)
+            for defect in ('environment','header','mutated_header','config','config_policy','dependency','dependency_mode','missing_dependency','resource_escape'):
+                with self.subTest(defect=defect):
+                    trial=copy.deepcopy(m)
+                    if defect=='environment':trial['environment']['CPATH']='/mutable'
+                    if defect=='header':(inc/'stddef.h').unlink()
+                    if defect=='mutated_header':(inc/'stddef.h').write_text('mutated')
+                    if defect=='config':(seal/'empty-home/clang.cfg').write_text('config')
+                    if defect=='config_policy':trial['compiler_config_policy']='implicit'
+                    if defect=='missing_dependency':dep.unlink()
+                    if defect=='dependency':dep.write_bytes(b'changed')
+                    if defect=='dependency_mode':dep.chmod(0o444)
+                    if defect=='resource_escape':trial['compiler_resource']='../outside'
+                    # Run the real sealed-input verifier from build, with only the
+                    # already-authenticated manifest boundary substituted.
+                    trial.update(base_snapshot_sha256='pin',schema='xsim-sealed-link-v2',
+                                 direct={n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},libraries={})
+                    with patch.object(b,'DATA',root),patch.object(b,'verify',return_value=trial),patch.object(b.subprocess,'run') as run:
+                        expected={'environment':'unsealed environment','header':'resource inventory',
+                                  'mutated_header':'header/resource','config':'configuration must be empty',
+                                  'config_policy':'compiler configuration policy','dependency':'execution dependency',
+                                  'dependency_mode':'execution mode','missing_dependency':'dependency','resource_escape':''}[defect]
+                        with self.assertRaisesRegex((AssertionError,FileNotFoundError),expected):
+                            b.build(root/('out-'+defect),base,'pin','',seal,'seal-pin')
+                        run.assert_not_called()
+                    (inc/'stddef.h').write_text('header');dep.chmod(0o644) if dep.exists() else None;dep.write_bytes(b'dependency')
+                    (seal/'empty-home/clang.cfg').unlink(missing_ok=True)
+
+    def test_recursive_resolution_keeps_weak_upward_reexport_and_self_cycles(self):
+        from unittest.mock import patch
+        edges={'a':[{'kind':hex(k),'install_name':v} for k,v in
+                    [(0xc,'b'),(0x80000018,'weak'),(0x8000001f,'self'),(0x80000023,'up')]],
+               'b':[{'kind':'0xc','install_name':'a'}],'self':[]}
+        with tempfile.TemporaryDirectory() as d:
+            paths={n:Path(d)/n for n in edges}
+            for p in paths.values():p.write_text(p.name)
+            with patch.object(b,'library_edges',side_effect=lambda p:(p.name,edges[p.name])):
+                got=b.recursive_libraries(['a'],paths)
+            self.assertFalse(got['complete']);self.assertEqual(set(got['missing']),{'weak','up'})
+            self.assertEqual(set(got['resolved']),{'a','b','self'})

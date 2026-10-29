@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Rebuild only filesystem.o from an authenticated complete paired snapshot."""
+if not __debug__:
+    raise RuntimeError('Authenticated builds require Python assertions; optimized Python is unsupported')
+
 import hashlib
 import json
 from pathlib import Path
@@ -23,11 +26,54 @@ def verify(base,pin):
     m=json.loads((base/'snapshot.json').read_text())
     assert {str(p.relative_to(base)) for p in base.rglob('*') if p.is_file()}==set(m['files'])|{'snapshot.json'}
     for n,h in m['files'].items():
+        assert not Path(n).is_absolute() and (base/n).resolve().is_relative_to(base.resolve())
         assert sha(base/n)==h,n
         assert not (base/n).stat().st_mode&0o222,n
     return m
 
 LIBRARIES=('system_kernel','dyld','system_c','system_malloc','system_pthread','system_platform')
+def library_edges(path):
+    image=MachO.open(path);install=None;edges=[]
+    assert struct.unpack_from('<I',image.data,12)[0]==6, 'expected dylib'
+    for kind,start,size in image.commands:
+        if kind in (0xd,0xc,0x80000018,0x8000001f,0x80000023):
+            assert size>=24
+            offset=struct.unpack_from('<I',image.data,start+8)[0]
+            assert 24<=offset<size
+            raw=image.data[start+offset:start+size]
+            assert b'\0' in raw
+            name=raw.split(b'\0',1)[0].decode()
+            if kind==0xd:
+                assert install is None
+                install=name
+            else:edges.append({'kind':hex(kind),'install_name':name})
+    assert install is not None
+    return install,edges
+
+
+def recursive_libraries(direct,candidates):
+    """Resolve cycles with explicit files, including an explicitly pinned self adapter.
+
+    No filesystem search or weak-dependency exemption: unresolved edges are data.
+    Candidate values are selected paths, never symbol-name substitutes.
+    """
+    pending=list(direct);resolved={};missing={}
+    while pending:
+        install=pending.pop(0)
+        if install in resolved or install in missing:continue
+        if install not in candidates:
+            missing[install]=[];continue
+        path=Path(candidates[install]);actual,edges=library_edges(path)
+        assert actual==install,(actual,install)
+        resolved[install]={'source_path':str(path),'resolved_path':str(path.resolve()),
+                           'sha256':sha(path),'mode':path.stat().st_mode&0o777,'edges':edges}
+        pending.extend(edge['install_name'] for edge in edges)
+    for install,item in resolved.items():
+        for edge in item['edges']:
+            if edge['install_name'] in missing:
+                missing[edge['install_name']].append({'from':install,'kind':edge['kind']})
+    return {'resolved':resolved,'missing':missing,'complete':not missing}
+
 def sealed_inputs(directory,pin,base_pin):
     """Authenticate a closed link tree; no mutable sysroot fallback.
 
@@ -39,7 +85,8 @@ def sealed_inputs(directory,pin,base_pin):
     manifest=verify(directory,pin)
     assert not any(p.is_symlink() for p in directory.rglob('*'))
     assert manifest['base_snapshot_sha256']==base_pin
-    assert manifest['schema']=='xsim-sealed-link-v1'
+    assert manifest['schema']=='xsim-sealed-link-v2'
+    sealed_execution(directory,manifest)
     libraries=manifest['libraries']
     assert set(manifest['direct'])==set(LIBRARIES)
     assert len(set(manifest['direct'].values()))==6
@@ -65,36 +112,137 @@ def sealed_inputs(directory,pin,base_pin):
         assert sha(item['path'])==item['sha256']
         assert item['execution_dependencies'] # explicitly pinned ELF closure
         for path,digest in item['execution_dependencies'].items():assert sha(path)==digest
-        deps=subprocess.run(['/usr/bin/ldd',item['path']],capture_output=True,text=True,
-                            env={'PATH':'/usr/bin:/bin','LC_ALL':'C'})
+        deps=subprocess.run([manifest['tools']['dependency_scanner']['path'],item['path']],capture_output=True,text=True,
+                            env=manifest['environment'])
         assert deps.returncode==0 and 'not found' not in deps.stdout
         resolved=set(re.findall(r'(?:=>\s+|^\s*)(/[^\s()]+)',deps.stdout,re.M))
         assert resolved and resolved==set(item['execution_dependencies']),('ELF closure',resolved)
     assert Path(manifest['tools']['python']['path']).resolve()==Path(sys.executable).resolve()
     for name in ('tools/patch_darling_kernel.py','xsim/macho.py',
-                 'tools/build_getattrlist_resource_identifier.py'):
+                 'tools/build_getattrlist_resource_identifier.py','native/filesystem.c'):
         assert sha(ROOT/name)==manifest['helpers'][name]
-    assert manifest['environment'] and 'PATH' in manifest['environment']
+        assert str((ROOT/name).resolve()) in manifest['execution_files']
     return manifest
 
 def sealed_command(command,directory,manifest,artifact,output):
-    """Preserve ordered flags/objects; replace only authenticated resolution."""
-    argv=[manifest['tools']['linker']['path']];i=1
+    """Accept only the authenticated ordered command and its exact flag grammar."""
+    assert command==manifest['ordered_argv'], 'unauthenticated ordered argv'
+    assert manifest['object_arguments']=={arg:arg.split('/build/objects/',1)[1]
+        for arg in command if '/build/objects/' in arg and arg.endswith('.o')}, 'object mapping'
+    directory=Path(directory).resolve();artifact=Path(artifact).resolve()
+    argv=[manifest['tools']['linker']['path']];i=1;objects=[];libs=[];seen=set()
+    values={'-arch':['x86_64'],'-platform_version':['macos','11.0','11.0'],
+            '-current_version':['1.0'],'-compatibility_version':['1.0'],
+            '-install_name':['/usr/lib/system/libxsim_kernel.dylib']}
     while i<len(command):
         arg=command[i];i+=1
-        if arg=='-syslibroot':i+=1;continue
-        if arg.startswith('-L'):continue
-        if arg.startswith('-l'):
+        if arg in values:
+            expected=values[arg];assert command[i:i+len(expected)]==expected
+            assert arg not in seen;seen.add(arg);argv.extend([arg,*expected]);i+=len(expected)
+        elif arg=='-dylib':
+            assert arg not in seen;seen.add(arg);argv.append(arg)
+        elif arg=='-syslibroot':
+            assert arg not in seen;seen.add(arg)
+            assert command[i]==manifest['historical_sysroot'];i+=1
+        elif arg.startswith('-L'):
+            assert arg in ['-L'+manifest['historical_sysroot']+'/usr/lib/system',
+                           '-L'+manifest['historical_sysroot']+'/usr/lib']
+        elif arg.startswith('-l'):
             name=arg[2:];assert name in LIBRARIES
-            argv.append(str(directory/manifest['libraries'][manifest['direct'][name]]))
-        elif arg=='-o':argv.extend(['-o',str(output)]);i+=1
-        elif arg.endswith('.o'):
-            marker='/build/objects/'
-            assert marker in arg
-            argv.append(str(artifact/'build/objects'/arg.split(marker,1)[1]))
-        else:argv.append(arg)
+            libs.append(name)
+            path=directory/manifest['libraries'][manifest['direct'][name]]
+            assert path.resolve().is_relative_to(directory)
+            argv.append(str(path))
+        elif arg=='-o':
+            assert arg not in seen;seen.add(arg);assert i<len(command)
+            argv.extend(['-o',str(output)]);i+=1
+        elif arg in manifest['object_arguments']:
+            name=manifest['object_arguments'][arg]
+            assert name in manifest['object_sha256']
+            path=artifact/'build/objects'/name
+            assert path.resolve().is_relative_to(artifact/'build/objects')
+            objects.append(name);argv.append(str(path))
+        else:raise AssertionError(('unsupported link argument',arg))
+    assert objects==list(manifest['object_sha256']), 'object order'
+    assert libs==list(LIBRARIES), 'direct library order'
+    assert seen==set(values)|{'-dylib','-syslibroot','-o'}
     argv.extend(['-syslibroot',str(directory),'-L'+str(directory/'usr/lib/system'),'-L'+str(directory/'usr/lib')])
     return argv
+
+
+def sealed_compile_flags(directory,manifest):
+    directory=Path(directory).resolve()
+    resource=directory/manifest['compiler_resource']
+    assert resource.resolve().is_relative_to(directory)
+    include=resource/'include'
+    assert resource.is_relative_to(directory) and include.is_dir()
+    assert all(str(include.relative_to(directory)/name) in manifest['files']
+               for name in ('stddef.h','stdint.h'))
+    actual={str(p.relative_to(directory)) for p in resource.rglob('*') if p.is_file()}
+    expected={n for n in manifest['files'] if n.startswith(str(resource.relative_to(directory))+'/')}
+    assert actual==expected, 'resource inventory'
+    for name in expected:
+        assert not (directory/name).is_symlink()
+        assert sha(directory/name)==manifest['files'][name], ('header/resource',name)
+    return ['--no-default-config','-nostdinc','-resource-dir',str(resource),
+            '-isystem',str(include)]
+
+
+def sealed_execution(directory,manifest):
+    """Refuse ambient injection; pin runtime/header/config bytes before execution."""
+    directory=Path(directory).resolve()
+    expected={'PATH':'/usr/bin:/bin','LC_ALL':'C','LANG':'C',
+              'HOME':str(directory/'empty-home'),'XDG_CONFIG_HOME':str(directory/'empty-home')}
+    assert manifest['environment']==expected, 'unsealed environment'
+    assert manifest['compiler_config_policy']=='--no-default-config', 'compiler configuration policy'
+    assert (directory/'empty-home').is_dir()
+    assert not list((directory/'empty-home').iterdir()), 'configuration must be empty'
+    sealed_compile_flags(directory,manifest)
+    records=manifest['execution_files']
+    assert records, 'missing execution closure'
+    for path,item in records.items():
+        p=Path(path)
+        assert p.is_absolute() and p.resolve()==Path(item['resolved_path'])
+        assert sha(p)==item['sha256'], ('execution dependency',path)
+        assert p.stat().st_mode & 0o777==item['mode'], ('execution mode',path)
+        frozen=directory/item['frozen_path']
+        assert frozen.resolve().is_relative_to(directory)
+        assert sha(frozen)==item['sha256']
+        assert item['frozen_path'] in manifest['files']
+    for tool in manifest['tools'].values():
+        assert tool['path'] in records
+        assert set(tool['execution_dependencies']) <= set(records)
+    # Python's already imported code and full stdlib inventory must be bound too.
+    import sysconfig
+    stdlib=Path(sysconfig.get_path('stdlib')).resolve()
+    required={str(p.resolve()) for p in stdlib.rglob('*')
+              if p.is_file() and '__pycache__' not in p.parts
+              and 'site-packages' not in p.parts and 'dist-packages' not in p.parts}
+    assert required and required<=set(records), 'Python runtime closure'
+    for module in tuple(sys.modules.values()):
+        filename=getattr(module,'__file__',None)
+        if filename and Path(filename).is_file():
+            assert str(Path(filename).resolve()) in records, ('Python module',filename)
+    return expected
+
+def inventory(base,pin):
+    base=Path(base).resolve();m=verify(base,pin)
+    retained=base/'received-handoff/qualification/link-inputs'
+    candidates={}
+    for name in LIBRARIES:
+        path=retained/('lib'+name+'.dylib')
+        assert str(path.relative_to(base)) in m['files']
+        install,edges=library_edges(path)
+        assert install=='/usr/lib/system/lib'+name+'.dylib'
+        candidates[install]=path
+    # The cycle is explicitly pinned to the old host output; never a mutable
+    # build product, simulator image, or an export-name stand-in.
+    candidates['/usr/lib/system/libxsim_kernel.dylib']=base/'libxsim_kernel.dylib'
+    result=recursive_libraries([ '/usr/lib/system/lib'+n+'.dylib' for n in LIBRARIES],candidates)
+    result.update(base_snapshot_sha256=pin,base=str(base),
+                  baseline='not attempted: recursive inputs incomplete' if not result['complete'] else 'not attempted',
+                  candidate=False,frozen_provider=False,original_image_sha256=None)
+    return result
 
 def build(out,base_root=BASE,pin=PIN,build_subdir='',sealed_root=None,sealed_pin=None):
     base_root=Path(base_root).resolve()
@@ -128,6 +276,8 @@ def build(out,base_root=BASE,pin=PIN,build_subdir='',sealed_root=None,sealed_pin
         p.check_returncode()
     if sealed:
         old=json.loads((artifact/'build/adapter-build.json').read_text())
+        assert sealed['ordered_argv']==old['command']
+        assert sealed['object_sha256']==old['object_sha256']
         for name,digest in old['object_sha256'].items():
             assert sha(artifact/'build/objects'/name)==digest
         baseline=out/'baseline.dylib'
@@ -152,10 +302,11 @@ def build(out,base_root=BASE,pin=PIN,build_subdir='',sealed_root=None,sealed_pin
     image=MachO.open(base_root/'libsystem_kernel.dylib');anchor=image.symbols['___linux_syscall']
     pairs=[('XSIM_VCHROOT_POINTER_DELTA','_vchroot_expand'),('XSIM_ATFD_POINTER_DELTA','_atfd'),('XSIM_UNEXPAND_POINTER_DELTA','_vchroot_unexpand'),('XSIM_GETATTRLISTAT_POINTER_DELTA','_sys_getattrlistat'),('XSIM_ERRNO_POINTER_DELTA','_errno_linux_to_bsd')]
     obj=work/'build/objects/filesystem.o'
-    run([sealed['tools']['compiler']['path'] if sealed else 'clang-19','--target=x86_64-apple-macos11.0','-std=c11','-ffreestanding','-fPIC','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-DXSIM_FILEPORT_BACKEND',*[f'-D{k}={image.symbols[v]-anchor}LL' for k,v in pairs],'-c',str(source),'-o',str(obj)])
-    cmd=base['command'][:];cmd[cmd.index('-o')+1]=str(provider/'libxsim_kernel.dylib')
+    run([sealed['tools']['compiler']['path'] if sealed else 'clang-19',*(sealed_compile_flags(sealed_root,sealed) if sealed else []),'--target=x86_64-apple-macos11.0','-std=c11','-ffreestanding','-fPIC','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector','-DXSIM_FILEPORT_BACKEND',*[f'-D{k}={image.symbols[v]-anchor}LL' for k,v in pairs],'-c',str(source),'-o',str(obj)])
+    cmd=base['command'][:]
+    if not sealed:cmd[cmd.index('-o')+1]=str(provider/'libxsim_kernel.dylib')
     for i,arg in enumerate(cmd):
-        if arg.endswith('.o'):
+        if not sealed and arg.endswith('.o'):
             name=next(n for n in base['object_sha256'] if arg.endswith('/'+n))
             cmd[i]=str(work/'build/objects'/name)
     if sealed:cmd=sealed_command(cmd,sealed_root,sealed,work,provider/'libxsim_kernel.dylib')
@@ -204,5 +355,10 @@ if __name__=='__main__':
     parser.add_argument('--build-subdir',default='')
     parser.add_argument('--sealed-root',type=Path)
     parser.add_argument('--sealed-pin')
+    parser.add_argument('--inventory-only',action='store_true')
     args=parser.parse_args()
+    if args.inventory_only:
+        assert not args.output.exists()
+        args.output.write_text(json.dumps(inventory(args.base,args.pin),indent=2)+'\n')
+        sys.exit(0)
     build(args.output,args.base,args.pin,args.build_subdir,args.sealed_root,args.sealed_pin)

@@ -1,5 +1,14 @@
 # Coordination, 2026-10-30
 
+## Auxiliary sealed-input checkpoint and complete named library recovery
+
+On2026-10-30 after metricsb1f6fa7, root checkpoints R23 source preparation with [review](../.cache/evidence/native-fullpath-sealed-baseline-20261030-r23/coordinator-review.json) still ready:false for a production build. Fifty recorded targeted executions are scoped by their actual builder hashes. Root's small optimized-Python refusal and real four-mode child-process controls close the optimization bypass only; scanner execution closure and interpreter startup/bytecode remain open. No original, baseline, candidate, provider freeze or installation is claimed.
+
+The [transitive recovery](../.cache/evidence/coordinator-aux-transitive-library-recovery-20261030/report.md) found14 initial and18 further Darling libraries in the documented host extraction/stopped auxiliary package filesystem, with no named missing edges. Corpus97846d7b9954273de48beb1b632b70927790a03c6a38a8535fa0ea0da7a7e224 and161 read-only payloads rehash independently. This supplies newly pinned empirical inputs; symbol compatibility and historical invocation are separate. Next Codex work consumes this corpus to close the two concrete execution-seal interfaces, then performs the actual48-object baseline and conditional changed-pair comparison. The measured Status and all receiving/acceptance holds stay unchanged.
+
+Kernel R27 returned2/3 with selected API-to-nested-entry evidence but no return/exactservertransaction; HID R23 returned zero-original preparation with host PC-first timing but incomplete container/deadline proof. Their Codex reviews are dispatched; original snapshot/return/startup proof is not inferred from those preparations. Claude's normal blocker-only scope remains capacity-limited until its named reset; no broader permission follows.
+
+
 ## HID R22 failure checkpoint and bounded-capture correction
 
 After capacity record3a90ffd on2026-10-30, root accepts [HID R22 review](../.cache/evidence/display-backboardd-hid-post-marker-operation-20261030-r22/coordinator-review.json) as a failure checkpoint only. R22 closes1/3:2.817838347s marker remainder, GDB timeout, lost original partial output and no live same-birth all-task detach proof; cleanup overrun0.306155013s is recorded, not granted as grace. Returned64/18 differs from original qualification2 and the earlier qualification1 source is not fully reconstructed. The host timeout control does not establish attachment/nonempty output, and fallible postchecks still risk losing captured output.
