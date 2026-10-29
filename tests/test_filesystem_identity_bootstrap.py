@@ -11,6 +11,43 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 
 class BootstrapObserverTests(unittest.TestCase):
+    def test_selected_header_keeps_precall_size_separate_from_send_size(self):
+        from tools.observe_filesystem_identity_bootstrap import selected_header_valid
+        entry=dict(send=24,options=0x314003,caller_auth={},packet=dict(hex='1315000000000000031300000314000000000000ff030000',size=0,bits=0x1513,remote=4867))
+        self.assertTrue(selected_header_valid(entry))
+        for bad in [{**entry,'send':23},{**entry,'options':2},{**entry,'caller_auth':{'error':'unverified'}},{**entry,'packet':{**entry['packet'],'remote':0}},{**entry,'packet':{**entry['packet'],'bits':0x80001513}}]:
+            self.assertFalse(selected_header_valid(bad))
+
+    def test_child_join_environment_keeps_only_evidence_reference(self):
+        from tools.observe_filesystem_identity_bootstrap import child_join_reference
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'selection.json';p.write_text('x'*200000)
+            ref=child_join_reference(dict(guest=45,pid=173,birth='1',identity='x'*200000),p)
+            self.assertLess(len(json.dumps(ref)),1000)
+            self.assertEqual(ref['sha256'],hashlib.sha256(p.read_bytes()).hexdigest())
+            self.assertNotIn('identity',ref)
+
+    def test_child_sites_choose_containing_mapping(self):
+        from unittest.mock import patch,Mock
+        from tools.observe_filesystem_identity_bootstrap import configure_selected_child
+        maps='1000-2000 r-xp 00000000 00:01 1 /libsystem_kernel.dylib\n3000-4000 r-xp 00009000 00:01 1 /libsystem_kernel.dylib'
+        macho=Mock(data=b'abcd',symbols={'_dserver_rpc_mach_msg_overwrite':16,'_mach_msg':32,'_mach_msg_overwrite':48})
+        macho.file_offset.side_effect=lambda vm:vm
+        stat=Path('/proc/self/stat').read_text()
+        with patch('pathlib.Path.read_text',lambda p:maps if p.name=='maps' else stat),patch('pathlib.Path.read_bytes',return_value=b'abcd'+b'0'*100),patch('xsim.macho.MachO',return_value=macho):
+            config=configure_selected_child(os.getpid(),'/unused')
+        self.assertEqual([s['address'] for s in config['sites']],[0x1010,0x1020,0x1030])
+
+    def test_selected_child_requires_successful_same_pid_before_705(self):
+        import struct
+        from tools.observe_filesystem_identity_bootstrap import selected_child_request
+        request=dict(kind='completion705',unix=20,entry=dict(request=dict(hex=(b'\0'*32+struct.pack('<i',51)).hex())))
+        spawn=dict(kind='producer_api_return',unix=19,eax=0,pid_hex=struct.pack('<i',51).hex())
+        self.assertEqual(selected_child_request([request],[spawn])['guest'],51)
+        for change in [dict(eax=1),dict(unix=21),dict(pid_hex=struct.pack('<i',50).hex())]:
+            self.assertIsNone(selected_child_request([request],[{**spawn,**change}]))
+        self.assertIsNone(selected_child_request([request],[]))
+
     def test_submission_refuses_wrong_object_event_value_target(self):
         from tools.observe_filesystem_identity_bootstrap import submission_abi
         r=dict(rdi=100,rbx=100,rsi=5,rdx=0)
@@ -72,6 +109,8 @@ void h(int s){count++;}
 __attribute__((noinline)) void dispatch_call4(void *ctx,long a,long b,long c,void (*fn)(void)){fn();}
 __attribute__((noinline)) void dispatch_call(void *ctx,void (*fn)(void)){fn();}
 __attribute__((noinline)) long transport(void *p,long o,long s,long r,long port,long timeout,long pad,void *rcv){return 0;}
+__attribute__((noinline)) long mach_api(void *p,long o,long s,long r,long port,long timeout,long pad,void *rcv){return transport(p,o,s,r,port,timeout,pad,rcv);}
+__attribute__((noinline)) long mach_overwrite(void *p,long o,long s,long r,long port,long timeout,long pad,void *rcv){return mach_api(p,o,s,r,port,timeout,pad,rcv);}
 __attribute__((noinline)) long event64(long k,void*c,long n,void*e,long cap,long flags){((uint64_t*)e)[0]=6151;return 1;}
 __attribute__((noinline)) long attrs(long task,long name,long flavor,void*info,unsigned*count){return 5;}
 __attribute__((noinline)) void handler(void*ctx,void*event){}
@@ -112,7 +151,7 @@ void wait_wrapper(int *out);
 
 int main(int argc,char **argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
 FILE *f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-uint32_t msg[6]={0,24,123,456,0,705};transport(msg,3,24,24,456,0,0,msg);
+uint32_t msg[6]={0,24,123,456,0,705};mach_overwrite(msg,3,24,24,456,0,0,msg);
 uint32_t req[6]={0,24,123,456,0,704},reply[10]={0};producer704(req,reply);producer_reply(123,0,45);int pid=-1;api_wrapper(&pid);
 uint32_t waitreq[9]={0,36,789,456,0,705,0,0,45},waitreply[10]={0};completion705(waitreq,waitreply);*(void**)(owner+0x1f0)=consume_wrapper;submit_wrapper(owner);completion805(789,0,42);int waitout=-1;wait_wrapper(&waitout);
 operation(41);uint64_t ev[6]={0};event64(1,0,0,ev,1,0);unsigned cnt=10;attrs(1,5899,2,ev,&cnt);handler(0,ev);
@@ -138,7 +177,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 while not launched and not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(launched or ready.exists())
                 raw=Path('/proc',str(p.pid),'stat').read_text() if p else '() '+'0 '*20;pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[*[dict(address=symbols[n],name=n) for n in ['completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty','completion_wake_call','completion_wake_entry','completion_retain','completion_readback','completion_consume','completion_cleared','completion_status_call','completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call','producer_reply','producer_create','producer_start','producer_or','producer_null']],dict(address=symbols['producer704'],name='producer704'),dict(address=symbols['producer_policy'],name='producer_policy'),dict(address=symbols['producer_api_call'],name='producer_api_call'),dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
+                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},select_705=True,select_dispatch_path=str(binary),sites=[*[dict(address=symbols[n],name=n) for n in ['completion_submit_call','completion_submit_entry','completion_submit_nonnull','completion_submit_empty','completion_wake_call','completion_wake_entry','completion_retain','completion_readback','completion_consume','completion_cleared','completion_status_call','completion705','completion_operation','completion_context_call','completion_lookup_call','completion_lock_call','completion_result_call','completion805','completion_wait_call','producer_reply','producer_create','producer_start','producer_or','producer_null']],dict(address=symbols['producer704'],name='producer704'),dict(address=symbols['producer_policy'],name='producer_policy'),dict(address=symbols['producer_api_call'],name='producer_api_call'),dict(address=symbols['dispatch_call4'],name='dispatch_call4'),dict(address=symbols['dispatch_call'],name='dispatch_call'),dict(address=symbols['operation'],name='operation_fixture'),dict(address=symbols['transport'],name='transport'),dict(address=symbols['mach_api'],name='mach_api'),dict(address=symbols['mach_overwrite'],name='mach_overwrite'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
                 if launched:
                     # No target polling or attach: GDB owns the process before main.
                     config['fixture_go']=str(go)
@@ -175,6 +214,11 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 event=next(r for r in rows if r['kind']=='event_return');self.assertEqual(event['result'],1);self.assertEqual(len(bytes.fromhex(event['bytes'])),48);self.assertEqual(int.from_bytes(bytes.fromhex(event['bytes'])[:8],'little'),6151)
                 entry=next(r for r in rows if r['kind']=='transport_entry')['entry']
                 self.assertEqual(entry['packet']['id'],705)
+                for api_name in ['transport','mach_api','mach_overwrite']:
+                    returned=next(r for r in rows if r['kind']==api_name+'_return')
+                    self.assertEqual(returned['entry']['api'],api_name)
+                    self.assertEqual(returned['entry']['packet']['hex'],entry['packet']['hex'])
+                    self.assertEqual(returned['result'],0)
                 operation=next(r for r in rows if r['kind']=='operation_return');self.assertEqual(operation['result'],42)
                 self.assertEqual(operation['entry']['args']['rdi'],41)
                 producer=next(r for r in rows if r['kind']=='producer704_return')

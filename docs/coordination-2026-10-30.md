@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## Kernel R26 snapshot checkpoint and corrected observation gate
+
+On2026-10-30 after metrics2153c20, root accepted the [R26 review](../.cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/coordinator-review.json) for bounded integration. Original caller/header1023 snapshot is authenticated; API-to-RPC pairing and API return remain absent. R26 closes3/3. Live40/41/42 and returned43 offline-only are separate; baseline9bab versus installedc063 ABI, the eight-argument fixture gap, five-inner-plus-one-controller floors and lost preparation assertions are explicit corrections. Provider/account restoration and stopped checks retain their historical timestamp/coverage limits.
+
+The next Codex grant corrects exact-image seven-argument ABI and real selected-mode signal/refusal qualification before any new bounded original call. It does not reopen R26 or assert805 completion. The blocker update2153c20 integrates four older committed results at75/63/12 across18rows; root corrected HID's held-scope wording and exercised101 hovers/controls offline. The next blocker batch will add October30's row and reconcile later committed results while excluding live owner source.
+
+
 ## HID caller preparation checkpoint and bounded operation observation
 
 After auxiliary809b5b0 on2026-10-30, root verified the [HID R21 static marker evidence](../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/report.md): xref0x100025d7f, logging call0x100025d91 and return0x100025d96 in the frozen original image. This preparation uses zero originals and changes no measured Blocker/count. Catching the already-returned logging frame is not a prerequisite for a separately authenticated bounded sample of the process's actual operation. The next Codex task implements and genuinely qualifies that post-marker snapshot under the existing owned lifecycle and bounds, retaining unproved writer attribution as a limit.

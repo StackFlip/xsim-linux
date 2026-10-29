@@ -459,16 +459,20 @@ def run():
                 elif kind.startswith('event'):
                     entry=pending.pop((key,kind[:-7]),None);result=reg('rax');count=result if result<0x80000000 else 0
                     emit('event_return',api=kind,result=result,entry=entry,bytes=memory(entry['buffer'],min(count,entry['capacity'],64)*entry['size']).hex() if entry and count else None,frames=caller_chain());self.enabled=False
-                elif kind=='transport':
+                elif kind in ('transport','mach_api','mach_overwrite'):
+                    if c.get('selected_header_only') and (not reg('rsi')&1 or reg('rdx')!=24):return False
                     caller=word(rsp)
                     try:caller_auth=auth(caller)
                     except Exception as e:caller_auth=dict(error=str(e),address=caller)
-                    entry=dict(options=reg('rsi'),send=reg('rdx'),receive=reg('rcx'),port=reg('r8'),buffer=word(rsp+16) or reg('rdi'),caller=caller,caller_auth=caller_auth,rsp=rsp)
+                    entry=dict(api=kind,site=auth(reg('rip')),options=reg('rsi'),send=reg('rdx'),receive=reg('rcx'),port=reg('r8'),buffer=(word(rsp+16) if kind!='mach_api' else 0) or reg('rdi'),caller=caller,caller_auth=caller_auth,rsp=rsp)
                     entry['packet']=packet(reg('rdi'),entry['send']) if entry['options']&1 else None
-                    pending[key]=entry;emit('transport_entry',entry=entry,frames=caller_chain())
-                    BP(caller,'transport_return',(key,rsp+8))
-                elif kind=='transport_return':
-                    entry=pending.pop(key,None)
+                    if c.get('selected_header_only') and not selected_header_valid(entry):
+                        emit('selected_header_refused',entry=entry,frames=caller_chain())
+                        raise ValueError('selected header/caller refused')
+                    pending[(key,kind,rsp+8)]=entry;emit(kind+'_entry',entry=entry,frames=caller_chain())
+                    BP(caller,kind+'_return',(key,rsp+8))
+                elif kind in ('transport_return','mach_api_return','mach_overwrite_return'):
+                    entry=pending.pop((key,kind[:-7],rsp),None)
                     response=packet(entry['buffer'],entry['receive']) if entry and reg('rax')==0 and entry['options']&2 else None
                     if c.get('select_705') and response and response['id']==705:selected_threads.add(key)
                     emit(kind,entry=entry,result=reg('rax'),response=response,frames=caller_chain());self.enabled=False
@@ -579,6 +583,58 @@ def child_capture_seconds(elapsed):
     return max(1,min(95,130-elapsed))
 
 
+def selected_child_request(rows, helper_rows):
+    successes=[r for r in helper_rows if r['kind']=='producer_api_return' and r['eax']==0]
+    for request in rows:
+        if request['kind']!='completion705':continue
+        guest=struct.unpack_from('<i',bytes.fromhex(request['entry']['request']['hex']),32)[0]
+        for spawn in successes:
+            if int.from_bytes(bytes.fromhex(spawn['pid_hex']),'little',signed=True)==guest and spawn['unix']<=request['unix']:
+                return dict(request=request,spawn=spawn,guest=guest)
+    return None
+
+
+def configure_selected_child(pid, directory, identity=None):
+    from xsim.macho import MachO
+    maps=Path('/proc',str(pid),'maps').read_text();images={};sites=[];raw_images={}
+    sampled={v['path']:v['sha256'] for v in (identity or {}).get('mapped_samples',[]) if v.get('equal')}
+    for line in maps.splitlines():
+        row=line.split(maxsplit=5)
+        if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/'):continue
+        path=Path('/proc',str(pid),'root')/row[5].lstrip('/')
+        pin=sampled.get(row[5])
+        if pin is None:
+            raw_images.setdefault(row[5],path.read_bytes());pin=hashlib.sha256(raw_images[row[5]]).hexdigest()
+        images[row[5]]=dict(sha256=pin,aliases=[str(path)])
+        names=([('transport','_dserver_rpc_mach_msg_overwrite'),('mach_api','_mach_msg'),('mach_overwrite','_mach_msg_overwrite')] if row[5].endswith('/libsystem_kernel.dylib') else [])
+        if names:
+            if row[5] not in raw_images:raw_images[row[5]]=path.read_bytes()
+            raw=raw_images[row[5]];m=MachO(raw)
+            for name,symbol in names:
+                if symbol not in m.symbols:raise ValueError('selected child ABI symbol absent: '+symbol)
+                off=raw.find(m.data[:32])+m.file_offset(m.symbols[symbol])
+                address=int(row[0].split('-')[0],16)+off-int(row[2],16)
+                if int(row[0].split('-')[0],16)<=address<int(row[0].split('-')[1],16):
+                    sites.append(dict(name=name,address=address,symbol=symbol))
+    if len(sites)!=3:raise ValueError('selected child Mach image set incomplete')
+    stat=Path('/proc',str(pid),'stat').read_text()
+    return dict(pid=pid,starttime=stat[stat.rindex(')')+2:].split()[19],directory=str(directory),images=images,sites=sites,selected_header_only=True)
+
+
+def selected_header_valid(entry):
+    # The API's send size is authoritative here; retain the caller's raw
+    # msgh_size independently, including the measured pre-call zero.
+    p=entry['packet']
+    return (entry['send']==24 and bool(entry['options']&1) and p is not None
+            and len(bytes.fromhex(p['hex']))==24 and not p['bits']&0x80000000
+            and p['remote']!=0 and 'error' not in entry['caller_auth'])
+
+
+def child_join_reference(selection, path):
+    return dict(guest=selection['guest'],pid=selection['pid'],birth=selection['birth'],
+                selection=str(path),sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest())
+
+
 def observe_returned_child(directory):
     """Join the fresh705 child to server identity before bounded syscall observation."""
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -586,35 +642,45 @@ def observe_returned_child(directory):
     out=Path(directory);target=out/'returned-child';target.mkdir()
     log=Path('/mnt/DATA/xsim-linux-cache/fir5p/private/var/log/dserver.log')
     started=time.monotonic();deadline=started+130;selection=None
+    refusals={}
     while time.monotonic()<deadline:
-        rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
-        requests=[r for r in rows if r['kind']=='completion705']
-        if not requests:
+        try:
+            rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines() if l.endswith('}')]
             helper=out.parent/'bootstrap-helper/events.jsonl'
-            if helper.exists():
-                requests=[r for r in map(json.loads,helper.read_text().splitlines()) if r['kind']=='producer_api_return' and r['eax']==0]
-        if requests:
-            request=requests[0]
-            guest=struct.unpack_from('<i',bytes.fromhex(request['entry']['request']['hex']),32)[0] if request['kind']=='completion705' else int.from_bytes(bytes.fromhex(request['pid_hex']),'little',signed=True)
-            text=log.read_text(errors='replace')
-            for pid in child_log_pids(text,guest):
-                proc=Path('/proc',str(pid))
-                try:
-                    identity=capture_process_identity(proc)
-                    stat=identity['stat'];birth=stat[stat.rindex(')')+2:].split()[19]
-                    if identity['pid_namespace']!=request.get('namespace',os.readlink('/proc/self/ns/pid')):continue
-                    samples=[v for v in identity['mapped_samples'] if v.get('path','').endswith('/launchctl') and v.get('equal') and v.get('sha256')=='def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48']
-                    if not samples:continue
-                    if any(l.startswith('TracerPid:') and int(l.split()[1]) for l in (proc/'status').read_text().splitlines()):continue
-                    selection=dict(request=request,guest=guest,pid=pid,birth=birth,identity=identity,server_lines=[l for l in text.splitlines() if 'from PID '+str(pid)+' ('+str(guest)+'),' in l]);break
-                except (OSError,ProcessLookupError):continue
+            helper_rows=[json.loads(l) for l in helper.read_text().splitlines() if l.endswith('}')] if helper.exists() else []
+            joined=selected_child_request(rows,helper_rows)
+            if joined:
+                request=joined['request'];guest=joined['guest']
+                # Bound every read even when the server debug stream grows rapidly.
+                with log.open('rb') as f:
+                    f.seek(max(0,os.fstat(f.fileno()).st_size-64*1024*1024));text=f.read(64*1024*1024).decode(errors='replace')
+                for pid in child_log_pids(text,guest):
+                    try:
+                        proc=Path('/proc',str(pid));identity=capture_process_identity(proc)
+                        stat=identity['stat'];fields=stat[stat.rindex(')')+2:].split();birth=fields[19]
+                        if int(fields[1])!=request['thread'][0]:raise ValueError('selected child parent mismatch')
+                        if identity['pid_namespace']!=request.get('namespace',os.readlink('/proc/self/ns/pid')):raise ValueError('selected namespace mismatch')
+                        nspid=next(l.split()[1:] for l in identity['status'].splitlines() if l.startswith('NSpid:'))
+                        if int(nspid[-1])!=guest:raise ValueError('selected guest PID mismatch')
+                        samples=[v for v in identity['mapped_samples'] if v.get('path','').endswith('/launchctl') and v.get('equal') and v.get('sha256')=='def78b103b149ad6d67b2e1a9e6dd4de0e1a1b7e4e00683e5fb5f2f78bfd2f48']
+                        if not samples:raise ValueError('original launchctl bytes not sampled')
+                        if any(l.startswith('TracerPid:') and int(l.split()[1]) for l in identity['status'].splitlines()):raise ValueError('selected child already traced')
+                        config=configure_selected_child(pid,target,identity)
+                        if time.monotonic()>=deadline:raise ValueError('selection authentication exhausted remaining ceiling')
+                        if config['starttime']!=birth:raise ValueError('selected birth changed')
+                        selection=dict(**joined,pid=pid,birth=birth,identity=identity,server_lines=[l for l in text.splitlines() if 'from PID '+str(pid)+' ('+str(guest)+'),' in l]);break
+                    except (OSError,ValueError,ProcessLookupError) as error:
+                        refusals[str(error)]=refusals.get(str(error),0)+1
+            else:refusals['no joined successful spawn/705']=refusals.get('no joined successful spawn/705',0)+1
+        except (OSError,ValueError) as error:refusals[str(error)]=refusals.get(str(error),0)+1
         if selection:break
         time.sleep(.05)
+    (target/'coverage.json').write_text(json.dumps(dict(refusals=refusals,elapsed=time.monotonic()-started,selection_missing=selection is None),indent=2)+'\n')
     (target/'selection.json').write_text(json.dumps(selection,indent=2)+'\n')
     if selection is None:return
-    config=dict(directory=str(target),starttime=selection['birth'],sha256=selection['identity']['exe_sha256'],seconds=child_capture_seconds(time.monotonic()-started),compact_own_syscalls=True,own_syscalls=['recvmsg','sendmsg'],selected_unix=request['unix'])
+    config.update(seconds=child_capture_seconds(time.monotonic()-started),selected_join=child_join_reference(selection,target/'selection.json'))
     (target/'config.json').write_text(json.dumps(config,indent=2)+'\n')
-    command=['env','XSIM_RECEIVE_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',str(selection['pid']),'-x',str(Path(__file__).with_name('observe_filesystem_identity_demand.py'))]
+    command=['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',str(selection['pid']),'-x',str(Path(__file__).resolve())]
     start=time.monotonic();result=subprocess.run(command,capture_output=True,timeout=config['seconds']+10)
     for name,raw in [('stdout',result.stdout),('stderr',result.stderr)]:(target/name).write_bytes(raw)
     (target/'receipt.json').write_text(json.dumps(dict(command=command,exit_code=result.returncode,elapsed_seconds=time.monotonic()-start,stdout_sha256=hashlib.sha256(result.stdout).hexdigest(),stderr_sha256=hashlib.sha256(result.stderr).hexdigest()),indent=2)+'\n')

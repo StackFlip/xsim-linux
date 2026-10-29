@@ -1,7 +1,46 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-event5-submission-20261029-r25/report.md
-Next: Authenticate the selected returned original launchctl child's header-only Mach caller, message/options/destination and paired API return within the existing remaining time.
+Evidence: .cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/report.md
+Next: Qualify the corrected selected libnotify1023 observation against the exact installed API image and real seven-argument entry/return fixtures before its next owned capture.
+
+
+## Coordinator selected-child snapshot checkpoint, 2026-10-30
+
+The [R26 review](../.cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/coordinator-review.json) and [addendum](../.cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/coordination-addendum.md) verify all47 report and672 raw manifest entries and the exact three owned paths. R26 closes3/3. Attempt3's post-refusal stopped snapshot joins original libnotify call0x1c4e/saved return0x1c53 to host API entry bytes, options0x314003, send24/receive56 and header ID1023 with raw size0. This is no authored entry/return pair or exact RPC transaction join. Original selected child46/Linux174/birth6128396 is a historical identity, not a future target.
+
+Live strict40/41/42 precede their respective attempts; returned43 qualifies only the corrected offline source. ABI preparation disassembled baseline9bab4826 while the live API maps c0639e7f: matching entry bytes do not prove whole-image ABI equality. The real nested fixture does not enable selected-header mode and uses an eight-argument shim; pure refusal checks do not qualify the exact seven-argument mach_msg receive-buffer contract. A fresh real selected1023 success/refusal fixture and exact installed-image ABI proof must precede the new capture.
+
+Correct the original report's floor count to five inner checks plus one outer/controller check per attempt, all exit0. An earlier output collision lost exact refused assertions; preparation-limit.json records that loss, and cannot replace the missing diagnostics. The surviving suite3/returned failures and historical red suites remain. Provider/account restoration and stopped readbacks pass within their byte/mode/uid/gid scope; terminal stops, finite tails and timestamp/atime/ctime limits remain. No API return,805 completion, runtime regression or backend diagnosis follows. Original report/note preimages are retained under `.cache/large/coordinator-kernel-r26-preimage-20261030/`.
+
+
+## Selected child Mach entry snapshot; paired return unproved, 2026-10-29 r26
+
+Three original attempts close3/3 on unchanged fir5p/frozen8f06def6/server71be144d.
+Attempt1 retains null selection with duplicated executable-range sites; attempt2
+selects fresh child45 but hits E2BIG before GDB. Attempt3 joins successful spawn46/
+705 to original launchctl Linux174/birth6128396 and attaches after100.689s. Its
+stopped snapshot authenticates original libnotify call0x1c4e/return0x1c53 into host
+_mach_msg0x3e1a0, options0x314003, send24/receive56, exact raw header size0,
+ID1023, destination4867/COPY_SEND, local5123/MAKE_SEND_ONCE. The observer rejects
+size0 before authored entry/return emission. No exact RPC occurrence join, server
+right-object lifetime or public API return follows. RPC38 is neither header ID
+nor public return; no absence proves a backend cause or child-death semantics.
+
+Returned size-independent header validation and refusal diagnostics are corrected
+OFFLINE ONLY, with synthetic zero-size and refusal controls. Exact14-input strict
+40/41/42 qualify the three live revisions; final strict43 qualifies preparation,
+not a fourth run. Full failed Demand diagnostics remain; an earlier preparatory
+output collision loses its raw refused assertions, explicitly recorded in
+preparation-limit.json. R25 failures remain untouched. Frozen and returned source
+revisions stay distinct. All controller/inner floors and three independent stopped
+provider/account restorations pass. Bounds/tail unchanged, no late-death waiting.
+New parent detach receipts do not repair historical timeout/no-final-detach,
+alarm/death/tail or red-suite limits. R25/R24/R23 remain closed1/3. No Blocker
+clearance, backend, gate, metric or acceptance change. Only three granted paths;
+unstaged for parent. Evidence: .cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/report.md.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Coordinator R25 review and selected-child request grant, 2026-10-29
 
