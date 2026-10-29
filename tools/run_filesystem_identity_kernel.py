@@ -683,7 +683,7 @@ def observe_host_launchd():
         except (FileNotFoundError,ProcessLookupError):continue
     if len(targets)!=1:raise RuntimeError('one host launchd required')
     directory=DATA/'host-launchd';directory.mkdir()
-    config=configure(int(targets[0].name),directory,host=True);config['seconds']=140
+    config=configure(int(targets[0].name),directory,host=True);config['seconds']=140;config['demand']=True
     if not any(v['sha256']==sha(CANDIDATE/'host-launchd') for v in config['images'].values()):raise RuntimeError('host image mismatch')
     durable_json(directory/'config.json',config)
     return record('host-launchd-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],150)

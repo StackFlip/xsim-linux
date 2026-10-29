@@ -16,13 +16,13 @@ class BootstrapObserverTests(unittest.TestCase):
         from tools.observe_filesystem_identity_bootstrap import configure
         stat=Path('/proc/self/stat').read_text()
         maps='1000-2000 r-xp 00000000 00:01 1 /usr/lib/system/libsystem_kernel.dylib\n2000-3000 r-xp 00000000 00:01 2 /sbin/launchd\n3000-4000 r-xp 00000000 00:00 0 [vdso]'
-        macho=Mock(data=b'abcd',symbols={k:0 for k in ['_dserver_rpc_mach_msg_overwrite','_kevent','_kevent64','_kevent_qos','_kevent_id','_mach_port_get_attributes','_mportset_callback']})
+        macho=Mock(data=b'abcd',symbols={k:0 for k in ['_dserver_rpc_mach_msg_overwrite','_kevent','_kevent64','_kevent_qos','_kevent_id','_mach_port_get_attributes','_mportset_callback','_job_start','_job_start_child','_runtime_fork','_posix_spawn','__exit','_execve']})
         macho.file_offset.return_value=0
         def read(path):
             self.assertNotIn('[vdso]',str(path));return b'abcd'
         with patch('pathlib.Path.read_text',lambda path:maps if path.name=='maps' else stat),patch('pathlib.Path.read_bytes',read),patch('xsim.macho.MachO',return_value=macho):
             config=configure(os.getpid(),'/unused',host=True)
-        self.assertEqual(len(config['sites']),7)
+        self.assertEqual(len(config['sites']),13)
         self.assertIn('/sbin/launchd',config['images'])
 
     def test_missing_backing_site_is_refused(self):
@@ -51,11 +51,15 @@ __attribute__((noinline)) long transport(void *p,long o,long s,long r,long port,
 __attribute__((noinline)) long event64(long k,void*c,long n,void*e,long cap,long flags){((uint64_t*)e)[0]=6151;return 1;}
 __attribute__((noinline)) long attrs(long task,long name,long flavor,void*info,unsigned*count){return 5;}
 __attribute__((noinline)) void handler(void*ctx,void*event){}
+__attribute__((noinline)) long spawn(void*p,char*path,void*a,void*b,void*c,void*d){return 13;}
+__attribute__((noinline)) void child_exit(long code){}
+__attribute__((noinline)) long exec(char*path){return -1;}
 __attribute__((noinline)) void callback(void){count++;}
 int main(int argc,char **argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);
 FILE *f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
 uint32_t msg[6]={0,24,123,456,0,1023};transport(msg,3,24,24,456,0,msg);
 uint64_t ev[6]={0};event64(1,0,0,ev,1,0);unsigned cnt=10;attrs(1,5899,2,ev,&cnt);handler(0,ev);
+spawn(0,"/synthetic/missing",0,0,0,0);exec("/synthetic/exec");child_exit(37);
 void *block[3]={0,0,callback};
 __asm__ volatile("mov %0,%%rdi; .global callback_call; callback_call: call *16(%%rdi)"::"r"(block):"rdi","rax","rcx","rdx","rsi","r8","r9","r10","r11","memory");
 raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
@@ -75,7 +79,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                 while not launched and not ready.exists() and time.monotonic()<deadline:time.sleep(.01)
                 self.assertTrue(launched or ready.exists())
                 raw=Path('/proc',str(p.pid),'stat').read_text() if p else '() '+'0 '*20;pin=hashlib.sha256(binary.read_bytes()).hexdigest()
-                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},sites=[dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler')])
+                config=dict(pid=p.pid if p else 0,starttime=raw[raw.rindex(')')+2:].split()[19],directory=d,seconds=.3 if timed else 8,fixture_go=None if timed else str(go),images={str(binary):dict(sha256=pin,aliases=[str(binary)])},sites=[dict(address=symbols['transport'],name='transport'),dict(address=symbols['callback_call'],name='block_call'),dict(address=symbols['event64'],name='event64'),dict(address=symbols['attrs'],name='attrs'),dict(address=symbols['handler'],name='handler'),dict(address=symbols['spawn'],name='spawn'),dict(address=symbols['exec'],name='exec'),dict(address=symbols['child_exit'],name='child_exit')])
                 if launched:
                     # No target polling or attach: GDB owns the process before main.
                     config['fixture_go']=str(go)
@@ -98,6 +102,8 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(s
                     self.assertEqual(p.returncode,-11,stderr);self.assertIn(b'handled=3',stdout)
                     return
                 for kind in ['transport_entry','transport_return','callback_entry','callback_return','detach']:self.assertIn(kind,kinds)
+                self.assertEqual(next(r for r in rows if r['kind']=='spawn_return')['result'],13)
+                self.assertEqual(next(r for r in rows if r['kind']=='child_exit_entry')['entry']['args']['rdi'],37)
                 attr=next(r for r in rows if r['kind']=='attrs_return');self.assertEqual(attr['result'],5);self.assertIsNone(attr['info']);self.assertIsNone(next(r for r in rows if r['kind']=='handler_return')['result'])
                 event=next(r for r in rows if r['kind']=='event_return');self.assertEqual(event['result'],1);self.assertEqual(len(bytes.fromhex(event['bytes'])),48);self.assertEqual(int.from_bytes(bytes.fromhex(event['bytes'])[:8],'little'),6151)
                 entry=next(r for r in rows if r['kind']=='transport_entry')['entry']

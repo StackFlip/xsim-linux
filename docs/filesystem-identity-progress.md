@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim's helper lookup remains queued after host launchd receives the demand event and completes its job-start callback, with no matching message receive or lsd child observed.
-Evidence: .cache/evidence/filesystem-identity-host-event-route-20261029-r8/report.md
-Next: Authenticate the demand job and its fork child through failure or check-in, then join the pending helper lookup to its first message-sized receive.
+Blocker: Original launchd_sim's helper lookup stays queued while host launchd's per-user demand children exit with code 3 on the failed UID 1000 account-lookup branch before exec.
+Evidence: .cache/evidence/filesystem-identity-demand-child-20261029-r9/report.md
+Next: Measure the demand child's actual getpwuid(1000) result and backing account lookup before any compatible repair, then follow the pending message receive.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -364,5 +364,32 @@ and separate queued FULLPATH contract remain.
 
 Next: measure the demand child's identity and actual pre-receive outcome before
 assigning a backend repair. Preserve this producer result as its own checkpoint.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Demand-child outcome measured, 2026-10-29 r9
+
+Evidence: `.cache/evidence/filesystem-identity-demand-child-20261029-r9/report.md`.
+Run2 authenticates `com.apple.launchd.peruser.1000`, its intended `/sbin/launchd`
+program and ten fresh fork children before exec. Each executes `__exit(3)`
+from authenticated caller0x10001d509 and actually exits3. The pinned original
+host disassembly places this exit on the null getpwuid branch for UID1000.
+The backing account lookup and its lower failure are still unmeasured.
+Original launchd_sim62 remains separate. Helper133/birth3039295 sends the exact
+lookup body joined to host receive9227/set1799. No consuming message-sized receive,
+copy-out or message-handler return is observed over140.305seconds on the server
+and142.976seconds on the host. Server1358 events stay below the2000-event bound.
+No backend defect is assigned from absent events and no repair is implemented.
+
+Both attempts remain evidence. Run1 preserves child135/birth3004873's exit3,
+then its observer fails on unrelated iokitd exec after8.714seconds. Run2 narrows
+fork retention and authenticates child sites by PID.20/21 pre-attach checks pass;
+failed preparation/launcher/pycache attempts and alternate-route limits remain.
+Both independent stopped restorations pass. Same fir5p/candidate8f06def6/server71be144d;
+no provider rebuild, Apple edit, new prefix or other-owner operation. No fresh
+enumeration, receiving qualification, PORTING gate, metric or GUI acceptance.
+No broad discovery or staged hook. Coordinator's normal staged hook and commit
+remain pending. Allowed edits are unstaged; unknown concurrent work is preserved.
+Packed-layout30ae81a stays queued/offline and saved GLM restriction persists.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

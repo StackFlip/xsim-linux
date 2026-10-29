@@ -8,6 +8,10 @@ import sys
 import time
 
 
+def route_matches(queue, selected_queue, tracked):
+    return queue in tracked or selected_queue in tracked
+
+
 def run():
     import gdb
     c=json.loads(os.environ['XSIM_RECEIVER_CONFIG']);out=Path(c['directory'])
@@ -15,7 +19,7 @@ def run():
     stat=(proc/'stat').read_text()
     if stat[stat.rindex(')')+2:].split()[19]!=c['starttime']:raise ValueError('server birth changed')
     if hashlib.sha256((proc/'exe').read_bytes()).hexdigest()!=c['sha256']:raise ValueError('server image changed')
-    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;tracked={}
+    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;tracked=set()
     def emit(kind,**fields):
         nonlocal events
         events+=1
@@ -87,6 +91,7 @@ def run():
                         port=ptr(record['port'],'ipc_port');extra['queue_after']=str(port['ip_messages']);extra['membership_after']=membership(int(port['ip_messages'].address))
                     emit(self.kind,result=None if self.kind=='select_return' else reg('rax'),raw_rax=reg('rax'),entry=record,**extra);self.enabled=False;return False
                 if self.kind in ('receive','select','add','remove'):
+                    if not c.get('fixture_go') and not route_matches(reg('rdi'),reg('rsi') if self.kind=='select' else 0,tracked):return False
                     if self.kind in ('receive','select'):
                         th=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
                         state=receive_state(th);sets=owner_sets(th['task']['itk_space']);queues={x['queue'] for x in sets}
@@ -115,6 +120,9 @@ def run():
                     port=h['msgh_remote_port'].cast(gdb.lookup_type('struct ipc_port').pointer())
                     space=port['data']['receiver'];name=int(port['ip_messages']['data']['port']['receiver_name'])
                     record.update(membership=membership(int(port['ip_messages'].address)),sets=owner_sets(space),port=int(port),object=str(port['ip_object']),queue=str(port['ip_messages']),receiver=task(space),receiver_right=entry(space,name),copyin=pending.get(int(k)))
+                if self.kind=='send':
+                    tracked.add(int(port['ip_messages'].address))
+                    tracked.update(node['set'] for node in record['membership']['nodes'] if 'set' in node)
                 emit(self.kind,entry=record)
                 if True:
                     ret=int.from_bytes(bytes(inf.read_memory(reg('rsp'),8)),'little')

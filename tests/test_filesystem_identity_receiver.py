@@ -9,6 +9,12 @@ import time
 import unittest
 
 class ReceiverTests(unittest.TestCase):
+    def test_route_excludes_unrelated_nonzero_receives(self):
+        from tools.observe_filesystem_identity_receiver import route_matches
+        self.assertFalse(route_matches(99,0,{10,20}))
+        self.assertTrue(route_matches(10,0,{10,20}))
+        self.assertTrue(route_matches(99,20,{10,20}))
+
     def test_identity_delivery_signals_fault(self):
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
             out=Path(d);src=out/'fixture.c';binary=out/'fixture'

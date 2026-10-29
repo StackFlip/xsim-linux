@@ -22,7 +22,7 @@ def configure(pid, directory, helper=None, host=False):
             path=Path('/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib')
         raw=path.read_bytes();m=MachO(raw);pin=hashlib.sha256(raw).hexdigest()
         images[row[5]]=dict(sha256=pin,aliases=[str(path)])
-        offsets=([('transport',m.symbols[symbols[0]])]+([(name,m.symbols[sym]) for name,sym in [('event32','_kevent'),('event64','_kevent64'),('event72','_kevent_qos'),('event72','_kevent_id'),('attrs','_mach_port_get_attributes')]] if host else [])) if symbols else [('block_call',0xe875),('function_call',0xe890),('reply_call',0x1b41b)]
+        offsets=([('transport',m.symbols[symbols[0]])]+([(name,m.symbols[sym]) for name,sym in [('event32','_kevent'),('event64','_kevent64'),('event72','_kevent_qos'),('event72','_kevent_id'),('attrs','_mach_port_get_attributes'),('spawn','_posix_spawn'),('child_exit','__exit'),('exec','_execve')]] if host else [])) if symbols else [('block_call',0xe875),('function_call',0xe890),('reply_call',0x1b41b)]
         for name,vm in offsets:
             off=raw.find(m.data[:32])+m.file_offset(vm)
             address=int(row[0].split('-')[0],16)+off-int(row[2],16)
@@ -35,6 +35,10 @@ def configure(pid, directory, helper=None, host=False):
         raw=image.read_bytes();m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith('/sbin/launchd') and 'x' in l.split()[1])
         vm=m.symbols['_mportset_callback'];off=raw.find(m.data[:32])+m.file_offset(vm)
         sites.append(dict(name='handler',address=int(row[0].split('-')[0],16)+off-int(row[2],16),path=parent,sha256=images[parent]['sha256'],aliases=[str(image)]))
+    if host:
+        for name,sym in [('job_start','_job_start'),('job_child','_job_start_child'),('runtime_fork','_runtime_fork')]:
+            vm=m.symbols[sym];off=raw.find(m.data[:32])+m.file_offset(vm)
+            sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16),path=parent,sha256=images[parent]['sha256'],aliases=[str(image)]))
     for line in maps.splitlines():
         row=line.split(maxsplit=5)
         if len(row)!=6 or 'x' not in row[1] or not row[5].startswith('/') or (not host and not any(token in row[5] for token in ('/liblaunch', '/libdyld'))):continue
@@ -52,24 +56,28 @@ def run():
     c=json.loads(os.environ['XSIM_BOOTSTRAP_CONFIG']);out=Path(c['directory'])
     inf=gdb.selected_inferior();events=out/'events.jsonl'
     def birth(path):
-        raw=Path(path,'stat').read_text();return raw[raw.rindex(')')+2:].split()[19]
+        try:
+            raw=Path(path,'stat').read_text();return raw[raw.rindex(')')+2:].split()[19]
+        except FileNotFoundError:return None
     assert birth('/proc/%d'%inf.pid)==c['starttime']
     def emit(kind,**fields):
         t=gdb.selected_thread();key=list(t.ptid) if t else []
-        row=dict(kind=kind,unix=time.time(),thread=key,process_birth=c['starttime'],thread_birth=birth('/proc/%d/task/%d'%(inf.pid,key[1])) if key else None,**fields)
+        pid=gdb.selected_inferior().pid
+        row=dict(kind=kind,unix=time.time(),thread=key,process_birth=birth('/proc/%d'%pid) if pid else None,thread_birth=birth('/proc/%d/task/%d'%(pid,key[1])) if key and pid else None,**fields)
         with events.open('a') as f:f.write(json.dumps(row)+'\n');f.flush()
     def reg(n):return int(gdb.parse_and_eval('$'+n))
-    def memory(a,n):return bytes(inf.read_memory(a,n))
+    def memory(a,n):return bytes(gdb.selected_inferior().read_memory(a,n))
     def word(a):return struct.unpack('<Q',memory(a,8))[0]
     validated={}
     def auth(a):
-        if a in validated:return validated[a]
-        maps=Path('/proc',str(inf.pid),'maps').read_text()
+        pid=gdb.selected_inferior().pid;cache_key=(pid,a)
+        if cache_key in validated:return validated[cache_key]
+        maps=Path('/proc',str(pid),'maps').read_text()
         row=next(l.split(maxsplit=5) for l in maps.splitlines() if len(l.split(maxsplit=5))==6 and int(l.split()[0].split('-')[0],16)<=a<int(l.split()[0].split('-')[1],16))
         pin=c['images'].get(row[5])
         if pin is None:raise ValueError('unconfigured caller image '+row[5])
-        result=checked_image_site(inf.pid,maps,row[5],a,pin['sha256'],memory,pin['aliases'])
-        validated[a]=result;emit('site',site=result);return result
+        result=checked_image_site(pid,maps,row[5],a,pin['sha256'],memory,pin['aliases'])
+        validated[cache_key]=result;emit('site',site=result);return result
     def packet(a,n):
         if n<24 or not a:return None
         raw=memory(a,min(n,65536));bits,size,remote,local,voucher,mid=struct.unpack_from('<IIIIIi',raw)
@@ -122,7 +130,41 @@ def run():
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
                 if self.expected and (key,rsp)!=self.expected:return False
                 kind=self.kind
-                if kind in ('attrs','handler'):
+                if kind in ('job_start','job_child','runtime_fork'):
+                    fields=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},frames=caller_chain())
+                    if kind!='runtime_fork':
+                        fields['job']=reg('rdi');fields['raw']=memory(reg('rdi'),640).hex();fields['strings']={}
+                        for offset in range(0,640,8):
+                            try:
+                                address=word(reg('rdi')+offset)
+                                data=bytearray()
+                                for i in range(512):
+                                    b=memory(address+i,1)[0]
+                                    if not b:break
+                                    if b<32 or b>126:raise ValueError('nontext')
+                                    data.append(b)
+                                if len(data)>2:fields['strings'][str(offset)]=dict(address=address,text=data.decode())
+                            except Exception:pass
+                    if demand:
+                        fields['identity']=demand.identity(gdb.selected_inferior())
+                        if kind=='job_start':demand.choose_job(bytes.fromhex(fields['raw']))
+                    emit(kind,**fields)
+                elif kind in ('spawn','child_exit','exec'):
+                    entry=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},rsp=rsp)
+                    if kind in ('spawn','exec'):
+                        address=reg('rsi') if kind=='spawn' else reg('rdi');data=bytearray()
+                        for i in range(4096):
+                            b=memory(address+i,1)[0]
+                            if not b:break
+                            data.append(b)
+                        entry['path_hex']=data.hex()
+                    entry['caller']=word(rsp);entry['caller_auth']=auth(word(rsp))
+                    emit(kind+'_entry',entry=entry,frames=caller_chain())
+                    if kind!='child_exit':
+                        pending[(key,kind,rsp+8)]=entry;BP(word(rsp),kind+'_return',(key,rsp+8))
+                elif kind in ('spawn_return','exec_return'):
+                    emit(kind,entry=pending.pop((key,kind[:-7],rsp)),result=reg('rax'));self.enabled=False
+                elif kind in ('attrs','handler'):
                     entry=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},rsp=rsp)
                     if kind=='attrs':entry['count_in']=int.from_bytes(memory(reg('r8'),4),'little')
                     else:entry['event']=memory(reg('rsi'),32).hex()
@@ -162,7 +204,10 @@ def run():
                 failure.append(str(error));emit('error',error=str(error));return True
             return False
     for cmd in ['set pagination off','set confirm off','set print thread-events off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
-    timer=None
+    timer=None;demand=None
+    if c.get('demand'):
+        from tools.observe_filesystem_identity_demand import Demand
+        demand=Demand(emit)
     try:
         snapshot()
         for site in c['sites']:BP(site['address'],site['name'])
@@ -173,9 +218,13 @@ def run():
         resume='continue'
         while inf.pid:
             gdb.execute(resume)
+            if demand and demand.resume_stop():
+                resume='continue';continue
             if not inf.pid:break
             sig=int(gdb.parse_and_eval('$_siginfo.si_signo'))
             emit('signal',signal=sig)
+            if demand and gdb.selected_inferior().pid!=inf.pid and sig in (11,7,4):
+                resume='signal %d'%sig;continue
             if failure or sig!=5:break
             resume='signal SIGTRAP'
     except BaseException as error:emit('error',error=repr(error))
@@ -184,7 +233,9 @@ def run():
             timer.terminate();timer.wait()
         for bp in breaks:
             if bp.is_valid():bp.delete()
+        if demand:demand.close()
         if inf.pid:
+            gdb.execute('inferior %d'%inf.num,to_string=True)
             snapshot()
             emit('detach',pending=list(pending.values()),callbacks=list(callbacks.values()),result=gdb.execute('detach',to_string=True))
 
