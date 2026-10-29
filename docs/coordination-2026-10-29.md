@@ -1,5 +1,12 @@
 # Coordination, 2026-10-29
 
+## Kernel r21 committed after retained fixture failure; r22 dispatched, 2026-10-29
+
+Kernel `63fb7dd` commits the exact reviewed R21 checkpoint. The first normal staged hook runs28 and fails the unchanged Demand fork/exec fixture with “Couldn't get registers: No such process”; the sole identical-tree retry passes28. Both hooks use staged tree39fd53c100bbccdbad32a18fa80d406583f472a4, with no source/assertion change. Original failed streams and receipt survive as coordinator-staged-hook-attempt1.*, the passed retry as attempt2.* and the final canonical receipt, under `.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/`. Neither this retry nor earlier pre-attach31/32/32 establishes whole-suite green.
+
+Kernel R22 is dispatched on the fresh last404 owner/completion question, with the seven-file conditional scope grant already recorded below. Its metadata is `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/kernel-r22-dispatch.json`. A separate read-only diagnosis of the retained Demand failure writes only report/fix-brief outputs under `.cache/evidence/coordinator-kernel-demand-exit-race-20261029/`; it runs no tests or runtime commands and grants no Demand source edits to R22. Display r15, user-approved normal-Claude auxiliary r18 and HID r15 remain dispatched. The sole normal Opus pass stays fixed through81f34cb;63fb7dd queues next. Last committed metrics3972021 retain75/63/12 andGUI0/4; R20 remains the farther selected705 witness.
+
+
 ## Kernel r21 earlier404 checkpoint and scoped R22 route, 2026-10-29
 
 The [R21 review](../.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/coordinator-review.json) is ready with no blocking findings; its [report](../.cache/evidence/filesystem-identity-reply-right-child-completion-20261029-r21/report.md) preserves3/3 attempts, exact31/32/32 qualifications, the failed32 Demand qualification/identical-source retry,19 floor checks and three independently verified stopped provider/account restorations. R21 run1 measures wire804/API0/PID49 and the actual wait caller, then404/0,418/0,last404 pending before any captured705. R20 remains the farther selected705/raw35/-305 result. Fresh Linux161/birth5176372 mapping samples and the next server task_self_trap RPC prove neither the child's original instruction nor completion. No retention/right-owner/805/wait/exec/main/lsd, timing cause, regression, backend or GUI clear follows.
