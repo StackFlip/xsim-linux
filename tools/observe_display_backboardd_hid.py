@@ -118,7 +118,7 @@ def arm_loader(gdb, address, proof, emit, read, reg):
     import struct
     pid=gdb.selected_inferior().pid
     assert read(address,3)==b'\x0f\x05\xc3'
-    pending={}; completed=0; hooks=[]
+    pending={}; completed=0; hooks=[]; other={}; other_count=0
     class Return(gdb.Breakpoint):
         def __init__(self,pc,entry):
             self.entry=entry
@@ -134,9 +134,14 @@ def arm_loader(gdb, address, proof, emit, read, reg):
             self.phase=phase
             super().__init__('*'+hex(pc),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
         def stop(self):
-            nonlocal completed
+            nonlocal completed, other_count
             tid=gdb.selected_thread().ptid[1]
             if self.phase=='entry':
+                if reg('rax')!=17:
+                    if other_count<4:
+                        row=dict(thread=list(gdb.selected_thread().ptid),rsp=reg('rsp'),syscall=reg('rax'),instruction=proof(address),registers={r:reg(r) for r in ('rdi','rsi','rdx','r10','r8','r9')})
+                        other[tid]=row;other_count+=1;emit('LOADER_OTHER_ENTRY',**row)
+                    return False
                 if completed>=4:return False
                 fd=reg('rdi');offset=reg('r10');proc=Path(f'/proc/{pid}')
                 path=proc/'fd'/str(fd);st=path.stat()
@@ -157,6 +162,10 @@ def arm_loader(gdb, address, proof, emit, read, reg):
                 del hooks[2:]
                 hooks.append(Return(pc,row));pending[tid]=row
                 emit('LOADER_READ_ENTRY',**row)
+            elif tid in other:
+                row=other.pop(tid)
+                if reg('rsp')!=row['rsp']:raise RuntimeError('shared syscall return stack mismatch')
+                emit('LOADER_OTHER_RETURN',entry=row,result=reg('rax'),instruction=proof(address+2))
             elif tid in pending:
                 row=pending.pop(tid);completed+=1
                 emit('LOADER_READ_RETURN',entry=row,result=reg('rax'),instruction=proof(address+2),buffer_hex=read(row['buffer'],min(max(reg('rax'),0),256)).hex())
@@ -180,8 +189,54 @@ def watch_initialization(ready):
     raise TimeoutError('early backboardd mapping watch expired')
 
 
+def proxy_join(rows):
+    """Only a backboardd-labelled proxy with an original mapped parent qualifies."""
+    from observe_display_hid_parent import parent_mapping
+    for row in rows:
+        if row['argv'].split()!=['xpcproxy_sim','com.apple.backboardd']:continue
+        if not any(l.endswith('/RuntimeRoot/usr/libexec/xpcproxy_sim') and 'x' in l.split()[1] for l in row['maps'].splitlines()):continue
+        status=dict(l.split(':',1) for l in row['status'].splitlines() if ':' in l)
+        parent=next((p for p in rows if p['pid']==int(status['PPid']) and p['namespace']==row['namespace'] and parent_mapping(p['maps'])),None)
+        if parent is not None:return dict(proxy=row,parent=parent,nspid=status['NSpid'].split())
+    return None
+
+
+def watch_proxy(ready):
+    import signal
+    from observe_display_hid_parent import proxy_command
+    Path(ready).write_text('watching\n');end=time.monotonic()+410
+    while time.monotonic()<end:
+        joined=proxy_join(census())
+        if joined:
+            row=joined['proxy'];pid=row['pid'];token=os.pidfd_open(pid)
+            try:
+                assert Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19]==row['birth']
+                signal.pidfd_send_signal(token,signal.SIGSTOP)
+                deadline=time.monotonic()+3
+                while Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[0] not in ('T','t'):
+                    if time.monotonic()>deadline:raise TimeoutError('proxy stop')
+                    time.sleep(.001)
+                current=proxy_join(census())
+                assert current and current['proxy']['pid']==pid and current['proxy']['birth']==row['birth']
+                assert current['parent']['birth']==joined['parent']['birth']
+                maps=current['proxy']['maps']
+                line=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith('/usr/lib/dyld') and 'x' in l.split()[1])
+                image=Path(f'/proc/{pid}/root')/line[5].lstrip('/')
+                assert hashlib.sha256(image.read_bytes()).hexdigest()=='d4d4ccae837448409615f226290497e8d3ce98f3e64591df07fea67afe1e7f5f'
+                loader=int(line[0].split('-')[0],16)+960329-int(line[2],16)
+                print('PROXY_JOIN '+json.dumps(current),flush=True)
+                return subprocess.call(proxy_command(pid,loader))
+            finally:
+                try:signal.pidfd_send_signal(token,signal.SIGCONT)
+                except ProcessLookupError:pass
+                os.close(token)
+        time.sleep(.01)
+    raise TimeoutError('joined backboardd proxy not observed')
+
+
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument('--proxy-watch',type=Path);a.add_argument('--initialization-watch',type=Path);a.add_argument('--parent-watch',action='store_true');a.add_argument('--initialization',action='store_true');a.add_argument('--passive',action='store_true');a.add_argument('--pid',type=int);a.add_argument('--birth');args=a.parse_args()
+    if args.proxy_watch:raise SystemExit(watch_proxy(args.proxy_watch))
     if args.initialization_watch:raise SystemExit(watch_initialization(args.initialization_watch))
     if args.initialization:raise SystemExit(initialize(args.pid,args.birth))
     if args.parent_watch:

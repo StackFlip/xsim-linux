@@ -60,3 +60,60 @@ class Parent(unittest.TestCase):
                 self.assertEqual(m.main_address(image,0x1000),0x1123)
             with patch('xsim.macho.MachO',return_value=types.SimpleNamespace(commands=[],data=raw)):
                 with self.assertRaises(ValueError):m.main_address(image,0)
+
+    def test_proxy_exec_signals_fault_and_success(self):
+        import json
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache',prefix='proxy-exec-r14-') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture'
+            src.write_text(r'''#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+#include <errno.h>
+#include <fcntl.h>
+long rd(int,char*,long,long);long other(void);
+__asm__(".text\n.global rd\nrd:\nmov %rcx,%r10\nmov $17,%rax\n.global read_site\nread_site:\nsyscall\nret\n.global other\nother:\nxor %rdi,%rdi\nxor %rsi,%rsi\nxor %rdx,%rdx\nmov $39,%rax\njmp read_site\n");
+volatile sig_atomic_t rt,tr;
+void h(int s){if(s==SIGTRAP)tr++;else rt++;}
+int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);
+if(c>2){*(volatile int*)0=1;return 9;}
+prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);sleep(2);
+raise(SIGRTMIN+1);raise(SIGTRAP);dprintf(1,"HANDLERS %d %d\n",rt,tr);
+other();char b[4];int fd=open(v[0],O_RDONLY);rd(fd,b,4,0);close(fd);
+char *a[]={"fixture","exec","after",0};execv("/nonexistent-xsim-r14",a);
+dprintf(1,"EXEC_ERROR %d\n",errno);
+if(c>1)execv(v[0],a);
+*(volatile int*)0=1;}
+''')
+            subprocess.run(['cc','-g','-no-pie',str(src),'-o',str(exe)],check=True)
+            for success in (False,True):
+                child=subprocess.Popen([str(exe)]+(['exec'] if success else []),stdout=subprocess.PIPE)
+                try:
+                    address=int(next(l.split()[0] for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if l.endswith(' T read_site')),16)
+                    r=subprocess.run(m.proxy_command(child.pid,address),capture_output=True,text=True,timeout=20)
+                    print(r.stdout,r.stderr,flush=True)
+                    self.assertEqual(r.returncode,0,r.stderr)
+                    entries=[json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith('PROXY_EXEC_ENTRY ')]
+                    returns=[json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith('PROXY_EXEC_RETURN ')]
+                    self.assertEqual(entries[0]['path'],'/nonexistent-xsim-r14')
+                    self.assertEqual(entries[0]['argv'],['fixture','exec','after'])
+                    self.assertEqual(returns[0]['result'],-2)
+                    self.assertEqual(returns[0]['entry']['thread'],entries[0]['thread'])
+                    self.assertIn('PROXY_USER_TRAP ',r.stdout)
+                    reads=[json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith('LOADER_READ_RETURN ')]
+                    other=[json.loads(l.split(' ',1)[1]) for l in r.stdout.splitlines() if l.startswith('LOADER_OTHER_RETURN ')]
+                    self.assertEqual(len(other),1)
+                    self.assertEqual(other[0]['entry']['syscall'],39)
+                    self.assertEqual(other[0]['result'],child.pid)
+                    self.assertEqual(len(reads),1)
+                    self.assertEqual(reads[0]['result'],4)
+                    self.assertEqual(reads[0]['buffer_hex'],exe.read_bytes()[:4].hex())
+                    self.assertIn('LOADER_CALLER_RETURN ',r.stdout)
+                    self.assertIn('PROXY_EXEC_SUCCESS ' if success else 'SIGSEGV',r.stdout)
+                    output=child.stdout.read().decode()
+                    self.assertIn('HANDLERS 1 1',output);self.assertIn('EXEC_ERROR 2',output)
+                    self.assertEqual(child.wait(timeout=5),-11)
+                finally:
+                    if child.poll() is None:child.kill();child.wait()
+                    child.stdout.close()

@@ -169,6 +169,79 @@ def watch(ready, loader=False):
         time.sleep(.001)
     raise TimeoutError('original mapped launchd_sim not observed')
 
+def proxy_command(pid, loader=None):
+    command=gdb_command(pid)
+    idx=command.index('catch syscall exit_group')
+    command[idx:idx]=['catch syscall execve execveat','-ex','catch exec','-ex',"python import sys;sys.path.insert(0,"+repr(str(Path(__file__).resolve().parent))+");import observe_display_hid_parent as p;p.EXEC_CATCH=gdb.breakpoints()[-1].number",'-ex']
+    return [x.replace('p.resume()', 'p.proxy_resume('+repr(loader)+')') for x in command]
+
+
+def proxy_resume(loader=None):
+    """Bounded exec syscall pairs; ordinary RT/trap delivery stays explicit."""
+    import gdb
+    import hashlib
+    import struct
+    from observe_display_backboardd_hid import arm_loader
+    pid=gdb.selected_inferior().pid
+    def reg(name):return int(gdb.parse_and_eval('$'+name))
+    def read(a,n):return bytes(gdb.selected_inferior().read_memory(a,n))
+    def proof(pc):
+        maps=Path(f'/proc/{pid}/maps').read_text()
+        line=next(l.split(maxsplit=5) for l in maps.splitlines() if int(l.split('-')[0],16)<=pc<int(l.split()[0].split('-')[1],16))
+        path=Path(f'/proc/{pid}/root')/line[5].lstrip('/')
+        return checked_image_site(pid,maps,line[5],pc,hashlib.sha256(path.read_bytes()).hexdigest(),read)
+    def emit(kind,**row):
+        gdb.write(kind+' '+json.dumps(dict(pid=pid,monotonic=time.monotonic(),**row))+'\n');gdb.flush()
+    if loader is not None:arm_loader(gdb,loader,proof,emit,read,reg)
+    events=[];pending={};completed=0
+    def stop(event):events.append(event)
+    gdb.events.stop.connect(stop)
+    os.kill(pid,signal.SIGCONT);action='continue'
+    emit('PROXY_ARMED',loader=loader)
+    try:
+        while gdb.selected_inferior().pid:
+            events.clear();gdb.execute(action);action='continue'
+            if not gdb.selected_inferior().pid:break
+            if not events:break
+            event=events[-1]
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'))
+            code=int(gdb.parse_and_eval('$_siginfo.si_code'))
+            emit('PROXY_STOP',event=type(event).__name__,signal=signo,code=code,details=getattr(event,'details',{}))
+            if signo==5 and code<=0:
+                emit('PROXY_USER_TRAP',code=code);action='signal SIGTRAP';continue
+            if signo!=5:break
+            if any(b.number==globals().get('EXEC_CATCH') for b in getattr(event,'breakpoints',())) or getattr(event,'details',{}).get('reason')=='exec':
+                emit('PROXY_EXEC_SUCCESS',pending=list(pending.values()),maps=Path(f'/proc/{pid}/maps').read_text(),exe=os.readlink(f'/proc/{pid}/exe'));break
+            syscall=reg('orig_rax');tid=tuple(gdb.selected_thread().ptid)
+            if syscall not in (59,322):
+                emit('PROXY_BOUNDARY',syscall=syscall,proof=proof(reg('rip')));break
+            if reg('rax')==-38 and tid not in pending:
+                if completed>=2:raise RuntimeError('two exec pair bound reached')
+                path=reg('rdi' if syscall==59 else 'rsi');argv=reg('rsi' if syscall==59 else 'rdx')
+                def string(a):
+                    data=bytearray()
+                    for i in range(4096):
+                        b=read(a+i,1)
+                        if b==b'\0':return data.decode('utf-8','backslashreplace')
+                        data.extend(b)
+                    raise ValueError('exec string exceeds bound')
+                arguments=[]
+                for i in range(16):
+                    ptr=struct.unpack('<Q',read(argv+8*i,8))[0]
+                    if not ptr:break
+                    arguments.append(string(ptr))
+                row=dict(thread=tid,rsp=reg('rsp'),syscall=syscall,path=string(path),argv=arguments,
+                         registers={r:reg(r) for r in ('rax','rdi','rsi','rdx','r10','r8','r9')},proof=proof(reg('rip')-2))
+                pending[tid]=row;emit('PROXY_EXEC_ENTRY',**row)
+            elif tid in pending:
+                row=pending.pop(tid);completed+=1
+                if reg('rsp')!=row['rsp']:raise RuntimeError('exec return stack mismatch')
+                emit('PROXY_EXEC_RETURN',entry=row,result=reg('rax'),proof=proof(reg('rip')))
+            else:
+                emit('PROXY_EXEC_UNPAIRED',syscall=syscall,result=reg('rax'),proof=proof(reg('rip')));break
+    finally:gdb.events.stop.disconnect(stop)
+
+
 if __name__=='__main__':
     a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);a.add_argument('--loader',action='store_true');args=a.parse_args()
     raise SystemExit(watch(args.ready,args.loader))

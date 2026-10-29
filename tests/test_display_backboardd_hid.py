@@ -45,3 +45,12 @@ class Lifecycle(unittest.TestCase):
                 initialize.assert_called_once_with(1,'2')
             with patch.object(observer.time,'monotonic',side_effect=[0,411]):
                 with self.assertRaises(TimeoutError):observer.watch_initialization(ready)
+
+    def test_proxy_join_requires_parent_namespace_and_mapping(self):
+        from observe_display_backboardd_hid import proxy_join
+        parent=dict(pid=12,birth='1',namespace='pid:[1]',maps='1000-2000 r-xp 0 00:01 3 /original/RuntimeRoot/sbin/launchd_sim',argv='parent')
+        proxy=dict(pid=13,birth='2',namespace='pid:[1]',maps='1000-2000 r-xp 0 00:01 4 /original/RuntimeRoot/usr/libexec/xpcproxy_sim',argv='xpcproxy_sim com.apple.backboardd',status='PPid: 12\nNSpid: 13 7\n')
+        self.assertEqual(proxy_join([parent,proxy])['nspid'],['13','7'])
+        self.assertIsNone(proxy_join([dict(parent,namespace='pid:[2]'),proxy]))
+        self.assertIsNone(proxy_join([parent,dict(proxy,argv='xpcproxy_sim com.apple.logd')]))
+        self.assertIsNone(proxy_join([parent,dict(proxy,maps='')]))

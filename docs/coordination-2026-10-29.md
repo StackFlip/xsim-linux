@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## HID r14 cleanup-time loader receipt and next operation, 2026-10-29
+
+Metrics `3972021` integrates7899ecb/7a20ab7/3b95147/ddf0367 with75/63/12,GUI0/4,4690 result pins/249 history; cached HTML SHA30df56ae3db680ae8835f624d02877ac92b1cc7e338831e5e5a05d246cd181b4. Auxiliary r18 resumes on normal Claude under the one-brief exception `de01f86`, with one prior attempt used and at most2 remaining; metadata explicitly fastMode:false. Kernel r21 and display r15 continue.
+
+HID r14's [report](../.cache/evidence/display-backboardd-hid-proxy-exec-20261029-r14/report.md) and [review](../.cache/evidence/display-backboardd-hid-proxy-exec-20261029-r14/coordinator-review.json) authenticate proxy23897/birth5244451 host Darling dyld syscall execution and four original dyld_sim descriptor/read/caller returns4096/4096/12/8, all after cleanup begins. They establish neither execution of Apple bytes, original proxy instructions, natural startup nor backboardd exec/LC_MAIN/HID delivery. Earlier shared-stub misclassification, MemoryError, deliberate interruption, qualification generations and terminal cleanup errors remain. Strict34/16 and final private-index staged34 stay separate; the coordinator normal hook is pending.
+
+The [addendum](../.cache/evidence/display-backboardd-hid-proxy-exec-20261029-r14/coordination-addendum.md) holds the proposed PORTING row; the original manifested gate file stays unchanged. The [next brief](../.cache/evidence/display-backboardd-hid-proxy-exec-20261029-r14/next-owned-brief.md) permits a new R15 topic/archive selector, explicit controller phases and one bounded post-read operation within the same six paths. R14 is exhausted3/3. Recorded independent idle receipts retain6816/6831 resources and lifetimes within their stated limits. Next measures the fresh proxy's following operation before cleanup; historical reads or argv/maps cannot substitute for execution. No whole-suite, metrics or GUI clear follows.
+
+
 ## User exception: auxiliary r18 on normal Claude, 2026-10-29
 
 The user explicitly selects “Allow Claude for this brief, normal speed.” This supersedes the auxiliary route hold recorded at1eab603/23e1fe4 only for the preserved unchanged r18 brief; it changes neither generic routing nor the user's GLM restriction. `.cache/evidence/coordinator-auxiliary-r18-filter-20261029/{claude-user-exception.json,claude-handoff.md}` pins the original technical SHA d925ba0bf491926134965bacceb7e6bfa8ff6d9ae67cb7ca9786d4f723378a28 and original dispatch SHA19ff1aee54f69b1d51e6162504e9b20656ffe8ed6bca4019e4181920a4accc7f.

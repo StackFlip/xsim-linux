@@ -1,7 +1,46 @@
 ## Status
 Blocker: Original launchd_sim returns 0 from spawning the backboardd proxy, but no original backboardd executable or startup is observed; registrar endpoint-find has no return before SIGALRM.
-Evidence: .cache/evidence/display-backboardd-hid-parent-continuation-20261029-r13/report.md
-Next: Measure the namespace-joined backboardd proxy's next exec or loader operation, preserving the missing backboardd main and enclosing endpoint-find return.
+Evidence: .cache/evidence/display-backboardd-hid-proxy-exec-20261029-r14/report.md
+Next: Measure the fresh backboardd-labelled proxy's operation after loading dyld_sim before cleanup, preserving missing original backboardd main and enclosing endpoint-find return.
+
+## Auxiliary HID proxy loader, 2026-10-29 round 14
+
+Evidence: `.cache/evidence/display-backboardd-hid-proxy-exec-20261029-r14/report.md`.
+Three attempts exhaust the allowance on unchanged6816/6831. Final attempt joins
+parent22879/birth5205760 and proxy23897/birth5244451, NSpid23897/2083,
+PPid22879/namespace4026534025. During cleanup, authenticated Darling dyld's
+shared syscall stub records39/2083,186/2083,14/0,46/16 and four syscall17 reads
+of original dyld_sim (SHA45e2b52a): offsets0/16384/656304/656316, counts and
+actual returns4096/4096/12/8. Descriptor inode/device/hash/sample and mapped
+instruction/caller/actual same-thread/RSP return joins pass. This measures
+cleanup-time host loading, not execution of original dyld_sim/xpcproxy_sim,
+backboardd exec/main/startup or input. No exec event or parent main/spawn hook
+hit is captured; R13 spawn0 and late-main ambiguity remain historical.
+
+Attempts1/2 expose the shared-stub assumption: zero-buffer non-read operations
+are wrongly labelled reads and error before a valid return. Attempt2 is
+intentionally SIGINT-interrupted after1's failure; both errors remain. Corrected
+hooks require syscall17 and separately bound other operations. Synthetic getpid,
+real read/caller return, failed/successful exec, RT/trap and fault controls pass.
+Strict34/16 precedes attempt3; initial34/16 and an output-path refusal remain.
+Final-source private-index staged34 passes with shared-index equality; earlier
+normal34/private34 and inherited combined37/fixture8/primary32/strict32-16/
+historical32 remain separate. Initial private check observed concurrent shared
+index drift. Corrected fixture tests/helper and all frozen dependencies remain
+read-only; no broad discovery or full-suite claim.
+
+All12 disk floors pass; all unregister1/unload0, controller1/254/1 and terminal
+GDB no-register/proc0 errors after cleanup kill are retained. Registrar1/3 exits1
+at123.374135/125.799439s; lower lookup0 and missing enclosing endpoint-find
+before SIGALRM remain separate. Original limits120/130/160/240/410 hold; cleanup
+adds elapsed time. Independent before/after1/after2/final checks pass on retained
+lifetimes, providers/power/alias/read-only mounts and absent originals/tracers/
+sockets. R8's158 hashes and R11 mapped/read256/R12 missing-candidate witnesses
+remain. No backend, gate, metrics or acceptance change; Blocker stays unchanged.
+Only the six granted files change; coordinator owns staging/commit/shared docs.
+Next measures the operation after these reads in a fresh lifetime before cleanup.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary HID parent continuation, 2026-10-29 round 13
 
