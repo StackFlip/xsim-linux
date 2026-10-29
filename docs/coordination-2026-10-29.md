@@ -1,5 +1,56 @@
 # Coordination, 2026-10-29
 
+## Coordinator results and next dispatch, 2026-10-29
+
+Committed auxiliary `9447833` retains r2's authenticated lsd attachment with
+zero executed events and a pread64 sample, without a read return or atomic fd
+lineage. Warm replay `3f53b82` then executes original lsd 164/birth2246020
+LC_MAIN at 0x100000718. Five tasks sample recvmsg and one epoll_wait; incomplete
+stacks identify neither the original caller nor a backend cause. No fresh
+userContainerURL request/reply, external return or volume receiving is measured.
+Evidence is `.cache/evidence/native-lsd-current-operation-20261029-r2/report.md`
+and `.cache/evidence/native-lsd-current-operation-20261029-r3/report.md`.
+Each verifies 594 frozen files and six returned hashes; unchanged retry passes 137
+focused checks. Failed qualifications remain; neither establishes a green full
+suite. Independent provider/device/exposure/account restoration passes and each
+result ends auxiliary stopped, exit 137, without full mutable-prefix equality.
+
+Kernel `642f8e1` passes the authored public 46-row table and packed 12-byte FSID
+[1,91493] component. Final original launchd_sim 65/start2222215 completes check-in;
+the spawn helper exits1 after 121.442seconds. Twelve samples show main 65 in
+rt_sigsuspend, workers 81/87 in recvmsg, worker 82 running and worker 88 in
+rt_sigsuspend. No lsd child, selected-URL request or original CSI/VolumeID/FSNode
+receiving is observed. Candidate 8f06def6 remains receiving-unqualified and was
+not handed to another owner. Earlier SIGILL, setup and broad-route failures
+remain historical attempts. Evidence is
+`.cache/evidence/filesystem-identity-recipient-route-20261029-r2/report.md`
+and `finalization.json`. All 933 frozen files and eight returned hashes verify;
+56 focused executions pass with 14 lifecycle skips. Full discovery is interrupted
+after 1039.778seconds, exit -15; separate discovery reproduces three signal-observer
+failures in four tests. No green full suite follows. Independent provider and
+added-dependency restoration passes; kernel ends stopped. The initial timestamp
+gap and reused-verifier label correction remain explicit limits.
+
+Metrics `1c17cc7` incorporates auxiliary r2; `5cfcdfe` incorporates kernel r2.
+Counts stay 74 new, 63 cleared, 11 remaining and all four acceptance checks false.
+The metrics child independently refreshes auxiliary r3's main-entry scope.
+Current live owner continuations, with no committed results claimed here, are:
+
+- Kernel `.cache/evidence/filesystem-identity-parent-operation-20261029-r3/`
+  measures the actual parent initialization caller and request completion.
+- Auxiliary `.cache/evidence/native-lsd-receive-owner-20261029-r4/`
+  identifies the receive caller, then the actual user-container request/return.
+- Display `.cache/evidence/display-preferences-core-services-20261029-r2/`
+  follows the CoreServices operation after preferences consumption.
+
+Existing source WIP stays with those owners. This offline bookkeeping operates
+no containers, stages nothing and leaves commit pending coordinator. The next
+trigger is a committed owner result, metrics refresh or provider stop. Provider
+stops follow CLAUDE.md; saved stops and GLM small-task-only through
+2026-11-02T10:00Z remain in force. This research child starts no fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## User-authorized resume after coordinator capacity stop
 
 The latest user explicitly reauthorizes Codex and resumes from
