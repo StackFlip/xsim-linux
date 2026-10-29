@@ -30,12 +30,14 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed kernel `4a574b2`,
-display `2166b3e` and auxiliary `1f1ed47` on 2026-10-29, from metrics checkpoint
-`2cbf0e3`. Kernel r8 authenticates the public demand event and successful void
+display `5b55edc` and auxiliary `1f1ed47` on 2026-10-29, from metrics checkpoint
+`4be94b5`. Kernel r8 authenticates the public demand event and successful void
 callback's job-start route, without consuming the pending lookup. This is an
 observation checkpoint, with no original-process advancement, distinct new
 obstacle or numerical clear. Auxiliary r6 retains its executed libxpc scope.
-Committed display `5b55edc` is queued next; live kernel r9, display r7 and auxiliary r7 stay excluded.
+Display r6 measures synchronous bootstrap and false registration, without clearing
+the installed rejection; mapping distinctness stays held. Live kernel r9, display r7
+and auxiliary r7 stay excluded.
 Packed-layout contract `30ae81a` is read-only preparation with no installed repair.
 The balance remains 75 new, 63 cleared and 12 remaining; it is not the number of
 index rows or tree nodes. October 29 still adds one and clears one. Historical
@@ -1379,6 +1381,128 @@ as6a66dd6. Kernel r6 is integrated below. The auxiliary measured trigger is a qu
 request, complete response and actual external return in one lifetime within
 unchanged bounds, preserving these caller witnesses. Stops return to coordinator
 under CLAUDE.md with the saved GLM restriction through2026-11-02T10:00Z.
+
+### Display false branch database r6, 2026-10-29
+
+Offline reconciliation from4be94b5 integrates committed display5b55edc source
+and note only. Kernel4a574b2 and auxiliary1f1ed47 retain their scopes. Live
+kernel r9/display r7/auxiliary r7 are excluded. Contract30ae81a remains offline
+and uninstalled. Entry HTML SHA256 is
+`6983ea6342e85e2e4573437d9bf2a5c74aa9e28bddaa05b252fabb27b72eacd4`.
+
+Original lsd9996/main-thread birth2882368 repeats the installed FULLPATH
+rejection, nil directory and Cocoa256 on provider202ba975/display-l10-prefix.
+Original CoreServices SHA256 is
+`f5c71c6e76b7564fac5342fb7be146862975ee07694aac8bd2c32f0f3e5207be`;
+provider snapshot SHA256 is
+`202ba9754324eb33ec12ad76b59a994734e4a03e500c5e856c48ff92f5cd9806`.
+Frozen provider/capsule snapshot bytes and four capsule files verify offline.
+After actual isLightweightSystemServer AL0, CoreServices+0x1706e7 calls
+userContainerURL on the same defaults receiver140266617993968. At+0xc166e
+container_query_get_single_result receives query124966398871744 and returns
+container124966394682880 at+0xc1673. Authenticated intervening instructions
+preserve that result in R15 and pass it to container_get_path. Its return at
++0xc1687 supplies this actual path:
+`/Volumes/SystemRoot/mnt/DATA/xsim-linux-cache/display-liblaunch-spawn-contract-20261027-r1/device/data/Containers/Data/InternalDaemon/2E2E636F-5076-4DB0-8CDE-98D15D03E69F`.
+The getter entry is not a separate stop; no lower wire payload is decoded.
+userContainerURL returns140263933630576 at+0x1706ed; objc_release at+0x1706f8
+consumes exactly that object after retain-autoreleased-return. URL private
+contents remain undecoded; lower errno0 samples are not API results.
+
+sharedServerInstance returns context140266618001248, SetDatabaseExecutionContext
+consumes it and DatabaseExecutionContext returns it. That exact context is the
+beginServerDBBootstrap: receiver at+0x170815 and entry+0x37407, with block
+140737486257264 and output140737486257416 initially00. The actual selector
+_perThreadContextsLock_createPerThreadContextForThisThread at+0x3744d uses
+that receiver and returns140263933630008 at+0x37453. At+0x3746a the same block
+calls original invoke124967279791304. Callback initWithIOQueue: uses builder
+140265275813408 and queue140265275815520 and returns the same builder.
+createAndSeedLocalDatabase: executes at+0x170d35 with that builder/output;
+its actual return at+0x170d38 has output01. Callback returns at+0x3746d;
+synchronous bootstrap returns void at+0x17081a retaining01. Raw RAX samples
+4612230909487289737,0,124967250624552 respectively are not API status.
+All new sites have original mapped-image hashes, live byte authentication and
+matching main-thread birth. Identity assertions pass. Static disassembly pins
+the01 write at+0xb79dc before asynchronous seeding dispatch. Async completion
+remains unmeasured; a synchronous return/flag proves no completed seeding.
+
+Original Preferences registerApplication: at CoreServices+0x1bcaa2 now returns
+Boolean0, measured as unsigned-char objc_msgSend by the committed helper at
+`tools/display_ls_client.c:40`. Logs show mapdb mapping retries0 through9 and
+Cocoa4097 for com.apple.lsd.mapdb. The later applicationProxyForIdentifier:
+returns0x7a44e97054c0 but its original description is INVALID. This is false
+registration, not OSStatus success. The earlier helper exit1 remains separate.
+The late API return occurs within unchanged bounds before controller cleanup.
+
+Counting decision: no new blocker and no clear. Compare SpringBoard r41's
+context-lock owner waiting for a mapdb reply, r48/r49/r51's carrier readiness/
+merge/service-launch scopes without selected consuming receive, held registration
+-43 and earlier enumeration Cocoa256/POSIX45. No producer/transport/consumer
+join proves this display mapping failure equal to or distinct from those waits
+or the installed rejection. Error4097 alone supplies no backend cause. Follow
+the earlier held-ENOENT precedent: count only after a distinct producer is
+joined, as80ebb11 did for options0x29/0x25 and FULLPATH. A newly observed API
+return or01 flag clears no obstacle. Keep mapping failure held, preserve the
+80ebb11 count,6370606 shared-memory consumption, earlier error conversions,
+FILEID/PARENTID receiving and every other receiving hold. The ledger remains
+75 new/63 cleared/12 remaining over18 daily rows, October29 one new/one clear,
+GUI0/4; CSV is byte-identical to4be94b5. No extra tree blocker is counted.
+
+The593-file source2 manifest and all eight returned hashes verify against
+frozen bytes and git5b55edc, including unchanged allowed files and report.
+Qualification pins36 inputs plus stdout/stderr. Source/qualification SHA pins
+are distinct from actual result evidence.111 pre-attach and14 affected checks
+pass. The child separately ran115 hook checks with its private index; the
+coordinator's115 normal staged checks are a separate scope, never summed.
+The fixture preserves SIGRTMIN+1, int3 and final SIGSEGV. No full suite ran.
+Missing PYTHONPATH/image/bridge inputs, interrupted symlink-following copy,
+corrected fixture-key failure and missing original1 output directory are
+preparation refusals, not original attempts. Only original2 launches originals.
+Command/environment, exit0 and1059.305s remain recorded. Fresh entry-auth4
+verifies accepted9360/server9368 and bridge2975466; no prior output or published
+receipt was overwritten. Predecessor report/returned hashes/join/static pins verify.
+
+Observer ends following-operation/error null and detaches. Authenticated
+controller SIGTERM uses existing cleanup, ending failure null but broader
+observation_qualified false for incomplete readiness witnesses. Five reversals
+exit0, candidate ECHILD and error-free observer cleanup remain separate facts.
+Backend128MiB cap/truncation persists. Automatic and independent restoration
+pass accepted supervisor10391/birth2941476 and server10399/birth2941494,
+ten providers,687 assets and owner/Mach/input/quiet census. Live bridge2975466
+retains its inhibitor. Prior restoration failures and bridge loss remain history.
+Saved stops and GLM small-task-only through2026-11-02T10:00Z persist.
+
+Evidence: `.cache/evidence/display-false-branch-database-20261029-r6/`
+`report.md`, `returned-hashes.json`, `database-operation-join.json`,
+`source-manifest.json`, `qualification.json`, `registration-log.stdout`,
+`restoration.json`, `final-verification.json`, `analysis-inputs.json`,
+`predecessor-pins.json`, `preparation-history.json`, `staged-hook.json`,
+`affected-tests2.stderr`, `run2-command.json`, `run2-host.json`,
+`lifecycle-summary.json`, `independent-restoration.json`, `installed-lineage.json`
+and linked receipts. No containers, source edits, browser or full-suite tests
+are part of this refresh. Index/staging and commit remain coordinator-owned.
+Offline validation passes593 frozen source files, eight committed-file/report
+hashes,36 qualification inputs and both output pins, five linked result-file
+hash pairs, four predecessor pins, disassembly/source-log joins and frozen
+provider lineage. Independent restoration receipt and its five command exits
+verify. All18 dates/daily/cumulative arithmetic and embedded chart rows match;
+67 Markdown links/anchors resolve. Node VM executes the actual JavaScript with
+a synthetic DOM:100 unique nodes/99 rooted acyclic edges,15 inferred links,
+four stale markers, all100 hovercards/ancestry, search, critical/open filters,
+collapse/expand, chart toggle, Start/Now/Fit, zoom and pan pass. This is offline
+logic validation, with no browser rendering or layout claim. The coordinator
+commit records the refreshed HTML digest. No previous outputs are rewritten.
+The scoped HTML correction also updates the goal and owner hovercards, entry
+and owner commits, exclusions, committed display-note reference and counting
+rationale. Embedded result pins now include the r6 report, operation join,
+qualification outputs, lineage, restoration, source manifest, affected tests,
+private-index hook and committed source/note bytes. Historical pins and scopes
+remain available. All 100 nodes and their inferred/stale markings are retained.
+Auxiliary r7 has returned but remains queued for later reconciliation.
+Next trigger is committed original asynchronous seeding/mapdb endpoint evidence
+joining the post-bootstrap operation to the client's mapping failure and false
+registration, or separately returned owner evidence. Recompare held identities
+before any numerical change.
 
 ### Display database bootstrap r5, 2026-10-29
 
