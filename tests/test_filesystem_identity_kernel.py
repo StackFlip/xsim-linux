@@ -77,3 +77,16 @@ class EvidenceRunnerTests(unittest.TestCase):
     def test_prefix_socket_length_refuses_before_install(self):
         runner.validate_prefix_length(Path('/mnt/DATA/xsim-linux-cache/fir2/prefix'))
         with self.assertRaises(ValueError):runner.validate_prefix_length(Path('/mnt/DATA/xsim-linux-cache/filesystem-identity-recipient-route-20261029-r2/route2/prefix'))
+
+    def test_reuse_authenticates_prior_snapshot_and_prefix(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            root=Path(work);prefix=root/'prefix';prefix.mkdir()
+            (root/'original-pins.json').write_text(json.dumps(dict(provider_snapshot_sha256=runner.CANDIDATE_PIN)))
+            (root/'server-identity.json').write_text(json.dumps(dict(process=dict(argv=['darlingserver',str(prefix)]))))
+            with patch.object(runner,'REUSE_RECEIPT',root),patch.object(runner,'DATA',root):
+                runner.prepare_run_prefix(prefix)
+                self.assertFalse(json.loads((root/'prefix-reuse.json').read_text())['new_prefix'])
+                with self.assertRaises(RuntimeError):runner.prepare_run_prefix(root/'other')
+            with patch.object(runner,'REUSE_RECEIPT',None):
+                with self.assertRaises(RuntimeError):runner.prepare_run_prefix(prefix)

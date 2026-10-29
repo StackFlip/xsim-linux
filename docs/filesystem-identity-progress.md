@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim has no observed lsd child after the bootstrap spawn request; its main thread waits for a signal while another initialization worker is running.
-Evidence: .cache/evidence/filesystem-identity-recipient-route-20261029-r2/report.md
-Next: Qualify an all-thread capture of launchd_sim initialization and bootstrap request completion, then measure the same URL through CSI mount selection, VolumeID and FSNode with the narrow public route.
+Blocker: Original launchd_sim completes its main dispatch setup and its compatibility event manager exchanges semaphore requests, but the bootstrap spawn helper exits1 without an observed lsd child or an identified pending bootstrap callback.
+Evidence: .cache/evidence/filesystem-identity-parent-operation-20261029-r3/report.md
+Next: Authenticate the pending bootstrap message destination and original callback entry/return before diagnosing a backend or measuring lsd filesystem selection.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -152,5 +152,35 @@ timestamp gap remains; a companion receipt corrects the first four reused
 verifiers' misleading no-install label. No source or evidence generation is
 silently replaced. No delegate, staging, index mutation, commit or push.
 Commit remains pending coordinator review.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Parent current operation, 2026-10-29
+
+Evidence: `.cache/evidence/filesystem-identity-parent-operation-20261029-r3/report.md`.
+The same frozen8f06def6 composition and fir5p prefix were reused. Public component
+count/fill still succeeds on46 rows with packed FSID [1,3460063467] in the new
+epoch. Stat/private/extended exclusions remain. Original launchd_sim87/start2291707
+checks in; the helper exits1 in122.151s with no observed lsd child.
+
+One qualified continuation attempt times out after arming; the corrected qualified
+capture/detach replay records all five threads. Main has pthread termination below
+Apple libdispatch and original main return0x10001044d. Thread119's actual return
+PCs identify semaphore_signal through the preserved adapter's event_manager.
+Other workers show creator/semaphore_wait, manager/semaphore_timedwait and a
+libdispatch BSD gateway caller. Server signal/wait replies repeatedly return0.
+No semaphore backend failure or framework initialization hang is diagnosed.
+The timed attach authenticates the parent, but does not authenticate a bootstrap
+message receipt. Pending payload, destination, original callback and return stay
+unmeasured. GDB's namespace warning and limited automatic unwinding are retained.
+No original selected URL, CSI, VolumeID, FSNode or acceptance gate advances.
+
+Eight affected runner tests and two final synthetic observer tests pass; all four
+Python files compile. No full discovery was repeated; the prior full-suite and
+three signal-observer failures remain. Ten provider hashes and accepted marker
+are independently restored, added dependency absent, xsim-native stopped.
+Only the five allowed files are returned. No shared-index mutation, commit or
+push. Commit pending coordinator. No provider stop or delegation occurred.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

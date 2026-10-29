@@ -302,6 +302,8 @@ def verify_stopped_owner():
 PRECEDING=LARGE/'filesystem-identity-recipient-route-20261029-r1'
 CANDIDATE=PRECEDING/'diagnostic-provider-r2'
 RUN_PREFIX=None
+REUSE_RECEIPT=None
+PARENT_QUALIFICATION=None
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -369,9 +371,9 @@ def recipient_inner(action):
         if target.name in ['darlingserver','mldr','dyld','launchd']:target.chmod(0o755)
     durable_json(DATA/'installed.json',{str(p):sha(p) for p in replacements})
     prefix=RUN_PREFIX or DATA/'prefix'
-    checked_reverse('clone-prefix',['cp','-a','--reflink=always',str(LARGE/'native-sandbox-v54-r1-prefix'),str(prefix)])
+    prepare_run_prefix(prefix)
     marker=prefix/'.init.pid'
-    if marker.exists():marker.rename(prefix/'.init.pid.preceding')
+    if marker.exists() and not REUSE_RECEIPT:marker.rename(prefix/'.init.pid.preceding')
     runtime=DATA/'runtime';runtime.mkdir()
     checked_reverse('runtime-mount',[str(LARGE/'apfs-fuse/build/apfs-fuse'),'-o','ro','/runtime-image.dmg',str(runtime)])
     rt=runtime/'root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot'
@@ -425,7 +427,15 @@ def recipient_inner(action):
         command=relocate(spec['exact_command'])
         command=[v.replace(str(LARGE/'bootstrap-container-manager-startup-20261027-r1/capture/caller'),str(DATA/'caller')) for v in command]
         (DATA/'caller').mkdir()
-        record('original-request',command,150)
+        if PARENT_QUALIFICATION:
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                request=pool.submit(record,'original-request',command,150)
+                time.sleep(12)
+                observe_pending_parent()
+                request.result()
+        else:
+            record('original-request',command,150)
         # Record current original process identity and each thread's syscall,
         # without ptrace or a signal-changing observer.
         samples=[]
@@ -458,7 +468,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)
@@ -494,3 +504,41 @@ def prepare_launch_data(root,prefix,label):
 def validate_prefix_length(prefix):
     for suffix in ['.darlingserver.sock','var/run/shellspawn.sock']:
         if len(os.fsencode(prefix/suffix))>=108:raise ValueError('owned prefix exceeds Unix socket pathname limit')
+
+
+def prepare_run_prefix(prefix):
+    """Reuse only the recorded identical composition; never clone into an old tree."""
+    if REUSE_RECEIPT:
+        prior=Path(REUSE_RECEIPT)
+        pins=json.loads((prior/'original-pins.json').read_text())
+        entry=json.loads((prior/'server-identity.json').read_text())
+        if pins['provider_snapshot_sha256']!=CANDIDATE_PIN or entry['process']['argv'][1]!=str(prefix):
+            raise RuntimeError('reuse composition mismatch')
+        if prefix.is_symlink() or not prefix.is_dir():raise RuntimeError('reuse prefix absent or redirected')
+        durable_json(DATA/'prefix-reuse.json',dict(prefix=str(prefix),predecessor=str(prior),snapshot=CANDIDATE_PIN,new_prefix=False))
+    else:
+        if prefix.exists():raise RuntimeError('existing prefix requires authenticated reuse')
+        checked_reverse('clone-prefix',['cp','-a','--reflink=always',str(LARGE/'native-sandbox-v54-r1-prefix'),str(prefix)])
+
+
+def observe_pending_parent():
+    """Authenticated current parent only, after the real request has been issued."""
+    from tools.build_filesystem_identity import sha
+    receipt=json.loads(Path(PARENT_QUALIFICATION).read_text())
+    observer=Path('/workspace/tools/observe_filesystem_identity_parent.py')
+    if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('observer qualification mismatch')
+    targets=[]
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdigit():continue
+        try:
+            maps=(proc/'maps').read_text()
+            paths={f[5] for l in maps.splitlines() if len(f:=l.split(maxsplit=5))==6 and 'x' in f[1] and f[5].endswith('/sbin/launchd_sim')}
+            if paths:targets.append((proc,paths))
+        except (FileNotFoundError,ProcessLookupError):continue
+    if len(targets)!=1:raise RuntimeError('one mapped original parent required')
+    proc,paths=targets[0]
+    if len(paths)!=1:raise RuntimeError('ambiguous parent image')
+    raw=(proc/'stat').read_text()
+    config=dict(starttime=raw[raw.rindex(')')+2:].split()[19],image=paths.pop(),sha256=json.loads((DATA/'original-pins.json').read_text())['launchd_sim'],seconds=0)
+    durable_json(DATA/'parent-observation-boundary.json',dict(config=config,stat=raw,maps=(proc/'maps').read_text(),request_issued=True,unix=time.time()))
+    record('parent-current-operation',['env','XSIM_PARENT_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],30)
