@@ -1,7 +1,48 @@
 ## Status
 Blocker: Original launchd_sim returns MIG_NO_REPLY after the helper child-status query's selected operation returns35, with no deferred805 send or launch_sim_waitpid completion captured.
-Evidence: .cache/evidence/filesystem-identity-retained-right-805-20261029-r23/report.md
-Next: Measure the selected stored send-once right's later consumer and805 completion relative to exact helper termination, preserving the forwarding and copyout-space attribution.
+Evidence: .cache/evidence/filesystem-identity-wake-entry-20261029-r24/report.md
+Next: Measure whether original launchd_sim's event-5 producer at0x100018891 submits the freshly retained object's event to dispatcher0x10001654e.
+
+## Coordinator R24 timestamp clarification and event-5 grant, 2026-10-29
+
+The [review](../.cache/evidence/filesystem-identity-wake-entry-20261029-r24/coordinator-review.json) verifies the bounded result and exact frozen14-input strict38. The selected-records field named store_to_first_terminal_stop_seconds actually measures readback to the terminal record, not store to first signal-stop; the [addendum](../.cache/evidence/filesystem-identity-wake-entry-20261029-r24/coordination-addendum.md) preserves both raw pairs and their distinct deltas. Readback precedes the first observed alarm stop by21.734872s; exact death/causal redelivery remains unproved. Original manifests and raw records remain unchanged.
+
+The next distinct three-path grant selects the statically authenticated event-5 producer→dispatcher submission for the fresh retained object; no original delivery of that event is yet proved. R24 and R23 remain stopped1/3, without replay to force the unchanged absent pair. Later consumer/805/helper return, backend cause and global-suite green remain unproved.
+
+
+## Selected wake caller and entry unhit, 2026-10-29 r24
+
+One strictly qualified original attempt, stopped1/3, reuses fir5p,
+frozen8f06def6/server71be144d. Same-image bytes and function-start metadata
+identify indirect caller0x100016648 through selected object+0x1f0 to entry
+0x100022c38, whose RDI becomes the consumer's RBX. The pair arms after fresh
+store705; neither selected site executes in the retained bounded trace.
+Fresh ordinal45/kmsg104528368176816 joins original80/birth5759689 and actual
+ipc_space104528368133360. Name7435/index29 has matching generation11,
+send-once/urefs1, active object134433147537168 equal to the local reply object.
+This unlocked stable point sample proves no continuous lifetime. Raw35/output0
+and handler-305 remain; consumer/clear/status/805 and wait return are unobserved.
+
+Helper126/birth5760583 has two timestamped SIGALRM stops more than21seconds
+after readback, then GDB reports SIGALRM termination. Both stops remain raw;
+final death has no exited-event timestamp, and stdout publication is only an
+upper bound. Parent145/outer160 again ends124 without final detach. All other
+bounds and64MiB tail remain unchanged. Strict first37 refuses unused disk-floor
+dependency despite passing tests; revised runner control then qualifies all14
+exact frozen inputs with38 tests, zero skips. Existing Demand/signals/trap/fault
+and postcapture F1/F2 controls remain; three active proofs match. Root staged36
+and original R23 frozen36 stay distinct. No broad/staged rerun or whole-suite claim.
+
+All five inner floors plus controller check pass, independent eleven provider/
+marker and three account readbacks pass, absent dependency verified, owner
+stopped. Historical timestamp limits, R23 stopped1/3, R22 forwarding/copyout
+scope, R18 unexplained49305/153 and global red-suite limits persist. No backend,
+Blocker clearance, gate, metric or acceptance advance; no staging/commit/delegation.
+Evidence: .cache/evidence/filesystem-identity-wake-entry-20261029-r24/report.md.
+Next: Authenticate the selected wake-event producer before any distinct upstream
+grant; no unchanged replay of this unhit pair. Commit pending coordinator.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator review controls after R23 capture, 2026-10-29
 

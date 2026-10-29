@@ -4,6 +4,19 @@ import tempfile
 import unittest
 from tools import run_filesystem_identity_kernel as runner
 class EvidenceRunnerTests(unittest.TestCase):
+    def test_live_disk_floor_nonzero_stops_controller(self):
+        old=runner.DATA
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as work:
+            try:
+                runner.DATA=Path(work)
+                command=['python3',str(Path(__file__).resolve().parents[1]/'tools/disk_floor.py'),'--floor-gib','1000000000000']
+                with self.assertRaisesRegex(RuntimeError,'owned reversal failed'):
+                    runner.checked_reverse('floor-refusal',command)
+                receipt=json.loads((Path(work)/'floor-refusal/receipt.json').read_text())
+                self.assertEqual(receipt['exit_code'],1)
+                self.assertIn('BELOW FLOOR',(Path(work)/'floor-refusal/stderr').read_text())
+            finally:runner.DATA=old
+
     def test_exit_streams_and_exact_command(self):
         old=runner.DATA
         with tempfile.TemporaryDirectory(dir=old.parent) as work:

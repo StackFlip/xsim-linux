@@ -72,7 +72,7 @@ def configure(pid, directory, helper=None, host=False):
         m=MachO(raw);row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
         # Pinned original MIG704 handler, policy call, creation/start results and OR branch.
         sites=[]
-        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('completion705',0x10003e088),('completion_operation',0x10002737e),('completion_context_call',0x100027394),('completion_lookup_call',0x10002739e),('completion_lock_call',0x1000273e8),('completion_result_call',0x1000273f6),('completion805',0x10003f821),('completion_retain',0x100027416),('completion_readback',0x10002741d),('completion_consume',0x100022e14),('completion_cleared',0x100022e25),('completion_status_call',0x100022e3d)]:
+        for name,vm in [('producer_reply',0x10003f7aa),('producer704',0x10003dfb5),('completion705',0x10003e088),('completion_operation',0x10002737e),('completion_context_call',0x100027394),('completion_lookup_call',0x10002739e),('completion_lock_call',0x1000273e8),('completion_result_call',0x1000273f6),('completion805',0x10003f821),('completion_retain',0x100027416),('completion_readback',0x10002741d),('completion_wake_call',0x100016648),('completion_wake_entry',0x100022c38),('completion_consume',0x100022e14),('completion_cleared',0x100022e25),('completion_status_call',0x100022e3d)]:
             off=raw.find(m.data[:32])+m.file_offset(vm)
             sites.append(dict(name=name,address=int(row[0].split('-')[0],16)+off-int(row[2],16)))
     if helper:
@@ -177,7 +177,7 @@ def run():
                 except (gdb.error,OverflowError):break
             rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
         emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
-    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={}
+    pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set();selected_threads=set();producers={};producer_requests={};completion_threads={};completion_replies={};completion_serial=[];retained={};wake_pairs={}
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
             auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
@@ -188,6 +188,27 @@ def run():
                 kind=self.kind
                 if kind.startswith('completion'):
                     regs={n:reg(n) for n in ['rip','rsp','rbp','rax','rbx','r12','r13','r14','r15','rdi','rsi','rdx','rcx','r8','r9']}
+                    if kind in ('completion_wake_call','completion_wake_entry'):
+                        obj=reg('rdi');owner=retained.get(obj)
+                        if owner is None:return False
+                        entry=dict(owner=owner,registers=regs,field_hex=memory(obj+0x13c,4).hex(),frames=caller_chain(),site=auth(reg('rip')))
+                        if kind=='completion_wake_call':
+                            target=word(reg('rbx')+0x1f0)
+                            expected=next(s['address'] for s in c['sites'] if s['name']=='completion_wake_entry')
+                            if reg('rbx')!=obj or target!=expected:raise ValueError('selected wake callback target mismatch')
+                            entry.update(target=target,target_auth=auth(target))
+                            wake_pairs[(key,rsp-8)]=entry
+                            length=6
+                        else:
+                            caller=wake_pairs.pop((key,rsp),None)
+                            if caller is None:raise ValueError('selected wake entry missing immediate caller')
+                            entry['caller']=caller
+                            if word(rsp)!=caller['registers']['rip']+6:raise ValueError('selected wake return address mismatch')
+                            length=None
+                        pending[(key,kind,rsp if length else rsp+8)]=entry
+                        BP(reg('rip')+length if length else word(rsp),kind+'_return',(key,rsp if length else rsp+8))
+                        emit(kind,entry=entry,namespace=os.readlink('/proc/%d/ns/pid'%inf.pid))
+                        return False
                     if kind in ('completion_retain','completion_readback','completion_consume','completion_cleared','completion_status_call'):
                         obj=reg('rbx');field=obj+0x13c
                         if kind=='completion_retain':
@@ -195,7 +216,7 @@ def run():
                             if request is None or reg('r14')&0xffffffff!=request['request']['remote']:return False
                             if not retained:
                                 for site in c['sites']:
-                                    if site['name'] in ('completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
+                                    if site['name'] in ('completion_wake_call','completion_wake_entry','completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
                             retained[obj]=dict(request=request,object=obj,field=field,reply_name=reg('r14')&0xffffffff)
                         owner=retained.get(obj)
                         if owner is None:return False
@@ -426,6 +447,7 @@ def run():
                 failure.append(str(error));emit('error',error=str(error));return True
             return False
     for cmd in ['set pagination off','set confirm off','set print thread-events off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
+    gdb.execute('handle SIGALRM stop print pass',to_string=True)
     timer=None;demand=None;child_controller=None
     if c.get('demand'):
         from tools.observe_filesystem_identity_demand import Demand
@@ -473,7 +495,7 @@ def run():
     try:
         snapshot()
         for site in ([] if c.get('exec_child') else c['sites']):
-            if site['name'] not in ('completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
+            if site['name'] not in ('completion_wake_call','completion_wake_entry','completion_consume','completion_cleared','completion_status_call'):BP(site['address'],site['name'])
         if c.get('exec_child'):demand.begin_transition(inf)
         emit('armed',maps=Path('/proc',str(inf.pid),'maps').read_text())
         (out/'armed').touch()
@@ -491,6 +513,9 @@ def run():
             emit('signal',signal=sig)
             if demand and gdb.selected_inferior().pid!=inf.pid and sig in (11,7,4):
                 resume='signal %d'%sig;continue
+            if sig==14:
+                emit('terminal_signal',signal=sig,pid=inf.pid,starttime=c['starttime'],namespace=os.readlink('/proc/%d/ns/pid'%inf.pid))
+                resume='signal SIGALRM';continue
             if failure or sig!=5:break
             resume='signal SIGTRAP'
     except BaseException as error:emit('error',error=repr(error))
