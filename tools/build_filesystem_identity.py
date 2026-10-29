@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Reproduce the authenticated v54 server sources and append the FD RPC.
+
+Never installs or starts an owner. Generated files stay under the task DATA
+root. Historical wrapper bytes must match the frozen accepted provenance.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+DATA=Path('/mnt/DATA/xsim-linux-cache/native-filesystem-identity-20261029-r1')
+BASE=DATA.parent/'native-sandbox-provider-v54-accepted-r1'
+BASE_PIN='2ef48088c042a169450ce9e0dd200f49d5054dd51bc5145f32762280666b3385'
+
+def sha(path):
+    with Path(path).open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
+
+def verify_snapshot(path):
+    if path.resolve()==BASE.resolve() and sha(path/'snapshot.json')!=BASE_PIN:raise ValueError('base snapshot pin changed')
+    m=json.loads((path/'snapshot.json').read_text())
+    actual={str(p.relative_to(path)) for p in path.rglob('*') if p.is_file()}
+    if actual!=set(m['files'])|{'snapshot.json'}:raise ValueError('snapshot contains unlisted or missing files')
+    for name,digest in m['files'].items():
+        p=path/name
+        if not p.resolve().is_relative_to(path.resolve()):raise ValueError('snapshot escapes root')
+        if sha(p)!=digest or p.stat().st_mode&0o222:raise ValueError('snapshot mismatch: '+name)
+    return m
+
+def historical(path,digest):
+    data=path.read_bytes()
+    if hashlib.sha256(data).hexdigest()==digest:return data
+    revisions=subprocess.check_output(['git','log','--format=%H','--',str(path.relative_to(ROOT))],cwd=ROOT,text=True).splitlines()
+    for revision in revisions:
+        result=subprocess.run(['git','show',revision+':'+str(path.relative_to(ROOT))],cwd=ROOT,capture_output=True)
+        if result.returncode==0 and hashlib.sha256(result.stdout).hexdigest()==digest:return result.stdout
+    raise ValueError('Missing authenticated wrapper: '+str(path))
+
+def prepare(output):
+    output=output.resolve()
+    if not output.is_relative_to(DATA) or output.exists():raise ValueError('fresh task output required')
+    verify_snapshot(BASE)
+    output.mkdir(parents=True)
+    from tools import prepare_native_server as engine
+    from tools.build_sandbox_v54_server import patches
+    engine.PATCHES=patches()
+    # Pinned repositories are reused read-only as copies, never fetched/edited.
+    old=DATA.parent/'native-sandbox-v54-sources'
+    engine.prepare(old,verify_only=True)
+    source=output/'source'
+    shutil.copytree(old,source,symlinks=True,ignore=shutil.ignore_patterns('.git'))
+    manifest=json.loads((BASE/'server-build-provenance.json').read_text())
+    # Verify all recorded patches before relying on this lineage. Reconstruct
+    # from the pinned local git objects via the existing verifier separately.
+    for name,digest in manifest['patches_sha256'].items():
+        if sha(ROOT/'native/patches'/name)!=digest:raise ValueError('base patch changed: '+name)
+    frozen=output/'wrapper/native/darlingserver';frozen.mkdir(parents=True)
+    for name,digest in manifest['wrapper_sha256'].items():
+        (frozen/name).write_bytes(historical(ROOT/'native/darlingserver'/name,digest))
+    for name,digest in manifest['wrapper_headers_sha256'].items():
+        (frozen.parent/name).write_bytes(historical(ROOT/'native'/name,digest))
+    base_hashes={str(p.relative_to(source)):sha(p) for p in source.rglob('*') if p.is_file() and not p.is_symlink()}
+    (output/'base-source-manifest.json').write_text(json.dumps(base_hashes,indent=2)+'\n')
+    patch=ROOT/'native/patches/darlingserver-filesystem-identity.patch'
+    subprocess.run(['patch','--batch','--fuzz=0','-p1','-d',str(source/'darlingserver'),'-i',str(patch)],check=True)
+    shutil.copyfile(ROOT/'native/darlingserver/filesystem-identity.hpp',source/'darlingserver/internal-include/filesystem-identity.hpp')
+    manifest['patches_sha256'][patch.name]=sha(patch)
+    manifest['filesystem_identity_header_sha256']=sha(ROOT/'native/darlingserver/filesystem-identity.hpp')
+    manifest['base_snapshot_sha256']=sha(BASE/'snapshot.json')
+    (output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    return source,manifest
+
+def build_adapter(output,server_source):
+    from xsim.macho import MachO
+    from tools.build_watchports import build_objects
+    from tools.patch_darling_kernel import set_platform
+    output.mkdir()
+    image=MachO.open(BASE/'libsystem_kernel.dylib')
+    sysroot=ROOT/'.cache/darling-root/usr/libexec/darling'
+    objects=build_objects(output/'rpc',image,server_source)
+    # Only the new RPC and its checked helper thunks are used. Raw spawn is
+    # retained as a build receipt, not substituted for the frozen dependency.
+    objects=[p for p in objects if Path(p).name!='posix_spawn.o']
+    commands=[]
+    flags=['--target=x86_64-apple-macos11.0','-std=c11','-ffreestanding','-fPIC','-O2','-Wall','-Wextra','-Werror','-fno-stack-protector']
+    pairs=[('XSIM_VCHROOT_POINTER_DELTA','_vchroot_expand'),('XSIM_ATFD_POINTER_DELTA','_atfd'),('XSIM_UNEXPAND_POINTER_DELTA','_vchroot_unexpand'),('XSIM_GETATTRLISTAT_POINTER_DELTA','_sys_getattrlistat'),('XSIM_ERRNO_POINTER_DELTA','_errno_linux_to_bsd')]
+    definitions=[f'-D{k}={image.symbols[v]-image.symbols["___linux_syscall"]}LL' for k,v in pairs]
+    def run(cmd):
+        commands.append(cmd);subprocess.run(cmd,check=True)
+    source=output/'source';source.mkdir()
+    for name in ['filesystem.c','filesystem_identity.c','filesystem_identity.h','filesystem_private_dispatch.c','filesystem_private_dispatch.h','filesystem_api_interpose.c']:
+        shutil.copyfile(ROOT/'native'/name,source/name)
+    for name in ['filesystem','filesystem_identity','filesystem_private_dispatch']:
+        obj=output/(name+'.o')
+        run(['clang-19',*flags,*definitions,'-DXSIM_FILEPORT_BACKEND','-DXSIM_FILESYSTEM_IDENTITY','-c',str(source/(name+'.c')),'-o',str(obj)])
+        objects.append(str(obj))
+    for platform in ['host','sim']:
+        base=output/('libxsim_kernel_base'+('_sim' if platform=='sim' else '')+'.dylib')
+        shutil.copyfile(BASE/('libxsim_kernel'+('_sim' if platform=='sim' else '')+'.dylib'),base)
+        run(['llvm-install-name-tool-19','-id','/usr/lib/system/libxsim_kernel_base.dylib',str(base)])
+        if platform=='sim':set_platform(base,1)
+        obj=output/('interpose-'+platform+'.o')
+        run(['clang-19',*flags,*(['-DXSIM_SIMULATOR_PUBLIC'] if platform=='sim' else ['-DXSIM_DISABLE_PUBLIC_INTERPOSE']),'-c',str(source/'filesystem_api_interpose.c'),'-o',str(obj)])
+        library=output/('libxsim_kernel'+('_sim' if platform=='sim' else '')+'.dylib')
+        run(['ld64.lld','-dylib','-arch','x86_64','-platform_version','macos','11.0','11.0','-syslibroot',str(sysroot),'-L'+str(sysroot/'usr/lib/system'),'-L'+str(sysroot/'usr/lib'),'-lsystem_kernel','-lsystem_c','-lsystem_platform','-lsystem_malloc','-ldyld','-reexport_library',str(base),'-install_name','/usr/lib/system/libxsim_kernel.dylib','-o',str(library),*objects,str(obj)])
+        if platform=='sim':
+            set_platform(library,7)
+            set_platform(base,7)
+    manifest=dict(commands=commands,source_sha256={p.name:sha(p) for p in source.iterdir()},object_sha256={str(p.relative_to(output)):sha(p) for p in output.rglob('*.o')},base_snapshot_sha256=sha(BASE/'snapshot.json'),host_kernel_sha256=sha(BASE/'libsystem_kernel.dylib'),scope='FUSE-only registry and pinned metadata producers; enumeration refuses unsupported rows; host public interposition disabled; Simulator canonical public interposition unqualified; private dispatch not installed; receiving incomplete',toolchain={name:dict(path=str(Path(shutil.which(name)).resolve()),sha256=sha(Path(shutil.which(name)).resolve()),version=subprocess.check_output([name,"--version"],text=True)) for name in ['clang-19','ld64.lld','llvm-install-name-tool-19']},link_inputs={str(p):sha(p) for p in [sysroot/'usr/lib/system'/('lib'+name+'.dylib') for name in ['system_kernel','system_c','system_platform','system_malloc'] ]})
+    (output/'adapter-build.json').write_text(json.dumps(manifest,indent=2)+'\n')
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output',type=Path)
+    parser.add_argument('--build',action='store_true')
+    args=parser.parse_args()
+    source,manifest=prepare(args.output)
+    if args.build:
+        from tools import prepare_native_server as engine
+        engine.ROOT=args.output.resolve()/'wrapper'
+        result=engine.build(source,args.output.resolve()/'build','xsim-native-builder:24.04',6,manifest)
+        print(json.dumps(result,indent=2))
+        build_adapter(args.output.resolve()/'adapter',source/'darlingserver')
+if __name__=='__main__':main()
+
+
+def build_probe(adapter):
+    source=adapter/'filesystem_identity_fixture.c'
+    shutil.copyfile(ROOT/'tests/filesystem_identity_fixture.c',source)
+    obj=adapter/'identity-probe.o'
+    commands=[['clang++-19','--target=x86_64-apple-macos11.0','-x','c++','-std=c++17','-DXSIM_CLIENT_MAIN','-DXSIM_HOST_DIRECT_ONLY','-fno-stack-protector','-c',str(source),'-o',str(obj)]]
+    sysroot=ROOT/'.cache/darling-root/usr/libexec/darling'
+    commands.append(['ld64.lld','-arch','x86_64','-platform_version','macos','11.0','11.0','-syslibroot',str(sysroot),'-L'+str(adapter),'-L'+str(sysroot/'usr/lib/system'),'-L'+str(sysroot/'usr/lib'),'-lxsim_kernel','-lSystem','-o',str(adapter/'identity-probe'),str(obj)])
+    for command in commands:subprocess.run(command,check=True)
+    (adapter/'probe-build.json').write_text(json.dumps(dict(commands=commands,source_sha256=sha(source),object_sha256=sha(obj),binary_sha256=sha(adapter/'identity-probe')),indent=2)+'\n')
+
+
+def freeze_diagnostic(destination):
+    """Complete immutable payload, explicitly blocked from accepted receiving."""
+    verify_snapshot(BASE)
+    if destination.exists() or not destination.resolve().is_relative_to(DATA):raise ValueError('fresh task destination required')
+    shutil.copytree(BASE,destination,copy_function=shutil.copyfile)
+    for p in [destination,*destination.rglob('*')]:
+        if p.is_dir():p.chmod(0o755)
+    adapter=DATA/'adapter-r6'
+    for name in ['libxsim_kernel.dylib','libxsim_kernel_sim.dylib','libxsim_kernel_base.dylib','libxsim_kernel_base_sim.dylib']:
+        shutil.copyfile(adapter/name,destination/name)
+    shutil.copyfile(DATA/'server-r3/build/server/darlingserver',destination/'darlingserver')
+    shutil.copytree(adapter,destination/'identity-build',copy_function=shutil.copyfile)
+    shutil.copyfile(DATA/'server-r3/build/build-provenance.json',destination/'identity-server-build.json')
+    sources=destination/'identity-source';sources.mkdir()
+    owned=[*ROOT.glob('native/filesystem*.[ch]'),ROOT/'native/darlingserver/filesystem-identity.hpp',ROOT/'native/patches/darlingserver-filesystem-identity.patch',*ROOT.glob('tools/*filesystem_identity*.py'),ROOT/'tools/build_watchports.py',*ROOT.glob('tests/test_filesystem_identity*.py'),ROOT/'tests/filesystem_identity_fixture.c',ROOT/'tests/getattrlist_common_fixture.c']
+    for source in owned:
+        target=sources/source.relative_to(ROOT);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
+    subprocess.run(['tar','czf',str(destination/'identity-server-source.tar.gz'),'-C',str(DATA/'server-r3'),'source','wrapper'],check=True)
+    limits=['Live SCM_RIGHTS identity and mapped fstat pass in run7; host public results independently demonstrate the excluded bypass.',
+            'Only measured FUSE device/type equality is supported. Non-FUSE rows refuse the whole getfsstat query, including count queries.',
+            'Host public interposition is disabled. Host ordinary stat APIs therefore retain old IDs outside the authored direct boundary.',
+            'Simulator canonical public interposition is compiled but has no completed original consumer or alias qualification.',
+            'Existing private and extended calls remain outside the authored boundary; complete coverage is blocked.',
+            'No selected-URL FSID/parser/MountInfo/VolumeID/FSNode receiving join. No GUI acceptance.',
+            'No new observer attached. Whole-owner shutdown remains mandatory; clients retain expected epoch, no restart persistence.',
+            'First refused cleanup required byte restoration from the frozen base. Initial installation timestamps were not serialized in that attempt.']
+    (destination/'RECEIVING.md').write_text('Diagnostic filesystem identity composition\n\nThis is not an accepted or receiving-qualified provider. Do not install it into another owner.\n\n'+'\n'.join('- '+v for v in limits)+'\n\nThe next implementation must resolve the host/private coverage and supported enumeration domain before bootstrap receives. Then use the exact dynamic gate in coordinator-fsid-next-step-review-20261029-r1/report.md, joining the selected URL, descriptor, registry epoch/pair, packed bytes, actual MountInfo selection, nonnull VolumeID and FSNode acceptance. Never infer selection from row equality.\n')
+    manifest=dict(kind='complete diagnostic composition; receiving blocked',model='OpenAI gpt-6.1-sol',base_snapshot_sha256=BASE_PIN,qualified_for_receiving=False,limits=limits,files={str(p.relative_to(destination)):sha(p) for p in sorted(destination.rglob('*')) if p.is_file() and p!=destination/'snapshot.json'})
+    (destination/'snapshot.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    for p in [destination,*destination.rglob('*')]:p.chmod(0o555 if p.is_dir() else 0o444)
+    verify_snapshot(destination)
+    print(json.dumps(dict(snapshot=str(destination/'snapshot.json'),sha256=sha(destination/'snapshot.json'),qualified_for_receiving=False)))

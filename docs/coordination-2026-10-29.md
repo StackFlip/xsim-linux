@@ -1,5 +1,39 @@
 # Coordination, 2026-10-29
 
+## Diagnostic filesystem registry checkpoint; receiving remains held
+
+Root verifies all19 returned source hashes and782 read-only diagnostic snapshot
+files. Retained receipts pass49 affected tests and10 owner FUSE-registry tests;
+these include inherited cases and are not full client/server or alias coverage.
+Two live component starts share the registered pair1/4161060564, with mapped
+fstat device1 and public stat bypass139. The direct original lsd only reaches
+initial Mach setup before exit124; no selected-URL metadata call is proved.
+
+The read-only implementation review verifies69 retained inputs and confirms
+the diagnostic call86 conflicts with the recipient's actual main_image_commit86
+(csops_status87). The v54 diagnostic must not replace or mix with that later
+paired recipient. FUSE-only support, whole enumeration refusal on mixed rows,
+disabled host interposition and private bypasses still block receiving. Review
+also identifies negative capacity/legacy preflight defects and incomplete
+attachment, epoch and restoration qualification. Its report is
+`.cache/evidence/coordinator-filesystem-identity-implementation-review-20261029-r1/report.md`.
+
+Kernel returns xsim-native stopped, with independent byte/lifetime restoration;
+the initial install timestamp gap remains unproved. The source checkpoint and
+diagnostic payload are preservation, not acceptance. Coordinator preparation
+will fix the small capacity/preflight issue; the next kernel owner must build
+a nonconflicting paired recipient protocol, complete the supported enumeration
+domain and actual public route, then qualify a frozen original receiving run.
+No diagnostic payload is installed in bootstrap, and no metric/GUI gate clears.
+
+Evidence is `.cache/evidence/native-filesystem-identity-20261029-r1/report.md`;
+source/snapshot/receipt verification is under
+`.cache/evidence/coordinator-filesystem-identity-implementation-integration-20261029-r1/`.
+Auxiliary36ec861 passes476 staged checks; the weekly GLM restriction commits
+as8312ac7. Further long work stays on Codex.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## GLM reserved for small tasks until Monday noon
 
 The user tightens the usage constraint: keep GLM for small tasks only until

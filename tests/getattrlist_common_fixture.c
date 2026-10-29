@@ -39,7 +39,20 @@ static long fixture_original(void) {legacy_calls++;return -45;}
 #define XSIM_UNEXPAND_POINTER_DELTA ((intptr_t)fixture_unexpand-(intptr_t)raw)
 #define XSIM_GETATTRLISTAT_POINTER_DELTA ((intptr_t)fixture_original-(intptr_t)raw)
 #define XSIM_ERRNO_POINTER_DELTA ((intptr_t)fixture_translate-(intptr_t)raw)
+#ifdef XSIM_TEST_IDENTITY
+#define XSIM_FILESYSTEM_IDENTITY
+static int identity_error;
+int xsim_filesystem_identity(int fd,uint32_t pair[2]) {
+    if(identity_error)return identity_error;
+    if(raw(72,fd,1,0,0,0,0)<0)return -9;
+    pair[0]=0x12345678;pair[1]=0x10203040;return 0;
+}
+void fixture_identity_error(int value){identity_error=value;}
+#endif
 #include "../native/filesystem.c"
+#ifdef XSIM_TEST_IDENTITY
+#include "../native/filesystem_private_dispatch.c"
+#endif
 long fixture_call(int fd,const char *path,const struct xsim_attrs *a,void *b,size_t n,unsigned long opt) {
     return xsim_sys_getattrlistat(fd,path,a,b,n,opt);
 }

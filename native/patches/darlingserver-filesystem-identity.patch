@@ -1,0 +1,97 @@
+--- a/scripts/generate-rpc-wrappers.py
++++ b/scripts/generate-rpc-wrappers.py
+@@ -662,6 +662,7 @@
+  ('workloop_sync_ipc_backend', [('operation', 'uint32_t'), ('id', 'uint64_t'), ('name', 'uint32_t'), ('servicer', 'uint32_t'), ('output', 'uint64_t')], [], XNU_TRAP_CALL | XNU_TRAP_NO_DTAPE_DEF),
+  ('sandbox', [('operation', 'uint32_t'), ('policy', 'uint64_t'), ('request', 'int32_t'), ('address', 'uint64_t'), ('token', 'uint64_t'), ('child_pid', 'int32_t')], [('value', 'uint64_t')]),
+ 
++ ('filesystem_identity', [('fd', '@fd'), ('expected_epoch', 'uint64_t')], [('epoch', 'uint64_t'), ('low', 'uint32_t'), ('high', 'uint32_t')]),
+ ]
+ 
+ ALLOWED_PRIVATE_TYPES = [
+--- a/internal-include/darlingserver/call.hpp
++++ b/internal-include/darlingserver/call.hpp
+@@ -47,6 +47,8 @@
+ 
+ 	protected:
+ 		std::weak_ptr<Thread> _thread;
++        std::weak_ptr<Process> _filesystemCaller;
++        bool _filesystemShape = false;
+ 		Address _replyAddress;
+ 		dserver_rpc_callhdr_t _header;
+ 
+--- a/src/call.cpp
++++ b/src/call.cpp
+@@ -54,7 +54,7 @@
+ 			throw std::invalid_argument("Invalid call number");
+ 	}
+ 
+-	if ((header->number & DSERVER_CALL_UNMANAGED_FLAG) == 0) {
++	if ((header->number & DSERVER_CALL_UNMANAGED_FLAG) == 0 && header->number != dserver_callnum_filesystem_identity) {
+ 		// now let's lookup (and possibly create) the process and thread making this call
+ 		process = processRegistry().registerIfAbsent(header->pid, [&]() {
+ 			std::shared_ptr<Process> tmp = nullptr;
+@@ -122,6 +122,26 @@
+ 			throw std::runtime_error("System-reported message PID != darlingserver-recorded PID");
+ 		}
+ 	}
++
++    bool filesystemShape = false;
++    if (header->number == dserver_callnum_filesystem_identity) {
++        auto actual = processRegistry().lookupEntryByID(requestMessage.pid());
++        if (actual) process = *actual;
++        if (process && header->pid == process->nsid()) {
++            auto member = threadRegistry().lookupEntryByNSID(header->tid);
++            if (member && (*member)->process() == process) thread = *member;
++        }
++        filesystemShape = requestMessage.data().size() == sizeof(dserver_rpc_call_filesystem_identity_t) &&
++            requestMessage.descriptors().size() == 1 &&
++            reinterpret_cast<dserver_rpc_call_filesystem_identity_t*>(header)->body.fd == 0;
++        if (!filesystemShape) {
++            auto saved = *header;
++            requestMessage.data().resize(sizeof(dserver_rpc_call_filesystem_identity_t), 0);
++            header = reinterpret_cast<dserver_rpc_callhdr_t*>(requestMessage.data().data());
++            *header = saved;
++            reinterpret_cast<dserver_rpc_call_filesystem_identity_t*>(header)->body.fd = -1;
++        }
++    }
+ 
+ 	auto pidString = (process) ? (std::to_string(process->id()) + " (" + std::to_string(process->nsid()) + ")") : (std::to_string(header->pid) + " (-1)");
+ 	auto tidString = (thread) ? (std::to_string(thread->id()) + " (" + std::to_string(thread->nsid()) + ")") : (std::to_string(header->tid) + " (-1)");
+@@ -214,6 +234,8 @@
+ 
+ 	#undef CALL_CASE
+ 
++    result->_filesystemCaller = process;
++    result->_filesystemShape = filesystemShape;
+ 	if (thread) {
+ 		thread->setPendingCall(result);
+ 		return result;
+@@ -1382,3 +1404,28 @@
+  dtape_task_release(task);
+  _sendReply(0, -result, state);
+ }
++
++#include <filesystem-identity.hpp>
++namespace { Xsim::FilesystemIdentity filesystemRegistry; }
++void DarlingServer::Call::FilesystemIdentity::processCall() {
++    uint64_t epoch=0; uint32_t low=0, high=0;
++    auto caller=_filesystemCaller.lock(); auto thread=_thread.lock();
++    bool admitted=_filesystemShape && caller && thread && thread->process()==caller &&
++        caller->id()>0 && caller->nsid()==_header.pid && !caller->isDead();
++    int fd=_body.fd; _body.fd=-1;
++    int error=filesystemRegistry.lookup(fd,admitted,_body.expected_epoch,epoch,low,high);
++    // This registry returns Linux errors; the RPC wire uses Darwin errno.
++    if(error==ESTALE)error=70;
++    else if(error==EOPNOTSUPP)error=45;
++    else if(error==EOVERFLOW)error=84;
++    else if(error==ENOTCONN)error=57;
++    else if(error==ECONNABORTED)error=53;
++    else if(error==ECONNRESET)error=54;
++    else if(error==ETIMEDOUT)error=60;
++    else if(error==EAGAIN)error=35;
++    else if(error==ENAMETOOLONG)error=63;
++    else if(error==ELOOP)error=62;
++    else if(error==ENOSYS)error=78;
++    else if(error==EMFILE)error=23;
++    _sendReply(-error,epoch,low,high);
++}

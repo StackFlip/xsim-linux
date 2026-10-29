@@ -4,6 +4,9 @@
  */
 #include <stddef.h>
 #include <stdint.h>
+#ifdef XSIM_FILESYSTEM_IDENTITY
+#include "filesystem_identity.h"
+#endif
 
 extern int __linux_syscall(int, long, long, long, long, long, long);
 extern int *__error(void);
@@ -153,7 +156,7 @@ static void attr_time(struct attr_record *r,struct attr_linux_time value)
 /* Volume records follow XNU bsd/vfs/vfs_attrlist.c:370-432,1157-1178,
  * 1665-1691. Unknown mounted-volume metadata is never taken from file statx.
  * Descriptor presence does not assert any individual filesystem capability. */
-static long attr_volume(struct xsim_attrs a,void *buffer,size_t capacity,unsigned long options)
+static long attr_volume(int fd,struct xsim_attrs a,void *buffer,size_t capacity,unsigned long options)
 {
     static const struct {uint32_t bit;unsigned width,string;} common[]={
         {0x20000000,4,0},{1,8,1},{2,4,0},{4,8,0},{8,4,0},{16,4,0},
@@ -173,24 +176,35 @@ static long attr_volume(struct xsim_attrs a,void *buffer,size_t capacity,unsigne
     if((a.common&~recognized) || (a.volume&~0xf0ffffffU) ||
        a.directory || a.file || a.fork)return -22;
     uint32_t actual=a.volume&0x20000U;
+    uint32_t identity[2]={0}, actual_common=0;
+#ifdef XSIM_FILESYSTEM_IDENTITY
+    if(a.common&4) {
+        int error=xsim_filesystem_identity(fd,identity);
+        if(error)return error;
+        actual_common=4;
+    }
+#else
+    (void)fd;
+#endif
     if(!(a.common&0x80000000U) &&
-       (a.common || (a.volume&~(actual|0x80000000U))))return -22;
+       ((a.common&~actual_common) || (a.volume&~(actual|0x80000000U))))return -22;
     struct attr_record r={{0},4};
     if(a.common&0x80000000U){
-        attr_u32(&r,0x80000000U);attr_u32(&r,actual);
+        attr_u32(&r,0x80000000U|actual_common);attr_u32(&r,actual);
         attr_u32(&r,0);attr_u32(&r,0);attr_u32(&r,0);
     }
     size_t references[6],count=0;
     for(unsigned group=0;group<2;group++) {
         size_t n=group?sizeof(volume)/sizeof(volume[0]):sizeof(common)/sizeof(common[0]);
-        uint32_t mask=group?((options&8)?a.volume:actual):((options&8)?a.common:0);
+        uint32_t mask=group?((options&8)?a.volume:actual):((options&8)?a.common:actual_common);
         for(size_t i=0;i<n;i++) {
             uint32_t bit=group?volume[i].bit:common[i].bit;
             unsigned width=group?volume[i].width:common[i].width;
             unsigned string=group?volume[i].string:common[i].string;
             if(!(mask&bit))continue;
             if(string)references[count++]=r.cursor;
-            r.cursor+=width;
+            if(!group && bit==4 && (actual_common&4))attr_bytes(&r,identity,8);
+            else r.cursor+=width;
         }
     }
     for(size_t i=0;i<count;i++) {
@@ -240,7 +254,7 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
        (a.fork && !(options&0x20)) ||
        ((options&0x20) && (a.fork&3)) ||
        ((options&8) && !(a.common&0x80000000U))) {result=-22;goto out;}
-    if(a.volume){result=attr_volume(a,buffer,capacity,options);goto out;}
+    if(a.volume){result=attr_volume(fd,a,buffer,capacity,options);goto out;}
     if((a.common&~0xd61f9e0dU) || (a.directory&~5U) ||
        (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}
     if(!(st.mask&1)){result=-45;goto out;}
@@ -271,6 +285,12 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     if((a.common&4) || (a.fork&0x40)) {
         error=__linux_syscall(138,fd,(long)fs,0,0,0,0);
         if(error<0){result=translate(error);goto out;}
+#ifdef XSIM_FILESYSTEM_IDENTITY
+        uint32_t identity[2];
+        error=xsim_filesystem_identity(fd,identity);
+        if(error){result=error;goto out;}
+        for(size_t i=0;i<8;i++)((unsigned char *)&fs[7])[i]=((unsigned char *)identity)[i];
+#endif
         common|=4;extended|=0x40;
     }
     /* The opened descriptor selects the object in the exposed filesystem
