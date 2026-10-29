@@ -1,5 +1,178 @@
 # Coordination, 2026-10-29
 
+## HID parent dependency capture and mount-alias continuation
+
+Committed `c0fb0c7` authenticates original launchd_sim by mapped inode,
+PID/birth/namespace, backing-image hash and mapped header bytes, then captures
+SIGABRT in host dyld. The live diagnostic names the frozen adapter's missing
+`/Volumes/SystemRoot/ios-mount/.../libsystem_sim_kernel.dylib` dependency;
+the private runtime is mounted at `/ios-mount-root`, with no `/ios-mount` alias.
+See the [report](../.cache/evidence/display-backboardd-hid-parent-20261029-r2/report.md)
+and [artifacts](../.cache/evidence/display-backboardd-hid-parent-20261029-r2/artifacts.json).
+Three original load attempts are consumed, including the interrupted controller;
+the setup refusal and incomplete unwinding remain recorded. Both pre-attach
+qualifications pass nine checks, the returned-source qualification passes eleven,
+and the coordinator's five normal staged checks pass separately.
+
+Seven returned files, 153 evidence hashes and five log archives verify.
+Independent provider/input/power/server identity checks preserve the private
+server 2545 and host launchd 2560, without original mappings or tracers.
+Backboardd startup and pointer delivery remain unproved. No mount correction
+was installed in r2 after the three-load cap.
+
+HID r3 is dispatched to supply only the owned mount alias and measure original
+initialization, then production Indigo input into original backboardd. Its exact
+identity and the additional queued metrics result are in the
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/hid-r3-dispatch.json).
+The other three owner continuations below remain dispatched. Opus metrics
+reconciliation is serialized: kernel r11, HID r1, auxiliary r9, display r8,
+then HID r2. No queued reconciliation is included in the current 75/63/12
+balance; all four acceptance checks remain false.
+
+## Four-owner committed checkpoint and dispatched continuations
+
+This offline checkpoint starts at `b46688c`. The root
+[checkpoint](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/checkpoint.json)
+pins kernel `2bc9eaf`, HID `c5c5340`, auxiliary `433b7b8`, display `b46688c`
+and metrics `ee16edf`. Completed source and progress-note claims below use
+`git show <commit>:<path>` at those refs, never live owner edits. Earlier sections
+and gate rows retain their historical checkpoint scopes.
+
+The pinned progress notes are `2bc9eaf:docs/filesystem-identity-progress.md`,
+`c5c5340:docs/display-hid-progress.md`,
+`433b7b8:docs/native-kernel-aux-progress.md` and
+`b46688c:docs/native-display-progress.md`. Their returned source pins are checked
+at the same refs. The four report SHA-256 values, in kernel/HID/auxiliary/display
+order, are:
+
+- `492e497b14ae1c6c47657b7920f5993ea86fb76f1d1688bf00c9326fb106a574`.
+- `95ca92dc5072bd910781d06c5c55b8cd7947983550c47ea2ac957e77c73a04cf`.
+- `c02edd58418012faadbea11e5f1f93d612adf2eab09c4240f8b32f02a2e2cd91`.
+- `478df3d3226ef05f6b73091dbfa3ff1ba943f975c2146c87d3de0a750fa9fd50`.
+
+Kernel `2bc9eaf` measures actual getpwuid(1000) success in all three original
+attempts after reversible owned guest account staging. Each decoded Darwin
+record matches xsim, UID/GID 1000/1000, home /home/xsim and shell /bin/sh.
+All three enter original posix_spawn for /sbin/launchd; attempts 2 and 3 reach
+Linux execve entry for mldr. Stale parent breakpoints fail insertion across the
+child's address-space replacement. Completed exec, check-in, final consuming
+lookup and original lsd remain unproved; no clean parent detach follows.
+Pre-attach qualification passes 24/25/25 checks. All three transactions pass
+independent stopped provider and account restorations, without ctime or
+post-read atime equality claims. See the
+[report](../.cache/evidence/filesystem-identity-account-provisioning-20261029-r11/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-account-provisioning-20261029-r11/finalization.json).
+
+The immutable r10 report's run2 count of ten is superseded by the
+[raw-count correction](../.cache/evidence/coordinator-kernel-r10-metrics-review-20261029/raw-count-verification.json).
+Its source hash verifies eleven complete exit-3 chains; the later runtime fork
+has no terminal observation. The old report and prose stay preserved, and ten
+is not the current run2 fact. This correction changes no blocker count.
+
+HID `c5c5340` establishes the fourth owner on private xsim-display-aux,
+with display-hid-aux-r1-prefix, display-hid-aux-r1-overlay and
+display-hid-aux-r1-server under /mnt/DATA/xsim-linux-cache. Its own power unit
+xsim-display-hid-aux-r1-power.service, bridge, inhibitor and socket remain active.
+The coherent frozen provider is 8249ce4f. Three original launchd_sim execs
+are recorded, but the watcher misses the live parent mapping and exit cause.
+Backboardd startup and Qt input delivery remain unproved; original host lookup
+returns -308 and registration returns 1102. Seven pre-attach checks differ from
+four normal staged checks. The retained server 2545 and host launchd 2560 remain
+live, with no original or debugger retained; this is not clean-original-shutdown
+proof. Protected xsim-display and bridge 2975466 remain untouched by this owner.
+See the [report](../.cache/evidence/display-backboardd-hid-20261029-r1/report.md)
+and [artifacts](../.cache/evidence/display-backboardd-hid-20261029-r1/artifacts.json).
+The CLAUDE ownership table remains unchanged in this bookkeeping pass.
+
+Auxiliary `433b7b8` authenticates original lsd executing systemContainerURL at
+outer call 0x16ff9b, followed by its nested system-path call at 0xc0f99.
+The final operation is receive-only, with 70 entries and 69 returns; outer return,
+returned object and next complete path/file operation remain unmeasured.
+Corrected pre-attach qualification passes 144 checks, separate from 90 normal
+staged checks; three frozen 594-file source generations remain preserved.
+All three transactions restore independently and the owned container ends
+stopped, exit 137. A new own-container read-only hash receipt verifies r8's six
+per-load and 60 store outputs. It preserves the historical 66 omissions and
+5153 accessible-output record, without claiming full DATA-tree or mutable-prefix
+equality. See the
+[report](../.cache/evidence/native-system-url-outer-continuation-20261029-r9/report.md),
+[verification](../.cache/evidence/native-system-url-outer-continuation-20261029-r9/final-verification.json)
+and [new read-only receipt](../.cache/evidence/native-system-url-outer-continuation-20261029-r9/r8-new-root-output-verification.json).
+
+Display `b46688c` joins original com.apple.mobile.installd connection and proxy
+construction to the registration request's actual error callback. The same error
+pointer and rebuild context reach the original result cell's 01-to-00 change,
+then enumeration returns 0, the worker calls setSeedingComplete:NO and returns.
+Seventeen causal checks pass. The Foundation error constructor or lower transport
+producer and the separate mapdb endpoint causal join remain missing; nonnull
+connection/proxy objects establish no peer reachability. Each of two original
+runs passes 111 pre-attach checks, separate from 14 affected and 115 normal
+staged checks. Both independent restorations pass; final supervisor 13338,
+server 13346 and retained bridge 2975466 pass owner/Mach/input checks, ten
+provider hashes and 687 assets. Broader observation_qualified remains false,
+managed-removal errors stay preserved and the 128 MiB backend bound is unchanged.
+See the [report](../.cache/evidence/display-bundle-enumeration-producer-20261029-r8/report.md)
+and [returned hashes](../.cache/evidence/display-bundle-enumeration-producer-20261029-r8/returned-hashes.json).
+
+Metrics `ee16edf` covers auxiliary `9447687`. At this root checkpoint the kernel
+r11 Claude Opus 5.5/high/fast refresh is active, followed by queued HID r1,
+auxiliary r9 and display r8 refreshes. No queued refresh is a completed result.
+The balance remains 75 new, 63 cleared and 12 remaining; all four GUI acceptance
+checks remain false. There is no current green full suite, and packed-layout
+contract `30ae81a` remains offline and uninstalled. Saved provider stops, the
+Opus blocker-tree preference and GLM small-task-only restriction through
+2026-11-02T10:00Z remain in force.
+
+The four owner continuations are dispatched, with no completion claim:
+kernel r12, HID r2, auxiliary r10 and display r9, all Codex gpt-6.1-sol,
+high reasoning and priority service. The first three and the active metrics
+refresh have full identities in
+[dispatches](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/dispatches.json);
+the display continuation has its separate
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/display-dispatch.json).
+The following are receipt identities, not live status queries.
+
+- Kernel r12: <t3-thread://v2/db40c555-d0fd-4a60-8536-52e62934957b/thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A16caf4f2-801e-4767-b3c9-b0d76e659677>
+  taskId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A16caf4f2-801e-4767-b3c9-b0d76e659677`.
+  childThreadId `thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A16caf4f2-801e-4767-b3c9-b0d76e659677`.
+  childRunId `run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A16979409-b7e7-4d7c-935c-e48d8671a3b5%253Adelegate-task%253A16caf4f2-801e-4767-b3c9-b0d76e659677:ordinal:1`.
+  childNodeId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A16caf4f2-801e-4767-b3c9-b0d76e659677`.
+
+- HID r2: <t3-thread://v2/db40c555-d0fd-4a60-8536-52e62934957b/thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A1bc81370-4f69-43d6-9dcc-99458fdfab44>
+  taskId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A1bc81370-4f69-43d6-9dcc-99458fdfab44`.
+  childThreadId `thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A1bc81370-4f69-43d6-9dcc-99458fdfab44`.
+  childRunId `run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A16979409-b7e7-4d7c-935c-e48d8671a3b5%253Adelegate-task%253A1bc81370-4f69-43d6-9dcc-99458fdfab44:ordinal:1`.
+  childNodeId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A1bc81370-4f69-43d6-9dcc-99458fdfab44`.
+
+- Auxiliary r10: <t3-thread://v2/db40c555-d0fd-4a60-8536-52e62934957b/thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3Ad1f70f1b-3244-4ac1-bdde-8ddbd8f6039f>
+  taskId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3Ad1f70f1b-3244-4ac1-bdde-8ddbd8f6039f`.
+  childThreadId `thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3Ad1f70f1b-3244-4ac1-bdde-8ddbd8f6039f`.
+  childRunId `run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A16979409-b7e7-4d7c-935c-e48d8671a3b5%253Adelegate-task%253Ad1f70f1b-3244-4ac1-bdde-8ddbd8f6039f:ordinal:1`.
+  childNodeId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3Ad1f70f1b-3244-4ac1-bdde-8ddbd8f6039f`.
+
+- Display r9: <t3-thread://v2/db40c555-d0fd-4a60-8536-52e62934957b/thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A911524f8-a228-49c1-bad8-0003daa6a919>
+  taskId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A911524f8-a228-49c1-bad8-0003daa6a919`.
+  childThreadId `thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A911524f8-a228-49c1-bad8-0003daa6a919`.
+  childRunId `run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A16979409-b7e7-4d7c-935c-e48d8671a3b5%253Adelegate-task%253A911524f8-a228-49c1-bad8-0003daa6a919:ordinal:1`.
+  childNodeId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A911524f8-a228-49c1-bad8-0003daa6a919`.
+
+- Kernel r11 metrics refresh: <t3-thread://v2/db40c555-d0fd-4a60-8536-52e62934957b/thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A4cb77d6d-4bab-499e-a325-d45e87dd609a>
+  taskId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A4cb77d6d-4bab-499e-a325-d45e87dd609a`.
+  childThreadId `thread:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A4cb77d6d-4bab-499e-a325-d45e87dd609a`.
+  childRunId `run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A16979409-b7e7-4d7c-935c-e48d8671a3b5%253Adelegate-task%253A4cb77d6d-4bab-499e-a325-d45e87dd609a:ordinal:1`.
+  childNodeId `node:delegated-task:command%3Amcp%3A16979409-b7e7-4d7c-935c-e48d8671a3b5%3Adelegate-task%3A4cb77d6d-4bab-499e-a325-d45e87dd609a`.
+
+Offline validation verifies returned source/note pins against the owner commits
+and report pins against the retained receipts, plus the r10 raw-summary hash
+and eleven exit-3 chains. Local evidence link targets and scoped whitespace
+pass. Only this note and PORTING change; no containers, builds, tests, source,
+metrics, HTML, index operations, commits, delegation or child polling occur.
+Commit remains pending coordinator. The next trigger is a committed owner result,
+the committed kernel r11 Opus refresh or a provider stop; queued refreshes follow
+in HID r1, auxiliary r9 and display r8 order.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Blocker-tree model preference
 
 The user directs future blocker-tree refresh and reconciliation subagents to
