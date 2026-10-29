@@ -1,7 +1,53 @@
 ## Status
-Blocker: Original lsd returns systemContainerURL and accepts its path, but the pointed-to system-path request bytes and following userContainerURL operation remain unobserved.
-Evidence: .cache/evidence/native-pointed-container-request-20261029-r11/report.md
-Next: Measure lsd after its observed entry and pending receive to reach the system-container bracket, then capture the pointed-to request and response and follow the post-exists continuation.
+Blocker: Original lsd completes the system-container request and post-fileExistsAtPath: continuation through defaultManager, but its following userContainerURL operation remains unobserved.
+Evidence: .cache/evidence/native-pointed-container-request-20261029-r13/report.md
+Next: Follow lsd after the observed defaultManager return and pending transport to the next branch and actual userContainerURL call within the existing bounds.
+
+## Pointed system request and post-existence continuation, 2026-10-29
+
+Evidence: `.cache/evidence/native-pointed-container-request-20261029-r13/report.md`.
+Two original attempts use the unchanged va1p/provider65425a4d/serverb8940fae.
+Attempt1 misses lsd attachment; its helper exits1 after122.057800seconds.
+Attempt2 authenticates original lsd139/birth4174038. Pointed auxiliary send24
+captures292 bytes containing com.apple.lsd, then receive27 returns a4284-byte
+path-bearing message in its16384-byte buffer. Same process/thread birth, outer
+call, system-path owner, ordering, preceding-send/return and port2563 joins pass.
+The send-only request and later receive are separate transport operations inside
+one measured system-path operation; no service-status decoding is claimed.
+
+Original systemContainerURL returns nonnull, path feeds fileExistsAtPath:,
+and the Boolean is1. The post-existence call/return at CoreServices0x17000b/11
+executes, followed by defaultManager at0x1700c7/cd. All paired lifetime/stack
+checks pass. The debugger records148 transport entries/147 returns, bounded,
+error null, with checked all-task TracerPid0 detach. Final main-thread sequence148
+is options3/send44/receive128/port1539. userContainerURL and the later branch are
+unobserved; full-registration validation refuses completion. No backend,
+acceptance or metrics advance follows. No third replay is needed for this scope.
+
+The exact corrected R12 source2/596-file frozen export verifies and is reused.
+First qualification fails three synthetic checks; unchanged retry passes155 with
+zero failures/errors/skips before either original attempt. Every immediate launch
+floor check passes. Both transaction and independent baseline restoration checks
+pass; each final stopped state is independently confirmed exited137.
+R12 remains zero originals: used148, corrected unused155, and normal staged23
+are separate. Preserve its cleanup stdout mismatch (empty receipt hash versus
+retained46-byte semaphore_timedwait output) and R11's two host-unreadable review
+outputs, whose historical hashes are not revalidated here. R10/85ed83f and R11
+remain historical evidence; R11 still has no checked lsd detach pass.
+
+R13 also retains a candidate-start stdout receipt/hash discrepancy; timing/cause
+is unproved. Two new host-unreadable validation outputs are retrieved read-only
+from the stopped owner container and hashed; historical R11 outputs remain
+unrevalidated. Exact limitations and retrieval receipts are in the report.
+
+Only this owned progress note changes; source/test hashes are unchanged.
+Shared-table integration text and returned hashes are evidence for coordinator
+integration. No index operation, commit, delegation, other-owner change, Apple
+edit or new prefix occurs. Saved provider routing/stops and GLM restriction
+through2026-11-02T10:00Z remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 ## R12 export guard stops before original launch, 2026-10-29
