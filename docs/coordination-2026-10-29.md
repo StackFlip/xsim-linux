@@ -8,6 +8,106 @@ and fast mode. The already-running Codex display refresh may finish. Owner
 measurements retain Codex `gpt-6.1-sol`, high reasoning and priority service.
 Provider availability was verified through T3 Code's capability catalog.
 
+## Guest account lookup and auxiliary URL operation checkpoints
+
+Committed kernel `f5aafb8` joins the UID 1000 per-user demand child to actual
+`getpwuid(1000)` returning NULL and its consumer exiting 3 before intended
+`/sbin/launchd` exec. The guest `/etc/master.passwd` open succeeds with a
+nonnull FILE pointer; FD 3 identifies the owned fir5p backing file by path,
+device 177, inode 166597585 and size 106. Two returned UID 0 lines each reach
+the UID 1000 parser and miss, followed by EOF and null file/search/lookup
+returns. Configured Linux open/read gateways do not fire, so no gateway
+execution is claimed. Directory service discovery status 1102 and availability
+0 precede any observed directory account query; they are not a failed
+user-by-UID directory-query reply or a file-access failure. Linux credentials,
+server audit identity and guest job UID are distinct namespaces; Linux UID 1000
+account names do not establish guest lookup. See the
+[report](../.cache/evidence/filesystem-identity-account-lookup-20261029-r10/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-account-lookup-20261029-r10/finalization.json).
+
+Both original transactions pass separate 21-check pre-attach qualifications;
+the coordinator's 19 normal staged checks have a different scope. Run1 retains
+ten complete account/exit chains and a partial lookup, but its 150-second outer
+teardown timeout prevents a clean host-detach claim. Run2 traces the first
+child's account route, records ten exit-3 children and one child without an
+observed terminal outcome, and records real detach after the unchanged
+140-second capture with a 175-second teardown allowance. Host SIGINT occurs at
+140.283393 seconds and detach at 154.876784 seconds; server coverage ends at
+140.250662 seconds. The joined pending lookup body reaches the actual receive
+9223/set 1799, without observed matching copy-out or message-sized receive in
+those windows. Alternate APIs, routes and other intervals remain unmeasured.
+Both independent stopped restorations pass for ten provider hashes, modes,
+owners, accepted marker and absent added dependency; atime/ctime restoration
+is not claimed. Candidate 8f06def6, server 71be144d and fir5p remain unchanged.
+No repair, exec/check-in, original lsd, fresh enumeration or filesystem receiving
+advance follows within this committed scope; retained enumeration minus 13,
+earlier attempts and full-suite limits remain preserved.
+
+Account provisioning and replay are now explicitly authorized and running on
+the owned kernel prefix. That separate pending scope may provision consistent
+guest account data and remeasure lookup, exec/check-in and consuming receive;
+this authorization supersedes the r10 report's historical no-mutation scope
+for the continuation only. No provisioning completion, lookup success or
+passage is claimed here, and no pending evidence is ingested.
+
+Committed auxiliary `9447687` authenticates original lsd consuming the exact
+URL initializer result, appending a path component and passing that exact
+returned URL to the directory operation in attempts 1 and 2. Directory creation
+returns Boolean 1; each invocation retains two complete same-thread transport
+exchanges returning 0, without decoded service status. Call/return pairs match
+process/thread births and stack. Auxiliary frame bytes select earlier outer
+caller 0x16ffa1 instead of display's 0x1706ab; the corrected observer qualifies,
+but attempt 3 stops at the earlier system-path call and never measures the
+corrected outer return or following path/file operations. No userContainerURL,
+volume result, backend diagnosis or transferred display passage follows. See
+the [report](../.cache/evidence/native-url-consumer-continuation-20261029-r8/report.md)
+and [final verification](../.cache/evidence/native-url-consumer-continuation-20261029-r8/final-verification.json).
+
+Exactly three originals retain transport entry/return counts 144/143, 212/211
+and 70/69, all with checked detach and no observer error. Attempts 2 and 3 end
+with receive-only pending work; no request is invented. Both corrected source
+qualifications pass 144 checks with zero skips, separately from 90 coordinator
+staged checks. Three frozen 594-file source maps verify. Initial missing-helper
+and synthetic-selector qualification failures, optional running-thread diagnostic
+limits and the predecessor's failed checked detach remain recorded. All three
+transaction restorations, restart equalities and independent provider/device/
+exposure/account comparison pass with quiet tracer-free census; auxiliary ends
+stopped, exit 137. Full mutable-prefix equality remains unproved. Final host
+hashing covers 5153 accessible outputs and cannot read 66 per-load validation
+outputs; no complete DATA-tree hash claim follows. Helper bounds and the
+180-second continuation remain unchanged, with no fourth replay.
+
+Current metrics `8442571` cover prior committed results through display
+`ce6e239`, preserving 75 new, 63 cleared and 12 remaining over 18 daily rows,
+with GUI acceptance 0/4. They do not yet cover these two new owner results.
+The first Claude Opus 5.5/high/fast refresh for kernel `f5aafb8` is active;
+auxiliary `9447687` is queued after it. No new counting decision or completed
+refresh is claimed. The user preference saved in `dabb812` remains provider
+`claudeAgent`, model `claude-opus-5-5`, high effort and fast mode for future
+blocker-tree refresh/reconciliation children; owner measurements retain Codex.
+Earlier coverage and pending-refresh statements below keep their historical
+checkpoint scopes.
+
+Pending scopes carry no completed-result claim:
+
+- Kernel `.cache/evidence/filesystem-identity-account-provisioning-20261029-r11/`.
+- Display `.cache/evidence/display-bundle-enumeration-producer-20261029-r8/`.
+- Auxiliary `.cache/evidence/native-system-url-outer-continuation-20261029-r9/`.
+
+Saved provider stops and GLM small-task-only through 2026-11-02T10:00Z remain
+in force. Contract `30ae81a` remains offline and uninstalled; no current green
+full suite is claimed. This research child starts no fallback or delegation.
+
+Only this note and two contiguous two-sentence PORTING gate rows change.
+Validation is offline document/diff review and committed-file/report hash
+comparison against the cited final receipts. No containers, tests, polling,
+live WIP ingestion, source/metrics/HTML edits, index operations or commits.
+Commit remains pending coordinator. The next trigger is the committed kernel
+Opus refresh, a committed owner result or a provider stop, with auxiliary
+reconciliation queued after the kernel refresh.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Asynchronous seeding return and kernel metrics checkpoint
 
 Committed display `ce6e239` authenticates original lsd's copied seeding block
