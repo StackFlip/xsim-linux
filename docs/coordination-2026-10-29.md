@@ -1,5 +1,34 @@
 # Coordination, 2026-10-29
 
+## Shared filesystem identity implementation is now justified
+
+Bootstrap's bounded stat-route result commits as 84570a8 after 102 selected
+staged checks pass in 203.639 seconds. Root verifies the next-step review's
+35 retained input hashes. Its report is
+`.cache/evidence/coordinator-fsid-next-step-review-20261029-r1/report.md`.
+Another earlier original stat capture is not a prerequisite for the repair.
+The measured consumer already fails on zero FSID. Darwin stat consistency
+remains an API requirement, without inventing an earlier stat dependency.
+
+The missing dynamic join is coherent packed getattrlist FSID and executed
+MountInfo cache/enumeration selection, followed by the same registry identity,
+nonnull VolumeID and FSNode property acceptance. A row byte match or nonzero
+getter alone cannot pass that receiving gate. Private/extended coverage,
+all represented filesystems' low-word collisions, descriptor lifetime and
+whole-owner epoch failure behavior remain explicit implementation limits.
+
+Kernel takes the descriptor-backed registry/RPC and authored metadata producers
+on its own xsim-native container. It must authenticate and preserve that
+owner's baseline, qualify the component, run an original owner measurement,
+and return a read-only provider snapshot with exact new build provenance.
+Its brief/dispatch are under
+`.cache/evidence/native-filesystem-identity-20261029-r1/`.
+Bootstrap then owns receiving and the original same-URL selection/VolumeID/
+FSNode test. No implementation or receiving pass is claimed by this decision.
+Auxiliary and display retain their live tasks and file ownership.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Selected URL getattrlist route measured; original stat remains unobserved
 
 Root verifies five returned hashes, the exact six-file execution snapshot,

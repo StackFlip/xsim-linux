@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original lsd takes the zero-filesystem-ID VolumeID branch, returns null, and constructs a missing-value error for the same URL before registration returns -10813.
 Evidence: `.cache/evidence/bootstrap-stat-device-route-20261029-r1/report.md`.
-Next: Capture an executed original stat or extended-stat request and its device output for the selected URL outside the measured path-to-adapter window; the fresh fill observed here uses getattrlist and Linux statx.
+Next: Receive the qualified frozen descriptor-backed filesystem identity provider, then join this URL's packed FSID to executed mount selection, nonnull VolumeID and FSNode acceptance.
 
 ## Queued after current work
 
