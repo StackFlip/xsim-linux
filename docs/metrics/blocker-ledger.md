@@ -29,16 +29,18 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed kernel `f24bb3d`,
+The [current inventory](current-blockers.md) includes committed kernel `f5aafb8`,
 display `ce6e239` and auxiliary `27cbbf2` on 2026-10-29, from metrics checkpoint
-`093685a`. Kernel r9 measures demand-child pre-exec exit3; the backing account
-lookup remains held. Auxiliary r7 measures system-container path/copy/URL return.
-Display r7 measures the asynchronous worker returning with incomplete seeding;
-the lower enumeration cause and causal mapdb endpoint join remain unmeasured.
-Live kernel r10, display r8 and auxiliary r8 stay excluded; contract `30ae81a`
-remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
+`8442571`. Kernel r10 joins the demand child's actual getpwuid(1000) null to a
+successful scan of its guest master.passwd, which holds only UID 0 rows; the
+missing guest record is authenticated and no repair is installed. Auxiliary r7
+measures system-container path/copy/URL return. Display r7 measures the
+asynchronous worker returning with incomplete seeding; the lower enumeration
+cause and causal mapdb endpoint join remain unmeasured. Live kernel r11, display
+r8 and auxiliary r9 stay excluded; the fourth HID owner setup/measurement is
+pending. Auxiliary r8 `9447687` is committed but queued for the next refresh. Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
 18 daily rows. October 29 adds one and clears one; GUI acceptance stays 0/4.
-See [the display r7 decision](#display-async-seeding-mapdb-r7-2026-10-29).
+See [the kernel r10 decision](#kernel-account-lookup-r10-2026-10-29).
 
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
@@ -2562,3 +2564,119 @@ Both independent stopped restorations pass for ten providers' hashes/modes/owner
 Count decision: zero new and zero cleared. This is a pre-exec producer checkpoint within the pending helper-lookup investigation, with no original Apple process advancement. Compare the October 27 account-staging/launchctl explicit-start scope, the October 13 postfork/null-prepare and inherited-kqueue scopes, the duplicate credentials/kqueue-spawn/mldr-lifecycle/posix-spawn/wait-publication classifications, and the October 25 numeric-credential AccessibilityUtilities clear. None joins this child's backing getpwuid lookup to an existing producer or proves a distinct lower obstacle. Retain that lower cause as held, without assigning equality, a backend defect or another count. Ten children repeating this branch are one observation scope. Preserve zero FSID, retained -13, FILEID/PARENTID and bv1p receiving holds. Counts remain 75 new, 63 cleared, 12 remaining across 18 daily rows; October 29 has one new and one clear, GUI 0/4.
 
 Next measure the actual getpwuid(1000) return and its backing account lookup before a separate compatible repair, then join the pending consuming receive. Display5b55edc and auxiliary27cbbf2 remain integrated; Cocoa4097 stays held and packed-invalid stays counted. Live kernelr10/displayr7/auxr8 are excluded; contract30ae81a stays offline/uninstalled. Saved provider stops and the GLM small-task restriction until2026-11-02T10:00Z persist.
+
+## Kernel account lookup r10, 2026-10-29
+
+Offline reconciliation from metrics `8442571` integrates committed kernel
+`f5aafb8` only. Display `ce6e239` and auxiliary `27cbbf2` remain pinned. Live
+kernel r11, display r8, uninstalled contract `30ae81a` and auxiliary r8
+`9447687` (committed after this refresh began, queued next) are excluded. The entry HTML SHA-256 is
+`efff772d417e88899c272425dc1dee13a4ea0ba2da3bc5582d6234171ce175de`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/filesystem-identity-account-lookup-20261029-r10/{report.md,finalization.json,large/event-summary.json}`
+and linked receipts. Source and note are pinned to git `f5aafb8`, not the live r11 tree.
+
+Joined producer. Host launchd dispatches `com.apple.launchd.peruser.1000`, target
+UID 1000, intended program `/sbin/launchd`. Run2 child135/birth3150322 enters the
+job; its mapped host launchd SHA is cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9.
+Actual `getpwuid` entry receives RDI1000 from saved caller0x10001d4c5. The libinfo
+search calls the cache, directory-service and file modules. Cache returns null.
+Directory `__od_running` returns0 and `_ds_user_byuid` returns null; within the same
+interval lookup404 for `com.apple.system.opendirectoryd.libinfo` returns Mach0
+with reply504 carrying raw status1102 at byte32. That is a service-discovery miss
+before availability0, not a failed directory account-query reply: no account
+query request is observed. A module with a null user-by-UID slot also returns null.
+The file module calls `__fsi_get_user` with number1000/selection2; guest
+`geteuid()` returns0. Imported fopen requests `/etc/master.passwd` mode `r` and
+returns a nonnull FILE. Its descriptor census has FD3 at
+`/mnt/DATA/xsim-linux-cache/fir5p/private/etc/master.passwd`, device177,
+inode166597585, size106. The same FILE reaches `__fsi_get_line`, whose two nonnull
+results are the two root records, each UID0. The parser receives each line with
+requested UID1000/selection2 and returns null twice; the third get-line returns
+null at end of file. File, search and actual `getpwuid(1000)` then return null.
+The same child executes `__exit(3)` at caller0x10001d509 and GDB records actual
+exit3. The successful open is not a file-access failure, and no Linux open/read
+gateway execution is claimed. The pre-run inventory SHA of that 106-byte file is
+00dd6d5f9c21b2e771edf827ea13454965069bd8315cb62c740a3d504af45746; libsystem_info
+d81e0be993215907cf8e23c0b44d1178d4d6ea70bc4ace4139d8fe1d0ac72af3 compares the
+requested and parsed UID at0x232b5-0x232be. These raw joins were re-verified
+offline against the retained run2 producer records.
+
+Identities stay distinct. The child's Linux `/proc` UIDs/GIDs are all0 (NSpid135/28).
+The helper's server audit identity is UID/GID1000, audit PID27/version46, Linux
+PID133. Host launchd is audit PID1/version2, Linux PID38, guest UID0. Job target
+UID1000 is none of these. Container Linux passwd has UID1000 rows; the guest file
+actually consumed has only UID0 rows. No child audit token is inferred from NSpid.
+XNU `bsd/kern/kern_prot.c:286-307` returns credential UIDs, not account records;
+`bsd/sys/wait.h:144-158` separates exit status from signals.
+
+Attempts and limits. Exactly two original transactions ran, each after21 passing
+launcher checks; the initial standalone six checks pass. Run1 records ten complete
+account/exit chains plus a final partial lookup, but its150-second outer timeout
+expires after the140-second interrupt and before verified detach: no clean host
+detach is claimed, and its producer checkpoint stays valid. Run1 qualified an
+earlier source generation; run2's qualification matches the committed observer
+hashes. Run2 details only its first child, permits175 seconds for teardown and
+keeps the140-second capture; server last event is140.250662 seconds after its
+first, host SIGINT140.283393 and real detach154.876784 seconds. Raw run2 holds
+eleven job-child/exit3 records: detailed child135 plus ten further children. A
+final runtime fork near the deadline has no job-child or terminal record; that
+eleventh further child's outcome is unmeasured.
+
+Reconciliation corrects the immutable owner report/finalization undercount of ten
+run2 exits: raw job entries, authenticated ABI exit calls and actual debugger exits
+join eleven distinct PID/birth chains. The later fork remains unmeasured. The
+[coordinator count receipt](../../.cache/evidence/coordinator-kernel-r10-metrics-review-20261029/raw-count-verification.json)
+records the join; this reporting correction changes no blocker total. The helper's 188-byte send and
+196-byte server message bodies match after24/32-byte headers and join host
+receive9223/set1799; no matching copy-out or message-sized receive is observed
+on those routes. Helper command exit1 after126.101116 seconds is no function return.
+Four offline summary-preparation failures and their corrections are retained in attempts.
+
+Six returned files verify against git `f5aafb8`, with report, event summary and
+returned patch hashes. Both21-check pre-attach qualifications are separate from
+the coordinator's19 normal staged checks for `f5aafb8`. Compilation and whitespace
+pass; no broad discovery, full suite or child normal staged hook ran. Both
+restorations and both independent stopped readbacks pass for ten provider
+hashes/modes/owners, accepted marker and absent dependency; no atime/ctime claim.
+Both runs reuse stopped fir5p, frozen candidate8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053
+and server71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da;
+DMG e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29, launchd_sim
+8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3 and lsd
+c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1 are unchanged.
+No rebuild, new prefix, fresh enumeration (retained -13) or receiving qualification follows.
+
+Count decision: zero new and zero cleared. Under the counting rule, a clear needs
+a measured original run past the obstacle; this run installs no account repair,
+and the child still exits3 before exec with no original lsd, receiving or
+enumeration advance. It is pre-exec producer preparation that narrows the held
+r9 lower cause. A new count needs a distinct runtime obstacle. Compared scopes:
+the October 27 account-data staging published root and UID1000 records into
+bootstrap's own b54p master.passwd/passwd/group
+(`.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/proposed-account-recipe.json`)
+and advanced explicit-start setup that was excluded on October 26, without a count.
+Kernel fir5p never received that staging; its missing UID1000 guest record is the
+same unstaged account-data setup class in another owner's prefix, not a new
+runtime obstacle. The October 13 null-prepare/fork-hook clear and the duplicate
+credentials/kqueue-spawn/mldr-lifecycle/posix-spawn/wait-publication
+classifications are passed here: the child forks and reaches its postfork lookup.
+The October 25 numeric-credential AccessibilityUtilities clear concerns credential
+values; this lookup consumes truthful credential answers (geteuid0) and fails on
+account data. The 1102 discovery miss does not reopen the October 13 host-lookup
+1102 clear; it precedes availability0 and the file module still runs. Ten repeating
+children are one observation scope. Preserve zero FSID, retained -13, FILEID/PARENTID
+and bv1p receiving holds. Counts remain 75 new, 63 cleared, 12 remaining across
+18 daily rows; October 29 has one new and one clear, GUI 0/4.
+
+The r9 next question (measure the actual getpwuid return and backing lookup) is
+answered here and is historical. Display `ce6e239` and auxiliary `27cbbf2` remain
+integrated; Cocoa4097 stays held and packed-invalid stays counted; the lower
+enumeration producer stays held. All 100 nodes, inferred/stale markers and
+receiving holds remain. Source hashes are refreshed after the ledger/index edits;
+the final HTML digest belongs only in the research report/coordinator commit.
+Saved provider stops and the GLM small-task restriction until 2026-11-02T10:00Z persist.
+Next provision the intended UID1000 guest account in fir5p through owned account-data
+setup, with consistent passwd/master.passwd/group, name, home and shell, without
+altering credential answers. Then remeasure the same child's lookup returning a
+record, its intended exec/check-in and the queued lookup's consuming receive.
