@@ -21,7 +21,7 @@ restored. Evidence is
 SQLite r38/r40 pass their WAL and cleanup-statement scopes; display r5 measures
 original stateControl nonnull on its own composition. Bootstrap r47 passes bounded
 six-job shutdown/relaunch; r46's SIGKILL cause remains unresolved. The current index records
-74 new, 63 cleared, 11 remaining; all four GUI acceptance checks remain false.
+75 new, 63 cleared, 12 remaining; all four GUI acceptance checks remain false.
 
 The narratives below retain their original dates, evidence and ownership. Earlier
 SQLite waits, nil stateControl and forced-shutdown requirements describe their
@@ -2583,7 +2583,7 @@ runtime mounted read-only through APFS FUSE.
 | Display installed FULLPATH option rejection and next container return measured | [Display report](../.cache/evidence/display-getattrlist-backend-20261029-r4/report.md), [progress](native-display-progress.md) | Committed `80ebb11` measures local rejection of options 0x29's FSOPT_PACK_INVAL_ATTRS bit 0x8 before metadata/copyout, unchanged 1084-byte output and subsequent nonnull systemContainerURL; 113 staged checks pass separately from 109 pre-attach checks. Registration return remains unmeasured; failed/restoration evidence stays linked in the report and live continuation is `.cache/evidence/display-database-bootstrap-20261029-r5/`. |
 | Kernel helper first lookup measured; receiver remains unqualified | [Kernel report](../.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/report.md), [progress](filesystem-identity-progress.md) | Committed `148d857` authenticates first lookup 404/reply 504, request 418's transferred helper-local port 4867 and the next unmatched lookup 404; 16 staged checks pass separately from 16 observer qualification checks. Receiver/handler, spawn 704, lsd and filesystem receiving remain unqualified; candidate 8f06def6 exclusions, retained minus 13 enumeration, failed/restoration evidence and missing-output limits stay in the report, and live continuation is `.cache/evidence/filesystem-identity-lookup-receiver-20261029-r6/`. |
 | Packed-layout kernel qualification queued after active receiver round | [Measured demand](../.cache/evidence/display-getattrlist-backend-20261029-r4/report.md) | Queue a separate narrow kernel qualification of FULLPATH+RETURNED_ATTRS+FSOPT_PACK_INVAL_ATTRS after the active receiver round. Accepting or stripping bit 0x8 alone cannot prove packed-layout support; provider repair and receiving remain pending. |
-| Metrics option-rejection assessment pending | [Current blocker index](metrics/current-blockers.md), [ledger](metrics/blocker-ledger.md) | Committed `43e048e` incorporates the helper lookup scope; the metrics child is assessing whether the newly identified display option rejection changes counts. Retain committed 74/63/11 until reconciliation lands; all four acceptance checks remain false and no current full-suite pass follows. |
+| Display packed-attribute rejection counted | [Current blocker index](metrics/current-blockers.md), [counting rationale](metrics/blocker-ledger.md#display-getattrlist-backend-r4-2026-10-29) | The authenticated local options rejection establishes one distinct obstacle on October29, yielding75 new/63 cleared/12 remaining. Earlier unjoined enumeration scopes stay held without duplicate counts; no additional clear or GUI acceptance follows. |
 
 No SpringBoard screen or iOS application has rendered. A passing command-line
 probe or a compiled display bridge is insufficient evidence of a Simulator boot.

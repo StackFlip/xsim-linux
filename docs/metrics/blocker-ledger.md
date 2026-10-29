@@ -29,15 +29,16 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using kernel result `148d857`, display result `58bfae8` and metrics checkpoint `8677482`, including
-owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
-r2 `642f8e1`, plus auxiliary r3 `3f53b82`, display r2 `8c546ec` and committed kernel
-parent-operation r3 `5dd7873` and auxiliary receive-owner r4 `cd7871c`, plus display directory-error r3 `58bfae8` and kernel bootstrap-request r4 `7b546aa`. Auxiliary receive-owner r5, display backend r4
-and kernel receiver r6 are live/uncommitted and excluded. Kernel helper-first-send r5 `148d857` is included as an observer component only. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
-it is not the number of current index rows or tree nodes. All four GUI acceptance
-checks remain false. The r33 historical audit and stale review below retain their
-original scopes; later component passages add no historical clears.
+The [current inventory](current-blockers.md) is reconciled through display result
+`80ebb11` on 2026-10-29, from metrics checkpoint `43e048e`. Kernel `148d857`
+and auxiliary `cd7871c` retain their measured scopes and historical qualifications.
+Separately committed auxiliary `6a66dd6` is queued for the next refresh, not
+integrated here. Live kernel receiver r6, display database r5 and auxiliary
+continuation r6 are excluded. Kernel packed-attribute qualification is queued
+after current receiver work and is not installed. The balance is 75 new,
+63 cleared and 12 remaining; it is not the number of index rows or tree nodes.
+Historical rows through October 28 remain unchanged. All four GUI acceptance
+checks remain false. The history below retains earlier results and exclusions.
 
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
@@ -787,7 +788,7 @@ historical original-consumer scopes. Directory-enumeration POSIX45 and display
 r8 panic remain held, with no proved distinct producer. Balance: 74 new,
 62 cleared, 12 remaining. All four GUI checks remain false.
 
-## 2026-10-29 (cleared 1, new 0)
+## 2026-10-29 (cleared 1, new 1)
 
 Cleared: the display host-initializer endpoint lookup obstacle. Genuine managed
 host authority is registered into the actual user-domain endpoint table;
@@ -804,6 +805,13 @@ the returned shared-memory name read-only and reads nine entries as current
 The historical 32-frame os_log limit is superseded by display r2 `8c546ec`
 below; the shared-memory consumption result remains intact.
 
+New: the installed display adapter rejects FSOPT_PACK_INVAL_ATTRS on the
+original directory-enumeration request, before metadata or copyout (`80ebb11`).
+The newly authenticated producer resolves one previously held identity on this
+date. Count one new, zero additional clears. See the
+[backend reconciliation](#display-getattrlist-backend-r4-2026-10-29) for the
+comparison with common-mask, volume-attribute and held POSIX45 scopes.
+
 No other count changes. Bootstrap still measures zero FSID/null VolumeID.
 Auxiliary's original notifyd reply/public Mach return and lsd userContainerURL
 entry (`f15424f`) advance previously excluded startup setup; its external user
@@ -817,7 +825,7 @@ and establish no operation passage. Evidence:
 `.cache/evidence/native-filesystem-identity-20261029-r1/report.md`,
 `.cache/evidence/filesystem-identity-recipient-route-20261029-r1/` and
 `.cache/evidence/native-lsd-current-operation-20261029-r1/`.
-Balance: 74 new, 63 cleared, 11 remaining. All four GUI checks remain false.
+Balance: 75 new, 63 cleared, 12 remaining. All four GUI checks remain false.
 Auxiliary r2 (`9447833`) authenticates fresh lsd154/birth2149310 and arms
 LC_MAIN before entry, with zero executed lsd events. Attachment samples our
 mldr image-commit RPC in Linux recvmsg; detach samples pread64 fd4/count256/
@@ -1220,6 +1228,86 @@ and same-URL filesystem receiving. Live kernel receiver r6, display backend r4
 and auxiliary receive-owner r5 remain excluded. Balance74 new/63 cleared/11
 remaining and all four false GUI checks persist. Stops return to the coordinator
 under CLAUDE.md with the saved GLM small-task restriction until2026-11-02T10:00Z.
+
+### Display getattrlist backend r4, 2026-10-29
+
+Committed `80ebb11:docs/native-display-progress.md` supersedes the r3 producer
+hold above. Original lsd8088/birth2568751 on unchanged frozen202ba975 and
+owned display-l10-prefix supplies the same staged var/db/lsd path, attrlist
+`050000000a00008800000000000000000000000000000000`, capacity1084 and
+options41/0x29. Original isJazz0 skips the fork-mask rewrite. The executed
+tailcall preserves arguments through public getattrlist and xsim_sys_getattrlist
+to xsim_sys_getattrlistat, dirfd minus2. The actual attribute read copies24
+identical bytes. Installed adapter SHA256
+`9a475058e95639dd5cb34b23f1e64f5976354c9c7b656186071fe3eec7c91572`
+takes the FULLPATH options check at+0x2527 and rejects extra bit0x8 against
+supported mask0x25, returning at+0x2810 before expansion/open/metadata/copyout.
+The private legacy route is not executed. Installed public kernel SHA256
+`c0639e7f383a6f04caa1111d7aa5ce0b0fc66769e77c6ae1f44fe16cf73cdd61`
+and frozen mapped instruction bytes authenticate the route, independently of
+current source or queued candidates. Provider snapshot SHA256 is
+`202ba9754324eb33ec12ad76b59a994734e4a03e500c5e856c48ff92f5cd9806`.
+
+Adapter and raw public return are -45 with the same TSD errno slot still2.
+The existing public cerror path yields caller -1/errno45; its errno-store
+instruction was not sampled. All1084 output bytes remain unchanged at adapter
+and original wrapper returns. The same URL/POSIX45 produces the exact Cocoa256
+error returned with nil directory contents and retained after logging.
+Read-only XNU tag xnu-12377.1.9, rooted at
+`/home/sal/repo/apple-oss-distributions/xnu`, names FSOPT_PACK_INVAL_ATTRS at
+`bsd/sys/attr.h:50`, FULLPATH at451 and RETURNED_ATTRS at460; ENOTSUP45 is
+`bsd/sys/errno.h:146`, and errno slot1 is `libsyscall/os/tsd.h:37`.
+
+Counting decision: add one distinct, uncleared obstacle on October29, the day
+its producer establishes identity. This follows the held ENOENT precedent:
+October26's unidentified -43 stayed held until October28 authenticated the
+missing-path producer, then counted it on October28. Here the directory failure
+was held because no distinct producer was proved. The measured options rejection
+now proves one. It is distinct from October26's counted/cleared common-attribute
+raw-22 rejection, October28's FILEID/PARENTID common0x06000000 raw-45 rejection,
+and the nested common0x80000200/volume0xc0062000 request with failed MountInfoPrepare.
+This request has common0x8800000a, no volume attributes, and fails on an options
+bit before metadata, not any of those attribute predicates. Equal errno45 alone
+never establishes equality. Earlier bootstrap enumeration scopes `04ef4fb`,
+`41d25dc`, `6b23ae9`, `53d26ff` still lack their backend tuple. They remain
+held, possibly the same obstacle, with no separate count or retroactive date.
+Promote the existing display directory node, not an additional duplicate node.
+R2/r3 path/error refinements add no counts beyond this one resolved hold.
+Two later bv1p failures and FILEID/PARENTID receiving stay unresolved.
+
+Original continuation: after nonnull autoreleasePoolPush, CoreServices+0x1706a5
+calls systemContainerURL; +0x1706ab returns nonnull object140527990227120.
+Its contents are not decoded. The independent client log records registration
+API entry+0x1bcaa2, no return. Helper exit1 predates the capture and supplies no
+registration outcome. Nonnull systemContainerURL neither repairs directory
+enumeration nor clears registration. Database bootstrap and app-registration
+return remain unmeasured. Kernel packed-attribute qualification is queued after
+current receiver work, not installed or measured as a repair.
+
+One live original3 attempt follows retained incomplete export/prelaunch refusals
+and six fixture-cache setup errors. The frozen591-file source3 generation passes
+109 selected checks before attach, with ordinary signal, trap and final fault
+preserved. No broad discovery or current green full suite. Authenticated SIGTERM
+runs cleanup: failure null, observation_qualified false, five reversals0,
+candidate ECHILD true and host run3 exit0. Backend128MiB truncation remains.
+Automatic and independent restoration pass supervisor8381/birth2598272,
+server8389/birth2598286, ten providers/687 assets and owner/Mach/input/bridge/
+quiet census. Bridge2975466/birth2197502 stays live. Cleanup is not natural exit;
+earlier failed attempts/restorations and unexplained bridge loss remain history.
+
+Sources: [report](../../.cache/evidence/display-getattrlist-backend-20261029-r4/report.md),
+[join](../../.cache/evidence/display-getattrlist-backend-20261029-r4/getattrlist-backend-join.json),
+[lineage](../../.cache/evidence/display-getattrlist-backend-20261029-r4/installed-lineage.json).
+Their hashes, installed lineage and join-source GDB stream are checked in the
+tree metadata. Report's commit-pending/no-metric-change wording describes the
+owner dispatch before this reconciliation. Balance75 new/63 cleared/12 remaining;
+October29 adds one and clears one. All four GUI acceptance checks remain false.
+Kernel148d857 and auxiliarycd7871c remain the integrated scopes; committed
+auxiliary6a66dd6 is queued for next refresh. Live kernel receiver r6, display
+database r5 and auxiliary continuation r6 stay excluded. Next trigger is committed
+database-bootstrap and registration-return evidence or a measured receiving result
+on the qualified packed-attribute provider. Stops return to coordinator under
+CLAUDE.md; GLM small-task restriction through2026-11-02T10:00Z persists.
 
 ### Retained qualification and integration history
 

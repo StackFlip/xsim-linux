@@ -1,25 +1,23 @@
 # Current blocker index
 
-This is the authoritative short index of current work through kernel result
-`148d857` on 2026-10-29 and metrics checkpoint `8677482`, including owner
-results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel r2
-`642f8e1`, plus auxiliary r3 `3f53b82`, display r2 `8c546ec` and committed kernel
-parent-operation r3 `5dd7873` and auxiliary receive-owner r4 `cd7871c`, plus display directory-error r3 `58bfae8` and kernel bootstrap-request r4 `7b546aa`, followed by helper-first-send r5 `148d857`.
-Auxiliary receive-owner r5, display backend r4
-and kernel receiver r6 are live/uncommitted and excluded.
+This index includes committed display `80ebb11`, kernel `148d857` and auxiliary
+`cd7871c`, from metrics checkpoint `43e048e` on 2026-10-29. Separately committed
+auxiliary `6a66dd6` is queued for next refresh. Live kernel receiver r6, display
+database r5 and auxiliary continuation r6 are excluded.
 Read [PORTING](../PORTING.md) for ownership and the
 [four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
 All four GUI acceptance checks remain false. The confirmed ledger balance is
-74 new minus 63 cleared, or 11 remaining. It is not a count of the rows here.
-October 27 adds no count; October 28 adds five and clears two; October 29 clears
-one. [The ledger](blocker-ledger.md#2026-10-28-cleared-2-new-5) records exact
-identities and exclusions. Older daily balances remain unchanged.
+75 new minus 63 cleared, or 12 remaining. It is not a count of the rows here.
+October 27 adds no count; October 28 adds five and clears two; October 29 adds
+one and clears one. [The ledger](blocker-ledger.md#display-getattrlist-backend-r4-2026-10-29)
+explains the newly resolved options-rejection identity and retained holds.
+Older daily balances remain unchanged.
 
 Current work follows zero FSID/null VolumeID on bootstrap, filesystem-provider
 receiving qualification after launchd_sim's unidentified bootstrap request on kernel,
-the actual userContainerURL return on auxiliary,
-and the getattrlist backend producer for the authenticated directory failure before
-registration on display.
+the actual userContainerURL return on auxiliary, and database bootstrap after
+original systemContainerURL returns on display. Kernel packed-attribute
+qualification is queued after receiver work and is not installed.
 These are separate measurement scopes, not four new bugs. The FILEID/PARENTID
 original receiving scope and two later bv1p preparation failures remain visible
 below; no later primary-path success is used to clear them.
@@ -39,11 +37,12 @@ and [detailed history](blocker-ledger.md#kernel-helper-first-send-r5-2026-10-29)
 Auxiliary `cd7871c` passes 138 final qualification checks and, separately, 84 normal
 staged checks. Its corrected transport path remains unmeasured after failed
 captures; independent restoration passes and the owner ends stopped. Display
-`58bfae8` passes 107 pre-capture checks and, separately, 111 normal staged checks.
-Final accepted restoration passes with bridge2975466 live. Earlier failed attempts,
-restoration failures and unexplained historical bridge loss remain recorded.
+`80ebb11` passes109 pre-attach checks, with one original3 attempt after retained
+prelaunch refusals. Five staging reversals and automatic/independent accepted
+restoration pass; bridge2975466 stays live. Earlier failed attempts, restoration
+failures and unexplained historical bridge loss remain recorded.
 See [auxiliary evidence](../../.cache/evidence/native-lsd-receive-owner-20261029-r4/report.md)
-and [display evidence](../../.cache/evidence/display-directory-error-producer-20261029-r3/report.md).
+and [display history](blocker-ledger.md#display-getattrlist-backend-r4-2026-10-29).
 
 No current green full suite follows. The completed immutable `44acdea` scope
 retains 1160 tests, four failures and zero errors/skips. Later targeted passes do
@@ -59,8 +58,8 @@ Saved provider stops and the GLM small-task restriction until 2026-11-02T10:00Z 
 | --- | --- |
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
 | Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `148d857` captures the first actual helper lookup404 to helper-local1799, reply504/raw1099 with transport0, request418/reply518 transferring helper-local4867, and the unmatched next lookup404 to4867 with the same bounded service label. The receiver, actual original handler entry/return, spawn704 and lsd remain unqualified. Host liblaunch/libdyld and original liblaunch_sim caller sites authenticate separately. This is an observer component with no original receiving passage, numerical clear or GUI acceptance advance. Missing per-run authored probe means no fresh enumeration result; latest retained r4 result is -13, and old46-row successes remain historical. Next, authenticate port4867's receiver and join lookup404 to its actual handler before spawn704 and same-URL receiving. [Kernel evidence](../../.cache/evidence/filesystem-identity-helper-first-send-20261029-r5/report.md), [bootstrap evidence](../../.cache/evidence/bootstrap-stat-device-route-20261029-r1/report.md), [history and limits](blocker-ledger.md#kernel-helper-first-send-r5-2026-10-29). Count this obstacle once across owners. |
-| Auxiliary lsd userContainerURL external return and volume receiving remain unmeasured. | Committed `cd7871c` authenticates original lsd main, but its observer fails before any transport event. The corrected replay never attaches. Unvalidated frames establish no original caller or receive ownership. Next, capture corrected post-main transport and join caller/task births, request/reply and actual external return before the volume step. [Evidence](../../.cache/evidence/native-lsd-receive-owner-20261029-r4/report.md). Live r5 is excluded; no count or receiving clear. |
-| Display lsd directory enumeration returns nil after _filtered_getattrlist returns minus one/errno45 and original conversion returns Cocoa256. | Committed `58bfae8` joins staged var/db/lsd, attrlist/options41 and the error object confirmed by original getters. Backend producer and registration remain unmeasured. Earlier held bootstrap enumeration scopes lack a matching backend tuple proving equality or distinctness. Keep both held tree nodes and zero new/cleared counts. Next, join the backend producer and registration, then compare held identities. [Evidence](../../.cache/evidence/display-directory-error-producer-20261029-r3/report.md). `6370606` shared-memory consumption remains passed; live backend r4 is excluded. |
+| Auxiliary lsd userContainerURL external return and volume receiving remain unmeasured. | Committed `cd7871c` authenticates original lsd main, but its observer fails before any transport event. The corrected replay never attaches. Unvalidated frames establish no original caller or receive ownership. Next, capture corrected post-main transport and join caller/task births, request/reply and actual external return before the volume step. [Evidence](../../.cache/evidence/native-lsd-receive-owner-20261029-r4/report.md). Committed `6a66dd6` is queued for next refresh; no change to this integrated scope. |
+| Display lsd directory enumeration fails because its installed adapter rejects packed invalid attributes. | `80ebb11` authenticates FULLPATH options0x29 rejected against0x25 before metadata/copyout: raw-45, errno2 until public conversion, then caller-1/45;1084 bytes unchanged. Count one newly identified obstacle on October29; prior bootstrap POSIX45 scopes stay held without duplicate counts. Original systemContainerURL then returns nonnull; registration return is unmeasured. Next captures database bootstrap and registration. [Evidence and counting rationale](blocker-ledger.md#display-getattrlist-backend-r4-2026-10-29). `6370606` consumption remains passed. |
 | Historical resource-identifier FILEID/PARENTID receiving is still unverified. | `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md` (`53d26ff`) measures the exact common0x06000000 rejection and resource false/null. `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md` (`6f13efe`) implements and tests corrected packing, but the original request's corrected response and external resource return remain unmeasured. Preserve this newly counted October 28 obstacle; the distinct October 26 volume-URL clear and later VolumeID observations do not clear it. Add exact original request/response/consumer evidence to a justified receiving window. |
 | Primary runtime MountInfoPrepare passes; two later bv1p-path preparations still fail. | `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md` (`a5513df`) measures raw/public0, the conservative 140-byte record and primary preparation true. Two later requests name bv1p, return -1 and leave preparation false. They remain unresolved receiving scopes with no proved distinct lower cause, so they add no duplicate blocker. Auxiliary's selected host-runtime path exposure is preparation; its own volume receiving still lacks an original consumer result. |
 
