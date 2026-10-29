@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+
+## Auxiliary byte-identical baseline and unfrozen FULLPATH candidate
+
+After HID a8394de4 on2026-10-30, root accepts [R25 review](../.cache/evidence/native-fullpath-historical-basename-20261030-r25/coordinator-review.json) for preparation: historical-basename old host f2ef2d5f and simulator94f59b4f match every byte; candidate1f9d559c/7f2e377b changes only filesystem.o over47 unchanged ordered objects. One production compile/link succeeded; final60 targeted executions are distinct from earlier source/seal runs. The actual comparator proves522 relocation fields/189 spans but leaves54 gap records/329 unknown spans, so snapshot/freeze and receiving stay held. These are unresolved comparisons rather than54 demonstrated defects; intended filesystem repair is checked against its narrow contract, not old/new semantic identity. No Status/count/GUI change follows.
+
+Root grants [R26 comparison/freeze continuation](../.cache/evidence/coordinator-aux-comparison-freeze-20261030-r26/brief.md) on the same builder/test/note only. Existing candidate reuse is preferred; narrow same-input map-sidecar diagnostic relinks are permitted only with output whole-hash equality. Complete bounded typed comparison and independently verified AUX48 snapshot are required before a separate receiving grant; display47 is not an automatic recipient. HID R25 is dispatched under the [material-controls grant](../.cache/evidence/coordinator-hid-material-controls-original-20261030-r25/grant.json); both failed hooks remain, corrected publication's normal60 passes, and fresh strict qualification precedes any original. Kernel R29 review identifies the selected sendmsg46 duplicate wrapper0x6a830 and needs its actual0x6a85c/0x6a861 sites qualified in the next separate round.
+
 ## HID real-container preparation and material readiness boundary
 
 After kernelab94149 on2026-10-30, root accepts [HID R24 review](../.cache/evidence/display-backboardd-hid-container-deadline-20261030-r24/coordinator-review.json) for preparation. Real container success0.628363s/timeout1.939067s omit later independent checks;67/18 source qualification proves no original readiness by itself. Four material controls remain: exception-safe draining, attached supervisor cancellation, complete reserve/deadline timing and original cleanup exclusion. The review rejects an exhaustive Docker refusal matrix as unnecessary. Root will authorize the original directly when those concrete controls pass; ordinary owned diagnostics need no new user approval slot.

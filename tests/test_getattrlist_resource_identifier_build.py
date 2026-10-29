@@ -35,7 +35,7 @@ class BuildTests(unittest.TestCase):
 
     def test_authenticated_base_parameters_and_escape_refusal(self):
         from inspect import signature
-        self.assertEqual(list(signature(b.build).parameters),['out','base_root','pin','build_subdir','sealed_root','sealed_pin'])
+        self.assertEqual(list(signature(b.build).parameters),['out','base_root','pin','build_subdir','sealed_root','sealed_pin','baseline_receipt','baseline_pin'])
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(AssertionError):b.build(Path(d)/'out',Path(d),'invalid','../outside')
 
@@ -46,7 +46,7 @@ class BuildTests(unittest.TestCase):
         install='/usr/lib/system/libsystem_kernel.dylib'
         missing='/usr/lib/system/libmissing.dylib'
         raw=struct.pack('<6I',0x8000001f,24+len(missing)+1,24,0,0,0)+missing.encode()+b'\0'
-        manifest={'base_snapshot_sha256':'base','schema':'xsim-sealed-link-v2','tools':{n:{} for n in ('compiler','linker','python')},
+        manifest={'base_snapshot_sha256':'base','baseline_policy':'historical-basename-full-raw-pair-v1','schema':'xsim-sealed-link-v2','tools':{n:{} for n in ('compiler','linker','python')},
                   'direct':{n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},
                   'libraries':{install:'usr/lib/system/libsystem_kernel.dylib'},'files':{'usr/lib/system/libsystem_kernel.dylib':'hash'}}
         with patch.object(b,'verify',return_value=manifest),patch.object(b,'sealed_execution'),patch.object(b.MachO,'open',return_value=SimpleNamespace(data=raw,commands=[(0x8000001f,0,len(raw))])):
@@ -96,20 +96,27 @@ class BuildTests(unittest.TestCase):
                 self.assertFalse((root/'out/provider').exists())
 
     def test_baseline_mismatch_prevents_compilation_and_provider(self):
+        self.check_baseline_mismatch(False)
+
+    def test_simulator_only_mismatch_prevents_compilation_and_provider(self):
+        self.check_baseline_mismatch(True)
+
+    def check_baseline_mismatch(self, simulator_only):
         from unittest.mock import patch
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);base=root/'base';base.mkdir()
-            (base/'build').mkdir();(base/'build/adapter-build.json').write_text(json.dumps({'object_sha256':{},'command':['ld','-o','old']}))
+            (base/'build').mkdir();(base/'build/adapter-build.json').write_text(json.dumps({'object_sha256':{},'command':['ld','-o','/historical/libxsim_kernel.dylib']}))
             out=root/'new'
-            sealed={'tools':{'linker':{'path':'/pinned/ld'}},'environment':{'PATH':'/bin'},'files':{},'ordered_argv':['ld','-o','old'],'object_sha256':{}}
+            sealed={'tools':{'linker':{'path':'/pinned/ld'}},'environment':{'PATH':'/bin'},'files':{},'ordered_argv':['ld','-o','/historical/libxsim_kernel.dylib'],'object_sha256':{}}
             def wrong_link(argv,**kwargs):
+                self.assertEqual(Path(argv[argv.index('-o')+1]),out/'baseline/libxsim_kernel.dylib')
                 Path(argv[argv.index('-o')+1]).write_bytes(__import__('struct').pack('<8I',0xfeedfacf,0x01000007,3,6,0,0,0,0))
                 return SimpleNamespace(returncode=0,stdout=b'',stderr=b'',check_returncode=lambda:None)
-            (base/'libxsim_kernel.dylib').write_bytes(b'original')
+            (base/'libxsim_kernel.dylib').write_bytes(__import__('struct').pack('<8I',0xfeedfacf,0x01000007,3,6,0,0,0,0) if simulator_only else b'original')
             (base/'libxsim_kernel_sim.dylib').write_bytes(b'originalsim')
-            with patch.object(b,'DATA',root),patch.object(b,'verify',return_value={}),patch.object(b,'sealed_inputs',return_value=sealed),patch.object(b,'sealed_command',return_value=['ld','-o',str(out/'baseline.dylib')]),patch.object(b.subprocess,'run',side_effect=wrong_link) as run:
-                with self.assertRaisesRegex(AssertionError,'baseline host mismatch'):
+            with patch.object(b,'DATA',root),patch.object(b,'verify',return_value={}),patch.object(b,'sealed_inputs',return_value=sealed),patch.object(b,'sealed_command',side_effect=lambda command, directory, manifest, artifact, output: ['ld','-o',str(output)]),patch.object(b.subprocess,'run',side_effect=wrong_link) as run:
+                with self.assertRaisesRegex(AssertionError,'baseline simulator mismatch' if simulator_only else 'baseline host mismatch'):
                     b.build(out,base,'pin','',root/'sealed','sealed-pin')
                 self.assertEqual(run.call_count,1)
                 self.assertFalse((out/'provider').exists())
@@ -142,7 +149,7 @@ class BuildTests(unittest.TestCase):
                     if defect=='resource_escape':trial['compiler_resource']='../outside'
                     # Run the real sealed-input verifier from build, with only the
                     # already-authenticated manifest boundary substituted.
-                    trial.update(base_snapshot_sha256='pin',schema='xsim-sealed-link-v2',
+                    trial.update(base_snapshot_sha256='pin',baseline_policy='historical-basename-full-raw-pair-v1',schema='xsim-sealed-link-v2',
                                  direct={n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},libraries={})
                     with patch.object(b,'DATA',root),patch.object(b,'verify',return_value=trial),patch.object(b.subprocess,'run') as run:
                         expected={'environment':'unsealed environment','header':'resource inventory',
@@ -218,7 +225,7 @@ class BuildTests(unittest.TestCase):
                 if defect=='script':
                     tool=root/'scanner';tool.write_text('#!/unlisted/interpreter\n')
                 deps={} if defect!='changed_dependency' else {'/unlisted/helper':'0'*64}
-                m={'schema':'xsim-sealed-link-v2','base_snapshot_sha256':'pin','libraries':libraries,
+                m={'baseline_policy':'historical-basename-full-raw-pair-v1','schema':'xsim-sealed-link-v2','base_snapshot_sha256':'pin','libraries':libraries,
                    'direct':{n:'/usr/lib/system/lib'+n+'.dylib' for n in b.LIBRARIES},
                    'files':{p:b.sha(seal/p) for p in libraries.values()},
                    'elf_search_directories':['/lib/x86_64-linux-gnu','/usr/lib/x86_64-linux-gnu'],
@@ -238,3 +245,68 @@ class BuildTests(unittest.TestCase):
                     b.build(root/'out',base,'pin')
                 run.assert_not_called()
             self.assertFalse((root/'out').exists())
+
+    def test_raw_comparison_refuses_missing_and_malformed_tables(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'object'
+            for data in (b'',struct.pack('<8I',0xfeedfacf,0x01000007,3,1,0,0,0,0),
+                         struct.pack('<8I',0xfeedfacf,0x01000007,3,1,1,8,0,0)+struct.pack('<2I',2,100)):
+                p.write_bytes(data)
+                with self.assertRaises(AssertionError):b.raw_image(p)
+
+    def test_independent_comparison_refuses_changed_routes_and_missing_stream(self):
+        import struct
+        def image(route, dyld):
+            name=route.encode()+b'\0';name+=b'\0'*((-len(name))%8)
+            library=struct.pack('<6I',12,24+len(name),24,0,0,0)+name
+            commands=library
+            if dyld:commands+=struct.pack('<12I',0x80000022,48,*([0]*10))
+            end=32+len(commands)+24
+            commands+=struct.pack('<6I',2,24,end,0,end,1)
+            return struct.pack('<8I',0xfeedfacf,0x01000007,3,6,2+int(dyld),len(commands),0,0)+commands+b'\0'
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);base=root/'base';new=root/'new';base.mkdir();new.mkdir()
+            for helper in ('libsystem_kernel.dylib','libsystem_kernel_sim.dylib'):
+                (base/helper).write_bytes(b'fixed');(new/helper).write_bytes(b'fixed')
+            for name in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib'):
+                (base/name).write_bytes(image('/original',True))
+                (new/name).write_bytes(image('/forbidden',False))
+            report=b.compare_changed_pair(base,new,base,new,{'object_sha256':{}})
+            self.assertFalse(report['passed'])
+            self.assertTrue(any('changed install/dependency' in g for g in report['gaps']))
+            self.assertTrue(any('missing bind comparison' in g for g in report['gaps']))
+
+    def test_retained_baseline_requires_pin_command_and_full_bytes(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);base=root/'base';(base/'build').mkdir(parents=True)
+            previous=root/'previous';previous.mkdir();priorseal=root/'priorseal'
+            manifest={'tools':{},'files':{},'environment':{},'ordered_argv':['ld','-o','/old/libxsim_kernel.dylib'],
+                      'object_sha256':{},'libraries':{},'direct':{},'library_origins':{},
+                      'compiler_config_policy':'fixed','python_policy':'fixed','baseline_policy':'fixed',
+                      'helpers':{n:'fixed' for n in ('native/filesystem.c','tools/patch_darling_kernel.py','xsim/macho.py','xsim/__init__.py')}}
+            (base/'build/adapter-build.json').write_text(json.dumps({'command':manifest['ordered_argv'],'object_sha256':{}}))
+            for name in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib'):
+                (base/name).write_bytes(b'original');(previous/name).write_bytes(b'original')
+            command=['ld','-o',str(previous/'libxsim_kernel.dylib')]
+            commands=root/'commands.json';receipt=root/'receipt.json'
+            for defect in ('pin','command','bytes'):
+                commands.write_text(json.dumps([{'exit_code':0,'command':command if defect!='command' else ['wrong']}]))
+                receipt.write_text(json.dumps({'sealed_root':str(priorseal),'sealed_pin':'fixed',
+                    'baseline_root':str(previous),'commands_path':str(commands),'commands_sha256':b.sha(commands)}))
+                if defect=='bytes':(previous/'libxsim_kernel_sim.dylib').write_bytes(b'changed')
+                with patch.object(b,'DATA',root),patch.object(b,'sealed_inputs',return_value=manifest),patch.object(b,'verify',return_value=manifest),patch.object(b,'sealed_command',return_value=command),patch.object(b.subprocess,'run') as run:
+                    with self.assertRaisesRegex(AssertionError,{'pin':'receipt pin','command':'executed command','bytes':'raw baseline mismatch'}[defect]):
+                        b.build(root/('out-'+defect),base,'base','',root/'seal','seal',receipt,'bad' if defect=='pin' else b.sha(receipt))
+                    run.assert_not_called()
+                self.assertFalse((root/('out-'+defect)/'provider').exists())
+
+    def test_independent_export_trie_flags_route_and_bounds(self):
+        # Root -> _a at offset 6; terminal flags=0, address=16, no children.
+        data=b'\x00\x01_a\x00\x06\x02\x00\x10\x00'
+        got=b.raw_exports({'dyld':{'export':data.hex()}})
+        self.assertEqual(got,{'_a':{'flags':0,'address':16}})
+        for bad in (data[:-1],b'\x00\x01_a\x00\x00',b'\x80'*11):
+            with self.assertRaises(AssertionError):b.raw_exports({'dyld':{'export':bad.hex()}})
+        with self.assertRaisesRegex(AssertionError,'missing export'):b.raw_exports({'dyld':{}})

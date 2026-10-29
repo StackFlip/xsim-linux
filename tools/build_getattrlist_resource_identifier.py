@@ -109,6 +109,7 @@ def sealed_inputs(directory, pin, base_pin):
         raise AssertionError('required build gate refused')
     if not manifest['schema'] == 'xsim-sealed-link-v2':
         raise AssertionError('required build gate refused')
+    require(manifest.get('baseline_policy') == 'historical-basename-full-raw-pair-v1', 'baseline source policy')
     sealed_execution(directory, manifest)
     require(set(manifest['tools'])=={'compiler','linker','python'}, 'only declared ELF tools are supported')
     libraries = manifest['libraries']
@@ -479,7 +480,7 @@ def prepare_seal(directory, base, pin, subdir, corpus, corpus_pin, closure_path)
         if path.is_file():
             copy(path, str(Path('resource') / path.relative_to(resource)))
     command = old['command']
-    m = {'schema': 'xsim-sealed-link-v2', 'base_snapshot_sha256': pin, 'corpus_snapshot_sha256': corpus_pin, 'library_origins': origins, 'libraries': libraries, 'direct': {n: '/usr/lib/system/lib' + n + '.dylib' for n in LIBRARIES}, 'ordered_argv': command, 'historical_sysroot': command[command.index('-syslibroot') + 1], 'object_arguments': {arg: arg.split('/build/objects/', 1)[1] for arg in command if '/build/objects/' in arg and arg.endswith('.o')}, 'object_sha256': old['object_sha256'], 'tools': tools, 'elf_search_directories': policy, 'helpers': helpers, 'execution_files': records, 'compiler_resource': 'resource', 'compiler_config_policy': '--no-default-config', 'python_policy': 'isolated-no-site-source-only-v1', 'environment': {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'LANG': 'C', 'HOME': str(directory / 'empty-home'), 'XDG_CONFIG_HOME': str(directory / 'empty-home')}, 'limits': ['Trusted host OS, CPython frozen import bootstrap, dynamic loader and system search policy; not an OS sandbox or historical invocation proof.', 'Controller assembles pins; isolated build revalidates live host execution bytes and frozen copies before and after link.', 'Named library closure is not independent symbol/ABI compatibility proof; actual link diagnostics and whole-pair comparison remain required.']}
+    m = {'schema': 'xsim-sealed-link-v2', 'base_snapshot_sha256': pin, 'corpus_snapshot_sha256': corpus_pin, 'library_origins': origins, 'libraries': libraries, 'direct': {n: '/usr/lib/system/lib' + n + '.dylib' for n in LIBRARIES}, 'ordered_argv': command, 'historical_sysroot': command[command.index('-syslibroot') + 1], 'object_arguments': {arg: arg.split('/build/objects/', 1)[1] for arg in command if '/build/objects/' in arg and arg.endswith('.o')}, 'object_sha256': old['object_sha256'], 'tools': tools, 'elf_search_directories': policy, 'helpers': helpers, 'execution_files': records, 'compiler_resource': 'resource', 'compiler_config_policy': '--no-default-config', 'python_policy': 'isolated-no-site-source-only-v1', 'baseline_policy': 'historical-basename-full-raw-pair-v1', 'environment': {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'LANG': 'C', 'HOME': str(directory / 'empty-home'), 'XDG_CONFIG_HOME': str(directory / 'empty-home')}, 'limits': ['Trusted host OS, CPython frozen import bootstrap, dynamic loader and system search policy; not an OS sandbox or historical invocation proof.', 'Controller assembles pins; isolated build revalidates live host execution bytes and frozen copies before and after link.', 'Named library closure is not independent symbol/ABI compatibility proof; actual link diagnostics and whole-pair comparison remain required.']}
     m['files'] = {str(p.relative_to(directory)): sha(p) for p in sorted(directory.rglob('*')) if p.is_file()}
     (directory / 'snapshot.json').write_text(json.dumps(m, indent=2) + '\n')
     for path in [directory, *directory.rglob('*')]:
@@ -505,7 +506,236 @@ def inventory(base,pin):
                   candidate=False,frozen_provider=False,original_image_sha256=None)
     return result
 
-def build(out, base_root=BASE, pin=PIN, build_subdir='', sealed_root=None, sealed_pin=None):
+def raw_image(path):
+    """Independent bounded x86_64 table reader; no candidate-generated assertions."""
+    data = Path(path).read_bytes()
+    def take(offset, size):
+        require(0 <= offset <= len(data) and 0 <= size <= len(data)-offset, 'raw table bounds')
+        return data[offset:offset+size]
+    def unpack(fmt, offset):
+        return struct.unpack(fmt, take(offset, struct.calcsize(fmt)))
+    require(unpack('<I', 0)[0] == 0xfeedfacf and unpack('<I', 4)[0] == 0x1000007, 'raw architecture')
+    count, size = unpack('<II', 16); end = 32+size; take(32, size)
+    result = {'sha256': sha(path), 'sections': [], 'symbols': [], 'commands': [], 'dyld': {}, 'libraries': []}
+    cursor = 32; symtab = None
+    for _ in range(count):
+        kind, length = unpack('<II', cursor)
+        require(length >= 8 and cursor+length <= end, 'raw command bounds')
+        payload = take(cursor, length)
+        result['commands'].append({'kind': kind, 'bytes': payload.hex()})
+        if kind == 0x19:
+            require(length >= 72, 'raw segment bounds')
+            nsects = unpack('<I', cursor+64)[0]
+            require(72+80*nsects == length, 'raw section count')
+            for index in range(nsects):
+                at = cursor+72+80*index
+                sect, seg, address, span, offset, align, reloc, nreloc, flags, r1, r2, r3 = unpack('<16s16sQQ8I', at)
+                zero = flags & 255 in (1, 12, 18)
+                body = b'' if zero else take(offset, span)
+                relocs = []
+                for j in range(nreloc):
+                    where, bits = unpack('<iI', reloc+j*8)
+                    require(where >= 0 and where+(1 << ((bits >> 25) & 3)) <= span, 'raw relocation bounds')
+                    relocs.append({'offset': where, 'symbol': bits & 0xffffff, 'pcrel': (bits >> 24) & 1,
+                                   'width': 1 << ((bits >> 25) & 3), 'external': (bits >> 27) & 1, 'type': bits >> 28})
+                result['sections'].append({'section': sect.rstrip(b'\0').decode(), 'segment': seg.rstrip(b'\0').decode(),
+                    'address': address, 'size': span, 'offset': offset, 'flags': flags, 'reserved': [r1,r2,r3],
+                    'align': align, 'sha256': hashlib.sha256(body).hexdigest(), 'relocations': relocs})
+        elif kind == 2:
+            symtab = unpack('<4I', cursor+8)
+        elif kind in (0xc, 0xd, 0x80000018, 0x8000001f, 0x80000023):
+            off = unpack('<I', cursor+8)[0]
+            require(24 <= off < length and b'\0' in payload[off:], 'raw dylib name')
+            result['libraries'].append([kind, payload[off:].split(b'\0')[0].decode(), payload[12:24].hex()])
+        elif kind in (0x22, 0x80000022):
+            values = unpack('<10I', cursor+8)
+            for name, off, span in zip(('rebase','bind','weak','lazy','export'), values[::2], values[1::2]):
+                result['dyld'][name] = take(off, span).hex()
+        cursor += length
+    require(cursor == end and symtab is not None, 'raw complete command/symbol tables')
+    offset, count, strings, span = symtab; names = take(strings, span)
+    for i in range(count):
+        index, kind, section, desc, value = unpack('<IBBHQ', offset+16*i)
+        require(index < len(names) and b'\0' in names[index:], 'raw symbol bounds')
+        result['symbols'].append({'name': names[index:].split(b'\0')[0].decode(), 'kind':kind, 'section':section, 'desc':desc, 'value':value})
+    return result
+
+
+def raw_exports(image):
+    """Decode every export-trie terminal, including reexports and resolvers."""
+    require('export' in image['dyld'], 'missing export stream')
+    data=bytes.fromhex(image['dyld']['export']);exports={}
+    def uleb(at):
+        value=0
+        for shift in range(0,70,7):
+            require(at < len(data), 'export ULEB bounds')
+            byte=data[at];at+=1;value|=(byte&127)<<shift
+            if not byte&128:return value,at
+        raise AssertionError('export ULEB overflow')
+    def string(at, end):
+        stop=data.find(b'\0',at,end)
+        require(stop>=at,'export string bounds')
+        return data[at:stop].decode(),stop+1
+    def walk(at,prefix,active):
+        require(at not in active and len(active)<512,'export trie cycle/depth')
+        active=active|{at};size,cursor=uleb(at);end=cursor+size
+        require(end<len(data),'export terminal bounds')
+        if size:
+            flags,cursor=uleb(cursor);record={'flags':flags}
+            if flags&8:
+                record['ordinal'],cursor=uleb(cursor);record['import'],cursor=string(cursor,end)
+            else:
+                record['address'],cursor=uleb(cursor)
+                if flags&16:record['resolver'],cursor=uleb(cursor)
+            require(cursor==end and prefix not in exports,'export terminal coverage/duplicate')
+            exports[prefix]=record
+        count=data[end];cursor=end+1
+        for _ in range(count):
+            label,cursor=string(cursor,len(data));child,cursor=uleb(cursor)
+            require(bool(label),'empty export edge');walk(child,prefix+label,active)
+    if data:walk(0,'',set())
+    return exports
+
+
+def compare_changed_pair(base_root, provider, artifact, work, old):
+    """Conservative independent evidence, with unresolved proof obligations fatal.
+
+    Addresses may move. Object relocations authorize only their exact byte fields;
+    a field is never waived merely because an export has the same name.
+    """
+    report = {'schema':'xsim-independent-changed-pair-v1', 'pairs':{}, 'objects':{}, 'gaps':[], 'passed':False}
+    def gap(message):
+        report['gaps'].append(message)
+    for name in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib'):
+        left, right = raw_image(base_root/name), raw_image(provider/name)
+        pair = {'old':left, 'new':right}
+        report['pairs'][name] = pair
+        if left['libraries'] != right['libraries']: gap(name+': changed install/dependency ordinal/version routes')
+        def interface(image):
+            return [(s['name'],s['kind'],s['desc']) for s in image['symbols'] if s['kind'] & 1]
+        if interface(left) != interface(right): gap(name+': public/undefined nlist interface changed')
+        # Fixed semantic load commands must be identical. Layout-bearing commands
+        # require the dedicated section/fixup proof below, not a blanket exemption.
+        layout = {0x19,2,0xb,0x22,0x80000022,0x26,0x29,0x1b}
+        if [x for x in left['commands'] if x['kind'] not in layout] != [x for x in right['commands'] if x['kind'] not in layout]:
+            gap(name+': fixed load commands changed')
+        if [x['kind'] for x in left['commands']] != [x['kind'] for x in right['commands']]: gap(name+': command set/order changed')
+        if [(s['segment'],s['section'],s['flags'],s['align']) for s in left['sections']] != [(s['segment'],s['section'],s['flags'],s['align']) for s in right['sections']]:
+            gap(name+': section flags/order/alignment changed')
+        # Raw streams are retained in full. Until a semantic stream decoder proves
+        # each moved site/target, a changed stream is an explicit freeze refusal.
+        for stream in ('rebase','bind','weak','lazy'):
+            if stream not in left['dyld'] or stream not in right['dyld']: gap(name+': missing '+stream+' comparison')
+            elif left['dyld'][stream] != right['dyld'][stream]: gap(name+': '+stream+' stream needs semantic site/target proof')
+        if 'export' not in left['dyld'] or 'export' not in right['dyld']:
+            gap(name+': missing export comparison')
+        else:
+            le,re=raw_exports(left),raw_exports(right)
+            pair['exports']={'old':le,'new':re}
+            if set(le)!=set(re):gap(name+': export set changed')
+            for symbol,terminal in le.items():
+                other=re.get(symbol,{})
+                if {k:v for k,v in terminal.items() if k not in ('address','resolver')} != {k:v for k,v in other.items() if k not in ('address','resolver')}:
+                    gap(name+': export flags/reexport route changed: '+symbol)
+                for field in ('address','resolver'):
+                    if field in terminal:
+                        # Address agreement is established against both raw nlists,
+                        # not export-name equivalence alone. Code proof is below.
+                        old_matches=[x for x in left['symbols'] if x['name']==symbol and x['value']==terminal[field]]
+                        new_matches=[x for x in right['symbols'] if x['name']==symbol and x['value']==other.get(field)]
+                        if field=='resolver' or len(old_matches)!=1 or len(new_matches)!=1:
+                            gap(name+': unproved export address route: '+symbol+'/'+field)
+        for section in left['sections']:
+            if section['flags'] & 255 in (6,7,8,16,17,18,19,20,21):
+                other = next((s for s in right['sections'] if (s['segment'],s['section']) == (section['segment'],section['section'])), None)
+                if other != section: gap(name+': pointer/interpose/TLS section requires relocated target proof: '+section['section'])
+    left = report['pairs']['libxsim_kernel.dylib']['old']; right = report['pairs']['libxsim_kernel.dylib']['new']
+    oldbytes=(base_root/'libxsim_kernel.dylib').read_bytes(); newbytes=(provider/'libxsim_kernel.dylib').read_bytes()
+    def symbols(image):
+        values={}
+        for s in image['symbols']:
+            if s['kind'] & 0xe == 0xe and not s['kind'] & 0xe0:
+                values.setdefault(s['name'],[]).append(s)
+        return values
+    ls, rs = symbols(left), symbols(right)
+    def linked_offset(image, value):
+        for sec in image['sections']:
+            if sec['address'] <= value < sec['address']+sec['size'] and sec['flags'] & 255 not in (1,12,18):
+                return sec['offset']+value-sec['address']
+        raise ValueError('unbacked linked address')
+    for name,digest in old['object_sha256'].items():
+        before, after = artifact/'build/objects'/name, work/'build/objects'/name
+        record={'old_sha256':sha(before),'new_sha256':sha(after),'raw':raw_image(before),'checked_spans':0,'unresolved':[]}
+        report['objects'][name]=record
+        if name == 'filesystem.o':
+            record['new_raw']=raw_image(after)
+            continue
+        if record['old_sha256'] != digest or record['new_sha256'] != digest: gap('unrelated object changed: '+name)
+        obj=record['raw']; defined=[s for s in obj['symbols'] if s['kind'] & 0xe == 0xe and not s['kind'] & 0xe0]
+        for index,sec in enumerate(obj['sections'],1):
+            if sec['flags'] & 255 in (1,12,18): continue
+            anchors=sorted((s for s in defined if s['section']==index),key=lambda s:s['value'])
+            if sec['size'] and (not anchors or anchors[0]['value'] != sec['address']):
+                record['unresolved'].append(sec['section']+': unanchored section bytes');continue
+            for i,symbol in enumerate(anchors):
+                start=symbol['value']-sec['address']; stop=(anchors[i+1]['value']-sec['address']) if i+1<len(anchors) else sec['size']
+                if start==stop:continue
+                a,b=ls.get(symbol['name'],[]),rs.get(symbol['name'],[])
+                if len(a)!=1 or len(b)!=1:
+                    record['unresolved'].append(symbol['name']+': absent/ambiguous linked anchor');continue
+                try:
+                    ao=linked_offset(left,a[0]['value']);bo=linked_offset(right,b[0]['value'])
+                except ValueError:
+                    record['unresolved'].append(symbol['name']+': unbacked anchor');continue
+                x=oldbytes[ao:ao+stop-start];y=newbytes[bo:bo+stop-start]
+                if x==y:
+                    record['checked_spans']+=1;continue
+                # Prove each changed relocation field against its original
+                # external target and addend. GOT/TLV/subtractor/local-section
+                # forms stay held until their distinct semantics are decoded.
+                checked=bytearray(y);proofs=[]
+                for reloc in sec['relocations']:
+                    off=reloc['offset']-start;width=reloc['width']
+                    if not (0<=off and off+width<=len(x)):continue
+                    if x[off:off+width]==y[off:off+width]:continue
+                    if not reloc['external'] or reloc['type'] not in (0,1,2,6,7,8):continue
+                    if reloc['symbol']>=len(obj['symbols']):continue
+                    target=obj['symbols'][reloc['symbol']]['name']
+                    la,ra=ls.get(target,[]),rs.get(target,[])
+                    if len(la)!=1 or len(ra)!=1:continue
+                    bias={6:1,7:2,8:4}.get(reloc['type'],0)
+                    ov=int.from_bytes(x[off:off+width],'little',signed=bool(reloc['pcrel']))
+                    nv=int.from_bytes(y[off:off+width],'little',signed=bool(reloc['pcrel']))
+                    ot=ov+(a[0]['value']+off+width+bias if reloc['pcrel'] else 0)
+                    nt=nv+(b[0]['value']+off+width+bias if reloc['pcrel'] else 0)
+                    original=(before.read_bytes())[sec['offset']+start+off:sec['offset']+start+off+width]
+                    addend=int.from_bytes(original,'little',signed=bool(reloc['pcrel']))
+                    if ot!=la[0]['value']+addend or nt!=ra[0]['value']+addend:continue
+                    checked[off:off+width]=x[off:off+width]
+                    proofs.append({'span':symbol['name'],'field':reloc,'target':target,'addend':addend,'old_target':ot,'new_target':nt})
+                record.setdefault('relocation_proofs',[]).extend(proofs)
+                if bytes(checked)==x:
+                    record['checked_spans']+=1
+                else:
+                    record['unresolved'].append(symbol['name']+': linked bytes differ; relocation target proof required')
+        if record['unresolved']: gap(name+': '+str(len(record['unresolved']))+' unresolved linked spans')
+    # The fixed helper is a separately frozen member of the complete composition.
+    for name in ('libsystem_kernel.dylib',):
+        if not (base_root/name).exists() or not (provider/name).exists() or sha(base_root/name)!=sha(provider/name): gap('fixed helper changed/missing: '+name)
+    report['protocol_generation'] = {'files':{}, 'basis':'Retained complete-provider inputs only; no protocol/table generation performed or new 86/87/88 semantic claim.'}
+    for relative in ('retained-bridge/sources/input_protocol.h','retained-bridge/sources/protocol.h','receiving-proof/protocol-comparison.json'):
+        if not (base_root/relative).exists() or not (provider/relative).exists():
+            gap('protocol retained input missing: '+relative)
+        else:
+            report['protocol_generation']['files'][relative]={'old':sha(base_root/relative),'new':sha(provider/relative)}
+            if sha(base_root/relative)!=sha(provider/relative):gap('protocol retained input changed: '+relative)
+    # Changed filesystem code is not independently attested by its own compilation.
+    gap('filesystem.o: changed code/relocation/helper-delta and unavailable-DEVID policy need independent semantic proof')
+    report['passed'] = not report['gaps']
+    return report
+
+
+def build(out, base_root=BASE, pin=PIN, build_subdir='', sealed_root=None, sealed_pin=None, baseline_receipt=None, baseline_pin=None):
     base_root = Path(base_root).resolve()
     artifact = (base_root / build_subdir).resolve()
     if not artifact.is_relative_to(base_root):
@@ -555,31 +785,56 @@ def build(out, base_root=BASE, pin=PIN, build_subdir='', sealed_root=None, seale
         for name, digest in old['object_sha256'].items():
             if not sha(artifact / 'build/objects' / name) == digest:
                 raise AssertionError('required build gate refused')
-        baseline = out / 'baseline.dylib'
-        run(sealed_command(old['command'], sealed_root, sealed, artifact, baseline))
-        sim = out / 'baseline_sim.dylib'
-        shutil.copyfile(baseline, sim)
-        set_platform(sim, 7)
-        comparison = {}
-        for produced, original in ((baseline, base_root / 'libxsim_kernel.dylib'), (sim, base_root / 'libxsim_kernel_sim.dylib')):
-            left = produced.read_bytes()
-            right = original.read_bytes()
-            differences = [i for i, (a, b) in enumerate(zip(left, right)) if a != b]
-            image = MachO(left)
-            regions = []
-            for kind, start, size in image.commands:
-                count = sum((start <= i < start + size for i in differences))
-                if count:
-                    regions.append({'command': hex(kind), 'offset': start, 'size': size, 'differing_bytes': count})
-            comparison[produced.name] = {'sha256': sha(produced), 'expected_sha256': sha(original), 'size': len(left), 'expected_size': len(right), 'equal': left == right, 'differing_shared_bytes': len(differences), 'first_offsets': differences[:64], 'load_command_differences': regions, 'outside_load_commands': sum((i >= 32 + image.command_size for i in differences))}
-        (out / 'baseline-comparison.json').write_text(json.dumps(comparison, indent=2) + '\n')
-        sealed_inputs(sealed_root, sealed_pin, pin)
-        verify(base_root,pin)
-        if not comparison['baseline.dylib']['equal']:
-            raise AssertionError('baseline host mismatch')
-        if not comparison['baseline_sim.dylib']['equal']:
-            raise AssertionError('baseline simulator mismatch')
-        sealed_inputs(sealed_root, sealed_pin, pin)
+        if baseline_receipt is not None:
+            require(baseline_pin and sha(baseline_receipt) == baseline_pin, 'baseline receipt pin')
+            receipt = json.loads(Path(baseline_receipt).read_text())
+            previous_seal = Path(receipt['sealed_root'])
+            previous = verify(previous_seal, receipt['sealed_pin'])
+            require(previous['ordered_argv'] == sealed['ordered_argv'] and previous['object_sha256'] == sealed['object_sha256'], 'baseline ordered inputs')
+            for field in ('tools','libraries','direct','library_origins','compiler_config_policy','python_policy','baseline_policy'):
+                require(previous[field] == sealed[field], ('baseline input policy',field))
+            for name in previous['libraries'].values():
+                require(previous['files'][name] == sealed['files'][name], 'baseline library bytes')
+            for name in ('native/filesystem.c','tools/patch_darling_kernel.py','xsim/macho.py','xsim/__init__.py'):
+                require(previous['helpers'][name] == sealed['helpers'][name], 'baseline helper bytes')
+            baseline = Path(receipt['baseline_root'])
+            require(sha(receipt['commands_path']) == receipt['commands_sha256'], 'baseline command receipt')
+            commands = json.loads(Path(receipt['commands_path']).read_text())
+            require(len(commands) == 1 and commands[0]['exit_code'] == 0, 'single successful baseline link')
+            require(commands[0]['command'] == sealed_command(old['command'], previous_seal, previous, artifact, baseline/'libxsim_kernel.dylib'), 'baseline executed command')
+            for name in ('libxsim_kernel.dylib','libxsim_kernel_sim.dylib'):
+                require((baseline/name).read_bytes() == (base_root/name).read_bytes(), 'retained full raw baseline mismatch')
+            require(Path(old['command'][old['command'].index('-o')+1]).name == 'libxsim_kernel.dylib', 'historical output basename')
+            shutil.copytree(baseline, out/'baseline')
+            (out/'baseline-resume.json').write_text(json.dumps({'receipt':str(baseline_receipt),'sha256':baseline_pin,'source_policy':'retained empirical baseline; new source continuation, no relink'},indent=2)+'\n')
+        else:
+            baseline = out / 'baseline' / 'libxsim_kernel.dylib'
+            baseline.parent.mkdir()
+            require(Path(old['command'][old['command'].index('-o') + 1]).name == baseline.name, 'historical output basename')
+            run(sealed_command(old['command'], sealed_root, sealed, artifact, baseline))
+            sim = baseline.with_name('libxsim_kernel_sim.dylib')
+            shutil.copyfile(baseline, sim)
+            set_platform(sim, 7)
+            comparison = {}
+            for produced, original in ((baseline, base_root / 'libxsim_kernel.dylib'), (sim, base_root / 'libxsim_kernel_sim.dylib')):
+                left = produced.read_bytes()
+                right = original.read_bytes()
+                differences = [i for i, (a, b) in enumerate(zip(left, right)) if a != b]
+                image = MachO(left)
+                regions = []
+                for kind, start, size in image.commands:
+                    count = sum((start <= i < start + size for i in differences))
+                    if count:
+                        regions.append({'command': hex(kind), 'offset': start, 'size': size, 'differing_bytes': count})
+                comparison[produced.name] = {'sha256': sha(produced), 'expected_sha256': sha(original), 'size': len(left), 'expected_size': len(right), 'equal': left == right, 'differing_shared_bytes': len(differences), 'first_offsets': differences[:64], 'load_command_differences': regions, 'outside_load_commands': sum((i >= 32 + image.command_size for i in differences))}
+            (out / 'baseline-comparison.json').write_text(json.dumps(comparison, indent=2) + '\n')
+            sealed_inputs(sealed_root, sealed_pin, pin)
+            verify(base_root,pin)
+            if not comparison['libxsim_kernel.dylib']['equal']:
+                raise AssertionError('baseline host mismatch')
+            if not comparison['libxsim_kernel_sim.dylib']['equal']:
+                raise AssertionError('baseline simulator mismatch')
+            sealed_inputs(sealed_root, sealed_pin, pin)
     shutil.copytree(base_root, out / 'rollback')
     provider = out / 'provider'
     shutil.copytree(base_root, provider)
@@ -594,7 +849,7 @@ def build(out, base_root=BASE, pin=PIN, build_subdir='', sealed_root=None, seale
         shutil.copyfile(ROOT / name, destination)
     base = json.loads((artifact / 'build/adapter-build.json').read_text())
     for n in ['libxsim_kernel.dylib', 'libxsim_kernel_sim.dylib']:
-        if not sha(artifact / n) == sha(base_root / n):
+        if not base['host_sha256' if n == 'libxsim_kernel.dylib' else 'sim_sha256'] == sha(base_root / n):
             raise AssertionError(n)
     for n, h in base['object_sha256'].items():
         if not sha(artifact / 'build/objects' / n) == h:
@@ -625,7 +880,7 @@ def build(out, base_root=BASE, pin=PIN, build_subdir='', sealed_root=None, seale
     (work / 'build/adapter-build.json').write_text(json.dumps(provenance, indent=2) + '\n')
     m['kind'] = 'Complete paired composition with truthful partial attributes'
     if sealed:
-        provenance['sealed_inputs'] = {'directory': str(sealed_root), 'snapshot_sha256': sealed_pin, 'baseline_host_sha256': sha(out / 'baseline.dylib'), 'baseline_sim_sha256': sha(out / 'baseline_sim.dylib'), 'environment': sealed['environment']}
+        provenance['sealed_inputs'] = {'directory': str(sealed_root), 'snapshot_sha256': sealed_pin, 'baseline_host_sha256': sha(out / 'baseline/libxsim_kernel.dylib'), 'baseline_sim_sha256': sha(out / 'baseline/libxsim_kernel_sim.dylib'), 'environment': sealed['environment']}
     (work / 'build/adapter-build.json').write_text(json.dumps(provenance, indent=2) + '\n')
     m['previous_sender'] = dict(directory=str(base_root), snapshot_sha256=pin)
     m['receiving_prefix'] = str(DATA / 'ri1p')
@@ -643,9 +898,17 @@ def build(out, base_root=BASE, pin=PIN, build_subdir='', sealed_root=None, seale
             if not sha(provider / n) == h:
                 raise AssertionError(n)
     m['files'] = {str(p.relative_to(provider)): sha(p) for p in sorted(provider.rglob('*')) if p.is_file() and p != provider / 'snapshot.json'}
+    comparison = compare_changed_pair(base_root, provider, artifact, work, base)
+    (out / 'changed-pair-comparison.json').write_text(json.dumps(comparison, indent=2) + '\n')
+    sealed_inputs(sealed_root, sealed_pin, pin)
+    verify(base_root, pin)
+    if not comparison['passed']:
+        (provider / 'snapshot.json').unlink()
+        raise RuntimeError('candidate is NOT frozen: independent comparison has '+str(len(comparison['gaps']))+' unresolved proof obligations')
     (provider / 'snapshot.json').write_text(json.dumps(m, indent=2) + '\n')
-    (provider / 'snapshot.json').unlink()
-    raise RuntimeError('candidate is NOT frozen: independent export/bind/relocation/protocol comparison required')
+    for path in [provider, *provider.rglob('*')]:
+        path.chmod(0o555 if path.is_dir() else 0o444)
+    verify(provider, sha(provider / 'snapshot.json'))
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
@@ -655,6 +918,8 @@ if __name__ == '__main__':
     parser.add_argument('--build-subdir', default='')
     parser.add_argument('--sealed-root', type=Path)
     parser.add_argument('--sealed-pin')
+    parser.add_argument('--baseline-receipt', type=Path)
+    parser.add_argument('--baseline-pin')
     parser.add_argument('--inventory-only', action='store_true')
     parser.add_argument('--prepare-seal', action='store_true')
     parser.add_argument('--verify-seal', action='store_true')
@@ -675,4 +940,4 @@ if __name__ == '__main__':
             raise AssertionError('required build gate refused')
         args.output.write_text(json.dumps(inventory(args.base, args.pin), indent=2) + '\n')
         sys.exit(0)
-    build(args.output, args.base, args.pin, args.build_subdir, args.sealed_root, args.sealed_pin)
+    build(args.output, args.base, args.pin, args.build_subdir, args.sealed_root, args.sealed_pin, args.baseline_receipt, args.baseline_pin)

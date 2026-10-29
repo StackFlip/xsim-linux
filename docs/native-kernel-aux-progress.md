@@ -3,6 +3,44 @@ Blocker: Original lsd's directory enumeration returns null after its installed a
 Evidence: .cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json
 Next: Prepare a truthful full-path packed-attribute repair with tested packing and frozen provider provenance before receiving it on the owned auxiliary container.
 
+
+## Historical output basename baseline and unfrozen candidate, R25, 2026-10-30
+
+Evidence: `.cache/evidence/native-fullpath-historical-basename-20261030-r25/report.md`.
+One actual48-object historical-basename baseline matches FULL raw old host
+f2ef2d5f and simulator94f59b4f with zero differing bytes. New private output
+retains libxsim_kernel.dylib basename; no UUID edit, normalization, byte waiver,
+old-seal rewrite or historical invocation claim. R24 failures remain preserved.
+A stale nested-dylib precondition stopped the first build after the baseline;
+a pinned-receipt continuation checks the actual outer pair's authenticated
+receipt hashes and reuses that baseline without relinking. One production
+filesystem.o compile and candidate link exit0; other47 object hashes/order and
+public c063 helper are unchanged. Candidate host1f9d559c/simulator7f2e377b are
+mutable preparation, with snapshot.json absent and no freeze/receiving.
+
+Independent raw-table/export/relocation comparison executed, proving522
+relocation fields and189 linked spans. Its54 gap records/329 unresolved spans
+retain the freeze refusal: GOT/TLV/subtractor/local-section/coalesced mapping,
+TLS target proof and changed-filesystem/helper/DEVID semantic attestation are
+unfinished. These gaps are incomplete proof, not measured bad targets. Same
+export names alone establish no code equivalence. Protocol retained inputs
+stay exact; no new86/87/88 generation/consumer proof. Baseline seal1, compile/link
+seal2 and final comparison-only seal3 are distinct; final source is not
+retroactively baseline/link-qualified. All old/new frozen seals and exact
+rollback rehash intact. Final18 builder and separate42 packing executions pass;
+production C compile passes; no broad suite or all-negative-real-CLI claim.
+
+Next implementation dependency is complete semantic comparison of the retained
+candidate and old object records, then AUX48 freeze qualification before a
+separately granted exact-observer auxiliary receiving. Display47 requires its
+own composition/handoff qualification. No native8dde/Apple/helper/protocol edit,
+original/container/probe/install/newprefix, receiving, Status/metric advance,
+Git or delegation. All prior attempt/receiving/DEVID/FSID/FUSE/display F2/red-suite
+holds and Claude blocker-only/capacity eligibility/GLM restriction remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
 ## Coordinator directory-producer correction, 2026-10-30
 
 The [R21 review](../.cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json) and [addendum](../.cache/evidence/native-explicit-send-record-20261029-r21/coordination-addendum.md) recover more proof than the original report describes. In original lsd146/birth6109492, events318–329 join the selected directory call to getattrlist/getattrlistat for the staged var/db/lsd path, attrlist `050000000a00008800000000000000000000000000000000`, capacity1084, options0x29 and dirfd-2. Installed adapter94f59b4f executes its unsupported-option branch at0x2626 and target0x29cb: option0x8 is rejected, raw signed64 is-45, the1084 output bytes stay unchanged, the same errno TLS slot changes2 to45, and the public signed32 return is-1 at the authenticated CoreServicesInternal caller0x21064. The enclosing directory result is null. XNU bsd/sys/attr.h:46–56 names option0x8 FSOPT_PACK_INVAL_ATTRS; the installed policy permits0x25. This witnesses an unsupported option, not an open/ENOENT failure.
