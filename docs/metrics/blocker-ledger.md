@@ -30,11 +30,11 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using committed state at `3f53b82`, after metrics checkpoint `5cfcdfe`, including
+using display result `8c546ec` and metrics checkpoint `e20fa78`, including
 owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
-r2 `642f8e1`, plus auxiliary r3 `3f53b82`. Kernel parent-operation r3, display
-r2 and auxiliary receive-owner r4 are live/uncommitted and excluded. Historical
-rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
+r2 `642f8e1`, plus auxiliary r3 `3f53b82` and display r2 `8c546ec`. Kernel
+parent-operation r3, auxiliary receive-owner r4 and display directory-error r3 are live/uncommitted
+and excluded. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
 original scopes; later component passages add no historical clears.
@@ -801,8 +801,8 @@ the returned shared-memory name read-only and reads nine entries as current
 `.cache/evidence/display-initializer-continuation-20261029-r1/report.md`,
 `.cache/evidence/display-listener-reply-20261029-r1/report.md` and
 `.cache/evidence/display-preferences-consumer-20261029-r1/report.md`.
-The next CoreServices step lies beyond the captured 32-frame os_log stack;
-this is an observation gap, not a new established runtime obstacle.
+The historical 32-frame os_log limit is superseded by display r2 `8c546ec`
+below; the shared-memory consumption result remains intact.
 
 No other count changes. Bootstrap still measures zero FSID/null VolumeID.
 Auxiliary's original notifyd reply/public Mach return and lsd userContainerURL
@@ -888,10 +888,52 @@ and `.cache/evidence/native-lsd-current-operation-20261029-r3/` files
 The counted userContainerURL external-return/volume obstacle remains unchanged.
 Next, identify the original caller owning the receive and measure its real
 request, reply and decoded caller return within unchanged bounds. Kernel
-parent-operation r3, display r2 and auxiliary receive-owner r4 remain live/
-uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
+parent-operation r3, auxiliary receive-owner r4 and display directory-error r3
+remain live/uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
 GUI checks remain false. Saved provider stops and the GLM small-task restriction
 until 2026-11-02T10:00Z remain in force.
+
+Display r2 (`8c546ec`) preserves `6370606` and measures the CoreServices caller
+at frame37 of a qualified 128-frame walk. Original lsd5300/birth2152565 stops
+at CoreServices +0x1cb05d in __LSServerMain.cold.3 after __os_log_error_impl.
+Actual RAX is 0xe0a306393565d33e; this API returns void, so it is no status
+or success result. The enclosing helper returns into LSServerMain +0x1701bf.
+The second original, lsd6211/birth2261796, executes
+contentsOfDirectoryAtURL:includingPropertiesForKeys:options:error: at +0x170143.
+Its actual return at +0x170149 is nil with error137321822316128. After generation10
+and the logging return, +0x1701bf retains nil contents and exactly that error
+object, joined on the same main-thread birth. Preferences lookup occurs during
+formatting of the preceding directory failure. No preferences application is
+proved. URL text, NSError domain/code, lower producer and the next registration
+request/result remain unmeasured.
+
+Hold this directory failure without a new numeric blocker. Earlier bootstrap
+system-container reply `04ef4fb` logs Cocoa256/POSIX45 enumeration of var/db/lsd
+before cleanup. The user-container reply `41d25dc`, resource-identifier producer
+`6b23ae9` and attribute-boundary `53d26ff` retain separate enumeration POSIX45
+scopes with uncaptured producers. Their resource ENOENT and FILEID/PARENTID joins
+do not include enumeration. Display r2 now measures the enumeration nil/error
+return, but lacks URL/error identity or a lower producer to establish either a
+distinct obstacle or equality with those held scopes. An unidentified duplicate
+stays held; no count or historical date changes. Sources are committed bootstrap
+history and `.cache/evidence/display-preferences-core-services-20261029-r2/`
+files `report.md`, `directory-failure-join.json` and `lifecycle-summary.json`.
+
+Normal display hook109 checks pass separately from the two capture qualifications
+of105 checks each and29 affected checks. Both frozen587-file generations verify.
+Rejected preparations attach to no original. Both controllers finish with failure
+null and observation_qualified false; cleanup signals are not natural exits.
+Five staging transactions reverse per run; backend capture is truncated at128MiB.
+Historical bridge39733 disappears for an unknown reason. Replacement bridge2975466
+and accepted-server reconnection retain intermediate failed restoration receipts.
+Final independent restoration passes supervisor6505/birth2292142 and
+server6513/birth2292152, ten providers,687 assets, Mach/input/bridge and quiet
+census. No whole-tree certification, receiving, numeric or GUI clear follows.
+Live kernel parent-operation r3, auxiliary receive-owner r4 and display
+directory-error r3 stay excluded. Next trigger is committed authenticated URL,
+NSError domain/code/lower-producer evidence and the next registration result;
+compare the held enumeration identities again before changing a count.
+Balance remains74 new,63 cleared,11 remaining; all four GUI checks remain false.
 
 ## Stale review
 
