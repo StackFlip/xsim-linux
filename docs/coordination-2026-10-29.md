@@ -1,5 +1,56 @@
 # Coordination, 2026-10-29
 
+## Committed owner checkpoints and next dispatches, 2026-10-29
+
+This checkpoint records HID `008027a` (12 normal staged checks), kernel
+`060a7a6` (26), auxiliary `9b92ed2` (92) and HID preservation `1675957` (8).
+Exact reports, read-only integration reviews and staged command/stream receipts
+remain in their respective evidence directories:
+
+| Committed result | Report | Review | Staged receipt |
+| --- | --- | --- | --- |
+| HID `008027a` | [r5 report](../.cache/evidence/display-backboardd-hid-registrar-20261029-r5/report.md) | [review](../.cache/evidence/display-backboardd-hid-registrar-20261029-r5/coordinator-review.json) | [12 checks](../.cache/evidence/display-backboardd-hid-registrar-20261029-r5/coordinator-staged-hook.json) |
+| Kernel `060a7a6` | [r14 report](../.cache/evidence/filesystem-identity-post-spawn-lookup-20261029-r14/report.md) | [review](../.cache/evidence/filesystem-identity-post-spawn-lookup-20261029-r14/coordinator-review.json) | [26 checks](../.cache/evidence/filesystem-identity-post-spawn-lookup-20261029-r14/coordinator-staged-hook.json) |
+| Auxiliary `9b92ed2` | [r11 report](../.cache/evidence/native-pointed-container-request-20261029-r11/report.md) | [review](../.cache/evidence/native-pointed-container-request-20261029-r11/coordinator-review.json) | [92 checks](../.cache/evidence/native-pointed-container-request-20261029-r11/coordinator-staged-hook.json) |
+| HID preservation `1675957` | [r6 report](../.cache/evidence/display-backboardd-hid-receiver-20261029-r6/report.md) | [review](../.cache/evidence/display-backboardd-hid-receiver-20261029-r6/coordinator-review.json) | [8 checks](../.cache/evidence/display-backboardd-hid-receiver-20261029-r6/coordinator-staged-hook.json) |
+
+These staged checks are distinct from pre-attach and final offline qualifications.
+Kernel r14 measures exact queue selection and an authenticated launchctl wait;
+auxiliary r11 leaves the pointed request incomplete, preserving r10's farther
+outer URL/path/file-existence frontier. HID r6 preserves the observer trap and
+live-attachment refusal; r5 remains its last authenticated original measurement.
+
+The new [kernel r15](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/kernel-r15-dispatch.json),
+[auxiliary r12](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/aux-r12-dispatch.json)
+and [HID r7](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/hid-r7-dispatch.json)
+receipts record dispatches only. HID r7 must pass multithread qualification and
+current-lifetime verification before live attachment. Old server2545/host2560
+lifetimes are lost; new server6816/host6831 byte and prefix readback does not
+pass the legacy lifetime gate. Display r9 has returned; read-only review
+`04fd8cda` is pending at this checkpoint. Its uncommitted result is excluded.
+
+Committed metrics `3608b9e` retain 75 new, 63 cleared, 12 remaining,
+1876 result pins and 69 historical pins; GUI acceptance remains 0/4.
+The next Opus batch is in progress for exactly
+`[008027a, 060a7a6, 9b92ed2, 1675957]`, as pinned in its
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/four-result-next-metrics-dispatch.json).
+Preserve the entry HTML for actual marker comparison; its recorded SHA-256 is
+`b026ef7be7defd086c9a3f1d021955f2ab92f7ac25fb8a045a00eb25f1a62943`.
+No completed reconciliation or marker comparison is claimed here.
+
+The [full-suite classification](../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
+proves four baseline failures on `44acdea` plus two explicitly pinned validation
+overrides. Later partial `F.FF` and timeout records identify no named regression
+and establish no green full suite; focused or staged passes do not clear them.
+
+The existing-docs goal-memory preference is committed as `5df9d79`; use
+[the coordinator workflow](coordinator-workflow.md), owner progress notes and
+linked evidence with date/commit-scoped claims. This update preserves history
+and changes only this dated note. Validation is whitespace, local links and
+pinned receipt fields; no tests, containers, index changes, commits or delegation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 # HID r6 preservation and integration review
 
 Read-only review against predecessor 008027a51330cf8971906c5372808bf4aa27d37e.
