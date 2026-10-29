@@ -1,7 +1,28 @@
 ## Status
-Blocker: Original cfprefsd now completes its initializer after the successful host-bootstrap lookup (SFB host-lookup success, configured authorities, completion result0/ready_mask7) and serves lsd's preferences request byte-identically with a timed reply, but its libxpc service check-in call never executes before the daemon exits, and the reply payload's byte identity is not proved.
-Evidence: .cache/evidence/display-initializer-continuation-20261029-r1/report.md
-Next: Capture what the daemon's own service loop does around check-in (or what terminates it first) and the reply payload body on both sides, to close check-in and the reply-content proof.
+Blocker: Original cfprefsd completes its initializer, but its listener registration and the full preferences reply to lsd remain unproved.
+Evidence: .cache/evidence/coordinator-display-initializer-integration-20261029-r1/report.md
+Next: Authenticate cfprefsd's actual listener registration and one complete preferences reply or error through lsd's return.
+
+## Coordinator integration limits, 2026-10-29
+
+Commit2c7bb71 passes103 selected staged checks. Root verifies17 execution/test
+hashes,575 listed frozen inputs and99 pre-capture checks. The request match is
+unique across66 receives, but covers1010 bytes of a3428-byte message; the
+receiver read stops at1024 bytes. The reply send and client return are separated
+by6.597ms; complete reply bytes and the returned object's type/error remain
+unproved. An unexecuted watched check-in site does not exclude another actual
+listener-registration path, and observer outcome exited alone gives no exit cause.
+
+The final documentation hash predates the note's edit; the actual committed
+Git blob is pinned by coordinator verification. The17 tools/tests match frozen
+execution. Raw receipts put controller completion at05:51:01UTC and quiet host
+census at05:59:40UTC. The handoff's handwritten06:20 cleanup estimate is not
+supported. All original receipts and the controller's false whole-run witness
+flag stay intact. The GLM continuation is closed during the user's peak window;
+the distinct next listener/reply question uses Codex.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
 
 ## Initializer continuation and matching preferences reply measured (2026-10-29)
 

@@ -1,5 +1,36 @@
 # Coordination, 2026-10-29
 
+## Display initializer result integrated; commits serialized
+
+Display returns commit2c7bb71 with103 selected tests passing. Root verifies17
+execution/test hashes,575 frozen pins and99 pre-capture checks. Original
+cfprefsd completes its initializer and receives a uniquely matching1010-byte
+prefix of lsd's3428-byte request. Reply content/object type and the actual
+listener-registration path remain unproved. The watched check-in site has no
+event; the observer's exited outcome alone establishes no natural exit cause.
+Integration evidence is
+`.cache/evidence/coordinator-display-initializer-integration-20261029-r1/`.
+
+Raw restoration/census completes before06:00UTC; the handwritten06:20 estimate
+is unsupported. The final note's recorded hash predates its edit, while all17
+tools/tests match executed source. Root pins the final note to its Git blob.
+GLM is closed during the user's peak preference window. The distinct next
+listener/reply question goes to Codex, preserving the prior managed-authority
+technical brief and its provider stop.
+
+The concurrent child commit causes auxiliary's first hook to fail its final
+Git write-tree on index.lock, after474 tests pass. Its successful-test export
+has already been removed; exact staged source is reconstructed from retained
+treeee6c18fd, with the absence of runtime fixture logs explicit. The preserved
+patch/hashes and failure record are under
+`.cache/evidence/coordinator-native-later-startup-integration-20261029-r1/`.
+The serialized normal retry passes474 tests in423.106seconds and commits as
+b4fea7c. No hook is bypassed and no test failure is relabeled. Shared-checkout
+index/commit ownership is now explicit in coordinator-workflow.md.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+Co-Authored-By: OpenCode zai-coding-plan/glm-5.3 <noreply@opencode.ai>
+
 ## Later auxiliary startup capture preserves a final observation gap
 
 Root verifies three returned hashes, three frozen generations, the final

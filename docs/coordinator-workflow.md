@@ -8,6 +8,10 @@
    owner's own container needs no approval, slot or release.
 3. Commit each child's result as soon as it lands. An abrupt stop then loses
    nothing, and the Status blocks plus `git log` are the handoff.
+   In a shared checkout, only the coordinator stages and commits. If a child
+   needs a checkpoint before a long run, it returns the owned preparation;
+   the coordinator commits it before dispatching the continuation. Keep the
+   index unchanged while a commit hook qualifies its staged export.
 4. A fallback in a brief names the route that follows it ("otherwise continue
    in CLAUDE.md order"), so a capacity stop moves the work along.
 5. Ask the user only through T3 Code's question tool.
