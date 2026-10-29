@@ -319,10 +319,19 @@ def boundary_capture(controller, stop):
         try:observe(controller.OUT/'passive',controller.PREFIX/'private/var/log/dserver.log',stop,ready)
         except BaseException as error:errors.append(repr(error));ready.set()
     worker=threading.Thread(target=passive)
+    startup=None
     trampoline=None
     reply=None
     try:
         worker.start()
+        if '--parent-startup' in sys.argv:
+            from tools.observe_native_launchctl_request import trace_current_parent
+            startup_ready=threading.Event()
+            def startup_trace():
+                try:trace_current_parent(controller,stop,startup_ready)
+                except BaseException as error:errors.append(repr(error));startup_ready.set()
+            startup=threading.Thread(target=startup_trace);startup.start()
+            if not startup_ready.wait(10):raise RuntimeError('startup trace readiness deadline')
         if '--trampoline-request' in sys.argv:
             from tools.observe_native_trampoline import capture as trace
             trace_ready=threading.Event()
@@ -349,10 +358,11 @@ def boundary_capture(controller, stop):
             if not stop.is_set():raise
     finally:
         stop.set();worker.join(10)
+        if startup:startup.join(5)
         if trampoline:trampoline.join(25)
         if reply:reply.join(25)
         controller.save('passive-completion',dict(alive=worker.is_alive(),errors=errors))
-        if worker.is_alive() or (trampoline and trampoline.is_alive()) or (reply and reply.is_alive()) or errors:raise RuntimeError('observer completion failed: '+repr(errors))
+        if worker.is_alive() or (trampoline and trampoline.is_alive()) or (reply and reply.is_alive()) or (startup and startup.is_alive()) or errors:raise RuntimeError('observer completion failed: '+repr(errors))
 
 
 def restoration_state():
@@ -383,6 +393,7 @@ def main():
     attempt=forwarded[0][2:] if forwarded else 'attempt1'
     if boundary:forwarded.append('--start-boundary')
     if '--user-container' in sys.argv:forwarded.append('--user-container')
+    if '--parent-startup' in sys.argv:forwarded.append('--parent-startup')
     forwarded.extend(['--output',str(OUT)])
     if '--trampoline-request' in sys.argv:forwarded.append('--trampoline-request')
     r.OUT=OUT/attempt

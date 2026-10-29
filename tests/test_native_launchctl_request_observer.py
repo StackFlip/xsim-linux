@@ -66,3 +66,56 @@ class PassiveTests(unittest.TestCase):
             r.sample_current(123,Path(d)/'samples',2)
             self.assertEqual(len(list((Path(d)/'samples').glob('*.json'))),2)
         with self.assertRaises(ValueError):r.sample_current(1,'unused',101)
+
+class StartupTraceTests(unittest.TestCase):
+    def test_trace_signals_trap_fault_and_read_result(self):
+        import subprocess,tempfile,time,threading,signal,json
+        root=Path('/mnt/DATA/xsim-linux-cache/startup-trace-qualification');root.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=root) as directory:
+            d=Path(directory)
+            (d/'fixture.c').write_text(r'''#define _GNU_SOURCE
+#include <signal.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <stdio.h>
+static void handler(int s){}
+int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);alarm(10);
+FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
+raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);char b[4];pread(fd,b,4,0);close(fd);*(volatile int*)0=1;}
+''')
+            subprocess.run(['cc','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
+            child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')])
+            stop=threading.Event();ready=threading.Event();errors=[]
+            def run():
+                try:r.trace_startup(child.pid,d/'trace',stop,ready,duration=5)
+                except BaseException as error:errors.append(error)
+            worker=threading.Thread(target=run)
+            try:
+                deadline=time.monotonic()+3
+                while not (d/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                worker.start();self.assertTrue(ready.wait(3))
+                deadline=time.monotonic()+3
+                while not (d/'trace/stderr').stat().st_size and time.monotonic()<deadline:time.sleep(.01)
+                (d/'go').touch();child.wait(timeout=7);worker.join(6)
+                self.assertFalse(worker.is_alive());self.assertFalse(errors)
+                text=(d/'trace/stderr').read_text()
+                for token in ('SIGRT_3','SIGTRAP','SIGSEGV','pread64',' = 4'):
+                    self.assertIn(token,text)
+                self.assertEqual(child.returncode,-signal.SIGSEGV)
+                receipt=json.loads((d/'trace/receipt.json').read_text())
+                self.assertEqual(receipt['birth'],json.loads((d/'trace/identity.json').read_text())['birth'])
+            finally:
+                stop.set()
+                if child.poll() is None:child.kill();child.wait()
+                if worker.ident:worker.join(6)
+    def test_trace_refuses_unbounded_parameters(self):
+        import threading
+        for duration,limit in [(131,1),(1,16777217),(0,1)]:
+            with self.assertRaises(ValueError):r.trace_startup(1,'unused',threading.Event(),duration=duration,limit=limit)
+
+    def test_parent_image_requires_exact_executable_mapping(self):
+        for name in ('launchd_sim','launchd_sim_trampoline'):
+            self.assertEqual(r.parent_startup_image('1000-2000 r-xp 0 00:01 1 /RuntimeRoot/sbin/'+name),name)
+        self.assertIsNone(r.parent_startup_image('1000-2000 r--p 0 00:01 1 /RuntimeRoot/sbin/launchd_sim'))
+        self.assertIsNone(r.parent_startup_image('1000-2000 r-xp 0 00:01 1 /RuntimeRoot/sbin/launchd_sim_trampoline_tank'))

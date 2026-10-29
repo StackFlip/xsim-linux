@@ -1,7 +1,51 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-user-container-reply-20261029-r1/report.md
-Next: Re-establish original parent startup within the existing bounds, then capture userContainerURL request/reply and caller return with the staged observer.
+Evidence: .cache/evidence/native-parent-startup-resume-20261029-r1/report.md
+Next: Retain the later executed parent startup operation within the existing time and byte bounds, then reach the staged userContainerURL observer.
+
+
+## Resumed parent startup measurement, 2026-10-29
+
+Evidence: `.cache/evidence/native-parent-startup-resume-20261029-r1/report.md`.
+Fresh full DMG authentication, va1p/provider65425a4d and exact retained
+serverb8940fae provenance pass after the explicit user resumption. No prior
+cutoff or historical process identity is applied. All prior attempts remain.
+
+Two original parent runs and one pre-original lifecycle refusal are retained.
+Attempt1 refuses observer readiness when the initial snapshot names only the
+tank; no helper runs. Selection now follows that tank's current parent through
+birth, command and exact executable mapping checks. Attempt2 refuses Darling
+startup on a dead mount namespace named by a zombie server marker. The existing
+container stop/start path clears that lifecycle state, without editing the prefix.
+
+Attempt3 traces current parent64/birth142605 through original trampoline exec
+and loose-library loading. Completed256-byte pread64 results include libswiftCore,
+with the last complete read returning256 in0.000011 seconds. Fixed16MiB output
+bounds detach strace after3.619829seconds. Later startup is unobserved by that
+trace. The helper exits1 after122.907527seconds without public spawn/wait results;
+controller0 is not startup success. Later passive evidence identifies current
+xpcproxy_sim98 with a launchctl job label, without an executed launchctl result.
+No fresh lsd reaches the single qualified
+userContainerURL observer. No blocking cause, staging repair, provider/backend
+change, caller return, completing service reply or volume result follows.
+
+Initial130 and final131 focused checks pass with zero skips before attachment.
+The synthetic strace fixture handles the ordinary signal and breakpoint trap,
+records pread results, then faults. Both1097-file frozen manifests verify.
+No broad discovery runs. All three restoration comparisons and a separate final
+provider/device/exposure equality check pass; all ten accepted hashes and quiet
+live census pass. Account bytes match and aux is stopped. Full mutable-prefix
+equality is not claimed. Only the volume controller, passive/request observer,
+its test and this note change. No staging, commit, push or delegation occurs.
+Commit pending coordinator. Shared gates and the historical lsd blocker remain.
+
+Next retain later executed startup within the unchanged byte/time bounds by
+reducing successful loader-read payload output, without inferring a backend from
+passive samples. Exact commands, results, limits, source hashes and preparation
+failures are in the report and attempt-summary.json.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 
 ## Staged user-container observer and startup-limited captures, 2026-10-29

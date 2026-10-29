@@ -141,6 +141,70 @@ def observe(out,log,stop,ready=None):
     (out/'receipt.json').write_text(json.dumps(dict(passive=True,ptrace=False,signals=False,started=start,finished=time.time(),log_end=offset,log_identity=logid)))
 
 
+def trace_startup(pid, out, stop, ready=None, duration=130, limit=16*1024*1024):
+    """Bounded executed Linux operations for one authenticated parent, no children."""
+    import signal
+    import subprocess
+    if not 0 < duration <= 130 or not 0 < limit <= 16*1024*1024:
+        raise ValueError('trace bounds')
+    out=Path(out);out.mkdir()
+    before=identity(pid)
+    before['maps']=Path('/proc',str(pid),'maps').read_text()
+    (out/'identity.json').write_text(json.dumps(before))
+    cmd=['strace','-ttt','-T','-yy','-s','256','-e',
+         'trace=%file,read,pread64,close,mmap,munmap,futex,recvmsg,sendmsg',
+         '-p',str(pid)]
+    started=time.monotonic();reason='exit'
+    with (out/'stdout').open('xb') as stdout,(out/'stderr').open('xb') as stderr:
+        proc=subprocess.Popen(cmd,stdout=stdout,stderr=stderr)
+        try:
+            if identity(pid)['birth']!=before['birth']:raise ValueError('trace lifetime changed')
+            if ready is not None:ready.set()
+            while proc.poll() is None:
+                if stop.wait(.05):reason='controller stop';break
+                if time.monotonic()-started>=duration:reason='duration';break
+                if (out/'stderr').stat().st_size>=limit:reason='output bound';break
+        finally:
+            if proc.poll() is None:proc.send_signal(signal.SIGINT)
+            try:proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=3)
+    receipt=dict(command=cmd,exit_code=proc.returncode,elapsed_seconds=time.monotonic()-started,
+        reason=reason,pid=pid,birth=before['birth'],scope='parent only, Linux operations; no Darwin API inference',
+        stdout_sha256=hashlib.sha256((out/'stdout').read_bytes()).hexdigest(),
+        stderr_sha256=hashlib.sha256((out/'stderr').read_bytes()).hexdigest())
+    (out/'receipt.json').write_text(json.dumps(receipt,indent=2))
+    return receipt
+
+
+def parent_startup_image(maps):
+    for name in ('launchd_sim','launchd_sim_trampoline'):
+        if any('r-x' in line and line.endswith('/RuntimeRoot/sbin/'+name) for line in maps.splitlines()):return name
+    return None
+
+
+def trace_current_parent(controller, stop, ready):
+    """Select the current original executable lifetime, excluding the tank."""
+    candidates=json.loads((controller.OUT/'original-launchd-identities.json').read_text())
+    parent_ids={int(line.split()[1]) for c in candidates for line in c['process']['status'].splitlines() if line.startswith('PPid:') and c['process']['argv'].strip()=='launchd_sim_trampoline_tank'}
+    deadline=time.monotonic()+8
+    while not stop.is_set() and time.monotonic()<deadline:
+        current_candidates=[c['process'] for c in candidates if c['process']['argv'].strip()!='launchd_sim_trampoline_tank']
+        current_candidates.extend(p for p in controller.processes() if p['pid'] in parent_ids and p['argv'].startswith('launchd_sim '))
+        for row in current_candidates:
+            pid=row['pid']
+            try:
+                current=identity(pid)
+                maps=Path('/proc',str(pid),'maps').read_text()
+                if current['birth']!=row['start'] or current['argv'].strip()=='launchd_sim_trampoline_tank':continue
+                if not parent_startup_image(maps):continue
+                image=controller.RT/('sbin/'+parent_startup_image(maps))
+                (controller.OUT/'startup-image.json').write_text(json.dumps(dict(pid=pid,birth=current['birth'],path=str(image),sha256=controller.sha(image),maps=maps)))
+                return trace_startup(pid,controller.OUT/'startup-trace',stop,ready)
+            except FileNotFoundError:continue
+        stop.wait(.05)
+    raise RuntimeError('current original parent trace selection deadline')
+
+
 def sample_current(pid, out, count=40):
     """Finite passive samples; no signals or ptrace, retain transient races."""
     if not 1<=count<=100:raise ValueError('bounded sample count required')

@@ -1,5 +1,29 @@
 # Coordination, 2026-10-29
 
+## Resumed auxiliary startup capture received
+
+Root verifies all four returned auxiliary hashes, both frozen 1097-file
+generations, the 131-test qualification, the executed parent trace and the
+independent ten-provider/device/exposure restoration. Evidence is
+`.cache/evidence/native-parent-startup-resume-20261029-r1/report.md`; integration
+verification is
+`.cache/evidence/coordinator-native-startup-integration-20261029-r1/verification.json`.
+
+Two original parent runs and one pre-original dead-namespace refusal remain
+distinct. The final parent completes loader reads before the 16 MiB trace cap
+detaches observation after 3.619829 seconds. Later passive xpcproxy startup
+does not identify the helper timeout's cause or prove service publication.
+No fresh lsd, staging repair or backend cause is established. Auxiliary is
+independently restored and stopped. Bootstrap and display retain their owners.
+
+The next auxiliary capture must retain the later operation within the existing
+time and byte limits, reducing successful loader-read payload output. The
+queued read-only getter/fanotify evidence review can use the released child
+slot first; it changes no original-process blocker or measured-round count.
+The current full-suite failures remain open.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Explicit user resumption after the completed cutoff
 
 The user says “continue” after the checkpoint and host power-off request.
