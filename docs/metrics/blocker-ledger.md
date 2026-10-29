@@ -30,10 +30,11 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using display result `8c546ec` and metrics checkpoint `e20fa78`, including
+using kernel result `5dd7873` and metrics checkpoint `28b91d3`, including
 owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
-r2 `642f8e1`, plus auxiliary r3 `3f53b82` and display r2 `8c546ec`. Kernel
-parent-operation r3, auxiliary receive-owner r4 and display directory-error r3 are live/uncommitted
+r2 `642f8e1`, plus auxiliary r3 `3f53b82`, display r2 `8c546ec` and committed kernel
+parent-operation r3 `5dd7873`. Kernel
+bootstrap-request r4, auxiliary receive-owner r4 and display directory-error r3 are live/uncommitted
 and excluded. Historical rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
@@ -863,10 +864,44 @@ dependency restoration passes and the owner is stopped. Evidence:
 and `finalization.json`. The receipt's commit_pending describes its pre-commit
 handoff; `642f8e1` is the committed result. Its frozen limits stay intact.
 
-Live/uncommitted kernel parent-operation r3 next measures the actual launchd_sim
-initialization worker/caller and bootstrap request completion with a qualified
-all-thread observer, then the same URL's CSI selection, getter/store, VolumeID
-and FSNode. Counts and all prior receiving exclusions remain unchanged.
+Kernel parent-operation r3 (`5dd7873`) reuses the same frozen candidate/fir5p
+and passes the46-row public component with packed12-byte FSID [1,3460063467]
+in a fresh server epoch. The earlier [1,91493] is not a cross-epoch identity.
+Original launchd_sim87/start2291707 checks in. The helper exits1 after122.150933s
+without an observed lsd child. Attachment is timed12seconds after helper invocation,
+not an acknowledged bootstrap receipt. Helper entry into launch_sim_spawn does
+not identify the pending wire payload, destination or original API return.
+
+The first qualified original attach times out124 after30.103s; its in-memory
+snapshot is not evidence. After correction and fresh synthetic qualification,
+replay2 exits0 in0.175s and detaches with a snapshot of five threads87/118/119/124/125.
+The namespace warning and unreliable automatic Mach backtrace remain recorded.
+Bounded frame-pointer return PCs support nearest-symbol attribution from frozen
+candidate segment offsets, not per-frame mapped-byte authentication. The virtual
+path hash read fails ENOENT; mapped-provider-hashes.json is empty.
+
+Main87's mldr/pthread teardown, Apple libdispatch and original main return
+PC0x10001044d are consistent with dispatch_main, without proving full history.
+Thread119 joins _event_manager/semaphore_signal frames to server operations58
+signal and60 wait. Signal receive1793272390.137207 and reply0 at1793272390.137268
+precede snapshot1793272390.185346; repeated signal/wait replies succeed. Threads118
+and124 sample creator/manager semaphore waits;125 has BSD/libdispatch frames.
+Neither recvmsg nor these samples diagnose a failing semaphore backend or an
+unfinished framework initialization. Pending bootstrap bytes, destination and
+callback ownership/entry/return remain unidentified. Helper exit1 is not a decoded
+original return. No native fix or numerical clear is diagnosed.
+
+Eight runner checks, two final synthetic observer checks and four changed Python
+compiles pass. Report/patch and five returned committed hashes verify; the receipt's
+commit_pending is the pre-commit state, now committed as5dd7873. Full discovery
+is not repeated, retaining r2's interruption and three reproduced failures.
+Independent stopped restoration verifies ten providers/modes/owners, accepted
+marker and absence of the added dependency; no atime/ctime repair is claimed.
+Sources: `.cache/evidence/filesystem-identity-parent-operation-20261029-r3/`
+`report.md` and `finalization.json`. Original CSI/VolumeID/FSNode and all previous
+receiving exclusions stay unqualified. Live bootstrap-request r4 next authenticates
+the message destination, payload and original callback before changing a backend.
+Counts and historical dates remain unchanged.
 
 Auxiliary r3 (`3f53b82`) advances armed-only observation to authenticated
 original lsd LC_MAIN at PC 0x100000718, with executed lifetime
@@ -888,7 +923,7 @@ and `.cache/evidence/native-lsd-current-operation-20261029-r3/` files
 The counted userContainerURL external-return/volume obstacle remains unchanged.
 Next, identify the original caller owning the receive and measure its real
 request, reply and decoded caller return within unchanged bounds. Kernel
-parent-operation r3, auxiliary receive-owner r4 and display directory-error r3
+bootstrap-request r4, auxiliary receive-owner r4 and display directory-error r3
 remain live/uncommitted and excluded. Balance stays 74 new, 63 cleared, 11 remaining; all four
 GUI checks remain false. Saved provider stops and the GLM small-task restriction
 until 2026-11-02T10:00Z remain in force.
@@ -929,7 +964,7 @@ and accepted-server reconnection retain intermediate failed restoration receipts
 Final independent restoration passes supervisor6505/birth2292142 and
 server6513/birth2292152, ten providers,687 assets, Mach/input/bridge and quiet
 census. No whole-tree certification, receiving, numeric or GUI clear follows.
-Live kernel parent-operation r3, auxiliary receive-owner r4 and display
+Live kernel bootstrap-request r4, auxiliary receive-owner r4 and display
 directory-error r3 stay excluded. Next trigger is committed authenticated URL,
 NSError domain/code/lower-producer evidence and the next registration result;
 compare the held enumeration identities again before changing a count.
