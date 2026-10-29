@@ -1,5 +1,28 @@
 # Coordination, 2026-10-29
 
+## GLM reserved for small tasks until Monday noon
+
+The user tightens the usage constraint: keep GLM for small tasks only until
+Monday, 2026-11-02 at 12:00 UTC+2 (10:00 UTC). This supersedes any implication
+that today's five-hour reset or the end of today's peak permits long GLM work.
+No long capture, build/investigation loop or full-suite dispatch goes to GLM
+before that user cutoff. The earlier peak-hours preference still applies.
+
+All current dispatches use Codex gpt-6.1-sol/high/priority. The completed GLM
+display continuation stays closed. Long-work fallback must respect this user
+constraint rather than automatically selecting GLM from the provider order.
+Small bounded GLM work remains an option when useful; no new GLM task or reset
+schedule is created by this note. The Simulator goal and Codex work continue.
+
+The supplied screenshots show 76% five-hour usage and 94% weekly usage. They
+are retained as user context, without a live account query or an inferred
+credit-cost calculation. Exact attachment hashes and the updated restriction
+are under `.cache/evidence/coordinator-glm-weekly-conservation-20261029-r1/`.
+This note waits for the already-running auxiliary hook before staging, so it
+does not change the index during that qualification.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Later attachment reaches the auxiliary helper deadline
 
 Root verifies three returned auxiliary hashes, both 1115-file frozen
