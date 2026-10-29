@@ -15,7 +15,7 @@ def run():
     stat=(proc/'stat').read_text()
     if stat[stat.rindex(')')+2:].split()[19]!=c['starttime']:raise ValueError('server birth changed')
     if hashlib.sha256((proc/'exe').read_bytes()).hexdigest()!=c['sha256']:raise ValueError('server image changed')
-    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0
+    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;tracked={}
     def emit(kind,**fields):
         nonlocal events
         events+=1
@@ -37,6 +37,37 @@ def run():
         if index>=int(space['is_table_size']):return dict(name=name,index=index,error='outside table')
         e=space['is_table'][index]
         return dict(name=name,index=index,object=int(e['ie_object']),bits=int(e['ie_bits']),generation=int(e['ie_bits'])>>24,name_generation=name&255,right_type=(int(e['ie_bits'])>>16)&31,raw=str(e))
+    def membership(queue):
+        q=ptr(queue,'ipc_mqueue');root=int(q['data']['port']['waitq']['waitq_set_id'])
+        nodes=[];todo=[root] if root else [];seen=set()
+        while todo:
+            ident=todo.pop()
+            if ident in seen or len(nodes)>=64:raise ValueError('membership tree bound/cycle')
+            seen.add(ident);table=gdb.parse_and_eval('g_wqlinktable')
+            index=ident&((1<<18)-1)
+            if index>=int(table['nelem']):raise ValueError('membership index outside table')
+            offset=index*int(table['elem_sz'])
+            address=int(table['table'][offset>>int(table['slab_shift'])])+(offset&int(table['slab_msk']))
+            link=ptr(address,'waitq_link');actual=int(link['wqte']['lt_id']['id']);bits=int(link['wqte']['lt_bits'])
+            row=dict(id=ident,address=address,actual_id=actual,bits=bits,raw=str(link.dereference()))
+            nodes.append(row)
+            if actual!=ident or not bits&(1<<31):row['stale']=True;continue
+            kind=(bits>>29)&3
+            if kind==1:
+                wqs=link['wql_wqs']['wql_set'];row.update(set=int(wqs),set_id=int(wqs['wqset_id']))
+            elif kind==2:todo.extend(int(link['wql_link'][n]) for n in ['left_setid','right_setid'] if int(link['wql_link'][n]))
+        return dict(queue=queue,root=root,nodes=nodes,raw=str(q.dereference()))
+    def owner_sets(space):
+        rows=[]
+        if int(space['is_table_size'])>65536:raise ValueError('right table bound')
+        for i in range(int(space['is_table_size'])):
+            e=space['is_table'][i];bits=int(e['ie_bits'])
+            if ((bits>>16)&31)==8:
+                name=(i<<8)|(bits>>24);ps=ptr(int(e['ie_object']),'ipc_pset')
+                rows.append(dict(right=entry(space,name),queue=int(ps['ips_messages'].address),raw=str(ps.dereference())))
+        return rows
+    def receive_state(thread):
+        return dict(thread=int(thread),task=task(thread['task']['itk_space']),saved=str(thread['saved']['receive']))
     class BP(gdb.Breakpoint):
         def __init__(self,site,kind,context=None):
             super().__init__(site,internal=True);self.kind=kind;self.context=context;breaks.append(self)
@@ -47,9 +78,29 @@ def run():
                     k,rsp,record=self.context
                     if key!=k or reg('rsp')!=rsp:return False
                     extra={}
+                    if self.kind in ('receive_return','select_return'):
+                        extra['state_after']=receive_state(ptr(record['state']['thread'],'thread'))
+                        if self.kind=='select_return':extra['queue_after']=membership(record['queue'])
+                    if self.kind in ('add_return','remove_return'):
+                        extra['membership_after']=membership(record['queue'])
                     if self.kind=='send_return':
-                        port=ptr(record['port'],'ipc_port');extra['queue_after']=str(port['ip_messages'])
-                    emit(self.kind,result=reg('rax'),entry=record,**extra);self.enabled=False;return False
+                        port=ptr(record['port'],'ipc_port');extra['queue_after']=str(port['ip_messages']);extra['membership_after']=membership(int(port['ip_messages'].address))
+                    emit(self.kind,result=None if self.kind=='select_return' else reg('rax'),raw_rax=reg('rax'),entry=record,**extra);self.enabled=False;return False
+                if self.kind in ('receive','select','add','remove'):
+                    if self.kind in ('receive','select'):
+                        th=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
+                        state=receive_state(th);sets=owner_sets(th['task']['itk_space']);queues={x['queue'] for x in sets}
+                        if not c.get('fixture_go') and (bytes.fromhex(state['task']['process'].get('cmdline','')).split(b'\0')[0]!=b'/sbin/launchd' or (reg('rdi') not in queues and (self.kind!='select' or reg('rsi') not in queues))):return False
+                    record=dict(args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},queue=reg('rdi'),membership=membership(reg('rdi')))
+                    if self.kind in ('receive','select'):
+                        thread=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
+                        record['state']=receive_state(thread)
+                        record['sets']=owner_sets(thread['task']['itk_space'])
+                    emit(self.kind,entry=record)
+                    ret=int.from_bytes(bytes(inf.read_memory(reg('rsp'),8)),'little')
+                    BP('*%d'%ret,self.kind+'_return',(key,reg('rsp')+8,record))
+                    if events>=2000:raise RuntimeError('event ceiling')
+                    return False
                 k=ptr(reg('rsi') if self.kind=='send' else reg('rdi'),'ipc_kmsg');h=k['ikm_header']
                 mid=int(h['msgh_id'])
                 if mid not in (404,418,504,518):return False
@@ -63,18 +114,20 @@ def run():
                 else:
                     port=h['msgh_remote_port'].cast(gdb.lookup_type('struct ipc_port').pointer())
                     space=port['data']['receiver'];name=int(port['ip_messages']['data']['port']['receiver_name'])
-                    record.update(port=int(port),object=str(port['ip_object']),queue=str(port['ip_messages']),receiver=task(space),receiver_right=entry(space,name),copyin=pending.get(int(k)))
+                    record.update(membership=membership(int(port['ip_messages'].address)),sets=owner_sets(space),port=int(port),object=str(port['ip_object']),queue=str(port['ip_messages']),receiver=task(space),receiver_right=entry(space,name),copyin=pending.get(int(k)))
                 emit(self.kind,entry=record)
                 if True:
                     ret=int.from_bytes(bytes(inf.read_memory(reg('rsp'),8)),'little')
                     BP('*%d'%ret,self.kind+'_return',(key,reg('rsp')+8,record))
-                if events>=500:raise RuntimeError('event ceiling')
+                if events>=2000:raise RuntimeError('event ceiling')
             except Exception as e:failures.append(str(e));emit('error',error=str(e));return True
             return False
     for cmd in ['set pagination off','set confirm off','set print thread-events off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
     try:
-        for kind,name in [('copyin','ipc_kmsg_copyin'),('send','ipc_mqueue_send'),('copyout','ipc_kmsg_copyout')]:
+        for kind,name in [('copyin','ipc_kmsg_copyin'),('send','ipc_mqueue_send'),('copyout','ipc_kmsg_copyout'),('receive','ipc_mqueue_receive_on_thread'),('select','ipc_mqueue_select_on_thread'),('add','ipc_mqueue_add'),('remove','ipc_mqueue_remove')]:
             address=int(gdb.parse_and_eval('&'+name));emit('site',name=name,address=address,bytes=bytes(inf.read_memory(address,16)).hex());BP('*%d'%address,kind)
+        for typ in ['struct ipc_mqueue','struct ipc_pset','struct waitq_link','struct link_table','struct ipc_entry','struct thread']:
+            emit('debug_type',name=typ,layout=gdb.execute('ptype /o '+typ,to_string=True))
         emit('identity',stat=stat,maps=(proc/'maps').read_text(),sha256=c['sha256'])
         (out/'armed').touch()
         if c.get('fixture_go'):Path(c['fixture_go']).touch()

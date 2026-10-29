@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim's helper lookup reaches a host launchd-owned port queue with no observed copy-out before the helper terminates on SIGALRM and no lsd child appears.
-Evidence: .cache/evidence/filesystem-identity-lookup-receiver-20261029-r6/report.md
-Next: Prove the fresh host launchd-owned queue's receive-set membership and actual dequeue before selecting its handler or changing any backend.
+Blocker: Original launchd_sim's helper lookup remains queued after host launchd's zero-size receive reports a required size of 188 bytes, with no matching copy-out or lsd child observed.
+Evidence: .cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/report.md
+Next: Trace the caller and host launchd event receipt for the zero-size receive, then trace the subsequent message-sized receive route before helper SIGALRM.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -281,5 +281,49 @@ capture and provenance limits remain. Only five allowlisted files are returned
 unstaged; commit and normal hook remain pending coordinator. Other-owner/shared
 changes are untouched. Saved GLM small-task-only restriction through
 2026-11-02T10:00Z remains; no delegate or fallback.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Fresh receive-set membership and zero-size selection, 2026-10-29
+
+Evidence: `.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/report.md`.
+Fresh run2 helper118/birth2772114's local2563/generation3 joins port
+0x7f308c035cd0, host launchd38/birth2767578 audit1/version2, receive6151/
+generation7. The matching waitq leaf262146/index2/generation1 proves membership
+in host launchd's set1799/generation7, with an executed add returning0. The
+initial lookup404 and request418 copy out through its other set5123 as controls.
+The pending lookup's helper/server bodies match after header normalization.
+
+An actual ipc_mqueue_receive_on_thread on set1799 uses option0x104, max_size0,
+timeout0 and interruptible1. Its selector chooses this pending queue and returns
+with saved state MACH_RCV_TOO_LARGE, required size188, receiver6151 and null kmsg.
+The snapshot after selection retains msgcount1/sequence0 and the same kmsg head.
+Outer wait_result10 is THREAD_NOT_WAITING, not a Mach success. A second receive
+on that set returns with saved MACH_RCV_TIMED_OUT. No matching regular copy-out
+occurs through140.094seconds and real detach. Helper SIGALRM, command exit1 after
+124.546seconds, no lsd birth or actual handler entry/return. Membership and an
+executed selection are proved; backend cause and receiving remain unqualified.
+
+run1's2000-event ceiling and34.864-second detach remain with exact source and
+qualification outputs. run2 narrows receive logging to host launchd set routes
+and adds the queue snapshot after selection; direct-port receive events outside
+that filter and alternate APIs are not exhaustively covered. Both live runs
+follow successful17-test affected qualification with real signals, breakpoint
+and fault. Compilation/whitespace pass; no broad discovery or normal staged hook
+repeats. No runner correction, backend change, new prefix, rebuild or Apple edit.
+Both runs reuse fir5p/candidate8f06def6 and record original image pins. Enumeration
+has no fresh result; retained-13 and all prior coverage/provenance limits remain.
+Predecessor five hashes/report and both independent stopped restorations verify.
+Both new restorations and independent stopped readbacks pass for ten providers,
+the accepted marker, absent dependency and stopped owner. Initial timestamp gaps
+remain. No metrics or acceptance change. Only receiver observer/test and this
+note are returned unstaged; commit and staged hook pending coordinator. Shared
+and other-owner files remain untouched. Saved GLM small-task-only restriction
+through2026-11-02T10:00Z remains; no delegation or provider stop. The separate
+display FULLPATH contract is not part of this measurement.
+
+Next: capture the zero-size receive caller and host launchd event receipt, then
+trace the subsequent message-sized receive route before assigning any repair.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
