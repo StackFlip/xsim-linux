@@ -30,12 +30,12 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed kernel `bc7f30d`,
-display `2166b3e` and auxiliary `6a66dd6` on 2026-10-29, from metrics checkpoint
-`a011b91`. Kernel r7 measures membership, add0 and a zero-size receive selecting
+display `2166b3e` and auxiliary `1f1ed47` on 2026-10-29, from metrics checkpoint
+`dd4e350`. Kernel r7 measures membership, add0 and a zero-size receive selecting
 the pending lookup while leaving it queued. This is an observation checkpoint,
 with no original-process advancement, distinct new obstacle or numerical clear.
-Separately committed auxiliary `1f1ed47` is queued next; live kernel r8, display r6
-and auxiliary r7 stay excluded.
+Auxiliary r6 measures the next executed libxpc pairs without a new obstacle or clear.
+Live kernel r8, display r6 and auxiliary r7 stay excluded.
 Packed-layout contract `30ae81a` is read-only preparation with no installed repair.
 The balance remains 75 new, 63 cleared and 12 remaining; it is not the number of
 index rows or tree nodes. October 29 still adds one and clears one. Historical
@@ -1626,10 +1626,84 @@ subsequent message-sized receive route before helper SIGALRM. No backend repair
 is justified yet. Saved stops and GLM small-task-only restriction through
 2026-11-02T10:00Z remain unchanged. Refresh commit remains pending coordinator.
 
-### Retained qualification and integration history
+### Auxiliary next libxpc caller r6, 2026-10-29
+
+Committed `1f1ed47` advances the measured auxiliary caller scope from `6a66dd6`.
+Kernel `bc7f30d` and display `2166b3e` retain their scopes. This offline refresh
+starts at metrics `dd4e350`; live kernel r8, display r6 and auxiliary r7 remain
+excluded. Contract `30ae81a` stays offline and uninstalled. No distinct new
+obstacle or clear: 75 new/63 cleared/12 remaining across 18 daily rows; October29
+one new/one clear and all four GUI acceptance checks false.
+
+Original lsd127/birth2786624 executes the retained libxpc call0x289ef/return0x289f4,
+then 36 authenticated next call0x237ef/return0x237f4 pairs in __xpc_pipe_routine.
+Each brackets one transport return with matching process/thread births and stack.
+Thirty-four caller returns are0; two are raw268451844. Twenty-eight requests
+carry com.apple.diagnosticd. The selected pair retains the exact172-byte request,
+all108 declared response bytes and extra bytes in its172-byte receive buffer,
+without OOL descriptors. Transport and original caller return0. Response service
+status remains undecoded; no lookup success is claimed. The final pair requests
+com.apple.cfprefsd.daemon. All212 transport entries/211 returns retain a final
+receive-only main-thread operation. No request is invented for that receive.
+No userContainerURL entry, request, response or external return, volume receiving,
+registration completion or backend diagnosis follows. CoreServices0xc0f99 remains
+a static stack/byte candidate, not an executed external return.
+
+Three original attempts and one preparation refusal remain separate. Attempt1
+lsd189/birth2734236 executes main and the retained libxpc pair, then48 transport
+entries/47 returns. The authenticated, armed Foundation symlink-resolution site
+at0xa3a3e8 never executes. Attempt2 fails namespace preparation before an original
+launch. Attempt3 launchd_sim66/birth2766442 receives SIGFPE before main; its
+optional parent observer refuses completion, with no fault cause assigned.
+Attempt4 succeeds with unchanged qualified source3 and omits that optional parent
+observer. No fourth original replay occurs. Attempt1 attach/observer intervals
+are242.009726/60.389614 seconds; attempt4 intervals143.638648/155.671910 seconds.
+Helpers return1/122.238932 seconds and0/119.260769 seconds respectively. Final
+public spawn0/child38/wait0/status0 and both lsd TracerPid0 detaches are retained;
+the exited parent is not a successful detach. Four hardware sites, one lsd
+debugger, helper/180-second continuation/cleanup bounds remain unchanged. User
+entry, readiness transport and next caller entry are unfiltered across threads;
+the caller return selects its actual entry thread. No backend absence is inferred.
+
+The initial missing-import-path invocation refuses before tests. Source1 runs141
+checks with one mock-path error; its actual synthetic signal/trap/call/transport/
+return/fault test passes. Corrected source2 and final source3 each pass141 checks,
+zero skips, before original use. The normal staged hook's87 checks are separate.
+All three594-file frozen generations and six returned code/test hashes verify
+against committed `1f1ed47`, not auxiliary r7 WIP. No broad discovery follows.
+All four transaction restorations, two restart equalities and independent final
+provider/device/exposure metadata/bytes/account equality pass. Auxiliary ends
+stopped137 with quiet census. R5's four594-file generations remain verified;
+no complete R5 DATA-tree or full mutable-prefix equality is claimed. Existing
+va1p/provider65425a4d/serverb8940fae are reused; no provider/backend repair.
+
+Original lsd SHA is `c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1`;
+libxpc `e039e79b5d2ab833472a0c0b091117b83c8ce30104e83dc2e3d17dbbe4d3a313`;
+DMG `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`;
+provider snapshot `65425a4d23c7bcc2255bdfab0426b8f5ba32c003f27e59810b4915099df43f18`;
+server `b8940fae0ffc5d261b76994967769cb6a342d1286ddbc139faeac158a73ee406`.
+Send/receive bits follow the read-only XNU reference
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/ipc/mach_msg.c:834` and `:865`.
+
+Sources: committed `1f1ed47:docs/native-kernel-aux-progress.md` and observer/test;
+[report](../../.cache/evidence/native-user-container-continuation-20261029-r6/report.md),
+[verification](../../.cache/evidence/native-user-container-continuation-20261029-r6/final-verification.json),
+[returned hashes](../../.cache/evidence/native-user-container-continuation-20261029-r6/returned-hashes.json),
+[packet join](../../.cache/evidence/native-user-container-continuation-20261029-r6/diagnosticd-join.json),
+[next callers](../../.cache/evidence/native-user-container-continuation-20261029-r6/data/next-caller-witnesses.json),
+[original witness](../../.cache/evidence/native-user-container-continuation-20261029-r6/data/attempt4-original-witness.json),
+qualification receipts `qualified2.json`/`qualified3.json`, all three execution
+manifests, `launch.json`/`launch2.json`/`launch3.json`/`launch4.json`, `data/run/attempt1-4/independent-restoration.json`,
+`recovery-equality.json`, `recovery2-equality.json` and `independent-final.json`.
+Next trigger is committed evidence of the container-system-path caller's actual
+execution/return after the completed libxpc pairs and before userContainerURL,
+with the pending receive and caller witness retained within the same bounds.
+Saved stops and GLM small-task restriction until2026-11-02T10:00Z persist.
+
+## Retained qualification and integration history
 
 The following history was moved from the current index to keep that index short.
-Its dated scopes remain unchanged; r6 above supplies the latest kernel observer component result.
+Its dated scopes remain unchanged; r7 above supplies the latest kernel observer component result.
 
 
 The following dated full/affected-suite results remain separate evidence scopes.
