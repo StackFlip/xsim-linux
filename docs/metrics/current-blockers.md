@@ -1,7 +1,7 @@
 # Current blocker index
 
-This index includes committed kernel `bc7f30d`, display `2166b3e` and auxiliary
-`1f1ed47`, from metrics checkpoint `dd4e350` on 2026-10-29. Live kernel r8, display r6 and auxiliary r7 are excluded.
+This index includes committed kernel `4a574b2`, display `2166b3e` and auxiliary
+`1f1ed47`, from metrics checkpoint `2cbf0e3` on 2026-10-29. Committed display `5b55edc` is queued next; live kernel r9, display r7 and auxiliary r7 are excluded.
 Read [PORTING](../PORTING.md) for ownership and the
 [four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
 All four GUI acceptance checks remain false. The confirmed ledger balance is
@@ -12,7 +12,7 @@ explains the newly resolved options-rejection identity and retained holds.
 Older daily balances remain unchanged.
 
 Current work follows zero FSID/null VolumeID on bootstrap, the host launchd
-zero-size receive caller and subsequent message-sized receive route on kernel,
+demand child and subsequent message-sized receive route on kernel,
 the executed container-system-path caller before userContainerURL on auxiliary, and the next operation after
 original isLightweightSystemServer returns false on display. Packed-layout research is offline preparation, with no installed repair.
 These are separate measurement scopes, not four new bugs. The FILEID/PARENTID
@@ -21,14 +21,16 @@ below; no later primary-path success is used to clear them.
 
 ## Retained qualification results
 
-Kernel r7 `bc7f30d` has two independent 17-test pre-attach qualifications;
-12 normal staged checks pass separately. Run1 reaches its event ceiling after
-34.864 seconds; final run2 detaches after 140.094 seconds with no matching
-pending-lookup copy-out. Both independent stopped restorations pass for ten
-providers and the accepted marker. No fresh enumeration follows; retained result
-stays -13 and candidate8f06def6 stays receiving-unqualified. Earlier attribution,
-qualification, coverage, provenance, timestamp and full-suite limits remain in the
-[r7 history](blocker-ledger.md#kernel-zero-size-receive-r7-2026-10-29) and its r6 predecessor.
+Kernel r8 `4a574b2` has three pre-attach qualifications of 17/18/18 checks,
+separate from the coordinator-recorded 18 normal staged checks. All three
+attempts and independent stopped restorations remain recorded, including run1's
+vdso configuration failure and busy unmount before later stopped restoration.
+Run3's server copy-out coverage ends at its 57.723-second event ceiling;
+host transport-route coverage lasts 143.258 seconds. No fresh enumeration
+follows; retained -13 and receiving-unqualified candidate8f06def6 remain.
+Standalone synthetic failure streams were not separately saved. Prior qualification,
+provenance and full-suite exclusions persist in the
+[r8 history](blocker-ledger.md#kernel-host-demand-event-r8-2026-10-29).
 
 Auxiliary `1f1ed47` passes 141 final qualification checks, separately from 87
 normal staged checks. Three 594-file frozen generations and six returned hashes
@@ -58,7 +60,7 @@ Saved provider stops and the GLM small-task restriction until 2026-11-02T10:00Z 
 | Dependency | Owner, evidence and next action |
 | --- | --- |
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
-| Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `bc7f30d` joins the fresh pending queue through valid waitq leaf262146/index2/generation1 into host launchd set1799 and observes add0. Actual receive option0x104/max_size0 selects it, saves TOO_LARGE/msize188/kmsgNULL and leaves the same message queued. Outer wait_result10 is THREAD_NOT_WAITING; selector is void and raw RAX is not a result. Second timeout has stale union bytes, not delivery. No matching copy-out during140.094s; handler, lsd and backend cause remain unproved. This observation checkpoint advances no original process or count. Next traces the caller, host event receipt and message-sized receive route. [Evidence and limits](blocker-ledger.md#kernel-zero-size-receive-r7-2026-10-29). Count this obstacle once across owners. |
+| Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap `84570a8` retains the selected-URL zero-FSID result. Committed `4a574b2` authenticates filt_machportprocess as the zero-size receive caller and public kevent ident1799/data6667/fflags0. Internal TOO_LARGE is separate from public event status. Actual mportset_callback returns void after successful set enumeration3211/3311 and member attributes0/count10/msgcount1, with nested job dispatch/start/runtime_fork. No backend error is measured. Child136 log/death lacks authenticated executable, birth and exit cause; no consuming message-sized receive, handler or lsd progress follows. Server copy-out absence ends at57.723s; host route coverage ends at143.258s. This observation checkpoint advances no original process or count. Next authenticates the demand child through failure or check-in and joins the first consuming receive. [Evidence and limits](blocker-ledger.md#kernel-host-demand-event-r8-2026-10-29). Count this obstacle once across owners. |
 | Auxiliary lsd remains in a receive-only operation before any userContainerURL entry. | `1f1ed47` executes the retained libxpc pair then 36 authenticated call0x237ef/return0x237f4 pairs: 34 caller returns0 and two raw268451844, including 28 diagnosticd requests. The selected exact172-byte request and108-byte declared response in a172-byte buffer have transport/caller0; service status is undecoded and lookup success unproved. Final212 entries/211 returns retain the receive-only main-thread operation. No userContainerURL entry/request/response/external return, volume receiving or backend diagnosis follows. Next measures the executed container-system-path caller before userContainerURL within unchanged bounds; CoreServices0xc0f99 is only a static stack/byte candidate. [Evidence and limits](blocker-ledger.md#auxiliary-next-libxpc-caller-r6-2026-10-29). |
 | Display lsd directory enumeration fails because its installed adapter rejects packed invalid attributes. | `80ebb11` retains the counted FULLPATH rejection. Committed `2166b3e` joins systemContainerURL result140461107866976 to original objc_release. The same defaults receiver125225172746752 then returns actual AL0 from isLightweightSystemServer. Full RAX is not an object result; errno0 samples are not API status. URL contents, the false branch, database operation and registration return remain unmeasured; helper exit1 is not registration status. No new obstacle or clear. Next follows the false branch into the actual operation and consumers. [Evidence and retained limits](blocker-ledger.md#display-database-bootstrap-r5-2026-10-29). `6370606` consumption remains passed; contract `30ae81a` is offline only, with no installed packed-layout repair. |
 | Historical resource-identifier FILEID/PARENTID receiving is still unverified. | `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md` (`53d26ff`) measures the exact common0x06000000 rejection and resource false/null. `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md` (`6f13efe`) implements and tests corrected packing, but the original request's corrected response and external resource return remain unmeasured. Preserve this newly counted October 28 obstacle; the distinct October 26 volume-URL clear and later VolumeID observations do not clear it. Add exact original request/response/consumer evidence to a justified receiving window. |

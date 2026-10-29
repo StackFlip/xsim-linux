@@ -29,13 +29,13 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed kernel `bc7f30d`,
+The [current inventory](current-blockers.md) includes committed kernel `4a574b2`,
 display `2166b3e` and auxiliary `1f1ed47` on 2026-10-29, from metrics checkpoint
-`dd4e350`. Kernel r7 measures membership, add0 and a zero-size receive selecting
-the pending lookup while leaving it queued. This is an observation checkpoint,
-with no original-process advancement, distinct new obstacle or numerical clear.
-Auxiliary r6 measures the next executed libxpc pairs without a new obstacle or clear.
-Live kernel r8, display r6 and auxiliary r7 stay excluded.
+`2cbf0e3`. Kernel r8 authenticates the public demand event and successful void
+callback's job-start route, without consuming the pending lookup. This is an
+observation checkpoint, with no original-process advancement, distinct new
+obstacle or numerical clear. Auxiliary r6 retains its executed libxpc scope.
+Committed display `5b55edc` is queued next; live kernel r9, display r7 and auxiliary r7 stay excluded.
 Packed-layout contract `30ae81a` is read-only preparation with no installed repair.
 The balance remains 75 new, 63 cleared and 12 remaining; it is not the number of
 index rows or tree nodes. October 29 still adds one and clears one. Historical
@@ -1626,6 +1626,142 @@ subsequent message-sized receive route before helper SIGALRM. No backend repair
 is justified yet. Saved stops and GLM small-task-only restriction through
 2026-11-02T10:00Z remain unchanged. Refresh commit remains pending coordinator.
 
+### Kernel host demand event r8, 2026-10-29
+
+Offline refresh from `2cbf0e3` integrates committed `4a574b2` source only.
+Display `2166b3e` and auxiliary `1f1ed47` retain their scopes. Committed display
+`5b55edc` is queued next; live kernel r9, display r7 and auxiliary r7 are excluded;
+contract `30ae81a` remains offline
+and uninstalled. Observation checkpoint only: no original-process advancement,
+new obstacle or clear. Counts remain 75/63/12 across 18 daily rows; October29
+adds one and clears one; GUI acceptance remains 0/4. CSV bytes are unchanged.
+
+Final run3 authenticates helper133/birth2915366, audit27/version47, lookup404
+through local2307/index9/generation3 into port0x79f1d8034d60. Host launchd38/
+birth2910394, audit1/version2, owns receive6667/set1799. Server task/process
+back-pointers, namespaces, maps, original pins, live bytes and installed debug
+layouts join them. Helper188/server196 packet bodies match after24/32-byte
+headers. Original parent62/birth2914550 is separate from the demand child.
+
+The executed zero-size caller is filt_machportprocess through
+dtape_kqchan_mach_port_fill and Kqchan::MachPort::_read. Recorded ABI registers
+and installed types establish arguments; textual GDB function-entry parameter
+values can be stale before the prologue. The selector returns void: raw RAX
+is not a success result. Saved MACH_RCV_TOO_LARGE0x10004004/msize188,
+receiver6667/null kmsg/sequence0 leaves the message queued. Public kevent64
+and kevent actually deliver ident1799/filter-8/flags0x61/fflags0/data6667/
+udata0x100037348. Internal TOO_LARGE is not the public event status.
+
+Actual _mportset_callback at0x1000280b0 completes at1793278549.629627 with
+void return, receipt result null. Real mach_port_get_set_status request3211/
+reply3311 succeeds with an OOL member list. Real mach_port_get_attributes on
+member6667/flavor2 returns0 with input/output count10. Output words are
+[1,0,1,5,1,0,1,0,0,0]; installed word4 is mps_msgcount1. Other member queries
+also succeed. The independent read-only XNU reference is
+`/home/sal/repo/apple-oss-distributions/xnu/osfmk/mach/port.h:347-357`,
+with mps_msgcount at352; it does not replace the installed layout.
+Authenticated nested callers enter _job_callback, _job_dispatch, _job_start
+and _runtime_fork. Two request3410/reply3510 pairs return transport0/MIG0.
+Pinned static disassembly explains job-start-before-receive behavior; alternative
+branches remain static, not claimed executed. No backend error is measured.
+
+Server lines4713168,4713194-4713195 record new child136/audit29 and fork-wait
+reply0. The extracted491 child-tagged lines end with death1793278551.407176.
+The debugger did not follow it: executable, birth and exact exit cause remain
+unauthenticated. Last pthread-canceled replies-38 do not establish that cause.
+No original lsd birth or consuming handler is observed. Host transport-route
+capture sees no message-sized receive on set1799/receive6667 through143.258s;
+this does not cover every alternate API. Server copy-out absence covers only
+57.723s, when its2000-event ceiling ends observation. Helper SIGALRM/command
+exit1 after130.005s is not an original API return. No CSI/VolumeID/FSNode
+receiving, registration or lsd progression follows.
+
+Three attempts are retained, with no fourth replay. Run1 stages the parent but
+fails host configuration on [vdso] before helper invocation. Busy unmount exit32
+is retained; no successful live alias reversal is claimed. Later teardown and
+stopped provider restoration pass. Run2 fixes executable-file filtering and
+captures public event/set status/job-start. Run3 adds actual attributes and
+void callback return; its wider direct-port receive filter reaches the57.723s
+ceiling. R7's first34.864s ceiling and final140.094s scope remain historical.
+Controller1 import failure and controller2 mocked-future test failure retain
+exact streams/exits. Controller3/4/5 qualify17/18/18 checks before run1/2/3.
+Synthetic coverage includes event extents, attribute-error output refusal, void
+return, transport/fork/receive/select/copy-out, SIGRTMIN+1, trap, fault and timed
+detach. The standalone event-extent failure/correction is recorded, but its raw
+streams were not separately saved. Complete later qualification receipts remain.
+The coordinator-recorded18 normal staged checks are separate from pre-attach
+qualification. The pre-commit report/finalization correctly still say staged
+hook pending at handoff. Final compile/whitespace pass; no fresh full discovery
+or green full-suite claim. Prior receiving, timestamp/provenance, failed staged
+fixtures and immutable1160-test/four-failure scope remain unchanged.
+
+Same fir5p/frozen candidate8f06def6, paired server71be144d; no provider rebuild,
+repair, Apple edit or new prefix. All three transaction restorations and their
+independent stopped readbacks pass for ten provider hashes/modes/owners, accepted
+marker, absent added dependency and stopped xsim-native. No atime/ctime claim.
+No fresh enumeration: retained-13 and candidate receiving hold remain. R7
+predecessor hashes and both stopped restorations verify without erasing earlier
+r3/r4/r5/r6 limits. Original pins and frozen provider SHA-256:
+
+- DMG `e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29`.
+- launchd_sim `8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3`.
+- lsd `c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1`.
+- Provider `8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053`.
+- Server `71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da`.
+
+Sources: committed `4a574b2:docs/filesystem-identity-progress.md`,
+[report](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/report.md),
+[finalization](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/finalization.json),
+[event summary](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/event-summary.json),
+[predecessor verification](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/predecessor-verification.json),
+[preparation failure](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/preparation-failure.json),
+[qualification3](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/qualified3.json),
+[qualification4](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/qualified4.json),
+[qualification5](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/qualified5.json).
+
+The three independent stopped readbacks are retained separately:
+[run1](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/run1/independent-stopped-verification.json),
+[run2](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/run2/independent-stopped-verification.json),
+[run3](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/run3/independent-stopped-verification.json).
+The [first controller failure](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/qualified-controller1/receipt.json),
+[second controller failure](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/qualified-controller2/receipt.json)
+and [run1 final receipt](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/run1/controller-final.json)
+retain the failed scopes. The [child log](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/run3-demand-child136.log)
+and [pinned static disassembly](../../.cache/evidence/filesystem-identity-host-event-route-20261029-r8/large/host-launchd-disassembly.txt)
+retain their attribution limits.
+
+Report SHA-256 `bd5d1f0f886b318569f8c7fc023900a1f04a00044ab82016b254ce1f356819ce`;
+event-summary SHA-256 `5797f8301225ef679c5fb702e902ac11246474fdff1d7236308e2397ad190667`.
+All seven returned source hashes verify against committed `4a574b2`:
+
+| Committed file | SHA-256 |
+| --- | --- |
+| `tools/observe_filesystem_identity_receiver.py` | `2017b8ae14e1c5e5c464c4a84c45c7ef87a80f28ee0e6f9c97ff4721c834f6ab` |
+| `tests/test_filesystem_identity_receiver.py` | `1a08707c1ae9e9bf5a88a85b744453d3ab3de1482b814c74107e1193e4c1f5a5` |
+| `tools/run_filesystem_identity_kernel.py` | `699ec8f280d92d76cd1c0085745635972bf6d0ad1ee227d8df09418291dad571` |
+| `tests/test_filesystem_identity_kernel.py` | `1669b4da3f83b94c3061a556f7769a763161cba8e29f846df74cca926c477827` |
+| `tools/observe_filesystem_identity_bootstrap.py` | `bb94ff1de2382f2eb242890071470314daf2882bdd2eef814c79ae994c4e6b2c` |
+| `tests/test_filesystem_identity_bootstrap.py` | `f2f0357681c12b199ba0de32871f557e3bf7119083086df981ee092157bbd767` |
+| `docs/filesystem-identity-progress.md` | `435be759a306d355c67d4a571eb99d4ea47ead543bbf229aa9e784e21c5e8bfb` |
+
+The tree embeds result hashes for linked receipts, including all three original
+pins, restorations and independent stopped readbacks. Entry HTML SHA-256 is
+`d4a34e52cc5de92d22ece6f225d2cfa49904b5ac3265e0b7016a76eacc7c0853`.
+Offline validation passes all embedded source/result hashes, relative links and
+Markdown anchors, continuous daily dates, cumulative arithmetic and equality of
+all18 CSV/chart rows. The100-node rooted DAG retains every parent, status and
+inferred flag. JavaScript parses and executes in an offline DOM harness; all100
+hovers, evidence text, inferred/stale markings, collapse/expand, search,
+critical/open filters, chart toggle,36 bars/18 line points, Start/Now/Fit and
+pan/zoom pass. No browser visual inspection or full-suite rerun is claimed.
+Whitespace validation passes. CSV bytes and the Git index remain unchanged.
+
+Next trigger: authenticate the demand job/child through actual failure, exit or
+check-in, then join the pending lookup's first consuming message-sized receive.
+No backend repair is assigned. Saved provider stops and GLM small-task-only
+restriction through2026-11-02T10:00Z persist. Commit pending coordinator;
+this offline child does not stage, commit, delegate or touch containers/source.
+
 ### Auxiliary next libxpc caller r6, 2026-10-29
 
 Committed `1f1ed47` advances the measured auxiliary caller scope from `6a66dd6`.
@@ -1703,7 +1839,7 @@ Saved stops and GLM small-task restriction until2026-11-02T10:00Z persist.
 ## Retained qualification and integration history
 
 The following history was moved from the current index to keep that index short.
-Its dated scopes remain unchanged; r7 above supplies the latest kernel observer component result.
+Its dated scopes remain unchanged; r8 above supplies the latest kernel observer component result.
 
 
 The following dated full/affected-suite results remain separate evidence scopes.
