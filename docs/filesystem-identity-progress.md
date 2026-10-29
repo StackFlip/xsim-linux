@@ -1,7 +1,32 @@
 ## Status
-Blocker: Original launchd_sim's helper waits for the final post-spawn lookup 404 after host launchd selects its exact Mach-port queue, with no captured copyout, reply or helper return.
-Evidence: .cache/evidence/filesystem-identity-post-spawn-lookup-20261029-r14/report.md
-Next: Measure the receive after that queue selection and the authenticated launchctl child's pending operation toward original lsd, keeping the separate trampoline-tank 704 wait distinct.
+Blocker: Original launchd_sim's helper leaves a spawn request queued on the trampoline's receive port while the trampoline completes a separate receive and exits, with no captured consuming receive or helper return.
+Evidence: .cache/evidence/filesystem-identity-trampoline-rpc-owner-20261029-r16/report.md
+Next: Authenticate the spawn request's receiving right and its history, then capture actual consumption and original caller continuation while retaining the older final-lookup witness separately.
+
+## Trampoline reply and separate queued spawn request, 2026-10-29
+
+The [R16 report](../.cache/evidence/filesystem-identity-trampoline-rpc-owner-20261029-r16/report.md),
+[RPC join](../.cache/evidence/filesystem-identity-trampoline-rpc-owner-20261029-r16/rpc-join.json)
+and [review](../.cache/evidence/filesystem-identity-trampoline-rpc-owner-20261029-r16/coordinator-review.json)
+retain three attempts. Run3 joins call38/result0 to fd1023 recvmsg8, a following
+request/reply and trampoline exit0 before teardown. The initial client send,
+public Mach API return and full caller chain remain unsampled.
+
+Helper124's right2563 and trampoline86's receive-right4867 resolve the same
+port/queue and queued704; the trampoline's own completed receive-name2563
+is in another IPC space and has no captured object resolution. Equal local
+numbers do not join those operations. No704 consumption/copyout804/helper
+return or new lsd birth follows. R14 final404 selection and R12/R13 farther
+witnesses retain their separate evidence and limits.
+
+Pre-attach29/29/29 checks precede their respective attempts. The failed offline
+29-test qualification has actual qualified3.stdout/stderr, while the named
+qualified3.json is absent; corrected qualified3b passes before run3.
+Run1's source comparison is later, not a contemporaneous current-column hash.
+All stopped provider/account restorations verify bytes/mode/uid/gid within
+their recorded limits; candidate timeout124, readiness and alias failures
+remain retained. Callback timing excludes full trap/scheduling costs and
+assigns no backend failure. No blocker count or GUI acceptance clears.
 
 
 ## Actual selected trampoline receive, 2026-10-29 (kernel r15)

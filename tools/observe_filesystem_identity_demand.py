@@ -106,6 +106,11 @@ class Demand:
         return dict(pid=inferior.pid,birth=raw[raw.rindex(')')+2:].split()[19],stat=raw,status=(p/'status').read_text(),uid_map=(p/'uid_map').read_text(),gid_map=(p/'gid_map').read_text(),cmdline=(p/'cmdline').read_bytes().hex(),exe=str((p/'exe').resolve()),exe_sha256=hashlib.sha256((p/'exe').read_bytes()).hexdigest(),maps=(p/'maps').read_text())
 
     def stop(self,event):
+        started=time.monotonic()
+        try:return self.capture_stop(event)
+        finally:self.emit("demand_callback_cost",seconds=time.monotonic()-started)
+
+    def capture_stop(self,event):
         import gdb
         inf=gdb.selected_inferior()
         if self.transition_requested:
@@ -141,7 +146,7 @@ class Demand:
         if fields['registers']['orig_rax'] in (46,47):
             try:
                 regs=fields['registers'];fd=regs['rdi'];address=regs['rsi']
-                fields['socket']=dict(fd=fd,target=os.readlink('/proc/%d/fd/%d'%(inf.pid,fd)),flags=regs['rdx'],header=bytes(inf.read_memory(address,56)).hex(),backtrace=gdb.execute('bt 16',to_string=True))
+                fields['socket']=dict(fd=fd,target=os.readlink('/proc/%d/fd/%d'%(inf.pid,fd)),flags=regs['rdx'],header=bytes(inf.read_memory(address,56)).hex(),backtrace='' if self.config.get('compact_own_syscalls') else gdb.execute('bt 16',to_string=True))
                 raw=bytes(inf.read_memory(address,56));iov=int.from_bytes(raw[16:24],'little');count=int.from_bytes(raw[24:32],'little')
                 fields['socket']['iovecs']=[]
                 for i in range(min(count,4)):
@@ -208,7 +213,7 @@ def run_receive():
         extra={}
         if regs['orig_rax'] in (46,47):
             extra=dict(fd_target=os.readlink('/proc/%d/fd/%d'%(inf.pid,regs['rdi'])),header=bytes(inf.read_memory(regs['rsi'],56)).hex())
-        emit('receive_attach',registers=regs,backtrace=gdb.execute('bt 24',to_string=True),**extra)
+        emit('receive_attach',selection_to_attach_seconds=time.time()-c['selected_unix'] if 'selected_unix' in c else None,registers=regs,backtrace=gdb.execute('bt 24',to_string=True),**extra)
         (out/'armed').touch()
         if c.get('fixture_go'):Path(c['fixture_go']).touch()
         timer=subprocess.Popen(['python3',str(Path(__file__).resolve()),'--interrupt',str(os.getpid()),str(c['seconds'])])

@@ -120,5 +120,5 @@ class EvidenceRunnerTests(unittest.TestCase):
             command=['env','DPREFIX=/owned','darling','shell','unchanged-helper']
             with patch.object(runner,'DATA',root),patch.object(runner,'BOOTSTRAP_QUALIFICATION',receipt),patch('tools.build_filesystem_identity.sha',return_value='pin'),patch('tools.run_bootstrap_lsd_user_container.census',return_value=[dict(pid=__import__('os').getpid(),argv=['/usr/libexec/shellspawn'],state='S')]),patch.object(runner,'observe_host_launchd',return_value=0) as host,patch.object(runner,'observe_bootstrap_receiver',return_value=0),patch.object(runner,'wait_observer_ready'),patch.object(runner,'record',return_value=0) as record:
                 runner.launch_bootstrap_helper(dict(helper='/owned/helper',helper_sha256='pin'),command,root/'prefix',[],root/'runtime')
-            host.assert_called_once_with()
+            host.assert_not_called()
             self.assertIn(('original-request',command,150),[c.args for c in record.call_args_list])

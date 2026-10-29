@@ -9,6 +9,9 @@ import time
 import unittest
 
 class ReceiverTests(unittest.TestCase):
+    def test_minimal_rpc_signals_fault(self):
+        self.test_identity_delivery_signals_fault(minimal_rpc=True)
+
     def test_queue_budget_reopens_at_focus(self):
         from tools.observe_filesystem_identity_receiver import retain_queue_event
         counts={}
@@ -22,7 +25,7 @@ class ReceiverTests(unittest.TestCase):
         self.assertTrue(route_matches(10,0,{10,20}))
         self.assertTrue(route_matches(99,20,{10,20}))
 
-    def test_identity_delivery_signals_fault(self):
+    def test_identity_delivery_signals_fault(self,minimal_rpc=False):
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
             out=Path(d);src=out/'fixture.c';binary=out/'fixture'
             src.write_text(r'''
@@ -55,9 +58,15 @@ struct ipc_kmsg {struct header *ikm_header;};
 __attribute__((noinline)) int ipc_kmsg_copyin(struct ipc_kmsg*k,struct ipc_space*s){return 0;}
 __attribute__((noinline)) int ipc_mqueue_send(void*q,struct ipc_kmsg*k){return 0;}
 __attribute__((noinline)) int ipc_kmsg_copyout(struct ipc_kmsg*k,struct ipc_space*s){return 0;}
+namespace DarlingServer {
+struct Thread {struct {Process *_M_ptr;} _process;int _nstid;};
+struct Call {struct MachMsgOverwrite {struct {Thread *_M_ptr;} _thread;struct {int number,pid,tid,architecture;} _header;struct {uint64_t msg;int option;unsigned send_size,rcv_size,rcv_name,timeout,priority;uint64_t rcv_msg;} _body;
+__attribute__((noinline)) void processCall(){asm volatile("" ::: "memory");}
+__attribute__((noinline)) void _sendReply(int result){asm volatile("" ::: "memory");}
+};};}
 volatile sig_atomic_t count;void h(int s){count++;}
 int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);FILE*f=fopen(v[1],"w");fclose(f);while(access(v[2],F_OK))usleep(1000);
-dtape_task_t dt={0};DarlingServer::Process process={getpid(),777,&dt};dt.context=&process;struct task &t=dt.xnu_task;t.audit_token.val[5]=777;struct ipc_entry e[8]={0};struct ipc_space s={&t,8,e};struct ipc_pset ps={};ps.ips_messages.data.pset.setq.wqset_id=(1ull<<18)|1;struct waitq_link links[2]={};links[1].wqte.lt_id.id=(1ull<<18)|1;links[1].wqte.lt_bits=(1u<<31)|(1u<<29)|1;links[1].wql_wqs.wql_set=&ps.ips_messages.data.pset.setq;struct lt_elem*slab=(struct lt_elem*)links;g_wqlinktable={&slab,2,sizeof(struct waitq_link),12,4095};t.itk_space=&s;struct thread th={&t,{}};struct ipc_port p={0};p.data.receiver=&s;p.ip_messages.data.port.receiver_name=513;e[2].ie_object=&p;e[2].ie_bits=0x10000;
+dtape_task_t dt={0};DarlingServer::Process process={getpid(),777,&dt};dt.context=&process;DarlingServer::Thread rt={{&process},777};DarlingServer::Call::MachMsgOverwrite call={{&rt},{38,777,777,1},{123,3,24,4096,513,0,0,0}};call.processCall();call._sendReply(0);struct task &t=dt.xnu_task;t.audit_token.val[5]=777;struct ipc_entry e[8]={0};struct ipc_space s={&t,8,e};struct ipc_pset ps={};ps.ips_messages.data.pset.setq.wqset_id=(1ull<<18)|1;struct waitq_link links[2]={};links[1].wqte.lt_id.id=(1ull<<18)|1;links[1].wqte.lt_bits=(1u<<31)|(1u<<29)|1;links[1].wql_wqs.wql_set=&ps.ips_messages.data.pset.setq;struct lt_elem*slab=(struct lt_elem*)links;g_wqlinktable={&slab,2,sizeof(struct waitq_link),12,4095};t.itk_space=&s;struct thread th={&t,{}};struct ipc_port p={0};p.data.receiver=&s;p.ip_messages.data.port.receiver_name=513;e[2].ie_object=&p;e[2].ie_bits=0x10000;
 ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,418,504,518,704,705,804,805};for(int mid:mids){struct header header={513,mid,sizeof(header)};struct ipc_kmsg k={&header};ipc_kmsg_copyin(&k,&s);header.msgh_remote_port=(unsigned long)&p;ipc_mqueue_send(&p.ip_messages,&k);ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);ipc_mqueue_receive_on_thread(&ps.ips_messages,2,0,0,0,&th);ipc_mqueue_select_on_thread(&p.ip_messages,&ps.ips_messages,2,0,&th);ipc_kmsg_copyout(&k,&s);}ipc_mqueue_remove(&p.ip_messages,&ps.ips_messages);raise(SIGRTMIN+1);__asm__ volatile("int3");printf("handled=%d\n",count);fflush(stdout);*(volatile int*)0=1;}
 ''')
             subprocess.run(['g++','-g','-O0','-no-pie',str(src),'-o',str(binary)],check=True,capture_output=True)
@@ -66,25 +75,34 @@ ipc_mqueue_add(&p.ip_messages,&ps.ips_messages,0,0);int mids[]={404,418,504,518,
                 deadline=time.monotonic()+5
                 while not (out/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
                 stat=Path('/proc',str(p.pid),'stat').read_text()
-                config=dict(directory=d,starttime=stat[stat.rindex(')')+2:].split()[19],sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),seconds=5,helper_suffix='/fixture',fixture_go=str(out/'go'))
+                config=dict(minimal_rpc=minimal_rpc,rpc_suffix='/fixture',directory=d,starttime=stat[stat.rindex(')')+2:].split()[19],sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),seconds=5,helper_suffix='/fixture',fixture_go=str(out/'go'))
                 r=subprocess.run(['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(Path(__file__).resolve().parents[1]/'tools/observe_filesystem_identity_receiver.py')],env={**os.environ,'XSIM_RECEIVER_CONFIG':json.dumps(config)},capture_output=True,text=True,timeout=15)
                 rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
                 self.assertFalse([r for r in rows if r['kind']=='error'],str(rows)+r.stderr)
-                for kind in ['copyin','copyin_return','send','copyout','copyout_return','add_return','remove_return','receive_return','select_return','detach']:self.assertIn(kind,[r['kind'] for r in rows])
+                kinds=['copyin','copyin_return','send','copyout','copyout_return','detach','observer_costs']+(['rpc_entry','rpc_reply'] if minimal_rpc else ['add_return','remove_return','receive_return','select_return'])
+                for kind in kinds:self.assertIn(kind,[r['kind'] for r in rows])
+                costs=next(r['costs'] for r in rows if r['kind']=='observer_costs')
+                self.assertGreater(costs['copyin']['stops'],0)
+                if minimal_rpc:
+                    rpc=next(r for r in rows if r['kind']=='rpc_entry');reply=next(r for r in rows if r['kind']=='rpc_reply')
+                    self.assertEqual(rpc['pid'],p.pid);self.assertEqual(rpc['guest_tid'],777)
+                    self.assertEqual(rpc['call'],reply['call']);self.assertEqual(reply['result'],0)
+                    self.assertIn('rcv_size = 4096',rpc['body'])
                 send=next(r['entry'] for r in rows if r['kind']=='send')
                 self.assertEqual(send['membership']['nodes'][0]['actual_id'],(1<<18)|1)
                 self.assertFalse(send['membership']['nodes'][0].get('stale'))
-                receive=next(r for r in rows if r['kind']=='receive_return')
-                self.assertEqual(receive['result'],3)
-                self.assertEqual(receive['entry']['args']['rdx'],0)
-                self.assertNotEqual(bytes.fromhex(send['receiver']['process']['cmdline']).split(b'\0')[0],b'/sbin/launchd')
-                self.assertIn('return_backtrace',receive)
-                self.assertIn('ipc_mqueue_receive_on_thread',receive['entry']['backtrace'])
-                selection=next(r for r in rows if r['kind']=='select_return')
-                self.assertIsNone(selection['result'])
-                self.assertEqual(selection['queue_after']['root'],(1<<18)|1)
-                self.assertIn('state = 7',receive['state_after']['saved'])
-                self.assertEqual(next(r for r in rows if r['kind']=='remove_return')['membership_after']['root'],0)
+                if not minimal_rpc:
+                    receive=next(r for r in rows if r['kind']=='receive_return')
+                    self.assertEqual(receive['result'],3)
+                    self.assertEqual(receive['entry']['args']['rdx'],0)
+                    self.assertNotEqual(bytes.fromhex(send['receiver']['process']['cmdline']).split(b'\0')[0],b'/sbin/launchd')
+                    self.assertIn('return_backtrace',receive)
+                    self.assertIn('ipc_mqueue_receive_on_thread',receive['entry']['backtrace'])
+                    selection=next(r for r in rows if r['kind']=='select_return')
+                    self.assertIsNone(selection['result'])
+                    self.assertEqual(selection['queue_after']['root'],(1<<18)|1)
+                    self.assertIn('state = 7',receive['state_after']['saved'])
+                    if not minimal_rpc:self.assertEqual(next(r for r in rows if r['kind']=='remove_return')['membership_after']['root'],0)
                 self.assertEqual(send['port'],send['copyin']['right']['object'])
                 self.assertEqual(send['receiver']['audit'][5],777)
                 self.assertEqual(send['receiver']['linux_pid'],p.pid)

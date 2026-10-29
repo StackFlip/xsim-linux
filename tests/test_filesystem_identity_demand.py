@@ -122,6 +122,7 @@ int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);FILE*f=fo
                 rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
                 self.assertFalse([r for r in rows if r['kind']=='error'],result.stdout+result.stderr+str(rows))
                 self.assertTrue(any(r['kind']=='receive_attach' and r['backtrace'] for r in rows))
+                self.assertTrue(any(r['kind']=='demand_callback_cost' and r['seconds']>=0 for r in rows))
                 ident=next(r for r in rows if r['kind']=='receive_identity')
                 self.assertEqual(ident['identity']['pid'],p.pid)
                 self.assertEqual(ident['identity']['birth'],config['starttime'])

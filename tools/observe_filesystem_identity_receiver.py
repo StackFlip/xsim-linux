@@ -27,7 +27,7 @@ def run():
     stat=(proc/'stat').read_text()
     if stat[stat.rindex(')')+2:].split()[19]!=c['starttime']:raise ValueError('server birth changed')
     if hashlib.sha256((proc/'exe').read_bytes()).hexdigest()!=c['sha256']:raise ValueError('server image changed')
-    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;tracked=set();zero_receives={};focus=False
+    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;costs={};tracked=set();zero_receives={};focus=False
     def emit(kind,**fields):
         nonlocal events
         events+=1
@@ -84,9 +84,23 @@ def run():
         def __init__(self,site,kind,context=None):
             super().__init__(site,internal=True);self.kind=kind;self.context=context;breaks.append(self)
         def stop(self):
+            started=time.monotonic()
+            try:return self.capture()
+            finally:
+                row=costs.setdefault(self.kind,dict(stops=0,callback_seconds=0.0,max_callback_seconds=0.0))
+                elapsed=time.monotonic()-started;row["stops"]+=1;row["callback_seconds"]+=elapsed;row["max_callback_seconds"]=max(row["max_callback_seconds"],elapsed)
+        def capture(self):
             nonlocal focus
             try:
                 key=tuple(gdb.selected_thread().ptid)
+                if self.kind.startswith('rpc_'):
+                    call=gdb.Value(reg('rdi')).cast(gdb.lookup_type('DarlingServer::Call::MachMsgOverwrite').pointer())
+                    thread=call['_thread']['_M_ptr'];process=thread['_process']['_M_ptr'];pid=int(process['_pid'])
+                    proc=Path('/proc',str(pid));argv=(proc/'cmdline').read_bytes().split(b'\0')[0]
+                    if argv!=b'launchd_sim_trampoline_tank' and not argv.endswith(b'/sbin/launchd_sim') and not argv.endswith(c.get('rpc_suffix','/not-selected').encode()):return False
+                    raw=(proc/'stat').read_text()
+                    emit(self.kind,call=int(call),header=str(call['_header']),body=str(call['_body']),body_bytes=bytes(inf.read_memory(int(call['_body'].address),call['_body'].type.sizeof)).hex(),pid=pid,birth=raw[raw.rindex(')')+2:].split()[19],guest_pid=int(process['_nspid']),guest_tid=int(thread['_nstid']),server_thread=int(thread),pid_namespace=os.readlink(proc/'ns/pid'),cmdline=argv.decode(errors='replace'),result=reg('rsi') if self.kind=='rpc_reply' else None)
+                    return False
                 if self.context:
                     k,rsp,record=self.context
                     if key!=k or reg('rsp')!=rsp:return False
@@ -147,8 +161,11 @@ def run():
             return False
     for cmd in ['set pagination off','set confirm off','set print thread-events off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
     try:
-        for kind,name in [('copyin','ipc_kmsg_copyin'),('send','ipc_mqueue_send'),('copyout','ipc_kmsg_copyout'),('receive','ipc_mqueue_receive_on_thread'),('select','ipc_mqueue_select_on_thread'),('add','ipc_mqueue_add'),('remove','ipc_mqueue_remove')]:
-            address=int(gdb.parse_and_eval('&'+name));emit('site',name=name,address=address,bytes=bytes(inf.read_memory(address,16)).hex());BP('*%d'%address,kind)
+        sites=[('copyin','ipc_kmsg_copyin'),('send','ipc_mqueue_send'),('copyout','ipc_kmsg_copyout'),('receive','ipc_mqueue_receive_on_thread'),('select','ipc_mqueue_select_on_thread'),('add','ipc_mqueue_add'),('remove','ipc_mqueue_remove')]
+        if c.get('minimal_rpc'):
+            sites=sites[:3]+[('rpc_entry','DarlingServer::Call::MachMsgOverwrite::processCall()'),('rpc_reply','DarlingServer::Call::MachMsgOverwrite::_sendReply(int)')]
+        for kind,name in sites:
+            address=int(gdb.parse_and_eval("&'"+name+"'" if '::' in name else '&'+name));emit('site',name=name,address=address,bytes=bytes(inf.read_memory(address,16)).hex());BP('*%d'%address,kind)
         for typ in ['struct ipc_mqueue','struct ipc_pset','struct waitq_link','struct link_table','struct ipc_entry','struct thread']:
             emit('debug_type',name=typ,layout=gdb.execute('ptype /o '+typ,to_string=True))
         emit('scope',message_ids=list(MESSAGE_IDS),queue_filter='authenticated selected destination or membership set, independent of argv',unselected_kmsg_reuse_observed=False)
@@ -168,6 +185,7 @@ def run():
         if timer:timer.terminate();timer.wait()
         for bp in breaks:
             if bp.is_valid():bp.delete()
+        emit('observer_costs',costs=costs,measurement='Python breakpoint callback wall time; excludes GDB trap, scheduling and resume costs')
         if inf.pid:emit('detach',result=gdb.execute('detach',to_string=True))
         stream.close()
 

@@ -460,7 +460,13 @@ def recipient_inner(action):
     if any(line.split()[4]=='/ios-mount' for line in before.splitlines()):raise RuntimeError('protected runtime alias')
     durable_json(DATA/'server-before-alias.json',dict(mountinfo=before))
     checked_reverse('server-runtime-alias',ns+['mount','--bind',str(runtime),'/ios-mount'])
+    early_pool=None
     try:
+        if BOOTSTRAP_QUALIFICATION:
+            import concurrent.futures
+            early_pool=concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            early_receiver=early_pool.submit(observe_bootstrap_receiver)
+            wait_observer_ready(DATA/'receiver/armed',early_receiver,15)
         durable_json(DATA/'enumeration-not-run.json',dict(fresh_result=False,retained_result=-13,omitted_rows=False,reason='No per-run authored probe staged; retain predecessor enumeration only.'))
         caller=env+['timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
         checked_reverse('disk-floor-parent',['python3','/workspace/tools/disk_floor.py'])
@@ -517,6 +523,9 @@ def recipient_inner(action):
         checked_reverse('disk-floor-unload',['python3','/workspace/tools/disk_floor.py'])
         record('unload-original-parent',caller+['unload','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
     finally:
+        if early_pool:
+            early_pool.shutdown(wait=True)
+            early_receiver.result()
         checked_reverse('server-alias-reverse',ns+['umount','/ios-mount'])
         if (proc/'mountinfo').read_text()!=before:raise RuntimeError('server alias reversal mismatch')
         durable_json(DATA/'server-namespace-restored.json',dict(passed=True))
@@ -638,7 +647,7 @@ def observe_bootstrap_parent():
         time.sleep(.05)
     directory=DATA/'bootstrap';directory.mkdir()
     config=configure(int(targets[0].name),directory)
-    config.update(demand=True,child_syscalls=['read','recvmsg','sendmsg','recvfrom','sendto','poll','ppoll','wait4','futex'])
+    config.update(demand=False,sites=[])  # Authenticate parent; current question is the trampoline RPC.
     pin=json.loads((DATA/'original-pins.json').read_text())['launchd_sim']
     if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('parent pin mismatch')
     durable_json(directory/'config.json',config)
@@ -686,10 +695,10 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
     durable_json(directory/'shellspawn-boundary.json',dict(process=targets[0],stat=(proc/'stat').read_text(),maps=(proc/'maps').read_text()))
     import concurrent.futures
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        host=pool.submit(observe_host_launchd)
-        wait_observer_ready(DATA/'host-launchd/armed',host,15)
-        receiver=pool.submit(observe_bootstrap_receiver)
-        wait_observer_ready(DATA/'receiver/armed',receiver,15)
+        receiver=None
+        if not (DATA/'receiver/armed').exists():
+            receiver=pool.submit(observe_bootstrap_receiver)
+            wait_observer_ready(DATA/'receiver/armed',receiver,15)
         observation=pool.submit(record,'helper-launch-observer',['env','XSIM_HELPER_LAUNCH='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],175)
         wait_observer_ready(directory/'launch-ready',observation,10)
         import threading
@@ -699,8 +708,7 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
         finally:
             receive_stop.set();receiving.result()
         observation.result()
-        receiver.result()
-        host.result()
+        if receiver:receiver.result()
         return result
 
 
@@ -715,9 +723,9 @@ def observe_bootstrap_receiver():
     stat=(proc/'stat').read_text()
     if sha(proc/'exe')!=sha(CANDIDATE/'darlingserver'):raise RuntimeError('receiver server image mismatch')
     directory=DATA/'receiver';directory.mkdir()
-    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=140)
+    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=180,minimal_rpc=True)
     durable_json(directory/'config.json',config)
-    return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],175)
+    return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],215)
 
 
 def observe_host_launchd():
@@ -735,7 +743,7 @@ def observe_host_launchd():
         except (FileNotFoundError,ProcessLookupError):continue
     if len(targets)!=1:raise RuntimeError('one host launchd required')
     directory=DATA/'host-launchd';directory.mkdir()
-    config=configure(int(targets[0].name),directory,host=True);config['seconds']=140;config['demand']=True;config['own_syscalls']=['recvmsg','sendmsg'];config['compact_own_syscalls']=True
+    config=configure(int(targets[0].name),directory,host=True);config['seconds']=140;config['demand']=True;config['compact_own_syscalls']=True
     config['sites']=[s for s in config['sites'] if s['name'] not in ('event32','event64','event72','attrs','handler')]
     if not any(v['sha256']==sha(CANDIDATE/'host-launchd') for v in config['images'].values()):raise RuntimeError('host image mismatch')
     durable_json(directory/'config.json',config)
@@ -750,25 +758,29 @@ def observe_selected_processes(stop):
     receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
     if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('receive qualification mismatch')
     from tools.observe_filesystem_identity_demand import selected_trampoline
-    seen=set();jobs=[]
+    seen=set();jobs=[];event_offset=0
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         while not stop.is_set():
             candidates={}
             events=DATA/'receiver/events.jsonl'
-            for line in events.read_text().splitlines() if events.exists() else []:
+            lines=[]
+            if events.exists():
+                with events.open() as stream:
+                    stream.seek(event_offset);lines=stream.readlines();event_offset=stream.tell()
+            for line in lines:
                 try:
                     row=json.loads(line)
                     if row['kind']=='send':
                         target=row['entry']['receiver'];pid=target['linux_pid']
                         if selected_trampoline(bytes.fromhex(target['process'].get('cmdline',''))):
-                            stat=target['process']['stat'];candidates[pid]=('selected-trampoline',stat[stat.rindex(')')+2:].split()[19])
+                            stat=target['process']['stat'];candidates[pid]=('selected-trampoline',stat[stat.rindex(')')+2:].split()[19],row['unix'])
                 except (ValueError,KeyError):continue
             for proc in Path('/proc').iterdir():
                 if not proc.name.isdigit():continue
                 try:
-                    if any(l.endswith('/RuntimeRoot/bin/launchctl') and 'x' in l.split()[1] for l in (proc/'maps').read_text().splitlines()):candidates[int(proc.name)]=('mapped-launchctl',None)
+                    if selected_trampoline((proc/'cmdline').read_bytes()):candidates[int(proc.name)]=('trampoline-birth',None,time.time())
                 except (OSError,ProcessLookupError):continue
-            for pid,(reason,selected_birth) in candidates.items():
+            for pid,(reason,selected_birth,selected_unix) in candidates.items():
                 try:
                     proc=Path('/proc',str(pid));raw=(proc/'stat').read_text();birth=raw[raw.rindex(')')+2:].split()[19]
                     if selected_birth is not None and birth!=selected_birth:continue
@@ -776,10 +788,10 @@ def observe_selected_processes(stop):
                     if key in seen:continue
                     if int(next(l.split()[1] for l in (proc/'status').read_text().splitlines() if l.startswith('TracerPid:'))):continue
                     directory=DATA/('receive-'+str(pid)+'-'+birth);directory.mkdir()
-                    config=dict(directory=str(directory),starttime=birth,sha256=sha(proc/'exe'),seconds=80,compact_own_syscalls=True,own_syscalls=['recvmsg','sendmsg','poll','ppoll','read','recvfrom','sendto','futex'])
+                    config=dict(directory=str(directory),starttime=birth,sha256=sha(proc/'exe'),seconds=135,compact_own_syscalls=True,own_syscalls=['recvmsg','sendmsg'],selected_unix=selected_unix)
                     durable_json(directory/'config.json',dict(**config,reason=reason,maps=(proc/'maps').read_text(),stat=raw,pid_namespace=os.readlink(proc/'ns/pid')))
                     seen.add(key)
-                    jobs.append(pool.submit(record,directory.name+'-observer',['env','XSIM_RECEIVE_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',str(pid),'-x',str(observer)],100))
+                    jobs.append(pool.submit(record,directory.name+'-observer',['env','XSIM_RECEIVE_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',str(pid),'-x',str(observer)],155))
                 except (OSError,ProcessLookupError):continue
             stop.wait(.1)
         for job in jobs:job.result()
