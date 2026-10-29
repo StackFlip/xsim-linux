@@ -164,4 +164,45 @@ def extend_config(c):
     lower('container_error_record', 0x1bce99, dict(context='rdi',error='rsi',object='opaque(rsi,128)'))
     s['final_scan_results'].update(static_add=['enumeration_store','rebuild_response','enumerate_consumer'],
         remove=['container_error_store','container_error_record','container_registration_return'])
+    # Original Foundation constructor, armed only for the selected request.
+    # Retire the synchronous outer return watch to keep four hardware sites.
+    c['images']['foundation'] = dict(image='/RuntimeRoot/System/Library/Frameworks/Foundation.framework/Foundation', sha256='1cb3f62a9e8ccfb1b01e456beefb6affc2f6d1ba22c7c8c401f5c7b76e1618c6', text_vm=0, fat_offset=16384)
+    s['installation_request'].update(remove=['container_registration_return'], static_add=['installation_error_constructor'])
+    s['installation_error_constructor'] = dict(image='foundation', vm=0x99bbce,
+        capture=dict(birth='thread_birth()', receiver='rdi', selector='string(rsi)',
+            domain='rdx', domain_object='opaque(rdx,64)', domain_bytes='opaque(word(rdx+16),128)',
+            code='rcx', user_info='r8', caller='word(rsp)', chain='return_chain(rbp)'),
+        remember=True, static_add=['installation_error_constructed'])
+    s['installation_error_constructed'] = dict(image='foundation', vm=0x99bc88,
+        capture=dict(birth='thread_birth()', error='rax', object='opaque(rax,128)',
+            caller='word(rsp)', chain='return_chain(rbp)'),
+        static_add=['installation_error_constructor'])
+    s['installation_error']['capture']['chain'] = 'return_chain(rbp)'
+    s['connection_namespace']['static_add'] = ['foundation_mach_create']
+    def foundation_stage(name, vm, capture, following=(), **kw):
+        s[name] = dict(image='foundation', vm=vm, capture=dict(birth='thread_birth()', **capture), static_add=list(following), **kw)
+    foundation_stage('foundation_mach_create', 0xb6da92,
+        dict(connection='rbx', name='string(rdi)', queue='rsi', flags='rdx'),
+        ['foundation_mach_created'], remember=True)
+    foundation_stage('foundation_mach_created', 0xb6da97,
+        dict(connection='rbx', xpc='rax', object='opaque(rax,320)'), ['connection_initialized'], remember=True)
+    s['connection_initialized'].update(remove=['container_registration_return'], static_add=['installation_connected','installation_endpoint_lookup'])
+    def xpc_stage(name, vm, capture, following=(), **kw):
+        s[name] = dict(image='xpc', vm=vm, capture=dict(birth='thread_birth()', **capture), static_add=list(following), **kw)
+    xpc_stage('installation_endpoint_lookup', 0xbdcc,
+        dict(connection='rbx', name='string(rdi)', type='rsi', handle='rdx', lookup_handle='rcx',
+            flags='r9', output='word(rsp+8)', caller='return_chain(rbp)'),
+        ['installation_endpoint_request'], remember=True)
+    xpc_stage('installation_endpoint_request', 0x395e,
+        dict(routine='rdi', request='rsi', request_object='opaque(rsi,512)', reply_out='rdx'),
+        ['installation_endpoint_response'], remember=True)
+    xpc_stage('installation_endpoint_response', 0x3963,
+        dict(result='rax & 0xffffffff', reply='word(saved["installation_endpoint_request"]["reply_out"])',
+            reply_object='opaque(word(saved["installation_endpoint_request"]["reply_out"]),512)'),
+        ['installation_endpoint_result'])
+    xpc_stage('installation_endpoint_result', 0xbdd1,
+        dict(result='rax & 0xffffffff', port='opaque(saved["installation_endpoint_lookup"]["output"],4)',
+            connection='rbx', object='opaque(rbx,320)'))
+    s['container_callback']['remove'] += ['installation_endpoint_lookup','installation_endpoint_request','installation_endpoint_response','installation_endpoint_result']
+    s['container_callback']['remove'] += ['installation_error_constructor','installation_error_constructed']
     return c

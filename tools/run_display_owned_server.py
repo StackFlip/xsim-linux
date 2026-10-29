@@ -151,6 +151,10 @@ class OwnedTree:
     def spawn(self, command, cleanup_phase=False):
         assert cleanup_phase or self.stop_signal is None, 'owner stopping before spawn'
         assert command.argv and command.timeout > 0
+        if 'darling' in command.argv:
+            for check in ('disk_floor.py',):
+                with (self.output / (command.name + '.' + check + '.stdout')).open('xb') as out, (self.output / (command.name + '.' + check + '.stderr')).open('xb') as err:
+                    subprocess.run([sys.executable, str(Path(__file__).with_name(check))], stdout=out, stderr=err, check=True)
         stdout = (self.output / (command.name + '.stdout')).open('xb')
         stderr = (self.output / (command.name + '.stderr')).open('xb')
         try:
@@ -708,10 +712,24 @@ def exit78_prepare():
     host_prepare(reuse=True)
     record('input-auth',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'--output',OUTPUT,'input-auth'])
 
+def recover_failed_start():
+    """Preserve a supervisor that exited before spawning any candidate child."""
+    failed = OUTPUT/'candidate'
+    receipt = json.loads((failed/'ownership/ownership.json').read_text())
+    assert not receipt['known'] and not receipt['waits']
+    D=['docker','exec','--user','root','xsim-display']
+    code="import sys;from pathlib import Path;p=Path('/proc')/sys.argv[1];assert not p.exists()"
+    record('failed-supervisor-absent',D+['python3','-c',code,str(receipt['owner']['pid'])])
+    census=json.loads(record('failed-start-census',D+['python3','-B',str(SOURCE_ROOT/'tools/run_display_owned_server.py'),'audit',BASE/'display-lsd-r10/provider/snapshot.json']))
+    assert not census['server'] and not census['originals'] and not census['zombies']
+    failed.rename(OUTPUT/'candidate-start-refused')
+    host_restore()
+
 if __name__ == '__main__':
     if '--output' in sys.argv:
         at = sys.argv.index('--output'); OUTPUT = Path(sys.argv[at+1]); del sys.argv[at:at+2]
-    if sys.argv[1] == 'container-round': host_container_round()
+    if sys.argv[1] == 'recover-failed-start': recover_failed_start()
+    elif sys.argv[1] == 'container-round': host_container_round()
     elif sys.argv[1] == 'startup-prepare': environment_prepare(BASE/'display-handshake-copyout-20261028-r1/attempt2')
     elif sys.argv[1] == 'startup-measure': host_measure(registration=True, notifyd=True, send=True, copyout=True, startup=True)
     elif sys.argv[1] == 'copyout-prepare': environment_prepare(BASE/'display-notifyd-reply-20261028-r1')

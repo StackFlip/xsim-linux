@@ -94,3 +94,24 @@ class Ownership(unittest.TestCase):
    with self.assertRaisesRegex(RuntimeError,'rollback failed'):module.host_container_round()
   self.assertEqual(calls[-5:],['unstage-containermanagerd.system','unstage-lsd','unstage-notifyd','unstage-memory','unstage-child'])
   restore.assert_called_once()
+
+ def test_original_launch_preflight_failure_prevents_spawn(self):
+  from unittest.mock import patch
+  from run_display_owned_server import OwnedTree, Command
+  with tempfile.TemporaryDirectory() as d:
+   tree=OwnedTree(Path(d)/'owned')
+   with patch('run_display_owned_server.subprocess.run',side_effect=RuntimeError('floor refused')), patch('run_display_owned_server.subprocess.Popen') as launch:
+    with self.assertRaisesRegex(RuntimeError,'floor refused'):tree.spawn(Command('original',('darling','shell','/original')))
+    launch.assert_not_called()
+   self.assertTrue(tree.finish()['echild'])
+
+ def test_failed_start_recovery_rejects_spawned_children(self):
+  import json
+  from unittest.mock import patch
+  import run_display_owned_server as module
+  with tempfile.TemporaryDirectory() as d:
+   out=Path(d);(out/'candidate/ownership').mkdir(parents=True)
+   (out/'candidate/ownership/ownership.json').write_text(json.dumps(dict(known=[123],waits=[])))
+   with patch.object(module,'OUTPUT',out), patch.object(module,'host_restore') as restore:
+    with self.assertRaises(AssertionError):module.recover_failed_start()
+    restore.assert_not_called()

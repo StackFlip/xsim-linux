@@ -16,12 +16,19 @@ ORDER=['directory_request','directory_conversion','directory_converted','directo
        'filter_branch','filter_tail','public_entry','adapter_entry','adapter_at','attribute_copy',
        'option_filter','adapter_return','public_return','directory_lower_return','directory_producer','directory_error_create',
        'directory_error_created','directory_produced','directory_result','error_domain','error_code',
-       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result','false_request','false_query','false_response','false_path','false_result','false_release','sync_request','sync_result','context_result','context_set','context_get','bootstrap_request','bootstrap_entry','bootstrap_lower_request','bootstrap_lower_response','bootstrap_block_call','builder_init','builder_initialized','builder_request','seeding_dispatch','seeding_worker','enumerate_entry','stats_request','stats_result','rebuild_request','rebuild_body','rebuild_context_request','rebuild_context_body','scan_request','workspace_request','workspace_result','content_request','content_response','scan_stored','scan_error','save_context_request','save_context_response','container_scan_request','registration_options','container_registration','installation_connection','connection_namespace','connection_initialized','installation_connected','registration_proxy','registration_proxy_result','installation_request','installation_error','container_registration_return','container_callback','container_error_store','container_error_record','final_scan_results','enumeration_store','rebuild_response','enumerate_return','enumerate_consumer','seeding_write','seeding_write_callback','seeding_write_selector','seeding_write_return','seeding_completion','seeding_worker_return']
+       'after_log','directory_next','directory_next_result','next_request','next_result','system_url_release','defaults_branch_request','defaults_branch_result','false_request','false_query','false_response','false_path','false_result','false_release','sync_request','sync_result','context_result','context_set','context_get','bootstrap_request','bootstrap_entry','bootstrap_lower_request','bootstrap_lower_response','bootstrap_block_call','builder_init','builder_initialized','builder_request','seeding_dispatch','seeding_worker','enumerate_entry','stats_request','stats_result','rebuild_request','rebuild_body','rebuild_context_request','rebuild_context_body','scan_request','workspace_request','workspace_result','content_request','content_response','scan_stored','scan_error','save_context_request','save_context_response','container_scan_request','registration_options','container_registration','installation_connection','connection_namespace','foundation_mach_create','foundation_mach_created','connection_initialized','installation_endpoint_lookup','installation_endpoint_request','installation_endpoint_response','installation_endpoint_result','installation_connected','registration_proxy','registration_proxy_result','installation_request','installation_error_constructor','installation_error_constructed','installation_error','container_callback','container_error_store','container_error_record','final_scan_results','enumeration_store','rebuild_response','enumerate_return','enumerate_consumer','seeding_write','seeding_write_callback','seeding_write_selector','seeding_write_return','seeding_completion','seeding_worker_return']
 
 class DirectoryTests(unittest.TestCase):
     def configuration(self):
         c=dict(images={},stages=dict(directory_request=dict(capture={},static_add=[]),directory_result=dict(capture={}),after_log=dict(capture={})))
         return extend_config(backend_config(directory_config(c,lambda p:dict(image=p))))
+
+    def test_foundation_identity_does_not_read_host_mount(self):
+        from unittest.mock import patch
+        c=self.configuration()
+        with patch('pathlib.Path.read_bytes',side_effect=AssertionError('no host image dependency')):
+            c=extend_config(c)
+        self.assertEqual(c['images']['foundation']['sha256'],'1cb3f62a9e8ccfb1b01e456beefb6affc2f6d1ba22c7c8c401f5c7b76e1618c6')
 
     def test_four_sites_on_measured_failure_route(self):
         c=self.configuration();active={'directory_request','prefs_sync','prefs_create','prefs_lookup'}
@@ -42,8 +49,8 @@ class DirectoryTests(unittest.TestCase):
                 if n == 'seeding_worker':
                     assembly += ['leave','ret','.global worker_capture','worker_capture:','push %rbp','mov %rsp,%rbp','sub $16384,%rsp']
                 assembly += ['lea data(%rip),%rdi','lea data(%rip),%rsi','lea data(%rip),%rdx','lea data(%rip),%rax','lea data(%rip),%rbx','lea data(%rip),%r9','lea data(%rip),%r12','lea data(%rip),%r13','mov $32,%ecx','mov $32,%r8d','mov $32,%r9d','.global s%d'%i,'s%d: nop'%i]
-                if n in ('content_request','final_scan_results','rebuild_response','container_registration','installation_connection','registration_proxy','installation_request','installation_error','container_callback','container_error_store'):
-                    assembly[-2:-2] = ['lea data(%rip),%rcx','lea data(%rip),%r15','lea data(%rip),%r14','mov %rcx,-0x68(%rbp)','mov %rcx,-0x88(%rbp)','mov %rcx,-0x48(%rbp)']
+                if n in ('content_request','final_scan_results','rebuild_response','container_registration','installation_connection','registration_proxy','installation_request','installation_error_constructor','installation_error_constructed','installation_error','container_callback','container_error_store','installation_endpoint_lookup','installation_endpoint_request','installation_endpoint_result'):
+                    assembly[-2:-2] = ['lea data(%rip),%rcx','mov %rcx,8(%rsp)','lea data(%rip),%rcx','lea data(%rip),%r15','lea data(%rip),%r14','mov %rcx,-0x68(%rbp)','mov %rcx,-0x88(%rbp)','mov %rcx,-0x48(%rbp)']
                 if n in ('directory_producer','directory_error_create','filter_branch'):
                     displacement={'directory_producer':0x337d8-0x211ac,'directory_error_create':0x337c0-0x15077,'filter_branch':0x37cc8-0x261a0}[n]
                     assembly+=['jmp skip%d'%i,'.org s%d+%d'%(i,displacement),'.quad slot','skip%d:'%i]
@@ -63,7 +70,7 @@ int main(int c,char**v){alarm(20);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signa
             c.update(image=str(d/'a'),sha256=hashlib.sha256((d/'a').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['directory_request'],release_path=str(d/'go'),images={})
             for i,n in enumerate(ORDER):
                 c['stages'][n].pop('image',None);c['stages'][n]['vm']=syms['s%d'%i]
-            for unused in ('bootstrap_result','bootstrap_block_return','builder_result'):
+            for unused in ('bootstrap_result','bootstrap_block_return','builder_result','container_registration_return'):
                 c['stages'][unused]['vm']=syms['legacy_site']
             c['stages']['legacy_call'].pop('image',None)
             c['stages']['legacy_call']['vm']=syms['legacy_site']

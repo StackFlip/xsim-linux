@@ -1,7 +1,59 @@
 ## Status
-Blocker: Original lsd's containerized-content registration receives an installation proxy error that clears its scan flag and causes enumeration false and setSeedingComplete:NO; the lower connection failure is unmeasured.
-Evidence: .cache/evidence/display-bundle-enumeration-producer-20261029-r8/report.md
-Next: Trace the exact installation error into its original Foundation constructor or connection backend and authenticate the endpoint namespace result.
+Blocker: Original lsd's installation-daemon lookup returns 3 without a port, followed by Foundation error 4099 and incomplete seeding; the lower request/reply producer remains unmeasured.
+Evidence: .cache/evidence/display-installation-error-backend-20261029-r9/report.md
+Next: Trace original libxpc routine 804 into its bootstrap pipe exchange and reply-error extraction for com.apple.mobile.installd with lookup type 2, handle 1000 and lookup-handle 0.
+
+## Installation error constructor and failed endpoint lookup, 2026-10-29
+
+The third original attempt authenticates lsd15895/birth3846648 and records111
+original events through the worker return. Foundation's original
+initWithDomain:code:userInfo: receives NSCocoaErrorDomain and code4099. Its
+returned error140516942465536 is the error delivered at InstalledContentLibrary
++0x3d172 and consumed by CoreServices completion, error store, rebuild result,
+enumeration false and setSeedingComplete:NO. The constructor and callback share
+the original asynchronous Foundation/libxpc call chain. Twenty-five join checks
+pass. Reference-count bytes change; authenticated code/domain fields persist.
+The executed callback/store cell is joined, without claiming the uncaptured
+forwarding operation from the initial stack byref cell.
+
+The actual Foundation connection creates libxpc connection130997679059168 for
+com.apple.mobile.installd, flags0. That same connection executes endpoint lookup
+with type2, handle1000, lookup-handle0 and flags0. Original bootstrap routine804
+returns raw3, its caller's reply-out remains nil, and the lookup returns3 with
+port0. This does not distinguish a pipe transport failure from an error field in
+an internal reply that libxpc releases. No Mach/POSIX meaning is assigned to3;
+no Linux/audit peer identity or mapdb Cocoa4097 causal join is claimed. Built-in
+scan and save-context initialization both return true with nil error. The prior
+FULLPATH/Cocoa256/POSIX45 scope remains separate.
+
+The final594-file frozen source passes114 pre-attach checks;17 affected tests
+pass, including ordinary signal, trap, fault, worker and exact expressions.
+All three original attempts and preparation failures are retained. The first
+two originals did authenticate lsd14229 and14941 passively, but their instruction
+observer configuration depended on a host-only Foundation mount. That flaw,
+confirmed by container-side reproduction, prevents claims about their target
+calls. The final observer pins the measured original Foundation hash and verifies
+live mappings. An interrupted preparation and a later qualification refusal
+launched no original. No full discovery, private-index hook, staging or commit.
+
+The final controller has failure null, broader observation_qualified false,
+empty observer cleanup errors and candidate ECHILD. The three existing managed
+removal errors remain separate. Automatic final verification fails when retained
+bridge2975466 is found gone. Its cause is unmeasured. Replacement bridge3620498/
+birth3907814 uses the existing frozen executable. After an accepted-only restart,
+it connects and holds the real inhibitor. Independent final verification passes
+supervisor16405/birth3919531, server16414/birth3919545, ten providers,687 assets,
+Mach/input, quiet census and live bridge. Backend retention remains128MiB.
+Protected-owner receipts show HID auxiliary's init unchanged, native's init
+changed and native auxiliary exited during the round; no mutating operation was
+issued to any protected owner. Unchanged202ba975 candidate and425701eb accepted
+compositions and existing prefixes were reused; no new provider build or repair.
+No shared gate, metric or GUI claim. Saved provider stops and the GLM restriction
+through2026-11-02T10:00Z remain in force. Commit pending coordinator.
+
+Evidence: `.cache/evidence/display-installation-error-backend-20261029-r9/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Container registration error and incomplete seed, 2026-10-29
 
