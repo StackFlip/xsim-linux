@@ -46,3 +46,17 @@ class RegistrarOrderTests(unittest.TestCase):
             controller.helper(Command('unload',('true',)),cleanup=True)
             self.assertEqual(controller.calls,[('host-register-parent',False),('original-api-client',False),('host-unregister-parent',True),('unload',True)])
             self.assertTrue(controller.state['managed_registration_completed'])
+
+class NamespaceWatcherTests(unittest.TestCase):
+    def test_substitution_is_only_selected_domain_observer(self):
+        import os
+        root=pathlib.Path('/frozen')
+        original=Mock()
+        launch=stage_display_host_endpoint.namespace_popen(original,root)
+        command=['python3',str(root/'tools/observe_display_notifyd.py'),'--service','bootstrap-domain']
+        with patch.dict(os.environ,{'XSIM_DISPLAY_INSTALLATION_NAMESPACE':'1'}):
+            launch(command,stdout=1)
+            self.assertEqual(original.call_args.args[0][1],str(root/'tools/observe_display_installation_namespace.py'))
+            other=command[:-1]+['cfprefsd'];launch(other)
+            self.assertEqual(original.call_args.args[0],other)
+        self.assertEqual(command[1],str(root/'tools/observe_display_notifyd.py'))

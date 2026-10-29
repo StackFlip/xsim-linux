@@ -1,7 +1,36 @@
 ## Status
-Blocker: Original lsd's installation-daemon bootstrap pipe returns 0 with internal reply error 3 and no port, followed by Foundation error 4099 and incomplete seeding; the server namespace lookup producing the error remains unmeasured.
-Evidence: .cache/evidence/display-installation-pipe-result-20261029-r10/report.md
-Next: Authenticate the request's receiving process and namespace lookup, then join the backend return and error-field emission to the same client reply.
+Blocker: Original lsd's installation lookup reaches an empty service-table bucket in original launchd_sim's resolved namespace, which returns 3 and emits reply error 3 before Foundation error 4099 and incomplete seeding.
+Evidence: .cache/evidence/display-installation-namespace-20261029-r11/report.md
+Next: Determine which original installation-daemon job and endpoint lifecycle should populate this measured namespace before changing providers.
+
+## Installation namespace receiver and empty service bucket, 2026-10-29
+
+Original launchd_sim18305/birth4271670 consumes the selected installation request
+from original lsd18435/birth4311412. Process births, original image hashes, mapped
+instructions and Linux namespaces authenticate each lifetime independently of
+protocol integers. The complete176-byte receiver request matches104 serialized
+body bytes sampled by the client. Its original namespace resolver succeeds with
+handle1000 and domain140587021945344, also the current namespace. The original
+com.apple.mobile.installd lookup uses that domain, lookup-handle0/flags0, finds
+bucket4 empty with redirect0, and returns record0/status3. The reply builder
+sets error3 on reply138088392182688; demux and send return0. The matching client
+pipe returns0 and extracts internal error3 before outer3/port0, the same
+Foundation4099 constructor/completion chain and incomplete-seeding worker return.
+
+The [report](../.cache/evidence/display-installation-namespace-20261029-r11/report.md)
+retains15 receiver events,125 client events,148 instruction validations and27 joins.
+One original attempt follows an interrupted qualification; all fixture and freeze
+preparation failures are retained. Frozen qualification passes117 checks; normal
+predecessor staged118 and both r10 preparations114 remain separate. The authored
+API helper exits1 after successful spawn; its child later reaches main and the
+original registration call. Broader observation_qualified remains false. Three
+managed-removal errors, candidate cleanup_deadline_missed:true despite eventual
+ECHILD, and128MiB backend truncation remain limits. Automatic and independent
+restoration pass accepted supervisor18860/server18869, ten providers/687 assets,
+Mach/input and retained bridge3620498/birth3907814/socket/inhibitor. No continuity
+with the lost r9 bridge is claimed. Client wire remains partial; no kernel
+port-object transfer join, numeric decoding of3, exact3-to4099 translation or
+initial stack-byref forwarding is claimed. No mapdb/FULLPATH, metric or GUI clear.
 
 ## Installation bootstrap pipe and internal reply error, 2026-10-29
 

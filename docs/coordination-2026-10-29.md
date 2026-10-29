@@ -1,5 +1,23 @@
 # Coordination, 2026-10-29
 
+## Display r11 original namespace reply producer, 2026-10-29
+
+Kernel `28e7048` passed19 normal staged checks and kernelr18 is dispatched. Its immutable-report PID discrepancy is resolved by the raw-backed dated correction (run1 guest48/run2 guest47). HIDr10 is dispatched, auxiliaryr14 has returned for read-only review, and Opus is reconciling HID `61862fe` from metrics `e318ecc`; kernelr17 and this display result remain queued for the next pass.
+
+Read-only r11 integration review: ready for the five owned paths and hashes in coordinator-review.json, against predecessor c70a61a. Preserve other work and the current index; the review stages or commits nothing. The owner Status already describes r11; coordinator integration should add the supplied gate row and this bounded result to the existing dated coordination record without a metric or acceptance clear.
+
+Authenticated original launchd_sim18305/birth4271670 consumes original lsd18435/birth4311412's com.apple.mobile.installd request. The complete176-byte receiver message matches104 sampled client body bytes. Namespace resolution succeeds with domain140587021945344, equal to current; type-descriptor4295354552/handle1000 receive no inferred user/system label. The same request138088392192656 enters service/table lookup with lookup-handle0/flags0/instance0 and finds bucket4 empty/redirect0. Both returns are record0/status3. Original reply138088392182688 receives error3; demux/send return0. Client pipe0/internal reply123191750093776/getter3/release joins outer3/port0, Foundation NSCocoaErrorDomain4099/error140210590482208 and incomplete seeding through the original worker return. Twenty-seven joins recompute true;15 receiver/125 client events and148 retained mapped validations match raw debugger results.
+
+All returned hashes match;596 frozen source files are read-only with matching hashes. Retained suite-v1 qualification passes117 checks/38 used inputs; final affected runs pass8 each. Predecessor staged118 and r10's two114-check preparations remain distinct. Keep four failed fixture preparations, erroneous freeze-copy preparation, early runner FileNotFoundError, interrupted qualification(-2/58.19459752699913s; no original), and the one original run(host0/1177.5668290839967s). The authored helper exits1 after successful spawn0/child63; subsequent original main and registration do not erase that failure.
+
+Keep broader observation_qualified:false, three managed-removal errors, candidate cleanup_deadline_missed:true despite ECHILD, and128MiB backend truncation. Five staging reversals, empty observer cleanup, automatic and independent accepted restoration pass supervisor18860/birth4377535/server18869/birth4377574, ten providers/687 assets, original inputs, Mach/input and quiet census. Bridge3620498/birth3907814 retains executable ad2695df, live socket/inhibitor; no continuity with lost r9 bridge2975466 or cause of that loss is established. Candidate snapshot202ba975 and accepted0fe34c85/composition425701eb remain unchanged.
+
+Missing joins remain: full client wire, kernel port-object transfer/copyout, exact3-to4099 translation instruction, initial stack-byref forwarding, and any mapdb/FULLPATH causal cross-join. Do not decode integer3 as unsupported/Mach/POSIX, infer malformed ports/backend defect, or claim provider repair or GUI acceptance. Original runtime mount paths were unavailable on this review host, so original instruction validations are retained capture evidence, not a fresh disk-byte verification.
+
+The retained original manifest identifies com.apple.mobile.installd, its same-name MachService, mobile user/group, /usr/libexec/installd and disk-image LaunchEvent; r11 configuration lists no installd job. This identifies concrete lifecycle/staging scope for display r12, not runtime proof of why publication is absent. Freeze/hash original inputs, minimally stage generated configuration, and measure original job admission, namespace ownership and endpoint publication/check-in/removal before repeating the exact lookup. Keep providers fixed and restoration mandatory.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Kernel r17 consumption checkpoint and per-attempt PID correction, 2026-10-29
 
 HID `61862fe` passed23 normal staged checks; HIDr10 is dispatched and Opus is reconciling only61862fe from metrics `e318ecc`. Displayr11 has returned and read-only review is pending; auxiliaryr14 is separately dispatched.

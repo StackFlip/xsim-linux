@@ -80,6 +80,19 @@ def verify_restoration(output):
     (out/'final-verification.json').write_text(json.dumps(dict(passed=True,supervisor=supervisor,server=final['server'][0]['pid'],server_birth=final['server'][0]['starttime'],provider_hashes=10,assets=687),indent=2))
 
 
+def namespace_popen(original, root):
+    """Substitute the qualified receiver watcher for this request's domain watcher."""
+    def launch(argv, *args, **kwargs):
+        if (os.environ.get('XSIM_DISPLAY_INSTALLATION_NAMESPACE') == '1'
+                and isinstance(argv, list) and '--service' in argv
+                and argv[argv.index('--service')+1] == 'bootstrap-domain'):
+            argv = [str(root/'tools/observe_display_installation_namespace.py')
+                    if str(value) == str(root/'tools/observe_display_notifyd.py') else value
+                    for value in argv]
+        return original(argv, *args, **kwargs)
+    return launch
+
+
 def original_round(out, command_prefix, root):
     configuration=owner.BASE/'display-liblaunch-spawn-contract-20261027-r1/configuration'
     staged=[]
@@ -93,7 +106,12 @@ def original_round(out, command_prefix, root):
         for name in ('child','memory','notifyd','lsd','containermanagerd.system'):
             owner.record('stage-'+name,transaction(name));staged.append(name)
         os.environ['XSIM_DISPLAY_REGISTER_HOST']='1'
-        owner.host_measure(registration=True,notifyd=True,copyout=True,startup=True,container=True)
+        original_popen = subprocess.Popen
+        subprocess.Popen = namespace_popen(original_popen, root)
+        try:
+            owner.host_measure(registration=True,notifyd=True,copyout=True,startup=True,container=True)
+        finally:
+            subprocess.Popen = original_popen
     finally:
         errors=[]
         for name in reversed(staged):
