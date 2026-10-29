@@ -30,23 +30,29 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes committed HID auxiliary
-`61862fe` (r9) on 2026-10-29, from metrics checkpoint `e318ecc`. HID r9 runs three
-original launchd_sim parents after two exact27-test qualifications; none hits the
-LC_MAIN breakpoint or authenticates backboardd, and each registrar command exits1
-after its right-type receipts and before credential-selection or original
-find/register output. That exit is our helper command's status, not an endpoint API
-status or proved signal; r8's register0 and both message702 copyout-entry witnesses
-stay preserved, with no regression inferred. Kernel r16 `22bfa6c`, auxiliary r13
-`bca8dca` and display r10 `c70a61a` stay those owners' latest integrated scopes. This
-fixed scope ends at `61862fe`, committed 2026-10-29; every other owner result,
-whatever its later status (returned kernel r17, dispatched display r11 and auxiliary
-r14 included), and uncommitted working-tree source, are outside it. The read-only
+`cc6ed6c` (r10) on 2026-10-29, from metrics checkpoint `8d087cd`. HID r10 runs one
+original launchd_sim parent after a strict exact28-test qualification over16 inputs:
+the parent executes its original LC_MAIN, a mapped original backboardd is passively
+authenticated, and the authored registrar's seteuid(1000) through mapped Darling
+libsystem_kernel returns0, but its next original endpoint lookup has no observed return
+before SIGALRM termination and backboardd has no startup-complete receipt. Lower
+bootstrap_look_up stays static preparation and no backend is diagnosed; r8's register0
+and both message702 copyout-entry witnesses stay preserved, with no regression
+inferred. Kernel r17 `28e7048`, display r11 `f89457c` and auxiliary r14 `e6b13f6`,
+committed before it and integrated at `8d087cd`, stay those owners' latest integrated
+scopes. This fixed scope ends at `cc6ed6c`, committed 2026-10-29; any owner result
+committed after it (kernel r18 `cca1509`, committed during this refresh, and dispatched display r12 and auxiliary r15 included) and
+uncommitted working-tree source are outside it. The read-only
 [full-suite classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
 still names the four baseline failures and adds no full-suite claim.
 Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12
 remaining across 18 daily rows. October 29 adds one and clears one; GUI acceptance
 stays 0/4. See the decision for
-[HID r9](#hid-auxiliary-parent-continuation-r9-2026-10-29); earlier scopes are in
+[HID r10](#hid-auxiliary-parent-main-and-backboardd-mapping-r10-2026-10-29); earlier scopes are in
+[kernel r17](#kernel-parent704-consumption-r17-2026-10-29),
+[display r11](#display-installation-namespace-bucket-r11-2026-10-29),
+[auxiliary r14](#auxiliary-pending-system-container-receive-r14-2026-10-29),
+[HID r9](#hid-auxiliary-parent-continuation-r9-2026-10-29),
 [kernel r16](#kernel-trampoline-rpc-completion-r16-2026-10-29),
 [auxiliary r13](#auxiliary-pointed-system-container-exchange-r13-2026-10-29),
 [display r10](#display-installation-pipe-internal-reply-r10-2026-10-29),
@@ -4336,3 +4342,98 @@ Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p receiving holds, th
 eleven-versus-ten, r11 timeout130 and r17 guest47 corrections, the full-suite baseline
 correction, and every prior hold. Saved provider stops and the GLM small-task
 restriction until2026-11-02T10:00Z persist.
+
+## HID auxiliary parent main and backboardd mapping r10, 2026-10-29
+
+Offline reconciliation from metrics `8d087cd` integrates one committed result, HID
+auxiliary r10 `cc6ed6c`. Its fixed scope ends at `cc6ed6c`, committed 2026-10-29;
+kernel r17 `28e7048`, display r11 `f89457c` and auxiliary r14 `e6b13f6` were committed
+before it and integrated at `8d087cd`, and any owner result committed after it
+(kernel r18 `cca1509`, committed during this refresh, and dispatched display r12 and auxiliary r15 included) and uncommitted
+working-tree source are outside this reconciliation. The entry HTML SHA-256
+`3703945fe8cb6e968aa5f7116e26b6edb2276175f5302f5753cc1c87c2e0f74c` is preserved
+read-only at `.cache/large/coordinator-blocker-entry-8d087cd/entry.html`, with receipt
+`.cache/evidence/coordinator-blocker-hid-main-20261029-r1/entry-receipt.json`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/display-backboardd-hid-credential-selection-20261029-r10/{report.md,coordinator-review.json,coordination-addendum.md,coordinator-integration.json,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,returned-hashes.json}`.
+The registrar observer, its test, the verifier and the progress note are pinned to git
+`cc6ed6c`; `tests/test_display_backboardd_hid.py` is a reviewed, qualified unchanged
+input that keeps its `61862fe` pin. With the `docs/PORTING.md` row and the
+coordination addendum, all six changed files follow `e6b13f6` directly. The
+working-tree versions of four of these owner files differ and are not read.
+
+Measured, one original parent load on xsim-display-aux, no replay. Registrar9625/
+birth4406641 in pid:[4026534025] runs the frozen authored helper acc4be92: hardware
+hooks authenticate its seteuid call at0x100000ef7 with RDI1000, entry into mapped
+Darling libsystem_kernel98906c79 and caller return EAX0 at0x100000efc. That is the
+helper's Darwin ABI call, not an Apple-authored seteuid implementation. The following
+geteuid returns1000, getuid0, the print getter1000 and verify_identity1. The helper's
+next indirect call at0x100000fc3 resolves to authenticated original liblaunch_sim
+fc04f193 (image0xc7f), launch_sim_find_endpoint for
+com.apple.CoreSimulator.host.bootstrap_port. Independent parent9604/birth4406619
+executes original LC_MAIN0x10000ffc3: launchd_sim8ec3fd55, backing inode758676, file
+offset81859 and16 live instruction bytes match. Passive censuses (59 during
+registration,114 after) authenticate original backboardd10592/birth4437839 in the same
+namespace, image f4e3c56c, backing inode759517 and16 mapped header bytes at universal
+offset16384; SpringBoard10561, runningboardd10591 and logd10599 appear by argv and
+mappings only.
+
+Limits. The `__error` cell holding22 is sampled after geteuid, not on selection return,
+and is not a failure status. The endpoint-find caller return at0x100000fc6 is absent;
+original callee entry and the static lower bootstrap_look_up call at image0xca5 are
+uninstrumented, so neither lower entry nor return is proved. Actual SIGALRM receipts
+(si_code128, then si_code0/si_pid733, the helper's printed Darwin PID) and GDB's
+SIGALRM termination follow; the unchanged helper alarm120 and the wrapper's exit1 after
+123.345491 s are our command status, not an endpoint API errno, and identify no failed
+backend. The parent's later Linux syscall60/status0 stop is worker thread10541 in mldr
+start_thread, not a whole-process exit; the generic FAULT_SITE label does not make it a
+fault. Backboardd's header bytes prove a mapping, not executed main or startup; no
+startup-complete receipt exists within the240-second post-registrar window, and the
+controller exits1 (433.064384 s including qualification and cleanup, inner
+395.812781 s) for that bounded absence. The
+censuses are bounded samples, not continuous execution proof; GDB namespace warnings
+and incomplete unwinding stay limits. No original frame, Qt/Indigo input or HID
+delivery is measured, and all four acceptance checks stay false. All three disk floors
+pass (222.8 GiB). Unregister1, unload0 (21.341892 s), four birth-checked survivor
+kills, observer exits0, viewer-15, Xvfb0 and zombies are retained, with no clean
+shutdown claim. Immediate and independent idle receipts keep server6816/birth3894010
+and host6831/birth3894019, ten installed hashes, power, alias and read-only mounts as
+recorded resource state; idle original_launches0 describes only its own subdirectory.
+R8's register0 and both message702 copyout-entry witnesses are preserved: all158
+r8-preserved hashes rehash unchanged, and r10 neither reproduces nor invalidates them,
+so no regression is inferred.
+
+Qualification and hashes. Qualification1 (suite-v1, `Ran 28 tests in 35.396s`,
+launcher35.438785 s) passes exactly28 tests over16 exact hashed inputs with zero
+failures/errors/skips and no expected failure, finishing before the parent load
+receipt; its stream hashes verify and its owned inputs equal git `cc6ed6c`. Two failed
+preparations (a missing SELECTION_SIGNAL assertion and a plain GDB StopEvent for a user
+trap) precede the passing third and authorize no attachment. The coordinator's normal
+staged hook ran14 tests (exit0,26.591 s; `Ran 14 tests in 16.729s`) and committed
+`cc6ed6c`, a separate scope from qualification1/28, r9's two exact27, r8's strict26 and
+the prior normal staged23. No full discovery ran. The four reviewed changed hashes and
+the unchanged test hash match the review, the integration, the returned-hash receipt
+and git `cc6ed6c`; `owned.patch` (f9a77438) equals the git diff `61862fe..cc6ed6c` of
+the four owned files; all278 evidence and26 large artifacts, the three review outputs
+and the staged-hook streams verify; the addendum is the committed coordination section.
+Receipt joins are in
+`.cache/evidence/coordinator-blocker-hid-main-20261029-r1/verify-receipts.json`.
+
+Count decision: zero new and zero cleared. The parent's LC_MAIN execution passes part
+of the held, never-counted parent-continuation scope inside the host endpoint
+registration class cleared October13 (`af1d8a0`), so it clears nothing. The missing
+endpoint return and the missing backboardd startup receipt are bounded absences: the
+lower bootstrap_look_up entry and return are unhooked static preparation, SIGALRM comes
+from the helper's own alarm, and exit1 is our command's status, so no failing original
+operation or backend is measured and no distinct new obstacle counts. A mapping is not
+startup, so nothing about backboardd startup clears. The new Status wording narrows the
+same held scope. Next measure the original endpoint lookup's lower call and return and
+backboardd's first executed initialization boundary, keeping parent main observation;
+production Qt/Indigo input follows only after startup is proved.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one
+new and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both
+bv1p receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, and every prior hold. Saved provider
+stops and the GLM small-task restriction until2026-11-02T10:00Z persist.
