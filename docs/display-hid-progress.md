@@ -1,8 +1,37 @@
 ## Status
-Blocker: Original launchd_sim's LC_MAIN and backboardd startup remain unobserved, while the auxiliary registrar exits 1 before reporting original endpoint operations.
-Evidence: .cache/evidence/display-backboardd-hid-continuation-20261029-r9/report.md
-Next: Measure the registrar's credential-selection entry and return while retaining the qualified original parent main observation.
+Blocker: Original backboardd is mapped but has no startup-complete receipt, while the registrar's original endpoint lookup has no observed return before SIGALRM termination.
+Evidence: .cache/evidence/display-backboardd-hid-credential-selection-20261029-r10/report.md
+Next: Measure the original endpoint lookup's lower call and backboardd's first executed initialization boundary while preserving parent main observation.
 
+
+## Auxiliary HID credential selection, 2026-10-29 round 10
+
+One original attempt authenticates registrar9625's frozen helper and mapped
+Darwin seteuid callee: argument1000, return0; getter EUID1000/UID0 and identity
+verification1. The later errno cell contains22, not a failed API status. The
+next indirect original liblaunch_sim endpoint-find call is authenticated but
+its return is absent before actual SIGALRM stops and termination; wrapper1
+in123.345491s remains separate. No failed backend is identified.
+
+Independent parent9604 hits original LC_MAIN0x10000ffc3 with mapped-byte proof.
+Its later Linux exit60/status0 stop is worker10541, not whole-process exit.
+The passive watch records59 during-registration and114 later censuses and
+authenticates mapped original backboardd10592; startup completion and executed
+backboardd main remain unmeasured. SpringBoard argv/mappings are census-only;
+no rendered frame, input or acceptance check is proved.
+
+The exact28 qualification passes before attachment, separate from normal
+staged23, both r9 exact27 receipts and unchanged strict26/frozen witnesses.
+All parent/registrar/unregister disk floors pass. Unregister1/unload0 and
+cleanup of four original survivors are retained. Independent final idle
+verification preserves server6816/host6831, provider hashes, power, alias and
+read-only mounts; original mappings, tracers and frame/input sockets are absent.
+Zombies remain. R8 registration0/copyout witnesses and evidence hashes survive.
+No backend/Apple/provider changes, staging, commits, shared-doc/metrics writes,
+other-owner actions or delegation. Saved routing/stops remain unchanged.
+Full commands, hashes, exact qualification and limitations are in the r10 report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Auxiliary HID continuation, 2026-10-29
 

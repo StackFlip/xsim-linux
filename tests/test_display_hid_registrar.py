@@ -57,3 +57,42 @@ int main(){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,
             finally:
                 if target.poll() is None:target.kill();target.wait()
                 target.stdout.close()
+
+    def test_selection_hardware_signals_fault_exit_alarm(self):
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
+            p=Path(d);src=p/'fixture.c';exe=p/'fixture'
+            src.write_text('''#include <signal.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <sys/prctl.h>
+#include <sys/resource.h>
+volatile sig_atomic_t rt=0,tr=0,al=0;
+void h(int s){if(s==SIGTRAP)tr++;else if(s==SIGALRM)al++;else rt++;}
+__attribute__((noinline)) int selection(int uid){return uid+7;}
+int main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);signal(SIGALRM,h);puts("ready");fflush(stdout);sleep(2);raise(SIGRTMIN+1);raise(SIGTRAP);int x=selection(1000);asm volatile(".global selected_return\\nselected_return:" : "+a"(x));raise(SIGALRM);printf("HANDLERS %d %d %d result%d\\n",rt,tr,al,x);fflush(stdout);if(c>1)_exit(23);*(volatile int*)0=1;}
+''')
+            subprocess.run(['cc','-O0','-g','-no-pie',str(src),'-o',str(exe)],check=True)
+            symbols={l.split()[-1]:int(l.split()[0],16) for l in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if len(l.split())==3}
+            sites=[(symbols['selection'],'fixture_call'),(symbols['selected_return'],'fixture_return')]
+            for args,status in [([],-11),(['exit'],23)]:
+                target=subprocess.Popen([str(exe),*args],stdout=subprocess.PIPE)
+                try:
+                    self.assertEqual(target.stdout.readline(),b'ready\n')
+                    command=m.gdb_command(target.pid,True)
+                    command=[x.replace('r.selection_trace()', 'r.selection_trace('+repr(sites)+')') for x in command]
+                    result=subprocess.run(command,capture_output=True,text=True,timeout=20)
+                    print(result.stdout,result.stderr)
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertNotIn('Traceback',result.stderr)
+                    rows=[json.loads(l.split(' ',1)[1]) for l in result.stdout.splitlines() if l.startswith('SELECTION_BOUNDARY ')]
+                    self.assertEqual([r['name'] for r in rows],['fixture_call','fixture_return'])
+                    self.assertEqual(rows[0]['registers']['rdi'],1000)
+                    self.assertEqual(rows[1]['registers']['rax'],1007)
+                    self.assertIn('SELECTION_SIGNAL ',result.stdout)
+                    self.assertIn('SIGALRM',result.stdout)
+                    self.assertIn('SELECTION_ENDED',result.stdout)
+                    self.assertIn('HANDLERS 1 1 1 result1007',target.stdout.read().decode())
+                    self.assertEqual(target.wait(timeout=5),status)
+                finally:
+                    if target.poll() is None:target.kill();target.wait()
+                    target.stdout.close()

@@ -132,8 +132,102 @@ def trace():
     emit('REGISTRAR_ENDED',pending=pending)
 
 
-def gdb_command(pid):
+
+HELPER_SHA = 'acc4be9299ae4b758697c82ac9389e525f139bc0e92421e68456f67e6694f920'
+# Frozen helper disassembly: each return precedes the instruction consuming RAX.
+SELECTION_SITES = [(0x100000ef7, 'seteuid_call'), (0x100000efc, 'seteuid_return'),
+    (0x100000eff, 'geteuid_call'), (0x100000f04, 'geteuid_return'),
+    (0x100000f0f, 'errno_call'), (0x100000f14, 'errno_return'),
+    (0x100000f19, 'getuid_call'), (0x100000f1e, 'getuid_return'),
+    (0x100000f21, 'geteuid_print_call'), (0x100000f26, 'geteuid_print_return'),
+    (0x100000f55, 'verify_identity_call'), (0x100000f5a, 'verify_identity_return'),
+    (0x100000fc3, 'original_find_call'), (0x100000fc6, 'original_find_return')]
+
+
+def selection_trace(sites=None):
+    """One sequential hardware boundary, plus the resolved callee; no writes."""
+    import gdb
+    from observer_mapped_image import checked_image_site
+    pid=gdb.selected_inferior().pid
+    read=lambda a,n:bytes(gdb.selected_inferior().read_memory(a,n))
+    reg=lambda name:int(gdb.parse_and_eval('$'+name))
+    def emit(kind, **row):
+        gdb.write(kind+' '+json.dumps(dict(unix=time.time(),monotonic=time.monotonic(),pid=pid,**row))+'\n');gdb.flush()
+    def proof(address):
+        maps=Path(f'/proc/{pid}/maps').read_text()
+        line=next(l.split(maxsplit=5) for l in maps.splitlines() if 'x' in l.split()[1] and int(l.split('-')[0],16)<=address<int(l.split()[0].split('-')[1],16))
+        path=line[5];digest=hashlib.sha256((Path(f'/proc/{pid}/root')/path.lstrip('/')).read_bytes()).hexdigest()
+        if path.endswith('/bootstrap-host-rendezvous') and digest!=HELPER_SHA:raise ValueError('helper changed')
+        return checked_image_site(pid,maps,path,address,digest,read)
+    def symbol(name):
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+        from xsim.macho import MachO
+        maps=Path(f'/proc/{pid}/maps').read_text()
+        for line in maps.splitlines():
+            row=line.split(maxsplit=5)
+            if len(row)!=6 or 'x' not in row[1] or not row[5].endswith(('/libsystem_c.dylib','/libsystem_kernel.dylib')):continue
+            raw=(Path(f'/proc/{pid}/root')/row[5].lstrip('/')).read_bytes();m=MachO(raw)
+            if name not in m.symbols:continue
+            # The slice is retained verbatim within the universal image.
+            offset=raw.find(m.data)+m.file_offset(m.symbols[name])
+            address=int(row[0].split('-')[0],16)+offset-int(row[2],16)
+            proof(address)
+            return address
+        raise ValueError('mapped callee symbol absent: '+name)
+    events=[];hits=[]
+    def stopped(event):events.append(event)
+    gdb.events.stop.connect(stopped)
+    class Hook(gdb.Breakpoint):
+        def __init__(self,address,name):
+            self.address=address;self.label=name
+            super().__init__('*'+hex(address),type=gdb.BP_HARDWARE_BREAKPOINT,internal=True)
+        def stop(self):
+            row=dict(name=self.label,proof=proof(self.address),thread=list(gdb.selected_thread().ptid),registers={r:reg(r) for r in ('rax','rdi','rsi','rdx','rsp','rbp')})
+            if self.label=='errno_return':row['errno']=struct.unpack('<i',read(reg('rax'),4))[0]
+            if self.label=='original_find_call':
+                target=struct.unpack('<Q',read(reg('rbp')-0x70,8))[0];row['callee']=proof(target)
+                row['name_bytes']=read(reg('rsi'),64).hex()
+            emit('SELECTION_BOUNDARY',**row);hits.append(self)
+            return True
+    queue=list(SELECTION_SITES if sites is None else sites)
+    active=Hook(*queue.pop(0));callee=None
+    emit('SELECTION_ARMED',sites=SELECTION_SITES if sites is None else sites,
+         birth=Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19],namespace=os.readlink(f'/proc/{pid}/ns/pid'))
+    action='signal SIGCONT'
+    try:
+        while gdb.selected_inferior().pid:
+            events.clear();hits.clear();gdb.execute(action);action='continue'
+            if not gdb.selected_inferior().pid:break
+            if hits:
+                for hit in hits:
+                    label=hit.label;hit.delete()
+                    if label=='seteuid_call' and sites is None:callee=Hook(symbol('_seteuid'),'mapped_seteuid_entry')
+                    if hit is active:active=Hook(*queue.pop(0)) if queue else None
+                continue
+            # GDB 17 may report a plain StopEvent for a user trap.
+            syscall=reg('orig_rax')
+            signo=int(gdb.parse_and_eval('$_siginfo.si_signo'))
+            signals=([signal.Signals(signo).name] if syscall not in (60,231) and signo in (5,14,11,6,7,4) else [])
+            if signals:
+                sig=signals[-1];emit('SELECTION_SIGNAL',signal=sig,info=gdb.execute('p $_siginfo',to_string=True),pc=reg('rip'),proof=proof(reg('rip')))
+                if sig=='SIGTRAP':
+                    if int(gdb.parse_and_eval('$_siginfo.si_code'))>0:raise RuntimeError('unexpected hardware trap')
+                    action='signal SIGTRAP'
+                elif sig in ('SIGSEGV','SIGABRT','SIGBUS','SIGILL'):
+                    gdb.execute('bt 32');action='signal '+sig
+            else:
+                emit('SELECTION_EXIT_BOUNDARY',syscall=reg('orig_rax'),status=reg('rdi'))
+        emit('SELECTION_ENDED')
+    finally:gdb.events.stop.disconnect(stopped)
+
+def gdb_command(pid, selection=False):
     directory=str(Path(__file__).resolve().parent)
+    if selection:
+        return ['gdb','-q','-nx','-batch','-iex','add-auto-load-safe-path /usr/lib/x86_64-linux-gnu/libthread_db.so.1','-p',str(pid),'-ex','set pagination off',
+            '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP stop print nopass',
+            '-ex','handle SIGSTOP nostop noprint nopass','-ex','handle SIGALRM stop print pass','-ex','handle SIGSEGV stop print pass',
+            '-ex','catch syscall exit exit_group','-ex',f'python import sys;sys.path.insert(0,{directory!r});import observe_display_hid_registrar as r;r.selection_trace()']
     return ['gdb','-q','-nx','-batch','-p',str(pid),'-ex','set pagination off',
             '-ex','handle SIG35 nostop noprint pass','-ex','handle SIGTRAP nostop noprint pass',
             '-ex','handle SIGSTOP nostop noprint nopass','-ex','handle SIGALRM stop print pass',
@@ -141,13 +235,13 @@ def gdb_command(pid):
             '-ex',f'python import sys;sys.path.insert(0,{directory!r});import observe_display_hid_registrar as r;r.trace()']
 
 
-def attach(pid,birth,output):
+def attach(pid,birth,output,selection=False):
     proc=Path('/proc')/str(pid);token=os.pidfd_open(pid)
     try:
         assert (proc/'stat').read_text().rsplit(')',1)[1].split()[19]==birth
         signal.pidfd_send_signal(token,signal.SIGSTOP)
         with Path(output).open('x') as stream:
-            return subprocess.call(gdb_command(pid),stdout=stream,stderr=subprocess.STDOUT)
+            return subprocess.call(gdb_command(pid,selection),stdout=stream,stderr=subprocess.STDOUT)
     finally:
         try:signal.pidfd_send_signal(token,signal.SIGCONT)
         except ProcessLookupError:pass
@@ -156,5 +250,5 @@ def attach(pid,birth,output):
 
 if __name__=='__main__':
     from observe_display_hid_loader import watch_registrar
-    parser=argparse.ArgumentParser();parser.add_argument('--ready',type=Path,required=True);parser.add_argument('--output',required=True);args=parser.parse_args()
-    raise SystemExit(watch_registrar(args.ready,args.output,attach))
+    parser=argparse.ArgumentParser();parser.add_argument('--ready',type=Path,required=True);parser.add_argument('--output',required=True);parser.add_argument('--selection',action='store_true');args=parser.parse_args()
+    raise SystemExit(watch_registrar(args.ready,args.output,lambda p,b,o:attach(p,b,o,args.selection)))
