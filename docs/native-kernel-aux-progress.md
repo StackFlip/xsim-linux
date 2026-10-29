@@ -1,7 +1,37 @@
 ## Status
-Blocker: Original lsd completes URL append and directory creation, but its next external systemContainerURL return and userContainerURL operation remain unobserved.
-Evidence: .cache/evidence/native-url-consumer-continuation-20261029-r8/report.md
-Next: Measure the earlier systemContainerURL caller's executed outer return and complete following operation on the qualified final observer.
+Blocker: Original lsd calls systemContainerURL and its system-path function, but the outer return and following path/file operation remain unobserved.
+Evidence: .cache/evidence/native-system-url-outer-continuation-20261029-r9/report.md
+Next: Measure the authenticated systemContainerURL caller's outer return, object identity and complete next executed operation toward userContainerURL.
+
+## Executed outer system-container caller, 2026-10-29
+
+Evidence: `.cache/evidence/native-system-url-outer-continuation-20261029-r9/report.md`.
+Original lsd132/birth3370259 executes CoreServices0x16ff9b with selector
+systemContainerURL, then0xc0f99 for com.apple.lsd on the same thread lifetime.
+Mapped-file and instruction authentication remain. The internal raw stack contains
+return0x16ffa1. Final transport belongs to that executed system-path call and is
+receive-only, options117457422/send0/receive16384. All70 entries/69 returns remain.
+Outer return/object identity, next path/file operation and userContainerURL remain
+unmeasured. No backend cause or acceptance follows from missing sites.
+
+Attempt1 retains missing lsd entry; attempt2 measures main and39/38 transports;
+attempt3 measures the actual caller above. Both attachments have error null and
+checked TracerPid0 detach. Exactly three original attempts; bounds unchanged.
+Initial qualification, path and syntax failures stay recorded. Corrected source3
+passes144 checks, zero skips, including real signal/trap/fault and nested outer
+state, before original use. Three594-file generations and six hashes remain.
+R8 manifests/report/note/hashes/both144 qualifications and all witnesses verify.
+Its historical66 unreadable-output omission stays; a NEW own-container read-only
+receipt hashes all66 without host sudo. No full DATA/mutable-prefix equality claim.
+All three transaction restorations, both restart equalities and independent final
+provider/device/exposure/account equality pass. Existing va1p/provider65425a4d/
+serverb8940fae unchanged; auxiliary restored stopped137. Only observer/test/this
+note change. Shared docs/metrics, other owners and unknown work stay read-only.
+No staging/commit/push/delegation; coordinator normal staged checks/commit pending.
+Saved provider stops and GLM restriction until2026-11-02T10:00Z remain.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## URL consumer and complete directory operation, 2026-10-29
 

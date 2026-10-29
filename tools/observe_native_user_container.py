@@ -3,6 +3,14 @@ from copy import deepcopy
 from tools.observe_native_launchctl_reply import configure as transport_config
 
 HELPERS = r'''
+outer_calls={}
+def outer_begin(r):
+    entry=dict(lifetime=user_key(),rsp=r['rsp'],receiver=r['rdi'],selector=string(r['rsi']),site=r['rip'],return_pc=r['rip']+6)
+    outer_calls[user_key()]=entry
+    return entry
+def outer_end(r):
+    entry=outer_calls.pop(user_key(),None)
+    return dict(entry=entry,lifetime_matches=bool(entry and entry['lifetime']==user_key()),stack_matches=bool(entry and entry['rsp']==r['rsp']),raw_result=r['rax'])
 user_pending={}
 user_owner=None
 user_owners={}
@@ -198,6 +206,7 @@ def stage_url_consumer(config,image):
         "append_url_return":(0xc14c5,"4889c7"),
         "directory_call":(0xc1519,"41ffd7"),
         "directory_return":(0xc151c,"4c89f7"),
+        "defaults_system_call":(0x16ff9b,"ff153f311000"),
         "defaults_system_return":(0x16ffa1,"4889c7"),
         "actual_path_call":(0x16ffb6,"ff1524311000"),
         "actual_path_return":(0x16ffbc,"4889c7"),
@@ -211,6 +220,11 @@ def stage_url_consumer(config,image):
         if m.data[offset:offset+len(bytes.fromhex(expected))]!=bytes.fromhex(expected):
             raise ValueError("original URL consumer site bytes differ: "+name)
         stages[name]=dict(vm=vm,image="user_core_services",selected_only=False)
+    # Keep four hardware sites: replace the internal path candidate with its
+    # preceding external call, then restore it when that call executes.
+    if 'lsd_entry' in stages:
+        stages['lsd_entry']['static_add']=[('defaults_system_call' if n=='system_path_call' else n) for n in stages['lsd_entry']['static_add']]
+    stages['defaults_system_call'].update(capture=dict(outer='outer_begin(r)'),static_add=['system_path_call'])
     stages["url_object_return"]["remember"]=True
     stages["url_object_return"]["static_add"]=["base_url_consumer"]
     stages["base_url_consumer"].update(capture=dict(value="rax",initializer="saved['url_object_return']['registers']['rax']",frames="user_chain(r)"),static_add=["append_url_call"])
@@ -218,7 +232,7 @@ def stage_url_consumer(config,image):
     stages["append_url_return"].update(remember=True,capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["directory_call"])
     stages["directory_call"].update(capture=dict(owner="owner_begin(r,3)",receiver="opaque(rdi,128)",selector="string(rsi)",url="opaque(rdx,128)",appended="saved['append_url_return']['registers']['rax']",intermediates="rcx",attributes="r8",error_pointer="r9"),static_add=["directory_return"])
     stages["directory_return"].update(capture=dict(owner="owner_end(r)",boolean="rax & 255",backtrace="user_wait()"),static_add=["defaults_system_return"])
-    stages["defaults_system_return"].update(capture=dict(value="rax",frames="user_chain(r)"),static_add=["actual_path_call"])
+    stages["defaults_system_return"].update(remember=True,capture=dict(outer="outer_end(r)",value="rax",object="opaque(rax,128)",frames="user_chain(r)"),static_add=["actual_path_call"])
     stages["actual_path_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="opaque(rdi,128)",selector="string(rsi)"),static_add=["actual_path_return"])
     stages["actual_path_return"].update(remember=True,capture=dict(owner="owner_end(r)",object="opaque(rax,128)"),static_add=["actual_exists_call"])
     stages["actual_exists_call"].update(capture=dict(owner="owner_begin(r,6)",receiver="opaque(rdi,128)",selector="string(rsi)",path="opaque(rdx,256)",path_result="saved['actual_path_return']['registers']['rax']"),static_add=["actual_exists_return"])
@@ -235,7 +249,7 @@ def render(config,source_root=None):
     script=script.replace('def memory(a, n):',
         'from tools.observe_native_trampoline import packet\n'+HELPERS+'\ndef memory(a, n):')
     script=script.replace('word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist,',
-        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain,')
+        'word=word, string=string, opaque=opaque, slide=slide, attrlist=attrlist, user_enter=user_enter, user_leave=user_leave, user_wait=user_wait, user_key=user_key, owner_begin=owner_begin, owner_end=owner_end, user_chain=user_chain, outer_begin=outer_begin, outer_end=outer_end,')
     script=script.replace("    if gdb.selected_inferior().pid:\n","    if gdb.selected_inferior().pid:\n        state['final_user_wait']=user_wait()\n        state['end_unix']=time.time()\n        state['end_maps']=pathlib.Path('/proc/%d/maps'%pid).read_text()\n")
     script=script.replace("row = dict(kind=kind, unix_time=", "row = dict(lifetime=user_key(), kind=kind, unix_time=")
     return script.replace("state['elapsed_seconds']=time.monotonic()-started", "state['user_pending']=list(user_pending.values())\n    state['elapsed_seconds']=time.monotonic()-started")

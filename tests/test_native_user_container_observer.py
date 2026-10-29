@@ -67,6 +67,7 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
         runtime=Path('/mnt/DATA/xsim-linux-cache/host-runtime-mount/root/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/Frameworks/CoreServices.framework/CoreServices')
         production=stage_url_consumer(dict(stages=dict(url_object_return={},user_entry={})),runtime)['stages']
         calls=[int(l.split(':')[0],16) for l in disassembly.splitlines() if 'call' in l and '<transport>' in l]
+        stages['system_path_call']['capture']['outer']="outer_begin({**r,'rsi':rdi})"
         stages['system_path_return'].pop('next_stage')
         stages['system_path_return']['static_add']=['url_object_return']
         stages['url_object_return']=dict(vm=calls[3]+5,remember=True,capture={},static_add=['base_url_consumer'])
@@ -123,7 +124,9 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             self.assertEqual(directory['boolean'],0)
             exists=next(e for e in record['events'] if e['kind']=='actual_exists_return')
             self.assertTrue(exists['owner']['stack_matches']);self.assertTrue(exists['owner']['lifetime_matches'])
-            self.assertTrue(any(e['kind']=='defaults_system_return' for e in record['events']))
+            outer=next(e for e in record['events'] if e['kind']=='defaults_system_return')['outer']
+            self.assertTrue(outer['lifetime_matches']);self.assertTrue(outer['stack_matches'])
+            self.assertEqual(outer['entry']['site'],system_pc)
             self.assertIn('backtrace',record['final_user_wait'])
             task=next(t for t in record['final_user_wait']['tasks'] if t['tid']==child.pid)
             self.assertIn('stat',task)
@@ -241,6 +244,9 @@ class StagingTests(__import__('unittest').TestCase):
         self.assertEqual(len(c['stages']['lsd_entry']['static_add']),4)
         self.assertFalse(c['stages']['system_path_call']['selected_only'])
         self.assertEqual(c['stages']['system_path_call']['vm'],0xc0f99)
+        self.assertIn('defaults_system_call',c['stages']['lsd_entry']['static_add'])
+        self.assertEqual(c['stages']['defaults_system_call']['vm'],0x16ff9b)
+        self.assertEqual(c['stages']['defaults_system_call']['static_add'],['system_path_call'])
         self.assertEqual(c['stages']['system_path_return']['vm'],0xc0f9e)
         self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=0)),'system_path_error')
         self.assertEqual(eval(c['stages']['system_path_return']['next_stage'],dict(rax=1)),'path_copy_call')
