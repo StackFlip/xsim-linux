@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim has no authenticated bootstrap callback joined to the helper's pending request, and the helper terminates on SIGALRM before an lsd child appears.
-Evidence: .cache/evidence/filesystem-identity-helper-first-send-20261029-r5/report.md
-Next: Authenticate the receiver of the helper's destination port for bootstrap lookup404, then join the actual handler entry and return before the unreached spawn request.
+Blocker: Original launchd_sim's helper lookup reaches a host launchd-owned port queue with no observed copy-out before the helper terminates on SIGALRM and no lsd child appears.
+Evidence: .cache/evidence/filesystem-identity-lookup-receiver-20261029-r6/report.md
+Next: Prove the fresh host launchd-owned queue's receive-set membership and actual dequeue before selecting its handler or changing any backend.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -248,5 +248,38 @@ request join. Final helper command exits1 after126.923seconds and GDB reports
 SIGALRM termination, with no original function return. Commit remains pending coordinator. Only
 seven allowlisted files are returned unstaged. Other-owner and shared sources
 remain untouched. No delegate or fallback; the saved GLM restriction remains.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Fresh lookup receiver ownership, 2026-10-29
+
+Evidence: `.cache/evidence/filesystem-identity-lookup-receiver-20261029-r6/report.md`.
+The corrected second replay joins helper118/birth2653839's fresh local2307 send
+right, generation3, to server port0x7de5dc030470 and host `/sbin/launchd` Linux38/
+birth2649376, audit PID1/version2, receive name6663/generation7. Process/task
+back-pointers and both PID namespaces authenticate. The request body matches
+between the188-byte helper send and196-byte expanded server message, with the exact parent
+label. Queue send returns0 and leaves one queued message at sequence0. No matching
+copy-out is observed through140seconds and real server detach. This proves queue
+ownership and enqueue, not an actual handler or original parent advancement.
+The helper terminates on SIGALRM, command exit1 after124.264seconds; parent records
+254 transport pairs and detaches. No lsd, message704, original CSI/VolumeID/FSNode
+receiving or acceptance advance is observed.
+
+Both attempts remain. run1's raw port evidence is retained but its Linux process
+attribution is unqualified because audit and Linux PIDs differ. Final synthetic
+qualification deliberately distinguishes these PIDs and passes17 affected checks,
+including real copy-in/send/copy-out, ordinary signals, breakpoint trap and fault.
+No broad discovery or staged hook repeats; full-suite failures remain. Enumeration
+is explicitly not run with an unstaged probe; latest retained result stays-13,
+with no omitted rows. Same candidate8f06def6/fir5p, no rebuild, new prefix, Apple
+edit or backend change. The predecessor report, seven hashes and three independent
+stopped restorations verify. Both current restoration receipts and independent stopped readbacks pass for
+ten providers, the accepted marker and absent added dependency; owner stopped. Historical timestamp, failed
+capture and provenance limits remain. Only five allowlisted files are returned
+unstaged; commit and normal hook remain pending coordinator. Other-owner/shared
+changes are untouched. Saved GLM small-task-only restriction through
+2026-11-02T10:00Z remains; no delegate or fallback.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

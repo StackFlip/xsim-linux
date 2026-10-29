@@ -419,7 +419,7 @@ def recipient_inner(action):
     durable_json(DATA/'server-before-alias.json',dict(mountinfo=before))
     checked_reverse('server-runtime-alias',ns+['mount','--bind',str(runtime),'/ios-mount'])
     try:
-        record('server-component',ns+direct_loader_command(DATA/'probe/identity-probe',None,prefix)+['/Volumes/SystemRoot'+str(runtime)],40)
+        durable_json(DATA/'enumeration-not-run.json',dict(fresh_result=False,retained_result=-13,omitted_rows=False,reason='No per-run authored probe staged; retain predecessor enumeration only.'))
         caller=env+['timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
         record('load-original-parent',caller+['load','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
         record('parent-list',caller+['list'],75)
@@ -638,9 +638,28 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
     durable_json(directory/'launch-config.json',config)
     durable_json(directory/'shellspawn-boundary.json',dict(process=targets[0],stat=(proc/'stat').read_text(),maps=(proc/'maps').read_text()))
     import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        receiver=pool.submit(observe_bootstrap_receiver)
+        wait_observer_ready(DATA/'receiver/armed',receiver,15)
         observation=pool.submit(record,'helper-launch-observer',['env','XSIM_HELPER_LAUNCH='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],150)
         wait_observer_ready(directory/'launch-ready',observation,10)
         result=record('original-request',command,150)
         observation.result()
+        receiver.result()
         return result
+
+
+def observe_bootstrap_receiver():
+    """Same owned, hash-authenticated server; arm before unchanged helper launch."""
+    from tools.build_filesystem_identity import sha
+    observer=Path('/workspace/tools/observe_filesystem_identity_receiver.py')
+    receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
+    if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('receiver qualification mismatch')
+    identity=json.loads((DATA/'server-identity.json').read_text())
+    proc=Path('/proc',str(identity['process']['pid']))
+    stat=(proc/'stat').read_text()
+    if sha(proc/'exe')!=sha(CANDIDATE/'darlingserver'):raise RuntimeError('receiver server image mismatch')
+    directory=DATA/'receiver';directory.mkdir()
+    config=dict(directory=str(directory),starttime=stat[stat.rindex(')')+2:].split()[19],sha256=sha(proc/'exe'),seconds=140)
+    durable_json(directory/'config.json',config)
+    return record('receiver-observer',['env','XSIM_RECEIVER_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],150)
