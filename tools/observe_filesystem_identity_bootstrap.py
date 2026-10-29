@@ -1,0 +1,156 @@
+"""Bounded authenticated transport and original XPC callback observer."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+import subprocess
+import time
+
+
+def configure(pid, directory, helper=None):
+    from xsim.macho import MachO
+    maps=Path('/proc',str(pid),'maps').read_text()
+    sites=[];images={}
+    selected=[('/usr/lib/system/libsystem_kernel.dylib',['_dserver_rpc_mach_msg_overwrite'])]
+    if helper is None:selected.append(('/RuntimeRoot/usr/lib/system/libxpc.dylib',[]))
+    for suffix,symbols in selected:
+        row=next(l.split(maxsplit=5) for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
+        path=Path('/proc',str(pid),'root')/row[5].lstrip('/')
+        if not path.exists() and suffix.endswith('libsystem_kernel.dylib'):
+            path=Path('/usr/libexec/darling/usr/lib/system/libsystem_kernel.dylib')
+        raw=path.read_bytes();m=MachO(raw);pin=hashlib.sha256(raw).hexdigest()
+        images[row[5]]=dict(sha256=pin,aliases=[str(path)])
+        offsets=[('transport',m.symbols[symbols[0]])] if symbols else [('block_call',0xe875),('function_call',0xe890),('reply_call',0x1b41b)]
+        for name,vm in offsets:
+            off=raw.find(m.data[:32])+m.file_offset(vm)
+            address=int(row[0].split('-')[0],16)+off-int(row[2],16)
+            sites.append(dict(name=name,address=address,path=row[5],sha256=pin,aliases=[str(path)]))
+    suffix='/bootstrap-runtime-launch' if helper else '/RuntimeRoot/sbin/launchd_sim'
+    parent=next(l.split(maxsplit=5)[5] for l in maps.splitlines() if l.endswith(suffix) and 'x' in l.split()[1])
+    image=Path(helper) if helper else Path('/proc',str(pid),'root')/parent.lstrip('/')
+    images[parent]=dict(sha256=hashlib.sha256(image.read_bytes()).hexdigest(),aliases=[str(image)])
+    raw=Path('/proc',str(pid),'stat').read_text()
+    return dict(pid=pid,starttime=raw[raw.rindex(')')+2:].split()[19],sites=sites,images=images,directory=str(directory),seconds=145)
+
+
+def run():
+    import gdb
+    sys.path.insert(0,'/workspace')
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+    from tools.observer_mapped_image import checked_image_site
+    c=json.loads(os.environ['XSIM_BOOTSTRAP_CONFIG']);out=Path(c['directory'])
+    inf=gdb.selected_inferior();events=out/'events.jsonl'
+    def birth(path):
+        raw=Path(path,'stat').read_text();return raw[raw.rindex(')')+2:].split()[19]
+    assert birth('/proc/%d'%inf.pid)==c['starttime']
+    def emit(kind,**fields):
+        t=gdb.selected_thread();key=list(t.ptid) if t else []
+        row=dict(kind=kind,unix=time.time(),thread=key,process_birth=c['starttime'],thread_birth=birth('/proc/%d/task/%d'%(inf.pid,key[1])) if key else None,**fields)
+        with events.open('a') as f:f.write(json.dumps(row)+'\n');f.flush()
+    def reg(n):return int(gdb.parse_and_eval('$'+n))
+    def memory(a,n):return bytes(inf.read_memory(a,n))
+    def word(a):return struct.unpack('<Q',memory(a,8))[0]
+    validated={}
+    def auth(a):
+        if a in validated:return validated[a]
+        maps=Path('/proc',str(inf.pid),'maps').read_text()
+        row=next(l.split(maxsplit=5) for l in maps.splitlines() if len(l.split(maxsplit=5))==6 and int(l.split()[0].split('-')[0],16)<=a<int(l.split()[0].split('-')[1],16))
+        pin=c['images'].get(row[5])
+        if pin is None:raise ValueError('unconfigured caller image '+row[5])
+        result=checked_image_site(inf.pid,maps,row[5],a,pin['sha256'],memory,pin['aliases'])
+        validated[a]=result;emit('site',site=result);return result
+    def packet(a,n):
+        if n<24 or not a:return None
+        raw=memory(a,min(n,65536));bits,size,remote,local,voucher,mid=struct.unpack_from('<IIIIIi',raw)
+        ool=[]
+        if bits&0x80000000 and len(raw)>=28:
+            count=struct.unpack_from('<I',raw,24)[0];offset=28
+            for _ in range(min(count,16)):
+                if offset+12>len(raw):break
+                typ=raw[offset+11]
+                if typ==0:offset+=12;continue
+                if typ!=1 or offset+16>len(raw):break
+                ptr=word(a+offset);length=struct.unpack_from('<I',raw,offset+12)[0]
+                if 0<length<=65536:ool.append(dict(address=ptr,size=length,hex=memory(ptr,length).hex()))
+                offset+=16
+        return dict(address=a,capacity=n,bits=bits,size=size,remote=remote,local=local,id=mid,hex=raw.hex(),ool=ool)
+    def snapshot():
+        rows=[]
+        for thread in inf.threads():
+            thread.switch();regs={n:reg(n) for n in ['rip','rsp','rbp','rdi','rsi','rdx','rcx','r8','r9','rax']}
+            frames=[];fp=regs['rbp']
+            for _ in range(48):
+                try:
+                    nxt,pc=struct.unpack('<QQ',memory(fp,16))
+                    try:proof=auth(pc)
+                    except Exception as error:proof=dict(error=str(error))
+                    frames.append(dict(fp=fp,return_pc=pc,authentication=proof))
+                    if not fp<nxt<fp+1048576:break
+                    fp=nxt
+                except (gdb.error,OverflowError):break
+            rows.append(dict(thread=list(thread.ptid),birth=birth('/proc/%d/task/%d'%(inf.pid,thread.ptid[1])),registers=regs,frames=frames,stack=memory(regs['rsp'],256).hex()))
+        emit('snapshot',tasks=rows,maps=Path('/proc',str(inf.pid),'maps').read_text())
+    pending={};callbacks={};breaks=[];failure=[]
+    class BP(gdb.Breakpoint):
+        def __init__(self,a,kind,expected=None):
+            auth(a);super().__init__('*%d'%a,internal=True);self.kind=kind;self.expected=expected;breaks.append(self)
+        def stop(self):
+            try:
+                key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
+                if self.expected and (key,rsp)!=self.expected:return False
+                kind=self.kind
+                if kind=='transport':
+                    caller=word(rsp)
+                    try:caller_auth=auth(caller)
+                    except Exception as e:caller_auth=dict(error=str(e),address=caller)
+                    entry=dict(options=reg('rsi'),send=reg('rdx'),receive=reg('rcx'),port=reg('r8'),buffer=word(rsp+16) or reg('rdi'),caller=caller,caller_auth=caller_auth,rsp=rsp)
+                    entry['packet']=packet(reg('rdi'),entry['send']) if entry['options']&1 else None
+                    pending[key]=entry;emit('transport_entry',entry=entry)
+                    BP(caller,'transport_return',(key,rsp+8))
+                elif kind=='transport_return':
+                    entry=pending.pop(key,None)
+                    emit(kind,entry=entry,result=reg('rax'),response=packet(entry['buffer'],entry['receive']) if entry and reg('rax')==0 and entry['options']&2 else None);self.enabled=False
+                elif kind in ('block_call','reply_call','function_call'):
+                    target=reg('rcx') if kind=='function_call' else word(reg('rdi')+16)
+                    length=2 if kind=='function_call' else 3
+                    callbacks[(key,rsp)]=dict(target=target,call=reg('rip'),arguments={n:reg(n) for n in ('rdi','rsi','rdx')})
+                    emit(kind,callback=callbacks[(key,rsp)])
+                    BP(target,'callback_entry',(key,rsp-8));BP(reg('rip')+length,'callback_return',(key,rsp))
+                elif kind=='callback_entry':emit(kind,callback=callbacks.get((key,rsp+8)),saved_return=word(rsp));self.enabled=False
+                elif kind=='callback_return':emit(kind,callback=callbacks.pop((key,rsp),None),rax=reg('rax'));self.enabled=False
+            except Exception as error:
+                failure.append(str(error));emit('error',error=str(error));return True
+            return False
+    for cmd in ['set pagination off','set confirm off','set print thread-events off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
+    timer=None
+    try:
+        snapshot()
+        for site in c['sites']:BP(site['address'],site['name'])
+        emit('armed',maps=Path('/proc',str(inf.pid),'maps').read_text())
+        (out/'armed').touch()
+        if c.get('fixture_go'):Path(c['fixture_go']).touch()
+        timer=subprocess.Popen(['python3',str(Path(__file__).resolve()),'--interrupt',str(os.getpid()),str(c['seconds'])])
+        resume='continue'
+        while inf.pid:
+            gdb.execute(resume)
+            if not inf.pid:break
+            sig=int(gdb.parse_and_eval('$_siginfo.si_signo'))
+            emit('signal',signal=sig)
+            if failure or sig!=5:break
+            resume='signal SIGTRAP'
+    except BaseException as error:emit('error',error=repr(error))
+    finally:
+        if timer:
+            timer.terminate();timer.wait()
+        for bp in breaks:
+            if bp.is_valid():bp.delete()
+        if inf.pid:
+            snapshot()
+            emit('detach',pending=list(pending.values()),callbacks=list(callbacks.values()),result=gdb.execute('detach',to_string=True))
+
+if __name__=='__main__':
+    if len(sys.argv)>1 and sys.argv[1]=='--interrupt':
+        time.sleep(float(sys.argv[3]));os.kill(int(sys.argv[2]),2)
+    else:run()

@@ -90,3 +90,17 @@ class EvidenceRunnerTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):runner.prepare_run_prefix(root/'other')
             with patch.object(runner,'REUSE_RECEIPT',None):
                 with self.assertRaises(RuntimeError):runner.prepare_run_prefix(prefix)
+
+    def test_staging_requires_observer_readiness(self):
+        from concurrent.futures import Future
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as d:
+            p=Path(d)/'armed';f=Future();f.set_result(0)
+            with self.assertRaisesRegex(RuntimeError,'before arming'):runner.wait_observer_ready(p,f,1)
+            p.touch();runner.wait_observer_ready(p,f,1)
+
+    def test_bootstrap_boundary_requires_executable_parent_and_transport(self):
+        suffixes=['/RuntimeRoot/sbin/launchd_sim','/RuntimeRoot/usr/lib/system/libxpc.dylib','/usr/lib/system/libsystem_kernel.dylib']
+        rows=['1000-2000 r-xp 0000 00:01 1 '+s for s in suffixes]
+        self.assertTrue(runner.bootstrap_maps_ready('\n'.join(rows)))
+        self.assertFalse(runner.bootstrap_maps_ready('\n'.join(rows[:2])))
+        self.assertFalse(runner.bootstrap_maps_ready('\n'.join(rows).replace('r-xp','r--p')))

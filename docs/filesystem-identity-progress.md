@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim completes its main dispatch setup and its compatibility event manager exchanges semaphore requests, but the bootstrap spawn helper exits1 without an observed lsd child or an identified pending bootstrap callback.
-Evidence: .cache/evidence/filesystem-identity-parent-operation-20261029-r3/report.md
-Next: Authenticate the pending bootstrap message destination and original callback entry/return before diagnosing a backend or measuring lsd filesystem selection.
+Blocker: Original launchd_sim has no authenticated bootstrap callback joined to the helper's pending request, and the helper terminates on SIGALRM before an lsd child appears.
+Evidence: .cache/evidence/filesystem-identity-bootstrap-request-20261029-r4/report.md
+Next: Capture the helper's first bootstrap send and authenticate its caller chain, destination and original launchd_sim handler entry and return.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -182,5 +182,34 @@ three signal-observer failures remain. Ten provider hashes and accepted marker
 are independently restored, added dependency absent, xsim-native stopped.
 Only the five allowed files are returned. No shared-index mutation, commit or
 push. Commit pending coordinator. No provider stop or delegation occurred.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Bootstrap request observation, 2026-10-29 continuation
+
+Evidence: `.cache/evidence/filesystem-identity-bootstrap-request-20261029-r4/report.md`.
+The same candidate8f06def6 and fir5p execute three bounded original windows.
+run1 fails staging before the helper; run2 records248 parent transport pairs but
+its observer times out; run3 records244 pairs and real parent detach. Parent
+attachment now follows observed executable mapping readiness, before the actual
+helper invocation, instead of a12-second delay. Births and raw mapped-site proofs
+are retained. No configured original libxpc callback executes. These probes do
+not cover every launchd MIG/bootstrap handler.
+
+The final helper observer authenticates its current provider PCs and authored
+helper caller, but attaches after the pending receive began. Its intermediate
+library callers and current request bytes remain unqualified. It observes helper
+termination by SIGALRM; command exit1 is not an original function return. No lsd,
+selected filesystem request, CSI, VolumeID, FSNode, receiving or acceptance advance.
+No backend repair. Successful semaphore traffic remains a component success.
+Current complete public enumeration returns-13; no inaccessible row is omitted.
+
+Final synthetic qualification passes13 checks, including callback/transport
+entry/return, ordinary signals, real fault and timed detach. Full discovery times
+out at600seconds with failure markers, so whole-suite green is unproved. All
+failed preparations and original windows remain in fresh DATA evidence; r3's two
+attempts and mapped-provider hashing gap are preserved. Final restoration and independent stopped readback pass for all ten providers,
+the accepted marker and absent added dependency; xsim-native is stopped. No staging, commit or
+push; commit pending coordinator. Other-owner work is untouched.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

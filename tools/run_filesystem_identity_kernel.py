@@ -304,6 +304,7 @@ CANDIDATE=PRECEDING/'diagnostic-provider-r2'
 RUN_PREFIX=None
 REUSE_RECEIPT=None
 PARENT_QUALIFICATION=None
+BOOTSTRAP_QUALIFICATION=None
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -427,7 +428,26 @@ def recipient_inner(action):
         command=relocate(spec['exact_command'])
         command=[v.replace(str(LARGE/'bootstrap-container-manager-startup-20261027-r1/capture/caller'),str(DATA/'caller')) for v in command]
         (DATA/'caller').mkdir()
-        if PARENT_QUALIFICATION:
+        if BOOTSTRAP_QUALIFICATION:
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                import threading
+                stop=threading.Event()
+                births=pool.submit(capture_bootstrap_births,stop)
+                observer=pool.submit(observe_bootstrap_parent)
+                try:wait_observer_ready(DATA/'bootstrap/armed',observer,25)
+                except BaseException:
+                    stop.set();births.result();raise
+                durable_json(DATA/'request-staging-boundary.json',dict(unix=time.time(),observer_armed=True,command=command))
+                helper_observer=pool.submit(observe_bootstrap_helper,spec['helper'],spec['helper_sha256'])
+                request=pool.submit(record,'original-request',command,150)
+                try:
+                    request.result()
+                    observer.result()
+                    helper_observer.result()
+                finally:
+                    stop.set();births.result()
+        elif PARENT_QUALIFICATION:
             import concurrent.futures
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
                 request=pool.submit(record,'original-request',command,150)
@@ -468,7 +488,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)
@@ -542,3 +562,88 @@ def observe_pending_parent():
     config=dict(starttime=raw[raw.rindex(')')+2:].split()[19],image=paths.pop(),sha256=json.loads((DATA/'original-pins.json').read_text())['launchd_sim'],seconds=0)
     durable_json(DATA/'parent-observation-boundary.json',dict(config=config,stat=raw,maps=(proc/'maps').read_text(),request_issued=True,unix=time.time()))
     record('parent-current-operation',['env','XSIM_PARENT_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],30)
+
+
+def wait_observer_ready(path,future,seconds):
+    deadline=time.monotonic()+seconds
+    while not path.exists():
+        if future.done():
+            future.result()
+            raise RuntimeError('observer exited before arming')
+        if time.monotonic()>deadline:raise RuntimeError('observer arming deadline')
+        time.sleep(.02)
+
+
+def observe_bootstrap_parent():
+    from tools.build_filesystem_identity import sha
+    from tools.observe_filesystem_identity_bootstrap import configure
+    observer=Path('/workspace/tools/observe_filesystem_identity_bootstrap.py')
+    receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
+    if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('bootstrap qualification mismatch')
+    deadline=time.monotonic()+20
+    while True:
+        targets=[]
+        for proc in Path('/proc').iterdir():
+            if not proc.name.isdigit():continue
+            try:
+                maps=(proc/'maps').read_text()
+                if bootstrap_maps_ready(maps):targets.append(proc)
+            except (FileNotFoundError,ProcessLookupError):continue
+        if len(targets)>1:raise RuntimeError('ambiguous original parent')
+        if targets:break
+        if time.monotonic()>deadline:raise RuntimeError('original parent staging deadline')
+        time.sleep(.05)
+    directory=DATA/'bootstrap';directory.mkdir()
+    config=configure(int(targets[0].name),directory)
+    pin=json.loads((DATA/'original-pins.json').read_text())['launchd_sim']
+    if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('parent pin mismatch')
+    durable_json(directory/'config.json',config)
+    return record('bootstrap-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],160)
+
+
+def capture_bootstrap_births(stop):
+    from tools.run_bootstrap_lsd_user_container import census
+    seen=set()
+    with (DATA/'bootstrap-births.jsonl').open('x') as stream:
+        while not stop.is_set():
+            for p in census():
+                try:
+                    proc=Path('/proc',str(p['pid']))
+                    maps=(proc/'maps').read_text()
+                    if '/RuntimeRoot/' not in maps:continue
+                    tasks={t.name:(t/'stat').read_text() for t in (proc/'task').iterdir()}
+                    key=(p['pid'],p['start'],tuple(tasks))
+                    if key in seen:continue
+                    seen.add(key)
+                    stream.write(json.dumps(dict(unix=time.time(),process=p,maps=maps,tasks=tasks))+'\n');stream.flush()
+                except (FileNotFoundError,ProcessLookupError):continue
+            stop.wait(.1)
+
+
+def bootstrap_maps_ready(maps):
+    required=['/RuntimeRoot/sbin/launchd_sim','/RuntimeRoot/usr/lib/system/libxpc.dylib','/usr/lib/system/libsystem_kernel.dylib']
+    return all(any(l.endswith(suffix) and 'x' in l.split()[1] for l in maps.splitlines()) for suffix in required)
+
+
+def observe_bootstrap_helper(helper,pin):
+    from tools.observe_filesystem_identity_bootstrap import configure
+    deadline=time.monotonic()+20
+    while True:
+        targets=[]
+        for proc in Path('/proc').iterdir():
+            if not proc.name.isdigit():continue
+            try:
+                maps=(proc/'maps').read_text()
+                if any(l.endswith('/bootstrap-runtime-launch') and 'x' in l.split()[1] for l in maps.splitlines()) and any(l.endswith('/usr/lib/system/libsystem_kernel.dylib') and 'x' in l.split()[1] for l in maps.splitlines()):targets.append(proc)
+            except (FileNotFoundError,ProcessLookupError):continue
+        if len(targets)>1:raise RuntimeError('ambiguous actual helper')
+        if targets:break
+        if time.monotonic()>deadline:
+            durable_json(DATA/'helper-staging-limit.json',dict(observed=False,unix=time.time()));return
+        time.sleep(.01)
+    directory=DATA/'bootstrap-helper';directory.mkdir()
+    config=configure(int(targets[0].name),directory,helper)
+    if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('helper pin mismatch')
+    config['seconds']=125
+    durable_json(directory/'config.json',config)
+    return record('bootstrap-helper-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x','/workspace/tools/observe_filesystem_identity_bootstrap.py'],140)
