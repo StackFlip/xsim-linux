@@ -29,32 +29,31 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed display `dcda070`,
-kernel `8675e6c`, auxiliary `a96f29a` and HID auxiliary `0e4b885` on 2026-10-29,
-from metrics checkpoint `d348fa4`. Display r9 joins original lsd's actual Foundation
-NSCocoaErrorDomain/4099 constructor to the installation error callback and incomplete
-seeding, after the same connection's installd lookup returns raw3 with port0; whether
-routine804's raw3 comes from the bootstrap pipe or an internal reply error, and the
-mapdb Cocoa4097 endpoint join, are unmeasured. Kernel r15 attaches to an authenticated
-trampoline (receiver73) already pending in recvmsg after request704, with no normal
-reply, final404 replay, 705 or lsd; r14's final404 selection and launchctl wait, r12's
-705 and r13's identities stay the farther witnesses, and capture latency is unmeasured.
-Auxiliary r12 launches zero originals: its frozen export lacked `tools/disk_floor.py`,
-so the guard exits2 before candidate-start; r10 stays the frontier. HID r7 launches
-zero originals: strict multithread qualification records rt4/trap12 against 4/4 and
-refuses, so the live guard stays; server6816/host6831 idle checks pass
-independently during r7. At `0e4b885` on 2026-10-29, results from the dispatched display r10,
-kernel r16 and auxiliary r13 rounds, and any later HID round, are not committed and
-stay excluded. The read-only
+The [current inventory](current-blockers.md) includes committed display `c70a61a`
+(r10) and HID auxiliary `330fe3c` (r8) on 2026-10-29, from metrics checkpoint
+`5735a39`. Display r10 resolves r9's open distinction: original lsd's installd
+bootstrap pipe returns0 with an internal reply whose executed error getter returns3,
+then the outer lookup returns3/port0 and the same request reaches Foundation4099 and
+incomplete seeding; the server namespace producer, exact3-to4099 translation, byref
+forwarding and mapdb Cocoa4097 endpoint join stay unmeasured. HID r8 passes strict26
+qualification before one original: both Mach702 requests reach server copyout entries
+and the registrar's find-before3/register0/find-after0 succeeds; parent main,
+backboardd startup and HID delivery stay unmeasured. Kernel r15 `8675e6c` and
+auxiliary r12 `a96f29a` stay those owners' latest integrated scopes. At `330fe3c` on
+2026-10-29, the returned kernel r16 and auxiliary r13 results are under review
+without a commit, and the later HID r9 and display r11 rounds have no commit; all four,
+and uncommitted working-tree source, stay excluded. The read-only
 [full-suite classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
 still names the four baseline failures and adds no full-suite claim.
 Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12
 remaining across 18 daily rows. October 29 adds one and clears one; GUI acceptance
 stays 0/4. See the decisions for
+[display r10](#display-installation-pipe-internal-reply-r10-2026-10-29) and
+[HID r8](#hid-auxiliary-qualified-registration-r8-2026-10-29); earlier scopes are in
 [display r9](#display-installation-error-lookup-r9-2026-10-29),
 [kernel r15](#kernel-trampoline-receive-wait-r15-2026-10-29),
-[auxiliary r12](#auxiliary-export-dependency-refusal-r12-2026-10-29) and
-[HID r7](#hid-auxiliary-multithread-qualification-refusal-r7-2026-10-29); earlier scopes are in
+[auxiliary r12](#auxiliary-export-dependency-refusal-r12-2026-10-29),
+[HID r7](#hid-auxiliary-multithread-qualification-refusal-r7-2026-10-29),
 [HID r5](#hid-auxiliary-registrar-message702-r5-2026-10-29),
 [kernel r14](#kernel-post-spawn-queue-selection-r14-2026-10-29),
 [auxiliary r11](#auxiliary-incomplete-pointed-request-r11-2026-10-29),
@@ -3828,6 +3827,119 @@ without relaxing the4/4 assertions, then qualify the exact controller before
 measuring message702's receive owner and the parent's remaining loader work.
 
 Across all four sections: zero new and zero cleared; counts remain75 new,63 cleared,
+12 remaining across18 daily rows; October29 has one new and one clear, GUI0/4.
+Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p receiving holds, the r10
+eleven-versus-ten and r11 timeout130 corrections, the full-suite baseline correction,
+and every prior hold. Saved provider stops and the GLM small-task restriction
+until2026-11-02T10:00Z persist.
+
+## Display installation pipe internal reply r10, 2026-10-29
+
+Offline reconciliation from metrics `5735a39` integrates two committed results in
+commit order, one section each: display r10 `c70a61a` (this section) and HID r8
+`330fe3c`. At `330fe3c` on 2026-10-29, the returned kernel r16 and auxiliary r13
+results are under review without a commit, and the later HID r9 and display r11 rounds
+have no commit; all four are excluded, as is uncommitted working-tree source. The entry
+HTML SHA-256 `7e28bab6e5a4baab66ac33f51ae525b7c5d17c9ae562012f14bf39752f783db4` is
+preserved read-only at `.cache/large/coordinator-blocker-entry-5735a39/entry.html`,
+with receipt `.cache/evidence/coordinator-blocker-live-results-20261029-r1/entry-receipt.json`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/display-installation-pipe-result-20261029-r10/{report.md,coordinator-review.json,coordinator-integration.json,installation-pipe-join.json,allattempts.json,coordinator-staged-hook.json}`.
+Source and note are pinned to git `c70a61a`.
+
+Measured. One original capture, original2 (host exit0 after1005.448 s), authenticates
+original lsd17363/birth4096252 (image c80519c2) and retains125 events,132 instruction/
+image validations and24 joins. Foundation connection140666796526896 creates the XPC
+connection that selects com.apple.mobile.installd/type2/handle1000/lookup-handle0/
+flags0; executed dictionary setters join request140667870483088 through routine804,
+the pipe call/entry/pack and the wire exchange (176-byte request, message ID
+0x40000324; return0 with a108-byte reply). The pipe returns0 with internal reply
+137266635754800; the executed int64 getter for `error` returns3 and libxpc releases
+that same reply with saved3. Outer consumers return3 with nil reply-out and the
+lookup returns3/port0, so nil outer reply is not pipe transport failure. The same
+connection's proxy/completion joins Foundation's NSCocoaErrorDomain/4099 constructor,
+the installation callback, store, scan01 to00, enumeration Boolean0 and
+setSeedingComplete:NO before the worker returns.
+
+Limits. The bootstrap server's namespace lookup that writes error3, its peer and
+backend are unmeasured; no numeric protocol field authenticates a peer and3 is not
+decoded. The exact3-to4099 translation instruction and initial stack-byref forwarding
+are not sampled. Only128 bytes of each wire buffer are retained. The mapdb Cocoa4097
+endpoint join stays unmeasured; FULLPATH/Cocoa256/POSIX45 stays separate. Original1
+launches no lsd (authored acquire exit1). Broader observation_qualified stays false;
+three managed removal errors, the candidate cleanup-deadline miss despite eventual
+ECHILD,29 discovery refusals and the128 MiB backend truncation remain. Two independent
+restoration refusals (reused final-mach directory; missing socket link) are retained.
+
+Verification. Both owned sources and the progress note match git `c70a61a` and the
+review/integration hashes; the three returned evidence hashes, the raw gdb output and
+both114-check pre-attach receipts verify. The coordinator's normal staged hook ran118
+tests on staged tree b55c7e5e (exit0, 86.178 s), a separate scope from the114-check
+preparations and the three affected tests; its stdout/stderr hashes verify. Automatic
+and corrected independent3 restoration authenticate supervisor17765/server17774, ten
+providers,687 assets and bridge3620498/birth3907814; this is r10's retained bridge
+lifetime, not continuity with r9's lost2975466.
+
+Count decision: zero new and zero cleared. R10 moves the held enumeration/seeding
+failure's error into the server's reply, but its producer is unmeasured and no backend
+is joined, so it is a narrower diagnosis of the obstacle r8/r9 scoped, not a distinct
+one; the lookup still fails, so nothing clears. Counted `80ebb11` FULLPATH stays open.
+Next authenticate the receiving bootstrap server and namespace lookup that produce this
+request's internal reply error3.
+
+## HID auxiliary qualified registration r8, 2026-10-29
+
+Second of the two results. Evidence:
+`.cache/evidence/display-backboardd-hid-receiver-20261029-r8/{report.md,artifacts.json,coordinator-review.json,coordinator-integration.json,measurement-summary.json,qualification2.json,coordinator-test-portability-fix.json,coordinator-staged-hook-attempt1.json,coordinator-staged-hook.json}`
+and `attempt1/`. Source and note are pinned to git `330fe3c`.
+
+Qualification. Baseline reproduces r7's expected failure; delivery1-3 fail and
+delivery4 passes. Qualification1 passes25 tests but refuses for source drift (its
+source reconstruction is labelled reconstructed, not contemporaneous). Qualification2
+passes26 frozen checks in31.843 s without skips or expectedFailure: exact rt4/trap4,
+eight hooks across two workers, receiver/copyout joins, thread create/exit, SIGSEGV
+and detach. SIGTRAP stays nopass; only stopped user traps with nonpositive si_code are
+redelivered and positive-code traps refuse.
+
+Measured, one original attempt with no replay or observer incident. Parent launchd_sim
+7402/birth4122925 maps the authenticated original image. Registrar7417 sends two
+160-byte Mach702 requests for com.apple.CoreSimulator.host.bootstrap_port from mapped
+liblaunch_sim call sites (fc04f193). Both kmsgs reach server ipc_kmsg_copyout entries;
+the first destination's audit PID257 joins the original trampoline7430, the second's
+audit253 joins parent7402. The registrar exits0 in106.841341 s with find-before3/port0,
+register0/port2307 and find-after0/port2307, without r5's alarm120; EUID1000 and
+restoration0 verify.
+
+Limits. No port-transfer mechanism, copyout return or Apple handler is inferred. A
+targeted SIGINT samples the parent in host dyld at a Network.framework pread (rax256,
+count256, offset12236288), an instrumented bound rather than storage latency or loader
+failure; LC_MAIN does not hit before the intentional detach, so parent main, backboardd
+startup and HID delivery stay unproved. Controller exit254/KeyboardInterrupt is our
+bound. Unregister/unload0 coexist with label-removal1 and retained zombies, with no
+clean-shutdown claim. Independent before/final idle checks reauthenticate current
+server6816/birth3894010 and host launchd6831/birth3894019, ten provider hashes,
+power/inhibitor, alias and read-only mounts: resource readback, not functionality. Lost
+server2545/host2560 lifetimes, r6's failed restoration1 and r7's nonqualifying
+expectedFailure stay history.
+
+Verification. Three owned files and the note match git `330fe3c` and the review; all
+137 evidence and43 large outputs in `artifacts.json` verify. The test differs by
+design: the coordinator's first normal staged hook ran8 tests on staged tree 9c53c10e
+and exits1 (19.783 s) because the mock baseline resolved through the shared `.cache`
+outside the staged ROOT. That attempt1 receipt is preserved. A post-capture test-only
+two-line fix moves the mock baseline under ROOT (b92ab47a to a29598cf); before/after
+focused receipts and1361 unchanged preservation hashes verify. The final hook ran8 on
+staged tree 20795004 (exit0, 20.129 s). The frozen26 qualification and its original test
+remain the live scope; the committed test was never used live. Receipt hashes verify.
+
+Count decision: zero new and zero cleared. R1-r7 held the registrar wait, never
+counted, inside the host endpoint registration class that cleared October13
+(`af1d8a0`), so its passage here is no numerical clear. The bounded pread is our
+sampling bound, not a failing operation, so nothing new. Next measure the parent's
+continuation and main entry after the pread, then backboardd startup.
+
+Across both sections: zero new and zero cleared; counts remain75 new,63 cleared,
 12 remaining across18 daily rows; October29 has one new and one clear, GUI0/4.
 Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p receiving holds, the r10
 eleven-versus-ten and r11 timeout130 corrections, the full-suite baseline correction,
