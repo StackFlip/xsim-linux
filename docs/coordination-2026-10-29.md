@@ -1,5 +1,34 @@
 # Coordination, 2026-10-29
 
+## Original per-user exec, consuming lookup and runtime spawn checkpoint
+
+Committed kernel `47c0d0c` uses separate parent and exec-child GDB controllers.
+One original attempt completes Linux exec into mldr, remaps host launchd and
+receives the per-user check-in reply. The exact final helper lookup404 is copied
+out to that child; its forwarded lookup receives reply504, which is copied out
+to the helper before transport return0. The helper then sends spawn704 and
+receives804 with success and returned child PID48. Request705 has no captured
+return, and neither that PID's Linux identity nor original lsd birth is proved.
+See the [report](../.cache/evidence/filesystem-identity-exec-isolation-20261029-r12/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-exec-isolation-20261029-r12/finalization.json).
+
+Qualification passes25 checks, including child unmap-before-PIE-exec and later
+parent breakpoint preservation, separately from23 normal staged checks retained
+in the [coordinator receipt](../.cache/evidence/filesystem-identity-exec-isolation-20261029-r12/coordinator-staged-hook.json).
+All three active controller source manifests and four account/provider
+restoration receipts verify; the owner ends stopped. Later child185's terminal
+register race and null-exit detach events remain distinct from the first child's
+completed exec and actual exit0. Synthetic host GDB17.2 and live container
+GDB15.1 remain separate provenance scopes.
+
+Kernel r13 is dispatched for request705 and the spawned child's continuation;
+its exact identity is in the
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/kernel-r13-dispatch.json).
+The other three owner streams continue. Opus reconciliation of this result is
+queued after the existing HID/auxiliary/display checkpoints; the last confirmed
+balance stays75/63/12 pending that decision. All four acceptance checks remain
+false, and no filesystem receiving or original lsd passage is claimed here.
+
 ## Kernel r11 reconciliation committed; HID tree refresh dispatched
 
 Metrics `b769ddb` integrates kernel `2bc9eaf` with zero new and zero cleared;
