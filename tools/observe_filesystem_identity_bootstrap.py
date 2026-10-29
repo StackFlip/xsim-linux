@@ -143,7 +143,7 @@ def run():
     pending={};callbacks={};breaks=[];failure=[];accounts={};account_pids=set()
     class BP(gdb.Breakpoint):
         def __init__(self,a,kind,expected=None):
-            auth(a);super().__init__('*%d'%a,internal=True);self.kind=kind;self.expected=expected;breaks.append(self)
+            auth(a);super().__init__('*%d'%a,internal=True);self.inferior=gdb.selected_inferior().num;self.kind=kind;self.expected=expected;breaks.append(self)
         def stop(self):
             try:
                 key=tuple(gdb.selected_thread().ptid);rsp=reg('rsp')
@@ -155,6 +155,10 @@ def run():
                         result=reg('rax')
                         if kind in ('account__fsi_get_line_return',) and result:
                             extra['line_hex']=cstring(result).hex()
+                        if kind=='account_getpwuid_return' and result:
+                            raw=memory(result,80)
+                            extra['passwd_hex']=raw.hex()
+                            extra['passwd']=dict(name=cstring(struct.unpack_from('<Q',raw,0)[0]).decode(),uid=struct.unpack_from('<I',raw,16)[0],gid=struct.unpack_from('<I',raw,20)[0],home=cstring(struct.unpack_from('<Q',raw,48)[0]).decode(),shell=cstring(struct.unpack_from('<Q',raw,56)[0]).decode())
                         if kind=='account_fopen_return' and result:
                             descriptors=list(Path('/proc',str(gdb.selected_inferior().pid),'fd').iterdir())
                             if len(descriptors)>256:raise ValueError('account descriptor bound')
@@ -217,6 +221,9 @@ def run():
                         entry['path_hex']=data.hex()
                     entry['caller']=word(rsp);entry['caller_auth']=auth(word(rsp))
                     emit(kind+'_entry',entry=entry,frames=caller_chain())
+                    if kind=='spawn' and demand and gdb.selected_inferior().num!=inf.num:
+                        demand.transition_requested=gdb.selected_inferior()
+                        return True
                     if kind!='child_exit':
                         pending[(key,kind,rsp+8)]=entry;BP(word(rsp),kind+'_return',(key,rsp+8))
                 elif kind in ('spawn_return','exec_return'):
@@ -264,7 +271,32 @@ def run():
     timer=None;demand=None
     if c.get('demand'):
         from tools.observe_filesystem_identity_demand import Demand
-        demand=Demand(emit)
+        def fork_sites(child):
+            parent=gdb.selected_inferior()
+            gdb.execute('inferior %d'%child.num,to_string=True)
+            for site in c['sites']:BP(site['address'],site['name'])
+            gdb.execute('inferior %d'%parent.num,to_string=True)
+        def exec_sites(child):
+            validated.clear()
+            for bp in breaks:
+                if bp.is_valid() and bp.inferior==child.num:bp.delete()
+            emit('exec_sites_retired',inferior=child.num)
+        cleared=set()
+        def rearm_sites(child):
+            maps=Path('/proc',str(child.pid),'maps').read_text()
+            required=['/sbin/launchd','/usr/lib/system/libsystem_kernel.dylib','/usr/lib/system/libsystem_info.dylib']
+            if not any(l.endswith('/sbin/launchd') and 'x' in l.split()[1] for l in maps.splitlines()):cleared.add(child.num)
+            if child.num not in cleared:return False
+            if not all(any(l.endswith(p) and 'x' in l.split()[1] for l in maps.splitlines()) for p in required):return False
+            config=configure(child.pid,out,host=True)
+            # A transition may relocate images but may not substitute their bytes.
+            known={v['sha256'] for v in c['images'].values()}
+            if any(v['sha256'] not in known for v in config['images'].values()):raise ValueError('transition image changed')
+            c['images'].update(config['images']);validated.clear()
+            for site in config['sites']:BP(site['address'],site['name'])
+            emit('transition_rearmed',config=config,identity=demand.identity(child))
+            return True
+        demand=Demand(emit,fork_sites,exec_sites,rearm_sites)
     try:
         snapshot()
         for site in c['sites']:BP(site['address'],site['name'])

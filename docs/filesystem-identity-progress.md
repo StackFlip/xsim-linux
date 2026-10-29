@@ -1,7 +1,7 @@
 ## Status
-Blocker: Original launchd_sim's helper lookup stays queued while host launchd's demand child scans the guest account file containing only UID 0 records, returns null for getpwuid(1000), and exits 3 before exec.
-Evidence: .cache/evidence/filesystem-identity-account-lookup-20261029-r10/report.md
-Next: Provision the intended UID 1000 guest account in a separate compatible repair, then measure lookup success, child exec and the pending consuming receive.
+Blocker: Original launchd_sim's helper lookup has no proved consuming return after host launchd's demand child resolves UID 1000 and enters spawn; the debugger loses the child's exec transition to stale parent breakpoints.
+Evidence: .cache/evidence/filesystem-identity-account-provisioning-20261029-r11/report.md
+Next: Qualify an observer that isolates parent and exec-child address spaces, then measure the child's exec/check-in and the queued lookup's consuming request/reply/return.
 
 ## Descriptor registry component, 2026-10-29
 
@@ -426,5 +426,53 @@ allowed files remain unstaged, commit pending coordinator. Saved GLM restriction
 and offline packed-layout30ae81a remain. Next repair must establish the intended
 UID1000 guest record with consistent group/home/shell, then remeasure its result,
 exec and consuming receive. No delegation, provider stop, commit or push.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Owned guest account provisioning, 2026-10-29
+
+Evidence: `.cache/evidence/filesystem-identity-account-provisioning-20261029-r11/`.
+This is an incomplete continuation of f5aafb8. Three bounded original attempts
+all return a nonnull `getpwuid(1000)` record decoded as name xsim, UID/GID
+1000/1000, home `/home/xsim`, shell `/bin/sh`. Each original caller then enters
+`posix_spawn` for `/sbin/launchd`. Attempts2/3 also reach Linux execve entry
+for the pinned mldr loader. No successful spawn return, completed exec,
+per-user check-in, matching final helper consuming receive/caller return, or
+original lsd birth/main is established. The observed next obstruction belongs
+to the debugger, not an assigned failing backend operation.
+
+The runtime Dockerfile explicitly creates and selects the named xsim account.
+The authenticated owner configuration selects xsim; the existing Linux named
+record supplies the profile, and the measured helper audit UID/GID are1000/1000.
+The inherited ubuntu UID1000 row is retained in evidence and is not selected by
+UID iteration order. Tested optional staging appends consistent guest passwd,
+master.passwd and group records, preserving unrelated baseline rows. It refuses
+conflicting names/IDs, redirected or unowned paths, hard-linked files and an
+unterminated baseline. It snapshots exact bytes/modes/owners/timestamps before
+writes, rolls back an injected post-write failure, and reverses account data
+independently of provider restoration. No Linux account or provider/kernel answer
+is changed. No home directory is created; no measured home-access failure is
+claimed. Owned account aliases are recorded; this prefix has no etc alias.
+
+All three attempts reuse stopped-entry fir5p, frozen candidate8f06def6 and
+server71be144d, without a new prefix or rebuild. Pre-attach suites pass24,25,25
+checks, including successful account decoding, fork/exec into a separate PIE
+image, ordinary signal/trap/fault handling and transactional account rollback.
+Synthetic success does not qualify the actual transition: attempt1 fails on
+child sites; attempts2/3 still insert parent raw-address sites into the replacement
+address space despite inferior scoping and separate exec-inferior mode. All
+producer records survive. The three-attempt bound closes this capture round.
+
+Attempt1's controller is stopped after capture while copying a growing server
+log; its inner command exits137 and the outer controller restores the owner.
+Attempts2/3 use a tested finite64MiB log tail with an extent receipt. Server event
+ceilings and clean-detach limitations remain explicit in the report. No receiving,
+filesystem identity, registration, PORTING, metric or GUI acceptance advance is
+claimed. r9's iokitd error, r10's timeout, the saved GLM restriction, and queued
+packed-layout30ae81a remain historical or unchanged. No broad discovery or
+private-index hook repeat, delegation, staging, commit or push. Commit and normal
+staged qualification remain pending coordinator review. Exact hashes, attempts,
+streams and independent stopped provider/account readbacks are in finalization.json.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

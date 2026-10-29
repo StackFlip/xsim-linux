@@ -297,6 +297,19 @@ def verify_stopped_owner():
             error=(DATA/label/'stderr').read_text()
             if rc!=1 or 'Could not find the file' not in error:raise RuntimeError('new dependency absence unverified')
             removed_dependencies.append(row['path'])
+    account_baseline=DATA/'account-backups/baseline.json'
+    if account_baseline.exists():
+        account_rows=[]
+        for row in json.loads(account_baseline.read_text()):
+            label='stopped-account-'+Path(row['path']).name
+            if record(label,['docker','cp',OWNER_ID+':'+row['path'],'-']):raise RuntimeError('account stopped readback failed')
+            with tarfile.open(fileobj=io.BytesIO((DATA/label/'stdout').read_bytes())) as archive:
+                members=archive.getmembers()
+                if len(members)!=1 or not members[0].isfile():raise RuntimeError('account not regular')
+                m=members[0];digest=hashlib.sha256(archive.extractfile(m).read()).hexdigest()
+                if (digest,m.mode,m.uid,m.gid)!=(row['sha256'],row['mode']&0o7777,row['uid'],row['gid']):raise RuntimeError('account stopped mismatch')
+                account_rows.append(dict(path=row['path'],sha256=digest,mode=m.mode,uid=m.uid,gid=m.gid))
+        durable_json(DATA/'independent-account-stopped-verification.json',dict(passed=True,owner_stopped=True,rows=account_rows))
     durable_json(DATA/'independent-stopped-verification.json',dict(passed=True,providers=actual,removed_dependencies=removed_dependencies,owner_stopped=True,no_install_performed=not backups.exists(),timestamp_limit='Historical initial timestamp gap remains; stopped archive readback does not claim atime or ctime restoration.'))
 
 PRECEDING=LARGE/'filesystem-identity-recipient-route-20261029-r1'
@@ -305,6 +318,7 @@ RUN_PREFIX=None
 REUSE_RECEIPT=None
 PARENT_QUALIFICATION=None
 BOOTSTRAP_QUALIFICATION=None
+ACCOUNT_PROFILE=None
 CANDIDATE_PIN='cf63e8b0af21a7945a37ab355482ac7c7763b24c80e8e9e8991a15e21647ae40'
 
 def replacement_paths(candidate=None):
@@ -345,6 +359,18 @@ def restore_targets(directory):
         st=path.stat()
         if hashlib.sha256(path.read_bytes()).hexdigest()!=row['sha256'] or (st.st_mode,st.st_uid,st.st_gid,st.st_mtime_ns)!=(row['mode'],row['uid'],row['gid'],row['mtime_ns']):raise RuntimeError('restore mismatch')
 
+def capture_server_log(source, target, limit=64*1024*1024):
+    """Snapshot a finite tail while the producer continues writing."""
+    with Path(source).open('rb') as src,Path(target).open('xb') as dst:
+        size=os.fstat(src.fileno()).st_size;start=max(0,size-limit)
+        src.seek(start);remaining=size-start
+        while remaining:
+            data=src.read(min(1024*1024,remaining))
+            if not data:raise RuntimeError('server log shrank during capture')
+            dst.write(data);remaining-=len(data)
+    durable_json(Path(str(target)+'.extent.json'),dict(original_size=size,offset=start,length=size-start,complete=start==0))
+
+
 def recipient_inner(action):
     import shutil
     import plistlib
@@ -354,7 +380,12 @@ def recipient_inner(action):
         # Container restart destroys all candidate PID and mount namespaces.
         from tools.run_bootstrap_lsd_user_container import census
         if any(p['comm'] in ['darlingserver','mldr'] and p['state'] not in ['Z','X'] for p in census()):raise RuntimeError('live candidate during restoration')
-        restore_targets(DATA/'backups')
+        try:
+            if (DATA/'account-backups/profile.json').exists():
+                from tools.stage_filesystem_identity_guest_account import restore
+                restore(DATA/'account-backups')
+        finally:
+            restore_targets(DATA/'backups')
         durable_json(DATA/'restored.json',dict(passed=True,mountinfo=Path('/proc/self/mountinfo').read_text()))
         return
     if sha(CANDIDATE/'snapshot.json')!=CANDIDATE_PIN:raise RuntimeError('candidate pin changed')
@@ -379,6 +410,10 @@ def recipient_inner(action):
             raw=source.read_bytes();account_sources[str(source)]=dict(resolved=str(source.resolve()),sha256=hashlib.sha256(raw).hexdigest(),bytes_hex=raw.hex())
         except OSError as e:account_sources[str(source)]=dict(error=str(e))
     durable_json(DATA/'account-source-inventory.json',dict(prefix=str(prefix),installed=json.loads((DATA/'installed.json').read_text()),sources=account_sources,execution_proof=False))
+    if ACCOUNT_PROFILE:
+        from tools.stage_filesystem_identity_guest_account import profile,stage
+        p=profile(Path('/etc/passwd').read_text(),Path('/etc/group').read_text(),ACCOUNT_PROFILE)
+        stage(prefix,DATA/'account-backups',p)
     marker=prefix/'.init.pid'
     if marker.exists() and not REUSE_RECEIPT:marker.rename(prefix/'.init.pid.preceding')
     runtime=DATA/'runtime';runtime.mkdir()
@@ -482,7 +517,7 @@ def recipient_inner(action):
         if (proc/'mountinfo').read_text()!=before:raise RuntimeError('server alias reversal mismatch')
         durable_json(DATA/'server-namespace-restored.json',dict(passed=True))
         log=prefix/'private/var/log/dserver.log'
-        if log.exists():shutil.copyfile(log,DATA/'dserver.log')
+        if log.exists():capture_server_log(log,DATA/'dserver.log')
     record('candidate-shutdown',env+['timeout','--kill-after=3','30','darling','shutdown'],40)
 
 
@@ -492,7 +527,7 @@ def recipient_round():
     if entry['Config']['Cmd']!=['sleep','infinity']:raise RuntimeError('unexpected container entry')
     durable_json(DATA/'controller-entry.json',entry)
     def inner_code(action):
-        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.recipient_inner('+repr(action)+')'
+        return 'from pathlib import Path;from tools import run_filesystem_identity_kernel as r;r.DATA=Path('+repr(str(DATA))+');r.CANDIDATE=Path('+repr(str(CANDIDATE))+');r.CANDIDATE_PIN='+repr(CANDIDATE_PIN)+';r.RUN_PREFIX='+('Path('+repr(str(RUN_PREFIX))+')' if RUN_PREFIX else 'None')+';r.REUSE_RECEIPT='+repr(str(REUSE_RECEIPT) if REUSE_RECEIPT else None)+';r.PARENT_QUALIFICATION='+repr(str(PARENT_QUALIFICATION) if PARENT_QUALIFICATION else None)+';r.BOOTSTRAP_QUALIFICATION='+repr(str(BOOTSTRAP_QUALIFICATION) if BOOTSTRAP_QUALIFICATION else None)+';r.ACCOUNT_PROFILE='+repr(ACCOUNT_PROFILE)+';r.recipient_inner('+repr(action)+')'
     def start(action):
         checked_reverse(action+'-start',['docker','start',OWNER_ID])
         validate_owner(inspect(),True)

@@ -17,6 +17,14 @@ class EvidenceRunnerTests(unittest.TestCase):
                 self.assertEqual(json.loads((p/'receipt.json').read_text())['command'],command)
                 with self.assertRaises(FileExistsError):runner.record('failed',command)
             finally:runner.DATA=old
+    def test_server_log_tail_has_finite_extent(self):
+        with tempfile.TemporaryDirectory(dir=runner.LARGE) as d:
+            p=Path(d);(p/'source').write_bytes(b'old-prefix-and-new-tail')
+            runner.capture_server_log(p/'source',p/'tail',8)
+            self.assertEqual((p/'tail').read_bytes(),b'new-tail')
+            receipt=json.loads((p/'tail.extent.json').read_text())
+            self.assertEqual(receipt['length'],8);self.assertFalse(receipt['complete'])
+
     def test_direct_loader_is_explicit_and_has_no_other_owner(self):
         command=runner.direct_loader_command(Path('/original/lsd'),Path('/owned/overlay'),Path('/owned/prefix'))
         self.assertEqual(command[-1],'/Volumes/SystemRoot/original/lsd')
