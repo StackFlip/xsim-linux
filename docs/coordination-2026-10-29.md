@@ -1,5 +1,25 @@
 # Coordination, 2026-10-29
 
+## HID loader capture and five-result reconciliation committed
+
+HID `f11a91b` commits the read/registrar evidence below; its normal staged hook
+passes14 checks, separately from both14-check pre-attach qualifications. The
+full-discovery timeout remains a failure without a completion count. HID r5 is
+dispatched with reduced parent tracing and the actual registrar message/caller
+as its target; see the
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/hid-r5-dispatch.json).
+
+Metrics `4bfb70f` integrates all five previously queued results, with zero new
+and zero cleared. Helper lookup consumption and spawn now have measured
+component status, while zero FSID and the other counted/held scopes remain.
+Verification covers1809 result pins,57 historical pins and the101-node tree.
+The final ignored HTML SHA-256 is
+`0d588e7f83ba7e77231cc3616af8df7582e0623b4ea2bb92d0b70b71e51d1e03`.
+Opus's next pass integrates auxiliary85ed83f, kernel9faf264 and HIDf11a91b;
+its [receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/three-result-metrics-dispatch.json)
+records the scope. Live kernel r14, auxiliary r11, display r9 and HID r5 are
+excluded. The confirmed balance stays75/63/12 with all four GUI checks false.
+
 ## HID paired loader reads and registrar alarm boundary
 
 HID r4 retains74564 completed pread entry/return pairs across two original
