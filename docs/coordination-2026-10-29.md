@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## Display R16 diagnosticd lookup return and consumer grant, 2026-10-29
+
+The [R16 report](../.cache/evidence/display-pending-lookup-name-wire-20261029-r16/report.md) and [review](../.cache/evidence/display-pending-lookup-name-wire-20261029-r16/coordinator-review.json) join fresh original lsd26529/birth5610260, the entry ASCII com.apple.diagnosticd, complete172/108-byte Mach extents, transport0, API3 and null caller reply-out on the saved same-thread return before cleanup. They do not decode an XPC dictionary/error or establish receiver, namespace, builder or installation causality. Preserve two attempts with distinct126/127 qualifications, first missing attachment, frozen599-file generations, automatic/independent accepted ten-provider/687-asset restoration, retained bridge, cleanup errors and inherited red1684/44/16.
+
+Root grants the [R17 brief](../.cache/evidence/display-pending-lookup-name-wire-20261029-r16/next-owned-brief.md)'s exact opt-in pending-route extension in tools/observe_display_database_bootstrap.py and its existing pending fixture in tests/test_display_database_bootstrap_observer.py, plus the display progress note. It measures whether the actual internal reply feeds the executed error getter or whether the lower interface returns3 first, with four active sites and unchanged timing/composition. Separate internal and caller reply slots; do not infer receiver/producer from status3. No preferences parser, controller, service/policy or provider extension is granted. This distinct consumer join precedes receiver attribution; fresh strict qualification and every launch floor are required.
+
+Kernel R23 is committed2d80be4 after separately staged postcapture controls and its R24 wake-entry child is dispatched. HID R17 remains live; auxiliary R18 review and normal-speed fixed metrics refresh are pending. The metrics stay75/63/12 andGUI0/4.
+
+
 ## Kernel R23 retained-right checkpoint and postcapture controls, 2026-10-29
 
 The [R23 report](../.cache/evidence/filesystem-identity-retained-right-805-20261029-r23/report.md) and [review](../.cache/evidence/filesystem-identity-retained-right-805-20261029-r23/coordinator-review.json) establish a stopped double-read sample: selected name9739/gen11/type4/urefs1, active object equal to the actual copyout local reply object. This is a point sample without a server IPC lock, not continuous liveness or deferred805 completion. R23 stops1/3; parent timeout, exact helper-alarm ordering, historical Demand callback and global red-suite limits remain. Demand terminal-retirement preparation and final36 qualifications are preserved with every failed preparation.

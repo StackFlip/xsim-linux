@@ -1,7 +1,49 @@
 ## Status
-Blocker: Original lsd waits in an XPC pipe operation with logging and NSError localization on its captured stack after the selected database-builder call site; installation lookup remains unobserved.
-Evidence: .cache/evidence/display-post-error-installation-caller-20261029-r15/report.md
-Next: Measure the pending lookup's actual endpoint name and request/return before diagnosing installation activation.
+Blocker: Original lsd returns API status 3 for its com.apple.diagnosticd endpoint lookup after Mach transport succeeds; the receiver and cause of that status remain unobserved.
+Evidence: .cache/evidence/display-pending-lookup-name-wire-20261029-r16/report.md
+Next: Join the executed internal interface reply and error getter to the diagnosticd lookup return before assigning its receiver or producer.
+
+## Actual pending lookup name, wire and return, 2026-10-29
+
+Fresh original lsd26529/birth5610260 requests com.apple.diagnosticd at authenticated
+libxpc entry0x3862 after the selected builder call site. Its saved continuation
+0x23488 is independently validated. Type7, handle0, lookup-handle0 and flags0
+precede routine804. At the authenticated lower mach_msg call0x242a6 it sends172
+bytes and receives108 bytes in the same message buffer on the same thread.
+Transport EAX0 is distinct from bootstrap/API EAX3 and final endpoint EAX3.
+Reply-out remains null; port and optional Boolean outputs are invalid for this
+status and are not interpreted. Entry name plus NUL matches request offset100;
+this is raw byte equality, with XPC encoding decoding still unsupported.
+
+The observer records68 events/70 mapped validations, error null and natural
+return to its saved caller before bounded detach. No inferior calls or guessed
+dictionary layout are used. The authenticated trace caller's static literal
+agrees with the executed name; symbols alone did not establish it. Builder
+callee entry, enclosing causality, installation demand, receiver namespace,
+translation/byref/port-transfer/delivery joins remain open. Whole-controller
+observation stays false; the pending-stack engine remains at24 frames.
+
+Two launcher attempts use frozen source generations:126 checks then127 checks,
+all zero failures/errors/skips. Attempt1 has no authenticated lsd attachment and
+is explicitly stopped after discovering the new flag was not forwarded; the
+corrected route uses the existing forwarded database-bootstrap gate. Synthetic
+fixtures cover wrong-thread exclusion, separate pointers/status, null/unmapped/
+truncated reply, four-site bounds, SIGRTMIN+1, int3 redelivery and real SIGSEGV.
+Preparation fixture failures and the unused source-copy refusal are retained.
+Both controllers are stopped with authenticated SIGTERM after their recorded
+observations; this is not natural daemon exit. Startup300/manager900/outer1800
+bounds, owned prefixes, overlay and provider snapshots are unchanged.
+
+Both automatic restorations pass; final independent verification passes accepted
+supervisor26854/server26863, ten providers/687 assets, accounts/inventory/input,
+Mach/quiet census and retained bridge3620498/birth3907814. Preserve two independent
+verification refusals for missing copied input receipts, then corrected pass.
+Three managed removal errors persist; observer cleanup errors are empty. Every
+launch retains passing host/OwnedTree floor receipts. Inherited full discovery
+remains red1684/44/16; no broad rerun, ledger/gate/GUI clear, staging or commit.
+
+Evidence: `.cache/evidence/display-pending-lookup-name-wire-20261029-r16/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Saved post-error caller and outer return, 2026-10-29
 

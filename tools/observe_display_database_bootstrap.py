@@ -261,4 +261,42 @@ def extend_config(c):
         dict(reply='rdi',error='r14',reply_object='opaque(rdi,512)'),remember=True)
     s['installation_endpoint_response']['remove']=['bootstrap_error_extract','bootstrap_error_extracted','bootstrap_reply_release']
     s['installation_endpoint_result']['static_add']=['installation_connected']
+    # R16 is opt-in: first selected-thread endpoint lookup after the observed
+    # builder call site. This establishes ordering, not builder causality.
+    import os
+    if (os.environ.get('XSIM_DISPLAY_PENDING_LOOKUP') == '1'
+            or os.environ.get('XSIM_DISPLAY_DATABASE_BOOTSTRAP') == '1'):
+        s['builder_request']['static_add'].append('pending_lookup')
+        def pending(name, vm, capture, following=(), **kw):
+            xpc_stage(name, vm, capture, following, selected_only=True, **kw)
+        pending('pending_lookup', 0x3862, dict(
+            name_pointer='rdi', name='string(rdi)', name_raw='opaque(rdi,128)',
+            type='rsi & 0xffffffff', handle='rdx', lookup_handle='rcx',
+            instance='r8', flags='r9', cputypes='word(rsp+8)',
+            port_out='word(rsp+16)', boolean_out='word(rsp+24)',
+            caller='word(rsp)', caller_mapping='mapping_row(word(rsp))',
+            caller_bytes='opaque(word(rsp),32)', frames='opaque(rbp,256)',
+            chain='return_chain(rbp)'), ['pending_request'], remember=True,
+            remove=['seeding_dispatch'], next_address='word(rsp)', add=['pending_return'])
+        pending('pending_request', 0x395e, dict(
+            routine='rdi & 0xffffffff', request='rsi', request_raw='opaque(rsi,128)',
+            reply_out='rdx', reply_before='opaque(rdx,8)'),
+            ['pending_response','pending_mach_call'], remember=True)
+        pending('pending_mach_call', 0x242a6, dict(
+            message='rdi', options='rsi & 0xffffffff', send_size='rdx & 0xffffffff',
+            receive_limit='rcx & 0xffffffff', receive_port='r8 & 0xffffffff',
+            timeout='r9 & 0xffffffff', notify='word(rsp) & 0xffffffff',
+            wire='mach_message(rdi)'), ['pending_mach_return'], remember=True)
+        pending('pending_mach_return', 0x242ab, dict(
+            status='rax & 0xffffffff',
+            wire='mach_message(saved["pending_mach_call"]["message"]) if (rax & 0xffffffff)==0 and (saved["pending_mach_call"]["options"] & 2) else None'),
+            remember=True)
+        pending('pending_response', 0x3963, dict(status='rax & 0xffffffff',
+            reply_slot_after='opaque(saved["pending_request"]["reply_out"],8)',
+            reply='word(saved["pending_request"]["reply_out"]) if (rax & 0xffffffff)==0 else None',
+            reply_raw='opaque(word(saved["pending_request"]["reply_out"]),128) if (rax & 0xffffffff)==0 else None'), remember=True)
+        pending('pending_return', 0, dict(status='rax & 0xffffffff',
+            port='opaque(saved["pending_lookup"]["port_out"],4) if (rax & 0xffffffff)==0 else None',
+            boolean='opaque(saved["pending_lookup"]["boolean_out"],1) if (rax & 0xffffffff)==0 else None',
+            caller='saved["pending_lookup"]["caller"]'), remember=True, once=False, finish=True)
     return c
