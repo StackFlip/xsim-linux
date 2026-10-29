@@ -69,18 +69,41 @@ def current_lifetimes(baseline):
     path='/workspace/'+str(baseline.resolve().relative_to(ROOT))
     return json.loads(subprocess.check_output(D+['python3','/workspace/tools/run_display_hid_aux.py','identity','--baseline',path],text=True))
 
-def topic_paths(post_read, parent_operation=False):
+def topic_paths(post_read, parent_operation=False, registration_first=False):
+    if registration_first:return ('display-backboardd-hid-registration-first-20261029-r17','registration-first-r17-attempt')
     if parent_operation:return ('display-backboardd-hid-parent-operation-20261029-r16','parent-operation-r16-attempt')
     return ('display-backboardd-hid-post-read-20261029-r15','post-read-r15-attempt') if post_read else ('display-backboardd-hid-proxy-exec-20261029-r14','proxy-exec-r14-attempt')
 
-def phase_marker(phase):
-    row=dict(phase=phase,monotonic=time.monotonic(),unix_time=time.time())
+def phase_marker(phase, monotonic=None):
+    row=dict(phase=phase,monotonic=time.monotonic() if monotonic is None else monotonic,unix_time=time.time())
     with (E/'controller-phases.jsonl').open('a') as out:out.write(json.dumps(row)+'\n')
     return row
 
+def open_registration_gate(evidence, command, client, service, completed, start_parent):
+    from observe_display_hid_parent import registration_success, registration_guard
+    receipt=evidence/'register-parent.json'
+    row=json.loads(receipt.read_text())
+    if not registration_success(row):
+        save('registration-refused',dict(parent_watcher_started=False,completed_monotonic=completed))
+        return False
+    gate=evidence/'registration-gate.json'
+    with gate.open('x') as out:
+        json.dump(dict(attempt=evidence.name,command=command,client=client,service=service,
+                       phase='post-registration',completed_monotonic=completed,
+                       receipt_sha256=sha(receipt),reservation_sha256=sha(evidence/'original-reserved.json')),out)
+    registration_guard(gate,evidence.name)
+    start_parent()
+    return True
+
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--registration-first',action='store_true');parser.add_argument('--parent-operation',action='store_true');parser.add_argument('--post-read',action='store_true');parser.add_argument('--initialization',action='store_true');parser.add_argument('--selection',action='store_true');parser.add_argument('--continuation',action='store_true');parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--qualification',type=Path);parser.add_argument('--baseline',type=Path);parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if options.registration_first:
+        if any((options.parent_operation,options.post_read,options.receiver,options.loader,options.parent_only,options.registrar)):parser.error('registration-first conflicts with other observation modes')
+        if not options.qualification:parser.error('registration-first requires exact qualification')
+        from observe_display_hid_receiver import validate_qualification
+        validate_qualification(options.qualification)
+        options.initialization=True
     if options.parent_operation and options.post_read:parser.error('distinct parent operation and post-read modes conflict')
     if options.parent_operation:options.initialization=True
     if options.post_read:options.initialization=True
@@ -98,17 +121,18 @@ def main():
         validate_qualification(options.qualification)
         current_lifetimes(options.baseline)
     if options.registrar and options.loader:parser.error('--registrar uses reduced parent tracing; --loader conflicts')
-    E=ROOT/('.cache/evidence/'+topic_paths(options.post_read,options.parent_operation)[0] if options.initialization else '.cache/evidence/display-backboardd-hid-credential-selection-20261029-r10' if options.selection else '.cache/evidence/display-backboardd-hid-continuation-20261029-r9' if options.continuation else '.cache/evidence/display-backboardd-hid-receiver-20261029-r8' if options.receiver else '.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/((topic_paths(options.post_read,options.parent_operation)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    E=ROOT/('.cache/evidence/'+topic_paths(options.post_read,options.parent_operation,options.registration_first)[0] if options.initialization else '.cache/evidence/display-backboardd-hid-credential-selection-20261029-r10' if options.selection else '.cache/evidence/display-backboardd-hid-continuation-20261029-r9' if options.continuation else '.cache/evidence/display-backboardd-hid-receiver-20261029-r8' if options.receiver else '.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
+    if options.registration_first:save('configuration-before',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
     labels=[];streams=[];processes=[];registered=loaded=False;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
     launch=g(BR/'launchctl-context');inject=lambda names:':'.join(g(BR/n) for n in names)
     rv=g(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous');client=g(O/'usr/lib/system/host/liblaunch_sim.dylib')
     def start(name,cmd,env=None):
         output=E/(name+'.stdout')
         if (options.continuation or options.loader or options.registrar) and (name in ('parent-observer','registrar-observer') or name.startswith('initialization-')):
-            destination=A/((topic_paths(options.post_read,options.parent_operation)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-'+name+'.stdout');output.symlink_to(destination);output=destination
+            destination=A/((topic_paths(options.post_read,options.parent_operation,options.registration_first)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-'+name+'.stdout');output.symlink_to(destination);output=destination
         out=output.open('x');err=(E/(name+'.stderr')).open('x');streams.extend([out,err]);p=subprocess.Popen(cmd,stdout=out,stderr=err,env=env);processes.append(p);save(name+'-start',dict(command=cmd,pid=p.pid,unix_time=time.time()));return p
     try:
         assert not census('originals-before')
@@ -132,9 +156,13 @@ def main():
         record('configuration-root-owner',D+['chown','-R','root:root',str(C),str(A/'device')])
         record('device-user-owner',D+['chown','-R','1000:1000',str(A/'device/data')])
         record('configuration-safe-mode',D+['chmod','-R','go-w',str(C)])
-        ready=E/'parent-ready';parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_hid_parent.py','--ready','/workspace/'+str(ready.relative_to(ROOT))]+(['--loader'] if options.loader else [])+(['--parent-operation'] if options.parent_operation else []))
-        wait_text(ready,'watching',10)
-        phase_marker('parent-observer-ready')
+        def start_parent():
+            ready=E/'parent-ready';parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_hid_parent.py','--ready','/workspace/'+str(ready.relative_to(ROOT))]+(['--loader'] if options.loader else [])+(['--parent-operation'] if options.parent_operation else [])+(['--registration-gate','/workspace/'+str((E/'registration-gate.json').relative_to(ROOT)),'--attempt',E.name] if options.registration_first else []))
+            if not options.registration_first:wait_text(ready,'watching',10)
+            phase_marker('parent-observer-started')
+            return parent_observer
+        parent_observer=None
+        if not options.registration_first:parent_observer=start_parent()
         if options.receiver:
             server=current_lifetimes(options.baseline)[0]
             save('current-identities-before-attach',current_lifetimes(options.baseline))
@@ -148,7 +176,7 @@ def main():
             start('initialization-early',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--initialization-watch','/workspace/'+str(early_ready.relative_to(ROOT))])
             wait_text(early_ready,'watching',10)
             proxy_ready=E/'proxy-ready'
-            start('initialization-proxy',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--proxy-watch','/workspace/'+str(proxy_ready.relative_to(ROOT))]+(['--post-read'] if options.post_read else [])+(['--parent-operation'] if options.parent_operation else []))
+            start('initialization-proxy',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--proxy-watch','/workspace/'+str(proxy_ready.relative_to(ROOT))]+(['--post-read'] if options.post_read else [])+(['--parent-operation'] if options.parent_operation or options.registration_first else []))
             wait_text(proxy_ready,'watching',10)
             phase_marker('initialization-observers-ready')
         reserve_original(E)
@@ -162,7 +190,7 @@ def main():
         registrar=G+ ['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']]
         if options.loader or options.registrar:
             registrar_ready=E/'registrar-ready'
-            start('registrar-observer',D+['python3','/workspace/tools/'+('observe_display_hid_registrar.py' if options.registrar else 'observe_display_hid_loader.py'),'--output',str(A/((topic_paths(options.post_read,options.parent_operation)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-registrar.trace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))]+(['--selection'] if options.selection else []))
+            start('registrar-observer',D+['python3','/workspace/tools/'+('observe_display_hid_registrar.py' if options.registrar else 'observe_display_hid_loader.py'),'--output',str(A/((topic_paths(options.post_read,options.parent_operation,options.registration_first)[1] if options.initialization else 'credential-r10-attempt' if options.selection else 'receiver-r9-attempt' if options.continuation else 'receiver-r8-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-registrar.trace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))]+(['--selection'] if options.selection else []))
             wait_text(registrar_ready,'watching',10)
         record('disk-before-registrar',['python3',str(ROOT/'tools/disk_floor.py')])
         phase_marker('registration')
@@ -173,11 +201,16 @@ def main():
                 census('during-registration-'+str(time.monotonic_ns()))
                 time.sleep(2)
             if registration.poll() is None:registration.kill();registration.wait()
+            registration_completed=time.monotonic()
             for stream in streams:stream.flush()
             save('register-parent',dict(command=registrar,exit_code=registration.returncode,elapsed_seconds=time.monotonic()-registration_tick,stdout=(E/'register-parent.stdout').read_text(),stderr=(E/'register-parent.stderr').read_text()))
-        else:record('register-parent',registrar,check=not options.continuation)
-        phase_marker('post-registration')
-        end=time.monotonic()+240;bb=None;authenticated=set()
+        else:
+            record('register-parent',registrar,check=not options.continuation)
+            registration_completed=time.monotonic()
+        completed=phase_marker('post-registration',registration_completed)['monotonic']
+        end=completed+240;bb=None;authenticated=set()
+        if options.registration_first:
+            open_registration_gate(E,registrar,client,m['parent_service'],completed,start_parent)
         startup_log=A/'oslog/com.apple.backboardd.stderr.log'
         while time.monotonic()<end:
             rows=census('census-'+str(time.monotonic_ns()))
@@ -188,15 +221,24 @@ def main():
                     if key not in authenticated:
                         record('backboardd-auth-'+str(candidate['pid']),D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--passive','--pid',str(candidate['pid']),'--birth',candidate['birth']]);authenticated.add(key)
             log=startup_log
-            if candidates and log.exists() and 'startup complete' in log.read_bytes()[startup_before[1] if log.stat().st_ino==startup_before[0] else 0:].decode(errors='replace'):
+            if options.registration_first:
+                from observe_display_backboardd_hid import startup_suffix
+                suffix=startup_suffix(log,startup_before,candidates)
+                save('startup-log-suffix',suffix)
+                if suffix['matched']:
+                    bb=next(c for c in candidates if c['pid']==suffix['matched'][0]);break
+            elif candidates and log.exists() and 'startup complete' in log.read_bytes()[startup_before[1] if log.stat().st_ino==startup_before[0] else 0:].decode(errors='replace'):
                 bb=candidates[0];break
             time.sleep(2)
         if not bb:raise RuntimeError('original backboardd startup complete not observed within 240 seconds')
         if options.initialization:
             output=E/'initialization-early.stdout'
-            if not output.exists() or '"name": "backboardd_main"' not in output.read_text():
+            from observe_display_backboardd_hid import initialization_join
+            if not output.exists() or (not initialization_join(output.read_text(),bb) if options.registration_first else '"name": "backboardd_main"' not in output.read_text()):
                 raise RuntimeError('startup log lacks executed original backboardd main join')
         save('backboardd-startup',bb)
+        if options.registration_first:
+            save('measurement',dict(backboardd=bb,acceptance=[False]*4));return
         if options.continuation and not options.initialization:
             save('measurement',dict(backboardd=bb,authenticated_births=sorted(authenticated),acceptance=[False]*4));return
         observer=start('observer',D+['python3','/workspace/tools/observe_display_backboardd_hid.py','--pid',str(bb['pid']),'--birth',bb['birth']])
@@ -218,6 +260,9 @@ def main():
         save('failure',dict(error=repr(ex),traceback=traceback.format_exc()));raise
     finally:
         phase_marker('cleanup')
+        if options.registration_first and 'startup_before' in locals():
+            from observe_display_backboardd_hid import startup_suffix
+            save('startup-log-final',startup_suffix(startup_log,startup_before,[]))
         save('cleanup-start',dict(unix=time.time(),monotonic=time.monotonic()))
         record('detach-gdb',D+['pkill','-INT','-x','gdb'],check=False)
         if registered:
@@ -238,6 +283,7 @@ def main():
         save('background-process-exits',[dict(pid=p.pid,command=p.args,exit_code=p.returncode) for p in processes])
         for f in streams:f.close()
         for path in (frame,inp):path.unlink(missing_ok=True)
+        if options.registration_first:save('configuration-final',{str(p.relative_to(C)):dict(sha256=sha(p),hex=p.read_bytes().hex()) for p in C.rglob('*') if p.is_file()})
         census('originals-final');record('final-inventory',D+['ps','-eo','pid,ppid,stat,args'])
         save('controller-exit',dict(elapsed_seconds=time.monotonic()-tick,acceptance=[False]*4))
 if __name__=='__main__':main()

@@ -120,6 +120,7 @@ def resume(parent_operation=None):
             gdb.write(kind+' '+json.dumps(dict(pid=pid,monotonic=time.monotonic(),**row))+'\n');gdb.flush()
         finish=arm_parent_read(parent_operation,proof,emit,
             lambda a,n:bytes(gdb.selected_inferior().read_memory(a,n)),lambda r:int(gdb.parse_and_eval('$'+r)))
+    gdb.write('PARENT_ARMED '+json.dumps(dict(pid=gdb.selected_inferior().pid,monotonic=time.monotonic()))+'\n')
     stopped=[]
     def stop(event): stopped.append(event)
     gdb.events.stop.connect(stop)
@@ -151,7 +152,46 @@ def parent_operation_command(pid,base,syscall):
     return [x.replace('p.resume()', 'p.resume(parent_operation='+repr(syscall)+')') for x in command]
 
 
-def watch(ready, loader=False, parent_operation=False):
+def registration_guard(gate, attempt):
+    """Re-read the current attempt's completed command; no daemon-birth prerequisite."""
+    import hashlib
+    gate=Path(gate)
+    if gate.is_symlink() or gate.name!='registration-gate.json' or gate.parent.name!=attempt:
+        raise RuntimeError('wrong registration gate path/attempt')
+    row=json.loads(gate.read_text())
+    receipt=gate.parent/'register-parent.json'
+    raw=receipt.read_bytes(); command=json.loads(raw)
+    if row['attempt']!=attempt or row['receipt_sha256']!=hashlib.sha256(raw).hexdigest():
+        raise RuntimeError('stale registration receipt')
+    if row['phase']!='post-registration' or row['completed_monotonic']>time.monotonic():
+        raise RuntimeError('registration not completed')
+    reservation=gate.parent/'original-reserved.json'
+    if row['reservation_sha256']!=hashlib.sha256(reservation.read_bytes()).hexdigest():
+        raise RuntimeError('stale registration reservation')
+    if command['command']!=row['command'] or command['command'][-3:]!=['register-parent',row['client'],row['service']]:
+        raise RuntimeError('wrong registration command')
+    if not registration_success(command):raise RuntimeError('registration failed or missing verification')
+    return row
+
+def registration_success(receipt):
+    import re
+    return receipt['exit_code']==0 and bool(re.search(
+        r'^actual_managed_services_verified=1 original_endpoints_verified=1 mode=register-parent simulator_boot_verified=0$',
+        receipt['stdout'],re.M))
+
+def guarded_command(gate, attempt, pid, birth, command):
+    registration_guard(gate,attempt)
+    if Path(f'/proc/{pid}/stat').read_text().rsplit(')',1)[1].split()[19]!=birth:
+        raise RuntimeError('parent lifetime changed')
+    print('PARENT_ATTACH '+json.dumps(dict(monotonic=time.monotonic(),pid=pid,birth=birth)),flush=True)
+    return subprocess.call(command)
+
+def watch(ready, loader=False, parent_operation=False, registration_gate=None, attempt=None):
+    if registration_gate:
+        gate=registration_guard(registration_gate,attempt)
+        from run_display_hid_aux import A,B,G,O
+        expected=G+['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000','/Volumes/SystemRoot'+str(B/'bootstrap-host-rendezvous-numeric-v53-v2/bootstrap-host-rendezvous'),'register-parent','/Volumes/SystemRoot'+str(O/'usr/lib/system/host/liblaunch_sim.dylib'),json.loads((A/'configuration/manifest.json').read_text())['parent_service']]
+        if gate['command']!=expected or ready.parent!=Path(registration_gate).parent or ready.exists():raise RuntimeError('wrong owner command or reused readiness')
     ready.write_text('watching\n'+json.dumps(dict(monotonic=time.monotonic(),mode='parent-operation' if parent_operation else 'historical',pid=os.getpid()))+'\n')
     until=time.monotonic()+40
     while time.monotonic()<until:
@@ -162,13 +202,18 @@ def watch(ready, loader=False, parent_operation=False):
             fd=os.pidfd_open(pid)
             try:
                 assert (p/'stat').read_text().rsplit(')',1)[1].split()[19]==row['birth']
+                if registration_gate:
+                    registration_guard(registration_gate,attempt)
+                    print('PARENT_GATE_VALIDATED '+json.dumps(dict(monotonic=time.monotonic(),pid=pid,birth=row['birth'])),flush=True)
                 signal.pidfd_send_signal(fd,signal.SIGSTOP)
+                print('PARENT_STOP '+json.dumps(dict(monotonic=time.monotonic(),pid=pid)),flush=True)
                 end=time.monotonic()+3
                 while (p/'stat').read_text().rsplit(')',1)[1].split()[0] not in ('T','t'):
                     if time.monotonic()>end:raise TimeoutError('parent stop')
                     time.sleep(.001)
                 maps=(p/'maps').read_text();line=parent_mapping(maps)
                 address=int(line.split('-')[0],16)
+                if registration_gate:registration_guard(registration_gate,attempt)
                 with (p/'mem').open('rb',buffering=0) as mem:
                     def read(addr,count):mem.seek(addr);return mem.read(count)
                     row['proof']=checked_image_site(pid,maps,SUFFIX,address,DIGEST,read)
@@ -189,6 +234,7 @@ def watch(ready, loader=False, parent_operation=False):
                         checked_image_site(pid,maps,'/usr/lib/dyld',syscall,PARENT_DYLD_SHA,read)
                         assert read(syscall,3)==bytes.fromhex('0f05c3')
                     return subprocess.call(parent_operation_command(pid,address,syscall))
+                if registration_gate:return guarded_command(registration_gate,attempt,pid,row['birth'],command(pid,entry))
                 return subprocess.call(command(pid,entry))
             finally:
                 try:signal.pidfd_send_signal(fd,signal.SIGCONT)
@@ -275,5 +321,5 @@ def proxy_resume(loader=None, post_read=False):
 
 
 if __name__=='__main__':
-    a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);a.add_argument('--parent-operation',action='store_true');a.add_argument('--loader',action='store_true');args=a.parse_args()
-    raise SystemExit(watch(args.ready,args.loader,args.parent_operation))
+    a=argparse.ArgumentParser();a.add_argument('--ready',type=Path,required=True);a.add_argument('--parent-operation',action='store_true');a.add_argument('--loader',action='store_true');a.add_argument('--registration-gate',type=Path);a.add_argument('--attempt');args=a.parse_args()
+    raise SystemExit(watch(args.ready,args.loader,args.parent_operation,args.registration_gate,args.attempt))

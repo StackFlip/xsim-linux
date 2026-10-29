@@ -16,10 +16,10 @@ class Parent(unittest.TestCase):
     def test_signals_trap_fault_and_exit(self):
         with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as d:
             p=Path(d);src=p/'fixture.c';exe=p/'fixture'
-            src.write_text('#include <signal.h>\n#include <unistd.h>\n#include <stdio.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\n#include <pthread.h>\n#include <sys/wait.h>\nvoid *worker(void *x){return 0;} int spawn(int *p,char *s){*p=fork();if(!*p){sleep(1);_exit(0);}return 0;} void invoke(int*,char*); __asm__(".text\\n.global invoke\\ninvoke:\\npush %rbp\\nmov %rsp,%rbp\\n.global spawn_call\\nspawn_call:\\ncall spawn\\n.global spawn_return\\nspawn_return:\\nnop\\nleave\\nret\\n");\nvolatile sig_atomic_t rt=0,tr=0;void h(int x){if(x==SIGTRAP)tr++;else rt++;}\nint main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);sleep(2);pthread_t thread;pthread_create(&thread,0,worker,0);pthread_join(thread,0);raise(SIGRTMIN+1);raise(SIGTRAP);dprintf(1,"HANDLERS %d %d\\n",rt,tr);int child;invoke(&child,"synthetic-child");waitpid(child,0,0);if(c>1)_exit(23);*(volatile int*)0=1;}')
+            src.write_text('#include <signal.h>\n#include <unistd.h>\n#include <stdio.h>\n#include <sys/prctl.h>\n#include <sys/resource.h>\n#include <pthread.h>\n#include <sys/wait.h>\nvoid *worker(void *x){return 0;} int spawn(int *p,char *s){*p=fork();if(!*p){sleep(1);_exit(0);}return 0;} void invoke(int*,char*); __asm__(".text\\n.global invoke\\ninvoke:\\npush %rbp\\nmov %rsp,%rbp\\n.global spawn_call\\nspawn_call:\\ncall spawn\\n.global spawn_return\\nspawn_return:\\nnop\\nleave\\nret\\n");\nvolatile sig_atomic_t rt=0,tr=0;void h(int x){if(x==SIGTRAP)tr++;else rt++;}\nint main(int c,char**v){struct rlimit r={0,0};setrlimit(RLIMIT_CORE,&r);prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,h);signal(SIGTRAP,h);while(access(v[1],F_OK))usleep(1000);sleep(2);pthread_t thread;pthread_create(&thread,0,worker,0);pthread_join(thread,0);raise(SIGRTMIN+1);raise(SIGTRAP);dprintf(1,"HANDLERS %d %d\\n",rt,tr);int child;invoke(&child,"synthetic-child");waitpid(child,0,0);if(c>2)_exit(23);*(volatile int*)0=1;}')
             subprocess.run(['cc','-g','-pthread','-no-pie',str(src),'-o',str(exe)],check=True)
             for args,expected,status in [([], 'SIGSEGV',-11),(['exit'],'exit_group',23)]:
-                t=subprocess.Popen([str(exe),*args],stdout=subprocess.PIPE)
+                t=subprocess.Popen([str(exe),str(p/'release'),*args],stdout=subprocess.PIPE)
                 try:
                     import hashlib
                     address=int(next(line.split()[0] for line in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if line.endswith(' T h')),16)
@@ -29,7 +29,26 @@ class Parent(unittest.TestCase):
                     command=[x.replace('p.arm_main(', 'p.SUFFIX='+repr(str(exe))+';p.DIGEST='+repr(hashlib.sha256(exe.read_bytes()).hexdigest())+';p.arm_main(') for x in command]
                     idx=next(i for i,x in enumerate(command) if x.endswith('p.resume()'))-1
                     command[idx:idx]=['-ex',"python import observe_display_hid_parent as p;p.operation_snapshot()"]
-                    r=subprocess.run(command,capture_output=True,text=True,timeout=20)
+                    import verify_display_backboardd_hid as controller,json,time
+                    from unittest.mock import patch
+                    attempt=p/'attempt1'
+                    if attempt.exists():
+                        for f in attempt.iterdir():f.unlink()
+                    else:attempt.mkdir()
+                    controller.reserve_original(attempt)
+                    gate=attempt/'registration-gate.json'
+                    with self.assertRaises(FileNotFoundError):m.guarded_command(gate,'attempt1',t.pid,'wrong',command)
+                    receipt=dict(command=['register-parent','client','service'],exit_code=0,stdout='actual_managed_services_verified=1 original_endpoints_verified=1 mode=register-parent simulator_boot_verified=0\n')
+                    (attempt/'register-parent.json').write_text(json.dumps(receipt))
+                    controller.open_registration_gate(attempt,receipt['command'],'client','service',time.monotonic(),lambda:None)
+                    (p/'release').touch()
+                    birth=Path(f'/proc/{t.pid}/stat').read_text().rsplit(')',1)[1].split()[19]
+                    captured=[]
+                    def run(cmd):
+                        captured.append(subprocess.run(cmd,capture_output=True,text=True,timeout=20));return captured[-1].returncode
+                    with patch.object(m.subprocess,'call',side_effect=run):m.guarded_command(gate,'attempt1',t.pid,birth,command)
+                    r=captured[0]
+                    (p/'release').unlink()
                     self.assertIn(expected,r.stdout)
                     if status==-11:self.assertIn('PARENT_OPERATION ',r.stdout)
                     self.assertIn('PARENT_MAIN ',r.stdout)
@@ -184,3 +203,18 @@ rd(fd,b,256,7230720);rd(fd,b,256,7230720);int child;invoke(&child,"synthetic-chi
             finally:
                 if child.poll() is None:child.kill();child.wait()
                 child.stdout.close()
+
+    def test_registration_guard_refuses_before_any_watcher_action(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            ready=Path(d)/'ready'
+            with patch.object(m,'census') as census,patch.object(m.signal,'pidfd_send_signal') as signal,patch.object(m.subprocess,'call') as attach:
+                with self.assertRaises(FileNotFoundError):m.watch(ready,registration_gate=Path(d)/'attempt1/registration-gate.json',attempt='attempt1')
+                census.assert_not_called();signal.assert_not_called();attach.assert_not_called()
+                self.assertFalse(ready.exists())
+
+    def test_guarded_command_lifetime_refusal(self):
+        from unittest.mock import patch
+        with patch.object(m,'registration_guard'),patch.object(m.subprocess,'call') as attach:
+            with self.assertRaises(RuntimeError):m.guarded_command(None,'attempt1',os.getpid(),'wrong',['gdb'])
+            attach.assert_not_called()

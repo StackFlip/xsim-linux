@@ -118,3 +118,104 @@ class Lifecycle(unittest.TestCase):
                 self.assertFalse(final['completed']);self.assertIsNotNone(final['pending'])
                 self.assertEqual(final['pending']['registers']['r10'],7230720)
                 self.assertFalse(any(h.enabled for h in hooks))
+
+    def test_registration_first_gate_order_and_refusals(self):
+        import tempfile,json,time,hashlib
+        from unittest.mock import patch
+        from observe_display_hid_parent import registration_guard
+        with tempfile.TemporaryDirectory() as d:
+            attempt=Path(d)/'attempt1';attempt.mkdir();m.reserve_original(attempt)
+            cmd=['docker','exec','xsim-display-aux','register-parent','client','service']
+            events=['hosts','early-observer','load','registrar']
+            def start():
+                registration_guard(attempt/'registration-gate.json','attempt1')
+                events.append('parent')
+            for code,out in [(1,''),(None,''),(-9,''),(0,''),(0,'actual_managed_services_verified=1 original_endpoints_verified=0')]:
+                (attempt/'register-parent.json').write_text(json.dumps(dict(command=cmd,exit_code=code,stdout=out)))
+                with patch.object(m.owner,'E',attempt):
+                    self.assertFalse(m.open_registration_gate(attempt,cmd,'client','service',time.monotonic(),start))
+                self.assertEqual(events,['hosts','early-observer','load','registrar'])
+                self.assertFalse((attempt/'registration-gate.json').exists())
+            (attempt/'register-parent.json').write_text(json.dumps(dict(command=cmd,exit_code=0,stdout='actual_managed_services_verified=1 original_endpoints_verified=1 mode=register-parent simulator_boot_verified=0\n')))
+            self.assertTrue(m.open_registration_gate(attempt,cmd,'client','service',time.monotonic(),start))
+            self.assertEqual(events[-1],'parent')
+            with self.assertRaises(RuntimeError):registration_guard(attempt/'registration-gate.json','attempt2')
+            (attempt/'register-parent.json').write_text('{}')
+            with self.assertRaises(RuntimeError):registration_guard(attempt/'registration-gate.json','attempt1')
+
+    def test_registration_first_mixed_modes_refuse_before_launch(self):
+        from unittest.mock import patch
+        for mode in ('--post-read','--parent-operation','--parent-only','--loader','--receiver','--registrar'):
+            with patch.object(sys,'argv',['verify','--registration-first','--attempt','1',mode]),patch.object(m,'current_lifetimes') as lifetime:
+                with self.assertRaises(SystemExit):m.main()
+                lifetime.assert_not_called()
+
+    def test_fresh_startup_suffix_pid_rotation_and_truncation(self):
+        import tempfile
+        from unittest.mock import patch
+        import observe_display_backboardd_hid as o
+        with tempfile.TemporaryDirectory() as d:
+            log=Path(d)/'log';log.write_text('backboardd[7:1] startup complete\n')
+            before=(log.stat().st_ino,log.stat().st_size)
+            row=dict(pid=123,birth='456',status='NSpid: 123 7\n')
+            proof=dict(original_backboardd_proof=dict(sha256='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'))
+            with patch.object(o,'passive_identity',return_value=proof) as auth:
+                self.assertFalse(o.startup_suffix(log,before,[row])['matched']);auth.assert_not_called()
+                with log.open('a') as f:f.write('backboardd[8:2] startup complete\n')
+                self.assertFalse(o.startup_suffix(log,before,[row])['matched'])
+                with log.open('a') as f:f.write('backboardd[7:2] startup complete\n')
+                self.assertEqual(o.startup_suffix(log,before,[row])['matched'],[123])
+                with patch.object(o,'passive_identity',side_effect=AssertionError('lifetime mismatch')):
+                    with self.assertRaises(AssertionError):o.startup_suffix(log,before,[row])
+                log.rename(Path(d)/'old');log.write_text('backboardd[7] startup complete\n')
+                self.assertEqual(o.startup_suffix(log,before,[row])['offset'],0)
+                fresh=(log.stat().st_ino,log.stat().st_size);log.write_text('')
+                with self.assertRaises(RuntimeError):o.startup_suffix(log,fresh,[row])
+
+    def test_actual_controller_registration_order_and_failed_cleanup(self):
+        import tempfile,json,io,itertools
+        from unittest.mock import patch
+        for code,flags in [(0,True),(1,True),(0,False),(-9,False)]:
+            with tempfile.TemporaryDirectory() as d:
+                root=Path(d);area=root/'area';area.mkdir();config=area/'configuration';config.mkdir()
+                (config/'manifest.json').write_text(json.dumps(dict(parent_service='service')))
+                baseline=root/'baseline';baseline.touch();receipt=root/'qualification';receipt.touch()
+                events=[];self_outer=self
+                class Process:
+                    pid=123
+                    def __init__(self,cmd,stdout=None,**kw):
+                        self.args=cmd;self.returncode=0;self.stdout=io.StringIO('1\n')
+                        if 'Xvfb' in cmd:events.append('xvfb')
+                        if any('observe_display_hid_parent.py' in str(a) for a in cmd):events.append('parent')
+                        if '--proxy-watch' in cmd:
+                            self_outer.assertIn('--parent-operation',cmd)
+                            events.append('passive-proxy')
+                        if 'register-parent' in cmd:
+                            events.append('register');self.returncode=code
+                            if flags:stdout.write('actual_managed_services_verified=1 original_endpoints_verified=1 mode=register-parent simulator_boot_verified=0\n');stdout.flush()
+                        if any('xsim-display'==Path(str(a)).name for a in cmd):(area/'frame.sock').touch()
+                    def poll(self):return self.returncode
+                    def wait(self,**kw):return self.returncode
+                    def kill(self):self.returncode=-9
+                    def terminate(self):self.returncode=-15
+                def record(name,cmd,**kw):
+                    events.append(name);m.owner.save(name,dict(command=cmd,exit_code=0,stdout='',stderr=''));return ''
+                clock=itertools.count(100,10)
+                argv=['verify','--registration-first','--attempt','1','--baseline',str(baseline),'--qualification',str(receipt)]
+                with patch.object(sys,'argv',argv),patch.object(m,'ROOT',root),patch.object(m,'A',area),patch.object(m,'C',config),patch.object(m,'current_lifetimes'),patch('observe_display_hid_receiver.validate_qualification'),patch.object(m,'record',side_effect=record),patch.object(m,'census',return_value=[]),patch.object(m,'wait_text'),patch.object(m.subprocess,'Popen',Process),patch.object(m.time,'sleep'),patch.object(m.time,'monotonic',side_effect=lambda:next(clock)):
+                    with self.assertRaisesRegex(RuntimeError,'startup complete'):m.main()
+                self.assertLess(events.index('load-original'),events.index('register'))
+                self.assertIn('unregister',events);self.assertIn('unload',events)
+                if code==0 and flags:self.assertLess(events.index('register'),events.index('parent'))
+                else:self.assertNotIn('parent',events)
+
+    def test_initialization_join_requires_same_pid_birth_namespace_image(self):
+        import json
+        from observe_display_backboardd_hid import initialization_join
+        candidate=dict(pid=12,birth='34',namespace='pid:[5]')
+        boundary=dict(pid=12,name='backboardd_main',proof=dict(sha256='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'))
+        text='SELECTION_ARMED '+json.dumps(candidate)+'\nSELECTION_BOUNDARY '+json.dumps(boundary)
+        self.assertTrue(initialization_join(text,candidate))
+        for wrong in (dict(candidate,pid=13),dict(candidate,birth='35'),dict(candidate,namespace='pid:[6]')):
+            self.assertIsNone(initialization_join(text,wrong))
+        self.assertIsNone(initialization_join(text.replace(boundary['proof']['sha256'],'wrong'),candidate))

@@ -42,6 +42,36 @@ def passive_identity(row):
     assert identity(row['pid'],row['birth'])['namespace']==row['namespace']
     return row
 
+def initialization_join(text, candidate):
+    armed=False
+    for line in text.splitlines():
+        if line.startswith('SELECTION_ARMED '):
+            row=json.loads(line.split(' ',1)[1])
+            armed=(row['pid']==candidate['pid'] and row['birth']==candidate['birth'] and row['namespace']==candidate['namespace'])
+        if armed and line.startswith('SELECTION_BOUNDARY '):
+            row=json.loads(line.split(' ',1)[1])
+            if row['pid']==candidate['pid'] and row['name']=='backboardd_main' and row['proof']['sha256']=='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f':return row
+    return None
+
+def startup_suffix(path, before, candidates):
+    """Fresh suffix only; Darwin PID must join this authenticated Linux lifetime."""
+    import re
+    if not path.exists():return dict(matched=[],suffix='',sha256=None)
+    with path.open('rb') as stream:
+        stat=os.fstat(stream.fileno());offset=before[1] if stat.st_ino==before[0] else 0
+        if stat.st_size<offset:raise RuntimeError('startup log truncated')
+        stream.seek(offset);raw=stream.read()
+        if path.stat().st_ino!=stat.st_ino:raise RuntimeError('startup log rotated during read')
+    text=raw.decode(errors='replace');matched=[]
+    for row in candidates:
+        ids=next((l.split()[1:] for l in row['status'].splitlines() if l.startswith('NSpid:')),[])
+        if ids and re.search(r'backboardd\['+re.escape(ids[-1])+r'(?::|\])[^\n]*startup complete',text):
+            authenticated=passive_identity(row)
+            if authenticated['original_backboardd_proof']['sha256']!='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f':
+                raise RuntimeError('unexpected original backboardd image')
+            matched.append(row['pid'])
+    return dict(inode=stat.st_ino,offset=offset,size=stat.st_size,suffix=text,sha256=hashlib.sha256(raw).hexdigest(),matched=matched)
+
 def arm(sites):
     """Runs in GDB. Hardware breakpoints preserve Apple text bytes."""
     import gdb

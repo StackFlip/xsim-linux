@@ -1,7 +1,39 @@
 ## Status
-Blocker: Original launchd_sim returns 0 from spawning the backboardd proxy, but no original backboardd executable or startup is observed; registrar endpoint-find has no return before SIGALRM.
-Evidence: .cache/evidence/display-backboardd-hid-parent-operation-20261029-r16/report.md
-Next: Test fresh genuine registration before startup parent stop/attachment, then attribute original backboardd initialization/startup on the unchanged composition.
+Blocker: Original backboardd maps its executable after successful registration, but no executed main or startup diagnostic is observed within 240 seconds.
+Evidence: .cache/evidence/display-backboardd-hid-registration-first-20261029-r17/report.md
+Next: Measure original backboardd's loader continuation after the four captured dyld_sim read/caller pairs on the unchanged registration-first composition.
+
+
+## Auxiliary HID registration-first control, 2026-10-29 round 17
+
+One fresh attempt stops1/3: genuine registration returns0 in27.565106365 seconds,
+with both frozen-helper verification flags1. Completion57170.913911872 precedes
+parent watcher57170.917835213, validation57171.037359727, stop57171.037399749,
+attach57171.222623488 and arm57171.309730226. The watcher is asynchronous inside
+240 seconds anchored at registration completion. Other observers/services remain
+fixed; proxy observation is passive. Failure controls leave the parent unstarted.
+
+Same-attempt original backboardd27355/birth5716860/NSpid2665/namespace4026534025
+has mapped/canonical SHA f4e3c56c and live-byte proof. Four dyld_sim reads and
+actual caller returns complete; no executed original main or fresh startup line
+appears before cleanup57411.209359094. Empty log inode/offset/suffix is retained.
+Cleanup samples host dyld960331/pread64 RAX256, an unpaired snapshot, not latency
+or initialization-failure proof. This control proves fresh registration passage;
+it establishes no observer causality, input/GUI, natural shutdown or acceptance.
+R16 remains stopped1/3 with its gap; all303 manifest witnesses match.
+
+Exact strict45/16 passes; final frozen equality holds. Synthetic controller order,
+gate refusals, gated pthread/signals/hardware traps/fault, four slots and fresh-log/
+initialization identity checks pass. Superseded preparations, source-drift refusal
+and historical normal-exit GDB133 remain separate. Broad discovery times out300;
+no complete-suite-green claim. All five disk floors pass; unregister0/unload0 and
+forced cleanup/zombies remain recorded. Independent idle-before/final0 preserves
+6816/6831 births, ten hashes/provider6477baad, power/inhibitor, frozen sources,
+alias/read-only mounts, absent originals/tracers/private jobs/sockets. Config bytes
+match. Only the six granted paths change; root commits, no push or delegation.
+Full commands, hashes, phases and limits are in the linked report and receipts.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## R15 review clarification, 2026-10-29
 
