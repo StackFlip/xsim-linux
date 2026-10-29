@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original launchd_sim remains in host dyld before main while its registrar waits in Apple's launch_sim_find_endpoint for Mach message 702 until SIGALRM.
 Evidence: .cache/evidence/display-backboardd-hid-registrar-20261029-r5/report.md
-Next: Repair auxiliary observer multithread signal qualification and authorize current-lifetime alias verification before measuring the endpoint-find receiver and remaining parent loader work.
+Next: Correct the measured excess SIGTRAP delivery in concurrent receiver qualification, retain the live guard, and reverify the authenticated current lifetimes before measuring the endpoint-find receiver and parent loader work.
 
 ## Auxiliary HID owner, 2026-10-29
 
@@ -321,5 +321,38 @@ receipts authenticate new identities and resources. Before another launch the
 coordinator must extend scope to tools/run_display_hid_aux.py and its existing
 test for current-lifetime verification, and qualify multithread signal handling.
 Then resume the message702 receiver and bounded parent-operation question.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Receiver multithread qualification refusal, 2026-10-29 round 7
+
+Evidence: `.cache/evidence/display-backboardd-hid-receiver-20261029-r7/report.md`.
+The actual receiver CLI starts a new pthread fixture; it cannot select an
+existing PID through its synthetic path. The unchanged GDB command attaches
+with a concurrent keeper thread, observes two newly created worker threads,
+eight hardware message hooks and thread exits. Four explicit raises each of
+SIGRTMIN+1 and SIGTRAP produce handler counts4 and12. The fixture returns42
+instead of reaching SIGSEGV. Two qualification attempts refuse; the first
+missed post-handshake child stdout, corrected only for the second's readback.
+This does not identify the cause of r6's server death. The live attach guard
+remains unconditional, no original reservation/launch or live attachment occurs,
+and no Apple or backend gate changes. The regression is retained as an expected
+failure, which cannot satisfy the strict qualification launcher.
+
+The granted runner extension accepts a distinct explicit current-lifetime
+baseline for identity, alias and idle verification; historical default paths
+remain reproducible. Birth, PID namespace, executable hash, argv/prefix,
+parent relationship, running state and all-thread tracer checks reject stale,
+reused or wrong-owner identities. Independent verification passes against
+server6816/start3894010 and child host6831/start3894019, matching r6's new
+lifetimes and trusted installed executable hashes. All ten provider hashes,
+power/inhibitor, frozen sources, read-only mounts, relative alias and idle
+socket/original checks pass. Old2545/2560 lifetimes remain lost. No same-lifetime
+restoration or original functionality follows from these idle checks.
+
+R6 pre19/final20 and coordinator staged8 remain separate; no staged check,
+broad discovery, staging, commit, delegation or provider installation occurs.
+R5 remains the last original measurement and the Status Blocker/Evidence stay.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

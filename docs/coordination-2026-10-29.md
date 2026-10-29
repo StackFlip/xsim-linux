@@ -1,5 +1,23 @@
 # Coordination, 2026-10-29
 
+## HID r7 qualification checkpoint, 2026-10-29
+
+Auxiliary preparation is committed as `a96f29a`, with23 normal staged checks; r13 is dispatched from its corrected export via `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/aux-r13-dispatch.json`. Metrics `d348fa4` retain75/63/12 andGUI0/4; display `dcda070`, kernel `8675e6c` and later auxiliary/HID preparation checkpoints are queued for reconciliation.
+
+## HID r7 integration review, 2026-10-29
+
+Ready for preservation/integration of the five exact paths and SHA256s in coordinator-review.json against 1675957; coordinator staged hook remains pending. All 5 owned, 52 evidence and 23 large-output manifest entries match, and four frozen source snapshots retain matching read-only payloads. Exclude unrelated changes. No Blocker/Evidence or acceptance gate change: r5 remains the last authenticated original measurement.
+
+Raw qualification1, qualification2 and final strict replay refuse with exit2; eight hooks accompany rt4/trap12 instead of exact4/4, and fixture42 prevents the intended fault. The production attach guard remains unconditional. Ordinary21 includes one expectedFailure; final runner9 is distinct after the length check, and neither constitutes qualification. Final strict3 also reports expectedFailure and publishes no success receipt/controller. R7 reserves/launches no original and attaches no live receiver; no recovery launch is recorded. This is preparation, not measured original advancement or a metrics success.
+
+Before2/final independent idle verification exits0 in4.110781/10.547737s. Their raw receipts authenticate server6816/birth3894010/namespace4026534238 and child host6831/birth3894019/namespace4026534025 with executable hashes, argv/prefix, parent and all-thread tracer checks against a distinct baseline. Ten installed hashes/snapshot, power/inhibitor, frozen sources, relative alias, read-only mounts and idle sockets/original census pass. The initial container-placement failure remains exit1. These dated receipts prove resource/identity continuity during r7, not current live state or original functionality. R6 restoration1 exit1, restoration2 exit0 with new births, legacy alias refusal on2545, old2545/2560 lost lifetimes and zombies remain separate; no same-lifetime restoration or clean shutdown claim follows.
+
+R8 first fixes trap delivery in the multithread fixture without relaxing assertions or bypassing the guard. Only exact-qualified complete controller/observer inputs may permit live attach, after immediate identity revalidation, to measure message702 destination/queue/receiver/consumption and bounded parent operation with LC_MAIN watch and mapped caller proof. Keep alarm120, missing reply/return, incomplete registration and unproved credentials explicit. All four acceptance checks remain false; no backend diagnosis follows.
+
+Review performed only read-only source/hash/receipt inspection; no tests, probes, containers, source/shared-doc/index changes, commits or delegation.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Display r9 and kernel r15 commits; auxiliary r12 preparation, 2026-10-29
 
 Display `dcda070` and kernel `8675e6c` are committed; normal kernel staged checks pass25. Metrics `d348fa4` reconcile only `[008027a,060a7a6,9b92ed2,1675957]`, with75/63/12 andGUI0/4 unchanged; later results remain queued. Displayr10 and kernelr16 dispatch receipts are under `.cache/evidence/coordinator-four-owner-continuations-20261029-r1/`.

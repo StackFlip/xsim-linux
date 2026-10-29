@@ -42,3 +42,29 @@ class Isolation(unittest.TestCase):
             m.replace_owned_absolute(root,receipt);self.assertFalse(alias.is_symlink())
             alias.symlink_to('/other')
             with self.assertRaisesRegex(ValueError,'changed'):m.replace_owned_absolute(root,receipt)
+
+    def lifetime_fixture(self):
+        server=dict(pid=10,birth='100',state='S',ppid=1,namespace='pid:[1]',exe='/usr/bin/darlingserver',sha256='a'*64,argv=['darlingserver',str(m.P),'0','0','4','0'],tracers={'10':'TracerPid: 0'})
+        host=dict(pid=11,birth='101',state='S',ppid=10,namespace='pid:[2]',exe='/usr/libexec/darling/usr/libexec/darling/mldr',sha256='b'*64,argv=['/sbin/launchd',''],tracers={'11':'TracerPid: 0'})
+        rows=[server,host]
+        return dict(container=m.OWNER,prefix=str(m.P),identities=json.loads(json.dumps(rows))),rows
+
+    def test_current_lifetimes_and_reuse_refusal(self):
+        baseline,rows=self.lifetime_fixture()
+        self.assertEqual(m.compare_lifetimes(baseline,rows),rows)
+        rows[0]['birth']='999'
+        with self.assertRaisesRegex(ValueError,'birth'):m.compare_lifetimes(baseline,rows)
+
+    def test_current_wrong_prefix_refused(self):
+        baseline,rows=self.lifetime_fixture();baseline['prefix']='/other'
+        with self.assertRaisesRegex(ValueError,'prefix'):m.compare_lifetimes(baseline,rows)
+        baseline,rows=self.lifetime_fixture()
+        rows[0]['argv'][1]='/other';baseline['identities'][0]['argv'][1]='/other'
+        with self.assertRaisesRegex(ValueError,'prefix'):m.compare_lifetimes(baseline,rows)
+
+    def test_current_stale_namespace_tracer_relationship_refused(self):
+        for key,value in [('namespace','pid:[9]'),('sha256','bad'),('state','Z'),('tracers',{'10':'TracerPid: 7'}),('ppid',90)]:
+            baseline,rows=self.lifetime_fixture();rows[0][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):m.compare_lifetimes(baseline,rows)
+        baseline,rows=self.lifetime_fixture();rows[1]['ppid']=90;baseline['identities'][1]['ppid']=90
+        with self.assertRaisesRegex(ValueError,'relationship'):m.compare_lifetimes(baseline,rows)

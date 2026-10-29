@@ -56,6 +56,36 @@ def command(pid):
 def attach(pid,birth):
     raise RuntimeError('live receiver attachment disabled: r6 server SIGTRAP; multithread signal qualification required')
 
+def qualify_fixture(executable):
+    """Exercise the command on a newly spawned child, never an existing PID.
+
+    This path cannot select a live server. Production attach remains guarded.
+    The fixture handshake precedes attaching the identical GDB command.
+    """
+    child = subprocess.Popen([str(Path(executable).resolve(strict=True))],
+                             stdout=subprocess.PIPE, text=True)
+    try:
+        if child.stdout.readline() != 'ready\n':
+            raise RuntimeError('missing fixture readiness')
+        result = subprocess.run(command(child.pid), capture_output=True,
+                                text=True, timeout=25)
+        print(result.stdout, end='', flush=True)
+        print(result.stderr, end='', flush=True)
+        status = child.wait(timeout=5)
+        print(child.stdout.read(), end='', flush=True)
+        print('FIXTURE_RESULT '+json.dumps(dict(observer_exit=result.returncode,
+                                               fixture_exit=status)), flush=True)
+        return result.returncode
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+        child.stdout.close()
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--pid',type=int,required=True);p.add_argument('--birth',required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--pid',type=int);p.add_argument('--birth');p.add_argument('--qualify-fixture',type=Path);a=p.parse_args()
+    if a.qualify_fixture:
+        if a.pid is not None or a.birth is not None:p.error('fixture mode cannot attach an existing PID')
+        raise SystemExit(qualify_fixture(a.qualify_fixture))
+    if a.pid is None or a.birth is None:p.error('--pid and --birth required')
     raise SystemExit(attach(a.pid,a.birth))
