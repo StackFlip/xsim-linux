@@ -30,23 +30,27 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) includes, from metrics checkpoint
-`839ec55` on 2026-10-29 and in commit order, kernel r19 `148c815`, auxiliary r16
-`a3a51fb` and display r13 `5f0fdbe`, each zero new and zero cleared. Kernel r19's
-three original parents return successful spawn704 replies (body0, PIDs45/46/46, API
-EAX0) and later consume705, with no805 reply, helper wait return or lsd birth; r18's
-wire49305/API153 branch is not reproduced and its producer stays unmeasured. Auxiliary
-r16 qualifies the corrected URL-owner call length (155 tests) but executes no
-operation after r15's null directory-contents return, which stays the frontier.
-Display r13 measures completed installd import (attachment0, error0) and, during our
-cleanup, removal with the service bucket unlinked; no activation demand, installd
-birth, check-in or repeated lookup is measured, so r11's error3 stays the last lookup
-failure. HID r12 `e479d59` (integrated at `839ec55`) stays HID's latest integrated
-scope with the dated read-only audits `9c2a461` and `b5117ba`. This fixed owner scope
-ends at `5f0fdbe`, committed 2026-10-29; the routing correction `a9630b1` (Opus normal
-speed, `fastMode:false`) is dated context only, and owner results committed after
-`5f0fdbe` (HID r13 `7899ecb`, kernel r20 `7a20ab7` and auxiliary r17 `3b95147`,
-committed during this refresh), returned but uncommitted owner work and uncommitted
-working-tree source are outside it. The audit
+`449be72` on 2026-10-29 and in commit order, HID auxiliary r13 `7899ecb`, kernel r20
+`7a20ab7`, auxiliary r17 `3b95147` and display r14 `ddf0367`, each zero new and zero
+cleared. HID r13's original launchd_sim parent returns ABI0 from four posix_spawnp
+calls whose namespace-joined children are xpcproxy_sim proxies (SpringBoard,
+runningboardd, backboardd and logd), but no original backboardd executable, main or
+startup is observed, and the enclosing endpoint-find return stays absent; its separate
+host-only CADisplay fixture correction passes targeted8 and clears none of the44
+global failure entries. Kernel r20's original parent handles the helper's child-status
+request705: the selected operation returns raw35 and the handler returns MIG_NO_REPLY
+(-305), with no deferred805 send, helper wait return or lsd birth. Auxiliary r17
+qualifies an early lsd watcher (159 tests) but misses lsd attachment in all three
+attempts, so r15's null directory-contents return stays the frontier. Display r14
+permits the existing original client demand after fresh installation-ownership checks;
+original lsd's var/db/lsd enumeration returns errno45/Cocoa256 without established
+causality toward installation, and no installation lookup, delivery, installd birth or
+check-in is observed, so r11's error3 stays the last lookup failure. This fixed owner
+scope ends at `ddf0367`, committed 2026-10-29; the routing correction `a9630b1` (Opus
+normal speed, `fastMode:false`) is dated context only, and later commits `e528112`,
+`1eab603` and `23e1fe4` (coordination and auxiliary preservation records committed
+during this refresh), returned but uncommitted owner work and uncommitted working-tree
+source are outside it. The audit
 [`9c2a461`](../../.cache/evidence/coordinator-display-r12-suite-classification-20261029/report.md)
 finds all44 failure entries of display r12's red discovery (exit1, 1684 tests, 44
 failures, 16 skips in 2164.014 s) recurring in an earlier completed host run
@@ -55,20 +59,29 @@ evidence, not complete executed-input or environment equivalence, exclusion of a
 additional r12 contribution, or a green suite. The audit
 [`b5117ba`](../../.cache/evidence/coordinator-host-fixture-status-contract-20261029/report.md)
 demonstrates one CADisplay host-prefix caller mismatch; the shared helper's
-`signal_status` is already correct. The earlier read-only [full-suite
+`signal_status` is already correct; HID r13's fixture amendment applies that test-only
+repair on the host, which with no measured discovery clears none of the44 entries. The
+earlier read-only [full-suite
 classification](../../.cache/evidence/coordinator-full-suite-classification-20261029/report.md)
 still names the four failures of the older1160-test baseline (`44acdea` plus two
 explicit overrides), a different population; r18's separate full discovery timed out
 incomplete at1200 s and HID r12's at300 s. Contract `30ae81a` remains
 offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across 18 daily
 rows. October 29 adds one and clears one; GUI acceptance stays 0/4. See the decisions
-for [kernel
+for [HID
+r13](#hid-auxiliary-backboardd-proxy-spawn-returns-and-fixture-status-correction-r13-2026-10-29),
+[kernel
+r20](#kernel-selected705-operation-raw35-and-deferred-no-reply-r20-2026-10-29),
+[auxiliary
+r17](#auxiliary-early-lsd-watcher-and-missed-attachments-r17-2026-10-29)
+and [display
+r14](#display-permitted-installation-demand-and-unobserved-lookup-r14-2026-10-29);
+earlier scopes are in [kernel
 r19](#kernel-successful-original704-spawns-and-705-consumption-r19-2026-10-29),
 [auxiliary
-r16](#auxiliary-unexecuted-post-null-caller-and-owner-pc-qualification-r16-2026-10-29)
-and [display
-r13](#display-completed-installation-import-and-cleanup-unlink-r13-2026-10-29);
-earlier scopes are in [HID
+r16](#auxiliary-unexecuted-post-null-caller-and-owner-pc-qualification-r16-2026-10-29),
+[display
+r13](#display-completed-installation-import-and-cleanup-unlink-r13-2026-10-29), [HID
 r12](#hid-auxiliary-missing-backboardd-candidate-and-qualified-loader-hooks-r12-2026-10-29),
 [auxiliary
 r15](#auxiliary-post-defaultmanager-directory-contents-return-r15-2026-10-29),
@@ -5181,6 +5194,335 @@ lookup is neither repeated nor passed, so nothing clears and the counted `80ebb1
 FULLPATH stays open. Next allow the existing original LSd/XPC demand after fresh
 admission and ownership checks, then join lookup, actual demand delivery and any
 installd spawn, without unconditional startup or synthesized event success.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
+and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, the display r12 returned-hash-count
+correction, red1684/44/16 and its bounded audits, and every prior hold. Saved provider
+stops and the GLM small-task restriction until2026-11-02T10:00Z persist; blocker-tree
+refreshes run on Claude Opus at normal speed (`fastMode:false`) per the dated user
+correction `a9630b1`, and earlier fast-mode refresh receipts stay unchanged history.
+
+## HID auxiliary backboardd proxy spawn returns and fixture status correction r13, 2026-10-29
+
+Offline reconciliation from metrics `449be72` integrates four committed owner results
+in commit order: HID auxiliary r13 `7899ecb`, then kernel r20 `7a20ab7`, auxiliary r17
+`3b95147` and display r14 `ddf0367` (next three sections). This fixed owner scope ends
+at `ddf0367`, committed 2026-10-29; the user routing correction `a9630b1` stays dated
+context, and later commits `e528112`, `1eab603` and `23e1fe4` (coordination and
+auxiliary preservation records committed during this refresh), returned but
+uncommitted owner work and uncommitted working-tree source are outside this
+reconciliation. The entry HTML SHA-256
+`2a6823fd91099efc806b3a2a2ef57af8c3f40156c868e5216a8f0f5082b90cb4` equals the cached
+HTML recorded by `449be72`: the previous refresh's returned HTML `0b0ded83` after the
+root correction
+(`.cache/evidence/coordinator-metrics-integrations-20261029/kernel-aux-import-normal-resume.json`)
+removed three trailing spaces from this ledger and refreshed the embedded ledger hash,
+with the original returned files preserved. It is preserved read-only at
+`.cache/large/coordinator-blocker-entry-449be72/entry.html`, created with
+`O_CREAT|O_EXCL` and then mode0444, with receipt
+`.cache/evidence/coordinator-blocker-four-owner-results-20261029-r1/entry-receipt.json`.
+This is an offline evidence reconciliation at normal speed (`fastMode:false`), with no
+original run or gate change. The distinct-runtime-obstacle rule and the setup
+precedents are applied to each result independently.
+
+Evidence: `.cache/evidence/display-backboardd-hid-parent-continuation-20261029-r13/{report.md,coordinator-review.json,coordinator-handoff.json,coordination-addendum.md,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,owned.patch,returned-hashes.json,artifacts.json,attempt1-summary.json,attempt1-child-joins.json,attempt2-summary.json,qualification1.json,qualified-snapshot.json,normal-staged.json,normal-check.json,static-boundaries.json,r8-preserved-final.json}`
+and `.cache/evidence/cadisplay-fixture-status-20261029-hid-r13/{report.md,red.json,targeted.json,normal-check.json,status-summary.json,artifacts.json}`.
+The four changed primary files and the two fixture tests are pinned to git `7899ecb`;
+with the `docs/PORTING.md` row and the coordination addendum, all eight changed files
+follow the routing correction `a9630b1` directly. The primary files are unchanged from
+the review base `e479d59` to `a9630b1`, the backboardd observer and its test stay
+unchanged, the read-only `tests/observer_fixture.py` stays `b50f3e2c`, and
+`owned.patch` equals the git diff `e479d59..7899ecb` of the primary paths. The
+working-tree parent observer and test, backboardd observer and test and verifier
+differ (uncommitted later work) and are not read.
+
+Measured, two original attempts on xsim-display-aux (two of three permitted, no
+fourth), on the unchanged prefix, overlay, provider composition, server6816 and
+host6831. Attempt1's original launchd_sim parent18232/birth4858610 executes
+LC_MAIN0x10000ffc3 (8ec3fd55), then four posix_spawnp call/actual-return pairs
+at0x100017184/0x100017189 keep thread, RSP, mapped bytes and output cell and return
+ABI0. Their output namespace PIDs1545-1548 join Linux19299/19312/19313/19314
+(births4892981/4893207/4893236/4893313, PPid18232, pid:[4026534025]) through
+separately timed censuses, and argv identifies xpcproxy_sim for SpringBoard,
+runningboardd, backboardd and logd, so the backboardd proxy is19313/birth4893236. That
+is a namespace, parent and identity join, not sampled child instructions or an
+original backboardd executable, main or startup; direct /proc lookups by API PID fail
+and are retained. At final controller SIGINT attempt1 sits in the authenticated
+Darling kernel shim (98906c79, offset319307) in epoll_wait. Attempt2 arms main without
+a recorded hit or spawn pair; at final SIGINT the parent sits in host dyld d4d4ccae at
+offset960331 after pread64 returns256 (fd0, count256, read offset11791872, a SiriTTS
+framework path), with no descriptor, sample or caller join and no latency claim. Both
+early backboardd watchers are empty and the censuses (59/114, 59/113) hold no original
+backboardd candidate, so the qualified loader descriptor/caller hooks do not run on
+backboardd. Both lower parent-service bootstrap_look_up joins return ABI0 (ports4355,
+2563), and the enclosing endpoint-find returns stay absent before actual SIGALRM
+(registrar wrappers exit1 at123.911/124.304 s; controllers exit1 at401.252/402.916 s).
+
+Limits. The proxy joins do not show exec of original backboardd, and absence of a
+candidate under bounded censuses proves neither non-execution nor a regression. R11's
+backboardd13382/birth4576956 mapping and host-dyld return256 stay the farther
+backboardd witness, with r12's missing-candidate and late-main scopes preserved.
+Unregister1/unload0, background exits and zombies are retained; cleanup survivor lists
+are empty. Independent before, after1 and final idle checks keep server6816/host6831,
+ten provider hashes, power, alias and read-only mounts, with no tracers, original
+mappings or frame/input sockets; idle original_launches0 counts only its own
+subdirectory, and neither clean shutdown nor functional startup follows. All six
+internal and two controller disk floors pass. Fresh image hashes agree with the
+inherited hashes; backboardd's disk hash is not execution and the DMG digest e27aaecf
+is inherited. No frame, Qt/Indigo input, HID delivery or acceptance follows.
+
+Fixture correction. The separate host-only amendment changes only
+`tests/test_cadisplay_service_observer.py` and `tests/test_observer_fixture.py`: the
+CADisplay caller resolves the existing `signal_status(SIGSEGV)` beside prefix
+selection, the repair the `b5117ba` audit queued, keeping raw statuses and every prior
+assertion, with the shared helper unchanged. The pinned red reproduces -11 != 139
+(exit1, one failure); targeted8 and normal-runner8 pass on the final bytes;
+independent fork/exec/waitpid executions record raw139 (WIFSIGNALED, SIGSEGV11) versus
+raw35584 (WIFEXITED, exit139). Live container signal mapping stays unqualified, the
+historical suite-directory and parent-image provenance gaps stay gaps, and no
+discovery reran, so the correction clears none of display r12's44 global failure
+entries and red1684/44/16 stays.
+
+Qualification and hashes. Suite-v1 qualification1 passes strict32 tests over16 exact
+frozen inputs (zero failures/errors/skips, 46.452 s) before both launches, and the
+launcher revalidates before each controller. The fresh affected normal32 and the
+private-index primary staged32 (shared index SHA unchanged) pass as separate scopes,
+as do fixture targeted8 and normal-runner8. The coordinator's combined normal staged
+hook that committed `7899ecb` ran37 tests (exit0, 49.468 s; `Ran 37 tests in 40.156s`,
+OK), separate from strict32/16, private-index32, fixture8 and r12's strict32/16 and
+staged32; no broad discovery reran and no global green is claimed. The review hashmap
+and handoff equal git `7899ecb`; all547 primary and12 fixture manifest entries and
+the14 external receipt/source hashes rehash with no mismatch; the158 r8-preserved
+hashes match; the porting row and the addendum are committed. Receipt joins are in
+`.cache/evidence/coordinator-blocker-four-owner-results-20261029-r1/verify-receipts.json`.
+
+Count decision: zero new and zero cleared. The progress note's `Blocker:` line changes
+to name the parent's successful backboardd proxy spawn with no original backboardd
+executable or startup. That is a narrower diagnosis inside the held, never-counted
+parent-continuation and backboardd-startup scope within the host endpoint registration
+class cleared October13 (`af1d8a0`), with no measured failing original operation or
+backend, so under the held-ENOENT precedent no distinct obstacle counts. The spawn
+returns pass a step of that held scope but no counted obstacle, and backboardd's main
+and the enclosing endpoint-find return stay unobserved, so nothing clears. The fixture
+correction is a test-contract repair, not an original-process obstacle, and with no
+measured discovery it clears none of the44 entries. Next measure the namespace-joined
+backboardd proxy's next exec or loader operation, preserving the missing backboardd
+main and the enclosing endpoint-find return.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
+and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, the display r12 returned-hash-count
+correction, red1684/44/16 and its bounded audits, and every prior hold. Saved provider
+stops and the GLM small-task restriction until2026-11-02T10:00Z persist; blocker-tree
+refreshes run on Claude Opus at normal speed (`fastMode:false`) per the dated user
+correction `a9630b1`, and earlier fast-mode refresh receipts stay unchanged history.
+
+## Kernel selected705 operation raw35 and deferred no-reply r20, 2026-10-29
+
+Second result in the same reconciliation from metrics `449be72` (scope, exclusions,
+routing context and entry HTML in the HID r13 section above).
+
+Evidence: `.cache/evidence/filesystem-identity-parent-705-completion-20261029-r20/{report.md,coordinator-review.json,coordinator-merge-receipt.json,coordination-addendum.md,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,finalization.json,measured-summary.json,integration.json,returned-hashes.json,returned.patch,restoration.json,offline-receipt.json,analysis-attempts.json,source-provenance.json,historical-references.json}`.
+The observer and its test are pinned to git `7a20ab7` and equal the review hashmap;
+the progress note equals the merge receipt's final note (`28b76c21`), a post-capture
+wording clarification of the reviewed note `0d8dd361` ("missing805 does not establish
+backend failure"), with no runtime or test source change. With the `docs/PORTING.md`
+row and the coordination addendum, all five changed files follow `7899ecb` directly,
+and the three owned files are unchanged from the review base `148c815` to `7899ecb`.
+`returned.patch` (`08546a6b`) contains the git diff of the observer and test. The
+working-tree observer and test differ (uncommitted later work) and are not read.
+
+Measured, one original attempt on xsim-native (fir5p, frozen8f06def6, server71be144d).
+The helper's original launch_sim_spawn returns EAX0 with PID output47, agreeing with
+the804 body0 and stdout; fresh child47 joins
+Linux159/birth4923659/parent80/namespace4026534399 through fresh server log lines and
+independent mapped samples of original xpcproxy_sim and launchctl, which is not exec
+interception, main entry or lsd birth. The helper then enters the real indirect
+launch_sim_waitpid call0x100000d3a for child47 (authenticated liblaunch_sim fc04f193
+target). Server copyout705 (index322) returns0 into original launchd_sim
+parent80/birth4918374/guest22 with NDR/PID bytes equal to the helper's;
+thread174/birth4929112 enters handler0x10003e088 and calls operation0x10002737e
+(RDX47): context0x100027394 returns0x10005f978, the child lookup0x10002739e returns
+nonnull, call0x1000273e8 returns, and the final call0x1000273f6 to0x10001a07c returns
+raw35. Wrapper and handler return EAX-305, MIG_NO_REPLY (read-only XNU
+`osfmk/mach/mig_errors.h:87`); the temporary reply has size36, ID805 and body-305 and
+is not sent. No deferred sender0x10003f821 entry, server805 send, helper705 transport
+return or launch_sim_waitpid return is captured. The helper exits1 after125.993 s, the
+parent observer0 after146.276 s and the qualified controller0 after567.626 s; these
+are distinct boundaries.
+
+Limits. Raw35 is a selected internal call's result, not a syscall number, errno or
+backend failure; static code at0x100027402/407/416/41d suggests retained reply-name
+state on that branch, but the store, the right's owner and the child's later
+completion are unhooked. Missing805 establishes neither backend failure nor health,
+and no error name, repair, regression or observer-overhead cause follows. R18's
+wire49305/printed-API153 producer stays unmeasured; r19's separate45/46/46 (closed3/3)
+and corrected r17 guest48/47 stay independent history. Six disk floors pass; provider
+and account restoration and independent stopped-archive checks pass, with inherited
+timestamp and readback limits. One post-capture assertion and one archive recheck with
+a wrong label failed before writing and are retained beside their corrected passes.
+
+Qualification and hashes. Focused4 (exit0, `Ran 4 tests in 4.150s`) and exact
+pre-attach30 (qualified1, zero failures/errors/skips over thirteen hash-matched
+inputs, 98.273 s) pass before the attachment. Both are separate from the coordinator's
+normal staged hook that committed `7a20ab7` (exit0, 21.318 s; `Ran 26 tests in
+10.735s`, OK), from r19's three pre-attach30, r18's staged26 and the historical
+incomplete1200 s discovery; no broad discovery reran and whole-suite green stays
+unproved. All41 finalization receipts and their82 streams rehash with no mismatch.
+
+Count decision: zero new and zero cleared. The `Blocker:` line changes to name
+MIG_NO_REPLY after the selected operation returns35; that narrows r17's held no-805
+frontier inside the zero-FSID path counted once across owners. A deferred reply is the
+handler's design, and raw35 joins no failing operation or backend, so under the
+held-ENOENT precedent no distinct obstacle counts; no deferred805 send or wait return
+is measured, so nothing clears. Next measure reply-right retention and the same
+returned launchctl child's completion before the deferred805 sender, preserving
+r18's49305/153 separately.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
+and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, the display r12 returned-hash-count
+correction, red1684/44/16 and its bounded audits, and every prior hold. Saved provider
+stops and the GLM small-task restriction until2026-11-02T10:00Z persist; blocker-tree
+refreshes run on Claude Opus at normal speed (`fastMode:false`) per the dated user
+correction `a9630b1`, and earlier fast-mode refresh receipts stay unchanged history.
+
+## Auxiliary early lsd watcher and missed attachments r17, 2026-10-29
+
+Third result in the same reconciliation from metrics `449be72` (scope, exclusions,
+routing context and entry HTML in the HID r13 section above).
+
+Evidence: `.cache/evidence/native-post-directory-null-20261029-r17/{report.md,coordinator-review.json,coordinator-merge-receipt.json,coordination-addendum.md,integration-text.md,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,returned-owned-hashes.json,qualified.json,qualification.json,source-manifest.json,final-verification.json,attempts-summary.json,immediate-stream-verification.json,immediate-stream-verification-first-parser.json,historical-limitations.json,predecessor-pins.json}`.
+The observer, its test, the volume-attribute runner and its test and the progress note
+are pinned to git `3b95147` and equal the merge receipt and returned hashes; with the
+`docs/PORTING.md` row and the coordination addendum, all seven changed files follow
+`7a20ab7` directly, and the owned files are unchanged from the review base `a3a51fb`
+to `7a20ab7`. The note's `Blocker:`, Evidence and Next lines are unchanged (Evidence
+still names r15). The final verification's `next-owned-brief.md` hash is the
+superseded brief the addendum names; the file now holds the requested r18 brief. The
+working-tree note differs (uncommitted later work) and is not read.
+
+Measured, exactly three original attempts on xsim-native-aux (va1p, provider65425a4d,
+server b8940fae, lsd c80519c2, launchd_sim 8ec3fd55), with no fourth. The early lsd
+watcher now arms after immutable configuration and before load-original, and its saved
+ready time precedes the load-floor receipt in all three; attachment candidates recheck
+/proc birth before configuration and before debugger execution. No lsd lifetime is
+attached: all three missing-attachment receipts record ptrace_attached false, and no
+lsd detach result exists. Parent69/birth4923114 has zero events;
+parents62/birth4952027 and63/birth4969594 execute program entry and the activation
+call/return; checked after-detach tasks (1/5/5) have TracerPid0. Helpers exit1
+after123.946/124.275/124.999 s; controllers exit0 after220.198/266.992/171.013 s,
+cleanup completion only. All three scoped restorations, independent baseline
+comparisons and stopped exited/137 receipts pass.
+
+Limits. Readiness ordering is a receipt and source-order check, not atomic timing or
+authenticated lsd entry, and the new birth checks run on no lsd lifetime. Directory
+null is not reproduced and the retain pair0x17014c/0x170151 does not execute;
+pending59 stays unassigned, and NSError, backend, defaults branch, userContainerURL
+and registration completion stay unmeasured. R15's failed strict owner assertion and
+its independent proof stay preserved. The first immediate-stream parser misresolved
+the qualification streams and is retained; the corrected scan matches136 accessible
+streams, and historical stdout, unreadable-output and rehash limits remain by
+reference. The DMG digest e27aaecf is inherited.
+
+Qualification and hashes. Fresh exact frozen suite-v1 passes159 tests over16 exact
+inputs (zero failures/errors/skips, 92.399 s) before attachment eligibility, on the
+frozen596-file source (manifest `3e6ada42`), including the synthetic signal/trap/fault
+fixture and the new watcher readiness, stop, refusal and PID-reuse checks. It is
+separate from the coordinator's normal staged hook that committed `3b95147` (exit0,
+78.903 s; `Ran 98 tests in 65.282s`, OK), from r16's and r15's fresh155 and the
+earlier staged94; no full discovery ran. Final verification reports no owned, input,
+frozen, source or predecessor-pin mismatch.
+
+Count decision: zero new and zero cleared. The `Blocker:` line, Evidence and Next are
+unchanged. Missed attachments are absent observations, the watcher timing is qualified
+preparation, and no original operation after the null return executes, so no distinct
+obstacle is measured and nothing passes r15's frontier. Next authenticate original lsd
+early enough to reproduce directory null and execute its retain caller/return within
+unchanged bounds.
+
+Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
+and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
+receiving holds, the r10 eleven-versus-ten, r11 timeout130 and r17 guest47
+corrections, the full-suite baseline correction, the display r12 returned-hash-count
+correction, red1684/44/16 and its bounded audits, and every prior hold. Saved provider
+stops and the GLM small-task restriction until2026-11-02T10:00Z persist; blocker-tree
+refreshes run on Claude Opus at normal speed (`fastMode:false`) per the dated user
+correction `a9630b1`, and earlier fast-mode refresh receipts stay unchanged history.
+
+## Display permitted installation demand and unobserved lookup r14, 2026-10-29
+
+Fourth result in the same reconciliation from metrics `449be72` (scope, exclusions,
+routing context and entry HTML in the HID r13 section above).
+
+Evidence: `.cache/evidence/display-installation-demand-activation-20261029-r14/{report.md,coordinator-review.json,coordinator-merge-receipt.json,coordination-addendum.md,coordinator-staged-hook.json,coordinator-staged-hook.stdout,coordinator-staged-hook.stderr,returned-hashes.json,measurement-summary.json,raw-lifecycle-result.json,raw-lsd-result.json,lsd-observer.stdout,qualification.json,source1-manifest.json,source2-manifest.json,source2-verification.json,controller-stop-identity.json,controller-stop-signal.json,restoration.json,final-verification.json,independent-final-verification.json,managed-cleanup.json}`.
+The five changed owned files are pinned to git `ddf0367` and equal the review hashmap
+and merge receipt; with the `docs/PORTING.md` row and the coordination addendum, all
+seven changed files follow `3b95147` directly, the owned files are unchanged from the
+review base `5f0fdbe` to `3b95147`, and the unchanged allowlisted
+`tools/run_display_ls_client.py` and `tests/test_display_ls_client.py` keep their
+pins. The working-tree display files equal git.
+
+Measured, two original-parent captures on xsim-display, with no third. Genuine host
+registration returns0; original launchd_sim22978/birth4984833 completes import with
+error0 and, during the genuine registrar call, freshly samples the job, service, owner
+equality and populated bucket in domain140341999081984 (fourteen checks). After
+authenticating the same live birth, original image and fresh ownership, the controller
+permits the existing original API client without requiring installd birth. Original
+launch_sim_spawn returns0 with child64 (run1) and child62 (run2); the helper exits1,
+separately from its continuing child. In run2 original lsd23084/birth5020878 and the
+original system container manager are image-authenticated, and the qualified capture
+records the var/db/lsd directory request through the adapter and public gateway
+(raw-45), lower enumeration return0xffffffff/errno45, POSIX45 producer and Cocoa256
+constructor, then null directory contents with a nonnull matching error; the raw
+capture continues through directory_next, the system URL return and release, the
+defaults branch and false_query/false_response. No installation receive, resolved
+lookup namespace or table result, message delivery, activation attempt, authenticated
+installd lifetime, check-in or natural exit is observed. Run1 shortens the follow-up
+to90 s in error (preserved); run2 restores300 s and ends with an authenticated
+explicit SIGTERM to the owned controller (exit0), not a natural Apple exit, and raw
+lsd false_response0 and SIGABRT follow that stop.
+
+Limits. "Demand permitted" is controller policy; demand delivery and lookup execution
+are not established, and the lookup hooks are qualified preparation with no dynamic
+lookup claim. The directory error is an earlier measured resource failure whose
+post-error caller and pending operation stay unjoined, so neither causality toward
+installation nor an installation-blocking claim follows. Domain values are task-local
+pointers with no namespace label or r11 continuity, and r11's error3 stays the last
+lookup result. Finite0.5 s polling cannot exclude a transient lifetime; partial wire,
+translation, byref and namespace limits and whole-controller
+observation_qualified:false remain. Both automatic restorations pass; the first
+independent check omitted power.sock and failed, and the corrected independent2 passes
+(supervisor23397, server23406, ten providers, 687 assets); three managed removal
+errors persist and observer cleanup is empty. Selected job removal and the empty
+bucket follow our controller cleanup.
+
+Qualification and hashes. Frozen suite-v1 passes125 tests over40 inputs before each
+capture (run1 84.226 s, run2 68.313 s; zero failures/errors/skips) on two
+read-only599-file exports; focused13 passed after two import-path test errors were
+corrected, and the initial read-only frozen-copy failure precedes any launch. These
+frozen125x2 results are separate from the coordinator's normal staged hook that
+committed `ddf0367` (exit0, 108.010 s; `Ran 129 tests in 92.703s`, OK), the inherited
+staged127 and r13's frozen123. Full discovery is not rerun: display r12's
+red1684/44/16 stays with the bounded `9c2a461` classification. All7 source and76
+evidence hashes verify.
+
+Count decision: zero new and zero cleared. The `Blocker:` line changes to name the
+unobserved lookup and the earlier errno45/Cocoa256 directory enumeration. That
+enumeration repeats the symptom of the counted `80ebb11` FULLPATH options rejection
+(same var/db/lsd path, errno45 and Cocoa256), but r14 joins no adapter options tuple
+and equal errno45 alone never establishes equality, so it stays held against that open
+count, possibly the same obstacle, with no separate count; no causality toward
+installation is established. The permitted demand is our controller policy, a setup
+change rather than an Apple passage, and the missing lookup, delivery, installd birth
+and check-in are absent observations with no failing original operation. The lookup is
+neither repeated nor passed, so nothing clears and `80ebb11` stays open. Next join
+original lsd's post-directory-error caller and pending operation before diagnosing
+installation activation.
 
 Counts remain75 new,63 cleared,12 remaining across18 daily rows; October29 has one new
 and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p
