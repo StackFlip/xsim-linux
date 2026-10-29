@@ -4142,3 +4142,197 @@ new and one clear, GUI0/4. Preserve zero FSID, retained -13, FILEID/PARENTID, bo
 bv1p receiving holds, the r10 eleven-versus-ten and r11 timeout130 corrections, the
 full-suite baseline correction, and every prior hold. Saved provider stops and the
 GLM small-task restriction until2026-11-02T10:00Z persist.
+
+## Kernel parent704 consumption r17, 2026-10-29
+
+Offline reconciliation from metrics `6271c7b` integrates three committed results in
+commit order, one section each: kernel r17 `28e7048` (this section), display r11
+`f89457c` and auxiliary r14 `e6b13f6`. Their fixed scope ends at `e6b13f6`, committed
+2026-10-29; any owner result committed after it (the later HID auxiliary commit
+`cc6ed6c` included) and uncommitted working-tree source are outside this
+reconciliation. The entry HTML SHA-256
+`be80d5fc8ae6c6f66324cf0b3a43c372f32a251ac946f24edbbb21622650d485` is preserved
+read-only at `.cache/large/coordinator-blocker-entry-6271c7b/entry.html`, with receipt
+`.cache/evidence/coordinator-blocker-three-owned-results-20261029-r1/entry-receipt.json`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/filesystem-identity-704-consuming-receive-20261029-r17/{report.md,coordinator-review.json,coordinator-integration.json,coordination-addendum.md,coordinator-correction.md,coordinator-pid-correction.json,measured-joins.json,coordinator-staged-hook.json}`.
+Three owned sources and the progress note are pinned to git `28e7048`; with the
+`docs/PORTING.md` row and the coordination addendum, all six changed files follow
+`61862fe` directly.
+
+Measured, two original attempts on xsim-native (fir5p, snapshot8f06def6, server
+71be144d, DMG e27aaecf, launchd_sim 8ec3fd55). Run1: helper130/birth4290296/guest28
+sends704 on right4611; event253 joins that kmsg to the trampoline92/birth4289634/
+guest25 receive right4355, queued with msgcount1 (event254 return0), while the
+trampoline waits on a distinct local4867. The trampoline receives707 carrying one
+receive descriptor for4355, then708 on4867; MOVE_RECEIVE(16) for4355 returns0 with
+the local entry cleared (event260), and actual copyout704 returns0 in original
+launchd_sim86/birth4289223/guest22 in pid:[4026534230] (event263), authenticated by
+its original executable mappings, not host per-user launchd. Run2 repeats it
+independently: helper124 right2819, trampoline86/birth4331886 local2563 (a
+transferred destination in this lifetime; r16's receive-name2563 is not equated),
+MOVE_RECEIVE return0 at event261 and copyout704 return0 at event264 in parent79/
+birth4331314/guest21, pid:[4026534231]. In both, the helper's704 receives804 with
+transport return0 and body status0 at helper event34, and original helper stdout
+prints `launch_sim_spawn result=0`. The helper's later lookup404 returns504/0, it
+sends705, and each parent copies out705 with result0 (server events395/396).
+
+Limits. No805 reply, helper705 return, fresh child Linux identity or exec, or
+original lsd birth is captured; each command exits124 after130.009781/130.268761 s.
+The initial client send precedes attachment; public trampoline Mach API return,
+complete caller dispatch, original destination allocation, the parent's receive-right
+copyout during transfer and the parent handler's internal dispatch/return are not
+hooked, so MOVE_RECEIVE plus same-kmsg copyout proves movement and consumption, not an
+allocation history. Run2's right hooks arm at the first authenticated RPC. Callback
+time (54.534385 s over28017 stops; 46.900802 s over26928) excludes trap, condition,
+scheduling and resume costs and assigns no timeout cause. R12's farther705/child48
+witness, r13's fresh-namespace joins, r14's final404 selection and r16's failed
+qualified3 streams stay separate dated evidence.
+
+Correction. The coordinator review is `ready:false` only for finding R17-1: the
+report's "response body return code0 and PID48" merges both attempts.
+`coordinator-pid-correction.json` independently decodes the804 reply at zero-based
+event34 of each `large/runN/bootstrap-helper/events.jsonl`: bytes36..39 are
+`30000000` (run1 guest48) and `2f000000` (run2 guest47), and the original
+`original-request/stdout` prints `actual_child_pid=48` and `=47`; the raw and stdout
+hashes match. `coordinator-correction.md` supersedes the immutable report's identity
+wording and the post-capture owner-note wording; the report (SHA-256 `ab9282dd`) and
+every raw hash are unchanged. The integration review is ready with R17-1 resolved;
+only the note changed after review (fa1bb731 to17845eb9), and the committed
+`docs/PORTING.md` row carries the correction link, while `porting-gate-row.md` keeps
+its pre-correction "awaits correction" wording as evidence. The correction is
+recorded in the tree's `resultCorrections`; the original review is preserved.
+
+Qualification and hashes. Focused receiver suites pass4/4 before each launcher; both
+complete pre-attach suites pass29 tests (qualified1b40.533 s, qualified2 20.005 s;
+zero failures/errors/skips; stream hashes verify), and qualification2's13 inputs
+match final source. An initial launcher refusal (exit2, 0.084 s) on reserved
+qualified1 paths launches no original; its streams are retained. The coordinator's
+normal staged hook ran19 tests on staged tree d212dcca (exit0, 84.730 s; `Ran 19 tests
+in 75.591s`) and committed `28e7048`, a separate scope; its stderr again carries a
+synthetic exit7 receipt line. No full discovery ran. All108 artifact hashes and six
+historical references verify; `returned.patch` matches the review's fc07c69b and
+contains the git `22bfa6c..28e7048` code diff; the owned files are unchanged from
+`22bfa6c` through `61862fe`.
+
+Count decision: zero new and zero cleared. R16's queued704 Status was a narrower
+diagnosis inside the zero-FSID path counted once across owners, never a separate
+count, so its consumption clears nothing; the missing805 names no measured failing
+operation, so nothing new, and zero FSID stays open. Next observe the original
+parent handler after it consumes705 and authenticate each fresh returned child
+(run1 guest48, run2 guest47) through exec.
+
+## Display installation namespace bucket r11, 2026-10-29
+
+Second of the three results. Evidence:
+`.cache/evidence/display-installation-namespace-20261029-r11/{report.md,coordinator-review.json,coordination-addendum.md,installation-namespace-join.json,allattempts.json,qualification.json,coordinator-staged-hook.json}`.
+Four owned sources and the progress note are pinned to git `f89457c`; the observer
+and its test are new files, and the other owned files are unchanged from `c70a61a`
+through `28e7048`.
+
+Measured, one original attempt (run2, host exit0 after1177.567 s). Original
+launchd_sim18305/birth4271670 (image 8ec3fd55) consumes original lsd18435/
+birth4311412's (image c80519c2) com.apple.mobile.installd request, both authenticated
+in pid:[4026534031]/mnt:[4026534030]; the complete176-byte receiver message matches
+all104 body bytes in the client's128-byte sample. The actual namespace resolver
+returns domain140587021945344 with error0, equal to the current namespace. Service
+lookup of com.apple.mobile.installd (lookup-handle0/flags0/instance0) reaches bucket4,
+which is empty, with redirect0; the table and service lookup both return record0/
+status3. The reply builder at launchd_sim+0x2e980 sets `error` to3 on reply
+138088392182688; demux and the pipe reply send return0. On the client, pipe0, getter3
+and release join outer3/port0, Foundation NSCocoaErrorDomain4099 (error
+140210590482208), callback/store cell01 to00, enumeration0 and setSeedingComplete:NO
+before the worker returns. All27 joins pass with15 receiver and125 client events and
+16+132 mapped instruction validations.
+
+Limits. Integer3 is not decoded as Mach, POSIX or unsupported. The full client wire,
+kernel port-object transfer/copyout, the exact3-to4099 translation, stack-byref
+forwarding and any mapdb/FULLPATH causal join are unmeasured. The review notes that
+the retained original manifest names the com.apple.mobile.installd job and same-name
+MachService while r11's configuration stages no installd job; that omission is only a
+staging hypothesis for r12, with no original-job lifecycle proof of why the bucket is
+empty. The authored helper exits1 after121.815 s following launch_sim_spawn0/child63.
+Broader observation_qualified:false, three managed-removal errors, the candidate
+cleanup-deadline miss despite ECHILD and the128 MiB backend truncation remain.
+Automatic and independent restoration pass supervisor18860/server18869, ten
+providers and687 assets; bridge3620498/birth3907814 has no continuity with r9's lost
+2975466. Candidate snapshot202ba975 and accepted0fe34c85/composition425701eb are
+unchanged.
+
+Qualification and hashes. Suite-v1 passes117 pre-attach checks (38 used inputs,
+zero failures/errors/skips, stream hashes verify) on a frozen596-file read-only tree;
+affected runs1-4 fail and5/6 pass eight tests each; an interrupted qualification
+(-2, 58.195 s), a freeze-copy failure and an early FileNotFoundError launch no
+original. The coordinator's normal staged hook ran121 tests on staged tree e2f37f99
+(exit0, 84.696 s; `Ran 121 tests in 73.596s`) and committed `f89457c`, a separate
+scope from the117 pre-attach checks, the two passing eight-test affected runs, the
+predecessor staged118 and r10's two114-check preparations. No full discovery ran.
+The five owned hashes match the review and git; seven evidence hashes, both raw gdb
+outputs and the four capture hashes verify.
+
+Count decision: zero new and zero cleared. The producer is now joined, but under the
+held-ENOENT precedent a joined producer counts only as a distinct obstacle, and this
+one, a lookup miss for a service whose job r11 does not stage, cannot be separated
+from that setup omission: the October26 launch-omission precedent
+([ledger](#2026-10-26-cleared-2-new-1)) counts missing job staging as no obstacle,
+as display r9's nil lookup with lsd omitted proved no lookup defect. The lookup still
+fails, so nothing clears; the enumeration/seeding failure stays held and counted
+`80ebb11` FULLPATH stays open. Next determine which original installation-daemon job
+and endpoint lifecycle should populate this namespace before changing providers.
+
+## Auxiliary pending system-container receive r14, 2026-10-29
+
+Third of the three results. Evidence:
+`.cache/evidence/native-post-default-manager-20261029-r14/{report.md,coordinator-review.json,coordinator-integration.json,coordination-addendum.md,measured-joins.json,qualified3.json,historical-limitations.json,coordinator-staged-hook.json}`.
+The observer, its test and the progress note are pinned to git `e6b13f6`; the volume
+controller and its test equal the review's unchanged references, and the owned files
+are unchanged from `bca8dca` through `6271c7b`.
+
+Measured, exactly three original attempts on xsim-native-aux (va1p, provider
+65425a4d, server b8940fae, DMG e27aaecf). Attempts1/2 attach launchd_sim88/
+birth4321046 and62/birth4344533 but record no program entry or activation and miss
+lsd. Attempt3 records launchd_sim62/birth4365937 entry and activation, then original
+lsd146/birth4385442 (image c80519c2) entry, the outer systemContainerURL call and the
+internal system-path call: 60 events,29 transport entries and28 returns. Sequence26
+is a receive-only call (options117457422, send0, receive16384, port4611) whose
+lifetime, original-call owner and outer call match the executed system-path and
+systemContainerURL brackets; it has no matching return, and no system-path return,
+outer URL return, defaultManager, added post-default site or userContainerURL
+executes. Eight joins pass against raw `volume.stdout` (SHA-256 350faed9).
+
+Limits. The preceding send24 and its raw zero return are separate transport events,
+not a completed response or service success; no backend or causal assignment to
+userContainerURL follows. R13's completed exchange and defaultManager caller return
+stay the farther frontier and are not revalidated. Attempt3's detach is checked
+(TracerPid0 on tasks146,176-180); `volume-completion-refusal.json` keeps
+`observer did not finish registration`, and attempts1/2 have no lsd detach. Helpers
+exit1 (122.395/122.424/122.897 s); controller exits0 are transaction completion. The
+added caller/return pairs (CoreServices0x1700d0/d5,0x1700dc/e1,0x1700ee/f4,
+0x17010d/113,0x170143/149) pass synthetic qualification but execute on no original
+lsd, so they are preparation. R12's cleanup and r13's candidate-start stdout
+discrepancies, r11's unreadable outputs and the bounded148-stream rescan keep their
+limits in `historical-limitations.json`. Independent stopped states are exited137.
+
+Qualification and hashes. Qualification1 (exit2, 141.958 s) fails two parent
+armed-timeout assertions and qualification2 (exit2, 0.041 s) is an export-copy race
+with no tests; neither authorizes an original. Qualified3 passes155 tests (zero
+failures/errors/skips, stream hashes verify) on the frozen596-file source2 before
+every attachment. The coordinator's normal staged hook ran94 tests on staged tree
+ebe2609a (exit0, 74.309 s; `Ran 94 tests in 61.657s`) and committed `e6b13f6`, a
+separate scope from qualified3/155. No full discovery ran. The report, returned-hash
+receipt, five returned hashes, three review artifacts and the raw capture verify.
+
+Count decision: zero new and zero cleared. The pending receive is an unfinished
+bounded capture of an exchange r13 completed, not a measured failing operation, so
+nothing new; userContainerURL is still unmeasured, so nothing clears, and the
+userContainerURL and volume-receiving holds stay. Next complete the bounded
+system-container receive and authenticate the next post-defaultManager caller/return,
+keeping r13's frontier separate.
+
+Across all three sections: zero new and zero cleared; counts remain75 new,63 cleared,
+12 remaining across18 daily rows; October29 has one new and one clear, GUI0/4.
+Preserve zero FSID, retained -13, FILEID/PARENTID, both bv1p receiving holds, the r10
+eleven-versus-ten, r11 timeout130 and r17 guest47 corrections, the full-suite baseline
+correction, and every prior hold. Saved provider stops and the GLM small-task
+restriction until2026-11-02T10:00Z persist.
