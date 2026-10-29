@@ -1,7 +1,42 @@
 ## Status
-Blocker: Original backboardd maps its executable after successful registration, but no executed main or startup diagnostic is observed within 240 seconds.
-Evidence: .cache/evidence/display-backboardd-hid-selected-header-20261029-r18/report.md
-Next: Test fresh original backboardd startup with the early backboardd debugger deferred on the unchanged registration-first composition.
+Blocker: Original backboardd maps its executable after successful registration but produces no startup-complete diagnostic within 240 seconds with the early backboardd debugger withheld.
+Evidence: .cache/evidence/display-backboardd-hid-startup-first-20261029-r19/report.md
+Next: Test the same startup-first composition with the remaining launchd_sim parent observer withheld through measurement, without claiming interference.
+
+## Coordinator R19 bounded-absence review and remaining-parent control, 2026-10-29
+
+The [review](../.cache/evidence/display-backboardd-hid-startup-first-20261029-r19/coordinator-review.json) verifies390 R19 artifacts, exact53/16 and prior witnesses, genuine registration and withholding the early backboardd debugger. No startup witness or live-byte authentication occurs. Actual authentication/container success paths are mocked in the tests; empty configured-log suffixes do not attest actual fd routing, full rotation freshness or continuous lifetime. Canonical file/map samples and R/S/D states establish no original main, pending operation or latency/cause.
+
+Parent stop/attach remains an actual startup intervention in R19. The next separate three-path control withholds only that remaining parent observer, preserving the existing startup-first/passive/registration contract and bounds. R19/R18/R17 close1/3, the result-sign proposal remains deferred, and historical composition parity/interference remains unproved. No input is authorized before fresh startup.
+
+
+## Auxiliary HID startup-first control, 2026-10-29 round 19
+
+One attempt stops1/3 with bounded absence: genuine registration0/both flags1 in
+41.526365713s precedes deferred parent watcher; original backboardd30087/birth6016878/
+NSpid3227/namespace4026534025 maps its executable with TracerPid0 in81 passive
+snapshots. Prelaunch inode168040485/offset0 stays empty through cleanup. The early
+backboardd observer/stop/memory-read is withheld; no live-byte authentication runs
+without a fresh diagnostic. No fallback, later backboardd attach or input occurs.
+This proves no observer causality, no-execution, backend cause, startup or GUI result.
+
+Strict53/16 passes on final exact inputs before originals; a superseded53 pass is
+retained before container-local authentication correction. Signal/trap/fault/read
+coverage remains; actual lifecycle success/absence, pre-return witness, log and
+lifetime refusals pass. No broad discovery or full-suite-green claim. All271 R18
+and258 R17 witnesses match; both rounds stay closed1/3 and the result-sign proposal
+remains deferred. All earlier failures/red-suite/commit-overlap limits remain.
+
+Five disk floors pass; controller1, cleanup241.899359620s after registration,
+unregister0/unload0, five forced-cleanup receipts/zombies and viewer-15 are retained.
+Independent before/final idle checks preserve6816/6831 births, ten hashes/provider
+6477baad, exact configuration bytes, power/inhibitor/frozen sources, mounts/alias
+and absent originals/private services/tracers/frame/input sockets. Idle restoration
+is not natural shutdown. Four granted paths change, all UNSTAGED for parent commit.
+Full commands, exact hashes, evidence and limitations are in the linked R19 report.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Coordinator R18 verification and startup-first control, 2026-10-29
 

@@ -1,5 +1,14 @@
 # Coordination, 2026-10-29
 
+## HID R19 passive startup checkpoint and remaining-parent grant, 2026-10-29
+
+The [R19 review/addendum](../.cache/evidence/display-backboardd-hid-startup-first-20261029-r19/coordination-addendum.md) verifies four-path hashes,390 artifacts, exact53/16 and withholding the early backboardd debugger. Genuine registration0/bothflags1 precedes actual parent stop/attach. No startup witness/live-byte backboardd authentication occurs;81 original-map samples and107 R/S/D observations establish no pending syscall, main execution or latency/cause. Configured empty log suffixes do not attest actual fd routing/complete rotation freshness/continuous lifetime; authentication/container paths are mocked in tests. Independent idle/config/provider restoration and forced-cleanup/red-suite/ownership limits remain scoped. R19/R18/R17 close1/3.
+
+Root grants the [next brief](../.cache/evidence/display-backboardd-hid-startup-first-20261029-r19/next-owned-brief.md)'s distinct remaining-parent placement control within controller/Lifecycle test/HID note only. Retain --registration-first --startup-first and genuine gate receipts, but withhold start_parent throughout measurement; existing early backboardd withholding and passive observers stay. No observer-helper/parent-source changes, new grace/config/provider/prefix or input branch. Fresh strict qualification must execute actual success/failure/missingflags/interruption/early-witness/absence control paths with zero parent/early-attach launches and intact cleanup; every original launch floor and independent restoration remain. Interference and historical parity are hypotheses, not conclusions.
+
+Display R18 has returned a candidate reply85.625s before the selected client send; its transaction join is rejected and Codex review includes the missing synthetic no-setter path. Kernel R26 and auxiliary R21 remain live Codex owners. The blocker-only normal Opus batch is fixed through76b40bf; latera588951 and this HID checkpoint are queued.
+
+
 ## Auxiliary R20 return-scope checkpoint and explicit-RPC grant, 2026-10-29
 
 The [R20 review/addendum](../.cache/evidence/native-system-path-issuer-20261029-r20/coordination-addendum.md) verifies three paths and exact167/16 inputs. Installed issuer/transport/immediate/adapter returns0 are actual; public=True is an adapter event, not higher _mach_msg completion. The40-byte buffer with size31048 is not a valid effective message. Later stale/reused-return-stack refusal/controller1 and absent automatic final-restoration receipt remain, with separate provider/account/device/exposure equality, six-task untraced/stopped checks and40 unreadable paths. New four direct helper tests plus inherited real renderer signal/trap/fault coverage do not establish that every new issuer stage ran on the host. R20 closes1/3; R18 remains farther and R19 exhausted3/3. No gate/metric advance.

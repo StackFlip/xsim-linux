@@ -172,7 +172,7 @@ class Lifecycle(unittest.TestCase):
                 fresh=(log.stat().st_ino,log.stat().st_size);log.write_text('')
                 with self.assertRaises(RuntimeError):o.startup_suffix(log,fresh,[row])
 
-    def test_actual_controller_registration_order_and_failed_cleanup(self,selected_header=False):
+    def test_actual_controller_registration_order_and_failed_cleanup(self,selected_header=False,startup_first=False,witness=False):
         import tempfile,json,io,itertools
         from unittest.mock import patch
         for code,flags in [(0,True),(1,True),(0,False),(-9,False)]:
@@ -184,9 +184,12 @@ class Lifecycle(unittest.TestCase):
                 class Process:
                     pid=123
                     def __init__(self,cmd,stdout=None,**kw):
-                        self.args=cmd;self.returncode=0;self.stdout=io.StringIO('1\n')
+                        self.args=cmd;self.returncode=0;self.stdout=io.StringIO('1\n');self.polls=0
                         if 'Xvfb' in cmd:events.append('xvfb')
                         if any('observe_display_hid_parent.py' in str(a) for a in cmd):events.append('parent')
+                        if startup_first:
+                            self_outer.assertNotIn('--initialization-watch',cmd)
+                            self_outer.assertNotIn('--pid',cmd)
                         if '--initialization-watch' in cmd:
                             self_outer.assertEqual('--selected-header' in cmd,selected_header)
                         if '--proxy-watch' in cmd:
@@ -197,17 +200,34 @@ class Lifecycle(unittest.TestCase):
                             events.append('register');self.returncode=code
                             if flags:stdout.write('actual_managed_services_verified=1 original_endpoints_verified=1 mode=register-parent simulator_boot_verified=0\n');stdout.flush()
                         if any('xsim-display'==Path(str(a)).name for a in cmd):(area/'frame.sock').touch()
-                    def poll(self):return self.returncode
+                    def poll(self):
+                        if startup_first and witness and 'register-parent' in self.args and self.polls<3:
+                            self.polls+=1;return None
+                        return self.returncode
                     def wait(self,**kw):return self.returncode
                     def kill(self):self.returncode=-9
                     def terminate(self):self.returncode=-15
                 def record(name,cmd,**kw):
+                    if name.startswith('startup-auth-'):
+                        events.append('startup-auth');return json.dumps(proof)
                     events.append(name);m.owner.save(name,dict(command=cmd,exit_code=0,stdout='',stderr=''));return ''
                 clock=itertools.count(100,10)
-                argv=['verify','--registration-first','--attempt','1','--baseline',str(baseline),'--qualification',str(receipt)]+(['--selected-header'] if selected_header else [])
-                with patch.object(sys,'argv',argv),patch.object(m,'ROOT',root),patch.object(m,'A',area),patch.object(m,'C',config),patch.object(m,'current_lifetimes'),patch('observe_display_hid_receiver.validate_qualification'),patch.object(m,'record',side_effect=record),patch.object(m,'census',return_value=[]),patch.object(m,'wait_text'),patch.object(m.subprocess,'Popen',Process),patch.object(m.time,'sleep'),patch.object(m.time,'monotonic',side_effect=lambda:next(clock)):
-                    with self.assertRaisesRegex(RuntimeError,'startup complete'):m.main()
+                argv=['verify','--registration-first','--attempt','1','--baseline',str(baseline),'--qualification',str(receipt)]+(['--selected-header'] if selected_header else [])+(['--startup-first'] if startup_first else [])
+                row=dict(pid=123,birth='34',namespace='pid:[5]',argv='/usr/libexec/backboardd',status='NSpid: 123 7\n',maps='1000-2000 r-xp 0 00:01 1 /original/RuntimeRoot/usr/libexec/backboardd')
+                def census(name):
+                    if witness and (name.startswith('census-') or name.startswith('during-registration-')):
+                        log=area/'oslog/com.apple.backboardd.stderr.log';log.parent.mkdir(exist_ok=True);log.write_text('backboardd[7] startup complete\n');return [row]
+                    return []
+                import observe_display_backboardd_hid as observer
+                proof=dict(row,original_backboardd_proof=dict(sha256='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'))
+                with patch.object(observer,'passive_identity',return_value=proof) as auth,patch.object(sys,'argv',argv),patch.object(m,'ROOT',root),patch.object(m,'A',area),patch.object(m,'C',config),patch.object(m,'current_lifetimes'),patch('observe_display_hid_receiver.validate_qualification'),patch.object(m,'record',side_effect=record),patch.object(m,'census',side_effect=census),patch.object(m,'wait_text'),patch.object(m.subprocess,'Popen',Process),patch.object(m.time,'sleep'),patch.object(m.time,'monotonic',side_effect=lambda:next(clock)):
+                    if witness:m.main()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'startup complete'):m.main()
+                    self.assertEqual(events.count('startup-auth'),1 if witness else 0)
+                    auth.assert_not_called()
                 self.assertLess(events.index('load-original'),events.index('register'))
+                self.assertIn('passive-proxy',events)
                 self.assertIn('unregister',events);self.assertIn('unload',events)
                 if code==0 and flags:self.assertLess(events.index('register'),events.index('parent'))
                 else:self.assertNotIn('parent',events)
@@ -238,3 +258,33 @@ class SelectedHeader(unittest.TestCase):
         self.assertIn('selected_header=True',str(h.initialization_command(1,2,3,True)))
         self.assertEqual(h.SELECTED_SITES,(960329,1048709,1048714))
         self.assertEqual(len(bytes.fromhex(h.SELECTED_SAMPLE)),64)
+
+class StartupFirst(unittest.TestCase):
+    def test_actual_success_and_failure_no_early_observer(self):
+        Lifecycle().test_actual_controller_registration_order_and_failed_cleanup(startup_first=True)
+        Lifecycle().test_actual_controller_registration_order_and_failed_cleanup(startup_first=True,witness=True)
+
+    def test_topic_and_mode_refusal(self):
+        from unittest.mock import patch
+        self.assertEqual(m.topic_paths(False,False,True,False,True)[0],'display-backboardd-hid-startup-first-20261029-r19')
+        for args in [[],['--registration-first','--selected-header']]:
+            with patch.object(sys,'argv',['verify','--startup-first','--attempt','1']+args):
+                with self.assertRaises(SystemExit):m.main()
+
+    def test_actual_log_no_read_until_witness_and_lifetime_refusals(self):
+        import tempfile
+        from unittest.mock import patch
+        import observe_display_backboardd_hid as o
+        row=dict(pid=12,birth='34',namespace='pid:[5]',status='NSpid: 12 7\n',maps='1000-2000 r-xp 0 00:01 1 /original/RuntimeRoot/usr/libexec/backboardd')
+        proof=dict(row,original_backboardd_proof=dict(sha256='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'))
+        with tempfile.TemporaryDirectory() as d:
+            log=Path(d)/'log';log.write_text('backboardd[7] startup complete\n');before=(log.stat().st_ino,log.stat().st_size)
+            with patch.object(o,'passive_identity',return_value=proof) as auth:
+                self.assertEqual(o.startup_suffix(log,before,[row],strict=True)['matched'],[]);auth.assert_not_called()
+                with log.open('a') as f:f.write('backboardd[8] startup complete\n')
+                self.assertEqual(o.startup_suffix(log,before,[row],strict=True)['matched'],[]);auth.assert_not_called()
+                with log.open('a') as f:f.write('backboardd[7] startup complete\n')
+                self.assertEqual(o.startup_suffix(log,before,[row],strict=True)['matched'],[12])
+            for wrong in [dict(proof,pid=13),dict(proof,birth='35'),dict(proof,namespace='pid:[6]'),dict(proof,status='NSpid: 12 8\n'),dict(proof,original_backboardd_proof=dict(sha256='wrong'))]:
+                with patch.object(o,'passive_identity',return_value=wrong):
+                    with self.assertRaises(RuntimeError):o.startup_suffix(log,before,[row],strict=True)
