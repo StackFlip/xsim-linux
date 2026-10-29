@@ -1,7 +1,38 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-late-parent-attachment-20261029-r1/report.md
-Next: Qualify a low-intrusion original parent entry/readiness observer to distinguish completion of loose-library loading from later readiness within the unchanged helper deadline.
+Evidence: .cache/evidence/native-parent-entry-readiness-20261029-r1/report.md
+Next: Follow fresh original lsd from the proved parent entry and queue activation into executed userContainerURL and its actual request/return within the retained continuation.
+
+## Original parent entry and queue activation, 2026-10-29
+
+Evidence: `.cache/evidence/native-parent-entry-readiness-20261029-r1/report.md`.
+One original run on unchanged va1p/provider65425a4d and serverb8940fae proves
+launchd_sim94/birth646296 executes LC_MAIN0x10000ffc3 at49.679662seconds
+after watcher readiness. Its actual caller joins original dyld_sim start_sim's
+call through sRealMain. The same thread calls dispatch_activate for the event
+queue at50.686027seconds and reaches its caller return at50.692243seconds.
+The following dispatch_main call site is reached; external publication and
+callee execution are not separately sampled. Raw RAX7 is not a void API status.
+
+Public spawn returns0/child42. Helper exit1 at121.055222seconds leaves its
+wait result unmeasured; the existing180second continuation is retained.
+Fresh lsd187/birth671332 reaches the sole existing userContainerURL observer,
+which arms but records zero events in6.303622seconds before bounded detach.
+Its completion validator refuses unfinished registration. No fresh user request,
+reply, return or volume result follows. Historical Blocker remains unchanged.
+Parent debugger ends at its130second bound, with one final stack and validated
+same-birth/tracer-free detach. No competing parent tracer or deadline change.
+
+Cleanup refuses live overwrite and initial restoration equality fails. These
+receipts remain. Aux stop/start clears the live namespace; first recovery's
+rollback hash refusal precedes mutation. The verified accepted revision-2
+provider restores exact original bytes/metadata and retained device by rename.
+Separate independent-final provider/device/exposure/account equality passes,
+with all ten accepted providers and quiet tracer-free owner. Aux then stops137.
+136 frozen affected checks pass, zero skips; failed preparation/qualification
+and all earlier two-capture/three-refusal evidence remain separate. No broad
+suite claim, repair, shared gate, metric, index operation or commit. Four owned
+files remain unstaged; commit pending coordinator, no fallback or other owner.
 
 ## Later parent attachment through the helper deadline, 2026-10-29
 

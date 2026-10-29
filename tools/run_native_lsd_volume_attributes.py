@@ -324,8 +324,11 @@ def boundary_capture(controller, stop):
     reply=None
     try:
         worker.start()
-        if '--parent-startup' in sys.argv:
+        if '--parent-readiness' in sys.argv and '--parent-startup' in sys.argv:raise ValueError('competing parent observers')
+        if '--parent-readiness' in sys.argv or '--parent-startup' in sys.argv:
             from tools.observe_native_launchctl_request import trace_current_parent
+            if '--parent-readiness' in sys.argv:
+                from tools.observe_native_parent_readiness import observe as trace_current_parent
             startup_ready=threading.Event()
             def startup_trace():
                 try:trace_current_parent(controller,stop,startup_ready)
@@ -394,6 +397,9 @@ def main():
     if boundary:forwarded.append('--start-boundary')
     if '--user-container' in sys.argv:forwarded.append('--user-container')
     if '--parent-startup' in sys.argv:forwarded.append('--parent-startup')
+    if '--parent-readiness' in sys.argv:
+        if '--user-container' not in sys.argv or '--parent-startup' in sys.argv or '--trampoline-request' in sys.argv:raise ValueError('parent readiness requires sole parent debugger and user-container path')
+        forwarded.append('--parent-readiness')
     forwarded.extend(['--output',str(OUT)])
     if '--trampoline-request' in sys.argv:forwarded.append('--trampoline-request')
     r.OUT=OUT/attempt

@@ -1,5 +1,31 @@
 # Coordination, 2026-10-29
 
+## Auxiliary real entry and event-queue activation verified
+
+The four returned auxiliary files and all1099 frozen source files match their
+receipts. Original launchd_sim94/birth646296 executes its real entry49.680seconds
+after watcher readiness and calls/returns from dispatch_activate at50.686 and
+50.692seconds on the same queue. Public spawn reports0/child42. This establishes
+entry execution and queue activation, with no claim of external publication.
+Raw RAX7 comes from a void function and is not a status.
+
+Fresh lsd187/birth671332 only arms userContainerURL. Its6.304second bounded
+capture contains zero executed events and retains the completion validator's
+unfinished-registration refusal. The historical lsd entry remains distinct.
+The same136 pre-capture checks pass with zero skips. Cleanup first refuses live
+overwrite; recovery retains the failed rollback hash assertion. Final independent
+provider/device/exposure/account equality passes, then auxiliary stops with137.
+The final artifact manifest explicitly excludes private mutable device data
+and two inaccessible validation outputs. No complete device hash is claimed.
+
+Evidence is `.cache/evidence/native-parent-entry-readiness-20261029-r1/report.md`;
+root verification is
+`.cache/evidence/coordinator-native-parent-entry-integration-20261029-r1/verification.json`.
+The next auxiliary round follows fresh lsd's actual operation and caller return
+within existing bounds. Provider bytes, metrics and GUI checks stay unchanged.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Diagnostic filesystem registry checkpoint; receiving remains held
 
 Root verifies all19 returned source hashes and782 read-only diagnostic snapshot
