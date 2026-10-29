@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## Auxiliary packing implementation preparation and corrected provenance
+
+After852e0a6 on2026-10-30, root accepts the narrow [FULLPATH R22 preparation](../.cache/evidence/native-fullpath-pack-inval-preparation-20261030-r22/report.md) with the [review's](../.cache/evidence/native-fullpath-pack-inval-preparation-20261030-r22/coordinator-review.json) two factual corrections: snapshot65425a4d contains846 payloads/48objects, and dyld/libc/malloc direct dylibs are already retained at the exact historical hashes. Root checked those facts and corrected only the dated note; the report and ready:false review remain preserved. No blocking narrow-ABI defect was found;44 recorded targeted executions include repeated inherited cases.
+
+Recursive dependency closure, sealed compiler headers/resources/config/environment, constrained link arguments, removed refusal sweeps and an independent changed-pair comparison remain preparation gaps. The builder keeps its final-freeze refusal; no provider/baseline/candidate has been qualified or installed, and the measured Status/counts do not change. The next Codex continuation closes these specific build/test interfaces rather than repeating known-library searches. Root checkpoints source preparation before any such build or receiving continuation.
+
+
 ## Kernel R26 snapshot checkpoint and corrected observation gate
 
 On2026-10-30 after metrics2153c20, root accepted the [R26 review](../.cache/evidence/filesystem-identity-selected-child-mach-20261029-r26/coordinator-review.json) for bounded integration. Original caller/header1023 snapshot is authenticated; API-to-RPC pairing and API return remain absent. R26 closes3/3. Live40/41/42 and returned43 offline-only are separate; baseline9bab versus installedc063 ABI, the eight-argument fixture gap, five-inner-plus-one-controller floors and lost preparation assertions are explicit corrections. Provider/account restoration and stopped checks retain their historical timestamp/coverage limits.

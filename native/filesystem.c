@@ -220,6 +220,52 @@ static long attr_volume(int fd,struct xsim_attrs a,void *buffer,size_t capacity,
     for(size_t i=0;i<4;i++)r.bytes[i]=((unsigned char *)&length)[i];
     return attr_copy(buffer,r.bytes,copied,1)?-14:0;
 }
+/* Checked namespace inversion on the same O_PATH descriptor used for type.
+ * XNU xnu-12377.1.9 (26.0 reference, not verified 26.5 equivalence):
+ * bsd/vfs/vfs_attrlist.c:2091-2095,3045-3051 supplies FULLPATH. */
+static int attr_fullpath(int fd,char canonical[4120])
+{
+    int (*unexpand)(void *)=(void *)((uintptr_t)&__linux_syscall+XSIM_UNEXPAND_POINTER_DELTA);
+    /* Linux x86-64 struct stat: st_nlink at offset 16. A deleted object's
+     * procfs pseudo-name must not become a purported Darwin filesystem path. */
+    uint64_t status[18];
+    int error=__linux_syscall(5,fd,(long)status,0,0,0,0);
+    if(error>=0 && !status[2])error=-2;
+    if(error>=0) {
+        char linkname[48]="/proc/self/fd/", digits[12], hostpath[4096];
+        size_t count=0, pos=sizeof("/proc/self/fd/")-1;
+        unsigned value=(unsigned)fd;
+        do {digits[count++]=(char)('0'+value%10);value/=10;} while(value);
+        while(count)linkname[pos++]=digits[--count];
+        linkname[pos]=0;
+        int length=__linux_syscall(89,(long)linkname,(long)hostpath,sizeof(hostpath)-1,0,0,0);
+        if(length<0)error=length;
+        else if(length==(int)sizeof(hostpath)-1)error=-36;
+        else {
+            hostpath[length]=0;
+            for(int i=0;i<=length;i++)canonical[i]=hostpath[i];
+            /* unexpand reads no filesystem state: map this single checked
+             * object path using the namespace initialized by expand above.
+             * Its historical implementation may prepend 19 bytes without a
+             * capacity check; the zeroed scratch has room for that maximum. */
+            error=unexpand(canonical);
+            /* The pinned helper predates its prefix component-boundary fix.
+             * A sibling prefix produces a relative suffix; preserve the real
+             * outside object under the helper's /Volumes/SystemRoot namespace. */
+            if(error>=0 && canonical[0]!='/') {
+                static const char outside[]="/Volumes/SystemRoot";
+                if(sizeof(outside)+(size_t)length>4120)error=-36;
+                else {
+                    for(size_t i=0;i<sizeof(outside)-1;i++)canonical[i]=outside[i];
+                    for(int i=0;i<=length;i++)canonical[sizeof(outside)-1+i]=hostpath[i];
+                }
+            }
+            if(error>=0)error=__linux_syscall(5,fd,(long)status,0,0,0,0);
+            if(error>=0 && !status[2])error=-2;
+        }
+    }
+    return error;
+}
 static long attr_modern(int directory,const char *path,struct xsim_attrs a,
                         void *buffer,size_t capacity,unsigned long options)
 {
@@ -254,8 +300,12 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
        (a.fork && !(options&0x20)) ||
        ((options&0x20) && (a.fork&3)) ||
        ((options&8) && !(a.common&0x80000000U))) {result=-22;goto out;}
+    /* Keep the FULLPATH extension narrow; no new volume/extended backend. */
+    if((a.common&0x08000000U) &&
+       ((a.common&~0x8800000aU) || a.volume || a.directory || a.file || a.fork))
+        {result=-45;goto out;}
     if(a.volume){result=attr_volume(fd,a,buffer,capacity,options);goto out;}
-    if((a.common&~0xd61f9e0dU) || (a.directory&~5U) ||
+    if((!(a.common&0x08000000U) && (a.common&2)) || (a.common&~0xde1f9e0fU) || (a.directory&~5U) ||
        (a.file&~1U) || (a.fork&~0x350U)) {result=-45;goto out;}
     if(!(st.mask&1)){result=-45;goto out;}
     unsigned type=(st.mode&0170000)==0100000?1:(st.mode&0170000)==0040000?2:
@@ -264,6 +314,14 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
                   (st.mode&0170000)==0010000?7:0;
     if(!type){result=-45;goto out;}
     uint32_t common=0x80000008U, dirs=0, files=0, extended=0;
+    char canonical[4120]={0};size_t pathlen=0;
+    if(a.common&0x08000000U) {
+        error=attr_fullpath(fd,canonical);
+        if(error<0){result=translate(error);goto out;}
+        while(pathlen<4096 && canonical[pathlen])pathlen++;
+        if(pathlen==4096){result=-63;goto out;}
+        pathlen++;common|=0x08000000U;
+    }
     char name[4096];size_t namelen=0;
     if(a.common&1) {
         char link[48]="/proc/self/fd/",digits[12];size_t pos=14,n=0;
@@ -328,6 +386,9 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     uint32_t pack=(options&8)?a.common:common;
     size_t name_reference=0;
     if(pack&1){name_reference=r.cursor;attr_u32(&r,0);attr_u32(&r,(uint32_t)namelen);}
+    /* No guest DEVID backend: XNU vfs_attrlist.c:2872-2906,3096-3105
+     * retains the invalid four-byte slot with a clear validity bit. */
+    if(pack&2)attr_u32(&r,0);
     if(pack&4)attr_bytes(&r,&fs[7],8);
     if(pack&8)attr_u32(&r,type);
     struct attr_linux_time zero={0};
@@ -344,6 +405,8 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
     uint64_t fileid=(common&0x02000000)?st.inode:0, zero64=0;
     if(pack&0x02000000)attr_bytes(&r,&fileid,8);
     if(pack&0x04000000)attr_bytes(&r,&zero64,8);
+    size_t path_reference=0;
+    if(pack&0x08000000U){path_reference=r.cursor;attr_u32(&r,0);attr_u32(&r,(uint32_t)pathlen);}
     if(pack&0x10000000)attr_time(&r,zero);
     if(pack&0x40000000)attr_u32(&r,0);
     if(type==2) {
@@ -362,9 +425,9 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
      * 2948,3040-3047). Compact valid fields precede zeroed unused space;
      * variable data starts at that original boundary. */
     static const struct {uint32_t bit;unsigned size;} widths[]={
-        {1,8},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},
+        {1,8},{2,4},{4,8},{8,4},{0x200,16},{0x400,16},{0x800,16},{0x1000,16},
         {0x8000,4},{0x10000,4},{0x20000,4},{0x40000,4},{0x80000,4},
-        {0x100000,4},{0x02000000,8},{0x04000000,8},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
+        {0x100000,4},{0x02000000,8},{0x04000000,8},{0x08000000,8},{0x10000000,16},{0x40000000,4},{0x80000000U,20}};
     size_t fixed=4;
     for(size_t i=0;i<sizeof(widths)/sizeof(widths[0]);i++)
         if(a.common&widths[i].bit)fixed+=widths[i].size;
@@ -379,6 +442,12 @@ static long attr_modern(int directory,const char *path,struct xsim_attrs a,
         uint32_t offset=(uint32_t)(r.cursor-name_reference);
         for(size_t i=0;i<4;i++)r.bytes[name_reference+i]=((unsigned char *)&offset)[i];
         attr_bytes(&r,name,namelen);
+        while(r.cursor&3)r.bytes[r.cursor++]=0;
+    }
+    if(path_reference) {
+        uint32_t offset=(uint32_t)(r.cursor-path_reference);
+        for(size_t i=0;i<4;i++)r.bytes[path_reference+i]=((unsigned char *)&offset)[i];
+        attr_bytes(&r,canonical,pathlen);
         while(r.cursor&3)r.bytes[r.cursor++]=0;
     }
     size_t size=r.cursor;
@@ -406,89 +475,7 @@ long xsim_sys_getattrlistat(int directory,const char *path,const struct xsim_att
             (void *)((uintptr_t)&__linux_syscall+XSIM_GETATTRLISTAT_POINTER_DELTA);
         return original(directory,path,attributes,buffer,capacity,options);
     }
-    struct xsim_vchroot_args lookup;
-    int error=attr_path(lookup.path,path);
-    if(error)return -error;
-    if(!lookup.path[0])return -2;
-    int (*atfd)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ATFD_POINTER_DELTA);
-    int (*expand)(struct xsim_vchroot_args *)=(void *)((uintptr_t)&__linux_syscall+XSIM_VCHROOT_POINTER_DELTA);
-    int (*translate)(int)=(void *)((uintptr_t)&__linux_syscall+XSIM_ERRNO_POINTER_DELTA);
-    int (*unexpand)(void *)=(void *)((uintptr_t)&__linux_syscall+XSIM_UNEXPAND_POINTER_DELTA);
-    lookup.directory=atfd(directory);
-    if(lookup.path[0]!='/' && __linux_syscall(72,lookup.directory,1,0,0,0,0)<0 && lookup.directory!=-100)return -9;
-    /* NOFOLLOW_ANY requires a separate traversal backend. Do not silently
-     * weaken that request to final-component NOFOLLOW. */
-    /* XNU vfs_attrlist.c:3267,3347-3358 interprets fork as common extended
-     * attributes under FSOPT_ATTR_CMN_EXTENDED (attr.h:56). With a zero
-     * word it adds no attributes; the FULLPATH record is unchanged. Other
-     * options still require their own backend (vfs_attrlist.c:3366-3372,
-     * 3420,3552-3556); do not claim those semantics here. */
-    if(options&~0x25UL)return -45; /* NOFOLLOW, REPORT_FULLSIZE, CMN_EXTENDED */
-    lookup.flags=(options&1)?0:1;
-    error=expand(&lookup);
-    if(error<0)return translate(error);
-    int fd=__linux_syscall(257,lookup.directory,(long)lookup.path,
-                           0x200000|0x80000|((options&1)?0x20000:0),0,0,0);
-    if(fd<0)return translate(fd);
-    /* Linux x86-64 struct stat: st_nlink at offset 16. A deleted object's
-     * procfs pseudo-name must not become a purported Darwin filesystem path. */
-    uint64_t status[18];
-    error=__linux_syscall(5,fd,(long)status,0,0,0,0);
-    char canonical[4120]={0};
-    if(error>=0 && !status[2])error=-2;
-    if(error>=0) {
-        char linkname[48]="/proc/self/fd/", digits[12], hostpath[4096];
-        size_t count=0, pos=sizeof("/proc/self/fd/")-1;
-        unsigned value=(unsigned)fd;
-        do {digits[count++]=(char)('0'+value%10);value/=10;} while(value);
-        while(count)linkname[pos++]=digits[--count];
-        linkname[pos]=0;
-        int length=__linux_syscall(89,(long)linkname,(long)hostpath,sizeof(hostpath)-1,0,0,0);
-        if(length<0)error=length;
-        else if(length==(int)sizeof(hostpath)-1)error=-36;
-        else {
-            hostpath[length]=0;
-            for(int i=0;i<=length;i++)canonical[i]=hostpath[i];
-            /* unexpand reads no filesystem state: map this single checked
-             * object path using the namespace initialized by expand above.
-             * Its historical implementation may prepend 19 bytes without a
-             * capacity check; the zeroed scratch has room for that maximum. */
-            error=unexpand(canonical);
-            /* The pinned helper predates its prefix component-boundary fix.
-             * A sibling prefix produces a relative suffix; preserve the real
-             * outside object under the helper's /Volumes/SystemRoot namespace. */
-            if(error>=0 && canonical[0]!='/') {
-                static const char outside[]="/Volumes/SystemRoot";
-                if(sizeof(outside)+(size_t)length>sizeof(canonical))error=-36;
-                else {
-                    for(size_t i=0;i<sizeof(outside)-1;i++)canonical[i]=outside[i];
-                    for(int i=0;i<=length;i++)canonical[sizeof(outside)-1+i]=hostpath[i];
-                }
-            }
-            if(error>=0)error=__linux_syscall(5,fd,(long)status,0,0,0,0);
-            if(error>=0 && !status[2])error=-2;
-        }
-    }
-    __linux_syscall(3,fd,0,0,0,0,0);
-    if(error<0)return translate(error);
-    if(capacity<4)return -34;
-    if(a.count!=5)return -22;
-    /* Nonzero fork still asks for unimplemented attributes, including in
-     * extended mode. XNU vfs_attrlist.c:3347-3358 distinguishes the two
-     * meanings; neither is provided by this FULLPATH-only backend. */
-    if(a.common!=0x08000000 || a.volume || a.directory || a.file || a.fork)return -45;
-    size_t length=0;
-    while(length<4096 && canonical[length])length++;
-    if(length==4096)return -63;
-    length++;
-    union {uint32_t words[1027];unsigned char bytes[4108];} packed={0};
-    size_t total=12+((length+3)&~(size_t)3);
-    packed.words[0]=(uint32_t)total;
-    packed.words[1]=8;
-    packed.words[2]=(uint32_t)length;
-    for(size_t i=0;i<length;i++)packed.bytes[12+i]=(unsigned char)canonical[i];
-    if(capacity>total)capacity=total;
-    return attr_copy(buffer,packed.bytes,capacity,1)?-14:0;
+    return attr_modern(directory,path,a,buffer,capacity,options);
 }
 long xsim_sys_getattrlist(const char *path,const struct xsim_attrs *attributes,
                          void *buffer,size_t capacity,unsigned long options)

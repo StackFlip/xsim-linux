@@ -6720,3 +6720,65 @@ auxiliary discovery child to release its container. This source review changes
 no Blocker or metric and is subject to the02:00 Beirut user stop.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## FULLPATH packed-invalid preparation, R22, 2026-10-30
+
+Preparation evidence: `.cache/evidence/native-fullpath-pack-inval-preparation-20261030-r22/`.
+The measured Status above is unchanged. The authored FULLPATH subset now uses
+`attr_modern`'s existing record packing and retained checked namespace inversion,
+with one O_PATH descriptor held through type/path collection. For common
+0x8800000a/options0x29 the independent decoder checks length, returned common
+0x88000008, invalid zero DEVID at24, actual type at28, reference at32/offset8,
+and NUL-inclusive path at40 with four-byte padding. No identity backend or RPC
+changes. XNU references are read-only tag xnu-12377.1.9, commit
+f6217f891ac0bb64f3d375211650a4c1ff8ca1ea, bsd/vfs/vfs_attrlist.c:552-578,
+2091-2095,2872-2906,3045-3051,3096-3112; exact26.5 equivalence is unverified.
+
+Forty-four focused tests pass (6 FULLPATH,9 common,24 volume including inherited
+common controls,5 builder). They compile host C fixtures with warnings as errors,
+exercise production packing and independently decode real Linux object results:
+capacities0/3/4/23/24/31/32/39/40/T-1/T/T+1/1084, REPORT_FULLSIZE, canaries,
+invalid slots/masks, alignment/NUL/padding, final symlink follow/nofollow,
+descriptor-relative lookup, rename/unlink, bad pointers, inverse-prefix and
+legacy/general route controls. No broad observer discovery was run.
+
+Auxiliary snapshot65425a4d23c7bcc2255bdfab0426b8f5ba32c003f27e59810b4915099df43f18
+verifies all846 payloads and48 exact objects, including proc_info_platform_trace.o;
+its ordered argv is retained in auxiliary-baseline.json. It is not display's47
+objects. Review found the retained actual libdyld/libsystem_c/libsystem_malloc
+universal dylibs under received-handoff/qualification/link-inputs, with exact
+historical direct-link hashes and matching x86_64 install names; these are not
+the separate dyld executable. A scoped directory miss in stopped lu3p is not
+absence from the snapshot. Historical invocation authentication remains separate
+from a newly pinned empirical experiment. Complete recursive compiler_rt,
+reexport and compiler-header/resource/configuration closure is still unproved. No baseline linker experiment or production Mach-O
+filesystem.o compile was attempted, and no provider was frozen or installed.
+
+The existing builder retains legacy usage and adds explicit --sealed-root and
+--sealed-pin: authenticated base binding, closed recursive dylib dependencies,
+pinned tools/ELF execution dependencies/helpers/environment, sealed resolution,
+ordered old-object baseline link and whole-byte host/simulator equality before
+candidate compilation. Refusal tests cover missing closure/pins and baseline
+mismatch before compilation. The sealed route additionally refuses final freeze
+until an independent complete changed-pair export/bind/relocation/protocol
+comparison is implemented; a candidate cannot acquire a successful snapshot
+merely from equal symbol names. This path is preparation, not a qualified build.
+
+Next prerequisite: close the retained direct libraries' recursive dependencies
+and seal compiler headers/configuration and linker arguments for a pinned
+old-object empirical baseline, then qualify the independent
+changed-pair comparison before freezing. Only after that can a separate receiving
+continuation ask whether original lsd accepts partial type/path with unavailable
+DEVID and which request/result follows. All saved stops and receiving holds stand.
+No original launch, container/probe/debugger, install, prefix, shared docs/metrics,
+measured Status, index, commit, push or delegation change occurs here.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Coordinator R22 provenance correction and preparation acceptance, 2026-10-30
+
+The [review](../.cache/evidence/native-fullpath-pack-inval-preparation-20261030-r22/coordinator-review.json) originally returns ready:false for two factual provenance errors. Root corrected only this dated preparation entry: snapshot65425a4d has846 payloads, and the three direct dylibs already exist at the authenticated retained paths. Root independently checked the manifest count, snapshot hash and all three read-only library hashes. The original report remains unchanged, with its correction in the [addendum](../.cache/evidence/native-fullpath-pack-inval-preparation-20261030-r22/coordination-addendum.md); original report/note bytes are also preserved under `.cache/large/coordinator-aux-r22-preimage-20261030/`.
+
+Static review found no blocking defect in the narrow supported packing ABI. Recorded44 test executions include inherited/repeated cases and are not exhaustive. Removed per-bit option/fork sweeps, unsupported mask/group and unavailable-type controls still need restoration/extension before production qualification. The builder's implicit compiler headers/resource/config resolution and environment are unsealed, and generic unrecognized link arguments are not a complete whitelist. Its unconditional final-freeze refusal remains; this is source preparation, not a baseline, candidate or receiving success. Root accepts the corrected package only in that limited scope; the original ready:false review is preserved, not relabeled. A separate continuation closes those concrete gaps before any candidate freeze.
+
+Measured Status, all old attempt counts, protocols86/87/88, unavailable-DEVID/identity limits, original enumeration-13, both receiving holds and display sender/delivery F2 remain unchanged. No original or installation occurred.
