@@ -1,5 +1,30 @@
 # Coordination, 2026-10-29
 
+## Explicit user resumption after the completed cutoff
+
+The user says “continue” after the checkpoint and host power-off request.
+Work resumes from e8129dd on main with a clean working tree. The completed
+one-shot shutdown task stays disabled; its old cutoff does not apply to this
+resumption. No new shutdown or restart schedule is created.
+
+The next owner questions are the same URL's original stat/st_dev source on
+bootstrap, original cfprefsd initializer/check-in and matching preferences reply
+on display, and current parent startup before the auxiliary lsd caller return.
+Bootstrap and auxiliary retain Codex gpt-6.1-sol/high/priority. Display continues
+the recorded OpenCode zai-coding-plan/glm-5.3/high fallback after the preserved
+Codex rejection; that provider stop remains in force for its technical brief.
+Each owner must authenticate its current mount, prefix, server and process
+lifetimes after the host restart; pre-shutdown PIDs are historical evidence.
+
+All returned work was committed before the pause, so there is no stranded
+owned source to stage first. The failed current-suite outcomes remain open.
+Read-only getter/fanotify evidence review is queued when a child slot is free,
+before a separately owned, frozen current-tree integration run. Briefs and
+dispatch receipts for this resumption are under
+`.cache/evidence/coordinator-resume-20261029-r2/`.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Paused at the user’s02:00 cutoff
 
 The explicit user pause is effective on2026-10-29 at02:00 Asia/Beirut.
