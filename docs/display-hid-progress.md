@@ -1,7 +1,46 @@
 ## Status
-Blocker: Original backboardd maps its executable after successful registration but produces no startup-complete diagnostic within 240 seconds with the early backboardd debugger withheld.
-Evidence: .cache/evidence/display-backboardd-hid-startup-first-20261029-r19/report.md
-Next: Test the same startup-first composition with the remaining launchd_sim parent observer withheld through measurement, without claiming interference.
+Blocker: Original backboardd logs main-display setup but produces no startup-complete diagnostic within 240 seconds after registration with the parent and early backboardd observers withheld.
+Evidence: .cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/report.md
+Next: Authenticate the fresh main-display marker's original caller, descriptor destination and process lifetime before selecting a following operation.
+
+## Coordinator R20 log-provenance checkpoint, 2026-10-30
+
+The [review](../.cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/coordinator-review.json) verifies389 witnesses, exact56/16 and genuine registration with both startup observers withheld. Fresh measured main-display text joins configured-log cursor, NSpid and canonical-map samples, but no actual descriptor-routing/live instruction/original caller or startup-complete witness is authenticated. The final archive includes940 later bytes beyond the measured cursor; its containermanagerd errors select no measured next operation or cause. Mocked positive authentication, rotation/lifetime, forced-cleanup/red-suite and ownership limits remain; R20/R19/R18/R17 close1/3.
+
+The next concrete grant prepares original format/xref/caller/ABI and actual marker/process/descriptor identity; an original post-marker measurement is conditional on real success/refusal fixture coverage and exact authentication under unchanged bounds. No third passive control, generic tracing, inferred next API, replay to hit startup or input branch is granted.
+
+
+## Auxiliary HID parent-withheld control, 2026-10-29 round 20
+
+One attempt closes1/3 with bounded absence. Genuine registration0/both flags1 in
+27.641520226s retains validated gate receipt; only its parent observer callback is
+suppressed. Parent and early backboardd observers remain absent through measurement
+and cleanup; no fallback, LC_MAIN prerequisite, conditional authentication or input
+runs. Backboardd31344/birth6143084/NSpid3460 has94 passive original-map samples with
+TracerPid0. Fresh configured-log suffix577–9214 records HID-system readiness and
+main-display setup, but no startup-complete line. This differs from R19's empty
+suffix without proving observer causality, completed startup, fd routing or an
+executed pending operation. All four acceptance checks remain false.
+
+Fresh strict56/16 passes with actual controller success/failure/missing flags,
+interruption cleanup, pre-return witness and absence controls; existing real
+signal/trap/fault/selected tests remain. Authentication boundary remains mocked;
+rotation freshness, continuous lifetime, broad/red-suite and historical ownership/
+commit-overlap limits remain. No broad discovery. R19/R18/R17 close1/3 and all
+390/271/258 manifested witnesses match. All exact qualified/frozen source hashes
+remain equal; no parent observer/helper/test, provider, configuration or bound edits.
+
+Five disk floors pass; cleanup starts241.343065628s after registration, controller1,
+unregister0/unload0, seven forced-cleanup commands and zombies remain. Independent
+before/final verification preserves6816/6831 births, ten hashes/provider6477baad,
+all17 config bytes, power/inhibitor/frozen sources, mounts/alias and absent originals/
+tracers/private jobs/frame/input sockets. Legacy mutable before-archive basename
+reuse is recorded in the report; unique prior attempt archives remain. Only the
+three granted paths change, UNSTAGED for parent-only staging/commit. Commands,
+hashes, raw observations and limits are in the linked R20 report. No new run starts.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 
 ## Coordinator R19 bounded-absence review and remaining-parent control, 2026-10-29
 

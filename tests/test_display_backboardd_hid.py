@@ -172,7 +172,7 @@ class Lifecycle(unittest.TestCase):
                 fresh=(log.stat().st_ino,log.stat().st_size);log.write_text('')
                 with self.assertRaises(RuntimeError):o.startup_suffix(log,fresh,[row])
 
-    def test_actual_controller_registration_order_and_failed_cleanup(self,selected_header=False,startup_first=False,witness=False):
+    def test_actual_controller_registration_order_and_failed_cleanup(self,selected_header=False,startup_first=False,witness=False,parent_withheld=False,interrupt=False):
         import tempfile,json,io,itertools
         from unittest.mock import patch
         for code,flags in [(0,True),(1,True),(0,False),(-9,False)]:
@@ -187,6 +187,10 @@ class Lifecycle(unittest.TestCase):
                         self.args=cmd;self.returncode=0;self.stdout=io.StringIO('1\n');self.polls=0
                         if 'Xvfb' in cmd:events.append('xvfb')
                         if any('observe_display_hid_parent.py' in str(a) for a in cmd):events.append('parent')
+                        if parent_withheld:
+                            self_outer.assertFalse(any('observe_display_hid_parent.py' in str(a) for a in cmd))
+                            self_outer.assertNotIn('gdb',cmd)
+                            self_outer.assertNotIn('strace',cmd)
                         if startup_first:
                             self_outer.assertNotIn('--initialization-watch',cmd)
                             self_outer.assertNotIn('--pid',cmd)
@@ -210,26 +214,35 @@ class Lifecycle(unittest.TestCase):
                 def record(name,cmd,**kw):
                     if name.startswith('startup-auth-'):
                         events.append('startup-auth');return json.dumps(proof)
+                    if parent_withheld and 'cleanup-start' not in events:
+                        self_outer.assertFalse(any(x in str(cmd) for x in ('SIGSTOP','/mem','--initialization-watch')))
+                    if name=='detach-gdb':events.append('cleanup-start')
                     events.append(name);m.owner.save(name,dict(command=cmd,exit_code=0,stdout='',stderr=''));return ''
                 clock=itertools.count(100,10)
-                argv=['verify','--registration-first','--attempt','1','--baseline',str(baseline),'--qualification',str(receipt)]+(['--selected-header'] if selected_header else [])+(['--startup-first'] if startup_first else [])
+                argv=['verify','--registration-first','--attempt','1','--baseline',str(baseline),'--qualification',str(receipt)]+(['--selected-header'] if selected_header else [])+(['--startup-first'] if startup_first else [])+(['--parent-withheld'] if parent_withheld else [])
                 row=dict(pid=123,birth='34',namespace='pid:[5]',argv='/usr/libexec/backboardd',status='NSpid: 123 7\n',maps='1000-2000 r-xp 0 00:01 1 /original/RuntimeRoot/usr/libexec/backboardd')
                 def census(name):
+                    if interrupt and name.startswith('during-registration-'):raise KeyboardInterrupt('synthetic interruption')
                     if witness and (name.startswith('census-') or name.startswith('during-registration-')):
                         log=area/'oslog/com.apple.backboardd.stderr.log';log.parent.mkdir(exist_ok=True);log.write_text('backboardd[7] startup complete\n');return [row]
                     return []
                 import observe_display_backboardd_hid as observer
                 proof=dict(row,original_backboardd_proof=dict(sha256='f4e3c56c8368e2903fcb032197252e238a0670c716aadc50911b4bd4b0c5a64f'))
                 with patch.object(observer,'passive_identity',return_value=proof) as auth,patch.object(sys,'argv',argv),patch.object(m,'ROOT',root),patch.object(m,'A',area),patch.object(m,'C',config),patch.object(m,'current_lifetimes'),patch('observe_display_hid_receiver.validate_qualification'),patch.object(m,'record',side_effect=record),patch.object(m,'census',side_effect=census),patch.object(m,'wait_text'),patch.object(m.subprocess,'Popen',Process),patch.object(m.time,'sleep'),patch.object(m.time,'monotonic',side_effect=lambda:next(clock)):
-                    if witness:m.main()
+                    if interrupt:
+                        with self.assertRaises(KeyboardInterrupt):m.main()
+                    elif witness:m.main()
                     else:
                         with self.assertRaisesRegex(RuntimeError,'startup complete'):m.main()
-                    self.assertEqual(events.count('startup-auth'),1 if witness else 0)
+                    self.assertEqual(events.count('startup-auth'),1 if witness and not interrupt else 0)
                     auth.assert_not_called()
                 self.assertLess(events.index('load-original'),events.index('register'))
                 self.assertIn('passive-proxy',events)
                 self.assertIn('unregister',events);self.assertIn('unload',events)
-                if code==0 and flags:self.assertLess(events.index('register'),events.index('parent'))
+                if parent_withheld:
+                    self.assertNotIn('parent',events)
+                    self.assertEqual((root/'.cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/attempt1/registration-gate.json').exists(),code==0 and flags and not interrupt)
+                elif code==0 and flags:self.assertLess(events.index('register'),events.index('parent'))
                 else:self.assertNotIn('parent',events)
 
     def test_selected_controller_registration_order_and_failed_cleanup(self):
@@ -288,3 +301,19 @@ class StartupFirst(unittest.TestCase):
             for wrong in [dict(proof,pid=13),dict(proof,birth='35'),dict(proof,namespace='pid:[6]'),dict(proof,status='NSpid: 12 8\n'),dict(proof,original_backboardd_proof=dict(sha256='wrong'))]:
                 with patch.object(o,'passive_identity',return_value=wrong):
                     with self.assertRaises(RuntimeError):o.startup_suffix(log,before,[row],strict=True)
+
+class ParentWithheld(unittest.TestCase):
+    def test_actual_absence_and_pre_return_witness(self):
+        for witness in (False,True):
+            Lifecycle().test_actual_controller_registration_order_and_failed_cleanup(startup_first=True,parent_withheld=True,witness=witness)
+
+    def test_actual_interruption_cleanup(self):
+        Lifecycle().test_actual_controller_registration_order_and_failed_cleanup(startup_first=True,parent_withheld=True,interrupt=True,witness=True)
+
+    def test_distinct_topic_and_missing_flags_refuse_before_launch(self):
+        from unittest.mock import patch
+        self.assertEqual(m.topic_paths(False,False,True,False,True,True)[0],'display-backboardd-hid-parent-withheld-20261029-r20')
+        for flags in ([],['--registration-first'],['--startup-first']):
+            with patch.object(sys,'argv',['verify','--parent-withheld','--attempt','1']+flags),patch.object(m.subprocess,'Popen') as launch:
+                with self.assertRaises(SystemExit):m.main()
+                launch.assert_not_called()

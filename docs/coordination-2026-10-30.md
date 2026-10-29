@@ -1,5 +1,14 @@
 # Coordination, 2026-10-30
 
+## HID R20 fresh display text and marker-identity grant
+
+The [R20 review/addendum](../.cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/coordination-addendum.md) verifies389 witnesses, exact56/16, configuration17 and independent unchanged6816/6831 restoration. Both startup observers are withheld; fresh configured-log main-display text joins measured cursor/NSpid/maps but not actual fd-routing/live caller or startup-complete. Positive authentication remains mocked/unexecuted, and940 later archived bytes beyond the measured suffix are not a next-operation/cause witness. R20/R19/R18/R17 close1/3, with cleanup/red-suite/ownership limits retained.
+
+Root grants the [prepared marker-identity question](../.cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/next-owned-brief.md) within existing early-HID observer, controller, Lifecycle test and HID note, plus the existing Parent-test only if needed for real synthetic post-marker observer success/refusal/signal coverage. First identify exact emitting original format/xref/caller/ABI from frozen bytes; no API is guessed from phrases. A bounded original post-marker identity/caller observation is authorized only after the concrete site/descriptor/lifetime strategy and exact fresh strict fixture qualify, keeping before-marker startup observation withheld and existing bounds/configuration fixed. If that site/identity cannot be authenticated, return the precise preparation gap with no generic capture or invented nextoperation. No receiver/server attachment, third passive control or input is granted.
+
+Auxiliary R21 review found the actual0x29/0x8 rejection, raw-45/errno45/public-1 directory witness in retained events318–329; its report understates that producer proof and will be corrected in the separate checkpoint. Sender/delivery F2 still holds displayR18 producer tracing; root's postcapture no-setter test passed normal136. Frozen FULLPATH object recovery is complete47/47, with linker-interface candidates now under read-only Codex preparation before an auxiliary/kernel-owned frozen packing repair. Blocker-only normal Opus remains fixed through76b40bf.
+
+
 ## Carry-over from October 29
 
 This is the October30 local-date handoff in Asia/Beirut, as of06706c7. Existing20261029 evidence-topic IDs and closed/remaining attempt budgets carry forward unchanged; dates are not a reason to replay or reset. See [October29 coordination](coordination-2026-10-29.md), [PORTING](PORTING.md), owner Status blocks and the [exact rollover checkpoint](../.cache/evidence/coordinator-rollover-20261030/checkpoint.json). New round/journal entries use October30.
