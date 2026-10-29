@@ -1,5 +1,24 @@
 # Coordination, 2026-10-29
 
+## Getter and fanotify retained evidence reviewed
+
+The read-only child finishes without code changes, tests or runtime work.
+Root verifies 90 retained hashes and ten source comparisons. All four getter
+setup causes and the fanotify PID-zero cause remain unresolved. Getter failed
+GDB/setup receipts are missing from the searched archives; fanotify host argv
+and actor identity are recovered, but watcher privileges/namespaces and raw
+metadata are absent. Evidence and verification are under
+`.cache/evidence/coordinator-getter-fanotify-review-20261029-r1/`.
+
+This maintenance changes no original-process blocker or measured-round count.
+The auxiliary source checkpoint is undergoing its normal staged checks; no
+hook is bypassed. The next original auxiliary question remains the later
+parent/xpcproxy startup operation within unchanged time and byte limits.
+Separately owned one-case synthetic controls are queued for the missing
+getter/fanotify receipts before claiming any repair or full-suite pass.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Resumed auxiliary startup capture received
 
 Root verifies all four returned auxiliary hashes, both frozen 1097-file

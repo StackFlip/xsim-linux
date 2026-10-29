@@ -731,3 +731,31 @@ Recover existing setup/namespace receipts before new bounded controls, then
 qualify a current immutable export with complete launch-time external pins.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Retained getter and fanotify review after explicit resumption
+
+The read-only review is
+`.cache/evidence/coordinator-getter-fanotify-review-20261029-r1/report.md`.
+Root verifies its 90 retained input hashes and ten source comparisons against
+both recorded generations. This review runs no tests or runtime operations.
+All five causes remain unresolved; no repair or current-suite pass follows.
+
+The four failed getter assertions default an absent armed count to zero.
+Their GDB result, setup errors, rendered configuration and failed image pins
+are missing from the searched archives. Passing frozen controls arm four
+authenticated sites, but do not identify the failed host setup's cause.
+Some retained measured-device paths are inaccessible; they are not declared
+empty. A new single host chain control must retain its complete setup and
+cleanup receipts within the existing bounds if no further archive is found.
+
+The fanotify failure's actual host argv and actor birth, credentials and
+namespace receipts are recovered. Its decoded target events have PID zero,
+while retained samples show the actor alive during the file cycle. The
+watcher's privilege/namespace receipts and raw event buffers are missing.
+The actor's credentials do not establish the watcher's. Neither metadata
+decoding nor kernel PID suppression is assigned as the cause. A separately
+owned single synthetic fault control must retain both identities, init/mark
+results, raw read bytes and offsets, and the reap timeline, preserving the
+existing PID/birth/order assertions and deadlines.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
