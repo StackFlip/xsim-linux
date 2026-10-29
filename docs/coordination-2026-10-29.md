@@ -1,5 +1,63 @@
 # Coordination, 2026-10-29
 
+## Per-user demand child exit and auxiliary tree checkpoint
+
+Committed kernel `f24bb3d` authenticates the UID 1000 demand job
+`com.apple.launchd.peruser.1000` and its intended `/sbin/launchd` program.
+Run2 records ten fresh children with authenticated births, mappings and exit
+sites, each executing `__exit(3)` and actually exiting with code 3 before the
+intended host launchd exec or successful check-in. The pinned caller identifies
+the failed account-lookup branch; the actual getpwuid entry/result and backing
+lookup remain unmeasured. Pending consuming receive/handler, lsd and original
+filesystem receiving remain unqualified. No backend repair or original-process
+advance is established. See the
+[report](../.cache/evidence/filesystem-identity-demand-child-20261029-r9/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-demand-child-20261029-r9/finalization.json).
+
+The coordinator's 21 normal staged checks are separate from the 20/21
+pre-attach qualifications. Both independent stopped restorations pass within
+their provider/dependency/marker/lifetime scope; atime/ctime restoration is not
+claimed. Run1's producer checkpoint preserves its authenticated child exit
+before the unrelated iokitd child causes a breakpoint-insertion error; its
+8.713689-second host interval is incomplete. Run2 covers the configured host
+routes for 142.975800 seconds and server routes for 140.305166 seconds, with
+1358 events below the 2000-event ceiling. No pending copy-out or message-sized
+receive on direct 9227 or its member set 1799 occurs within those intervals.
+Other APIs, unconfigured routes and times outside those intervals remain
+unmeasured. Earlier event-ceiling limits, failed qualifications/imports,
+missing elapsed receipts, pycache failure, candidate 8f06def6 exclusions,
+retained minus 13 enumeration without fresh proof and prior full-suite and
+restoration limits remain preserved.
+
+Committed tree reconciliation `0a3b714` integrates auxiliary `27cbbf2`.
+Its recorded validation verifies 454 result hashes and three metric-source
+pins; counts remain 75 new, 63 cleared and 12 remaining across 18 daily rows,
+with GUI acceptance 0/4. The checkpoint HTML SHA-256 is
+`0a1f7687dfb77968d190257b526c60bd99da4cc2d10cce521b461448d351d8e4`.
+The kernel `f24bb3d` refresh is now active, so coverage of all committed
+results remains pending that refresh. No r9 counting decision is made here;
+the earlier coverage and pending-refresh statements below retain their
+historical checkpoint scopes.
+
+Current owner destinations carry no completed-result claim:
+
+- Kernel `.cache/evidence/filesystem-identity-account-lookup-20261029-r10/`.
+- Display `.cache/evidence/display-async-seeding-mapdb-20261029-r7/`.
+- Auxiliary `.cache/evidence/native-url-consumer-continuation-20261029-r8/`.
+
+Contract `30ae81a` remains offline and uninstalled. Saved provider stops and
+GLM small-task-only through 2026-11-02T10:00Z remain in force; no current green
+full suite is claimed. This child starts no fallback or delegation.
+
+Only this note and one added contiguous PORTING gate row change. Validation
+is offline document/diff review and comparison with committed results and
+the r9 report/finalization pins. No polling, live WIP ingestion, containers,
+tests, source/metrics/HTML edits, index operations or commits. Commit remains
+pending coordinator. The next trigger is the committed kernel tree refresh,
+a committed owner result or a provider stop.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Auxiliary system-path return and corrected display reconciliation
 
 Committed auxiliary `27cbbf2` measures original lsd's executed
