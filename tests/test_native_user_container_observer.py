@@ -38,7 +38,7 @@ __attribute__((noinline)) long transport(void*a,long options,long send,long rece
 __attribute__((noinline)) long demux(void*a,void*b){return 1;}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);alarm(15);signal(SIGRTMIN+1,signal_handler);signal(SIGTRAP,signal_handler);p.address=(uintptr_t)body;
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,1543,0,0,&p);transport(&p,3,92,48,1543,0,0,&p);*(volatile int*)0=1;}
 '''
         (d/'fixture.c').write_text(source)
         subprocess.run(['cc','-static','-g','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
@@ -46,12 +46,15 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
         disassembly=subprocess.check_output(['objdump','-d',str(d/'fixture')],text=True)
         call_line=next(l for l in disassembly.splitlines() if 'call' in l and '<transport>' in l)
         call_pc=int(call_line.split(':')[0],16)
+        continuation_pc=int([l for l in disassembly.splitlines() if 'call' in l and '<transport>' in l][1].split(':')[0],16)
         transport_body=disassembly.split('<transport>:',1)[1].split('\n\n',1)[0]
         ret_line=next(l for l in transport_body.splitlines() if '\tret' in l)
         transport_ret=int(ret_line.split(':')[0],16)
         stages=dict(lsd_entry=dict(vm=symbols['demux'],static_add=['entry','owner_call'],capture=dict(backtrace='user_wait()')),
                     owner_call=dict(vm=call_pc,select_thread=True,capture=dict(owner='owner_begin(r)'),static_add=['owner_return']),
-                    owner_return=dict(vm=call_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['owner_call']),
+                    owner_return=dict(vm=call_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['continuation_call']),
+                    continuation_call=dict(vm=continuation_pc,select_thread=True,capture=dict(owner='owner_begin(r)',argument_bytes='opaque(rdi,128)'),static_add=['continuation_return']),
+                    continuation_return=dict(vm=continuation_pc+5,selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['continuation_call']),
                     entry=dict(vm=symbols['transport'],once=False,capture=dict(transport='user_enter(r)'),static_add=['return']),
                     **{'return':dict(vm=transport_ret,capture=dict(transport='user_leave(r)'))})
         config=dict(image=str(d/'fixture'),sha256=hashlib.sha256((d/'fixture').read_bytes()).hexdigest(),text_vm=0x400000,fat_offset=0,initial=['lsd_entry'],stages=stages,release_path=str(d/'go'))
@@ -72,6 +75,9 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");demux(&p,&p);transport(&p,3,92,48,154
             returned=next(e for e in record['events'] if e['kind']=='return')['transport']
             owner_call=next(e for e in record['events'] if e['kind']=='owner_call')['owner']
             owner_return=next(e for e in record['events'] if e['kind']=='owner_return')['owner']
+            continuation=next(e for e in record['events'] if e['kind']=='continuation_return')['owner']
+            self.assertTrue(continuation['lifetime_matches']);self.assertTrue(continuation['stack_matches'])
+            self.assertEqual(continuation['raw_result'],0)
             self.assertEqual(entry['original_call'],owner_call)
             self.assertEqual(owner_return['entry'],owner_call)
             self.assertTrue(owner_return['lifetime_matches'])
@@ -147,7 +153,7 @@ class StagingTests(__import__('unittest').TestCase):
 
     def test_executed_original_call_pairs_only_matching_transport_lifetime(self):
         from tools.observe_native_user_container import HELPERS
-        ns={};exec(HELPERS,ns)
+        ns={};exec(HELPERS,ns);ns['user_chain']=lambda r:dict(candidates=[])
         key=(17,'100',18,'101');ns['user_key']=lambda:key
         r=dict(rsp=0x1000,rip=0x2000,rdi=0x3000,rsi=3,rdx=44,rcx=128,rax=0)
         entry=ns['owner_begin'](r)
@@ -166,11 +172,26 @@ class StagingTests(__import__('unittest').TestCase):
         config=dict(images={},stages=dict(lsd_entry=dict(static_add=['user_entry','readiness_rpc_entry','readiness_rpc_return'])))
         raw=bytes.fromhex('e8cc040000')+bytes(32)
         fake=SimpleNamespace(data=raw,file_offset=lambda vm:0,segments=[SimpleNamespace(name='__TEXT',address=0)])
-        with patch('pathlib.Path.read_bytes',return_value=raw),patch('xsim.macho.MachO',return_value=fake):
-            c=stage_current_owner(config,Path('/fixture'))
+        with patch('pathlib.Path.read_bytes',return_value=raw),patch('xsim.macho.MachO',return_value=fake),patch('tools.observe_native_user_container.stage_continuation',side_effect=lambda c,p:c):
+            c=stage_current_owner(config,Path('/runtime/usr/lib/system/libxpc.dylib'))
         self.assertEqual(len(c['stages']['lsd_entry']['static_add']),4)
         self.assertEqual(c['stages']['owner_return']['vm'],0x289f4)
         self.assertEqual(c['stages']['owner_call']['static_add'],['owner_return'])
         self.assertTrue(c['stages']['owner_return']['selected_only'])
         with patch('pathlib.Path.read_bytes',return_value=bytes(32)),patch('xsim.macho.MachO',return_value=SimpleNamespace(data=bytes(32),file_offset=lambda vm:0)):
-            with self.assertRaisesRegex(ValueError,'call bytes differ'):stage_current_owner(config,Path('/fixture'))
+            with self.assertRaisesRegex(ValueError,'call bytes differ'):stage_current_owner(config,Path('/runtime/usr/lib/system/libxpc.dylib'))
+
+    def test_continuation_replaces_owner_site_without_filtering_actual_caller(self):
+        from tools.observe_native_user_container import stage_continuation
+        from types import SimpleNamespace
+        from pathlib import Path
+        raw=bytes.fromhex('e8860a0000')+bytes(32)
+        fake=SimpleNamespace(data=raw,file_offset=lambda vm:0)
+        c=dict(images={},stages=dict(owner_return=dict(static_add=['owner_call'])))
+        with patch('pathlib.Path.read_bytes',return_value=raw),patch('xsim.macho.MachO',return_value=fake):
+            stage_continuation(c,Path('/fixture'))
+        self.assertEqual(c['stages']['owner_return']['static_add'],['continuation_call'])
+        self.assertNotIn('selected_only',c['stages']['continuation_call'])
+        self.assertTrue(c['stages']['continuation_call']['select_thread'])
+        self.assertTrue(c['stages']['continuation_return']['selected_only'])
+        self.assertEqual(c['stages']['continuation_return']['vm'],0x237f4)

@@ -7,7 +7,7 @@ user_pending={}
 user_owner=None
 def owner_begin(r):
     global user_owner
-    user_owner=dict(lifetime=user_key(),rsp=r['rsp'],arguments={n:r[n] for n in ('rdi','rsi','rdx','rcx')},return_pc=r['rip']+5)
+    user_owner=dict(lifetime=user_key(),rsp=r['rsp'],arguments={n:r[n] for n in ('rdi','rsi','rdx','rcx')},return_pc=r['rip']+5,site=r['rip'],frames=user_chain(r))
     return user_owner
 def owner_end(r):
     global user_owner
@@ -85,7 +85,7 @@ def configure(original,kernel):
         stages[name]=dict(transport['stages'][source],image='provider',selected_only=True,capture=dict(transport=helper))
     for name,source in [('readiness_rpc_entry','user_rpc_entry'),('readiness_rpc_return','user_rpc_return')]:
         stages[name]=deepcopy(stages[source]);stages[name]['selected_only']=False
-    stages['user_entry'].setdefault('remove',[]).extend(['readiness_rpc_entry','readiness_rpc_return','owner_call','owner_return'])
+    stages['user_entry'].setdefault('remove',[]).extend(['readiness_rpc_entry','readiness_rpc_return','owner_call','owner_return','continuation_call','continuation_return'])
     stages['user_entry']['capture']['backtrace']='user_wait()'
     stages['user_entry']['static_add']=['user_rpc_entry','user_rpc_return','user_path']
     stages['user_outer_return']['capture']['backtrace']='user_wait()'
@@ -129,6 +129,28 @@ def stage_current_owner(config,image):
     config['stages']['owner_call']=dict(vm=vm,image='owner_xpc',select_thread=True,capture=dict(owner='owner_begin(r)'),static_add=['owner_return'])
     config['stages']['owner_return']=dict(vm=vm+5,image='owner_xpc',selected_only=True,capture=dict(owner='owner_end(r)'),static_add=['owner_call'])
     config['stages']['lsd_entry']['static_add'].append('owner_call')
+    return stage_continuation(config,image)
+
+def stage_continuation(config,image):
+    """After R5's executed return, measure the pending receive's original caller.
+
+    The frame candidate only chooses this site. Execution and checked mapped
+    bytes establish the caller; transport captures retain current work meanwhile.
+    """
+    import hashlib
+    from xsim.macho import MachO
+    raw=image.read_bytes();m=MachO(raw);vm=0x237ef
+    if m.data[m.file_offset(vm):m.file_offset(vm)+5]!=bytes.fromhex('e8860a0000'):
+        raise ValueError('measured next libxpc call bytes differ')
+    config['images']['continuation_xpc']=dict(image='/usr/lib/system/libxpc.dylib',
+        sha256=hashlib.sha256(raw).hexdigest(),text_vm=0,fat_offset=raw.find(m.data[:32]))
+    stages=config['stages']
+    stages['owner_return']['static_add']=['continuation_call']
+    stages['continuation_call']=dict(vm=vm,image='continuation_xpc',select_thread=True,
+        capture=dict(owner='owner_begin(r)',argument_bytes='opaque(rdi,128)'),
+        static_add=['continuation_return'])
+    stages['continuation_return']=dict(vm=vm+5,image='continuation_xpc',selected_only=True,
+        capture=dict(owner='owner_end(r)'),static_add=['continuation_call'])
     return config
 
 def render(config,source_root=None):

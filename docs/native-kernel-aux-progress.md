@@ -1,8 +1,55 @@
 ## Status
-Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-lsd-receive-owner-20261029-r5/report.md
-Next: Preserve the executed libxpc call and transport return witness, then measure userContainerURL through its actual request, response and external return within unchanged bounds.
+Blocker: Original lsd completes libxpc service lookups and remains in a receive-only Mach operation before any observed userContainerURL entry.
+Evidence: .cache/evidence/native-user-container-continuation-20261029-r6/report.md
+Next: Measure the executed container-system-path caller after the completed service lookups, preserving the next caller witness and pending receive within unchanged bounds.
 
+
+
+
+## Next original libxpc caller and completed lookup packets, 2026-10-29
+
+Evidence: `.cache/evidence/native-user-container-continuation-20261029-r6/report.md`.
+The final original lsd127/birth2786624 executes main, the retained libxpc
+call0x289ef/return0x289f4, then36 next calls0x237ef/returns0x237f4 inside
+__xpc_pipe_routine. Each brackets one transport return, with matching stack
+and process/thread births. Thirty-four caller returns are0; two are raw268451844.
+Twenty-eight requests carry com.apple.diagnosticd. The selected witness preserves
+all172 request bytes, all108 declared response bytes in its172-byte buffer,
+transport0 and original caller0. Service status is not decoded or claimed.
+No fresh userContainerURL, its external return, volume result or backend cause.
+
+All212 transport entries/211 returns, final receive-only main-thread operation,
+all-thread current state and checked TracerPid0 detach remain in DATA. The user
+entry and next caller entry are unfiltered across threads; caller returns select
+the actual entry thread. The final helper spawn0/child38/wait0/status0 completes
+in119.260769seconds. Attach begins143.638648seconds after watcher start and the
+observer runs155.671910seconds. Helper/180second continuation/cleanup bounds stay.
+
+The first original lsd189/birth2734236 measures48 entries/47 returns and the
+retained libxpc pair. Its Foundation symlink-resolution candidate never executes.
+A namespace preparation refusal follows. After recovery, original launchd_sim66
+receives SIGFPE before main and the existing parent observer refuses completion.
+The final original uses unchanged qualified source3 without the optional parent
+observer. Three original attempts and one preparation refusal are preserved.
+
+Initial import-path refusal and a141-check qualification with one mock-path
+error remain. Corrected source2 and final source3 each pass141 focused checks,
+zero skips, including actual synthetic call/transport/return/signal/trap/fault.
+Three594-file generations remain; R5's four594-file generations verify unchanged.
+Six returned code/test hashes match source3. No broad discovery runs.
+
+All four transaction restorations, two recovery equalities and separate final
+provider/device/exposure/account equality pass. Final census is quiet and auxiliary
+ends stopped137. Full mutable-prefix or complete R5 DATA-tree hash equality is
+not claimed. Existing va1p/provider65425a4d/serverb8940fae are reused. Only the
+user-container observer, its test and this note change. Shared documents/metrics,
+providers, retained runners/observers, other owners and unknown work stay read-only.
+No staging/index/commit/push/delegation. Commit pending coordinator; saved stops
+and GLM small-only restriction until2026-11-02T10:00Z remain. Next authenticate
+the container-system-path caller's actual execution/return before userContainerURL.
+CoreServices0xc0f99 is a stack/byte candidate, not an executed outer return.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Executed original caller and transport returns, 2026-10-29
