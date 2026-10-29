@@ -1,6 +1,6 @@
 ## Status
 Blocker: Original launchd_sim's helper completes its lookup and spawn request but enters request 705 with no captured consuming return or original lsd birth.
-Evidence: .cache/evidence/filesystem-identity-exec-isolation-20261029-r12/report.md
+Evidence: .cache/evidence/filesystem-identity-runtime-start-20261029-r13/report.md
 Next: Measure request 705's consuming operation, reply and return, then child 48's continuation toward original lsd.
 
 ## Separate exec-child controller measurement, 2026-10-29
@@ -497,5 +497,39 @@ packed-layout30ae81a remain historical or unchanged. No broad discovery or
 private-index hook repeat, delegation, staging, commit or push. Commit and normal
 staged qualification remain pending coordinator review. Exact hashes, attempts,
 streams and independent stopped provider/account readbacks are in finalization.json.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+
+## Fresh spawn namespace joins and unreached705, 2026-10-29 r13
+
+Evidence: `.cache/evidence/filesystem-identity-runtime-start-20261029-r13/report.md`.
+Two qualified original attempts retain completed per-user exec/check-in, exact
+pre-spawn404 body/kmsg/consumption/reply/return joins and704/804 success. Fresh
+returned guest50 joins Linux observer-visible173/birth3581579/parent63 through
+NSpid173/50; guest47 joins177/birth3614024/parent64 through NSpid177/47.
+Sampled child mappings retain original launchd_sim at fork continuation; exec
+into launchctl or lsd remains unproved. R12's historical returned48 stays separate.
+Both helpers then enter a further404 with no captured matching copyout/return,
+before SIGALRM. Neither reaches705; R12 remains the farthest705 witness and its
+Blocker/Next remain. No backend failure is assigned from absence.
+
+Pre-attach25/26 checks pass with real signals, trap, fault and all eight selected
+message IDs. Receiver logging now includes704/705/804/805 and process namespace/
+executable identity. Replay2 retains four queue events per route until705 while
+preserving selected message witnesses. Server1812/318 events detach below the
+ceiling, without observer errors. Nine active-source proofs match qualification;
+live GDB15.1 and fixture17.2 remain distinct. No terminal-lifetime change; later
+child185's detach without exit is not death and R12's separate race stays open.
+Both original request exits1, startup timeouts, failed offline summary/offset
+inspections and logging limits remain recorded. Both provider/account reversals
+and independent stopped readbacks pass; owner stopped. Same fir5p/candidate8f06def6/
+server71be144d, no rebuild, new prefix, Apple edit, delegate, staging or commit.
+No full discovery/staged-hook repeat, metric, PORTING or acceptance change.
+Historical provenance/timestamp limits and saved routing restrictions persist.
+Only receiver observer/test and this note are returned unstaged. Exact hashes
+and independent restoration receipts are in finalization.json. Next recover the
+post-spawn404 consumer/return, then705 and the authenticated child's exec toward
+original lsd, keeping every transaction and R12's48 separate.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

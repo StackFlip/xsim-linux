@@ -1,5 +1,37 @@
 # Coordination, 2026-10-29
 
+## Kernel fresh spawn namespace join and pending post-spawn lookup
+
+Kernel r13 retains two measured attempts. Spawn outputs guest PID50 and47
+join Linux observer-visible PID173/birth3581579/parent63 and
+PID177/birth3614024/parent64 through the recorded NSpid census and mappings.
+The sampled children still map original launchd_sim; this proves namespace
+identity, not completed exec or original lsd. See the
+[report](../.cache/evidence/filesystem-identity-runtime-start-20261029-r13/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-runtime-start-20261029-r13/finalization.json).
+
+Both attempts retain completed per-user exec/check-in, the final pre-spawn
+lookup reply and successful704/804. A later post-spawn404 enters and joins its
+server message, but no selected copy-out/return is captured before helper
+SIGALRM. Neither reaches705. R12's705 entry and returned PID48 remain separate
+historical witnesses; no later capture silently replaces them. Receiver event
+budgeting avoids the earlier ceiling, without establishing a backend failure
+from the missing receive.
+
+Qualifications pass25/26 checks. Three returned files, report/patch, all pinned
+artifacts, nine active GDB manifests, eleven raw streams and eight restoration
+receipts verify. Both independent stopped provider/account readbacks pass.
+Later child185's detach without an exit is not process death or a qualified
+terminal-race fix. The next kernel capture follows the actual post-spawn404
+destination/consumer and authenticated child's exec, then705 toward lsd.
+
+Auxiliary `85ed83f` is committed with90 passing normal staged checks and its
+next pointed-request capture dispatched; see the
+[dispatch receipt](../.cache/evidence/coordinator-four-owner-continuations-20261029-r1/aux-r11-dispatch.json).
+This kernel result and the auxiliary result are queued after the active Opus
+five-result reconciliation. The last confirmed75/63/12 and four false GUI
+checks remain unchanged pending evidence-based counting decisions.
+
 ## Auxiliary outer URL return and complete path/file operation
 
 Auxiliary r10 authenticates the `systemContainerURL` outer return at0x16ffa1,
@@ -25,7 +57,8 @@ operation after file existence toward `userContainerURL`.
 
 Kernel r13 has returned for separate integration; display r9 and HID r4 remain
 dispatched. This auxiliary result is queued after the active five-result Opus
-reconciliation. Counts and acceptance remain pending those evidence decisions.
+reconciliation. Confirmed counts remain75/63/12 and all four acceptance checks
+remain false pending those evidence decisions.
 
 ## HID alias result committed and five-result tree reconciliation dispatched
 

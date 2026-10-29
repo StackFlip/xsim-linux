@@ -8,6 +8,14 @@ import sys
 import time
 
 
+MESSAGE_IDS = (404, 418, 504, 518, 704, 705, 804, 805)
+
+
+def retain_queue_event(route, counts, focus):
+    counts[route] = counts.get(route, 0) + 1
+    return focus or counts[route] <= 4
+
+
 def route_matches(queue, selected_queue, tracked):
     return queue in tracked or selected_queue in tracked
 
@@ -19,7 +27,7 @@ def run():
     stat=(proc/'stat').read_text()
     if stat[stat.rindex(')')+2:].split()[19]!=c['starttime']:raise ValueError('server birth changed')
     if hashlib.sha256((proc/'exe').read_bytes()).hexdigest()!=c['sha256']:raise ValueError('server image changed')
-    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;tracked=set()
+    stream=(out/'events.jsonl').open('x');breaks=[];pending={};failures=[];timer=None;events=0;tracked=set();zero_receives={};focus=False
     def emit(kind,**fields):
         nonlocal events
         events+=1
@@ -33,7 +41,7 @@ def run():
         process=dt['context'].cast(gdb.lookup_type('DarlingServer::Process').pointer())
         if int(process['_dtapeTask'])!=int(dt) or int(process['_nspid'])!=audit[5]:raise ValueError('task/process identity mismatch')
         pid=int(process['_pid']);p=Path('/proc',str(pid))
-        try:identity=dict(stat=(p/'stat').read_text(),cmdline=(p/'cmdline').read_bytes().hex(),maps=(p/'maps').read_text())
+        try:identity=dict(stat=(p/'stat').read_text(),status=(p/'status').read_text(),pid_namespace=os.readlink(p/'ns/pid'),exe=os.readlink(p/'exe'),exe_sha256=hashlib.sha256((p/'exe').read_bytes()).hexdigest(),cmdline=(p/'cmdline').read_bytes().hex(),maps=(p/'maps').read_text())
         except OSError as e:identity=dict(error=str(e))
         return dict(space=int(space),task=int(t),audit=audit,linux_pid=pid,server_process=int(process),dtape_task=int(dt),process=identity)
     def entry(space,name):
@@ -76,6 +84,7 @@ def run():
         def __init__(self,site,kind,context=None):
             super().__init__(site,internal=True);self.kind=kind;self.context=context;breaks.append(self)
         def stop(self):
+            nonlocal focus
             try:
                 key=tuple(gdb.selected_thread().ptid)
                 if self.context:
@@ -96,6 +105,11 @@ def run():
                         th=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
                         state=receive_state(th);sets=owner_sets(th['task']['itk_space']);queues={x['queue'] for x in sets}
                         if not c.get('fixture_go') and (bytes.fromhex(state['task']['process'].get('cmdline','')).split(b'\0')[0]!=b'/sbin/launchd' or (reg('rdx')==0 and reg('rdi') not in queues and (self.kind!='select' or reg('rsi') not in queues))):return False
+                    if self.kind in ('receive','select') and not c.get('fixture_go'):
+                        route=(self.kind,reg('rdi'),reg('rsi') if self.kind=='select' else 0)
+                        if not retain_queue_event(route,zero_receives,focus):
+                            if zero_receives[route]==5:emit('queue_event_suppressed',route=route,retained=4,until_message=705)
+                            return False
                     record=dict(backtrace=gdb.execute('bt 24',to_string=True),args={n:reg(n) for n in ['rdi','rsi','rdx','rcx','r8','r9']},queue=reg('rdi'),membership=membership(reg('rdi')))
                     if self.kind in ('receive','select'):
                         thread=ptr(reg('r9') if self.kind=='receive' else reg('r8'),'thread')
@@ -108,7 +122,8 @@ def run():
                     return False
                 k=ptr(reg('rsi') if self.kind=='send' else reg('rdi'),'ipc_kmsg');h=k['ikm_header']
                 mid=int(h['msgh_id'])
-                if mid not in (404,418,504,518):return False
+                if mid not in MESSAGE_IDS:return False
+                if mid==705:focus=True
                 size=int(h['msgh_size'])
                 record=dict(kmsg=int(k),id=mid,header=str(h.dereference()),size=size,bytes=bytes(inf.read_memory(int(h),min(max(size,24),4096))).hex())
                 if self.kind in ('copyin','copyout'):
