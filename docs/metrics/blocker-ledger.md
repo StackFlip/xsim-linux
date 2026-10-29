@@ -29,20 +29,25 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The [current inventory](current-blockers.md) includes committed kernel `f5aafb8`,
+The [current inventory](current-blockers.md) includes committed kernel `2bc9eaf`,
 display `ce6e239` and auxiliary `9447687` on 2026-10-29, from metrics checkpoint
-`6c8ce53`. Kernel r10 joins the demand child's actual getpwuid(1000) null to a
-successful scan of its guest master.passwd, which holds only UID 0 rows; the
-missing guest record is authenticated and no repair is installed. Auxiliary r8
-measures original lsd consuming the constructed URL, appending a component and
-creating that directory with Boolean 1; the corrected outer caller and
-userContainerURL remain unmeasured. Display r7 measures the
+`ee16edf`. Kernel r11 stages the authenticated configured xsim UID/GID 1000 guest
+account in fir5p and measures original host launchd's demand child receiving a
+matching nonnull getpwuid(1000) record in all three attempts, then entering
+posix_spawn; completed exec, check-in and the pending helper lookup's consuming
+return are not established because stale parent debugger sites break the exec
+capture. Auxiliary r8 measures original lsd consuming the constructed URL,
+appending a component and creating that directory with Boolean 1; the corrected
+outer caller and userContainerURL remain unmeasured. Display r7 measures the
 asynchronous worker returning with incomplete seeding; the lower enumeration
-cause and causal mapdb endpoint join remain unmeasured. Kernel r11 returned
-uncommitted and is queued separately; live display r8, auxiliary r9 and the
-fourth owner's HID auxiliary r1 setup/measurement stay excluded. Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
+cause and causal mapdb endpoint join remain unmeasured. Committed HID auxiliary
+`c5c5340` is queued for a separate refresh; committed auxiliary r9 `433b7b8`,
+display r8 `b46688c` and HID r2 `c0fb0c7` are queued separately. Live kernel
+r12, auxiliary r10, display r9 and HID r3 stay excluded.
+Contract `30ae81a` remains offline/uninstalled. Counts stay 75 new, 63 cleared, 12 remaining across
 18 daily rows. October 29 adds one and clears one; GUI acceptance stays 0/4.
-See [the auxiliary r8 decision](#auxiliary-url-consumer-r8-2026-10-29) and
+See [the kernel r11 decision](#kernel-account-provisioning-r11-2026-10-29),
+[the auxiliary r8 decision](#auxiliary-url-consumer-r8-2026-10-29) and
 [the kernel r10 decision](#kernel-account-lookup-r10-2026-10-29).
 
 ## 2026-10-12 (cleared 0, new 1)
@@ -2794,3 +2799,105 @@ inferred/stale markers, saved provider stops and the GLM small-task restriction
 until2026-11-02T10:00Z remain. Next measure the earlier systemContainerURL
 caller0x16ffa1's executed outer return and its complete following operation
 toward userContainerURL on the qualified source3 observer.
+
+## Kernel account provisioning r11, 2026-10-29
+
+Offline reconciliation from metrics `ee16edf` integrates committed kernel
+`2bc9eaf` only. Display `ce6e239` and auxiliary `9447687` remain the integrated
+scopes. Committed HID auxiliary `c5c5340`, auxiliary r9 `433b7b8`, display r8
+`b46688c` and HID r2 `c0fb0c7` are queued for separate refreshes. Live kernel
+r12, auxiliary r10, display r9 and HID r3 are excluded. The entry HTML SHA-256 is
+`e306669bca15fd0e80016b6b262a65eafc4cbecc407e5be5a7f612fe013bf176`.
+This is an offline evidence reconciliation, with no original run or gate change.
+
+Evidence: `.cache/evidence/filesystem-identity-account-provisioning-20261029-r11/{report.md,finalization.json,large/event-summary.json,large/attempts.json}`
+with the `qualified{1,2,3}.json` and per-run restoration receipts. Source and note
+are pinned to git `2bc9eaf`, not the live r12 tree.
+
+Measured result, three times. Owned staging appends consistent passwd,
+master.passwd and group records for the configured named account under
+fir5p `private/etc`; root/wheel rows stay byte identical and every run restores
+the baseline. The resolver selects the unique configured name xsim, not the first
+UID 1000 row (inherited ubuntu is retained in evidence). In each attempt host
+launchd's demand child (Linux PID136, births3247840/3303894/3337671) enters
+`getpwuid` with RDI1000 from caller0x10001d4c5 in mapped host launchd
+cedfb834296afea8cc194933f8bfc8f3c530be97463e8266f6fcc990f676b0e9, through
+libsystem_info d81e0be993215907cf8e23c0b44d1178d4d6ea70bc4ace4139d8fe1d0ac72af3 site
+file offset183248. Each returns a nonnull record decoded as xsim,
+UID/GID1000/1000, `/home/xsim`, `/bin/sh`. The same child then enters original
+`posix_spawn` for `/sbin/launchd` from caller0x10001cd36. Attempts2/3 record a
+transition at Linux exec entry with executable mldr
+c14abf16b844692ddb1f63d5ce4fd9367fbbddaafff40b22b54d02a03aff4106 and cmdline
+`/sbin/launchd`; attempt1 records none. No spawn return, completed exec,
+per-user check-in, child exit, original lsd birth or acceptance is established.
+No home directory is created and no home-access failure is measured. Credential
+answers are unchanged; XNU `bsd/kern/kern_prot.c:286-307` returns credential UIDs,
+not account records.
+
+Observer limit. Attempt1 retains its sites through spawn and fails inserting
+raw-address breakpoints after mappings change. Attempts2/3 retire child sites and
+attempt3 adds separate exec-inferior mode, but GDB still re-inserts parent raw
+addresses (0x100005ad0, 0x10001c600, 0x100026bb0, 0x1000280b0 and libsystem
+sites) into the replaced address space. These are debugger errors, not a
+diagnosed failing original operation; every producer record survives. Each
+helper's final lookup404 (helper births3246933/3302928/3336763) joins one
+same-body server send after its entry; three earlier same-body transactions per
+attempt are retained separately. No consuming copy-out or caller return is
+proved; receiver observers stop at their event ceiling in all three attempts.
+
+Attempts and limits. Exactly three originals ran, with no fourth replay.
+Pre-attach qualifications pass24/25/25 checks with zero failures/errors/skips;
+only qualification3's observer, dependency and test inputs all match `2bc9eaf`
+(qualification1 and2 cover earlier source generations). Four failed focused
+preparations stay in `attempts.json`: scoped breakpoints not cloned at the parent
+fork stop, the fork/exec/signal/trap/fault fixture failure, catchpoint inferior
+attribute refusal and GDB's internal error creating a catchpoint inside a
+breakpoint callback. Helper launch observers record "Program terminated with signal
+SIGALRM" in all three attempts. Original request commands exit1, 1 and124 after
+126.924712, 128.282278 and130.363095 seconds: attempt3's124 is the command's
+own `timeout 130`, inside the controller's150-second bound, so the report's
+"150-second outer timeout" wording is corrected here without changing a count.
+None is an original function return. Attempt1's live server-log copy stalls; the
+owned-container stop ends its inner command137 and the outer controller returns0
+after restoration. Attempts2/3 copy a finite64MiB tail (extents
+925802282/956565520 bytes, complete false), so no complete server log is
+claimed. Bootstrap observers detach after about145.5/145.8/145.9 seconds.
+
+Verification. Eight returned files hash-match git `2bc9eaf`; report, event
+summary, attempts and returned patch hashes match `finalization.json`; all three
+qualification stdout/stderr hashes match their receipts. Each attempt's
+restored, account-restored, independent stopped provider, independent stopped
+account and controller-final receipt hashes verify (15 receipts), as does the
+independent alias/profile receipt (etc alias absent, owner stopped). No ctime or
+post-read atime restoration is claimed. Pins are unchanged: DMG
+e27aaecf549c957c7f58c0cdf9ed37b5596297ca5a6c1fd29dd8bf6eb5764a29, launchd_sim
+8ec3fd5577d59c4b44a0b18c3b60790ea5834ec99a8751254eb94f8e4b7a34c3, lsd
+c80519c237800dbb3e5c06a19f2c8dcd354cff96799ff1166ebf149d95eb66a1 (pin, not an
+executed lsd result), frozen candidate
+8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053 and server
+71be144d94ad318d0a9167bdf69cdc5b3eb127f19dbf24df2478601fe74459da on reused fir5p.
+No rebuild, new prefix, fresh enumeration (retained -13), broad discovery, full
+suite or receiving qualification follows. The child ran no normal staged hook;
+coordinator commit qualification is separate.
+
+Count decision: zero new and zero cleared. The kernel r10 account-data miss was
+classified with the uncounted October 27 account-data setup class, so passing it
+clears no recorded blocker. The held runtime obstacle on this path, the queued
+helper lookup's consuming receive before original lsd, is not reached: no
+consuming copy-out, caller return, exec or lsd advance is measured. The stale
+parent-breakpoint failure is an observer repair target, not an original-process
+obstacle, and fixture or qualification repairs count as nothing. October 13
+null-prepare/fork-hook and posix-spawn/mldr-lifecycle classifications are not
+reopened, because no original spawn result is measured. Preserve zero FSID,
+retained -13, FILEID/PARENTID, both bv1p receiving holds and the kernel r10
+raw-count correction receipt (eleven complete raw exit3 chains against the
+immutable report's ten). Counts remain 75 new, 63 cleared, 12 remaining across
+18 daily rows; October 29 has one new and one clear, GUI 0/4.
+
+The r10 next question (provision the guest account and remeasure the lookup) is
+answered for the lookup and is historical. Next qualify an observer that isolates
+parent and exec-child address spaces, then measure the child's exec/check-in and
+the queued lookup's consuming request/reply/return. The next metrics refresh
+takes HID auxiliary r1 (`c5c5340`), then auxiliary r9 and display r8 in commit
+order. Saved provider stops and the GLM small-task restriction until
+2026-11-02T10:00Z persist.
