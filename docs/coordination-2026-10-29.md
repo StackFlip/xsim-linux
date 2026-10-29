@@ -1,5 +1,64 @@
 # Coordination, 2026-10-29
 
+## Blocker-tree model preference
+
+The user directs future blocker-tree refresh and reconciliation subagents to
+Claude Opus 5.5: provider `claudeAgent`, model `claude-opus-5-5`, high effort
+and fast mode. The already-running Codex display refresh may finish. Owner
+measurements retain Codex `gpt-6.1-sol`, high reasoning and priority service.
+Provider availability was verified through T3 Code's capability catalog.
+
+## Asynchronous seeding return and kernel metrics checkpoint
+
+Committed display `ce6e239` authenticates original lsd's copied seeding block
+on its actual worker. Bundle enumeration returns Boolean 0, which the worker
+consumes through syncWrite and setSeedingComplete:NO before group leave and
+return to its original caller. The callback's nil error does not establish
+successful enumeration; the earlier output 01 is preparation. The lower
+enumeration cause, mapdb endpoint/audit namespace and causal join remain
+unmeasured. Registration Boolean 0, Cocoa4097 and the INVALID proxy remain
+separate evidence; pid124 in error text is not equated to Linux lsd identity,
+and helper exit 1 is not an API status. See the
+[report](../.cache/evidence/display-async-seeding-mapdb-20261029-r7/report.md)
+and [returned hashes](../.cache/evidence/display-async-seeding-mapdb-20261029-r7/returned-hashes.json).
+
+The 593-file frozen source and 111 pre-attach checks remain distinct from
+14 affected checks and the preserved 115 coordinator staged checks.
+Preparation refusals precede one original launch; prior attempts and evidence
+remain preserved. Automatic and independent accepted restoration pass
+supervisor 11396/server 11404, ten providers, 687 assets, owner/Mach/input
+checks, quiet census and live bridge 2975466. Five staging reversals pass;
+the backend 128 MiB cap and broader observation_qualified false remain limits.
+
+Kernel metrics `093685a` integrates `f24bb3d` with zero new and zero cleared;
+the backing account cause stays held without a distinct backend diagnosis,
+repair or original Apple process advancement. Its recorded validation verifies
+758 result pins and three metric-source hashes. The checkpoint HTML SHA-256 is
+`58c4c2e98915fa670bd32e12f9bf34b6e7d75426658fef7f25cc85ed1bb5db84`.
+The balance remains 75 new, 63 cleared and 12 remaining across 18 daily rows,
+with GUI acceptance 0/4. Display `ce6e239` refresh is now active, so full
+committed-result coverage awaits it. Earlier coverage and pending-refresh
+statements below retain their historical checkpoint scopes.
+
+Pending scopes carry no completed-result claim:
+
+- Kernel `.cache/evidence/filesystem-identity-account-lookup-20261029-r10/`.
+- Display `.cache/evidence/display-bundle-enumeration-producer-20261029-r8/`.
+- Auxiliary `.cache/evidence/native-url-consumer-continuation-20261029-r8/`.
+
+All earlier limits and saved provider stops remain in force, including GLM
+small-task-only through 2026-11-02T10:00Z. Contract `30ae81a` remains offline
+and uninstalled; no current green full suite is claimed.
+
+Only this note and one added contiguous two-sentence PORTING gate row change.
+Validation is offline document/diff review and verification of eight returned
+hashes against committed `ce6e239` files and the retained report. No live WIP
+ingestion, polling, containers, tests, source/metrics/HTML edits, staging,
+commit or delegation. Commit remains pending coordinator. The next trigger
+is the committed display refresh, a committed owner result or a provider stop.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Per-user demand child exit and auxiliary tree checkpoint
 
 Committed kernel `f24bb3d` authenticates the UID 1000 demand job
