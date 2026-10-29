@@ -67,10 +67,11 @@ def reserve_original(evidence):
 
 def main():
     global E
-    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    parser=argparse.ArgumentParser();parser.add_argument('--attempt',type=int,choices=(1,2,3,4),required=True);parser.add_argument('--parent-only',action='store_true');parser.add_argument('--loader',action='store_true');parser.add_argument('--registrar',action='store_true');parser.add_argument('--receiver',action='store_true');parser.add_argument('--replace-owned-receipt',type=Path);options=parser.parse_args()
+    if options.receiver:options.registrar=True
     if options.registrar and options.loader:parser.error('--registrar uses reduced parent tracing; --loader conflicts')
-    E=ROOT/('.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
-    record('previous-logs',D+['tar','-cf',str(A/(('registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
+    E=ROOT/('.cache/evidence/display-backboardd-hid-receiver-20261029-r6' if options.receiver else '.cache/evidence/display-backboardd-hid-registrar-20261029-r5' if options.registrar else '.cache/evidence/display-backboardd-hid-loader-20261029-r4' if options.loader else '.cache/evidence/display-backboardd-hid-alias-20261029-r3')/('attempt'+str(options.attempt));E.mkdir(parents=True,exist_ok=False);owner.E=E
+    record('previous-logs',D+['tar','-cf',str(A/(('receiver-r6-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt' if options.loader else 'alias-r3-attempt')+str(options.attempt)+'-previous-logs.tar')),'-C',str(A),'oslog','surface.log','sfb.log','hid.log'],check=False)
     if not C.exists():raise RuntimeError('existing owner configuration required; setup forbidden')
     m=json.loads((C/'manifest.json').read_text())
     labels=[];streams=[];processes=[];registered=loaded=False;frame=A/'frame.sock';inp=A/'input.sock';tick=time.monotonic()
@@ -79,7 +80,7 @@ def main():
     def start(name,cmd,env=None):
         output=E/(name+'.stdout')
         if (options.loader or options.registrar) and name in ('parent-observer','registrar-observer'):
-            destination=A/(('registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-'+name+'.stdout');output.symlink_to(destination);output=destination
+            destination=A/(('receiver-r6-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-'+name+'.stdout');output.symlink_to(destination);output=destination
         out=output.open('x');err=(E/(name+'.stderr')).open('x');streams.extend([out,err]);p=subprocess.Popen(cmd,stdout=out,stderr=err,env=env);processes.append(p);save(name+'-start',dict(command=cmd,pid=p.pid,unix_time=time.time()));return p
     try:
         assert not census('originals-before')
@@ -105,6 +106,10 @@ def main():
         record('configuration-safe-mode',D+['chmod','-R','go-w',str(C)])
         ready=E/'parent-ready';parent_observer=start('parent-observer',D+['python3','/workspace/tools/observe_display_hid_parent.py','--ready','/workspace/'+str(ready.relative_to(ROOT))]+(['--loader'] if options.loader else []))
         wait_text(ready,'watching',10)
+        if options.receiver:
+            birth=record('server-birth',D+['cat','/proc/2545/stat']).rsplit(')',1)[1].split()[19]
+            start('receiver-observer',D+['python3','/workspace/tools/observe_display_hid_receiver.py','--pid','2545','--birth',birth])
+            wait_text(E/'receiver-observer.stdout','RECEIVER_ARMED',15)
         reserve_original(E)
         record('status-before-original',['python3',str(ROOT/'tools/status.py')])
         record('disk-before-original',['python3',str(ROOT/'tools/disk_floor.py')])
@@ -116,7 +121,7 @@ def main():
         registrar=G+ ['env','XSIM_BOOTSTRAP_REGISTRAR_EUID=1000',rv,'register-parent',client,m['parent_service']]
         if options.loader or options.registrar:
             registrar_ready=E/'registrar-ready'
-            start('registrar-observer',D+['python3','/workspace/tools/'+('observe_display_hid_registrar.py' if options.registrar else 'observe_display_hid_loader.py'),'--output',str(A/(('registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-registrar.trace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))])
+            start('registrar-observer',D+['python3','/workspace/tools/'+('observe_display_hid_registrar.py' if options.registrar else 'observe_display_hid_loader.py'),'--output',str(A/(('receiver-r6-attempt' if options.receiver else 'registrar-r5-attempt' if options.registrar else 'loader-r4-attempt')+str(options.attempt)+'-registrar.trace')),'--ready','/workspace/'+str(registrar_ready.relative_to(ROOT))])
             wait_text(registrar_ready,'watching',10)
         record('disk-before-registrar',['python3',str(ROOT/'tools/disk_floor.py')])
         registered=True;record('register-parent',registrar)

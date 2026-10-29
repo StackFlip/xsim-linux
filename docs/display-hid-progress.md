@@ -1,7 +1,7 @@
 ## Status
 Blocker: Original launchd_sim remains in host dyld before main while its registrar waits in Apple's launch_sim_find_endpoint for Mach message 702 until SIGALRM.
 Evidence: .cache/evidence/display-backboardd-hid-registrar-20261029-r5/report.md
-Next: Join the measured endpoint-find message to its server destination and receive owner, and measure the parent's remaining loader work without per-read stops.
+Next: Repair auxiliary observer multithread signal qualification and authorize current-lifetime alias verification before measuring the endpoint-find receiver and remaining parent loader work.
 
 ## Auxiliary HID owner, 2026-10-29
 
@@ -295,5 +295,31 @@ restored byte-for-byte; subsequent output uses a unique r5 path. No provider
 installation, staging or commit occurs. Return to coordinator under saved
 routing with the server destination/receive owner and parent's remaining loader
 operation as the next measured questions. Exact hashes are in artifacts.json.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Receiver observer incident and restoration, 2026-10-29 round 6
+
+Evidence: `.cache/evidence/display-backboardd-hid-receiver-20261029-r6/report.md`.
+Pre-attach19 checks pass after a retained qualification refusal. The new receiver
+observer arms hardware breakpoints, then private server2545 terminates with
+SIGTRAP before any message capture or authenticated original mapping. The one
+reserved load is interrupted; no registrar runs. R5 remains the last original
+measurement, so its Blocker stays unchanged. No receiver, parent-main, credential
+return, backboardd startup or input result is proved. Live receiver attachment
+is now refused; final20 checks are offline only. Predecessor offline18 and
+coordinator staged12 remain separate. No full discovery, staging or commit.
+
+The same prefix and unchanged binaries are restored as server6816/host6831 after
+a retained stale-marker startup failure. All ten provider hashes match, power
+3357922 and its inhibitor remain active, no original mappings/tracers or live
+private host jobs remain, and frame/input sockets are absent. Relative alias
+and read-only runtime mounts remain. Old server lifetime is lost; zombies and
+failed cleanup remain recorded. Historical idle/alias helpers fail their old
+2545/2560 assumptions, so full historical restoration is not claimed. Separate
+receipts authenticate new identities and resources. Before another launch the
+coordinator must extend scope to tools/run_display_hid_aux.py and its existing
+test for current-lifetime verification, and qualify multithread signal handling.
+Then resume the message702 receiver and bounded parent-operation question.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>

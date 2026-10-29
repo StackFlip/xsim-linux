@@ -28,10 +28,20 @@ def fault_snapshot():
     digest=hashlib.sha256(path.read_bytes()).hexdigest()
     proof=checked_image_site(pid,maps,line.split(maxsplit=5)[5],rip,digest,lambda a,n:gdb.selected_inferior().read_memory(a,n))
     gdb.write('FAULT_SITE '+json.dumps(proof)+'\n')
+    operation_snapshot()
     try:
         data=bytes(gdb.selected_inferior().read_memory(int(gdb.parse_and_eval('$rsp')),8192))
         gdb.write('STACK_STRINGS '+json.dumps([x.decode('ascii') for x in re.findall(rb'[ -~]{8,}',data)])+'\n')
     except gdb.MemoryError as ex:gdb.write(str(ex)+'\n')
+
+def operation_snapshot():
+    import gdb
+    pid=gdb.selected_inferior().pid
+    operation=dict(syscall=int(gdb.parse_and_eval('$orig_rax')),registers={r:int(gdb.parse_and_eval('$'+r)) for r in ('rax','rdi','rsi','rdx','r10','r8','r9')})
+    fd=operation['registers']['rdi']
+    try:operation['fd_path']=os.readlink(f'/proc/{pid}/fd/{fd}')
+    except OSError as ex:operation['fd_error']=str(ex)
+    gdb.write('PARENT_OPERATION '+json.dumps(operation)+'\n')
 
 def main_address(image, base):
     import struct

@@ -1,5 +1,68 @@
 # Coordination, 2026-10-29
 
+# HID r6 preservation and integration review
+
+Read-only review against predecessor 008027a51330cf8971906c5372808bf4aa27d37e.
+All six returned file hashes, 96 manifested evidence hashes and five large-output
+hashes match artifacts.json. Three source snapshots each verify their manifest
+hash, all 14 payload hashes and read-only modes. The prepared r6 brief matches
+7be7983903bceca9b54da3d4389747a13ce5d32efcfd8555e5af3f4a95fb0a2d.
+Only the six returned paths are eligible for staging; unrelated dirty work is
+excluded. Normal staged-hook validation remains the coordinator's work.
+
+Qualification1 ran 19 tests with one failed parent-operation assertion, and its
+launcher refused before controller startup (exit2). Its JSON receipt is absent;
+retained stderr, controller receipt and snapshot establish this refusal.
+Qualification2 passed19 with zero skips before the sole controller. The fixture
+is single-threaded. Final20 passes with zero skips against /bin/true after the
+live CLI refusal was added; it is offline only. R5's16/17 pre-attach, final18
+offline and staged12 are separate; r4's600.109935-second discovery timeout remains.
+No tests were run by this review.
+
+There is exactly one r6 original reservation, attempt1, with no replay. Disk
+floor passed (208.8 GiB). Receiver output authenticates server2545/start3345242,
+arms two hardware breakpoints, records LWP2561 exit and terminal SIGTRAP, and
+contains no SERVER_MESSAGE. No original parent mapping is authenticated. The
+pending load is interrupted; individual load receipt is absent. Outer qualified
+controller exit254/63.618184 seconds includes qualification; attempt controller
+elapsed35.058143 seconds is a separate duration. No registrar or unregister
+launch follows. This is not a measured Apple backend failure or a successful
+original execution. The exact trap-delivery defect is unknown. attach() now
+unconditionally refuses live CLI use; command()/arm() still exist for synthetic
+qualification and must not bypass this guard on live targets.
+
+Old server2545/start3345242 and host2560/start3345244 lifetimes are lost and remain
+zombies. Preserve those historical records. Stale-marker restart fails first;
+second startup exits0 in3.773876 seconds on the same prefix and unchanged bytes.
+New server6816/start3894010/pid:[4026534238] and host6831/start3894019/
+pid:[4026534025] are recorded running with TracerPid0. Installed before/after
+hash lists are byte-identical (ten entries); server f6a7f7d9 and host cedfb834
+full hashes are retained in the receipts. Direct receipts show relative alias
+in container and both new roots, read-only runtime mounts, no original mappings
+or live private host jobs, absent frame/input sockets and present power.sock.
+Power3357922, its inhibitor and frozen inputs persist. Failed cleanup and zombies
+remain evidence. Historical idle verifier exits1 after provider checks because
+of old lifetime assumptions; historical alias verification fails on zombie2545.
+New readback is resource/identity evidence, not a passing historical or
+same-lifetime restoration gate, nor independent proof of Apple functionality.
+No current live state was sampled during this review.
+
+Report and progress history remain unchanged. R5 remains the last authenticated
+original measurement and the Status Blocker/Evidence remain valid. Receiver
+ownership, parent main/remaining operation, credential return, registration,
+backboardd startup and HID input remain unproved; acceptance stays0/4 and no
+metric clears. The coordinator has now granted the requested NEXT scope extension
+to tools/run_display_hid_aux.py and tests/test_display_hid_aux.py; both are
+unchanged from008027a here. This grant supersedes the report's pending request
+for r7 only, without rewriting that historical report.
+
+XNU read-only references: osfmk/mach/message.h:596-603 (header layout),
+osfmk/ipc/ipc_port.h:158 (receiver field), osfmk/ipc/ipc_space.h:137 (associated
+task), under /home/sal/repo/apple-oss-distributions/xnu. These are semantic
+references, not live installed-server ownership proof.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Auxiliary pointed-request r11 incomplete capture checkpoint, 2026-10-29
 
 Auxiliary r11 returned incomplete pointed-request capture; integration review only, no new run. Keep committed 85ed83f/r10 as the farther measured frontier: actual outer systemContainerURL, complete path and fileExistsAtPath: Boolean1. R11 attempt2 authenticates original lsd148/birth3747828 entry and 27 transport entries/26 returns, ending in receive-only sequence27 (options67109122/send0/receive108/port2819), distinct from actual send sequence26 (options51462663/send172). No system-path bracket, pointed decoder/request-response pair, post-exists continuation or userContainerURL was measured in r11.

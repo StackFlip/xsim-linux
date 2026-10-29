@@ -25,8 +25,11 @@ class Parent(unittest.TestCase):
                     address=int(next(line.split()[0] for line in subprocess.check_output(['nm',str(exe)],text=True).splitlines() if line.endswith(' T h')),16)
                     command=m.gdb_command(t.pid,address)
                     command=[x.replace('p.arm_main(', 'p.SUFFIX='+repr(str(exe))+';p.DIGEST='+repr(hashlib.sha256(exe.read_bytes()).hexdigest())+';p.arm_main(') for x in command]
+                    idx=command.index('signal SIGCONT')-1
+                    command[idx:idx]=['-ex',"python import observe_display_hid_parent as p;p.operation_snapshot()"]
                     r=subprocess.run(command,capture_output=True,text=True,timeout=20)
                     self.assertIn(expected,r.stdout)
+                    if status==-11:self.assertIn('PARENT_OPERATION ',r.stdout)
                     self.assertIn('PARENT_MAIN ',r.stdout)
                     self.assertEqual(t.wait(timeout=5),status)
                 finally:
