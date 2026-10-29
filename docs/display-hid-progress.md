@@ -1,7 +1,41 @@
 ## Status
 Blocker: Original backboardd logs main-display setup but produces no startup-complete diagnostic within 240 seconds after registration with the parent and early backboardd observers withheld.
 Evidence: .cache/evidence/display-backboardd-hid-parent-withheld-20261029-r20/report.md
-Next: Authenticate the fresh main-display marker's original caller, descriptor destination and process lifetime before selecting a following operation.
+Next: Qualify a bounded post-marker snapshot of authenticated original backboardd to identify its actual operation before startup, retaining the unproved log-writer attribution.
+
+## Coordinator post-marker observation scope, 2026-10-30
+
+Root independently rechecked the frozen image hash and x86_64 format/xref/call/return bytes recorded in the [R21 static proof](../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/static-caller-proof.json). This is preparation with zero originals and no change to the measured Blocker, R20 evidence, gates or metrics. The original preparation report and its retrospective-proof limit remain unchanged.
+
+The next question is the actual operation of an independently authenticated original backboardd after a fresh measured main-display marker. It does not require catching a logging frame that may already have returned. Root grants one bounded all-thread stack/PC sample after the marker, conditional on real exact-input synthetic signal/fault/detach and identity/cursor refusal qualification. Process lifetime/image authentication and a fresh same-attempt cursor remain mandatory; descriptor routing is recorded as measured, and absent writer attribution stays a limit rather than a claim that historical bytes were emitted by the sampled caller. No pre-marker attachment, generic stream trace, provider change, startup/input claim or broader following-operation trace is granted. This supersedes only the earlier requirement to prove the historical logging frame before observing the process's present operation.
+
+
+## Auxiliary HID marker identity preparation, 2026-10-30 round 21
+
+[Static preparation](../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/report.md)
+pins the same backboardd f4e3c56c image: format VM0x1000e0020, direct xref
+0x100025d7f, __os_log_impl call0x100025d91/return0x100025d96 and six-register
+ABI/32-byte packed buffer. These are static facts; no executed marker caller,
+descriptor route, following operation or startup is proved. Current startup-only
+suffix authentication accepts inode replacement and reads the first executable
+mapping rather than the selected caller; no actual post-marker FD/lifetime/site
+success/refusal/RT/trap/fault path is qualified. The report gives the concrete
+same-namespace descriptor/pidfd/cursor strategy and its retrospective-proof limit.
+Return this precise preparation gap with zero original attempts/reservations;
+R20/R19/R18/R17 remain closed1/3. Before-marker observers and input stay withheld.
+
+Independent live-owner idle verification exits0 on retained6816/6831 births,
+ten provider hashes, power/inhibitor/frozen sources, alias/mounts and absent
+originals/tracers/frame/input sockets; all17 configuration bytes match R20.
+All16 prior source inputs and LLVM tool are exported read-only with hashes,
+without claiming new strict qualification. Only pinned static validation runs;
+no broad discovery or new observer tests. R20 hook38 and strict56/16 stay distinct.
+No provider/configuration/Apple edits, protected-owner commands, staging, commit,
+push or delegation. Status Blocker/Evidence and all acceptance gates remain unchanged.
+Next completes the real post-marker gate before measuring a still-active original
+logging frame or truthfully reporting its absence; no next API is inferred.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator R20 log-provenance checkpoint, 2026-10-30
 

@@ -1,5 +1,12 @@
 # Coordination, 2026-10-30
 
+## HID caller preparation checkpoint and bounded operation observation
+
+After auxiliary809b5b0 on2026-10-30, root verified the [HID R21 static marker evidence](../.cache/evidence/display-backboardd-hid-marker-identity-20261030-r21/report.md): xref0x100025d7f, logging call0x100025d91 and return0x100025d96 in the frozen original image. This preparation uses zero originals and changes no measured Blocker/count. Catching the already-returned logging frame is not a prerequisite for a separately authenticated bounded sample of the process's actual operation. The next Codex task implements and genuinely qualifies that post-marker snapshot under the existing owned lifecycle and bounds, retaining unproved writer attribution as a limit.
+
+Auxiliary preparation is dispatched to Codex under the [FULLPATH repair grant](../.cache/evidence/coordinator-aux-fullpath-repair-preparation-20261030/grant.json). Exact source/ABI tests and a fail-closed builder are authorized; a conditional empirical baseline/candidate freeze uses the auxiliary composition, not an assumed display object set. Preparation launches no original and installs nothing. Root commits it before any separate receiving continuation. Normal auxiliary R21 staged106 remains separate from strict167x2.
+
+
 ## Auxiliary R21 corrected primitive proof and repair preparation
 
 On2026-10-30 after HID checkpoint e6e50e4, root accepted the [auxiliary R21 review](../.cache/evidence/native-explicit-send-record-20261029-r21/coordinator-review.json). Returned observer/test hashes match; original report/note preimages are preserved. Events318–329 authenticate the actual directory tuple, installed94f59b4f options0x29 rejection of PACK_INVAL bit0x8, raw-45, errno45 and public-1 with unchanged output; NSError conversion is still unmeasured. R18 remains farther in execution. R21 closes1/3 and no acceptance or count changes are claimed.
