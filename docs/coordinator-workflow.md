@@ -1,5 +1,13 @@
 # Coordinator workflow
 
+2026-10-29 user preference: existing `docs/` is the knowledge base; keep
+[PORTING.md](PORTING.md) as its authoritative entry point and use dated
+coordination notes (e.g. [2026-10-29](coordination-2026-10-29.md)) and the owner's
+`*-progress.md` Status block and dated entries for handoffs. Favor context
+pointers to those records and evidence over duplicated brief text; scope claims
+to their recorded date and commit. Reuse this structure without adding a wiki
+directory or duplicate index.
+
 ## Each round
 
 1. Run `python3 tools/status.py` for open blockers, the ledger row and recent
