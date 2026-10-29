@@ -1,5 +1,7 @@
 # Coordination, 2026-10-29
 
+Carry-over for the next local date is recorded in [October30 coordination](coordination-2026-10-30.md); existing evidence-topic budgets are unchanged.
+
 ## Display R18 correlation hold and postcapture no-setter test, 2026-10-29
 
 The [R18 blocked review](../.cache/evidence/display-diagnosticd-reply-producer-20261029-r18/coordinator-review.json) independently verifies the selected consumer and earlier candidate components but rejects their association: candidate reply precedes selected send85.625328213s, messages declare172 bytes with equal148-byte bodies and differentheaders, and sender/task/audit/unique-delivery binding is absent. The selected receiver/producer/serialized-delivery claim remains blocked. Original strict131, one capture, deliberate controllerSIGTERM, accepted restoration and inherited cleanup/red-suite limits remain. R18/R17 close1/3; no replay solely tohitserializer.
