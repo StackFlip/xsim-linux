@@ -1275,3 +1275,52 @@ Stops follow CLAUDE.md, with saved stops and GLM small-task-only until
 2026-11-02T10:00Z preserved. This research child starts no fallback.
 
 Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
+## Display defaults result and kernel receive observation checkpoints
+
+Committed display `2166b3e` joins the original systemContainerURL object to
+the exact objc_release argument, then measures isLightweightSystemServer
+returning AL 0 on the same receiver and main-thread lifetime. Full RAX
+125225172746752 is not a returned object or status; unchanged errno 0 is not
+an API error result. No textual URL getter or registration return is captured;
+helper exit 1 is not API status. The later false branch and database bootstrap
+remain unmeasured. Its [report](../.cache/evidence/display-database-bootstrap-20261029-r5/report.md)
+records 111 pre-attach checks and 14 affected checks; 115 normal staged checks
+pass separately. The mistaken predecessor output-directory reuse refreshed
+routine restoration records before refusing an existing directory; published
+predecessor evidence remains preserved, and fresh independent restoration passes.
+
+Committed kernel `bc7f30d` authenticates receive-set membership and executed
+add returning 0. An actual zero-size receive selects the pending lookup queue,
+reports MACH_RCV_TOO_LARGE requiring 188 bytes with null kmsg, and leaves the
+same message queued. These kernel captures are observation checkpoints, not
+original process advancement or blocker clears. Delivery, handler execution,
+lsd advancement and a backend diagnosis remain unproved; helper exit 1 is not
+an original API result. The [report](../.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/report.md)
+and [finalization](../.cache/evidence/filesystem-identity-lookup-dequeue-20261029-r7/finalization.json)
+retain the first capture's event-ceiling limit and the second capture's bounded
+coverage. Each of two qualifications passes 17 checks; 12 normal staged checks
+pass separately, and both independent stopped restorations pass. No fresh
+enumeration or original filesystem receiving qualification follows.
+
+Metrics `24e85cb` integrates predecessor kernel `b9ab82e`; the display
+`2166b3e` refresh is running, with `bc7f30d` queued after it. The balance stays
+75 new, 63 cleared, 12 remaining, and all four GUI acceptance checks remain
+false. There is no current green full suite. Frozen packed-layout contract
+`30ae81a` remains offline and uninstalled.
+
+Live continuations are kernel
+`.cache/evidence/filesystem-identity-host-event-route-20261029-r8/`, display
+`.cache/evidence/display-false-branch-database-20261029-r6/` and existing auxiliary
+`.cache/evidence/native-user-container-continuation-20261029-r6/`.
+These paths identify pending work only; this update neither polls it nor
+ingests uncommitted evidence. Prior provider stops and the GLM small-task-only
+restriction through 2026-11-02T10:00Z remain in force.
+
+Only this note and PORTING gate rows change. Validation is offline document
+and diff review; no tests or container commands run. Commit remains pending
+the coordinator's serialized commit. The next trigger is a committed owner
+result, the display metrics refresh followed by the kernel refresh, or a
+provider stop.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
