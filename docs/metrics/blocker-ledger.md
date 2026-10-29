@@ -30,11 +30,11 @@ duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
 The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
-using committed state at `9447833`, after metrics checkpoint `295af77`, including
-owner results `6370606`, `70bf2e4`, `54434f5` and auxiliary r2 `9447833`.
-Kernel/display r2 remain live and uncommitted; newly dispatched auxiliary r3 has
-no committed result. Those scopes are excluded. Historical rows through
-October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
+using committed state at `642f8e1`, after metrics checkpoint `1c17cc7`, including
+owner results `6370606`, `70bf2e4`, `54434f5`, auxiliary r2 `9447833` and kernel
+r2 `642f8e1`. Display r2 and auxiliary r3 remain uncommitted; kernel
+parent-operation r3 is newly dispatched. Those scopes are excluded. Historical
+rows through October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
 it is not the number of current index rows or tree nodes. All four GUI acceptance
 checks remain false. The r33 historical audit and stale review below retain their
 original scopes; later component passages add no historical clears.
@@ -833,9 +833,42 @@ hashes and 137-check qualification verify; independent restoration passes.
 These checks do not certify a full suite or GUI acceptance.
 Next, replay the same early lsd stage warm within unchanged bounds for actual
 LC_MAIN/userContainerURL execution, or retain the loader operation at detach;
-capture a real read return before assigning a cause. Kernel/display r2 and
-auxiliary r3 await committed results. Counts and all earlier receiving limits
-remain unchanged.
+capture a real read return before assigning a cause. Display r2 and auxiliary
+r3 await committed results. Their uncommitted observations remain excluded.
+
+Kernel r2 (`642f8e1`) executes the narrow public filesystem table component on
+xsim-native. Count/fill, all three public getfsstat names and public getmntinfo64
+return46 rows; the packed12-byte FSID [1,91493] agrees with the registry and
+table for the authored runtime-mount URL. This does not measure original CSI
+selected-row copying, VolumeID or FSNode receiving. Host stat-family calls
+remain raw156; legacy statfs variants return ENOENT2. Private/extended dispatch,
+other covered/inaccessible attachments and surviving clients across a real
+server restart remain unqualified. Candidate
+`8f06def6b2bdbfe612063700327814ac25fd4976fbeefa5f92789c5ac7bd0053`
+remains read-only and receiving-unqualified, with no handoff to another owner.
+
+The final original launchd_sim65/start2222215 completes bootstrap check-in;
+the helper issues its spawn request and exits1 after121.442s. Twelve subsequent
+samples show main65 in rt_sigsuspend, workers81/87 in recvmsg, worker82 running
+and worker88 in rt_sigsuspend. No lsd child or selected-URL request is observed.
+The initialization caller and pending operation remain unmeasured. The earlier
+SIGILL is a separate attempt, not the final run's blocker. This parent wait
+establishes no new backend failure and clears no original receiving obstacle.
+
+All933 frozen candidate files and eight returned hashes verify. Focused checks
+pass56 executions with14 lifecycle skips; staged runner checks pass7. Full
+discovery is interrupted after1039.778s, exit-15; separate discovery reproduces
+three signal-observer failures in4 tests over map_files versus /proc/PID/root
+hash-source expectations. No green full suite follows. Independent provider/
+dependency restoration passes and the owner is stopped. Evidence:
+`.cache/evidence/filesystem-identity-recipient-route-20261029-r2/report.md`
+and `finalization.json`. The receipt's commit_pending describes its pre-commit
+handoff; `642f8e1` is the committed result. Its frozen limits stay intact.
+
+Newly dispatched kernel parent-operation r3 next measures the actual launchd_sim
+initialization worker/caller and bootstrap request completion with a qualified
+all-thread observer, then the same URL's CSI selection, getter/store, VolumeID
+and FSNode. Counts and all prior receiving exclusions remain unchanged.
 
 ## Stale review
 
