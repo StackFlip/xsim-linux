@@ -8,6 +8,10 @@ import time
 from pathlib import Path
 
 
+def selected_trampoline(raw):
+    return raw.split(b"\0")[0] == b"launchd_sim_trampoline_tank"
+
+
 def demand_job(raw):
     return b'com.apple.launchd.peruser.1000\0' in raw
 
@@ -20,9 +24,13 @@ class Demand:
         for cmd in ['set detach-on-fork off','set follow-fork-mode parent','set follow-exec-mode '+('same' if self.config.get('exec_child') else 'new'),'set schedule-multiple on','catch fork','catch vfork','catch exec','catch syscall execve execveat exit exit_group']:
             gdb.execute(cmd,to_string=True)
         if self.config.get('child_syscalls') and not self.config.get('exec_child'):
-            allowed={'read','recvfrom','sendto','poll','ppoll','wait4','futex'}
+            allowed={'read','recvfrom','recvmsg','sendmsg','sendto','poll','ppoll','wait4','futex'}
             names=self.config['child_syscalls']
             if not names or any(n not in allowed for n in names):raise ValueError('unsupported child syscall scope')
+        if self.config.get('own_syscalls'):
+            names=self.config['own_syscalls']
+            if any(n not in {'recvmsg','sendmsg','poll','ppoll','read','recvfrom','sendto','futex'} for n in names):raise ValueError('unsupported own syscall scope')
+            gdb.execute('catch syscall '+' '.join(names),to_string=True)
         self.catches=list(gdb.breakpoints())
         gdb.events.new_thread.connect(self.new_thread)
         gdb.events.stop.connect(self.stop)
@@ -113,9 +121,13 @@ class Demand:
         fields=dict(inferiors=[],details=dict(getattr(event,'details',{})))
         for candidate in gdb.inferiors():
             if candidate.pid:
-                try:fields['inferiors'].append(self.identity(candidate))
+                try:
+                    if self.config.get('compact_own_syscalls'):
+                        proc=Path('/proc',str(candidate.pid));stat=(proc/'stat').read_text()
+                        fields['inferiors'].append(dict(pid=candidate.pid,birth=stat[stat.rindex(')')+2:].split()[19],cmdline=(proc/'cmdline').read_bytes().hex(),exe=os.readlink(proc/'exe')))
+                    else:fields['inferiors'].append(self.identity(candidate))
                 except OSError as e:fields['inferiors'].append(dict(pid=candidate.pid,error=str(e)))
-        fields['registers']={n:int(gdb.parse_and_eval('$'+n)) for n in ['rip','orig_rax','rax','rdi','rsi','rdx']}
+        fields['registers']={n:int(gdb.parse_and_eval('$'+n)) for n in ['rip','orig_rax','rax','rdi','rsi','rdx','r10','r8','r9']}
         if fields['registers']['orig_rax'] in (59,322):
             address=fields['registers']['rdi' if fields['registers']['orig_rax']==59 else 'rsi']
             try:
@@ -126,6 +138,16 @@ class Demand:
                     raw.append(b)
                 fields['exec_path_hex']=raw.hex()
             except Exception as e:fields['exec_read_error']=str(e)
+        if fields['registers']['orig_rax'] in (46,47):
+            try:
+                regs=fields['registers'];fd=regs['rdi'];address=regs['rsi']
+                fields['socket']=dict(fd=fd,target=os.readlink('/proc/%d/fd/%d'%(inf.pid,fd)),flags=regs['rdx'],header=bytes(inf.read_memory(address,56)).hex(),backtrace=gdb.execute('bt 16',to_string=True))
+                raw=bytes(inf.read_memory(address,56));iov=int.from_bytes(raw[16:24],'little');count=int.from_bytes(raw[24:32],'little')
+                fields['socket']['iovecs']=[]
+                for i in range(min(count,4)):
+                    pair=bytes(inf.read_memory(iov+i*16,16));base=int.from_bytes(pair[:8],'little');size=int.from_bytes(pair[8:],'little')
+                    fields['socket']['iovecs'].append(dict(base=base,size=size,bytes=bytes(inf.read_memory(base,min(size,512))).hex()))
+            except Exception as error:fields['socket_error']=str(error)
         self.emit('demand_stop',**fields)
         if inf.pid in self.transitions and fields['details'].get('reason')=='syscall-return':
             if self.rearm_sites and self.rearm_sites(inf):
@@ -167,3 +189,45 @@ class Demand:
             if inf.pid and inf.num!=self.parent.num:
                 gdb.execute('inferior %d'%inf.num,to_string=True)
                 self.emit('demand_detach',identity=self.identity(inf),result=gdb.execute('detach',to_string=True))
+
+
+def run_receive():
+    """Attach only to the freshly authenticated selected receiving process."""
+    import gdb
+    c=json.loads(os.environ['XSIM_RECEIVE_CONFIG']);out=Path(c['directory']);inf=gdb.selected_inferior()
+    stream=(out/'events.jsonl').open('x')
+    def emit(kind,**fields):
+        stream.write(json.dumps(dict(kind=kind,unix=time.time(),thread=list(gdb.selected_thread().ptid) if gdb.selected_thread() else None,**fields))+'\n');stream.flush()
+    for cmd in ['set pagination off','set confirm off','handle all nostop noprint pass','handle SIGTRAP stop print nopass','handle SIGSEGV SIGBUS SIGILL stop print pass','handle SIGINT stop print nopass']:gdb.execute(cmd,to_string=True)
+    d=Demand(emit,config=c);timer=None
+    try:
+        ident=d.identity(inf)
+        if ident['birth']!=c['starttime'] or ident['exe_sha256']!=c['sha256']:raise ValueError('receiving identity changed')
+        emit('receive_identity',identity=ident,pid_namespace=os.readlink('/proc/%d/ns/pid'%inf.pid))
+        regs={n:int(gdb.parse_and_eval('$'+n)) for n in ['rip','orig_rax','rax','rdi','rsi','rdx','r10','r8','r9']}
+        extra={}
+        if regs['orig_rax'] in (46,47):
+            extra=dict(fd_target=os.readlink('/proc/%d/fd/%d'%(inf.pid,regs['rdi'])),header=bytes(inf.read_memory(regs['rsi'],56)).hex())
+        emit('receive_attach',registers=regs,backtrace=gdb.execute('bt 24',to_string=True),**extra)
+        (out/'armed').touch()
+        if c.get('fixture_go'):Path(c['fixture_go']).touch()
+        timer=subprocess.Popen(['python3',str(Path(__file__).resolve()),'--interrupt',str(os.getpid()),str(c['seconds'])])
+        resume='continue'
+        while inf.pid:
+            gdb.execute(resume)
+            if d.resume_stop():resume='continue';continue
+            if not inf.pid:break
+            sig=int(gdb.parse_and_eval('$_siginfo.si_signo'));emit('signal',signal=sig)
+            if sig!=5:break
+            resume='signal SIGTRAP'
+    except BaseException as error:emit('error',error=repr(error))
+    finally:
+        if timer:timer.terminate();timer.wait()
+        d.close()
+        if inf.pid:emit('detach',identity=d.identity(inf),result=gdb.execute('detach',to_string=True))
+        stream.close()
+
+if __name__=='__main__':
+    import sys
+    if len(sys.argv)>1 and sys.argv[1]=='--interrupt':time.sleep(float(sys.argv[3]));os.kill(int(sys.argv[2]),2)
+    else:run_receive()

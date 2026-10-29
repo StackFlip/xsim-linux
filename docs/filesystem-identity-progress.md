@@ -3,6 +3,34 @@ Blocker: Original launchd_sim's helper waits for the final post-spawn lookup 404
 Evidence: .cache/evidence/filesystem-identity-post-spawn-lookup-20261029-r14/report.md
 Next: Measure the receive after that queue selection and the authenticated launchctl child's pending operation toward original lsd, keeping the separate trampoline-tank 704 wait distinct.
 
+
+## Actual selected trampoline receive, 2026-10-29 (kernel r15)
+
+Evidence: `.cache/evidence/filesystem-identity-post-selection-receive-20261029-r15/report.md`.
+Two original attempts reuse fir5p/candidate8f06def6/server71be144d. Attempt1's
+selector misses the actual trampoline argv; attempt2 corrects and qualifies it.
+Pre-attach27/28 checks pass, including synthetic actual recvmsg entry/return,
+receiver identity, signals, trap and fault. This does not qualify runtime
+launchctl coverage. Both attempts stop earlier than the retained final404 gate.
+
+Attempt2 joins server704 destination73/birth3962088/guest25 to the independent
+observer's birth/namespace and pending recvmsg47 on fd1023. Its PC/first caller
+resolve to _linux_syscall and _dserver_rpc_hooks_receive_message. Timer-induced
+raw-512 is a restart state, not a normal reply or backend error. No704 copyout804,
+helper return, fresh launchctl,705 or lsd is observed in this capture. Later
+server replies occur during teardown without an observed receiving completion.
+Next measure the preceding request/arguments and server reply owner before
+teardown, then return to the farther final404 and launchctl continuation.
+
+Both provider/account restorations and independent stopped readbacks pass.
+The original Status blocker remains at R14's farther measured gate. All historical
+qualification, unclassified interrupted-suite, provenance, receiving and routing
+limits remain in the report. No full discovery, separate final qualification,
+staged hook, backend repair, metric or acceptance claim. Coordinator integration
+is pending; no index operation, commit or push was performed here.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Separate exec-child controller measurement, 2026-10-29
 
 R12's stronger synthetic fixture and all 25 qualification checks pass before one

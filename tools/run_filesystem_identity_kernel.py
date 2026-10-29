@@ -465,6 +465,7 @@ def recipient_inner(action):
         caller=env+['timeout','--kill-after=3','60','darling','shell','/bin/launchctl']
         checked_reverse('disk-floor-parent',['python3','/workspace/tools/disk_floor.py'])
         record('load-original-parent',caller+['load','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
+        checked_reverse('disk-floor-parent-list',['python3','/workspace/tools/disk_floor.py'])
         record('parent-list',caller+['list'],75)
         spec=json.loads((prepared/'run-spec.json').read_text())
         if sha(spec['helper'])!=spec['helper_sha256'] or sha(spec['numeric_wrapper'])!=spec['numeric_wrapper_sha256']:raise RuntimeError('helper pin changed')
@@ -513,6 +514,7 @@ def recipient_inner(action):
                 except (FileNotFoundError,ProcessLookupError):continue
             samples.append(dict(unix=time.time(),originals=originals));time.sleep(1)
         durable_json(DATA/'original-samples.json',samples)
+        checked_reverse('disk-floor-unload',['python3','/workspace/tools/disk_floor.py'])
         record('unload-original-parent',caller+['unload','/Volumes/SystemRoot'+str(configuration/'parent-job.plist')],75)
     finally:
         checked_reverse('server-alias-reverse',ns+['umount','/ios-mount'])
@@ -636,7 +638,7 @@ def observe_bootstrap_parent():
         time.sleep(.05)
     directory=DATA/'bootstrap';directory.mkdir()
     config=configure(int(targets[0].name),directory)
-    config.update(demand=True,child_syscalls=['read','recvfrom','sendto','poll','ppoll','wait4','futex'])
+    config.update(demand=True,child_syscalls=['read','recvmsg','sendmsg','recvfrom','sendto','poll','ppoll','wait4','futex'])
     pin=json.loads((DATA/'original-pins.json').read_text())['launchd_sim']
     if not any(v['sha256']==pin for v in config['images'].values()):raise RuntimeError('parent pin mismatch')
     durable_json(directory/'config.json',config)
@@ -683,14 +685,19 @@ def launch_bootstrap_helper(spec,command,prefix,namespace,runtime):
     durable_json(directory/'launch-config.json',config)
     durable_json(directory/'shellspawn-boundary.json',dict(process=targets[0],stat=(proc/'stat').read_text(),maps=(proc/'maps').read_text()))
     import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         host=pool.submit(observe_host_launchd)
         wait_observer_ready(DATA/'host-launchd/armed',host,15)
         receiver=pool.submit(observe_bootstrap_receiver)
         wait_observer_ready(DATA/'receiver/armed',receiver,15)
         observation=pool.submit(record,'helper-launch-observer',['env','XSIM_HELPER_LAUNCH='+json.dumps(config),'gdb','-q','-nx','-batch','-p',proc.name,'-x',str(observer)],175)
         wait_observer_ready(directory/'launch-ready',observation,10)
-        result=record('original-request',command,150)
+        import threading
+        receive_stop=threading.Event()
+        receiving=pool.submit(observe_selected_processes,receive_stop)
+        try:result=record('original-request',command,150)
+        finally:
+            receive_stop.set();receiving.result()
         observation.result()
         receiver.result()
         host.result()
@@ -728,8 +735,51 @@ def observe_host_launchd():
         except (FileNotFoundError,ProcessLookupError):continue
     if len(targets)!=1:raise RuntimeError('one host launchd required')
     directory=DATA/'host-launchd';directory.mkdir()
-    config=configure(int(targets[0].name),directory,host=True);config['seconds']=140;config['demand']=True
+    config=configure(int(targets[0].name),directory,host=True);config['seconds']=140;config['demand']=True;config['own_syscalls']=['recvmsg','sendmsg'];config['compact_own_syscalls']=True
     config['sites']=[s for s in config['sites'] if s['name'] not in ('event32','event64','event72','attrs','handler')]
     if not any(v['sha256']==sha(CANDIDATE/'host-launchd') for v in config['images'].values()):raise RuntimeError('host image mismatch')
     durable_json(directory/'config.json',config)
     return record('host-launchd-observer',['env','XSIM_BOOTSTRAP_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',targets[0].name,'-x',str(observer)],175)
+
+
+def observe_selected_processes(stop):
+    """Fresh receiver sends and mapped launchctl children, never historical PIDs."""
+    import concurrent.futures
+    from tools.build_filesystem_identity import sha
+    observer=Path('/workspace/tools/observe_filesystem_identity_demand.py')
+    receipt=json.loads(Path(BOOTSTRAP_QUALIFICATION).read_text())
+    if not receipt['successful'] or sha(observer) not in receipt['inputs']['observers'].values():raise RuntimeError('receive qualification mismatch')
+    from tools.observe_filesystem_identity_demand import selected_trampoline
+    seen=set();jobs=[]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        while not stop.is_set():
+            candidates={}
+            events=DATA/'receiver/events.jsonl'
+            for line in events.read_text().splitlines() if events.exists() else []:
+                try:
+                    row=json.loads(line)
+                    if row['kind']=='send':
+                        target=row['entry']['receiver'];pid=target['linux_pid']
+                        if selected_trampoline(bytes.fromhex(target['process'].get('cmdline',''))):
+                            stat=target['process']['stat'];candidates[pid]=('selected-trampoline',stat[stat.rindex(')')+2:].split()[19])
+                except (ValueError,KeyError):continue
+            for proc in Path('/proc').iterdir():
+                if not proc.name.isdigit():continue
+                try:
+                    if any(l.endswith('/RuntimeRoot/bin/launchctl') and 'x' in l.split()[1] for l in (proc/'maps').read_text().splitlines()):candidates[int(proc.name)]=('mapped-launchctl',None)
+                except (OSError,ProcessLookupError):continue
+            for pid,(reason,selected_birth) in candidates.items():
+                try:
+                    proc=Path('/proc',str(pid));raw=(proc/'stat').read_text();birth=raw[raw.rindex(')')+2:].split()[19]
+                    if selected_birth is not None and birth!=selected_birth:continue
+                    key=(pid,birth)
+                    if key in seen:continue
+                    if int(next(l.split()[1] for l in (proc/'status').read_text().splitlines() if l.startswith('TracerPid:'))):continue
+                    directory=DATA/('receive-'+str(pid)+'-'+birth);directory.mkdir()
+                    config=dict(directory=str(directory),starttime=birth,sha256=sha(proc/'exe'),seconds=80,compact_own_syscalls=True,own_syscalls=['recvmsg','sendmsg','poll','ppoll','read','recvfrom','sendto','futex'])
+                    durable_json(directory/'config.json',dict(**config,reason=reason,maps=(proc/'maps').read_text(),stat=raw,pid_namespace=os.readlink(proc/'ns/pid')))
+                    seen.add(key)
+                    jobs.append(pool.submit(record,directory.name+'-observer',['env','XSIM_RECEIVE_CONFIG='+json.dumps(config),'gdb','-q','-nx','-batch','-p',str(pid),'-x',str(observer)],100))
+                except (OSError,ProcessLookupError):continue
+            stop.wait(.1)
+        for job in jobs:job.result()

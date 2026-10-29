@@ -10,6 +10,12 @@ import unittest
 from tools.observe_filesystem_identity_demand import Demand, demand_job
 
 class DemandTests(unittest.TestCase):
+    def test_selected_trampoline_uses_actual_argv(self):
+        from tools.observe_filesystem_identity_demand import selected_trampoline
+        self.assertTrue(selected_trampoline(b'launchd_sim_trampoline_tank\0\0'))
+        self.assertFalse(selected_trampoline(b'launchd_sim\0'))
+        self.assertFalse(selected_trampoline(b'trampoline-tank\0'))
+
     def test_fork_route_excludes_unrelated_jobs(self):
         self.assertTrue(demand_job(b'\0com.apple.launchd.peruser.1000\0'))
         self.assertFalse(demand_job(b'org.darlinghq.iokitd\0'))
@@ -90,5 +96,44 @@ if(!fork()){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);char job[640]={0};str
                 stdout,stderr=p.communicate(timeout=5)
                 self.assertIn(b'rt\n',stdout)
                 self.assertIn(b'trap\n',stdout)
+            finally:
+                if p.poll() is None:p.kill();p.wait()
+
+    def test_receiving_process_recvmsg_signals_trap_fault(self):
+        with tempfile.TemporaryDirectory(dir='/mnt/DATA/xsim-linux-cache') as directory:
+            out=Path(directory);source=out/'receive.c';binary=out/'receive'
+            source.write_text(r'''
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#include <signal.h>
+#include <stdio.h>
+void h(int s){write(1,s==SIGTRAP?"trap\n":"rt\n",s==SIGTRAP?5:3);}
+int main(int c,char**v){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY,0,0,0);FILE*f=fopen(v[1],"w");fclose(f);while(access(v[2],F_OK))usleep(1000);int fd[2];socketpair(AF_UNIX,SOCK_DGRAM,0,fd);write(fd[0],"actual",6);char buf[16]={0};struct iovec i={buf,16};struct msghdr m={.msg_iov=&i,.msg_iovlen=1};if(recvmsg(fd[1],&m,0)!=6)return 90;signal(SIGRTMIN+1,h);signal(SIGTRAP,h);raise(SIGRTMIN+1);__asm__ volatile("int3");*(volatile int*)0=1;}
+''')
+            subprocess.run(['gcc','-g',str(source),'-o',str(binary)],check=True,capture_output=True)
+            p=subprocess.Popen([str(binary),str(out/'ready'),str(out/'go')],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            try:
+                deadline=time.monotonic()+5
+                while not (out/'ready').exists() and time.monotonic()<deadline:time.sleep(.01)
+                raw=Path('/proc',str(p.pid),'stat').read_text()
+                config=dict(directory=directory,starttime=raw[raw.rindex(')')+2:].split()[19],sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),seconds=5,own_syscalls=['recvmsg','sendmsg'],fixture_go=str(out/'go'))
+                result=subprocess.run(['gdb','-q','-nx','-batch','-p',str(p.pid),'-x',str(Path(__file__).resolve().parents[1]/'tools/observe_filesystem_identity_demand.py')],env={**os.environ,'XSIM_RECEIVE_CONFIG':json.dumps(config)},capture_output=True,text=True,timeout=12)
+                rows=[json.loads(l) for l in (out/'events.jsonl').read_text().splitlines()]
+                self.assertFalse([r for r in rows if r['kind']=='error'],result.stdout+result.stderr+str(rows))
+                self.assertTrue(any(r['kind']=='receive_attach' and r['backtrace'] for r in rows))
+                ident=next(r for r in rows if r['kind']=='receive_identity')
+                self.assertEqual(ident['identity']['pid'],p.pid)
+                self.assertEqual(ident['identity']['birth'],config['starttime'])
+                self.assertEqual(ident['pid_namespace'],os.readlink('/proc/self/ns/pid'))
+                calls=[r for r in rows if r['kind']=='demand_stop' and r['registers']['orig_rax']==47]
+                self.assertTrue(any(r['details']['reason']=='syscall-entry' for r in calls),str(rows))
+                returned=next(r for r in calls if r['details']['reason']=='syscall-return')
+                self.assertEqual(returned['registers']['rax'],6)
+                self.assertTrue(returned['socket']['target'].startswith('socket:['))
+                self.assertEqual(bytes.fromhex(returned['socket']['iovecs'][0]['bytes'])[:6],b'actual')
+                self.assertTrue(any(r['kind']=='signal' and r['signal']==11 for r in rows))
+                stdout,stderr=p.communicate(timeout=5)
+                self.assertIn(b'rt\n',stdout);self.assertIn(b'trap\n',stdout)
             finally:
                 if p.poll() is None:p.kill();p.wait()
