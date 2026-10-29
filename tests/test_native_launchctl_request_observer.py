@@ -82,7 +82,7 @@ class StartupTraceTests(unittest.TestCase):
 static void handler(int s){}
 int main(int argc,char**argv){prctl(PR_SET_PTRACER,PR_SET_PTRACER_ANY);signal(SIGRTMIN+1,handler);signal(SIGTRAP,handler);alarm(10);
 FILE*f=fopen(argv[1],"w");fclose(f);while(access(argv[2],F_OK))usleep(1000);
-raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);char b[4];pread(fd,b,4,0);close(fd);*(volatile int*)0=1;}
+raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);char b[4];for(int i=0;i<4;i++)pread(fd,b,4,i*4);close(fd);*(volatile int*)0=1;}
 ''')
             subprocess.run(['cc','-O0','-o',str(d/'fixture'),str(d/'fixture.c')],check=True,capture_output=True)
             child=subprocess.Popen([str(d/'fixture'),str(d/'ready'),str(d/'go')])
@@ -99,11 +99,17 @@ raise(SIGRTMIN+1);__asm__ volatile("int3");int fd=open("/dev/zero",O_RDONLY);cha
                 while not (d/'trace/stderr').stat().st_size and time.monotonic()<deadline:time.sleep(.01)
                 (d/'go').touch();child.wait(timeout=7);worker.join(6)
                 self.assertFalse(worker.is_alive());self.assertFalse(errors)
-                text=(d/'trace/stderr').read_text()
-                for token in ('SIGRT_3','SIGTRAP','SIGSEGV','pread64',' = 4'):
+                import gzip
+                text=gzip.decompress((d/'trace/stderr').read_bytes()).decode()
+                self.assertEqual(text.count('pread64('),4)
+                for token in ('SIGRT_3','SIGTRAP','SIGSEGV','pread64','0x4, 0) = 0x4'):
                     self.assertIn(token,text)
                 self.assertEqual(child.returncode,-signal.SIGSEGV)
                 receipt=json.loads((d/'trace/receipt.json').read_text())
+                self.assertIn('raw=read,pread64',receipt['command'])
+                self.assertIn('/dev/zero',text)
+                self.assertIn('close(',text)
+                self.assertEqual(receipt['byte_limit'],16*1024*1024)
                 self.assertEqual(receipt['birth'],json.loads((d/'trace/identity.json').read_text())['birth'])
             finally:
                 stop.set()

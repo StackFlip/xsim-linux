@@ -1,5 +1,36 @@
 # Coordination, 2026-10-29
 
+## Later auxiliary startup capture preserves a final observation gap
+
+Root verifies three returned hashes, three frozen generations, the final
+131-test qualification and the lossless gzip stream. Evidence is
+`.cache/evidence/native-later-startup-operation-20261029-r1/report.md`;
+verification is
+`.cache/evidence/coordinator-native-later-startup-integration-20261029-r1/verification.json`.
+
+Three original captures and one pre-original lifecycle refusal are distinct.
+The final parent 77/birth 333657 completes 2,400,428 preads, ending with a
+successful vImage read. The retained 16 MiB cap counts compressed output,
+which expands to 197,279,188 raw bytes. Main-thread observation detaches at
+115.565794 seconds; helper exit 1 at 122.289516 leaves 6.72 seconds unobserved.
+No blocking cause or current xpcproxy boundary follows. An intermediate run
+records public spawn 0 and reaches a fresh lsd debugger, whose authenticated
+site arms but records no executed user-container event or caller return.
+
+Two cleanup refusals and their failed restoration receipts remain. Owned
+stop/start recovery restores accepted provider/device/exposure state and
+account bytes, followed by an independent ten-provider equality check.
+Auxiliary then stops with container exit 137 after its normal stop grace;
+equality was verified before that stop. No clean terminal exit is invented.
+
+The next sole auxiliary task should qualify a later attachment after an
+authenticated loader or readiness milestone, preserving the existing time,
+retained-byte and cleanup limits. It must avoid spending the budget again on
+earlier successful reads. Kernel filesystem implementation and display retain
+their separate owners; no full-suite, ledger or GUI gate is cleared here.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## GLM usage preference before the morning peak
 
 The user reports the Z.ai reset at 18:00 UTC+8, which is 10:00 UTC and

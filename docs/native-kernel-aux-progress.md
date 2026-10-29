@@ -1,7 +1,43 @@
 ## Status
 Blocker: Original lsd executes userContainerURL and later waits in recvmsg without an observed caller return; its volume lookup remains unmeasured.
-Evidence: .cache/evidence/native-parent-startup-resume-20261029-r1/report.md
-Next: Retain the later executed parent startup operation within the existing time and byte bounds, then reach the staged userContainerURL observer.
+Evidence: .cache/evidence/native-later-startup-operation-20261029-r1/report.md
+Next: Qualify a later attachment to the current parent after an observed loader milestone, retaining the next operation through the existing helper deadline.
+
+
+## Later startup operation captures, 2026-10-29
+
+Evidence: `.cache/evidence/native-later-startup-operation-20261029-r1/report.md`.
+Three original captures and one pre-original lifecycle refusal remain. Final
+parent77/birth333657 executes2,400,428 preads. Its last complete read is Apple's
+vImage fd0, offset0x194200, count/return0x100, duration17microseconds. The gzip
+trace preserves197279188 exact raw bytes, but the retained16MiB cap detaches
+at115.565794seconds. Helper exit1 follows at122.289516seconds;6.72seconds remain
+unobserved. No blocking cause or current xpcproxy boundary is established.
+
+The intermediate run records public spawn result0, then current lsd136/birth314362
+reaches the single qualified userContainerURL observer. Its authenticated entry
+site arms, but bounded detach has no events, traps or pending requests. No fresh
+entry/reply/caller return or volume result is measured. The historical lsd blocker
+and shared gates remain unchanged. No staging defect is established or corrected.
+
+Raw read arguments suppress payload and repeated fd paths; fd lineage stays in
+initial descriptors and executed open/close/dup/fcntl/lseek. The final gzip cap
+counts retained compressed bytes. Main-thread attachment excludes worker threads
+and children; cap overshoot and the remaining helper gap are explicit. All three
+execution generations freeze separately; focused suites pass131/132/131 tests,
+zero skips. Final synthetic qualification handles ordinary signal/trap, performs
+four reads, verifies exact decoded results, and faults. No broad discovery runs.
+
+The accepted provider, exact server provenance and full DMG hash authenticate
+freshly. va1p/provider65425a4d are reused. Two cleanup refusals preserve their
+failed restoration receipts; owned stop/start recovery restores accepted provider
+bytes/metadata and the original device tree. Final independent provider/device/
+exposure equality and account-byte comparisons pass; auxiliary is stopped.
+No provider/backend, deadline, shared-engine or other-owner changes occur.
+Only the request observer, its test and this note change. Index untouched;
+commit pending coordinator, separate from the predecessor's immutable staged export.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 
 ## Resumed parent startup measurement, 2026-10-29

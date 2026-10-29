@@ -150,26 +150,52 @@ def trace_startup(pid, out, stop, ready=None, duration=130, limit=16*1024*1024):
     out=Path(out);out.mkdir()
     before=identity(pid)
     before['maps']=Path('/proc',str(pid),'maps').read_text()
+    before['fds']={}
+    for fd in Path('/proc',str(pid),'fd').iterdir():
+        try:before['fds'][fd.name]=os.readlink(fd)
+        except FileNotFoundError:pass
     (out/'identity.json').write_text(json.dumps(before))
     cmd=['strace','-ttt','-T','-yy','-s','256','-e',
-         'trace=%file,read,pread64,close,mmap,munmap,futex,recvmsg,sendmsg',
+         'trace=%file,read,pread64,close,dup,dup2,dup3,fcntl,lseek,mmap,munmap,futex,recvmsg,sendmsg',
+         '-e','raw=read,pread64',
          '-p',str(pid)]
     started=time.monotonic();reason='exit'
     with (out/'stdout').open('xb') as stdout,(out/'stderr').open('xb') as stderr:
-        proc=subprocess.Popen(cmd,stdout=stdout,stderr=stderr)
+        proc=subprocess.Popen(cmd,stdout=stdout,stderr=subprocess.PIPE)
+        import selectors,gzip
+        encoded=gzip.GzipFile(fileobj=stderr,mode="wb",mtime=0)
+        selector=selectors.DefaultSelector();selector.register(proc.stderr,selectors.EVENT_READ)
+        raw_bytes=0
+        def drain():
+            nonlocal raw_bytes
+            for key,_ in selector.select(0):
+                raw=os.read(key.fileobj.fileno(),65536);raw_bytes+=len(raw)
+                if not raw:selector.unregister(key.fileobj);continue
+                encoded.write(raw);encoded.flush();stderr.flush()
         try:
             if identity(pid)['birth']!=before['birth']:raise ValueError('trace lifetime changed')
             if ready is not None:ready.set()
             while proc.poll() is None:
-                if stop.wait(.05):reason='controller stop';break
+                drain()
+                if stop.wait(.01):reason='controller stop';break
                 if time.monotonic()-started>=duration:reason='duration';break
                 if (out/'stderr').stat().st_size>=limit:reason='output bound';break
         finally:
             if proc.poll() is None:proc.send_signal(signal.SIGINT)
-            try:proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=3)
+            deadline=time.monotonic()+3
+            while proc.poll() is None and time.monotonic()<deadline:
+                drain();time.sleep(.01)
+            if proc.poll() is None:proc.kill()
+            proc.wait(timeout=3)
+            while selector.get_map():drain()
+            encoded.close()
+            selector.close();proc.stderr.close()
     receipt=dict(command=cmd,exit_code=proc.returncode,elapsed_seconds=time.monotonic()-started,
         reason=reason,pid=pid,birth=before['birth'],scope='parent only, Linux operations; no Darwin API inference',
+        output_bytes=(out/'stderr').stat().st_size,byte_limit=limit,duration_limit=duration,
+        polling_seconds=.01,raw_bytes=raw_bytes,trace_encoding='gzip of exact raw strace bytes; byte limit applies to retained compressed output',detach_grace_seconds=3,kill_grace_seconds=3,
+        read_encoding='raw fd, buffer address, count, offset and return in hexadecimal; no payload or repeated fd path',
+        data_loss='no filtering; parent only; attachment and detachment exclude operations outside interval',
         stdout_sha256=hashlib.sha256((out/'stdout').read_bytes()).hexdigest(),
         stderr_sha256=hashlib.sha256((out/'stderr').read_bytes()).hexdigest())
     (out/'receipt.json').write_text(json.dumps(receipt,indent=2))
