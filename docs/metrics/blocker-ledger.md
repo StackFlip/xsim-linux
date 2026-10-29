@@ -29,16 +29,13 @@ estimate of undiscovered blockers. Older progress notes contain stale and
 duplicate status lines. When adding a day or correcting historical counts,
 recalculate the derived columns for that row and every later row.
 
-The 2026-10-24 reconciled [current inventory](current-blockers.md) is maintained
-separately. Bootstrap r33 reads all 41 progress notes and retains the newer r28
-display-list passage, r32 queue result and independent historical audit. Its
-original SpringBoard window identifies an earlier FrontBoard SQLite repository
-wait but captures no system-record producer return; its final worker snapshot
-fails before attachment. No new or cleared obstacle is counted. Historical
-raw counts and all CSV columns remain unchanged at 65 new, 54 cleared and 11.
-Evidence: `.cache/evidence/bootstrap-springboard-system-record-20261024-r33/report.md`
-and `historical-audit/report.md` beside it. Stale Status corrections and
-component-only successes do not change that balance.
+The [current inventory](current-blockers.md) is reconciled through 2026-10-29,
+using committed state at `d9708bf`, including owner results `6370606`, `70bf2e4`
+and `54434f5`. Uncommitted r2 owner rounds are excluded. Historical rows through
+October 26 remain unchanged. The balance is 74 new, 63 cleared and 11 remaining;
+it is not the number of current index rows or tree nodes. All four GUI acceptance
+checks remain false. The r33 historical audit and stale review below retain their
+original scopes; later component passages add no historical clears.
 
 ## 2026-10-12 (cleared 0, new 1)
 New: host endpoint registration into live launchd_sim (11ee568)
@@ -576,7 +573,11 @@ Review-only pass after 98fd74b. The row stays at 2 cleared and 1 new; the balanc
 - Mach aux: the blocker is now distnoted surviving the parent unload for 45 seconds. It restates the earlier unload survival blocker for a different process. Counts zero.
 Bootstrap's Blocker line is unchanged. No acceptance check changed; all four stay false.
 
-## 2026-10-25 (cleared 1, new 1)
+## 2026-10-25 (cleared 4, new 3)
+
+Heading reconciled to the existing CSV and final measured daily balance below;
+the earlier interim narratives retain their original scope. No historical count
+changes.
 
 Cleared: original SpringBoard's FrontBoard `PRAGMA journal_mode=WAL;` busy wait on
 applicationState.db. Unsupported Darwin OFD fcntl commands 90/91/92 returned EINVAL,
@@ -708,17 +709,114 @@ The held identities can revise this day's row when a distinct obstacle is
 actually established; they are not assumed absent.
 
 
-## 2026-10-27 startup progress, no numerical ledger change
+## 2026-10-27 (cleared 0, new 0)
 
 Original notifyd consumes/replies to the notification-center check-in and original
-lsd executes on bootstrap. The earlier explicit-start setup was excluded from the
-October26 count, and the later notification wait proves progressing loader work,
-not a newly identified unsupported runtime obstacle. This measured startup passage
-updates the current work dependency without adding a second numeric clear.
-The new lsd Mach wait is unclassified; container errors occur during cleanup.
-No distinct new obstacle is assigned until its operation and result are measured.
-Evidence: `.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/measurement-summary.json`.
-The recorded balance remains69new/60cleared/9; four GUI checks remain false.
+lsd executes on bootstrap (`83c9baf`). Account staging also permits actual original
+launchctl spawn (`76eeb31`) and display client spawn (`9ef3943`). These advance the
+explicit-start setup scope excluded on October 26, without adding a numeric clear.
+Operation-4 EPERM and its later callback/UID diagnosis narrow that same excluded
+setup. Authored host-lookup controls do not establish a new original-consumer
+blocker. The later unidentified Mach wait remains unclassified; cleanup-time
+container errors do not identify a new failure. Evidence:
+`.cache/evidence/bootstrap-notify-proxy-exec-20261027-r1/measurement-summary.json`,
+`.cache/evidence/bootstrap-lsd-account-data-validation-20261027-r1/measurement-summary.json`
+and `.cache/evidence/display-liblaunch-spawn-contract-20261027-r1/report.md`.
+Balance: 69 new, 60 cleared, 9 remaining.
+
+## 2026-10-28 (cleared 2, new 5)
+
+New and cleared: original lsd's later volume-node file-resource-identifier request
+opens the missing prefix runtime path and gets ENOENT before registration -43.
+The measured producer (`6b23ae9`) resolves the identity held on October 26; record
+it on the day established, leaving the held historical row unchanged. Reversible
+runtime exposure then measures open/stat success (`707732a`); `53d26ff` corrects
+that first open's overlay inference and authenticates the actual FUSE object.
+Count one path obstacle and one clear, including the namespace correction.
+Evidence: `.cache/evidence/bootstrap-lsd-resource-identifier-20261028-r1/report.md`,
+`.cache/evidence/bootstrap-lsd-mount-path-20261028-r1/report.md` and
+`.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md`.
+
+New, uncleared receiving scope: that original resource-identifier request reaches
+the common FILEID/PARENTID mask 0x06000000 rejection, adapter -45, resource
+false/null and registration -10813 (`53d26ff`). This is a later request than the
+October 26 NSURLVolumeURLKey common-attribute clear. The corrected implementation
+and authored fixtures (`6f13efe`) do not capture this exact original request's
+successful response and consumer return. Later VolumeID measurements do not
+supply that missing receiving evidence. Preserve this historical uncertainty
+independently of the currently selected URL's zero-FSID failure.
+Evidence: `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md`
+and `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md`.
+
+New and cleared: original lsd's nested MountInfoPrepare request asks for volume
+attributes, returns raw -45/public -1 with thread errno45, and preparation fails
+(`f1058d3`, `91959c1`). On received provider 94d5b800, the primary runtime path's
+request returns 0 with the truthful 140-byte conservative record and preparation
+returns true (`a5513df`). This is a distinct request from FILEID/PARENTID above.
+Evidence: `.cache/evidence/bootstrap-mount-attributes-20261028-r1/report.md` and
+`.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md`.
+The two later bv1p-path preparation failures remain unresolved receiving scopes;
+primary-path success does not clear them. Their lower cause/distinctness is not
+established, so they add no duplicate count.
+
+New: after that successful primary preparation, original lsd's getter reads the
+selected mount's zero FSID, stores zero, and VolumeID returns null before FSNode's
+missing-value error and registration -10813 (`a5513df`, `5ba65c2`). This is the
+remaining filesystem-identity obstacle. The earlier initialized zero was a
+narrower symptom, not a separate counted failure. Evidence:
+`.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md`
+and `.cache/evidence/bootstrap-zero-fsid-consumer-20261028-r1/report.md`.
+
+New: injected initialization in original display daemons fails the host-bootstrap
+lookup with 1102 and exits 78 before service work. Client environment precedence,
+notifyd/lsd/system-manager selector comparisons, and cfprefsd's actual parent-endpoint
+lookup narrow one host-initializer obstacle. The final cfprefsd request/reply join
+is in `7f62150`; it is not cleared on this date by disabling other selectors.
+Evidence: `.cache/evidence/display-bootstrap-manager-20261028-r1/report.md` and
+`.cache/evidence/display-user-preferences-request-20261028-r1/report.md`.
+
+Not counted: repeated memory-warning-file failure/passage is the original
+libdispatch initialization demand already counted and cleared on October 17;
+repeated system-container error98/validated identity passage is the October 25/26
+scope received on another composition. Notifyd/mapdb readiness, service staging,
+uncaptured waits, observer qualification and full-suite repairs add no obstacle
+or clear. WATCHPORTS component spawn0 and backboardd loading do not clear their
+historical original-consumer scopes. Directory-enumeration POSIX45 and display
+r8 panic remain held, with no proved distinct producer. Balance: 74 new,
+62 cleared, 12 remaining. All four GUI checks remain false.
+
+## 2026-10-29 (cleared 1, new 0)
+
+Cleared: the display host-initializer endpoint lookup obstacle. Genuine managed
+host authority is registered into the actual user-domain endpoint table;
+original cfprefsd's consuming routine207 returns 0 with matching request/reply
+bodies and the same transferred host object (`9f397e4`). Its initializer later
+completes result0/ready_mask7 (`2c7bb71`); actual libxpc endpoint activation and
+complete preferences request/reply bodies pass (`3394852`). Original lsd maps
+the returned shared-memory name read-only and reads nine entries as current
+(`6370606`). Count one clear across these successive observations. Evidence:
+`.cache/evidence/coordinator-display-filter-preservation-20261029-r1/integration-report.md`,
+`.cache/evidence/display-initializer-continuation-20261029-r1/report.md`,
+`.cache/evidence/display-listener-reply-20261029-r1/report.md` and
+`.cache/evidence/display-preferences-consumer-20261029-r1/report.md`.
+The next CoreServices step lies beyond the captured 32-frame os_log stack;
+this is an observation gap, not a new established runtime obstacle.
+
+No other count changes. Bootstrap still measures zero FSID/null VolumeID.
+Auxiliary's original notifyd reply/public Mach return and lsd userContainerURL
+entry (`f15424f`) advance previously excluded startup setup; its external user
+return and volume receiving scope remain unmeasured. Parent LC_MAIN/event-queue
+passage (`0fc84c0`) and later loader captures establish no failing backend.
+The filesystem registry's authored component result remains receiving-held
+(`d49ccb6`); recipient paired-build preparation (`70bf2e4`) runs no original.
+Auxiliary's three attempts before its capacity stop (`54434f5`) attach to no lsd
+and establish no operation passage. Evidence:
+`.cache/evidence/native-parent-entry-readiness-20261029-r1/report.md`,
+`.cache/evidence/native-filesystem-identity-20261029-r1/report.md`,
+`.cache/evidence/filesystem-identity-recipient-route-20261029-r1/` and
+`.cache/evidence/native-lsd-current-operation-20261029-r1/`.
+Balance: 74 new, 63 cleared, 11 remaining. All four GUI checks remain false.
+Uncommitted r2 results await the next post-commit refresh.
 
 ## Stale review
 

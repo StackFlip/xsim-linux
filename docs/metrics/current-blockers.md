@@ -1,13 +1,31 @@
 # Current blocker index
 
-This is the authoritative short index of current work as of 2026-10-28. Read
-[PORTING](../PORTING.md) for gate history, ownership and the
+This is the authoritative short index of current work through committed state
+`d9708bf` on 2026-10-29, including owner results `6370606`, `70bf2e4` and
+`54434f5`. Uncommitted r2 rounds are excluded until a post-commit refresh.
+Read [PORTING](../PORTING.md) for ownership and the
 [four acceptance checks](../PORTING.md#acceptance-evidence-still-needed).
 All four GUI acceptance checks remain false. The confirmed ledger balance is
-69 new minus 60 cleared, or 9 remaining. It is not a count of the rows here.
-October 26 records one new obstacle and two measured clears; the later -43
-producer and r8 panic identity remain uncounted pending distinctness. This
-administrative reconciliation adds no original runtime round.
+74 new minus 63 cleared, or 11 remaining. It is not a count of the rows here.
+October 27 adds no count; October 28 adds five and clears two; October 29 clears
+one. [The ledger](blocker-ledger.md#2026-10-28-cleared-2-new-5) records exact
+identities and exclusions. Older daily balances remain unchanged.
+
+Current work follows zero FSID/null VolumeID on bootstrap, filesystem-provider
+receiving qualification on kernel, the actual userContainerURL return on auxiliary,
+and the next CoreServices caller after preferences consumption on display.
+These are separate measurement scopes, not four new bugs. The FILEID/PARENTID
+original receiving scope and two later bv1p preparation failures remain visible
+below; no later primary-path success is used to clear them.
+
+## Retained qualification results
+
+The following dated full/affected-suite results remain separate evidence scopes.
+They are not certification of the current tree. Committed October 29 filesystem
+interposition discovery times out at 900 seconds after failure markers; the
+recipient and auxiliary checkpoints establish no green full suite. The later
+uncommitted r2 rounds are outside this index. Source:
+`.cache/evidence/bootstrap-filesystem-interposition-20261029-r1/report.md`.
 
 Latest completed discovery on immutable `44acdea` plus two pinned validation
 overrides runs1160 tests:1156 pass, four failures, zero errors/skips, exit1,
@@ -52,7 +70,7 @@ See [publication and exit waits](../observer-suite-diagnosis-20261028.md#observe
 and `.cache/evidence/bootstrap-unote-qualified-20261028-r1/report.md`. Full
 discovery's four failures remain a separate unresolved scope.
 
-## Dispatch availability, 2026-10-28
+## Historical dispatch and integration scopes, 2026-10-28
 
 Codex child dispatch recovers with gpt-6.1-sol, high reasoning and priority
 service. Recovered partial files are verified and committed in 879d414/65a0e82;
@@ -92,14 +110,22 @@ separate from full discovery and from original volume qualification. See
 | Dependency | Owner, evidence and next action |
 | --- | --- |
 | Original SpringBoard's application enumeration waits on the LaunchServices context lock while its same-task owner waits for a mapdb reply. | Bootstrap r41, `.cache/evidence/bootstrap-ls-context-lock-20261025-r41/report.md`. The owner invokes `getServerStoreNonBlockingWithCompletionHandler:` on authenticated `com.apple.lsd.mapdb` and waits on its matching reply name. No receiver lifetime, send return or lost wake is proved. R48 has received and measured the separate Preferences carrier below; the exact SpringBoard r41 receive/reply scope remains open. The earlier removeObject:nil application-record abort remains unresolved; no genuine system-app record has returned. |
-| Original lsd still gets null VolumeID from an authenticated runtime filesystem with zero FSID. | The live selected FUSE daemon/connection126 and original lsd3953573/birth5566050 fd19/device126/inode1 join across bind aliases. Distinct connection125 reads the same DMG but is a separate filesystem. Linux and two Darling processes retain FSID(0,0); host common DEVID/FSID returns ENOTSUP45. One385-event original repeats successful primary packing/preparation, zero getter/store/constructor and same-error conversion; later errors stay distinct. Qualification51 and receipt/receiver11 checks pass. Accepted85fc6aad/r45/v83 server3953852 and independent owner/Mach/bridge checks restore after retained transient failures. Evidence: `.cache/evidence/bootstrap-runtime-mount-identity-20261028-r1/report.md`. Next specifies the real shared lifetime key and consistent collision-safe API mapping. No backend, reuse, count or GUI clear. |
-| Auxiliary spawn succeeds, but original launchctl request1023 reply and executed lsd startup remain uncaptured. | Original spawn0/child42 is separate from command1/no waitpid return. Authenticated launchctl117/birth5006224/Darwin42 retains1023 and waits. Lsd154/birth5014816 maps the original image, but its observer fails image lookup before site/event authentication. Server copy-in for preceding704 samples slot10/object0x624567ac0d70/generation34; wrapper33 stays distinct. A queue-boundary MemoryError prevents receiver/queue emission. Tank708/808 traffic is separate. Read-only review flags lost partial snapshot fields and unqualified receiver-union/table interpretation; null-link guard remains offline. Qualification79/affected49 pass; original controller1 is still a failure. Providers/device/mounts restore, aux stops and staged predecessors remain pending. Evidence: `.cache/evidence/native-trampoline-port-join-20261028-r1/report.md`; review: `.cache/evidence/coordinator-native-port-review-20261028-r1/report.md`. Next captures fresh1023 handling/reply and fixes lsd image matching.704 object join stays queued without a route or lock claim. |
-| Original cfprefsd's host-bootstrap lookup misses in launchd_sim's actual user-domain table. | Receiving-entry/current/resolved/table domains agree, handle1000, redirect0, bucket14 empty. Table/helper return record0/status3; matching request/reply and audit identities join launchd3771 to cfprefsd3961 before transport0/dynamic1102/public1102/output0 and exit before check-in. Lsd preferences body stays unchanged.85 qualification checks pass; accepted425701eb supervisor4155/server4163 passes independent owner/Mach/bridge and quiet census. Evidence: `.cache/evidence/display-bootstrap-domain-registration-20261028-r1/report.md`. Next proves genuine host-root authority, eligible701 policy/insertion and consuming207 success. No correction, count or GUI clear. |
+| Original lsd's primary runtime mount has zero FSID, so VolumeID is null and FSNode returns a missing-value error. | Bootstrap's latest selected-URL getattrlist, open/statx, row40 getter/store and null constructor are measured in `.cache/evidence/bootstrap-stat-device-route-20261029-r1/report.md` (`84570a8`). Public getmntinfo interposition passes its scoped original entries, while stat-family dispatch for that URL remains unsampled. Kernel's descriptor registry is diagnostic and receiving-held: `.cache/evidence/native-filesystem-identity-20261029-r1/report.md` (`d49ccb6`). Its direct original lsd run reaches task_self_trap then times out without a selected filesystem request. Recipient-derived paired build `70bf2e4` is preparation only, not receiving qualification. Next qualifies the complete frozen provider before the same-URL FSID, mount selection, nonnull VolumeID and FSNode test. Count the original zero-FSID obstacle once across owners. |
+| Auxiliary lsd userContainerURL external return and volume receiving remain unmeasured. | `.cache/evidence/native-launchctl-start-reply-20261029-r1/report.md` (`f15424f`) measures the original notifyd reply/public Mach return and executed lsd userContainerURL entry. `.cache/evidence/native-parent-entry-readiness-20261029-r1/report.md` (`0fc84c0`) later proves original parent LC_MAIN and event-queue activation; fresh lsd arms the observer with zero events. Historical request704 object/generation34 versus wrapper33 and exact request1023 scope remain bounded observations, without a proved route defect. `54434f5` checkpoints three attempts with no lsd attachment and no new report. Next follows fresh original lsd through its actual user-container request and external return, then the corrected attributes/volume consumer. Earlier spawn/wait setup was excluded from numeric counts; its passages add no clear. |
+| Display lsd consumes current preferences shared-memory entries; its next CoreServices operation is unmeasured. | Genuine managed registration clears original cfprefsd's host-endpoint 1102 on October 29, once. Actual initializer result0/ready_mask7, listener operation6 result0 and complete matching request/reply follow. Latest `.cache/evidence/display-preferences-consumer-20261029-r1/report.md` (`6370606`) measures read-only shared memory, nine current entries and generation10. No property-list content or application is proved. The caller exceeds 32 stack frames in os_log formatting; next names that caller and captures its return/next registration step. This observation gap adds no new obstacle. |
+| Historical resource-identifier FILEID/PARENTID receiving is still unverified. | `.cache/evidence/bootstrap-lsd-attribute-boundary-20261028-r1/report.md` (`53d26ff`) measures the exact common0x06000000 rejection and resource false/null. `.cache/evidence/native-lsd-resource-identifier-20261028-r1/report.md` (`6f13efe`) implements and tests corrected packing, but the original request's corrected response and external resource return remain unmeasured. Preserve this newly counted October 28 obstacle; the distinct October 26 volume-URL clear and later VolumeID observations do not clear it. Add exact original request/response/consumer evidence to a justified receiving window. |
+| Primary runtime MountInfoPrepare passes; two later bv1p-path preparations still fail. | `.cache/evidence/bootstrap-volume-attributes-receiving-20261028-r1/report.md` (`a5513df`) measures raw/public0, the conservative 140-byte record and primary preparation true. Two later requests name bv1p, return -1 and leave preparation false. They remain unresolved receiving scopes with no proved distinct lower cause, so they add no duplicate blocker. Auxiliary's selected host-runtime path exposure is preparation; its own volume receiving still lacks an original consumer result. |
+
+Current dispatch preservation is in
+[the October 29 round close](../coordination-2026-10-29.md#round-close-display-result-codex-usage-limit-coordinator-stop).
+The saved Codex capacity stop and GLM small-task restriction remain historical
+routing constraints for the coordinator; this offline refresh changes neither.
 
 Read-only [volume-contract analysis](../kernel-volume-attributes-contract-20261028.md)
 identifies CAPABILITIES as the nested preparation decoder's only required
 returned volume field. A conservative unknown descriptor with truthful partial
-packing can advance preparation; original behavior is still unmeasured. The
+packing was originally proposed to advance preparation. Its primary original
+receiving result is now measured above. The
 mount-ID getter separately reads row40's zero FSID word, so preparation success
 alone does not promise nonnull VolumeID. Bootstrap now measures that exact
 conservative record and successful preparation in original lsd, while the actual
@@ -313,7 +339,9 @@ Codex/Claude rejections, earlier semantic stops and signing/validity holds stay
 as recorded in `docs/coordination-2026-10-24.md`; this inventory resumes none of
 them.
 
-## Assignment order
+## Historical assignment order, October 26
+
+This retained receiving order predates the current measured dependencies above.
 
 Ready permitted receiving or measurement takes the next appropriate owner slot
 before optional model evaluations. Display r7 has received the frozen OFD client;
