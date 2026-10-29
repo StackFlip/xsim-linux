@@ -144,7 +144,7 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
         self.assertEqual(c['stages']['initializer_completed']['vm'],0x81b)
         self.assertEqual(c['stages']['prefs_receive']['vm'],0x14f7)
         self.assertEqual(c['stages']['prefs_receive']['once'],False)
-        self.assertEqual(c['stages']['prefs_reply']['vm'],0xdab5)
+        self.assertEqual(c['stages']['prefs_reply']['vm'],0xcd56)
         self.assertEqual(c['stages']['prefs_reply']['once'],False)
         active=set(c['initial'])
         order=['initializer','parent_lookup','lookup_routine','pipe_ready','lookup_send',
@@ -157,7 +157,7 @@ class DisplayContainerErrorTests(fixture.RegistrationObserverTests):
             if spec.get('once',True): active.discard(role)
             active.update(spec.get('static_add',[])+spec.get('add',[]))
             self.assertLessEqual(len(active),4,role)
-        self.assertEqual(active,{'checkin','prefs_receive','prefs_reply'})
+        self.assertEqual(active,{'listener_init','listener_activate','prefs_receive','prefs_reply'})
 
 class SynchronousReadyTests(unittest.TestCase):
     def test_validated_ready_precedes_fixture_release(self):

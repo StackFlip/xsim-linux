@@ -12,7 +12,8 @@ def render(config):
     for name, address, size in config.get("retained_reads", []):
         if not isinstance(address, int) or address < 0 or not 0 < size <= 4096:
             raise ValueError("retained read extent exceeds bound")
-    script = registration_render(config)
+    from tools.observe_display_preferences_exchange import extend as exchange_extend
+    script = exchange_extend(registration_render(config))
     if config.get("bootstrap_owner"):
         from tools.observe_display_bootstrap_owner import extend
         script = extend(script)
@@ -73,9 +74,12 @@ def config(service, root=ROOT):
             'sfb_lookup':dict(image='initializer',vm=0xac9,capture=dict(parent='rdi & 0xffffffff',name='string(rsi)'),static_add=['sfb_lookup_return']),
             'sfb_lookup_return':dict(image='initializer',vm=0xac9+5,capture=dict(result='rax & 0xffffffff',server='word(rbp-0x3c) & 0xffffffff'),static_add=['sfb_configured']),
             'sfb_configured':dict(image='initializer',vm=0xbdb,capture=dict(pid='rsi & 0xffffffff',parent='rdx & 0xffffffff',refs_before='rcx & 0xffffffff',refs_after='r8 & 0xffffffff',sfb='r9 & 0xffffffff',child_before='word(rsp) & 0xffffffff',child_after='word(rsp+8) & 0xffffffff'),static_add=['initializer_completed']),
-            'initializer_completed':dict(image='initializer',vm=0x81b,capture=dict(pid='rsi & 0xffffffff',phase='string(rdx)',result='rcx & 0xffffffff',ready_mask='r8 & 0xffffffff'),static_add=['prefs_receive','prefs_reply']),
-            'prefs_receive':dict(vm=0x14f7,once=False,capture=dict(message='rsi',message_wire='opaque(rsi,1024)')),
-            'prefs_reply':dict(vm=0xdab5,once=False,capture=dict(connection='rdi',message='rsi',message_header='opaque(rsi,96)'))},max_events=128)
+            'initializer_completed':dict(image='initializer',vm=0x81b,capture=dict(pid='rsi & 0xffffffff',phase='string(rdx)',result='rcx & 0xffffffff',ready_mask='r8 & 0xffffffff'),remove=['checkin'],static_add=['listener_init','listener_activate','prefs_receive','prefs_reply']),
+            'listener_init':dict(vm=0xf21e,once=False,capture=dict(connection='rdi',state='opaque(rdi,256)',caller='word(rsp)')),
+            'listener_activate':dict(vm=0xf66e,remember=True,capture=dict(connection='rbx',name='string(rdi)',operation='rsi',flags='rcx',port_out='r8',state='opaque(rbx,256)'),remove=['listener_init'],static_add=['listener_activated']),
+            'listener_activated':dict(vm=0xf673,capture=dict(result='rax & 0xffffffff',connection='rbx',port='word(rbx+0x44) & 0xffffffff',state='opaque(rbx,256)')),
+            'prefs_receive':dict(vm=0x14f7,once=False,capture=dict(message='rsi',connection='r15',dispatch_message='r13',wire='mach_message(rsi)')),
+            'prefs_reply':dict(vm=0xcd56,once=False,capture=dict(connection='rbx',serializer='r15',state='opaque(rbx,256)',wire='mach_message(rax)'))},max_events=128)
         return c
     if service == 'container-system':
         c=image('System/Library/PrivateFrameworks/ContainerManagerCommon.framework/ContainerManagerCommon')
@@ -115,13 +119,14 @@ def config(service, root=ROOT):
             prefs_sync=dict(image='xpc',vm=0xdd31,remember=True,
                 capture=dict(connection='rdi',dictionary='rsi',connection_bytes='opaque(rdi,320)',entry_dictionary='opaque(rsi,512)',caller='word(rsp)',frames='opaque(rbp,512)'),
                 next_address='word(rsp)',add=['prefs_return'],static_add=['prefs_serialized']),
-            prefs_serialized=dict(image='xpc',vm=0xde04,
-                capture=dict(connection='r15',dictionary='word(rbp-0x38)',dispatch_message='r14',message='r13',request_bytes='opaque(r13,4096)',connection_bytes='opaque(r15,320)',frames='opaque(rbp,512)'),remove=['prefs_create']),
+            prefs_serialized=dict(image='xpc',vm=0xddb7,
+                capture=dict(connection='r15',dictionary='word(rbp-0x38)',dispatch_message='r14',message='r13',wire='mach_message(rax)',connection_bytes='opaque(r15,320)',frames='opaque(rbp,512)'),remove=['prefs_create'],static_add=['prefs_reply_wire']),
+            prefs_reply_wire=dict(image='xpc',vm=0xde66,capture=dict(connection='r15',wire='mach_message(rax)')),
             prefs_lookup=dict(image='xpc',vm=0x3862,remember=True,
                 capture=dict(name='string(rdi)',bootstrap='rsi',lookup_type='rdx',handle='rcx',flags='r9',output='word(rsp+8)',caller='word(rsp)',frames='opaque(rbp,512)'),
                 remove=['prefs_create'],next_address='word(rsp)',add=['prefs_lookup_return']),
             prefs_lookup_return=dict(capture=dict(result='rax',output='opaque(saved["prefs_lookup"]["output"],64)',frames='opaque(rbp,512)')),
-            prefs_return=dict(capture=dict(reply='rax',reply_bytes='opaque(rax,512)',frames='opaque(rbp,512)')))
+            prefs_return=dict(capture=dict(reply='rax',reply_object='xpc_object(rax)',frames='opaque(rbp,512)')))
     c.update(max_events=128)
     return c
 

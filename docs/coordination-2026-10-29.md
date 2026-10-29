@@ -1,5 +1,36 @@
 # Coordination, 2026-10-29
 
+## Display listener and complete preferences exchange verified
+
+Root verifies five returned files,577 frozen source files,101 pre-capture checks
+and both raw event streams. Cfprefsd2340/birth704057 activates its actual daemon
+listener through operation6/result0/port10243. The receiving peer's parent
+and receive port join that listener. One complete3404-byte request body and
+one complete1404-byte reply body each match exactly one receiver, with zero
+OOL descriptors. Request/reply peer identity and reply-right6407 also match.
+Lsd2253/birth688800 returns an authenticated OS_xpc_dictionary.
+
+The serialized reply carries shared-memory references. Their contents and
+later lsd consumption remain unmeasured. GDB ptids are scoped to authenticated
+process lifetimes; per-thread birth ticks were not sampled. The sender's early
+serialized header precedes final send-port installation. No arbitrary payload
+normalization or bytes beyond actual Mach extents enter the comparison.
+Whole-controller observation_qualified remains false. Scoped cleanup follows
+the narrow witness, then cfprefsd receives SIGTERM/exits0 and lsd receives
+SIGKILL. These are cleanup events, not a natural-exit diagnosis.
+
+All five transactions reverse. Independent accepted owner/Mach/bridge/input
+verification passes on supervisor2577/server2585/birth719913, ten providers
+and687 assets; terminal census is quiet. The next original display question
+is dictionary/shared-memory consumption through registration. Evidence is
+`.cache/evidence/display-listener-reply-20261029-r1/report.md`; root verification
+is `.cache/evidence/coordinator-display-listener-integration-20261029-r1/verification.json`.
+Auxiliary parent entry/queue activation is committed as0fc84c0 after24 staged
+checks. Kernel diagnostic preservation is committed asd49ccb6 and stays held
+from installation. No metrics or GUI acceptance check changes.
+
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
+
 ## Auxiliary real entry and event-queue activation verified
 
 The four returned auxiliary files and all1099 frozen source files match their

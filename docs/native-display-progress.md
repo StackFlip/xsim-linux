@@ -1,7 +1,35 @@
 ## Status
-Blocker: Original cfprefsd completes its initializer, but its listener registration and the full preferences reply to lsd remain unproved.
-Evidence: .cache/evidence/coordinator-display-initializer-integration-20261029-r1/report.md
-Next: Authenticate cfprefsd's actual listener registration and one complete preferences reply or error through lsd's return.
+Blocker: Original lsd returns an authenticated preferences dictionary, but its consumption of the shared-memory references and next CoreServices registration result remain unmeasured.
+Evidence: .cache/evidence/display-listener-reply-20261029-r1/report.md
+Next: Measure lsd's consumption of the returned preferences dictionary and shared-memory references through the next registration result.
+
+## Actual listener and complete preferences reply, 2026-10-29
+
+One original run on unchanged202ba975/display-l10-prefix captures cfprefsd2340/
+birth704057 activating com.apple.cfprefsd.daemon through libxpc's actual
+_xpc_activate_endpoint operation6, result0/port10243. The matching peer's
+parent pointer names that listener. Original lsd2253/birth688800's complete
+3404-byte request body and1404-byte reply body each match exactly once, with
+zero OOL descriptors. The returned object has authenticated OS_xpc_dictionary
+ISA. Shared-memory references are serialized, but referenced contents and later
+consumption remain unmeasured. Thread IDs are scoped to authenticated inferior
+lifetimes; per-thread birth ticks were not sampled. Transport headers remain
+literal; the client send snapshot precedes dispatch's final port installation.
+
+All101 frozen selected checks pass before attachment; the initial six-test
+cache-symlink setup failure is retained and attaches to no original. Four-site
+and ordinary signal/trap/fault qualification pass. Complete scope triggers an
+authenticated controller SIGTERM and existing cleanup, not a legacy whole-run
+flag override. Cfprefsd receives cleanup SIGTERM then exits0; lsd terminates
+with cleanup SIGKILL. Neither is called a natural exit. All staging reverses,
+candidate ECHILD passes, backend capture stays capped at128MiB. Independent
+accepted425701eb restoration passes on supervisor2577/birth719901 and
+server2585/birth719913 with ten providers,687assets, Mach/input/bridge checks
+and quiet terminal census. Bridge39733 stays live. Prior provider stops remain
+preserved. No GUI, metric or acceptance change. Commit pending coordinator.
+
+Evidence: `.cache/evidence/display-listener-reply-20261029-r1/report.md`.
+Co-Authored-By: OpenAI gpt-6.1-sol <noreply@openai.com>
 
 ## Coordinator integration limits, 2026-10-29
 
