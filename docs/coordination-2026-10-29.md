@@ -1,5 +1,13 @@
 # Coordination, 2026-10-29
 
+## User correction: Opus normal speed only, 2026-10-29
+
+The user explicitly prohibits Opus fast mode. Every future blocker-tree refresh target must use Claude Opus with `fastMode:false`; the Codex high/priority settings do not apply to Opus. Previous Opus fast-mode dispatches were a coordinator error, superseded by this instruction.
+
+Cancellation is requested for the active fast-mode refresh. Its existing metrics edits and cached HTML are preserved; do not start another writer until cancellation completes. The [preference and stop-state records](../.cache/evidence/coordinator-opus-normal-speed-20261029/preference.json) identify the task and future target. Resume verification/refresh at normal Opus speed only, preserving the existing entry snapshot and partial work.
+
+HIDr13 and kernelr20 reviews have returned ready; auxiliaryr17 has returned and awaits review. These remain queued for ordinary integration after this urgent routing correction. No runtime owner or Codex settings are changed by the Opus speed instruction.
+
 ## Display r13 admitted import and next genuine demand, 2026-10-29
 
 Kernel `148c815` passed26 normal staged checks and auxiliary `a3a51fb` passed94; kernelr20 and auxiliaryr17 are dispatched. HIDr13 owns its parent continuation plus the explicitly bounded two-test CADisplay preparation. Metrics `aeb7208` retain75/63/12 andGUI0/4 while Opus refreshes only HID `e479d59` and the pinned suite audits. These newer kernel/auxiliary/display results remain queued.
